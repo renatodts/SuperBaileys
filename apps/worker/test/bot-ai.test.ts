@@ -1,0 +1,328 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { createAiClient } from '@superbaileys/ai';
+import { type FakeProvider, startFakeProvider } from '@superbaileys/ai/testing';
+import {
+  type Actor,
+  botOnInbound,
+  createAgent,
+  createDb,
+  createSecretCipher,
+  createWaNumber,
+  type DbHandle,
+  ingestInbound,
+  schema,
+  setAgentNumbers,
+  updateAgent,
+  type WaNumber,
+  withSystem,
+  withTenant,
+} from '@superbaileys/db';
+import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import {
+  BOT_AI_QUEUE,
+  WA_EVENT_JOB_OPTIONS,
+  WA_QUEUES,
+  waSendQueueName,
+} from '@superbaileys/shared';
+import { type Job, Queue, type Worker } from 'bullmq';
+import { eq } from 'drizzle-orm';
+import { Redis } from 'ioredis';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { type BotAiOptions, processBotAi, startBotAiWorker } from '../src/bot-ai.js';
+import { startWaWorkers } from '../src/wa.js';
+
+// 16-ai-step in the worker: a customer message in an AI step becomes a model call and a bot
+// reply on the send queue (criteria 5-8, 12, 18, 20b, 22, 23), against a fake provider.
+
+const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
+const prefix = `test-${randomBytes(4).toString('hex')}`;
+const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+const cipher = createSecretCipher('y'.repeat(40), 'ai_connections/v1');
+let tdb: TestDatabase;
+let owner: DbHandle;
+let app: DbHandle;
+let provider: FakeProvider;
+let number: WaNumber;
+let actor: Actor;
+let flowId = '';
+let aiAgentId = '';
+let connId = '';
+let seq = 0;
+const queues: Queue[] = [];
+const workers: Worker[] = [];
+const queue = (name: string) => {
+  const q = new Queue(name, { connection: redis, prefix });
+  queues.push(q);
+  return q;
+};
+
+async function waitFor(check: () => Promise<boolean>, ms = 12_000) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (await check()) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error('timed out');
+}
+
+const options = (): BotAiOptions => ({
+  redis,
+  connection: redis,
+  prefix,
+  cipher,
+  client: createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 2000 }),
+  retryDelayMs: 10,
+});
+
+beforeAll(async () => {
+  provider = await startFakeProvider();
+  tdb = await createTestDatabase();
+  owner = createDb(tdb.ownerUrl, { max: 2 });
+  app = createDb(tdb.appUrl, { max: 4 });
+  const companyId = await withSystem(owner.db, async (tx) => {
+    const [a] = await tx.insert(schema.agencies).values({ name: 'A', slug: 'a' }).returning();
+    const [c] = await tx
+      .insert(schema.companies)
+      .values({ agencyId: a?.id as string, name: 'X' })
+      .returning();
+    connId = randomUUID();
+    await tx.insert(schema.aiConnections).values({
+      id: connId,
+      agencyId: a?.id as string,
+      name: 'Fake',
+      preset: 'custom',
+      baseUrl: provider.url,
+      apiKey: cipher.encrypt(
+        Buffer.from('sk-worker-secret-9999'),
+        `ai_connections:${connId}:api_key`,
+      ),
+      keyHint: '9999',
+    });
+    const [ag] = await tx
+      .insert(schema.aiAgents)
+      .values({
+        agencyId: a?.id as string,
+        companyId: c?.id as string,
+        name: 'Vendas',
+        connectionId: connId,
+        model: 'fake-model',
+        instructions: 'Você vende fones.',
+      })
+      .returning();
+    aiAgentId = ag?.id as string;
+    return c?.id as string;
+  });
+  number = (await createWaNumber(owner.db, { companyId, label: 'n' })) as WaNumber;
+  const [u] = await withSystem(owner.db, (tx) =>
+    tx
+      .insert(schema.users)
+      .values({ name: 'Admin', email: 'a@x.test', passwordHash: 'x' })
+      .returning(),
+  );
+  actor = { id: u?.id as string, name: 'Admin', roleIn: () => 'admin' };
+  const scope = { agencyId: number.agencyId, companyIds: [companyId] };
+  flowId = (
+    await withTenant(app.db, scope, (tx) =>
+      createAgent(tx, actor, { companyId, name: 'Principal' }),
+    )
+  ).id;
+  await withTenant(app.db, scope, (tx) =>
+    updateAgent(tx, actor, flowId, {
+      active: true,
+      flow: {
+        version: 2,
+        start: 'vendas',
+        steps: {
+          vendas: {
+            type: 'ai',
+            agentId: aiAgentId,
+            goal: 'Vender o X2',
+            routes: [
+              { name: 'fechado', when: 'comprou', fields: [{ name: 'produto' }], next: 'fim' },
+            ],
+          },
+          fim: { type: 'end', text: 'Pedido do {{produto}} anotado.' },
+        },
+      },
+    }),
+  );
+  await withTenant(app.db, scope, (tx) => setAgentNumbers(tx, actor, flowId, [number.id]));
+  await withSystem(owner.db, (tx) =>
+    tx
+      .update(schema.waNumbers)
+      .set({ botLinkedAt: new Date(Date.now() - 60_000) })
+      .where(eq(schema.waNumbers.id, number.id)),
+  );
+  workers.push(...startWaWorkers(redis, app.db, { prefix, realtime: async () => undefined }));
+  workers.push(startBotAiWorker(app.db, { ...options(), realtime: async () => undefined }));
+  for (const w of workers) w.on('failed', (_job, err) => console.error('FAILED', w.name, err));
+});
+
+afterAll(async () => {
+  await Promise.all(workers.map((w) => w.close()));
+  for (const q of queues) {
+    await q.obliterate({ force: true }).catch(() => undefined);
+    await q.close();
+  }
+  redis.disconnect();
+  await app.close();
+  await owner.close();
+  await tdb.drop();
+  await provider.close();
+});
+
+beforeEach(() => {
+  provider.reset('/chat/completions');
+  provider.requests.length = 0;
+});
+
+const phone = () => `55119${String(30_000_000 + ++seq)}`;
+
+function inboundOf(p: string, text: string) {
+  return {
+    agencyId: number.agencyId,
+    companyId: number.companyId,
+    numberId: number.id,
+    waMessageId: `WA-${randomUUID()}`,
+    chatJid: `${p}@s.whatsapp.net`,
+    fromMe: false,
+    pushName: 'Bia',
+    timestamp: Math.floor(Date.now() / 1000),
+    kind: 'text' as const,
+    text,
+  };
+}
+
+/** Stores a customer message and runs the bot's part, without the queues. */
+async function direct(p: string, text: string) {
+  const e = inboundOf(p, text);
+  await ingestInbound(app.db, e);
+  const out = await botOnInbound(app.db, e);
+  const ai = out.schedule.ai;
+  if (!ai) throw new Error('no ai turn');
+  const { delayMs: _, ...rest } = ai;
+  return { type: 'bot.ai', ...rest, at: new Date().toISOString() };
+}
+
+const usageOf = (runId: string) =>
+  withSystem(owner.db, (tx) =>
+    tx.select().from(schema.aiUsage).where(eq(schema.aiUsage.botRunId, runId)),
+  );
+const runOf = async (runId: string) =>
+  (
+    await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.botRuns).where(eq(schema.botRuns.id, runId)),
+    )
+  )[0];
+
+describe('the AI step in the worker', () => {
+  it('answers a customer message after the wait, on the send queue (5, 6, 7, 12, 23)', async () => {
+    const p = phone();
+    const inbound = queue(WA_QUEUES.inbound);
+    const send = queue(waSendQueueName(number.id));
+    queue(BOT_AI_QUEUE);
+    await inbound.add(
+      'wa.message.inbound',
+      {
+        type: 'wa.message.inbound',
+        at: new Date().toISOString(),
+        offline: false,
+        ...inboundOf(p, 'quanto custa o X2?'),
+      },
+      WA_EVENT_JOB_OPTIONS,
+    );
+    let jobs: Job[] = [];
+    const started = Date.now();
+    await waitFor(async () => {
+      jobs = (await send.getJobs(['prioritized', 'waiting'])).filter((j) =>
+        j.data.to.startsWith(p),
+      );
+      return jobs.length === 1;
+    });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(3500);
+    expect(jobs[0]?.data.text).toBe('Olá!');
+    expect(jobs[0]?.opts.priority).toBe(10);
+    expect(provider.requests).toHaveLength(1);
+    const body = JSON.parse(provider.requests[0]?.body ?? '{}');
+    expect(body.model).toBe('fake-model');
+    expect(body.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
+      'route_fechado',
+      'route_atendente',
+    ]);
+    expect(body.messages[0].content).toContain('Você vende fones.');
+    expect(body.messages.at(-1)).toEqual({ role: 'user', content: 'quanto custa o X2?' });
+    expect(provider.requests[0]?.body).not.toContain('sk-worker-secret-9999');
+  });
+
+  it('a route call runs the flow on with the variable (7)', async () => {
+    provider.on('/chat/completions', {
+      json: {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'c1',
+                  type: 'function',
+                  function: { name: 'route_fechado', arguments: '{"produto":"X2"}' },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+        usage: { prompt_tokens: 20, completion_tokens: 5 },
+      },
+    });
+    const job = await direct(phone(), 'quero comprar o X2');
+    const r = await processBotAi(app.db, job, options());
+    expect(r).toMatchObject({ status: 'route', calls: 1, tokens: 25 });
+    expect((await runOf(job.runId))?.endReason).toBe('end');
+    const rows = await usageOf(job.runId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      source: 'bot',
+      promptTokens: 20,
+      completionTokens: 5,
+      outcome: 'ok',
+    });
+  });
+
+  it('two provider failures hand off as ai_error, each call metered (18)', async () => {
+    provider.on('/chat/completions', { status: 500, json: { error: { message: 'boom' } } });
+    const job = await direct(phone(), 'oi');
+    const r = await processBotAi(app.db, job, options());
+    expect(r).toMatchObject({ status: 'error', calls: 2, code: 'ai_provider_error' });
+    expect((await runOf(job.runId))?.endReason).toBe('ai_error');
+    expect((await usageOf(job.runId)).map((u) => u.outcome)).toEqual([
+      'ai_provider_error',
+      'ai_provider_error',
+    ]);
+  });
+
+  it('two empty answers hand off as ai_error (18)', async () => {
+    provider.on('/chat/completions', {
+      json: { choices: [{ message: { role: 'assistant', content: '' }, finish_reason: 'length' }] },
+    });
+    const job = await direct(phone(), 'oi');
+    const r = await processBotAi(app.db, job, options());
+    expect(r).toMatchObject({ status: 'error', calls: 2, code: 'empty_answer' });
+  });
+
+  it('a company with 2 AI turns in flight waits without calling (20b)', async () => {
+    const job = await direct(phone(), 'oi');
+    const key = `bot-ai:busy:${number.companyId}`;
+    await redis.set(key, '2');
+    try {
+      const r = await processBotAi(app.db, job, options());
+      expect(r.status).toBe('busy');
+      expect(provider.requests).toHaveLength(0);
+    } finally {
+      await redis.del(key);
+    }
+    expect((await processBotAi(app.db, job, options())).status).toBe('reply');
+    expect(await redis.get(key)).toBe('0');
+  });
+});

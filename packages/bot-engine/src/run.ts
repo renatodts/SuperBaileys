@@ -1,4 +1,4 @@
-import type { Flow, Step } from './flow.js';
+import { AI_TURNS_DEFAULT, type AiStep, type Flow, type Step } from './flow.js';
 
 // Pure execution of a flow (11-bot criteria 7-9, 20, 22, 24-29). The caller (the worker through
 // `packages/db/src/bot.ts`, or the editor's "Testar") owns persistence, ownership and sending.
@@ -23,6 +23,14 @@ export interface RunState {
   vars: Record<string, string>;
   answers: Answer[];
   retries: number;
+  /** The flow the run is in after a bridge (16-ai-step door 2); absent = the run's own agent. */
+  flowId?: string;
+  /** Bridges taken so far (criterion 29). */
+  bridges?: number;
+  /** While on an `ai` step: AI replies in this visit, AI turns since the last customer message. */
+  ai?: { turns: number; chain: number };
+  /** The run's turn whose `bot-ai` job is owed (set and cleared by the db layer on every turn). */
+  aiQueued?: number;
 }
 
 export type ParsedField = { ok: true; value: string | number } | { ok: false } | 'missing';
@@ -47,6 +55,10 @@ export interface TurnResult {
   effects: Effect[];
   state: RunState;
   end?: { reason: EndReason; resolve: boolean };
+  /** The run waits on an `ai` step and the AI should speak now (criteria 5, 12). */
+  awaitAi?: boolean;
+  /** The run reached a bridge: the caller continues in that flow (criterion 28). */
+  bridge?: { flowId: string };
 }
 
 export const emptyState = (): RunState => ({ stepId: null, vars: {}, answers: [], retries: 0 });
@@ -217,6 +229,17 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
         out.end = { reason: 'end', resolve: step.resolve === true };
         state.stepId = null;
         return;
+      case 'ai':
+        state.stepId = id;
+        state.retries = 0;
+        state.ai = { turns: 0, chain: state.ai?.chain ?? 0 };
+        if (step.opening?.trim()) out.texts.push(render(step.opening, ctx, state.vars));
+        else out.awaitAi = true;
+        return;
+      case 'bridge':
+        state.stepId = null;
+        out.bridge = { flowId: step.flowId };
+        return;
     }
   }
   // a step with no `next`: the flow is over, a human takes it from here
@@ -225,15 +248,18 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
 }
 
 const copy = (s: RunState): RunState => ({
-  stepId: s.stepId,
+  ...s,
   vars: { ...s.vars },
   answers: [...s.answers],
-  retries: s.retries,
+  ...(s.ai ? { ai: { ...s.ai } } : {}),
 });
 
-/** The first turn of a run: from `start` (criterion 7). */
-export function startTurn(flow: Flow, ctx: RunContext): TurnResult {
-  const state = emptyState();
+/**
+ * The first turn of a run: from `start` (criterion 7). With `carry`, a bridge continues in
+ * `flow` keeping the run's variables, answers and counters (16-ai-step criterion 28).
+ */
+export function startTurn(flow: Flow, ctx: RunContext, carry?: RunState): TurnResult {
+  const state = carry ? { ...copy(carry), stepId: null, retries: 0 } : emptyState();
   const out: TurnResult = { texts: [], effects: [], state };
   runFrom(flow, flow.start, state, ctx, out);
   return out;
@@ -249,6 +275,12 @@ export function answerTurn(
   const state = copy(previous);
   const out: TurnResult = { texts: [], effects: [], state };
   const step = state.stepId ? flow.steps[state.stepId] : undefined;
+  if (step?.type === 'ai') {
+    // the AI answers it (criterion 12); a customer message restarts the chain (criterion 20)
+    state.ai = { turns: state.ai?.turns ?? 0, chain: 0 };
+    out.awaitAi = true;
+    return out;
+  }
   if (!step || (step.type !== 'menu' && step.type !== 'question')) {
     out.end = { reason: 'flow_changed', resolve: false };
     state.stepId = null;
@@ -325,4 +357,99 @@ export function answerTurn(
   }
   runFrom(flow, step.next, state, ctx, out);
   return out;
+}
+
+/** The `ai` step the run waits on, or null (criteria 5-9). */
+export function aiStepOf(flow: Flow, state: RunState): AiStep | null {
+  const step = state.stepId ? flow.steps[state.stepId] : undefined;
+  return step?.type === 'ai' ? step : null;
+}
+
+export const maxTurnsOf = (step: AiStep) => step.maxTurns ?? AI_TURNS_DEFAULT;
+
+/** What the model decided for one AI turn (`readAiAnswer`), or the limits did. */
+export type AiChoice =
+  | { kind: 'reply'; text: string }
+  | {
+      kind: 'route';
+      name: string;
+      /** Text the model sent with the call (criterion 7). */
+      text: string;
+      vars: Record<string, string>;
+      summary: string | null;
+    }
+  | { kind: 'atendente'; text: string; summary: string | null }
+  | { kind: 'no_decision' };
+
+/**
+ * Applies one AI turn to the run waiting on an `ai` step (criteria 7-9, 25): a reply waits for
+ * the customer; a route stores its fields as variables and its summary as an answer, then runs
+ * the flow from the route's step; "Atendente" hands off; "Sem decisão" follows `noDecision`.
+ */
+export function aiTurn(
+  flow: Flow,
+  previous: RunState,
+  choice: AiChoice,
+  ctx: RunContext,
+  agentName: string,
+): TurnResult {
+  const state = copy(previous);
+  const out: TurnResult = { texts: [], effects: [], state };
+  const step = aiStepOf(flow, state);
+  if (!step) {
+    out.end = { reason: 'flow_changed', resolve: false };
+    state.stepId = null;
+    return out;
+  }
+  const ai = { turns: state.ai?.turns ?? 0, chain: (state.ai?.chain ?? 0) + 1 };
+  state.ai = ai;
+  const summarise = (summary: string | null) => {
+    if (summary) state.answers.push({ question: `Resumo da IA (${agentName})`, answer: summary });
+  };
+  switch (choice.kind) {
+    case 'reply':
+      out.texts.push(choice.text);
+      ai.turns += 1;
+      return out;
+    case 'atendente':
+      if (choice.text) out.texts.push(choice.text);
+      summarise(choice.summary);
+      out.end = { reason: 'handoff', resolve: false };
+      state.stepId = null;
+      delete state.ai;
+      return out;
+    case 'no_decision':
+      delete state.ai;
+      if (!step.noDecision) {
+        out.end = { reason: 'handoff', resolve: false };
+        state.stepId = null;
+        return out;
+      }
+      runFrom(flow, step.noDecision, state, ctx, out);
+      return out;
+    case 'route': {
+      const route = step.routes.find((r) => r.name === choice.name);
+      if (!route) {
+        out.end = { reason: 'flow_changed', resolve: false };
+        state.stepId = null;
+        return out;
+      }
+      if (choice.text) out.texts.push(choice.text);
+      summarise(choice.summary);
+      for (const f of route.fields ?? []) {
+        const v = choice.vars[f.name];
+        if (v !== undefined) {
+          state.vars[f.name] = v;
+          state.answers.push({ question: f.name, answer: v });
+        }
+      }
+      const chain = ai.chain;
+      delete state.ai;
+      // keep the chain across steps so AI-to-AI routes stay bounded (criterion 20)
+      state.ai = { turns: 0, chain };
+      runFrom(flow, route.next, state, ctx, out);
+      if (!aiStepOf(flow, state)) delete state.ai;
+      return out;
+    }
+  }
 }

@@ -15,7 +15,7 @@ import {
   shortcutAllowed,
 } from '../lib/shortcuts';
 
-// 14-chat-focus-keys: the registry and the rules behind focus and shortcuts.
+// 17-chat-focus-keys: the registry and the rules behind focus and shortcuts.
 
 function ev(over: Partial<KeyEventLike>): KeyEventLike {
   return {

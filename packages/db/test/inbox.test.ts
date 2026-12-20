@@ -233,6 +233,27 @@ describe('access (criteria 4, 6)', () => {
 });
 
 describe('inbound (criteria 9-11, 22)', () => {
+  it('stores the forwarding score and the timeline says forwarded / many (14-forwarded 4, 5)', async () => {
+    const chatJid = '5511900000141@s.whatsapp.net';
+    const r = await ingestInbound(app.db, inbound({ chatJid, text: 'plain' }));
+    const cid = r?.conversationId ?? '';
+    await ingestInbound(app.db, inbound({ chatJid, text: 'one', forwardingScore: 1 }));
+    await ingestInbound(app.db, inbound({ chatJid, text: 'four', forwardingScore: 4 }));
+    await ingestInbound(
+      app.db,
+      inbound({ chatJid, text: 'five', forwardingScore: 5, fromMe: true }),
+    );
+    const rows = await msgs(cid);
+    expect(rows.find((m) => m.text === 'one')?.payload).toMatchObject({ forwarded: { score: 1 } });
+    expect(rows.find((m) => m.text === 'plain')?.payload).not.toHaveProperty('forwarded');
+    const page = await asUser(id.ana, (tx) => listMessages(tx, cid));
+    const by = (t: string) => page.items.find((i) => i.text === t)?.forwarded;
+    expect(by('plain')).toBeNull();
+    expect(by('one')).toEqual({ many: false });
+    expect(by('four')).toEqual({ many: false });
+    expect(by('five')).toEqual({ many: true });
+  });
+
   it('creates contact, waiting conversation and message once; a repeat changes nothing', async () => {
     const e = inbound({ chatJid: '5511900000001@s.whatsapp.net' });
     const first = await ingestInbound(app.db, e);

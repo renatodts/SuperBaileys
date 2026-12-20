@@ -43,7 +43,7 @@ export const COMPOSER_LABEL: Record<ComposerAction, string> = {
 };
 
 /**
- * What a text send posts (14-chat-focus-keys fix pass, review finding 1). After a send failed with
+ * What a text send posts (17-chat-focus-keys fix pass, review finding 1). After a send failed with
  * a 5xx or a network error (`failed` is its text), a retry posts exactly that text under the same
  * `clientMessageId`, so what was typed after it stays in the box for the next message. If the
  * failed text was edited, it is a new message.

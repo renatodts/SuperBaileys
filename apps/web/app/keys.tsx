@@ -1,6 +1,6 @@
 'use client';
 
-// Tooltips with keycaps and the "Atalhos de teclado" dialog (14-chat-focus-keys). The keys come
+// Tooltips with keycaps and the "Atalhos de teclado" dialog (17-chat-focus-keys). The keys come
 // from `lib/shortcuts.ts`; how to use these is in `.specs/ui-guidelines.md`.
 
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';

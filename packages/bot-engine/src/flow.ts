@@ -1,15 +1,26 @@
 import { z } from 'zod';
 
-// Flow JSON v1 (11-bot door 3). The contract the editor writes, the api validates on every save
-// and the worker runs. Phase 2 (AI agents) adds a new agent kind, not new fields here.
+// Flow JSON (11-bot door 3; v2 = 16-ai-step door 1). The contract the editor writes, the api
+// validates on every save and the worker runs. v2 adds the `ai` and `bridge` steps; a v1 flow
+// parses unchanged.
 
-export const FLOW_VERSION = 1;
+export const FLOW_VERSION = 2;
 export const STEP_LIMIT = 100;
 export const TEXT_MAX = 4096;
 export const OPTIONS_MAX = 10;
 export const OPTION_LABEL_MAX = 60;
 export const STEP_ID = /^[a-z0-9_-]{1,40}$/;
 export const VAR_NAME = /^[a-z][a-z0-9_]{0,39}$/;
+/** A route's name; the model sees it as tool `route_<name>` (16-ai-step criterion 4). */
+export const ROUTE_NAME = /^[a-z][a-z0-9_]{0,29}$/;
+export const RESERVED_ROUTES = ['atendente', 'sem_decisao'];
+export const ROUTES_MAX = 10;
+export const ROUTE_FIELDS_MAX = 5;
+export const ROUTE_WHEN_MAX = 300;
+export const FIELD_ABOUT_MAX = 200;
+export const GOAL_MAX = 2000;
+export const AI_TURNS_DEFAULT = 20;
+export const AI_TURNS_MAX = 50;
 
 const stepId = z.string().regex(STEP_ID);
 // Lengths are checked by `checkFlow`, so an over-long text is a named problem, not a parse error.
@@ -49,6 +60,28 @@ const conditionStep = z
   .strict();
 const tagStep = z.object({ type: z.literal('tag'), tagId: z.string().uuid(), next }).strict();
 const handoffStep = z.object({ type: z.literal('handoff'), text: text.optional() }).strict();
+const aiRoute = z
+  .object({
+    name: z.string(),
+    when: z.string(),
+    fields: z
+      .array(z.object({ name: z.string(), about: z.string().optional() }).strict())
+      .optional(),
+    next: stepId,
+  })
+  .strict();
+const aiStep = z
+  .object({
+    type: z.literal('ai'),
+    agentId: z.string().uuid(),
+    goal: text,
+    opening: text.optional(),
+    routes: z.array(aiRoute),
+    maxTurns: z.number().int().optional(),
+    noDecision: stepId.optional(),
+  })
+  .strict();
+const bridgeStep = z.object({ type: z.literal('bridge'), flowId: z.string().uuid() }).strict();
 const endStep = z
   .object({ type: z.literal('end'), text: text.optional(), resolve: z.boolean().optional() })
   .strict();
@@ -61,12 +94,16 @@ export const stepSchema = z.discriminatedUnion('type', [
   tagStep,
   handoffStep,
   endStep,
+  aiStep,
+  bridgeStep,
 ]);
+export type AiStep = Extract<Step, { type: 'ai' }>;
+export type AiRoute = AiStep['routes'][number];
 export type Step = z.infer<typeof stepSchema>;
 
 export const flowSchema = z
   .object({
-    version: z.literal(FLOW_VERSION),
+    version: z.union([z.literal(1), z.literal(2)]),
     start: z.string(),
     steps: z.record(z.string(), stepSchema),
   })
@@ -84,7 +121,11 @@ export type ProblemCode =
   | 'empty_text'
   | 'invalid_options'
   | 'invalid_condition'
-  | 'invalid_variable';
+  | 'invalid_variable'
+  | 'invalid_ai_step'
+  | 'invalid_route'
+  | 'missing_agent'
+  | 'missing_flow';
 
 export interface Problem {
   stepId?: string;
@@ -105,10 +146,49 @@ export function targetsOf(step: Step): string[] {
       return step.options.map((o) => o.next);
     case 'condition':
       return [step.yes, step.no];
+    case 'ai':
+      return [...step.routes.map((r) => r.next), ...(step.noDecision ? [step.noDecision] : [])];
     case 'handoff':
     case 'end':
+    case 'bridge':
       return [];
   }
+}
+
+/** Problems of an `ai` step's own shape (criterion 4); references are checked by the caller. */
+function aiStepProblems(step: AiStep): ProblemCode[] {
+  const out: ProblemCode[] = [];
+  const goal = step.goal.trim();
+  if (
+    !goal ||
+    step.goal.length > GOAL_MAX ||
+    tooLong(step.opening) ||
+    (step.maxTurns !== undefined && (step.maxTurns < 1 || step.maxTurns > AI_TURNS_MAX))
+  ) {
+    out.push('invalid_ai_step');
+  }
+  const names = new Set<string>();
+  let badRoute = step.routes.length > ROUTES_MAX;
+  for (const r of step.routes) {
+    const when = r.when.trim();
+    const fields = r.fields ?? [];
+    const fieldNames = new Set(fields.map((f) => f.name));
+    if (
+      !ROUTE_NAME.test(r.name) ||
+      RESERVED_ROUTES.includes(r.name) ||
+      names.has(r.name) ||
+      !when ||
+      r.when.length > ROUTE_WHEN_MAX ||
+      fields.length > ROUTE_FIELDS_MAX ||
+      fieldNames.size !== fields.length ||
+      fields.some((f) => !VAR_NAME.test(f.name) || (f.about ?? '').length > FIELD_ABOUT_MAX)
+    ) {
+      badRoute = true;
+    }
+    names.add(r.name);
+  }
+  if (badRoute) out.push('invalid_route');
+  return out;
 }
 
 const tooLong = (s: string | undefined) => s !== undefined && s.length > TEXT_MAX;
@@ -144,7 +224,7 @@ export function checkFlow(raw: unknown): CheckResult {
     for (const t of targetsOf(step)) {
       if (!flow.steps[t]) problems.push({ stepId: id, code: 'missing_step' });
     }
-    if ('text' in step) {
+    if (step.type !== 'ai' && 'text' in step) {
       if (tooLong(step.text)) problems.push({ stepId: id, code: 'text_too_long' });
       const required = step.type === 'message' || step.type === 'menu' || step.type === 'question';
       if (required && !(step.text ?? '').trim()) problems.push({ stepId: id, code: 'empty_text' });
@@ -159,6 +239,9 @@ export function checkFlow(raw: unknown): CheckResult {
         problems.push({ stepId: id, code: 'invalid_options' });
       }
       if (tooLong(step.invalid)) problems.push({ stepId: id, code: 'text_too_long' });
+    }
+    if (step.type === 'ai') {
+      for (const code of aiStepProblems(step)) problems.push({ stepId: id, code });
     }
     if (step.type === 'condition') {
       const w = step.when;

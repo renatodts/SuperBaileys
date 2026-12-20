@@ -61,6 +61,8 @@ export interface TimelineItem {
   } | null;
   location: { latitude: number; longitude: number } | null;
   quoted: { id: string; text: string | null } | null;
+  /** 14-forwarded */
+  forwarded: { many: boolean } | null;
   status: 'pending' | 'sent' | 'delivered' | 'read' | 'failed' | null;
   failureReason: string | null;
   editedAt: string | null;
@@ -73,6 +75,10 @@ export interface TimelineItem {
     /** 11-bot `bot_start` / `bot_end` */
     agentName?: string;
     reason?: string;
+    /** 16-ai-step `bot_route` / `bot_bridge` */
+    aiAgentName?: string;
+    route?: string;
+    to?: string;
   } | null;
   createdAt: string;
 }

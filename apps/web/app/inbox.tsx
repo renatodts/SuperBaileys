@@ -1093,12 +1093,20 @@ export function Bubble({ m, onReply }: { m: TimelineItem; onReply?: (() => void)
           Nota interna · {m.author.type === 'bot' ? 'Bot' : m.author.name}
         </div>
       )}
-      {m.direction === 'out' && m.author.type === 'bot' && <div className="label">Bot</div>}
+      {m.direction === 'out' && m.author.type === 'bot' && (
+        <div className="label">{m.author.name ? `Bot · ${m.author.name}` : 'Bot'}</div>
+      )}
       {m.direction === 'out' && m.author.type === 'phone' && (
         <div className="label">Enviada pelo celular</div>
       )}
       {m.direction === 'out' && m.author.type === 'user' && m.author.name && (
         <div className="label">{m.author.name}</div>
+      )}
+      {m.forwarded && !m.deletedAt && m.kind !== 'note' && m.kind !== 'event' && (
+        <div className="forwarded">
+          <Icon name={m.forwarded.many ? 'forwardMany' : 'forward'} size={14} />
+          {m.forwarded.many ? 'Encaminhada com frequência' : 'Encaminhada'}
+        </div>
       )}
       {m.quoted && <div className="quote">{m.quoted.text ?? 'Mensagem apagada'}</div>}
       {m.deletedAt ? (

@@ -1,4 +1,4 @@
-// The keyboard shortcut registry (14-chat-focus-keys, `.specs/ui-guidelines.md`). Every shortcut
+// The keyboard shortcut registry (17-chat-focus-keys, `.specs/ui-guidelines.md`). Every shortcut
 // the app answers is listed here once: the dispatchers, the tooltips and the "Atalhos de teclado"
 // dialog all read this file, so a key is never bound twice or shown wrong. Pure, so it is tested.
 
