@@ -173,10 +173,13 @@ const stampedCount = async (conversationId: string) =>
 describe('preference (criterion 2)', () => {
   it('starts off, is saved per person and returned by /me', async () => {
     const ana = api(await login('ana'));
-    expect((await ana.get('/me')).json().preferences).toEqual({ markReadOnWhatsApp: false });
+    expect((await ana.get('/me')).json().preferences).toEqual({
+      markReadOnWhatsApp: false,
+      botOnResolve: 'ask',
+    });
     const res = await ana.patch('/me/preferences', { markReadOnWhatsApp: true });
     expect(res.statusCode).toBe(200);
-    expect(res.json().preferences).toEqual({ markReadOnWhatsApp: true });
+    expect(res.json().preferences).toEqual({ markReadOnWhatsApp: true, botOnResolve: 'ask' });
     expect((await ana.get('/me')).json().preferences.markReadOnWhatsApp).toBe(true);
     const bruno = api(await login('bruno'));
     expect((await bruno.get('/me')).json().preferences.markReadOnWhatsApp).toBe(false);

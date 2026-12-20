@@ -14,11 +14,15 @@ import {
 import { createDb, type DbHandle } from '../src/client.js';
 import {
   type Actor,
+  conversationBot,
+  getBotOnResolvePreference,
   type InboundMessage,
   ingestInbound,
   postMessage,
   releaseConversation,
   resolveConversation,
+  setBotOnResolvePreference,
+  setConversationBot,
   takeConversation,
 } from '../src/inbox.js';
 import {
@@ -752,5 +756,145 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
     expect(joinTexts(['a', ' ', 'b'])).toEqual(['a\n\nb']);
     const parts = joinTexts(['x'.repeat(4000), 'y'.repeat(200)]);
     expect(parts).toEqual(['x'.repeat(4000), 'y'.repeat(200)]);
+  });
+});
+
+describe('12-bot-resolve: the bot after resolve and per conversation', () => {
+  /** A conversation an attendant answered and resolved: inside 11-bot's 2 h window. */
+  async function answeredAndResolved(bot?: boolean) {
+    await ingestInbound(app.db, inbound('oi')); // stored, never shown to the bot
+    const c = await conv();
+    await inX((tx) => takeConversation(tx, c.id, actor));
+    await inX((tx) =>
+      postMessage(tx, c.id, actor, { text: 'Resolvido', clientMessageId: randomUUID() }),
+    );
+    await inX((tx) => resolveConversation(tx, c.id, actor, bot === undefined ? {} : { bot }));
+    return c;
+  }
+
+  const events = async (conversationId: string) =>
+    (await timeline(conversationId))
+      .filter((m) => m.kind === 'event')
+      .map((m) => (m.payload as { event: string }).event);
+
+  it('"Sim" opens the windows; no answer keeps 11-bot\'s rule (criteria 2, 3, 11)', async () => {
+    const c = await answeredAndResolved(true);
+    expect(await conv()).toMatchObject({ botOff: false, status: 'resolved' });
+    expect((await conv()).botSince).not.toBeNull();
+    expect(await events(c.id)).toContain('bot_on');
+    expect((await customer('voltei')).out.sends).toHaveLength(1);
+
+    seq += 1;
+    phone = `55119${String(10_000_000 + seq)}`;
+    const plain = await answeredAndResolved();
+    expect((await conv()).botSince).toBeNull();
+    expect((await customer('voltei')).out.sends).toEqual([]);
+    expect(await events(plain.id)).not.toContain('bot_on');
+  });
+
+  it('"Sim" on a bot-owned conversation is not blocked by the run it ended (break H3)', async () => {
+    await customer('oi');
+    const c = await conv();
+    expect(c.ownerType).toBe('bot');
+    await inX((tx) => resolveConversation(tx, c.id, actor, { bot: true }));
+    expect((await runs(c.id))[0]?.endReason).toBe('human');
+    expect((await customer('oi de novo')).out.sends).toHaveLength(1);
+  });
+
+  it('a phone message after "Sim" closes the 2 h window again (PO condition 2)', async () => {
+    await answeredAndResolved(true);
+    // WhatsApp timestamps are whole seconds: this one is clearly after the resolve
+    const ph = inbound('já te respondo', {
+      fromMe: true,
+      timestamp: Math.floor(Date.now() / 1000) + 2,
+    });
+    await ingestInbound(app.db, ph);
+    await botOnInbound(app.db, ph);
+    const c = await conv();
+    await inX((tx) => takeConversation(tx, c.id, actor));
+    await inX((tx) => resolveConversation(tx, c.id, actor));
+    expect((await customer('oi?')).out.sends).toEqual([]);
+  });
+
+  it('"Não" keeps the bot off, also after the windows pass (criterion 4)', async () => {
+    const c = await answeredAndResolved(false);
+    expect(await conv()).toMatchObject({ botOff: true });
+    expect(await events(c.id)).toContain('bot_off');
+    const later = new Date(Date.now() + 13 * 3600_000);
+    const e = inbound('oi', { timestamp: Math.floor(later.getTime() / 1000) });
+    await ingestInbound(app.db, e);
+    expect((await botOnInbound(app.db, e, later)).sends).toEqual([]);
+    expect(await conv()).toMatchObject({ status: 'waiting', ownerType: 'none' });
+    expect(await runs(c.id)).toEqual([]);
+  });
+
+  it('switching off ends the run; switching on lets the bot back (criteria 7, 12, break H1)', async () => {
+    await customer('oi');
+    const c = await conv();
+    const off = await inX((tx) => setConversationBot(tx, c.id, agentActor, false));
+    expect(off.changed).toBe(true);
+    expect((await runs(c.id))[0]?.endReason).toBe('conversation_off');
+    expect(await conv()).toMatchObject({ status: 'waiting', ownerType: 'none', botOff: true });
+    expect((await customer('alô')).out.sends).toEqual([]);
+    expect((await inX((tx) => setConversationBot(tx, c.id, agentActor, false))).changed).toBe(
+      false,
+    );
+    await inX((tx) => setConversationBot(tx, c.id, agentActor, true));
+    expect(await conv()).toMatchObject({ botOff: false, botHold: false });
+    expect((await customer('oi')).out.sends).toHaveLength(1);
+    expect(await events(c.id)).toEqual(expect.arrayContaining(['bot_off', 'bot_on']));
+  });
+
+  it('a retry after a switch-off cancels the pending bot texts (criterion 7a)', async () => {
+    const { e } = await customer('oi');
+    const c = await conv();
+    await inX((tx) => setConversationBot(tx, c.id, actor, false));
+    expect((await botOnInbound(app.db, e)).sends).toEqual([]);
+    const bot = (await timeline(c.id)).filter(
+      (m) => m.authorType === 'bot' && m.direction === 'out',
+    );
+    expect(bot.map((m) => [m.status, m.failureReason])).toEqual([['failed', 'bot_cancelled']]);
+  });
+
+  it('a bot.timeout that fires after a switch-off starts nothing (criterion 6)', async () => {
+    await inX((tx) =>
+      updateAgent(tx, actor, agentId, { entry: { mode: 'after_minutes', minutes: 5 } }),
+    );
+    const { out } = await customer('oi');
+    const timeout = out.schedule.timeout;
+    if (!timeout) throw new Error('no timeout');
+    const c = await conv();
+    await inX((tx) => setConversationBot(tx, c.id, actor, false));
+    const fired = await botOnTimeout(app.db, timeout, new Date(Date.now() + 6 * 60_000));
+    expect(fired.sends).toEqual([]);
+  });
+
+  it('a conversation the user cannot see answers 404 (criterion 8)', async () => {
+    await customer('oi');
+    const c = await conv();
+    const stranger: Actor = { id: id.user, name: 'Ana', roleIn: () => null };
+    await expect(
+      withTenant(app.db, { agencyId: id.agency, companyIds: [id.y] }, (tx) =>
+        setConversationBot(tx, c.id, stranger, false),
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+    expect((await conv()).botOff).toBe(false);
+  });
+
+  it("tells the chat whether a bot can answer, and keeps each user's choice (criteria 1, 5, 12a)", async () => {
+    await customer('oi');
+    const c = await conv();
+    expect(await inX((tx) => conversationBot(tx, c.id))).toEqual({
+      available: true,
+      off: false,
+      agentName: 'Atende',
+      contactDisabled: false,
+    });
+    await inX((tx) => updateAgent(tx, actor, agentId, { active: false }));
+    expect((await inX((tx) => conversationBot(tx, c.id))).available).toBe(false);
+    expect(await getBotOnResolvePreference(app.db, id.user)).toBe('ask');
+    await setBotOnResolvePreference(app.db, id.user, 'on');
+    expect(await getBotOnResolvePreference(app.db, id.user)).toBe('on');
+    await setBotOnResolvePreference(app.db, id.user, 'ask');
   });
 });

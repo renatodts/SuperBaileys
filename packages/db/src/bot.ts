@@ -46,7 +46,8 @@ export const BOT_TEXT_MAX = 4096;
 /** BullMQ priority of bot sends: attendants' replies (no priority) go first (criterion 42). */
 export const BOT_SEND_PRIORITY = 10;
 
-export type BotEndReason = EndReason | 'human' | 'customer_asked' | 'limit' | 'agent_off' | 'idle';
+export type BotEndReason =
+  EndReason | 'human' | 'customer_asked' | 'limit' | 'agent_off' | 'idle' | 'conversation_off';
 
 export interface BotSend {
   numberId: string;
@@ -99,6 +100,7 @@ export const END_REASON_TEXT: Record<BotEndReason, string> = {
   loop: 'laço no fluxo',
   end: 'encerrou o atendimento',
   idle: 'cliente sem resposta',
+  conversation_off: 'bot desligado na conversa',
 };
 
 /** One WhatsApp message per turn (break H6): texts joined by a blank line, split past 4096. */
@@ -231,6 +233,19 @@ export async function endRunForHuman(tx: Tx, conversationId: string): Promise<bo
   const [c] = await tx.select().from(conversations).where(eq(conversations.id, conversationId));
   if (!c) return false;
   await endRun(tx, c, run, 'human');
+  return true;
+}
+
+/**
+ * An attendant switched the bot off in this conversation (12-bot-resolve criterion 7): ends the
+ * active run as `conversation_off`, with the summary, and the conversation goes to "Aguardando".
+ */
+export async function endRunForConversationOff(tx: Tx, conversationId: string): Promise<boolean> {
+  const run = await activeRun(tx, conversationId);
+  if (!run) return false;
+  const [c] = await tx.select().from(conversations).where(eq(conversations.id, conversationId));
+  if (!c) return false;
+  await endRun(tx, c, run, 'conversation_off');
   return true;
 }
 
@@ -502,18 +517,18 @@ async function startRun(
 
 /**
  * The re-entry window (criterion 40): no run ended within 12 h and no attendant or phone message
- * within 2 h of `at`.
+ * within 2 h of `at`. Only what happened strictly after `bot_since` counts (12-bot-resolve
+ * criterion 3): an attendant's "Sim" at resolve or a switch-on opens the window.
  */
-async function windowOpen(tx: Tx, conversationId: string, at: Date): Promise<boolean> {
+async function windowOpen(tx: Tx, c: Conversation, at: Date): Promise<boolean> {
+  const since = (ms: number) => {
+    const from = new Date(at.getTime() - ms);
+    return c.botSince && c.botSince > from ? c.botSince : from;
+  };
   const [recentRun] = await tx
     .select({ id: botRuns.id })
     .from(botRuns)
-    .where(
-      and(
-        eq(botRuns.conversationId, conversationId),
-        gt(botRuns.endedAt, new Date(at.getTime() - BOT_RUN_REENTRY_MS)),
-      ),
-    )
+    .where(and(eq(botRuns.conversationId, c.id), gt(botRuns.endedAt, since(BOT_RUN_REENTRY_MS))))
     .limit(1);
   if (recentRun) return false;
   const [recentHuman] = await tx
@@ -521,17 +536,16 @@ async function windowOpen(tx: Tx, conversationId: string, at: Date): Promise<boo
     .from(messages)
     .where(
       and(
-        eq(messages.conversationId, conversationId),
+        eq(messages.conversationId, c.id),
         eq(messages.direction, 'out'),
         inArray(messages.authorType, ['user', 'phone']),
-        gt(messages.createdAt, new Date(at.getTime() - BOT_HUMAN_REENTRY_MS)),
+        gt(messages.createdAt, since(BOT_HUMAN_REENTRY_MS)),
       ),
     )
     .limit(1);
   return !recentHuman;
 }
 
-/** Whether `agent` may answer on `number` for `contact` right now (criteria 15, 16, 43). */
 function agentServes(agent: Agent | null, number: typeof waNumbers.$inferSelect, contact: Contact) {
   return (
     !!agent &&
@@ -603,7 +617,7 @@ export async function botOnInbound(
           ),
         );
       if (pending.length === 0) return none();
-      if (c.ownerType === 'user') {
+      if (c.ownerType === 'user' || c.botOff) {
         await tx
           .update(messages)
           .set({ status: 'failed', failureReason: 'bot_cancelled' })
@@ -650,6 +664,10 @@ export async function botOnInbound(
         await endRun(tx, c, run, 'human');
         return { ...none(), changed: changedOf(c) };
       }
+      if (c.botOff) {
+        await endRun(tx, c, run, 'conversation_off');
+        return { ...none(), changed: changedOf(c) };
+      }
       if (!agent || !agentServes(agent, number, contact) || run.agentId !== agent.id) {
         await endRun(tx, c, run, 'agent_off');
         return { ...none(), changed: changedOf(c) };
@@ -678,9 +696,9 @@ export async function botOnInbound(
     }
 
     // The entry rule (criteria 7, 13-18, 32, 40, 43).
-    if (c.status !== 'waiting' || c.ownerType !== 'none' || c.botHold) return none();
+    if (c.status !== 'waiting' || c.ownerType !== 'none' || c.botHold || c.botOff) return none();
     if (!agent || !agentServes(agent, number, contact) || !fresh) return none();
-    if (!(await windowOpen(tx, c.id, now))) return none();
+    if (!(await windowOpen(tx, c, now))) return none();
     if (agent.entryMode === 'off_hours') {
       if (isWithinHours(agent.hours as WeeklyHours, agent.timezone, at)) return none();
     } else if (agent.entryMode === 'after_minutes') {
@@ -719,7 +737,9 @@ export async function botOnTimeout(
 ): Promise<BotOutcome> {
   return withTenant(appDb, tenantCtx(ref), async (tx) => {
     const c = await lockConversation(tx, ref.conversationId);
-    if (!c || c.status !== 'waiting' || c.ownerType !== 'none' || c.botHold) return none();
+    if (!c || c.status !== 'waiting' || c.ownerType !== 'none' || c.botHold || c.botOff) {
+      return none();
+    }
     if (await activeRun(tx, c.id)) return none();
     const [trigger] = await tx.select().from(messages).where(eq(messages.id, ref.messageId));
     if (!trigger || trigger.conversationId !== c.id) return none();
@@ -743,7 +763,7 @@ export async function botOnTimeout(
     if (!agent || !agentServes(agent, number, contact) || agent.entryMode !== 'after_minutes') {
       return none();
     }
-    if (!(await windowOpen(tx, c.id, now))) return none();
+    if (!(await windowOpen(tx, c, now))) return none();
     // the newest customer message is the turn's input, so a retry of it is not answered again
     const [latest] = await tx
       .select({ id: messages.id })
