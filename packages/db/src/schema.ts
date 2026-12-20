@@ -307,3 +307,71 @@ export const messages = pgTable(
     index('messages_conversation_idx').on(t.conversationId, t.createdAt),
   ],
 );
+
+// Accounts and access (05-accounts, AD-024, AD-025). RLS, the role check, the composite company
+// FK and the SECURITY DEFINER helpers live in the hand-written migration `0007_accounts_rls.sql`.
+
+export const invitations = pgTable(
+  'invitations',
+  {
+    id: id(),
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references(() => agencies.id, { onDelete: 'cascade' }),
+    /** Null for a `master` invitation. */
+    companyId: uuid('company_id'),
+    email: text('email').notNull(),
+    /** `master`, `admin` or `agent`. */
+    role: text('role').notNull(),
+    tokenHash: bytea('token_hash').notNull(),
+    invitedBy: uuid('invited_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    acceptedUserId: uuid('accepted_user_id').references(() => users.id, { onDelete: 'set null' }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('invitations_token_hash_key').on(t.tokenHash),
+    index('invitations_agency_idx').on(t.agencyId, t.createdAt),
+  ],
+);
+
+/** Instance-level, like `user_sessions`: no agency_id, no RLS. Only the token's SHA-256 is stored. */
+export const passwordResets = pgTable(
+  'password_resets',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: bytea('token_hash').notNull(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('password_resets_token_hash_key').on(t.tokenHash),
+    index('password_resets_user_idx').on(t.userId),
+  ],
+);
+
+/** Append-only (AD-025): the runtime role may select and insert, never update or delete. */
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: id(),
+    /** Null for instance events (setup, agency created, a login with no agency). */
+    agencyId: uuid('agency_id').references(() => agencies.id, { onDelete: 'cascade' }),
+    companyId: uuid('company_id'),
+    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    actorName: text('actor_name').notNull(),
+    action: text('action').notNull(),
+    targetType: text('target_type').notNull(),
+    targetId: uuid('target_id'),
+    detail: jsonb('detail').notNull().default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (t) => [index('audit_log_agency_idx').on(t.agencyId, t.createdAt.desc(), t.id)],
+);

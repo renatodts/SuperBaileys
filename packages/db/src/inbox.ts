@@ -455,7 +455,7 @@ export function canAct(c: OwnerState, me: string, role: CompanyRole): CanAct {
 
 export class InboxError extends Error {
   constructor(
-    readonly status: 400 | 403 | 404 | 409 | 413 | 415 | 416 | 422 | 503,
+    readonly status: 400 | 401 | 403 | 404 | 409 | 410 | 413 | 415 | 416 | 422 | 429 | 503,
     readonly code: string,
     readonly detail?: Record<string, unknown>,
   ) {
@@ -490,7 +490,7 @@ async function ownerName(tx: Tx, userId: string | null): Promise<string | null> 
 
 type HistoryEvent = 'take' | 'transfer' | 'release' | 'resolve';
 
-async function history(
+export async function history(
   tx: Tx,
   c: typeof conversations.$inferSelect,
   actor: Actor,

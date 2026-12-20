@@ -45,6 +45,11 @@ export function createLogger(
         'directPath',
         '*.directPath',
         '*.*.directPath',
+        // 05-accounts: password fields of the profile routes never reach the logs
+        'newPassword',
+        '*.newPassword',
+        'currentPassword',
+        '*.currentPassword',
       ],
       censor: '[redacted]',
     },
