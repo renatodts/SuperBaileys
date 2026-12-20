@@ -9,12 +9,12 @@ import {
   ensureAppRole,
   runMigrations,
 } from '@superbaileys/db';
-import { QUEUES, type SystemPing } from '@superbaileys/shared';
+import { createS3, ensureBucket, pingS3, QUEUES, type SystemPing } from '@superbaileys/shared';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { buildApp } from './app.js';
+import { createFfmpeg } from './ffmpeg.js';
 import { RealtimeHub } from './realtime.js';
-import { createS3, ensureBucket, pingS3 } from './s3.js';
 
 const logger = createLogger('api');
 
@@ -70,7 +70,19 @@ runMain(logger, async () => {
   await hub.start();
 
   const app = buildApp({
-    inbox: { db: runtime.db, redis, hub },
+    inbox: {
+      db: runtime.db,
+      redis,
+      hub,
+      media: {
+        s3,
+        bucket: config.S3_BUCKET,
+        converter: createFfmpeg({
+          timeoutMs: config.FFMPEG_TIMEOUT_MS,
+          concurrency: config.FFMPEG_CONCURRENCY,
+        }),
+      },
+    },
     checks: {
       postgres: () => runtime.sql`select 1`,
       redis: () => redis.ping(),

@@ -35,7 +35,14 @@ export interface TimelineItem {
   kind: string;
   text: string | null;
   caption: string | null;
-  media: { mimetype?: string; fileName?: string; seconds?: number } | null;
+  media: {
+    status: 'pending' | 'stored' | 'failed' | 'too_large' | 'unavailable';
+    mimetype?: string;
+    fileName?: string;
+    seconds?: number;
+    size?: number;
+    url?: string;
+  } | null;
   location: { latitude: number; longitude: number } | null;
   quoted: { id: string; text: string | null } | null;
   status: 'pending' | 'sent' | 'delivered' | 'read' | 'failed' | null;

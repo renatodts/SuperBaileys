@@ -443,3 +443,70 @@ a {
     font-size: 13px;
   }
 }
+
+/* 04-inbox-media: files in the timeline and the composer */
+.bubble img.media {
+  display: block;
+  max-width: 280px;
+  max-height: 360px;
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  margin: 2px 0;
+}
+.bubble img.media.sticker {
+  max-width: 160px;
+  max-height: 160px;
+}
+.bubble video.media {
+  display: block;
+  max-width: 320px;
+  border-radius: 6px;
+}
+.bubble audio.media {
+  display: block;
+  width: 280px;
+  max-width: 100%;
+}
+.bubble .media-state {
+  font-size: 13px;
+  font-style: italic;
+  color: var(--muted);
+}
+.bubble .doc {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.bubble .doc .name {
+  font-weight: 600;
+  word-break: break-all;
+}
+.bubble .doc .size {
+  color: var(--muted);
+  font-size: 12px;
+}
+.composer .attachment {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.composer .attachment button.link,
+.composer .recording button {
+  font-size: 12px;
+}
+.composer .recording {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+.composer .recording .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+}

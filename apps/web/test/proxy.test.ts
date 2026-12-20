@@ -46,4 +46,57 @@ describe('web -> api proxy (door 5, AD-017)', () => {
       (await forward(new Request('http://p/api/x'), ['..', 'x'], 'http://api', down)).status,
     ).toBe(404);
   });
+
+  it('passes a range and a binary body through, and media headers back (04-inbox-media criterion 13)', async () => {
+    const box: { init?: RequestInit } = {};
+    const bytes = new Uint8Array([0, 1, 2, 255]);
+    const fake = (async (_url: URL, init: RequestInit) => {
+      box.init = init;
+      return new Response(new Uint8Array([2, 3]), {
+        status: 206,
+        headers: {
+          'content-type': 'audio/ogg',
+          'content-length': '2',
+          'content-range': 'bytes 2-3/10',
+          'accept-ranges': 'bytes',
+          'content-disposition': 'inline',
+          'x-content-type-options': 'nosniff',
+          'content-security-policy': "sandbox; default-src 'none'",
+          'cache-control': 'no-store',
+        },
+      });
+    }) as unknown as typeof fetch;
+    const res = await forward(
+      new Request('http://p/api/messages/1/media', { headers: { range: 'bytes=2-3' } }),
+      ['messages', '1', 'media'],
+      'http://api',
+      fake,
+    );
+    expect(new Headers(box.init?.headers).get('range')).toBe('bytes=2-3');
+    expect(res.status).toBe(206);
+    for (const h of [
+      'content-length',
+      'content-range',
+      'accept-ranges',
+      'content-disposition',
+      'x-content-type-options',
+      'content-security-policy',
+      'cache-control',
+    ]) {
+      expect(res.headers.get(h)).not.toBeNull();
+    }
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([2, 3]));
+    const up = await forward(
+      new Request('http://p/api/conversations/1/media?kind=image', {
+        method: 'POST',
+        headers: { 'content-type': 'image/png', 'x-sb-csrf': '1' },
+        body: bytes,
+      }),
+      ['conversations', '1', 'media'],
+      'http://api',
+      fake,
+    );
+    expect(up.status).toBe(206);
+    expect(new Uint8Array(box.init?.body as ArrayBuffer)).toEqual(bytes);
+  });
 });

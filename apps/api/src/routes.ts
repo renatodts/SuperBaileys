@@ -32,6 +32,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import QRCode from 'qrcode';
 import { z } from 'zod';
+import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
 import type { RealtimeHub } from './realtime.js';
 import {
   type Auth,
@@ -52,6 +53,8 @@ export interface InboxDeps {
   /** How often an SSE stream re-checks its session and access (criterion 8). */
   recheckMs?: number;
   pingMs?: number;
+  /** S3 and ffmpeg for inbox media (04-inbox-media); absent in tests that do not need them. */
+  media?: MediaDeps;
 }
 
 const uuid = z.string().uuid();
@@ -99,6 +102,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     }
     if (err instanceof z.ZodError) return reply.code(400).send({ error: 'invalid_request' });
     const status = (err as { statusCode?: number }).statusCode;
+    if (status === 413) return reply.code(413).send({ error: 'too_large' });
     if (status && status >= 400 && status < 500) {
       return reply.code(status).send({ error: 'invalid_request' });
     }
@@ -384,6 +388,18 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       };
     }),
   );
+
+  if (deps.media) {
+    registerMediaRoutes(app, {
+      redis,
+      queuePrefix: deps.queuePrefix,
+      media: deps.media,
+      authed,
+      scoped,
+      idParam,
+      publish,
+    });
+  }
 
   // ------------------------------------------------------------------ realtime (criterion 8)
 

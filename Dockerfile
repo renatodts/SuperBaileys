@@ -20,6 +20,12 @@ WORKDIR /app
 USER node
 
 FROM node-app AS api
+# ffmpeg converts voice notes to OGG/Opus and audio to MP4 for Safari (AD-021); api image only
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg \
+ && rm -rf /var/lib/apt/lists/*
+USER node
 COPY --from=build --chown=node /out/api/node_modules ./node_modules
 COPY --from=build --chown=node /repo/apps/api/dist ./dist
 COPY --from=build --chown=node /repo/apps/api/package.json ./

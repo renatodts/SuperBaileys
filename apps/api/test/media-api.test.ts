@@ -1,0 +1,659 @@
+import { execFileSync } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import {
+  applyMediaResult,
+  createDb,
+  type DbHandle,
+  hashPassword,
+  ingestInbound,
+  schema,
+  withSystem,
+} from '@superbaileys/db';
+import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import {
+  createS3,
+  ensureBucket,
+  receivedMediaKey,
+  sentMediaKey,
+  UPLOAD_MAX_BYTES,
+  waSendQueueName,
+} from '@superbaileys/shared';
+import { Queue } from 'bullmq';
+import { eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { Redis } from 'ioredis';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app.js';
+import { type AudioConverter, ConversionError, createFfmpeg } from '../src/ffmpeg.js';
+
+const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
+const prefix = `test-${randomBytes(4).toString('hex')}`;
+const run = randomBytes(3).toString('hex');
+const bucket = `media-test-${run}`;
+const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+const s3 = createS3({
+  endpoint: process.env.TEST_S3_ENDPOINT ?? 'http://127.0.0.1:8333',
+  region: 'us-east-1',
+  accessKey: process.env.TEST_S3_ACCESS_KEY ?? 'examples3accesskey',
+  secretKey: process.env.TEST_S3_SECRET_KEY ?? 'examples3secretkey',
+});
+let tdb: TestDatabase;
+let owner: DbHandle;
+let appDb: DbHandle;
+let app: FastifyInstance;
+const PASSWORD = 'correct horse battery';
+const id = { agency: '', agency2: '', x: '', y: '', w: '', nx: '', ny: '', nw: '' };
+const email = (n: string) => `${n}-${run}@x.com`;
+
+/** The converter the tests drive; `real` uses the installed ffmpeg. */
+const converter: AudioConverter & { mode: 'fake' | 'real' | 'fail' } = {
+  mode: 'fake',
+  async toVoiceNote(input) {
+    if (this.mode === 'fail') throw new ConversionError('failed');
+    if (this.mode === 'real') return real.toVoiceNote(input);
+    return { data: Buffer.from(`OggS-${input.length}`), seconds: 7.4 };
+  },
+  async toMp4(input) {
+    if (this.mode === 'fail') throw new ConversionError('failed');
+    if (this.mode === 'real') return real.toMp4(input);
+    return { data: Buffer.from(`mp4-${input.length}`) };
+  },
+};
+const real = createFfmpeg({ timeoutMs: 20_000, concurrency: 2 });
+
+beforeAll(async () => {
+  await ensureBucket(s3, bucket);
+  tdb = await createTestDatabase();
+  owner = createDb(tdb.ownerUrl, { max: 2 });
+  appDb = createDb(tdb.appUrl, { max: 4 });
+  const hash = await hashPassword(PASSWORD);
+  await withSystem(owner.db, async (tx) => {
+    const [a, a2] = await tx
+      .insert(schema.agencies)
+      .values([
+        { name: 'A', slug: `ma-${run}` },
+        { name: 'B', slug: `mb-${run}` },
+      ])
+      .returning();
+    if (!a || !a2) throw new Error('seed');
+    const [x, y, w] = await tx
+      .insert(schema.companies)
+      .values([
+        { agencyId: a.id, name: 'Padaria' },
+        { agencyId: a.id, name: 'Oficina' },
+        { agencyId: a2.id, name: 'Loja' },
+      ])
+      .returning();
+    if (!x || !y || !w) throw new Error('seed');
+    const [ana, bruno, davi] = await tx
+      .insert(schema.users)
+      .values(
+        ['Ana', 'Bruno', 'Davi'].map((name) => ({
+          name,
+          email: email(name.toLowerCase()),
+          passwordHash: hash,
+        })),
+      )
+      .returning();
+    if (!ana || !bruno || !davi) throw new Error('seed');
+    await tx.insert(schema.companyMembers).values([
+      { agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' },
+      { agencyId: a.id, companyId: x.id, userId: bruno.id, role: 'agent' },
+      { agencyId: a.id, companyId: y.id, userId: davi.id, role: 'agent' },
+    ]);
+    const [nx, ny, nw] = await tx
+      .insert(schema.waNumbers)
+      .values([
+        { agencyId: a.id, companyId: x.id, label: 'Balcão' },
+        { agencyId: a.id, companyId: y.id, label: 'Oficina' },
+        { agencyId: a2.id, companyId: w.id, label: 'Loja' },
+      ])
+      .returning();
+    Object.assign(id, {
+      agency: a.id,
+      agency2: a2.id,
+      x: x.id,
+      y: y.id,
+      w: w.id,
+      nx: nx?.id,
+      ny: ny?.id,
+      nw: nw?.id,
+    });
+  });
+  app = buildApp({
+    checks: {},
+    inbox: { db: appDb.db, redis, queuePrefix: prefix, media: { s3, bucket, converter } },
+  });
+  await app.listen({ port: 0, host: '127.0.0.1' });
+});
+
+afterAll(async () => {
+  await app.close();
+  for (const n of [id.nx, id.ny, id.nw]) {
+    const q = new Queue(waSendQueueName(n), { connection: redis, prefix });
+    await q.obliterate({ force: true }).catch(() => undefined);
+    await q.close();
+  }
+  redis.disconnect();
+  await appDb.close();
+  await owner.close();
+  await tdb.drop();
+});
+
+const CSRF = { 'x-sb-csrf': '1' };
+const cookies = new Map<string, string>();
+async function login(name: string) {
+  const cached = cookies.get(name);
+  if (cached) return cached;
+  const res = await app.inject({
+    method: 'POST',
+    url: '/auth/login',
+    headers: CSRF,
+    payload: { email: email(name), password: PASSWORD },
+  });
+  expect(res.statusCode).toBe(200);
+  const cookie = String(res.headers['set-cookie']).split(';')[0] as string;
+  cookies.set(name, cookie);
+  return cookie;
+}
+
+let seq = 0;
+/** A received message with a stored file, as the gateway and worker leave it. */
+async function receivedFile(
+  opts: {
+    kind?: string;
+    mimetype?: string;
+    fileName?: string;
+    body?: Buffer;
+    numberId?: string;
+    companyId?: string;
+    agencyId?: string;
+    store?: boolean;
+  } = {},
+) {
+  seq++;
+  const numberId = opts.numberId ?? id.nx;
+  const companyId = opts.companyId ?? id.x;
+  const agencyId = opts.agencyId ?? id.agency;
+  const waMessageId = `MED-${run}-${seq}`;
+  const body = opts.body ?? Buffer.from(`file-${seq}`);
+  const changed = await ingestInbound(appDb.db, {
+    agencyId,
+    companyId,
+    numberId,
+    waMessageId,
+    chatJid: `55119${String(seq).padStart(8, '0')}@s.whatsapp.net`,
+    fromMe: false,
+    timestamp: Math.floor(Date.now() / 1000),
+    kind: opts.kind ?? 'image',
+    media: {
+      mimetype: opts.mimetype ?? 'image/jpeg',
+      ...(opts.fileName ? { fileName: opts.fileName } : {}),
+      directPath: '/v/p',
+      mediaKey: 'a2V5',
+    },
+  });
+  if (opts.store !== false) {
+    const key = receivedMediaKey({ agencyId, companyId, numberId }, waMessageId);
+    await s3.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: body,
+        ContentType: opts.mimetype ?? 'image/jpeg',
+      }),
+    );
+    await applyMediaResult(appDb.db, {
+      agencyId,
+      companyId,
+      numberId,
+      waMessageId,
+      status: 'stored',
+      key,
+      size: body.length,
+    });
+  }
+  const [m] = await withSystem(owner.db, (tx) =>
+    tx.select().from(schema.messages).where(eq(schema.messages.waMessageId, waMessageId)),
+  );
+  return { messageId: m?.id as string, conversationId: changed?.conversationId as string, body };
+}
+
+const get = async (who: string, url: string, headers: Record<string, string> = {}) =>
+  app.inject({ method: 'GET', url, headers: { cookie: await login(who), ...headers } });
+
+describe('S2: download safely (criteria 9-11, 13)', () => {
+  it('serves a stored image inline with its length, no-store and safe headers', async () => {
+    const f = await receivedFile();
+    const res = await get('ana', `/messages/${f.messageId}/media`);
+    expect(res.statusCode).toBe(200);
+    expect(res.rawPayload).toEqual(f.body);
+    expect(res.headers).toMatchObject({
+      'content-type': 'image/jpeg',
+      'content-length': String(f.body.length),
+      'accept-ranges': 'bytes',
+      'cache-control': 'no-store',
+      'content-disposition': 'inline',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "sandbox; default-src 'none'",
+    });
+  });
+
+  it('answers 404 to another company, another agency, a pending file, a text and a deleted file', async () => {
+    const other = await receivedFile({ numberId: id.ny, companyId: id.y });
+    const otherAgency = await receivedFile({
+      numberId: id.nw,
+      companyId: id.w,
+      agencyId: id.agency2,
+    });
+    const pending = await receivedFile({ store: false });
+    const deleted = await receivedFile();
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(schema.messages)
+        .set({ deletedAt: new Date() })
+        .where(eq(schema.messages.id, deleted.messageId)),
+    );
+    for (const m of [other, otherAgency, pending, deleted]) {
+      const res = await get('ana', `/messages/${m.messageId}/media`);
+      expect(res.statusCode).toBe(404);
+      expect(res.json()).toEqual({ error: 'not_found' });
+    }
+    expect((await get('davi', `/messages/${other.messageId}/media`)).statusCode).toBe(200);
+    const unauth = await app.inject({ method: 'GET', url: `/messages/${other.messageId}/media` });
+    expect(unauth.statusCode).toBe(401);
+  });
+
+  it('serves anything outside the allow-list as an attachment (criterion 11)', async () => {
+    const svg = await receivedFile({ mimetype: 'image/svg+xml', body: Buffer.from('<svg/>') });
+    const html = await receivedFile({
+      kind: 'document',
+      mimetype: 'text/html',
+      fileName: 'x.html',
+      body: Buffer.from('<script>alert(1)</script>'),
+    });
+    const pdf = await receivedFile({
+      kind: 'document',
+      mimetype: 'application/pdf',
+      fileName: 'nota fiscal.pdf',
+    });
+    const voice = await receivedFile({ kind: 'audio', mimetype: 'audio/ogg; codecs=opus' });
+    const svgRes = await get('ana', `/messages/${svg.messageId}/media`);
+    expect(svgRes.headers['content-type']).toBe('application/octet-stream');
+    expect(svgRes.headers['content-disposition']).toBe("attachment; filename*=UTF-8''arquivo");
+    const htmlRes = await get('ana', `/messages/${html.messageId}/media`);
+    expect(htmlRes.headers['content-type']).toBe('application/octet-stream');
+    expect(htmlRes.headers['content-disposition']).toBe("attachment; filename*=UTF-8''x.html");
+    const pdfRes = await get('ana', `/messages/${pdf.messageId}/media`);
+    expect(pdfRes.headers['content-disposition']).toBe(
+      "attachment; filename*=UTF-8''nota%20fiscal.pdf",
+    );
+    const voiceRes = await get('ana', `/messages/${voice.messageId}/media`);
+    expect(voiceRes.headers['content-type']).toBe('audio/ogg; codecs=opus');
+    expect(voiceRes.headers['content-disposition']).toBe('inline');
+  });
+
+  it('answers a range with 206 and Content-Range, and an unsatisfiable one with 416 (criterion 13)', async () => {
+    const f = await receivedFile({
+      kind: 'audio',
+      mimetype: 'audio/ogg',
+      body: Buffer.from('0123456789'),
+    });
+    const part = await get('ana', `/messages/${f.messageId}/media`, { range: 'bytes=2-5' });
+    expect(part.statusCode).toBe(206);
+    expect(part.body).toBe('2345');
+    expect(part.headers['content-range']).toBe('bytes 2-5/10');
+    expect(part.headers['content-length']).toBe('4');
+    const bad = await get('ana', `/messages/${f.messageId}/media`, { range: 'bytes=50-60' });
+    expect(bad.statusCode).toBe(416);
+    expect(bad.json()).toEqual({ error: 'invalid_range' });
+  });
+});
+
+const upload = async (
+  who: string,
+  conversationId: string,
+  query: Record<string, string>,
+  body: Buffer,
+  contentType: string,
+) =>
+  app.inject({
+    method: 'POST',
+    url: `/conversations/${conversationId}/media?${new URLSearchParams(query)}`,
+    headers: { cookie: await login(who), ...CSRF, 'content-type': contentType },
+    payload: body,
+  });
+
+const sendJobs = async () => {
+  const q = new Queue(waSendQueueName(id.nx), { connection: redis, prefix });
+  const jobs = await q.getJobs(['waiting', 'delayed', 'prioritized']);
+  await q.close();
+  return jobs;
+};
+
+const object = async (key: string) => {
+  const res = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  return Buffer.from(
+    await (res.Body as { transformToByteArray: () => Promise<Uint8Array> }).transformToByteArray(),
+  );
+};
+
+describe('S3: send a file (criteria 15-18)', () => {
+  it('stores an image under the sent key, a pending row with caption, queues it with media', async () => {
+    const { conversationId } = await receivedFile();
+    const cid = randomUUID();
+    const png = Buffer.from('png-bytes');
+    const res = await upload(
+      'ana',
+      conversationId,
+      { kind: 'image', clientMessageId: cid, caption: 'olha', fileName: 'foto.png' },
+      png,
+      'image/png',
+    );
+    expect(res.statusCode).toBe(202);
+    const item = res.json();
+    expect(item).toMatchObject({
+      kind: 'image',
+      status: 'pending',
+      caption: 'olha',
+      media: { status: 'stored', mimetype: 'image/png', fileName: 'foto.png', size: png.length },
+    });
+    expect(item.media.url).toBe(`/api/messages/${item.id}/media`);
+    const key = sentMediaKey({ agencyId: id.agency, companyId: id.x, numberId: id.nx }, cid);
+    expect(await object(key)).toEqual(png);
+    const job = (await sendJobs()).find((j) => j.id === cid);
+    expect(job?.data).toMatchObject({
+      text: 'olha',
+      media: { key, kind: 'image', mimetype: 'image/png', fileName: 'foto.png' },
+    });
+    // the agent who sent it can open it
+    expect((await get('ana', `/messages/${item.id}/media`)).rawPayload).toEqual(png);
+    const [conv] = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.conversations).where(eq(schema.conversations.id, conversationId)),
+    );
+    expect(conv?.lastMessagePreview).toBe('[Imagem] olha');
+  });
+
+  it('a repeat of the same id stores nothing new and returns the same message (criterion 18)', async () => {
+    const { conversationId } = await receivedFile();
+    const cid = randomUUID();
+    const first = await upload(
+      'ana',
+      conversationId,
+      { kind: 'document', clientMessageId: cid, fileName: 'a.pdf' },
+      Buffer.from('A'),
+      'application/pdf',
+    );
+    const again = await upload(
+      'ana',
+      conversationId,
+      { kind: 'document', clientMessageId: cid, fileName: 'b.pdf' },
+      Buffer.from('BBBB'),
+      'application/pdf',
+    );
+
+    expect(again.statusCode).toBe(202);
+    expect(again.json().id).toBe(first.json().id);
+    expect(again.json().media.fileName).toBe('a.pdf');
+    const key = sentMediaKey({ agencyId: id.agency, companyId: id.x, numberId: id.nx }, cid);
+    expect(await object(key)).toEqual(Buffer.from('A'));
+    expect((await sendJobs()).filter((j) => j.id === cid)).toHaveLength(1);
+  });
+
+  it('a text and a file never share an id: 409 duplicate_client_message_id (break H4)', async () => {
+    const { conversationId } = await receivedFile();
+    const cookie = await login('ana');
+    const textId = randomUUID();
+    const t = await app.inject({
+      method: 'POST',
+      url: `/conversations/${conversationId}/messages`,
+      headers: { cookie, ...CSRF },
+      payload: { text: 'oi', clientMessageId: textId },
+    });
+    expect(t.statusCode).toBe(202);
+    const asFile = await upload(
+      'ana',
+      conversationId,
+      { kind: 'image', clientMessageId: textId },
+      Buffer.from('x'),
+      'image/png',
+    );
+    expect(asFile.statusCode).toBe(409);
+    expect(asFile.json().error).toBe('duplicate_client_message_id');
+    const fileId = randomUUID();
+    expect(
+      (
+        await upload(
+          'ana',
+          conversationId,
+          { kind: 'image', clientMessageId: fileId },
+          Buffer.from('x'),
+          'image/png',
+        )
+      ).statusCode,
+    ).toBe(202);
+    const asText = await app.inject({
+      method: 'POST',
+      url: `/conversations/${conversationId}/messages`,
+      headers: { cookie, ...CSRF },
+      payload: { text: 'oi', clientMessageId: fileId },
+    });
+    expect(asText.statusCode).toBe(409);
+    expect(asText.json().error).toBe('duplicate_client_message_id');
+  });
+
+  it('refuses another owner with 409 not_owner and stores nothing (criterion 17)', async () => {
+    const { conversationId } = await receivedFile();
+    const cid = randomUUID();
+    expect(
+      (
+        await upload(
+          'ana',
+          conversationId,
+          { kind: 'image', clientMessageId: randomUUID() },
+          Buffer.from('x'),
+          'image/png',
+        )
+      ).statusCode,
+    ).toBe(202);
+    const res = await upload(
+      'bruno',
+      conversationId,
+      { kind: 'image', clientMessageId: cid },
+      Buffer.from('x'),
+      'image/png',
+    );
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ error: 'not_owner', ownerName: 'Ana' });
+    const key = sentMediaKey({ agencyId: id.agency, companyId: id.x, numberId: id.nx }, cid);
+    await expect(object(key)).rejects.toBeDefined();
+  });
+
+  it('size and type rules (criterion 15)', async () => {
+    const { conversationId } = await receivedFile();
+    const ok = await upload(
+      'ana',
+      conversationId,
+      { kind: 'document', clientMessageId: randomUUID() },
+      Buffer.alloc(UPLOAD_MAX_BYTES),
+      'application/zip',
+    );
+    expect(ok.statusCode).toBe(202);
+    const big = await upload(
+      'ana',
+      conversationId,
+      { kind: 'document', clientMessageId: randomUUID() },
+      Buffer.alloc(UPLOAD_MAX_BYTES + 1),
+      'application/zip',
+    );
+    expect(big.statusCode).toBe(413);
+    expect(big.json()).toEqual({ error: 'too_large' });
+    const gif = await upload(
+      'ana',
+      conversationId,
+      { kind: 'image', clientMessageId: randomUUID() },
+      Buffer.from('g'),
+      'image/gif',
+    );
+    expect(gif.statusCode).toBe(415);
+    expect(gif.json()).toEqual({ error: 'unsupported_type' });
+    const empty = await upload(
+      'ana',
+      conversationId,
+      { kind: 'document', clientMessageId: randomUUID() },
+      Buffer.alloc(0),
+      'application/pdf',
+    );
+    expect(empty.statusCode).toBe(415);
+    const notAudio = await upload(
+      'ana',
+      conversationId,
+      { kind: 'audio', clientMessageId: randomUUID() },
+      Buffer.from('x'),
+      'video/mp4',
+    );
+    expect(notAudio.statusCode).toBe(415);
+    const captionOnAudio = await upload(
+      'ana',
+      conversationId,
+      { kind: 'audio', clientMessageId: randomUUID(), caption: 'x' },
+      Buffer.from('x'),
+      'audio/mpeg',
+    );
+    expect(captionOnAudio.statusCode).toBe(400);
+  });
+
+  it('without the csrf header answers 403 csrf', async () => {
+    const { conversationId } = await receivedFile();
+    const res = await app.inject({
+      method: 'POST',
+      url: `/conversations/${conversationId}/media?kind=image&clientMessageId=${randomUUID()}`,
+      headers: { cookie: await login('ana'), 'content-type': 'image/png' },
+      payload: Buffer.from('x'),
+    });
+    expect(res.statusCode).toBe(403);
+  });
+});
+
+describe('S4/S5: voice notes and mp4 for Safari (criteria 19, 25, 26)', () => {
+  it('a voice note is converted, stored as ogg/opus and queued with ptt and seconds', async () => {
+    converter.mode = 'fake';
+    const { conversationId } = await receivedFile();
+    const cid = randomUUID();
+    const res = await upload(
+      'ana',
+      conversationId,
+      { kind: 'voice', clientMessageId: cid },
+      Buffer.from('webm'),
+      'audio/webm;codecs=opus',
+    );
+    expect(res.statusCode).toBe(202);
+    expect(res.json()).toMatchObject({
+      kind: 'audio',
+      media: { mimetype: 'audio/ogg; codecs=opus', seconds: 7 },
+    });
+    const job = (await sendJobs()).find((j) => j.id === cid);
+    expect(job?.data.media).toMatchObject({
+      kind: 'audio',
+      ptt: true,
+      seconds: 7,
+      mimetype: 'audio/ogg; codecs=opus',
+    });
+    const [conv] = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.conversations).where(eq(schema.conversations.id, conversationId)),
+    );
+    expect(conv?.lastMessagePreview).toBe('[Áudio 0:07]');
+  });
+
+  it('a conversion that fails answers 422 unsupported_audio and stores nothing', async () => {
+    converter.mode = 'fail';
+    const { conversationId } = await receivedFile();
+    const cid = randomUUID();
+    const res = await upload(
+      'ana',
+      conversationId,
+      { kind: 'voice', clientMessageId: cid },
+      Buffer.from('junk'),
+      'audio/webm',
+    );
+    converter.mode = 'fake';
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toEqual({ error: 'unsupported_audio' });
+    const rows = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.messages).where(eq(schema.messages.clientMessageId, cid)),
+    );
+    expect(rows).toHaveLength(0);
+  });
+
+  it('?as=mp4 converts a stored audio; not for an image', async () => {
+    const voice = await receivedFile({ kind: 'audio', mimetype: 'audio/ogg; codecs=opus' });
+    const res = await get('ana', `/messages/${voice.messageId}/media?as=mp4`);
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe('audio/mp4');
+    expect(res.headers['cache-control']).toBe('no-store');
+    const img = await receivedFile();
+    expect((await get('ana', `/messages/${img.messageId}/media?as=mp4`)).statusCode).toBe(422);
+  });
+
+  it('with the real ffmpeg: webm/opus becomes ogg/opus with its duration, and ogg becomes mp4', async () => {
+    converter.mode = 'real';
+    const webm = execFileSync('ffmpeg', [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=440:duration=2',
+      '-c:a',
+      'libopus',
+      '-f',
+      'webm',
+      'pipe:1',
+    ]);
+    const { conversationId } = await receivedFile();
+    const res = await upload(
+      'ana',
+      conversationId,
+      { kind: 'voice', clientMessageId: randomUUID() },
+      webm,
+      'audio/webm;codecs=opus',
+    );
+    converter.mode = 'fake';
+    expect(res.statusCode).toBe(202);
+    expect(res.json().media.seconds).toBe(2);
+    const key = sentMediaKey(
+      { agencyId: id.agency, companyId: id.x, numberId: id.nx },
+      res.json().id === undefined
+        ? ''
+        : ((
+            await withSystem(owner.db, (tx) =>
+              tx.select().from(schema.messages).where(eq(schema.messages.id, res.json().id)),
+            )
+          )[0]?.clientMessageId as string),
+    );
+    const ogg = await object(key);
+    expect(ogg.subarray(0, 4).toString()).toBe('OggS');
+    const mp4 = await real.toMp4(ogg);
+    expect(mp4.data.subarray(4, 8).toString()).toBe('ftyp');
+  });
+
+  it('kills a conversion past its time limit and refuses past the concurrency limit (criterion 26)', async () => {
+    // a stand-in ffmpeg that never ends
+    const dir = mkdtempSync(join(tmpdir(), 'sb-slow-'));
+    const binary = join(dir, 'ffmpeg');
+    writeFileSync(binary, '#!/bin/sh\nsleep 30\n');
+    chmodSync(binary, 0o755);
+    const slow = createFfmpeg({ timeoutMs: 300, concurrency: 1, binary });
+    const started = Date.now();
+    const a = slow.toVoiceNote(Buffer.from('x'));
+    await expect(slow.toMp4(Buffer.from('x'))).rejects.toThrow('busy');
+    await expect(a).rejects.toMatchObject({ reason: 'timeout' });
+    expect(Date.now() - started).toBeLessThan(5000);
+    rmSync(dir, { recursive: true, force: true });
+  });
+});

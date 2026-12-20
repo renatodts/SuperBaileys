@@ -32,3 +32,21 @@ export async function api<T>(
   if (!res.ok) throw new ApiError(res.status, body.error as string | undefined, body);
   return body as T;
 }
+
+/** Sends a file as the raw request body (04-inbox-media `POST /conversations/:id/media`). */
+export async function uploadFile<T>(
+  path: string,
+  file: Blob,
+  query: Record<string, string>,
+): Promise<T> {
+  const res = await fetch(`/api${path}?${new URLSearchParams(query)}`, {
+    method: 'POST',
+    headers: { 'x-sb-csrf': '1', 'content-type': file.type || 'application/octet-stream' },
+    body: file,
+    cache: 'no-store',
+  });
+  if (res.status === 401 && typeof window !== 'undefined') window.location.href = '/login';
+  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) throw new ApiError(res.status, body.error as string | undefined, body);
+  return body as T;
+}

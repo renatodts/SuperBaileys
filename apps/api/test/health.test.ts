@@ -1,9 +1,9 @@
 import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import { createS3, ensureBucket } from '@superbaileys/shared';
 import { Redis } from 'ioredis';
 import postgres from 'postgres';
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
-import { createS3, ensureBucket } from '../src/s3.js';
 
 const PG_URL =
   process.env.TEST_DATABASE_OWNER_URL ??

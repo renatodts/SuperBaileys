@@ -3,8 +3,11 @@ import {
   contactLabel,
   errorText,
   eventText,
+  fileSize,
   kindLabel,
+  mediaStateText,
   numberStatusLabel,
+  uploadKindOf,
   VIEWS,
 } from '../lib/format';
 
@@ -35,5 +38,37 @@ describe('panel wording (03-inbox)', () => {
     expect(numberStatusLabel('logged_out')).toBe('Deslogado');
     expect(errorText('already_owned', 'Fulano')).toBe('Fulano já está atendendo esta conversa.');
     expect(contactLabel({ name: null, phone: '5511999990000' })).toBe('+5511999990000');
+  });
+});
+
+describe('media wording (04-inbox-media)', () => {
+  it('file sizes (criterion 14)', () => {
+    expect(fileSize(900)).toBe('900 B');
+    expect(fileSize(820 * 1024)).toBe('820 KB');
+    expect(fileSize(1.2 * 1024 * 1024)).toBe('1,2 MB');
+  });
+
+  it('what a bubble says while the file is not there (criterion 8)', () => {
+    expect(mediaStateText({ status: 'pending' })).toBe('Baixando mídia…');
+    expect(mediaStateText({ status: 'failed' })).toBe('Mídia indisponível');
+    expect(mediaStateText({ status: 'unavailable' })).toBe('Mídia indisponível');
+    expect(mediaStateText({ status: 'too_large' })).toBe(
+      'Mídia indisponível - arquivo grande demais, veja no celular',
+    );
+    expect(mediaStateText({ status: 'stored', url: '/api/messages/1/media' })).toBeNull();
+    expect(mediaStateText(null)).toBeNull();
+  });
+
+  it('which kind a picked file is sent as (criterion 15)', () => {
+    expect(uploadKindOf('image/png')).toBe('image');
+    expect(uploadKindOf('image/gif')).toBe('document');
+    expect(uploadKindOf('audio/mpeg')).toBe('audio');
+    expect(uploadKindOf('application/pdf')).toBe('document');
+    expect(uploadKindOf('')).toBe('document');
+  });
+
+  it('upload errors', () => {
+    expect(errorText('too_large')).toBe('Arquivo acima de 16 MB');
+    expect(errorText('unsupported_audio')).toMatch(/áudio/);
   });
 });
