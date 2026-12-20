@@ -866,7 +866,9 @@ export function Bubble({ m, onReply }: { m: TimelineItem; onReply?: (() => void)
           Nota interna · {m.author.type === 'bot' ? 'Bot' : m.author.name}
         </div>
       )}
-      {m.direction === 'out' && m.author.type === 'bot' && <div className="label">Bot</div>}
+      {m.direction === 'out' && m.author.type === 'bot' && (
+        <div className="label">{m.author.name ? `Bot · ${m.author.name}` : 'Bot'}</div>
+      )}
       {m.direction === 'out' && m.author.type === 'phone' && (
         <div className="label">Enviada pelo celular</div>
       )}

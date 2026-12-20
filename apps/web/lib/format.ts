@@ -56,6 +56,13 @@ export function eventText(e: TimelineItem['event']): string {
       return `${botName(e.agentName)} começou a atender`;
     case 'bot_end':
       return `${botName(e.agentName)} saiu: ${END_REASON[String(e.reason)] ?? 'saiu da conversa'}`;
+    // 14-ai-step criteria 24, 28
+    case 'bot_route':
+      return e.route === 'sem_decisao'
+        ? `${botName(e.agentName)}: IA ${e.aiAgentName ?? ''} ficou sem decisão`
+        : `${botName(e.agentName)}: IA ${e.aiAgentName ?? ''} escolheu a rota ${e.route ?? ''}`;
+    case 'bot_bridge':
+      return `${botName(e.agentName)}: passou para o fluxo ${e.to ?? ''}`;
     default:
       return 'Atualização da conversa';
   }

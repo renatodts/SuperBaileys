@@ -1,4 +1,5 @@
 import { type AiClient, AiError, PRESETS } from '@superbaileys/ai';
+import { readAiAnswer } from '@superbaileys/bot-engine';
 import {
   type AiActor,
   type AiConfig,
@@ -15,7 +16,9 @@ import {
   listAiAgents,
   listConnections,
   MODELS_SHOWN,
+  prepareSimAi,
   recordUsage,
+  simulateAiChoice,
   type Tx,
   updateAiAgent,
   updateConnection,
@@ -25,6 +28,7 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import { simulateBody } from './bot-routes.js';
 import type { Auth } from './session.js';
 
 // AI connections, AI agents and "Testar" (13-ai-agents, AD-034). Rules live in `@superbaileys/db`
@@ -100,6 +104,18 @@ const testBody = z
         z
           .object({ role: z.enum(['user', 'assistant']), content: z.string().max(100_000) })
           .strict(),
+      )
+      .max(1000),
+  })
+  .strict();
+
+const simAiBody = simulateBody
+  .omit({ text: true })
+  .extend({
+    state: simulateBody.shape.state.unwrap(),
+    transcript: z
+      .array(
+        z.object({ role: z.enum(['customer', 'bot']), text: z.string().max(100_000) }).strict(),
       )
       .max(1000),
   })
@@ -387,6 +403,88 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         promptTokens: result.promptTokens,
         completionTokens: result.completionTokens,
         durationMs,
+      };
+    }),
+  );
+
+  // The flow "Testar" at an AI step (14-ai-step criteria 32, 33): the real model, the draft
+  // flow, the saved AI agent; the same counters and budget as the agent "Testar".
+  app.post(
+    '/bot-agents/simulate-ai',
+    authed(async (req, _reply, auth) => {
+      const a = actorOf(auth);
+      const body = parse(simAiBody, req.body);
+      const role = a.roleIn(body.companyId);
+      if (!role) throw new InboxError(404, 'not_found');
+      if (role !== 'admin') throw new InboxError(403, 'forbidden');
+      if (body.transcript.some((l) => !l.text.trim() || l.text.length > 4000)) {
+        throw new InboxError(400, 'invalid_messages');
+      }
+      let call: Awaited<ReturnType<typeof prepareSimAi>>;
+      try {
+        call = await scoped(auth, (tx) =>
+          prepareSimAi(tx, a, cfg, { ...body, companyIds: companyIdsOf(auth) }),
+        );
+      } catch (err) {
+        return aiFailure(err);
+      }
+      if (!(await withinRate(redis, `ai:test:${body.companyId}`, TEST_PER_MINUTE))) {
+        throw new InboxError(429, 'test_rate_limited');
+      }
+      const release = await takeSlot(redis, `ai:test:busy:${body.companyId}`, TEST_IN_FLIGHT);
+      if (!release) throw new InboxError(429, 'test_busy');
+      const started = Date.now();
+      let result: Awaited<ReturnType<AiClient['chat']>> | null = null;
+      let failure: AiError | null = null;
+      try {
+        result = await client.chat(call.conn, {
+          model: call.model,
+          messages: call.messages,
+          ...(call.temperature !== undefined ? { temperature: call.temperature } : {}),
+          maxTokens: call.maxTokens,
+          tools: call.tools,
+        });
+      } catch (err) {
+        if (!(err instanceof AiError)) {
+          await release();
+          throw err;
+        }
+        failure = err;
+      }
+      const durationMs = Date.now() - started;
+      try {
+        await scoped(auth, (tx) =>
+          recordUsage(tx, {
+            agencyId: a.agencyId,
+            companyId: body.companyId,
+            agentId: call.aiAgentId,
+            connectionId: call.connectionId,
+            source: 'test',
+            model: call.model,
+            promptTokens: result?.promptTokens ?? 0,
+            completionTokens: result?.completionTokens ?? 0,
+            durationMs,
+            outcome: failure ? failure.code : 'ok',
+          }),
+        );
+      } finally {
+        await release();
+      }
+      if (failure || !result) return (failure as AiError).toJSON();
+      const choice = readAiAnswer(call.step, result);
+      if (!choice) return { ok: false, code: 'empty_answer' };
+      const sim = await scoped(auth, (tx) =>
+        simulateAiChoice(tx, auth.actor, body, choice, call.aiAgentName),
+      );
+      return {
+        ok: true,
+        ...sim,
+        ai: {
+          agentName: call.aiAgentName,
+          promptTokens: result.promptTokens,
+          completionTokens: result.completionTokens,
+          durationMs,
+        },
       };
     }),
   );
