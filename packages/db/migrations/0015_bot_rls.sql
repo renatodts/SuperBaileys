@@ -1,4 +1,4 @@
--- Bot by flow (10-bot door 1, AD-030): company-scoped tenant isolation (AD-003) and composite
+-- Bot by flow (11-bot door 1, AD-032): company-scoped tenant isolation (AD-003) and composite
 -- tenant FKs, so a number links only to an agent of its own company and a run only to a
 -- conversation and an agent of its own company. Hand-written: drizzle-kit does not emit composite
 -- FKs to non-pk keys, column-list SET NULL, check constraints or FORCE RLS.

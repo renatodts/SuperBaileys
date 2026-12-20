@@ -155,7 +155,7 @@ export async function processWaInbound(
     }
   }
   if (changed && realtime) await realtime(conversationEvent(changed, 'message'));
-  // The bot's turn, on every attempt: a retry re-queues what a crash left pending (10-bot 19).
+  // The bot's turn, on every attempt: a retry re-queues what a crash left pending (11-bot 19).
   // It needs the queue connection, which the worker always passes with `media`.
   if (media) {
     const outcome = await botOnInbound(db, {
@@ -178,7 +178,7 @@ export interface BotDeliveryOptions {
 
 /**
  * After the bot's transaction committed: queue its messages (priority below attendants',
- * criterion 42), its delayed jobs, and the realtime events (10-bot criteria 7, 32, 41).
+ * criterion 42), its delayed jobs, and the realtime events (11-bot criteria 7, 32, 41).
  */
 export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOptions): Promise<void> {
   const prefix = options.prefix ? { prefix: options.prefix } : {};

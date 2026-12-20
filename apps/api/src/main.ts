@@ -100,7 +100,16 @@ runMain(logger, async () => {
   await app.listen({ port: config.PORT, host: '0.0.0.0' });
   logger.info({ port: config.PORT }, 'api listening');
 
+  // On SIGTERM (a deploy replacing this container, or a stop): end the live SSE streams first, so
+  // browsers reconnect to the new instance and app.close() is not held open by them, then let
+  // in-flight requests finish. A hung close still exits before the container's stop grace period.
+  let stopping = false;
   const shutdown = async () => {
+    if (stopping) return;
+    stopping = true;
+    const force = setTimeout(() => process.exit(1), 20_000);
+    force.unref();
+    hub.closeAll();
     await app.close();
     await systemQueue.close();
     subscriber.disconnect();
@@ -109,6 +118,6 @@ runMain(logger, async () => {
     await owner.close();
     process.exit(0);
   };
-  process.once('SIGTERM', shutdown);
-  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', () => void shutdown());
+  process.once('SIGINT', () => void shutdown());
 });

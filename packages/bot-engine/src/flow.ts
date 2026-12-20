@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Flow JSON v1 (10-bot door 3). The contract the editor writes, the api validates on every save
+// Flow JSON v1 (11-bot door 3). The contract the editor writes, the api validates on every save
 // and the worker runs. Phase 2 (AI agents) adds a new agent kind, not new fields here.
 
 export const FLOW_VERSION = 1;

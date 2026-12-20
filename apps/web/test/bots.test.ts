@@ -12,7 +12,7 @@ import {
 import { activityText } from '../lib/crm';
 import { eventText } from '../lib/format';
 
-// 10-bot presentation helpers (criteria 3, 30, 31, 32).
+// 11-bot presentation helpers (criteria 3, 30, 31, 32).
 
 const flow: Flow = {
   version: 1,

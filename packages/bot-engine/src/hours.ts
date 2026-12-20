@@ -1,4 +1,4 @@
-// Business hours (10-bot criterion 32): weekday (0 = Sunday ... 6 = Saturday) -> ranges
+// Business hours (11-bot criterion 32): weekday (0 = Sunday ... 6 = Saturday) -> ranges
 // `HH:MM-HH:MM` in the agent's time zone. A day with no range is closed all day. A range is
 // [start, end): 08:00-18:00 is open at 17:59 and closed at 18:00.
 

@@ -1,6 +1,6 @@
 import type { Flow, Step } from './flow.js';
 
-// Pure execution of a flow (10-bot criteria 7-9, 20, 22, 24-29). The caller (the worker through
+// Pure execution of a flow (11-bot criteria 7-9, 20, 22, 24-29). The caller (the worker through
 // `packages/db/src/bot.ts`, or the editor's "Testar") owns persistence, ownership and sending.
 
 /** Steps run for one customer message before the run hands off as a loop (criterion 20). */

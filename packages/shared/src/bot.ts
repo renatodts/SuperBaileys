@@ -1,7 +1,7 @@
 import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
 
-// Bot jobs (10-bot door 2, AD-030): delayed work of the worker on its own queue.
+// Bot jobs (11-bot door 2, AD-032): delayed work of the worker on its own queue.
 
 export const BOT_QUEUE = 'bot-events';
 

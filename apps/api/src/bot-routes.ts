@@ -13,7 +13,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { CrmRouteContext } from './crm-routes.js';
 
-// Bot agent routes (10-bot, AD-030). Rules live in `@superbaileys/db` bot-agents.ts and the flow
+// Bot agent routes (11-bot, AD-032). Rules live in `@superbaileys/db` bot-agents.ts and the flow
 // contract in `@superbaileys/bot-engine`; these only parse, scope (AD-018) and publish after the
 // commit: `number` when links change, `message` for each conversation whose run ended.
 

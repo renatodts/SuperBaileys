@@ -226,3 +226,18 @@ export function moveCard(board: Board, dealId: string, toStageId: string): Board
     }),
   };
 }
+
+/** The number on the chat's "Negócios" button: the contact's open deals (10: criterion 10). */
+export function openDealCount(items: Pick<DealItem, 'status'>[]): number {
+  return items.filter((d) => d.status === 'open').length;
+}
+
+/** "Ver todos no funil": Vendas on the conversation's company, filtered by the contact's id (13). */
+export function funnelHref(companyId: string, contactId: string): string {
+  return `/sales?${new URLSearchParams({ companyId, contact: contactId })}`;
+}
+
+/** The Vendas page's starting company: the address's, when it is one of the user's (13). */
+export function initialCompany(companies: { id: string }[], wanted: string | undefined): string {
+  return companies.find((c) => c.id === wanted)?.id ?? companies[0]?.id ?? '';
+}

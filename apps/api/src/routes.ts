@@ -417,7 +417,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       );
       const now = new Date();
       return rows.map(({ n, companyName }) => ({
-        /** The flow agent answering on it (10-bot criterion 6). */
+        /** The flow agent answering on it (11-bot criterion 6). */
         botAgent: agents.get(n.id) ?? null,
         id: n.id,
         company: { id: n.companyId, name: companyName },
@@ -553,6 +553,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       send: (e: RealtimeEvent) => {
         res.write(`event: change\ndata: ${JSON.stringify(e)}\n\n`);
       },
+      close: () => close(),
     };
     const remove = hub.add(client);
     const ping = setInterval(() => res.write(': ping\n\n'), deps.pingMs ?? 25_000);

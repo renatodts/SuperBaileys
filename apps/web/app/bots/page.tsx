@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function BotsPage() {
   const me = await requireMe();
-  // 10-bot criterion 1: "Bots" is for company admins and agency masters
+  // 11-bot criterion 1: "Bots" is for company admins and agency masters
   if (!canWork(me) || !me.canManageTeam) redirect('/');
   return <BotList me={me} />;
 }

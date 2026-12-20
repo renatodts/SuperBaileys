@@ -12,7 +12,7 @@ import {
   createDb,
   waitForDatabase,
 } from '@superbaileys/db';
-import { createS3, ensureBucket, s3MediaStore } from '@superbaileys/shared';
+import { createS3, ensureBucket, s3MediaStore, WA_KEYS } from '@superbaileys/shared';
 import { Redis } from 'ioredis';
 import { redisReady } from './lock.js';
 import { GatewayManager } from './manager.js';
@@ -89,6 +89,13 @@ runMain(logger, async () => {
     force.unref();
     try {
       await manager.shutdown();
+      // The locks are free now: nudge the other gateways (during a deploy, the new container that
+      // is already running) to take the numbers at once instead of at their next reconcile.
+      // Bounded: with Redis down the publish would wait in the offline queue until the force exit.
+      await Promise.race([
+        redis.publish(WA_KEYS.control, '{}').catch(() => undefined),
+        new Promise((r) => setTimeout(r, 1000).unref()),
+      ]);
       await publisher.close();
     } finally {
       health.close();

@@ -578,6 +578,35 @@ describe('S3: deals of a contact', () => {
     expect((await ana.get('/deals')).statusCode).toBe(400);
   });
 
+  it('filters the board and a stage page by the contact id, never by text (10: 13a)', async () => {
+    const mine = await newDeal('bruno', {
+      contactId: c.alvaro,
+      title: 'Filtro do Álvaro',
+      valueCents: 700,
+    });
+    await newDeal('bruno', { contactId: c.bruno, title: 'Álvaro no título, outro contato' });
+    const b = await board('bruno', `?companyId=${id.x}&contact=${c.alvaro}`);
+    const all = b.stages.flatMap((s) => s.items);
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every((i) => i.id === mine || i.title !== 'Álvaro no título, outro contato')).toBe(
+      true,
+    );
+    expect(all.map((i) => i.id)).toContain(mine);
+    const bruno = await as('bruno');
+    const contactDeals = (await bruno.get(`/deals?contactId=${c.alvaro}&status=open`)).json();
+    const total = b.stages.reduce((n, s) => n + s.count, 0);
+    expect(total).toBe(contactDeals.total);
+    const first = b.stages.find((s) => s.items.some((i) => i.id === mine));
+    const page = (await bruno.get(`/deals?stageId=${first?.id}&contact=${c.alvaro}`)).json();
+    expect(page.items.every((i: { contact: { id: string } }) => i.contact.id === c.alvaro)).toBe(
+      true,
+    );
+    // a contact of another company: empty stages, never someone else's deals
+    const other = await board('bruno', `?companyId=${id.x}&contact=${c.inY}`);
+    expect(other.stages.every((s) => s.count === 0 && s.items.length === 0)).toBe(true);
+    expect((await bruno.get(`/board?companyId=${id.x}&contact=abc`)).statusCode).toBe(400);
+  });
+
   it('creates a deal from the chat for a company with no funnel yet (25, 26)', async () => {
     const fresh = await withSystem(owner.db, async (tx) => {
       const [co] = await tx

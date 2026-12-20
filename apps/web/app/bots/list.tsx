@@ -8,7 +8,7 @@ import { TopBar, useRealtime } from '../chrome';
 import { ErrorLine } from '../ui';
 import { Icon } from '../visual';
 
-/** "Bots" (10-bot criteria 1, 2): the company's flow agents. */
+/** "Bots" (11-bot criteria 1, 2): the company's flow agents. */
 export function BotList({ me }: { me: Me }) {
   const companies = me.companies
     .filter((c) => c.role === 'admin' || me.isMaster)

@@ -1,0 +1,34 @@
+// Shared by the seed and the tests (10-chat-voice-deals S3).
+
+export const E2E_EMAIL = 'ana@e2e.test';
+export const E2E_PASSWORD = 'e2e-password-123';
+
+/** Twelve custom fields: enough to overflow the contact panel (criterion 17). */
+export const FIELD_LABELS = [
+  'Aroma favorito',
+  'Tipo preferido',
+  'Canal de origem',
+  'Data de aniversário',
+  'Data da última compra',
+  'Total já gasto',
+  'Cidade',
+  'CNPJ',
+  'Bairro',
+  'Indicado por',
+  'Tamanho',
+  'Observação fixa',
+];
+
+export interface Seeded {
+  companyId: string;
+  otherCompanyId: string;
+  contactId: string;
+  conversationId: string;
+}
+
+/** What run.mjs seeded, handed to the tests in `E2E_SEED`. */
+export function seeded(): Seeded {
+  const raw = process.env.E2E_SEED;
+  if (!raw) throw new Error('E2E_SEED is missing: run the suite with `pnpm e2e`');
+  return JSON.parse(raw) as Seeded;
+}

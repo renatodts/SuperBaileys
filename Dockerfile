@@ -15,8 +15,11 @@ RUN pnpm deploy --legacy --filter=@superbaileys/api --prod /out/api \
  && pnpm deploy --legacy --filter=@superbaileys/wa-gateway --prod /out/wa-gateway
 
 FROM node:24-slim AS node-app
-ENV NODE_ENV=production
+ENV NODE_ENV=production HEALTH_PATH=/health
 WORKDIR /app
+# Healthcheck for Coolify's rolling updates and plain Docker; each app sets PORT (and web HEALTH_PATH).
+COPY infra/healthcheck.mjs /healthcheck.mjs
+HEALTHCHECK --interval=5s --timeout=4s --start-period=5s --retries=30 CMD ["node", "/healthcheck.mjs"]
 USER node
 
 FROM node-app AS api
@@ -50,6 +53,6 @@ CMD ["node", "dist/main.js"]
 FROM node-app AS web
 COPY --from=build --chown=node /repo/apps/web/.next/standalone ./
 COPY --from=build --chown=node /repo/apps/web/.next/static ./apps/web/.next/static
-ENV PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1
+ENV PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1 HEALTH_PATH=/status
 EXPOSE 3000
 CMD ["node", "apps/web/server.js"]

@@ -30,7 +30,7 @@ import {
 } from './schema.js';
 import { withTenant } from './tenant.js';
 
-// Bot by flow (10-bot, AD-030): the entry rule, ownership, limits and persistence of a run. The
+// Bot by flow (11-bot, AD-032): the entry rule, ownership, limits and persistence of a run. The
 // flow itself runs in `@superbaileys/bot-engine` (pure). Worker functions take the runtime pool
 // and scope themselves to the event's company; api functions (bot-agents.ts) take a transaction.
 

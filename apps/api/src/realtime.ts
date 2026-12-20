@@ -6,6 +6,8 @@ export interface RealtimeClient {
   /** What the stream may see; replaced every 60 s, null closes it (criterion 8). */
   ctx: TenantContext | null;
   send: (event: RealtimeEvent) => void;
+  /** Ends the stream; the browser's EventSource reconnects by itself. */
+  close: () => void;
 }
 
 /** Whether a session with `ctx` may see `event` (criterion 8). */
@@ -41,6 +43,14 @@ export class RealtimeHub {
   add(client: RealtimeClient): () => void {
     this.clients.add(client);
     return () => this.clients.delete(client);
+  }
+
+  /**
+   * Ends every stream, on shutdown: the browsers reconnect at once, through the proxy, to the
+   * instance that replaces this one, and refetch what changed meanwhile.
+   */
+  closeAll(): void {
+    for (const c of [...this.clients]) c.close();
   }
 
   get size(): number {

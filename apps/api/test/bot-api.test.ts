@@ -8,7 +8,7 @@ import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 
-// 10-bot: agent routes, number links, "Testar", "Não usar bot" and the human taking a bot
+// 11-bot: agent routes, number links, "Testar", "Não usar bot" and the human taking a bot
 // conversation, through the api against real Postgres and Redis (criteria 1-6, 10, 30, 33-38).
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';

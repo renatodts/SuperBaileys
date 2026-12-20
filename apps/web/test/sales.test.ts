@@ -161,3 +161,27 @@ describe('contact deletion refused for deals (criterion 34, review finding 1)', 
     );
   });
 });
+
+// 10-chat-voice-deals criteria 10, 13.
+describe('chat deals helpers', () => {
+  it('counts only open deals', async () => {
+    const { openDealCount } = await import('../lib/sales');
+    expect(openDealCount([{ status: 'open' }, { status: 'open' }, { status: 'won' }])).toBe(2);
+    expect(openDealCount([{ status: 'lost' }])).toBe(0);
+    expect(openDealCount([])).toBe(0);
+  });
+
+  it('links the funnel by company and contact id', async () => {
+    const { funnelHref } = await import('../lib/sales');
+    expect(funnelHref('k1', 'c1')).toBe('/sales?companyId=k1&contact=c1');
+  });
+
+  it('starts on the address company only when it is one of the user companies', async () => {
+    const { initialCompany } = await import('../lib/sales');
+    const mine = [{ id: 'a' }, { id: 'b' }];
+    expect(initialCompany(mine, 'b')).toBe('b');
+    expect(initialCompany(mine, 'zz')).toBe('a');
+    expect(initialCompany(mine, undefined)).toBe('a');
+    expect(initialCompany([], 'b')).toBe('');
+  });
+});
