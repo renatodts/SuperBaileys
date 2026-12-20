@@ -197,6 +197,7 @@ button.link {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+}
 
 /* AI connections and agents (13-ai-agents): the Bots tabs, the connections list and its usage table. */
 .tabs a {
