@@ -15,6 +15,9 @@ const paths = {
   lock: 'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
   tick: 'm5 12 5 5L20 7',
   file: 'M5 2h9l5 5v15H5ZM14 2v6h5M9 13h6m-6 4h4',
+  contacts:
+    'M4 3h14q2 0 2 2v14q0 2-2 2H4ZM8 3v18M14 11a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm-4 5q1-3 4-3t4 3',
+  tag: 'M3 3h8l10 10-8 8L3 11ZM7.5 7.5h.01',
 };
 
 export function Icon({ name, size = 19 }: { name: keyof typeof paths; size?: number }) {

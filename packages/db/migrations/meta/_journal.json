@@ -71,6 +71,20 @@
       "when": 1797754800212,
       "tag": "0009_read_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797788479504,
+      "tag": "0010_crm",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797788483530,
+      "tag": "0011_crm_rls",
+      "breakpoints": true
     }
   ]
 }

@@ -47,6 +47,7 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import { auditLogin, registerAccountRoutes } from './accounts-routes.js';
 import { registerBrandingRoutes } from './branding-routes.js';
+import { registerCrmRoutes } from './crm-routes.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
 import type { RealtimeHub } from './realtime.js';
 import {
@@ -501,6 +502,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   }
 
   registerBrandingRoutes(app, { db, media: deps.media, authed, log: app.log });
+
+  registerCrmRoutes(app, { authed, scoped, idParam, publish });
 
   if (deps.media) {
     registerMediaRoutes(app, {

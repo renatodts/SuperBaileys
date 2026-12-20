@@ -225,10 +225,14 @@ export const contacts = pgTable(
     jid: text('jid'),
     /** WhatsApp's anonymous id (`<n>@lid`). */
     lid: text('lid'),
+    /** Custom field values keyed by `custom_fields.key` (08-crm door 1, AD-028). */
+    customFields: jsonb('custom_fields').notNull().default(sql`'{}'::jsonb`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
+    // Not unique (08-crm break C1): a CRM rule must never make an inbound message fail.
+    index('contacts_company_phone_idx').on(t.companyId, t.phone).where(sql`${t.phone} is not null`),
     uniqueIndex('contacts_company_jid_key').on(t.companyId, t.jid).where(sql`${t.jid} is not null`),
     uniqueIndex('contacts_company_lid_key').on(t.companyId, t.lid).where(sql`${t.lid} is not null`),
     uniqueIndex('contacts_id_tenant_key').on(t.id, t.agencyId, t.companyId),
@@ -386,4 +390,60 @@ export const auditLog = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('audit_log_agency_idx').on(t.agencyId, t.createdAt.desc(), t.id)],
+);
+
+// CRM (08-crm, AD-028). Company-scoped RLS and composite tenant FKs live in the hand-written
+// migration `0011_crm_rls.sql`.
+
+export const tags = pgTable(
+  'tags',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    name: text('name').notNull(),
+    color: text('color').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('tags_company_name_key').on(t.companyId, sql`lower(${t.name})`),
+    uniqueIndex('tags_id_tenant_key').on(t.id, t.agencyId, t.companyId),
+  ],
+);
+
+export const contactTags = pgTable(
+  'contact_tags',
+  {
+    contactId: uuid('contact_id').notNull(),
+    tagId: uuid('tag_id').notNull(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.contactId, t.tagId] }),
+    index('contact_tags_tag_idx').on(t.tagId),
+  ],
+);
+
+export const customFieldType = pgEnum('custom_field_type', ['text', 'number', 'date', 'select']);
+
+export const customFields = pgTable(
+  'custom_fields',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    /** Immutable; `^[a-z][a-z0-9_]{0,39}$`. */
+    key: text('key').notNull(),
+    label: text('label').notNull(),
+    /** Immutable. */
+    type: customFieldType('type').notNull(),
+    /** Options of a `select` field; `[]` otherwise. */
+    options: jsonb('options').notNull().default(sql`'[]'::jsonb`),
+    position: integer('position').notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('custom_fields_company_key_key').on(t.companyId, t.key)],
 );
