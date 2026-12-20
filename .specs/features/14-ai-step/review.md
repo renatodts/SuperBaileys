@@ -1,4 +1,5 @@
 verified_sha: cca4a7df541379a840debab25fe89f41785c4b86
+fix_pass_sha: 805f259c521ea5d8eda50426e692bd590b31af61
 
 # Review: 14-ai-step ("Chat com IA" step, routes, bridges)
 
