@@ -1,7 +1,7 @@
 # Monorepo skeleton and local dev infra
 
 **Approved**: 2026-12-20 - product-owner proxy: "Aprovado, pode construir o esqueleto assim e depois partir pro gateway do Baileys." - Approved by proxy under Renato's standing authorization of 2026-12-20
-**Settled mid-build:** none
+**Settled mid-build:** Renato, 2026-12-20: "Sim, pode ser por feature. mantenha elas, no entanto, atualizando o nosso painel de status =)" - each feature runs in its own thread; this one stops after the skeleton lands on main. Built mid-way: api health also checks S3 (added to Surface, criteria 2 and 4).
 **Review:** pending
 **Fix pass:** pending
 **Break the plan:** round 1 - critical: 1 - C1 app role never wired: added `DATABASE_OWNER_URL`/`APP_DB_PASSWORD`, `ensureAppRole()`, boot check (criterion 20); high: H1 bypass flag dropped for owner-pool `withSystem`, settings transaction-local; H2 company-level RLS (criterion 21); H3 `rls-coverage` test (22); H4 all secrets checked, only web/api published (6, 18); H5 MinIO archived -> SeaweedFS behind S3 API, asked as Q4; H6 migration advisory lock (23); H7 web rendered per request with `API_INTERNAL_URL` (4); H8 local `pnpm verify` is the gate, CI a signal (19, Problem)
@@ -63,7 +63,7 @@ those packages and are covered by Vitest suites that run against a real Postgres
 1. developer or operator -> compose (door 6) via `pnpm infra:up` or `docker compose up` - starts Postgres 17, Redis 7, SeaweedFS (S3)
 2. `apps/api` (new) boots -> `@superbaileys/config` (new) validates env, refuses bad production secrets
 3. `apps/api` -> `@superbaileys/db` (door 3) `runMigrations()` takes an advisory lock and applies pending migrations over `DATABASE_OWNER_URL`, then `ensureAppRole()` creates or updates role `superbaileys_app` with `APP_DB_PASSWORD` and grants DML plus default privileges, then `bootstrapSuperAdmin()` creates the first super-admin from env if none exists; then the runtime pool on `DATABASE_URL` asserts its role is not superuser and has no BYPASSRLS
-4. `apps/api` serves `GET /health` -> pings Postgres (as `app` role) and Redis, answers `{status, checks}`
+4. `apps/api` serves `GET /health` -> pings Postgres (as `app` role), Redis and S3, answers `{status, checks}`
 5. `apps/worker` (new) and `apps/wa-gateway` (new) boot -> validate env, connect Redis, expose `GET /health` on their own port; worker consumes the `system` queue
 6. `apps/web` (door 1, Next.js) renders `/` dynamically on every request -> server-side fetch of `${API_INTERNAL_URL}/health` (no cache), shows each service status
 7. out: tenant-scoped reads go through `withTenant(db, {agencyId, companyIds}, fn)` which sets `app.agency_id` and `app.company_ids` transaction-locally; RLS filters rows. Instance-level work (super-admin) uses `withSystem(fn)` on the owner pool, never a bypass flag
@@ -117,7 +117,7 @@ move it belong to a later feature.
 
 | Route                                          | In   | Out                                                                                                    | Status                                        | Who                                                             |
 | ---------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------- | --------------------------------------------------------------- |
-| `GET /health` (api :3001)                      | none | `{status, checks: {postgres, redis}, version}` (status `ok` or `degraded`, each check `ok` or `error`) | `200` when all ok, `503` when any check fails | anyone (no tenant data)                                         |
+| `GET /health` (api :3001)                      | none | `{status, checks: {postgres, redis, s3}, version}` (status `ok` or `degraded`, each check `ok` or `error`) | `200` when all ok, `503` when any check fails | anyone (no tenant data)                                         |
 | `GET /health` (worker :3002, wa-gateway :3003) | none | `{status, checks: {redis}, version}`                                                                   | `200`, `503`                                  | anyone; not published outside the compose network in production |
 | `GET /` (web :3000)                            | none | HTML with each service status                                                                          | `200`                                         | anyone                                                          |
 
@@ -147,7 +147,7 @@ Infra up, api health reports real Postgres and Redis state, web shows it.
 2. WHEN `GET /health` is called on the api and Postgres and Redis answer THEN the api SHALL respond `200` with `{status: "ok", checks: {postgres: "ok", redis: "ok"}}`
 3. IF Postgres or Redis does not answer within 2 seconds THEN the api `GET /health` SHALL respond `503` with `status: "degraded"` and the failing check `"error"`
    - Redis stopped -> 503 `checks.redis = "error"`, `checks.postgres = "ok"`
-4. WHEN a visitor opens web `/` THEN the system SHALL render it on that request (never prerendered at build) and show the product name "SuperBaileys" and one line per service (api, postgres, redis) with "ok" or "error"; IF the api is unreachable THEN it SHALL show "api: error" and still render with 200
+4. WHEN a visitor opens web `/` THEN the system SHALL render it on that request (never prerendered at build) and show the product name "SuperBaileys" and one line per service (api, postgres, redis, s3) with "ok" or "error"; IF the api is unreachable THEN it SHALL show "api: error" and still render with 200
 5. The repository SHALL git-ignore `.env` and every `.env.*` file except `.env.example`
 
 ### S2: Config refuses unsafe production setups (P1)

@@ -1,0 +1,87 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { apiSchema, createLogger, loadConfig, runMain } from '@superbaileys/config';
+import {
+  assertRestrictedRole,
+  bootstrapSuperAdmin,
+  createDb,
+  defaultMigrationsDir,
+  ensureAppRole,
+  runMigrations,
+} from '@superbaileys/db';
+import { QUEUES, type SystemPing } from '@superbaileys/shared';
+import { Queue } from 'bullmq';
+import { Redis } from 'ioredis';
+import { buildApp } from './app.js';
+import { createS3, ensureBucket, pingS3 } from './s3.js';
+
+const logger = createLogger('api');
+
+/** Bundled builds ship migrations beside main.js; dev and tests use the db package's folder. */
+function migrationsDir(configured: string | undefined): string {
+  if (configured) return configured;
+  const bundled = fileURLToPath(new URL('./migrations', import.meta.url));
+  return existsSync(bundled) ? bundled : defaultMigrationsDir;
+}
+
+runMain(logger, async () => {
+  const config = loadConfig(apiSchema);
+
+  await runMigrations(config.DATABASE_OWNER_URL, migrationsDir(config.MIGRATIONS_DIR));
+  logger.info('migrations applied');
+  await ensureAppRole(config.DATABASE_OWNER_URL, config.APP_DB_PASSWORD);
+
+  const owner = createDb(config.DATABASE_OWNER_URL, { max: 2 });
+  const result = await bootstrapSuperAdmin(owner.db, {
+    email: config.SUPERADMIN_EMAIL,
+    password: config.SUPERADMIN_PASSWORD,
+  });
+  if (result === 'created') logger.info('super-admin created');
+  if (result === 'skipped') {
+    logger.warn(
+      'no super-admin exists: set SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD and restart to create one',
+    );
+  }
+
+  const runtime = createDb(config.DATABASE_URL);
+  await assertRestrictedRole(runtime.sql);
+
+  const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+  const s3 = createS3({
+    endpoint: config.S3_ENDPOINT,
+    region: config.S3_REGION,
+    accessKey: config.S3_ACCESS_KEY,
+    secretKey: config.S3_SECRET_KEY,
+  });
+  await ensureBucket(s3, config.S3_BUCKET);
+
+  const systemQueue = new Queue<SystemPing>(QUEUES.system, { connection: redis });
+  const ping: SystemPing = {
+    type: 'system.ping',
+    id: crypto.randomUUID(),
+    sentAt: new Date().toISOString(),
+    from: 'api',
+  };
+  await systemQueue.add('system.ping', ping, { removeOnComplete: 100, removeOnFail: 100 });
+
+  const app = buildApp({
+    checks: {
+      postgres: () => runtime.sql`select 1`,
+      redis: () => redis.ping(),
+      s3: () => pingS3(s3),
+    },
+  });
+  await app.listen({ port: config.PORT, host: '0.0.0.0' });
+  logger.info({ port: config.PORT }, 'api listening');
+
+  const shutdown = async () => {
+    await app.close();
+    await systemQueue.close();
+    redis.disconnect();
+    await runtime.close();
+    await owner.close();
+    process.exit(0);
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+});

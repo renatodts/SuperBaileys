@@ -3,8 +3,12 @@ import { redactSecrets } from './redact.js';
 
 export type Logger = pino.Logger;
 
-export function createLogger(name: string, level = process.env.LOG_LEVEL ?? 'info'): Logger {
-  return pino({
+export function createLogger(
+  name: string,
+  level = process.env.LOG_LEVEL ?? 'info',
+  destination?: pino.DestinationStream,
+): Logger {
+  const options: pino.LoggerOptions = {
     name,
     level,
     redact: {
@@ -13,13 +17,16 @@ export function createLogger(name: string, level = process.env.LOG_LEVEL ?? 'inf
     },
     formatters: {
       log(object) {
-        const err = object.err;
-        if (err instanceof Error) {
+        // pino's err serializer may already have turned the Error into a plain object.
+        const err = object.err as
+          | { type?: string; name?: string; message?: string; stack?: string }
+          | undefined;
+        if (err && typeof err === 'object') {
           return {
             ...object,
             err: {
-              type: err.name,
-              message: redactSecrets(err.message),
+              type: err instanceof Error ? err.name : (err.type ?? err.name),
+              message: redactSecrets(String(err.message ?? '')),
               stack: err.stack ? redactSecrets(err.stack) : undefined,
             },
           };
@@ -37,7 +44,8 @@ export function createLogger(name: string, level = process.env.LOG_LEVEL ?? 'inf
         );
       },
     },
-  });
+  };
+  return destination ? pino(options, destination) : pino(options);
 }
 
 /**
