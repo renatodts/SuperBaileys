@@ -17,9 +17,11 @@ import {
   type AuthCipher,
   applyAiTurn,
   type BotOutcome,
+  type CrmOutcome,
   type Db,
   prepareAiTurn,
   recordBotUsage,
+  runCrmTool,
 } from '@superbaileys/db';
 import { BOT_AI_QUEUE, type BotAi, botAiSchema } from '@superbaileys/shared';
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
@@ -55,7 +57,7 @@ export interface TurnToolIo {
     call: AiCall,
     tool: string,
     args: Record<string, string>,
-  ) => Promise<ToolOutcome>;
+  ) => Promise<CrmOutcome>;
   readPage?: (call: AiCall, url: string) => Promise<ToolOutcome>;
   search?: (call: AiCall, ref: BotAi, query: string) => Promise<ToolOutcome & { urls?: string[] }>;
 }
@@ -117,12 +119,17 @@ export async function processBotAi(
     };
     const io = options.tools ?? {};
     const urls: string[] = [];
+    let contactChanged = false;
     const execute = createToolExecutor({
       offered: new Set(call.offered),
       skills: call.skills,
       timeZone: call.timeZone,
       now: () => new Date(),
-      crm: async (tool, args) => (io.crm ? io.crm(db, ref, call, tool, args) : UNAVAILABLE),
+      crm: async (tool, args) => {
+        const r = await (io.crm ?? runCrmTool)(db, ref, call, tool, args);
+        if (r.contactChanged) contactChanged = true;
+        return r;
+      },
       readPage: async (url) => (io.readPage ? io.readPage(call, url) : UNAVAILABLE),
       search: async (query) => {
         if (!io.search) return UNAVAILABLE;
@@ -157,7 +164,9 @@ export async function processBotAi(
       const choice = readAiAnswer(call.step, loop.answer);
       final = choice ? { choice, ...extras } : { error: 'empty_answer', ...extras };
     }
-    const outcome: BotOutcome = await applyAiTurn(db, ref, call, final);
+    const applied: BotOutcome = await applyAiTurn(db, ref, call, final);
+    const outcome =
+      contactChanged && !applied.contactId ? { ...applied, contactId: call.contactId } : applied;
     await deliverBot(outcome, options);
     if ('error' in final) return { status: 'error', calls, tokens, code: final.error };
     return { status: final.choice.kind === 'reply' ? 'reply' : 'route', calls, tokens };

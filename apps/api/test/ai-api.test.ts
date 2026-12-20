@@ -873,3 +873,125 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Testar" with to
     ]);
   });
 });
+
+describe('18-ai-tools S2: CRM choices and "Testar" never writes', () => {
+  it("stores the picked fields and tags and refuses another company's (13a)", async () => {
+    const bruno = await as('bruno');
+    const ids = await withSystem(owner.db, async (tx) => {
+      const [x] = await tx.select().from(schema.companies).where(eq(schema.companies.id, id.x));
+      const [t] = await tx
+        .insert(schema.tags)
+        .values({ agencyId: x?.agencyId as string, companyId: id.x, name: 'Lead', color: 'red' })
+        .returning();
+      await tx.insert(schema.customFields).values({
+        agencyId: x?.agencyId as string,
+        companyId: id.x,
+        key: 'email',
+        label: 'E-mail',
+        type: 'text',
+      });
+      const [o] = await tx.select().from(schema.companies).where(eq(schema.companies.id, id.other));
+      const [ot] = await tx
+        .insert(schema.tags)
+        .values({
+          agencyId: o?.agencyId as string,
+          companyId: id.other,
+          name: 'Lead',
+          color: 'red',
+        })
+        .returning();
+      return { tag: t?.id as string, otherTag: ot?.id as string };
+    });
+    const ok = await bruno.patch(`/ai-agents/${agentId}`, {
+      tools: ['ler_contato', 'salvar_campo'],
+      crm: { fields: ['email', 'nome'], tags: [ids.tag] },
+    });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().crm).toEqual({ fields: ['email', 'nome'], tags: [ids.tag] });
+    for (const crm of [
+      { fields: ['nao_existe'], tags: [] },
+      { fields: [], tags: [ids.otherTag] },
+    ]) {
+      const bad = await bruno.patch(`/ai-agents/${agentId}`, { crm });
+      expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_crm']);
+    }
+  });
+
+  it('simulates every CRM tool and writes nothing (19, 40)', async () => {
+    const bruno = await as('bruno');
+    const counts = () =>
+      withSystem(owner.db, async (tx) => {
+        return Promise.all(
+          [schema.contacts, schema.contactTags, schema.deals, schema.auditLog].map(
+            async (t) => (await tx.select().from(t)).length,
+          ),
+        );
+      });
+    const before = await counts();
+    let k = 0;
+    const call = (name: string, args: Record<string, string>) => ({
+      id: `t${++k}`,
+      type: 'function',
+      function: { name, arguments: JSON.stringify(args) },
+    });
+    let n = 0;
+    p.on('/chat/completions', () =>
+      ++n === 1
+        ? {
+            json: {
+              choices: [
+                {
+                  message: {
+                    role: 'assistant',
+                    content: null,
+                    tool_calls: [
+                      call('ler_contato', {}),
+                      call('salvar_campo', { campo: 'E-mail', valor: 'a@b.com' }),
+                      call('adicionar_etiqueta', { etiqueta: 'Lead' }),
+                      call('criar_negocio', { titulo: 'Pedido', valor: '10' }),
+                      call('mover_negocio', { etapa: 'Proposta' }),
+                    ],
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 4, completion_tokens: 1 },
+            },
+          }
+        : {
+            json: {
+              choices: [{ message: { role: 'assistant', content: 'Feito.' } }],
+              usage: { prompt_tokens: 6, completion_tokens: 2 },
+            },
+          },
+    );
+    const tools = [
+      'ler_contato',
+      'salvar_campo',
+      'adicionar_etiqueta',
+      'criar_negocio',
+      'mover_negocio',
+    ];
+    const res = (
+      await bruno.post('/ai-agents/test', {
+        companyId: id.x,
+        agentId,
+        agent: { ...draft(), tools },
+        messages: [{ role: 'user', content: 'quero comprar' }],
+      })
+    ).json();
+    p.reset('/chat/completions');
+    expect(res.ok).toBe(true);
+    expect(res.tools.map((t: { simulated: boolean }) => t.simulated)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(res.tools[0].result).toContain('Cliente de teste');
+    expect(res.tools[3].result).toBe(
+      'teste: nada foi salvo (numa conversa real: criaria o negócio Pedido (R$ 10))',
+    );
+    expect(await counts()).toEqual(before);
+  });
+});

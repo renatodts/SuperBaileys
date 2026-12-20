@@ -1,0 +1,376 @@
+import {
+  ACTIONS_KEPT,
+  type CrmTool,
+  foldName,
+  type RunState,
+  type ToolOutcome,
+  WRITE_TOOLS,
+} from '@superbaileys/bot-engine';
+import { and, asc, count, eq, inArray } from 'drizzle-orm';
+import { audit } from './accounts.js';
+import { NAME_FIELD } from './ai-tools.js';
+import { activeRun, isOneToOne, lockConversation } from './bot.js';
+import type { AiCall, AiTurnRef } from './bot-ai.js';
+import type { Db, Tx } from './client.js';
+import { AUDIT_VALUE_MAX, CONTROL_CHARS, NAME_MAX, parseFieldValue } from './contacts.js';
+import { DEAL_TITLE_MAX, DEAL_VALUE_MAX, ensurePipeline } from './deals.js';
+import { botRuns, contacts, contactTags, customFields, deals, stages, tags } from './schema.js';
+import { withTenant } from './tenant.js';
+
+// The CRM and sales tools of an AI turn (18-ai-tools S2, criteria 13-18, 38, 41). They act only
+// on the conversation's contact, only on the fields and tags the agent picked, never clear a value
+// and never close a deal. Every write re-checks the run under the conversation's lock (criterion
+// 14) and records what it did in the run (criterion 17a) in the same transaction.
+
+/** Deals one run's AI may create (criterion 17). */
+export const DEALS_PER_RUN = 3;
+
+/** A CRM tool's result; `contactChanged` asks the worker for a realtime `contact` event. */
+export type CrmOutcome = ToolOutcome & { contactChanged?: boolean };
+
+const STOP: CrmOutcome = { content: 'erro: a conversa mudou', ok: false, stop: true };
+const err = (content: string): CrmOutcome => ({ content, ok: false });
+
+/** Reais as cents: "349,90", "349.9", "R$ 10" (criterion 17); null when not a valid amount. */
+export function parseReais(raw: string): number | null {
+  const v = raw.replace(/^R\$\s*/i, '').trim();
+  if (!/^\d{1,12}([.,]\d{1,2})?$/.test(v)) return null;
+  const [int, dec = ''] = v.split(/[.,]/);
+  const cents = Number(int) * 100 + Number(dec.padEnd(2, '0'));
+  return Number.isSafeInteger(cents) && cents <= DEAL_VALUE_MAX ? cents : null;
+}
+
+const cutAudit = (v: unknown) =>
+  typeof v === 'string' && v.length > AUDIT_VALUE_MAX ? `${v.slice(0, AUDIT_VALUE_MAX)}…` : v;
+
+const ctxOf = (r: AiTurnRef) => ({ agencyId: r.agencyId, companyIds: [r.companyId] });
+
+type Contact = typeof contacts.$inferSelect;
+
+async function pickedFields(tx: Tx, companyId: string, keys: readonly string[]) {
+  const wanted = keys.filter((k) => k !== NAME_FIELD);
+  if (wanted.length === 0) return [];
+  return tx
+    .select()
+    .from(customFields)
+    .where(and(eq(customFields.companyId, companyId), inArray(customFields.key, wanted)))
+    .orderBy(asc(customFields.position));
+}
+
+async function pickedTags(tx: Tx, companyId: string, ids: readonly string[]) {
+  if (ids.length === 0) return [];
+  return tx
+    .select()
+    .from(tags)
+    .where(and(eq(tags.companyId, companyId), inArray(tags.id, [...ids])))
+    .orderBy(asc(tags.name));
+}
+
+async function openDeals(tx: Tx, contactId: string) {
+  return tx
+    .select({
+      id: deals.id,
+      title: deals.title,
+      pipelineId: deals.pipelineId,
+      stageId: deals.stageId,
+      stage: stages.name,
+    })
+    .from(deals)
+    .innerJoin(stages, eq(stages.id, deals.stageId))
+    .where(and(eq(deals.contactId, contactId), eq(deals.status, 'open')))
+    .orderBy(asc(deals.createdAt));
+}
+
+const showValue = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
+
+/** `ler_contato` (criteria 13, 38, 41): only picked fields and tags, deals without values. */
+async function readContact(tx: Tx, ref: AiTurnRef, call: AiCall): Promise<CrmOutcome> {
+  if (!call.contactId) return err('erro: contato não encontrado');
+  const [c] = await tx.select().from(contacts).where(eq(contacts.id, call.contactId));
+  if (!c) return err('erro: contato não encontrado');
+  const lines = [`Nome: ${c.name ?? '(sem nome)'}`];
+  if (c.phone) lines.push(`Telefone: +${c.phone}`);
+  const tagDefs = await pickedTags(tx, c.companyId, call.crm.tags);
+  if (tagDefs.length > 0) {
+    const on = await tx
+      .select({ tagId: contactTags.tagId })
+      .from(contactTags)
+      .where(eq(contactTags.contactId, c.id));
+    const has = new Set(on.map((t) => t.tagId));
+    const names = tagDefs.filter((t) => has.has(t.id)).map((t) => t.name);
+    lines.push(`Etiquetas: ${names.length > 0 ? names.join(', ') : '(nenhuma)'}`);
+  }
+  const fieldDefs = await pickedFields(tx, c.companyId, call.crm.fields);
+  if (fieldDefs.length > 0) {
+    const values = c.customFields as Record<string, unknown>;
+    lines.push('Campos:');
+    for (const f of fieldDefs) {
+      const v = values[f.key];
+      lines.push(`- ${f.label}: ${v === undefined || v === null ? '(vazio)' : showValue(v)}`);
+    }
+  }
+  if (call.offered.includes('criar_negocio') || call.offered.includes('mover_negocio')) {
+    const open = await openDeals(tx, c.id);
+    lines.push('Negócios abertos:');
+    if (open.length === 0) lines.push('- (nenhum)');
+    for (const d of open) lines.push(`- ${d.title} (etapa ${d.stage})`);
+  }
+  const run = await activeRun(tx, ref.conversationId);
+  const actions = run?.id === ref.runId ? ((run.state as RunState).aiActions ?? []) : [];
+  if (actions.length > 0) {
+    lines.push('Ações já feitas nesta conversa:');
+    for (const a of actions) lines.push(`- ${a}`);
+  }
+  return { content: lines.join('\n'), ok: true };
+}
+
+interface WriteCtx {
+  tx: Tx;
+  call: AiCall;
+  contact: Contact;
+  runId: string;
+  conversationId: string;
+  actor: { id: null; name: string };
+}
+
+/** `salvar_campo` (criteria 15, 38): a picked field or "nome", never cleared. */
+async function saveField(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
+  const { tx, contact: c, call } = w;
+  const campo = foldName(args.campo ?? '');
+  const defs = await pickedFields(tx, c.companyId, call.crm.fields);
+  const nameOk = call.crm.fields.includes(NAME_FIELD);
+  const labels = [...(nameOk ? ['Nome'] : []), ...defs.map((d) => d.label)];
+  const unavailable = () =>
+    err(
+      `erro: campo não disponível. Campos: ${labels.length > 0 ? labels.join(', ') : '(nenhum)'}`,
+    );
+  const valor = (args.valor ?? '').trim();
+  if (campo === NAME_FIELD) {
+    if (!nameOk) return unavailable();
+    if (!valor || valor.length > NAME_MAX || CONTROL_CHARS.test(valor)) {
+      return err('erro: valor inválido para Nome');
+    }
+    if (valor !== c.name) {
+      await tx
+        .update(contacts)
+        .set({ name: valor, updatedAt: new Date() })
+        .where(eq(contacts.id, c.id));
+      await audit(tx, w.actor, {
+        agencyId: c.agencyId,
+        companyId: c.companyId,
+        action: 'contact.update',
+        targetType: 'contact',
+        targetId: c.id,
+        detail: { changes: [{ field: 'Nome', from: cutAudit(c.name), to: cutAudit(valor) }] },
+      });
+    }
+    return done(w, `Campo Nome: ${valor}`, true);
+  }
+  const def = defs.find((d) => foldName(d.label) === campo || foldName(d.key) === campo);
+  if (!def) return unavailable();
+  const parsed = parseFieldValue(
+    { type: def.type, options: Array.isArray(def.options) ? (def.options as string[]) : [] },
+    valor,
+  );
+  if (!parsed.ok || parsed.value === null) return err(`erro: valor inválido para ${def.label}`);
+  const fields = { ...(c.customFields as Record<string, unknown>) };
+  if (fields[def.key] !== parsed.value) {
+    const from = fields[def.key] ?? null;
+    fields[def.key] = parsed.value;
+    await tx
+      .update(contacts)
+      .set({ customFields: fields, updatedAt: new Date() })
+      .where(eq(contacts.id, c.id));
+    await audit(tx, w.actor, {
+      agencyId: c.agencyId,
+      companyId: c.companyId,
+      action: 'contact.update',
+      targetType: 'contact',
+      targetId: c.id,
+      detail: { changes: [{ field: def.label, from: cutAudit(from), to: cutAudit(parsed.value) }] },
+    });
+  }
+  return done(w, `Campo ${def.label}: ${showValue(parsed.value)}`, true);
+}
+
+/** `adicionar_etiqueta` / `remover_etiqueta` (criterion 16): picked tags only, none created. */
+async function setTag(w: WriteCtx, args: Record<string, string>, on: boolean): Promise<CrmOutcome> {
+  const { tx, contact: c, call } = w;
+  const defs = await pickedTags(tx, c.companyId, call.crm.tags);
+  const t = defs.find((d) => foldName(d.name) === foldName(args.etiqueta ?? ''));
+  if (!t) {
+    const names = defs.map((d) => d.name);
+    return err(
+      `erro: etiqueta não disponível. Etiquetas: ${names.length > 0 ? names.join(', ') : '(nenhuma)'}`,
+    );
+  }
+  const rows = on
+    ? await tx
+        .insert(contactTags)
+        .values({ contactId: c.id, tagId: t.id, agencyId: c.agencyId, companyId: c.companyId })
+        .onConflictDoNothing()
+        .returning({ tagId: contactTags.tagId })
+    : await tx
+        .delete(contactTags)
+        .where(and(eq(contactTags.contactId, c.id), eq(contactTags.tagId, t.id)))
+        .returning({ tagId: contactTags.tagId });
+  if (rows.length > 0) {
+    await audit(tx, w.actor, {
+      agencyId: c.agencyId,
+      companyId: c.companyId,
+      action: on ? 'contact.tag_add' : 'contact.tag_remove',
+      targetType: 'contact',
+      targetId: c.id,
+      detail: { tag: t.name },
+    });
+  }
+  return done(w, `${on ? 'Etiqueta adicionada' : 'Etiqueta removida'}: ${t.name}`, true);
+}
+
+/** `criar_negocio` (criterion 17): first stage, no owner, 3 per run, no duplicate open title. */
+async function createDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
+  const { tx, contact: c } = w;
+  const title = (args.titulo ?? '').trim();
+  if (!title || title.length > DEAL_TITLE_MAX || CONTROL_CHARS.test(title)) {
+    return err('erro: título inválido');
+  }
+  let valueCents: number | null = null;
+  if (args.valor?.trim()) {
+    valueCents = parseReais(args.valor);
+    if (valueCents === null) return err('erro: valor inválido');
+  }
+  const [{ n } = { n: 0 }] = await tx
+    .select({ n: count() })
+    .from(deals)
+    .where(eq(deals.createdByRunId, w.runId));
+  if (Number(n) >= DEALS_PER_RUN) return err('erro: limite de negócios desta conversa atingido');
+  const open = await openDeals(tx, c.id);
+  const same = open.find((d) => foldName(d.title) === foldName(title));
+  if (same) return err(`erro: já existe o negócio aberto ${same.title}`);
+  const p = await ensurePipeline(tx, c.companyId);
+  const [stage] = await tx
+    .select()
+    .from(stages)
+    .where(eq(stages.pipelineId, p.id))
+    .orderBy(asc(stages.position), asc(stages.id))
+    .limit(1);
+  if (!stage) return err('erro: o funil não tem etapas');
+  const [d] = await tx
+    .insert(deals)
+    .values({
+      agencyId: c.agencyId,
+      companyId: c.companyId,
+      pipelineId: p.id,
+      stageId: stage.id,
+      contactId: c.id,
+      conversationId: w.conversationId,
+      title,
+      valueCents,
+      ownerUserId: null,
+      createdBy: null,
+      createdByRunId: w.runId,
+    })
+    .returning({ id: deals.id });
+  if (!d) throw new Error('deal insert returned nothing');
+  await audit(tx, w.actor, {
+    agencyId: c.agencyId,
+    companyId: c.companyId,
+    action: 'deal.create',
+    targetType: 'deal',
+    targetId: d.id,
+    detail: { title, stage: stage.name, valueCents },
+  });
+  return done(w, `Negócio criado: ${title} (etapa ${stage.name})`, true);
+}
+
+/** `mover_negocio` (criterion 18): an open deal to another stage; never won or lost. */
+async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
+  const { tx, contact: c } = w;
+  const open = await openDeals(tx, c.id);
+  if (open.length === 0) return err('erro: o cliente não tem negócio aberto');
+  const wanted = foldName(args.negocio ?? '');
+  const deal = wanted
+    ? open.find((d) => foldName(d.title) === wanted)
+    : open.length === 1
+      ? open[0]
+      : undefined;
+  if (!deal) {
+    return err(`erro: diga qual negócio. Abertos: ${open.map((d) => d.title).join(', ')}`);
+  }
+  const all = await tx
+    .select()
+    .from(stages)
+    .where(eq(stages.pipelineId, deal.pipelineId))
+    .orderBy(asc(stages.position), asc(stages.id));
+  const to = all.find((s) => foldName(s.name) === foldName(args.etapa ?? ''));
+  if (!to) return err(`erro: etapa não existe. Etapas: ${all.map((s) => s.name).join(', ')}`);
+  if (to.id !== deal.stageId) {
+    await tx
+      .update(deals)
+      .set({ stageId: to.id, updatedAt: new Date() })
+      .where(eq(deals.id, deal.id));
+    await audit(tx, w.actor, {
+      agencyId: c.agencyId,
+      companyId: c.companyId,
+      action: 'deal.move',
+      targetType: 'deal',
+      targetId: deal.id,
+      detail: { from: deal.stage, to: to.name },
+    });
+  }
+  return done(w, `Negócio ${deal.title} movido para ${to.name}`, false);
+}
+
+/** Records the action in the run (criterion 17a) and answers it. */
+async function done(w: WriteCtx, text: string, contactChanged: boolean): Promise<CrmOutcome> {
+  const [run] = await w.tx.select().from(botRuns).where(eq(botRuns.id, w.runId));
+  if (run) {
+    const state = run.state as RunState;
+    const aiActions = [...(state.aiActions ?? []), text].slice(-ACTIONS_KEPT);
+    await w.tx
+      .update(botRuns)
+      .set({ state: { ...state, aiActions } })
+      .where(eq(botRuns.id, w.runId));
+  }
+  return { content: `feito: ${text}`, ok: true, contactChanged };
+}
+
+/**
+ * Runs one CRM tool of a worker AI turn. A write whose run re-check fails writes nothing and
+ * answers `stop` (criterion 14); an `erro:` result writes nothing either.
+ */
+export async function runCrmTool(
+  appDb: Db,
+  ref: AiTurnRef,
+  call: AiCall,
+  tool: CrmTool,
+  args: Record<string, string>,
+): Promise<CrmOutcome> {
+  return withTenant(appDb, ctxOf(ref), async (tx) => {
+    if (tool === 'ler_contato') return readContact(tx, ref, call);
+    if (!WRITE_TOOLS.includes(tool)) return err('erro: ferramenta indisponível');
+    const c = await lockConversation(tx, ref.conversationId);
+    if (!c || c.ownerType !== 'bot' || c.botOff) return STOP;
+    const run = await activeRun(tx, c.id);
+    if (!run || run.id !== ref.runId || run.turn !== ref.turn) return STOP;
+    const [contact] = await tx
+      .select()
+      .from(contacts)
+      .where(eq(contacts.id, c.contactId))
+      .for('update');
+    if (!contact || contact.botDisabled || !isOneToOne(contact)) return STOP;
+    const w: WriteCtx = {
+      tx,
+      call,
+      contact,
+      runId: run.id,
+      conversationId: c.id,
+      actor: { id: null, name: `Bot ${call.aiAgentName}` },
+    };
+    if (tool === 'salvar_campo') return saveField(w, args);
+    if (tool === 'adicionar_etiqueta') return setTag(w, args, true);
+    if (tool === 'remover_etiqueta') return setTag(w, args, false);
+    if (tool === 'criar_negocio') return createDeal(w, args);
+    return moveDeal(w, args);
+  });
+}
