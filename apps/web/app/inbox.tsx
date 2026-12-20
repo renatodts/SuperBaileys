@@ -19,6 +19,7 @@ import {
 import {
   MARK_READ_LABEL,
   MARK_READ_SAVE_ERROR,
+  READ_RETRY_PAUSE_MS,
   shouldCallRead,
   showMarkReadBox,
 } from '../lib/read-receipts';
@@ -233,42 +234,55 @@ function Chat({
   const [busy, setBusy] = useState(false);
   const bottom = useRef<HTMLDivElement | null>(null);
 
-  const refresh = useCallback(async () => {
-    try {
-      const [d, page] = await Promise.all([
-        api<Detail>(`/conversations/${id}`),
-        api<{ items: TimelineItem[]; hasMore: boolean }>(`/conversations/${id}/messages`),
-      ]);
-      setDetail(d);
-      setMessages((prev) => {
-        // keep older pages already loaded
-        const older = (prev ?? []).filter(
-          (m) =>
-            !page.items.some((p) => p.id === m.id) &&
-            m.createdAt < (page.items[0]?.createdAt ?? ''),
-        );
-        return [...older, ...page.items];
-      });
-      setHasMore((h) => h || page.hasMore);
-      if (
-        shouldCallRead({
-          visible: document.visibilityState === 'visible',
-          unreadCount: d.unreadCount,
-          whatsappUnread: d.whatsappUnread ?? 0,
-        })
-      ) {
-        // A failed /read shows nothing and is retried only on the next trigger (criterion 16a).
-        await api(`/conversations/${id}/read`, { method: 'POST' }).catch(() => undefined);
+  const readPausedUntil = useRef(0);
+  const refresh = useCallback(
+    async (trigger = false) => {
+      try {
+        const [d, page] = await Promise.all([
+          api<Detail>(`/conversations/${id}`),
+          api<{ items: TimelineItem[]; hasMore: boolean }>(`/conversations/${id}/messages`),
+        ]);
+        setDetail(d);
+        setMessages((prev) => {
+          // keep older pages already loaded
+          const older = (prev ?? []).filter(
+            (m) =>
+              !page.items.some((p) => p.id === m.id) &&
+              m.createdAt < (page.items[0]?.createdAt ?? ''),
+          );
+          return [...older, ...page.items];
+        });
+        setHasMore((h) => h || page.hasMore);
+        if (
+          (trigger || Date.now() >= readPausedUntil.current) &&
+          shouldCallRead({
+            visible: document.visibilityState === 'visible',
+            unreadCount: d.unreadCount,
+            whatsappUnread: d.whatsappUnread ?? 0,
+          })
+        ) {
+          // A failed /read shows nothing and is not repeated by the refresh its own event causes;
+          // the next trigger of criterion 16 tries again (criterion 16a, review finding 1).
+          await api(`/conversations/${id}/read`, { method: 'POST' }).then(
+            () => {
+              readPausedUntil.current = 0;
+            },
+            () => {
+              readPausedUntil.current = Date.now() + READ_RETRY_PAUSE_MS;
+            },
+          );
+        }
+      } catch (err) {
+        setError(err instanceof ApiError ? errorText(err.code) : errorText(undefined));
       }
-    } catch (err) {
-      setError(err instanceof ApiError ? errorText(err.code) : errorText(undefined));
-    }
-  }, [id]);
+    },
+    [id],
+  );
 
   // The tab becoming visible again counts as reading (criterion 16).
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void refresh();
+      if (document.visibilityState === 'visible') void refresh(true);
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
@@ -285,7 +299,7 @@ function Chat({
       return;
     }
     // Checking it marks what is on screen at once (criterion 14).
-    if (on) await refresh();
+    if (on) await refresh(true);
   }
 
   useEffect(() => {
@@ -296,7 +310,7 @@ function Chat({
   }, [handle, refresh]);
 
   useEffect(() => {
-    void refresh();
+    void refresh(true);
   }, [refresh]);
 
   const lastId = messages?.[messages.length - 1]?.id;

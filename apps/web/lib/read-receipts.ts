@@ -22,3 +22,9 @@ export function shouldCallRead(o: {
 
 export const MARK_READ_LABEL = 'Marcar como lida';
 export const MARK_READ_SAVE_ERROR = 'Não foi possível salvar. Tente de novo.';
+
+/**
+ * After a failed `/read`, live refreshes (the api's own event among them) do not call it again
+ * for this long; opening, the tab turning visible and checking the box still do (criterion 16a).
+ */
+export const READ_RETRY_PAUSE_MS = 5_000;
