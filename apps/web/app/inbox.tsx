@@ -8,6 +8,7 @@ import {
   composerAction,
   composerDisabled,
   type RecorderState,
+  textToSend,
 } from '../lib/composer';
 import {
   contactLabel,
@@ -525,6 +526,8 @@ function Chat({
   }
 
   const clientId = useRef<string | null>(null);
+  // the text of a send that failed with a 5xx or a network error, retried as it was
+  const failedText = useRef<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
 
@@ -671,6 +674,11 @@ function Chat({
       if (!text.trim()) return;
     }
     if (!text.trim()) return;
+    // a retry posts only what failed; what was typed after it stays (review finding 1)
+    const pick = textToSend(text, failedText.current);
+    if (!pick.retry) clientId.current = null;
+    failedText.current = null;
+    const posted = pick.text;
     clientId.current ??= crypto.randomUUID();
     setBusy(true);
     setError(null);
@@ -678,13 +686,13 @@ function Chat({
       await api(`/conversations/${id}/messages`, {
         method: 'POST',
         body: {
-          text,
+          text: posted,
           clientMessageId: clientId.current,
           ...(noteMode ? { note: true } : {}),
           ...(replyTo && !noteMode ? { quotedMessageId: replyTo.id } : {}),
         },
       });
-      setText((cur) => remainingText(cur, sent));
+      setText((cur) => remainingText(cur, posted));
       setReplyTo(null);
       clientId.current = null;
       onChanged();
@@ -694,7 +702,11 @@ function Chat({
       if (err instanceof ApiError) {
         setError(errorText(err.code, err.body.ownerName as string | undefined));
         if (err.status < 500) clientId.current = null;
-      } else setError(errorText(undefined));
+        else failedText.current = posted;
+      } else {
+        setError(errorText(undefined));
+        failedText.current = posted;
+      }
     } finally {
       setBusy(false);
       focusBox('if-allowed');

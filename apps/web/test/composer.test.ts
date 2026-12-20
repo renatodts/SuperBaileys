@@ -4,6 +4,7 @@ import {
   composerAction,
   composerDisabled,
   type RecorderState,
+  textToSend,
 } from '../lib/composer';
 import { MIC_UNAVAILABLE, type RecorderLike, type StreamLike, VoiceSession } from '../lib/voice';
 
@@ -176,5 +177,20 @@ describe('VoiceSession (criteria 3a, 4, 5, 7, 9, 9b)', () => {
     await t.s.start('conv-1');
     expect(t.errors.at(-1)).toBe(MIC_UNAVAILABLE);
     expect(t.s.state).toBe('idle');
+  });
+});
+
+describe('textToSend (14-chat-focus-keys review finding 1)', () => {
+  it('retries only the failed text, keeping what was typed after it', () => {
+    expect(textToSend('probe-ok probe-bom-dia', 'probe-ok')).toEqual({
+      text: 'probe-ok',
+      retry: true,
+    });
+    expect(textToSend('probe-ok', 'probe-ok')).toEqual({ text: 'probe-ok', retry: true });
+  });
+
+  it('sends the box as a new message when nothing failed or the failed text was edited', () => {
+    expect(textToSend('oi', null)).toEqual({ text: 'oi', retry: false });
+    expect(textToSend('probe-OK', 'probe-ok')).toEqual({ text: 'probe-OK', retry: false });
   });
 });

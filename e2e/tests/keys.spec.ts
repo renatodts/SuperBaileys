@@ -60,6 +60,35 @@ test.describe('focus (S1)', () => {
     await expect(box(page)).toBeFocused();
   });
 
+  test('a retry after a failed send keeps what was typed after Enter (review finding 1)', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === 'phone', 'keyboard flow is a desktop one');
+    await openChat(page);
+    let failed = false;
+    await page.route(`**/api/conversations/${s.conversationId}/messages`, async (route) => {
+      if (route.request().method() !== 'POST' || failed) return route.continue();
+      failed = true;
+      await route.fetch(); // the server stores it, the page sees a 502
+      await new Promise((r) => setTimeout(r, 800));
+      await route.fulfill({ status: 502, body: '{}' });
+    });
+    await box(page).click();
+    await page.keyboard.type('retry-ok');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(' retry-bom-dia');
+    await expect(page.locator('.composer [role="alert"]')).toBeVisible();
+    await expect(box(page)).toHaveValue('retry-ok retry-bom-dia');
+    await page.keyboard.press('Enter');
+    await expect(box(page)).toHaveValue('retry-bom-dia');
+    await expect(box(page)).toBeFocused();
+    // Enter while the retry still runs does not start a second send (criterion 2): wait for it
+    await expect(page.locator('.composer button.primary')).toBeEnabled();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.timeline')).toContainText('retry-bom-dia');
+    await expect(box(page)).toHaveValue('');
+  });
+
   test('the button Enviar also returns the cursor to the box (2)', async ({ page }, info) => {
     test.skip(info.project.name === 'phone', 'desktop flow');
     await openChat(page);
