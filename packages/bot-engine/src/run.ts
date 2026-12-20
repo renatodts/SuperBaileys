@@ -291,7 +291,14 @@ export function answerTurn(
     out.effects.push({ type: 'setName', value });
     ctx.name = value;
   } else if (step.save.to === 'field') {
-    const parsed = ctx.parseField(step.save.key, normaliseAnswer(value));
+    // A date typed DD/MM/AAAA is tried as AAAA-MM-DD only when the answer as typed does not fit
+    // the field, so text and select fields keep exactly what the customer wrote.
+    const asTyped = ctx.parseField(step.save.key, value);
+    const iso = normaliseAnswer(value);
+    const parsed =
+      asTyped !== 'missing' && !asTyped.ok && iso !== value.trim()
+        ? ctx.parseField(step.save.key, iso)
+        : asTyped;
     if (parsed === 'missing') {
       // the field was deleted meanwhile: keep the answer in the run only
       state.vars[step.save.key] = value;

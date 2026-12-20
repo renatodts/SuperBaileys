@@ -8,6 +8,7 @@ import {
   parseKeywords,
   parseRanges,
   removeStep,
+  unreachableSteps,
 } from '../lib/bots';
 import { activityText } from '../lib/crm';
 import { eventText } from '../lib/format';
@@ -108,5 +109,13 @@ describe('history lines (criteria 30, 31)', () => {
     expect(
       activityText({ ...base, action: 'contact.bot', detail: { from: true, to: false } }),
     ).toBe('Ana desmarcou "Não usar bot"');
+  });
+});
+
+describe('unreachable steps (criterion 4)', () => {
+  it('lists the steps no path from the start reaches', () => {
+    expect(unreachableSteps(flow)).toEqual([]);
+    const orphan: Flow = { ...flow, steps: { ...flow.steps, solto: { type: 'end' } } };
+    expect(unreachableSteps(orphan)).toEqual(['solto']);
   });
 });

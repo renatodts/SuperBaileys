@@ -19,6 +19,7 @@ import {
   STEP_LABEL,
   type Step,
   type StepType,
+  unreachableSteps,
   WEEKDAYS,
 } from '../../../lib/bots';
 import { ApiError, api } from '../../../lib/client';
@@ -215,6 +216,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   }
 
   const ids = orderedIds(draft.flow);
+  const orphans = unreachableSteps(draft.flow);
   const canManage = agent.canManage;
   const flowProblems = problems.filter((p) => !p.stepId);
 
@@ -398,6 +400,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                   id={stepId}
                   step={draft.flow.steps[stepId] as Step}
                   isStart={draft.flow.start === stepId}
+                  unreachable={orphans.includes(stepId)}
                   ids={ids}
                   tags={tags}
                   fields={fields}
@@ -479,6 +482,7 @@ function StepCard({
   id,
   step,
   isStart,
+  unreachable,
   ids,
   tags,
   fields,
@@ -490,6 +494,7 @@ function StepCard({
   id: string;
   step: Step;
   isStart: boolean;
+  unreachable: boolean;
   ids: string[];
   tags: TagDef[];
   fields: FieldDef[];
@@ -541,6 +546,11 @@ function StepCard({
           Remover
         </button>
       </header>
+      {unreachable && (
+        <p className="step-warn" role="status">
+          Nenhum passo leva a este. Ele fica salvo, mas o bot nunca chega aqui.
+        </p>
+      )}
       {problems.map((p) => (
         <p key={p.code} className="error">
           {PROBLEM_TEXT[p.code] ?? p.code}
