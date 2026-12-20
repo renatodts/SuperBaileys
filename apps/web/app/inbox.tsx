@@ -585,7 +585,13 @@ function Chat({
           ))}
         </div>
       </header>
-      {panel && <ContactPanel contactId={detail.contact.id} onClose={closePanel} />}
+      {panel && (
+        <ContactPanel
+          contactId={detail.contact.id}
+          conversationId={detail.id}
+          onClose={closePanel}
+        />
+      )}
       <div className="timeline">
         {hasMore && (
           <button type="button" onClick={() => void loadOlder()} style={{ alignSelf: 'center' }}>

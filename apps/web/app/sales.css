@@ -1,0 +1,251 @@
+/* Sales funnel (09-sales): the kanban, deal cards, the deal page and the contact's deals. */
+.sales-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.sales-filters {
+  align-items: center;
+}
+.sales-filters .tabs {
+  margin: 0;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+.check input {
+  width: auto;
+  min-height: 0;
+}
+
+/* Criterion 17: fixed-width columns; the board scrolls sideways, each column's cards scroll
+   under a header that stays in view. */
+.kanban {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  padding-bottom: 14px;
+  align-items: flex-start;
+  scroll-snap-type: x proximity;
+  overflow-wrap: normal;
+}
+.column {
+  flex: 0 0 280px;
+  max-width: 82vw;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 250px);
+  min-height: 180px;
+  background: var(--glass);
+  border: 1px solid var(--rim);
+  box-shadow: var(--shine);
+  border-radius: 18px;
+  scroll-snap-align: start;
+  transition: background 0.15s;
+}
+.column.drop {
+  background: var(--tint);
+  outline: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.column header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.page .column h2 {
+  margin: 0;
+  font-size: 15px;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.column-count {
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--hover);
+  color: var(--muted);
+}
+.column-total {
+  width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.cards {
+  list-style: none;
+  margin: 0;
+  padding: 10px;
+  display: grid;
+  gap: 8px;
+  overflow-y: auto;
+  flex: 1;
+}
+.cards .empty {
+  padding: 24px 8px;
+  font-size: 13px;
+}
+.card {
+  background: var(--solid);
+  border: 1px solid var(--rim);
+  border-radius: 14px;
+  box-shadow:
+    var(--shine),
+    0 2px 6px #1828310a;
+  cursor: grab;
+}
+.card:active {
+  cursor: grabbing;
+}
+.card a,
+.deal-list a {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.card a:hover,
+.deal-list a:hover {
+  background: var(--hover);
+  border-radius: 14px;
+}
+.deal-title {
+  font-size: 14px;
+}
+.deal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  font-size: 12px;
+}
+.deal-value {
+  font-weight: 600;
+}
+.chip.deal-won {
+  color: var(--success);
+}
+.chip.deal-lost {
+  color: var(--alert);
+}
+.column .more {
+  margin: 0 10px 10px;
+}
+
+/* Deal page */
+.deal-facts {
+  margin-block: 18px;
+}
+.deal-actions {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.deal-actions select {
+  min-width: 200px;
+}
+
+/* New deal, lost reason, stage editor */
+.deal-form {
+  display: grid;
+  gap: 12px;
+}
+.deal-form label {
+  display: grid;
+  gap: 4px;
+}
+.contact-picker {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px 12px;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.picker-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.picker-list button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  font-weight: 400;
+}
+.picker-list button[aria-pressed="true"] {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.stage-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+  display: grid;
+  gap: 8px;
+}
+.stage-list li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.stage-list input {
+  flex: 1;
+  min-width: 0;
+}
+.modal .inline {
+  padding: 14px;
+}
+
+/* The contact's deals (page and side panel) */
+.contact-deals {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.contact-deals .empty {
+  padding: 8px 0;
+  text-align: left;
+  justify-items: start;
+}
+.deal-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+.deal-list li {
+  background: var(--solid);
+  border: 1px solid var(--rim);
+  border-radius: 14px;
+  box-shadow: var(--shine);
+}
+
+@media (max-width: 640px) {
+  .column {
+    flex-basis: 78vw;
+    max-height: calc(100dvh - 300px);
+  }
+  .sales-head .row-actions {
+    width: 100%;
+  }
+}
+fieldset.status-filter {
+  border: 0;
+  margin: 0;
+}

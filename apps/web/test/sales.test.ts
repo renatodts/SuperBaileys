@@ -147,5 +147,8 @@ describe('salesErrorText (criterion 29)', () => {
     expect(salesErrorText('stage_not_empty', { count: 3 })).toBe(
       'Mova os 3 negócios desta etapa antes de excluí-la.',
     );
+    expect(salesErrorText('stage_not_empty', { count: 1 })).toBe(
+      'Mova o negócio desta etapa antes de excluí-la.',
+    );
   });
 });
