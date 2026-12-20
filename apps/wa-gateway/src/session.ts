@@ -118,6 +118,8 @@ export class Session {
     if (!(await this.lock.acquire())) return false;
     this.started = true;
     await this.publish('connecting', { sessionStart: true });
+    // Every await below can outlast the lock (Redis stall): stop if it was lost meanwhile.
+    if (this.ended) return true;
     if (this.target.desiredState === 'logout') {
       await this.logout();
       return true;
@@ -133,6 +135,8 @@ export class Session {
       await this.finish({ status: 'disconnected', reason: 'start_failed', park: false });
       throw err;
     }
+    // Never create a socket without holding the lock (Must never: two copies of one session).
+    if (this.ended || !this.lock.isHeld()) return true;
     this.createSocket();
     return true;
   }
@@ -299,15 +303,28 @@ export class Session {
         change: 'failed',
         reason,
       });
-    if (Date.parse(m.expiresAt) <= Date.now()) return failed('expired');
     const jid = toRecipientJid(m.to);
     if (!jid) return failed('invalid_recipient');
+    const key = WA_KEYS.sent(m.clientMessageId);
+    // A repeat of a message already sent reports `sent` again, even after its expiry (criterion 20).
+    const alreadySent = await this.deps.redis.get(key);
+    if (alreadySent && alreadySent !== 'pending') {
+      return this.deps.publisher.update({
+        type: 'wa.message.update',
+        ...base,
+        at: new Date().toISOString(),
+        change: 'sent',
+        waMessageId: alreadySent,
+        chatJid: jid,
+        fromMe: true,
+      });
+    }
+    if (Date.parse(m.expiresAt) <= Date.now()) return failed('expired');
     if (!this.open || !this.sock) {
       // not connected right now: wait for the reconnect instead of failing
       await job.moveToDelayed(Date.now() + 5_000, token);
       throw new DelayedError();
     }
-    const key = WA_KEYS.sent(m.clientMessageId);
     const claimed = await this.deps.redis.set(key, 'pending', 'EX', WA_SENT_TTL_S, 'NX');
     if (claimed !== 'OK') {
       const previous = await this.deps.redis.get(key);

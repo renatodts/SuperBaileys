@@ -536,3 +536,61 @@ describe('S4: pairing code (criterion 26)', () => {
     expect(await h.redis.get(WA_KEYS.qr(n.id))).toBeNull();
   });
 });
+
+describe('review fixes', () => {
+  it('never creates a socket when the lock was lost while the session was starting', async () => {
+    const n = await h.addNumber('running');
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const base = h.publisher.asPublisher();
+    const gated = {
+      ...base,
+      status: async (e: Parameters<typeof base.status>[0]) => {
+        if (e.status === 'connecting') await gate;
+        return base.status(e);
+      },
+    } as typeof base;
+    const before = FakeSocket.instances.length;
+    let ended = false;
+    const s = new Session(
+      targetOf(n),
+      h.deps({ publisher: gated, lockTimings: { renewMs: 50, staleMs: 200 } }),
+      () => {
+        ended = true;
+      },
+    );
+    const starting = s.start();
+    await waitFor(async () => (await h.redis.get(WA_KEYS.lock(n.id))) !== null);
+    await h.redis.del(WA_KEYS.lock(n.id));
+    await waitFor(() => ended, 2000);
+    release();
+    await starting;
+    expect(FakeSocket.instances.length).toBe(before);
+  });
+
+  it('a repeat of a sent message after its expiry still reports sent (criterion 20)', async () => {
+    const { n, sock } = await startSession();
+    sock.open();
+    await waitFor(() => h.publisher.statusesOf(n.id).includes('connected'));
+    const input = {
+      numberId: n.id,
+      agencyId: n.agencyId,
+      companyId: n.companyId,
+      to: '5511888887777',
+      text: 'olá',
+      clientMessageId: randomUUID(),
+      expiresAt: new Date(Date.now() + 400),
+    };
+    await enqueueSend(h.redis, input, { prefix: h.prefix });
+    const mine = () =>
+      h.publisher.updates.filter((u) => u.clientMessageId === input.clientMessageId);
+    await waitFor(() => mine().length === 1);
+    await new Promise((r) => setTimeout(r, 500));
+    await enqueueSend(h.redis, input, { prefix: h.prefix });
+    await waitFor(() => mine().length === 2);
+    expect(mine().map((u) => u.change)).toEqual(['sent', 'sent']);
+    expect(sock.sent).toHaveLength(1);
+  });
+});
