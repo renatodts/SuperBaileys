@@ -197,4 +197,64 @@ button.link {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+
+/* AI connections and agents (13-ai-agents): the Bots tabs, the connections list and its usage table. */
+.tabs a {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.tabs a[aria-current="page"] {
+  background: var(--solid);
+  color: var(--ink);
+  box-shadow:
+    var(--shine),
+    0 2px 6px #1828310c;
+  border-color: var(--rim);
+}
+.page .bot-tabs {
+  margin: 14px 0 18px;
+}
+.ai-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.ai-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 18px;
+  padding-top: 16px;
+}
+.ai-row strong {
+  font-size: 1.05em;
+}
+.ai-url {
+  font-size: 0.85em;
+}
+.ai-form h2 {
+  margin-top: 18px;
+}
+.scroll-x {
+  overflow-x: auto;
+}
+.scroll-x table {
+  min-width: 640px;
+}
+.tline-meta {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.78em;
+  opacity: 0.7;
+}
+@media (max-width: 640px) {
+  .ai-row .row-actions {
+    width: 100%;
+  }
 }

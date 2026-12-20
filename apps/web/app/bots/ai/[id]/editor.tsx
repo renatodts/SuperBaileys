@@ -1,0 +1,293 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import {
+  type AiAgentDetail,
+  aiErrorText,
+  type ConnectionChoice,
+  LGPD_NOTICE,
+} from '../../../../lib/ai';
+import { ApiError, api } from '../../../../lib/client';
+import type { Me } from '../../../../lib/types';
+import { TopBar } from '../../../chrome';
+import { ConfirmButton, ErrorLine } from '../../../ui';
+import { AiTester } from './tester';
+
+export interface Draft {
+  name: string;
+  connectionId: string;
+  model: string;
+  instructions: string;
+  temperature: string;
+  maxTokens: string;
+}
+
+const draftOf = (a: AiAgentDetail): Draft => ({
+  name: a.name,
+  connectionId: a.connectionId,
+  model: a.model,
+  instructions: a.instructions,
+  temperature: a.temperature === null ? '' : String(a.temperature),
+  maxTokens: String(a.maxTokens),
+});
+
+/** The number typed in a field, or NaN so the api answers with the field's own error. */
+const numberOf = (s: string) => (s.trim() === '' ? Number.NaN : Number(s.replace(',', '.')));
+
+export const temperatureOf = (s: string) => (s.trim() === '' ? null : numberOf(s));
+
+const errText = (err: unknown) =>
+  aiErrorText(
+    err instanceof ApiError ? err.code : undefined,
+    err instanceof ApiError ? err.body : {},
+    'agent',
+  );
+
+/** The AI agent editor (13-ai-agents criteria 18-20) with "Testar" (22-27). */
+export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
+  const [agent, setAgent] = useState<AiAgentDetail | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [connections, setConnections] = useState<ConnectionChoice[]>([]);
+  const [models, setModels] = useState<string[] | null>(null);
+  const [modelsFailed, setModelsFailed] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    Promise.all([
+      api<AiAgentDetail>(`/ai-agents/${id}`),
+      api<ConnectionChoice[]>('/ai-connections'),
+    ])
+      .then(([a, c]) => {
+        setAgent(a);
+        setDraft(draftOf(a));
+        setConnections(c);
+      })
+      .catch(() => setFailed(true));
+  }, [id]);
+
+  const connectionId = draft?.connectionId;
+  const loadModels = useCallback(async (cid: string) => {
+    setModels(null);
+    setModelsFailed(false);
+    try {
+      const r = await api<{ ok: true; models: string[] } | { ok: false; code: string }>(
+        `/ai-connections/${cid}/models`,
+      );
+      if (r.ok) setModels(r.models);
+      else setModelsFailed(true);
+    } catch {
+      setModelsFailed(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (connectionId) void loadModels(connectionId);
+  }, [connectionId, loadModels]);
+
+  if (failed) {
+    return (
+      <div className="app">
+        <TopBar me={me} current="bots" />
+        <main className="page">
+          <p className="empty">Não foi possível carregar o agente de IA.</p>
+        </main>
+      </div>
+    );
+  }
+  if (!agent || !draft) {
+    return (
+      <div className="app">
+        <TopBar me={me} current="bots" />
+        <main className="page">
+          <p className="empty">Carregando…</p>
+        </main>
+      </div>
+    );
+  }
+
+  const set = (patch: Partial<Draft>) => {
+    setNotice(null);
+    setDraft({ ...draft, ...patch });
+  };
+
+  async function save() {
+    if (!draft) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const saved = await api<AiAgentDetail>(`/ai-agents/${id}`, {
+        method: 'PATCH',
+        body: {
+          name: draft.name,
+          connectionId: draft.connectionId,
+          model: draft.model,
+          instructions: draft.instructions,
+          temperature: temperatureOf(draft.temperature),
+          maxTokens: numberOf(draft.maxTokens),
+        },
+      });
+      setAgent(saved);
+      setDraft(draftOf(saved));
+      setNotice('Salvo.');
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function duplicate() {
+    setError(null);
+    try {
+      const copy = await api<{ id: string }>(`/ai-agents/${id}/duplicate`, { method: 'POST' });
+      window.location.href = `/bots/ai/${copy.id}`;
+    } catch (err) {
+      setError(errText(err));
+    }
+  }
+
+  async function remove() {
+    setError(null);
+    try {
+      await api(`/ai-agents/${id}`, { method: 'DELETE' });
+      window.location.href = '/bots/ai';
+    } catch (err) {
+      setError(errText(err));
+    }
+  }
+
+  const listId = `models-${id}`;
+  const chosen = connections.find((c) => c.id === draft.connectionId);
+
+  return (
+    <div className="app">
+      <TopBar me={me} current="bots" />
+      <main className="page bot-editor ai-editor">
+        <a className="back-link" href="/bots/ai">
+          ← Agentes de IA
+        </a>
+        <div className="sales-head">
+          <div>
+            <h1>{agent.name}</h1>
+            <p className="muted">
+              {chosen ? `${chosen.name} · ${draft.model || 'sem modelo'}` : ''}
+            </p>
+          </div>
+          <div className="row-actions">
+            <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
+              Salvar
+            </button>
+            <button type="button" onClick={() => void duplicate()}>
+              Duplicar
+            </button>
+            <ConfirmButton
+              label="Excluir"
+              question={`Excluir o agente ${agent.name}?`}
+              confirmLabel="Excluir"
+              onConfirm={remove}
+            />
+          </div>
+        </div>
+        <ErrorLine error={error} />
+        {notice && (
+          <p className="notice" role="status">
+            {notice}
+          </p>
+        )}
+        <div className="flow-layout">
+          <section className="bot-box" aria-label="Configuração">
+            <h2>Configuração</h2>
+            <div className="bot-grid">
+              <label>
+                Nome
+                <input
+                  value={draft.name}
+                  maxLength={60}
+                  onChange={(e) => set({ name: e.target.value })}
+                />
+              </label>
+              <label>
+                Conexão
+                <select
+                  value={draft.connectionId}
+                  onChange={(e) => set({ connectionId: e.target.value })}
+                >
+                  {connections.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="wide">
+                Modelo
+                <input
+                  value={draft.model}
+                  maxLength={200}
+                  list={models && models.length > 0 ? listId : undefined}
+                  placeholder="Ex.: gpt-4o-mini"
+                  onChange={(e) => set({ model: e.target.value })}
+                />
+                {models && models.length > 0 && (
+                  <datalist id={listId}>
+                    {models.map((m) => (
+                      <option key={m} value={m} />
+                    ))}
+                  </datalist>
+                )}
+                {modelsFailed && (
+                  <span className="muted">Não foi possível listar os modelos desta conexão.</span>
+                )}
+              </label>
+              <label className="wide">
+                Instruções
+                <textarea
+                  rows={10}
+                  value={draft.instructions}
+                  maxLength={20000}
+                  placeholder="Ex.: Você é o vendedor da loja. Responda em português, com frases curtas."
+                  onChange={(e) => set({ instructions: e.target.value })}
+                />
+                <span className="muted">
+                  {draft.instructions.length.toLocaleString('pt-BR')} de 20.000
+                </span>
+              </label>
+              <label>
+                Temperatura (opcional, 0 a 2)
+                <input
+                  inputMode="decimal"
+                  value={draft.temperature}
+                  onChange={(e) => set({ temperature: e.target.value })}
+                />
+              </label>
+              <label>
+                Máximo de tokens da resposta
+                <input
+                  inputMode="numeric"
+                  value={draft.maxTokens}
+                  onChange={(e) => set({ maxTokens: e.target.value })}
+                />
+              </label>
+            </div>
+            <p className="muted">{LGPD_NOTICE}</p>
+          </section>
+          <AiTester
+            companyId={agent.companyId}
+            agentId={agent.id}
+            draft={{
+              connectionId: draft.connectionId,
+              model: draft.model,
+              instructions: draft.instructions,
+              temperature: temperatureOf(draft.temperature),
+              maxTokens: numberOf(draft.maxTokens),
+            }}
+          />
+        </div>
+      </main>
+    </div>
+  );
+}

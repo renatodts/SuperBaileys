@@ -1,0 +1,175 @@
+// AI connections and AI agents (13-ai-agents): shapes of the api and the texts of its codes.
+
+export interface Preset {
+  id: string;
+  label: string;
+  baseUrl: string;
+}
+
+export type KeyState = 'ok' | 'none' | 'unreadable';
+
+export interface Connection {
+  id: string;
+  name: string;
+  preset: string;
+  baseUrl: string;
+  keyState: KeyState;
+  keyHint: string | null;
+  defaultModel: string | null;
+  monthlyTokensPerCompany: number;
+  agents: number;
+  updatedAt: string;
+  keyDropped?: boolean;
+}
+
+export interface ConnectionChoice {
+  id: string;
+  name: string;
+  preset: string;
+}
+
+export interface UsageRow {
+  companyId: string;
+  companyName: string;
+  connectionId: string | null;
+  connectionName: string | null;
+  calls: number;
+  promptTokens: number;
+  completionTokens: number;
+  budget: number | null;
+}
+
+export interface AiAgentItem {
+  id: string;
+  companyId: string;
+  name: string;
+  connection: { id: string; name: string };
+  model: string;
+  updatedAt: string;
+}
+
+export interface AiAgentDetail {
+  id: string;
+  companyId: string;
+  name: string;
+  connectionId: string;
+  model: string;
+  instructions: string;
+  temperature: number | null;
+  maxTokens: number;
+  updatedAt: string;
+}
+
+export interface AiFailure {
+  ok: false;
+  code: string;
+  status?: number;
+  message?: string;
+}
+
+export type TestResult =
+  { ok: true; via: 'models' | 'chat'; count: number; models: string[] } | AiFailure;
+
+export type ChatResult =
+  | {
+      ok: true;
+      reply: string;
+      finishReason: string | null;
+      promptTokens: number;
+      completionTokens: number;
+      durationMs: number;
+    }
+  | AiFailure;
+
+export const LGPD_NOTICE =
+  'As conversas enviadas a este agente serão processadas pelo provedor escolhido, com a chave e a conta da sua agência.';
+
+/** The text of an AI call's failure (criteria 12-14). */
+export function aiFailureText(f: AiFailure): string {
+  switch (f.code) {
+    case 'ai_auth':
+      return 'A chave foi recusada pelo provedor.';
+    case 'ai_model_not_found':
+      return 'Modelo não encontrado nesta conexão.';
+    case 'ai_rate_limited':
+      return 'O provedor recusou por limite de uso ou de crédito.';
+    case 'ai_timeout':
+      return 'O provedor não respondeu em 60 segundos.';
+    case 'ai_unreachable':
+      return 'Não foi possível conectar ao provedor.';
+    case 'blocked_url':
+      return 'Este endereço aponta para uma rede interna e não é permitido.';
+    case 'ai_key_unreadable':
+      return 'A chave desta conexão não pode ser lida. Informe a chave de novo.';
+    case 'ai_models_unavailable':
+      return 'Este provedor não lista modelos. Informe o modelo padrão e teste de novo.';
+    case 'ai_bad_response':
+      return 'O provedor respondeu num formato inesperado.';
+    default:
+      return `O provedor recusou o pedido (${f.status ?? '?'}).${f.message ? ` ${f.message}` : ''}`;
+  }
+}
+
+/** The text of an api error code on these screens. */
+export function aiErrorText(
+  code: string | undefined,
+  body: Record<string, unknown> = {},
+  kind: 'connection' | 'agent' = 'agent',
+): string {
+  switch (code) {
+    case 'invalid_name':
+      return 'Dê um nome de 1 a 60 caracteres.';
+    case 'invalid_url':
+      return 'Use um endereço https:// válido.';
+    case 'blocked_url':
+      return 'Este endereço aponta para uma rede interna e não é permitido.';
+    case 'invalid_key':
+      return 'A chave tem espaços ou é longa demais.';
+    case 'invalid_budget':
+      return 'O limite mensal vai de 0 a 1.000.000.000 tokens.';
+    case 'invalid_model':
+      return 'Informe o modelo (até 200 caracteres, sem espaços).';
+    case 'invalid_instructions':
+      return 'As instruções podem ter até 20.000 caracteres.';
+    case 'invalid_temperature':
+      return 'A temperatura vai de 0 a 2, com até duas casas decimais, ou fica vazia.';
+    case 'invalid_max_tokens':
+      return 'O máximo de tokens vai de 1 a 8.000.';
+    case 'invalid_connection':
+      return 'Escolha uma conexão da agência.';
+    case 'name_taken':
+      return kind === 'connection'
+        ? 'Já existe uma conexão com esse nome.'
+        : 'Já existe um agente com esse nome.';
+    case 'connection_in_use':
+      return `Usada por ${String(body.agents ?? '')} agente(s). Troque a conexão deles antes de excluir.`;
+    case 'no_connection':
+      return 'Peça ao master da agência para adicionar uma conexão de IA.';
+    case 'limit_reached':
+      return kind === 'connection'
+        ? 'Limite de 20 conexões por agência.'
+        : 'Limite de 50 agentes de IA por empresa.';
+    case 'test_rate_limited':
+      return 'Muitos testes seguidos. Aguarde um minuto.';
+    case 'test_busy':
+      return 'Aguarde o teste anterior terminar.';
+    case 'budget_exhausted':
+      return 'Esta empresa atingiu o limite mensal de tokens desta conexão. Peça ao master da agência para aumentar.';
+    case 'invalid_messages':
+      return 'A conversa de teste passou do limite (30 mensagens de até 4.000 caracteres).';
+    case 'forbidden':
+      return 'Você não tem permissão para isso.';
+    case 'not_found':
+      return 'Não encontrado.';
+    default:
+      return 'Não foi possível concluir. Tente de novo.';
+  }
+}
+
+export const formatTokens = (n: number) => n.toLocaleString('pt-BR');
+
+export function monthLabel(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(Date.UTC(y ?? 2000, (m ?? 1) - 1, 1));
+  return d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}

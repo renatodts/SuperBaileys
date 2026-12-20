@@ -7,6 +7,7 @@ import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
 import { ErrorLine } from '../ui';
 import { Icon } from '../visual';
+import { BotTabs } from './tabs';
 
 /** "Bots" (11-bot criteria 1, 2): the company's flow agents. */
 export function BotList({ me }: { me: Me }) {
@@ -59,6 +60,7 @@ export function BotList({ me }: { me: Me }) {
       <TopBar me={me} current="bots" />
       <main className="page bots">
         <h1>Bots</h1>
+        <BotTabs me={me} current="flows" />
         <p className="muted">
           Agentes de fluxo que respondem quando nenhum atendente está com a conversa.
         </p>
