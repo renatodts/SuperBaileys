@@ -1,0 +1,431 @@
+import {
+  addNumber,
+  createSession,
+  type Db,
+  deleteSession,
+  findUserByEmail,
+  getConversation,
+  getNumber,
+  hashPassword,
+  InboxError,
+  isProblemNumber,
+  listAssignees,
+  listConversations,
+  listMessages,
+  listNumbers,
+  loadAccess,
+  markRead,
+  postMessage,
+  releaseConversation,
+  resolveConversation,
+  roleIn,
+  setNumberDesiredState,
+  setSessionAgency,
+  type Tx,
+  takeConversation,
+  transferConversation,
+  verifyPassword,
+  withTenant,
+} from '@superbaileys/db';
+import { enqueueSend, publishRealtime, type RealtimeEvent, WA_KEYS } from '@superbaileys/shared';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Redis } from 'ioredis';
+import QRCode from 'qrcode';
+import { z } from 'zod';
+import type { RealtimeHub } from './realtime.js';
+import {
+  type Auth,
+  authenticate,
+  clientIp,
+  isHttps,
+  isThrottled,
+  recordFailure,
+  sessionCookie,
+  unauthenticated,
+} from './session.js';
+
+export interface InboxDeps {
+  db: Db;
+  redis: Redis;
+  hub?: RealtimeHub;
+  queuePrefix?: string;
+  /** How often an SSE stream re-checks its session and access (criterion 8). */
+  recheckMs?: number;
+  pingMs?: number;
+}
+
+const uuid = z.string().uuid();
+const loginBody = z.object({
+  email: z.string().min(1).max(320),
+  password: z.string().min(1).max(1024),
+});
+const listQuery = z.object({
+  view: z.enum(['mine', 'waiting', 'all', 'resolved']).default('all'),
+  companyId: uuid.optional(),
+  cursor: z.string().max(200).optional(),
+});
+const postBody = z.object({
+  text: z.string(),
+  clientMessageId: uuid,
+  quotedMessageId: uuid.optional(),
+  note: z.boolean().optional(),
+});
+
+function meOf(auth: Auth) {
+  return {
+    user: auth.session.user,
+    agencies: auth.access.agencies,
+    activeAgencyId: auth.access.activeAgencyId,
+    companies: auth.access.companies,
+    isMaster: auth.access.isMaster,
+  };
+}
+
+export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
+  const { db, redis } = deps;
+  // A real hash, so an unknown e-mail costs the same scrypt as a wrong password.
+  const dummyHash = hashPassword(crypto.randomUUID());
+  const publish = (e: RealtimeEvent) => publishRealtime(redis, e).catch(() => undefined);
+
+  // CSRF (AD-017): every non-GET route requires a header a cross-site form cannot send.
+  app.addHook('onRequest', async (req, reply) => {
+    if (req.method === 'GET' || req.method === 'HEAD' || req.url === '/health') return;
+    if (req.headers['x-sb-csrf'] !== '1') return reply.code(403).send({ error: 'csrf' });
+  });
+
+  app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof InboxError) {
+      return reply.code(err.status).send({ error: err.code, ...(err.detail ?? {}) });
+    }
+    if (err instanceof z.ZodError) return reply.code(400).send({ error: 'invalid_request' });
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status >= 400 && status < 500) {
+      return reply.code(status).send({ error: 'invalid_request' });
+    }
+    const e = err as { message?: string; code?: string };
+    app.log.error({ err: { message: e.message, code: e.code } }, 'request failed');
+    return reply.code(500).send({ error: 'internal' });
+  });
+
+  const authed =
+    <T>(fn: (req: FastifyRequest, reply: FastifyReply, auth: Auth) => Promise<T>) =>
+    async (req: FastifyRequest, reply: FastifyReply) => {
+      const auth = await authenticate(db, req);
+      if (!auth) return unauthenticated(reply);
+      req.auth = auth;
+      return fn(req, reply, auth);
+    };
+
+  /** Runs `fn` in the caller's tenant scope; a user with no access sees nothing (404). */
+  const scoped = async <T>(auth: Auth, fn: (tx: Tx) => Promise<T>): Promise<T> => {
+    if (!auth.access.ctx) throw new InboxError(404, 'not_found');
+    return withTenant(db, auth.access.ctx, fn);
+  };
+
+  const idParam = (req: FastifyRequest) => {
+    const parsed = uuid.safeParse((req.params as { id?: string }).id);
+    if (!parsed.success) throw new InboxError(404, 'not_found');
+    return parsed.data;
+  };
+
+  // ------------------------------------------------------------------ auth (criteria 1-4, 7)
+
+  app.post('/auth/login', async (req, reply) => {
+    const body = loginBody.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+    const ip = clientIp(req);
+    const { email, password } = body.data;
+    if (await isThrottled(redis, ip, email)) {
+      return reply.code(429).send({ error: 'too_many_attempts' });
+    }
+    const user = await findUserByEmail(db, email);
+    // Same work and answer for an unknown e-mail and a wrong password.
+    const ok = await verifyPassword(password, user?.passwordHash ?? (await dummyHash));
+    if (!user || !ok) {
+      await recordFailure(redis, ip, email);
+      return reply.code(401).send({ error: 'invalid_credentials' });
+    }
+    const access = await loadAccess(db, user.id, null);
+    const { token } = await createSession(db, user.id, access.activeAgencyId);
+    reply.header('set-cookie', sessionCookie(token, isHttps(req)));
+    const session = {
+      id: '',
+      user: { id: user.id, name: user.name, email: user.email },
+      activeAgencyId: access.activeAgencyId,
+      expiresAt: new Date(),
+    };
+    return meOf({ session, access, actor: { id: user.id, name: user.name, roleIn: () => null } });
+  });
+
+  app.post(
+    '/auth/logout',
+    authed(async (req, reply, auth) => {
+      await deleteSession(db, auth.session.id);
+      reply.header('set-cookie', sessionCookie('', isHttps(req), 0));
+      return reply.code(204).send();
+    }),
+  );
+
+  app.get(
+    '/me',
+    authed(async (_req, _reply, auth) => meOf(auth)),
+  );
+
+  app.post(
+    '/me/agency',
+    authed(async (req, reply, auth) => {
+      const body = z.object({ agencyId: uuid }).safeParse(req.body);
+      if (!body.success || !auth.access.agencies.some((a) => a.id === body.data.agencyId)) {
+        return reply.code(404).send({ error: 'not_found' });
+      }
+      await setSessionAgency(db, auth.session.id, body.data.agencyId);
+      const access = await loadAccess(db, auth.session.user.id, body.data.agencyId);
+      return meOf({ ...auth, access });
+    }),
+  );
+
+  // ------------------------------------------------------------------ conversations
+
+  app.get(
+    '/conversations',
+    authed(async (req, reply, auth) => {
+      const q = listQuery.safeParse(req.query);
+      if (!q.success) return reply.code(400).send({ error: 'invalid_request' });
+      if (!auth.access.ctx) return { items: [], nextCursor: null };
+      return scoped(auth, (tx) =>
+        listConversations(tx, {
+          view: q.data.view,
+          userId: auth.session.user.id,
+          ...(q.data.companyId ? { companyId: q.data.companyId } : {}),
+          ...(q.data.cursor ? { cursor: q.data.cursor } : {}),
+        }),
+      );
+    }),
+  );
+
+  app.get(
+    '/conversations/:id',
+    authed(async (req, _reply, auth) =>
+      scoped(auth, (tx) => getConversation(tx, idParam(req), auth.actor)),
+    ),
+  );
+
+  app.get(
+    '/conversations/:id/messages',
+    authed(async (req, _reply, auth) => {
+      const before = (req.query as { before?: string }).before;
+      if (before !== undefined && !uuid.safeParse(before).success) {
+        throw new InboxError(400, 'invalid_request');
+      }
+      return scoped(auth, (tx) => listMessages(tx, idParam(req), before));
+    }),
+  );
+
+  app.get(
+    '/conversations/:id/assignees',
+    authed(async (req, _reply, auth) => scoped(auth, (tx) => listAssignees(tx, idParam(req)))),
+  );
+
+  app.post(
+    '/conversations/:id/messages',
+    authed(async (req, reply, auth) => {
+      const body = postBody.safeParse(req.body);
+      if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+      const id = idParam(req);
+      const result = await scoped(auth, (tx) => postMessage(tx, id, auth.actor, body.data));
+      // After the commit: a crash here leaves the row pending, and a repost re-queues it (break H1).
+      if (result.send) {
+        await enqueueSend(
+          redis,
+          {
+            numberId: result.send.numberId,
+            agencyId: result.send.agencyId,
+            companyId: result.send.companyId,
+            to: result.send.to,
+            text: result.send.text,
+            clientMessageId: result.send.clientMessageId,
+            ...(result.send.quoted ? { quoted: result.send.quoted } : {}),
+          },
+          deps.queuePrefix ? { prefix: deps.queuePrefix } : {},
+        );
+      }
+      await publish({ ...result.changed, kind: 'message' });
+      const page = await scoped(auth, (tx) => listMessages(tx, id));
+      const message = page.items.find((m) => m.id === result.messageId) ?? { id: result.messageId };
+      return reply.code(202).send(message);
+    }),
+  );
+
+  const ownership = (
+    action: (
+      tx: Tx,
+      id: string,
+      auth: Auth,
+      req: FastifyRequest,
+    ) => Promise<{ agencyId: string; companyId: string; conversationId: string }>,
+  ) =>
+    authed(async (req, _reply, auth) => {
+      const id = idParam(req);
+      const changed = await scoped(auth, (tx) => action(tx, id, auth, req));
+      await publish({ ...changed, kind: 'conversation' });
+      return scoped(auth, (tx) => getConversation(tx, id, auth.actor));
+    });
+
+  app.post(
+    '/conversations/:id/take',
+    ownership((tx, id, auth) => takeConversation(tx, id, auth.actor)),
+  );
+  app.post(
+    '/conversations/:id/transfer',
+    ownership((tx, id, auth, req) => {
+      const body = z.object({ userId: uuid }).safeParse(req.body);
+      if (!body.success) throw new InboxError(422, 'invalid_assignee');
+      return transferConversation(tx, id, auth.actor, body.data.userId);
+    }),
+  );
+  app.post(
+    '/conversations/:id/release',
+    ownership((tx, id, auth) => releaseConversation(tx, id, auth.actor)),
+  );
+  app.post(
+    '/conversations/:id/resolve',
+    ownership((tx, id, auth) => resolveConversation(tx, id, auth.actor)),
+  );
+
+  app.post(
+    '/conversations/:id/read',
+    authed(async (req, reply, auth) => {
+      const changed = await scoped(auth, (tx) => markRead(tx, idParam(req)));
+      await publish({ ...changed, kind: 'conversation' });
+      return reply.code(204).send();
+    }),
+  );
+
+  // ------------------------------------------------------------------ numbers (criteria 32-35)
+
+  const canManage = (auth: Auth, companyId: string) => roleIn(auth.access, companyId) === 'admin';
+
+  app.get(
+    '/numbers',
+    authed(async (_req, _reply, auth) => {
+      if (!auth.access.ctx) return [];
+      const rows = await scoped(auth, (tx) => listNumbers(tx));
+      const now = new Date();
+      return rows.map(({ n, companyName }) => ({
+        id: n.id,
+        company: { id: n.companyId, name: companyName },
+        label: n.label,
+        phone: n.phone,
+        status: n.status,
+        statusReason: n.statusReason,
+        desiredState: n.desiredState,
+        lastSeenAt: n.lastSeenAt?.toISOString() ?? null,
+        problem: isProblemNumber(n, now),
+        canManage: canManage(auth, n.companyId),
+      }));
+    }),
+  );
+
+  app.post(
+    '/numbers',
+    authed(async (req, reply, auth) => {
+      const body = z
+        .object({ companyId: uuid, label: z.string().trim().min(1).max(80) })
+        .safeParse(req.body);
+      if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+      const role = roleIn(auth.access, body.data.companyId);
+      if (!role || !auth.access.activeAgencyId) throw new InboxError(404, 'not_found');
+      if (role !== 'admin') throw new InboxError(403, 'forbidden');
+      const agencyId = auth.access.activeAgencyId;
+      const row = await scoped(auth, (tx) =>
+        addNumber(tx, agencyId, body.data.companyId, body.data.label),
+      );
+      await publish({ agencyId, companyId: row.companyId, kind: 'number', numberId: row.id });
+      return reply.code(201).send({ id: row.id, label: row.label, status: row.status });
+    }),
+  );
+
+  const managed = async (auth: Auth, id: string) => {
+    const n = await scoped(auth, (tx) => getNumber(tx, id));
+    if (!canManage(auth, n.companyId)) throw new InboxError(403, 'forbidden');
+    return n;
+  };
+
+  for (const [path, state] of [
+    ['start', 'running'],
+    ['stop', 'stopped'],
+  ] as const) {
+    app.post(
+      `/numbers/:id/${path}`,
+      authed(async (req, _reply, auth) => {
+        const id = idParam(req);
+        await managed(auth, id);
+        const row = await scoped(auth, (tx) => setNumberDesiredState(tx, id, state));
+        await redis.publish(WA_KEYS.control, id);
+        await publish({
+          agencyId: row.agencyId,
+          companyId: row.companyId,
+          kind: 'number',
+          numberId: id,
+        });
+        return { id: row.id, status: row.status, desiredState: row.desiredState };
+      }),
+    );
+  }
+
+  app.get(
+    '/numbers/:id/qr',
+    authed(async (req, _reply, auth) => {
+      const n = await managed(auth, idParam(req));
+      const qr = n.status === 'qr' ? await redis.get(WA_KEYS.qr(n.id)) : null;
+      return {
+        status: n.status,
+        qrSvg: qr ? await QRCode.toString(qr, { type: 'svg', margin: 1 }) : null,
+      };
+    }),
+  );
+
+  // ------------------------------------------------------------------ realtime (criterion 8)
+
+  app.get('/events', async (req, reply) => {
+    const auth = await authenticate(db, req);
+    if (!auth) return unauthenticated(reply);
+    const hub = deps.hub;
+    if (!hub) return reply.code(503).send({ error: 'unavailable' });
+    reply.hijack();
+    const res = reply.raw;
+    res.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    });
+    res.write(': connected\n\n');
+    const client = {
+      ctx: auth.access.ctx,
+      send: (e: RealtimeEvent) => {
+        res.write(`event: change\ndata: ${JSON.stringify(e)}\n\n`);
+      },
+    };
+    const remove = hub.add(client);
+    const ping = setInterval(() => res.write(': ping\n\n'), deps.pingMs ?? 25_000);
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      clearInterval(ping);
+      clearInterval(recheck);
+      remove();
+      res.end();
+    };
+    const recheck = setInterval(() => {
+      authenticate(db, req)
+        .then((again) => {
+          if (!again?.access.ctx) close();
+          else client.ctx = again.access.ctx;
+        })
+        .catch(() => undefined);
+    }, deps.recheckMs ?? 60_000);
+    req.raw.on('close', close);
+  });
+}

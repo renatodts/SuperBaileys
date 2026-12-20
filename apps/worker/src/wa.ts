@@ -1,5 +1,14 @@
-import { applyWaStatus, type Db, touchLastMessage } from '@superbaileys/db';
 import {
+  applyMessageUpdate,
+  applyWaStatus,
+  type Changed,
+  type Db,
+  ingestInbound,
+  touchLastMessage,
+} from '@superbaileys/db';
+import {
+  publishRealtime,
+  type RealtimeEvent,
   WA_JOB_OPTIONS,
   WA_QUEUES,
   type WaMessageUpdate,
@@ -13,6 +22,28 @@ import { type ConnectionOptions, type Job, Queue, UnrecoverableError, Worker } f
 import type { Redis } from 'ioredis';
 import type { z } from 'zod';
 
+/** Anything that can publish realtime events (AD-016); tests pass a recorder. */
+export type RealtimeSink = (event: RealtimeEvent) => Promise<void>;
+
+export const redisRealtime =
+  (redis: Redis): RealtimeSink =>
+  (event) =>
+    publishRealtime(redis, event);
+
+const conversationEvent = (c: Changed, kind: 'conversation' | 'message'): RealtimeEvent => ({
+  agencyId: c.agencyId,
+  companyId: c.companyId,
+  conversationId: c.conversationId,
+  kind,
+});
+
+/** Thrown to have BullMQ retry an update whose message is not stored yet (break H2). */
+export class MessageNotStoredYet extends Error {
+  constructor() {
+    super('message not stored yet');
+  }
+}
+
 function parse<S extends z.ZodType>(schema: S, data: unknown, name: string): z.infer<S> {
   const parsed = schema.safeParse(data);
   if (!parsed.success) {
@@ -23,9 +54,13 @@ function parse<S extends z.ZodType>(schema: S, data: unknown, name: string): z.i
 }
 
 /** `wa.session.status` -> the number's row (criteria 4, 24). Returns whether a row changed. */
-export async function processWaStatus(db: Db, data: unknown): Promise<boolean> {
+export async function processWaStatus(
+  db: Db,
+  data: unknown,
+  realtime?: RealtimeSink,
+): Promise<boolean> {
   const e = parse(waSessionStatusSchema, data, 'wa.session.status');
-  return applyWaStatus(db, {
+  const changed = await applyWaStatus(db, {
     numberId: e.numberId,
     agencyId: e.agencyId,
     companyId: e.companyId,
@@ -37,20 +72,49 @@ export async function processWaStatus(db: Db, data: unknown): Promise<boolean> {
     phone: e.phone,
     at: new Date(e.at),
   });
+  // Panels refetch the number list; heartbeats alone do not change what they show.
+  if (changed && e.status !== 'heartbeat' && realtime) {
+    await realtime({
+      agencyId: e.agencyId,
+      companyId: e.companyId,
+      kind: 'number',
+      numberId: e.numberId,
+    });
+  }
+  return changed;
 }
 
-/** `wa.message.inbound` -> `last_message_at` (criterion 22). Messages are stored by the inbox milestone. */
-export async function processWaInbound(db: Db, data: unknown): Promise<void> {
+/**
+ * `wa.message.inbound` -> contact, conversation and message (03-inbox criteria 9-11, 22), then a
+ * realtime event; also bumps the number's `last_message_at`. Idempotent: a retry (AD-014) or a
+ * repeat stores nothing twice. Returns the conversation, or null when nothing changed.
+ */
+export async function processWaInbound(
+  db: Db,
+  data: unknown,
+  realtime?: RealtimeSink,
+): Promise<Changed | null> {
   const e = parse(waInboundSchema, data, 'wa.message.inbound');
   await touchLastMessage(
     db,
     { id: e.numberId, agencyId: e.agencyId, companyId: e.companyId },
     new Date(e.at),
   );
+  const changed = await ingestInbound(db, e);
+  if (changed && realtime) await realtime(conversationEvent(changed, 'message'));
+  return changed;
 }
 
-/** `wa.message.update`: a `sent` counts as the number's last message; the rest is the inbox's. */
-export async function processWaUpdate(db: Db, data: unknown): Promise<WaMessageUpdate> {
+/**
+ * `wa.message.update` -> the stored message (03-inbox criteria 20, 21). An update for a message
+ * not stored yet throws `MessageNotStoredYet` so the queue retries it, except on the last
+ * attempt, where it is dropped (`isLastAttempt`).
+ */
+export async function processWaUpdate(
+  db: Db,
+  data: unknown,
+  options: { realtime?: RealtimeSink; isLastAttempt?: boolean } = {},
+): Promise<WaMessageUpdate> {
   const e = parse(waMessageUpdateSchema, data, 'wa.message.update');
   if (e.change === 'sent') {
     await touchLastMessage(
@@ -58,6 +122,12 @@ export async function processWaUpdate(db: Db, data: unknown): Promise<WaMessageU
       { id: e.numberId, agencyId: e.agencyId, companyId: e.companyId },
       new Date(e.at),
     );
+  }
+  const result = await applyMessageUpdate(db, e);
+  if (result === 'missing') {
+    if (!options.isLastAttempt) throw new MessageNotStoredYet();
+  } else if (result && options.realtime) {
+    await options.realtime(conversationEvent(result, 'message'));
   }
   return e;
 }
@@ -104,23 +174,32 @@ export async function processWaSendExpiry(
 }
 
 /** Starts the worker's consumers of the gateway's events. */
-export function startWaWorkers(redis: Redis, db: Db, options: { prefix?: string } = {}): Worker[] {
+export function startWaWorkers(
+  redis: Redis,
+  db: Db,
+  options: { prefix?: string; realtime?: RealtimeSink } = {},
+): Worker[] {
   const connection = redis.duplicate();
   const common = { connection, prefix: options.prefix };
+  const realtime = options.realtime ?? redisRealtime(redis);
+  const lastAttempt = (job: Job) => job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
   return [
-    new Worker(WA_QUEUES.sessionStatus, (job: Job) => processWaStatus(db, job.data), {
+    new Worker(WA_QUEUES.sessionStatus, (job: Job) => processWaStatus(db, job.data, realtime), {
       ...common,
       // in order, so a session's events apply in the order the gateway published them
       concurrency: 1,
     }),
-    new Worker(WA_QUEUES.inbound, (job: Job) => processWaInbound(db, job.data), {
+    // Inbox consumers run one job at a time: order inside a conversation without BullMQ groups
+    // (AD-013, AD-005).
+    new Worker(WA_QUEUES.inbound, (job: Job) => processWaInbound(db, job.data, realtime), {
       ...common,
-      concurrency: 4,
+      concurrency: 1,
     }),
-    new Worker(WA_QUEUES.messageUpdate, (job: Job) => processWaUpdate(db, job.data), {
-      ...common,
-      concurrency: 4,
-    }),
+    new Worker(
+      WA_QUEUES.messageUpdate,
+      (job: Job) => processWaUpdate(db, job.data, { realtime, isLastAttempt: lastAttempt(job) }),
+      { ...common, concurrency: 1 },
+    ),
     new Worker(
       WA_QUEUES.sendExpiry,
       (job: Job) => processWaSendExpiry(redis, job.data, options.prefix),

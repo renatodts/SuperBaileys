@@ -41,7 +41,12 @@ export class FakeSocket implements SocketLike {
   destroyed = false;
   loggedOut = false;
   pairingPhones: string[] = [];
-  sent: { jid: string; content: AnyMessageContent; quotedId?: string }[] = [];
+  sent: {
+    jid: string;
+    content: AnyMessageContent;
+    quotedId?: string;
+    quoted?: { fromMe: boolean; text: string };
+  }[] = [];
   failNextSend = false;
   private seq = 0;
 
@@ -84,7 +89,19 @@ export class FakeSocket implements SocketLike {
       this.failNextSend = false;
       throw new Error('boom');
     }
-    this.sent.push({ jid, content, quotedId: options?.quoted?.key.id ?? undefined });
+    this.sent.push({
+      jid,
+      content,
+      quotedId: options?.quoted?.key.id ?? undefined,
+      ...(options?.quoted?.message?.conversation
+        ? {
+            quoted: {
+              fromMe: !!options.quoted.key.fromMe,
+              text: options.quoted.message.conversation,
+            },
+          }
+        : {}),
+    });
     this.seq++;
     return { key: { id: `WAMSG${this.seq}`, remoteJid: jid, fromMe: true } } as WAMessage;
   }

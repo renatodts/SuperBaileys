@@ -346,6 +346,16 @@ describe('S3: sending (criteria 19-21)', () => {
     });
   });
 
+  it('a quote carries its text and whether it was ours (03-inbox criterion 16, door 7)', async () => {
+    const { n, sock } = await connected();
+    const job = await send(n, { quoted: { id: 'Q2', fromMe: true, text: 'nossa mensagem' } });
+    await waitFor(() => updatesFor(job.clientMessageId).length === 1);
+    expect(sock.sent.at(-1)).toMatchObject({
+      quotedId: 'Q2',
+      quoted: { fromMe: true, text: 'nossa mensagem' },
+    });
+  });
+
   it('a repeat of the same clientMessageId after completion sends nothing new (criterion 20)', async () => {
     const { n, sock } = await connected();
     const id = randomUUID();

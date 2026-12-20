@@ -18,6 +18,33 @@ const msg = (message: proto.IMessage, extra: Partial<WAMessage> = {}): WAMessage
   }) as WAMessage;
 
 describe('toInbound (criterion 22)', () => {
+  it('drops the carrier of an edit (03-inbox criterion 41)', () => {
+    const edit = proto.Message.ProtocolMessage.Type.MESSAGE_EDIT;
+    expect(
+      toInbound(
+        ctx,
+        msg({
+          editedMessage: {
+            message: { protocolMessage: { type: edit, editedMessage: { conversation: 'novo' } } },
+          },
+        }),
+        'notify',
+        now,
+      ),
+    ).toBeNull();
+    expect(
+      toInbound(
+        ctx,
+        msg({ protocolMessage: { type: edit, editedMessage: { conversation: 'novo' } } }),
+        'notify',
+        now,
+      ),
+    ).toBeNull();
+    expect(
+      toInbound(ctx, msg({ secretEncryptedMessage: { secretEncType: 2 } } as never), 'notify', now),
+    ).toBeNull();
+  });
+
   it('text', () => {
     expect(toInbound(ctx, msg({ conversation: 'oi' }), 'notify', now)).toMatchObject({
       type: 'wa.message.inbound',

@@ -22,21 +22,36 @@ describe('Publisher (criterion 25)', () => {
     ).rejects.toThrow();
   });
 
-  it('adds jobs that are removed when completed and kept a day when failed', async () => {
+  it('updates and inbound are retried and kept a week; status events are not retried (AD-014)', async () => {
+    const ids = { numberId: randomUUID(), agencyId: randomUUID(), companyId: randomUUID() };
     await publisher.update({
       type: 'wa.message.update',
-      numberId: randomUUID(),
-      agencyId: randomUUID(),
-      companyId: randomUUID(),
+      ...ids,
       at: new Date().toISOString(),
       change: 'read',
       waMessageId: 'X',
     });
+    await publisher.status({
+      type: 'wa.session.status',
+      ...ids,
+      at: new Date().toISOString(),
+      sessionToken: 'token-123456',
+      sessionStart: true,
+      gatewayId: 'gw',
+      status: 'connecting',
+    });
     const q = new Queue(WA_QUEUES.messageUpdate, { connection: redis, prefix });
     const [job] = await q.getJobs(['waiting']);
     expect(job?.opts.removeOnComplete).toBe(true);
-    expect(job?.opts.removeOnFail).toEqual({ age: 86_400 });
+    expect(job?.opts.removeOnFail).toEqual({ age: 7 * 86_400 });
+    expect(job?.opts.attempts).toBe(8);
+    expect(job?.opts.backoff).toEqual({ type: 'exponential', delay: 2_000 });
+    const sq = new Queue(WA_QUEUES.sessionStatus, { connection: redis, prefix });
+    const [status] = await sq.getJobs(['waiting']);
+    expect(status?.opts.removeOnFail).toEqual({ age: 86_400 });
+    expect(status?.opts.attempts).toBe(1);
     await q.obliterate({ force: true });
-    await q.close();
+    await sq.obliterate({ force: true });
+    await Promise.all([q.close(), sq.close()]);
   });
 });

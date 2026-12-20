@@ -1,0 +1,27 @@
+import { z } from 'zod';
+
+/**
+ * Realtime (AD-016): services publish ids-only events on one Redis pub/sub channel; the api
+ * forwards each to the browsers of its agency and company as Server-Sent Events. Never put
+ * message text, names or any content in an event (03-inbox Must never).
+ */
+export const REALTIME_CHANNEL = 'rt:events';
+
+export const realtimeEventSchema = z
+  .object({
+    agencyId: z.string().uuid(),
+    companyId: z.string().uuid(),
+    kind: z.enum(['conversation', 'message', 'number']),
+    conversationId: z.string().uuid().optional(),
+    numberId: z.string().uuid().optional(),
+  })
+  .strict();
+export type RealtimeEvent = z.infer<typeof realtimeEventSchema>;
+
+/** Publishes one event; anything that can `publish` (an ioredis client) works. */
+export async function publishRealtime(
+  redis: { publish: (channel: string, message: string) => Promise<unknown> },
+  event: RealtimeEvent,
+): Promise<void> {
+  await redis.publish(REALTIME_CHANNEL, JSON.stringify(realtimeEventSchema.parse(event)));
+}
