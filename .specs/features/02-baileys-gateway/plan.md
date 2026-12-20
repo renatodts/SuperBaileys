@@ -204,7 +204,10 @@ Reconnect without QR; exactly one owner; logout and bans stop for good.
 16. WHEN the operator runs `wa logout <numberId>` THEN the gateway SHALL call `logout()` if the session is open, delete every `wa_auth_keys` row of the number, set `desired_state = 'stopped'`, release the lock and publish `logged_out` with reason `requested`; IF no gateway holds the session THEN a gateway SHALL take the lock and do the same without a socket
 17. WHEN a session closes with 401 or 411 THEN the gateway SHALL delete the number's keys, publish `logged_out` with the code as reason, release the lock, and not reconnect; WHEN it closes with 403 THEN it SHALL publish `forbidden`, keep the keys and not reconnect; WHEN it closes with 440 THEN it SHALL publish `disconnected` with reason `replaced`, keep the keys and not reconnect; for each the gateway SHALL set `desired_state = 'stopped'` only where `desired_version` is the one it started with and only while it still holds the lock, so the outcome holds with the worker down and a newer `wa connect` is not undone
 18. WHEN an unpaired session (no `account` in its creds, including one that asked for a pairing code) closes for any reason (QR codes ran out, network drop, pairing error) THEN the gateway SHALL not reconnect, SHALL publish `qr_expired` with the close code as reason, set `desired_state = 'stopped'` under the same guard as criterion 17, and release the lock (no QR loop)
-19. WHEN Baileys leaves a held socket closed without a scheduled reconnect THEN the gateway SHALL stop holding the number (release the lock) within one reconcile interval, so a later `wa connect` or reconcile starts it again
+
+Added by break-the-plan H2:
+
+27. WHEN Baileys leaves a held socket closed without a scheduled reconnect THEN the gateway SHALL stop holding the number (release the lock) within one reconcile interval, so a later `wa connect` or reconcile starts it again
 
 ### S3: Messages go in and out (P1)
 
