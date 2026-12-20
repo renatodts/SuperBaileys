@@ -53,7 +53,7 @@ reverse proxy in front of it and let it set `X-Forwarded-Proto: https`, so the s
 
 Production runs as a Coolify application (build pack Docker Compose, `/docker-compose.yml`) cloned
 from this repository with a read-only deploy key. Every push to `main` runs the `ci` workflow; when
-its `verify` job passes, the `deploy` job calls Coolify's `GET /api/v1/deploy?uuid=...`, which pulls
+its `verify` job passes, the `deploy` job calls Coolify's `POST /api/v1/deploy` (JSON `uuid`), which pulls
 `main` and rebuilds the stack.
 
 - Secrets: each one in the compose falls back to a Coolify magic variable (`SERVICE_HEX_*`), which
