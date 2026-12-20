@@ -16,28 +16,48 @@ export interface RealtimeEvent {
   numberId?: string;
 }
 
-/** Live changes from `GET /api/events` (AD-016); the browser reconnects on its own. */
+/** Live changes from `GET /api/events` (AD-016); reconnects after a drop and after an error answer. */
 export function useRealtime(onEvent: (e: RealtimeEvent) => void, onReconnect?: () => void) {
   const handler = useRef(onEvent);
   handler.current = onEvent;
   const reconnect = useRef(onReconnect);
   reconnect.current = onReconnect;
   useEffect(() => {
-    const source = new EventSource('/api/events');
+    let source: EventSource | undefined;
     let opened = false;
-    source.addEventListener('change', (msg) => {
-      try {
-        handler.current(JSON.parse((msg as MessageEvent).data) as RealtimeEvent);
-      } catch {
-        // ignore a malformed event
-      }
-    });
-    // after a drop, refetch what may have changed meanwhile
-    source.onopen = () => {
-      if (opened) reconnect.current?.();
-      opened = true;
+    let retryMs = 1000;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let done = false;
+    const open = () => {
+      const es = new EventSource('/api/events');
+      source = es;
+      es.addEventListener('change', (msg) => {
+        try {
+          handler.current(JSON.parse((msg as MessageEvent).data) as RealtimeEvent);
+        } catch {
+          // ignore a malformed event
+        }
+      });
+      // after a drop, refetch what may have changed meanwhile
+      es.onopen = () => {
+        if (opened) reconnect.current?.();
+        opened = true;
+        retryMs = 1000;
+      };
+      // The browser retries a dropped stream by itself, but gives up for good after an error
+      // answer (a 502 while the api is being replaced, AD-030): open a new one, with backoff.
+      es.onerror = () => {
+        if (es.readyState !== EventSource.CLOSED || done) return;
+        timer = setTimeout(open, retryMs);
+        retryMs = Math.min(retryMs * 2, 30_000);
+      };
     };
-    return () => source.close();
+    open();
+    return () => {
+      done = true;
+      if (timer) clearTimeout(timer);
+      source?.close();
+    };
   }, []);
 }
 

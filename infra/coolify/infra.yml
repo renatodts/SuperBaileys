@@ -1,0 +1,61 @@
+# Production data services on Coolify (AD-030): Postgres, Redis and S3 only. Coolify's Docker
+# Compose build pack stops and recreates every container of a compose app on each deploy, so the
+# apps that change on every push (api, web, worker, wa-gateway) are separate Coolify applications
+# with rolling updates, and this stack is deployed only when it changes itself (never by CI).
+# The Coolify application keeps the uuid of the original all-in-one stack, so its volumes
+# (<uuid>_pgdata, _redisdata, _s3data) and magic SERVICE_HEX_* secrets carry over unchanged.
+# Every service also joins the `superbaileys` Docker network (a Coolify destination), where the apps
+# reach them as postgres, redis and s3. That network holds only this project, so these short names
+# never meet Coolify's own `postgres` and `redis` on its `coolify` network.
+# For a plain Docker install use the all-in-one /docker-compose.yml instead.
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-superbaileys}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-${SERVICE_HEX_32_POSTGRES}}
+      POSTGRES_DB: ${POSTGRES_DB:-superbaileys}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [superbaileys]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["sh", "-c", 'exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes']
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-${SERVICE_HEX_32_REDIS}}
+    volumes: [redisdata:/data]
+    networks: [superbaileys]
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep PONG']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  s3:
+    image: chrislusf/seaweedfs:4.58
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-${SERVICE_HEX_32_S3ACCESS}}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-${SERVICE_HEX_64_S3SECRET}}
+    volumes:
+      - ./infra/seaweedfs-entrypoint.sh:/entrypoint.sh:ro
+      - s3data:/data
+    networks: [superbaileys]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+volumes:
+  pgdata: {}
+  redisdata: {}
+  s3data: {}
+networks:
+  superbaileys:
+    external: true

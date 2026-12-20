@@ -545,6 +545,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       send: (e: RealtimeEvent) => {
         res.write(`event: change\ndata: ${JSON.stringify(e)}\n\n`);
       },
+      close: () => close(),
     };
     const remove = hub.add(client);
     const ping = setInterval(() => res.write(': ping\n\n'), deps.pingMs ?? 25_000);
