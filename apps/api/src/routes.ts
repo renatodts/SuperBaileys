@@ -2,11 +2,13 @@ import {
   addNumber,
   assertRoom,
   audit,
+  collectReadReceipts,
   createSession,
   type Db,
   deleteSession,
   findUserByEmail,
   getConversation,
+  getMarkReadPreference,
   getNumber,
   hashPassword,
   InboxError,
@@ -21,15 +23,24 @@ import {
   releaseConversation,
   resolveConversation,
   roleIn,
+  setMarkReadPreference,
   setNumberDesiredState,
   setSessionAgency,
+  stampReadReceipts,
   type Tx,
   takeConversation,
   transferConversation,
   verifyPassword,
+  whatsappUnreadFor,
   withTenant,
 } from '@superbaileys/db';
-import { enqueueSend, publishRealtime, type RealtimeEvent, WA_KEYS } from '@superbaileys/shared';
+import {
+  enqueueRead,
+  enqueueSend,
+  publishRealtime,
+  type RealtimeEvent,
+  WA_KEYS,
+} from '@superbaileys/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import QRCode from 'qrcode';
@@ -60,6 +71,8 @@ export interface InboxDeps {
   pingMs?: number;
   /** Owner connection for instance-level account routes (05-accounts); absent in older tests. */
   ownerDb?: Db;
+  /** How long queuing a read receipt may take before `/read` answers 503 (07 criterion 10). */
+  queueTimeoutMs?: number;
   /** S3 and ffmpeg for inbox media (04-inbox-media); absent in tests that do not need them. */
   media?: MediaDeps;
 }
@@ -81,7 +94,7 @@ const postBody = z.object({
   note: z.boolean().optional(),
 });
 
-function meOf(auth: Auth) {
+function meOf(auth: Auth, markReadOnWhatsApp: boolean) {
   return {
     user: auth.session.user,
     agencies: auth.access.agencies,
@@ -90,6 +103,7 @@ function meOf(auth: Auth) {
     isMaster: auth.access.isMaster,
     isSuperAdmin: auth.session.isSuperAdmin,
     canManageTeam: auth.access.isMaster || auth.access.companies.some((c) => c.role === 'admin'),
+    preferences: { markReadOnWhatsApp },
   };
 }
 
@@ -98,6 +112,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   // A real hash, so an unknown e-mail costs the same scrypt as a wrong password.
   const dummyHash = hashPassword(crypto.randomUUID());
   const publish = (e: RealtimeEvent) => publishRealtime(redis, e).catch(() => undefined);
+  const me = async (auth: Auth) =>
+    meOf(auth, await getMarkReadPreference(db, auth.session.user.id));
 
   // CSRF (AD-017): every non-GET route requires a header a cross-site form cannot send.
   app.addHook('onRequest', async (req, reply) => {
@@ -176,7 +192,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       activeAgencyId: access.activeAgencyId,
       expiresAt: new Date(),
     };
-    return meOf({ session, access, actor: { id: user.id, name: user.name, roleIn: () => null } });
+    return me({ session, access, actor: { id: user.id, name: user.name, roleIn: () => null } });
   });
 
   app.post(
@@ -190,7 +206,18 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
 
   app.get(
     '/me',
-    authed(async (_req, _reply, auth) => meOf(auth)),
+    authed(async (_req, _reply, auth) => me(auth)),
+  );
+
+  // "Marcar como lida" (07-read-receipts criterion 2): each person sets their own.
+  app.patch(
+    '/me/preferences',
+    authed(async (req, reply, auth) => {
+      const body = z.object({ markReadOnWhatsApp: z.boolean() }).strict().safeParse(req.body);
+      if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+      await setMarkReadPreference(db, auth.session.user.id, body.data.markReadOnWhatsApp);
+      return meOf(auth, body.data.markReadOnWhatsApp);
+    }),
   );
 
   app.post(
@@ -206,7 +233,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       }
       await setSessionAgency(db, auth.session.id, body.data.agencyId);
       const access = await loadAccess(db, auth.session.user.id, body.data.agencyId);
-      return meOf({ ...auth, access });
+      return me({ ...auth, access });
     }),
   );
 
@@ -232,7 +259,11 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   app.get(
     '/conversations/:id',
     authed(async (req, _reply, auth) =>
-      scoped(auth, (tx) => getConversation(tx, idParam(req), auth.actor)),
+      scoped(auth, async (tx) => {
+        const id = idParam(req);
+        const c = await getConversation(tx, id, auth.actor);
+        return { ...c, whatsappUnread: await whatsappUnreadFor(tx, id, auth.session.user.id) };
+      }),
     ),
   );
 
@@ -321,8 +352,44 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   app.post(
     '/conversations/:id/read',
     authed(async (req, reply, auth) => {
-      const changed = await scoped(auth, (tx) => markRead(tx, idParam(req)));
-      await publish({ ...changed, kind: 'conversation' });
+      const id = idParam(req);
+      const { read, receipts } = await scoped(auth, async (tx) => ({
+        read: await markRead(tx, id),
+        receipts: await collectReadReceipts(tx, id, auth.session.user.id),
+      }));
+      const { wasUnread, ...changed } = read;
+      // A call that changed nothing publishes nothing, or panels would loop (criterion 17a).
+      if (wasUnread) await publish({ ...changed, kind: 'conversation' });
+      if (!receipts) return reply.code(204).send();
+      let timer: NodeJS.Timeout | undefined;
+      try {
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error('queue timeout')),
+            deps.queueTimeoutMs ?? 5_000,
+          );
+        });
+        const queued = enqueueRead(
+          redis,
+          {
+            numberId: receipts.numberId,
+            agencyId: receipts.agencyId,
+            companyId: receipts.companyId,
+            keys: receipts.keys,
+          },
+          deps.queuePrefix ? { prefix: deps.queuePrefix } : {},
+        );
+        queued.catch(() => undefined);
+        await Promise.race([queued, timeout]);
+      } catch (err) {
+        // Not stamped: the next open tries these again (criterion 10).
+        req.log.warn({ err }, 'queueing read receipts failed');
+        return reply.code(503).send({ error: 'queue_unavailable' });
+      } finally {
+        clearTimeout(timer);
+      }
+      await scoped(auth, (tx) => stampReadReceipts(tx, receipts.ids));
+      if (!wasUnread) await publish({ ...changed, kind: 'conversation' });
       return reply.code(204).send();
     }),
   );
@@ -429,7 +496,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       redis,
       authed,
       publish,
-      meOf,
+      meOf: me,
     });
   }
 

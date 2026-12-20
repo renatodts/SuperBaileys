@@ -151,6 +151,12 @@ linking any client's number, and after every Baileys upgrade, run this on a test
    each shows within a minute (photo inline, voice note plays, PDF downloads). Reply from the panel
    with an image, a PDF and a recorded voice note; the other phone receives the image and the PDF,
    and the voice note plays there as a voice note (waveform icon, not a file).
+6. Read receipts (07-read-receipts): the phone of the test number must have "Read receipts" on
+   (WhatsApp > Settings > Privacy). From the other phone send a text; in the panel take the
+   conversation, check "Marcar como lida" and keep it open: within a minute the other phone shows
+   the message with blue ticks. Close and open the conversation again: nothing changes there.
+   Uncheck the box, send another text from the other phone, open the conversation: its ticks stay
+   grey. Reply from the panel: they still stay grey.
 
 ## Shared inbox
 
@@ -158,7 +164,9 @@ Agents log in at `/login` (e-mail and password; 10 failed attempts per address a
 e-mail, lock that login for 15 minutes; sessions last 30 days). `/` lists the WhatsApp conversations
 of every company the user works in, live: take a conversation ("Assumir") or reply to take it,
 transfer it, hand it back ("Devolver"), resolve it, leave internal notes. A new customer message
-reopens a resolved conversation. `/numbers` shows each number's status; company admins add numbers
+reopens a resolved conversation. Customers' messages turn blue (read) on WhatsApp only while the
+person a conversation is assigned to keeps "Marcar como lida" checked and has it open on screen;
+the choice is per person and starts unchecked, and replying never marks anything read. `/numbers` shows each number's status; company admins add numbers
 and link them by QR there.
 
 Media: the gateway downloads every received image, audio, video, document and sticker into the S3

@@ -7,6 +7,8 @@ export interface Me {
   isSuperAdmin: boolean;
   /** Master, or admin of at least one company (05-accounts criterion 7). */
   canManageTeam: boolean;
+  /** "Marcar como lida" (07-read-receipts criterion 2). */
+  preferences?: { markReadOnWhatsApp: boolean };
 }
 
 export type ConversationStatus = 'waiting' | 'open' | 'resolved';

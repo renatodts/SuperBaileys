@@ -81,7 +81,7 @@ export interface AccountsRouteContext {
     fn: (req: FastifyRequest, reply: FastifyReply, auth: Auth) => Promise<T>,
   ) => (req: FastifyRequest, reply: FastifyReply) => Promise<T | FastifyReply>;
   publish: (e: RealtimeEvent) => Promise<unknown>;
-  meOf: (auth: Auth) => Record<string, unknown>;
+  meOf: (auth: Auth) => Promise<Record<string, unknown>>;
 }
 
 const uuid = z.string().uuid();
