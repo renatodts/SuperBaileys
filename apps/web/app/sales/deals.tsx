@@ -45,9 +45,12 @@ export function DealSummary({ deal, showStage }: { deal: DealItem; showStage?: b
 export function ContactDeals({
   contact,
   conversationId,
+  onCreated,
 }: {
   contact: { id: string; name: string | null; phone: string | null; companyId: string };
   conversationId?: string;
+  /** The contact page reloads, so "Excluir" goes away (criterion 34). */
+  onCreated?: () => void;
 }) {
   const [deals, setDeals] = useState<DealItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -112,6 +115,7 @@ export function ContactDeals({
           onCreated={() => {
             setCreating(false);
             void load();
+            onCreated?.();
           }}
         />
       )}

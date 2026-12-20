@@ -182,6 +182,8 @@ export function crmErrorText(code: string | undefined, body?: Record<string, unk
       return 'Já existe um contato com esse telefone nesta empresa.';
     case 'contact_has_history':
       return 'Este contato já conversou pelo WhatsApp e não pode ser excluído.';
+    case 'contact_has_deals':
+      return 'Este contato tem negócios e não pode ser excluído.';
     case 'too_large':
       return 'O arquivo passa de 5 MB.';
     case 'too_many_rows':
