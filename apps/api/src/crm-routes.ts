@@ -176,7 +176,13 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
             dryRun,
             ...(q.fileName ? { fileName: q.fileName } : {}),
           }),
-        );
+        ).catch((err: unknown) => {
+          if (err instanceof InboxError) throw err;
+          // A failed query carries its parameters (names, phones, field values): log only the
+          // database error code, never a cell (criterion 42a).
+          const code = (err as { cause?: { code?: unknown }; code?: unknown }).cause?.code;
+          throw new Error(`contact import failed${code ? ` (${String(code)})` : ''}`);
+        });
         // After the commit only, so a failed import publishes nothing (criterion 39).
         if (!dryRun && (report.created > 0 || report.updated > 0)) {
           await changedCompany({

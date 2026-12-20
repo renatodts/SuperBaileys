@@ -932,6 +932,8 @@ describe('S5: CSV import, new and deleted contacts', () => {
     try {
       const res = await bruno.raw(importUrl(id.x, false), file);
       expect(res.statusCode).toBe(500);
+      // the error that reaches the log names no cell (42a)
+      expect(res.body).not.toContain('Falha');
     } finally {
       await owner.db.execute(sql`grant insert on audit_log to superbaileys_app`);
     }
