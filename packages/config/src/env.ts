@@ -1,0 +1,119 @@
+import { z } from 'zod';
+
+/**
+ * Values shipped in `.env.example`. A production process refuses to start with any of them
+ * (see `loadConfig`). Keep in sync with `.env.example`; a test checks it.
+ */
+export const EXAMPLE_SECRETS = {
+  APP_SECRET: 'example-app-secret-change-me-0000000000',
+  APP_DB_PASSWORD: 'exampleappdbpassword',
+  POSTGRES_PASSWORD: 'examplepgpassword',
+  REDIS_PASSWORD: 'exampleredispassword',
+  S3_SECRET_KEY: 'examples3secretkey',
+} as const;
+
+const url = (protocols: string[]) =>
+  z.string().refine(
+    (value) => {
+      try {
+        return protocols.includes(new URL(value).protocol);
+      } catch {
+        return false;
+      }
+    },
+    `must be a ${protocols.join(' or ')} URL`,
+  );
+
+export const baseSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  APP_SECRET: z.string().min(1),
+  REDIS_URL: url(['redis:', 'rediss:']),
+});
+
+export const databaseSchema = z.object({
+  DATABASE_URL: url(['postgres:', 'postgresql:']),
+});
+
+export const apiSchema = baseSchema.extend({
+  ...databaseSchema.shape,
+  PORT: z.coerce.number().int().positive().default(3001),
+  DATABASE_OWNER_URL: url(['postgres:', 'postgresql:']),
+  APP_DB_PASSWORD: z.string().regex(/^[A-Za-z0-9]+$/, 'must be letters and digits only'),
+  SUPERADMIN_EMAIL: z.string().optional(),
+  SUPERADMIN_PASSWORD: z.string().optional(),
+  S3_ENDPOINT: url(['http:', 'https:']),
+  S3_REGION: z.string().default('us-east-1'),
+  S3_BUCKET: z.string().min(3),
+  S3_ACCESS_KEY: z.string().min(1),
+  S3_SECRET_KEY: z.string().min(1),
+  MIGRATIONS_DIR: z.string().optional(),
+});
+
+export const workerSchema = baseSchema.extend({
+  ...databaseSchema.shape,
+  PORT: z.coerce.number().int().positive().default(3002),
+});
+
+export const gatewaySchema = baseSchema.extend({
+  PORT: z.coerce.number().int().positive().default(3003),
+});
+
+export type ApiConfig = z.infer<typeof apiSchema>;
+export type WorkerConfig = z.infer<typeof workerSchema>;
+export type GatewayConfig = z.infer<typeof gatewaySchema>;
+
+export class ConfigError extends Error {
+  constructor(public readonly variables: string[]) {
+    super(`Invalid configuration: ${variables.join(', ')}`);
+    this.name = 'ConfigError';
+  }
+}
+
+function redisPassword(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  try {
+    const password = new URL(value).password;
+    return password ? decodeURIComponent(password) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Names of production secrets that are missing, example values, or too weak. */
+function unsafeProductionSecrets(env: Record<string, unknown>): string[] {
+  const bad: string[] = [];
+  const secret = env.APP_SECRET;
+  if (typeof secret !== 'string' || secret.length < 32 || secret === EXAMPLE_SECRETS.APP_SECRET) {
+    bad.push('APP_SECRET');
+  }
+  const redis = redisPassword(env.REDIS_URL);
+  if (!redis || redis === EXAMPLE_SECRETS.REDIS_PASSWORD) bad.push('REDIS_URL');
+  return bad;
+}
+
+/**
+ * Validates `env` against `schema`. Throws a ConfigError that lists the offending variable
+ * names only, never their values. In production, also refuses example or weak secrets.
+ */
+export function loadConfig<S extends z.ZodObject>(
+  schema: S,
+  env: Record<string, string | undefined> = process.env,
+): z.infer<S> {
+  const result = schema.safeParse(env);
+  const invalid = new Set<string>();
+  if (!result.success) {
+    for (const issue of result.error.issues) invalid.add(String(issue.path[0] ?? 'unknown'));
+  }
+  if ((env.NODE_ENV ?? 'development') === 'production') {
+    for (const name of unsafeProductionSecrets(env)) invalid.add(name);
+    const shape = schema.shape as Record<string, unknown>;
+    for (const key of ['APP_DB_PASSWORD', 'S3_SECRET_KEY'] as const) {
+      if (!(key in shape)) continue;
+      const value = env[key];
+      if (!value || value === EXAMPLE_SECRETS[key]) invalid.add(key);
+    }
+  }
+  if (invalid.size > 0 || !result.success) throw new ConfigError([...invalid].sort());
+  return result.data;
+}
