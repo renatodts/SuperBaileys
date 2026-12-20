@@ -40,6 +40,7 @@
 - 05-accounts: merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 4 findings, all fixed in the fix pass).
 - 06-white-label: merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 1 finding, fixed in the fix pass). Open: the first agency domain needs the README runbook, including Renato's DNS-only record in Cloudflare.
 - 07-read-receipts ("Marcar como lida", Renato's request): merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 1 finding, fixed in the fix pass). Open: README real-phone check step 6 (blue ticks, repeated receipts) before go-live with clients.
+- 08-crm (contacts, tags, custom fields, contact history, CSV import, contact panel in the inbox): merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 3 findings, fixed in the fix pass; notes left open are listed in `review.md`). Next: sales, then bot (PO proxy suggested LGPD erasure before sales; order is Renato's call).
 - Next feature: the CRM (AD-022). The factory is paused by Renato's request after 07 (2026-12-20, while he moves hosting from Dokploy to Coolify); the coordinator restarts it.
 
 ## Backlog
