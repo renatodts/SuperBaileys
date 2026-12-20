@@ -161,9 +161,9 @@ function api(cookie: string) {
     get: (url: string) => app.inject({ method: 'GET', url, headers: { cookie } }),
     post: (url: string, payload?: unknown) =>
       app.inject({ method: 'POST', url, headers: { cookie, ...CSRF }, payload: payload ?? {} }),
-    put: (url: string, payload: unknown) =>
+    put: (url: string, payload: object) =>
       app.inject({ method: 'PUT', url, headers: { cookie, ...CSRF }, payload }),
-    patch: (url: string, payload: unknown) =>
+    patch: (url: string, payload: object) =>
       app.inject({ method: 'PATCH', url, headers: { cookie, ...CSRF }, payload }),
   };
 }
