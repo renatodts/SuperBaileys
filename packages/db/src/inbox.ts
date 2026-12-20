@@ -93,7 +93,12 @@ export interface InboundMessage extends InboxTenant {
   media?: Record<string, unknown> | undefined;
   location?: { latitude: number; longitude: number } | undefined;
   quotedId?: string | undefined;
+  /** 14-forwarded: WhatsApp's forwarding score, stored as `payload.forwarded`. */
+  forwardingScore?: number | undefined;
 }
+
+/** From this score WhatsApp says "Forwarded many times" (14-forwarded criterion 5). */
+export const FORWARDED_MANY_SCORE = 5;
 
 type Form = { col: 'jid' | 'lid'; value: string };
 
@@ -262,6 +267,8 @@ export async function ingestInbound(
     }
     if (e.location) payload.location = e.location;
     if (e.quotedId) payload.quotedId = e.quotedId;
+    if (e.forwardingScore && e.forwardingScore > 0)
+      payload.forwarded = { score: e.forwardingScore };
     const inserted = await tx
       .insert(messages)
       .values({
@@ -1339,6 +1346,8 @@ export interface TimelineItem {
   media: MediaView | null;
   location: { latitude: number; longitude: number } | null;
   quoted: { id: string; text: string | null } | null;
+  /** 14-forwarded: WhatsApp marked it forwarded; `many` from a score of 5 ("com frequência"). */
+  forwarded: { many: boolean } | null;
   status: MessageStatus | null;
   failureReason: string | null;
   editedAt: string | null;
@@ -1414,9 +1423,10 @@ export async function listMessages(
       location?: { latitude: number; longitude: number };
       quotedId?: string;
       quoted?: { text?: string };
+      forwarded?: { score?: number };
       reactions?: Record<string, string>;
       event?: string;
-      /** 14-ai-step criterion 24: the AI agent that wrote a bot message */
+      /** 16-ai-step criterion 24: the AI agent that wrote a bot message */
       aiAgentName?: string;
     };
     const counts = new Map<string, number>();
@@ -1450,6 +1460,7 @@ export async function listMessages(
               : (p.quoted?.text ?? null),
           }
         : null,
+      forwarded: p.forwarded ? { many: (p.forwarded.score ?? 1) >= FORWARDED_MANY_SCORE } : null,
       status: m.status,
       failureReason: m.failureReason,
       editedAt: m.editedAt?.toISOString() ?? null,

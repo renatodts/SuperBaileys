@@ -45,7 +45,7 @@ import { aiAgents, aiConnections, aiUsage, contacts, messages, waNumbers } from 
 import { withTenant } from './tenant.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
-// The "Chat com IA" turn (14-ai-step, AD-036). The worker's `bot-ai` job calls `prepareAiTurn`,
+// The "Chat com IA" turn (16-ai-step, AD-036). The worker's `bot-ai` job calls `prepareAiTurn`,
 // then the model outside any transaction, then `recordBotUsage` and `applyAiTurn`, which applies
 // the answer only if the run is still where the job found it (criteria 14-17, 39).
 

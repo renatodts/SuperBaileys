@@ -407,7 +407,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
     }),
   );
 
-  // The flow "Testar" at an AI step (14-ai-step criteria 32, 33): the real model, the draft
+  // The flow "Testar" at an AI step (16-ai-step criteria 32, 33): the real model, the draft
   // flow, the saved AI agent; the same counters and budget as the agent "Testar".
   app.post(
     '/bot-agents/simulate-ai',

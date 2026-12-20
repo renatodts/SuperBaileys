@@ -1,0 +1,46 @@
+# Production LiteLLM proxy on Coolify, a Coolify application of its own (so infra.yml and the apps
+# never restart with it). It joins the `superbaileys` Docker network only, where the api reaches it
+# as http://litellm:4000/v1 (api env AI_PRIVATE_HOSTS=litellm). It publishes no port and no domain,
+# and every request needs LITELLM_MASTER_KEY (a Coolify magic secret unless set).
+# ChatGPT sign-in (once, and again if the tokens are revoked): in the litellm container run
+#   python -c "from litellm.llms.chatgpt.authenticator import Authenticator; Authenticator().get_access_token()"
+# open the printed URL, enter the code, then restart this app. Tokens live in the litellmdata volume.
+services:
+  # The litellm image runs as uid 65532 (nonroot) and a new named volume is owned by root, so this
+  # one-shot step hands the volume to that user before LiteLLM starts (it must write auth.json).
+  litellm-volume-init:
+    image: busybox:1.37
+    restart: "no"
+    command: ["chown", "-R", "65532:65532", "/data"]
+    volumes:
+      - litellmdata:/data
+  litellm:
+    image: ghcr.io/berriai/litellm:v1.111.0
+    restart: unless-stopped
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-${SERVICE_HEX_32_LITELLM}}
+      CHATGPT_TOKEN_DIR: /data/chatgpt
+    volumes:
+      - ./infra/litellm/config.chatgpt.yaml:/app/config.yaml:ro
+      - litellmdata:/data
+    networks: [superbaileys]
+    depends_on:
+      litellm-volume-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness').status == 200 else 1)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+volumes:
+  litellmdata: {}
+networks:
+  superbaileys:
+    external: true

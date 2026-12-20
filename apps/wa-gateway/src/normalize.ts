@@ -194,6 +194,8 @@ export function toInbound(
         content.contactMessage?.displayName ??
         content.contactsArrayMessage?.displayName ??
         undefined;
+      contextInfo =
+        content.contactMessage?.contextInfo ?? content.contactsArrayMessage?.contextInfo;
       break;
     default:
       kind = 'other';
@@ -209,8 +211,19 @@ export function toInbound(
       media: media && Object.keys(media).length > 0 ? media : undefined,
       location,
       quotedId: contextInfo?.stanzaId ?? undefined,
+      forwardingScore: forwardingScoreOf(contextInfo),
     }),
   };
+}
+
+/**
+ * How many times WhatsApp says the message was forwarded (14-forwarded criterion 1): its
+ * `forwardingScore` when a positive integer, 1 when only `isForwarded` is set, else absent.
+ */
+export function forwardingScoreOf(c: proto.IContextInfo | null | undefined): number | undefined {
+  const score = c?.forwardingScore;
+  if (typeof score === 'number' && Number.isInteger(score) && score > 0) return score;
+  return c?.isForwarded ? 1 : undefined;
 }
 
 const STATUS_CHANGE: Partial<Record<number, WaMessageUpdate['change']>> = {

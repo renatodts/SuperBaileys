@@ -59,7 +59,7 @@ runMain(logger, async () => {
     });
   }
 
-  // "Chat com IA" turns (14-ai-step): ids, outcome codes and token counts only (criterion 22).
+  // "Chat com IA" turns (16-ai-step): ids, outcome codes and token counts only (criterion 22).
   const aiWorker = startBotAiWorker(db.db, {
     redis,
     connection: redis,

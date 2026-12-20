@@ -14,7 +14,7 @@ import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { type BotDeliveryOptions, deliverBot } from './wa.js';
 
-// The "Chat com IA" turn (14-ai-step, AD-036): the only place of the worker that calls a model
+// The "Chat com IA" turn (16-ai-step, AD-036): the only place of the worker that calls a model
 // (criterion 22). The answer is applied by `applyAiTurn`, which re-checks the run under lock.
 
 /** AI turns in flight per company (criterion 20b, break H4). */

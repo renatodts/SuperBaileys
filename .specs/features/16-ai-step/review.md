@@ -1,7 +1,7 @@
 verified_sha: cca4a7df541379a840debab25fe89f41785c4b86
 fix_pass_sha: 805f259c521ea5d8eda50426e692bd590b31af61
 
-# Review: 14-ai-step ("Chat com IA" step, routes, bridges)
+# Review: 16-ai-step ("Chat com IA" step, routes, bridges)
 
 **Verdict: not ready.** Five problems are confirmed by probes. Most of the feature does what the request asks: an AI step answers turn by turn, routes act as tools, "Atendente" is always offered, bridges carry variables to another flow, there are limits, and "Testar" calls the real model. The bugs:
 
@@ -62,7 +62,7 @@ How it was checked:
      - On screen, Rota 1 showed name `segunda` with fields `campo_a`.
      - Saved: `[{"name":"segunda","next":"ponte","when":"b","fields":[{"name":"campo_a"}]}]`.
 
-There are no `differs` rows. `.specs/features/14-ai-step/captures/` does not exist: the plan cites no capture files, so there was no capture to inventory. The screens were instead checked against the criteria texts at both sizes (below).
+There are no `differs` rows. `.specs/features/16-ai-step/captures/` does not exist: the plan cites no capture files, so there was no capture to inventory. The screens were instead checked against the criteria texts at both sizes (below).
 
 ### Screens checked (no captures; against criteria 1, 2, 26, 31, 36, 40), 1280x800 and 390x844
 

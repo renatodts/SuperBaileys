@@ -1,7 +1,7 @@
 import type { AiStep } from './flow.js';
 import type { AiChoice } from './run.js';
 
-// The "Chat com IA" contract with the model (14-ai-step door 4): the prompt, one tool per route
+// The "Chat com IA" contract with the model (16-ai-step door 4): the prompt, one tool per route
 // and the reading of the answer. Pure, so the worker and the flow "Testar" build the same request.
 // Types mirror the AI client package structurally; this package never imports it (criterion 22).
 

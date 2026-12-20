@@ -600,7 +600,7 @@ describe('S3: Testar', () => {
   });
 });
 
-describe('14-ai-step: the flow "Testar" at an AI step and the agent in use', () => {
+describe('16-ai-step: the flow "Testar" at an AI step and the agent in use', () => {
   it('runs the AI step against the real model, follows the route, records test usage (32, 31)', async () => {
     const yuri = await as('yuri');
     const ai = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Vendedora' })).json().id;

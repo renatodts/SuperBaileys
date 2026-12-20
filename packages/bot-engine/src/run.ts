@@ -23,7 +23,7 @@ export interface RunState {
   vars: Record<string, string>;
   answers: Answer[];
   retries: number;
-  /** The flow the run is in after a bridge (14-ai-step door 2); absent = the run's own agent. */
+  /** The flow the run is in after a bridge (16-ai-step door 2); absent = the run's own agent. */
   flowId?: string;
   /** Bridges taken so far (criterion 29). */
   bridges?: number;
@@ -256,7 +256,7 @@ const copy = (s: RunState): RunState => ({
 
 /**
  * The first turn of a run: from `start` (criterion 7). With `carry`, a bridge continues in
- * `flow` keeping the run's variables, answers and counters (14-ai-step criterion 28).
+ * `flow` keeping the run's variables, answers and counters (16-ai-step criterion 28).
  */
 export function startTurn(flow: Flow, ctx: RunContext, carry?: RunState): TurnResult {
   const state = carry ? { ...copy(carry), stepId: null, retries: 0 } : emptyState();

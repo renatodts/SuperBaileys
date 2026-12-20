@@ -49,7 +49,7 @@ function StepSelect({
   );
 }
 
-/** "Chat com IA" (14-ai-step criteria 1, 2, 36, 40): agent, goal, opening, routes, limits. */
+/** "Chat com IA" (16-ai-step criteria 1, 2, 36, 40): agent, goal, opening, routes, limits. */
 export function AiStepFields({
   id,
   step,

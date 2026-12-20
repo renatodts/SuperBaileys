@@ -214,7 +214,7 @@ function invalidFlow(problems: Problem[]): never {
 }
 
 /**
- * The references of a flow (14-ai-step criteria 4, 27): every `ai` step names an AI agent and
+ * The references of a flow (16-ai-step criteria 4, 27): every `ai` step names an AI agent and
  * every bridge another flow of the flow's own company. Read under the caller's tenant.
  */
 export async function flowRefProblems(
@@ -507,7 +507,7 @@ export interface SimResult {
   replies: string[];
   state: SimState;
   ended?: { reason: string };
-  /** The run waits on an `ai` step: the tester calls `simulate-ai` (14-ai-step criterion 32). */
+  /** The run waits on an `ai` step: the tester calls `simulate-ai` (16-ai-step criterion 32). */
   awaitingAi?: boolean;
   /** Flows the turn passed into by a bridge, in order (criterion 34). */
   bridges?: string[];

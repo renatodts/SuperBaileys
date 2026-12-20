@@ -58,7 +58,7 @@ export type BotEndReason =
   | 'ai_error'
   | 'ai_budget';
 
-/** At most this many bridges per run (14-ai-step criterion 29). */
+/** At most this many bridges per run (16-ai-step criterion 29). */
 export const BRIDGES_MAX = 5;
 /** Wait after a customer message before an AI turn (criterion 12). */
 export const AI_DEBOUNCE_MS = 4_000;
@@ -77,7 +77,7 @@ export interface BotSchedule {
   timeout?: InboxTenant & { conversationId: string; messageId: string; delayMs: number };
   /** `bot.idle` after a turn that waits for an answer (criterion 41). */
   idle?: InboxTenant & { conversationId: string; runId: string; turn: number; delayMs: number };
-  /** `bot.ai` for a run waiting on an `ai` step (14-ai-step criteria 5, 12, 13). */
+  /** `bot.ai` for a run waiting on an `ai` step (16-ai-step criteria 5, 12, 13). */
   ai?: InboxTenant & { conversationId: string; runId: string; turn: number; delayMs: number };
 }
 
@@ -301,7 +301,7 @@ export async function endRunsWhere(
 }
 
 /**
- * The flow a run is in (14-ai-step criterion 28): the bridged flow when `state.flowId` is set,
+ * The flow a run is in (16-ai-step criterion 28): the bridged flow when `state.flowId` is set,
  * read under the conversation's tenant, so another company's flow reads as missing.
  */
 export async function flowOfRun(
@@ -530,7 +530,7 @@ export interface TurnInput {
   inputId: string | null;
   /** End reason forced before the flow ran (keyword), with no flow texts. */
   forced?: BotEndReason;
-  /** Needed to follow bridges (14-ai-step): the run's context and the current flow's name. */
+  /** Needed to follow bridges (16-ai-step): the run's context and the current flow's name. */
   ctx?: RunContext;
   flowName?: string;
   /** Labels the turn's messages "Bot · <agente>" (criterion 24). */
@@ -704,7 +704,7 @@ export function agentServes(
 }
 
 /**
- * A retried inbound job whose turn was taken (14-ai-step criterion 13, break H3): while the run
+ * A retried inbound job whose turn was taken (16-ai-step criterion 13, break H3): while the run
  * waits on an `ai` step and this is the latest customer message, the AI turn is queued again
  * with the same job id, so a crash between the commit and the enqueue never loses it.
  */

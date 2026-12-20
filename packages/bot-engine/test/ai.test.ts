@@ -12,7 +12,7 @@ import {
   startTurn,
 } from '../src/index.js';
 
-// 14-ai-step: the `ai` and `bridge` steps, the route tools, the prompt and the reading of the
+// 16-ai-step: the `ai` and `bridge` steps, the route tools, the prompt and the reading of the
 // model's answer (criteria 3-10a, 25, 28).
 
 const AGENT = '11111111-1111-4111-8111-111111111111';

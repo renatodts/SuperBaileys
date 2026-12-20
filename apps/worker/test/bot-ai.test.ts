@@ -31,7 +31,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type BotAiOptions, processBotAi, startBotAiWorker } from '../src/bot-ai.js';
 import { startWaWorkers } from '../src/wa.js';
 
-// 14-ai-step in the worker: a customer message in an AI step becomes a model call and a bot
+// 16-ai-step in the worker: a customer message in an AI step becomes a model call and a bot
 // reply on the send queue (criteria 5-8, 12, 18, 20b, 22, 23), against a fake provider.
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';

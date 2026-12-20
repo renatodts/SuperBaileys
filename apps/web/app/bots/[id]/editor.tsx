@@ -89,7 +89,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       ]);
       setTags(t);
       setFields(f);
-      // "Chat com IA" and "Ir para outro bot" pick from these (14-ai-step criteria 1, 26)
+      // "Chat com IA" and "Ir para outro bot" pick from these (16-ai-step criteria 1, 26)
       const [ais, list] = await Promise.all([
         api<Choice[]>(`/ai-agents?companyId=${a.companyId}`).catch(() => [] as Choice[]),
         api<{ items: Choice[] }>(`/bot-agents?companyId=${a.companyId}`).catch(() => ({
