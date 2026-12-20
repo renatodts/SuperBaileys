@@ -43,9 +43,9 @@ export function AuditList({ path, showAgency }: { path: string; showAgency: bool
           <tbody>
             {items.map((i) => (
               <tr key={i.id}>
-                <td>{auditTime(i.at)}</td>
-                {showAgency && <td>{i.agency?.name ?? 'Plataforma'}</td>}
-                <td>{auditSentence(i)}</td>
+                <td data-label="Quando">{auditTime(i.at)}</td>
+                {showAgency && <td data-label="Agência">{i.agency?.name ?? 'Plataforma'}</td>}
+                <td data-label="O que aconteceu">{auditSentence(i)}</td>
               </tr>
             ))}
           </tbody>

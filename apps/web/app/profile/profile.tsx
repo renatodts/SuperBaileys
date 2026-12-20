@@ -5,6 +5,7 @@ import { api } from '../../lib/client';
 import type { Me } from '../../lib/types';
 import { TopBar } from '../chrome';
 import { ErrorLine, useRunner } from '../ui';
+import { Avatar } from '../visual';
 
 /** "Meu perfil" (05-accounts criterion 31). */
 export function Profile({ me: initial }: { me: Me }) {
@@ -48,18 +49,23 @@ export function Profile({ me: initial }: { me: Me }) {
   return (
     <div className="app">
       <TopBar me={me} current="profile" />
-      <main className="page">
-        <h1>Meu perfil</h1>
-        <p className="muted">{me.user.email}</p>
+      <main className="page profile">
+        <div className="identity">
+          <Avatar name={me.user.name} />
+          <div>
+            <h1>Meu perfil</h1>
+            <p className="muted">{me.user.email}</p>
+          </div>
+        </div>
         {done && (
           <p className="ok" role="status">
             {done}
           </p>
         )}
-        <h2>Nome</h2>
+        <h2>Identidade</h2>
         <form className="inline" onSubmit={saveName}>
           <label>
-            Nome
+            Nome de exibição
             <input name="name" defaultValue={me.user.name} required maxLength={80} />
           </label>
           <button type="submit" className="primary" disabled={nameRun.busy}>

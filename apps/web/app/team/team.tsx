@@ -192,7 +192,7 @@ function Companies({
           <tbody>
             {list.map((c) => (
               <tr key={c.id} className={c.status === 'archived' ? 'archived' : undefined}>
-                <td>
+                <td data-label="Empresa">
                   {c.name}{' '}
                   {c.status === 'archived' && <span className="badge warn">Arquivada</span>}
                   {renaming === c.id && (
@@ -214,8 +214,8 @@ function Companies({
                     </form>
                   )}
                 </td>
-                <td>{c.members}</td>
-                <td>
+                <td data-label="Pessoas">{c.members}</td>
+                <td data-label="Ações">
                   <div className="actions">
                     <button
                       type="button"
@@ -320,44 +320,52 @@ function People({
 
   return (
     <section>
-      <h2>Convidar</h2>
-      <form className="inline" onSubmit={invite} aria-label="Convidar">
-        <label>
-          E-mail
-          <input name="email" type="email" required />
-        </label>
-        <label>
-          Papel
-          <select value={role} onChange={(e) => setRole(e.target.value as InviteRole)} name="role">
-            {invitableRoles(master).map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABEL[r]}
-              </option>
-            ))}
-          </select>
-        </label>
-        {role !== 'master' && (
+      <details className="creation">
+        <summary>Convidar pessoa</summary>
+        <form className="inline" onSubmit={invite} aria-label="Convidar">
           <label>
-            Empresa
-            <select name="companyId" required>
-              {inviteCompanies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
+            E-mail
+            <input name="email" type="email" required />
+          </label>
+          <label>
+            Papel
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value as InviteRole)}
+              name="role"
+            >
+              {invitableRoles(master).map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_LABEL[r]}
                 </option>
               ))}
             </select>
           </label>
-        )}
-        <button
-          type="submit"
-          className="primary"
-          disabled={busy || (role !== 'master' && inviteCompanies.length === 0)}
-        >
-          Convidar
-        </button>
-      </form>
+          {role !== 'master' && (
+            <label>
+              Empresa
+              <select name="companyId" required>
+                {inviteCompanies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button
+            type="submit"
+            className="primary"
+            disabled={busy || (role !== 'master' && inviteCompanies.length === 0)}
+          >
+            Convidar
+          </button>
+        </form>
+      </details>
       <h2>Pessoas</h2>
-      {list && list.length === 0 && <p className="empty">Ninguém ainda. Convide alguém acima.</p>}
+      {list && list.length === 0 && (
+        <p className="empty">Ninguém na equipe ainda. Use “Convidar pessoa” para começar.</p>
+      )}
       {list && list.length > 0 && (
         <table>
           <thead>
@@ -370,7 +378,7 @@ function People({
           <tbody>
             {list.map((m) => (
               <tr key={m.id}>
-                <td>
+                <td data-label="Pessoa">
                   {m.name}
                   {m.email && (
                     <>
@@ -379,7 +387,7 @@ function People({
                     </>
                   )}
                 </td>
-                <td>
+                <td data-label="Acesso">
                   {m.master && <span className="badge">Master</span>}
                   {m.companies.map((c) => (
                     <div key={c.id} className="row-actions">
@@ -414,7 +422,7 @@ function People({
                   ))}
                 </td>
                 {master && (
-                  <td>
+                  <td data-label="Ações">
                     <div className="actions">
                       <button
                         type="button"
@@ -516,18 +524,18 @@ function Invitations({ run, onInvite }: { run: Run; onInvite: (token: string) =>
       <tbody>
         {list.map((i) => (
           <tr key={i.id}>
-            <td>{i.email}</td>
-            <td>{ROLE_LABEL[i.role]}</td>
-            <td>{i.company?.name ?? '—'}</td>
-            <td>{i.invitedBy ?? 'Plataforma'}</td>
-            <td>
+            <td data-label="E-mail">{i.email}</td>
+            <td data-label="Papel">{ROLE_LABEL[i.role]}</td>
+            <td data-label="Empresa">{i.company?.name ?? '—'}</td>
+            <td data-label="Convidado por">{i.invitedBy ?? 'Plataforma'}</td>
+            <td data-label="Vale até">
               {i.state === 'expired' ? (
                 <span className="badge warn">Expirado</span>
               ) : (
                 new Date(i.expiresAt).toLocaleDateString('pt-BR')
               )}
             </td>
-            <td>
+            <td data-label="Ações">
               <div className="actions">
                 {i.state === 'expired' ? (
                   <button type="button" onClick={() => void renew(i)}>
@@ -645,7 +653,7 @@ function BrandTab({
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp"
-            hidden
+            className="sr"
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
