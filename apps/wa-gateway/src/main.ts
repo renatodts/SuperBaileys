@@ -6,7 +6,12 @@ import {
   runMain,
   startHealthServer,
 } from '@superbaileys/config';
-import { assertRestrictedRole, createAuthCipher, createDb } from '@superbaileys/db';
+import {
+  assertRestrictedRole,
+  createAuthCipher,
+  createDb,
+  waitForDatabase,
+} from '@superbaileys/db';
 import { Redis } from 'ioredis';
 import { redisReady } from './lock.js';
 import { GatewayManager } from './manager.js';
@@ -19,6 +24,10 @@ runMain(logger, async () => {
   const config = loadConfig(gatewaySchema);
   const gatewayId = config.GATEWAY_ID ?? hostname();
   const db = createDb(config.DATABASE_URL);
+  // The api creates the runtime role on its first boot: wait for it instead of exiting.
+  await waitForDatabase(db.sql, {
+    onRetry: (err, delayMs) => logger.warn({ err, delayMs }, 'database not ready, retrying'),
+  });
   await assertRestrictedRole(db.sql);
 
   const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });

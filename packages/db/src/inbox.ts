@@ -1,0 +1,1062 @@
+import { and, asc, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import type { CompanyRole } from './auth.js';
+import type { Db, Tx } from './client.js';
+import {
+  agencyMembers,
+  companies,
+  companyMembers,
+  contacts,
+  conversations,
+  messages,
+  users,
+  waNumbers,
+} from './schema.js';
+import { withTenant } from './tenant.js';
+
+// Rules of the shared inbox (03-inbox). Worker functions take the runtime pool and scope
+// themselves to the event's company; api functions take a transaction already opened by
+// `withTenant` for the caller (AD-018), so RLS hides every other company.
+
+export type ConversationStatus = 'waiting' | 'open' | 'resolved';
+export type MessageStatus = 'pending' | 'sent' | 'delivered' | 'read' | 'failed';
+
+export interface InboxTenant {
+  agencyId: string;
+  companyId: string;
+}
+
+/** What changed, for the realtime event (AD-016). */
+export interface Changed extends InboxTenant {
+  conversationId: string;
+}
+
+const tenantCtx = (t: InboxTenant) => ({ agencyId: t.agencyId, companyIds: [t.companyId] });
+
+// ---------------------------------------------------------------------------------------------
+// Presentation rules that live in the tested layer: preview text and kind labels.
+
+const KIND_LABEL: Record<string, string> = {
+  image: '[Imagem]',
+  video: '[Vídeo]',
+  audio: '[Áudio]',
+  document: '[Documento]',
+  sticker: '[Figurinha]',
+  location: '[Localização]',
+  contact: '[Contato]',
+  other: '[Mensagem não suportada]',
+};
+
+function duration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+export interface MessageContent {
+  kind: string;
+  text?: string | null;
+  caption?: string | null;
+  media?: { fileName?: string; seconds?: number } | null;
+}
+
+/** One line for a message: its text, else its caption, else a label of its kind (criterion 15). */
+export function previewOf(m: MessageContent): string {
+  if (m.kind === 'text') return (m.text ?? '').slice(0, 120);
+  let label = KIND_LABEL[m.kind] ?? KIND_LABEL.other ?? '';
+  if (m.kind === 'audio' && m.media?.seconds !== undefined) {
+    label = `[Áudio ${duration(m.media.seconds)}]`;
+  }
+  if (m.kind === 'document' && m.media?.fileName) label = `${label} ${m.media.fileName}`;
+  if (m.kind === 'contact' && m.text) label = `${label} ${m.text}`;
+  const extra = m.caption ?? '';
+  return (extra ? `${label} ${extra}` : label).slice(0, 120);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Worker: inbound messages (criteria 9-11, 22).
+
+export interface InboundMessage extends InboxTenant {
+  numberId: string;
+  waMessageId: string;
+  chatJid: string;
+  chatJidAlt?: string | undefined;
+  fromMe: boolean;
+  pushName?: string | undefined;
+  timestamp: number;
+  kind: string;
+  text?: string | undefined;
+  caption?: string | undefined;
+  media?: Record<string, unknown> | undefined;
+  location?: { latitude: number; longitude: number } | undefined;
+  quotedId?: string | undefined;
+}
+
+type Form = { col: 'jid' | 'lid'; value: string };
+
+function formOf(j: string | undefined): Form | null {
+  if (!j) return null;
+  if (/^\d+@s\.whatsapp\.net$/.test(j)) return { col: 'jid', value: j };
+  if (/^\d+@lid$/.test(j)) return { col: 'lid', value: j };
+  return null;
+}
+
+const phoneOf = (jid: string | null | undefined) =>
+  jid && /^\d+@s\.whatsapp\.net$/.test(jid) ? jid.split('@')[0] : null;
+
+async function contactBy(tx: Tx, companyId: string, f: Form) {
+  const [row] = await tx
+    .select()
+    .from(contacts)
+    .where(and(eq(contacts.companyId, companyId), eq(contacts[f.col], f.value)));
+  return row ?? null;
+}
+
+/**
+ * Finds the contact by the addressed form first, then by the alternate one; creates it when
+ * neither matches. The missing form is filled from the alternate only when no other contact of
+ * the company holds it, so a split person never makes a message fail (criterion 9, break C2).
+ * On `fromMe` the alternate is the business's own id and is ignored (criterion 22, break H3).
+ */
+async function findOrCreateContact(tx: Tx, e: InboundMessage) {
+  const primary = formOf(e.chatJid);
+  if (!primary) return null;
+  const altCandidate = e.fromMe ? null : formOf(e.chatJidAlt);
+  const alt = altCandidate && altCandidate.col !== primary.col ? altCandidate : null;
+  const name = !e.fromMe && e.pushName ? e.pushName : null;
+
+  let contact = (await contactBy(tx, e.companyId, primary)) ?? null;
+  if (!contact && alt) contact = await contactBy(tx, e.companyId, alt);
+  if (!contact) {
+    const jid = primary.col === 'jid' ? primary.value : (alt?.value ?? null);
+    const lid = primary.col === 'lid' ? primary.value : (alt?.value ?? null);
+    const [created] = await tx
+      .insert(contacts)
+      .values({
+        agencyId: e.agencyId,
+        companyId: e.companyId,
+        name,
+        phone: phoneOf(jid),
+        jid,
+        lid,
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (created) return created;
+    // Another event created it meanwhile (criterion 10).
+    contact =
+      (await contactBy(tx, e.companyId, primary)) ??
+      (alt && (await contactBy(tx, e.companyId, alt)));
+    if (!contact) throw new Error('contact vanished during upsert');
+    return contact;
+  }
+  for (const f of [primary, alt]) {
+    if (!f || contact[f.col]) continue;
+    const holder = await contactBy(tx, e.companyId, f);
+    if (holder) continue;
+    await tx
+      .update(contacts)
+      .set({
+        [f.col]: f.value,
+        ...(f.col === 'jid' ? { phone: phoneOf(f.value) } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(contacts.id, contact.id));
+  }
+  if (name && !contact.name) {
+    await tx
+      .update(contacts)
+      .set({ name, updatedAt: new Date() })
+      .where(eq(contacts.id, contact.id));
+  }
+  return contact;
+}
+
+/**
+ * Stores one `wa.message.inbound` (criteria 9-11, 22). Idempotent on `(number, waMessageId)`.
+ * Returns what changed, or null when the number no longer exists or the chat is not 1:1.
+ */
+export async function ingestInbound(appDb: Db, e: InboundMessage): Promise<Changed | null> {
+  return withTenant(appDb, tenantCtx(e), async (tx) => {
+    const [number] = await tx
+      .select({ id: waNumbers.id })
+      .from(waNumbers)
+      .where(eq(waNumbers.id, e.numberId));
+    if (!number) return null;
+    const contact = await findOrCreateContact(tx, e);
+    if (!contact) return null;
+    const at = new Date(e.timestamp * 1000);
+    const preview = previewOf({
+      kind: e.kind,
+      text: e.text,
+      caption: e.caption,
+      media: e.media as MessageContent['media'],
+    });
+
+    await tx
+      .insert(conversations)
+      .values({
+        agencyId: e.agencyId,
+        companyId: e.companyId,
+        waNumberId: e.numberId,
+        contactId: contact.id,
+        // A chat the business opened from the phone waits for the customer to answer.
+        status: e.fromMe ? 'resolved' : 'waiting',
+        lastMessageAt: at,
+        lastMessagePreview: preview,
+      })
+      .onConflictDoNothing();
+    const [conversation] = await tx
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(
+        and(eq(conversations.waNumberId, e.numberId), eq(conversations.contactId, contact.id)),
+      );
+    if (!conversation) throw new Error('conversation vanished during upsert');
+
+    const payload: Record<string, unknown> = {};
+    if (e.caption) payload.caption = e.caption;
+    if (e.media) payload.media = e.media;
+    if (e.location) payload.location = e.location;
+    if (e.quotedId) payload.quotedId = e.quotedId;
+    const inserted = await tx
+      .insert(messages)
+      .values({
+        agencyId: e.agencyId,
+        companyId: e.companyId,
+        conversationId: conversation.id,
+        waNumberId: e.numberId,
+        waMessageId: e.waMessageId,
+        direction: e.fromMe ? 'out' : 'in',
+        authorType: e.fromMe ? 'phone' : 'contact',
+        kind: e.kind,
+        text: e.text ?? null,
+        payload,
+        status: e.fromMe ? 'sent' : null,
+        waTimestamp: at,
+        createdAt: at,
+      })
+      .onConflictDoNothing()
+      .returning({ id: messages.id });
+    if (inserted.length === 0) return null; // a repeat: nothing changed
+
+    await tx
+      .update(conversations)
+      .set({
+        lastMessageAt: sql`greatest(${conversations.lastMessageAt}, ${at.toISOString()}::timestamptz)`,
+        lastMessagePreview: sql`case when ${conversations.lastMessageAt} <= ${at.toISOString()}::timestamptz then ${preview} else ${conversations.lastMessagePreview} end`,
+        updatedAt: new Date(),
+        ...(e.fromMe
+          ? {}
+          : {
+              unreadCount: sql`${conversations.unreadCount} + 1`,
+              // A new customer message reopens a resolved conversation (criterion 11).
+              status: sql`case when ${conversations.status} = 'resolved' then 'waiting'::conversation_status else ${conversations.status} end`,
+              ownerType: sql`case when ${conversations.status} = 'resolved' then 'none'::owner_type else ${conversations.ownerType} end`,
+              ownerUserId: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.ownerUserId} end`,
+              resolvedAt: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.resolvedAt} end`,
+            }),
+      })
+      .where(eq(conversations.id, conversation.id));
+    return { agencyId: e.agencyId, companyId: e.companyId, conversationId: conversation.id };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Worker: message updates (criteria 20, 21).
+
+export interface MessageUpdate extends InboxTenant {
+  numberId: string;
+  waMessageId?: string | undefined;
+  chatJid?: string | undefined;
+  fromMe?: boolean | undefined;
+  change: 'sent' | 'delivered' | 'read' | 'played' | 'failed' | 'edited' | 'deleted' | 'reaction';
+  text?: string | undefined;
+  emoji?: string | undefined;
+  reactorJid?: string | undefined;
+  reason?: string | undefined;
+  clientMessageId?: string | undefined;
+}
+
+/** Status order; `failed` only ever replaces `pending` (criterion 20). */
+const RANK: Record<MessageStatus, number> = {
+  pending: 0,
+  failed: 0,
+  sent: 1,
+  delivered: 2,
+  read: 3,
+};
+
+const rankSql = sql`case ${messages.status} when 'sent' then 1 when 'delivered' then 2 when 'read' then 3 else 0 end`;
+
+function advanceTo(target: Exclude<MessageStatus, 'pending' | 'failed'>) {
+  return sql`case when ${rankSql} < ${RANK[target]} then ${target}::message_status else ${messages.status} end`;
+}
+
+/**
+ * Applies one `wa.message.update` (criteria 20, 21). Returns what changed; `missing` when it
+ * points to a message not stored (yet) - the caller retries it (break H2); null when it needs
+ * nothing (a send that has no inbox row, e.g. from the CLI).
+ */
+export async function applyMessageUpdate(
+  appDb: Db,
+  e: MessageUpdate,
+): Promise<Changed | 'missing' | null> {
+  return withTenant(appDb, tenantCtx(e), async (tx) => {
+    const done = (rows: { conversationId: string }[]): Changed | null =>
+      rows[0]
+        ? { agencyId: e.agencyId, companyId: e.companyId, conversationId: rows[0].conversationId }
+        : null;
+    const ret = { conversationId: messages.conversationId };
+
+    if (e.clientMessageId && (e.change === 'sent' || e.change === 'failed')) {
+      const byClient = and(
+        eq(messages.clientMessageId, e.clientMessageId),
+        eq(messages.waNumberId, e.numberId),
+      );
+      if (e.change === 'sent') {
+        return done(
+          await tx
+            .update(messages)
+            .set({
+              waMessageId: sql`coalesce(${messages.waMessageId}, ${e.waMessageId ?? null})`,
+              status: advanceTo('sent'),
+              failureReason: sql`case when ${rankSql} < 1 then null else ${messages.failureReason} end`,
+            })
+            .where(byClient)
+            .returning(ret),
+        );
+      }
+      return done(
+        await tx
+          .update(messages)
+          .set({ status: 'failed', failureReason: e.reason ?? 'unknown' })
+          .where(and(byClient, eq(messages.status, 'pending')))
+          .returning(ret),
+      );
+    }
+    if (!e.waMessageId) return null;
+    const byWa = and(eq(messages.waNumberId, e.numberId), eq(messages.waMessageId, e.waMessageId));
+    let rows: { conversationId: string }[];
+    switch (e.change) {
+      case 'sent':
+      case 'delivered':
+      case 'read':
+      case 'played': {
+        const target = e.change === 'played' ? 'read' : e.change;
+        rows = await tx
+          .update(messages)
+          .set({ status: advanceTo(target) })
+          .where(and(byWa, eq(messages.direction, 'out')))
+          .returning(ret);
+        if (rows.length === 0) {
+          // inbound messages carry no status: a receipt for one is not missing
+          const [exists] = await tx.select({ id: messages.id }).from(messages).where(byWa);
+          return exists ? null : 'missing';
+        }
+        return done(rows);
+      }
+      case 'failed':
+        rows = await tx
+          .update(messages)
+          .set({ status: 'failed', failureReason: e.reason ?? 'unknown' })
+          .where(and(byWa, eq(messages.status, 'pending')))
+          .returning(ret);
+        return done(rows);
+      case 'edited':
+        rows = await tx
+          .update(messages)
+          .set({ text: e.text ?? null, editedAt: new Date() })
+          .where(byWa)
+          .returning(ret);
+        break;
+      case 'deleted':
+        rows = await tx.update(messages).set({ deletedAt: new Date() }).where(byWa).returning(ret);
+        break;
+      case 'reaction': {
+        const reactor = e.reactorJid ?? (e.fromMe ? 'me' : (e.chatJid ?? 'unknown'));
+        const value = e.emoji
+          ? sql`jsonb_set(${messages.payload} || jsonb_build_object('reactions', coalesce(${messages.payload}->'reactions', '{}'::jsonb)), array['reactions', ${reactor}::text], to_jsonb(${e.emoji}::text))`
+          : sql`${messages.payload} #- array['reactions', ${reactor}::text]`;
+        rows = await tx.update(messages).set({ payload: value }).where(byWa).returning(ret);
+        break;
+      }
+      default:
+        return null;
+    }
+    return rows.length === 0 ? 'missing' : done(rows);
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Api: who may do what (criteria 25-27, 30). Pure, so the rules are tested directly.
+
+export interface OwnerState {
+  status: ConversationStatus;
+  ownerType: 'none' | 'user' | 'bot';
+  ownerUserId: string | null;
+}
+
+export interface CanAct {
+  take: boolean;
+  reply: boolean;
+  transfer: boolean;
+  release: boolean;
+  resolve: boolean;
+}
+
+export function canAct(c: OwnerState, me: string, role: CompanyRole): CanAct {
+  const mine = c.status === 'open' && c.ownerType === 'user' && c.ownerUserId === me;
+  const someoneElse = c.status === 'open' && c.ownerType === 'user' && c.ownerUserId !== me;
+  const manage = mine || role === 'admin';
+  return {
+    take: !mine && !someoneElse,
+    reply: !someoneElse,
+    transfer: c.status === 'open' && manage,
+    release: c.status === 'open' && manage,
+    resolve: c.status !== 'resolved' && (manage || c.status === 'waiting'),
+  };
+}
+
+export class InboxError extends Error {
+  constructor(
+    readonly status: 400 | 403 | 404 | 409 | 422,
+    readonly code: string,
+    readonly detail?: Record<string, unknown>,
+  ) {
+    super(code);
+  }
+}
+
+export interface Actor {
+  id: string;
+  name: string;
+  /** Role in the conversation's company (masters: admin). */
+  roleIn: (companyId: string) => CompanyRole | null;
+}
+
+async function lockConversation(tx: Tx, id: string) {
+  const [row] = await tx.select().from(conversations).where(eq(conversations.id, id)).for('update');
+  if (!row) throw new InboxError(404, 'not_found');
+  return row;
+}
+
+function roleOf(actor: Actor, companyId: string): CompanyRole {
+  const role = actor.roleIn(companyId);
+  if (!role) throw new InboxError(404, 'not_found');
+  return role;
+}
+
+async function ownerName(tx: Tx, userId: string | null): Promise<string | null> {
+  if (!userId) return null;
+  const [u] = await tx.select({ name: users.name }).from(users).where(eq(users.id, userId));
+  return u?.name ?? null;
+}
+
+type HistoryEvent = 'take' | 'transfer' | 'release' | 'resolve';
+
+async function history(
+  tx: Tx,
+  c: typeof conversations.$inferSelect,
+  actor: Actor,
+  event: HistoryEvent,
+  target?: { id: string; name: string },
+) {
+  await tx.insert(messages).values({
+    agencyId: c.agencyId,
+    companyId: c.companyId,
+    conversationId: c.id,
+    waNumberId: c.waNumberId,
+    direction: 'internal',
+    authorType: 'system',
+    authorUserId: actor.id,
+    kind: 'event',
+    payload: {
+      event,
+      actorId: actor.id,
+      actorName: actor.name,
+      ...(target ? { targetId: target.id, targetName: target.name } : {}),
+    },
+  });
+}
+
+const changed = (c: typeof conversations.$inferSelect): Changed => ({
+  agencyId: c.agencyId,
+  companyId: c.companyId,
+  conversationId: c.id,
+});
+
+async function setOwner(
+  tx: Tx,
+  id: string,
+  set: Partial<typeof conversations.$inferInsert>,
+): Promise<void> {
+  await tx
+    .update(conversations)
+    .set({ ...set, updatedAt: new Date() })
+    .where(eq(conversations.id, id));
+}
+
+/** "Assumir" / "Reabrir" (criterion 25). Taking one's own open conversation is a no-op. */
+export async function takeConversation(tx: Tx, id: string, actor: Actor): Promise<Changed> {
+  const c = await lockConversation(tx, id);
+  const can = canAct(c, actor.id, roleOf(actor, c.companyId));
+  if (c.status === 'open' && c.ownerType === 'user' && c.ownerUserId === actor.id)
+    return changed(c);
+  if (!can.take) {
+    throw new InboxError(409, 'already_owned', { ownerName: await ownerName(tx, c.ownerUserId) });
+  }
+  await setOwner(tx, id, {
+    status: 'open',
+    ownerType: 'user',
+    ownerUserId: actor.id,
+    resolvedAt: null,
+  });
+  await history(tx, c, actor, 'take');
+  return changed(c);
+}
+
+/** Members of the conversation's company and masters of the agency (criterion 26). */
+export async function listAssignees(
+  tx: Tx,
+  conversationId: string,
+): Promise<{ id: string; name: string }[]> {
+  const [c] = await tx
+    .select({ companyId: conversations.companyId, agencyId: conversations.agencyId })
+    .from(conversations)
+    .where(eq(conversations.id, conversationId));
+  if (!c) throw new InboxError(404, 'not_found');
+  const members = await tx
+    .select({ id: users.id, name: users.name })
+    .from(companyMembers)
+    .innerJoin(users, eq(users.id, companyMembers.userId))
+    .where(eq(companyMembers.companyId, c.companyId));
+  const masters = await tx
+    .select({ id: users.id, name: users.name })
+    .from(agencyMembers)
+    .innerJoin(users, eq(users.id, agencyMembers.userId))
+    .where(eq(agencyMembers.agencyId, c.agencyId));
+  const all = new Map<string, string>();
+  for (const u of [...members, ...masters]) all.set(u.id, u.name);
+  return [...all]
+    .map(([uid, name]) => ({ id: uid, name }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
+export async function transferConversation(
+  tx: Tx,
+  id: string,
+  actor: Actor,
+  targetUserId: string,
+): Promise<Changed> {
+  const c = await lockConversation(tx, id);
+  const can = canAct(c, actor.id, roleOf(actor, c.companyId));
+  if (c.status !== 'open') throw new InboxError(409, 'not_open');
+  if (!can.transfer) throw new InboxError(403, 'forbidden');
+  const target = (await listAssignees(tx, id)).find((u) => u.id === targetUserId);
+  if (!target) throw new InboxError(422, 'invalid_assignee');
+  await setOwner(tx, id, { ownerType: 'user', ownerUserId: target.id });
+  await history(tx, c, actor, 'transfer', target);
+  return changed(c);
+}
+
+export async function releaseConversation(tx: Tx, id: string, actor: Actor): Promise<Changed> {
+  const c = await lockConversation(tx, id);
+  const can = canAct(c, actor.id, roleOf(actor, c.companyId));
+  if (c.status !== 'open') throw new InboxError(409, 'not_open');
+  if (!can.release) throw new InboxError(403, 'forbidden');
+  await setOwner(tx, id, { status: 'waiting', ownerType: 'none', ownerUserId: null });
+  await history(tx, c, actor, 'release');
+  return changed(c);
+}
+
+export async function resolveConversation(tx: Tx, id: string, actor: Actor): Promise<Changed> {
+  const c = await lockConversation(tx, id);
+  const can = canAct(c, actor.id, roleOf(actor, c.companyId));
+  if (c.status === 'resolved') throw new InboxError(409, 'already_resolved');
+  if (!can.resolve) throw new InboxError(403, 'forbidden');
+  await setOwner(tx, id, {
+    status: 'resolved',
+    ownerType: 'none',
+    ownerUserId: null,
+    resolvedAt: new Date(),
+  });
+  await history(tx, c, actor, 'resolve');
+  return changed(c);
+}
+
+export async function markRead(tx: Tx, id: string): Promise<Changed> {
+  const [c] = await tx
+    .update(conversations)
+    .set({ unreadCount: 0 })
+    .where(eq(conversations.id, id))
+    .returning();
+  if (!c) throw new InboxError(404, 'not_found');
+  return changed(c);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Api: replies and notes (criteria 16-19, 23, 31).
+
+export interface PostInput {
+  text: string;
+  clientMessageId: string;
+  quotedMessageId?: string | undefined;
+  note?: boolean | undefined;
+}
+
+export interface SendRequest {
+  numberId: string;
+  agencyId: string;
+  companyId: string;
+  to: string;
+  text: string;
+  clientMessageId: string;
+  quoted?: { id: string; fromMe: boolean; text: string };
+}
+
+export interface PostResult {
+  messageId: string;
+  changed: Changed;
+  /** Set while the message still has to be (re)queued: enqueue it after the commit (break H1). */
+  send: SendRequest | null;
+}
+
+/**
+ * Stores a reply or an internal note. A reply needs the conversation to be the actor's, or
+ * takes it when nobody (or the bot) has it (criteria 16-18); a repeated `clientMessageId`
+ * returns the stored row and asks to re-queue it only while it is still pending (criterion 19).
+ */
+export async function postMessage(
+  tx: Tx,
+  id: string,
+  actor: Actor,
+  input: PostInput,
+): Promise<PostResult> {
+  const text = input.text;
+  if (!text.trim() || text.length > 4096) throw new InboxError(400, 'invalid_request');
+  const c = await lockConversation(tx, id);
+  const role = roleOf(actor, c.companyId);
+  const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
+  const to = contact?.jid ?? contact?.lid ?? null;
+
+  const [existing] = await tx
+    .select()
+    .from(messages)
+    .where(eq(messages.clientMessageId, input.clientMessageId));
+  if (existing) {
+    if (existing.conversationId !== id) throw new InboxError(409, 'duplicate_client_message_id');
+    const quoted = existing.payload as { quoted?: SendRequest['quoted'] };
+    return {
+      messageId: existing.id,
+      changed: changed(c),
+      send:
+        existing.direction === 'out' && existing.status === 'pending' && to
+          ? {
+              numberId: c.waNumberId,
+              agencyId: c.agencyId,
+              companyId: c.companyId,
+              to,
+              text: existing.text ?? '',
+              clientMessageId: input.clientMessageId,
+              ...(quoted.quoted ? { quoted: quoted.quoted } : {}),
+            }
+          : null,
+    };
+  }
+
+  if (input.note) {
+    const [row] = await tx
+      .insert(messages)
+      .values({
+        agencyId: c.agencyId,
+        companyId: c.companyId,
+        conversationId: c.id,
+        waNumberId: c.waNumberId,
+        clientMessageId: input.clientMessageId,
+        direction: 'internal',
+        authorType: 'user',
+        authorUserId: actor.id,
+        kind: 'note',
+        text,
+      })
+      .returning({ id: messages.id });
+    if (!row) throw new Error('note not stored');
+    return { messageId: row.id, changed: changed(c), send: null };
+  }
+
+  const can = canAct(c, actor.id, role);
+  if (!can.reply)
+    throw new InboxError(409, 'not_owner', { ownerName: await ownerName(tx, c.ownerUserId) });
+  if (!to) throw new InboxError(422, 'no_recipient');
+  const mine = c.status === 'open' && c.ownerType === 'user' && c.ownerUserId === actor.id;
+  if (!mine) {
+    await setOwner(tx, id, {
+      status: 'open',
+      ownerType: 'user',
+      ownerUserId: actor.id,
+      resolvedAt: null,
+    });
+    await history(tx, c, actor, 'take');
+  }
+
+  let quoted: SendRequest['quoted'];
+  if (input.quotedMessageId) {
+    const [q] = await tx
+      .select()
+      .from(messages)
+      .where(
+        and(
+          eq(messages.id, input.quotedMessageId),
+          eq(messages.conversationId, id),
+          isNotNull(messages.waMessageId),
+        ),
+      );
+    if (q?.waMessageId) {
+      const p = q.payload as { caption?: string; media?: MessageContent['media'] };
+      quoted = {
+        id: q.waMessageId,
+        fromMe: q.direction === 'out',
+        text: q.kind === 'text' ? (q.text ?? '') : previewOf({ ...q, ...p }),
+      };
+    }
+  }
+
+  const now = new Date();
+  const [row] = await tx
+    .insert(messages)
+    .values({
+      agencyId: c.agencyId,
+      companyId: c.companyId,
+      conversationId: c.id,
+      waNumberId: c.waNumberId,
+      clientMessageId: input.clientMessageId,
+      direction: 'out',
+      authorType: 'user',
+      authorUserId: actor.id,
+      kind: 'text',
+      text,
+      payload: quoted ? { quotedId: quoted.id, quoted } : {},
+      status: 'pending',
+      createdAt: now,
+    })
+    .returning({ id: messages.id });
+  if (!row) throw new Error('message not stored');
+  await tx
+    .update(conversations)
+    .set({
+      lastMessageAt: sql`greatest(${conversations.lastMessageAt}, ${now.toISOString()}::timestamptz)`,
+      lastMessagePreview: previewOf({ kind: 'text', text }),
+      updatedAt: now,
+    })
+    .where(eq(conversations.id, id));
+  return {
+    messageId: row.id,
+    changed: changed(c),
+    send: {
+      numberId: c.waNumberId,
+      agencyId: c.agencyId,
+      companyId: c.companyId,
+      to,
+      text,
+      clientMessageId: input.clientMessageId,
+      ...(quoted ? { quoted } : {}),
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Api: reading (criteria 12, 15, 21, 29).
+
+export type InboxView = 'mine' | 'waiting' | 'all' | 'resolved';
+
+export interface ConversationItem {
+  id: string;
+  company: { id: string; name: string };
+  number: { id: string; label: string };
+  contact: { id: string; name: string | null; phone: string | null };
+  status: ConversationStatus;
+  owner: { type: 'none' | 'user' | 'bot'; id: string | null; name: string | null };
+  lastMessageAt: string;
+  preview: string | null;
+  unreadCount: number;
+}
+
+const owners = alias(users, 'owners');
+
+function conversationSelect(tx: Tx) {
+  return tx
+    .select({
+      id: conversations.id,
+      companyId: companies.id,
+      companyName: companies.name,
+      numberId: waNumbers.id,
+      numberLabel: waNumbers.label,
+      contactId: contacts.id,
+      contactName: contacts.name,
+      contactPhone: contacts.phone,
+      contactLid: contacts.lid,
+      status: conversations.status,
+      ownerType: conversations.ownerType,
+      ownerUserId: conversations.ownerUserId,
+      ownerName: owners.name,
+      lastMessageAt: conversations.lastMessageAt,
+      preview: conversations.lastMessagePreview,
+      unreadCount: conversations.unreadCount,
+    })
+    .from(conversations)
+    .innerJoin(companies, eq(companies.id, conversations.companyId))
+    .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
+    .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+    .leftJoin(owners, eq(owners.id, conversations.ownerUserId));
+}
+
+type Row = Awaited<ReturnType<ReturnType<typeof conversationSelect>['execute']>>[number];
+
+const toItem = (r: Row): ConversationItem => ({
+  id: r.id,
+  company: { id: r.companyId, name: r.companyName },
+  number: { id: r.numberId, label: r.numberLabel },
+  contact: { id: r.contactId, name: r.contactName, phone: r.contactPhone },
+  status: r.status,
+  owner: {
+    type: r.ownerType,
+    id: r.ownerUserId,
+    name: r.ownerType === 'bot' ? 'Bot' : r.ownerName,
+  },
+  lastMessageAt: r.lastMessageAt.toISOString(),
+  preview: r.preview,
+  unreadCount: r.unreadCount,
+});
+
+export const PAGE = 50;
+
+function encodeCursor(at: Date, id: string): string {
+  return Buffer.from(`${at.toISOString()}|${id}`).toString('base64url');
+}
+
+function decodeCursor(cursor: string): { at: Date; id: string } | null {
+  const [at, id] = Buffer.from(cursor, 'base64url').toString().split('|');
+  if (!at || !id || !/^[0-9a-f-]{36}$/i.test(id) || Number.isNaN(Date.parse(at))) return null;
+  return { at: new Date(at), id };
+}
+
+/** The inbox list (criteria 12, 29): newest first, ties by id, 50 per page. */
+export async function listConversations(
+  tx: Tx,
+  input: { view: InboxView; userId: string; companyId?: string; cursor?: string },
+): Promise<{ items: ConversationItem[]; nextCursor: string | null }> {
+  const conds = [];
+  if (input.view === 'mine') {
+    conds.push(
+      eq(conversations.status, 'open'),
+      eq(conversations.ownerType, 'user'),
+      eq(conversations.ownerUserId, input.userId),
+    );
+  } else if (input.view === 'waiting') conds.push(eq(conversations.status, 'waiting'));
+  else if (input.view === 'resolved') conds.push(eq(conversations.status, 'resolved'));
+  else conds.push(inArray(conversations.status, ['waiting', 'open']));
+  if (input.companyId) conds.push(eq(conversations.companyId, input.companyId));
+  if (input.cursor) {
+    const c = decodeCursor(input.cursor);
+    if (!c) throw new InboxError(400, 'invalid_request');
+    conds.push(
+      or(
+        lt(conversations.lastMessageAt, c.at),
+        and(eq(conversations.lastMessageAt, c.at), lt(conversations.id, c.id)),
+      ),
+    );
+  }
+  const rows = await conversationSelect(tx)
+    .where(and(...conds))
+    .orderBy(desc(conversations.lastMessageAt), desc(conversations.id))
+    .limit(PAGE + 1);
+  const page = rows.slice(0, PAGE);
+  const last = page[page.length - 1];
+  return {
+    items: page.map(toItem),
+    nextCursor: rows.length > PAGE && last ? encodeCursor(last.lastMessageAt, last.id) : null,
+  };
+}
+
+export async function getConversation(
+  tx: Tx,
+  id: string,
+  actor: Actor,
+): Promise<ConversationItem & { canAct: CanAct }> {
+  const [row] = await conversationSelect(tx).where(eq(conversations.id, id));
+  if (!row) throw new InboxError(404, 'not_found');
+  return {
+    ...toItem(row),
+    canAct: canAct(row, actor.id, roleOf(actor, row.companyId)),
+  };
+}
+
+export interface TimelineItem {
+  id: string;
+  direction: 'in' | 'out' | 'internal';
+  author: { type: string; id: string | null; name: string | null };
+  kind: string;
+  text: string | null;
+  caption: string | null;
+  media: { mimetype?: string; fileName?: string; seconds?: number } | null;
+  location: { latitude: number; longitude: number } | null;
+  quoted: { id: string; text: string | null } | null;
+  status: MessageStatus | null;
+  failureReason: string | null;
+  editedAt: string | null;
+  deletedAt: string | null;
+  reactions: { emoji: string; count: number }[];
+  event: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+/** The timeline (criteria 15, 21): 50 per page, oldest first; deleted text is never returned. */
+export async function listMessages(
+  tx: Tx,
+  conversationId: string,
+  before?: string,
+): Promise<{ items: TimelineItem[]; hasMore: boolean }> {
+  const [c] = await tx
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(eq(conversations.id, conversationId));
+  if (!c) throw new InboxError(404, 'not_found');
+  const conds = [eq(messages.conversationId, conversationId)];
+  if (before) {
+    const [b] = await tx
+      .select({ createdAt: messages.createdAt, id: messages.id })
+      .from(messages)
+      .where(and(eq(messages.id, before), eq(messages.conversationId, conversationId)));
+    if (!b) throw new InboxError(400, 'invalid_request');
+    const cond = or(
+      lt(messages.createdAt, b.createdAt),
+      and(eq(messages.createdAt, b.createdAt), lt(messages.id, b.id)),
+    );
+    if (cond) conds.push(cond);
+  }
+  const authors = alias(users, 'authors');
+  const rows = await tx
+    .select({ m: messages, authorName: authors.name })
+    .from(messages)
+    .leftJoin(authors, eq(authors.id, messages.authorUserId))
+    .where(and(...conds))
+    .orderBy(desc(messages.createdAt), desc(messages.id))
+    .limit(PAGE + 1);
+  const page = rows.slice(0, PAGE).reverse();
+  const quotedIds = [
+    ...new Set(
+      page
+        .map((r) => (r.m.payload as { quotedId?: string }).quotedId)
+        .filter((q): q is string => !!q),
+    ),
+  ];
+  const quotedRows = quotedIds.length
+    ? await tx
+        .select({
+          waMessageId: messages.waMessageId,
+          id: messages.id,
+          kind: messages.kind,
+          text: messages.text,
+          payload: messages.payload,
+          deletedAt: messages.deletedAt,
+        })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.conversationId, conversationId),
+            inArray(messages.waMessageId, quotedIds),
+          ),
+        )
+    : [];
+  const quotedBy = new Map(quotedRows.map((q) => [q.waMessageId, q]));
+  const items = page.map(({ m, authorName }): TimelineItem => {
+    const p = m.payload as {
+      caption?: string;
+      media?: { mimetype?: string; fileName?: string; seconds?: number };
+      location?: { latitude: number; longitude: number };
+      quotedId?: string;
+      quoted?: { text?: string };
+      reactions?: Record<string, string>;
+      event?: string;
+    };
+    const counts = new Map<string, number>();
+    for (const emoji of Object.values(p.reactions ?? {})) {
+      counts.set(emoji, (counts.get(emoji) ?? 0) + 1);
+    }
+    const q = p.quotedId ? quotedBy.get(p.quotedId) : undefined;
+    const deleted = !!m.deletedAt;
+    return {
+      id: m.id,
+      direction: m.direction,
+      author: { type: m.authorType, id: m.authorUserId, name: authorName },
+      kind: m.kind,
+      text: deleted ? null : m.text,
+      caption: deleted ? null : (p.caption ?? null),
+      media: p.media
+        ? {
+            ...(p.media.mimetype ? { mimetype: p.media.mimetype } : {}),
+            ...(p.media.fileName ? { fileName: p.media.fileName } : {}),
+            ...(p.media.seconds !== undefined ? { seconds: p.media.seconds } : {}),
+          }
+        : null,
+      location: p.location ?? null,
+      quoted: p.quotedId
+        ? {
+            id: q?.id ?? p.quotedId,
+            text: q
+              ? q.deletedAt
+                ? null
+                : q.kind === 'text'
+                  ? q.text
+                  : previewOf({ kind: q.kind, text: q.text, ...(q.payload as object) })
+              : (p.quoted?.text ?? null),
+          }
+        : null,
+      status: m.status,
+      failureReason: m.failureReason,
+      editedAt: m.editedAt?.toISOString() ?? null,
+      deletedAt: m.deletedAt?.toISOString() ?? null,
+      reactions: [...counts].map(([emoji, count]) => ({ emoji, count })),
+      event: m.kind === 'event' ? (m.payload as Record<string, unknown>) : null,
+      createdAt: m.createdAt.toISOString(),
+    };
+  });
+  return { items, hasMore: rows.length > PAGE };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Api: numbers in the panel (criteria 32-35).
+
+export async function listNumbers(tx: Tx) {
+  return tx
+    .select({ n: waNumbers, companyName: companies.name })
+    .from(waNumbers)
+    .innerJoin(companies, eq(companies.id, waNumbers.companyId))
+    .orderBy(asc(companies.name), asc(waNumbers.label), asc(waNumbers.id));
+}
+
+export async function addNumber(tx: Tx, agencyId: string, companyId: string, label: string) {
+  const [row] = await tx.insert(waNumbers).values({ agencyId, companyId, label }).returning();
+  if (!row) throw new Error('number not stored');
+  return row;
+}
+
+export async function setNumberDesiredState(tx: Tx, id: string, state: 'running' | 'stopped') {
+  const [row] = await tx
+    .update(waNumbers)
+    .set({
+      desiredState: state,
+      desiredVersion: sql`${waNumbers.desiredVersion} + 1`,
+      updatedAt: new Date(),
+    })
+    .where(eq(waNumbers.id, id))
+    .returning();
+  if (!row) throw new InboxError(404, 'not_found');
+  return row;
+}
+
+export async function getNumber(tx: Tx, id: string) {
+  const [row] = await tx.select().from(waNumbers).where(eq(waNumbers.id, id));
+  if (!row) throw new InboxError(404, 'not_found');
+  return row;
+}

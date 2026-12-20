@@ -346,14 +346,22 @@ export class Session {
       const sent = await this.sock.sendMessage(
         jid,
         { text: m.text },
-        m.quotedId
+        m.quoted
           ? {
+              // WhatsApp shows the quote from this content and attributes it by `fromMe` (03-inbox door 7).
               quoted: {
-                key: { remoteJid: jid, id: m.quotedId, fromMe: false },
-                message: { conversation: '' },
+                key: { remoteJid: jid, id: m.quoted.id, fromMe: m.quoted.fromMe },
+                message: { conversation: m.quoted.text },
               },
             }
-          : undefined,
+          : m.quotedId
+            ? {
+                quoted: {
+                  key: { remoteJid: jid, id: m.quotedId, fromMe: false },
+                  message: { conversation: '' },
+                },
+              }
+            : undefined,
       );
       waMessageId = sent?.key.id ?? undefined;
     } catch (err) {

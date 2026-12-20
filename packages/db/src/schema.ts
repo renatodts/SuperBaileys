@@ -179,3 +179,131 @@ export const waAuthKeys = pgTable(
   },
   (t) => [primaryKey({ columns: [t.numberId, t.type, t.keyId] })],
 );
+
+// Shared inbox (03-inbox, AD-015, AD-017, AD-018). Company-scoped RLS lives in the hand-written
+// migration `0005_inbox_rls.sql`.
+
+/** Instance-level, like `users`: no agency_id, no RLS. Only the token's SHA-256 is stored. */
+export const userSessions = pgTable(
+  'user_sessions',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: bytea('token_hash').notNull(),
+    activeAgencyId: uuid('active_agency_id').references(() => agencies.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: createdAt(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('user_sessions_token_hash_key').on(t.tokenHash),
+    index('user_sessions_user_idx').on(t.userId),
+  ],
+);
+
+export const contacts = pgTable(
+  'contacts',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    name: text('name'),
+    /** Digits of the phone number, when known. */
+    phone: text('phone'),
+    /** Phone-number JID (`<digits>@s.whatsapp.net`). */
+    jid: text('jid'),
+    /** WhatsApp's anonymous id (`<n>@lid`). */
+    lid: text('lid'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('contacts_company_jid_key').on(t.companyId, t.jid).where(sql`${t.jid} is not null`),
+    uniqueIndex('contacts_company_lid_key').on(t.companyId, t.lid).where(sql`${t.lid} is not null`),
+    uniqueIndex('contacts_id_tenant_key').on(t.id, t.agencyId, t.companyId),
+  ],
+);
+
+export const conversationStatus = pgEnum('conversation_status', ['waiting', 'open', 'resolved']);
+export const ownerType = pgEnum('owner_type', ['none', 'user', 'bot']);
+
+export const conversations = pgTable(
+  'conversations',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    waNumberId: uuid('wa_number_id').notNull(),
+    contactId: uuid('contact_id').notNull(),
+    status: conversationStatus('status').notNull().default('waiting'),
+    ownerType: ownerType('owner_type').notNull().default('none'),
+    ownerUserId: uuid('owner_user_id').references(() => users.id, { onDelete: 'set null' }),
+    lastMessageAt: timestamp('last_message_at', { withTimezone: true }).notNull().defaultNow(),
+    lastMessagePreview: text('last_message_preview'),
+    unreadCount: integer('unread_count').notNull().default(0),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('conversations_number_contact_key').on(t.waNumberId, t.contactId),
+    uniqueIndex('conversations_id_tenant_key').on(t.id, t.agencyId, t.companyId),
+    index('conversations_list_idx').on(t.agencyId, t.status, t.lastMessageAt),
+  ],
+);
+
+export const messageDirection = pgEnum('message_direction', ['in', 'out', 'internal']);
+export const messageAuthor = pgEnum('message_author', [
+  'contact',
+  'user',
+  'phone',
+  'bot',
+  'system',
+]);
+export const messageStatus = pgEnum('message_status', [
+  'pending',
+  'sent',
+  'delivered',
+  'read',
+  'failed',
+]);
+
+export const messages = pgTable(
+  'messages',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    conversationId: uuid('conversation_id').notNull(),
+    waNumberId: uuid('wa_number_id').notNull(),
+    waMessageId: text('wa_message_id'),
+    clientMessageId: uuid('client_message_id'),
+    direction: messageDirection('direction').notNull(),
+    authorType: messageAuthor('author_type').notNull(),
+    authorUserId: uuid('author_user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** WhatsApp kinds (`text`, `image`, ...) plus `note` and `event` for internal rows. */
+    kind: text('kind').notNull(),
+    text: text('text'),
+    /** Caption, media metadata, location, quoted id, history event, reactions. */
+    payload: jsonb('payload').notNull().default(sql`'{}'::jsonb`),
+    status: messageStatus('status'),
+    failureReason: text('failure_reason'),
+    waTimestamp: timestamp('wa_timestamp', { withTimezone: true }),
+    editedAt: timestamp('edited_at', { withTimezone: true }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('messages_number_wa_id_key')
+      .on(t.waNumberId, t.waMessageId)
+      .where(sql`${t.waMessageId} is not null`),
+    uniqueIndex('messages_client_id_key')
+      .on(t.clientMessageId)
+      .where(sql`${t.clientMessageId} is not null`),
+    index('messages_conversation_idx').on(t.conversationId, t.createdAt),
+  ],
+);

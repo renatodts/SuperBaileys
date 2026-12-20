@@ -8,7 +8,13 @@ import {
   withSystem,
 } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
-import { enqueueSend, WA_QUEUES, waSendQueueName } from '@superbaileys/shared';
+import {
+  enqueueSend,
+  type RealtimeEvent,
+  WA_EVENT_JOB_OPTIONS,
+  WA_QUEUES,
+  waSendQueueName,
+} from '@superbaileys/shared';
 import { Queue, QueueEvents } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import { Redis } from 'ioredis';
@@ -23,6 +29,7 @@ let owner: DbHandle;
 let app: DbHandle;
 let workers: ReturnType<typeof startWaWorkers>;
 let number: WaNumber;
+const realtimeEvents: RealtimeEvent[] = [];
 const queues: Queue[] = [];
 const queue = (name: string) => {
   const q = new Queue(name, { connection: redis, prefix });
@@ -43,7 +50,12 @@ beforeAll(async () => {
     return c?.id as string;
   });
   number = (await createWaNumber(owner.db, { companyId, label: 'n' })) as WaNumber;
-  workers = startWaWorkers(redis, app.db, { prefix });
+  workers = startWaWorkers(redis, app.db, {
+    prefix,
+    realtime: async (e) => {
+      realtimeEvents.push(e);
+    },
+  });
 });
 
 afterAll(async () => {
@@ -121,6 +133,106 @@ describe('worker consumers of gateway events', () => {
       offline: false,
     });
     await waitFor(async () => (await row())?.lastMessageAt?.getTime() === at.getTime());
+  });
+
+  it('stores an inbound message as a conversation and publishes an ids-only event (03-inbox 8, 9)', async () => {
+    const q = queue(WA_QUEUES.inbound);
+    await q.add(
+      'i',
+      {
+        type: 'wa.message.inbound',
+        ...tenant(),
+        at: new Date().toISOString(),
+        waMessageId: 'IN-CONV-1',
+        chatJid: '5511777776666@s.whatsapp.net',
+        fromMe: false,
+        pushName: 'Bia',
+        timestamp: 1_800_000_100,
+        kind: 'text',
+        text: 'quero um orçamento',
+        offline: false,
+      },
+      WA_EVENT_JOB_OPTIONS,
+    );
+    const stored = async () =>
+      (
+        await withSystem(owner.db, (tx) =>
+          tx.select().from(schema.messages).where(eq(schema.messages.waMessageId, 'IN-CONV-1')),
+        )
+      )[0];
+    await waitFor(async () => !!(await stored()));
+    const conversationId = (await stored())?.conversationId;
+    await waitFor(async () => realtimeEvents.some((e) => e.conversationId === conversationId));
+    const event = realtimeEvents.find((e) => e.conversationId === conversationId);
+    expect(Object.keys(event ?? {}).sort()).toEqual([
+      'agencyId',
+      'companyId',
+      'conversationId',
+      'kind',
+    ]);
+    expect(await stored()).toMatchObject({ direction: 'in', text: 'quero um orçamento' });
+  });
+
+  it('retries an update whose message is not stored yet, then applies it (break H2, criteria 21, 38)', async () => {
+    const updates = queue(WA_QUEUES.messageUpdate);
+    await updates.add(
+      'u',
+      {
+        type: 'wa.message.update',
+        ...tenant(),
+        at: new Date().toISOString(),
+        change: 'deleted',
+        waMessageId: 'LATE-1',
+      },
+      { ...WA_EVENT_JOB_OPTIONS, backoff: { type: 'fixed', delay: 300 } },
+    );
+    await new Promise((r) => setTimeout(r, 150));
+    await queue(WA_QUEUES.inbound).add('i', {
+      type: 'wa.message.inbound',
+      ...tenant(),
+      at: new Date().toISOString(),
+      waMessageId: 'LATE-1',
+      chatJid: '5511777776665@s.whatsapp.net',
+      fromMe: false,
+      timestamp: 1_800_000_200,
+      kind: 'text',
+      text: 'apaga isso',
+      offline: true,
+    });
+    await waitFor(async () => {
+      const [m] = await withSystem(owner.db, (tx) =>
+        tx.select().from(schema.messages).where(eq(schema.messages.waMessageId, 'LATE-1')),
+      );
+      return !!m?.deletedAt;
+    });
+  });
+
+  it('a session status change publishes a number event; a heartbeat does not', async () => {
+    const before = realtimeEvents.filter((e) => e.kind === 'number').length;
+    const q = queue(WA_QUEUES.sessionStatus);
+    const at = new Date(Date.now() + 120_000);
+    await q.add('s', {
+      type: 'wa.session.status',
+      ...tenant(),
+      sessionToken: 'token-123',
+      gatewayId: 'gw-1',
+      at: at.toISOString(),
+      sessionStart: false,
+      status: 'heartbeat',
+    });
+    await q.add('s', {
+      type: 'wa.session.status',
+      ...tenant(),
+      sessionToken: 'token-123',
+      gatewayId: 'gw-1',
+      at: new Date(at.getTime() + 1).toISOString(),
+      sessionStart: false,
+      status: 'reconnecting',
+    });
+    await waitFor(async () => (await row())?.status === 'reconnecting');
+    await waitFor(
+      async () => realtimeEvents.filter((e) => e.kind === 'number').length === before + 1,
+    );
   });
 
   it('fails an invalid payload once, without retrying (criterion 25)', async () => {

@@ -5,7 +5,7 @@ import {
   startHealthServer,
   workerSchema,
 } from '@superbaileys/config';
-import { assertRestrictedRole, createDb } from '@superbaileys/db';
+import { assertRestrictedRole, createDb, waitForDatabase } from '@superbaileys/db';
 import { Redis } from 'ioredis';
 import { startSystemWorker } from './system.js';
 import { startWaWorkers } from './wa.js';
@@ -17,6 +17,10 @@ runMain(logger, async () => {
   const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
 
   const db = createDb(config.DATABASE_URL);
+  // The api creates the runtime role on its first boot: wait for it instead of exiting.
+  await waitForDatabase(db.sql, {
+    onRetry: (err, delayMs) => logger.warn({ err, delayMs }, 'database not ready, retrying'),
+  });
   await assertRestrictedRole(db.sql);
 
   const worker = startSystemWorker(redis);

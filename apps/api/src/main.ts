@@ -13,6 +13,7 @@ import { QUEUES, type SystemPing } from '@superbaileys/shared';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { buildApp } from './app.js';
+import { RealtimeHub } from './realtime.js';
 import { createS3, ensureBucket, pingS3 } from './s3.js';
 
 const logger = createLogger('api');
@@ -64,7 +65,12 @@ runMain(logger, async () => {
   };
   await systemQueue.add('system.ping', ping, { removeOnComplete: 100, removeOnFail: 100 });
 
+  const subscriber = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+  const hub = new RealtimeHub(subscriber);
+  await hub.start();
+
   const app = buildApp({
+    inbox: { db: runtime.db, redis, hub },
     checks: {
       postgres: () => runtime.sql`select 1`,
       redis: () => redis.ping(),
@@ -77,6 +83,7 @@ runMain(logger, async () => {
   const shutdown = async () => {
     await app.close();
     await systemQueue.close();
+    subscriber.disconnect();
     redis.disconnect();
     await runtime.close();
     await owner.close();

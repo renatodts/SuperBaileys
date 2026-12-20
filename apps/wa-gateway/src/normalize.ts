@@ -52,7 +52,21 @@ const NOT_A_MESSAGE = new Set<string>([
   'encEventResponseMessage',
   'keepInChatMessage',
   'messageContextInfo',
+  // edits and other changes newer clients send encrypted: never a message of their own
+  'secretEncryptedMessage',
 ]);
+
+/**
+ * The carrier of an edit (`editedMessage`, or a `protocolMessage` of type MESSAGE_EDIT) is not a
+ * new message: the edit reaches the inbox as `wa.message.update` `edited` (03-inbox criterion 41;
+ * a real phone produced a ghost inbound of kind `other` on 2026-12-20).
+ */
+function isEditCarrier(m: proto.IMessage | null | undefined): boolean {
+  if (!m) return false;
+  if (m.editedMessage) return true;
+  const type = m.protocolMessage?.type;
+  return type === proto.Message.ProtocolMessage.Type.MESSAGE_EDIT;
+}
 
 /**
  * Turns one `messages.upsert` message into a `wa.message.inbound` event (criterion 22), or null
@@ -66,7 +80,9 @@ export function toInbound(
 ): WaInbound | null {
   const key = msg.key;
   if (!key?.id || !isDirectChat(key.remoteJid)) return null;
+  if (isEditCarrier(msg.message)) return null;
   const content = normalizeMessageContent(msg.message);
+  if (isEditCarrier(content)) return null;
   const type = getContentType(content ?? undefined);
   if (!content || !type || NOT_A_MESSAGE.has(type)) return null;
 

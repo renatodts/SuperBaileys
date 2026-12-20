@@ -1,4 +1,5 @@
 import {
+  WA_EVENT_JOB_OPTIONS,
   WA_JOB_OPTIONS,
   WA_QUEUES,
   type WaInbound,
@@ -10,7 +11,10 @@ import {
 } from '@superbaileys/shared';
 import { type ConnectionOptions, Queue } from 'bullmq';
 
-/** Publishes the gateway's events, each validated by its zod schema first (criterion 25). */
+/**
+ * Publishes the gateway's events, each validated by its zod schema first (criterion 25).
+ * Inbound messages and updates are retried by the worker (AD-014); status events are not.
+ */
 export class Publisher {
   private readonly statusQ: Queue;
   private readonly inboundQ: Queue;
@@ -29,12 +33,12 @@ export class Publisher {
 
   async inbound(e: WaInbound): Promise<void> {
     const event = waInboundSchema.parse(e);
-    await this.inboundQ.add(event.type, event, WA_JOB_OPTIONS);
+    await this.inboundQ.add(event.type, event, WA_EVENT_JOB_OPTIONS);
   }
 
   async update(e: WaMessageUpdate): Promise<void> {
     const event = waMessageUpdateSchema.parse(e);
-    await this.updateQ.add(event.type, event, WA_JOB_OPTIONS);
+    await this.updateQ.add(event.type, event, WA_EVENT_JOB_OPTIONS);
   }
 
   async close(): Promise<void> {

@@ -39,6 +39,18 @@ export const WA_JOB_OPTIONS = {
   attempts: 1,
 } as const;
 
+/**
+ * Inbound messages and message updates (AD-014): the job is the only copy of a customer's
+ * message, so a failure is retried (8 attempts, 2 s doubling) and kept a week. Consumers are
+ * idempotent (03-inbox criteria 9, 10, 20, 38).
+ */
+export const WA_EVENT_JOB_OPTIONS = {
+  removeOnComplete: true,
+  removeOnFail: { age: 7 * 86_400 },
+  attempts: 8,
+  backoff: { type: 'exponential', delay: 2_000 },
+} as const;
+
 const uuid = z.string().uuid();
 const iso = z.string().datetime();
 
@@ -159,6 +171,10 @@ export const waSendSchema = z.object({
   to: z.string().min(1),
   text: z.string().min(1).max(4096),
   quotedId: z.string().optional(),
+  /** The quoted message as WhatsApp must show it (03-inbox door 7); wins over `quotedId`. */
+  quoted: z
+    .object({ id: z.string().min(1), fromMe: z.boolean(), text: z.string().max(4096) })
+    .optional(),
   expiresAt: iso,
 });
 export type WaSend = z.infer<typeof waSendSchema>;
@@ -183,6 +199,7 @@ export interface EnqueueSendInput {
   to: string;
   text: string;
   quotedId?: string;
+  quoted?: { id: string; fromMe: boolean; text: string };
   clientMessageId?: string;
   /** Defaults to 24 hours from now (criterion 21). */
   expiresAt?: Date;
@@ -210,7 +227,8 @@ export async function enqueueSend(
     clientMessageId: input.clientMessageId ?? randomUUID(),
     to: input.to,
     text: input.text,
-    quotedId: input.quotedId,
+    quotedId: input.quotedId ?? input.quoted?.id,
+    quoted: input.quoted,
     expiresAt: expiresAt.toISOString(),
   });
   const send = new Queue(waSendQueueName(job.numberId), { connection, prefix });
