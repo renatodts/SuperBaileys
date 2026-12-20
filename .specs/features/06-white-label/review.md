@@ -1,4 +1,5 @@
 verified_sha: 2befea70ace5f56f857f71b442bb1ef446c66560
+fix_pass_sha: a50faec7384b65535d059640c1e91675776f6506
 
 # Review: 06-white-label
 
