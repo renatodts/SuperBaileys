@@ -1,3 +1,4 @@
+import { normalizeBaseUrl } from '@superbaileys/ai/rules';
 import {
   type AiToolSpec,
   CRM_TOOLS,
@@ -13,6 +14,7 @@ import {
   validTools,
 } from '@superbaileys/bot-engine';
 import { and, eq, inArray } from 'drizzle-orm';
+import { type AuditActor, audit } from './accounts.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
 import {
@@ -24,6 +26,7 @@ import {
   customFields,
   tags,
 } from './schema.js';
+import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
 // Tools of AI agents (18-ai-tools, AD-038): the instance settings every runtime reads, the
 // catalog with what is available, and the agent's tool, CRM and skill choices.
@@ -281,4 +284,168 @@ export async function toolSetup(
     t === SKILL_TOOL ? skillToolSpec(skills.map((sk) => sk.name)) : toolSpec(t as ToolId),
   );
   return { settings, offered, skills, specs, timeZone: co?.timezone ?? 'America/Sao_Paulo' };
+}
+
+// ------------------------------------------------------------------ Admin › IA (criteria 28-36, 42)
+
+export const SETTINGS_CIPHER_INFO = 'ai_settings/v1';
+export const SEARCH_KEY_AAD = 'ai_settings:search_key';
+export const SEARCH_KEY_MAX = 500;
+export const DAILY_SEARCHES_MAX = 10_000;
+export const MONTHLY_SEARCHES_MAX = 1_000_000;
+
+export type SearchConfig =
+  { provider: 'tavily'; key: string } | { provider: 'searxng'; url: string };
+
+/** The provider a search call may use, the key decrypted; null when none is usable. */
+export function searchConfigOf(s: AiSettingsRow, cipher: AuthCipher): SearchConfig | null {
+  if (s.disabledTools.includes('buscar_na_web')) return null;
+  if (s.searchProvider === 'searxng' && s.searchUrl) {
+    return { provider: 'searxng', url: s.searchUrl };
+  }
+  if (s.searchProvider === 'tavily' && s.searchKey) {
+    try {
+      return {
+        provider: 'tavily',
+        key: cipher.decrypt(s.searchKey, SEARCH_KEY_AAD).toString('utf8'),
+      };
+    } catch (err) {
+      if (err instanceof AuthKeyUnreadableError) return null;
+      throw err;
+    }
+  }
+  return null;
+}
+
+export interface AdminAiView {
+  disabledTools: string[];
+  search: {
+    provider: 'tavily' | 'searxng' | null;
+    url: string | null;
+    keyHint: string | null;
+    dailyPerCompany: number;
+    monthlyInstance: number;
+  };
+}
+
+/** `GET /admin/ai` (criterion 28): never the key, only its last 4 characters. */
+export function adminAiView(s: AiSettingsRow): AdminAiView {
+  return {
+    disabledTools: s.disabledTools,
+    search: {
+      provider: s.searchProvider,
+      url: s.searchUrl,
+      keyHint: s.searchKey ? s.searchKeyHint : null,
+      dailyPerCompany: s.searchDailyPerCompany,
+      monthlyInstance: s.searchMonthlyInstance,
+    },
+  };
+}
+
+export interface AiSettingsPatch {
+  disabledTools?: string[];
+  search?: {
+    provider: 'none' | 'tavily' | 'searxng';
+    url?: string;
+    key?: string;
+    dailyPerCompany?: number;
+    monthlyInstance?: number;
+  };
+}
+
+const invalidSettings = () => new InboxError(400, 'invalid_settings');
+
+/**
+ * `PATCH /admin/ai` (criteria 29, 30, 36, 42), inside `withSystem`. "Nenhum" clears provider, URL
+ * and key; Tavily keeps the stored key unless a new one comes; SearXNG's URL passes the guard
+ * (http only for a host of AI_PRIVATE_HOSTS).
+ */
+export async function updateAiSettings(
+  tx: Tx,
+  actor: AuditActor,
+  cipher: AuthCipher,
+  privateHosts: readonly string[],
+  patch: AiSettingsPatch,
+): Promise<AdminAiView> {
+  await tx.insert(aiSettings).values({ id: 1 }).onConflictDoNothing();
+  const [row] = await tx.select().from(aiSettings).where(eq(aiSettings.id, 1)).for('update');
+  if (!row) throw new Error('ai_settings row missing');
+  const set: Partial<typeof aiSettings.$inferInsert> = {};
+  const changed: string[] = [];
+  if (patch.disabledTools) {
+    const d = patch.disabledTools;
+    if (new Set(d).size !== d.length || d.some((t) => !isDefaultTool(t))) throw invalidSettings();
+    set.disabledTools = DEFAULT_TOOLS.filter((t) => d.includes(t));
+    changed.push('disabledTools');
+  }
+  const sp = patch.search;
+  if (sp) {
+    const daily = sp.dailyPerCompany ?? row.searchDailyPerCompany;
+    const monthly = sp.monthlyInstance ?? row.searchMonthlyInstance;
+    if (
+      !Number.isInteger(daily) ||
+      daily < 0 ||
+      daily > DAILY_SEARCHES_MAX ||
+      !Number.isInteger(monthly) ||
+      monthly < 0 ||
+      monthly > MONTHLY_SEARCHES_MAX
+    ) {
+      throw invalidSettings();
+    }
+    set.searchDailyPerCompany = daily;
+    set.searchMonthlyInstance = monthly;
+    if (sp.provider === 'none') {
+      Object.assign(set, {
+        searchProvider: null,
+        searchUrl: null,
+        searchKey: null,
+        searchKeyHint: null,
+      });
+    } else if (sp.provider === 'tavily') {
+      const key = sp.key?.trim();
+      if (key !== undefined && key !== '') {
+        if (key.length > SEARCH_KEY_MAX || /\s/.test(key)) throw invalidSettings();
+        set.searchKey = cipher.encrypt(Buffer.from(key, 'utf8'), SEARCH_KEY_AAD);
+        set.searchKeyHint = key.slice(-4);
+      } else if (!row.searchKey || row.searchProvider !== 'tavily') {
+        throw invalidSettings();
+      }
+      Object.assign(set, { searchProvider: 'tavily', searchUrl: null });
+    } else if (sp.provider === 'searxng') {
+      let url: string;
+      try {
+        url = normalizeBaseUrl(sp.url ?? '', privateHosts);
+      } catch {
+        throw new InboxError(400, 'invalid_url');
+      }
+      Object.assign(set, {
+        searchProvider: 'searxng',
+        searchUrl: url,
+        searchKey: null,
+        searchKeyHint: null,
+      });
+    } else {
+      throw invalidSettings();
+    }
+    changed.push('search');
+  }
+  if (changed.length > 0) {
+    await tx
+      .update(aiSettings)
+      .set({ ...set, updatedAt: new Date() })
+      .where(eq(aiSettings.id, 1));
+    await audit(tx, actor, {
+      agencyId: null,
+      action: 'ai_settings.update',
+      targetType: 'ai_settings',
+      targetId: null,
+      // names only: never the key or its hint
+      detail: {
+        changed,
+        provider: ('searchProvider' in set ? set.searchProvider : row.searchProvider) ?? null,
+        disabledTools: set.disabledTools ?? row.disabledTools,
+      },
+    });
+  }
+  return adminAiView(await readAiSettings(tx));
 }

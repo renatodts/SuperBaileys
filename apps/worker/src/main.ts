@@ -9,10 +9,11 @@ import {
   assertRestrictedRole,
   createDb,
   createSecretCipher,
+  SETTINGS_CIPHER_INFO,
   waitForDatabase,
 } from '@superbaileys/db';
 import { Redis } from 'ioredis';
-import { createBotAiClient, startBotAiWorker } from './bot-ai.js';
+import { createBotAiClient, startBotAiWorker, webOptions, webTools } from './bot-ai.js';
 import { startSystemWorker } from './system.js';
 import { redisRealtime, startWaWorkers } from './wa.js';
 
@@ -66,6 +67,12 @@ runMain(logger, async () => {
     realtime: redisRealtime(redis),
     cipher: createSecretCipher(config.APP_SECRET, 'ai_connections/v1'),
     client: createBotAiClient(config.AI_PRIVATE_HOSTS, config.AI_TIMEOUT_MS),
+    // 18-ai-tools: the CRM tools run on the db; pages and search reach out through the guard
+    tools: webTools({
+      redis,
+      settingsCipher: createSecretCipher(config.APP_SECRET, SETTINGS_CIPHER_INFO),
+      web: webOptions(config.AI_PRIVATE_HOSTS),
+    }),
   });
   aiWorker.on('failed', (job, err) =>
     logger.warn({ queue: aiWorker.name, jobId: job?.id, err: err?.name }, 'job failed'),

@@ -1,12 +1,18 @@
+import { SEARCH_CODE_TEXT, searchWeb, type WebOptions } from '@superbaileys/ai';
 import {
   type AuditActor,
+  type AuthCipher,
+  adminAiView,
   createGlobalSkill,
   type Db,
   deleteGlobalSkill,
   getGlobalSkill,
   InboxError,
   listGlobalSkills,
+  readAiSettings,
+  searchConfigOf,
   type Tx,
+  updateAiSettings,
   updateGlobalSkill,
   withSystem,
 } from '@superbaileys/db';
@@ -26,7 +32,28 @@ export interface AiAdminContext {
   idParam: (req: FastifyRequest) => string;
   ownerDb: Db;
   redis: Redis;
+  settingsCipher: AuthCipher;
+  web: WebOptions;
 }
+
+/** "Testar busca" calls per super-admin per minute (plan Surface). */
+export const SEARCH_TESTS_PER_MINUTE = 10;
+
+const settingsPatch = z
+  .object({
+    disabledTools: z.array(z.string().max(40)).max(20).optional(),
+    search: z
+      .object({
+        provider: z.enum(['none', 'tavily', 'searxng']),
+        url: z.string().max(1000).optional(),
+        key: z.string().max(2000).optional(),
+        dailyPerCompany: z.number().int().optional(),
+        monthlyInstance: z.number().int().optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
 
 const skillBody = z
   .object({
@@ -38,7 +65,7 @@ const skillBody = z
 const skillPatch = skillBody.partial().strict();
 
 export function registerAiAdminRoutes(app: FastifyInstance, c: AiAdminContext): void {
-  const { authed, idParam, ownerDb } = c;
+  const { authed, idParam, ownerDb, redis } = c;
   const superAdmin = <T>(
     fn: (req: FastifyRequest, reply: FastifyReply, actor: AuditActor) => Promise<T>,
   ) =>
@@ -52,6 +79,49 @@ export function registerAiAdminRoutes(app: FastifyInstance, c: AiAdminContext): 
     if (!parsed.success) throw new InboxError(400, 'invalid_request');
     return parsed.data;
   };
+
+  // ---------------------------------------------------------------- settings (28-33, 36, 42)
+
+  const view = (tx: Tx) =>
+    readAiSettings(tx).then(async (s) => ({
+      ...adminAiView(s),
+      skills: await listGlobalSkills(tx),
+    }));
+
+  app.get(
+    '/admin/ai',
+    superAdmin(async () => sys(view)),
+  );
+
+  app.patch(
+    '/admin/ai',
+    superAdmin(async (req, _reply, actor) => {
+      const body = parse(settingsPatch, req.body);
+      return sys(async (tx) => {
+        await updateAiSettings(tx, actor, c.settingsCipher, c.web.privateHosts, body);
+        return view(tx);
+      });
+    }),
+  );
+
+  // "Testar busca" (criterion 33): the stored provider, a code and its text, never the key
+  app.post(
+    '/admin/ai/search-test',
+    superAdmin(async (req, _reply, actor) => {
+      const { query } = parse(z.object({ query: z.string().min(1).max(300) }).strict(), req.body);
+      const minute = Math.floor(Date.now() / 60_000);
+      const k = `ai:search-test:${actor.id}:${minute}`;
+      const n = await redis.incr(k);
+      if (n === 1) await redis.expire(k, 70);
+      if (n > SEARCH_TESTS_PER_MINUTE) throw new InboxError(429, 'test_rate_limited');
+      const settings = await sys((tx) => readAiSettings(tx));
+      const config = searchConfigOf(settings, c.settingsCipher);
+      if (!config) return { ok: false, code: 'no_provider', text: 'Nenhum provedor configurado.' };
+      const r = await searchWeb(config, query.trim(), c.web);
+      if (!r.ok) return { ok: false, code: r.code, text: SEARCH_CODE_TEXT[r.code] };
+      return { ok: true, results: r.results.map((h) => ({ title: h.title, url: h.url })) };
+    }),
+  );
 
   // ---------------------------------------------------------------- global skills (25, 28)
 

@@ -102,6 +102,8 @@ export interface AiCall {
   /** Links the customer sent in the context plus the run's search results (criterion 26a). */
   links: string[];
   contactId: string | null;
+  /** The contact's phone and field values a web search must not carry (criterion 39). */
+  privacy: { phone: string | null; values: string[] } | null;
   settings: AiSettingsRow;
 }
 
@@ -152,6 +154,14 @@ export async function turnTools(tx: Tx, aiAgent: AiAgentRow, companyId: string, 
       tools: setup.offered.length > 0,
     },
   };
+}
+
+/** What `buscar_na_web` must not send: the phone and every field value (criterion 39). */
+export function privacyOf(contact: typeof contacts.$inferSelect) {
+  const values = Object.values((contact.customFields ?? {}) as Record<string, unknown>)
+    .filter((v) => typeof v === 'string' || typeof v === 'number')
+    .map(String);
+  return { phone: contact.phone, values };
 }
 
 /** Links in the customer's messages of the context (criteria 26a, 43). */
@@ -282,6 +292,7 @@ export async function prepareAiTurn(
         crm: t.crm,
         links: [...customerLinks(context), ...(state.aiUrls ?? [])],
         contactId: contact.id,
+        privacy: privacyOf(contact),
         settings: t.settings,
       },
     };
@@ -511,6 +522,7 @@ export async function prepareSimAi(
     crm: t.crm,
     links: [...customerLinks(context), ...(input.state.run.aiUrls ?? [])],
     contactId: null,
+    privacy: null,
     settings: t.settings,
   };
 }

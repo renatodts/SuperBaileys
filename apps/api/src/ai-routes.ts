@@ -3,6 +3,7 @@ import { extrasParts, isRouteCall, linksIn, readAiAnswer } from '@superbaileys/b
 import {
   type AiActor,
   type AiConfig,
+  type AiSettingsRow,
   assertWithinBudget,
   checkAgentDraft,
   checkAgentTools,
@@ -56,7 +57,7 @@ export interface AiRouteContext {
   cfg: AiConfig;
   client: AiClient;
   /** "Ler página" and "Busca na web" of "Testar" (18-ai-tools S4); absent = unavailable. */
-  testToolIo?: (companyId: string, links: string[]) => TestToolIo;
+  testToolIo?: (companyId: string, links: string[], settings: AiSettingsRow) => TestToolIo;
 }
 
 const UNAVAILABLE_IO: TestToolIo = {
@@ -212,8 +213,8 @@ const aiFailure = (err: unknown) => {
 
 export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void {
   const { authed, scoped, idParam, redis, cfg, client } = c;
-  const toolIo = (companyId: string, links: string[]) =>
-    c.testToolIo ? c.testToolIo(companyId, links) : UNAVAILABLE_IO;
+  const toolIo = (companyId: string, links: string[], settings: AiSettingsRow) =>
+    c.testToolIo ? c.testToolIo(companyId, links, settings) : UNAVAILABLE_IO;
 
   const parse = <T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> => {
     const parsed = schema.safeParse(value ?? {});
@@ -451,7 +452,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           offered: setup.offered,
           skills: setup.skills,
           timeZone: setup.timeZone,
-          io: withLinks(toolIo(body.companyId, links), links),
+          io: withLinks(toolIo(body.companyId, links, setup.settings), links),
         }),
         onCall: async (u) => {
           usage.promptTokens += u.promptTokens;
@@ -528,7 +529,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       const started = Date.now();
       const usage = { promptTokens: 0, completionTokens: 0 };
       const urls: string[] = [];
-      const io = withLinks(toolIo(body.companyId, call.links), call.links, urls);
+      const io = withLinks(toolIo(body.companyId, call.links, call.settings), call.links, urls);
       const loop = await runToolLoop({
         client,
         conn: call.conn,

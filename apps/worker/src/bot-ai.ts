@@ -1,14 +1,21 @@
 import {
   type AiClient,
   createAiClient,
+  pageContent,
   parsePrivateHosts,
+  readPage,
   runToolLoop,
+  searchContent,
+  searchWeb,
   TURN_LIMITS,
+  type WebOptions,
 } from '@superbaileys/ai';
 import {
   createToolExecutor,
   isRouteCall,
+  limitedSearch,
   readAiAnswer,
+  readLinkedPage,
   type ToolOutcome,
 } from '@superbaileys/bot-engine';
 import {
@@ -22,6 +29,7 @@ import {
   prepareAiTurn,
   recordBotUsage,
   runCrmTool,
+  searchConfigOf,
 } from '@superbaileys/db';
 import { BOT_AI_QUEUE, type BotAi, botAiSchema } from '@superbaileys/shared';
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
@@ -63,6 +71,50 @@ export interface TurnToolIo {
 }
 
 const UNAVAILABLE: ToolOutcome = { content: 'erro: ferramenta indisponível', ok: false };
+
+/** The guard's host list for pages and search (only this file imports `@superbaileys/ai`). */
+export const webOptions = (privateHostsEnv: string): WebOptions => ({
+  privateHosts: parsePrivateHosts(privateHostsEnv),
+});
+
+/**
+ * "Ler página" and "Busca na web" of real turns (18-ai-tools criteria 26-27, 31-33, 39): the link
+ * rule, the contact's data and both limits around the guarded fetchers.
+ */
+export function webTools(o: {
+  redis: Redis;
+  settingsCipher: AuthCipher;
+  web: WebOptions;
+}): Required<Pick<TurnToolIo, 'readPage' | 'search'>> {
+  return {
+    readPage: (call, url) =>
+      readLinkedPage(url, call.links, async (u) => {
+        const r = await readPage(u, o.web);
+        return r.ok ? { ok: true, content: pageContent(r) } : r;
+      }),
+    search: async (call, ref, query) => {
+      const config = searchConfigOf(call.settings, o.settingsCipher);
+      if (!config) return UNAVAILABLE;
+      return limitedSearch({
+        query,
+        companyId: ref.companyId,
+        limits: {
+          dailyPerCompany: call.settings.searchDailyPerCompany,
+          monthlyInstance: call.settings.searchMonthlyInstance,
+        },
+        privacy: call.privacy,
+        counter: o.redis,
+        now: new Date(),
+        search: async (q) => {
+          const r = await searchWeb(config, q, o.web);
+          return r.ok
+            ? { ok: true, content: searchContent(r.results), urls: r.results.map((h) => h.url) }
+            : r;
+        },
+      });
+    },
+  };
+}
 
 export type BotAiStatus = 'busy' | 'skip' | 'done' | 'reply' | 'route' | 'error';
 

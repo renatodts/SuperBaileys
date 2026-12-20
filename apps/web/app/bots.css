@@ -330,3 +330,14 @@ button.link {
 .skills-page h2 {
   margin-top: 24px;
 }
+.admin-ai {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+.admin-ai .search-results {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+}
