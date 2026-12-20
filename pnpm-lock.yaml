@@ -194,6 +194,9 @@ importers:
         specifier: ^3.4.7
         version: 3.4.11
     devDependencies:
+      '@superbaileys/shared':
+        specifier: workspace:*
+        version: link:../shared
       drizzle-kit:
         specifier: ^0.31.11
         version: 0.31.11
