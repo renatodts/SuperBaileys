@@ -132,8 +132,13 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     if (status && status >= 400 && status < 500) {
       return reply.code(status).send({ error: 'invalid_request' });
     }
-    const e = err as { message?: string; code?: string };
-    app.log.error({ err: { message: e.message, code: e.code } }, 'request failed');
+    const e = err as { message?: string; code?: string; cause?: { code?: string } };
+    // A failed query's message carries its parameters (names, phones, field values): log the
+    // database error code only (08-crm criterion 42a, review finding 3).
+    const message = e.message?.startsWith('Failed query')
+      ? `database query failed (${e.cause?.code ?? 'unknown'})`
+      : e.message;
+    app.log.error({ err: { message, code: e.code ?? e.cause?.code } }, 'request failed');
     return reply.code(500).send({ error: 'internal' });
   });
 

@@ -1005,4 +1005,51 @@ describe('S5: CSV import, new and deleted contacts', () => {
       error: 'contact_has_history',
     });
   });
+
+  it('an edit saved while an import runs stays (review finding 1)', async () => {
+    const bruno = await as('bruno');
+    const [target] = await owner.db
+      .insert(schema.contacts)
+      .values({ agencyId: id.agency, companyId: id.x, phone: '5511944440001' })
+      .returning();
+    const cid = target?.id ?? '';
+    let pending: Promise<{ statusCode: number }> | undefined;
+    await owner.db.transaction(async (tx) => {
+      // An attendant's save holds the row; the import must wait for it and then keep it.
+      await tx
+        .update(schema.contacts)
+        .set({ name: 'Maria Digitada', customFields: { cpf: '123.456.789-00' } })
+        .where(eq(schema.contacts.id, cid));
+      pending = bruno.raw(
+        importUrl(id.x, false),
+        'nome,telefone,plano\nImportado,11944440001,Ouro\n',
+      );
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    expect((await pending)?.statusCode).toBe(200);
+    const [row] = await owner.db.select().from(schema.contacts).where(eq(schema.contacts.id, cid));
+    expect(row).toMatchObject({
+      name: 'Maria Digitada',
+      customFields: { cpf: '123.456.789-00', plano: 'Ouro' },
+    });
+  });
+
+  it('a NUL character never reaches the database (review finding 3)', async () => {
+    const bruno = await as('bruno');
+    const res = await bruno.patch(`/contacts/${c.alvaro}`, { fields: { cpf: 'CPF-1\u0000' } });
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toMatchObject({ error: 'invalid_field', key: 'cpf' });
+    expect((await bruno.patch(`/contacts/${c.alvaro}`, { name: 'A\u0000B' })).statusCode).toBe(400);
+    const imp = await bruno.raw(
+      importUrl(id.x, false),
+      'nome,telefone\nNul\u0000o,11944440002\nOutra,11944440003\n',
+    );
+    expect(imp.statusCode).toBe(200);
+    expect(imp.json()).toMatchObject({ created: 2, skippedCount: 0 });
+    const rows = await owner.db
+      .select()
+      .from(schema.contacts)
+      .where(eq(schema.contacts.phone, '5511944440002'));
+    expect(rows[0]?.name).toBe('Nulo');
+  });
 });
