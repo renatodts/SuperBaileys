@@ -35,12 +35,14 @@ import type { Redis } from 'ioredis';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { auditLogin, registerAccountRoutes } from './accounts-routes.js';
+import { registerBrandingRoutes } from './branding-routes.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
 import type { RealtimeHub } from './realtime.js';
 import {
   type Auth,
   authenticate,
   clientIp,
+  hostPin,
   isHttps,
   isThrottled,
   recordFailure,
@@ -156,7 +158,14 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       await recordFailure(redis, ip, email);
       return reply.code(401).send({ error: 'invalid_credentials' });
     }
-    const access = await loadAccess(db, user.id, null);
+    // 06-white-label criterion 18: on an agency's domain only that agency's people get in, with
+    // the same answer as a wrong password for everyone else.
+    const pinned = await hostPin(db, req);
+    const access = await loadAccess(db, user.id, pinned);
+    if (pinned && access.activeAgencyId !== pinned) {
+      await recordFailure(redis, ip, email);
+      return reply.code(401).send({ error: 'invalid_credentials' });
+    }
     const { token } = await createSession(db, user.id, access.activeAgencyId);
     await auditLogin(db, user, access.activeAgencyId);
     reply.header('set-cookie', sessionCookie(token, isHttps(req)));
@@ -188,7 +197,11 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     '/me/agency',
     authed(async (req, reply, auth) => {
       const body = z.object({ agencyId: uuid }).safeParse(req.body);
-      if (!body.success || !auth.access.agencies.some((a) => a.id === body.data.agencyId)) {
+      if (
+        !body.success ||
+        !auth.access.agencies.some((a) => a.id === body.data.agencyId) ||
+        (auth.pinnedAgencyId && auth.pinnedAgencyId !== body.data.agencyId)
+      ) {
         return reply.code(404).send({ error: 'not_found' });
       }
       await setSessionAgency(db, auth.session.id, body.data.agencyId);
@@ -419,6 +432,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       meOf,
     });
   }
+
+  registerBrandingRoutes(app, { db, media: deps.media, authed, log: app.log });
 
   if (deps.media) {
     registerMediaRoutes(app, {

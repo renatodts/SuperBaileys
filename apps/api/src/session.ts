@@ -2,7 +2,9 @@ import {
   type Access,
   type Actor,
   type Db,
+  hostOf,
   loadAccess,
+  pinnedAgency,
   resolveSession,
   roleIn,
   type Session,
@@ -20,7 +22,16 @@ export interface Auth {
   session: Session;
   access: Access;
   actor: Actor;
+  /** The agency the request's host belongs to (06-white-label, AD-026), or null. */
+  pinnedAgencyId?: string | null;
 }
+
+/** The host the browser used, as the web proxy reports it (06-white-label criterion 25). */
+export const requestHost = (req: FastifyRequest) =>
+  hostOf(String(req.headers['x-forwarded-host'] ?? ''));
+
+/** The agency the request's host pins to, or null on the main host. */
+export const hostPin = (db: Db, req: FastifyRequest) => pinnedAgency(db, requestHost(req));
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -73,8 +84,12 @@ export async function authenticate(db: Db, req: FastifyRequest): Promise<Auth | 
   if (!token) return null;
   const session = await resolveSession(db, token);
   if (!session) return null;
-  const access = await loadAccess(db, session.user.id, session.activeAgencyId);
-  return { session, access, actor: actorFor(session, access) };
+  // On an agency's domain the session only ever runs in that agency; a session that lost it
+  // (agency blocked, membership removed) is logged out there, never moved to another (break H1).
+  const pinned = await hostPin(db, req);
+  const access = await loadAccess(db, session.user.id, pinned ?? session.activeAgencyId);
+  if (pinned && access.activeAgencyId !== pinned) return null;
+  return { session, access, actor: actorFor(session, access), pinnedAgencyId: pinned };
 }
 
 export function unauthenticated(reply: FastifyReply) {
