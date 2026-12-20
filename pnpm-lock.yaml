@@ -75,6 +75,9 @@ importers:
 
   apps/wa-gateway:
     dependencies:
+      '@aws-sdk/client-s3':
+        specifier: ^3.1194.0
+        version: 3.1194.0
       baileys:
         specifier: 7.2.4
         version: 7.2.4(sharp@0.35.6(@types/node@24.19.5))
@@ -137,6 +140,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@aws-sdk/client-s3':
+        specifier: ^3.1194.0
+        version: 3.1194.0
       bullmq:
         specifier: ^6.9.0
         version: 6.9.0(ioredis@5.11.1)
@@ -203,6 +209,9 @@ importers:
 
   packages/shared:
     dependencies:
+      '@aws-sdk/client-s3':
+        specifier: ^3.1194.0
+        version: 3.1194.0
       bullmq:
         specifier: ^6.9.0
         version: 6.9.0(ioredis@5.11.1)

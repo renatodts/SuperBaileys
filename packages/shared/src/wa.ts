@@ -141,6 +141,8 @@ export const WA_MESSAGE_CHANGES = [
   'edited',
   'deleted',
   'reaction',
+  /** The gateway stored (or failed to store) a received file (04-inbox-media door 2). */
+  'media',
 ] as const;
 
 export const waMessageUpdateSchema = z.object({
@@ -156,6 +158,14 @@ export const waMessageUpdateSchema = z.object({
   reactorJid: z.string().optional(),
   reason: z.string().optional(),
   clientMessageId: uuid.optional(),
+  media: z
+    .object({
+      status: z.enum(['stored', 'failed']),
+      key: z.string().min(1).optional(),
+      size: z.number().int().nonnegative().optional(),
+      reason: z.string().optional(),
+    })
+    .optional(),
 });
 export type WaMessageUpdate = z.infer<typeof waMessageUpdateSchema>;
 
@@ -164,19 +174,36 @@ export const waRecipientSchema = z
   .string()
   .regex(/^(\d{8,15}|\d{8,15}@s\.whatsapp\.net|\d+@lid)$/, 'invalid_recipient');
 
-export const waSendSchema = z.object({
-  type: z.literal('wa.message.send'),
-  ...tenant,
-  clientMessageId: uuid,
-  to: z.string().min(1),
-  text: z.string().min(1).max(4096),
-  quotedId: z.string().optional(),
-  /** The quoted message as WhatsApp must show it (03-inbox door 7); wins over `quotedId`. */
-  quoted: z
-    .object({ id: z.string().min(1), fromMe: z.boolean(), text: z.string().max(4096) })
-    .optional(),
-  expiresAt: iso,
-});
+export const waSendSchema = z
+  .object({
+    type: z.literal('wa.message.send'),
+    ...tenant,
+    clientMessageId: uuid,
+    to: z.string().min(1),
+    /** The message, or the caption when `media` is set (then it may be absent). */
+    text: z.string().min(1).max(4096).optional(),
+    quotedId: z.string().optional(),
+    /** The quoted message as WhatsApp must show it (03-inbox door 7); wins over `quotedId`. */
+    quoted: z
+      .object({ id: z.string().min(1), fromMe: z.boolean(), text: z.string().max(4096) })
+      .optional(),
+    /** A file in S3 to send (04-inbox-media door 3). */
+    media: z
+      .object({
+        key: z.string().min(1),
+        kind: z.enum(['image', 'audio', 'document']),
+        mimetype: z.string().min(1),
+        fileName: z.string().max(200).optional(),
+        ptt: z.boolean().optional(),
+        seconds: z.number().int().nonnegative().optional(),
+      })
+      .optional(),
+    expiresAt: iso,
+  })
+  .refine((m) => m.media !== undefined || m.text !== undefined, {
+    message: 'text_required',
+    path: ['text'],
+  });
 export type WaSend = z.infer<typeof waSendSchema>;
 
 export const waSendExpirySchema = z.object({
@@ -197,7 +224,9 @@ export interface EnqueueSendInput {
   agencyId: string;
   companyId: string;
   to: string;
-  text: string;
+  /** Required unless `media` is set; then it is the caption. */
+  text?: string;
+  media?: WaSend['media'];
   quotedId?: string;
   quoted?: { id: string; fromMe: boolean; text: string };
   clientMessageId?: string;
@@ -227,6 +256,7 @@ export async function enqueueSend(
     clientMessageId: input.clientMessageId ?? randomUUID(),
     to: input.to,
     text: input.text,
+    media: input.media,
     quotedId: input.quotedId ?? input.quoted?.id,
     quoted: input.quoted,
     expiresAt: expiresAt.toISOString(),

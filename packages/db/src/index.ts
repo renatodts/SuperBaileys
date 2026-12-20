@@ -2,6 +2,7 @@ export * from './auth.js';
 export * from './bootstrap.js';
 export * from './client.js';
 export * from './inbox.js';
+export * from './media.js';
 export * from './migrate.js';
 export * from './password.js';
 export * from './rls-coverage.js';

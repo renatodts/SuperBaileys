@@ -6,6 +6,7 @@ import {
   EXAMPLE_SECRETS,
   gatewaySchema,
   loadConfig,
+  workerSchema,
 } from '../src/index.js';
 
 const exampleEnv = Object.fromEntries(
@@ -100,8 +101,12 @@ describe('loadConfig in production (criterion 6)', () => {
   });
 
   it('checks only the secrets a schema uses', () => {
+    // the gateway stores media in S3 since 04-inbox-media; the worker uses neither secret
     const env = { ...prodEnv, APP_DB_PASSWORD: undefined, S3_SECRET_KEY: undefined };
-    expect(() => loadConfig(gatewaySchema, env)).not.toThrow();
+    expect(() => loadConfig(workerSchema, env)).not.toThrow();
+    expect(() =>
+      loadConfig(gatewaySchema, { ...prodEnv, APP_DB_PASSWORD: undefined }),
+    ).not.toThrow();
   });
 
   it('accepts example secrets in development', () => {
