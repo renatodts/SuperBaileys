@@ -112,7 +112,7 @@ describe('api boot', () => {
     expect(out).toContain('row level security');
   }, 60_000);
 
-  it('redacts connection passwords from boot errors (criterion 24)', async () => {
+  it('redacts connection passwords from boot errors (criterion 23)', async () => {
     const env = baseEnv();
     const badOwner = new URL(env.DATABASE_OWNER_URL ?? '');
     badOwner.password = 'wrongOwnerPw42';
