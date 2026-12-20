@@ -74,6 +74,8 @@ services:
       SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
       FFMPEG_TIMEOUT_MS: ${FFMPEG_TIMEOUT_MS:-30000}
       FFMPEG_CONCURRENCY: ${FFMPEG_CONCURRENCY:-2}
+      AI_PRIVATE_HOSTS: ${AI_PRIVATE_HOSTS:-}
+      AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-60000}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -149,6 +151,31 @@ services:
           "-e",
           "fetch('http://127.0.0.1:3000/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
+  # Optional LiteLLM proxy (13-ai-agents S4, AD-034): starts only with `--profile ai`. Reached by
+  # the api as http://litellm:4000/v1 once AI_PRIVATE_HOSTS=litellm; never published on the host.
+  litellm:
+    image: ghcr.io/berriai/litellm:v1.111.0
+    profiles: ["ai"]
+    restart: unless-stopped
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-${SERVICE_HEX_32_LITELLM}}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - ${LITELLM_CONFIG:-./infra/litellm/config.example.yaml}:/app/config.yaml:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness').status == 200 else 1)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
 volumes:
   pgdata: {}
   redisdata: {}
