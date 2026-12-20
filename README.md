@@ -77,6 +77,9 @@ The panel does not provision domains yet. For each agency domain, the operator:
    public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a
    Cloudflare-proxied (orange cloud) host of another Cloudflare account: Cloudflare answers
    error 1014 "CNAME Cross-User Banned".
+   For the production instance, the DNS-only target (an `A` record such as
+   `clientes.criadordetecnologia.com.br` to the server IP, grey cloud) lives in Renato's Cloudflare
+   account: ask Renato to create it before the first agency domain, then agencies CNAME to it.
 3. **Dokploy**: in the compose service, **Domains > Add Domain**: the host, service `web`, port
    `3000`, HTTPS on, certificate provider Let's Encrypt. Let's Encrypt validates over HTTP, so the
    DNS of step 2 must already resolve and ports 80/443 must be open.
