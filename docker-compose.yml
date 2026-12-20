@@ -95,6 +95,8 @@ services:
     environment:
       <<: *app-env
       WA_MEDIA_MAX_MB: ${WA_MEDIA_MAX_MB:-64}
+      AI_PRIVATE_HOSTS: ${AI_PRIVATE_HOSTS:-}
+      AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-60000}
     depends_on:
       api: { condition: service_healthy }
     healthcheck:

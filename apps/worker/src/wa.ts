@@ -20,6 +20,7 @@ import {
   botIdleSchema,
   botTimeoutSchema,
   DEFAULT_MEDIA_MAX_MB,
+  enqueueBotAi,
   enqueueBotJob,
   enqueueMediaFetch,
   enqueueSend,
@@ -217,6 +218,23 @@ export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOption
         at,
       },
       idle.delayMs,
+      options,
+    );
+  }
+  const ai = outcome.schedule.ai;
+  if (ai) {
+    await enqueueBotAi(
+      options.connection,
+      {
+        type: 'bot.ai',
+        agencyId: ai.agencyId,
+        companyId: ai.companyId,
+        conversationId: ai.conversationId,
+        runId: ai.runId,
+        turn: ai.turn,
+        at,
+      },
+      ai.delayMs,
       options,
     );
   }

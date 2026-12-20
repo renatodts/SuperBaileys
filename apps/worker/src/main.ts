@@ -5,10 +5,16 @@ import {
   startHealthServer,
   workerSchema,
 } from '@superbaileys/config';
-import { assertRestrictedRole, createDb, waitForDatabase } from '@superbaileys/db';
+import {
+  assertRestrictedRole,
+  createDb,
+  createSecretCipher,
+  waitForDatabase,
+} from '@superbaileys/db';
 import { Redis } from 'ioredis';
+import { createBotAiClient, startBotAiWorker } from './bot-ai.js';
 import { startSystemWorker } from './system.js';
-import { startWaWorkers } from './wa.js';
+import { redisRealtime, startWaWorkers } from './wa.js';
 
 const logger = createLogger('worker');
 
@@ -53,6 +59,22 @@ runMain(logger, async () => {
     });
   }
 
+  // "Chat com IA" turns (14-ai-step): ids, outcome codes and token counts only (criterion 22).
+  const aiWorker = startBotAiWorker(db.db, {
+    redis,
+    connection: redis,
+    realtime: redisRealtime(redis),
+    cipher: createSecretCipher(config.APP_SECRET, 'ai_connections/v1'),
+    client: createBotAiClient(config.AI_PRIVATE_HOSTS, config.AI_TIMEOUT_MS),
+  });
+  aiWorker.on('failed', (job, err) =>
+    logger.warn({ queue: aiWorker.name, jobId: job?.id, err: err?.name }, 'job failed'),
+  );
+  aiWorker.on('completed', (job, r) => {
+    const d = job.data as { runId?: string; turn?: number };
+    logger.info({ queue: aiWorker.name, runId: d.runId, turn: d.turn, ...r }, 'processed');
+  });
+
   const health = await startHealthServer(config.PORT, {
     redis: () => redis.ping(),
     postgres: () => db.sql`select 1`,
@@ -62,7 +84,7 @@ runMain(logger, async () => {
   const shutdown = async () => {
     health.close();
     await worker.close();
-    await Promise.all(waWorkers.map((w) => w.close()));
+    await Promise.all([...waWorkers, aiWorker].map((w) => w.close()));
     await db.close();
     redis.disconnect();
     process.exit(0);
