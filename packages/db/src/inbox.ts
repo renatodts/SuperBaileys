@@ -539,6 +539,8 @@ export async function history(
     authorType: 'system',
     authorUserId: actor.id,
     kind: 'event',
+    // the real clock, so two events of one transaction keep their order in the timeline
+    createdAt: sql`clock_timestamp()`,
     payload: {
       event,
       actorId: actor.id,

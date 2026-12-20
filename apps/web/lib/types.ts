@@ -8,7 +8,18 @@ export interface Me {
   /** Master, or admin of at least one company (05-accounts criterion 7). */
   canManageTeam: boolean;
   /** "Marcar como lida" (07-read-receipts criterion 2). */
-  preferences?: { markReadOnWhatsApp: boolean };
+  preferences?: { markReadOnWhatsApp: boolean; botOnResolve?: BotOnResolve };
+}
+
+/** "Ao resolver" (12-bot-resolve criterion 5). */
+export type BotOnResolve = 'ask' | 'on' | 'off';
+
+/** The bot in one conversation (12-bot-resolve criteria 1, 12a). */
+export interface ConversationBot {
+  available: boolean;
+  off: boolean;
+  agentName: string | null;
+  contactDisabled: boolean;
 }
 
 export type ConversationStatus = 'waiting' | 'open' | 'resolved';

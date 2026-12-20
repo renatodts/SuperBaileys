@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { resolveChoice } from '../lib/bots';
 import { ApiError, api, uploadFile } from '../lib/client';
 import {
   COMPOSER_LABEL,
@@ -29,7 +30,15 @@ import {
   shouldCallRead,
   showMarkReadBox,
 } from '../lib/read-receipts';
-import type { CanAct, ConversationItem, InboxView, Me, TimelineItem } from '../lib/types';
+import type {
+  BotOnResolve,
+  CanAct,
+  ConversationBot,
+  ConversationItem,
+  InboxView,
+  Me,
+  TimelineItem,
+} from '../lib/types';
 import { browserVoiceDeps, VoiceSession } from '../lib/voice';
 import { NumbersBanner, type RealtimeEvent, TopBar, useNumbers, useRealtime } from './chrome';
 import { ContactPanel } from './contacts/panel';
@@ -37,7 +46,11 @@ import { ChatDeals } from './sales/chat-deals';
 import { Modal } from './ui';
 import { Avatar, Icon, QuietScene } from './visual';
 
-type Detail = ConversationItem & { canAct: CanAct; whatsappUnread?: number };
+type Detail = ConversationItem & {
+  canAct: CanAct;
+  whatsappUnread?: number;
+  bot?: ConversationBot;
+};
 
 export function Inbox({ me }: { me: Me }) {
   const [view, setView] = useState<InboxView>('all');
@@ -55,6 +68,7 @@ export function Inbox({ me }: { me: Me }) {
   const chatRef = useRef<{ refresh: () => void } | null>(null);
   // "Marcar como lida" lives on the person (criterion 2): kept here so every conversation shares it.
   const [markRead, setMarkRead] = useState(me.preferences?.markReadOnWhatsApp ?? false);
+  const [botPref, setBotPref] = useState<BotOnResolve>(me.preferences?.botOnResolve ?? 'ask');
 
   const query = useCallback(
     (cursor?: string) => {
@@ -244,6 +258,8 @@ export function Inbox({ me }: { me: Me }) {
             me={me}
             markRead={markRead}
             onMarkReadChange={setMarkRead}
+            botPref={botPref}
+            onBotPrefChange={setBotPref}
             handle={chatRef}
             onBack={() => setSelected(null)}
             onChanged={() => void loadList()}
@@ -271,6 +287,8 @@ function Chat({
   me,
   markRead,
   onMarkReadChange,
+  botPref,
+  onBotPrefChange,
   handle,
   onBack,
   onChanged,
@@ -279,6 +297,8 @@ function Chat({
   me: Me;
   markRead: boolean;
   onMarkReadChange: (on: boolean) => void;
+  botPref: BotOnResolve;
+  onBotPrefChange: (v: BotOnResolve) => void;
   handle: React.RefObject<{ refresh: () => void } | null>;
   onBack: () => void;
   onChanged: () => void;
@@ -292,6 +312,7 @@ function Chat({
   const [replyTo, setReplyTo] = useState<TimelineItem | null>(null);
   const [transferring, setTransferring] = useState<{ id: string; name: string }[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [askBot, setAskBot] = useState(false);
   const [panel, setPanel] = useState(false);
   const closePanel = useCallback(() => setPanel(false), []);
   const bottom = useRef<HTMLDivElement | null>(null);
@@ -390,7 +411,7 @@ function Chat({
     setHasMore(page.hasMore);
   }
 
-  async function act(path: string, body?: unknown) {
+  async function act(path: string, body?: unknown): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
@@ -399,12 +420,35 @@ function Chat({
       );
       onChanged();
       await refresh();
+      return true;
     } catch (err) {
       if (err instanceof ApiError)
         setError(errorText(err.code, err.body.ownerName as string | undefined));
       else setError(errorText(undefined));
+      return false;
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** "Resolver" (12-bot-resolve criteria 1, 5, 5a): ask, apply the remembered choice, or plain. */
+  function resolve() {
+    const choice = resolveChoice(botPref, detail?.bot);
+    if (choice === 'ask') setAskBot(true);
+    else void act('resolve', choice === 'plain' ? {} : { bot: choice === 'on' });
+  }
+
+  async function answerBot(bot: boolean, remember: boolean) {
+    setAskBot(false);
+    const ok = await act('resolve', { bot });
+    // criterion 10: a failed resolve saves no preference
+    if (!ok || !remember) return;
+    const v: BotOnResolve = bot ? 'on' : 'off';
+    try {
+      await api('/me/preferences', { method: 'PATCH', body: { botOnResolve: v } });
+      onBotPrefChange(v);
+    } catch {
+      setError('Não foi possível salvar a escolha.');
     }
   }
 
@@ -562,7 +606,7 @@ function Chat({
     }
     if (can.transfer) list.push({ label: 'Transferir', run: () => void openTransfer() });
     if (can.release) list.push({ label: 'Devolver', run: () => void act('release') });
-    if (can.resolve) list.push({ label: 'Resolver', run: () => void act('resolve') });
+    if (can.resolve) list.push({ label: 'Resolver', run: resolve });
     return list;
   })();
 
@@ -645,6 +689,17 @@ function Chat({
         <ContactPanel
           contactId={detail.contact.id}
           conversationId={detail.id}
+          {...(detail.bot
+            ? {
+                conversationBot: {
+                  bot: detail.bot,
+                  ownerType: detail.owner.type,
+                  pref: botPref,
+                  onPrefChange: onBotPrefChange,
+                  onChanged: () => void refresh(),
+                },
+              }
+            : {})}
           onClose={closePanel}
         />
       )}
@@ -767,6 +822,13 @@ function Chat({
           </button>
         </div>
       </div>
+      {askBot && detail.bot && (
+        <ResolveBotDialog
+          off={detail.bot.off}
+          onAnswer={(bot, remember) => void answerBot(bot, remember)}
+          onCancel={() => setAskBot(false)}
+        />
+      )}
       {transferring && (
         <Modal label="Transferir conversa" onClose={() => setTransferring(null)}>
           <strong>Transferir para</strong>
@@ -910,4 +972,44 @@ function MediaContent({ m }: { m: TimelineItem }) {
         </div>
       );
   }
+}
+
+/** "Deixar o bot atender quando o cliente voltar?" (12-bot-resolve criteria 1, 5, 5a, 9). */
+function ResolveBotDialog({
+  off,
+  onAnswer,
+  onCancel,
+}: {
+  off: boolean;
+  onAnswer: (bot: boolean, remember: boolean) => void;
+  onCancel: () => void;
+}) {
+  const [remember, setRemember] = useState(false);
+  return (
+    <Modal label="Resolver conversa" onClose={onCancel}>
+      <div className="resolve-bot">
+        <strong>Deixar o bot atender quando o cliente voltar?</strong>
+        {off && <p className="muted">O bot está desligado nesta conversa.</p>}
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={remember}
+            onChange={(e) => setRemember(e.target.checked)}
+          />
+          Lembrar minha escolha
+        </label>
+        <div className="row-actions">
+          <button type="button" onClick={onCancel}>
+            Cancelar
+          </button>
+          <button type="button" onClick={() => onAnswer(false, remember)}>
+            Não
+          </button>
+          <button type="button" className="primary" onClick={() => onAnswer(true, remember)}>
+            Sim
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
 }
