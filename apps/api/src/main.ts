@@ -15,6 +15,7 @@ import { Redis } from 'ioredis';
 import { buildApp } from './app.js';
 import { createFfmpeg } from './ffmpeg.js';
 import { RealtimeHub } from './realtime.js';
+import { prepareSetup } from './setup.js';
 
 const logger = createLogger('api');
 
@@ -32,7 +33,8 @@ runMain(logger, async () => {
   logger.info('migrations applied');
   await ensureAppRole(config.DATABASE_OWNER_URL, config.APP_DB_PASSWORD);
 
-  const owner = createDb(config.DATABASE_OWNER_URL, { max: 2 });
+  // Boot work plus the instance-level account routes (05-accounts, AD-003).
+  const owner = createDb(config.DATABASE_OWNER_URL, { max: 4 });
   const result = await bootstrapSuperAdmin(owner.db, {
     email: config.SUPERADMIN_EMAIL,
     password: config.SUPERADMIN_PASSWORD,
@@ -48,6 +50,11 @@ runMain(logger, async () => {
   await assertRestrictedRole(runtime.sql);
 
   const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+  // First install (05-accounts criterion 1): the code is printed once, here, and nowhere else.
+  const setupCode = await prepareSetup(runtime.db, redis);
+  if (setupCode) {
+    logger.warn(`first-install: open /setup and enter the setup code ${setupCode}`);
+  }
   const s3 = createS3({
     endpoint: config.S3_ENDPOINT,
     region: config.S3_REGION,
@@ -72,6 +79,7 @@ runMain(logger, async () => {
   const app = buildApp({
     inbox: {
       db: runtime.db,
+      ownerDb: owner.db,
       redis,
       hub,
       media: {
