@@ -17,9 +17,11 @@
     "ioredis": "^5.11.1",
     "pino": "^10.4.0",
     "postgres": "^3.4.11",
+    "undici": "8.13.1",
     "zod": "^4.3.0"
   },
   "devDependencies": {
+    "@superbaileys/ai": "workspace:*",
     "@superbaileys/bot-engine": "workspace:*",
     "@superbaileys/config": "workspace:*",
     "@superbaileys/db": "workspace:*",

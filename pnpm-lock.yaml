@@ -167,10 +167,16 @@ importers:
       postgres:
         specifier: ^3.4.11
         version: 3.4.11
+      undici:
+        specifier: 8.13.1
+        version: 8.13.1
       zod:
         specifier: ^4.3.0
         version: 4.6.7
     devDependencies:
+      '@superbaileys/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@superbaileys/bot-engine':
         specifier: workspace:*
         version: link:../../packages/bot-engine
