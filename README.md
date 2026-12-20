@@ -192,6 +192,15 @@ linking any client's number, and after every Baileys upgrade, run this on a test
    the message with blue ticks. Close and open the conversation again: nothing changes there.
    Uncheck the box, send another text from the other phone, open the conversation: its ticks stay
    grey. Reply from the panel: they still stay grey.
+7. Bot (11-bot): in **Bots**, create an agent, keep its starter flow, tick **Ativo**, link the
+   test number and save. From the other phone send "oi": within a minute the phone receives the
+   welcome and the menu as one message, and the conversation shows under "Bot". Answer "1": the
+   phone receives "Certo, já vou chamar um atendente." and the conversation moves to "Aguardando"
+   with a "Resumo do bot" note. Then, on a WhatsApp Business test number, turn on the app's
+   greeting message (Business tools > Greeting message), write from a third phone, and check
+   whether the greeting ends the bot's run ("Bot ... saiu: atendente assumiu" in the history). If
+   it does, the README and the number link warning are right and stay; report it so the rule can
+   ignore those auto-replies.
 
 ## Shared inbox
 
