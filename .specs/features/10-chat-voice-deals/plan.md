@@ -46,19 +46,19 @@ and `pnpm e2e` runs browser tests of these screens against a seeded throwaway da
 
 ## Must never
 
-| Must never                                                                                           | Mechanism                                                                                                                                                                       | Criterion |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| A voice note goes out that the attendant did not mean to send (a cancelled recording, a double send) | `composerAction` maps state to one action; "Cancelar" discards the chunks; the recorder sends only from the stop the primary button asked for; the button is disabled while busy | 3, 4, 5   |
-| Text typed in the composer is lost or sent as part of a voice note                                   | `composerAction` returns `record` only when the text is blank and no file is attached; the text box is read-only while recording; every link in the deals dialog opens a new tab, so the chat and its draft stay | 1, 6, 11, 13 |
-| The microphone stays open with nothing on screen to stop it (a double press, a closed conversation) | the recorder has a `starting` state that `composerAction` treats as busy, so a second press does nothing; a stream that resolves after the recorder was cancelled or unmounted is stopped at once | 3a, 9 |
-| A voice note goes to a conversation other than the one where recording started | the send uses the conversation id captured when recording started, and switching conversation cancels the recording | 9, 9b |
-| An internal note goes to WhatsApp, even as audio | with "Nota interna" on, `composerAction` never returns `record` or `send-voice` | 1 |
-| The e2e run talks to the real WhatsApp | the harness never starts `wa-gateway`; seeded numbers are fictitious with no session; setup fails if a gateway process is configured | 16b |
-| The fixed panel header hides content | the header is a non-shrinking row above a scrolling body; with the body scrolled to the end, the last field and "Negócios" are fully visible below it | 17 |
-| The funnel link shows another customer's deals as this contact's | the board filters by the contact's id (`contact` filter in `filterSql`), never by its name or phone | 13, 13a |
-| A user sees deals of a contact or company they cannot see                                            | the dialog reads only `/deals?contactId=` and `/board?companyId=`, which already answer 404 for an invisible id (AD-018, 09-sales criteria 5, 33)                               | 12        |
-| The e2e run touches the developer's or production data, queues, files or database role password | the harness starts its own Postgres, Redis and S3 in a separate docker compose project (`superbaileys-e2e`, random host ports, removed with its volumes at the end), runs the api and web with an explicit environment that never reads `.env`, and refuses to start when `NODE_ENV=production` | 16, 16a |
-| A stage change made in the dialog shows as done when the api refused it                              | the dialog keeps the previous stage on any error and shows "Não foi possível mover o negócio."                                                                                  | 11        |
+| Must never                                                                                           | Mechanism                                                                                                                                                                                                                                                                                       | Criterion    |
+| ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| A voice note goes out that the attendant did not mean to send (a cancelled recording, a double send) | `composerAction` maps state to one action; "Cancelar" discards the chunks; the recorder sends only from the stop the primary button asked for; the button is disabled while busy                                                                                                                | 3, 4, 5      |
+| Text typed in the composer is lost or sent as part of a voice note                                   | `composerAction` returns `record` only when the text is blank and no file is attached; the text box is read-only while recording; every link in the deals dialog opens a new tab, so the chat and its draft stay                                                                                | 1, 6, 11, 13 |
+| The microphone stays open with nothing on screen to stop it (a double press, a closed conversation)  | the recorder has a `starting` state that `composerAction` treats as busy, so a second press does nothing; a stream that resolves after the recorder was cancelled or unmounted is stopped at once                                                                                               | 3a, 9        |
+| A voice note goes to a conversation other than the one where recording started                       | the send uses the conversation id captured when recording started, and switching conversation cancels the recording                                                                                                                                                                             | 9, 9b        |
+| An internal note goes to WhatsApp, even as audio                                                     | with "Nota interna" on, `composerAction` never returns `record` or `send-voice`                                                                                                                                                                                                                 | 1            |
+| The e2e run talks to the real WhatsApp                                                               | the harness never starts `wa-gateway`; seeded numbers are fictitious with no session; setup fails if a gateway process is configured                                                                                                                                                            | 16b          |
+| The fixed panel header hides content                                                                 | the header is a non-shrinking row above a scrolling body; with the body scrolled to the end, the last field and "Negócios" are fully visible below it                                                                                                                                           | 17           |
+| The funnel link shows another customer's deals as this contact's                                     | the board filters by the contact's id (`contact` filter in `filterSql`), never by its name or phone                                                                                                                                                                                             | 13, 13a      |
+| A user sees deals of a contact or company they cannot see                                            | the dialog reads only `/deals?contactId=` and `/board?companyId=`, which already answer 404 for an invisible id (AD-018, 09-sales criteria 5, 33)                                                                                                                                               | 12           |
+| The e2e run touches the developer's or production data, queues, files or database role password      | the harness starts its own Postgres, Redis and S3 in a separate docker compose project (`superbaileys-e2e`, random host ports, removed with its volumes at the end), runs the api and web with an explicit environment that never reads `.env`, and refuses to start when `NODE_ENV=production` | 16, 16a      |
+| A stage change made in the dialog shows as done when the api refused it                              | the dialog keeps the previous stage on any error and shows "Não foi possível mover o negócio."                                                                                                                                                                                                  | 11           |
 
 ## External behavior
 
@@ -99,11 +99,11 @@ flowchart LR
 
 **Changes underneath**
 
-| Front       | What changes                                                                                                                                                                                                                                                                                                                                          |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| domain      | nothing                                                                                                                                                                                                                                                                                                                                               |
-| stored data | nothing to migrate                                                                                                                                                                                                                                                                                                                                    |
-| readers     | the conversation header (new button), the Vendas page (reads `companyId` and `q` from the address)                                                                                                                                                                                                                                                     |
+| Front       | What changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| domain      | nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| stored data | nothing to migrate                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| readers     | the conversation header (new button), the Vendas page (reads `companyId` and `q` from the address)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | shared code | `VoiceRecorder` loses its own "Gravar áudio", "Cancelar" and "Enviar" buttons and is driven by the composer - callers (`grep -rn "VoiceRecorder" apps/web`): `apps/web/app/inbox.tsx` only (criteria 1-7); `SalesBoard` gains optional initial `companyId` and `contact` - callers: `apps/web/app/sales/page.tsx` only (criterion 13); `filterSql` / `DealFilters` gain `contact` - callers: `getBoard`, `listDeals` (`packages/db/src/deals.ts`), routes `/board` and `/deals` in `apps/api/src/sales-routes.ts` (criterion 13a); `ContactPanel` keeps its "Negócios" section unchanged (criterion 14) |
 
 Data: none - read and written only through existing routes.
@@ -124,8 +124,8 @@ stateDiagram-v2
 
 ## Surface
 
-| Route | In | Out | Status | Who |
-| --- | --- | --- | --- | --- |
+| Route                               | In                                                         | Out                                        | Status                                                                         | Who                               |
+| ----------------------------------- | ---------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------ | --------------------------------- |
 | `GET /board`, `GET /deals?stageId=` | new optional `contact` (uuid) beside `status`, `mine`, `q` | unchanged shape, only that contact's deals | `200`; `400` for a non-uuid; `404` as before for an invisible company or stage | members of the company, as before |
 
 The Vendas page reads two optional address parameters, `companyId` (ignored unless it is one of
@@ -134,8 +134,8 @@ to clear it).
 
 ## Landing
 
-| One-way door | Literal shape | Alternative rejected |
-| --- | --- | --- |
+| One-way door                                                          | Literal shape                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Alternative rejected                                                                                                                                                 |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Browser e2e tests as a workspace package with a new dev dependency | `e2e/` package `@superbaileys/e2e`, devDependency `@playwright/test` pinned exactly; `pnpm e2e` at the root; specs `e2e/tests/*.spec.ts`; `e2e/compose.e2e.yml` (project `superbaileys-e2e`, no fixed host ports, removed with `down -v`); global setup migrates and seeds through `@superbaileys/db` functions, starts the built `apps/api` and `apps/web` (`next start`) on free ports with an explicit environment; not part of `pnpm test` or CI in this feature | a hand-run script per feature: nothing a later feature can rerun; Playwright inside `apps/web` vitest: needs the api and a database, which only the harness provides |
 
 - Nothing else in this change is hard to reverse
@@ -152,27 +152,29 @@ The composer's primary button is the microphone, the recorder and the send of th
    ("Salvar nota") WHILE "Nota interna" is on; `send-voice` ("Enviar") WHILE recording; `send`
    ("Enviar") WHEN the text is not blank or a file is attached; `record` (microphone icon, label
    "Gravar áudio") otherwise
-   - blank text "  " and no file → `record`; "oi" → `send`; file and no text → `send`; note on
-   and recording false → `note` even with no text; recording true → `send-voice`
+   - blank text " " and no file → `record`; "oi" → `send`; file and no text → `send`; note on
+     and recording false → `note` even with no text; recording true → `send-voice`
 2. The composer SHALL NOT show a separate microphone button or a second "Enviar"; the attachment
    button and "Nota interna" stay where they are
 3. WHEN the attendant presses the primary button in `record` THEN the system SHALL ask for the
    microphone and, once allowed, show "Gravando m:ss" with a red dot and a "Cancelar" button in the
    bar, and the primary button SHALL read "Enviar"
-Starting takes a moment while the browser opens the microphone.
+   Starting takes a moment while the browser opens the microphone.
 
 3a. WHILE the microphone is being opened, the primary button SHALL be disabled, so a double press opens one microphone only; IF the recording was cancelled or the conversation closed before the microphone opened THEN the system SHALL stop that stream at once
 4. WHEN the attendant presses "Enviar" while recording THEN the system SHALL stop the recording
-   and send it as a voice note to this conversation, exactly once, and the button SHALL return to
-   the microphone
+and send it as a voice note to this conversation, exactly once, and the button SHALL return to
+the microphone
 5. WHEN the attendant presses "Cancelar" while recording THEN the system SHALL stop the
-   microphone and send nothing
+microphone and send nothing
 6. WHILE recording, the text box, the attachment button and "Nota interna" SHALL be disabled
 7. IF the microphone is refused or the browser cannot record THEN the system SHALL show
-   "Microfone indisponível" and stay in `record`
+"Microfone indisponível" and stay in `record`
 8. The primary button SHALL be disabled WHILE an upload or a send is running, and WHILE the
-   attendant may not reply (another person owns the conversation) unless "Nota interna" is on
-   - may not reply, note off → disabled; may not reply, note on with text → enabled
+attendant may not reply (another person owns the conversation) unless "Nota interna" is on
+
+- may not reply, note off → disabled; may not reply, note on with text → enabled
+
 9. WHEN the conversation is closed or another one opened while recording THEN it SHALL stop
    the microphone and send nothing
 
@@ -196,28 +198,25 @@ The header shows the contact's open deals; a dialog lists, moves and creates the
     deal SHALL have a stage select that moves it (`PATCH /deals/:id`); IF the api refuses THEN the
     select SHALL go back to the previous stage and the dialog SHALL show "Não foi possível mover o
     negócio."
-The dialog works only in the conversation's company.
+    The dialog works only in the conversation's company.
 
-11a. The dialog's stage select and "Novo negócio" SHALL use the funnel of the conversation's company, never another company of an attendant who works in several
-    - attendant in companies A and B, conversation of B → stages of B only
+11a. The dialog's stage select and "Novo negócio" SHALL use the funnel of the conversation's company, never another company of an attendant who works in several - attendant in companies A and B, conversation of B → stages of B only
 12. The dialog SHALL show "Carregando…" while loading, "Nenhum negócio ainda." when the contact has
-    none, and "Não foi possível carregar os negócios." with "Tentar de novo" on an error
+none, and "Não foi possível carregar os negócios." with "Tentar de novo" on an error
 13. WHEN the attendant presses "Novo negócio" in the dialog THEN the system SHALL open the 09-sales
-    form with the contact and this conversation filled in, and after "Criar negócio" the dialog
-    list and the header count SHALL show the new deal; WHEN the attendant presses "Ver todos no
-    funil" THEN the system SHALL open, in a new tab, `/sales` with the conversation's company
-    selected and only this contact's deals, under "Contato: <name or phone>" with "Limpar" to see
-    every deal; `funnelHref` builds the address
-    - contact c1 of company k1 → `/sales?companyId=k1&contact=c1`; the Vendas page ignores a
-    `companyId` that is not one of the user's companies and keeps its first company
+form with the contact and this conversation filled in, and after "Criar negócio" the dialog
+list and the header count SHALL show the new deal; WHEN the attendant presses "Ver todos no
+funil" THEN the system SHALL open, in a new tab, `/sales` with the conversation's company
+selected and only this contact's deals, under "Contato: <name or phone>" with "Limpar" to see
+every deal; `funnelHref` builds the address - contact c1 of company k1 → `/sales?companyId=k1&contact=c1`; the Vendas page ignores a
+`companyId` that is not one of the user's companies and keeps its first company
 
 The board filter is by id, never by text.
 
-13a. WHEN `GET /board` or `GET /deals?stageId=` gets `contact=<id>` THEN it SHALL return only deals of that contact, with counts and totals of those deals only; a contact of another company or an unknown id SHALL give empty stages, not another contact's deals
-    - contacts "Ana" and "Mariana" with one deal each, `contact=<Ana>` → only Ana's deal, stage count 1; `contact=abc` → 400
+13a. WHEN `GET /board` or `GET /deals?stageId=` gets `contact=<id>` THEN it SHALL return only deals of that contact, with counts and totals of those deals only; a contact of another company or an unknown id SHALL give empty stages, not another contact's deals - contacts "Ana" and "Mariana" with one deal each, `contact=<Ana>` → only Ana's deal, stage count 1; `contact=abc` → 400
 14. The contact side panel SHALL keep its "Negócios" section as it is
 15. WHILE the window is 390 px wide the header button SHALL show the icon and the count without the word, and the
-    dialog SHALL fit the screen with its list scrolling
+dialog SHALL fit the screen with its list scrolling
 
 ### S3: the contact panel keeps its header, proven by a browser test (P1)
 
@@ -232,27 +231,26 @@ The harness never reaches outside its own project.
 16a. IF `NODE_ENV` is `production` THEN `pnpm e2e` SHALL refuse to start and exit 1 before starting anything
 16b. The harness SHALL NOT start `wa-gateway` or any Baileys session; seeded numbers have no session
 16c. WHEN `pnpm e2e` ends, passing or failing, THEN `docker compose -p superbaileys-e2e ps -a` SHALL list nothing and its volumes SHALL be gone
-17. WHILE the contact panel holds a contact with 12 custom fields, the panel header ("Contato" and the close button) SHALL keep its full height and stay at the top of the panel when the panel is scrolled to the end, and no section SHALL be squeezed below its content height
-    - e2e: at 1280x800 and at 390x844, after scrolling the panel to the bottom, the header's height equals its height before scrolling, its top equals the panel's top, and the last field's rectangle is inside the panel and below the header
+17. WHILE the contact panel holds a contact with 12 custom fields, the panel header ("Contato" and the close button) SHALL keep its full height and stay at the top of the panel when the panel is scrolled to the end, and no section SHALL be squeezed below its content height - e2e: at 1280x800 and at 390x844, after scrolling the panel to the bottom, the header's height equals its height before scrolling, its top equals the panel's top, and the last field's rectangle is inside the panel and below the header
 18. The e2e suite SHALL cover criteria 3-5 (with a fake microphone), 10, 11 and 13 in the browser, and confirm through the api exactly one voice note in the open conversation after "Enviar" and none after "Cancelar"
 
 ## Out of scope
 
-| Excluded                                           | Why                                                                  |
-| -------------------------------------------------- | -------------------------------------------------------------------- |
-| Marking a deal won or lost from the dialog         | the deal page does it with the lost reason; the title links there    |
-| Running the e2e suite in CI | needs the full stack in the CI job; a later change |
-| Pausing a recording or previewing it before sending | not asked; WhatsApp-style record-and-send is the request            |
+| Excluded                                            | Why                                                               |
+| --------------------------------------------------- | ----------------------------------------------------------------- |
+| Marking a deal won or lost from the dialog          | the deal page does it with the lost reason; the title links there |
+| Running the e2e suite in CI                         | needs the full stack in the CI job; a later change                |
+| Pausing a recording or previewing it before sending | not asked; WhatsApp-style record-and-send is the request          |
 
 ## Assumptions
 
-| Assumption                                   | Chosen default                                                         | Rationale                                                                 | Confirmed? |
-| -------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------- |
-| Where the deals live in the chat             | a header button with the open count, opening a dialog                  | Renato suggested a modal; the count makes an open deal visible without opening it | y          |
-| What "ver todos os negócios" opens | Vendas in a new tab, filtered by the contact's id, with "Limpar" to see every deal | the board is where deals are worked; an id filter never mixes customers | y |
-| The panel's "Negócios" section                | kept                                                                    | the contact page and panel share it; removing it is a separate decision   | y          |
-| A browser e2e harness (new dev dependency, free) | `@playwright/test` package `e2e/`, run by hand with `pnpm e2e` | Renato asked for an E2E; Playwright is already the sandbox's browser | y |
-| The microphone button with text typed         | the button becomes "Enviar"; recording needs an empty text box          | WhatsApp behaviour; text is never mixed into a voice note                 | y          |
+| Assumption                                       | Chosen default                                                                     | Rationale                                                                         | Confirmed? |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------- |
+| Where the deals live in the chat                 | a header button with the open count, opening a dialog                              | Renato suggested a modal; the count makes an open deal visible without opening it | y          |
+| What "ver todos os negócios" opens               | Vendas in a new tab, filtered by the contact's id, with "Limpar" to see every deal | the board is where deals are worked; an id filter never mixes customers           | y          |
+| The panel's "Negócios" section                   | kept                                                                               | the contact page and panel share it; removing it is a separate decision           | y          |
+| A browser e2e harness (new dev dependency, free) | `@playwright/test` package `e2e/`, run by hand with `pnpm e2e`                     | Renato asked for an E2E; Playwright is already the sandbox's browser              | y          |
+| The microphone button with text typed            | the button becomes "Enviar"; recording needs an empty text box                     | WhatsApp behaviour; text is never mixed into a voice note                         | y          |
 
 **Open questions:** none - all resolved or logged above.
 
