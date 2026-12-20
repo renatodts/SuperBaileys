@@ -3,13 +3,16 @@
 # Only web (host port WEB_PORT, default 3000) is published; browsers reach the api through it (AD-017).
 # Postgres, Redis and S3 stay on the internal network. The api migrates the database and creates the
 # runtime role on boot.
+# Each secret falls back to a SERVICE_HEX_* variable: Coolify generates and keeps those (magic
+# variables), so a Coolify install needs no hand-typed secrets. Elsewhere they stay unset and the
+# values from .env are used.
 name: superbaileys
 x-app-env: &app-env
   NODE_ENV: production
   LOG_LEVEL: ${LOG_LEVEL:-info}
-  APP_SECRET: ${APP_SECRET}
-  REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
-  DATABASE_URL: postgres://superbaileys_app:${APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
+  APP_SECRET: ${APP_SECRET:-${SERVICE_HEX_64_APPSECRET}}
+  REDIS_URL: redis://:${REDIS_PASSWORD:-${SERVICE_HEX_32_REDIS}}@redis:6379
+  DATABASE_URL: postgres://superbaileys_app:${APP_DB_PASSWORD:-${SERVICE_HEX_32_APPDB}}@postgres:5432/${POSTGRES_DB:-superbaileys}
 x-node-health: &node-health
   interval: 5s
   timeout: 4s
@@ -19,9 +22,9 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:-superbaileys}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-${SERVICE_HEX_32_POSTGRES}}
+      POSTGRES_DB: ${POSTGRES_DB:-superbaileys}
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -33,7 +36,7 @@ services:
     restart: unless-stopped
     command: ["sh", "-c", 'exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes']
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-${SERVICE_HEX_32_REDIS}}
     volumes: [redisdata:/data]
     healthcheck:
       test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep PONG']
@@ -45,8 +48,8 @@ services:
     restart: unless-stopped
     entrypoint: ["/bin/sh", "/entrypoint.sh"]
     environment:
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
-      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-${SERVICE_HEX_32_S3ACCESS}}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-${SERVICE_HEX_64_S3SECRET}}
     volumes:
       - ./infra/seaweedfs-entrypoint.sh:/entrypoint.sh:ro
       - s3data:/data
@@ -60,13 +63,13 @@ services:
     restart: unless-stopped
     environment:
       <<: *app-env
-      DATABASE_OWNER_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      DATABASE_OWNER_URL: postgres://${POSTGRES_USER:-superbaileys}:${POSTGRES_PASSWORD:-${SERVICE_HEX_32_POSTGRES}}@postgres:5432/${POSTGRES_DB:-superbaileys}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-${SERVICE_HEX_32_APPDB}}
       S3_ENDPOINT: http://s3:8333
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_BUCKET: ${S3_BUCKET:-superbaileys}
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
-      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-${SERVICE_HEX_32_S3ACCESS}}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-${SERVICE_HEX_64_S3SECRET}}
       SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-}
       SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
       FFMPEG_TIMEOUT_MS: ${FFMPEG_TIMEOUT_MS:-30000}
@@ -112,8 +115,8 @@ services:
       S3_ENDPOINT: http://s3:8333
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_BUCKET: ${S3_BUCKET:-superbaileys}
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
-      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-${SERVICE_HEX_32_S3ACCESS}}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-${SERVICE_HEX_64_S3SECRET}}
       WA_MEDIA_MAX_MB: ${WA_MEDIA_MAX_MB:-64}
       WA_MEDIA_CONCURRENCY: ${WA_MEDIA_CONCURRENCY:-2}
     # the api migrates the database and creates the app role the gateway connects as

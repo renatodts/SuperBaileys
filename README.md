@@ -49,18 +49,31 @@ super-admin on boot. In production every example secret is refused. Only web is 
 port `WEB_PORT` (default 3000): browsers reach the api through the web app's `/api/*` proxy. Put a TLS
 reverse proxy in front of it and let it set `X-Forwarded-Proto: https`, so the session cookie is `Secure`.
 
-## Continuous deployment (Dokploy)
+## Continuous deployment (Coolify)
 
-Production runs as a Dokploy "Compose" service built from this repository's
-`docker-compose.yml`. Every push to `main` runs the `ci` workflow; when its `verify` job passes,
-the `deploy` job calls Dokploy's `compose.deploy` API, which pulls `main` and rebuilds the stack.
+Production runs as a Coolify application (build pack Docker Compose, `/docker-compose.yml`) cloned
+from this repository with a read-only deploy key. Every push to `main` runs the `ci` workflow; when
+its `verify` job passes, the `deploy` job calls Coolify's `GET /api/v1/deploy?uuid=...`, which pulls
+`main` and rebuilds the stack.
 
-- Production values (every CHANGE ME in `.env.example`, plus `WEB_PORT=8080` because the Dokploy
-  panel uses 3000) live in the service's Environment tab in Dokploy, never in the repository. Changing `APP_SECRET` later forces every WhatsApp number to be linked again.
-- Turn Dokploy's own "Auto Deploy" off for this service, so a push never deploys before CI passes.
-- GitHub repository settings: variable `DOKPLOY_URL` (the panel's base URL), secrets
-  `DOKPLOY_API_KEY` (Dokploy: Settings, Profile, API) and `DOKPLOY_COMPOSE_ID`. Without them the
-  deploy job skips with a notice.
+- Secrets: each one in the compose falls back to a Coolify magic variable (`SERVICE_HEX_*`), which
+  Coolify generates on first load and keeps, so no secret is typed by hand. Changing
+  `SERVICE_HEX_64_APPSECRET` (or setting `APP_SECRET`) later forces every WhatsApp number to be
+  linked again.
+- Other production values live in the application's Environment Variables in Coolify, never in the
+  repository: `WEB_PORT` (any free host port, for example `3100`: the public traffic goes through
+  Coolify's proxy, not this port) and, for the first super-admin, `SUPERADMIN_EMAIL` and
+  `SUPERADMIN_PASSWORD`.
+- General: "Preserve repository during deployment" on, because the S3 service bind-mounts
+  `infra/seaweedfs-entrypoint.sh` from the repository.
+- Domain: `https://<host>:3000` on the `web` service (Coolify's proxy issues the Let's Encrypt
+  certificate and sets `X-Forwarded-Proto`).
+- Leave Coolify's own automatic deploy off (no GitHub App webhook), so a push never deploys before
+  CI passes.
+- GitHub repository settings: variable `COOLIFY_URL` (the panel's base URL), secrets
+  `COOLIFY_TOKEN` (Coolify: Keys & Tokens, API Tokens, with the `deploy` permission) and
+  `COOLIFY_APP_UUID` (the application's UUID, in its URL). Without them the deploy job skips with a
+  notice.
 
 ## Agency domain (white-label)
 
@@ -80,16 +93,16 @@ The panel does not provision domains yet. For each agency domain, the operator:
    For the production instance, the DNS-only target (an `A` record such as
    `clientes.criadordetecnologia.com.br` to the server IP, grey cloud) lives in Renato's Cloudflare
    account: ask Renato to create it before the first agency domain, then agencies CNAME to it.
-3. **Dokploy**: in the compose service, **Domains > Add Domain**: the host, service `web`, port
-   `3000`, HTTPS on, certificate provider Let's Encrypt. Let's Encrypt validates over HTTP, so the
-   DNS of step 2 must already resolve and ports 80/443 must be open.
-4. **Redeploy**: Dokploy applies domains only when the compose is deployed. Run the `ci` workflow
+3. **Coolify**: in the application's **Domains** for the `web` service, add `https://<domain>:3000`
+   next to the existing ones (comma separated). Let's Encrypt validates over HTTP, so the DNS of
+   step 2 must already resolve and ports 80/443 must be open.
+4. **Redeploy**: Coolify applies domains only when the stack is deployed. Run the `ci` workflow
    by hand (Actions > ci > Run workflow on `main`) once `main` is green, so the `deploy` job
-   deploys a tested commit; do not press Dokploy's own Deploy button. Every service restarts:
+   deploys a tested commit; do not press Coolify's own Deploy button. Every service restarts:
    WhatsApp numbers reconnect by themselves, without QR, within a minute.
 5. Open `https://<domain>/login`: it should show the agency's logo and name.
 
-Removing the domain in Admin stops the pin at once; remove it from Dokploy at the next deploy.
+Removing the domain in Admin stops the pin at once; remove it from Coolify at the next deploy.
 
 ## Tenant isolation
 

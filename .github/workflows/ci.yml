@@ -54,10 +54,12 @@ jobs:
         if: failure()
         run: docker logs s3 2>&1 | tail -n 80
 
-  # Continuous deployment: after verify passes on main, ask Dokploy to redeploy the compose
-  # stack. Production secrets live in Dokploy's environment, never in this repository.
-  # Repository settings: secrets DOKPLOY_API_KEY and DOKPLOY_COMPOSE_ID, variable DOKPLOY_URL
-  # (for example https://dokploy.example.com). Until they are set the job skips the deploy.
+  # Continuous deployment: after verify passes on main, ask Coolify to redeploy the compose
+  # stack. Production secrets live in Coolify's environment, never in this repository.
+  # Repository settings: variable COOLIFY_URL (for example https://coolify.example.com), secrets
+  # COOLIFY_TOKEN (API token with the deploy permission) and COOLIFY_APP_UUID (the resource's
+  # UUID). Until they are set the job skips the deploy. Coolify's own auto deploy must stay off,
+  # so a push that fails verify never reaches production.
   deploy:
     needs: verify
     if: github.ref == 'refs/heads/main'
@@ -68,16 +70,16 @@ jobs:
       cancel-in-progress: false
     environment: production
     steps:
-      - name: Trigger Dokploy deploy
+      - name: Trigger Coolify deploy
         env:
-          DOKPLOY_URL: ${{ vars.DOKPLOY_URL }}
-          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
-          DOKPLOY_COMPOSE_ID: ${{ secrets.DOKPLOY_COMPOSE_ID }}
+          COOLIFY_URL: ${{ vars.COOLIFY_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          COOLIFY_APP_UUID: ${{ secrets.COOLIFY_APP_UUID }}
         run: |
-          if [ -z "$DOKPLOY_URL" ] || [ -z "$DOKPLOY_API_KEY" ] || [ -z "$DOKPLOY_COMPOSE_ID" ]; then
-            echo "::notice::Dokploy is not configured yet; skipping deploy."
+          if [ -z "$COOLIFY_URL" ] || [ -z "$COOLIFY_TOKEN" ] || [ -z "$COOLIFY_APP_UUID" ]; then
+            echo "::notice::Coolify is not configured yet; skipping deploy."
             exit 0
           fi
-          curl --fail-with-body -sS -X POST "${DOKPLOY_URL%/}/api/compose.deploy" \
-            -H "Content-Type: application/json" -H "x-api-key: $DOKPLOY_API_KEY" \
-            -d "{\"composeId\":\"$DOKPLOY_COMPOSE_ID\"}"
+          curl --fail-with-body -sS -G "${COOLIFY_URL%/}/api/v1/deploy" \
+            --data-urlencode "uuid=$COOLIFY_APP_UUID" --data-urlencode "force=false" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN"
