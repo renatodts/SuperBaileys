@@ -1,18 +1,11 @@
-import { type Dispatcher, fetch } from 'undici';
+import { lookup as dnsLookup } from 'node:dns';
+import { Agent, type Dispatcher, fetch } from 'undici';
 import { AiError, redactProviderMessage } from './errors.js';
-import { assertHostAllowed, createGuardedAgent } from './guard.js';
-import { type PresetId, presetOf } from './presets.js';
+import { assertHostAllowed, guardedLookup } from './guard.js';
+import { type Connection, presetOf } from './presets.js';
 
 // OpenAI Chat Completions over guarded `fetch` (13-ai-agents door 3, AD-034). No vendor SDK:
 // LiteLLM, OpenRouter, OpenAI and the native compatibility layers all accept this wire format.
-
-export interface Connection {
-  preset: PresetId | string;
-  /** Normalized by `normalizeBaseUrl`, no trailing slash. */
-  baseUrl: string;
-  /** Null for a keyless server (LiteLLM without auth, Ollama). */
-  apiKey: string | null;
-}
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
@@ -278,4 +271,19 @@ function networkError(err: unknown): AiError {
     cause = c.cause;
   }
   return new AiError('ai_unreachable');
+}
+
+/**
+ * The undici dispatcher every AI request goes through. An IP-literal host never reaches the
+ * lookup hook (net.connect skips DNS for it), so `assertHostAllowed` checks literals per request.
+ */
+export function createGuardedAgent(
+  privateHosts: readonly string[],
+  resolve: typeof dnsLookup = dnsLookup,
+): Agent {
+  return new Agent({
+    connect: { lookup: guardedLookup(privateHosts, resolve) },
+    headersTimeout: 0,
+    bodyTimeout: 0,
+  });
 }

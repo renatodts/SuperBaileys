@@ -1,6 +1,5 @@
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
-import { Agent } from 'undici';
 import { AiError } from './errors.js';
 
 // URL guard for every outbound AI request (13-ai-agents door 4, AD-034). A master types the base
@@ -119,21 +118,6 @@ export function guardedLookup(
 }
 
 type AllCallback = (err: NodeJS.ErrnoException | null, addresses: LookupAddress[]) => void;
-
-/**
- * The undici dispatcher every AI request goes through. An IP-literal host never reaches the
- * lookup hook (net.connect skips DNS for it), so `assertHostAllowed` checks literals per request.
- */
-export function createGuardedAgent(
-  privateHosts: readonly string[],
-  resolve: typeof dnsLookup = dnsLookup,
-): Agent {
-  return new Agent({
-    connect: { lookup: guardedLookup(privateHosts, resolve) },
-    headersTimeout: 0,
-    bodyTimeout: 0,
-  });
-}
 
 /** Per-request check of the final URL's host (IP literals and localhost names). */
 export function assertHostAllowed(url: URL, privateHosts: readonly string[]): void {

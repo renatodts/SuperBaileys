@@ -30,4 +30,16 @@ describe('who may call a model', () => {
     const offenders = paths.filter((p) => readFileSync(p, 'utf8').includes('@superbaileys/ai'));
     expect(offenders).toEqual([]);
   });
+
+  it('the database package and the rules entry never load the HTTP client (review fix)', () => {
+    const dbFiles = files(join(root, 'packages', 'db', 'src'));
+    const rootImports = dbFiles.filter((p) =>
+      /from '@superbaileys\/ai'/.test(readFileSync(p, 'utf8')),
+    );
+    expect(rootImports).toEqual([]);
+    for (const f of ['rules.ts', 'guard.ts', 'errors.ts', 'presets.ts']) {
+      const src = readFileSync(join(root, 'packages', 'ai', 'src', f), 'utf8');
+      expect(src).not.toMatch(/from '(undici|\.\/client\.js)'/);
+    }
+  });
 });

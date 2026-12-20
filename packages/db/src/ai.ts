@@ -5,7 +5,7 @@ import {
   PRESET_IDS,
   type PresetId,
   presetOf,
-} from '@superbaileys/ai';
+} from '@superbaileys/ai/rules';
 import { and, asc, count, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { CompanyRole } from './auth.js';
