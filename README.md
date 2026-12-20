@@ -45,9 +45,22 @@ docker compose up -d --build
 ```
 
 The api applies migrations, creates the restricted database role `superbaileys_app` and the first
-super-admin on boot. In production every example secret is refused. Only port 3000 (web) is
-published: browsers reach the api through the web app's `/api/*` proxy. Put a TLS reverse proxy in
-front of port 3000 and let it set `X-Forwarded-Proto: https`, so the session cookie is `Secure`.
+super-admin on boot. In production every example secret is refused. Only web is published, on host
+port `WEB_PORT` (default 3000): browsers reach the api through the web app's `/api/*` proxy. Put a TLS
+reverse proxy in front of it and let it set `X-Forwarded-Proto: https`, so the session cookie is `Secure`.
+
+## Continuous deployment (Dokploy)
+
+Production runs as a Dokploy "Compose" service built from this repository's
+`docker-compose.yml`. Every push to `main` runs the `ci` workflow; when its `verify` job passes,
+the `deploy` job calls Dokploy's `compose.deploy` API, which pulls `main` and rebuilds the stack.
+
+- Production values (every CHANGE ME in `.env.example`, plus `WEB_PORT=8080` because the Dokploy
+  panel uses 3000) live in the service's Environment tab in Dokploy, never in the repository. Changing `APP_SECRET` later forces every WhatsApp number to be linked again.
+- Turn Dokploy's own "Auto Deploy" off for this service, so a push never deploys before CI passes.
+- GitHub repository settings: variable `DOKPLOY_URL` (the panel's base URL), secrets
+  `DOKPLOY_API_KEY` (Dokploy: Settings, Profile, API) and `DOKPLOY_COMPOSE_ID`. Without them the
+  deploy job skips with a notice.
 
 ## Tenant isolation
 
