@@ -1,0 +1,272 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { ApiError, api } from '../../lib/client';
+import { crmErrorText, TAG_COLORS, type TagDef, type TagView } from '../../lib/crm';
+import type { Me } from '../../lib/types';
+import { useRealtime } from '../chrome';
+import { ConfirmButton, ErrorLine } from '../ui';
+
+type CompanyTag = TagDef & { companyId: string };
+
+/** Tags of one company, or of every company in view, refetched on `contact` events. */
+export function useTags(companyId: string | null) {
+  const [tags, setTags] = useState<CompanyTag[] | null>(null);
+  const load = useCallback(async () => {
+    try {
+      setTags(
+        await api<CompanyTag[]>(
+          companyId ? `/tags?companyId=${encodeURIComponent(companyId)}` : '/tags',
+        ),
+      );
+    } catch {
+      setTags([]);
+    }
+  }, [companyId]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  useRealtime(
+    (e) => {
+      if (e.kind === 'contact' && !e.contactId) void load();
+    },
+    () => void load(),
+  );
+  return { tags, reload: load };
+}
+
+export function errorOf(err: unknown): string {
+  return err instanceof ApiError ? crmErrorText(err.code, err.body) : crmErrorText(undefined);
+}
+
+/** A contact's tags with remove buttons and a picker of the company's other tags (criterion 18). */
+export function TagEditor({
+  contactId,
+  companyId,
+  tags,
+  onChanged,
+}: {
+  contactId: string;
+  companyId: string;
+  tags: TagView[];
+  onChanged: () => void;
+}) {
+  const { tags: all } = useTags(companyId);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const available = (all ?? []).filter((t) => !tags.some((x) => x.id === t.id));
+
+  async function set(tagId: string, on: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/contacts/${contactId}/tags/${tagId}`, { method: on ? 'PUT' : 'DELETE' });
+      onChanged();
+    } catch (err) {
+      setError(errorOf(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="tag-editor">
+      <span className="chips">
+        {tags.length === 0 && <span className="muted">Sem etiquetas.</span>}
+        {tags.map((t) => (
+          <span key={t.id} className={`chip tag-${t.color}`}>
+            {t.name}
+            <button
+              type="button"
+              aria-label={`Remover etiqueta ${t.name}`}
+              title="Remover"
+              disabled={busy}
+              onClick={() => void set(t.id, false)}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+      </span>
+      {available.length > 0 && (
+        <select
+          aria-label="Adicionar etiqueta"
+          value=""
+          disabled={busy}
+          onChange={(e) => {
+            if (e.target.value) void set(e.target.value, true);
+          }}
+        >
+          <option value="">+ Adicionar etiqueta</option>
+          {available.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      )}
+      {all && all.length === 0 && <span className="muted">A empresa ainda não tem etiquetas.</span>}
+      <ErrorLine error={error} />
+    </div>
+  );
+}
+
+/** The "Etiquetas" tab (criteria 14-17): company admins and masters only. */
+export function TagsAdmin({ companies }: { companies: Me['companies'] }) {
+  const [companyId, setCompanyId] = useState(companies[0]?.id ?? '');
+  const { tags, reload } = useTags(companyId);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+
+  async function run(fn: () => Promise<unknown>) {
+    setError(null);
+    try {
+      await fn();
+      await reload();
+      return true;
+    } catch (err) {
+      setError(errorOf(err));
+      return false;
+    }
+  }
+
+  async function create(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    const ok = await run(() =>
+      api('/tags', {
+        method: 'POST',
+        body: {
+          companyId,
+          name: String(data.get('name') ?? ''),
+          color: String(data.get('color') ?? 'gray'),
+        },
+      }),
+    );
+    if (ok) form.reset();
+  }
+
+  async function save(e: React.FormEvent<HTMLFormElement>, id: string) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const ok = await run(() =>
+      api(`/tags/${id}`, {
+        method: 'PATCH',
+        body: { name: String(data.get('name') ?? ''), color: String(data.get('color') ?? '') },
+      }),
+    );
+    if (ok) setEditing(null);
+  }
+
+  return (
+    <section aria-label="Etiquetas da empresa">
+      {companies.length > 1 && (
+        <div className="contact-filters">
+          <select
+            aria-label="Empresa"
+            value={companyId}
+            onChange={(e) => setCompanyId(e.target.value)}
+          >
+            {companies.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      <form className="inline" onSubmit={create} aria-label="Nova etiqueta">
+        <label>
+          Nome da etiqueta
+          <input name="name" required maxLength={40} placeholder="Ex.: VIP" />
+        </label>
+        <ColorSelect name="color" defaultValue="gray" />
+        <button className="primary" type="submit">
+          Criar etiqueta
+        </button>
+      </form>
+      <ErrorLine error={error} />
+      {!tags && <p className="muted">Carregando etiquetas…</p>}
+      {tags && tags.length === 0 && <p className="empty">Nenhuma etiqueta ainda.</p>}
+      {tags && tags.length > 0 && (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Etiqueta</th>
+                <th scope="col">Contatos</th>
+                <th scope="col">
+                  <span className="sr">Ações</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {tags.map((t) =>
+                editing === t.id ? (
+                  <tr key={t.id} className="editing">
+                    <td colSpan={3}>
+                      <form
+                        className="inline"
+                        onSubmit={(e) => void save(e, t.id)}
+                        aria-label={`Editar ${t.name}`}
+                      >
+                        <label>
+                          Nome
+                          <input name="name" defaultValue={t.name} required maxLength={40} />
+                        </label>
+                        <ColorSelect name="color" defaultValue={t.color} />
+                        <button className="primary" type="submit">
+                          Salvar
+                        </button>
+                        <button type="button" onClick={() => setEditing(null)}>
+                          Cancelar
+                        </button>
+                      </form>
+                    </td>
+                  </tr>
+                ) : (
+                  <tr key={t.id}>
+                    <td>
+                      <span className={`chip tag-${t.color}`}>{t.name}</span>
+                    </td>
+                    <td>{t.contacts}</td>
+                    <td>
+                      <span className="row-actions">
+                        <button type="button" onClick={() => setEditing(t.id)}>
+                          Editar
+                        </button>
+                        <ConfirmButton
+                          label="Excluir"
+                          question={`Excluir a etiqueta ${t.name}? Ela será removida de ${t.contacts} ${t.contacts === 1 ? 'contato' : 'contatos'}.`}
+                          onConfirm={() =>
+                            void run(() => api(`/tags/${t.id}`, { method: 'DELETE' }))
+                          }
+                        />
+                      </span>
+                    </td>
+                  </tr>
+                ),
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ColorSelect({ name, defaultValue }: { name: string; defaultValue: string }) {
+  return (
+    <label>
+      Cor
+      <select name={name} defaultValue={defaultValue}>
+        {TAG_COLORS.map((c) => (
+          <option key={c.value} value={c.value}>
+            {c.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}

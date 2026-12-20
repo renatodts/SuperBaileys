@@ -591,3 +591,14 @@
   font-weight: 400;
   margin-left: 6px;
 }
+.tag-editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.tag-editor > select {
+  width: auto;
+  min-height: 34px;
+  padding-block: 6px;
+}

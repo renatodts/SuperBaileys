@@ -1,11 +1,16 @@
 import {
   type ContactChanged,
   contactActivity,
+  createTag,
+  deleteTag,
   getContact,
   InboxError,
   listContacts,
+  listTags,
+  setContactTag,
   type Tx,
   updateContact,
+  updateTag,
 } from '@superbaileys/db';
 import type { RealtimeEvent } from '@superbaileys/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -39,8 +44,26 @@ const patchBody = z
   })
   .strict();
 
+const tagBody = z
+  .object({ companyId: uuid, name: z.string().max(200), color: z.string() })
+  .strict();
+const tagPatch = z
+  .object({ name: z.string().max(200).optional(), color: z.string().optional() })
+  .strict();
+const companyQuery = z.object({ companyId: uuid.optional() });
+
 export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): void {
   const { authed, scoped, idParam } = c;
+
+  const param = (req: FastifyRequest, key: string) => {
+    const parsed = uuid.safeParse((req.params as Record<string, string | undefined>)[key]);
+    if (!parsed.success) throw new InboxError(404, 'not_found');
+    return parsed.data;
+  };
+
+  /** One event per company after a definition change: every list and panel of it refetches. */
+  const changedCompany = (ch: { agencyId: string; companyId: string } | null) =>
+    ch ? c.publish({ agencyId: ch.agencyId, companyId: ch.companyId, kind: 'contact' }) : undefined;
 
   const parse = <T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> => {
     const parsed = schema.safeParse(value ?? {});
@@ -106,4 +129,68 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       return scoped(auth, (tx) => contactActivity(tx, idParam(req), auth.actor, before));
     }),
   );
+
+  // ---------------------------------------------------------------- tags (S2)
+
+  app.get(
+    '/tags',
+    authed(async (req, _reply, auth) => {
+      const q = parse(companyQuery, req.query);
+      if (!auth.access.ctx) return [];
+      return scoped(auth, (tx) => listTags(tx, q.companyId));
+    }),
+  );
+
+  app.post(
+    '/tags',
+    authed(async (req, reply, auth) => {
+      const body = parse(tagBody, req.body);
+      const tag = await scoped(auth, (tx) => createTag(tx, auth.actor, body));
+      await changedCompany({ agencyId: auth.access.ctx?.agencyId ?? '', companyId: tag.companyId });
+      return reply.code(201).send(tag);
+    }),
+  );
+
+  app.patch(
+    '/tags/:id',
+    authed(async (req, _reply, auth) => {
+      const id = idParam(req);
+      const body = parse(tagPatch, req.body);
+      const changed = await scoped(auth, (tx) =>
+        updateTag(tx, id, auth.actor, {
+          ...(body.name !== undefined ? { name: body.name } : {}),
+          ...(body.color !== undefined ? { color: body.color } : {}),
+        }),
+      );
+      await changedCompany(changed);
+      const all = await scoped(auth, (tx) => listTags(tx));
+      return all.find((t) => t.id === id) ?? { id };
+    }),
+  );
+
+  app.delete(
+    '/tags/:id',
+    authed(async (req, reply, auth) => {
+      const id = idParam(req);
+      await changedCompany(await scoped(auth, (tx) => deleteTag(tx, id, auth.actor)));
+      return reply.code(204).send();
+    }),
+  );
+
+  for (const [method, on] of [
+    ['put', true],
+    ['delete', false],
+  ] as const) {
+    app[method](
+      '/contacts/:id/tags/:tagId',
+      authed(async (req, reply, auth) => {
+        const id = idParam(req);
+        const tagId = param(req, 'tagId');
+        await changedContact(
+          await scoped(auth, (tx) => setContactTag(tx, id, tagId, auth.actor, on)),
+        );
+        return reply.code(204).send();
+      }),
+    );
+  }
 }
