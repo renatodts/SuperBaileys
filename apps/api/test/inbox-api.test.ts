@@ -161,6 +161,10 @@ function api(cookie: string) {
     get: (url: string) => app.inject({ method: 'GET', url, headers: { cookie } }),
     post: (url: string, payload?: unknown) =>
       app.inject({ method: 'POST', url, headers: { cookie, ...CSRF }, payload: payload ?? {} }),
+    put: (url: string, payload: unknown) =>
+      app.inject({ method: 'PUT', url, headers: { cookie, ...CSRF }, payload }),
+    patch: (url: string, payload: unknown) =>
+      app.inject({ method: 'PATCH', url, headers: { cookie, ...CSRF }, payload }),
   };
 }
 
@@ -389,6 +393,37 @@ describe('inbox routes (criteria 5, 12, 16-19, 23, 25-27, 31)', () => {
         .filter((m: { kind: string }) => m.kind === 'event')
         .map((m: { event: { event: string } }) => m.event.event),
     ).toEqual(['take', 'transfer', 'release', 'resolve']);
+  });
+
+  it('resolve answers the bot question; the switch and "Ao resolver" (12-bot-resolve)', async () => {
+    const conv = await newConversation();
+    const other = await newConversation(id.ny, id.y);
+    const ana = api(await login('ana'));
+    expect((await ana.get(`/conversations/${conv}`)).json().bot).toEqual({
+      available: false,
+      off: false,
+      agentName: null,
+      contactDisabled: false,
+    });
+    await ana.post(`/conversations/${conv}/take`);
+    expect((await ana.post(`/conversations/${conv}/resolve`, { bot: 'sim' })).statusCode).toBe(422);
+    const r = await ana.post(`/conversations/${conv}/resolve`, { bot: false });
+    expect(r.json()).toMatchObject({ status: 'resolved', bot: { off: true } });
+    const on = await ana.put(`/conversations/${conv}/bot`, { on: true });
+    expect(on.json().bot.off).toBe(false);
+    expect((await ana.put(`/conversations/${conv}/bot`, {})).statusCode).toBe(422);
+    expect((await ana.put(`/conversations/${other}/bot`, { on: false })).statusCode).toBe(404);
+    const timeline = (await ana.get(`/conversations/${conv}/messages`)).json();
+    expect(
+      timeline.items
+        .filter((m: { kind: string }) => m.kind === 'event')
+        .map((m: { event: { event: string } }) => m.event.event),
+    ).toEqual(['take', 'resolve', 'bot_off', 'bot_on']);
+    const pref = await ana.patch('/me/preferences', { botOnResolve: 'off' });
+    expect(pref.json().preferences).toMatchObject({ botOnResolve: 'off' });
+    expect((await ana.patch('/me/preferences', {})).statusCode).toBe(400);
+    expect((await ana.patch('/me/preferences', { botOnResolve: 'x' })).statusCode).toBe(400);
+    await ana.patch('/me/preferences', { botOnResolve: 'ask' });
   });
 
   it('opening marks read', async () => {

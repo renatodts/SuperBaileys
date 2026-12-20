@@ -1,12 +1,13 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { CompanyRole } from './auth.js';
-import { endRunForHuman } from './bot.js';
+import { endRunForConversationOff, endRunForHuman } from './bot.js';
 import type { Db, Tx } from './client.js';
 import { type InboundMedia, initialMediaStatus, type MediaView, mediaView } from './media.js';
 import { phoneVariants } from './phone.js';
 import {
   agencyMembers,
+  botAgents,
   companies,
   companyMembers,
   contacts,
@@ -520,7 +521,7 @@ async function ownerName(tx: Tx, userId: string | null): Promise<string | null> 
   return u?.name ?? null;
 }
 
-type HistoryEvent = 'take' | 'transfer' | 'release' | 'resolve';
+type HistoryEvent = 'take' | 'transfer' | 'release' | 'resolve' | 'bot_on' | 'bot_off';
 
 export async function history(
   tx: Tx,
@@ -662,7 +663,17 @@ export async function releaseConversation(tx: Tx, id: string, actor: Actor): Pro
   return changed(c);
 }
 
-export async function resolveConversation(tx: Tx, id: string, actor: Actor): Promise<Changed> {
+/**
+ * Resolves (criteria 25-27). `bot` is the attendant's answer to "Deixar o bot atender quando o
+ * cliente voltar?" (12-bot-resolve criteria 2-4, 11): `true` opens the bot's re-entry windows from
+ * now, `false` switches the bot off here; absent changes nothing about the bot.
+ */
+export async function resolveConversation(
+  tx: Tx,
+  id: string,
+  actor: Actor,
+  opts: { bot?: boolean } = {},
+): Promise<Changed> {
   const c = await lockConversation(tx, id);
   const can = canAct(c, actor.id, roleOf(actor, c.companyId));
   if (c.status === 'resolved') throw new InboxError(409, 'already_resolved');
@@ -674,7 +685,78 @@ export async function resolveConversation(tx: Tx, id: string, actor: Actor): Pro
     resolvedAt: new Date(),
   });
   await history(tx, c, actor, 'resolve');
+  if (opts.bot !== undefined) await writeConversationBot(tx, c, actor, opts.bot);
   return changed(c);
+}
+
+/**
+ * "Bot nesta conversa" (12-bot-resolve criteria 7, 12): any member who sees the conversation.
+ * On clears `bot_off` and `bot_hold` and opens the re-entry windows from now; off ends the
+ * active run. Switching off what is already off changes nothing; switching on again reopens
+ * the windows from now.
+ */
+export async function setConversationBot(
+  tx: Tx,
+  id: string,
+  actor: Actor,
+  on: boolean,
+): Promise<Changed & { changed: boolean }> {
+  const c = await lockConversation(tx, id);
+  roleOf(actor, c.companyId);
+  if (!on && c.botOff) return { ...changed(c), changed: false };
+  await writeConversationBot(tx, c, actor, on);
+  return { ...changed(c), changed: true };
+}
+
+async function writeConversationBot(
+  tx: Tx,
+  c: typeof conversations.$inferSelect,
+  actor: Actor,
+  on: boolean,
+) {
+  if (on) {
+    // taken after any run the caller ended, so that run does not close the window (break H3)
+    await tx
+      .update(conversations)
+      .set({ botOff: false, botHold: false, botSince: new Date() })
+      .where(eq(conversations.id, c.id));
+  } else {
+    await endRunForConversationOff(tx, c.id);
+    await tx.update(conversations).set({ botOff: true }).where(eq(conversations.id, c.id));
+  }
+  await history(tx, c, actor, on ? 'bot_on' : 'bot_off');
+}
+
+export interface ConversationBot {
+  /** An active agent is linked to the conversation's number. */
+  available: boolean;
+  off: boolean;
+  agentName: string | null;
+  contactDisabled: boolean;
+}
+
+/** What the chat needs to know about the bot (12-bot-resolve criteria 1, 12a). */
+export async function conversationBot(tx: Tx, id: string): Promise<ConversationBot> {
+  const [r] = await tx
+    .select({
+      off: conversations.botOff,
+      contactDisabled: contacts.botDisabled,
+      agentName: botAgents.name,
+      active: botAgents.active,
+    })
+    .from(conversations)
+    .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
+    .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+    .leftJoin(botAgents, eq(botAgents.id, waNumbers.botAgentId))
+    .where(eq(conversations.id, id));
+  if (!r) throw new InboxError(404, 'not_found');
+  const available = !!r.agentName && r.active === true;
+  return {
+    available,
+    off: r.off,
+    agentName: available ? r.agentName : null,
+    contactDisabled: r.contactDisabled,
+  };
 }
 
 /** Zeroes the panel's unread count; `wasUnread` says whether it changed (07 criterion 17a). */
@@ -800,6 +882,24 @@ export async function setMarkReadPreference(db: Db | Tx, userId: string, on: boo
     .update(users)
     .set({ markReadOnWhatsapp: on, updatedAt: new Date() })
     .where(eq(users.id, userId));
+}
+
+/** "Ao resolver" of one person (12-bot-resolve criterion 5). */
+export type BotOnResolve = 'ask' | 'on' | 'off';
+
+export async function setBotOnResolvePreference(db: Db | Tx, userId: string, v: BotOnResolve) {
+  await db
+    .update(users)
+    .set({ botOnResolve: v, updatedAt: new Date() })
+    .where(eq(users.id, userId));
+}
+
+export async function getBotOnResolvePreference(
+  db: Db | Tx,
+  userId: string,
+): Promise<BotOnResolve> {
+  const [u] = await db.select({ v: users.botOnResolve }).from(users).where(eq(users.id, userId));
+  return u?.v ?? 'ask';
 }
 
 export async function getMarkReadPreference(db: Db | Tx, userId: string): Promise<boolean> {
@@ -1217,12 +1317,13 @@ export async function getConversation(
   tx: Tx,
   id: string,
   actor: Actor,
-): Promise<ConversationItem & { canAct: CanAct }> {
+): Promise<ConversationItem & { canAct: CanAct; bot: ConversationBot }> {
   const [row] = await conversationSelect(tx).where(eq(conversations.id, id));
   if (!row) throw new InboxError(404, 'not_found');
   return {
     ...toItem(row),
     canAct: canAct(row, actor.id, roleOf(actor, row.companyId)),
+    bot: await conversationBot(tx, id),
   };
 }
 

@@ -8,6 +8,7 @@ import {
   type Db,
   deleteSession,
   findUserByEmail,
+  getBotOnResolvePreference,
   getConversation,
   getMarkReadPreference,
   getNumber,
@@ -24,6 +25,8 @@ import {
   releaseConversation,
   resolveConversation,
   roleIn,
+  setBotOnResolvePreference,
+  setConversationBot,
   setMarkReadPreference,
   setNumberDesiredState,
   setSessionAgency,
@@ -98,7 +101,10 @@ const postBody = z.object({
   note: z.boolean().optional(),
 });
 
-function meOf(auth: Auth, markReadOnWhatsApp: boolean) {
+function meOf(
+  auth: Auth,
+  prefs: { markReadOnWhatsApp: boolean; botOnResolve: 'ask' | 'on' | 'off' },
+) {
   return {
     user: auth.session.user,
     agencies: auth.access.agencies,
@@ -107,7 +113,7 @@ function meOf(auth: Auth, markReadOnWhatsApp: boolean) {
     isMaster: auth.access.isMaster,
     isSuperAdmin: auth.session.isSuperAdmin,
     canManageTeam: auth.access.isMaster || auth.access.companies.some((c) => c.role === 'admin'),
-    preferences: { markReadOnWhatsApp },
+    preferences: prefs,
   };
 }
 
@@ -117,7 +123,10 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   const dummyHash = hashPassword(crypto.randomUUID());
   const publish = (e: RealtimeEvent) => publishRealtime(redis, e).catch(() => undefined);
   const me = async (auth: Auth) =>
-    meOf(auth, await getMarkReadPreference(db, auth.session.user.id));
+    meOf(auth, {
+      markReadOnWhatsApp: await getMarkReadPreference(db, auth.session.user.id),
+      botOnResolve: await getBotOnResolvePreference(db, auth.session.user.id),
+    });
 
   // CSRF (AD-017): every non-GET route requires a header a cross-site form cannot send.
   app.addHook('onRequest', async (req, reply) => {
@@ -222,10 +231,24 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   app.patch(
     '/me/preferences',
     authed(async (req, reply, auth) => {
-      const body = z.object({ markReadOnWhatsApp: z.boolean() }).strict().safeParse(req.body);
+      // "Ao resolver" (12-bot-resolve criterion 5) sits beside "Marcar como lida"
+      const body = z
+        .object({
+          markReadOnWhatsApp: z.boolean().optional(),
+          botOnResolve: z.enum(['ask', 'on', 'off']).optional(),
+        })
+        .strict()
+        .refine((b) => b.markReadOnWhatsApp !== undefined || b.botOnResolve !== undefined)
+        .safeParse(req.body);
       if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
-      await setMarkReadPreference(db, auth.session.user.id, body.data.markReadOnWhatsApp);
-      return meOf(auth, body.data.markReadOnWhatsApp);
+      const userId = auth.session.user.id;
+      if (body.data.markReadOnWhatsApp !== undefined) {
+        await setMarkReadPreference(db, userId, body.data.markReadOnWhatsApp);
+      }
+      if (body.data.botOnResolve !== undefined) {
+        await setBotOnResolvePreference(db, userId, body.data.botOnResolve);
+      }
+      return me(auth);
     }),
   );
 
@@ -355,7 +378,30 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   );
   app.post(
     '/conversations/:id/resolve',
-    ownership((tx, id, auth) => resolveConversation(tx, id, auth.actor)),
+    ownership((tx, id, auth, req) => {
+      // 12-bot-resolve criteria 2-4, 11: the optional answer about the bot
+      const body = z
+        .object({ bot: z.boolean().optional() })
+        .strict()
+        .safeParse(req.body ?? {});
+      if (!body.success) throw new InboxError(422, 'invalid_request');
+      return resolveConversation(
+        tx,
+        id,
+        auth.actor,
+        body.data.bot === undefined ? {} : { bot: body.data.bot },
+      );
+    }),
+  );
+
+  // "Bot nesta conversa" (12-bot-resolve criteria 7, 8, 12, 15)
+  app.put(
+    '/conversations/:id/bot',
+    ownership((tx, id, auth, req) => {
+      const body = z.object({ on: z.boolean() }).strict().safeParse(req.body);
+      if (!body.success) throw new InboxError(422, 'invalid_request');
+      return setConversationBot(tx, id, auth.actor, body.data.on);
+    }),
   );
 
   app.post(

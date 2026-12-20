@@ -84,12 +84,12 @@ by `PATCH /me/preferences`. Nothing to backfill (defaults keep today's behavior)
 
 ## Surface
 
-| Route                             | In                                     | Out                                                                                  | Status                                                  | Who                                  |
-| --------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------- | ------------------------------------ |
-| `POST /conversations/:id/resolve` | optional body `{bot?: boolean}`        | the conversation, as before                                                          | `200`; `409`/`403` as before; `422` bad body            | as before                            |
-| `PUT /conversations/:id/bot`      | `{on: boolean}`                        | the conversation                                                                     | `200`; `404` invisible; `422` bad body                  | any member who sees the conversation |
-| `PATCH /me/preferences`           | `{markReadOnWhatsApp?, botOnResolve?}` | `/me` as before, with `preferences.botOnResolve`                                     | `200`; `401` without a session; `422` empty or bad body | the session's user                   |
-| `GET /conversations/:id`          | -                                      | gains `bot: {available: boolean, off: boolean, agentName, contactDisabled: boolean}` | `200`; `404` invisible, as before                       | as before                            |
+| Route                             | In                                     | Out                                                                                  | Status                                                                                 | Who                                  |
+| --------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------ |
+| `POST /conversations/:id/resolve` | optional body `{bot?: boolean}`        | the conversation, as before                                                          | `200`; `409`/`403` as before; `422` bad body                                           | as before                            |
+| `PUT /conversations/:id/bot`      | `{on: boolean}`                        | the conversation                                                                     | `200`; `404` invisible; `422` bad body                                                 | any member who sees the conversation |
+| `PATCH /me/preferences`           | `{markReadOnWhatsApp?, botOnResolve?}` | `/me` as before, with `preferences.botOnResolve`                                     | `200`; `401` without a session; `400` empty or bad body (as the route already answers) | the session's user                   |
+| `GET /conversations/:id`          | -                                      | gains `bot: {available: boolean, off: boolean, agentName, contactDisabled: boolean}` | `200`; `404` invisible, as before                                                      | as before                            |
 
 ## Landing
 

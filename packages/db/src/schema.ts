@@ -61,6 +61,10 @@ export const users = pgTable(
     isSuperAdmin: boolean('is_super_admin').notNull().default(false),
     /** "Marcar como lida" (07-read-receipts, AD-027): per person, off by default. */
     markReadOnWhatsapp: boolean('mark_read_on_whatsapp').notNull().default(false),
+    /** What "Resolver" does about the bot (12-bot-resolve criterion 5): ask, on or off. */
+    botOnResolve: text('bot_on_resolve', { enum: ['ask', 'on', 'off'] })
+      .notNull()
+      .default('ask'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -266,6 +270,10 @@ export const conversations = pgTable(
     resolvedAt: timestamp('resolved_at', { withTimezone: true }),
     /** The bot stays out until a human resolves or releases the conversation (11-bot door 1). */
     botHold: boolean('bot_hold').notNull().default(false),
+    /** An attendant switched the bot off here; only an attendant clears it (12-bot-resolve). */
+    botOff: boolean('bot_off').notNull().default(false),
+    /** The re-entry windows count only what happened after this (12-bot-resolve criterion 3). */
+    botSince: timestamp('bot_since', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
