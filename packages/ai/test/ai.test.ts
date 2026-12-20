@@ -185,9 +185,9 @@ describe('client against a fake provider', () => {
       status: 401,
       json: { error: { message: 'Incorrect API key provided: sk-test-SECRET-1234' } },
     });
-    const e1 = await ai()
+    const e1 = (await ai()
       .chat(conn(), { model: 'm', messages: [], maxTokens: 1 })
-      .catch((e) => e as AiError);
+      .catch((e: unknown) => e)) as AiError;
     expect(e1).toMatchObject({ code: 'ai_auth', status: 401 });
     expect(e1.providerMessage).not.toContain('SECRET');
     p.on('/chat/completions', { status: 404, json: { error: { message: 'model x' } } });
@@ -202,9 +202,9 @@ describe('client against a fake provider', () => {
       status: 400,
       json: { error: { message: 'No connected db.', type: 'no_db_connection' } },
     });
-    const e4 = await ai()
+    const e4 = (await ai()
       .chat(conn(), { model: 'm', messages: [], maxTokens: 1 })
-      .catch((e) => e as AiError);
+      .catch((e: unknown) => e)) as AiError;
     expect(e4.toJSON()).toEqual({
       ok: false,
       code: 'ai_provider_error',
