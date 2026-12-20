@@ -15,6 +15,8 @@ export interface LoopLimits {
   deadlineMs: number;
 }
 
+/** A tool call refused because the turn's 60 s are spent. */
+export const TOOL_TIME_TEXT = 'erro: limite de tempo do turno';
 export const TURN_LIMITS: LoopLimits = { toolCalls: 8, modelCalls: 6, deadlineMs: 60_000 };
 /** A failed call is retried once; an empty answer once (16-ai-step criterion 18). */
 export const LOOP_FAILURES = 2;
@@ -145,6 +147,10 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
       let content: string;
       if (toolCount >= limits.toolCalls) {
         content = TOOL_LIMIT_TEXT;
+        tools.push({ name: call.function.name, ok: false, simulated: false, content });
+      } else if (now() - started > limits.deadlineMs) {
+        // the turn's time is spent: no tool runs past it (review 4)
+        content = TOOL_TIME_TEXT;
         tools.push({ name: call.function.name, ok: false, simulated: false, content });
       } else {
         toolCount += 1;

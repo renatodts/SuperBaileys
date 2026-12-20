@@ -8,7 +8,7 @@ import {
 } from '@superbaileys/ai/rules';
 import { and, asc, count, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
-import { agentSkillIds, checkAgentTools, setAgentSkills } from './ai-tools.js';
+import { agentSkillIds, checkAgentTools, livePicks, setAgentSkills } from './ai-tools.js';
 import type { CompanyRole } from './auth.js';
 import { flowsUsingAiAgent } from './bot-agents.js';
 import type { Tx } from './client.js';
@@ -791,7 +791,13 @@ export async function updateAiAgent(
   );
   const toolsIn = {
     tools: patch.tools ?? row.tools,
-    crm: patch.crm ?? { fields: row.crm?.fields ?? [], tags: row.crm?.tags ?? [] },
+    // picks that still exist; a request may only add ones that do (review 1)
+    crm: await livePicks(
+      tx,
+      row.companyId,
+      patch.crm ?? { fields: row.crm?.fields ?? [], tags: row.crm?.tags ?? [] },
+      { fields: row.crm?.fields ?? [], tags: row.crm?.tags ?? [] },
+    ),
     skillIds: patch.skillIds ?? (await agentSkillIds(tx, id)),
   };
   const skills = await checkAgentTools(tx, row.companyId, toolsIn);

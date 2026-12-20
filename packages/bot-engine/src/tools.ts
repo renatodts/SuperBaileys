@@ -160,7 +160,8 @@ export const SKILL_TOOL_LABEL = 'Carregar skill';
 /** The label of a tool name for the history and the testers (criteria 11, 12). */
 export function toolLabel(name: string): string {
   if (name === SKILL_TOOL) return SKILL_TOOL_LABEL;
-  return isToolId(name) ? TOOLS[name].label : name;
+  // a name the model made up is shown cut, never as a long text it controls (review 3)
+  return isToolId(name) ? TOOLS[name].label : name.slice(0, 40);
 }
 
 export function toolSpec(id: ToolId): AiToolSpec {
@@ -360,7 +361,11 @@ export function toolArgs(name: string, raw: string): Record<string, string> | nu
       : isToolId(name)
         ? ((TOOLS[name].parameters.required as string[] | undefined) ?? [])
         : [];
-  if (required.some((r) => !out[r]?.trim())) return null;
+  // a blank `valor` reaches salvar_campo, which names the field in its error (criterion 15)
+  const blankOk = name === 'salvar_campo' ? ['valor'] : [];
+  if (required.some((r) => (blankOk.includes(r) ? out[r] === undefined : !out[r]?.trim()))) {
+    return null;
+  }
   return out;
 }
 

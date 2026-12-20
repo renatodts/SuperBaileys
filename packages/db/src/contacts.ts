@@ -528,6 +528,17 @@ export async function updateTag(
   return { agencyId: t.agencyId, companyId: t.companyId };
 }
 
+/** Takes a deleted field key or tag id out of every AI agent's CRM picks (18-ai-tools 13a). */
+async function dropFromAgentCrm(tx: Tx, companyId: string, list: 'fields' | 'tags', v: string) {
+  await tx.execute(sql`
+    update ai_agents
+    set crm = jsonb_set(crm, ${`{${list}}`}::text[], coalesce(
+      (select jsonb_agg(e) from jsonb_array_elements(crm -> ${list}::text) e
+        where e <> to_jsonb(${v}::text)), '[]'::jsonb))
+    where company_id = ${companyId}::uuid and crm -> ${list}::text ? ${v}::text
+  `);
+}
+
 /** Deletes the tag and its links; the contacts stay (criterion 17). */
 export async function deleteTag(
   tx: Tx,
@@ -541,6 +552,7 @@ export async function deleteTag(
     .from(contactTags)
     .where(eq(contactTags.tagId, id));
   await tx.delete(tags).where(eq(tags.id, id));
+  await dropFromAgentCrm(tx, t.companyId, 'tags', id);
   await audit(tx, actor, {
     agencyId: t.agencyId,
     companyId: t.companyId,
@@ -838,6 +850,8 @@ export async function deleteField(
     .where(and(eq(contacts.companyId, f.companyId), sql`${contacts.customFields} ? ${f.key}`))
     .returning({ id: contacts.id });
   await tx.delete(customFields).where(eq(customFields.id, id));
+  // a field recreated later with the same key is not picked for the AI again (review 2)
+  await dropFromAgentCrm(tx, f.companyId, 'fields', f.key);
   await audit(tx, actor, {
     agencyId: f.agencyId,
     companyId: f.companyId,

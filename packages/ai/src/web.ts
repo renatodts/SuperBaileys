@@ -33,7 +33,11 @@ export interface WebOptions {
 
 export type PageResult = { ok: true; title: string; text: string } | { ok: false; error: string };
 
-const bare = (h: string) => h.replace(/^\[|\]$/g, '').toLowerCase();
+const bare = (h: string) =>
+  h
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.+$/, '')
+    .toLowerCase();
 
 /** Whether a page URL may be fetched (criterion 27): http(s) on 80/443, a public host. */
 export function pageUrlAllowed(url: URL, o: WebOptions): boolean {

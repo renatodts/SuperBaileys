@@ -64,6 +64,19 @@ export async function takeSearch(
   return true;
 }
 
+/** Takes one search from the monthly instance limit only ("Testar busca", review 5). */
+export async function takeInstanceSearch(counter: Counter, monthly: number, now: Date) {
+  if (monthly <= 0) return false;
+  const mk = `ai-search:month:${month(now)}`;
+  const m = await counter.incr(mk);
+  if (m === 1) await counter.expire(mk, 40 * 86_400);
+  if (m > monthly) {
+    await counter.decr(mk);
+    return false;
+  }
+  return true;
+}
+
 /** `ler_pagina` with the link rule (criteria 26a, 43): only links the customer sent or found. */
 export async function readLinkedPage(
   url: string,

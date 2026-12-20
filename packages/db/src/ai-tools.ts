@@ -190,6 +190,46 @@ export async function checkAgentTools(
   return { company: [...ownIds], global: glob.map((g) => g.id) };
 }
 
+/**
+ * Drops from `wanted` the stored picks whose field or tag was deleted, so an agent stays savable
+ * (criterion 13a, review 1); a pick the request adds is still checked by `checkAgentTools`.
+ */
+export async function livePicks(
+  tx: Tx,
+  companyId: string,
+  wanted: { fields: string[]; tags: string[] },
+  stored: { fields: string[]; tags: string[] },
+): Promise<{ fields: string[]; tags: string[] }> {
+  const keys = stored.fields.filter((k) => k !== NAME_FIELD);
+  const liveKeys = new Set(
+    keys.length > 0
+      ? (
+          await tx
+            .select({ key: customFields.key })
+            .from(customFields)
+            .where(and(eq(customFields.companyId, companyId), inArray(customFields.key, keys)))
+        ).map((r) => r.key)
+      : [],
+  );
+  const tagIds = stored.tags.filter((t) => /^[0-9a-f-]{36}$/i.test(t));
+  const liveTags = new Set(
+    tagIds.length > 0
+      ? (
+          await tx
+            .select({ id: tags.id })
+            .from(tags)
+            .where(and(eq(tags.companyId, companyId), inArray(tags.id, tagIds)))
+        ).map((r) => r.id)
+      : [],
+  );
+  const staleKeys = new Set(stored.fields.filter((k) => k !== NAME_FIELD && !liveKeys.has(k)));
+  const staleTags = new Set(stored.tags.filter((t) => !liveTags.has(t)));
+  return {
+    fields: wanted.fields.filter((k) => !staleKeys.has(k)),
+    tags: wanted.tags.filter((t) => !staleTags.has(t)),
+  };
+}
+
 /** Replaces the agent's skill links (criterion 23). */
 export async function setAgentSkills(
   tx: Tx,
@@ -291,6 +331,8 @@ export async function toolSetup(
 export const SETTINGS_CIPHER_INFO = 'ai_settings/v1';
 export const SEARCH_KEY_AAD = 'ai_settings:search_key';
 export const SEARCH_KEY_MAX = 500;
+/** The hint shows 4 characters: a short key would be mostly visible (review 11). */
+export const SEARCH_KEY_MIN = 16;
 export const DAILY_SEARCHES_MAX = 10_000;
 export const MONTHLY_SEARCHES_MAX = 1_000_000;
 
@@ -404,7 +446,9 @@ export async function updateAiSettings(
     } else if (sp.provider === 'tavily') {
       const key = sp.key?.trim();
       if (key !== undefined && key !== '') {
-        if (key.length > SEARCH_KEY_MAX || /\s/.test(key)) throw invalidSettings();
+        if (key.length < SEARCH_KEY_MIN || key.length > SEARCH_KEY_MAX || /\s/.test(key)) {
+          throw invalidSettings();
+        }
         set.searchKey = cipher.encrypt(Buffer.from(key, 'utf8'), SEARCH_KEY_AAD);
         set.searchKeyHint = key.slice(-4);
       } else if (!row.searchKey || row.searchProvider !== 'tavily') {

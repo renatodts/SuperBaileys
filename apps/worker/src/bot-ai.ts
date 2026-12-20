@@ -132,7 +132,8 @@ const busyKey = (companyId: string) => `bot-ai:busy:${companyId}`;
 async function takeSlot(redis: Redis, companyId: string): Promise<(() => Promise<void>) | null> {
   const key = busyKey(companyId);
   const n = await redis.incr(key);
-  await redis.expire(key, 120);
+  // above the worst turn: 60 s of calls plus a last model call and its tools (review 4)
+  await redis.expire(key, 240);
   if (n > AI_IN_FLIGHT_PER_COMPANY) {
     await redis.decr(key);
     return null;
@@ -209,7 +210,10 @@ export async function processBotAi(
     const { calls, tokens } = loop;
     // a write tool found the conversation changed: nothing is applied (criterion 14)
     if (loop.kind === 'stopped') return { status: 'skip', calls, tokens };
-    const extras = { toolsUsed: loop.tools.map((t) => t.name), urls };
+    // the history names only tools this turn offered (review 3)
+    const offered = new Set(call.offered);
+    const used = loop.tools.filter((t) => offered.has(t.name)).map((t) => t.name);
+    const extras = { toolsUsed: used, urls };
     let final: AiResult;
     if (loop.kind === 'error') final = { error: loop.code, ...extras };
     else {

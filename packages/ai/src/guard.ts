@@ -30,6 +30,12 @@ for (const [net, prefix] of [
   ['fc00::', 7],
   ['fe80::', 10],
   ['ff00::', 8],
+  // NAT64 and 6to4 carry an IPv4 address that may be private (review 7)
+  ['64:ff9b::', 96],
+  ['64:ff9b:1::', 48],
+  ['2002::', 16],
+  // IPv4-compatible (::a.b.c.d, deprecated) is never a public destination
+  ['::', 96],
 ] as const) {
   blocked.addSubnet(net, prefix, 'ipv6');
 }
@@ -54,7 +60,12 @@ export function isBlockedAddress(address: string): boolean {
   return true;
 }
 
-const bareHost = (hostname: string) => hostname.replace(/^\[|\]$/g, '').toLowerCase();
+/** A host as compared with AI_PRIVATE_HOSTS: no brackets, no trailing dots (review 6). */
+const bareHost = (hostname: string) =>
+  hostname
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.+$/, '')
+    .toLowerCase();
 
 /** Parses `AI_PRIVATE_HOSTS` (comma-separated hostnames). */
 export function parsePrivateHosts(raw: string | undefined): string[] {

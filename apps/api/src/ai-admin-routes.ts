@@ -1,4 +1,5 @@
 import { SEARCH_CODE_TEXT, searchWeb, type WebOptions } from '@superbaileys/ai';
+import { takeInstanceSearch } from '@superbaileys/bot-engine';
 import {
   type AuditActor,
   type AuthCipher,
@@ -117,6 +118,10 @@ export function registerAiAdminRoutes(app: FastifyInstance, c: AiAdminContext): 
       const settings = await sys((tx) => readAiSettings(tx));
       const config = searchConfigOf(settings, c.settingsCipher);
       if (!config) return { ok: false, code: 'no_provider', text: 'Nenhum provedor configurado.' };
+      // a test spends the provider's credits too: it counts in the month (review 5)
+      if (!(await takeInstanceSearch(redis, settings.searchMonthlyInstance, new Date()))) {
+        return { ok: false, code: 'search_limit', text: 'Limite de buscas do mês atingido.' };
+      }
       const r = await searchWeb(config, query.trim(), c.web);
       if (!r.ok) return { ok: false, code: r.code, text: SEARCH_CODE_TEXT[r.code] };
       return { ok: true, results: r.results.map((h) => ({ title: h.title, url: h.url })) };
