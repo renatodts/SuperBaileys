@@ -307,3 +307,26 @@ button.link {
 .tool-row .chip {
   margin-inline-start: 6px;
 }
+
+/* 18-ai-tools S3: the skill editor (Bots › Skills, Admin › IA) */
+.skill-form {
+  display: grid;
+  gap: 12px;
+  max-width: 760px;
+}
+.skill-form label {
+  display: grid;
+  gap: 4px;
+}
+.skill-form textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  resize: vertical;
+}
+.skill-form .counter {
+  justify-self: end;
+  font-size: 12px;
+}
+.skills-page h2 {
+  margin-top: 24px;
+}

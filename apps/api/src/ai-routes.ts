@@ -9,13 +9,17 @@ import {
   checkTranscript,
   createAiAgent,
   createConnection,
+  createSkill,
   deleteAiAgent,
   deleteConnection,
+  deleteSkill,
   duplicateAiAgent,
   getAiAgent,
+  getSkill,
   InboxError,
   listAiAgents,
   listConnections,
+  listSkills,
   MODELS_SHOWN,
   prepareSimAi,
   readAiSettings,
@@ -27,6 +31,7 @@ import {
   toolSetup,
   updateAiAgent,
   updateConnection,
+  updateSkill,
   usageReport,
   useConnection,
 } from '@superbaileys/db';
@@ -144,6 +149,16 @@ const simAiBody = simulateBody
       .max(1000),
   })
   .strict();
+
+const skillBody = z
+  .object({
+    companyId: z.string().uuid(),
+    name: z.string().max(1000),
+    when: z.string().max(5000),
+    content: z.string().max(100_000),
+  })
+  .strict();
+const skillPatch = skillBody.omit({ companyId: true }).partial().strict();
 
 const defined = <T extends Record<string, unknown>>(o: T) =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as {
@@ -599,6 +614,49 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
     '/ai-agents/:id',
     authed(async (req, reply, auth) => {
       await scoped(auth, (tx) => deleteAiAgent(tx, actorOf(auth), idParam(req)));
+      return reply.code(204).send();
+    }),
+  );
+
+  // ---------------------------------------------------------------- skills (S3, 20-23)
+
+  app.get(
+    '/ai-skills',
+    authed(async (req, _reply, auth) => {
+      const { companyId } = parse(z.object({ companyId: z.string().uuid() }), req.query);
+      return scoped(auth, (tx) => listSkills(tx, actorOf(auth), companyId));
+    }),
+  );
+
+  app.post(
+    '/ai-skills',
+    authed(async (req, reply, auth) => {
+      const body = parse(skillBody, req.body);
+      const created = await scoped(auth, (tx) => createSkill(tx, actorOf(auth), body));
+      return reply.code(201).send(created);
+    }),
+  );
+
+  app.get(
+    '/ai-skills/:id',
+    authed(async (req, _reply, auth) =>
+      scoped(auth, (tx) => getSkill(tx, actorOf(auth), idParam(req))),
+    ),
+  );
+
+  app.patch(
+    '/ai-skills/:id',
+    authed(async (req, _reply, auth) => {
+      const id = idParam(req);
+      const body = defined(parse(skillPatch, req.body));
+      return scoped(auth, (tx) => updateSkill(tx, actorOf(auth), id, body));
+    }),
+  );
+
+  app.delete(
+    '/ai-skills/:id',
+    authed(async (req, reply, auth) => {
+      await scoped(auth, (tx) => deleteSkill(tx, actorOf(auth), idParam(req)));
       return reply.code(204).send();
     }),
   );

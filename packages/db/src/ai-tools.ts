@@ -201,7 +201,7 @@ export async function setAgentSkills(
   if (rows.length > 0) await tx.insert(aiAgentSkills).values(rows);
 }
 
-/** The agent's ticked skill ids, company and global, in the order they were ticked. */
+/** The agent's ticked skill ids, company and global (no meaningful order). */
 export async function agentSkillIds(tx: Tx, agentId: string): Promise<string[]> {
   const rows = await tx
     .select({ skillId: aiAgentSkills.skillId, globalSkillId: aiAgentSkills.globalSkillId })
