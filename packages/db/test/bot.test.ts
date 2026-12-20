@@ -731,7 +731,7 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
     const first = await inX((tx) =>
       simulate(tx, actor, { companyId: id.x, flow: menuFlowWithTag() }),
     );
-    expect(first.replies).toEqual(['Olá, !\n\nEscolha:\n1. Idade\n2. Falar com atendente\n3. Fim']);
+    expect(first.replies).toEqual(['Olá!\n\nEscolha:\n1. Idade\n2. Falar com atendente\n3. Fim']);
     const second = await inX((tx) =>
       simulate(tx, actor, {
         companyId: id.x,
