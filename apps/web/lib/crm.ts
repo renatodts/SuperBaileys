@@ -212,3 +212,20 @@ export interface ImportReport {
   newTags: string[];
   company: { id: string; name: string };
 }
+
+/**
+ * The fields a save sends: only those the user changed since editing started, never a value
+ * a colleague saved meanwhile (criterion 48, review finding 2). '' clears a field.
+ */
+export function changedFields(
+  keys: string[],
+  base: Record<string, string>,
+  draft: Record<string, string>,
+): Record<string, string | null> {
+  const fields: Record<string, string | null> = {};
+  for (const k of keys) {
+    const now = draft[k] ?? '';
+    if (now !== (base[k] ?? '')) fields[k] = now === '' ? null : now;
+  }
+  return fields;
+}

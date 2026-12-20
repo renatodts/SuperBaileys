@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activityText,
+  changedFields,
   contactName,
   type FieldDef,
   fieldValueLabel,
@@ -137,5 +138,16 @@ describe('user text is never HTML (criterion 49a, PO Q10d)', () => {
       join(root, 'inbox.tsx'),
     ];
     for (const f of files) expect(readFileSync(f, 'utf8')).not.toContain('dangerouslySetInnerHTML');
+  });
+});
+
+describe('changedFields (criterion 48, review finding 2)', () => {
+  it('sends only what the user changed, not what a colleague saved meanwhile', () => {
+    const base = { plano: 'Ouro', cpf: '123', nota: 'x' };
+    const draft = { plano: 'Prata', cpf: '123', nota: '' };
+    expect(changedFields(['plano', 'cpf', 'nota'], base, draft)).toEqual({
+      plano: 'Prata',
+      nota: null,
+    });
   });
 });

@@ -243,10 +243,16 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
 }
 
 /** Trimmed name of 1-120 characters, or null for an empty one (criterion 9). */
+/** Control characters (NUL above all, which Postgres refuses in text) are never stored. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: finding control characters is the point
+export const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
 export function cleanName(raw: string | null): string | null {
   if (raw === null) return null;
   const name = raw.trim();
-  if (name.length > NAME_MAX) throw new InboxError(400, 'invalid_request');
+  if (name.length > NAME_MAX || CONTROL_CHARS.test(name)) {
+    throw new InboxError(400, 'invalid_request');
+  }
   return name === '' ? null : name;
 }
 
@@ -382,7 +388,9 @@ export interface TagDef extends TagView {
 /** Trimmed tag name of 1-40 characters (criterion 15). */
 export function cleanTagName(raw: string): string {
   const name = raw.trim().replace(/\s+/g, ' ');
-  if (name.length < 1 || name.length > TAG_NAME_MAX) throw new InboxError(400, 'invalid_request');
+  if (name.length < 1 || name.length > TAG_NAME_MAX || CONTROL_CHARS.test(name)) {
+    throw new InboxError(400, 'invalid_request');
+  }
   return name;
 }
 
@@ -608,7 +616,7 @@ export interface FieldDef {
 
 function cleanLabel(raw: string): string {
   const label = raw.trim().replace(/\s+/g, ' ');
-  if (label.length < 1 || label.length > FIELD_LABEL_MAX) {
+  if (label.length < 1 || label.length > FIELD_LABEL_MAX || CONTROL_CHARS.test(label)) {
     throw new InboxError(400, 'invalid_request');
   }
   return label;
@@ -620,6 +628,7 @@ function cleanOptions(type: FieldType, raw: string[] | undefined): string[] {
     return [];
   }
   const options = (raw ?? []).map((o) => o.trim().replace(/\s+/g, ' '));
+  if (options.some((o) => CONTROL_CHARS.test(o))) throw new InboxError(400, 'invalid_request');
   if (options.length < 1 || options.length > FIELD_OPTIONS_MAX) {
     throw new InboxError(400, 'invalid_request');
   }
@@ -656,6 +665,7 @@ export function parseFieldValue(
   if (typeof raw !== 'string') return { ok: false };
   const v = raw.trim();
   if (v === '') return { ok: true, value: null };
+  if (CONTROL_CHARS.test(v)) return { ok: false };
   switch (def.type) {
     case 'text':
       return v.length <= FIELD_TEXT_MAX ? { ok: true, value: v } : { ok: false };
@@ -919,6 +929,8 @@ export async function importContacts(
     throw new InboxError(400, 'invalid_csv', { reason: 'no_phone_column' });
   }
   const index = await phoneIndex(tx, co.id);
+  // Same lock as "Nova etiqueta", so the 100-tag limit holds against both (criterion 38).
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tags:${co.id}`}))`);
   const existingTags = await tx
     .select({ id: tags.id, name: tags.name })
     .from(tags)
@@ -1057,10 +1069,18 @@ export async function importContacts(
   }
   for (const p of planned) {
     if (!p.existing) continue;
+    // Re-read under a row lock: an edit an attendant saved since the plan was made stays
+    // (criterion 36, review finding 1).
+    const [fresh] = await tx
+      .select({ name: contacts.name, customFields: contacts.customFields })
+      .from(contacts)
+      .where(eq(contacts.id, p.existing.id))
+      .for('update');
+    if (!fresh) continue;
     const set: Partial<typeof contacts.$inferInsert> = { updatedAt: now };
-    if (!p.existing.name && p.name) set.name = p.name;
+    if (!fresh.name && p.name) set.name = p.name;
     if (Object.keys(p.fields).length > 0) {
-      set.customFields = { ...(p.existing.customFields as object), ...p.fields };
+      set.customFields = { ...(fresh.customFields as object), ...p.fields };
     }
     await tx.update(contacts).set(set).where(eq(contacts.id, p.existing.id));
     linkRows(p.existing.id, p.tags);

@@ -2,7 +2,13 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
-import { FIELD_TYPES, type FieldDef, fieldValueLabel, keyFromLabel } from '../../lib/crm';
+import {
+  changedFields,
+  FIELD_TYPES,
+  type FieldDef,
+  fieldValueLabel,
+  keyFromLabel,
+} from '../../lib/crm';
 import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { ConfirmButton, ErrorLine } from '../ui';
@@ -56,6 +62,9 @@ export function FieldsEditor({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>({});
+  // What the fields held when editing started: only what the user changed is sent, so a value a
+  // colleague saved meanwhile is never put back (criterion 48, review finding 2).
+  const [base, setBase] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -64,18 +73,20 @@ export function FieldsEditor({
   }
 
   function start() {
-    setDraft(Object.fromEntries(definitions.map((d) => [d.key, inputValue(values[d.key])])));
+    const current = Object.fromEntries(definitions.map((d) => [d.key, inputValue(values[d.key])]));
+    setDraft(current);
+    setBase(current);
     setError(null);
     setEditing(true);
   }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const fields: Record<string, string | null> = {};
-    for (const d of definitions) {
-      const now = draft[d.key] ?? '';
-      if (now !== inputValue(values[d.key])) fields[d.key] = now === '' ? null : now;
-    }
+    const fields = changedFields(
+      definitions.map((d) => d.key),
+      base,
+      draft,
+    );
     if (Object.keys(fields).length === 0) {
       setEditing(false);
       return;

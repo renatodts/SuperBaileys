@@ -11,7 +11,10 @@ export function decodeCsv(bytes: Uint8Array): string {
   } catch {
     text = new TextDecoder('windows-1252').decode(bytes);
   }
-  return text.replace(/^\uFEFF/, '');
+  // Control characters other than tab and line breaks are dropped: Postgres refuses NUL in
+  // text, and no cell needs them (review finding 3).
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: finding control characters is the point
+  return text.replace(/^\uFEFF/, '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '');
 }
 
 /** `,`, `;` or tab: the one that appears most often outside quotes in the header line. */
@@ -146,7 +149,7 @@ export function mapColumns(header: string[], fields: { key: string; label: strin
       if (map.tags === null) map.tags = col;
       return;
     }
-    const byKey = fields.find((f) => f.key === raw.trim());
+    const byKey = fields.find((f) => fold(f.key) === h);
     const byLabel = fields.find((f) => fold(f.label) === h);
     const field = byKey ?? byLabel;
     if (field && !map.fields.has(field.key)) {
