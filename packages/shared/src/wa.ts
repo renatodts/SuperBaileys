@@ -127,6 +127,8 @@ export const waInboundSchema = z.object({
     .optional(),
   location: z.object({ latitude: z.number(), longitude: z.number() }).optional(),
   quotedId: z.string().optional(),
+  /** WhatsApp's forwarding score (14-forwarded); a bad value parses as absent, never drops the message. */
+  forwardingScore: z.number().int().positive().optional().catch(undefined),
   /** True when WhatsApp delivered it in the offline batch (upsert type `append`). */
   offline: z.boolean(),
 });

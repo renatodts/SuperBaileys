@@ -350,6 +350,15 @@
   font-weight: 600;
   margin-bottom: 3px;
 }
+.bubble .forwarded {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
 .bubble .deleted,
 .media-state {
   font-style: italic;
