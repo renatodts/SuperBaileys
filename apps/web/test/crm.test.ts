@@ -110,3 +110,32 @@ describe('activityText (criterion 30)', () => {
     expect(activityText(row('contact.create', {}))).toBe('Ana criou o contato');
   });
 });
+
+describe('user text is never HTML (criterion 49a, PO Q10d)', () => {
+  it('renders a <script> tag name as text', async () => {
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { TagChips } = await import('../app/contacts/contacts');
+    const html = renderToStaticMarkup(
+      createElement(TagChips, {
+        tags: [{ id: 't1', name: '<script>alert(1)</script>', color: 'red' }],
+      }),
+    );
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(html).not.toContain('<script>');
+  });
+
+  it('no CRM or inbox screen injects HTML', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const root = join(__dirname, '../app');
+    const files = [
+      ...readdirSync(join(root, 'contacts'), { recursive: true })
+        .map(String)
+        .filter((f) => f.endsWith('.tsx'))
+        .map((f) => join(root, 'contacts', f)),
+      join(root, 'inbox.tsx'),
+    ];
+    for (const f of files) expect(readFileSync(f, 'utf8')).not.toContain('dangerouslySetInnerHTML');
+  });
+});

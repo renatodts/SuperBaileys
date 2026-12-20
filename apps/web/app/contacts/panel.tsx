@@ -1,0 +1,103 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '../../lib/client';
+import { type ContactDetail, contactName, phoneLabel } from '../../lib/crm';
+import { useRealtime } from '../chrome';
+import { Icon } from '../visual';
+import { FieldsEditor } from './fields';
+import { TagEditor } from './tags';
+
+/**
+ * The contact beside a conversation (08-crm S6, criteria 47-49): tags and fields without leaving
+ * the inbox; a full-width drawer on narrow screens. Text only, never HTML (criterion 49a).
+ */
+export function ContactPanel({ contactId, onClose }: { contactId: string; onClose: () => void }) {
+  const [contact, setContact] = useState<ContactDetail | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setContact(await api<ContactDetail>(`/contacts/${contactId}`));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [contactId]);
+
+  useEffect(() => {
+    setContact(null);
+    void load();
+  }, [load]);
+
+  // Criterion 48: a change elsewhere refetches; an open field edit keeps its draft (FieldsEditor).
+  useRealtime(
+    (e) => {
+      if (e.kind === 'contact' && (!e.contactId || e.contactId === contactId)) void load();
+    },
+    () => void load(),
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
+    <aside className="contact-panel" aria-label="Contato">
+      <header>
+        <h2>Contato</h2>
+        <button type="button" className="icon-button" onClick={onClose}>
+          <Icon name="close" size={18} />
+          <span className="sr">Fechar</span>
+        </button>
+      </header>
+      {failed && (
+        <p className="error" role="alert">
+          Não foi possível carregar o contato.{' '}
+          <button type="button" onClick={() => void load()}>
+            Tentar de novo
+          </button>
+        </p>
+      )}
+      {!contact && !failed && (
+        <p className="muted" aria-busy="true">
+          Carregando…
+        </p>
+      )}
+      {contact && (
+        <>
+          <div className="panel-who">
+            <strong>{contactName(contact.name)}</strong>
+            <span className="muted">{phoneLabel(contact.phone)}</span>
+            <span className="muted">{contact.company.name}</span>
+          </div>
+          <section aria-label="Etiquetas do contato">
+            <h3>Etiquetas</h3>
+            <TagEditor
+              contactId={contact.id}
+              companyId={contact.company.id}
+              tags={contact.tags}
+              onChanged={() => void load()}
+            />
+          </section>
+          <section aria-label="Campos do contato">
+            <h3>Campos</h3>
+            <FieldsEditor
+              contactId={contact.id}
+              definitions={contact.definitions}
+              values={contact.fields}
+              onSaved={() => void load()}
+            />
+          </section>
+          <a className="button" href={`/contacts/${contact.id}`}>
+            Ver contato
+          </a>
+        </>
+      )}
+    </aside>
+  );
+}
