@@ -38,9 +38,11 @@ export async function uploadFile<T>(
   path: string,
   file: Blob,
   query: Record<string, string>,
+  method: 'POST' | 'PUT' = 'POST',
 ): Promise<T> {
-  const res = await fetch(`/api${path}?${new URLSearchParams(query)}`, {
-    method: 'POST',
+  const qs = new URLSearchParams(query).toString();
+  const res = await fetch(`/api${path}${qs ? `?${qs}` : ''}`, {
+    method,
     headers: { 'x-sb-csrf': '1', 'content-type': file.type || 'application/octet-stream' },
     body: file,
     cache: 'no-store',

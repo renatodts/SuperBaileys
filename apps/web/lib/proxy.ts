@@ -38,6 +38,9 @@ export async function forward(
   }
   const fwd = req.headers.get('x-forwarded-for');
   if (fwd) headers.set('x-forwarded-for', fwd.split(',')[0]?.trim() ?? '');
+  // 06-white-label criterion 25: the host the browser used decides the agency's brand and pin.
+  const host = req.headers.get('host')?.replace(/:\d+$/, '').toLowerCase();
+  if (host) headers.set('x-forwarded-host', host);
   const proto = req.headers.get('x-forwarded-proto') ?? incoming.protocol.replace(':', '');
   headers.set('x-forwarded-proto', proto.split(',')[0]?.trim() ?? 'http');
   const hasBody = req.method !== 'GET' && req.method !== 'HEAD';

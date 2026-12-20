@@ -36,6 +36,22 @@ describe('web -> api proxy (door 5, AD-017)', () => {
     expect(res.headers.get('x-internal')).toBeNull();
   });
 
+  it('sends the browser host without port as x-forwarded-host (06-white-label criterion 25)', async () => {
+    const seen: Headers[] = [];
+    const fake = (async (_url: URL, init: RequestInit) => {
+      seen.push(new Headers(init.headers));
+      return new Response('{}');
+    }) as unknown as typeof fetch;
+    await forward(
+      new Request('http://p/api/me', { headers: { host: 'Painel.Sol.com.br:443' } }),
+      ['me'],
+      'http://api',
+      fake,
+    );
+    expect(seen[0]?.get('x-forwarded-host')).toBe('painel.sol.com.br');
+    expect(seen[0]?.get('host')).toBeNull();
+  });
+
   it('answers 502 when the api is down and 404 on path tricks', async () => {
     const down = (async () => {
       throw new Error('ECONNREFUSED');

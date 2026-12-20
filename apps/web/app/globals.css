@@ -97,8 +97,26 @@ a {
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
-.topbar .brand {
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 700;
+}
+.brand img {
+  max-height: 32px;
+  max-width: 160px;
+  object-fit: contain;
+}
+.brand-login {
+  flex-direction: column;
+  gap: 6px;
+  font-size: 18px;
+  justify-self: center;
+}
+.brand-login img {
+  max-height: 56px;
+  max-width: 220px;
 }
 .topbar nav {
   display: flex;
@@ -597,4 +615,43 @@ main.page h2 {
 }
 .topbar a.who {
   text-decoration: none;
+}
+
+/* 06-white-label: Marca tab */
+.brand-settings .color-field {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.brand-settings input[type="color"] {
+  width: 44px;
+  height: 34px;
+  padding: 2px;
+}
+.brand-preview {
+  display: inline-flex;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+}
+.logo-preview {
+  max-height: 56px;
+  max-width: 220px;
+  object-fit: contain;
+  display: block;
+  margin-bottom: 8px;
+}
+label.button {
+  display: inline-block;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.preview-link {
+  color: var(--brand);
+  text-decoration: underline;
 }

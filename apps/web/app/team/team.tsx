@@ -10,7 +10,8 @@ import {
   ROLE_LABEL,
   resetLink,
 } from '../../lib/accounts';
-import { api } from '../../lib/client';
+import { DEFAULT_BRAND, domainLink } from '../../lib/brand';
+import { api, uploadFile } from '../../lib/client';
 import type { Me } from '../../lib/types';
 import { AuditList } from '../audit';
 import { TopBar } from '../chrome';
@@ -39,7 +40,14 @@ interface Invitation {
   state: 'pending' | 'expired';
 }
 
-type Tab = 'companies' | 'people' | 'invitations' | 'audit';
+type Tab = 'companies' | 'people' | 'invitations' | 'brand' | 'audit';
+
+interface BrandingSettings {
+  appName: string | null;
+  color: string | null;
+  logoUrl: string | null;
+  domain: string | null;
+}
 
 /** "Equipe" (05-accounts S4, S5, criteria 17-24, 28, 30, 33). */
 export function Team({ me }: { me: Me }) {
@@ -47,6 +55,7 @@ export function Team({ me }: { me: Me }) {
   const [tab, setTab] = useState<Tab>(master ? 'companies' : 'people');
   const [companies, setCompanies] = useState<Company[]>([]);
   const [link, setLink] = useState<{ url: string; note: string } | null>(null);
+  const [settings, setSettings] = useState<BrandingSettings | null>(null);
   const { error, busy, run } = useRunner();
 
   const loadCompanies = useCallback(async () => {
@@ -56,12 +65,20 @@ export function Team({ me }: { me: Me }) {
   useEffect(() => {
     void loadCompanies();
   }, [loadCompanies]);
+  // 06-white-label: the master's brand settings, and the domain for second links (criterion 24)
+  useEffect(() => {
+    if (!master) return;
+    api<BrandingSettings>('/account/branding')
+      .then(setSettings)
+      .catch(() => undefined);
+  }, [master]);
 
   const tabs: { id: Tab; label: string }[] = master
     ? [
         { id: 'companies', label: 'Empresas' },
         { id: 'people', label: 'Pessoas' },
         { id: 'invitations', label: 'Convites' },
+        { id: 'brand', label: 'Marca' },
         { id: 'audit', label: 'Auditoria' },
       ]
     : [
@@ -80,7 +97,14 @@ export function Team({ me }: { me: Me }) {
         <h1>Equipe</h1>
         <Tabs tabs={tabs} value={tab} onChange={setTab} />
         <ErrorLine error={error} />
-        {link && <OnceLink url={link.url} note={link.note} onClose={() => setLink(null)} />}
+        {link && (
+          <OnceLink
+            url={link.url}
+            altUrl={domainLink(settings?.domain, link.url)}
+            note={link.note}
+            onClose={() => setLink(null)}
+          />
+        )}
         {tab === 'companies' && master && (
           <Companies list={companies} reload={loadCompanies} run={run} busy={busy} />
         )}
@@ -95,6 +119,9 @@ export function Team({ me }: { me: Me }) {
           />
         )}
         {tab === 'invitations' && <Invitations run={run} onInvite={showInvite} />}
+        {tab === 'brand' && master && settings && (
+          <BrandTab settings={settings} onChange={setSettings} />
+        )}
         {tab === 'audit' && master && <AuditList path="/account/audit" showAgency={false} />}
       </main>
     </div>
@@ -519,5 +546,127 @@ function Invitations({ run, onInvite }: { run: Run; onInvite: (token: string) =>
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** "Marca" (06-white-label S1, S2, criteria 8, 14). Saving reloads the page with the new brand. */
+function BrandTab({
+  settings,
+  onChange,
+}: {
+  settings: BrandingSettings;
+  onChange: (s: BrandingSettings) => void;
+}) {
+  const [appName, setAppName] = useState(settings.appName ?? '');
+  const [color, setColor] = useState(settings.color ?? DEFAULT_BRAND.color);
+  const { error, busy, run } = useRunner();
+
+  async function save(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const r = await run(() =>
+      api<BrandingSettings>('/account/branding', {
+        method: 'PATCH',
+        body: { appName: appName.trim() || null, color },
+      }),
+    );
+    if (r) window.location.reload();
+  }
+  async function reset() {
+    const r = await run(() =>
+      api<BrandingSettings>('/account/branding', {
+        method: 'PATCH',
+        body: { appName: null, color: null },
+      }),
+    );
+    if (r) window.location.reload();
+  }
+  async function upload(file: File) {
+    const r = await run(() =>
+      uploadFile<BrandingSettings>('/account/branding/logo', file, {}, 'PUT'),
+    );
+    if (r) onChange(r);
+  }
+  async function removeLogo() {
+    const r = await run(() =>
+      api<BrandingSettings>('/account/branding/logo', { method: 'DELETE' }),
+    );
+    if (r) onChange(r);
+  }
+
+  return (
+    <section className="brand-settings">
+      <ErrorLine error={error} />
+      <form className="inline" onSubmit={save} aria-label="Marca">
+        <label>
+          Nome do app
+          <input
+            value={appName}
+            placeholder={DEFAULT_BRAND.appName}
+            maxLength={40}
+            onChange={(e) => setAppName(e.target.value)}
+          />
+        </label>
+        <label>
+          Cor principal
+          <span className="color-field">
+            <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
+            <input
+              aria-label="Cor em hexadecimal"
+              value={color}
+              size={8}
+              maxLength={7}
+              onChange={(e) => setColor(e.target.value)}
+            />
+          </span>
+        </label>
+        <div className="brand-preview" style={{ '--brand': color } as React.CSSProperties}>
+          <button type="button" className="primary" tabIndex={-1}>
+            Botão
+          </button>
+          <span className="preview-link">Exemplo de link</span>
+        </div>
+        <button type="submit" className="primary" disabled={busy}>
+          Salvar
+        </button>
+        <button type="button" disabled={busy} onClick={() => void reset()}>
+          Voltar ao padrão
+        </button>
+      </form>
+      <h2>Logo</h2>
+      {settings.logoUrl ? (
+        // biome-ignore lint/performance/noImgElement: same-origin logo preview
+        <img className="logo-preview" src={settings.logoUrl} alt="Logo atual" />
+      ) : (
+        <p className="muted">Sem logo. O nome do app aparece sozinho.</p>
+      )}
+      <div className="row-actions">
+        <label className="button">
+          Enviar logo
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) void upload(f);
+            }}
+          />
+        </label>
+        {settings.logoUrl && (
+          <ConfirmButton
+            label="Remover logo"
+            question="Remover o logo? O nome do app passa a aparecer sozinho."
+            onConfirm={removeLogo}
+          />
+        )}
+      </div>
+      <p className="muted">PNG, JPEG ou WebP de até 512 KB.</p>
+      <p>
+        {settings.domain
+          ? `Domínio próprio: ${settings.domain}`
+          : 'Domínio próprio: nenhum. Peça ao administrador da instância para configurar.'}
+      </p>
+    </section>
   );
 }

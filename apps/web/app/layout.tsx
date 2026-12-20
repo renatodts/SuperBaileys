@@ -1,12 +1,28 @@
+import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import { brandVars } from '../lib/brand';
+import { loadBrand } from '../lib/server';
+import { BrandProvider } from './brand';
 import './globals.css';
 
-export const metadata = { title: 'SuperBaileys' };
+export const dynamic = 'force-dynamic';
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+// 06-white-label criteria 5, 13: the title, favicon and colours of the request's brand.
+export async function generateMetadata(): Promise<Metadata> {
+  const brand = await loadBrand();
+  return {
+    title: brand.appName,
+    ...(brand.logoUrl ? { icons: { icon: brand.logoUrl } } : {}),
+  };
+}
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const brand = await loadBrand();
   return (
-    <html lang="pt-BR">
-      <body>{children}</body>
+    <html lang="pt-BR" style={brandVars(brand)}>
+      <body>
+        <BrandProvider brand={brand}>{children}</BrandProvider>
+      </body>
     </html>
   );
 }

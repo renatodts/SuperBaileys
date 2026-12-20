@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/client';
+import { BrandMark } from '../brand';
 import { ErrorLine, useRunner } from '../ui';
 
 /** First install (05-accounts criteria 1, 2, 8): creates the super-admin with the log's code. */
@@ -39,6 +40,7 @@ export default function SetupPage() {
   return (
     <main className="login">
       <form onSubmit={submit}>
+        <BrandMark size="login" />
         <h1>Primeira instalação</h1>
         <p className="muted">
           Crie a conta de super-admin desta instalação. O código de instalação aparece no log da api

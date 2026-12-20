@@ -62,6 +62,32 @@ the `deploy` job calls Dokploy's `compose.deploy` API, which pulls `main` and re
   `DOKPLOY_API_KEY` (Dokploy: Settings, Profile, API) and `DOKPLOY_COMPOSE_ID`. Without them the
   deploy job skips with a notice.
 
+## Agency domain (white-label)
+
+Each agency's master sets the app name, a main colour and a logo in **Equipe > Marca**; the panel,
+the login, the page title and the favicon follow them. The super-admin can also give an agency its
+own domain (for example `painel.agenciasol.com.br`): the login page there shows the agency's brand,
+only that agency's people can log in there, and invite links get a second copy on that domain.
+
+The panel does not provision domains yet. For each agency domain, the operator:
+
+1. **Admin > Agências > Editar > Domínio próprio**: enter the host only (no `https://`, no path)
+   and save. You cannot use the host you are on now; the main host never belongs to an agency.
+2. **DNS (the agency does this, in its own DNS)**: an `A` record from the domain to the server's
+   public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a
+   Cloudflare-proxied (orange cloud) host of another Cloudflare account: Cloudflare answers
+   error 1014 "CNAME Cross-User Banned".
+3. **Dokploy**: in the compose service, **Domains > Add Domain**: the host, service `web`, port
+   `3000`, HTTPS on, certificate provider Let's Encrypt. Let's Encrypt validates over HTTP, so the
+   DNS of step 2 must already resolve and ports 80/443 must be open.
+4. **Redeploy**: Dokploy applies domains only when the compose is deployed. Run the `ci` workflow
+   by hand (Actions > ci > Run workflow on `main`) once `main` is green, so the `deploy` job
+   deploys a tested commit; do not press Dokploy's own Deploy button. Every service restarts:
+   WhatsApp numbers reconnect by themselves, without QR, within a minute.
+5. Open `https://<domain>/login`: it should show the agency's logo and name.
+
+Removing the domain in Admin stops the pin at once; remove it from Dokploy at the next deploy.
+
 ## Tenant isolation
 
 Every table under `agencies` carries `agency_id` and has forced row level security; company-scoped
