@@ -279,7 +279,7 @@ fieldset.status-filter {
   justify-content: space-between;
   gap: 8px;
 }
-.chat-deals h2 {
+.chat-deals :where(h2) {
   margin: 0;
   font-size: 1.1rem;
 }
