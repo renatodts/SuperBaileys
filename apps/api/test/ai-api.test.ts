@@ -715,4 +715,46 @@ describe('14-ai-step: the flow "Testar" at an AI step and the agent in use', () 
       ).statusCode,
     ).toBe(403);
   });
+  it('"Testar" follows "Sem decisão" after maxTurns, without a model call (33, review 4)', async () => {
+    const yuri = await as('yuri');
+    const ai = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Curta' })).json().id;
+    const flow = {
+      version: 2,
+      start: 'vendas',
+      steps: {
+        vendas: {
+          type: 'ai',
+          agentId: ai,
+          goal: 'Vender',
+          routes: [],
+          maxTurns: 1,
+          noDecision: 'fim',
+        },
+        fim: { type: 'end', text: 'Sem decisão' },
+      },
+    };
+    const first = (await yuri.post('/bot-agents/simulate', { companyId: id.y, flow })).json();
+    const turn = (state: unknown, text: string) =>
+      yuri.post('/bot-agents/simulate-ai', {
+        companyId: id.y,
+        flow,
+        state,
+        transcript: [{ role: 'customer', text }],
+      });
+    const one = (await turn(first.state, 'oi')).json();
+    expect(one).toMatchObject({ ok: true, replies: ['Olá!'] });
+    const answered = (
+      await yuri.post('/bot-agents/simulate', {
+        companyId: id.y,
+        flow,
+        state: one.state,
+        text: 'quero',
+      })
+    ).json();
+    expect(answered).toMatchObject({ awaitingAi: true });
+    p.requests.length = 0;
+    const two = (await turn(answered.state, 'quero')).json();
+    expect(p.requests).toHaveLength(0);
+    expect(two).toMatchObject({ ok: true, replies: ['Sem decisão'], ended: { reason: 'end' } });
+  });
 });

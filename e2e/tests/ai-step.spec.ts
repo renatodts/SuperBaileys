@@ -128,12 +128,23 @@ test('a "Chat com IA" step answers in "Testar" and calls a route', async ({ page
   await expect(step.getByRole('combobox', { name: 'Agente de IA' })).toHaveValue(ai.id);
   await expect(step.getByLabel('Objetivo desta etapa')).toHaveValue('Descobrir a cor da camiseta');
   await expect(step).toContainText('Atendente: sempre disponível');
+  // two routes, then the first removed: the one that moves up keeps its own fields (review 5)
   await step.getByRole('button', { name: 'Adicionar rota' }).click();
+  const old = step.getByRole('group', { name: 'Rota 1' });
+  await old.getByLabel('Nome').fill('velha');
+  await old.getByLabel('Campos que a rota pede').fill('campo_a');
+  await old.getByLabel('Campos que a rota pede').blur();
+  await step.getByRole('button', { name: 'Adicionar rota' }).click();
+  const second = step.getByRole('group', { name: 'Rota 2' });
+  await second.getByLabel('Nome').fill('pedido');
+  await second.getByLabel('Quando usar').fill('quando o cliente escolher a cor');
+  await second.getByLabel('Campos que a rota pede').fill('produto');
+  await second.getByLabel('Campos que a rota pede').blur();
+  await old.getByRole('button', { name: 'Remover' }).click();
   const route = step.getByRole('group', { name: 'Rota 1' });
-  await route.getByLabel('Nome').fill('pedido');
-  await route.getByLabel('Quando usar').fill('quando o cliente escolher a cor');
-  await route.getByLabel('Campos que a rota pede').fill('produto');
-  await route.getByLabel('Campos que a rota pede').blur();
+  await expect(route.getByLabel('Nome')).toHaveValue('pedido');
+  await expect(route.getByLabel('Campos que a rota pede')).toHaveValue('produto');
+  await expect(step.getByRole('group', { name: 'Rota 2' })).toHaveCount(0);
   await route.getByRole('combobox', { name: 'Vai para' }).selectOption('fim');
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect(page.getByRole('status').first()).toHaveText('Salvo.');

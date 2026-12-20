@@ -536,6 +536,45 @@ describe('S1: the AI step on a real conversation', () => {
     expect((await runOf((await conv()).id))?.turn).toBe(out.schedule.ai?.turn);
   });
 
+  it('a retried inbound job after the AI replied queues nothing (13, review 1)', async () => {
+    const { e, out } = await customer('oi');
+    const ref = refOf(out.schedule.ai as NonNullable<typeof out.schedule.ai>);
+    await applyAiTurn(
+      app.db,
+      ref,
+      { aiAgentName: 'V', stepId: 'vendas' },
+      { choice: { kind: 'reply', text: 'Olá!' } },
+    );
+    const again = await botOnInbound(app.db, e);
+    expect(again.schedule.ai).toBeUndefined();
+  });
+
+  it('a retried offline-batch message queues nothing (38, review 2)', async () => {
+    const first = await customer('oi');
+    const ref = refOf(first.out.schedule.ai as NonNullable<typeof first.out.schedule.ai>);
+    await applyAiTurn(
+      app.db,
+      ref,
+      { aiAgentName: 'V', stepId: 'vendas' },
+      { choice: { kind: 'reply', text: 'Olá!' } },
+    );
+    const { e } = await customer('mensagem do lote', { offline: true });
+    const again = await botOnInbound(app.db, { ...e, offline: true });
+    expect(again.schedule.ai).toBeUndefined();
+  });
+
+  it('a retry after an opening waits for the customer (5, review 3)', async () => {
+    await inX((tx) => updateAgent(tx, actor, mainId, { flow: mainFlow({ opening: 'Oi!' }) }));
+    const { e, out } = await customer('oi');
+    expect(out.schedule.ai).toBeUndefined();
+    const c = await conv();
+    await withSystem(owner.db, (tx) =>
+      tx.update(messages).set({ status: 'sent' }).where(eq(messages.conversationId, c.id)),
+    );
+    const again = await botOnInbound(app.db, e);
+    expect(again.schedule.ai).toBeUndefined();
+  });
+
   it('the AI messages count in the agent message limit (40)', async () => {
     await inX((tx) => updateAgent(tx, actor, mainId, { maxMessages: 1 }));
     const ref = await aiTurnFor('oi');

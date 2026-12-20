@@ -570,10 +570,10 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
     return out;
   }
   const turn = run.turn + 1;
-  await tx
-    .update(botRuns)
-    .set({ state: result.state, messagesSent: sent, turn })
-    .where(eq(botRuns.id, run.id));
+  // marks the turn whose AI answer is owed, so a retried inbound job re-queues only that one
+  const { aiQueued: _owed, ...kept } = result.state;
+  const state: RunState = result.awaitAi ? { ...kept, aiQueued: turn } : kept;
+  await tx.update(botRuns).set({ state, messagesSent: sent, turn }).where(eq(botRuns.id, run.id));
   out.schedule.idle = {
     agencyId: c.agencyId,
     companyId: c.companyId,
@@ -708,10 +708,16 @@ export function agentServes(
  * waits on an `ai` step and this is the latest customer message, the AI turn is queued again
  * with the same job id, so a crash between the commit and the enqueue never loses it.
  */
-async function requeueAi(tx: Tx, c: Conversation, messageId: string): Promise<BotOutcome> {
-  if (c.ownerType !== 'bot' || c.botOff) return none();
+async function requeueAi(
+  tx: Tx,
+  c: Conversation,
+  messageId: string,
+  offline: boolean,
+): Promise<BotOutcome> {
+  if (offline || c.ownerType !== 'bot' || c.botOff) return none();
   const run = await activeRun(tx, c.id);
-  if (!run) return none();
+  // only a turn still waiting on the AI: never after its reply, an opening or a skipped message
+  if (!run || (run.state as RunState).aiQueued !== run.turn) return none();
   const [latest] = await tx
     .select({ id: messages.id })
     .from(messages)
@@ -803,7 +809,7 @@ export async function botOnInbound(
             sql`${messages.payload}->>'botInputId' = ${msg.id}`,
           ),
         );
-      if (pending.length === 0) return requeueAi(tx, c, msg.id);
+      if (pending.length === 0) return requeueAi(tx, c, msg.id, ref.offline === true);
       if (c.ownerType === 'user' || c.botOff) {
         await tx
           .update(messages)
