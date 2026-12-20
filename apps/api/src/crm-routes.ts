@@ -1,15 +1,19 @@
 import {
   type ContactChanged,
   contactActivity,
+  createField,
   createTag,
+  deleteField,
   deleteTag,
   getContact,
   InboxError,
   listContacts,
+  listFields,
   listTags,
   setContactTag,
   type Tx,
   updateContact,
+  updateField,
   updateTag,
 } from '@superbaileys/db';
 import type { RealtimeEvent } from '@superbaileys/shared';
@@ -41,6 +45,9 @@ const listQuery = z.object({
 const patchBody = z
   .object({
     name: z.string().max(1000).nullable().optional(),
+    fields: z
+      .record(z.string().max(60), z.union([z.string().max(5000), z.number(), z.null()]))
+      .optional(),
   })
   .strict();
 
@@ -51,6 +58,23 @@ const tagPatch = z
   .object({ name: z.string().max(200).optional(), color: z.string().optional() })
   .strict();
 const companyQuery = z.object({ companyId: uuid.optional() });
+const fieldBody = z
+  .object({
+    companyId: uuid,
+    key: z.string().max(60),
+    label: z.string().max(200),
+    type: z.enum(['text', 'number', 'date', 'select']),
+    options: z.array(z.string().max(200)).max(200).optional(),
+  })
+  .strict();
+// key and type are not accepted: they never change (criterion 23).
+const fieldPatch = z
+  .object({
+    label: z.string().max(200).optional(),
+    options: z.array(z.string().max(200)).max(200).optional(),
+    move: z.enum(['up', 'down']).optional(),
+  })
+  .strict();
 
 export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): void {
   const { authed, scoped, idParam } = c;
@@ -112,6 +136,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       const changed = await scoped(auth, (tx) =>
         updateContact(tx, id, auth.actor, {
           ...(body.name !== undefined ? { name: body.name } : {}),
+          ...(body.fields !== undefined ? { fields: body.fields } : {}),
         }),
       );
       await changedContact(changed);
@@ -193,4 +218,55 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       }),
     );
   }
+
+  // ---------------------------------------------------------------- custom fields (S3)
+
+  app.get(
+    '/custom-fields',
+    authed(async (req, _reply, auth) => {
+      const q = parse(companyQuery, req.query);
+      if (!auth.access.ctx) return [];
+      return scoped(auth, (tx) => listFields(tx, q.companyId));
+    }),
+  );
+
+  app.post(
+    '/custom-fields',
+    authed(async (req, reply, auth) => {
+      const body = parse(fieldBody, req.body);
+      const field = await scoped(auth, (tx) => createField(tx, auth.actor, body));
+      await changedCompany({
+        agencyId: auth.access.ctx?.agencyId ?? '',
+        companyId: field.companyId,
+      });
+      return reply.code(201).send(field);
+    }),
+  );
+
+  app.patch(
+    '/custom-fields/:id',
+    authed(async (req, _reply, auth) => {
+      const id = idParam(req);
+      const body = parse(fieldPatch, req.body);
+      const changed = await scoped(auth, (tx) =>
+        updateField(tx, id, auth.actor, {
+          ...(body.label !== undefined ? { label: body.label } : {}),
+          ...(body.options !== undefined ? { options: body.options } : {}),
+          ...(body.move !== undefined ? { move: body.move } : {}),
+        }),
+      );
+      await changedCompany(changed);
+      const all = await scoped(auth, (tx) => listFields(tx));
+      return all.find((f) => f.id === id) ?? { id };
+    }),
+  );
+
+  app.delete(
+    '/custom-fields/:id',
+    authed(async (req, reply, auth) => {
+      const id = idParam(req);
+      await changedCompany(await scoped(auth, (tx) => deleteField(tx, id, auth.actor)));
+      return reply.code(204).send();
+    }),
+  );
 }

@@ -14,6 +14,7 @@ import type { Me } from '../../../lib/types';
 import { TopBar, useRealtime } from '../../chrome';
 import { ErrorLine } from '../../ui';
 import { Avatar, Icon } from '../../visual';
+import { FieldsEditor } from '../fields';
 import { TagEditor } from '../tags';
 
 /** The contact page (08-crm criteria 8-12, 28, 31). */
@@ -94,6 +95,15 @@ function ContactBody({
           companyId={contact.company.id}
           tags={contact.tags}
           onChanged={reload}
+        />
+      </section>
+      <section aria-label="Campos">
+        <h2>Campos</h2>
+        <FieldsEditor
+          contactId={contact.id}
+          definitions={contact.definitions}
+          values={contact.fields}
+          onSaved={reload}
         />
       </section>
       <section aria-label="Histórico">

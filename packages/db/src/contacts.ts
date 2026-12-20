@@ -9,6 +9,7 @@ import {
   contacts,
   contactTags,
   conversations,
+  customFields,
   tags,
   users,
   waNumbers,
@@ -210,6 +211,7 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     .where(eq(conversations.contactId, id))
     .orderBy(desc(conversations.lastMessageAt), desc(conversations.id));
   const tags = await tagsOf(tx, [id]);
+  const definitions = await listFields(tx, c.companyId);
   return {
     id: c.id,
     company: { id: c.companyId, name: companyName },
@@ -218,6 +220,7 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     onWhatsApp: !!(c.jid || c.lid),
     tags: tags.get(id) ?? [],
     fields: c.customFields as Record<string, unknown>,
+    definitions,
     canManage: canManageCrm(actor, c.companyId),
     conversations: convs.map(
       (r): ContactConversation => ({
@@ -246,6 +249,8 @@ export function cleanName(raw: string | null): string | null {
 
 export interface ContactPatch {
   name?: string | null;
+  /** Field key -> new value; null or '' removes it (criterion 26). */
+  fields?: Record<string, unknown>;
 }
 
 /**
@@ -269,6 +274,27 @@ export async function updateContact(
       set.name = name;
       changes.push({ field: 'Nome', from: cut(c.name), to: cut(name) });
     }
+  }
+  if (patch.fields && Object.keys(patch.fields).length > 0) {
+    const defs = await tx
+      .select()
+      .from(customFields)
+      .where(eq(customFields.companyId, c.companyId));
+    const next = { ...(c.customFields as Record<string, unknown>) };
+    let fieldsChanged = false;
+    for (const [key, raw] of Object.entries(patch.fields)) {
+      const def = defs.find((d) => d.key === key);
+      if (!def) throw new InboxError(422, 'invalid_field', { key });
+      const parsed = parseFieldValue(toDef(def), raw);
+      if (!parsed.ok) throw new InboxError(422, 'invalid_field', { key, label: def.label });
+      const before = next[key] ?? null;
+      if (before === parsed.value) continue;
+      if (parsed.value === null) delete next[key];
+      else next[key] = parsed.value;
+      changes.push({ field: def.label, from: cut(before), to: cut(parsed.value) });
+      fieldsChanged = true;
+    }
+    if (fieldsChanged) set.customFields = next;
   }
   if (changes.length === 0) return null;
   await tx
@@ -554,4 +580,250 @@ export async function setContactTag(
     detail: { tag: t.name },
   });
   return { agencyId: c.agencyId, companyId: c.companyId, contactId };
+}
+
+// ------------------------------------------------------------------ custom fields (S3, 22-27a)
+
+export const FIELD_LIMIT = 50;
+export const FIELD_LABEL_MAX = 40;
+export const FIELD_TEXT_MAX = 500;
+export const FIELD_OPTIONS_MAX = 50;
+export const FIELD_OPTION_MAX = 60;
+export const FIELD_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+export type FieldType = 'text' | 'number' | 'date' | 'select';
+
+export interface FieldDef {
+  id: string;
+  companyId: string;
+  key: string;
+  label: string;
+  type: FieldType;
+  options: string[];
+  position: number;
+  contacts: number;
+}
+
+function cleanLabel(raw: string): string {
+  const label = raw.trim().replace(/\s+/g, ' ');
+  if (label.length < 1 || label.length > FIELD_LABEL_MAX) {
+    throw new InboxError(400, 'invalid_request');
+  }
+  return label;
+}
+
+function cleanOptions(type: FieldType, raw: string[] | undefined): string[] {
+  if (type !== 'select') {
+    if (raw && raw.length > 0) throw new InboxError(400, 'invalid_request');
+    return [];
+  }
+  const options = (raw ?? []).map((o) => o.trim().replace(/\s+/g, ' '));
+  if (options.length < 1 || options.length > FIELD_OPTIONS_MAX) {
+    throw new InboxError(400, 'invalid_request');
+  }
+  const seen = new Set<string>();
+  for (const o of options) {
+    if (o.length < 1 || o.length > FIELD_OPTION_MAX || seen.has(fold(o))) {
+      throw new InboxError(400, 'invalid_request');
+    }
+    seen.add(fold(o));
+  }
+  return options;
+}
+
+const isRealDate = (s: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.toISOString().slice(0, 10) === s;
+};
+
+/**
+ * A field value as stored (criterion 26): text trimmed <= 500, number from `.` or `,` decimals
+ * (no thousands separators), a real `YYYY-MM-DD` date, a list option; null or '' removes it.
+ * Throws `invalid` for anything else.
+ */
+export function parseFieldValue(
+  def: Pick<FieldDef, 'type' | 'options'>,
+  raw: unknown,
+): { ok: true; value: string | number | null } | { ok: false } {
+  if (raw === null || raw === undefined) return { ok: true, value: null };
+  if (typeof raw === 'number') {
+    return def.type === 'number' && Number.isFinite(raw) ? { ok: true, value: raw } : { ok: false };
+  }
+  if (typeof raw !== 'string') return { ok: false };
+  const v = raw.trim();
+  if (v === '') return { ok: true, value: null };
+  switch (def.type) {
+    case 'text':
+      return v.length <= FIELD_TEXT_MAX ? { ok: true, value: v } : { ok: false };
+    case 'number': {
+      if (!/^-?\d{1,15}([.,]\d{1,10})?$/.test(v)) return { ok: false };
+      return { ok: true, value: Number(v.replace(',', '.')) };
+    }
+    case 'date':
+      return isRealDate(v) ? { ok: true, value: v } : { ok: false };
+    case 'select':
+      return def.options.includes(v) ? { ok: true, value: v } : { ok: false };
+  }
+}
+
+const toDef = (f: typeof customFields.$inferSelect, contactsCount = 0): FieldDef => ({
+  id: f.id,
+  companyId: f.companyId,
+  key: f.key,
+  label: f.label,
+  type: f.type,
+  options: Array.isArray(f.options) ? (f.options as string[]) : [],
+  position: f.position,
+  contacts: contactsCount,
+});
+
+/** Fields of one company (or every company in scope) in position order, with how many hold one. */
+export async function listFields(tx: Tx, companyId?: string): Promise<FieldDef[]> {
+  const rows = await tx
+    .select({
+      f: customFields,
+      contacts: sql<number>`(select count(*)::int from contacts k where k.company_id = ${customFields.companyId} and k.custom_fields ? ${customFields.key})`,
+    })
+    .from(customFields)
+    .where(companyId ? eq(customFields.companyId, companyId) : undefined)
+    .orderBy(asc(customFields.companyId), asc(customFields.position), asc(customFields.id));
+  return rows.map((r) => toDef(r.f, r.contacts));
+}
+
+export async function createField(
+  tx: Tx,
+  actor: Actor,
+  input: {
+    companyId: string;
+    key: string;
+    label: string;
+    type: FieldType;
+    options?: string[] | undefined;
+  },
+): Promise<FieldDef> {
+  assertCanManage(actor, input.companyId);
+  const co = await companyOf(tx, input.companyId);
+  if (!FIELD_KEY.test(input.key)) throw new InboxError(400, 'invalid_request');
+  const label = cleanLabel(input.label);
+  const options = cleanOptions(input.type, input.options);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`fields:${co.id}`}))`);
+  const [n] = await tx
+    .select({
+      n: sql<number>`count(*)::int`,
+      max: sql<number>`coalesce(max(${customFields.position}), -1)::int`,
+    })
+    .from(customFields)
+    .where(eq(customFields.companyId, co.id));
+  if ((n?.n ?? 0) >= FIELD_LIMIT) throw new InboxError(422, 'limit_reached', { limit: 'fields' });
+  const f = await unique(tx, 'field_exists', async (sp) => {
+    const [row] = await sp
+      .insert(customFields)
+      .values({
+        agencyId: co.agencyId,
+        companyId: co.id,
+        key: input.key,
+        label,
+        type: input.type,
+        options,
+        position: (n?.max ?? -1) + 1,
+      })
+      .returning();
+    if (!row) throw new Error('field insert returned nothing');
+    return row;
+  });
+  await audit(tx, actor, {
+    agencyId: co.agencyId,
+    companyId: co.id,
+    action: 'custom_field.create',
+    targetType: 'custom_field',
+    targetId: f.id,
+    detail: { key: f.key, label, type: f.type },
+  });
+  return toDef(f);
+}
+
+async function loadField(tx: Tx, id: string) {
+  const [f] = await tx.select().from(customFields).where(eq(customFields.id, id)).for('update');
+  if (!f) throw new InboxError(404, 'not_found');
+  return f;
+}
+
+/** Label, options and order (criteria 23, 24); key and type never change. */
+export async function updateField(
+  tx: Tx,
+  id: string,
+  actor: Actor,
+  patch: { label?: string; options?: string[]; move?: 'up' | 'down' },
+): Promise<{ agencyId: string; companyId: string } | null> {
+  const f = await loadField(tx, id);
+  assertCanManage(actor, f.companyId);
+  const set: Partial<typeof customFields.$inferInsert> = {};
+  if (patch.label !== undefined) {
+    const label = cleanLabel(patch.label);
+    if (label !== f.label) set.label = label;
+  }
+  if (patch.options !== undefined) {
+    const options = cleanOptions(f.type, patch.options);
+    if (JSON.stringify(options) !== JSON.stringify(f.options)) set.options = options;
+  }
+  let moved = false;
+  if (patch.move) {
+    const siblings = await tx
+      .select()
+      .from(customFields)
+      .where(eq(customFields.companyId, f.companyId))
+      .orderBy(asc(customFields.position), asc(customFields.id))
+      .for('update');
+    const i = siblings.findIndex((s) => s.id === id);
+    const j = patch.move === 'up' ? i - 1 : i + 1;
+    const other = siblings[j];
+    if (other) {
+      // Renumber the whole list in its new order, so equal positions never tie.
+      const order = siblings.map((s) => s.id);
+      [order[i], order[j]] = [order[j] as string, order[i] as string];
+      for (const [pos, fid] of order.entries()) {
+        await tx.update(customFields).set({ position: pos }).where(eq(customFields.id, fid));
+      }
+      moved = true;
+    }
+  }
+  if (Object.keys(set).length === 0 && !moved) return null;
+  if (Object.keys(set).length > 0) {
+    await tx.update(customFields).set(set).where(eq(customFields.id, id));
+  }
+  await audit(tx, actor, {
+    agencyId: f.agencyId,
+    companyId: f.companyId,
+    action: 'custom_field.update',
+    targetType: 'custom_field',
+    targetId: id,
+    detail: { key: f.key, ...set, ...(moved ? { move: patch.move } : {}) },
+  });
+  return { agencyId: f.agencyId, companyId: f.companyId };
+}
+
+/** Deletes the definition and its values on every contact of the company (criterion 25). */
+export async function deleteField(
+  tx: Tx,
+  id: string,
+  actor: Actor,
+): Promise<{ agencyId: string; companyId: string }> {
+  const f = await loadField(tx, id);
+  assertCanManage(actor, f.companyId);
+  const cleared = await tx
+    .update(contacts)
+    .set({ customFields: sql`${contacts.customFields} - ${f.key}::text` })
+    .where(and(eq(contacts.companyId, f.companyId), sql`${contacts.customFields} ? ${f.key}`))
+    .returning({ id: contacts.id });
+  await tx.delete(customFields).where(eq(customFields.id, id));
+  await audit(tx, actor, {
+    agencyId: f.agencyId,
+    companyId: f.companyId,
+    action: 'custom_field.delete',
+    targetType: 'custom_field',
+    targetId: id,
+    detail: { key: f.key, label: f.label, contacts: cleared.length },
+  });
+  return { agencyId: f.agencyId, companyId: f.companyId };
 }

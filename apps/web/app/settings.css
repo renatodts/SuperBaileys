@@ -602,3 +602,31 @@
   font-weight: 400;
   margin-left: 6px;
 }
+.field-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px 24px;
+  margin: 0 0 14px;
+}
+.field-list dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.field-list dd {
+  margin: 2px 0 0;
+  font-weight: 500;
+}
+.field-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px 20px;
+  align-items: end;
+}
+.field-form .row-actions,
+.field-form .error {
+  grid-column: 1 / -1;
+}
+.field-form .field {
+  display: grid;
+  gap: 6px;
+}
