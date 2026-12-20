@@ -4,6 +4,9 @@ export interface Me {
   activeAgencyId: string | null;
   companies: { id: string; name: string; role: 'admin' | 'agent' }[];
   isMaster: boolean;
+  isSuperAdmin: boolean;
+  /** Master, or admin of at least one company (05-accounts criterion 7). */
+  canManageTeam: boolean;
 }
 
 export type ConversationStatus = 'waiting' | 'open' | 'resolved';

@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import * as route from '../app/api/[...path]/route';
+import {
+  accountErrorText,
+  auditSentence,
+  auditTime,
+  invitableRoles,
+  inviteLink,
+  limitText,
+  parseLimitInput,
+  safeNext,
+  slugify,
+  usageText,
+} from '../lib/accounts';
+import { forward } from '../lib/proxy';
+
+describe('account wording (05-accounts)', () => {
+  it('usage against limits (criterion 4)', () => {
+    expect(usageText(3, 5)).toBe('3 / 5');
+    expect(usageText(2, undefined)).toBe('2 / sem limite');
+    expect(usageText(0, 0)).toBe('0 / 0');
+  });
+
+  it('limit messages (criteria 13, 14)', () => {
+    expect(limitText('companies', 2)).toBe(
+      'Limite de empresas atingido (2). Fale com o administrador da plataforma.',
+    );
+    expect(accountErrorText('limit_reached', { limit: 'numbers', max: 1 })).toBe(
+      'Limite de números atingido (1). Fale com o administrador da plataforma.',
+    );
+  });
+
+  it('error sentences the plan quotes (criteria 5, 19, 23, 25, 26)', () => {
+    expect(accountErrorText('slug_taken')).toBe('Este identificador já está em uso');
+    expect(accountErrorText('already_member')).toBe('Essa pessoa já tem esse acesso.');
+    expect(accountErrorText('last_master')).toBe('A agência precisa de pelo menos um master.');
+    expect(accountErrorText('expired')).toBe(
+      'Este convite expirou, já foi usado ou foi cancelado. Peça um novo a quem convidou você.',
+    );
+    expect(accountErrorText('wrong_account', { email: 'a@b.com' })).toBe(
+      'Este convite é para a@b.com. Saia e entre com essa conta.',
+    );
+  });
+
+  it('a company admin may invite only agents (PO Q6)', () => {
+    expect(invitableRoles(false)).toEqual(['agent']);
+    expect(invitableRoles(true)).toEqual(['master', 'admin', 'agent']);
+  });
+
+  it('slug from the name and limit inputs (criterion 5)', () => {
+    expect(slugify('Agência São João & Cia')).toBe('agencia-sao-joao-cia');
+    expect(parseLimitInput('')).toBeNull();
+    expect(parseLimitInput('0')).toBe(0);
+    expect(parseLimitInput('12')).toBe(12);
+    expect(parseLimitInput('-1')).toBe('invalid');
+    expect(parseLimitInput('1.5')).toBe('invalid');
+  });
+
+  it('links and the login return path (criterion 26)', () => {
+    expect(inviteLink('https://painel.x', 'abc')).toBe('https://painel.x/invite/abc');
+    expect(safeNext('/invite/abc_DEF-1')).toBe('/invite/abc_DEF-1');
+    expect(safeNext('https://evil.com')).toBe('/');
+    expect(safeNext('//evil.com/invite/x')).toBe('/');
+    expect(safeNext(null)).toBe('/');
+  });
+
+  it('audit sentences and time (criterion 33)', () => {
+    const base = {
+      id: '1',
+      at: '2026-12-20T17:05:00Z',
+      agency: null,
+      targetType: 'x',
+      targetId: null,
+    };
+    expect(
+      auditSentence({
+        ...base,
+        actorName: 'Ana',
+        action: 'invitation.created',
+        detail: { email: 'bruno@ex.com', role: 'agent', companyName: 'Loja Centro' },
+      }),
+    ).toBe('Ana convidou bruno@ex.com como Atendente em Loja Centro');
+    expect(
+      auditSentence({
+        ...base,
+        actorName: 'Ana',
+        action: 'company.renamed',
+        detail: { from: 'A', to: 'B' },
+      }),
+    ).toBe('Ana renomeou a empresa A para B');
+    expect(auditTime('2026-12-20T17:05:00Z')).toBe('20/12/2026, 14:05');
+  });
+});
+
+describe('proxy methods (criterion 35, break H3)', () => {
+  it('exports PATCH, PUT and DELETE and forwards them with body and CSRF header', async () => {
+    expect(typeof route.PATCH).toBe('function');
+    expect(typeof route.PUT).toBe('function');
+    expect(typeof route.DELETE).toBe('function');
+    for (const method of ['PATCH', 'PUT', 'DELETE']) {
+      const box: { init?: RequestInit } = {};
+      const fake = (async (_url: URL, init: RequestInit) => {
+        box.init = init;
+        return new Response(null, { status: 204 });
+      }) as unknown as typeof fetch;
+      const req = new Request('http://panel.example/api/account/invitations/1', {
+        method,
+        headers: { 'x-sb-csrf': '1', 'content-type': 'application/json' },
+        body: '{"a":1}',
+      });
+      const res = await forward(req, ['account', 'invitations', '1'], 'http://api:3001', fake);
+      expect(res.status).toBe(204);
+      expect(box.init?.method).toBe(method);
+      expect(new Headers(box.init?.headers).get('x-sb-csrf')).toBe('1');
+      expect(box.init?.body).toBeTruthy();
+    }
+  });
+});

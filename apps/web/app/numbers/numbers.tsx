@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { accountErrorText } from '../../lib/accounts';
 import { ApiError, api } from '../../lib/client';
 import { errorText, numberStatusLabel, timeLabel } from '../../lib/format';
 import type { Me } from '../../lib/types';
@@ -25,7 +26,11 @@ export function Numbers({ me }: { me: Me }) {
       await fn();
       await reload();
     } catch (err) {
-      setError(err instanceof ApiError ? errorText(err.code) : errorText(undefined));
+      if (err instanceof ApiError && err.code === 'limit_reached') {
+        setError(accountErrorText(err.code, err.body));
+      } else {
+        setError(err instanceof ApiError ? errorText(err.code) : errorText(undefined));
+      }
     }
   }
 
