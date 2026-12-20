@@ -666,7 +666,12 @@ export const aiUsage = pgTable(
     completionTokens: integer('completion_tokens').notNull().default(0),
     durationMs: integer('duration_ms').notNull().default(0),
     outcome: text('outcome').notNull(),
+    /** The bot run of a `bot` call (16-ai-step door 5): 60 calls per run, discarded included. */
+    botRunId: uuid('bot_run_id'),
     createdAt: createdAt(),
   },
-  (t) => [index('ai_usage_budget_idx').on(t.companyId, t.connectionId, t.createdAt)],
+  (t) => [
+    index('ai_usage_budget_idx').on(t.companyId, t.connectionId, t.createdAt),
+    index('ai_usage_bot_run_idx').on(t.botRunId),
+  ],
 );

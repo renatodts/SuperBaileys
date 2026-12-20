@@ -69,6 +69,9 @@ export const workerSchema = baseSchema.extend({
   ...databaseSchema.shape,
   PORT: z.coerce.number().int().positive().default(3002),
   WA_MEDIA_MAX_MB: mediaMaxMb,
+  /** Same meaning and defaults as the api's: the `bot-ai` job calls the providers (16-ai-step). */
+  AI_PRIVATE_HOSTS: z.string().max(2000).default(''),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(60_000),
 });
 
 export const gatewaySchema = baseSchema.extend({

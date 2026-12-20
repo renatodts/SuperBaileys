@@ -69,6 +69,42 @@ describe('toInbound (criterion 22)', () => {
     expect(e).toMatchObject({ kind: 'text', text: 'resp', quotedId: 'Q1' });
   });
 
+  it('forwarded: score, bare isForwarded, wrapped image, contact, and bad scores (14-forwarded 1-3)', () => {
+    const fwd = (message: proto.IMessage) => toInbound(ctx, msg(message), 'notify', now);
+    expect(
+      fwd({ extendedTextMessage: { text: 'x', contextInfo: { isForwarded: true } } }),
+    ).toMatchObject({ kind: 'text', forwardingScore: 1 });
+    expect(
+      fwd({
+        ephemeralMessage: {
+          message: {
+            imageMessage: {
+              mimetype: 'image/jpeg',
+              contextInfo: { isForwarded: true, forwardingScore: 7 },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({ kind: 'image', forwardingScore: 7 });
+    expect(
+      fwd({
+        contactMessage: { displayName: 'Ana', contextInfo: { forwardingScore: 2, stanzaId: 'Q9' } },
+      }),
+    ).toMatchObject({ kind: 'contact', forwardingScore: 2, quotedId: 'Q9' });
+    expect(fwd({ conversation: 'oi' })).not.toHaveProperty('forwardingScore');
+    expect(
+      fwd({ extendedTextMessage: { text: 'x', contextInfo: { forwardingScore: -3 } } }),
+    ).not.toHaveProperty('forwardingScore');
+    expect(
+      fwd({
+        extendedTextMessage: {
+          text: 'x',
+          contextInfo: { forwardingScore: 1.5, isForwarded: true },
+        },
+      }),
+    ).toMatchObject({ forwardingScore: 1 });
+  });
+
   it('image with caption keeps what the inbox needs to download it', () => {
     const e = toInbound(
       ctx,

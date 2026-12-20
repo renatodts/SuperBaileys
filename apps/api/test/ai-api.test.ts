@@ -599,3 +599,162 @@ describe('S3: Testar', () => {
     expect(logs.join('')).not.toContain('ABCDEF0123456789');
   });
 });
+
+describe('16-ai-step: the flow "Testar" at an AI step and the agent in use', () => {
+  it('runs the AI step against the real model, follows the route, records test usage (32, 31)', async () => {
+    const yuri = await as('yuri');
+    const ai = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Vendedora' })).json().id;
+    const flowAgent = (
+      await yuri.post('/bot-agents', { companyId: id.y, name: 'Principal' })
+    ).json().id;
+    const flow = {
+      version: 2,
+      start: 'oi',
+      steps: {
+        oi: { type: 'message', text: 'Bem-vindo!', next: 'vendas' },
+        vendas: {
+          type: 'ai',
+          agentId: ai,
+          goal: 'Vender',
+          routes: [
+            { name: 'fechado', when: 'comprou', fields: [{ name: 'produto' }], next: 'fim' },
+          ],
+        },
+        fim: { type: 'end', text: 'Pedido: {{produto}}' },
+      },
+    };
+    expect((await yuri.patch(`/bot-agents/${flowAgent}`, { flow })).statusCode).toBe(200);
+    // another company's AI agent is refused on save (4)
+    const bad = await yuri.patch(`/bot-agents/${flowAgent}`, {
+      flow: {
+        ...flow,
+        steps: { ...flow.steps, vendas: { ...flow.steps.vendas, agentId: agentId } },
+      },
+    });
+    expect(bad.statusCode).toBe(422);
+    expect(bad.json().problems).toEqual([{ stepId: 'vendas', code: 'missing_agent' }]);
+
+    const first = (await yuri.post('/bot-agents/simulate', { companyId: id.y, flow })).json();
+    expect(first).toMatchObject({ replies: ['Bem-vindo!'], awaitingAi: true });
+    p.requests.length = 0;
+    const reply = await yuri.post('/bot-agents/simulate-ai', {
+      companyId: id.y,
+      flow,
+      state: first.state,
+      transcript: [
+        { role: 'bot', text: 'Bem-vindo!' },
+        { role: 'customer', text: 'quanto custa?' },
+      ],
+    });
+    expect(reply.json()).toMatchObject({
+      ok: true,
+      replies: ['Olá!'],
+      ai: { agentName: 'Vendedora' },
+    });
+    const body = JSON.parse(p.requests[0]?.body ?? '{}');
+    expect(body.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
+      'route_fechado',
+      'route_atendente',
+    ]);
+    expect(body.messages.at(-1)).toEqual({ role: 'user', content: 'quanto custa?' });
+    p.on('/chat/completions', {
+      json: {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'c',
+                  type: 'function',
+                  function: { name: 'route_fechado', arguments: '{"produto":"Pão"}' },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+        usage: { prompt_tokens: 5, completion_tokens: 2 },
+      },
+    });
+    const routed = (
+      await yuri.post('/bot-agents/simulate-ai', {
+        companyId: id.y,
+        flow,
+        state: reply.json().state,
+        transcript: [{ role: 'customer', text: 'fechado, quero pão' }],
+      })
+    ).json();
+    p.reset('/chat/completions');
+    expect(routed).toMatchObject({
+      ok: true,
+      route: 'fechado',
+      replies: ['Pedido: Pão'],
+      ended: { reason: 'end' },
+    });
+    const usage = await owner.db
+      .select()
+      .from(schema.aiUsage)
+      .where(eq(schema.aiUsage.agentId, ai));
+    expect(usage.map((u) => u.source)).toEqual(['test', 'test']);
+    // the agent is used by a flow: deleting it is refused (31)
+    const del = await yuri.del(`/ai-agents/${ai}`);
+    expect(del.statusCode).toBe(409);
+    expect(del.json()).toMatchObject({ error: 'agent_in_use', flows: 1 });
+    // an agent-only member is refused (33)
+    const ana = await as('ana');
+    expect(
+      (
+        await ana.post('/bot-agents/simulate-ai', {
+          companyId: id.x,
+          flow,
+          state: first.state,
+          transcript: [],
+        })
+      ).statusCode,
+    ).toBe(403);
+  });
+  it('"Testar" follows "Sem decisão" after maxTurns, without a model call (33, review 4)', async () => {
+    const yuri = await as('yuri');
+    const ai = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Curta' })).json().id;
+    const flow = {
+      version: 2,
+      start: 'vendas',
+      steps: {
+        vendas: {
+          type: 'ai',
+          agentId: ai,
+          goal: 'Vender',
+          routes: [],
+          maxTurns: 1,
+          noDecision: 'fim',
+        },
+        fim: { type: 'end', text: 'Sem decisão' },
+      },
+    };
+    const first = (await yuri.post('/bot-agents/simulate', { companyId: id.y, flow })).json();
+    const turn = (state: unknown, text: string) =>
+      yuri.post('/bot-agents/simulate-ai', {
+        companyId: id.y,
+        flow,
+        state,
+        transcript: [{ role: 'customer', text }],
+      });
+    const one = (await turn(first.state, 'oi')).json();
+    expect(one).toMatchObject({ ok: true, replies: ['Olá!'] });
+    const answered = (
+      await yuri.post('/bot-agents/simulate', {
+        companyId: id.y,
+        flow,
+        state: one.state,
+        text: 'quero',
+      })
+    ).json();
+    expect(answered).toMatchObject({ awaitingAi: true });
+    p.requests.length = 0;
+    const two = (await turn(answered.state, 'quero')).json();
+    expect(p.requests).toHaveLength(0);
+    expect(two).toMatchObject({ ok: true, replies: ['Sem decisão'], ended: { reason: 'end' } });
+  });
+});

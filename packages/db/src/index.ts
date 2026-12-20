@@ -4,6 +4,7 @@ export * from './auth.js';
 export * from './bootstrap.js';
 export * from './bot.js';
 export * from './bot-agents.js';
+export * from './bot-ai.js';
 export * from './branding.js';
 export * from './client.js';
 export * from './contacts.js';

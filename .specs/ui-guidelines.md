@@ -2,7 +2,7 @@
 
 The rules every screen of `apps/web` follows. A feature thread reads this file before it plans or
 builds a screen, and its plan names any rule it departs from (with an AD row). Started by
-14-chat-focus-keys (AD-036) at Renato's request: "salve isso de atalhos em uma especificação
+17-chat-focus-keys (AD-037) at Renato's request: "salve isso de atalhos em uma especificação
 central, como guideline de desenvolvimento de UI no projeto".
 
 User-facing text (labels, tooltips, group names, dialog titles) is Portuguese. Code, comments and

@@ -28,6 +28,7 @@ import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
 import { ConfirmButton, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
+import { AiStepFields, BridgeFields, type Choice } from './ai-step';
 import { Tester } from './tester';
 
 interface Draft {
@@ -67,6 +68,8 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [tags, setTags] = useState<TagDef[]>([]);
   const [fields, setFields] = useState<FieldDef[]>([]);
+  const [aiAgents, setAiAgents] = useState<Choice[]>([]);
+  const [flows, setFlows] = useState<Choice[]>([]);
   const [problems, setProblems] = useState<Problem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -86,6 +89,15 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       ]);
       setTags(t);
       setFields(f);
+      // "Chat com IA" and "Ir para outro bot" pick from these (16-ai-step criteria 1, 26)
+      const [ais, list] = await Promise.all([
+        api<Choice[]>(`/ai-agents?companyId=${a.companyId}`).catch(() => [] as Choice[]),
+        api<{ items: Choice[] }>(`/bot-agents?companyId=${a.companyId}`).catch(() => ({
+          items: [] as Choice[],
+        })),
+      ]);
+      setAiAgents(ais.map((x) => ({ id: x.id, name: x.name })));
+      setFlows(list.items.filter((x) => x.id !== a.id).map((x) => ({ id: x.id, name: x.name })));
     } catch {
       setFailed(true);
     }
@@ -404,6 +416,9 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                   ids={ids}
                   tags={tags}
                   fields={fields}
+                  aiAgents={aiAgents}
+                  flows={flows}
+                  maxMessages={Number(draft.maxMessages) || 20}
                   problems={problems.filter((p) => p.stepId === stepId)}
                   onChange={(s) => setStep(stepId, s)}
                   onStart={() => setFlow({ ...draft.flow, start: stepId })}
@@ -486,6 +501,9 @@ function StepCard({
   ids,
   tags,
   fields,
+  aiAgents,
+  flows,
+  maxMessages,
   problems,
   onChange,
   onStart,
@@ -498,6 +516,9 @@ function StepCard({
   ids: string[];
   tags: TagDef[];
   fields: FieldDef[];
+  aiAgents: Choice[];
+  flows: Choice[];
+  maxMessages: number;
   problems: Problem[];
   onChange: (s: Step) => void;
   onStart: () => void;
@@ -840,6 +861,17 @@ function StepCard({
             />
           </>
         )}
+        {step.type === 'ai' && (
+          <AiStepFields
+            id={id}
+            step={step}
+            ids={ids}
+            aiAgents={aiAgents}
+            maxMessages={maxMessages}
+            onChange={onChange}
+          />
+        )}
+        {step.type === 'bridge' && <BridgeFields step={step} flows={flows} onChange={onChange} />}
         {step.type === 'handoff' &&
           text('Mensagem antes de transferir (opcional)', step.text, false, (v) =>
             onChange({ ...step, text: v }),

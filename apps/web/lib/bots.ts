@@ -30,12 +30,32 @@ export type Step =
     }
   | { type: 'tag'; tagId: string; next?: string }
   | { type: 'handoff'; text?: string }
-  | { type: 'end'; text?: string; resolve?: boolean };
+  | { type: 'end'; text?: string; resolve?: boolean }
+  | {
+      type: 'ai';
+      agentId: string;
+      goal: string;
+      opening?: string;
+      routes: AiRoute[];
+      maxTurns?: number;
+      noDecision?: string;
+    }
+  | { type: 'bridge'; flowId: string };
+
+/** A route of a "Chat com IA" step (16-ai-step door 1). */
+export interface AiRoute {
+  name: string;
+  when: string;
+  fields?: { name: string; about?: string }[];
+  next: string;
+}
+
+export const AI_TURNS_DEFAULT = 20;
 
 export type StepType = Step['type'];
 
 export interface Flow {
-  version: 1;
+  version: 1 | 2;
   start: string;
   steps: Record<string, Step>;
 }
@@ -77,7 +97,15 @@ export interface Problem {
 }
 
 export interface SimState {
-  run: { stepId: string | null; vars: Record<string, string>; answers: unknown[]; retries: number };
+  run: {
+    stepId: string | null;
+    vars: Record<string, string>;
+    answers: unknown[];
+    retries: number;
+    flowId?: string;
+    bridges?: number;
+    ai?: { turns: number; chain: number };
+  };
   name: string | null;
   fields: Record<string, string | number>;
   tagIds: string[];
@@ -89,7 +117,18 @@ export interface SimResult {
   replies: string[];
   state: SimState;
   ended?: { reason: string };
+  awaitingAi?: boolean;
+  bridges?: string[];
+  route?: string;
 }
+
+/** `POST /bot-agents/simulate-ai` (16-ai-step criterion 32). */
+export type SimAiResult =
+  | (SimResult & {
+      ok: true;
+      ai: { agentName: string; promptTokens: number; completionTokens: number; durationMs: number };
+    })
+  | { ok: false; code: string; status?: number; message?: string };
 
 export const ENTRY_LABEL: Record<EntryMode, string> = {
   always: 'Sempre',
@@ -105,6 +144,8 @@ export const STEP_LABEL: Record<StepType, string> = {
   tag: 'Etiqueta',
   handoff: 'Transferir para atendente',
   end: 'Encerrar',
+  ai: 'Chat com IA',
+  bridge: 'Ir para outro bot',
 };
 
 /** Words of the end reasons (criterion 31); the api writes the codes. */
@@ -120,6 +161,8 @@ export const END_REASON: Record<string, string> = {
   end: 'encerrou o atendimento',
   idle: 'cliente sem resposta',
   conversation_off: 'bot desligado na conversa',
+  ai_error: 'a IA não respondeu',
+  ai_budget: 'limite de tokens da IA',
 };
 
 export const PROBLEM_TEXT: Record<string, string> = {
@@ -134,7 +177,27 @@ export const PROBLEM_TEXT: Record<string, string> = {
   invalid_options: 'O menu precisa de 1 a 10 opções, cada uma com até 60 caracteres.',
   invalid_condition: 'Complete a condição.',
   invalid_variable: 'Nome de variável inválido.',
+  invalid_ai_step:
+    'Escolha o objetivo (até 2000 caracteres) e um máximo de respostas da IA entre 1 e 50.',
+  invalid_route:
+    'Cada rota precisa de um nome com letras minúsculas, números e _ (não "atendente" nem "sem_decisao"), único, com "Quando usar" de até 300 caracteres e até 5 campos; no máximo 10 rotas.',
+  missing_agent: 'Escolha um agente de IA desta empresa.',
+  missing_flow: 'Escolha outro fluxo desta empresa.',
 };
+
+/** Route names as the model sees them (`route_<name>`): lower case, digits and `_`. */
+export const ROUTE_NAME = /^[a-z][a-z0-9_]{0,29}$/;
+
+/** "produto, valor" -> fields; empty pieces dropped. */
+export function parseFields(input: string): { name: string }[] {
+  return input
+    .split(',')
+    .map((f) => f.trim())
+    .filter(Boolean)
+    .map((name) => ({ name }));
+}
+
+export const fieldsText = (r: AiRoute) => (r.fields ?? []).map((f) => f.name).join(', ');
 
 export const WEEKDAYS: { key: string; label: string }[] = [
   { key: '1', label: 'Segunda' },
@@ -200,6 +263,10 @@ export function blankStep(type: StepType, keep?: Step): Step {
       return { type, text };
     case 'end':
       return { type, text };
+    case 'ai':
+      return { type, agentId: '', goal: '', routes: [] };
+    case 'bridge':
+      return { type, flowId: '' };
   }
 }
 
@@ -213,6 +280,13 @@ export function removeStep(flow: Flow, id: string): Flow {
       steps[k] = { ...s, options: s.options.map((o) => ({ ...o, next: clear(o.next) ?? '' })) };
     } else if (s.type === 'condition') {
       steps[k] = { ...s, yes: clear(s.yes) ?? '', no: clear(s.no) ?? '' };
+    } else if (s.type === 'ai') {
+      const { noDecision, ...rest } = s;
+      steps[k] = {
+        ...rest,
+        routes: s.routes.map((r) => ({ ...r, next: clear(r.next) ?? '' })),
+        ...(noDecision && noDecision !== id ? { noDecision } : {}),
+      };
     } else if ('next' in s && s.next === id) {
       const { next: _drop, ...rest } = s;
       steps[k] = rest as Step;
@@ -234,6 +308,16 @@ export function cleanFlow(flow: Flow): Flow {
     if ((s.type === 'handoff' || s.type === 'end') && !(s.text ?? '').trim()) delete c.text;
     if (s.type === 'menu' && !(s.invalid ?? '').trim()) delete c.invalid;
     if (s.type === 'end' && !s.resolve) delete c.resolve;
+    if (s.type === 'ai') {
+      if (!(s.opening ?? '').trim()) delete c.opening;
+      if (!s.noDecision) delete c.noDecision;
+      if (s.maxTurns === undefined || Number.isNaN(s.maxTurns)) delete c.maxTurns;
+      c.routes = s.routes.map((r) => {
+        const out: AiRoute = { name: r.name.trim(), when: r.when, next: r.next };
+        if (r.fields?.length) out.fields = r.fields;
+        return out;
+      });
+    }
     if (s.type === 'condition') {
       const w = { ...s.when } as Record<string, unknown>;
       if (!w.key) delete w.key;
@@ -242,7 +326,7 @@ export function cleanFlow(flow: Flow): Flow {
     }
     steps[k] = c as Step;
   }
-  return { ...flow, steps };
+  return { ...flow, version: 2, steps };
 }
 
 /** Steps no path from the start reaches: saved, but shown with a warning (criterion 4). */
@@ -257,6 +341,8 @@ export function unreachableSteps(flow: Flow): string[] {
         return step.options.map((o) => o.next);
       case 'condition':
         return [step.yes, step.no];
+      case 'ai':
+        return [...step.routes.map((r) => r.next), ...(step.noDecision ? [step.noDecision] : [])];
       default:
         return [];
     }

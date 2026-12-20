@@ -93,7 +93,7 @@ try {
       text: 'Oi, quero um orçamento',
       waTimestamp: new Date(),
     });
-    // 14-chat-focus-keys: a second, older conversation for Alt+↓ / Alt+↑ (criterion 13)
+    // 17-chat-focus-keys: a second, older conversation for Alt+↓ / Alt+↑ (criterion 13)
     const [contact2] = await tx
       .insert(schema.contacts)
       .values({

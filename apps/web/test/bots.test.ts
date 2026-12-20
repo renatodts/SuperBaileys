@@ -156,3 +156,60 @@ describe('12-bot-resolve: Resolver and the panel', () => {
     );
   });
 });
+
+describe('16-ai-step in the editor (criteria 1, 3, 24, 28)', () => {
+  const ai: Flow = {
+    version: 1,
+    start: 'v',
+    steps: {
+      v: {
+        type: 'ai',
+        agentId: 'a',
+        goal: 'Vender',
+        opening: ' ',
+        routes: [{ name: 'fechado', when: 'comprou', fields: [], next: 'fim' }],
+        noDecision: 'fim',
+      },
+      fim: { type: 'end' },
+      p: { type: 'bridge', flowId: 'f' },
+    },
+  };
+
+  it('cleans the ai step and writes version 2', () => {
+    const c = cleanFlow(ai);
+    expect(c.version).toBe(2);
+    expect(c.steps.v).toEqual({
+      type: 'ai',
+      agentId: 'a',
+      goal: 'Vender',
+      routes: [{ name: 'fechado', when: 'comprou', next: 'fim' }],
+      noDecision: 'fim',
+    });
+    expect(blankStep('ai')).toEqual({ type: 'ai', agentId: '', goal: '', routes: [] });
+    expect(blankStep('bridge')).toEqual({ type: 'bridge', flowId: '' });
+  });
+
+  it('removing a step clears the routes and "Sem decisão" that pointed at it', () => {
+    const r = removeStep(ai, 'fim');
+    expect(r.steps.v).toMatchObject({ routes: [{ next: '' }] });
+    expect((r.steps.v as { noDecision?: string }).noDecision).toBeUndefined();
+    expect(unreachableSteps(ai)).toEqual(['p']);
+  });
+
+  it('describes routes and bridges in the history', () => {
+    expect(
+      eventText({
+        event: 'bot_route',
+        agentName: 'Principal',
+        aiAgentName: 'Vendas',
+        route: 'suporte',
+      }),
+    ).toBe('Bot Principal: IA Vendas escolheu a rota suporte');
+    expect(eventText({ event: 'bot_bridge', agentName: 'Principal', to: 'Suporte' })).toBe(
+      'Bot Principal: passou para o fluxo Suporte',
+    );
+    expect(eventText({ event: 'bot_end', agentName: 'X', reason: 'ai_error' })).toBe(
+      'Bot X saiu: a IA não respondeu',
+    );
+  });
+});

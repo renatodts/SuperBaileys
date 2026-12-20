@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { aiErrorText, aiFailureText } from '../../../lib/ai';
 import {
   botErrorText,
   cleanFlow,
@@ -8,6 +9,7 @@ import {
   type Flow,
   PROBLEM_TEXT,
   type Problem,
+  type SimAiResult,
   type SimResult,
   type SimState,
 } from '../../../lib/bots';
@@ -38,6 +40,49 @@ export function Tester({
   const [busy, setBusy] = useState(false);
   const ended = state?.ended === true;
 
+  const endLine = (r: SimResult): Line[] =>
+    r.ended
+      ? [{ who: 'system', text: `Bot saiu: ${END_REASON[r.ended.reason] ?? r.ended.reason}` }]
+      : [];
+  const bridgeLines = (r: SimResult): Line[] =>
+    (r.bridges ?? []).map((name) => ({ who: 'system', text: `Passou para o fluxo ${name}` }));
+
+  /** An AI step answers with the real model (16-ai-step criteria 32-34). */
+  async function aiTurns(all: Line[], at: SimResult) {
+    let lines = all;
+    let current = at;
+    // AI turns in a row without the customer stop at 5, as in the real run
+    for (let i = 0; i < 5 && current.awaitingAi && !current.ended; i++) {
+      const transcript = lines
+        .filter((l) => l.who !== 'system')
+        .slice(-30)
+        .map((l) => ({ role: l.who === 'customer' ? 'customer' : 'bot', text: l.text }));
+      const r = await api<SimAiResult>('/bot-agents/simulate-ai', {
+        method: 'POST',
+        body: { companyId, flow: cleanFlow(flow), state: current.state, transcript, maxMessages },
+      });
+      if (!r.ok) {
+        const text =
+          r.code.startsWith('ai_') || r.code === 'blocked_url'
+            ? aiFailureText(r)
+            : aiErrorText(r.code);
+        lines = [...lines, { who: 'system', text }];
+        setLines(lines);
+        return;
+      }
+      lines = [
+        ...lines,
+        ...(r.route ? [{ who: 'system' as const, text: `IA escolheu a rota ${r.route}` }] : []),
+        ...r.replies.map((t) => ({ who: 'bot' as const, text: t })),
+        ...bridgeLines(r),
+        ...endLine(r),
+      ];
+      setLines(lines);
+      setState(r.state);
+      current = r;
+    }
+  }
+
   async function step(input?: string) {
     setBusy(true);
     setError(null);
@@ -56,20 +101,18 @@ export function Tester({
       const next: Line[] = [
         ...(input !== undefined ? [{ who: 'customer' as const, text: input }] : []),
         ...r.replies.map((t) => ({ who: 'bot' as const, text: t })),
-        ...(r.ended
-          ? [
-              {
-                who: 'system' as const,
-                text: `Bot saiu: ${END_REASON[r.ended.reason] ?? r.ended.reason}`,
-              },
-            ]
-          : []),
+        ...bridgeLines(r),
+        ...endLine(r),
       ];
-      setLines((l) => (input === undefined ? next : [...l, ...next]));
+      const all = input === undefined ? next : [...lines, ...next];
+      setLines(all);
       setState(r.state);
+      if (r.awaitingAi) await aiTurns(all, r);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_flow') {
         setProblems((err.body.problems as Problem[] | undefined) ?? []);
+      } else if (err instanceof ApiError && err.status === 429) {
+        setError(aiErrorText(err.code));
       } else setError(botErrorText(err instanceof ApiError ? err.code : undefined));
     } finally {
       setBusy(false);

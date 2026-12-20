@@ -180,7 +180,7 @@ describe('VoiceSession (criteria 3a, 4, 5, 7, 9, 9b)', () => {
   });
 });
 
-describe('textToSend (14-chat-focus-keys review finding 1)', () => {
+describe('textToSend (17-chat-focus-keys review finding 1)', () => {
   it('retries only the failed text, keeping what was typed after it', () => {
     expect(textToSend('probe-ok probe-bom-dia', 'probe-ok')).toEqual({
       text: 'probe-ok',

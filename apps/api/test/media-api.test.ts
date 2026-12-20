@@ -26,7 +26,7 @@ import { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { type AudioConverter, ConversionError, createFfmpeg } from '../src/ffmpeg.js';
 
@@ -50,11 +50,12 @@ const id = { agency: '', agency2: '', x: '', y: '', w: '', nx: '', ny: '', nw: '
 const email = (n: string) => `${n}-${run}@x.com`;
 
 /** The converter the tests drive; `real` uses the installed ffmpeg. */
-const converter: AudioConverter & { mode: 'fake' | 'real' | 'fail' } = {
+const converter: AudioConverter & { mode: 'fake' | 'real' | 'fail' | 'short' } = {
   mode: 'fake',
   async toVoiceNote(input) {
     if (this.mode === 'fail') throw new ConversionError('failed');
     if (this.mode === 'real') return real.toVoiceNote(input);
+    if (this.mode === 'short') return { data: Buffer.from('OggS-short'), seconds: 0.2 };
     return { data: Buffer.from(`OggS-${input.length}`), seconds: 7.4 };
   },
   async toMp4(input) {
@@ -129,6 +130,11 @@ beforeAll(async () => {
     inbox: { db: appDb.db, redis, queuePrefix: prefix, media: { s3, bucket, converter } },
   });
   await app.listen({ port: 0, host: '127.0.0.1' });
+});
+
+// a failed test must not leave the next one on another converter mode
+afterEach(() => {
+  converter.mode = 'fake';
 });
 
 afterAll(async () => {
@@ -569,6 +575,24 @@ describe('S4/S5: voice notes and mp4 for Safari (criteria 19, 25, 26)', () => {
     expect(conv?.lastMessagePreview).toBe('[Áudio 0:07]');
   });
 
+  it('a voice note shorter than half a second goes out as 1 s, never 0 s', async () => {
+    converter.mode = 'short';
+    const { conversationId } = await receivedFile();
+    const cid = randomUUID();
+    const res = await upload(
+      'ana',
+      conversationId,
+      { kind: 'voice', clientMessageId: cid },
+      Buffer.from('webm'),
+      'audio/webm;codecs=opus',
+    );
+    converter.mode = 'fake';
+    expect(res.statusCode).toBe(202);
+    expect(res.json().media.seconds).toBe(1);
+    const job = (await sendJobs()).find((j) => j.id === cid);
+    expect(job?.data.media).toMatchObject({ ptt: true, seconds: 1 });
+  });
+
   it('a conversion that fails answers 422 unsupported_audio and stores nothing', async () => {
     converter.mode = 'fail';
     const { conversationId } = await receivedFile();
@@ -642,6 +666,46 @@ describe('S4/S5: voice notes and mp4 for Safari (criteria 19, 25, 26)', () => {
     expect(mp4.data.subarray(4, 8).toString()).toBe('ftyp');
   });
 
+  it('with the real ffmpeg: a recording whose timestamps jitter still becomes a valid Ogg/Opus stream', async () => {
+    // Chrome's MediaRecorder rounds WebM timestamps to the millisecond; one block 3 ms late used to
+    // shift every Ogg granule, so the first page could claim fewer samples than it holds (invalid
+    // per RFC 7845, refused by WhatsApp on iPhone).
+    const jittered = execFileSync('ffmpeg', [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=440:duration=2.2',
+      '-c:a',
+      'libopus',
+      '-bsf:a',
+      'setts=ts=TS+if(eq(N\\,10)\\,3\\,0)',
+      '-metadata:s:a',
+      'language=eng',
+      '-metadata',
+      'title=gravação',
+      '-f',
+      'webm',
+      'pipe:1',
+    ]);
+    const out = await real.toVoiceNote(jittered);
+    const pages = oggPages(out.data);
+    const audio = pages.slice(2);
+    expect(audio.length).toBeGreaterThan(1);
+    // every page's granule is exactly the samples of the packets completed so far (20 ms = 960 each)
+    let packets = 0;
+    for (const page of audio) {
+      packets += page.packets;
+      if (page.eos) break;
+      expect(page.granule).toBe(packets * 960);
+    }
+    // no metadata copied from the recording (WhatsApp's own notes carry none)
+    expect(out.data.includes(Buffer.from('language='))).toBe(false);
+    expect(out.data.includes(Buffer.from('title='))).toBe(false);
+  });
+
   it('kills a conversion past its time limit and refuses past the concurrency limit (criterion 26)', async () => {
     // a stand-in ffmpeg that never ends
     const dir = mkdtempSync(join(tmpdir(), 'sb-slow-'));
@@ -657,3 +721,26 @@ describe('S4/S5: voice notes and mp4 for Safari (criteria 19, 25, 26)', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 });
+
+/** The pages of an Ogg stream: granule position, packets completed on the page, end-of-stream flag. */
+function oggPages(b: Buffer): { granule: number; packets: number; eos: boolean }[] {
+  const pages: { granule: number; packets: number; eos: boolean }[] = [];
+  let o = 0;
+  while (o + 27 <= b.length && b.subarray(o, o + 4).toString('latin1') === 'OggS') {
+    const segments = b[o + 26] ?? 0;
+    let size = 0;
+    let packets = 0;
+    for (let i = 0; i < segments; i++) {
+      const lace = b[o + 27 + i] ?? 0;
+      size += lace;
+      if (lace < 255) packets++;
+    }
+    pages.push({
+      granule: Number(b.readBigInt64LE(o + 6)),
+      packets,
+      eos: ((b[o + 5] ?? 0) & 4) !== 0,
+    });
+    o += 27 + segments + size;
+  }
+  return pages;
+}

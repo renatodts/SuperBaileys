@@ -1,7 +1,7 @@
 verified_sha: 0dae9509d8b31c357dc3119b2b75857e7c953d46
 fix_pass_sha: 3525a6597ea46f3a52fd1e7a7ed74c68323daccf
 
-# Review: 14-chat-focus-keys
+# Review: 17-chat-focus-keys
 
 Scope: every commit after `ec5152c` (`1779cea`, `e01559b`, `0dae950`); the working tree had no
 uncommitted changes.
@@ -9,7 +9,7 @@ uncommitted changes.
 **Verdict: not ready - 2 findings.** Most of the request works in the running app: the cursor stays
 in the box after Enter and after "Responder", Alt+R / Enter / Esc record, send and cancel a voice
 note, Alt+↑/↓ change conversation, the tooltips show keycaps, "?" opens "Atalhos de teclado", and
-`.specs/ui-guidelines.md` + AD-036 hold the guideline. Two things break: (1) text typed right after
+`.specs/ui-guidelines.md` + AD-037 hold the guideline. Two things break: (1) text typed right after
 Enter can be lost for good when that send fails after the server stored it, which is a `## Must
 never` row, and (2) opening someone else's conversation on a desktop does not focus the box, which
 criterion 4's own example requires.
@@ -72,6 +72,6 @@ window, and the dialog lists the three groups with keycaps.
 - Holding Enter on the focused "Enviar" while recording: auto-repeat clicks the button natively. The `event.repeat` guard covers only dispatched shortcuts. Focus moves back to the box quickly, so I saw no double send; this is a note only.
 - A refused microphone: focus returned to the box and "Microfone indisponível" was shown, as the plan's state diagram says. I saw this in the scratch run, which was not a probe.
 - `focusBox` keeps a pending request when the textarea is not mounted, and applies it on a later render. I found no screen that leaves the composer unmounted, so this is a note only.
-- `.specs/STATE.md` had no "plan template note". The build added a line at the top of Decisions ("Before planning or building a screen, read `.specs/ui-guidelines.md` (AD-036)"), which meets criterion 20's intent.
+- `.specs/STATE.md` had no "plan template note". The build added a line at the top of Decisions ("Before planning or building a screen, read `.specs/ui-guidelines.md` (AD-037)"), which meets criterion 20's intent.
 - Guideline: the user-facing text is in Portuguese, the "never changes who receives a message or who owns a conversation without a recorded product decision" rule is there (rule 6), and today's shortcuts are listed. Criterion 20 and approval condition 2 are met.
 - Unit tests cover ⌥R/⌥A/⌥M on a Mac and AltGr, as approval condition 3 asks. The `## Must never` rows other than the one in Finding 1 hold on the paths I read: no Ctrl/⌘, Dead or repeat match; `shortcutAllowed` checks `dialogOpen()`; `neighbourConversation` uses the list as it is at the key press; the focus-on-open check is false on a coarse pointer.
