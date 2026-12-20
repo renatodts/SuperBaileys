@@ -46,7 +46,7 @@ export function TopBar({
   current,
 }: {
   me: Me;
-  current: 'inbox' | 'contacts' | 'numbers' | 'team' | 'admin' | 'profile';
+  current: 'inbox' | 'contacts' | 'sales' | 'numbers' | 'team' | 'admin' | 'profile';
 }) {
   const brand = useBrand();
   async function logout() {
@@ -70,6 +70,10 @@ export function TopBar({
             <a href="/contacts" aria-current={current === 'contacts' ? 'page' : undefined}>
               <Icon name="contacts" />
               Contatos
+            </a>
+            <a href="/sales" aria-current={current === 'sales' ? 'page' : undefined}>
+              <Icon name="sales" />
+              Vendas
             </a>
             <a href="/numbers" aria-current={current === 'numbers' ? 'page' : undefined}>
               <Icon name="phone" />

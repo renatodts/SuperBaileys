@@ -1,0 +1,312 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { ApiError, api } from '../../lib/client';
+import { type ContactPage, contactName, phoneLabel } from '../../lib/crm';
+import {
+  type Board,
+  DEAL_STATUS_LABEL,
+  type DealItem,
+  type DealPage,
+  moneyLabel,
+  parseMoney,
+  salesErrorText,
+} from '../../lib/sales';
+import { useRealtime } from '../chrome';
+import { ErrorLine, Modal } from '../ui';
+import { Icon } from '../visual';
+
+/** A contact's name, or its phone when it has none. */
+export const personLabel = (c: { name: string | null; phone: string | null }) =>
+  c.name?.trim() ? contactName(c.name) : phoneLabel(c.phone);
+
+/** A deal's card or row text: title, contact, value, owner. Text only (criterion 36). */
+export function DealSummary({ deal, showStage }: { deal: DealItem; showStage?: boolean }) {
+  return (
+    <>
+      <strong className="deal-title">{deal.title}</strong>
+      <span className="muted">{personLabel(deal.contact)}</span>
+      <span className="deal-meta">
+        <span className="deal-value">{moneyLabel(deal.valueCents)}</span>
+        {showStage && <span className="chip">{deal.stage.name}</span>}
+        {deal.status !== 'open' && (
+          <span className={`chip deal-${deal.status}`}>{DEAL_STATUS_LABEL[deal.status]}</span>
+        )}
+        <span className="muted">{deal.owner ? deal.owner.name : 'Sem responsável'}</span>
+      </span>
+    </>
+  );
+}
+
+/**
+ * The deals of a contact (criteria 23, 24): open first, then newest change, each linked to its
+ * page; with "Novo negócio" pre-filled with the contact and, from the chat, the conversation.
+ */
+export function ContactDeals({
+  contact,
+  conversationId,
+}: {
+  contact: { id: string; name: string | null; phone: string | null; companyId: string };
+  conversationId?: string;
+}) {
+  const [deals, setDeals] = useState<DealItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [creating, setCreating] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setDeals((await api<DealPage>(`/deals?contactId=${contact.id}`)).items);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [contact.id]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useRealtime(
+    (e) => {
+      if (e.kind === 'deal' && (!e.contactId || e.contactId === contact.id)) void load();
+    },
+    () => void load(),
+  );
+
+  return (
+    <div className="contact-deals">
+      {failed && (
+        <p className="error" role="alert">
+          Não foi possível carregar os negócios.{' '}
+          <button type="button" onClick={() => void load()}>
+            Tentar de novo
+          </button>
+        </p>
+      )}
+      {!deals && !failed && (
+        <p className="muted" aria-busy="true">
+          Carregando…
+        </p>
+      )}
+      {deals && deals.length === 0 && <p className="empty">Nenhum negócio</p>}
+      {deals && deals.length > 0 && (
+        <ul className="deal-list">
+          {deals.map((d) => (
+            <li key={d.id}>
+              <a href={`/sales/${d.id}`}>
+                <DealSummary deal={d} showStage />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button type="button" onClick={() => setCreating(true)}>
+        <Icon name="plus" size={16} /> Novo negócio
+      </button>
+      {creating && (
+        <NewDealDialog
+          companyId={contact.companyId}
+          contact={contact}
+          {...(conversationId ? { conversationId } : {})}
+          onClose={() => setCreating(false)}
+          onCreated={() => {
+            setCreating(false);
+            void load();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+interface PickedContact {
+  id: string;
+  name: string | null;
+  phone: string | null;
+}
+
+/**
+ * "Novo negócio" (criteria 7, 25): from the board the person picks a contact of the company;
+ * from a contact or the chat it comes filled in, with the contact's name (or phone) as title.
+ */
+export function NewDealDialog({
+  companyId,
+  contact,
+  conversationId,
+  onClose,
+  onCreated,
+}: {
+  companyId: string;
+  contact?: PickedContact;
+  conversationId?: string;
+  onClose: () => void;
+  onCreated: (id: string) => void;
+}) {
+  const [picked, setPicked] = useState<PickedContact | null>(contact ?? null);
+  const [title, setTitle] = useState(contact ? personLabel(contact) : '');
+  const [value, setValue] = useState('');
+  const [stages, setStages] = useState<{ id: string; name: string }[]>([]);
+  const [stageId, setStageId] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // The funnel's stages for the stage select; opening the board creates the funnel (criterion 26).
+  useEffect(() => {
+    void api<Board>(`/board?companyId=${companyId}`)
+      .then((b) => {
+        setStages(b.stages.map((s) => ({ id: s.id, name: s.name })));
+        setStageId(b.stages[0]?.id ?? '');
+      })
+      .catch(() => setStages([]));
+  }, [companyId]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (!picked) return setError('Escolha o contato.');
+    if (!title.trim()) return setError('Dê um título ao negócio.');
+    const money = parseMoney(value);
+    if (!money.ok) return setError('Valor inválido. Use, por exemplo, 1.234,56.');
+    setBusy(true);
+    try {
+      const res = await api<{ id: string }>('/deals', {
+        method: 'POST',
+        body: {
+          contactId: picked.id,
+          title: title.trim(),
+          valueCents: money.cents,
+          ...(conversationId ? { conversationId } : {}),
+          ...(stageId ? { stageId } : {}),
+        },
+      });
+      onCreated(res.id);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? salesErrorText(err.code, err.body) : salesErrorText(undefined),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal label="Novo negócio" onClose={onClose}>
+      <form className="deal-form" onSubmit={(e) => void save(e)}>
+        <h2>Novo negócio</h2>
+        {contact ? (
+          <p className="muted">
+            Contato: <strong>{personLabel(contact)}</strong>
+          </p>
+        ) : (
+          <ContactPicker
+            companyId={companyId}
+            picked={picked}
+            onPick={(c) => {
+              setPicked(c);
+              if (!title.trim()) setTitle(personLabel(c));
+            }}
+          />
+        )}
+        <label>
+          Título
+          <input
+            value={title}
+            maxLength={120}
+            required
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </label>
+        <label>
+          Valor (R$)
+          <input
+            inputMode="decimal"
+            placeholder="0,00"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+          />
+        </label>
+        {stages.length > 0 && (
+          <label>
+            Etapa
+            <select value={stageId} onChange={(e) => setStageId(e.target.value)}>
+              {stages.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <ErrorLine error={error} />
+        <div className="row-actions">
+          <button type="submit" className="primary" disabled={busy}>
+            Criar negócio
+          </button>
+          <button type="button" onClick={onClose}>
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function ContactPicker({
+  companyId,
+  picked,
+  onPick,
+}: {
+  companyId: string;
+  picked: PickedContact | null;
+  onPick: (c: PickedContact) => void;
+}) {
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState<PickedContact[] | null>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const p = new URLSearchParams({ companyId });
+      if (q.trim()) p.set('q', q.trim());
+      void api<ContactPage>(`/contacts?${p}`)
+        .then((r) => setFound(r.items.slice(0, 8)))
+        .catch(() => setFound([]));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [q, companyId]);
+
+  return (
+    <fieldset className="contact-picker">
+      <legend>Contato</legend>
+      {picked && (
+        <p>
+          <strong>{personLabel(picked)}</strong>{' '}
+          <span className="muted">{phoneLabel(picked.phone)}</span>
+        </p>
+      )}
+      <input
+        type="search"
+        aria-label="Buscar contato"
+        placeholder="Buscar por nome ou telefone"
+        value={q}
+        maxLength={100}
+        onChange={(e) => setQ(e.target.value)}
+      />
+      {found && found.length === 0 && <p className="muted">Nenhum contato encontrado.</p>}
+      {found && found.length > 0 && (
+        <ul className="picker-list">
+          {found.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                aria-pressed={picked?.id === c.id}
+                onClick={() => onPick({ id: c.id, name: c.name, phone: c.phone })}
+              >
+                {contactName(c.name)} <span className="muted">{phoneLabel(c.phone)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </fieldset>
+  );
+}

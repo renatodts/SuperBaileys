@@ -5,6 +5,7 @@ import { ApiError, api } from '../../../lib/client';
 import { type ContactDetail, contactName, crmErrorText, phoneLabel } from '../../../lib/crm';
 import type { Me } from '../../../lib/types';
 import { TopBar, useRealtime } from '../../chrome';
+import { ContactDeals } from '../../sales/deals';
 import { ConfirmButton, ErrorLine } from '../../ui';
 import { Avatar, Icon } from '../../visual';
 import { FieldsEditor } from '../fields';
@@ -108,6 +109,17 @@ function ContactBody({
           definitions={contact.definitions}
           values={contact.fields}
           onSaved={reload}
+        />
+      </section>
+      <section aria-label="Negócios">
+        <h2>Negócios</h2>
+        <ContactDeals
+          contact={{
+            id: contact.id,
+            name: contact.name,
+            phone: contact.phone,
+            companyId: contact.company.id,
+          }}
         />
       </section>
       <section aria-label="Histórico">

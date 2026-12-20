@@ -19,6 +19,8 @@ const paths = {
     'M4 3h14q2 0 2 2v14q0 2-2 2H4ZM8 3v18M14 11a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm-4 5q1-3 4-3t4 3',
   tag: 'M3 3h8l10 10-8 8L3 11ZM7.5 7.5h.01',
   close: 'M6 6l12 12M18 6 6 18',
+  sales: 'M3 4h18l-7 8.5V18l-4 2.5v-8Z',
+  grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
 };
 
 export function Icon({ name, size = 19 }: { name: keyof typeof paths; size?: number }) {

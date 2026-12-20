@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import { type ContactDetail, contactName, phoneLabel } from '../../lib/crm';
 import { useRealtime } from '../chrome';
+import { ContactDeals } from '../sales/deals';
 import { Icon } from '../visual';
 import { FieldsEditor } from './fields';
 import { TagEditor } from './tags';
@@ -12,7 +13,15 @@ import { TagEditor } from './tags';
  * The contact beside a conversation (08-crm S6, criteria 47-49): tags and fields without leaving
  * the inbox; a full-width drawer on narrow screens. Text only, never HTML (criterion 49a).
  */
-export function ContactPanel({ contactId, onClose }: { contactId: string; onClose: () => void }) {
+export function ContactPanel({
+  contactId,
+  conversationId,
+  onClose,
+}: {
+  contactId: string;
+  conversationId?: string;
+  onClose: () => void;
+}) {
   const [contact, setContact] = useState<ContactDetail | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -91,6 +100,18 @@ export function ContactPanel({ contactId, onClose }: { contactId: string; onClos
               definitions={contact.definitions}
               values={contact.fields}
               onSaved={() => void load()}
+            />
+          </section>
+          <section aria-label="Negócios do contato">
+            <h3>Negócios</h3>
+            <ContactDeals
+              contact={{
+                id: contact.id,
+                name: contact.name,
+                phone: contact.phone,
+                companyId: contact.company.id,
+              }}
+              {...(conversationId ? { conversationId } : {})}
             />
           </section>
           <a className="button" href={`/contacts/${contact.id}`}>

@@ -165,7 +165,9 @@ export function salesErrorText(code: string | undefined, body?: Record<string, u
       return 'Já existe uma etapa com esse nome.';
     case 'stage_not_empty': {
       const n = Number(body?.count ?? 0);
-      return `Mova os ${n} negócios desta etapa antes de excluí-la.`;
+      return n === 1
+        ? 'Mova o negócio desta etapa antes de excluí-la.'
+        : `Mova os ${n} negócios desta etapa antes de excluí-la.`;
     }
     case 'last_stage':
       return 'O funil precisa de pelo menos uma etapa.';
