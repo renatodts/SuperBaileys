@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createAiClient } from '@superbaileys/ai';
 import { type FakeProvider, startFakeProvider } from '@superbaileys/ai/testing';
+import type { CrmTool } from '@superbaileys/bot-engine';
 import {
   type Actor,
   botOnInbound,
@@ -10,6 +11,7 @@ import {
   createWaNumber,
   type DbHandle,
   ingestInbound,
+  runCrmTool,
   schema,
   setAgentNumbers,
   updateAgent,
@@ -441,6 +443,246 @@ describe('tools in the worker', () => {
       ]);
     } finally {
       await setTools([]);
+    }
+  });
+});
+
+describe('CRM tools in the worker (18-ai-tools S2)', () => {
+  let tagId = '';
+  let otherTagId = '';
+  const setAgent = (tools: string[], crm: { fields: string[]; tags: string[] }) =>
+    withSystem(owner.db, (tx) =>
+      tx.update(schema.aiAgents).set({ tools, crm }).where(eq(schema.aiAgents.id, aiAgentId)),
+    );
+  const calls = (...list: [string, Record<string, string>][]) => ({
+    json: {
+      choices: [
+        {
+          message: {
+            role: 'assistant',
+            content: null,
+            tool_calls: list.map(([name, args], i) => ({
+              id: `c${i}`,
+              type: 'function',
+              function: { name, arguments: JSON.stringify(args) },
+            })),
+          },
+          finish_reason: 'tool_calls',
+        },
+      ],
+      usage: { prompt_tokens: 10, completion_tokens: 2 },
+    },
+  });
+  const text = (content: string) => ({
+    json: {
+      choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 12, completion_tokens: 3 },
+    },
+  });
+  const toolResults = (i: number) =>
+    (JSON.parse(provider.requests[i]?.body ?? '{}').messages as { role: string; content: string }[])
+      .filter((m) => m.role === 'tool')
+      .map((m) => m.content);
+  const contactOf = async (conversationId: string) =>
+    withSystem(owner.db, async (tx) => {
+      const [c] = await tx
+        .select()
+        .from(schema.conversations)
+        .where(eq(schema.conversations.id, conversationId));
+      const [ct] = await tx
+        .select()
+        .from(schema.contacts)
+        .where(eq(schema.contacts.id, c?.contactId as string));
+      return ct as typeof schema.contacts.$inferSelect;
+    });
+
+  beforeAll(async () => {
+    await withSystem(owner.db, async (tx) => {
+      const base = { agencyId: number.agencyId, companyId: number.companyId };
+      await tx.insert(schema.customFields).values([
+        { ...base, key: 'email', label: 'E-mail', type: 'text', position: 0 },
+        { ...base, key: 'nascimento', label: 'Data de nascimento', type: 'date', position: 1 },
+        { ...base, key: 'cpf', label: 'CPF', type: 'text', position: 2 },
+      ]);
+      const [t] = await tx
+        .insert(schema.tags)
+        .values([
+          { ...base, name: 'Lead quente', color: 'red' },
+          { ...base, name: 'VIP', color: 'blue' },
+        ])
+        .returning();
+      tagId = t?.id as string;
+      const [, o] = await tx.select().from(schema.tags).orderBy(schema.tags.name);
+      otherTagId = o?.id === tagId ? '' : (o?.id as string);
+    });
+  });
+
+  it('saves a field, tags, creates a deal once and lists it all in ler_contato (13-17a)', async () => {
+    await setAgent(
+      ['ler_contato', 'salvar_campo', 'adicionar_etiqueta', 'criar_negocio', 'mover_negocio'],
+      { fields: ['email', 'nascimento'], tags: [tagId] },
+    );
+    try {
+      let n = 0;
+      provider.on('/chat/completions', () => {
+        n++;
+        if (n === 1) {
+          return calls(
+            ['salvar_campo', { campo: 'E-MAIL', valor: 'ana@x.com' }],
+            ['salvar_campo', { campo: 'nome', valor: 'Ana' }],
+            ['adicionar_etiqueta', { etiqueta: 'lead QUENTE' }],
+            ['adicionar_etiqueta', { etiqueta: 'VIP' }],
+            ['criar_negocio', { titulo: 'Pedido velas', valor: '349,90' }],
+          );
+        }
+        if (n === 2) {
+          return calls(
+            ['criar_negocio', { titulo: 'pedido VELAS' }],
+            ['mover_negocio', { etapa: 'proposta' }],
+            ['ler_contato', {}],
+          );
+        }
+        return text('Anotado!');
+      });
+      const job = await direct(phone(), 'quero 2 velas, meu email é ana@x.com');
+      const r = await processBotAi(app.db, job, options());
+      expect(r).toMatchObject({ status: 'reply', calls: 3 });
+      const first = toolResults(1);
+      expect(first[0]).toBe('feito: Campo E-mail: ana@x.com');
+      expect(first[1]).toBe('erro: campo não disponível. Campos: E-mail, Data de nascimento');
+      expect(first[2]).toBe('feito: Etiqueta adicionada: Lead quente');
+      expect(first[3]).toBe('erro: etiqueta não disponível. Etiquetas: Lead quente');
+      expect(first[4]).toBe('feito: Negócio criado: Pedido velas (etapa Novo)');
+      const second = toolResults(2).slice(5);
+      expect(second[0]).toBe('erro: já existe o negócio aberto Pedido velas');
+      expect(second[1]).toBe('feito: Negócio Pedido velas movido para Proposta');
+      expect(second[2]).toContain('- E-mail: ana@x.com');
+      expect(second[2]).toContain('Etiquetas: Lead quente');
+      expect(second[2]).toContain('- Pedido velas (etapa Proposta)');
+      expect(second[2]).toContain('Ações já feitas nesta conversa:');
+      expect(second[2]).not.toContain('CPF');
+      expect(second[2]).not.toContain('349');
+      const contact = await contactOf(job.conversationId);
+      expect(contact.customFields).toEqual({ email: 'ana@x.com' });
+      expect(contact.name).not.toBe('Ana');
+      const state = await withSystem(owner.db, async (tx) => {
+        const ds = await tx
+          .select()
+          .from(schema.deals)
+          .where(eq(schema.deals.contactId, contact.id));
+        const ts = await tx
+          .select()
+          .from(schema.contactTags)
+          .where(eq(schema.contactTags.contactId, contact.id));
+        const au = await tx
+          .select()
+          .from(schema.auditLog)
+          .where(eq(schema.auditLog.actorName, 'Bot Vendas'));
+        return { ds, ts, au };
+      });
+      expect(state.ds).toHaveLength(1);
+      expect(state.ds[0]).toMatchObject({
+        title: 'Pedido velas',
+        valueCents: 34990,
+        ownerUserId: null,
+        createdByRunId: job.runId,
+        conversationId: job.conversationId,
+        status: 'open',
+      });
+      expect(state.ts.map((t) => t.tagId)).toEqual([tagId]);
+      expect(state.au.map((a) => a.action).sort()).toEqual(
+        ['contact.tag_add', 'contact.update', 'deal.create', 'deal.move'].sort(),
+      );
+      expect((await runOf(job.runId))?.state).toMatchObject({
+        aiActions: [
+          'Campo E-mail: ana@x.com',
+          'Etiqueta adicionada: Lead quente',
+          'Negócio criado: Pedido velas (etapa Novo)',
+          'Negócio Pedido velas movido para Proposta',
+        ],
+      });
+      expect(otherTagId).toBeTruthy();
+    } finally {
+      await setAgent([], { fields: [], tags: [] });
+    }
+  });
+
+  it('an attendant taking the conversation mid-turn stops the write and the turn (14)', async () => {
+    await setAgent(['adicionar_etiqueta'], { fields: [], tags: [tagId] });
+    try {
+      provider.on('/chat/completions', () =>
+        calls(['adicionar_etiqueta', { etiqueta: 'Lead quente' }]),
+      );
+      const job = await direct(phone(), 'oi');
+      const r = await processBotAi(app.db, job, {
+        ...options(),
+        tools: {
+          crm: async (db, ref, call, tool, args) => {
+            await withSystem(owner.db, (tx) =>
+              tx
+                .update(schema.conversations)
+                .set({ ownerType: 'user', ownerUserId: actor.id })
+                .where(eq(schema.conversations.id, ref.conversationId)),
+            );
+            return runCrmTool(db, ref, call, tool as CrmTool, args);
+          },
+        },
+      });
+      expect(r.status).toBe('skip');
+      const contact = await contactOf(job.conversationId);
+      const rows = await withSystem(owner.db, async (tx) => ({
+        tags: await tx
+          .select()
+          .from(schema.contactTags)
+          .where(eq(schema.contactTags.contactId, contact.id)),
+        out: (
+          await tx
+            .select()
+            .from(schema.messages)
+            .where(eq(schema.messages.conversationId, job.conversationId))
+        ).filter((m) => m.direction === 'out'),
+      }));
+      expect(rows.tags).toHaveLength(0);
+      expect(rows.out).toHaveLength(0);
+    } finally {
+      await setAgent([], { fields: [], tags: [] });
+    }
+  });
+
+  it('creates at most 3 deals per run and refuses bad values (15, 17)', async () => {
+    await setAgent(['criar_negocio', 'salvar_campo'], { fields: ['nascimento'], tags: [] });
+    try {
+      let n = 0;
+      provider.on('/chat/completions', () =>
+        ++n === 1
+          ? calls(
+              ['criar_negocio', { titulo: 'A', valor: '-5' }],
+              ['criar_negocio', { titulo: 'A' }],
+              ['criar_negocio', { titulo: 'B', valor: 'R$ 10' }],
+              ['criar_negocio', { titulo: 'C', valor: '1.5' }],
+              ['criar_negocio', { titulo: 'D' }],
+              ['salvar_campo', { campo: 'data de nascimento', valor: '2026-02-30' }],
+              ['salvar_campo', { campo: 'CPF', valor: '123' }],
+            )
+          : text('Ok.'),
+      );
+      const job = await direct(phone(), 'quero tudo');
+      await processBotAi(app.db, job, options());
+      const res = toolResults(1);
+      expect(res[0]).toBe('erro: valor inválido');
+      expect(res[4]).toBe('erro: limite de negócios desta conversa atingido');
+      expect(res[5]).toBe('erro: valor inválido para Data de nascimento');
+      expect(res[6]).toBe('erro: campo não disponível. Campos: Data de nascimento');
+      const ds = await withSystem(owner.db, (tx) =>
+        tx.select().from(schema.deals).where(eq(schema.deals.createdByRunId, job.runId)),
+      );
+      expect(ds.map((d) => [d.title, d.valueCents]).sort()).toEqual([
+        ['A', null],
+        ['B', 1000],
+        ['C', 150],
+      ]);
+    } finally {
+      await setAgent([], { fields: [], tags: [] });
     }
   });
 });
