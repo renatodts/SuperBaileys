@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-20 - product-owner proxy: "APROVO com 3 condições." (1) when no active agent serves the number or the contact is "Não usar bot", Resolver resolves at once sending no `bot`, whatever the remembered choice (criterion 1); (2) after a "Sim", an attendant or phone message stored after `bot_since` closes the 2 h window again (criterion 3); (3) every switch change and every resolve with `bot` publishes realtime `conversation` so another open panel shows the new state (criterion 15) - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
-**Review:** pending
+**Review:** sent at 28d212a
 **Fix pass:** pending
 **Break the plan:** round 1 - critical: 0 - high: 4 - H1 switching the bot on left `bot_hold` set, so the switch showed on while the bot stayed silent: on clears `bot_hold` too, and the panel says why the bot cannot answer right now (criteria 12, 12a); H2 a remembered "Sempre ligar" silently undid a colleague's "Não": while the bot is off, Resolver always asks and says so (criterion 5a); H3 "Sim" on a bot-owned conversation could leave the 12 h window shut by the run the resolve itself ended: `bot_since` is taken after the run ends and windows count only what ended strictly after it (criterion 3); H4 a retried inbound job could still send pending bot texts after a switch-off: the retry path cancels them `bot_cancelled` when `bot_off` (criterion 7a, Must never row 1). Premise checked in production: agent mode `always`, conversation `waiting`/`none`, last attendant reply 19:07 UTC, no run ever started
 
