@@ -30,7 +30,7 @@
 ## Progress
 
 - 01-skeleton, 02-baileys-gateway, 03-inbox: merged to `main` (2026-12-20); each `plan.md` and `review.md` records its gates.
-- 04-inbox-media: in progress (2026-12-20).
+- 04-inbox-media: merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates. Open: the README real-phone check, step 5 (media), before the first client number.
 - Next feature after it: Contas e acessos (AD-022), then the CRM.
 
 ## Backlog
