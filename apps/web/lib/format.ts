@@ -46,7 +46,7 @@ export function eventText(e: TimelineItem['event']): string {
       return `${actor} devolveu para a fila`;
     case 'resolve':
       return `${actor} resolveu a conversa`;
-    // 10-bot criterion 31
+    // 11-bot criterion 31
     case 'bot_start':
       return `${botName(e.agentName)} começou a atender`;
     case 'bot_end':

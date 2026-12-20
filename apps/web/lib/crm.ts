@@ -48,7 +48,7 @@ export interface ContactConversation {
 }
 
 export interface ContactDetail extends ContactItem {
-  /** "Não usar bot" (10-bot criterion 30). */
+  /** "Não usar bot" (11-bot criterion 30). */
   botDisabled: boolean;
   fields: Record<string, unknown>;
   definitions: FieldDef[];

@@ -37,6 +37,12 @@ pnpm verify        # lint, typecheck, tests, build: run before every push
 
 Tests need the dev infrastructure running (`pnpm infra:up`).
 
+Browser end-to-end tests (Playwright, Chromium, desktop and phone sizes) run with `pnpm e2e`. They
+build the api and web, start their own Postgres, Redis and S3 in the compose project
+`superbaileys-e2e` (never the dev one, never `.env`), seed a test agency and remove everything when
+they end. `E2E_SKIP_BUILD=1 pnpm e2e` reuses the last build; extra arguments go to `playwright test`
+(for example `pnpm e2e -g "contact panel"`).
+
 ## Install (self-hosted)
 
 ```sh
@@ -51,29 +57,45 @@ reverse proxy in front of it and let it set `X-Forwarded-Proto: https`, so the s
 
 ## Continuous deployment (Coolify)
 
-Production runs as a Coolify application (build pack Docker Compose, `/docker-compose.yml`) cloned
-from this repository with a read-only deploy key. Every push to `main` runs the `ci` workflow; when
-its `verify` job passes, the `deploy` job calls Coolify's `POST /api/v1/deploy` (JSON `uuid`), which pulls
-`main` and rebuilds the stack.
+Production runs on Coolify as five resources (AD-030), because Coolify's Docker Compose build pack
+stops and removes every container of a compose app before it starts the new ones: one stack would
+take the whole panel down on each deploy.
 
-- Secrets: each one in the compose falls back to a Coolify magic variable (`SERVICE_HEX_*`), which
-  Coolify generates on first load and keeps, so no secret is typed by hand. Changing
-  `SERVICE_HEX_64_APPSECRET` (or setting `APP_SECRET`) later forces every WhatsApp number to be
-  linked again.
-- Other production values live in the application's Environment Variables in Coolify, never in the
-  repository: `WEB_PORT` (any free host port, for example `3100`: the public traffic goes through
-  Coolify's proxy, not this port) and, for the first super-admin, `SUPERADMIN_EMAIL` and
-  `SUPERADMIN_PASSWORD`.
-- General: "Preserve repository during deployment" on, because the S3 service bind-mounts
+| Coolify resource                                            | What                                             | Deploy                                                          |
+| ----------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------- |
+| `superbaileys` (Docker Compose, `/infra/coolify/infra.yml`) | Postgres, Redis, S3 and their volumes            | by hand, only when that file changes (every container restarts) |
+| `superbaileys-api` (Dockerfile, target `api`)               | api, migrations on boot                          | CI, rolling update                                              |
+| `superbaileys-web` (Dockerfile, target `web`)               | panel and `/api` proxy; holds the public domains | CI, rolling update                                              |
+| `superbaileys-wa-gateway` (Dockerfile, target `wa-gateway`) | Baileys sessions                                 | CI, rolling update                                              |
+| `superbaileys-worker` (Dockerfile, target `worker`)         | queue consumers                                  | CI, stops before the new one starts                             |
+
+- Rolling update: Coolify starts the new container, waits for its healthcheck (`node /healthcheck.mjs`,
+  set in each app's Health Check as a command), lets the proxy send it traffic, then sends SIGTERM to
+  the old one (30 s grace). The api first ends its live event streams, so browsers reconnect to the
+  new container and refetch. Two gateways overlap for a few seconds, but a number only runs under its
+  Redis lock (AD-009), so WhatsApp never sees two sessions; the old gateway frees its locks and the new
+  one takes the numbers at once, without QR. The worker never overlaps (AD-013); jobs wait in Redis.
+- Migrations run while the previous release still serves: keep them backward compatible (add first,
+  remove in a later release).
+- Network: every resource is on the Coolify destination `superbaileys` (a Docker network of its own),
+  where the apps reach `postgres`, `redis`, `s3` and `api` (the api app's network alias). Apps on it
+  need no published port; only web has domains.
+- Secrets: Coolify environment shared variables of SuperBaileys / production (`APP_SECRET`,
+  `APP_DB_PASSWORD`, `DATABASE_URL`, `DATABASE_OWNER_URL`, `REDIS_URL`, `S3_ACCESS_KEY`,
+  `S3_SECRET_KEY`), referenced by the apps as `{{environment.NAME}}`. They hold the values of the infra
+  stack's magic variables (`SERVICE_HEX_*`), which Postgres, Redis and S3 still use. Changing
+  `APP_SECRET` forces every WhatsApp number to be linked again.
+- The infra app keeps "Preserve repository during deployment" on, because the S3 service bind-mounts
   `infra/seaweedfs-entrypoint.sh` from the repository.
-- Domain: `https://<host>:3000` on the `web` service (Coolify's proxy issues the Let's Encrypt
-  certificate and sets `X-Forwarded-Proto`).
 - Leave Coolify's own automatic deploy off (no GitHub App webhook), so a push never deploys before
   CI passes.
-- GitHub repository settings: variable `DEVOPS_URL` (the panel's base URL), secrets
-  `DEVOPS_TOKEN` (Coolify: Keys & Tokens, API Tokens, with the `deploy` permission) and
-  `DEVOPS_APP_UUID` (the application's UUID, in its URL). Without them the deploy job skips with a
+- CI: every push to `main` runs the `ci` workflow; after `verify` passes, the `deploy` job runs
+  `infra/coolify/deploy.sh`: api first (it waits for that deployment to finish), then web, worker and
+  wa-gateway. The app uuids are in `ci.yml`. GitHub repository settings: variable `DEVOPS_URL` (the
+  panel's base URL) and secret `DEVOPS_TOKEN` (Coolify: Keys & Tokens, API Tokens, with the `deploy`
+  and `read` permissions; without `read` the order is not enforced). Without them the job skips with a
   notice.
+- `/docker-compose.yml` stays the all-in-one install for a plain Docker host.
 
 ## Agency domain (white-label)
 
@@ -93,13 +115,13 @@ The panel does not provision domains yet. For each agency domain, the operator:
    For the production instance, the DNS-only target (an `A` record such as
    `clientes.criadordetecnologia.com.br` to the server IP, grey cloud) lives in Renato's Cloudflare
    account: ask Renato to create it before the first agency domain, then agencies CNAME to it.
-3. **Coolify**: in the application's **Domains** for the `web` service, add `https://<domain>:3000`
+3. **Coolify**: in the `superbaileys-web` application's **Domains**, add `https://<domain>`
    next to the existing ones (comma separated). Let's Encrypt validates over HTTP, so the DNS of
    step 2 must already resolve and ports 80/443 must be open.
-4. **Redeploy**: Coolify applies domains only when the stack is deployed. Run the `ci` workflow
+4. **Redeploy**: Coolify applies domains only when the web app is deployed. Run the `ci` workflow
    by hand (Actions > ci > Run workflow on `main`) once `main` is green, so the `deploy` job
-   deploys a tested commit; do not press Coolify's own Deploy button. Every service restarts:
-   WhatsApp numbers reconnect by themselves, without QR, within a minute.
+   deploys a tested commit; do not press Coolify's own Deploy button. The panel stays up (rolling
+   update) and WhatsApp numbers move to the new gateway by themselves, without QR.
 5. Open `https://<domain>/login`: it should show the agency's logo and name.
 
 Removing the domain in Admin stops the pin at once; remove it from Coolify at the next deploy.

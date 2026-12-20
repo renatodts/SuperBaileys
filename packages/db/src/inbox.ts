@@ -297,7 +297,7 @@ export async function ingestInbound(
               ownerType: sql`case when ${conversations.status} = 'resolved' then 'none'::owner_type else ${conversations.ownerType} end`,
               ownerUserId: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.ownerUserId} end`,
               resolvedAt: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.resolvedAt} end`,
-              // A reopened conversation lets the bot answer again (10-bot criterion 14).
+              // A reopened conversation lets the bot answer again (11-bot criterion 14).
               botHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.botHold} end`,
             }),
       })
@@ -554,7 +554,7 @@ const changed = (c: typeof conversations.$inferSelect): Changed => ({
 });
 
 /**
- * Every human ownership change goes through here (10-bot criteria 10, 11, 14): an active bot run
+ * Every human ownership change goes through here (11-bot criteria 10, 11, 14): an active bot run
  * ends as `human` in the same transaction; a person taking the conversation holds the bot, a
  * release or a resolve lets it come back.
  */

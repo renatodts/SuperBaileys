@@ -39,7 +39,7 @@ import {
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
-// 10-bot: the entry rule, ownership, limits and persistence of a run (criteria 7-32, 40-43) and
+// 11-bot: the entry rule, ownership, limits and persistence of a run (criteria 7-32, 40-43) and
 // the agent configuration rules (2-6, 23, 30, 33, 36-38), against a real Postgres with RLS.
 
 let tdb: TestDatabase;

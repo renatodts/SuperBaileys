@@ -233,7 +233,7 @@
   text-wrap: balance;
 }
 
-.chat header,
+.chat > header,
 .actions,
 .mark-read,
 .bar,
@@ -248,7 +248,7 @@
   gap: 8px;
   flex-wrap: wrap;
 }
-.chat header {
+.chat > header {
   padding: 16px 22px;
   border-bottom: 1px solid var(--line);
   background: var(--glass);
@@ -276,7 +276,7 @@
   color: var(--accent);
   font-weight: 500;
 }
-.chat .actions button,
+.chat > header :where(.actions > button),
 .mark-read,
 .note-toggle {
   font-size: 13px;
@@ -481,15 +481,15 @@ button.link {
     font-size: clamp(11px, 3.35vw, 14px);
     padding-inline: 4px;
   }
-  .chat header {
+  .chat > header {
     padding: 10px;
     gap: 8px;
   }
-  .chat header .actions {
+  .chat > header .actions {
     width: 100%;
     gap: 6px;
   }
-  .chat .actions button {
+  .chat > header :where(.actions > button) {
     flex: auto;
     padding-inline: 8px;
   }
@@ -541,7 +541,7 @@ button.link {
   }
 }
 @media (max-height: 480px) {
-  .chat header {
+  .chat > header {
     max-height: 30%;
   }
   .composer textarea {
@@ -573,10 +573,23 @@ button.link {
   border-left: 1px solid var(--line);
   box-shadow: var(--shadow);
 }
+/* 10-chat-voice-deals criterion 17: a flex column that scrolls must not squeeze its rows, and
+   the title with its close button stays at the top however many fields there are. */
+.contact-panel > * {
+  flex-shrink: 0;
+}
 .contact-panel > header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  position: sticky;
+  /* sticky offsets count from the panel's padding edge: -16px pins it to the very top */
+  top: -16px;
+  z-index: 1;
+  margin: -16px -18px 0;
+  padding: 14px 18px 10px;
+  background: var(--solid);
+  border-bottom: 1px solid var(--line);
 }
 .contact-panel h2 {
   margin: 0;
@@ -601,4 +614,13 @@ button.link {
     width: 100%;
     border-left: none;
   }
+}
+
+/* 10-chat-voice-deals S1: the primary button is the microphone when there is nothing to send. */
+.bar > .primary.mic {
+  width: 40px;
+  min-width: 40px;
+  padding-inline: 0;
+  justify-content: center;
+  border-radius: 50%;
 }

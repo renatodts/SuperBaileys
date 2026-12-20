@@ -27,7 +27,7 @@ import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startWaWorkers } from '../src/wa.js';
 
-// 10-bot end to end in the worker: a customer message on the inbound queue becomes a bot reply on
+// 11-bot end to end in the worker: a customer message on the inbound queue becomes a bot reply on
 // the number's send queue with priority 10 and a delayed idle job (criteria 7, 19, 41, 42).
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';

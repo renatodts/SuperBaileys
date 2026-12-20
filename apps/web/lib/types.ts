@@ -59,7 +59,7 @@ export interface TimelineItem {
     event?: string;
     actorName?: string;
     targetName?: string;
-    /** 10-bot `bot_start` / `bot_end` */
+    /** 11-bot `bot_start` / `bot_end` */
     agentName?: string;
     reason?: string;
   } | null;
@@ -77,7 +77,7 @@ export interface NumberItem {
   lastSeenAt: string | null;
   problem: boolean;
   canManage: boolean;
-  /** The flow agent answering on it (10-bot criterion 6). */
+  /** The flow agent answering on it (11-bot criterion 6). */
   botAgent?: { id: string; name: string } | null;
 }
 

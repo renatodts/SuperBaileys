@@ -163,7 +163,7 @@ export const waNumbers = pgTable(
     lastStatusAt: timestamp('last_status_at', { withTimezone: true }),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
     lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
-    /** The flow agent answering on this number (10-bot door 1); composite FK in 0015_bot_rls. */
+    /** The flow agent answering on this number (11-bot door 1); composite FK in 0015_bot_rls. */
     botAgentId: uuid('bot_agent_id'),
     /** When the number was linked to its agent: older messages never start the bot (criterion 17). */
     botLinkedAt: timestamp('bot_linked_at', { withTimezone: true }),
@@ -232,7 +232,7 @@ export const contacts = pgTable(
     lid: text('lid'),
     /** Custom field values keyed by `custom_fields.key` (08-crm door 1, AD-028). */
     customFields: jsonb('custom_fields').notNull().default(sql`'{}'::jsonb`),
-    /** "Não usar bot" (10-bot criterion 30). */
+    /** "Não usar bot" (11-bot criterion 30). */
     botDisabled: boolean('bot_disabled').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -264,7 +264,7 @@ export const conversations = pgTable(
     lastMessagePreview: text('last_message_preview'),
     unreadCount: integer('unread_count').notNull().default(0),
     resolvedAt: timestamp('resolved_at', { withTimezone: true }),
-    /** The bot stays out until a human resolves or releases the conversation (10-bot door 1). */
+    /** The bot stays out until a human resolves or releases the conversation (11-bot door 1). */
     botHold: boolean('bot_hold').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -525,7 +525,7 @@ export const deals = pgTable(
   ],
 );
 
-// Bot by flow (10-bot door 1, AD-030). RLS and composite tenant FKs live in the hand-written
+// Bot by flow (11-bot door 1, AD-032). RLS and composite tenant FKs live in the hand-written
 // migration `0015_bot_rls.sql`.
 
 export const botAgentKind = pgEnum('bot_agent_kind', ['flow']);

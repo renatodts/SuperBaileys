@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { api } from '../../lib/client';
 
-/** "Não usar bot" (10-bot criterion 30): any member of the company switches it. */
+/** "Não usar bot" (11-bot criterion 30): any member of the company switches it. */
 export function BotSwitch({
   contactId,
   disabled,

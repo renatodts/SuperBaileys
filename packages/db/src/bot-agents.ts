@@ -27,7 +27,7 @@ import {
 import { type Actor, type Changed, InboxError } from './inbox.js';
 import { botAgents, companies, contacts, customFields, waNumbers } from './schema.js';
 
-// Bot agents as the panel configures them (10-bot S1-S4, AD-030). Routes call these inside
+// Bot agents as the panel configures them (11-bot S1-S4, AD-032). Routes call these inside
 // `withTenant`; only company admins and agency masters write (criterion 37).
 
 export const AGENT_LIMIT = 20;

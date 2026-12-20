@@ -53,7 +53,7 @@ const patchBody = z
     fields: z
       .record(z.string().max(60), z.union([z.string().max(5000), z.number(), z.null()]))
       .optional(),
-    /** "Não usar bot" (10-bot criterion 30). */
+    /** "Não usar bot" (11-bot criterion 30). */
     botDisabled: z.boolean().optional(),
   })
   .strict();

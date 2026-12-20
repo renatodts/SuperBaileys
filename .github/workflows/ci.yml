@@ -54,32 +54,35 @@ jobs:
         if: failure()
         run: docker logs s3 2>&1 | tail -n 80
 
-  # Continuous deployment: after verify passes on main, ask Coolify to redeploy the compose
-  # stack. Production secrets live in Coolify's environment, never in this repository.
-  # Repository settings: variable DEVOPS_URL (for example https://devops.example.com), secrets
-  # DEVOPS_TOKEN (API token with the deploy permission) and DEVOPS_APP_UUID (the resource's
-  # UUID). Until they are set the job skips the deploy. Coolify's own auto deploy must stay off,
-  # so a push that fails verify never reaches production.
+  # Continuous deployment: after verify passes on main, deploy the four Coolify applications
+  # (AD-030): api first (migrations), then web, worker and wa-gateway, each with its own rolling
+  # update, so a deploy does not take the panel down. Production secrets live in Coolify, never
+  # here. Repository settings: variable DEVOPS_URL (for example https://devops.example.com) and
+  # secret DEVOPS_TOKEN (Coolify API token with the deploy and read permissions). Until they are
+  # set the job skips the deploy. Coolify's own auto deploy must stay off, so a push that fails
+  # verify never reaches production. The infra stack (Postgres, Redis, S3) is not deployed here.
   deploy:
     needs: verify
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 45
     concurrency:
       group: deploy-production
       cancel-in-progress: false
     environment: production
     steps:
-      - name: Trigger production deploy
+      - uses: actions/checkout@v4
+      - name: Deploy to Coolify
         env:
           DEVOPS_URL: ${{ vars.DEVOPS_URL }}
           DEVOPS_TOKEN: ${{ secrets.DEVOPS_TOKEN }}
-          DEVOPS_APP_UUID: ${{ secrets.DEVOPS_APP_UUID }}
+          # Coolify application uuids (not secrets: they are useless without the token).
+          API_APP: zm8n6umblcrh2fwc63kovgsy
+          # web, worker, wa-gateway
+          OTHER_APPS: z3qlfy72byg0qoa6q5xhrlei,igbi1jm7jbemui1w0cod9gcz,55imqmqvimbkmdw4t7jrqccq
         run: |
-          if [ -z "$DEVOPS_URL" ] || [ -z "$DEVOPS_TOKEN" ] || [ -z "$DEVOPS_APP_UUID" ]; then
+          if [ -z "$DEVOPS_URL" ] || [ -z "$DEVOPS_TOKEN" ]; then
             echo "::notice::The deploy server is not configured yet; skipping deploy."
             exit 0
           fi
-          curl --fail-with-body -sS -X POST "${DEVOPS_URL%/}/api/v1/deploy" \
-            -H "Authorization: Bearer $DEVOPS_TOKEN" -H "Content-Type: application/json" \
-            -d "{\"uuid\":\"$DEVOPS_APP_UUID\",\"force\":false,\"cancel_previous\":\"queued\"}"
+          infra/coolify/deploy.sh

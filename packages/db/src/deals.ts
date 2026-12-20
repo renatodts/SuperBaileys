@@ -62,6 +62,8 @@ export interface DealFilters {
   /** Only deals owned by this user (criterion 22a, "Meus negócios"). */
   ownerId?: string;
   q?: string;
+  /** Only deals of this contact (10-chat-voice-deals criterion 13a): by id, never by text. */
+  contact?: string;
 }
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -153,6 +155,7 @@ function filterSql(f: DealFilters) {
   const conds = [];
   if (f.status) conds.push(sql`d.status = ${f.status}`);
   if (f.ownerId) conds.push(sql`d.owner_user_id = ${f.ownerId}::uuid`);
+  if (f.contact) conds.push(sql`d.contact_id = ${f.contact}::uuid`);
   const q = (f.q ?? '').trim();
   if (q) {
     const like = `%${escapeLike(fold(q))}%`;

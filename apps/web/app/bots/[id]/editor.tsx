@@ -59,7 +59,7 @@ const orderedIds = (flow: Flow) => [
   ...Object.keys(flow.steps).filter((k) => k !== flow.start),
 ];
 
-/** The agent's page (10-bot criteria 3-6, 23, 32-34): settings, numbers, the flow and "Testar". */
+/** The agent's page (11-bot criteria 3-6, 23, 32-34): settings, numbers, the flow and "Testar". */
 export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [agent, setAgent] = useState<AgentDetail | null>(null);
   const [failed, setFailed] = useState(false);

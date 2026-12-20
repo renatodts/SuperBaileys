@@ -1,4 +1,4 @@
-// Bot by flow (10-bot) browser-side types and presentation helpers. Rules stay in the api; these
+// Bot by flow (11-bot) browser-side types and presentation helpers. Rules stay in the api; these
 // only turn the editor's inputs into the flow JSON (door 3) and the api's codes into words.
 
 export type EntryMode = 'always' | 'off_hours' | 'after_minutes';

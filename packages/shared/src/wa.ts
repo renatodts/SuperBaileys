@@ -234,7 +234,7 @@ export interface EnqueueSendInput {
   expiresAt?: Date;
   /**
    * BullMQ priority on the number's send queue: bot messages pass 10, so a waiting attendant
-   * reply (no priority) goes first (10-bot criterion 42).
+   * reply (no priority) goes first (11-bot criterion 42).
    */
   priority?: number;
 }
