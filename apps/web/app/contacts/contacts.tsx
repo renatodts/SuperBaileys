@@ -6,6 +6,7 @@ import { type ContactPage, contactName, phoneLabel, type TagView } from '../../l
 import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
 import { Tabs } from '../ui';
+import { FieldsAdmin } from './fields';
 import { TagsAdmin, useTags } from './tags';
 
 type Tab = 'contacts' | 'tags' | 'fields';
@@ -16,7 +17,9 @@ export function Contacts({ me }: { me: Me }) {
   const [tab, setTab] = useState<Tab>('contacts');
   const tabs: { id: Tab; label: string }[] = [{ id: 'contacts', label: 'Contatos' }];
   // Criterion 14: only company admins and masters see the definition tabs.
-  if (managed.length > 0) tabs.push({ id: 'tags', label: 'Etiquetas' });
+  if (managed.length > 0) {
+    tabs.push({ id: 'tags', label: 'Etiquetas' }, { id: 'fields', label: 'Campos' });
+  }
   return (
     <div className="app">
       <TopBar me={me} current="contacts" />
@@ -26,6 +29,7 @@ export function Contacts({ me }: { me: Me }) {
         {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
         {tab === 'contacts' && <ContactList me={me} managed={managed} />}
         {tab === 'tags' && <TagsAdmin companies={managed} />}
+        {tab === 'fields' && <FieldsAdmin companies={managed} />}
       </main>
     </div>
   );

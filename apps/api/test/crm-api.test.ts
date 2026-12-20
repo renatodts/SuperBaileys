@@ -506,3 +506,266 @@ describe('S2: tags', () => {
     expect((await bruno.del(`/tags/${tag.vip}`)).statusCode).toBe(404);
   });
 });
+
+describe('S3: custom fields', () => {
+  const f = { cpf: '', plano: '', nasc: '', valor: '', extra: '' };
+
+  it('admins create fields; agents get 403; keys unique per company; key format (22)', async () => {
+    const ana = await as('ana');
+    expect(
+      (
+        await ana.post('/custom-fields', {
+          companyId: id.x,
+          key: 'cpf',
+          label: 'CPF',
+          type: 'text',
+        })
+      ).statusCode,
+    ).toBe(403);
+    const bruno = await as('bruno');
+    const cpf = await bruno.post('/custom-fields', {
+      companyId: id.x,
+      key: 'cpf',
+      label: 'CPF',
+      type: 'text',
+    });
+    expect(cpf.statusCode).toBe(201);
+    expect(cpf.json()).toMatchObject({ key: 'cpf', label: 'CPF', type: 'text', position: 0 });
+    f.cpf = cpf.json().id;
+    expect(
+      (
+        await bruno.post('/custom-fields', {
+          companyId: id.x,
+          key: 'cpf',
+          label: 'Outro',
+          type: 'text',
+        })
+      ).json(),
+    ).toEqual({ error: 'field_exists' });
+    expect(
+      (
+        await bruno.post('/custom-fields', {
+          companyId: id.x,
+          key: '1cpf',
+          label: 'X',
+          type: 'text',
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await bruno.post('/custom-fields', {
+          companyId: id.x,
+          key: 'plano',
+          label: 'Plano',
+          type: 'select',
+          options: ['Ouro', 'ouro'],
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await bruno.post('/custom-fields', {
+          companyId: id.x,
+          key: 'plano',
+          label: 'Plano',
+          type: 'select',
+        })
+      ).statusCode,
+    ).toBe(400);
+    const plano = await bruno.post('/custom-fields', {
+      companyId: id.x,
+      key: 'plano',
+      label: 'Plano',
+      type: 'select',
+      options: ['Ouro', 'Prata', 'Bronze'],
+    });
+    expect(plano.json()).toMatchObject({ position: 1, options: ['Ouro', 'Prata', 'Bronze'] });
+    f.plano = plano.json().id;
+    f.nasc = (
+      await bruno.post('/custom-fields', {
+        companyId: id.x,
+        key: 'data_de_nascimento',
+        label: 'Data de nascimento',
+        type: 'date',
+      })
+    ).json().id;
+    f.valor = (
+      await bruno.post('/custom-fields', {
+        companyId: id.x,
+        key: 'valor',
+        label: 'Valor',
+        type: 'number',
+      })
+    ).json().id;
+    expect(
+      (
+        await bruno.post('/custom-fields', {
+          companyId: id.x,
+          key: 'n',
+          label: 'N',
+          type: 'number',
+          options: ['a'],
+        })
+      ).statusCode,
+    ).toBe(400);
+  });
+
+  it('stops at 50 fields per company (22)', async () => {
+    const mara = await as('mara');
+    for (let i = 0; i < 50; i++) {
+      const r = await mara.post('/custom-fields', {
+        companyId: id.y,
+        key: `f${i}`,
+        label: `F${i}`,
+        type: 'text',
+      });
+      expect(r.statusCode).toBe(201);
+    }
+    const over = await mara.post('/custom-fields', {
+      companyId: id.y,
+      key: 'mais',
+      label: 'Mais',
+      type: 'text',
+    });
+    expect(over.statusCode).toBe(422);
+    expect(over.json()).toMatchObject({ error: 'limit_reached', limit: 'fields' });
+  });
+
+  it('any member saves values validated by type (26, 27a)', async () => {
+    const ana = await as('ana');
+    const ok = await ana.patch(`/contacts/${c.ana}`, {
+      fields: {
+        cpf: ' 123.456.789-00 ',
+        plano: 'Ouro',
+        data_de_nascimento: '1990-05-17',
+        valor: '1234,5',
+      },
+    });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().fields).toEqual({
+      cpf: '123.456.789-00',
+      plano: 'Ouro',
+      data_de_nascimento: '1990-05-17',
+      valor: 1234.5,
+    });
+    expect(ok.json().definitions.map((d: { key: string }) => d.key)).toEqual([
+      'cpf',
+      'plano',
+      'data_de_nascimento',
+      'valor',
+    ]);
+    const bad = async (fields: Record<string, unknown>) => {
+      const r = await ana.patch(`/contacts/${c.ana}`, { fields });
+      return { status: r.statusCode, body: r.json() };
+    };
+    expect(await bad({ valor: '1.234,5' })).toEqual({
+      status: 422,
+      body: { error: 'invalid_field', key: 'valor', label: 'Valor' },
+    });
+    expect((await bad({ data_de_nascimento: '2026-02-30' })).status).toBe(422);
+    expect((await bad({ plano: 'Diamante' })).status).toBe(422);
+    expect((await bad({ cpf: 'x'.repeat(501) })).status).toBe(422);
+    expect((await bad({ nada: 'x' })).body).toEqual({ error: 'invalid_field', key: 'nada' });
+    // a refused value writes nothing, also the valid key sent with it
+    expect((await bad({ cpf: '999', valor: 'abc' })).status).toBe(422);
+    expect((await ana.get(`/contacts/${c.ana}`)).json().fields.cpf).toBe('123.456.789-00');
+    expect(
+      (await ana.patch(`/contacts/${c.ana}`, { fields: { valor: 10 } })).json().fields.valor,
+    ).toBe(10);
+    expect(
+      (await ana.patch(`/contacts/${c.ana}`, { fields: { valor: '-3.25' } })).json().fields.valor,
+    ).toBe(-3.25);
+    // empty removes
+    expect(
+      (await ana.patch(`/contacts/${c.ana}`, { fields: { valor: '' } })).json().fields,
+    ).not.toHaveProperty('valor');
+    // audit: label, from, to; only the keys that changed; nothing for an unchanged save
+    const before = await owner.db
+      .select()
+      .from(schema.auditLog)
+      .where(
+        and(eq(schema.auditLog.targetId, c.ana), eq(schema.auditLog.action, 'contact.update')),
+      );
+    await ana.patch(`/contacts/${c.ana}`, { fields: { plano: 'Prata', cpf: '123.456.789-00' } });
+    await ana.patch(`/contacts/${c.ana}`, { fields: { plano: 'Prata' } });
+    const after = await owner.db
+      .select()
+      .from(schema.auditLog)
+      .where(
+        and(eq(schema.auditLog.targetId, c.ana), eq(schema.auditLog.action, 'contact.update')),
+      );
+    expect(after.length - before.length).toBe(1);
+    const last = after.sort((a, b) => +b.createdAt - +a.createdAt)[0];
+    expect(last?.detail).toEqual({ changes: [{ field: 'Plano', from: 'Ouro', to: 'Prata' }] });
+    // long values are cut at 200 in the audit row (approval condition 2a)
+    await ana.patch(`/contacts/${c.ana}`, { fields: { cpf: 'y'.repeat(300) } });
+    const long = (
+      await owner.db
+        .select()
+        .from(schema.auditLog)
+        .where(
+          and(eq(schema.auditLog.targetId, c.ana), eq(schema.auditLog.action, 'contact.update')),
+        )
+    ).sort((a, b) => +b.createdAt - +a.createdAt)[0];
+    const ch = (long?.detail as { changes: { from: string; to: string }[] } | undefined)
+      ?.changes[0];
+    expect(ch?.from).toBe('123.456.789-00');
+    expect(ch?.to).toHaveLength(200);
+  });
+
+  it('label, options and order change; key and type do not; agents get 403 (23, 24)', async () => {
+    const bruno = await as('bruno');
+    expect((await bruno.patch(`/custom-fields/${f.plano}`, { key: 'x' })).statusCode).toBe(400);
+    expect((await bruno.patch(`/custom-fields/${f.plano}`, { type: 'text' })).statusCode).toBe(400);
+    const ana = await as('ana');
+    const denied = await ana.patch(`/custom-fields/${f.plano}`, { label: 'Nope' });
+    expect(denied.statusCode).toBe(403);
+    // removing an option a contact holds keeps the stored value
+    const res = await bruno.patch(`/custom-fields/${f.plano}`, {
+      label: 'Plano contratado',
+      options: ['Ouro', 'Bronze'],
+    });
+    expect(res.json()).toMatchObject({ label: 'Plano contratado', options: ['Ouro', 'Bronze'] });
+    expect((await ana.get(`/contacts/${c.ana}`)).json().fields.plano).toBe('Prata');
+    const moved = await bruno.patch(`/custom-fields/${f.valor}`, { move: 'up' });
+    expect(moved.statusCode).toBe(200);
+    const keys = (await bruno.get(`/custom-fields?companyId=${id.x}`))
+      .json()
+      .map((d: { key: string }) => d.key);
+    expect(keys).toEqual(['cpf', 'plano', 'valor', 'data_de_nascimento']);
+    // moving the first one up changes nothing
+    expect((await bruno.patch(`/custom-fields/${f.cpf}`, { move: 'up' })).statusCode).toBe(200);
+    expect(
+      (await bruno.get(`/custom-fields?companyId=${id.x}`))
+        .json()
+        .map((d: { key: string }) => d.key),
+    ).toEqual(['cpf', 'plano', 'valor', 'data_de_nascimento']);
+  });
+
+  it('deleting a field removes its values from every contact; agents get 403 (25)', async () => {
+    const ana = await as('ana');
+    await ana.patch(`/contacts/${c.bruno}`, { fields: { data_de_nascimento: '2000-01-01' } });
+    expect((await ana.del(`/custom-fields/${f.nasc}`)).statusCode).toBe(403);
+    const bruno = await as('bruno');
+    const list = (await bruno.get(`/custom-fields?companyId=${id.x}`)).json();
+    // Ana and Bruno hold a birth date
+    expect(list.find((d: { id: string }) => d.id === f.nasc).contacts).toBe(2);
+    expect((await bruno.del(`/custom-fields/${f.nasc}`)).statusCode).toBe(204);
+    const rows = await owner.db
+      .select()
+      .from(schema.contacts)
+      .where(eq(schema.contacts.companyId, id.x));
+    expect(rows.some((r) => 'data_de_nascimento' in (r.customFields as object))).toBe(false);
+    const del = await owner.db
+      .select()
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.targetId, f.nasc),
+          eq(schema.auditLog.action, 'custom_field.delete'),
+        ),
+      );
+    expect(del[0]?.detail).toMatchObject({ key: 'data_de_nascimento', contacts: 2 });
+  });
+});
