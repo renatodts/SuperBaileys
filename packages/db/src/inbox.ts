@@ -637,6 +637,9 @@ export interface SendRequest {
   quoted?: { id: string; fromMe: boolean; text: string };
 }
 
+/** Longest quoted text sent to WhatsApp; the send contract allows 4096. */
+export const QUOTE_MAX = 1000;
+
 export interface PostResult {
   messageId: string;
   changed: Changed;
@@ -736,10 +739,12 @@ export async function postMessage(
       );
     if (q?.waMessageId) {
       const p = q.payload as { caption?: string; media?: MessageContent['media'] };
+      const full = q.kind === 'text' ? (q.text ?? '') : previewOf({ ...q, ...p });
       quoted = {
         id: q.waMessageId,
         fromMe: q.direction === 'out',
-        text: q.kind === 'text' ? (q.text ?? '') : previewOf({ ...q, ...p }),
+        // WhatsApp shows only the start of a quote; the send contract caps it (review finding 1).
+        text: full.length > QUOTE_MAX ? `${full.slice(0, QUOTE_MAX - 1)}…` : full,
       };
     }
   }

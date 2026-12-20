@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { waSendSchema } from '@superbaileys/shared';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Access, createSession, loadAccess, resolveSession, roleIn } from '../src/auth.js';
@@ -200,7 +201,7 @@ describe('access (criteria 4, 6)', () => {
       ['X', 'admin'],
       ['Y', 'admin'],
     ]);
-    expect(mario.ctx?.companyIds).toBe('*');
+    expect(mario.ctx?.companyIds).toEqual([id.x, id.y]); // never '*': archived stays hidden
   });
 
   it('user_access returns only the given user rows', async () => {
@@ -521,6 +522,65 @@ describe('replies and notes (criteria 16-19, 23, 31)', () => {
       ),
     ).rejects.toMatchObject({ status: 422, code: 'no_recipient' });
     expect((await conv(cid)).status).toBe('waiting'); // refused before taking
+  });
+
+  it('a master does not see an archived company conversations (review finding 2)', async () => {
+    const r = await ingestInbound(app.db, {
+      ...inbound({ chatJid: '5511900000099@s.whatsapp.net' }),
+      companyId: id.archived,
+      numberId: await withSystem(owner.db, async (tx) => {
+        const [n] = await tx
+          .insert(waNumbers)
+          .values({ agencyId: id.agencyA, companyId: id.archived, label: 'Old' })
+          .returning();
+        return n?.id as string;
+      }),
+    });
+    const list = await asUser(id.mario, (tx) =>
+      listConversations(tx, { view: 'all', userId: id.mario }),
+    );
+    expect(list.items.some((i) => i.id === r?.conversationId)).toBe(false);
+    await expect(
+      asUser(id.mario, (tx) => listMessages(tx, r?.conversationId ?? '')),
+    ).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
+  it('a quote of a very long message is cut so the send is accepted (review finding 1)', async () => {
+    const r = await ingestInbound(
+      app.db,
+      inbound({
+        chatJid: '5511900000024@s.whatsapp.net',
+        waMessageId: 'Q-LONG',
+        text: 'a'.repeat(5000),
+      }),
+    );
+    const cid = r?.conversationId ?? '';
+    const ana = await actorOf(id.ana, 'Ana');
+    const [q] = (await msgs(cid)).filter((m) => m.waMessageId === 'Q-LONG');
+    const res = await asUser(id.ana, (tx) =>
+      postMessage(tx, cid, ana.actor, {
+        text: 'ok',
+        clientMessageId: randomUUID(),
+        quotedMessageId: q?.id,
+      }),
+    );
+    expect(res.send?.quoted?.text).toHaveLength(1000);
+    expect(
+      waSendSchema.safeParse({
+        type: 'wa.message.send',
+        numberId: id.nx1,
+        agencyId: id.agencyA,
+        companyId: id.x,
+        at: new Date().toISOString(),
+        clientMessageId: randomUUID(),
+        to: '5511900000024',
+        text: 'ok',
+        quoted: res.send?.quoted,
+        expiresAt: new Date().toISOString(),
+      }).success,
+    ).toBe(true);
   });
 
   it('quotes carry the quoted text and whether it was ours', async () => {

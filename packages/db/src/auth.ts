@@ -178,11 +178,10 @@ export async function loadAccess(
       }))
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   }
-  const ctx: TenantContext | null = isMaster
-    ? { agencyId: activeAgencyId, companyIds: '*' }
-    : list.length > 0
-      ? { agencyId: activeAgencyId, companyIds: list.map((c) => c.id) }
-      : null;
+  // Masters get the explicit list of active companies too, never '*': an archived company's
+  // conversations stay hidden (review finding 2).
+  const ctx: TenantContext | null =
+    list.length > 0 ? { agencyId: activeAgencyId, companyIds: list.map((c) => c.id) } : null;
   return { agencies: agencyList, activeAgencyId, isMaster, companies: list, ctx };
 }
 
