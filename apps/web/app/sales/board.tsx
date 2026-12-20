@@ -7,6 +7,7 @@ import {
   type BoardStage,
   type DealPage,
   type DealStatus,
+  initialCompany,
   moneyLabel,
   moveCard,
   STATUS_FILTERS,
@@ -16,14 +17,36 @@ import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
 import { ConfirmButton, ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
-import { DealSummary, NewDealDialog } from './deals';
+import { DealSummary, NewDealDialog, personLabel } from './deals';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** "Vendas" (09-sales S1, S2, S4): the company's funnel as a kanban of its deals by stage. */
-export function SalesBoard({ me }: { me: Me }) {
+export function SalesBoard({
+  me,
+  companyId: wantedCompany,
+  contact: wantedContact,
+}: {
+  me: Me;
+  companyId?: string | undefined;
+  contact?: string | undefined;
+}) {
   const companies = [...me.companies].sort(
     (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
   );
-  const [companyId, setCompanyId] = useState(companies[0]?.id ?? '');
+  const [companyId, setCompanyId] = useState(() => initialCompany(companies, wantedCompany));
+  // 10-chat-voice-deals criterion 13: only this contact's deals, by id, until "Limpar"
+  const [contact, setContact] = useState<{ id: string; label: string | null } | null>(
+    wantedContact && UUID.test(wantedContact) ? { id: wantedContact, label: null } : null,
+  );
+  useEffect(() => {
+    if (!contact || contact.label !== null) return;
+    void api<{ name: string | null; phone: string | null }>(`/contacts/${contact.id}`)
+      .then((c) => setContact((x) => (x?.id === contact.id ? { ...x, label: personLabel(c) } : x)))
+      .catch(() =>
+        setContact((x) => (x?.id === contact.id ? { ...x, label: 'contato indisponível' } : x)),
+      );
+  }, [contact]);
   const [status, setStatus] = useState<DealStatus>('open');
   const [mine, setMine] = useState(false);
   const [q, setQ] = useState('');
@@ -39,12 +62,14 @@ export function SalesBoard({ me }: { me: Me }) {
     return () => clearTimeout(t);
   }, [q]);
 
+  const contactId = contact?.id;
   const filterParams = useCallback(() => {
     const p = new URLSearchParams({ status });
     if (mine) p.set('mine', '1');
     if (query.trim()) p.set('q', query.trim());
+    if (contactId) p.set('contact', contactId);
     return p;
-  }, [status, mine, query]);
+  }, [status, mine, query, contactId]);
 
   const load = useCallback(async () => {
     if (!companyId) return;
@@ -181,6 +206,21 @@ export function SalesBoard({ me }: { me: Me }) {
             <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
             Meus negócios
           </label>
+          {contact && (
+            <span className="chip contact-filter">
+              Contato: {contact.label ?? '…'}
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  setContact(null);
+                  history.replaceState(null, '', `/sales?companyId=${companyId}`);
+                }}
+              >
+                Limpar
+              </button>
+            </span>
+          )}
         </div>
         <ErrorLine error={error} />
         {failed && (
