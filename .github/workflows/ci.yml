@@ -1,0 +1,50 @@
+# Post-push signal (AD-002): pushes go straight to main, so the gate is `pnpm verify` run
+# locally before each push. This workflow re-runs the same checks on GitHub.
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: superbaileys
+          POSTGRES_PASSWORD: examplepgpassword
+          POSTGRES_DB: superbaileys
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U superbaileys" --health-interval 2s --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-retries 30
+        # requirepass is set by the step below (service containers cannot take a command).
+    env:
+      TEST_DATABASE_OWNER_URL: postgres://superbaileys:examplepgpassword@127.0.0.1:5432/superbaileys
+      TEST_REDIS_URL: redis://:exampleredispassword@127.0.0.1:6379
+      TEST_S3_ENDPOINT: http://127.0.0.1:8333
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Redis password
+        run: docker exec ${{ job.services.redis.id }} redis-cli config set requirepass exampleredispassword
+      - name: S3 (SeaweedFS)
+        run: |
+          docker run -d --name s3 -p 8333:8333 \
+            -e S3_ACCESS_KEY=examples3accesskey -e S3_SECRET_KEY=examples3secretkey \
+            -v "$PWD/infra/seaweedfs-entrypoint.sh:/entrypoint.sh:ro" \
+            --entrypoint /bin/sh chrislusf/seaweedfs:4.58 /entrypoint.sh
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8333/healthz && break; sleep 2; done
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify

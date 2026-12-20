@@ -1,0 +1,49 @@
+# One image per app: docker build --target <api|worker|wa-gateway|web> .
+FROM node:24-slim AS base
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH NEXT_TELEMETRY_DISABLED=1
+RUN corepack enable
+WORKDIR /repo
+
+FROM base AS build
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+RUN pnpm fetch
+COPY . .
+RUN pnpm install --offline --frozen-lockfile
+RUN pnpm turbo run build --filter=@superbaileys/api --filter=@superbaileys/worker --filter=@superbaileys/wa-gateway --filter=@superbaileys/web
+RUN pnpm deploy --legacy --filter=@superbaileys/api --prod /out/api \
+ && pnpm deploy --legacy --filter=@superbaileys/worker --prod /out/worker \
+ && pnpm deploy --legacy --filter=@superbaileys/wa-gateway --prod /out/wa-gateway
+
+FROM node:24-slim AS node-app
+ENV NODE_ENV=production
+WORKDIR /app
+USER node
+
+FROM node-app AS api
+COPY --from=build --chown=node /out/api/node_modules ./node_modules
+COPY --from=build --chown=node /repo/apps/api/dist ./dist
+COPY --from=build --chown=node /repo/apps/api/package.json ./
+ENV MIGRATIONS_DIR=/app/dist/migrations PORT=3001
+EXPOSE 3001
+CMD ["node", "dist/main.js"]
+
+FROM node-app AS worker
+COPY --from=build --chown=node /out/worker/node_modules ./node_modules
+COPY --from=build --chown=node /repo/apps/worker/dist ./dist
+COPY --from=build --chown=node /repo/apps/worker/package.json ./
+ENV PORT=3002
+CMD ["node", "dist/main.js"]
+
+FROM node-app AS wa-gateway
+COPY --from=build --chown=node /out/wa-gateway/node_modules ./node_modules
+COPY --from=build --chown=node /repo/apps/wa-gateway/dist ./dist
+COPY --from=build --chown=node /repo/apps/wa-gateway/package.json ./
+ENV PORT=3003
+CMD ["node", "dist/main.js"]
+
+FROM node-app AS web
+COPY --from=build --chown=node /repo/apps/web/.next/standalone ./
+COPY --from=build --chown=node /repo/apps/web/.next/static ./apps/web/.next/static
+ENV PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1
+EXPOSE 3000
+CMD ["node", "apps/web/server.js"]
