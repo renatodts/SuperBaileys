@@ -1,4 +1,5 @@
 import {
+  aiStepOf,
   answerTurn,
   CUSTOMER_ASKED_TEXT,
   checkFlow,
@@ -47,7 +48,20 @@ export const BOT_TEXT_MAX = 4096;
 export const BOT_SEND_PRIORITY = 10;
 
 export type BotEndReason =
-  EndReason | 'human' | 'customer_asked' | 'limit' | 'agent_off' | 'idle' | 'conversation_off';
+  | EndReason
+  | 'human'
+  | 'customer_asked'
+  | 'limit'
+  | 'agent_off'
+  | 'idle'
+  | 'conversation_off'
+  | 'ai_error'
+  | 'ai_budget';
+
+/** At most this many bridges per run (14-ai-step criterion 29). */
+export const BRIDGES_MAX = 5;
+/** Wait after a customer message before an AI turn (criterion 12). */
+export const AI_DEBOUNCE_MS = 4_000;
 
 export interface BotSend {
   numberId: string;
@@ -63,6 +77,8 @@ export interface BotSchedule {
   timeout?: InboxTenant & { conversationId: string; messageId: string; delayMs: number };
   /** `bot.idle` after a turn that waits for an answer (criterion 41). */
   idle?: InboxTenant & { conversationId: string; runId: string; turn: number; delayMs: number };
+  /** `bot.ai` for a run waiting on an `ai` step (14-ai-step criteria 5, 12, 13). */
+  ai?: InboxTenant & { conversationId: string; runId: string; turn: number; delayMs: number };
 }
 
 export interface BotOutcome {
@@ -74,7 +90,7 @@ export interface BotOutcome {
   contactId: string | null;
 }
 
-const none = (): BotOutcome => ({ sends: [], schedule: {}, changed: null, contactId: null });
+export const none = (): BotOutcome => ({ sends: [], schedule: {}, changed: null, contactId: null });
 
 type Conversation = typeof conversations.$inferSelect;
 type Run = typeof botRuns.$inferSelect;
@@ -82,7 +98,7 @@ type Agent = typeof botAgents.$inferSelect;
 type Contact = typeof contacts.$inferSelect;
 
 const tenantCtx = (t: InboxTenant) => ({ agencyId: t.agencyId, companyIds: [t.companyId] });
-const changedOf = (c: Conversation): Changed => ({
+export const changedOf = (c: Conversation): Changed => ({
   agencyId: c.agencyId,
   companyId: c.companyId,
   conversationId: c.id,
@@ -101,6 +117,8 @@ export const END_REASON_TEXT: Record<BotEndReason, string> = {
   end: 'encerrou o atendimento',
   idle: 'cliente sem resposta',
   conversation_off: 'bot desligado na conversa',
+  ai_error: 'a IA não respondeu',
+  ai_budget: 'limite de tokens da IA',
 };
 
 /** One WhatsApp message per turn (break H6): texts joined by a blank line, split past 4096. */
@@ -131,16 +149,16 @@ export function summaryText(state: RunState): string {
   return `Resumo do bot\n${lines.join('\n')}`;
 }
 
-const isOneToOne = (c: Pick<Contact, 'jid' | 'lid'>) =>
+export const isOneToOne = (c: Pick<Contact, 'jid' | 'lid'>) =>
   (!!c.jid && /^\d+@s\.whatsapp\.net$/.test(c.jid)) || (!!c.lid && /^\d+@lid$/.test(c.lid));
 const recipientOf = (c: Pick<Contact, 'jid' | 'lid'>) => c.jid ?? c.lid ?? null;
 
-async function lockConversation(tx: Tx, id: string): Promise<Conversation | null> {
+export async function lockConversation(tx: Tx, id: string): Promise<Conversation | null> {
   const [c] = await tx.select().from(conversations).where(eq(conversations.id, id)).for('update');
   return c ?? null;
 }
 
-async function activeRun(tx: Tx, conversationId: string): Promise<Run | null> {
+export async function activeRun(tx: Tx, conversationId: string): Promise<Run | null> {
   const [r] = await tx
     .select()
     .from(botRuns)
@@ -149,11 +167,12 @@ async function activeRun(tx: Tx, conversationId: string): Promise<Run | null> {
   return r ?? null;
 }
 
-async function event(
-  tx: Tx,
-  c: Conversation,
-  payload: { event: 'bot_start' | 'bot_end'; agentName: string; reason?: BotEndReason },
-) {
+export type BotEvent =
+  | { event: 'bot_start' | 'bot_end'; agentName: string; reason?: BotEndReason }
+  | { event: 'bot_route'; agentName: string; aiAgentName: string; route: string }
+  | { event: 'bot_bridge'; agentName: string; to: string };
+
+export async function event(tx: Tx, c: Conversation, payload: BotEvent) {
   await tx.insert(messages).values({
     agencyId: c.agencyId,
     companyId: c.companyId,
@@ -281,13 +300,81 @@ export async function endRunsWhere(
   return out;
 }
 
-async function agentOf(tx: Tx, number: typeof waNumbers.$inferSelect): Promise<Agent | null> {
+/**
+ * The flow a run is in (14-ai-step criterion 28): the bridged flow when `state.flowId` is set,
+ * read under the conversation's tenant, so another company's flow reads as missing.
+ */
+export async function flowOfRun(
+  tx: Tx,
+  run: Run,
+  agent: Agent,
+): Promise<{ flow: Flow; name: string } | null> {
+  const flowId = (run.state as RunState).flowId;
+  if (!flowId || flowId === agent.id) {
+    const checked = checkFlow(agent.flow);
+    return checked.ok ? { flow: checked.flow, name: agent.name } : null;
+  }
+  const [row] = await tx
+    .select()
+    .from(botAgents)
+    .where(and(eq(botAgents.id, flowId), eq(botAgents.companyId, run.companyId)));
+  if (!row) return null;
+  const checked = checkFlow(row.flow);
+  return checked.ok ? { flow: checked.flow, name: row.name } : null;
+}
+
+/**
+ * Follows the bridges a turn reached (criteria 28-30): each continues from the target flow's
+ * start with the run's variables; a 6th ends the run as `loop`, a missing or broken target as
+ * `flow_changed`. Returns the merged turn.
+ */
+export async function followBridges(
+  tx: Tx,
+  c: Conversation,
+  fromName: string,
+  result: TurnResult,
+  ctx: RunContext,
+): Promise<TurnResult> {
+  let out = result;
+  let from = fromName;
+  while (out.bridge) {
+    const bridges = (out.state.bridges ?? 0) + 1;
+    const flowId = out.bridge.flowId;
+    const base = { ...out, bridge: undefined };
+    delete base.bridge;
+    if (bridges > BRIDGES_MAX) {
+      return { ...base, end: { reason: 'loop', resolve: false } };
+    }
+    const [row] = await tx
+      .select()
+      .from(botAgents)
+      .where(and(eq(botAgents.id, flowId), eq(botAgents.companyId, c.companyId)));
+    const checked = row ? checkFlow(row.flow) : null;
+    if (!row || !checked?.ok) {
+      return { ...base, end: { reason: 'flow_changed', resolve: false } };
+    }
+    await event(tx, c, { event: 'bot_bridge', agentName: from, to: row.name });
+    const next = startTurn(checked.flow, ctx, { ...out.state, flowId: row.id, bridges });
+    out = {
+      ...next,
+      texts: [...out.texts, ...next.texts],
+      effects: [...out.effects, ...next.effects],
+    };
+    from = row.name;
+  }
+  return out;
+}
+
+export async function agentOf(
+  tx: Tx,
+  number: typeof waNumbers.$inferSelect,
+): Promise<Agent | null> {
   if (!number.botAgentId) return null;
   const [a] = await tx.select().from(botAgents).where(eq(botAgents.id, number.botAgentId));
   return a ?? null;
 }
 
-async function runContext(tx: Tx, contact: Contact): Promise<RunContext> {
+export async function runContext(tx: Tx, contact: Contact): Promise<RunContext> {
   const defs = await tx
     .select()
     .from(customFields)
@@ -387,6 +474,7 @@ async function storeTexts(
   texts: string[],
   inputId: string | null,
   to: string,
+  aiAgentName?: string,
 ): Promise<BotSend[]> {
   const sends: BotSend[] = [];
   const now = new Date();
@@ -402,7 +490,11 @@ async function storeTexts(
       authorType: 'bot',
       kind: 'text',
       text,
-      payload: { botRunId: run.id, ...(inputId ? { botInputId: inputId } : {}) },
+      payload: {
+        botRunId: run.id,
+        ...(inputId ? { botInputId: inputId } : {}),
+        ...(aiAgentName ? { aiAgentName } : {}),
+      },
       status: 'pending',
       createdAt: now,
     });
@@ -429,7 +521,7 @@ async function storeTexts(
   return sends;
 }
 
-interface TurnInput {
+export interface TurnInput {
   c: Conversation;
   run: Run;
   agent: Agent | null;
@@ -438,11 +530,22 @@ interface TurnInput {
   inputId: string | null;
   /** End reason forced before the flow ran (keyword), with no flow texts. */
   forced?: BotEndReason;
+  /** Needed to follow bridges (14-ai-step): the run's context and the current flow's name. */
+  ctx?: RunContext;
+  flowName?: string;
+  /** Labels the turn's messages "Bot · <agente>" (criterion 24). */
+  aiAgentName?: string;
 }
 
 /** Applies one turn: limit, messages, contact writes, the run's new state or its end. */
-async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
-  const { c, run, contact, result } = input;
+export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
+  const { c, run, contact } = input;
+  let result = input.result;
+  if (result.bridge && input.ctx) {
+    result = await followBridges(tx, c, input.flowName ?? run.agentName, result, input.ctx);
+  } else if (result.bridge) {
+    result = { ...result, end: { reason: 'flow_changed', resolve: false } };
+  }
   const out = none();
   out.changed = changedOf(c);
   const to = recipientOf(contact);
@@ -454,7 +557,7 @@ async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
     reason = 'limit';
   }
   if (to && texts.length > 0) {
-    out.sends = await storeTexts(tx, c, run, texts, input.inputId, to);
+    out.sends = await storeTexts(tx, c, run, texts, input.inputId, to, input.aiAgentName);
   }
   if (await applyEffects(tx, contact, run.agentName, result.effects)) out.contactId = contact.id;
   const sent = run.messagesSent + out.sends.length;
@@ -479,6 +582,17 @@ async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
     turn,
     delayMs: BOT_IDLE_MS,
   };
+  if (result.awaitAi) {
+    // a customer message just came: wait to join split messages; otherwise the AI speaks now
+    out.schedule.ai = {
+      agencyId: c.agencyId,
+      companyId: c.companyId,
+      conversationId: c.id,
+      runId: run.id,
+      turn,
+      delayMs: input.inputId ? AI_DEBOUNCE_MS : 0,
+    };
+  }
   return out;
 }
 
@@ -512,7 +626,16 @@ async function startRun(
     .where(eq(conversations.id, c.id));
   await event(tx, c, { event: 'bot_start', agentName: agent.name });
   const ctx = await runContext(tx, contact);
-  return applyTurn(tx, { c, run, agent, contact, result: startTurn(checked.flow, ctx), inputId });
+  return applyTurn(tx, {
+    c,
+    run,
+    agent,
+    contact,
+    result: startTurn(checked.flow, ctx),
+    inputId,
+    ctx,
+    flowName: agent.name,
+  });
 }
 
 /**
@@ -565,7 +688,11 @@ async function windowOpen(tx: Tx, c: Conversation, at: Date): Promise<boolean> {
   return !recentHuman;
 }
 
-function agentServes(agent: Agent | null, number: typeof waNumbers.$inferSelect, contact: Contact) {
+export function agentServes(
+  agent: Agent | null,
+  number: typeof waNumbers.$inferSelect,
+  contact: Contact,
+) {
   return (
     !!agent &&
     agent.active &&
@@ -574,6 +701,47 @@ function agentServes(agent: Agent | null, number: typeof waNumbers.$inferSelect,
     isOneToOne(contact) &&
     checkFlow(agent.flow).ok
   );
+}
+
+/**
+ * A retried inbound job whose turn was taken (14-ai-step criterion 13, break H3): while the run
+ * waits on an `ai` step and this is the latest customer message, the AI turn is queued again
+ * with the same job id, so a crash between the commit and the enqueue never loses it.
+ */
+async function requeueAi(tx: Tx, c: Conversation, messageId: string): Promise<BotOutcome> {
+  if (c.ownerType !== 'bot' || c.botOff) return none();
+  const run = await activeRun(tx, c.id);
+  if (!run) return none();
+  const [latest] = await tx
+    .select({ id: messages.id })
+    .from(messages)
+    .where(and(eq(messages.conversationId, c.id), eq(messages.direction, 'in')))
+    .orderBy(
+      desc(messages.createdAt),
+      desc(sql`coalesce(${messages.botTurnAt}, ${messages.createdAt})`),
+      desc(messages.id),
+    )
+    .limit(1);
+  if (latest?.id !== messageId) return none();
+  const [agent] = run.agentId
+    ? await tx.select().from(botAgents).where(eq(botAgents.id, run.agentId))
+    : [];
+  if (!agent) return none();
+  const current = await flowOfRun(tx, run, agent);
+  if (!current || !aiStepOf(current.flow, run.state as RunState)) return none();
+  return {
+    ...none(),
+    schedule: {
+      ai: {
+        agencyId: c.agencyId,
+        companyId: c.companyId,
+        conversationId: c.id,
+        runId: run.id,
+        turn: run.turn,
+        delayMs: AI_DEBOUNCE_MS,
+      },
+    },
+  };
 }
 
 export interface InboundRef extends InboxTenant {
@@ -635,7 +803,7 @@ export async function botOnInbound(
             sql`${messages.payload}->>'botInputId' = ${msg.id}`,
           ),
         );
-      if (pending.length === 0) return none();
+      if (pending.length === 0) return requeueAi(tx, c, msg.id);
       if (c.ownerType === 'user' || c.botOff) {
         await tx
           .update(messages)
@@ -692,8 +860,8 @@ export async function botOnInbound(
         return { ...none(), changed: changedOf(c) };
       }
       if (!fresh) return none();
-      const checked = checkFlow(agent.flow);
-      if (!checked.ok) {
+      const current = await flowOfRun(tx, run, agent);
+      if (!current) {
         await endRun(tx, c, run, 'flow_changed');
         return { ...none(), changed: changedOf(c) };
       }
@@ -710,8 +878,17 @@ export async function botOnInbound(
         });
       }
       const ctx = await runContext(tx, contact);
-      const result = answerTurn(checked.flow, state, input, ctx);
-      return applyTurn(tx, { c, run, agent, contact, result, inputId: msg.id });
+      const result = answerTurn(current.flow, state, input, ctx);
+      return applyTurn(tx, {
+        c,
+        run,
+        agent,
+        contact,
+        result,
+        inputId: msg.id,
+        ctx,
+        flowName: current.name,
+      });
     }
 
     // The entry rule (criteria 7, 13-18, 32, 40, 43).

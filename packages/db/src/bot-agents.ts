@@ -1,21 +1,27 @@
 import {
+  type AiChoice,
+  aiTurn,
   answerTurn,
   CUSTOMER_ASKED_TEXT,
   checkFlow,
   checkHours,
   DEFAULT_HANDOFF_KEYWORDS,
+  type EndReason,
   emptyState,
+  FLOW_VERSION,
   type Flow,
   isValidTimeZone,
   type Problem,
+  type RunContext,
   type RunState,
   starterFlow,
   startTurn,
+  type TurnResult,
   wantsHuman,
 } from '@superbaileys/bot-engine';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { audit } from './accounts.js';
-import { endRunsWhere, joinTexts } from './bot.js';
+import { BRIDGES_MAX, endRunsWhere, joinTexts } from './bot.js';
 import type { Tx } from './client.js';
 import {
   assertCanManage,
@@ -25,7 +31,7 @@ import {
   parseFieldValue,
 } from './contacts.js';
 import { type Actor, type Changed, InboxError } from './inbox.js';
-import { botAgents, companies, contacts, customFields, waNumbers } from './schema.js';
+import { aiAgents, botAgents, companies, contacts, customFields, waNumbers } from './schema.js';
 
 // Bot agents as the panel configures them (11-bot S1-S4, AD-032). Routes call these inside
 // `withTenant`; only company admins and agency masters write (criterion 37).
@@ -207,6 +213,56 @@ function invalidFlow(problems: Problem[]): never {
   throw new InboxError(422, 'invalid_flow', { problems });
 }
 
+/**
+ * The references of a flow (14-ai-step criteria 4, 27): every `ai` step names an AI agent and
+ * every bridge another flow of the flow's own company. Read under the caller's tenant.
+ */
+export async function flowRefProblems(
+  tx: Tx,
+  companyId: string,
+  selfId: string | null,
+  flow: Flow,
+): Promise<Problem[]> {
+  const problems: Problem[] = [];
+  const steps = Object.entries(flow.steps);
+  const agentIds = [...new Set(steps.flatMap(([, s]) => (s.type === 'ai' ? [s.agentId] : [])))];
+  const flowIds = [...new Set(steps.flatMap(([, s]) => (s.type === 'bridge' ? [s.flowId] : [])))];
+  const agents = agentIds.length
+    ? await tx
+        .select({ id: aiAgents.id })
+        .from(aiAgents)
+        .where(and(eq(aiAgents.companyId, companyId), inArray(aiAgents.id, agentIds)))
+    : [];
+  const flows = flowIds.length
+    ? await tx
+        .select({ id: botAgents.id })
+        .from(botAgents)
+        .where(and(eq(botAgents.companyId, companyId), inArray(botAgents.id, flowIds)))
+    : [];
+  const okAgents = new Set(agents.map((a) => a.id));
+  const okFlows = new Set(flows.map((f) => f.id).filter((f) => f !== selfId));
+  for (const [stepId, s] of steps) {
+    if (s.type === 'ai' && !okAgents.has(s.agentId))
+      problems.push({ stepId, code: 'missing_agent' });
+    if (s.type === 'bridge' && !okFlows.has(s.flowId))
+      problems.push({ stepId, code: 'missing_flow' });
+  }
+  return problems;
+}
+
+/** How many flows of a company name an AI agent in an `ai` step (criterion 31). */
+export async function flowsUsingAiAgent(tx: Tx, companyId: string, aiAgentId: string) {
+  const rows = await tx
+    .select({ flow: botAgents.flow })
+    .from(botAgents)
+    .where(eq(botAgents.companyId, companyId));
+  return rows.filter((r) =>
+    Object.values(
+      ((r.flow as Flow).steps ?? {}) as Record<string, { type?: string; agentId?: string }>,
+    ).some((s) => s.type === 'ai' && s.agentId === aiAgentId),
+  ).length;
+}
+
 function cleanKeywords(raw: string[]): string[] {
   if (raw.length > KEYWORDS_MAX) throw new InboxError(400, 'invalid_request');
   const out: string[] = [];
@@ -241,7 +297,9 @@ export async function updateAgent(
   if (patch.flow !== undefined) {
     const checked = checkFlow(patch.flow);
     if (!checked.ok) invalidFlow(checked.problems);
-    set.flow = checked.flow;
+    const refs = await flowRefProblems(tx, a.companyId, a.id, checked.flow);
+    if (refs.length > 0) invalidFlow(refs);
+    set.flow = { ...checked.flow, version: FLOW_VERSION };
     set.flowVersion = a.flowVersion + 1;
     changed.push('flow');
   }
@@ -449,40 +507,35 @@ export interface SimResult {
   replies: string[];
   state: SimState;
   ended?: { reason: string };
+  /** The run waits on an `ai` step: the tester calls `simulate-ai` (14-ai-step criterion 32). */
+  awaitingAi?: boolean;
+  /** Flows the turn passed into by a bridge, in order (criterion 34). */
+  bridges?: string[];
+  /** The route the AI took in this turn (criterion 32). */
+  route?: string;
 }
 
-/**
- * Runs the flow as edited (unsaved included) without writing anything: same engine, same
- * joining of texts, the company's real field definitions, the keyword and message limits.
- */
-export async function simulate(
-  tx: Tx,
-  actor: Actor,
-  input: {
-    companyId: string;
-    flow: unknown;
-    state?: SimState | undefined;
-    text?: string | undefined;
-    maxMessages?: number | undefined;
-    handoffKeywords?: string[] | undefined;
-  },
-): Promise<SimResult> {
-  assertCanManage(actor, input.companyId);
-  const checked = checkFlow(input.flow);
-  if (!checked.ok) invalidFlow(checked.problems);
-  const defs = await tx
-    .select()
-    .from(customFields)
-    .where(eq(customFields.companyId, input.companyId));
-  const prev: SimState = input.state ?? {
-    run: emptyState(),
-    name: null,
-    fields: {},
-    tagIds: [],
-    messagesSent: 0,
-    ended: false,
-  };
-  const ctx = {
+export interface SimInput {
+  companyId: string;
+  flow: unknown;
+  state?: SimState | undefined;
+  text?: string | undefined;
+  maxMessages?: number | undefined;
+  handoffKeywords?: string[] | undefined;
+}
+
+const emptySim = (): SimState => ({
+  run: emptyState(),
+  name: null,
+  fields: {},
+  tagIds: [],
+  messagesSent: 0,
+  ended: false,
+});
+
+async function simContext(tx: Tx, companyId: string, prev: SimState): Promise<RunContext> {
+  const defs = await tx.select().from(customFields).where(eq(customFields.companyId, companyId));
+  return {
     name: prev.name,
     fields: { ...prev.fields } as Record<string, unknown>,
     tagIds: new Set(prev.tagIds),
@@ -498,22 +551,64 @@ export async function simulate(
         : { ok: false as const };
     },
   };
-  const first = input.state === undefined;
-  const keywords = input.handoffKeywords ?? DEFAULT_HANDOFF_KEYWORDS;
-  const result =
-    !first && wantsHuman(input.text ?? '', keywords)
-      ? {
-          texts: [CUSTOMER_ASKED_TEXT],
-          effects: [],
-          state: prev.run,
-          end: { reason: 'customer_asked', resolve: false },
-        }
-      : first
-        ? startTurn(checked.flow, ctx)
-        : answerTurn(checked.flow, prev.run, input.text ?? '', ctx);
+}
+
+/** The flow the simulated run is in: the draft, or the saved flow a bridge moved it to. */
+export async function simFlow(tx: Tx, input: SimInput, prev: SimState): Promise<Flow> {
+  const checked = checkFlow(input.flow);
+  if (!checked.ok) invalidFlow(checked.problems);
+  const flowId = prev.run.flowId;
+  if (!flowId) return checked.flow;
+  const [row] = await tx
+    .select()
+    .from(botAgents)
+    .where(and(eq(botAgents.id, flowId), eq(botAgents.companyId, input.companyId)));
+  const saved = row ? checkFlow(row.flow) : null;
+  if (!saved?.ok)
+    throw new InboxError(422, 'invalid_flow', { problems: [{ code: 'missing_flow' }] });
+  return saved.flow;
+}
+
+/** Follows bridges in saved flows and builds the answer, as the real run does. */
+async function finishSim(
+  tx: Tx,
+  input: SimInput,
+  prev: SimState,
+  ctx: RunContext,
+  first: TurnResult,
+  route?: string,
+): Promise<SimResult> {
+  let result = first;
+  const bridges: string[] = [];
+  while (result.bridge) {
+    const n = (result.state.bridges ?? 0) + 1;
+    const flowId = result.bridge.flowId;
+    const base: TurnResult = { ...result };
+    delete base.bridge;
+    if (n > BRIDGES_MAX) {
+      result = { ...base, end: { reason: 'loop', resolve: false } };
+      break;
+    }
+    const [row] = await tx
+      .select()
+      .from(botAgents)
+      .where(and(eq(botAgents.id, flowId), eq(botAgents.companyId, input.companyId)));
+    const checked = row ? checkFlow(row.flow) : null;
+    if (!row || !checked?.ok) {
+      result = { ...base, end: { reason: 'flow_changed', resolve: false } };
+      break;
+    }
+    bridges.push(row.name);
+    const next = startTurn(checked.flow, ctx, { ...result.state, flowId: row.id, bridges: n });
+    result = {
+      ...next,
+      texts: [...result.texts, ...next.texts],
+      effects: [...result.effects, ...next.effects],
+    };
+  }
   let replies = joinTexts(result.texts);
   const max = input.maxMessages ?? 20;
-  let end = result.end?.reason;
+  let end: string | undefined = result.end?.reason;
   if (prev.messagesSent + replies.length > max) {
     replies = replies.slice(0, Math.max(0, max - prev.messagesSent));
     end = 'limit';
@@ -529,7 +624,53 @@ export async function simulate(
       ended: !!end,
     },
     ...(end ? { ended: { reason: end } } : {}),
+    ...(!end && result.awaitAi ? { awaitingAi: true } : {}),
+    ...(bridges.length ? { bridges } : {}),
+    ...(route ? { route } : {}),
   };
+}
+
+/**
+ * Runs the flow as edited (unsaved included) without writing anything: same engine, same
+ * joining of texts, the company's real field definitions, the keyword and message limits.
+ */
+export async function simulate(tx: Tx, actor: Actor, input: SimInput): Promise<SimResult> {
+  assertCanManage(actor, input.companyId);
+  const prev: SimState = input.state ?? emptySim();
+  const flow = await simFlow(tx, input, prev);
+  const ctx = await simContext(tx, input.companyId, prev);
+  const first = input.state === undefined;
+  const keywords = input.handoffKeywords ?? DEFAULT_HANDOFF_KEYWORDS;
+  const result: TurnResult =
+    !first && wantsHuman(input.text ?? '', keywords)
+      ? {
+          texts: [CUSTOMER_ASKED_TEXT],
+          effects: [],
+          state: prev.run,
+          end: { reason: 'customer_asked' as EndReason, resolve: false },
+        }
+      : first
+        ? startTurn(flow, ctx)
+        : answerTurn(flow, prev.run, input.text ?? '', ctx);
+  return finishSim(tx, input, prev, ctx, result);
+}
+
+/** The AI turn of "Testar" (criterion 32): the model's choice applied to the simulated run. */
+export async function simulateAiChoice(
+  tx: Tx,
+  actor: Actor,
+  input: SimInput & { state: SimState },
+  choice: AiChoice,
+  aiAgentName: string,
+): Promise<SimResult> {
+  assertCanManage(actor, input.companyId);
+  const prev = input.state;
+  const flow = await simFlow(tx, input, prev);
+  const ctx = await simContext(tx, input.companyId, prev);
+  const turn = aiTurn(flow, prev.run, choice, ctx, aiAgentName);
+  const route =
+    choice.kind === 'route' ? choice.name : choice.kind === 'atendente' ? 'atendente' : undefined;
+  return finishSim(tx, input, prev, ctx, turn, route);
 }
 
 /** For the numbers page (criterion 6): agent name per number of the given companies. */

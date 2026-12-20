@@ -1416,6 +1416,8 @@ export async function listMessages(
       quoted?: { text?: string };
       reactions?: Record<string, string>;
       event?: string;
+      /** 14-ai-step criterion 24: the AI agent that wrote a bot message */
+      aiAgentName?: string;
     };
     const counts = new Map<string, number>();
     for (const emoji of Object.values(p.reactions ?? {})) {
@@ -1426,7 +1428,11 @@ export async function listMessages(
     return {
       id: m.id,
       direction: m.direction,
-      author: { type: m.authorType, id: m.authorUserId, name: authorName },
+      author: {
+        type: m.authorType,
+        id: m.authorUserId,
+        name: m.authorType === 'bot' && p.aiAgentName ? p.aiAgentName : authorName,
+      },
       kind: m.kind,
       text: deleted ? null : m.text,
       caption: deleted ? null : (p.caption ?? null),

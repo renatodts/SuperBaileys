@@ -66,3 +66,46 @@ export async function enqueueBotJob(
     await queue.close();
   }
 }
+
+// "Chat com IA" turns (14-ai-step door 3, AD-036): the model call runs on its own queue, outside
+// the inbox consumer, and applies its answer only if the run is still on `turn`.
+
+export const BOT_AI_QUEUE = 'bot-ai';
+/** Wait after a customer message before the AI answers (criterion 12). */
+export const BOT_AI_DEBOUNCE_MS = 4_000;
+
+export const botAiSchema = z
+  .object({
+    type: z.literal('bot.ai'),
+    agencyId: uuid,
+    companyId: uuid,
+    conversationId: uuid,
+    runId: uuid,
+    turn: z.number().int().min(0),
+    at: iso,
+  })
+  .strict();
+export type BotAi = z.infer<typeof botAiSchema>;
+
+/** No `:` in the id: BullMQ refuses it (break C1). */
+export const botAiJobId = (job: Pick<BotAi, 'runId' | 'turn'>) => `bot-ai-${job.runId}-${job.turn}`;
+
+/** Adds an AI turn; the job id dedupes a retried inbound job (criterion 13). */
+export async function enqueueBotAi(
+  connection: ConnectionOptions,
+  job: BotAi,
+  delayMs: number,
+  options: { prefix?: string | undefined } = {},
+): Promise<void> {
+  const parsed = botAiSchema.parse(job);
+  const queue = new Queue(BOT_AI_QUEUE, { connection, prefix: options.prefix });
+  try {
+    await queue.add(parsed.type, parsed, {
+      ...BOT_JOB_OPTIONS,
+      jobId: botAiJobId(parsed),
+      delay: Math.max(0, delayMs),
+    });
+  } finally {
+    await queue.close();
+  }
+}
