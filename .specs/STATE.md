@@ -45,7 +45,7 @@
 - 07-read-receipts ("Marcar como lida", Renato's request): merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 1 finding, fixed in the fix pass). Open: README real-phone check step 6 (blue ticks, repeated receipts) before go-live with clients.
 - 08-crm (contacts, tags, custom fields, contact history, CSV import, contact panel in the inbox): merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 3 findings, fixed in the fix pass; notes left open are listed in `review.md`). Next: sales, then bot (PO proxy suggested LGPD erasure before sales; order is Renato's call).
 - 09-sales (funnel kanban, deals with value, owner, status, linked to contact and conversation, created from the chat; stage editor): merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 1 finding, fixed in the fix pass; notes left open in `review.md`). Next: bot (and the LGPD erasure, which now includes deals).
-- 10-chat-voice-deals (one send button for voice notes, the contact's deals in the conversation header, contact panel header with many fields, `pnpm e2e`): built on `claude/project-thread-x73x6r`; `plan.md` records its gates.
+- 10-chat-voice-deals (one send button for voice notes, the contact's deals in the conversation header, contact panel header with many fields, `pnpm e2e`): merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 0 findings).
 - Next feature: the CRM (AD-022). The factory is paused by Renato's request after 07 (2026-12-20, while he moves hosting from Dokploy to Coolify); the coordinator restarts it.
 
 ## Backlog
@@ -59,3 +59,4 @@ Deferred by the product-owner proxy; each needs its own feature.
 - Inbox media v2: fetch media of messages stored before 04-inbox-media, manual "try again" for a failed download, send video/stickers, several files per send, paste and drag and drop
 - Sales v2 (09-sales out of scope and review notes): several funnels per company, manual card order, owner field in the new-deal form, a stage delete racing a deal move/create answers 500 instead of 409, deal custom fields, expected close date
 - CRM v2 (08-crm out of scope): contact merge when one person shows up as two contacts (jid vs lid, LID-only then imported, both 9-digit forms); start a conversation from a contact; CSV export; inbox filter by tag; edit a contact's phone; contact photo; more field types
+- Chat v2 (10-chat-voice-deals review notes, not fixed): the chat deals dialog and its badge read only the first 50 deals of a contact; `sendFile` can reuse the `clientMessageId` of a text send that failed with a 5xx (predates 10); run `pnpm e2e` in CI
