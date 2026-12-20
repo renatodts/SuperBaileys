@@ -1,5 +1,7 @@
 import {
   addNumber,
+  assertRoom,
+  audit,
   createSession,
   type Db,
   deleteSession,
@@ -32,6 +34,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import QRCode from 'qrcode';
 import { z } from 'zod';
+import { auditLogin, registerAccountRoutes } from './accounts-routes.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
 import type { RealtimeHub } from './realtime.js';
 import {
@@ -53,6 +56,8 @@ export interface InboxDeps {
   /** How often an SSE stream re-checks its session and access (criterion 8). */
   recheckMs?: number;
   pingMs?: number;
+  /** Owner connection for instance-level account routes (05-accounts); absent in older tests. */
+  ownerDb?: Db;
   /** S3 and ffmpeg for inbox media (04-inbox-media); absent in tests that do not need them. */
   media?: MediaDeps;
 }
@@ -81,6 +86,8 @@ function meOf(auth: Auth) {
     activeAgencyId: auth.access.activeAgencyId,
     companies: auth.access.companies,
     isMaster: auth.access.isMaster,
+    isSuperAdmin: auth.session.isSuperAdmin,
+    canManageTeam: auth.access.isMaster || auth.access.companies.some((c) => c.role === 'admin'),
   };
 }
 
@@ -151,10 +158,12 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     }
     const access = await loadAccess(db, user.id, null);
     const { token } = await createSession(db, user.id, access.activeAgencyId);
+    await auditLogin(db, user, access.activeAgencyId);
     reply.header('set-cookie', sessionCookie(token, isHttps(req)));
     const session = {
       id: '',
       user: { id: user.id, name: user.name, email: user.email },
+      isSuperAdmin: user.isSuperAdmin,
       activeAgencyId: access.activeAgencyId,
       expiresAt: new Date(),
     };
@@ -341,9 +350,20 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       if (!role || !auth.access.activeAgencyId) throw new InboxError(404, 'not_found');
       if (role !== 'admin') throw new InboxError(403, 'forbidden');
       const agencyId = auth.access.activeAgencyId;
-      const row = await scoped(auth, (tx) =>
-        addNumber(tx, agencyId, body.data.companyId, body.data.label),
-      );
+      // Agency-wide numbers limit under the agency lock (05-accounts criterion 14, break H1).
+      const row = await scoped(auth, async (tx) => {
+        await assertRoom(tx, agencyId, 'numbers');
+        const n = await addNumber(tx, agencyId, body.data.companyId, body.data.label);
+        await audit(tx, auth.session.user, {
+          agencyId,
+          companyId: n.companyId,
+          action: 'number.created',
+          targetType: 'number',
+          targetId: n.id,
+          detail: { label: n.label },
+        });
+        return n;
+      });
       await publish({ agencyId, companyId: row.companyId, kind: 'number', numberId: row.id });
       return reply.code(201).send({ id: row.id, label: row.label, status: row.status });
     }),
@@ -388,6 +408,17 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       };
     }),
   );
+
+  if (deps.ownerDb) {
+    registerAccountRoutes(app, {
+      db,
+      ownerDb: deps.ownerDb,
+      redis,
+      authed,
+      publish,
+      meOf,
+    });
+  }
 
   if (deps.media) {
     registerMediaRoutes(app, {
