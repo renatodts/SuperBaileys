@@ -122,6 +122,19 @@ describe('accounts CLI (criteria 36, 37)', () => {
     ).toEqual([`unknown agency: ${companyId}`]);
   });
 
+  it('shares the api account functions, so CLI changes reach the audit log (05-accounts)', async () => {
+    const rows = await withSystem(owner.db, (tx) => tx.select().from(schema.auditLog));
+    const actions = rows.filter((r) => r.actorName === 'CLI do operador').map((r) => r.action);
+    expect(actions).toEqual(
+      expect.arrayContaining([
+        'agency.created',
+        'company.created',
+        'member.role_changed',
+        'master.added',
+      ]),
+    );
+  });
+
   it('resets a password and ends the user sessions', async () => {
     const res = await run(
       ['user', 'password', '--email', 'b@x.com', '--password-stdin'],

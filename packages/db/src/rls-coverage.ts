@@ -1,6 +1,9 @@
 import type postgres from 'postgres';
 import { APP_ROLE } from './roles.js';
 
+/** Tables the runtime role may only read and append to (AD-025). */
+export const APPEND_ONLY = ['audit_log'];
+
 /**
  * Lists every way the public schema breaks the tenant isolation rules of AD-003:
  * a table with `agency_id` must have row level security enabled and forced, at least one
@@ -42,13 +45,19 @@ export async function findRlsGaps(sql: postgres.Sql): Promise<string[]> {
     ) {
       gaps.push(`${t.table}: has company_id but no policy checks app_company_visible`);
     }
-    const [grants] = await sql<{ ok: boolean }[]>`
-      select has_table_privilege(${APP_ROLE}, ${`public.${t.table}`}, 'SELECT')
-        and has_table_privilege(${APP_ROLE}, ${`public.${t.table}`}, 'INSERT')
-        and has_table_privilege(${APP_ROLE}, ${`public.${t.table}`}, 'UPDATE')
-        and has_table_privilege(${APP_ROLE}, ${`public.${t.table}`}, 'DELETE') as ok
+    const [g] = await sql<{ sel: boolean; ins: boolean; upd: boolean; del: boolean }[]>`
+      select has_table_privilege(${APP_ROLE}, ${`public.${t.table}`}, 'SELECT') as sel,
+        has_table_privilege(${APP_ROLE}, ${`public.${t.table}`}, 'INSERT') as ins,
+        has_table_privilege(${APP_ROLE}, ${`public.${t.table}`}, 'UPDATE') as upd,
+        has_table_privilege(${APP_ROLE}, ${`public.${t.table}`}, 'DELETE') as del
     `;
-    if (!grants?.ok) gaps.push(`${t.table}: ${APP_ROLE} lacks DML grants`);
+    if (APPEND_ONLY.includes(t.table)) {
+      if (!g?.sel || !g.ins) gaps.push(`${t.table}: ${APP_ROLE} lacks SELECT or INSERT`);
+      if (g?.upd || g?.del)
+        gaps.push(`${t.table}: append-only but ${APP_ROLE} may update or delete`);
+    } else if (!g?.sel || !g.ins || !g.upd || !g.del) {
+      gaps.push(`${t.table}: ${APP_ROLE} lacks DML grants`);
+    }
   }
   return gaps;
 }

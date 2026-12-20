@@ -34,6 +34,11 @@ export async function ensureAppRole(ownerUrl: string, password: string): Promise
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION wa_numbers_to_run() TO ${APP_ROLE}`);
       // Request-time access lookup (AD-018): the given user's own memberships only.
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION user_access(uuid) TO ${APP_ROLE}`);
+      // Agency-wide limits and the cross-agency reset check (05-accounts door 7, AD-024).
+      await tx.unsafe(`GRANT EXECUTE ON FUNCTION agency_usage(uuid, text) TO ${APP_ROLE}`);
+      await tx.unsafe(`GRANT EXECUTE ON FUNCTION user_outside_agency(uuid, uuid) TO ${APP_ROLE}`);
+      // The audit log is append-only for the runtime role (AD-025), also after the grant above.
+      await tx.unsafe(`REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM ${APP_ROLE}`);
       await tx.unsafe(
         `ALTER DEFAULT PRIVILEGES FOR ROLE "${owner}" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${APP_ROLE}`,
       );

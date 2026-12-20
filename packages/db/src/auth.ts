@@ -18,6 +18,8 @@ export interface SessionUser {
 export interface Session {
   id: string;
   user: SessionUser;
+  /** Read on every request, so turning it off takes effect at once (05-accounts criterion 3). */
+  isSuperAdmin: boolean;
   activeAgencyId: string | null;
   expiresAt: Date;
 }
@@ -48,13 +50,14 @@ export function newSessionToken(): string {
 export async function findUserByEmail(
   appDb: Db,
   email: string,
-): Promise<(SessionUser & { passwordHash: string }) | null> {
+): Promise<(SessionUser & { passwordHash: string; isSuperAdmin: boolean }) | null> {
   const [row] = await appDb
     .select({
       id: users.id,
       name: users.name,
       email: users.email,
       passwordHash: users.passwordHash,
+      isSuperAdmin: users.isSuperAdmin,
     })
     .from(users)
     .where(sql`lower(${users.email}) = lower(${email})`);
@@ -96,6 +99,7 @@ export async function resolveSession(
       userId: users.id,
       name: users.name,
       email: users.email,
+      isSuperAdmin: users.isSuperAdmin,
     })
     .from(userSessions)
     .innerJoin(users, eq(users.id, userSessions.userId))
@@ -104,6 +108,7 @@ export async function resolveSession(
   return {
     id: row.id,
     user: { id: row.userId, name: row.name, email: row.email },
+    isSuperAdmin: row.isSuperAdmin,
     activeAgencyId: row.activeAgencyId,
     expiresAt: row.expiresAt,
   };
