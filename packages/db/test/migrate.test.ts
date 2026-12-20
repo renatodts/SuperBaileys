@@ -71,7 +71,7 @@ describe('runMigrations (criterion 8)', () => {
   });
 });
 
-describe('concurrent boots (criterion 23)', () => {
+describe('concurrent boots (criterion 24)', () => {
   it('two processes migrating at once both succeed and apply each migration once', async () => {
     const db = await createTestDatabase({ migrate: false });
     dbs.push(db);

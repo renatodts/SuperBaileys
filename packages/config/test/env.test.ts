@@ -23,6 +23,8 @@ const prodEnv = {
   APP_DB_PASSWORD: 'prodAppDbPassword1',
   S3_SECRET_KEY: 'prodS3Secret1',
   REDIS_URL: 'redis://:prodRedisPw1@redis:6379',
+  POSTGRES_PASSWORD: 'prodPgPw1',
+  DATABASE_OWNER_URL: 'postgres://superbaileys:prodPgPw1@postgres:5432/superbaileys',
 };
 
 function configErrorOf(fn: () => unknown): ConfigError {
@@ -66,7 +68,28 @@ describe('loadConfig in production (criterion 6)', () => {
     const err = configErrorOf(() =>
       loadConfig(apiSchema, { ...exampleEnv, NODE_ENV: 'production' }),
     );
-    expect(err.variables).toEqual(['APP_DB_PASSWORD', 'APP_SECRET', 'REDIS_URL', 'S3_SECRET_KEY']);
+    expect(err.variables).toEqual([
+      'APP_DB_PASSWORD',
+      'APP_SECRET',
+      'DATABASE_OWNER_URL',
+      'POSTGRES_PASSWORD',
+      'REDIS_URL',
+      'S3_SECRET_KEY',
+    ]);
+  });
+
+  it('rejects the example Postgres owner password, in the URL or on its own', () => {
+    const viaUrl = configErrorOf(() =>
+      loadConfig(apiSchema, {
+        ...prodEnv,
+        DATABASE_OWNER_URL: 'postgres://superbaileys:examplepgpassword@postgres:5432/superbaileys',
+      }),
+    );
+    expect(viaUrl.variables).toEqual(['DATABASE_OWNER_URL']);
+    const plain = configErrorOf(() =>
+      loadConfig(apiSchema, { ...prodEnv, POSTGRES_PASSWORD: 'examplepgpassword' }),
+    );
+    expect(plain.variables).toEqual(['POSTGRES_PASSWORD']);
   });
 
   it('rejects a Redis URL with no password', () => {

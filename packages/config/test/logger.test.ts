@@ -18,7 +18,7 @@ afterEach(() => {
   process.env.DATABASE_OWNER_URL = saved;
 });
 
-describe('createLogger redaction (criterion 24)', () => {
+describe('createLogger redaction (criterion 23)', () => {
   it('redacts secrets inside logged errors and messages', () => {
     process.env.DATABASE_OWNER_URL = 'postgres://owner:ownerSecret42@db/x';
     const { lines, stream } = capture();

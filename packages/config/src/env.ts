@@ -70,7 +70,7 @@ export class ConfigError extends Error {
   }
 }
 
-function redisPassword(value: unknown): string | undefined {
+function urlPassword(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   try {
     const password = new URL(value).password;
@@ -87,7 +87,7 @@ function unsafeProductionSecrets(env: Record<string, unknown>): string[] {
   if (typeof secret !== 'string' || secret.length < 32 || secret === EXAMPLE_SECRETS.APP_SECRET) {
     bad.push('APP_SECRET');
   }
-  const redis = redisPassword(env.REDIS_URL);
+  const redis = urlPassword(env.REDIS_URL);
   if (!redis || redis === EXAMPLE_SECRETS.REDIS_PASSWORD) bad.push('REDIS_URL');
   return bad;
 }
@@ -113,6 +113,12 @@ export function loadConfig<S extends z.ZodObject>(
       const value = env[key];
       if (!value || value === EXAMPLE_SECRETS[key]) invalid.add(key);
     }
+    if ('DATABASE_OWNER_URL' in shape) {
+      const owner = urlPassword(env.DATABASE_OWNER_URL);
+      if (!owner || owner === EXAMPLE_SECRETS.POSTGRES_PASSWORD) invalid.add('DATABASE_OWNER_URL');
+    }
+    if (env.POSTGRES_PASSWORD === EXAMPLE_SECRETS.POSTGRES_PASSWORD)
+      invalid.add('POSTGRES_PASSWORD');
   }
   if (invalid.size > 0 || !result.success) throw new ConfigError([...invalid].sort());
   return result.data;

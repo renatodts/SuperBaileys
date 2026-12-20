@@ -11,7 +11,7 @@ const env = {
   SUPERADMIN_PASSWORD: 'superAdminPw123',
 };
 
-describe('redactSecrets (criterion 24)', () => {
+describe('redactSecrets (criterion 23)', () => {
   it('replaces the password of a connection URL', () => {
     const out = redactSecrets(
       'password authentication failed for postgres://superbaileys_app:s3cretAppPw@db:5432/x',
