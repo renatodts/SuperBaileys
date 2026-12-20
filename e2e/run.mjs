@@ -130,6 +130,8 @@ try {
     S3_BUCKET: 'superbaileys-e2e',
     S3_ACCESS_KEY: 'e2es3accesskey',
     S3_SECRET_KEY: 'e2es3secretkey',
+    // 13-ai-agents: the AI screens' tests run a fake provider on this host
+    AI_PRIVATE_HOSTS: '127.0.0.1',
   };
   log('starting the api');
   const api = start('api', 'node', ['dist/main.js'], apiEnv, join(root, 'apps/api'));
