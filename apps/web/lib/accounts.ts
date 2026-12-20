@@ -176,6 +176,33 @@ export function auditSentence(item: AuditItem): string {
       return `${who} entrou no painel`;
     case 'number.created':
       return `${who} adicionou o número ${s('label')}`;
+    // 08-crm
+    case 'contacts.import':
+      return `${who} importou ${s('fileName') || 'um CSV'}: ${s('created')} novos, ${s('updated')} atualizados, ${s('skipped')} ignorados`;
+    case 'contact.create':
+      return `${who} criou um contato`;
+    case 'contact.update':
+      return `${who} alterou um contato`;
+    case 'contact.import':
+      return d.created ? `${who} importou um contato` : `${who} atualizou um contato por CSV`;
+    case 'contact.delete':
+      return `${who} excluiu o contato ${s('name') || s('phone')}`;
+    case 'contact.tag_add':
+      return `${who} adicionou a etiqueta ${s('tag')} a um contato`;
+    case 'contact.tag_remove':
+      return `${who} removeu a etiqueta ${s('tag')} de um contato`;
+    case 'tag.create':
+      return `${who} criou a etiqueta ${s('name')}`;
+    case 'tag.update':
+      return `${who} alterou uma etiqueta`;
+    case 'tag.delete':
+      return `${who} excluiu a etiqueta ${s('name')}`;
+    case 'custom_field.create':
+      return `${who} criou o campo ${s('label')}`;
+    case 'custom_field.update':
+      return `${who} alterou o campo ${s('key')}`;
+    case 'custom_field.delete':
+      return `${who} excluiu o campo ${s('label')}`;
     default:
       return `${who}: ${item.action}`;
   }

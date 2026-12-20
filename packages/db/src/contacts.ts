@@ -2,7 +2,9 @@ import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { audit } from './accounts.js';
 import type { Tx } from './client.js';
+import { decodeCsv, IMPORT_MAX_BYTES, mapColumns, parseCsv, splitTags } from './contacts-csv.js';
 import { type Actor, InboxError } from './inbox.js';
+import { jidDigits, normalizePhone, phoneVariants } from './phone.js';
 import {
   auditLog,
   companies,
@@ -222,6 +224,7 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     fields: c.customFields as Record<string, unknown>,
     definitions,
     canManage: canManageCrm(actor, c.companyId),
+    canDelete: canManageCrm(actor, c.companyId) && !c.jid && !c.lid && convs.length === 0,
     conversations: convs.map(
       (r): ContactConversation => ({
         id: r.id,
@@ -826,4 +829,324 @@ export async function deleteField(
     detail: { key: f.key, label: f.label, contacts: cleared.length },
   });
   return { agencyId: f.agencyId, companyId: f.companyId };
+}
+
+// ------------------------------------------------------------------ import and new (S5, 32-46, 50-51)
+
+export interface ImportReport {
+  rows: number;
+  created: number;
+  updated: number;
+  skipped: { line: number; reason: string }[];
+  skippedCount: number;
+  unknownColumns: string[];
+  newTags: string[];
+  company: { id: string; name: string };
+}
+
+export const SKIPPED_LISTED = 100;
+
+/** Company contacts by phone and jid digits, each under its Brazilian variants too. */
+async function phoneIndex(tx: Tx, companyId: string) {
+  const rows = await tx
+    .select({
+      id: contacts.id,
+      name: contacts.name,
+      phone: contacts.phone,
+      jid: contacts.jid,
+      customFields: contacts.customFields,
+      createdAt: contacts.createdAt,
+    })
+    .from(contacts)
+    .where(eq(contacts.companyId, companyId))
+    .orderBy(asc(contacts.createdAt), asc(contacts.id));
+  const byPhone = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) {
+    for (const p of [r.phone, jidDigits(r.jid)]) {
+      if (!p) continue;
+      for (const v of phoneVariants(p)) if (!byPhone.has(v)) byPhone.set(v, r);
+    }
+  }
+  return byPhone;
+}
+
+function findByPhone<T>(index: Map<string, T>, phone: string): T | undefined {
+  for (const v of phoneVariants(phone)) {
+    const hit = index.get(v);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+interface PlannedRow {
+  line: number;
+  phone: string;
+  name: string | null;
+  tags: string[];
+  fields: Record<string, string | number>;
+  existing: { id: string; name: string | null; customFields: unknown } | undefined;
+}
+
+/**
+ * The CSV import (criteria 32-42). The dry run and the confirmed run share every step up to the
+ * writes, so they give the same counts; the confirmed run writes in the caller's transaction.
+ * Never sends or queues anything (criterion 40) and never stores the file (criterion 42a).
+ */
+export async function importContacts(
+  tx: Tx,
+  actor: Actor,
+  input: { companyId: string; file: Uint8Array; fileName?: string; dryRun: boolean },
+): Promise<ImportReport> {
+  assertCanManage(actor, input.companyId);
+  const co = await companyOf(tx, input.companyId);
+  const [coRow] = await tx
+    .select({ name: companies.name })
+    .from(companies)
+    .where(eq(companies.id, co.id));
+  if (input.file.byteLength > IMPORT_MAX_BYTES) throw new InboxError(413, 'too_large');
+  const { header, rows, tooMany } = parseCsv(decodeCsv(input.file));
+  if (tooMany) throw new InboxError(422, 'too_many_rows');
+  if (header.length === 0 || rows.length === 0) {
+    throw new InboxError(400, 'invalid_csv', { reason: 'empty' });
+  }
+  // One import (or new contact) per company at a time, so dedupe sees every earlier write.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${co.id}`}))`);
+  const defs = (await tx.select().from(customFields).where(eq(customFields.companyId, co.id))).map(
+    (f) => toDef(f),
+  );
+  const cols = mapColumns(header, defs);
+  if (cols.phones.length === 0) {
+    throw new InboxError(400, 'invalid_csv', { reason: 'no_phone_column' });
+  }
+  const index = await phoneIndex(tx, co.id);
+  const existingTags = await tx
+    .select({ id: tags.id, name: tags.name })
+    .from(tags)
+    .where(eq(tags.companyId, co.id));
+  const tagByFold = new Map(existingTags.map((t) => [fold(t.name), t]));
+  const newTags = new Map<string, string>();
+
+  const skipped: { line: number; reason: string }[] = [];
+  const seen = new Map<string, number>();
+  const planned: PlannedRow[] = [];
+  for (const row of rows) {
+    const cell = (col: number | null | undefined) =>
+      col === null || col === undefined ? '' : (row.cells[col] ?? '').trim();
+    let phone: string | null = null;
+    for (const col of cols.phones) {
+      phone = normalizePhone(cell(col));
+      if (phone) break;
+    }
+    if (!phone) {
+      skipped.push({ line: row.line, reason: 'telefone inválido' });
+      continue;
+    }
+    const dup = phoneVariants(phone)
+      .map((v) => seen.get(v))
+      .find((l) => l !== undefined);
+    if (dup !== undefined) {
+      skipped.push({ line: row.line, reason: `telefone repetido (linha ${dup})` });
+      continue;
+    }
+    const fields: Record<string, string | number> = {};
+    let badField: string | null = null;
+    for (const [key, col] of cols.fields) {
+      const raw = cell(col);
+      if (!raw) continue;
+      const def = defs.find((d) => d.key === key) as FieldDef;
+      const parsed = parseFieldValue(def, raw);
+      if (!parsed.ok) {
+        badField = def.label;
+        break;
+      }
+      if (parsed.value !== null) fields[key] = parsed.value;
+    }
+    if (badField !== null) {
+      skipped.push({ line: row.line, reason: `valor inválido em ${badField}` });
+      continue;
+    }
+    const rowTags: string[] = [];
+    for (const t of splitTags(cell(cols.tags))) {
+      if (!rowTags.some((x) => fold(x) === fold(t))) rowTags.push(t);
+    }
+    if (rowTags.some((t) => t.length > TAG_NAME_MAX)) {
+      skipped.push({ line: row.line, reason: 'etiqueta com mais de 40 caracteres' });
+      continue;
+    }
+    for (const t of rowTags) {
+      const f = fold(t);
+      if (!tagByFold.has(f) && !newTags.has(f)) newTags.set(f, t);
+    }
+    let name = cell(cols.name) || null;
+    if (name && name.length > NAME_MAX) name = name.slice(0, NAME_MAX).trim();
+    seen.set(phone, row.line);
+    const existing = findByPhone(index, phone);
+    planned.push({ line: row.line, phone, name, tags: rowTags, fields, existing });
+  }
+  if (newTags.size > 0 && existingTags.length + newTags.size > TAG_LIMIT) {
+    throw new InboxError(422, 'limit_reached', { limit: 'tags' });
+  }
+  const report: ImportReport = {
+    rows: rows.length,
+    created: planned.filter((p) => !p.existing).length,
+    updated: planned.filter((p) => p.existing).length,
+    skipped: skipped.slice(0, SKIPPED_LISTED),
+    skippedCount: skipped.length,
+    unknownColumns: cols.unknown,
+    newTags: [...newTags.values()],
+    company: { id: co.id, name: coRow?.name ?? '' },
+  };
+  if (input.dryRun) return report;
+
+  // ---- writes, all in the caller's transaction (criterion 39)
+  for (const name of newTags.values()) {
+    const [t] = await tx
+      .insert(tags)
+      .values({ agencyId: co.agencyId, companyId: co.id, name, color: 'gray' })
+      .returning({ id: tags.id, name: tags.name });
+    if (t) tagByFold.set(fold(name), t);
+  }
+  const now = new Date();
+  const links: (typeof contactTags.$inferInsert)[] = [];
+  const audits: (typeof auditLog.$inferInsert)[] = [];
+  const auditRow = (contactId: string, created: boolean): typeof auditLog.$inferInsert => ({
+    agencyId: co.agencyId,
+    companyId: co.id,
+    actorUserId: actor.id,
+    actorName: actor.name,
+    action: 'contact.import',
+    targetType: 'contact',
+    targetId: contactId,
+    detail: { created },
+  });
+  const linkRows = (contactId: string, names: string[]) => {
+    for (const n of names) {
+      const t = tagByFold.get(fold(n));
+      if (t) {
+        links.push({
+          contactId,
+          tagId: t.id,
+          agencyId: co.agencyId,
+          companyId: co.id,
+          createdBy: actor.id,
+        });
+      }
+    }
+  };
+  const fresh = planned.filter((p) => !p.existing);
+  for (let i = 0; i < fresh.length; i += 500) {
+    const chunk = fresh.slice(i, i + 500);
+    const ids = await tx
+      .insert(contacts)
+      .values(
+        chunk.map((p) => ({
+          agencyId: co.agencyId,
+          companyId: co.id,
+          name: p.name,
+          phone: p.phone,
+          customFields: p.fields,
+        })),
+      )
+      .returning({ id: contacts.id });
+    chunk.forEach((p, j) => {
+      const id = ids[j]?.id;
+      if (!id) throw new Error('contact insert returned fewer rows');
+      linkRows(id, p.tags);
+      audits.push(auditRow(id, true));
+    });
+  }
+  for (const p of planned) {
+    if (!p.existing) continue;
+    const set: Partial<typeof contacts.$inferInsert> = { updatedAt: now };
+    if (!p.existing.name && p.name) set.name = p.name;
+    if (Object.keys(p.fields).length > 0) {
+      set.customFields = { ...(p.existing.customFields as object), ...p.fields };
+    }
+    await tx.update(contacts).set(set).where(eq(contacts.id, p.existing.id));
+    linkRows(p.existing.id, p.tags);
+    audits.push(auditRow(p.existing.id, false));
+  }
+  for (let i = 0; i < links.length; i += 1000) {
+    await tx
+      .insert(contactTags)
+      .values(links.slice(i, i + 1000))
+      .onConflictDoNothing();
+  }
+  for (let i = 0; i < audits.length; i += 1000) {
+    await tx.insert(auditLog).values(audits.slice(i, i + 1000));
+  }
+  await audit(tx, actor, {
+    agencyId: co.agencyId,
+    companyId: co.id,
+    action: 'contacts.import',
+    targetType: 'company',
+    targetId: co.id,
+    detail: {
+      fileName: (input.fileName ?? '').slice(0, 200),
+      rows: report.rows,
+      created: report.created,
+      updated: report.updated,
+      skipped: report.skippedCount,
+      newTags: report.newTags.length,
+    },
+  });
+  return report;
+}
+
+/** "Novo contato" (criteria 43, 43a, 44): any member; dedupes in the chosen company only. */
+export async function createContact(
+  tx: Tx,
+  actor: Actor,
+  input: { companyId: string; name: string; phone: string },
+): Promise<ContactChanged> {
+  assertMember(actor, input.companyId);
+  const co = await companyOf(tx, input.companyId);
+  const phone = normalizePhone(input.phone);
+  if (!phone) throw new InboxError(422, 'invalid_phone');
+  const name = cleanName(input.name);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${co.id}`}))`);
+  const hit = findByPhone(await phoneIndex(tx, co.id), phone);
+  if (hit) throw new InboxError(409, 'contact_exists', { contactId: hit.id });
+  const [c] = await tx
+    .insert(contacts)
+    .values({ agencyId: co.agencyId, companyId: co.id, name, phone })
+    .returning({ id: contacts.id });
+  if (!c) throw new Error('contact insert returned nothing');
+  await audit(tx, actor, {
+    agencyId: co.agencyId,
+    companyId: co.id,
+    action: 'contact.create',
+    targetType: 'contact',
+    targetId: c.id,
+    detail: {},
+  });
+  return { agencyId: co.agencyId, companyId: co.id, contactId: c.id };
+}
+
+/** Whether "Excluir contato" applies: never on WhatsApp and no conversation (criteria 50, 51). */
+async function hasHistory(tx: Tx, c: typeof contacts.$inferSelect): Promise<boolean> {
+  if (c.jid || c.lid) return true;
+  const [conv] = await tx
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(eq(conversations.contactId, c.id))
+    .limit(1);
+  return !!conv;
+}
+
+export async function deleteContact(tx: Tx, id: string, actor: Actor): Promise<ContactChanged> {
+  const [c] = await tx.select().from(contacts).where(eq(contacts.id, id)).for('update');
+  if (!c) throw new InboxError(404, 'not_found');
+  assertCanManage(actor, c.companyId);
+  if (await hasHistory(tx, c)) throw new InboxError(409, 'contact_has_history');
+  await tx.delete(contacts).where(eq(contacts.id, id));
+  await audit(tx, actor, {
+    agencyId: c.agencyId,
+    companyId: c.companyId,
+    action: 'contact.delete',
+    targetType: 'contact',
+    targetId: id,
+    detail: { name: c.name, phone: c.phone },
+  });
+  return { agencyId: c.agencyId, companyId: c.companyId, contactId: id };
 }

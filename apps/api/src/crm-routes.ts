@@ -1,12 +1,16 @@
 import {
   type ContactChanged,
   contactActivity,
+  createContact,
   createField,
   createTag,
+  deleteContact,
   deleteField,
   deleteTag,
   getContact,
+  IMPORT_MAX_BYTES,
   InboxError,
+  importContacts,
   listContacts,
   listFields,
   listTags,
@@ -50,6 +54,15 @@ const patchBody = z
       .optional(),
   })
   .strict();
+
+const newContactBody = z
+  .object({ companyId: uuid, name: z.string().max(1000), phone: z.string().max(100) })
+  .strict();
+const importQuery = z.object({
+  companyId: uuid,
+  dryRun: z.enum(['0', '1']).optional(),
+  fileName: z.string().max(1000).optional(),
+});
 
 const tagBody = z
   .object({ companyId: uuid, name: z.string().max(200), color: z.string() })
@@ -120,6 +133,61 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       );
     }),
   );
+
+  app.post(
+    '/contacts',
+    authed(async (req, reply, auth) => {
+      const body = parse(newContactBody, req.body);
+      const created = await scoped(auth, (tx) => createContact(tx, auth.actor, body));
+      await changedContact(created);
+      return reply.code(201).send({ id: created.contactId });
+    }),
+  );
+
+  app.delete(
+    '/contacts/:id',
+    authed(async (req, reply, auth) => {
+      const id = idParam(req);
+      const deleted = await scoped(auth, (tx) => deleteContact(tx, id, auth.actor));
+      await changedContact(deleted);
+      return reply.code(204).send();
+    }),
+  );
+
+  // The body is the CSV file itself (door 2), read into memory and never stored (criterion 42a).
+  app.register(async (scope) => {
+    scope.removeAllContentTypeParsers();
+    scope.addContentTypeParser(
+      '*',
+      { parseAs: 'buffer', bodyLimit: IMPORT_MAX_BYTES },
+      (_req, body, done) => done(null, body),
+    );
+    scope.post(
+      '/contacts/import',
+      { bodyLimit: IMPORT_MAX_BYTES },
+      authed(async (req, _reply, auth) => {
+        const q = parse(importQuery, req.query);
+        const file = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+        const dryRun = q.dryRun === '1';
+        const report = await scoped(auth, (tx) =>
+          importContacts(tx, auth.actor, {
+            companyId: q.companyId,
+            file,
+            dryRun,
+            ...(q.fileName ? { fileName: q.fileName } : {}),
+          }),
+        );
+        // After the commit only, so a failed import publishes nothing (criterion 39).
+        if (!dryRun && (report.created > 0 || report.updated > 0)) {
+          await changedCompany({
+            agencyId: auth.access.ctx?.agencyId ?? '',
+            companyId: report.company.id,
+          });
+        }
+        return report;
+      }),
+    );
+  });
 
   app.get(
     '/contacts/:id',

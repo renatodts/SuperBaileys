@@ -666,3 +666,24 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* 08-crm S5: import and new contact */
+.contact-actions {
+  justify-content: flex-end;
+  margin-bottom: 0.75rem;
+}
+.import-report {
+  margin-top: 1rem;
+}
+.import-report h3 {
+  margin: 0 0 0.25rem;
+}
+.skipped-list {
+  max-height: 14rem;
+  overflow: auto;
+  padding-left: 1.25rem;
+}
+.danger-zone {
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
