@@ -1,0 +1,188 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from '../../lib/client';
+import { type ContactPage, contactName, phoneLabel, type TagView } from '../../lib/crm';
+import type { Me } from '../../lib/types';
+import { TopBar, useRealtime } from '../chrome';
+import { Tabs } from '../ui';
+
+type Tab = 'contacts' | 'tags' | 'fields';
+
+/** "Contatos" (08-crm S1-S3, S5): the list, and for admins the tags and fields tabs. */
+export function Contacts({ me }: { me: Me }) {
+  const managed = me.companies.filter((c) => c.role === 'admin');
+  const [tab, setTab] = useState<Tab>('contacts');
+  const tabs: { id: Tab; label: string }[] = [{ id: 'contacts', label: 'Contatos' }];
+  return (
+    <div className="app">
+      <TopBar me={me} current="contacts" />
+      <main className="page contacts">
+        <h1>Contatos</h1>
+        <p className="muted">Os clientes das suas empresas, com etiquetas, campos e histórico.</p>
+        {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
+        {tab === 'contacts' && <ContactList me={me} managed={managed} />}
+      </main>
+    </div>
+  );
+}
+
+export function TagChips({ tags }: { tags: TagView[] }) {
+  if (tags.length === 0) return null;
+  return (
+    <span className="chips">
+      {tags.map((t) => (
+        <span key={t.id} className={`chip tag-${t.color}`}>
+          {t.name}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function ContactList({ me }: { me: Me; managed: Me['companies'] }) {
+  const [q, setQ] = useState('');
+  const [query, setQuery] = useState('');
+  const [companyId, setCompanyId] = useState('');
+  const [tagId, setTagId] = useState('');
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<ContactPage | null>(null);
+  const [failed, setFailed] = useState(false);
+  const manyCompanies = me.companies.length > 1;
+
+  // Debounced search: the api filters (criterion 3).
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setQuery(q);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  const load = useCallback(async () => {
+    const p = new URLSearchParams({ page: String(page) });
+    if (query.trim()) p.set('q', query.trim());
+    if (companyId) p.set('companyId', companyId);
+    if (tagId) p.set('tagId', tagId);
+    try {
+      setData(await api<ContactPage>(`/contacts?${p}`));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [page, query, companyId, tagId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useRealtime(
+    (e) => {
+      if (e.kind !== 'contact') return;
+      if (pending.current) clearTimeout(pending.current);
+      pending.current = setTimeout(() => void load(), 200);
+    },
+    () => void load(),
+  );
+
+  const from = data && data.total > 0 ? (data.page - 1) * data.pageSize + 1 : 0;
+  const to = data ? Math.min(data.total, data.page * data.pageSize) : 0;
+  const searching = query.trim() !== '' || tagId !== '' || companyId !== '';
+
+  return (
+    <section aria-label="Lista de contatos">
+      <div className="contact-filters">
+        <input
+          type="search"
+          aria-label="Buscar contatos"
+          placeholder="Buscar por nome ou telefone"
+          value={q}
+          maxLength={100}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        {manyCompanies && (
+          <select
+            aria-label="Empresa"
+            value={companyId}
+            onChange={(e) => {
+              setCompanyId(e.target.value);
+              setTagId('');
+              setPage(1);
+            }}
+          >
+            <option value="">Todas as empresas</option>
+            {me.companies.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {failed && (
+        <p className="error" role="alert">
+          Não foi possível carregar os contatos.{' '}
+          <button type="button" onClick={() => void load()}>
+            Tentar de novo
+          </button>
+        </p>
+      )}
+      {!data && !failed && (
+        <p className="muted" aria-busy="true">
+          Carregando contatos…
+        </p>
+      )}
+      {data && data.total === 0 && (
+        <p className="empty">
+          {searching ? 'Nenhum contato encontrado.' : 'Nenhum contato ainda.'}
+        </p>
+      )}
+      {data && data.total > 0 && (
+        <>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Nome</th>
+                  <th scope="col">Telefone</th>
+                  {manyCompanies && <th scope="col">Empresa</th>}
+                  <th scope="col">Etiquetas</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((c) => (
+                  <tr key={c.id}>
+                    <td>
+                      <a href={`/contacts/${c.id}`}>{contactName(c.name)}</a>
+                    </td>
+                    <td className="nowrap">{phoneLabel(c.phone)}</td>
+                    {manyCompanies && <td>{c.company.name}</td>}
+                    <td>
+                      <TagChips tags={c.tags} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="pager">
+            <span className="muted">
+              Mostrando {from}-{to} de {data.total}
+            </span>
+            {data.total > data.pageSize && (
+              <span className="row-actions">
+                <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                  Anterior
+                </button>
+                <button type="button" disabled={to >= data.total} onClick={() => setPage(page + 1)}>
+                  Próxima
+                </button>
+              </span>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

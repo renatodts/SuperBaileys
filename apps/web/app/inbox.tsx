@@ -37,6 +37,11 @@ export function Inbox({ me }: { me: Me }) {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [listError, setListError] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  // `/?c=<id>` opens that conversation (08-crm criterion 29), e.g. from a contact's history.
+  useEffect(() => {
+    const c = new URLSearchParams(window.location.search).get('c');
+    if (c && /^[0-9a-f-]{36}$/i.test(c)) setSelected(c);
+  }, []);
   const { numbers, reload: reloadNumbers } = useNumbers();
   const chatRef = useRef<{ refresh: () => void } | null>(null);
   // "Marcar como lida" lives on the person (criterion 2): kept here so every conversation shares it.
@@ -91,6 +96,8 @@ export function Inbox({ me }: { me: Me }) {
       if (pending.current) clearTimeout(pending.current);
       pending.current = setTimeout(() => void loadList(), 150);
       if (e.conversationId && e.conversationId === selected) chatRef.current?.refresh();
+      // a CRM edit (08-crm criterion 11) may have renamed the open conversation's contact
+      if (e.kind === 'contact' && selected) chatRef.current?.refresh();
     },
     [loadList, reloadNumbers, selected],
   );
@@ -528,7 +535,12 @@ function Chat({
         </button>
         <Avatar name={contactLabel(detail.contact)} />
         <div className="contact">
-          <h2>{contactLabel(detail.contact)}</h2>
+          <h2>
+            {contactLabel(detail.contact)}{' '}
+            <a className="contact-link" href={`/contacts/${detail.contact.id}`}>
+              Ver contato
+            </a>
+          </h2>
           <div className="sub">
             {detail.contact.phone ? `+${detail.contact.phone} · ` : ''}
             {detail.company.name} · {detail.number.label} <span className="owner">{ownerLine}</span>

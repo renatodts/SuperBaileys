@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import {
+  activityText,
+  contactName,
+  type FieldDef,
+  fieldValueLabel,
+  keyFromLabel,
+  phoneLabel,
+  statusLabel,
+} from '../lib/crm';
+
+// 08-crm presentation helpers (criteria 2, 8, 22, 24, 28, 30).
+
+describe('phoneLabel and contactName (criteria 2, 8)', () => {
+  it('formats Brazilian numbers, keeps others international, names the missing ones', () => {
+    expect(phoneLabel('5511987654321')).toBe('+55 11 98765-4321');
+    expect(phoneLabel('551134567890')).toBe('+55 11 3456-7890');
+    expect(phoneLabel('351912345678')).toBe('+351912345678');
+    expect(phoneLabel(null)).toBe('Sem telefone');
+    expect(contactName(null)).toBe('Sem nome');
+    expect(contactName('  ')).toBe('Sem nome');
+    expect(contactName('Ana')).toBe('Ana');
+  });
+});
+
+describe('keyFromLabel (criterion 22)', () => {
+  it('derives a valid key', () => {
+    expect(keyFromLabel('Data de nascimento')).toBe('data_de_nascimento');
+    expect(keyFromLabel('CPF / CNPJ')).toBe('cpf_cnpj');
+    expect(keyFromLabel('Ação')).toBe('acao');
+    expect(keyFromLabel('1º contato')).toBe('contato');
+    expect(keyFromLabel('x'.repeat(60))).toHaveLength(40);
+  });
+});
+
+describe('fieldValueLabel (criteria 24, 27)', () => {
+  const def = (type: FieldDef['type'], options: string[] = []): FieldDef => ({
+    id: 'f',
+    key: 'k',
+    label: 'L',
+    type,
+    options,
+    position: 0,
+  });
+  it('shows values by type and marks a removed option', () => {
+    expect(fieldValueLabel(def('number'), 1234.5)).toBe('1.234,5');
+    expect(fieldValueLabel(def('date'), '2026-02-28')).toBe('28/02/2026');
+    expect(fieldValueLabel(def('select', ['Ouro']), 'Ouro')).toBe('Ouro');
+    expect(fieldValueLabel(def('select', ['Ouro']), 'Prata')).toBe('Prata (opção removida)');
+    expect(fieldValueLabel(def('text'), undefined)).toBe('');
+  });
+});
+
+describe('statusLabel (criterion 28)', () => {
+  it('names the owner of an open conversation', () => {
+    const base = {
+      id: 'c',
+      number: { id: 'n', label: 'Balcão' },
+      lastMessageAt: '',
+      preview: null,
+    };
+    expect(
+      statusLabel({ ...base, status: 'waiting', owner: { type: 'none', id: null, name: null } }),
+    ).toBe('Aguardando');
+    expect(
+      statusLabel({ ...base, status: 'open', owner: { type: 'user', id: 'u', name: 'Ana' } }),
+    ).toBe('Em atendimento por Ana');
+    expect(
+      statusLabel({ ...base, status: 'resolved', owner: { type: 'none', id: null, name: null } }),
+    ).toBe('Resolvida');
+  });
+});
+
+describe('activityText (criterion 30)', () => {
+  const row = (action: string, detail: Record<string, unknown>) => ({
+    id: 'a',
+    action,
+    actorName: 'Ana',
+    detail,
+    createdAt: '',
+  });
+  it('writes one sentence per change', () => {
+    expect(
+      activityText(
+        row('contact.update', { changes: [{ field: 'Nome', from: 'Maria', to: 'Maria Souza' }] }),
+      ),
+    ).toBe("Ana mudou Nome de 'Maria' para 'Maria Souza'");
+    expect(
+      activityText(
+        row('contact.update', { changes: [{ field: 'Plano', from: null, to: 'Ouro' }] }),
+      ),
+    ).toBe("Ana preencheu Plano com 'Ouro'");
+    expect(
+      activityText(
+        row('contact.update', { changes: [{ field: 'Plano', from: 'Ouro', to: null }] }),
+      ),
+    ).toBe("Ana apagou Plano (era 'Ouro')");
+    expect(activityText(row('contact.tag_add', { tag: 'VIP' }))).toBe(
+      'Ana adicionou a etiqueta VIP',
+    );
+    expect(activityText(row('contact.tag_remove', { tag: 'VIP' }))).toBe(
+      'Ana removeu a etiqueta VIP',
+    );
+    expect(activityText(row('contact.import', { created: true }))).toBe(
+      'Ana importou o contato por CSV',
+    );
+    expect(activityText(row('contact.import', { created: false }))).toBe(
+      'Ana atualizou o contato por CSV',
+    );
+    expect(activityText(row('contact.create', {}))).toBe('Ana criou o contato');
+  });
+});

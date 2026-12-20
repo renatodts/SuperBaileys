@@ -8,9 +8,10 @@ import { BrandMark, useBrand } from './brand';
 import { Avatar, Icon } from './visual';
 
 export interface RealtimeEvent {
-  kind: 'conversation' | 'message' | 'number';
+  kind: 'conversation' | 'message' | 'number' | 'contact';
   companyId: string;
   conversationId?: string;
+  contactId?: string;
   numberId?: string;
 }
 
@@ -44,7 +45,7 @@ export function TopBar({
   current,
 }: {
   me: Me;
-  current: 'inbox' | 'numbers' | 'team' | 'admin' | 'profile';
+  current: 'inbox' | 'contacts' | 'numbers' | 'team' | 'admin' | 'profile';
 }) {
   const brand = useBrand();
   async function logout() {
@@ -64,6 +65,10 @@ export function TopBar({
             <a href="/" aria-current={current === 'inbox' ? 'page' : undefined}>
               <Icon name="chat" />
               Conversas
+            </a>
+            <a href="/contacts" aria-current={current === 'contacts' ? 'page' : undefined}>
+              <Icon name="contacts" />
+              Contatos
             </a>
             <a href="/numbers" aria-current={current === 'numbers' ? 'page' : undefined}>
               <Icon name="phone" />
