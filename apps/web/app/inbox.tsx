@@ -25,6 +25,7 @@ import {
 } from '../lib/read-receipts';
 import type { CanAct, ConversationItem, InboxView, Me, TimelineItem } from '../lib/types';
 import { NumbersBanner, type RealtimeEvent, TopBar, useNumbers, useRealtime } from './chrome';
+import { ContactPanel } from './contacts/panel';
 import { Modal } from './ui';
 import { Avatar, Icon, QuietScene } from './visual';
 
@@ -281,6 +282,8 @@ function Chat({
   const [replyTo, setReplyTo] = useState<TimelineItem | null>(null);
   const [transferring, setTransferring] = useState<{ id: string; name: string }[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [panel, setPanel] = useState(false);
+  const closePanel = useCallback(() => setPanel(false), []);
   const bottom = useRef<HTMLDivElement | null>(null);
 
   const readPausedUntil = useRef(0);
@@ -557,6 +560,15 @@ function Chat({
               {MARK_READ_LABEL}
             </label>
           )}
+          <button
+            type="button"
+            aria-expanded={panel}
+            onClick={() => setPanel((v) => !v)}
+            className={panel ? 'pressed' : undefined}
+          >
+            <Icon name="contacts" size={16} />
+            Contato
+          </button>
           {actions.map((a) => (
             <button
               key={a.label}
@@ -571,6 +583,7 @@ function Chat({
           ))}
         </div>
       </header>
+      {panel && <ContactPanel contactId={detail.contact.id} onClose={closePanel} />}
       <div className="timeline">
         {hasMore && (
           <button type="button" onClick={() => void loadOlder()} style={{ alignSelf: 'center' }}>
