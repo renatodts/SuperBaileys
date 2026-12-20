@@ -173,3 +173,29 @@ export function monthLabel(month: string): string {
   const d = new Date(Date.UTC(y ?? 2000, (m ?? 1) - 1, 1));
   return d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
+
+/** A typed number field: `null` when blank, `undefined` when it is not a number (review fix). */
+function parseNumber(raw: string): number | null | undefined {
+  const t = raw.trim();
+  if (!t) return null;
+  if (!/^-?\d+([.,]\d+)?$/.test(t)) return undefined;
+  return Number(t.replace(',', '.'));
+}
+
+/** "Temperatura": blank is no temperature; anything else must be a number (criterion 18). */
+export function parseTemperature(raw: string): { ok: true; value: number | null } | { ok: false } {
+  const n = parseNumber(raw);
+  return n === undefined ? { ok: false } : { ok: true, value: n };
+}
+
+/** "Máximo de tokens": a whole number; blank or text is refused on screen (criterion 18). */
+export function parseMaxTokens(raw: string): number | undefined {
+  const t = raw.trim().replace(/\./g, '');
+  return /^\d+$/.test(t) ? Number(t) : undefined;
+}
+
+/** "Limite mensal de tokens por empresa": digits, with or without thousands dots (criterion 33). */
+export function parseBudget(raw: string): number | undefined {
+  const t = raw.trim().replace(/[.\s]/g, '');
+  return /^\d+$/.test(t) ? Number(t) : undefined;
+}

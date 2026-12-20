@@ -9,6 +9,7 @@ import {
   LGPD_NOTICE,
   monthLabel,
   type Preset,
+  parseBudget,
   type TestResult,
   type UsageRow,
 } from '../../../lib/ai';
@@ -37,7 +38,7 @@ const blank = (preset?: Preset): Form => ({
   baseUrl: preset?.baseUrl ?? '',
   apiKey: '',
   defaultModel: '',
-  budget: '2000000',
+  budget: formatTokens(2_000_000),
   hasKey: false,
 });
 
@@ -93,7 +94,7 @@ export function Connections({ me }: { me: Me }) {
       baseUrl: c.baseUrl,
       apiKey: '',
       defaultModel: c.defaultModel ?? '',
-      budget: String(c.monthlyTokensPerCompany),
+      budget: formatTokens(c.monthlyTokensPerCompany),
       hasKey: c.keyState !== 'none',
     });
   }
@@ -101,10 +102,14 @@ export function Connections({ me }: { me: Me }) {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!form) return;
-    setBusy(true);
     setError(null);
     setNotice(null);
-    const budget = Number(form.budget.replace(/\D/g, ''));
+    const budget = parseBudget(form.budget);
+    if (budget === undefined) {
+      setError(aiErrorText('invalid_budget', {}, 'connection'));
+      return;
+    }
+    setBusy(true);
     try {
       if (form.id) {
         const saved = await api<Connection>(`/ai-connections/${form.id}`, {
