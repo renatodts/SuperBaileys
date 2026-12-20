@@ -53,7 +53,7 @@ describe('media wording (04-inbox-media)', () => {
     expect(mediaStateText({ status: 'failed' })).toBe('Mídia indisponível');
     expect(mediaStateText({ status: 'unavailable' })).toBe('Mídia indisponível');
     expect(mediaStateText({ status: 'too_large' })).toBe(
-      'Mídia indisponível - arquivo grande demais, veja no celular',
+      'Mídia indisponível – arquivo grande demais, veja no celular',
     );
     expect(mediaStateText({ status: 'stored', url: '/api/messages/1/media' })).toBeNull();
     expect(mediaStateText(null)).toBeNull();

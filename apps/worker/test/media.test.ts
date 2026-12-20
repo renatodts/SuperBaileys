@@ -212,6 +212,24 @@ describe('S1: the worker records the gateway result (criteria 3, 5)', () => {
     expect((await mediaOf(e.waMessageId))?.status).toBe('stored');
   });
 
+  it('a cap hit while downloading reads as too_large in the timeline (review finding 1)', async () => {
+    const e = inbound({
+      kind: 'document',
+      media: { mimetype: 'application/zip', directPath: '/p', mediaKey: 'a2V5' },
+    });
+    await processWaInbound(app.db, e, realtime, media());
+    await processWaUpdate(app.db, update(e.waMessageId, { status: 'failed', reason: 'too_large' }));
+    const [row] = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.messages).where(eq(schema.messages.waMessageId, e.waMessageId)),
+    );
+    const page = await withTenant(
+      app.db,
+      { agencyId: number.agencyId, companyIds: [number.companyId] },
+      (tx) => listMessages(tx, row?.conversationId as string),
+    );
+    expect(page.items.find((i) => i.id === row?.id)?.media?.status).toBe('too_large');
+  });
+
   it('a result for a message not stored yet is retried, and dropped on the last attempt', async () => {
     await expect(
       processWaUpdate(app.db, update('NOPE', { status: 'stored', key: 'k', size: 1 })),
