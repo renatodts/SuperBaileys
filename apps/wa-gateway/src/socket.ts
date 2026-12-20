@@ -28,6 +28,8 @@ export interface SocketLike {
     content: AnyMessageContent,
     options?: MiscMessageGenerationOptions,
   ): Promise<WAMessage | undefined>;
+  /** Asks the business's phone to upload an expired media file again (04-inbox-media criterion 6). */
+  updateMediaMessage(message: WAMessage): Promise<WAMessage>;
 }
 
 export interface SocketOptions {
@@ -63,5 +65,6 @@ export const baileysSocketFactory: SocketFactory = ({ auth, reconnect, logger })
     logout: (msg) => sock.logout(msg),
     requestPairingCode: (phone) => sock.requestPairingCode(phone),
     sendMessage: (jid, content, options) => sock.sendMessage(jid, content, options),
+    updateMediaMessage: (message) => sock.updateMediaMessage(message),
   };
 };

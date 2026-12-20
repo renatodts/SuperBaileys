@@ -1,17 +1,34 @@
 import { randomUUID } from 'node:crypto';
 import type { Logger } from '@superbaileys/config';
-import { type AuthCipher, AuthKeyUnreadableError, type Db, stopAtVersion } from '@superbaileys/db';
 import {
+  type AuthCipher,
+  AuthKeyUnreadableError,
+  type Db,
+  mediaStateOf,
+  stopAtVersion,
+} from '@superbaileys/db';
+import {
+  receivedMediaKey,
   toRecipientJid,
   WA_KEYS,
   WA_PAIR_TTL_S,
   WA_QR_TTL_S,
   WA_SENT_TTL_S,
+  type WaMediaFetch,
+  type WaSend,
   type WaSessionStatus,
+  waMediaFetchSchema,
+  waMediaQueueName,
   waSendQueueName,
   waSendSchema,
 } from '@superbaileys/shared';
-import { jidDecode, type ReconnectPolicy } from 'baileys';
+import {
+  type AnyMessageContent,
+  jidDecode,
+  normalizeMessageContent,
+  type ReconnectPolicy,
+  type WAMessage,
+} from 'baileys';
 import {
   type ConnectionOptions,
   DelayedError,
@@ -28,6 +45,13 @@ import {
   wipeAuthKeys,
 } from './auth-store.js';
 import { type LockTimings, SessionLock } from './lock.js';
+import {
+  type GatewayMedia,
+  isGone,
+  MediaTooLargeError,
+  REUPLOAD_TIMEOUT_MS,
+  withTimeout,
+} from './media.js';
 import { toInbound, toReaction, toUpdates } from './normalize.js';
 import { type CloseOutcome, decideOnClose } from './policy.js';
 import type { Publisher } from './publisher.js';
@@ -51,6 +75,8 @@ export interface SessionDeps {
   sendPerMinute: number;
   heartbeatMs?: number;
   lockTimings?: Partial<LockTimings>;
+  /** S3 store, downloader and caps for inbox media (04-inbox-media); absent, no media work. */
+  media?: GatewayMedia;
 }
 
 export interface NumberTarget {
@@ -80,6 +106,7 @@ export class Session {
   private auth: PostgresAuthState | undefined;
   private sendWorker: Worker | undefined;
   private sendWorkerRunning = false;
+  private mediaWorker: Worker | undefined;
   private heartbeat: NodeJS.Timeout | undefined;
   private open = false;
   private closedByUs = false;
@@ -217,6 +244,20 @@ export class Session {
     );
     this.sendWorker.on('error', (err) => this.log.warn({ err }, 'send worker error'));
 
+    if (this.deps.media) {
+      // Fetches need no open socket (only a re-upload does), so they run from the start.
+      this.mediaWorker = new Worker(
+        waMediaQueueName(this.target.id),
+        (job) => this.processMedia(job),
+        {
+          connection: this.deps.queueConnection,
+          prefix: this.deps.queuePrefix,
+          concurrency: 1,
+        },
+      );
+      this.mediaWorker.on('error', (err) => this.log.warn({ err }, 'media worker error'));
+    }
+
     sock.connect().catch(() => {
       // the reconnect policy above decides what a failed connect means
     });
@@ -341,11 +382,22 @@ export class Session {
       }
       return failed('send_interrupted');
     }
+    let content: AnyMessageContent;
+    if (m.media) {
+      const file = await this.readSendMedia(m.media.key);
+      if (!file) {
+        await this.deps.redis.del(key);
+        return failed('media_missing');
+      }
+      content = sendContent(m, file);
+    } else {
+      content = { text: m.text ?? '' };
+    }
     let waMessageId: string | undefined;
     try {
       const sent = await this.sock.sendMessage(
         jid,
-        { text: m.text },
+        content,
         m.quoted
           ? {
               // WhatsApp shows the quote from this content and attributes it by `fromMe` (03-inbox door 7).
@@ -379,6 +431,118 @@ export class Session {
       chatJid: jid,
       fromMe: true,
     });
+  }
+
+  private async readSendMedia(key: string): Promise<Buffer | null> {
+    if (!this.deps.media) return null;
+    try {
+      return await this.deps.media.store.get(key);
+    } catch (err) {
+      this.log.warn({ err: { message: (err as Error).message } }, 'reading media to send failed');
+      return null;
+    }
+  }
+
+  /**
+   * One `wa.media.fetch` (04-inbox-media criteria 2, 4, 6, 24): skipped when the message is gone,
+   * deleted or no longer pending; downloaded (one re-upload request, bounded, on 404/410),
+   * stored in S3 and reported. Errors are retried; the last attempt reports `failed`.
+   */
+  private async processMedia(job: Job): Promise<void> {
+    const media = this.deps.media;
+    if (!media) return;
+    const parsed = waMediaFetchSchema.safeParse(job.data);
+    if (!parsed.success) throw new UnrecoverableError('invalid wa.media.fetch payload');
+    const f = parsed.data;
+    const ref = {
+      agencyId: f.agencyId,
+      companyId: f.companyId,
+      numberId: f.numberId,
+      waMessageId: f.waMessageId,
+    };
+    const state = await mediaStateOf(this.deps.db, ref);
+    if (!state || state.deleted || state.status !== 'pending') return;
+    const report = (m: {
+      status: 'stored' | 'failed';
+      key?: string;
+      size?: number;
+      reason?: string;
+    }) =>
+      this.deps.publisher.update({
+        type: 'wa.message.update',
+        numberId: f.numberId,
+        agencyId: f.agencyId,
+        companyId: f.companyId,
+        at: new Date().toISOString(),
+        waMessageId: f.waMessageId,
+        chatJid: f.chatJid,
+        fromMe: f.fromMe,
+        change: 'media',
+        media: m,
+      });
+    if (f.fileLength !== undefined && f.fileLength > media.maxBytes) {
+      return report({ status: 'failed', reason: 'too_large' });
+    }
+    const isLast = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+    try {
+      const file = await media.limiter.run(() => this.download(f, media));
+      const key = receivedMediaKey(f, f.waMessageId);
+      await media.store.put(key, file, f.mimetype ?? 'application/octet-stream');
+      this.log.info(
+        { waMessageId: f.waMessageId, kind: f.kind, size: file.length },
+        'media stored',
+      );
+      return report({ status: 'stored', key, size: file.length });
+    } catch (err) {
+      if (err instanceof MediaTooLargeError)
+        return report({ status: 'failed', reason: 'too_large' });
+      const reason = isGone(err) ? 'expired' : 'download_error';
+      this.log.warn(
+        { waMessageId: f.waMessageId, kind: f.kind, reason, attempt: job.attemptsMade + 1 },
+        'media fetch failed',
+      );
+      if (isLast) return report({ status: 'failed', reason });
+      throw new Error(reason);
+    }
+  }
+
+  private async download(f: WaMediaFetch, media: GatewayMedia): Promise<Buffer> {
+    const input = { kind: f.kind, mediaKey: f.mediaKey, directPath: f.directPath };
+    try {
+      return await media.download(input, media.maxBytes);
+    } catch (err) {
+      if (!isGone(err) || !this.open || !this.sock) throw err;
+      // The file left WhatsApp's servers: ask the business's phone once, with a deadline (break H1).
+      const field = `${f.kind}Message`;
+      const request = {
+        key: { remoteJid: f.chatJid, id: f.waMessageId, fromMe: f.fromMe },
+        message: {
+          [field]: {
+            mediaKey: Buffer.from(f.mediaKey, 'base64'),
+            directPath: f.directPath,
+            ...(f.mimetype ? { mimetype: f.mimetype } : {}),
+          },
+        },
+      } as unknown as WAMessage;
+      let updated: WAMessage;
+      try {
+        updated = await withTimeout(
+          this.sock.updateMediaMessage(request),
+          media.reuploadTimeoutMs ?? REUPLOAD_TIMEOUT_MS,
+          'reupload_timeout',
+        );
+      } catch {
+        // the phone did not answer in time: still the file that left WhatsApp (reason `expired`)
+        throw err;
+      }
+      const content = normalizeMessageContent(updated.message) as Record<
+        string,
+        { directPath?: string | null } | undefined
+      > | null;
+      const directPath = content?.[field]?.directPath;
+      if (!directPath) throw err;
+      return media.download({ ...input, directPath }, media.maxBytes);
+    }
   }
 
   /** Every waiting job of the number's send queue fails with `reason` (criterion 21). */
@@ -502,7 +666,12 @@ export class Session {
     this.heartbeat = undefined;
     const worker = this.sendWorker;
     this.sendWorker = undefined;
-    if (worker) await worker.close(true).catch(() => undefined);
+    const mediaWorker = this.mediaWorker;
+    this.mediaWorker = undefined;
+    await Promise.all([
+      worker?.close(true).catch(() => undefined),
+      mediaWorker?.close(true).catch(() => undefined),
+    ]);
   }
 
   private async publish(
@@ -524,5 +693,30 @@ export class Session {
       status,
       ...extra,
     });
+  }
+}
+
+/** The Baileys content for a send job with a file (04-inbox-media criterion 20, door 3). */
+export function sendContent(m: WaSend, file: Buffer): AnyMessageContent {
+  const media = m.media;
+  if (!media) return { text: m.text ?? '' };
+  const caption = m.text ? { caption: m.text } : {};
+  switch (media.kind) {
+    case 'image':
+      return { image: file, mimetype: media.mimetype, ...caption };
+    case 'audio':
+      return {
+        audio: file,
+        mimetype: media.mimetype,
+        ptt: !!media.ptt,
+        ...(media.seconds !== undefined ? { seconds: media.seconds } : {}),
+      };
+    default:
+      return {
+        document: file,
+        mimetype: media.mimetype,
+        fileName: media.fileName ?? 'arquivo',
+        ...caption,
+      };
   }
 }

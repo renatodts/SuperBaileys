@@ -106,6 +106,22 @@ export class FakeSocket implements SocketLike {
     return { key: { id: `WAMSG${this.seq}`, remoteJid: jid, fromMe: true } } as WAMessage;
   }
 
+  /** What a re-upload request answers: a new directPath, `hang` (never answers) or `fail`. */
+  reupload: string | 'hang' | 'fail' = 'hang';
+  reuploads: WAMessage[] = [];
+
+  async updateMediaMessage(message: WAMessage): Promise<WAMessage> {
+    this.reuploads.push(message);
+    if (this.reupload === 'hang') return new Promise<WAMessage>(() => undefined);
+    if (this.reupload === 'fail') throw new Error('reupload failed');
+    const content = message.message as Record<string, Record<string, unknown>>;
+    const field = Object.keys(content)[0] as string;
+    return {
+      ...message,
+      message: { [field]: { ...content[field], directPath: this.reupload } },
+    } as WAMessage;
+  }
+
   showQr(qr = 'QR-CODE-1'): void {
     this.ev.emit('connection.update', { qr });
   }

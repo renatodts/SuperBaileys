@@ -69,6 +69,8 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY}
       SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-}
       SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
+      FFMPEG_TIMEOUT_MS: ${FFMPEG_TIMEOUT_MS:-30000}
+      FFMPEG_CONCURRENCY: ${FFMPEG_CONCURRENCY:-2}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -85,7 +87,9 @@ services:
   worker:
     build: { context: ., target: worker }
     restart: unless-stopped
-    environment: *app-env
+    environment:
+      <<: *app-env
+      WA_MEDIA_MAX_MB: ${WA_MEDIA_MAX_MB:-64}
     depends_on:
       api: { condition: service_healthy }
     healthcheck:
@@ -104,6 +108,14 @@ services:
       <<: *app-env
       WA_SEND_PER_MINUTE: ${WA_SEND_PER_MINUTE:-20}
       WA_RECONCILE_MS: ${WA_RECONCILE_MS:-10000}
+      # received media are downloaded by the gateway and stored in S3 (AD-019)
+      S3_ENDPOINT: http://s3:8333
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-superbaileys}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      WA_MEDIA_MAX_MB: ${WA_MEDIA_MAX_MB:-64}
+      WA_MEDIA_CONCURRENCY: ${WA_MEDIA_CONCURRENCY:-2}
     # the api migrates the database and creates the app role the gateway connects as
     depends_on:
       api: { condition: service_healthy }

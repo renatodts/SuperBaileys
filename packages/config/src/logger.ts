@@ -38,6 +38,13 @@ export function createLogger(
         'headers.cookie',
         'body',
         '*.body',
+        // 04-inbox-media: a file's key and download path never reach the logs
+        'mediaKey',
+        '*.mediaKey',
+        '*.*.mediaKey',
+        'directPath',
+        '*.directPath',
+        '*.*.directPath',
       ],
       censor: '[redacted]',
     },

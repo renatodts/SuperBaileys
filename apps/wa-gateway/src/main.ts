@@ -12,9 +12,11 @@ import {
   createDb,
   waitForDatabase,
 } from '@superbaileys/db';
+import { createS3, ensureBucket, s3MediaStore } from '@superbaileys/shared';
 import { Redis } from 'ioredis';
 import { redisReady } from './lock.js';
 import { GatewayManager } from './manager.js';
+import { baileysDownloader, Limiter } from './media.js';
 import { Publisher } from './publisher.js';
 import { baileysSocketFactory } from './socket.js';
 
@@ -41,6 +43,13 @@ runMain(logger, async () => {
   await redisReady(lockRedis);
   const subscriber = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
   const publisher = new Publisher(redis);
+  const s3 = createS3({
+    endpoint: config.S3_ENDPOINT,
+    region: config.S3_REGION,
+    accessKey: config.S3_ACCESS_KEY,
+    secretKey: config.S3_SECRET_KEY,
+  });
+  await ensureBucket(s3, config.S3_BUCKET);
 
   const manager = new GatewayManager(
     {
@@ -54,6 +63,12 @@ runMain(logger, async () => {
       gatewayId,
       logger,
       sendPerMinute: config.WA_SEND_PER_MINUTE,
+      media: {
+        store: s3MediaStore(s3, config.S3_BUCKET),
+        download: baileysDownloader,
+        maxBytes: config.WA_MEDIA_MAX_MB * 1024 * 1024,
+        limiter: new Limiter(config.WA_MEDIA_CONCURRENCY),
+      },
     },
     { reconcileMs: config.WA_RECONCILE_MS, subscriber },
   );

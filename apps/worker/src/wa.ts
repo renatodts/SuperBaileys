@@ -1,18 +1,28 @@
 import {
+  applyMediaResult,
   applyMessageUpdate,
   applyWaStatus,
   type Changed,
   type Db,
   ingestInbound,
+  isFetchedKindName,
+  mediaMaxBytes,
+  mediaStateOf,
   touchLastMessage,
 } from '@superbaileys/db';
 import {
+  DEFAULT_MEDIA_MAX_MB,
+  enqueueMediaFetch,
+  MEDIA_QUEUES,
+  mediaJobId,
   publishRealtime,
   type RealtimeEvent,
   WA_JOB_OPTIONS,
   WA_QUEUES,
   type WaMessageUpdate,
   waInboundSchema,
+  waMediaExpirySchema,
+  waMediaQueueName,
   waMessageUpdateSchema,
   waSendExpirySchema,
   waSendQueueName,
@@ -93,6 +103,7 @@ export async function processWaInbound(
   db: Db,
   data: unknown,
   realtime?: RealtimeSink,
+  media?: MediaOptions,
 ): Promise<Changed | null> {
   const e = parse(waInboundSchema, data, 'wa.message.inbound');
   await touchLastMessage(
@@ -100,9 +111,80 @@ export async function processWaInbound(
     { id: e.numberId, agencyId: e.agencyId, companyId: e.companyId },
     new Date(e.at),
   );
-  const changed = await ingestInbound(db, e);
+  const changed = await ingestInbound(db, e, {
+    mediaMaxBytes: mediaMaxBytes(media?.maxMb ?? DEFAULT_MEDIA_MAX_MB),
+  });
+  // Queue the file's fetch while the row is pending, also on a retry or repeat, so an enqueue
+  // lost after the commit is recovered; the job ids dedupe (04-inbox-media criterion 1, break H2).
+  if (media && isFetchedKindName(e.kind) && e.media?.mediaKey && e.media.directPath) {
+    const ref = {
+      agencyId: e.agencyId,
+      companyId: e.companyId,
+      numberId: e.numberId,
+      waMessageId: e.waMessageId,
+    };
+    const state = await mediaStateOf(db, ref);
+    if (state?.status === 'pending' && !state.deleted) {
+      await enqueueMediaFetch(
+        media.connection,
+        {
+          type: 'wa.media.fetch',
+          ...ref,
+          at: e.at,
+          chatJid: e.chatJid,
+          fromMe: e.fromMe,
+          kind: e.kind as 'image' | 'audio' | 'video' | 'document' | 'sticker',
+          directPath: e.media.directPath,
+          mediaKey: e.media.mediaKey,
+          ...(e.media.mimetype ? { mimetype: e.media.mimetype } : {}),
+          ...(e.media.fileName ? { fileName: e.media.fileName } : {}),
+          ...(e.media.fileLength !== undefined ? { fileLength: e.media.fileLength } : {}),
+        },
+        media.prefix ? { prefix: media.prefix } : {},
+      );
+    }
+  }
   if (changed && realtime) await realtime(conversationEvent(changed, 'message'));
   return changed;
+}
+
+export interface MediaOptions {
+  connection: ConnectionOptions;
+  prefix?: string | undefined;
+  /** `WA_MEDIA_MAX_MB` (criterion 4). */
+  maxMb?: number;
+}
+
+/**
+ * `wa.media.expire` (criterion 24): a file still pending after 24 h is failed `expired` and its
+ * waiting fetch job removed, whoever holds the number. Returns whether it changed a message.
+ */
+export async function processMediaExpiry(
+  db: Db,
+  connection: ConnectionOptions,
+  data: unknown,
+  options: { prefix?: string | undefined; realtime?: RealtimeSink } = {},
+): Promise<boolean> {
+  const e = parse(waMediaExpirySchema, data, 'wa.media.expire');
+  const ref = {
+    agencyId: e.agencyId,
+    companyId: e.companyId,
+    numberId: e.numberId,
+    waMessageId: e.waMessageId,
+  };
+  const queue = new Queue(waMediaQueueName(e.numberId), { connection, prefix: options.prefix });
+  try {
+    const job = await queue.getJob(mediaJobId(e.numberId, e.waMessageId));
+    if (job && WAITING_STATES.has(await job.getState())) await job.remove().catch(() => undefined);
+  } finally {
+    await queue.close();
+  }
+  const result = await applyMediaResult(db, { ...ref, status: 'failed', reason: 'expired' });
+  if (result && result !== 'missing') {
+    if (options.realtime) await options.realtime(conversationEvent(result, 'message'));
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -123,7 +205,22 @@ export async function processWaUpdate(
       new Date(e.at),
     );
   }
-  const result = await applyMessageUpdate(db, e);
+  const change = e.change;
+  const result =
+    change === 'media'
+      ? e.media
+        ? await applyMediaResult(db, {
+            agencyId: e.agencyId,
+            companyId: e.companyId,
+            numberId: e.numberId,
+            waMessageId: e.waMessageId ?? '',
+            status: e.media.status,
+            key: e.media.key,
+            size: e.media.size,
+            reason: e.media.reason,
+          })
+        : null
+      : await applyMessageUpdate(db, { ...e, change });
   if (result === 'missing') {
     if (!options.isLastAttempt) throw new MessageNotStoredYet();
   } else if (result && options.realtime) {
@@ -177,12 +274,17 @@ export async function processWaSendExpiry(
 export function startWaWorkers(
   redis: Redis,
   db: Db,
-  options: { prefix?: string; realtime?: RealtimeSink } = {},
+  options: { prefix?: string; realtime?: RealtimeSink; mediaMaxMb?: number } = {},
 ): Worker[] {
   const connection = redis.duplicate();
   const common = { connection, prefix: options.prefix };
   const realtime = options.realtime ?? redisRealtime(redis);
   const lastAttempt = (job: Job) => job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+  const media: MediaOptions = {
+    connection: redis,
+    prefix: options.prefix,
+    ...(options.mediaMaxMb ? { maxMb: options.mediaMaxMb } : {}),
+  };
   return [
     new Worker(WA_QUEUES.sessionStatus, (job: Job) => processWaStatus(db, job.data, realtime), {
       ...common,
@@ -191,7 +293,7 @@ export function startWaWorkers(
     }),
     // Inbox consumers run one job at a time: order inside a conversation without BullMQ groups
     // (AD-013, AD-005).
-    new Worker(WA_QUEUES.inbound, (job: Job) => processWaInbound(db, job.data, realtime), {
+    new Worker(WA_QUEUES.inbound, (job: Job) => processWaInbound(db, job.data, realtime, media), {
       ...common,
       concurrency: 1,
     }),
@@ -204,6 +306,11 @@ export function startWaWorkers(
       WA_QUEUES.sendExpiry,
       (job: Job) => processWaSendExpiry(redis, job.data, options.prefix),
       { ...common, concurrency: 2 },
+    ),
+    new Worker(
+      MEDIA_QUEUES.expiry,
+      (job: Job) => processMediaExpiry(db, redis, job.data, { prefix: options.prefix, realtime }),
+      { ...common, concurrency: 1 },
     ),
   ];
 }

@@ -27,7 +27,7 @@ runMain(logger, async () => {
   worker.on('completed', (job) => logger.info({ jobId: job.id, name: job.name }, 'job done'));
   worker.on('failed', (job, err) => logger.warn({ jobId: job?.id, err }, 'job failed'));
   // WhatsApp events: log ids and types only, never message content (criterion 8).
-  const waWorkers = startWaWorkers(redis, db.db);
+  const waWorkers = startWaWorkers(redis, db.db, { mediaMaxMb: config.WA_MEDIA_MAX_MB });
   for (const w of waWorkers) {
     w.on('failed', (job, err) => logger.warn({ queue: w.name, jobId: job?.id, err }, 'job failed'));
     w.on('completed', (job) => {

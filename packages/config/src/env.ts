@@ -35,6 +35,18 @@ export const databaseSchema = z.object({
   DATABASE_URL: url(['postgres:', 'postgresql:']),
 });
 
+/** Any S3-compatible store (AD-004). */
+export const s3Schema = z.object({
+  S3_ENDPOINT: url(['http:', 'https:']),
+  S3_REGION: z.string().default('us-east-1'),
+  S3_BUCKET: z.string().min(3),
+  S3_ACCESS_KEY: z.string().min(1),
+  S3_SECRET_KEY: z.string().min(1),
+});
+
+/** Received files above this are not downloaded (04-inbox-media criterion 4). */
+const mediaMaxMb = z.coerce.number().int().positive().max(2048).default(64);
+
 export const apiSchema = baseSchema.extend({
   ...databaseSchema.shape,
   PORT: z.coerce.number().int().positive().default(3001),
@@ -42,17 +54,17 @@ export const apiSchema = baseSchema.extend({
   APP_DB_PASSWORD: z.string().regex(/^[A-Za-z0-9]+$/, 'must be letters and digits only'),
   SUPERADMIN_EMAIL: z.string().optional(),
   SUPERADMIN_PASSWORD: z.string().optional(),
-  S3_ENDPOINT: url(['http:', 'https:']),
-  S3_REGION: z.string().default('us-east-1'),
-  S3_BUCKET: z.string().min(3),
-  S3_ACCESS_KEY: z.string().min(1),
-  S3_SECRET_KEY: z.string().min(1),
+  ...s3Schema.shape,
   MIGRATIONS_DIR: z.string().optional(),
+  /** ffmpeg conversions of audio (04-inbox-media criterion 26, AD-021). */
+  FFMPEG_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30_000),
+  FFMPEG_CONCURRENCY: z.coerce.number().int().positive().max(16).default(2),
 });
 
 export const workerSchema = baseSchema.extend({
   ...databaseSchema.shape,
   PORT: z.coerce.number().int().positive().default(3002),
+  WA_MEDIA_MAX_MB: mediaMaxMb,
 });
 
 export const gatewaySchema = baseSchema.extend({
@@ -61,6 +73,10 @@ export const gatewaySchema = baseSchema.extend({
   /** Messages per minute per number (AD-011). It protects numbers against bans: do not raise it. */
   WA_SEND_PER_MINUTE: z.coerce.number().int().positive().max(60).default(20),
   WA_RECONCILE_MS: z.coerce.number().int().min(1000).default(10_000),
+  ...s3Schema.shape,
+  WA_MEDIA_MAX_MB: mediaMaxMb,
+  /** Fetches running at once in one gateway process (04-inbox-media criterion 2). */
+  WA_MEDIA_CONCURRENCY: z.coerce.number().int().positive().max(16).default(2),
   /** Names this gateway in locks and status events; defaults to the host name. */
   GATEWAY_ID: z
     .string()

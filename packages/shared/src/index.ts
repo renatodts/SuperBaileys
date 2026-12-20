@@ -1,3 +1,4 @@
+export * from './media.js';
 export * from './queues.js';
 export * from './realtime.js';
 export * from './wa.js';

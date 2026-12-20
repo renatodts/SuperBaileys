@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm
 import { alias } from 'drizzle-orm/pg-core';
 import type { CompanyRole } from './auth.js';
 import type { Db, Tx } from './client.js';
+import { type InboundMedia, initialMediaStatus, type MediaView, mediaView } from './media.js';
 import {
   agencyMembers,
   companies,
@@ -175,7 +176,11 @@ async function findOrCreateContact(tx: Tx, e: InboundMessage) {
  * Stores one `wa.message.inbound` (criteria 9-11, 22). Idempotent on `(number, waMessageId)`.
  * Returns what changed, or null when the number no longer exists or the chat is not 1:1.
  */
-export async function ingestInbound(appDb: Db, e: InboundMessage): Promise<Changed | null> {
+export async function ingestInbound(
+  appDb: Db,
+  e: InboundMessage,
+  options: { mediaMaxBytes?: number } = {},
+): Promise<Changed | null> {
   return withTenant(appDb, tenantCtx(e), async (tx) => {
     const [number] = await tx
       .select({ id: waNumbers.id })
@@ -215,7 +220,15 @@ export async function ingestInbound(appDb: Db, e: InboundMessage): Promise<Chang
 
     const payload: Record<string, unknown> = {};
     if (e.caption) payload.caption = e.caption;
-    if (e.media) payload.media = e.media;
+    if (e.media) {
+      // A fetchable file starts `pending` (or `too_large`); 04-inbox-media criteria 1, 4.
+      const status = initialMediaStatus(
+        e.kind,
+        e.media as InboundMedia,
+        options.mediaMaxBytes ?? 64 * 1024 * 1024,
+      );
+      payload.media = status ? { ...e.media, status } : e.media;
+    }
     if (e.location) payload.location = e.location;
     if (e.quotedId) payload.quotedId = e.quotedId;
     const inserted = await tx
@@ -442,7 +455,7 @@ export function canAct(c: OwnerState, me: string, role: CompanyRole): CanAct {
 
 export class InboxError extends Error {
   constructor(
-    readonly status: 400 | 403 | 404 | 409 | 422,
+    readonly status: 400 | 403 | 404 | 409 | 413 | 415 | 416 | 422 | 503,
     readonly code: string,
     readonly detail?: Record<string, unknown>,
   ) {
@@ -621,10 +634,23 @@ export async function markRead(tx: Tx, id: string): Promise<Changed> {
 // Api: replies and notes (criteria 16-19, 23, 31).
 
 export interface PostInput {
+  /** The text; for a file, its caption (may be empty). */
   text: string;
   clientMessageId: string;
   quotedMessageId?: string | undefined;
   note?: boolean | undefined;
+  /** A file already put in S3 (04-inbox-media criterion 16). */
+  media?: OutgoingMedia | undefined;
+}
+
+export interface OutgoingMedia {
+  kind: 'image' | 'audio' | 'document';
+  key: string;
+  mimetype: string;
+  fileName?: string | undefined;
+  size: number;
+  ptt?: boolean | undefined;
+  seconds?: number | undefined;
 }
 
 export interface SendRequest {
@@ -632,9 +658,30 @@ export interface SendRequest {
   agencyId: string;
   companyId: string;
   to: string;
-  text: string;
+  /** The text, or a file's caption (absent when the file has none). */
+  text?: string;
   clientMessageId: string;
   quoted?: { id: string; fromMe: boolean; text: string };
+  media?: {
+    key: string;
+    kind: OutgoingMedia['kind'];
+    mimetype: string;
+    fileName?: string;
+    ptt?: boolean;
+    seconds?: number;
+  };
+}
+
+/** The send contract's `media` for a stored outgoing file (door 3). */
+function sendMediaOf(m: OutgoingMedia): NonNullable<SendRequest['media']> {
+  return {
+    key: m.key,
+    kind: m.kind,
+    mimetype: m.mimetype,
+    ...(m.fileName ? { fileName: m.fileName } : {}),
+    ...(m.ptt ? { ptt: true } : {}),
+    ...(m.seconds !== undefined ? { seconds: Math.round(m.seconds) } : {}),
+  };
 }
 
 /** Longest quoted text sent to WhatsApp; the send contract allows 4096. */
@@ -659,7 +706,12 @@ export async function postMessage(
   input: PostInput,
 ): Promise<PostResult> {
   const text = input.text;
-  if (!text.trim() || text.length > 4096) throw new InboxError(400, 'invalid_request');
+  const media = input.media;
+  if (media) {
+    if (input.note || text.length > 1024) throw new InboxError(400, 'invalid_request');
+  } else if (!text.trim() || text.length > 4096) {
+    throw new InboxError(400, 'invalid_request');
+  }
   const c = await lockConversation(tx, id);
   const role = roleOf(actor, c.companyId);
   const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
@@ -671,7 +723,19 @@ export async function postMessage(
     .where(eq(messages.clientMessageId, input.clientMessageId));
   if (existing) {
     if (existing.conversationId !== id) throw new InboxError(409, 'duplicate_client_message_id');
-    const quoted = existing.payload as { quoted?: SendRequest['quoted'] };
+    const stored = existing.payload as {
+      quoted?: SendRequest['quoted'];
+      caption?: string;
+      media?: OutgoingMedia & { status?: string };
+    };
+    // One id is one message: a text and a file never share it (break H4).
+    if (!!stored.media !== !!media || existing.direction === 'internal') {
+      if (!(existing.direction === 'internal' && input.note && !media)) {
+        throw new InboxError(409, 'duplicate_client_message_id');
+      }
+    }
+    const quoted = stored;
+    const caption = stored.media ? stored.caption : (existing.text ?? '');
     return {
       messageId: existing.id,
       changed: changed(c),
@@ -682,9 +746,17 @@ export async function postMessage(
               agencyId: c.agencyId,
               companyId: c.companyId,
               to,
-              text: existing.text ?? '',
+              ...(caption ? { text: caption } : {}),
               clientMessageId: input.clientMessageId,
               ...(quoted.quoted ? { quoted: quoted.quoted } : {}),
+              ...(stored.media
+                ? {
+                    media: sendMediaOf({
+                      ...stored.media,
+                      kind: existing.kind as OutgoingMedia['kind'],
+                    }),
+                  }
+                : {}),
             }
           : null,
     };
@@ -750,6 +822,19 @@ export async function postMessage(
   }
 
   const now = new Date();
+  const payload: Record<string, unknown> = quoted ? { quotedId: quoted.id, quoted } : {};
+  if (media) {
+    payload.media = {
+      status: 'stored',
+      key: media.key,
+      mimetype: media.mimetype,
+      size: media.size,
+      ...(media.fileName ? { fileName: media.fileName } : {}),
+      ...(media.ptt ? { ptt: true } : {}),
+      ...(media.seconds !== undefined ? { seconds: Math.round(media.seconds) } : {}),
+    };
+    if (text) payload.caption = text;
+  }
   const [row] = await tx
     .insert(messages)
     .values({
@@ -761,9 +846,9 @@ export async function postMessage(
       direction: 'out',
       authorType: 'user',
       authorUserId: actor.id,
-      kind: 'text',
-      text,
-      payload: quoted ? { quotedId: quoted.id, quoted } : {},
+      kind: media ? media.kind : 'text',
+      text: media ? null : text,
+      payload,
       status: 'pending',
       createdAt: now,
     })
@@ -773,7 +858,16 @@ export async function postMessage(
     .update(conversations)
     .set({
       lastMessageAt: sql`greatest(${conversations.lastMessageAt}, ${now.toISOString()}::timestamptz)`,
-      lastMessagePreview: previewOf({ kind: 'text', text }),
+      lastMessagePreview: media
+        ? previewOf({
+            kind: media.kind,
+            caption: text || null,
+            media: {
+              ...(media.fileName ? { fileName: media.fileName } : {}),
+              ...(media.seconds !== undefined ? { seconds: media.seconds } : {}),
+            },
+          })
+        : previewOf({ kind: 'text', text }),
       updatedAt: now,
     })
     .where(eq(conversations.id, id));
@@ -785,11 +879,44 @@ export async function postMessage(
       agencyId: c.agencyId,
       companyId: c.companyId,
       to,
-      text,
+      ...(text ? { text } : {}),
       clientMessageId: input.clientMessageId,
       ...(quoted ? { quoted } : {}),
+      ...(media ? { media: sendMediaOf(media) } : {}),
     },
   };
+}
+
+/**
+ * Checks, before a file is stored, what `postMessage` would refuse (criteria 17, 18): a repeat of
+ * the id returns the stored message instead; another owner, no recipient or a reused id of a
+ * text answer their errors. Nothing is written.
+ */
+export async function checkMediaPost(
+  tx: Tx,
+  id: string,
+  actor: Actor,
+  clientMessageId: string,
+): Promise<{ existingId: string | null }> {
+  const [c] = await tx.select().from(conversations).where(eq(conversations.id, id));
+  if (!c) throw new InboxError(404, 'not_found');
+  const [existing] = await tx
+    .select()
+    .from(messages)
+    .where(eq(messages.clientMessageId, clientMessageId));
+  if (existing) {
+    const hasMedia = !!(existing.payload as { media?: unknown }).media;
+    if (existing.conversationId !== id || !hasMedia || existing.direction !== 'out') {
+      throw new InboxError(409, 'duplicate_client_message_id');
+    }
+    return { existingId: existing.id };
+  }
+  const can = canAct(c, actor.id, roleOf(actor, c.companyId));
+  if (!can.reply)
+    throw new InboxError(409, 'not_owner', { ownerName: await ownerName(tx, c.ownerUserId) });
+  const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
+  if (!(contact?.jid ?? contact?.lid)) throw new InboxError(422, 'no_recipient');
+  return { existingId: null };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -926,7 +1053,7 @@ export interface TimelineItem {
   kind: string;
   text: string | null;
   caption: string | null;
-  media: { mimetype?: string; fileName?: string; seconds?: number } | null;
+  media: MediaView | null;
   location: { latitude: number; longitude: number } | null;
   quoted: { id: string; text: string | null } | null;
   status: MessageStatus | null;
@@ -1000,7 +1127,7 @@ export async function listMessages(
   const items = page.map(({ m, authorName }): TimelineItem => {
     const p = m.payload as {
       caption?: string;
-      media?: { mimetype?: string; fileName?: string; seconds?: number };
+      media?: Record<string, unknown>;
       location?: { latitude: number; longitude: number };
       quotedId?: string;
       quoted?: { text?: string };
@@ -1020,13 +1147,7 @@ export async function listMessages(
       kind: m.kind,
       text: deleted ? null : m.text,
       caption: deleted ? null : (p.caption ?? null),
-      media: p.media
-        ? {
-            ...(p.media.mimetype ? { mimetype: p.media.mimetype } : {}),
-            ...(p.media.fileName ? { fileName: p.media.fileName } : {}),
-            ...(p.media.seconds !== undefined ? { seconds: p.media.seconds } : {}),
-          }
-        : null,
+      media: mediaView(m.id, m.kind, p.media, deleted),
       location: p.location ?? null,
       quoted: p.quotedId
         ? {
