@@ -80,6 +80,6 @@ jobs:
             echo "::notice::The deploy server is not configured yet; skipping deploy."
             exit 0
           fi
-          curl --fail-with-body -sS -G "${DEVOPS_URL%/}/api/v1/deploy" \
-            --data-urlencode "uuid=$DEVOPS_APP_UUID" --data-urlencode "force=false" \
-            -H "Authorization: Bearer $DEVOPS_TOKEN"
+          curl --fail-with-body -sS -X POST "${DEVOPS_URL%/}/api/v1/deploy" \
+            -H "Authorization: Bearer $DEVOPS_TOKEN" -H "Content-Type: application/json" \
+            -d "{\"uuid\":\"$DEVOPS_APP_UUID\",\"force\":false,\"cancel_previous\":\"queued\"}"
