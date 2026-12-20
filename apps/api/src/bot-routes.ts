@@ -40,7 +40,7 @@ const agentPatch = z
   })
   .strict();
 const numbersBody = z.object({ numberIds: z.array(uuid).max(200) }).strict();
-const simState = z
+export const simState = z
   .object({
     run: z.object({
       stepId: z.string().max(40).nullable(),
@@ -49,6 +49,16 @@ const simState = z
         .array(z.object({ question: z.string().max(5000), answer: z.string().max(5000) }))
         .max(200),
       retries: z.number().int().min(0).max(10),
+      // 14-ai-step door 2
+      flowId: uuid.optional(),
+      bridges: z.number().int().min(0).max(10).optional(),
+      ai: z
+        .object({
+          turns: z.number().int().min(0).max(100),
+          chain: z.number().int().min(0).max(100),
+        })
+        .strict()
+        .optional(),
     }),
     name: z.string().max(120).nullable(),
     fields: z.record(z.string().max(40), z.union([z.string().max(500), z.number()])),
@@ -57,7 +67,7 @@ const simState = z
     ended: z.boolean(),
   })
   .strict();
-const simulateBody = z
+export const simulateBody = z
   .object({
     companyId: uuid,
     flow: z.unknown(),

@@ -73,6 +73,10 @@ export interface TimelineItem {
     /** 11-bot `bot_start` / `bot_end` */
     agentName?: string;
     reason?: string;
+    /** 14-ai-step `bot_route` / `bot_bridge` */
+    aiAgentName?: string;
+    route?: string;
+    to?: string;
   } | null;
   createdAt: string;
 }

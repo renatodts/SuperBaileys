@@ -141,6 +141,10 @@ export function aiErrorText(
       return kind === 'connection'
         ? 'Já existe uma conexão com esse nome.'
         : 'Já existe um agente com esse nome.';
+    case 'agent_in_use':
+      return `Usado em ${String(body.flows ?? '')} fluxo(s). Tire o agente das etapas antes de excluir.`;
+    case 'empty_answer':
+      return '(o modelo não respondeu com texto)';
     case 'connection_in_use':
       return `Usada por ${String(body.agents ?? '')} agente(s). Troque a conexão deles antes de excluir.`;
     case 'no_connection':
