@@ -6,3 +6,5 @@ export * from './rls-coverage.js';
 export * from './roles.js';
 export * as schema from './schema.js';
 export * from './tenant.js';
+export * from './wa.js';
+export * from './wa-crypto.js';

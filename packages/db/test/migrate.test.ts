@@ -52,6 +52,8 @@ describe('runMigrations (criterion 8)', () => {
       'companies',
       'company_members',
       'users',
+      'wa_auth_keys',
+      'wa_numbers',
     ]);
   });
 

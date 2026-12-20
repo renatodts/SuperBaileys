@@ -56,7 +56,21 @@ export const workerSchema = baseSchema.extend({
 });
 
 export const gatewaySchema = baseSchema.extend({
+  ...databaseSchema.shape,
   PORT: z.coerce.number().int().positive().default(3003),
+  /** Messages per minute per number (AD-011). It protects numbers against bans: do not raise it. */
+  WA_SEND_PER_MINUTE: z.coerce.number().int().positive().max(60).default(20),
+  WA_RECONCILE_MS: z.coerce.number().int().min(1000).default(10_000),
+  /** Names this gateway in locks and status events; defaults to the host name. */
+  GATEWAY_ID: z
+    .string()
+    .regex(/^[A-Za-z0-9._-]+$/)
+    .optional(),
+});
+
+/** The `wa` operator CLI (02-baileys-gateway): owner connection and Redis only. */
+export const waCliSchema = baseSchema.extend({
+  DATABASE_OWNER_URL: url(['postgres:', 'postgresql:']),
 });
 
 export type ApiConfig = z.infer<typeof apiSchema>;

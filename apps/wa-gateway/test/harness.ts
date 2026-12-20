@@ -1,0 +1,274 @@
+import { randomBytes } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { Boom } from '@hapi/boom';
+import { createLogger } from '@superbaileys/config';
+import {
+  createAuthCipher,
+  createDb,
+  createWaNumber,
+  type DbHandle,
+  schema,
+  setDesiredState,
+  type WaNumber,
+  withSystem,
+} from '@superbaileys/db';
+import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import {
+  type WaInbound,
+  type WaMessageUpdate,
+  type WaSessionStatus,
+  waInboundSchema,
+  waMessageUpdateSchema,
+  waSessionStatusSchema,
+} from '@superbaileys/shared';
+import type { AnyMessageContent, ReconnectPolicy, WAMessage } from 'baileys';
+import { Redis } from 'ioredis';
+import { redisReady } from '../src/lock.js';
+import type { Publisher } from '../src/publisher.js';
+import type { SessionDeps } from '../src/session.js';
+import type { SocketFactory, SocketLike, SocketOptions } from '../src/socket.js';
+
+export const REDIS_URL =
+  process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
+export const APP_SECRET = 'test-app-secret-0123456789-0123456789';
+
+/** A stand-in for the Baileys socket: same events, driven by the test. */
+export class FakeSocket implements SocketLike {
+  static instances: FakeSocket[] = [];
+  readonly ev = new EventEmitter();
+  status = 'idle';
+  connects = 0;
+  destroyed = false;
+  loggedOut = false;
+  pairingPhones: string[] = [];
+  sent: { jid: string; content: AnyMessageContent; quotedId?: string }[] = [];
+  failNextSend = false;
+  private seq = 0;
+
+  constructor(readonly options: SocketOptions) {
+    FakeSocket.instances.push(this);
+  }
+
+  get reconnect(): ReconnectPolicy {
+    return this.options.reconnect;
+  }
+
+  async connect(): Promise<void> {
+    this.connects++;
+    this.status = 'connecting';
+  }
+
+  async destroy(): Promise<void> {
+    this.destroyed = true;
+    this.status = 'destroyed';
+  }
+
+  async logout(): Promise<void> {
+    this.loggedOut = true;
+    this.close(401, 'local');
+  }
+
+  async requestPairingCode(phone: string): Promise<string> {
+    this.pairingPhones.push(phone);
+    this.options.auth.creds.me = { id: `${phone}@s.whatsapp.net`, name: '~' };
+    this.ev.emit('creds.update', { me: this.options.auth.creds.me });
+    return 'ABCD1234';
+  }
+
+  async sendMessage(
+    jid: string,
+    content: AnyMessageContent,
+    options?: { quoted?: WAMessage },
+  ): Promise<WAMessage | undefined> {
+    if (this.failNextSend) {
+      this.failNextSend = false;
+      throw new Error('boom');
+    }
+    this.sent.push({ jid, content, quotedId: options?.quoted?.key.id ?? undefined });
+    this.seq++;
+    return { key: { id: `WAMSG${this.seq}`, remoteJid: jid, fromMe: true } } as WAMessage;
+  }
+
+  showQr(qr = 'QR-CODE-1'): void {
+    this.ev.emit('connection.update', { qr });
+  }
+
+  /** The phone scanned: WhatsApp sets `account` (pair-success), then the socket opens. */
+  open(me = '5511999998888:7@s.whatsapp.net'): void {
+    const creds = this.options.auth.creds;
+    creds.me = { id: me, name: 'Loja' };
+    creds.account = creds.account ?? {
+      details: Buffer.from('dev'),
+      accountSignature: Buffer.from('sig'),
+    };
+    creds.registered = true;
+    this.ev.emit('creds.update', { me: creds.me, account: creds.account });
+    this.status = 'open';
+    this.ev.emit('connection.update', { connection: 'open' });
+  }
+
+  /** Closes the connection the way Baileys does, then asks the reconnect policy. */
+  close(
+    statusCode: number | undefined,
+    initiatedBy: 'server' | 'local' | 'transport' = 'server',
+    attempt = 1,
+  ): number | false {
+    this.status = 'closed';
+    const error = statusCode ? new Boom('closed', { statusCode }) : new Error('socket hang up');
+    this.ev.emit('connection.update', {
+      connection: 'close',
+      lastDisconnect: { error, date: new Date(), initiatedBy },
+    });
+    const delay = this.reconnect({
+      error,
+      statusCode,
+      initiatedBy,
+      attempt,
+      isLoggedIn: !!this.options.auth.creds.me?.id,
+    });
+    if (delay !== false) this.status = 'reconnecting';
+    return delay;
+  }
+
+  emit(event: string, arg: unknown): void {
+    this.ev.emit(event, arg);
+  }
+}
+
+export const fakeSocketFactory: SocketFactory = (options) => new FakeSocket(options);
+
+/** Records every event and validates it with the same schema the consumers use (criterion 25). */
+export class RecordingPublisher {
+  statuses: WaSessionStatus[] = [];
+  inbound: WaInbound[] = [];
+  updates: WaMessageUpdate[] = [];
+
+  async status(e: WaSessionStatus) {
+    this.statuses.push(waSessionStatusSchema.parse(e));
+  }
+  async inbound_(e: WaInbound) {
+    this.inbound.push(waInboundSchema.parse(e));
+  }
+  async update(e: WaMessageUpdate) {
+    this.updates.push(waMessageUpdateSchema.parse(e));
+  }
+  async close() {}
+
+  asPublisher(): Publisher {
+    return {
+      status: (e: WaSessionStatus) => this.status(e),
+      inbound: (e: WaInbound) => this.inbound_(e),
+      update: (e: WaMessageUpdate) => this.update(e),
+      close: () => this.close(),
+    } as unknown as Publisher;
+  }
+
+  statusesOf(numberId: string) {
+    return this.statuses.filter((s) => s.numberId === numberId).map((s) => s.status);
+  }
+}
+
+export interface Harness {
+  tdb: TestDatabase;
+  owner: DbHandle;
+  app: DbHandle;
+  redis: Redis;
+  lockRedis: Redis;
+  prefix: string;
+  companyId: string;
+  publisher: RecordingPublisher;
+  logLines: string[];
+  deps: (overrides?: Partial<SessionDeps>) => SessionDeps;
+  addNumber: (desired?: 'running' | 'logout' | 'stopped') => Promise<WaNumber>;
+  close: () => Promise<void>;
+}
+
+export async function createHarness(): Promise<Harness> {
+  const tdb = await createTestDatabase();
+  const owner = createDb(tdb.ownerUrl, { max: 2 });
+  const app = createDb(tdb.appUrl, { max: 4 });
+  const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+  const lockRedis = new Redis(REDIS_URL, {
+    commandTimeout: 2000,
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 1,
+  });
+  await redisReady(lockRedis);
+  const prefix = `test-${randomBytes(4).toString('hex')}`;
+  const companyId = await withSystem(owner.db, async (tx) => {
+    const [a] = await tx
+      .insert(schema.agencies)
+      .values({ name: 'A', slug: `a-${prefix}` })
+      .returning();
+    if (!a) throw new Error('seed');
+    const [c] = await tx.insert(schema.companies).values({ agencyId: a.id, name: 'X' }).returning();
+    if (!c) throw new Error('seed');
+    return c.id;
+  });
+  const publisher = new RecordingPublisher();
+  const logLines: string[] = [];
+  const logger = createLogger('wa-gateway-test', 'debug', {
+    write: (line: string) => {
+      logLines.push(line);
+    },
+  } as never);
+  const cipher = createAuthCipher(APP_SECRET);
+  return {
+    tdb,
+    owner,
+    app,
+    redis,
+    lockRedis,
+    prefix,
+    companyId,
+    publisher,
+    logLines,
+    deps: (overrides = {}) => ({
+      db: app.db,
+      cipher,
+      redis,
+      lockRedis,
+      queueConnection: redis,
+      queuePrefix: prefix,
+      publisher: publisher.asPublisher(),
+      socketFactory: fakeSocketFactory,
+      gatewayId: 'gw-test',
+      logger,
+      sendPerMinute: 20,
+      ...overrides,
+    }),
+    addNumber: async (desired = 'running') => {
+      const n = await createWaNumber(owner.db, { companyId, label: 'test' });
+      if (!n) throw new Error('number');
+      if (desired === 'stopped') return n;
+      return (await setDesiredState(owner.db, n.id, desired)) as WaNumber;
+    },
+    close: async () => {
+      redis.disconnect();
+      lockRedis.disconnect();
+      await app.close();
+      await owner.close();
+      await tdb.drop();
+    },
+  };
+}
+
+export async function waitFor(
+  check: () => boolean | Promise<boolean>,
+  timeoutMs = 5000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await check()) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error('waitFor timed out');
+}
+
+export const targetOf = (n: WaNumber) => ({
+  id: n.id,
+  agencyId: n.agencyId,
+  companyId: n.companyId,
+  desiredState: n.desiredState as 'running' | 'logout',
+  desiredVersion: n.desiredVersion,
+});

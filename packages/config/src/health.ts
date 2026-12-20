@@ -43,7 +43,11 @@ export async function runChecks(checks: Checks, timeoutMs = 2000): Promise<Healt
 }
 
 /** A minimal `GET /health` server for processes that have no HTTP API of their own. */
-export function startHealthServer(port: number, checks: Checks): Promise<Server> {
+export function startHealthServer(
+  port: number,
+  checks: Checks,
+  extra?: () => Record<string, unknown>,
+): Promise<Server> {
   const server = createServer((req, res) => {
     if (req.method !== 'GET' || req.url !== '/health') {
       res.writeHead(404).end();
@@ -52,7 +56,7 @@ export function startHealthServer(port: number, checks: Checks): Promise<Server>
     runChecks(checks).then((report) => {
       res
         .writeHead(report.status === 'ok' ? 200 : 503, { 'content-type': 'application/json' })
-        .end(JSON.stringify(report));
+        .end(JSON.stringify(extra ? { ...report, ...extra() } : report));
     });
   });
   return new Promise((resolve) => server.listen(port, '0.0.0.0', () => resolve(server)));

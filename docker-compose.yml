@@ -100,9 +100,13 @@ services:
   wa-gateway:
     build: { context: ., target: wa-gateway }
     restart: unless-stopped
-    environment: *app-env
+    environment:
+      <<: *app-env
+      WA_SEND_PER_MINUTE: ${WA_SEND_PER_MINUTE:-20}
+      WA_RECONCILE_MS: ${WA_RECONCILE_MS:-10000}
+    # the api migrates the database and creates the app role the gateway connects as
     depends_on:
-      redis: { condition: service_healthy }
+      api: { condition: service_healthy }
     healthcheck:
       <<: *node-health
       test:

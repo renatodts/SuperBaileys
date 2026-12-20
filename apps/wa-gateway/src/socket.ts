@@ -1,0 +1,67 @@
+import makeWASocket, {
+  type AnyMessageContent,
+  type AuthenticationState,
+  type BaileysEventMap,
+  Browsers,
+  type MiscMessageGenerationOptions,
+  makeCacheableSignalKeyStore,
+  type ReconnectPolicy,
+  type WAMessage,
+} from 'baileys';
+import type { Logger } from 'pino';
+
+/** The part of a Baileys socket the gateway uses; tests replace it with a fake. */
+export interface SocketLike {
+  ev: {
+    on<E extends keyof BaileysEventMap>(
+      event: E,
+      listener: (arg: BaileysEventMap[E]) => void,
+    ): void;
+  };
+  readonly status: string;
+  connect(): Promise<void>;
+  destroy(error?: Error): Promise<void>;
+  logout(msg?: string): Promise<void>;
+  requestPairingCode(phoneNumber: string): Promise<string>;
+  sendMessage(
+    jid: string,
+    content: AnyMessageContent,
+    options?: MiscMessageGenerationOptions,
+  ): Promise<WAMessage | undefined>;
+}
+
+export interface SocketOptions {
+  auth: AuthenticationState;
+  reconnect: ReconnectPolicy;
+  logger: Logger;
+}
+
+export type SocketFactory = (options: SocketOptions) => SocketLike;
+
+/** The real Baileys socket (AD-012: Baileys is imported only inside apps/wa-gateway). */
+export const baileysSocketFactory: SocketFactory = ({ auth, reconnect, logger }) => {
+  const baileysLogger = logger.child({ lib: 'baileys' });
+  baileysLogger.level = 'warn';
+  const sock = makeWASocket({
+    auth: { creds: auth.creds, keys: makeCacheableSignalKeyStore(auth.keys, baileysLogger) },
+    logger: baileysLogger,
+    autoConnect: false,
+    reconnect,
+    // Own sends are reported as `wa.message.update` `sent`, never echoed as inbound (AD-011).
+    emitOwnEvents: false,
+    syncFullHistory: false,
+    markOnlineOnConnect: false,
+    browser: Browsers.ubuntu('Chrome'),
+  });
+  return {
+    ev: sock.ev,
+    get status() {
+      return String((sock as unknown as { status?: string }).status ?? 'unknown');
+    },
+    connect: () => sock.connect(),
+    destroy: (error) => sock.destroy(error),
+    logout: (msg) => sock.logout(msg),
+    requestPairingCode: (phone) => sock.requestPairingCode(phone),
+    sendMessage: (jid, content, options) => sock.sendMessage(jid, content, options),
+  };
+};

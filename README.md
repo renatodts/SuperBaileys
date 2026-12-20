@@ -54,3 +54,51 @@ Every table under `agencies` carries `agency_id` and has forced row level securi
 tables also carry `company_id`. Runtime code reaches them only through
 `withTenant(db, { agencyId, companyIds }, fn)`. A test fails if a new table misses the policies
 (see AD-003 in `.specs/STATE.md`).
+
+## WhatsApp numbers (Baileys gateway)
+
+`apps/wa-gateway` runs every linked number with [Baileys](https://www.npmjs.com/package/baileys)
+(pinned at 7.2.4). Credentials live encrypted in Postgres (`wa_auth_keys`); one gateway holds a
+number at a time (Redis lock); dropped connections reconnect with backoff (1, 2, 4 ... 30 s)
+without a new QR. The gateway only translates WhatsApp into queue events (`wa-inbound`,
+`wa-message-update`, `wa-session-status`) and queued sends into WhatsApp; the worker applies them.
+
+Until the panel has these screens, operators link numbers with the `wa` CLI. In development run
+`pnpm wa <command>`; in a compose install run
+`docker compose exec api node dist/cli/wa.js <command>`.
+
+| Command                                                                      | What it does                                                                     |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `seed`                                                                       | creates a dev agency and company (development only)                              |
+| `add --company <id> --label <text>`                                          | registers a number for a company, prints its id                                  |
+| `connect <numberId> [--timeout 180]`                                         | starts the session, prints the QR in the terminal, waits for `connected <phone>` |
+| `pair <numberId> --phone <digits>`                                           | links with an 8-character pairing code instead of the QR                         |
+| `send <numberId> --to <digits or jid> --text <text> [--quote <waMessageId>]` | queues a text                                                                    |
+| `stop <numberId>`                                                            | ends the session and keeps the credentials (`connect` resumes without QR)        |
+| `logout <numberId>`                                                          | unlinks the device and deletes its credentials                                   |
+| `list [--problems]`                                                          | lists numbers, or only those someone must look at                                |
+
+Exit codes: `0` ok, `1` invalid input or unknown number, `2` timed out or the link failed.
+
+> **Changing `APP_SECRET` unlinks every number.** Credentials are encrypted with a key derived from
+> it; after a change each number shows `disconnected (auth_unreadable)` and must be linked again.
+
+> **`WA_SEND_PER_MINUTE` (default 20) protects numbers against bans.** WhatsApp bans numbers that
+> send in bulk, and Baileys is not an official API. Do not raise it. There is no bulk-send command.
+
+Sends happen at most once: a message interrupted mid-send is reported `failed`
+(`send_interrupted`) and never resent automatically; a message still waiting 24 hours after it was
+queued is reported `failed` (`expired`).
+
+### Go-live check with a real phone
+
+The automated tests drive the gateway with a fake socket; nothing in CI talks to WhatsApp. Before
+linking any client's number, and after every Baileys upgrade, run this on a test number:
+
+1. `pnpm wa seed`, `pnpm wa add --company <id> --label teste`, `pnpm wa connect <numberId>`, scan
+   the QR with WhatsApp > Linked devices; the CLI prints `connected <phone>`.
+2. From another phone, send a text to the number; the worker log shows `wa-inbound` processed and
+   `pnpm wa list` shows the number with a recent message.
+3. `pnpm wa send <numberId> --to <other phone> --text "teste"`; the other phone receives it once.
+4. Restart the gateway (`docker compose restart wa-gateway`, or stop and start `pnpm dev`); the
+   number returns to `connected` without a new QR.

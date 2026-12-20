@@ -15,6 +15,20 @@
       "when": 1797739747448,
       "tag": "0001_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797741786375,
+      "tag": "0002_wa_numbers",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797741786902,
+      "tag": "0003_wa_rls",
+      "breakpoints": true
     }
   ]
 }

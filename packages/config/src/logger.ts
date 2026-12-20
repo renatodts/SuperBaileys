@@ -12,7 +12,23 @@ export function createLogger(
     name,
     level,
     redact: {
-      paths: ['password', '*.password', 'secret', '*.secret', 'authorization', '*.authorization'],
+      paths: [
+        'password',
+        '*.password',
+        'secret',
+        '*.secret',
+        'authorization',
+        '*.authorization',
+        // WhatsApp content and linking codes never reach the logs (02-baileys-gateway, criterion 8).
+        'qr',
+        '*.qr',
+        'pairingCode',
+        '*.pairingCode',
+        'text',
+        '*.text',
+        'caption',
+        '*.caption',
+      ],
       censor: '[redacted]',
     },
     formatters: {
