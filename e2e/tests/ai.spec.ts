@@ -102,7 +102,7 @@ test('a master adds a connection, tests it and an AI agent answers in "Testar"',
   await expect(page.getByRole('heading', { name: `Vendas ${tag}` })).toBeVisible();
 
   const config = page.getByRole('region', { name: 'Configuração' });
-  await config.getByLabel('Conexão', { exact: true }).selectOption({ label: `Fake ${tag}` });
+  await config.getByRole('combobox', { name: /^Conexão/ }).selectOption({ label: `Fake ${tag}` });
   await config.getByRole('textbox', { name: /^Modelo/ }).fill('modelo-a');
   await config.getByLabel('Instruções').fill('Você é o vendedor da loja.');
   await page.getByRole('button', { name: 'Salvar' }).click();
