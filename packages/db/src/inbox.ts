@@ -586,20 +586,36 @@ export async function listAssignees(
   conversationId: string,
 ): Promise<{ id: string; name: string }[]> {
   const [c] = await tx
-    .select({ companyId: conversations.companyId, agencyId: conversations.agencyId })
+    .select({ companyId: conversations.companyId })
     .from(conversations)
     .where(eq(conversations.id, conversationId));
   if (!c) throw new InboxError(404, 'not_found');
+  return listCompanyAssignees(tx, c.companyId);
+}
+
+/**
+ * Everyone who can work in a company: its members plus the masters of its agency, by name. The
+ * inbox transfer list and a deal's owner (09-sales criterion 9) use the same list.
+ */
+export async function listCompanyAssignees(
+  tx: Tx,
+  companyId: string,
+): Promise<{ id: string; name: string }[]> {
+  const [co] = await tx
+    .select({ agencyId: companies.agencyId })
+    .from(companies)
+    .where(eq(companies.id, companyId));
+  if (!co) throw new InboxError(404, 'not_found');
   const members = await tx
     .select({ id: users.id, name: users.name })
     .from(companyMembers)
     .innerJoin(users, eq(users.id, companyMembers.userId))
-    .where(eq(companyMembers.companyId, c.companyId));
+    .where(eq(companyMembers.companyId, companyId));
   const masters = await tx
     .select({ id: users.id, name: users.name })
     .from(agencyMembers)
     .innerJoin(users, eq(users.id, agencyMembers.userId))
-    .where(eq(agencyMembers.agencyId, c.agencyId));
+    .where(eq(agencyMembers.agencyId, co.agencyId));
   const all = new Map<string, string>();
   for (const u of [...members, ...masters]) all.set(u.id, u.name);
   return [...all]

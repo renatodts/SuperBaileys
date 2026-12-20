@@ -12,6 +12,7 @@ import {
   contactTags,
   conversations,
   customFields,
+  deals,
   tags,
   users,
   waNumbers,
@@ -224,7 +225,12 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     fields: c.customFields as Record<string, unknown>,
     definitions,
     canManage: canManageCrm(actor, c.companyId),
-    canDelete: canManageCrm(actor, c.companyId) && !c.jid && !c.lid && convs.length === 0,
+    canDelete:
+      canManageCrm(actor, c.companyId) &&
+      !c.jid &&
+      !c.lid &&
+      convs.length === 0 &&
+      !(await hasDeals(tx, id)),
     conversations: convs.map(
       (r): ContactConversation => ({
         id: r.id,
@@ -1154,11 +1160,22 @@ async function hasHistory(tx: Tx, c: typeof contacts.$inferSelect): Promise<bool
   return !!conv;
 }
 
+/** A contact with a deal is never deleted (09-sales criterion 34). */
+async function hasDeals(tx: Tx, contactId: string): Promise<boolean> {
+  const [d] = await tx
+    .select({ id: deals.id })
+    .from(deals)
+    .where(eq(deals.contactId, contactId))
+    .limit(1);
+  return !!d;
+}
+
 export async function deleteContact(tx: Tx, id: string, actor: Actor): Promise<ContactChanged> {
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, id)).for('update');
   if (!c) throw new InboxError(404, 'not_found');
   assertCanManage(actor, c.companyId);
   if (await hasHistory(tx, c)) throw new InboxError(409, 'contact_has_history');
+  if (await hasDeals(tx, c.id)) throw new InboxError(409, 'contact_has_deals');
   await tx.delete(contacts).where(eq(contacts.id, id));
   await audit(tx, actor, {
     agencyId: c.agencyId,

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   customType,
   index,
@@ -446,4 +447,70 @@ export const customFields = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('custom_fields_company_key_key').on(t.companyId, t.key)],
+);
+
+// Sales funnel (09-sales, AD-029). Company-scoped RLS, composite tenant FKs and checks live in the
+// hand-written migration `0013_sales_rls.sql`.
+
+export const pipelines = pgTable(
+  'pipelines',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    name: text('name').notNull(),
+    /** One default funnel per company (door 1); phase 2 adds non-default ones. */
+    isDefault: boolean('is_default').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('pipelines_company_default_key').on(t.companyId).where(sql`${t.isDefault}`),
+    uniqueIndex('pipelines_id_tenant_key').on(t.id, t.agencyId, t.companyId),
+  ],
+);
+
+export const stages = pgTable(
+  'stages',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    pipelineId: uuid('pipeline_id').notNull(),
+    name: text('name').notNull(),
+    position: integer('position').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('stages_pipeline_name_key').on(t.pipelineId, sql`lower(${t.name})`),
+    uniqueIndex('stages_id_tenant_key').on(t.id, t.pipelineId, t.agencyId, t.companyId),
+  ],
+);
+
+export const dealStatus = pgEnum('deal_status', ['open', 'won', 'lost']);
+
+export const deals = pgTable(
+  'deals',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    pipelineId: uuid('pipeline_id').notNull(),
+    stageId: uuid('stage_id').notNull(),
+    contactId: uuid('contact_id').notNull(),
+    conversationId: uuid('conversation_id'),
+    title: text('title').notNull(),
+    /** BRL cents, 0..99 999 999 999; null = no value. */
+    valueCents: bigint('value_cents', { mode: 'number' }),
+    ownerUserId: uuid('owner_user_id').references(() => users.id, { onDelete: 'set null' }),
+    status: dealStatus('status').notNull().default('open'),
+    lostReason: text('lost_reason'),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('deals_board_idx').on(t.stageId, t.status, t.updatedAt),
+    index('deals_contact_idx').on(t.contactId),
+  ],
 );
