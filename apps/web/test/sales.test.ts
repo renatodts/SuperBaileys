@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest';
+import {
+  type Board,
+  type DealItem,
+  dealActivityText,
+  dealChanges,
+  moneyInput,
+  moneyLabel,
+  moveCard,
+  parseMoney,
+  salesErrorText,
+} from '../lib/sales';
+
+// 09-sales presentation helpers (criteria 3, 8, 13, 18, 22, 29).
+
+describe('parseMoney (criterion 8)', () => {
+  it('accepts the Brazilian ways of typing an amount', () => {
+    for (const s of ['1.234,56', '1234,56', 'R$ 1.234,56', 'r$1234,56']) {
+      expect(parseMoney(s)).toEqual({ ok: true, cents: 123456 });
+    }
+    expect(parseMoney('1234')).toEqual({ ok: true, cents: 123400 });
+    expect(parseMoney('0,5')).toEqual({ ok: true, cents: 50 });
+    expect(parseMoney('')).toEqual({ ok: true, cents: null });
+    expect(parseMoney('999.999.999,99')).toEqual({ ok: true, cents: 99_999_999_999 });
+  });
+
+  it('refuses three decimals, negatives, letters and amounts over the limit', () => {
+    for (const s of ['12,345', '-5', 'abc', '1.23', '1.2345,00', '1000000000', '1,2,3']) {
+      expect(parseMoney(s)).toEqual({ ok: false });
+    }
+  });
+
+  it('round-trips with moneyInput', () => {
+    for (const cents of [0, 50, 100, 123456]) {
+      expect(parseMoney(moneyInput(cents))).toEqual({ ok: true, cents });
+    }
+    expect(moneyInput(null)).toBe('');
+  });
+});
+
+describe('moneyLabel (criterion 3)', () => {
+  it('formats BRL', () => {
+    expect(moneyLabel(10050)).toBe('R$ 100,50');
+    expect(moneyLabel(123456)).toBe('R$ 1.234,56');
+    expect(moneyLabel(0)).toBe('R$ 0,00');
+    expect(moneyLabel(null)).toBe('—');
+  });
+});
+
+describe('dealActivityText (criterion 22)', () => {
+  const a = (action: string, detail: Record<string, unknown>) => ({
+    id: '1',
+    action,
+    actorName: 'Ana',
+    detail,
+    createdAt: '2026-12-20T10:00:00Z',
+  });
+  it('writes Portuguese sentences', () => {
+    expect(dealActivityText(a('deal.move', { from: 'Novo', to: 'Proposta' }))).toBe(
+      'Ana moveu de Novo para Proposta',
+    );
+    expect(dealActivityText(a('deal.status', { from: 'open', to: 'lost', reason: 'preço' }))).toBe(
+      'Ana marcou como perdido: preço',
+    );
+    expect(dealActivityText(a('deal.status', { from: 'open', to: 'won' }))).toBe(
+      'Ana marcou como ganho',
+    );
+    expect(dealActivityText(a('deal.status', { from: 'won', to: 'open' }))).toBe(
+      'Ana reabriu o negócio',
+    );
+    expect(dealActivityText(a('deal.create', { stage: 'Novo' }))).toBe(
+      'Ana criou o negócio em Novo',
+    );
+    expect(
+      dealActivityText(
+        a('deal.update', {
+          changes: { valueCents: { from: 100, to: null }, owner: { from: 'Ana', to: 'Dora' } },
+        }),
+      ),
+    ).toBe('Ana alterou valor de R$ 1,00 para vazio; responsável de Ana para Dora');
+  });
+});
+
+describe('dealChanges (criterion 18)', () => {
+  it('sends only what changed', () => {
+    const before = { title: 'A', valueCents: 100, ownerId: 'u1' };
+    expect(dealChanges(before, { ...before })).toEqual({});
+    expect(dealChanges(before, { ...before, title: ' A ' })).toEqual({});
+    expect(dealChanges(before, { ...before, valueCents: null, ownerId: null })).toEqual({
+      valueCents: null,
+      ownerUserId: null,
+    });
+  });
+});
+
+describe('moveCard (criterion 13)', () => {
+  const card = (id: string, v: number | null): DealItem => ({
+    id,
+    title: id,
+    valueCents: v,
+    status: 'open',
+    stage: { id: 's1', name: 'Novo' },
+    contact: { id: 'c', name: null, phone: null },
+    owner: null,
+    conversationId: null,
+    updatedAt: '2026-12-20T10:00:00Z',
+    closedAt: null,
+  });
+  const board: Board = {
+    company: { id: 'co', name: 'X' },
+    pipeline: { id: 'p', name: 'F' },
+    canManage: false,
+    stages: [
+      {
+        id: 's1',
+        name: 'Novo',
+        position: 0,
+        count: 2,
+        valueCents: 300,
+        items: [card('a', 300), card('b', null)],
+        hasMore: false,
+      },
+      {
+        id: 's2',
+        name: 'Proposta',
+        position: 1,
+        count: 1,
+        valueCents: 5,
+        items: [card('c', 5)],
+        hasMore: false,
+      },
+    ],
+  };
+  it('puts the card on top of the new column and updates both totals', () => {
+    const next = moveCard(board, 'a', 's2');
+    expect(next.stages[0]).toMatchObject({ count: 1, valueCents: 0 });
+    expect(next.stages[0]?.items.map((i) => i.id)).toEqual(['b']);
+    expect(next.stages[1]).toMatchObject({ count: 2, valueCents: 305 });
+    expect(next.stages[1]?.items.map((i) => i.id)).toEqual(['a', 'c']);
+    expect(next.stages[1]?.items[0]?.stage).toEqual({ id: 's2', name: 'Proposta' });
+    expect(moveCard(board, 'a', 's1')).toBe(board);
+  });
+});
+
+describe('salesErrorText (criterion 29)', () => {
+  it('names the deals to move', () => {
+    expect(salesErrorText('stage_not_empty', { count: 3 })).toBe(
+      'Mova os 3 negócios desta etapa antes de excluí-la.',
+    );
+  });
+});

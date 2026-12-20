@@ -85,6 +85,20 @@
       "when": 1797788483530,
       "tag": "0011_crm_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797791907259,
+      "tag": "0012_sales",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797791907923,
+      "tag": "0013_sales_rls",
+      "breakpoints": true
     }
   ]
 }

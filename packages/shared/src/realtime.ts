@@ -11,10 +11,12 @@ export const realtimeEventSchema = z
   .object({
     agencyId: z.string().uuid(),
     companyId: z.string().uuid(),
-    kind: z.enum(['conversation', 'message', 'number', 'contact']),
+    kind: z.enum(['conversation', 'message', 'number', 'contact', 'deal']),
     conversationId: z.string().uuid().optional(),
     /** 08-crm door 3: a contact, its tags or its fields changed (absent after an import). */
     contactId: z.string().uuid().optional(),
+    /** 09-sales door 2: a deal changed (absent after a stage change). */
+    dealId: z.string().uuid().optional(),
     numberId: z.string().uuid().optional(),
   })
   .strict();

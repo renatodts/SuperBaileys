@@ -1,0 +1,741 @@
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { audit } from './accounts.js';
+import type { Tx } from './client.js';
+import {
+  assertCanManage,
+  assertMember,
+  CONTROL_CHARS,
+  canManageCrm,
+  fold,
+  foldSql,
+} from './contacts.js';
+import { type Actor, InboxError, listCompanyAssignees } from './inbox.js';
+import {
+  auditLog,
+  companies,
+  contacts,
+  conversations,
+  deals,
+  pipelines,
+  stages,
+  users,
+} from './schema.js';
+
+// Sales funnel (09-sales, AD-029): every rule that decides what a user sees or may change lives
+// here, so the db and api tests reach it. Routes call these inside `withTenant` (RLS, AD-003).
+// Nothing here touches a queue or a conversation (criterion 35).
+
+export const DEFAULT_PIPELINE_NAME = 'Funil de vendas';
+export const DEFAULT_STAGES = ['Novo', 'Qualificação', 'Proposta', 'Negociação'] as const;
+export const STAGE_LIMIT = 20;
+export const STAGE_NAME_MAX = 40;
+export const DEAL_TITLE_MAX = 120;
+export const LOST_REASON_MAX = 200;
+export const DEAL_VALUE_MAX = 99_999_999_999;
+export const DEAL_PAGE = 50;
+
+export type DealStatus = 'open' | 'won' | 'lost';
+
+/** What a write changed, for the realtime event published after the commit (door 2). */
+export interface DealChanged {
+  agencyId: string;
+  companyId: string;
+  dealId?: string;
+  contactId?: string;
+}
+
+export interface DealItem {
+  id: string;
+  title: string;
+  valueCents: number | null;
+  status: DealStatus;
+  stage: { id: string; name: string };
+  contact: { id: string; name: string | null; phone: string | null };
+  owner: { id: string; name: string } | null;
+  conversationId: string | null;
+  updatedAt: string;
+  closedAt: string | null;
+}
+
+export interface DealFilters {
+  status?: DealStatus;
+  /** Only deals owned by this user (criterion 22a, "Meus negócios"). */
+  ownerId?: string;
+  q?: string;
+}
+
+const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+// ------------------------------------------------------------------ validation
+
+/** Trimmed text of 1..max characters with no control character; 400 otherwise (criteria 12, 20a). */
+export function cleanText(raw: string, max: number): string {
+  const v = raw.trim();
+  if (v.length === 0 || v.length > max || CONTROL_CHARS.test(v)) {
+    throw new InboxError(400, 'invalid_request');
+  }
+  return v;
+}
+
+/** Integer cents 0..99 999 999 999, or null (criterion 8). */
+export function checkValue(v: number | null): number | null {
+  if (v === null) return null;
+  if (!Number.isSafeInteger(v) || v < 0 || v > DEAL_VALUE_MAX) {
+    throw new InboxError(400, 'invalid_request');
+  }
+  return v;
+}
+
+/** The only status changes the state diagram allows (PO condition 1, criterion 21b). */
+export function canTransition(from: DealStatus, to: DealStatus): boolean {
+  return (from === 'open' && to !== 'open') || (from !== 'open' && to === 'open');
+}
+
+// ------------------------------------------------------------------ funnel
+
+/**
+ * The company's default funnel, created with its default stages on first use (criteria 2, 26).
+ * Two first uses at once: the unique partial index makes the second insert wait and do nothing,
+ * and it then reads the winner's funnel and stages.
+ */
+export async function ensurePipeline(tx: Tx, companyId: string) {
+  const find = async () => {
+    const [p] = await tx
+      .select()
+      .from(pipelines)
+      .where(and(eq(pipelines.companyId, companyId), eq(pipelines.isDefault, true)));
+    return p;
+  };
+  const found = await find();
+  if (found) return found;
+  const [co] = await tx
+    .select({ id: companies.id, agencyId: companies.agencyId })
+    .from(companies)
+    .where(eq(companies.id, companyId));
+  if (!co) throw new InboxError(404, 'not_found');
+  const [created] = await tx
+    .insert(pipelines)
+    .values({ agencyId: co.agencyId, companyId, name: DEFAULT_PIPELINE_NAME, isDefault: true })
+    .onConflictDoNothing()
+    .returning();
+  if (!created) {
+    const winner = await find();
+    if (!winner) throw new InboxError(404, 'not_found');
+    return winner;
+  }
+  await tx.insert(stages).values(
+    DEFAULT_STAGES.map((name, i) => ({
+      agencyId: co.agencyId,
+      companyId,
+      pipelineId: created.id,
+      name,
+      position: i,
+    })),
+  );
+  return created;
+}
+
+async function lockPipeline(tx: Tx, pipelineId: string) {
+  const [p] = await tx.select().from(pipelines).where(eq(pipelines.id, pipelineId)).for('update');
+  if (!p) throw new InboxError(404, 'not_found');
+  return p;
+}
+
+async function stagesOf(tx: Tx, pipelineId: string) {
+  return tx
+    .select()
+    .from(stages)
+    .where(eq(stages.pipelineId, pipelineId))
+    .orderBy(asc(stages.position), asc(stages.id));
+}
+
+function filterSql(f: DealFilters) {
+  const conds = [];
+  if (f.status) conds.push(sql`d.status = ${f.status}`);
+  if (f.ownerId) conds.push(sql`d.owner_user_id = ${f.ownerId}::uuid`);
+  const q = (f.q ?? '').trim();
+  if (q) {
+    const like = `%${escapeLike(fold(q))}%`;
+    const text = sql`(${foldSql(sql`d.title`)} like ${like} or ${foldSql(sql`c.name`)} like ${like})`;
+    const digits = q.replace(/\D/g, '');
+    conds.push(digits.length >= 3 ? sql`(${text} or c.phone like ${`%${digits}%`})` : text);
+  }
+  return conds.length ? sql.join(conds, sql` and `) : sql`true`;
+}
+
+interface DealRow extends Record<string, unknown> {
+  id: string;
+  title: string;
+  value_cents: string | number | null;
+  status: DealStatus;
+  stage_id: string;
+  stage_name: string;
+  contact_id: string;
+  contact_name: string | null;
+  contact_phone: string | null;
+  owner_id: string | null;
+  owner_name: string | null;
+  conversation_id: string | null;
+  updated_at: string | Date;
+  closed_at: string | Date | null;
+}
+
+const iso = (v: string | Date) => (v instanceof Date ? v : new Date(v)).toISOString();
+
+function toItem(r: DealRow): DealItem {
+  return {
+    id: r.id,
+    title: r.title,
+    valueCents: r.value_cents === null ? null : Number(r.value_cents),
+    status: r.status,
+    stage: { id: r.stage_id, name: r.stage_name },
+    contact: { id: r.contact_id, name: r.contact_name, phone: r.contact_phone },
+    owner: r.owner_id ? { id: r.owner_id, name: r.owner_name ?? '' } : null,
+    conversationId: r.conversation_id,
+    updatedAt: iso(r.updated_at),
+    closedAt: r.closed_at ? iso(r.closed_at) : null,
+  };
+}
+
+const DEAL_COLUMNS = sql`d.id, d.title, d.value_cents, d.status, d.stage_id, s.name as stage_name,
+  d.contact_id, c.name as contact_name, c.phone as contact_phone, d.owner_user_id as owner_id,
+  u.name as owner_name, d.conversation_id, d.updated_at, d.closed_at`;
+const DEAL_FROM = sql`deals d join stages s on s.id = d.stage_id join contacts c on c.id = d.contact_id
+  left join users u on u.id = d.owner_user_id`;
+
+export interface BoardStage {
+  id: string;
+  name: string;
+  position: number;
+  count: number;
+  valueCents: number;
+  items: DealItem[];
+  hasMore: boolean;
+}
+
+/**
+ * The board (criteria 2-4, 21a, 22a): stages in order, each with the count and value total of
+ * its deals under the filters (no value counts 0) and its first 50, newest change first.
+ * The status filter defaults to `open`.
+ */
+export async function getBoard(
+  tx: Tx,
+  actor: Actor,
+  companyId: string,
+  filters: DealFilters,
+): Promise<{
+  company: { id: string; name: string };
+  pipeline: { id: string; name: string };
+  stages: BoardStage[];
+  canManage: boolean;
+}> {
+  assertMember(actor, companyId);
+  const [co] = await tx
+    .select({ id: companies.id, name: companies.name })
+    .from(companies)
+    .where(eq(companies.id, companyId));
+  if (!co) throw new InboxError(404, 'not_found');
+  const p = await ensurePipeline(tx, companyId);
+  const list = await stagesOf(tx, p.id);
+  const f = { ...filters, status: filters.status ?? 'open' };
+  const where = filterSql(f);
+  const totals = await tx.execute<{ stage_id: string; n: number; total: string | number }>(sql`
+    select d.stage_id, count(*)::int as n, coalesce(sum(d.value_cents), 0)::bigint as total
+    from deals d join contacts c on c.id = d.contact_id
+    where d.pipeline_id = ${p.id}::uuid and ${where}
+    group by d.stage_id
+  `);
+  const rows = await tx.execute<DealRow>(sql`
+    select * from (
+      select ${DEAL_COLUMNS},
+        row_number() over (partition by d.stage_id order by d.updated_at desc, d.id desc) as rn
+      from ${DEAL_FROM}
+      where d.pipeline_id = ${p.id}::uuid and ${where}
+    ) x where x.rn <= ${DEAL_PAGE}
+    order by x.updated_at desc, x.id desc
+  `);
+  const byStage = new Map<string, DealItem[]>();
+  for (const r of rows) {
+    const items = byStage.get(r.stage_id) ?? [];
+    items.push(toItem(r));
+    byStage.set(r.stage_id, items);
+  }
+  return {
+    company: co,
+    pipeline: { id: p.id, name: p.name },
+    stages: list.map((s) => {
+      const t = [...totals].find((x) => x.stage_id === s.id);
+      const count = t?.n ?? 0;
+      return {
+        id: s.id,
+        name: s.name,
+        position: s.position,
+        count,
+        valueCents: Number(t?.total ?? 0),
+        items: byStage.get(s.id) ?? [],
+        hasMore: count > DEAL_PAGE,
+      };
+    }),
+    canManage: canManageCrm(actor, companyId),
+  };
+}
+
+/**
+ * One page of deals (criteria 4, 23, 24): of a stage (newest change first, status `open` by
+ * default) or of a contact (every status unless asked; open first, then newest change).
+ */
+export async function listDeals(
+  tx: Tx,
+  actor: Actor,
+  input: DealFilters & { stageId?: string; contactId?: string; page?: number },
+): Promise<{ items: DealItem[]; total: number; page: number; pageSize: number }> {
+  const page = Math.max(1, Math.floor(input.page ?? 1));
+  let scope: ReturnType<typeof sql>;
+  let order: ReturnType<typeof sql>;
+  let f: DealFilters = input;
+  if (input.stageId) {
+    const [s] = await tx.select().from(stages).where(eq(stages.id, input.stageId));
+    if (!s) throw new InboxError(404, 'not_found');
+    assertMember(actor, s.companyId);
+    scope = sql`d.stage_id = ${s.id}::uuid`;
+    order = sql`d.updated_at desc, d.id desc`;
+    f = { ...input, status: input.status ?? 'open' };
+  } else if (input.contactId) {
+    const [c] = await tx.select().from(contacts).where(eq(contacts.id, input.contactId));
+    if (!c) throw new InboxError(404, 'not_found');
+    assertMember(actor, c.companyId);
+    scope = sql`d.contact_id = ${c.id}::uuid`;
+    order = sql`(d.status <> 'open'), d.updated_at desc, d.id desc`;
+  } else {
+    throw new InboxError(400, 'invalid_request');
+  }
+  const where = filterSql(f);
+  const [count] = await tx.execute<{ n: number }>(sql`
+    select count(*)::int as n from ${DEAL_FROM} where ${scope} and ${where}
+  `);
+  const rows = await tx.execute<DealRow>(sql`
+    select ${DEAL_COLUMNS} from ${DEAL_FROM}
+    where ${scope} and ${where}
+    order by ${order}
+    limit ${DEAL_PAGE} offset ${(page - 1) * DEAL_PAGE}
+  `);
+  return { items: [...rows].map(toItem), total: count?.n ?? 0, page, pageSize: DEAL_PAGE };
+}
+
+// ------------------------------------------------------------------ deals
+
+async function lockDeal(tx: Tx, id: string) {
+  const [d] = await tx.select().from(deals).where(eq(deals.id, id)).for('update');
+  if (!d) throw new InboxError(404, 'not_found');
+  return d;
+}
+
+async function checkOwner(tx: Tx, companyId: string, ownerId: string): Promise<string> {
+  const ok = (await listCompanyAssignees(tx, companyId)).some((u) => u.id === ownerId);
+  if (!ok) throw new InboxError(422, 'invalid_owner');
+  return ownerId;
+}
+
+async function checkConversation(tx: Tx, contactId: string, conversationId: string) {
+  const [c] = await tx
+    .select({ contactId: conversations.contactId })
+    .from(conversations)
+    .where(eq(conversations.id, conversationId));
+  if (!c || c.contactId !== contactId) throw new InboxError(422, 'invalid_conversation');
+}
+
+async function stageIn(tx: Tx, pipelineId: string, stageId: string) {
+  const [s] = await tx
+    .select()
+    .from(stages)
+    .where(and(eq(stages.id, stageId), eq(stages.pipelineId, pipelineId)));
+  if (!s) throw new InboxError(422, 'invalid_stage');
+  return s;
+}
+
+export interface NewDeal {
+  contactId: string;
+  title: string;
+  conversationId?: string | null;
+  valueCents?: number | null;
+  /** Absent: the caller; null: no owner. */
+  ownerUserId?: string | null;
+  stageId?: string;
+}
+
+/** `POST /deals` (criteria 7-12, 25, 26): an open deal, by default in the first stage. */
+export async function createDeal(tx: Tx, actor: Actor, input: NewDeal): Promise<DealChanged> {
+  const [c] = await tx.select().from(contacts).where(eq(contacts.id, input.contactId));
+  if (!c) throw new InboxError(404, 'not_found');
+  assertMember(actor, c.companyId);
+  const title = cleanText(input.title, DEAL_TITLE_MAX);
+  const valueCents = checkValue(input.valueCents ?? null);
+  const p = await ensurePipeline(tx, c.companyId);
+  let stage: typeof stages.$inferSelect | undefined;
+  if (input.stageId) stage = await stageIn(tx, p.id, input.stageId);
+  else [stage] = await stagesOf(tx, p.id);
+  if (!stage) throw new InboxError(422, 'invalid_stage');
+  if (input.conversationId) await checkConversation(tx, c.id, input.conversationId);
+  const ownerId = input.ownerUserId === undefined ? actor.id : input.ownerUserId;
+  if (ownerId) await checkOwner(tx, c.companyId, ownerId);
+  const [d] = await tx
+    .insert(deals)
+    .values({
+      agencyId: c.agencyId,
+      companyId: c.companyId,
+      pipelineId: p.id,
+      stageId: stage.id,
+      contactId: c.id,
+      conversationId: input.conversationId ?? null,
+      title,
+      valueCents,
+      ownerUserId: ownerId,
+      createdBy: actor.id,
+    })
+    .returning({ id: deals.id });
+  if (!d) throw new Error('deal insert returned nothing');
+  await audit(tx, actor, {
+    agencyId: c.agencyId,
+    companyId: c.companyId,
+    action: 'deal.create',
+    targetType: 'deal',
+    targetId: d.id,
+    detail: { title, stage: stage.name, valueCents },
+  });
+  return { agencyId: c.agencyId, companyId: c.companyId, dealId: d.id, contactId: c.id };
+}
+
+/** `GET /deals/:id` (criteria 14, 32). */
+export async function getDeal(tx: Tx, actor: Actor, id: string) {
+  const [row] = await tx.execute<DealRow & { pipeline_id: string; created_at: string | Date }>(sql`
+    select ${DEAL_COLUMNS}, d.pipeline_id, d.created_at, d.lost_reason, d.company_id,
+      co.name as company_name
+    from ${DEAL_FROM} join companies co on co.id = d.company_id
+    where d.id = ${id}::uuid
+  `);
+  if (!row) throw new InboxError(404, 'not_found');
+  const companyId = String(row.company_id);
+  assertMember(actor, companyId);
+  const assignees = await listCompanyAssignees(tx, companyId);
+  const item = toItem(row);
+  return {
+    ...item,
+    company: { id: companyId, name: String(row.company_name) },
+    lostReason: (row.lost_reason as string | null) ?? null,
+    createdAt: iso(row.created_at),
+    owner: item.owner
+      ? { ...item.owner, active: assignees.some((u) => u.id === item.owner?.id) }
+      : null,
+    stages: (await stagesOf(tx, row.pipeline_id)).map((s) => ({ id: s.id, name: s.name })),
+    assignees,
+    canDelete: canManageCrm(actor, companyId),
+  };
+}
+
+export interface DealPatch {
+  title?: string;
+  valueCents?: number | null;
+  ownerUserId?: string | null;
+  stageId?: string;
+  status?: DealStatus;
+  lostReason?: string | null;
+  conversationId?: string | null;
+}
+
+/**
+ * `PATCH /deals/:id` (criteria 9, 11, 13, 18-21c). Writes only what changed, one audit row per
+ * kind of change; returns null when nothing changed (no row, no event).
+ */
+export async function updateDeal(
+  tx: Tx,
+  actor: Actor,
+  id: string,
+  patch: DealPatch,
+): Promise<DealChanged | null> {
+  const d = await lockDeal(tx, id);
+  assertMember(actor, d.companyId);
+  const set: Partial<typeof deals.$inferInsert> = {};
+  const changes: Record<string, { from: unknown; to: unknown }> = {};
+  const rows: { action: string; detail: Record<string, unknown> }[] = [];
+
+  if (patch.title !== undefined) {
+    const title = cleanText(patch.title, DEAL_TITLE_MAX);
+    if (title !== d.title) {
+      set.title = title;
+      changes.title = { from: d.title, to: title };
+    }
+  }
+  if (patch.valueCents !== undefined) {
+    const v = checkValue(patch.valueCents);
+    if (v !== d.valueCents) {
+      set.valueCents = v;
+      changes.valueCents = { from: d.valueCents, to: v };
+    }
+  }
+  if (patch.ownerUserId !== undefined && patch.ownerUserId !== d.ownerUserId) {
+    // An unchanged owner is never re-validated (break H3).
+    if (patch.ownerUserId) await checkOwner(tx, d.companyId, patch.ownerUserId);
+    const names = await tx
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .where(
+        sql`${users.id} in (${d.ownerUserId ?? null}::uuid, ${patch.ownerUserId ?? null}::uuid)`,
+      );
+    const nameOf = (uid: string | null) => names.find((u) => u.id === uid)?.name ?? null;
+    set.ownerUserId = patch.ownerUserId;
+    changes.owner = { from: nameOf(d.ownerUserId), to: nameOf(patch.ownerUserId) };
+  }
+  if (patch.conversationId !== undefined && patch.conversationId !== d.conversationId) {
+    if (patch.conversationId) await checkConversation(tx, d.contactId, patch.conversationId);
+    set.conversationId = patch.conversationId;
+    changes.conversation = { from: d.conversationId, to: patch.conversationId };
+  }
+  if (Object.keys(changes).length) rows.push({ action: 'deal.update', detail: { changes } });
+
+  if (patch.stageId !== undefined && patch.stageId !== d.stageId) {
+    const to = await stageIn(tx, d.pipelineId, patch.stageId);
+    const [from] = await tx.select().from(stages).where(eq(stages.id, d.stageId));
+    set.stageId = to.id;
+    rows.push({ action: 'deal.move', detail: { from: from?.name ?? null, to: to.name } });
+  }
+
+  const status = patch.status ?? d.status;
+  if (patch.status !== undefined) {
+    if (!canTransition(d.status, patch.status)) throw new InboxError(422, 'invalid_transition');
+  }
+  // A lost reason only on a deal that ends lost (PO condition 2).
+  let reason: string | null | undefined;
+  if (patch.lostReason !== undefined) {
+    if (status !== 'lost') throw new InboxError(400, 'invalid_request');
+    reason = patch.lostReason === null ? null : cleanText(patch.lostReason, LOST_REASON_MAX);
+  }
+  if (patch.status !== undefined) {
+    set.status = patch.status;
+    set.closedAt = patch.status === 'open' ? null : new Date();
+    set.lostReason = patch.status === 'lost' ? (reason ?? null) : null;
+    rows.push({
+      action: 'deal.status',
+      detail: { from: d.status, to: patch.status, ...(reason ? { reason } : {}) },
+    });
+  } else if (reason !== undefined && reason !== d.lostReason) {
+    set.lostReason = reason;
+    rows.push({
+      action: 'deal.update',
+      detail: { changes: { lostReason: { from: d.lostReason, to: reason } } },
+    });
+  }
+
+  if (rows.length === 0) return null;
+  await tx
+    .update(deals)
+    .set({ ...set, updatedAt: new Date() })
+    .where(eq(deals.id, id));
+  for (const r of rows) {
+    await audit(tx, actor, {
+      agencyId: d.agencyId,
+      companyId: d.companyId,
+      action: r.action,
+      targetType: 'deal',
+      targetId: id,
+      detail: r.detail,
+    });
+  }
+  return { agencyId: d.agencyId, companyId: d.companyId, dealId: id, contactId: d.contactId };
+}
+
+/** `DELETE /deals/:id` (criterion 31): admins and masters only. */
+export async function deleteDeal(tx: Tx, actor: Actor, id: string): Promise<DealChanged> {
+  const d = await lockDeal(tx, id);
+  assertCanManage(actor, d.companyId);
+  await tx.delete(deals).where(eq(deals.id, id));
+  await audit(tx, actor, {
+    agencyId: d.agencyId,
+    companyId: d.companyId,
+    action: 'deal.delete',
+    targetType: 'deal',
+    targetId: id,
+    detail: { title: d.title },
+  });
+  return { agencyId: d.agencyId, companyId: d.companyId, dealId: id, contactId: d.contactId };
+}
+
+export interface DealActivity {
+  id: string;
+  action: string;
+  actorName: string;
+  detail: Record<string, unknown>;
+  createdAt: string;
+}
+
+/** The deal's history (criterion 22): its audit rows, newest first, 50 at a time. */
+export async function dealActivity(
+  tx: Tx,
+  actor: Actor,
+  id: string,
+  before?: string,
+): Promise<{ items: DealActivity[]; nextCursor: string | null }> {
+  const [d] = await tx.select().from(deals).where(eq(deals.id, id));
+  if (!d) throw new InboxError(404, 'not_found');
+  assertMember(actor, d.companyId);
+  const conds = [eq(auditLog.targetType, 'deal'), eq(auditLog.targetId, id)];
+  if (before) {
+    conds.push(
+      sql`(${auditLog.createdAt}, ${auditLog.id}) < (select a2.created_at, a2.id from audit_log a2 where a2.id = ${before}::uuid)`,
+    );
+  }
+  const rows = await tx
+    .select()
+    .from(auditLog)
+    .where(and(...conds))
+    .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+    .limit(DEAL_PAGE + 1);
+  const page = rows.slice(0, DEAL_PAGE);
+  const last = page[page.length - 1];
+  return {
+    items: page.map((a) => ({
+      id: a.id,
+      action: a.action,
+      actorName: a.actorName,
+      detail: a.detail as Record<string, unknown>,
+      createdAt: a.createdAt.toISOString(),
+    })),
+    nextCursor: rows.length > DEAL_PAGE && last ? last.id : null,
+  };
+}
+
+/** `GET /companies/:id/assignees`: who a deal of the company may be owned by. */
+export async function companyAssignees(tx: Tx, actor: Actor, companyId: string) {
+  assertMember(actor, companyId);
+  return listCompanyAssignees(tx, companyId);
+}
+
+// ------------------------------------------------------------------ stages (S4)
+
+const isUnique = (err: unknown) =>
+  (err as { code?: string })?.code === '23505' ||
+  (err as { cause?: { code?: string } })?.cause?.code === '23505';
+
+async function uniqueName<T>(tx: Tx, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  try {
+    return await tx.transaction(fn);
+  } catch (err) {
+    if (isUnique(err)) throw new InboxError(409, 'stage_exists');
+    throw err;
+  }
+}
+
+/** `POST /stages` (criteria 27, 28, 28a): the new last column; the funnel row lock serialises. */
+export async function createStage(
+  tx: Tx,
+  actor: Actor,
+  input: { pipelineId: string; name: string },
+): Promise<DealChanged & { stageId: string }> {
+  const [visible] = await tx.select().from(pipelines).where(eq(pipelines.id, input.pipelineId));
+  if (!visible) throw new InboxError(404, 'not_found');
+  assertCanManage(actor, visible.companyId);
+  const name = cleanText(input.name, STAGE_NAME_MAX);
+  const p = await lockPipeline(tx, input.pipelineId);
+  const list = await stagesOf(tx, p.id);
+  if (list.length >= STAGE_LIMIT) throw new InboxError(422, 'limit_reached', { limit: 'stages' });
+  const position = list.reduce((m, s) => Math.max(m, s.position), -1) + 1;
+  const [s] = await uniqueName(tx, (sp) =>
+    sp
+      .insert(stages)
+      .values({ agencyId: p.agencyId, companyId: p.companyId, pipelineId: p.id, name, position })
+      .returning({ id: stages.id }),
+  );
+  if (!s) throw new Error('stage insert returned nothing');
+  await audit(tx, actor, {
+    agencyId: p.agencyId,
+    companyId: p.companyId,
+    action: 'stage.create',
+    targetType: 'stage',
+    targetId: s.id,
+    detail: { name },
+  });
+  return { agencyId: p.agencyId, companyId: p.companyId, stageId: s.id };
+}
+
+async function loadStageLocked(tx: Tx, actor: Actor, id: string) {
+  const [s] = await tx.select().from(stages).where(eq(stages.id, id));
+  if (!s) throw new InboxError(404, 'not_found');
+  assertCanManage(actor, s.companyId);
+  const p = await lockPipeline(tx, s.pipelineId);
+  // re-read under the lock: a concurrent delete or move may have changed it
+  const list = await stagesOf(tx, p.id);
+  const stage = list.find((x) => x.id === id);
+  if (!stage) throw new InboxError(404, 'not_found');
+  return { p, list, stage };
+}
+
+/** `PATCH /stages/:id` (criterion 28): rename, or swap with the neighbour on the left or right. */
+export async function updateStage(
+  tx: Tx,
+  actor: Actor,
+  id: string,
+  patch: { name?: string; move?: 'left' | 'right' },
+): Promise<DealChanged | null> {
+  const { p, list, stage } = await loadStageLocked(tx, actor, id);
+  let changed = false;
+  if (patch.name !== undefined) {
+    const name = cleanText(patch.name, STAGE_NAME_MAX);
+    if (name !== stage.name) {
+      await uniqueName(tx, (sp) => sp.update(stages).set({ name }).where(eq(stages.id, id)));
+      await audit(tx, actor, {
+        agencyId: p.agencyId,
+        companyId: p.companyId,
+        action: 'stage.update',
+        targetType: 'stage',
+        targetId: id,
+        detail: { from: stage.name, to: name },
+      });
+      changed = true;
+    }
+  }
+  if (patch.move) {
+    const i = list.findIndex((x) => x.id === id);
+    const j = patch.move === 'left' ? i - 1 : i + 1;
+    const other = list[j];
+    if (other) {
+      // positions may tie after old data; renumber the whole order with the swap applied
+      const order = [...list];
+      order[i] = other;
+      order[j] = stage;
+      for (const [k, s] of order.entries()) {
+        if (s.position !== k)
+          await tx.update(stages).set({ position: k }).where(eq(stages.id, s.id));
+      }
+      await audit(tx, actor, {
+        agencyId: p.agencyId,
+        companyId: p.companyId,
+        action: 'stage.update',
+        targetType: 'stage',
+        targetId: id,
+        detail: { name: stage.name, move: patch.move },
+      });
+      changed = true;
+    }
+  }
+  return changed ? { agencyId: p.agencyId, companyId: p.companyId } : null;
+}
+
+/** `DELETE /stages/:id` (criteria 29, 28a): only an empty stage, never the last one. */
+export async function deleteStage(tx: Tx, actor: Actor, id: string): Promise<DealChanged> {
+  const { p, list, stage } = await loadStageLocked(tx, actor, id);
+  const [n] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(deals)
+    .where(eq(deals.stageId, id));
+  if ((n?.n ?? 0) > 0) throw new InboxError(409, 'stage_not_empty', { count: n?.n ?? 0 });
+  if (list.length <= 1) throw new InboxError(409, 'last_stage');
+  await tx.delete(stages).where(eq(stages.id, id));
+  await audit(tx, actor, {
+    agencyId: p.agencyId,
+    companyId: p.companyId,
+    action: 'stage.delete',
+    targetType: 'stage',
+    targetId: id,
+    detail: { name: stage.name },
+  });
+  return { agencyId: p.agencyId, companyId: p.companyId };
+}
