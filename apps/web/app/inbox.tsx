@@ -30,6 +30,17 @@ import {
   shouldCallRead,
   showMarkReadBox,
 } from '../lib/read-receipts';
+import {
+  ariaKeys,
+  canSwitchConversation,
+  escapeAction,
+  focusOnOpen,
+  matchShortcut,
+  mayRefocus,
+  neighbourConversation,
+  remainingText,
+  shortcutAllowed,
+} from '../lib/shortcuts';
 import type {
   BotOnResolve,
   CanAct,
@@ -42,9 +53,21 @@ import type {
 import { browserVoiceDeps, VoiceSession } from '../lib/voice';
 import { NumbersBanner, type RealtimeEvent, TopBar, useNumbers, useRealtime } from './chrome';
 import { ContactPanel } from './contacts/panel';
+import { dialogOpen, placeOf, ShortcutsDialog, Tip } from './keys';
 import { ChatDeals } from './sales/chat-deals';
 import { Modal } from './ui';
 import { Avatar, Icon, QuietScene } from './visual';
+
+/** What the inbox may ask the open conversation (refresh; whether Alt+↑/↓ may leave it). */
+type ChatHandle = { refresh: () => void; canSwitch: () => boolean };
+
+/** The primary button's tooltip in each of its actions (criterion 10). */
+const PRIMARY_TIP = {
+  record: { label: 'Gravar áudio', shortcut: 'record' },
+  send: { label: 'Enviar', shortcut: 'send' },
+  'send-voice': { label: 'Enviar áudio', shortcut: 'send-voice' },
+  note: { label: 'Salvar nota', shortcut: 'send' },
+} as const;
 
 type Detail = ConversationItem & {
   canAct: CanAct;
@@ -65,7 +88,19 @@ export function Inbox({ me }: { me: Me }) {
     if (c && /^[0-9a-f-]{36}$/i.test(c)) setSelected(c);
   }, []);
   const { numbers, reload: reloadNumbers } = useNumbers();
-  const chatRef = useRef<{ refresh: () => void } | null>(null);
+  const chatRef = useRef<ChatHandle | null>(null);
+  const [help, setHelp] = useState(false);
+  const helpReturn = useRef<Element | null>(null);
+  const openHelp = useCallback(() => {
+    helpReturn.current = document.activeElement;
+    setHelp(true);
+  }, []);
+  const closeHelp = useCallback(() => {
+    setHelp(false);
+    const back = helpReturn.current;
+    helpReturn.current = null;
+    if (back instanceof HTMLElement && back.isConnected) requestAnimationFrame(() => back.focus());
+  }, []);
   // "Marcar como lida" lives on the person (criterion 2): kept here so every conversation shares it.
   const [markRead, setMarkRead] = useState(me.preferences?.markReadOnWhatsApp ?? false);
   const [botPref, setBotPref] = useState<BotOnResolve>(me.preferences?.botOnResolve ?? 'ask');
@@ -130,6 +165,33 @@ export function Inbox({ me }: { me: Me }) {
     void loadList();
     chatRef.current?.refresh();
   });
+
+  // Alt+↑ / Alt+↓ change conversation and "?" opens the list of shortcuts (criteria 13-15, 18, 19).
+  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
+  onKey.current = (e) => {
+    const id = matchShortcut(e, 'idle');
+    if (id !== 'next-conversation' && id !== 'prev-conversation' && id !== 'help') return;
+    if (!shortcutAllowed(id, placeOf(document.activeElement), dialogOpen())) return;
+    if (id === 'help') {
+      e.preventDefault();
+      openHelp();
+      return;
+    }
+    // never over a draft, a file, a reply or a recording (criterion 13a)
+    if (chatRef.current && !chatRef.current.canSwitch()) return;
+    e.preventDefault();
+    const next = neighbourConversation(
+      (items ?? []).map((c) => c.id),
+      selected,
+      id === 'next-conversation' ? 'next' : 'prev',
+    );
+    if (next) setSelected(next);
+  };
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => onKey.current(e);
+    document.addEventListener('keydown', f);
+    return () => document.removeEventListener('keydown', f);
+  }, []);
 
   const noAccess = me.companies.length === 0 && !me.isMaster;
 
@@ -261,6 +323,7 @@ export function Inbox({ me }: { me: Me }) {
             botPref={botPref}
             onBotPrefChange={setBotPref}
             handle={chatRef}
+            onShowShortcuts={openHelp}
             onBack={() => setSelected(null)}
             onChanged={() => void loadList()}
           />
@@ -278,6 +341,7 @@ export function Inbox({ me }: { me: Me }) {
           </section>
         )}
       </div>
+      {help && <ShortcutsDialog onClose={closeHelp} />}
     </div>
   );
 }
@@ -290,6 +354,7 @@ function Chat({
   botPref,
   onBotPrefChange,
   handle,
+  onShowShortcuts,
   onBack,
   onChanged,
 }: {
@@ -299,7 +364,8 @@ function Chat({
   onMarkReadChange: (on: boolean) => void;
   botPref: BotOnResolve;
   onBotPrefChange: (v: BotOnResolve) => void;
-  handle: React.RefObject<{ refresh: () => void } | null>;
+  handle: React.RefObject<ChatHandle | null>;
+  onShowShortcuts: () => void;
   onBack: () => void;
   onChanged: () => void;
 }) {
@@ -385,8 +451,10 @@ function Chat({
     if (on) await refresh(true);
   }
 
+  // what Alt+↑ / Alt+↓ in the inbox may do with this conversation (criterion 13a)
+  const workRef = useRef<() => boolean>(() => true);
   useEffect(() => {
-    handle.current = { refresh: () => void refresh() };
+    handle.current = { refresh: () => void refresh(), canSwitch: () => workRef.current() };
     return () => {
       handle.current = null;
     };
@@ -504,6 +572,7 @@ function Chat({
       return false;
     } finally {
       setBusy(false);
+      focusBox('if-allowed');
     }
   }
 
@@ -542,6 +611,42 @@ function Chat({
     recorder,
   });
 
+  // Focus (criteria 1-5a, 7): the box takes the cursor back after the gestures below. A request
+  // that settles later takes it back only if focus is still in the composer or on the page body.
+  const box = useRef<HTMLTextAreaElement | null>(null);
+  const primaryButton = useRef<HTMLButtonElement | null>(null);
+  const wantFocus = useRef<'now' | 'if-allowed' | null>(null);
+  const [, setFocusTick] = useState(0);
+  const focusBox = useCallback((mode: 'now' | 'if-allowed' = 'now') => {
+    wantFocus.current = mode;
+    setFocusTick((t) => t + 1);
+  }, []);
+  useEffect(() => {
+    const mode = wantFocus.current;
+    const el = box.current;
+    if (!mode || !el) return;
+    if (el.disabled) {
+      // still recording or sending: wait for the box; otherwise it cannot take the cursor
+      if (recorder === 'idle' && !busy) wantFocus.current = null;
+      return;
+    }
+    wantFocus.current = null;
+    if (mode === 'if-allowed' && !mayRefocus(placeOf(document.activeElement))) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  });
+  // recording: the primary button ("Enviar") takes focus so Enter sends; afterwards the box
+  const wasRecording = useRef(false);
+  useEffect(() => {
+    if (recorder === 'recording') {
+      wasRecording.current = true;
+      if (mayRefocus(placeOf(document.activeElement))) primaryButton.current?.focus();
+    } else if (recorder === 'idle' && wasRecording.current) {
+      wasRecording.current = false;
+      focusBox('if-allowed');
+    }
+  }, [recorder, focusBox]);
+
   function primary() {
     if (action === 'record') void voice.current?.start(id);
     else if (action === 'send-voice') voice.current?.finish(true);
@@ -549,7 +654,9 @@ function Chat({
   }
 
   async function send() {
-    if (recorder !== 'idle') return;
+    // the box stays editable while sending: a second Enter waits for the first (criterion 2)
+    if (recorder !== 'idle' || busy) return;
+    const sent = text;
     if (file && !noteMode) {
       const kind = uploadKindOf(file.type);
       const caption = kind === 'audio' ? '' : text.trim();
@@ -557,7 +664,7 @@ function Chat({
       if (!ok) return;
       setFile(null);
       if (kind !== 'audio') {
-        setText('');
+        setText((cur) => remainingText(cur, sent));
         return;
       }
       // an audio file has no caption: what was typed goes as its own message
@@ -577,7 +684,7 @@ function Chat({
           ...(replyTo && !noteMode ? { quotedMessageId: replyTo.id } : {}),
         },
       });
-      setText('');
+      setText((cur) => remainingText(cur, sent));
       setReplyTo(null);
       clientId.current = null;
       onChanged();
@@ -590,10 +697,62 @@ function Chat({
       } else setError(errorText(undefined));
     } finally {
       setBusy(false);
+      focusBox('if-allowed');
     }
   }
 
   const can = detail?.canAct;
+  const boxDisabled = recorder !== 'idle' || (!noteMode && !can?.reply);
+  workRef.current = () =>
+    canSwitchConversation({
+      text,
+      hasFile: !!file,
+      replying: !!replyTo && !noteMode,
+      recording: recorder !== 'idle',
+    });
+
+  // opening the conversation on a desktop puts the cursor in the box (criterion 4)
+  const openedFocus = useRef(false);
+  useEffect(() => {
+    if (openedFocus.current || !detail) return;
+    openedFocus.current = true;
+    const fine = window.matchMedia?.('(pointer: fine)').matches ?? false;
+    if (focusOnOpen({ finePointer: fine, boxEnabled: !boxDisabled })) focusBox();
+  });
+
+  // The composer's shortcuts (criteria 6, 8, 9, 14, 18, 19).
+  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
+  onKey.current = (e) => {
+    const id = matchShortcut(e, recorder === 'idle' ? 'idle' : 'recording');
+    if (!id || !shortcutAllowed(id, placeOf(document.activeElement), dialogOpen())) return;
+    if (id === 'record') {
+      e.preventDefault();
+      if (action === 'record' && !primaryDisabled) primary();
+    } else if (id === 'cancel-recording' || id === 'cancel-reply') {
+      const what = escapeAction({
+        recording: recorder !== 'idle',
+        replying: !!replyTo && !noteMode,
+      });
+      if (!what) return;
+      e.preventDefault();
+      if (what === 'cancel-recording') voice.current?.finish(false);
+      else {
+        setReplyTo(null);
+        focusBox();
+      }
+    } else if (id === 'attach') {
+      e.preventDefault();
+      if (!noteMode && recorder === 'idle' && !busy && can?.reply) fileInput.current?.click();
+    } else if (id === 'focus-box') {
+      e.preventDefault();
+      focusBox();
+    }
+  };
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => onKey.current(e);
+    document.addEventListener('keydown', f);
+    return () => document.removeEventListener('keydown', f);
+  }, []);
   const actions = (() => {
     if (!detail || !can) return [];
     const list: { label: string; run: () => void; primary?: boolean }[] = [];
@@ -713,7 +872,14 @@ function Chat({
           <Bubble
             key={m.id}
             m={m}
-            onReply={!noteMode && can?.reply ? () => setReplyTo(m) : undefined}
+            onReply={
+              !noteMode && can?.reply
+                ? () => {
+                    setReplyTo(m);
+                    focusBox();
+                  }
+                : undefined
+            }
           />
         ))}
         <div ref={bottom} />
@@ -727,12 +893,23 @@ function Chat({
         {replyTo && !noteMode && (
           <div className="replying">
             <span>Respondendo: {replyTo.text ?? kindLabel(replyTo) ?? ''}</span>
-            <button type="button" className="link" onClick={() => setReplyTo(null)}>
-              cancelar
-            </button>
+            <Tip label="Cancelar resposta" shortcut="cancel-reply">
+              <button
+                type="button"
+                className="link"
+                aria-keyshortcuts={ariaKeys('cancel-reply')}
+                onClick={() => {
+                  setReplyTo(null);
+                  focusBox();
+                }}
+              >
+                cancelar
+              </button>
+            </Tip>
           </div>
         )}
         <textarea
+          ref={box}
           title="Enter para enviar, Shift + Enter para uma nova linha"
           aria-label={noteMode ? 'Nota interna' : 'Mensagem'}
           placeholder={
@@ -751,14 +928,21 @@ function Chat({
               void send();
             }
           }}
-          disabled={busy || recorder !== 'idle' || (!noteMode && !can?.reply)}
+          disabled={boxDisabled}
         />
         {file && !noteMode && (
           <div className="attachment">
             <span>
               <Icon name="attach" /> {file.name} · {fileSize(file.size)}
             </span>
-            <button type="button" className="link" onClick={() => pickFile(null)}>
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                pickFile(null);
+                focusBox();
+              }}
+            >
               remover
             </button>
           </div>
@@ -771,17 +955,22 @@ function Chat({
                 type="file"
                 hidden
                 aria-label="Arquivo"
-                onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+                onChange={(e) => {
+                  pickFile(e.target.files?.[0] ?? null);
+                  focusBox();
+                }}
               />
-              <button
-                type="button"
-                title="Anexar arquivo"
-                aria-label="Anexar arquivo"
-                disabled={busy || !can?.reply}
-                onClick={() => fileInput.current?.click()}
-              >
-                <Icon name="attach" />
-              </button>
+              <Tip label="Anexar arquivo" shortcut="attach">
+                <button
+                  type="button"
+                  aria-label="Anexar arquivo"
+                  aria-keyshortcuts={ariaKeys('attach')}
+                  disabled={busy || !can?.reply}
+                  onClick={() => fileInput.current?.click()}
+                >
+                  <Icon name="attach" />
+                </button>
+              </Tip>
             </>
           )}
           {recorder !== 'idle' ? (
@@ -790,36 +979,62 @@ function Chat({
               {recorder === 'starting'
                 ? 'Abrindo o microfone…'
                 : `Gravando ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}
-              <button type="button" onClick={() => voice.current?.finish(false)}>
-                Cancelar
-              </button>
+              <Tip label="Cancelar gravação" shortcut="cancel-recording">
+                <button
+                  type="button"
+                  aria-keyshortcuts={ariaKeys('cancel-recording')}
+                  onClick={() => voice.current?.finish(false)}
+                >
+                  Cancelar
+                </button>
+              </Tip>
             </span>
           ) : (
-            <label className="note-toggle">
-              <input
-                type="checkbox"
-                checked={noteMode}
-                onChange={(e) => setNoteMode(e.target.checked)}
-              />{' '}
-              <Icon name="note" size={16} />
-              Nota interna
-            </label>
+            <Tip label="Nota interna: só a equipe vê">
+              <label className="note-toggle">
+                <input
+                  type="checkbox"
+                  checked={noteMode}
+                  onChange={(e) => {
+                    setNoteMode(e.target.checked);
+                    focusBox();
+                  }}
+                />{' '}
+                <Icon name="note" size={16} />
+                Nota interna
+              </label>
+            </Tip>
           )}
           <span className="spacer" />
-          <button
-            type="button"
-            className={`primary${action === 'record' ? ' mic' : ''}`}
-            disabled={primaryDisabled}
-            title={action === 'record' ? 'Gravar áudio' : undefined}
-            aria-label={action === 'record' ? 'Gravar áudio' : undefined}
-            onClick={primary}
-          >
-            {action !== 'record' && COMPOSER_LABEL[action]}
-            <Icon
-              name={action === 'note' ? 'lock' : action === 'record' ? 'mic' : 'send'}
-              size={16}
-            />
-          </button>
+          <Tip label="Atalhos de teclado" shortcut="help">
+            <button
+              type="button"
+              className="keys-button"
+              aria-label="Atalhos de teclado"
+              aria-keyshortcuts={ariaKeys('help')}
+              aria-haspopup="dialog"
+              onClick={onShowShortcuts}
+            >
+              <Icon name="keyboard" />
+            </button>
+          </Tip>
+          <Tip label={PRIMARY_TIP[action].label} shortcut={PRIMARY_TIP[action].shortcut}>
+            <button
+              ref={primaryButton}
+              type="button"
+              className={`primary${action === 'record' ? ' mic' : ''}`}
+              disabled={primaryDisabled}
+              aria-label={action === 'record' ? 'Gravar áudio' : undefined}
+              aria-keyshortcuts={ariaKeys(PRIMARY_TIP[action].shortcut)}
+              onClick={primary}
+            >
+              {action !== 'record' && COMPOSER_LABEL[action]}
+              <Icon
+                name={action === 'note' ? 'lock' : action === 'record' ? 'mic' : 'send'}
+                size={16}
+              />
+            </button>
+          </Tip>
         </div>
       </div>
       {askBot && detail.bot && (
@@ -910,15 +1125,11 @@ export function Bubble({ m, onReply }: { m: TimelineItem; onReply?: (() => void)
           </span>
         )}
         {onReply && m.kind !== 'note' && !m.deletedAt && (
-          <button
-            type="button"
-            className="link"
-            aria-label="Responder"
-            title="Responder"
-            onClick={onReply}
-          >
-            <Icon name="reply" size={15} />
-          </button>
+          <Tip label="Responder">
+            <button type="button" className="link" aria-label="Responder" onClick={onReply}>
+              <Icon name="reply" size={15} />
+            </button>
+          </Tip>
         )}
       </div>
     </div>

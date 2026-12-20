@@ -93,7 +93,35 @@ try {
       text: 'Oi, quero um orçamento',
       waTimestamp: new Date(),
     });
+    // 14-chat-focus-keys: a second, older conversation for Alt+↓ / Alt+↑ (criterion 13)
+    const [contact2] = await tx
+      .insert(schema.contacts)
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        name: 'Bia Cliente',
+        phone: '5548936180002',
+        jid: '5548936180002@s.whatsapp.net',
+      })
+      .returning();
+    if (!contact2) throw new Error('seed');
+    const [conversation2] = await tx
+      .insert(schema.conversations)
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        waNumberId: number.id,
+        contactId: contact2.id,
+        status: 'open',
+        ownerType: 'user',
+        ownerUserId: ana.id,
+        lastMessagePreview: 'Bom dia',
+        lastMessageAt: new Date(Date.now() - 3_600_000),
+      })
+      .returning();
+    if (!conversation2) throw new Error('seed');
     return {
+      secondConversationId: conversation2.id,
       companyId: main.id,
       otherCompanyId: other.id,
       contactId: contact.id,
