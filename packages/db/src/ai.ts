@@ -724,7 +724,10 @@ export async function checkAgentDraft(
   if (draft.instructions.length > INSTRUCTIONS_MAX)
     throw new InboxError(400, 'invalid_instructions');
   const t = draft.temperature;
-  if (t !== null && (!Number.isFinite(t) || t < 0 || t > 2 || Math.round(t * 100) !== t * 100)) {
+  if (
+    t !== null &&
+    (!Number.isFinite(t) || t < 0 || t > 2 || Math.abs(Math.round(t * 100) - t * 100) > 1e-6)
+  ) {
     throw new InboxError(400, 'invalid_temperature');
   }
   if (

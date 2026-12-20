@@ -103,7 +103,7 @@ test('a master adds a connection, tests it and an AI agent answers in "Testar"',
 
   const config = page.getByRole('region', { name: 'Configuração' });
   await config.getByRole('combobox', { name: /^Conexão/ }).selectOption({ label: `Fake ${tag}` });
-  await config.getByRole('textbox', { name: /^Modelo/ }).fill('modelo-a');
+  await config.getByPlaceholder('Ex.: gpt-4o-mini').fill('modelo-a');
   await config.getByLabel('Instruções').fill('Você é o vendedor da loja.');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByRole('status').first()).toHaveText('Salvo.');

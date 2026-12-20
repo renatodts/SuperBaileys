@@ -352,6 +352,15 @@ describe('S2: AI agents', () => {
       (await bruno.patch(`/ai-agents/${agentId}`, body)).json().error;
     expect(await err({ temperature: 2.5 })).toBe('invalid_temperature');
     expect(await err({ temperature: 0.123 })).toBe('invalid_temperature');
+    // review fix: every two-decimal value from 0 to 2 is accepted, float products included
+    for (const t of [0.07, 0.14, 0.29, 0.57, 1.1, 1.13, 1.15, 2]) {
+      expect((await bruno.patch(`/ai-agents/${agentId}`, { temperature: t })).json()).toMatchObject(
+        {
+          temperature: t,
+        },
+      );
+    }
+    await bruno.patch(`/ai-agents/${agentId}`, { temperature: 0.35 });
     expect(await err({ maxTokens: 8001 })).toBe('invalid_max_tokens');
     expect(await err({ maxTokens: 0 })).toBe('invalid_max_tokens');
     expect(await err({ model: '' })).toBe('invalid_model');

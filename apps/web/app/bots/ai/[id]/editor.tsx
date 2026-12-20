@@ -6,6 +6,8 @@ import {
   aiErrorText,
   type ConnectionChoice,
   LGPD_NOTICE,
+  parseMaxTokens,
+  parseTemperature,
 } from '../../../../lib/ai';
 import { ApiError, api } from '../../../../lib/client';
 import type { Me } from '../../../../lib/types';
@@ -31,10 +33,18 @@ const draftOf = (a: AiAgentDetail): Draft => ({
   maxTokens: String(a.maxTokens),
 });
 
-/** The number typed in a field, or NaN so the api answers with the field's own error. */
-const numberOf = (s: string) => (s.trim() === '' ? Number.NaN : Number(s.replace(',', '.')));
-
-export const temperatureOf = (s: string) => (s.trim() === '' ? null : numberOf(s));
+/** The draft as the api takes it, or the code of the field typed wrong (review fix). */
+export function draftBody(
+  d: Draft,
+):
+  | { ok: true; temperature: number | null; maxTokens: number }
+  | { ok: false; code: 'invalid_temperature' | 'invalid_max_tokens' } {
+  const t = parseTemperature(d.temperature);
+  if (!t.ok) return { ok: false, code: 'invalid_temperature' };
+  const maxTokens = parseMaxTokens(d.maxTokens);
+  if (maxTokens === undefined) return { ok: false, code: 'invalid_max_tokens' };
+  return { ok: true, temperature: t.value, maxTokens };
+}
 
 const errText = (err: unknown) =>
   aiErrorText(
@@ -115,9 +125,14 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
 
   async function save() {
     if (!draft) return;
-    setBusy(true);
     setError(null);
     setNotice(null);
+    const body = draftBody(draft);
+    if (!body.ok) {
+      setError(aiErrorText(body.code, {}, 'agent'));
+      return;
+    }
+    setBusy(true);
     try {
       const saved = await api<AiAgentDetail>(`/ai-agents/${id}`, {
         method: 'PATCH',
@@ -126,8 +141,8 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
           connectionId: draft.connectionId,
           model: draft.model,
           instructions: draft.instructions,
-          temperature: temperatureOf(draft.temperature),
-          maxTokens: numberOf(draft.maxTokens),
+          temperature: body.temperature,
+          maxTokens: body.maxTokens,
         },
       });
       setAgent(saved);
@@ -161,6 +176,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
   }
 
   const listId = `models-${id}`;
+  const checked = draftBody(draft);
   const chosen = connections.find((c) => c.id === draft.connectionId);
 
   return (
@@ -278,13 +294,18 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
           <AiTester
             companyId={agent.companyId}
             agentId={agent.id}
-            draft={{
-              connectionId: draft.connectionId,
-              model: draft.model,
-              instructions: draft.instructions,
-              temperature: temperatureOf(draft.temperature),
-              maxTokens: numberOf(draft.maxTokens),
-            }}
+            draft={
+              checked.ok
+                ? {
+                    connectionId: draft.connectionId,
+                    model: draft.model,
+                    instructions: draft.instructions,
+                    temperature: checked.temperature,
+                    maxTokens: checked.maxTokens,
+                  }
+                : null
+            }
+            problem={checked.ok ? null : aiErrorText(checked.code, {}, 'agent')}
           />
         </div>
       </main>

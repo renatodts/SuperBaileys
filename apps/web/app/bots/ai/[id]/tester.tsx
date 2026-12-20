@@ -32,10 +32,13 @@ export function AiTester({
   companyId,
   agentId,
   draft,
+  problem,
 }: {
   companyId: string;
   agentId: string;
-  draft: AgentDraft;
+  /** Null while a field of the editor is typed wrong; `problem` then says which. */
+  draft: AgentDraft | null;
+  problem: string | null;
 }) {
   const [lines, setLines] = useState<Line[]>([]);
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -47,6 +50,10 @@ export function AiTester({
     e.preventDefault();
     const input = text.trim();
     if (!input || busy) return;
+    if (!draft) {
+      setError(problem);
+      return;
+    }
     setText('');
     setError(null);
     setBusy(true);
