@@ -3,6 +3,7 @@
 import { use, useEffect, useState } from 'react';
 import { accountErrorText } from '../../../lib/accounts';
 import { ApiError, api } from '../../../lib/client';
+import { BrandMark } from '../../brand';
 import { ErrorLine, useRunner } from '../../ui';
 
 /** Password reset link (05-accounts criterion 30). */
@@ -41,6 +42,7 @@ export default function ResetPage({ params }: { params: Promise<{ token: string 
   return (
     <main className="login">
       <form onSubmit={submit}>
+        <BrandMark size="login" />
         <h1>Nova senha</h1>
         {gone && <p>{gone}</p>}
         {email && (

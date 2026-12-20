@@ -2,10 +2,14 @@
 
 import { use, useEffect, useState } from 'react';
 import { accountErrorText, INVITE_GONE, type InviteRole, ROLE_LABEL } from '../../../lib/accounts';
+import { type Brand, brandOrDefault, brandVars } from '../../../lib/brand';
 import { ApiError, api } from '../../../lib/client';
+import { BrandMark } from '../../brand';
 import { ErrorLine, useRunner } from '../../ui';
 
 interface InvitationView {
+  /** 06-white-label criterion 23: the invited agency's brand. */
+  brand?: Brand;
   agencyName: string;
   companyName: string | null;
   role: InviteRole;
@@ -57,6 +61,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
     return (
       <main className="login">
         <form onSubmit={(e) => e.preventDefault()}>
+          <BrandMark size="login" />
           <h1>Convite</h1>
           <p>{gone}</p>
         </form>
@@ -65,9 +70,12 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
   }
   if (!view || me === undefined) return null;
 
+  const brand = brandOrDefault(view.brand);
+  const style = brandVars(brand);
   const where = view.companyName ? `${view.companyName} (${view.agencyName})` : view.agencyName;
   const header = (
     <>
+      <BrandMark brand={brand} size="login" />
       <h1>Convite para {where}</h1>
       <p>
         Papel: <strong>{ROLE_LABEL[view.role]}</strong>
@@ -80,7 +88,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
   if (view.accountExists) {
     const sameAccount = me && me.user.email.toLowerCase() === view.email.toLowerCase();
     return (
-      <main className="login">
+      <main className="login" style={style}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -116,7 +124,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
   }
 
   return (
-    <main className="login">
+    <main className="login" style={style}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

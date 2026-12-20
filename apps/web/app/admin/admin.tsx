@@ -10,6 +10,7 @@ import {
   slugify,
   usageText,
 } from '../../lib/accounts';
+import { domainLink } from '../../lib/brand';
 import { api } from '../../lib/client';
 import type { Me } from '../../lib/types';
 import { AuditList } from '../audit';
@@ -24,6 +25,7 @@ interface Agency {
   status: 'active' | 'blocked';
   limits: Limits;
   usage: { companies: number; numbers: number; users: number };
+  domain: string | null;
 }
 interface FoundUser {
   id: string;
@@ -96,7 +98,7 @@ export function Admin({ me }: { me: Me }) {
 
 function Agencies() {
   const [list, setList] = useState<Agency[] | null>(null);
-  const [link, setLink] = useState<string | null>(null);
+  const [link, setLink] = useState<{ url: string; alt: string | null } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [slug, setSlug] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
@@ -128,7 +130,7 @@ function Agencies() {
       }),
     );
     if (!r) return;
-    setLink(inviteLink(window.location.origin, r.invitation.token));
+    setLink({ url: inviteLink(window.location.origin, r.invitation.token), alt: null });
     form.reset();
     setSlug('');
     setSlugTouched(false);
@@ -143,7 +145,11 @@ function Agencies() {
     const r = await run(() =>
       api(`/admin/agencies/${id}`, {
         method: 'PATCH',
-        body: { name: String(f.get('name') ?? ''), limits },
+        body: {
+          name: String(f.get('name') ?? ''),
+          limits,
+          domain: String(f.get('domain') ?? '').trim() || null,
+        },
       }),
     );
     if (r) {
@@ -157,7 +163,11 @@ function Agencies() {
     await load();
   }
 
-  async function newMasterLink(e: React.FormEvent<HTMLFormElement>, id: string) {
+  async function newMasterLink(
+    e: React.FormEvent<HTMLFormElement>,
+    id: string,
+    domain: string | null,
+  ) {
     e.preventDefault();
     const email = String(new FormData(e.currentTarget).get('email') ?? '');
     const r = await run(() =>
@@ -166,13 +176,18 @@ function Agencies() {
         body: { email },
       }),
     );
-    if (r) setLink(inviteLink(window.location.origin, r.token));
+    if (r) {
+      const url = inviteLink(window.location.origin, r.token);
+      setLink({ url, alt: domainLink(domain, url) });
+    }
   }
 
   return (
     <section>
       <ErrorLine error={error} />
-      {link && <OnceLink url={link} note={ONCE_NOTE} onClose={() => setLink(null)} />}
+      {link && (
+        <OnceLink url={link.url} altUrl={link.alt} note={ONCE_NOTE} onClose={() => setLink(null)} />
+      )}
       <h2>Nova agência</h2>
       <form className="inline" onSubmit={create} aria-label="Nova agência">
         <label>
@@ -216,6 +231,7 @@ function Agencies() {
           <thead>
             <tr>
               <th>Agência</th>
+              <th>Domínio</th>
               <th>Status</th>
               <th>Empresas</th>
               <th>Números</th>
@@ -231,6 +247,7 @@ function Agencies() {
                   <br />
                   <span className="muted">{a.slug}</span>
                 </td>
+                <td>{a.domain ?? '—'}</td>
                 <td>
                   <span className={a.status === 'active' ? 'badge' : 'badge warn'}>
                     {a.status === 'active' ? 'Ativa' : 'Bloqueada'}
@@ -274,13 +291,21 @@ function Agencies() {
                           <input name="name" defaultValue={a.name} required maxLength={80} />
                         </label>
                         <LimitInputs limits={a.limits} />
+                        <label>
+                          Domínio próprio
+                          <input name="domain" defaultValue={a.domain ?? ''} maxLength={253} />
+                          <span className="muted">
+                            Ex.: painel.suaagencia.com.br. Depois de salvar, siga o passo a passo do
+                            README para apontar o DNS e ativar o HTTPS.
+                          </span>
+                        </label>
                         <button type="submit" className="primary" disabled={busy}>
                           Salvar
                         </button>
                       </form>
                       <form
                         className="inline"
-                        onSubmit={(e) => void newMasterLink(e, a.id)}
+                        onSubmit={(e) => void newMasterLink(e, a.id, a.domain)}
                         aria-label="Novo link de master"
                       >
                         <label>

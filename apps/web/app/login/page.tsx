@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { safeNext } from '../../lib/accounts';
 import { ApiError, api } from '../../lib/client';
+import { BrandMark } from '../brand';
 
 export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +50,7 @@ export default function LoginPage() {
   return (
     <main className="login">
       <form onSubmit={submit}>
+        <BrandMark size="login" />
         <h1>Entrar</h1>
         {notice && (
           <p className="ok" role="status">

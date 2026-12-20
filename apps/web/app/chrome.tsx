@@ -1,8 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { canWork } from '../lib/brand';
 import { api } from '../lib/client';
 import type { Me, NumberItem } from '../lib/types';
+import { BrandMark, useBrand } from './brand';
 
 export interface RealtimeEvent {
   kind: 'conversation' | 'message' | 'number';
@@ -43,6 +45,7 @@ export function TopBar({
   me: Me;
   current: 'inbox' | 'numbers' | 'team' | 'admin' | 'profile';
 }) {
+  const brand = useBrand();
   async function logout() {
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
     window.location.href = '/login';
@@ -53,14 +56,18 @@ export function TopBar({
   }
   return (
     <div className="topbar">
-      <span className="brand">SuperBaileys</span>
+      <BrandMark />
       <nav>
-        <a href="/" aria-current={current === 'inbox' ? 'page' : undefined}>
-          Conversas
-        </a>
-        <a href="/numbers" aria-current={current === 'numbers' ? 'page' : undefined}>
-          Números
-        </a>
+        {canWork(me) && (
+          <>
+            <a href="/" aria-current={current === 'inbox' ? 'page' : undefined}>
+              Conversas
+            </a>
+            <a href="/numbers" aria-current={current === 'numbers' ? 'page' : undefined}>
+              Números
+            </a>
+          </>
+        )}
         {me.canManageTeam && (
           <a href="/team" aria-current={current === 'team' ? 'page' : undefined}>
             Equipe
@@ -72,7 +79,7 @@ export function TopBar({
           </a>
         )}
       </nav>
-      {me.agencies.length > 1 && (
+      {me.agencies.length > 1 && !brand.pinned && (
         <select
           aria-label="Agência"
           value={me.activeAgencyId ?? ''}

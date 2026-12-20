@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { accountErrorText } from '../lib/accounts';
+import { DOMAIN_LINK_LABEL } from '../lib/brand';
 import { ApiError, api } from '../lib/client';
 import type { Me } from '../lib/types';
 
@@ -32,28 +33,42 @@ export function OnceLink({
   url,
   note,
   onClose,
+  altUrl,
 }: {
   url: string;
   note: string;
   onClose: () => void;
+  /** The same link on the agency's own domain (06-white-label criteria 20, 24). */
+  altUrl?: string | null;
 }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
+  const [copied, setCopied] = useState<string | null>(null);
+  async function copy(value: string) {
     try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
+      await navigator.clipboard.writeText(value);
+      setCopied(value);
     } catch {
-      setCopied(false);
+      setCopied(null);
     }
   }
   return (
     <div className="once" role="status">
       <code>{url}</code>
+      {altUrl && (
+        <>
+          <p className="muted">{DOMAIN_LINK_LABEL}</p>
+          <code>{altUrl}</code>
+        </>
+      )}
       <p className="muted">{note}</p>
       <div className="row-actions">
-        <button type="button" className="primary" onClick={() => void copy()}>
-          {copied ? 'Copiado' : 'Copiar link'}
+        <button type="button" className="primary" onClick={() => void copy(url)}>
+          {copied === url ? 'Copiado' : 'Copiar link'}
         </button>
+        {altUrl && (
+          <button type="button" onClick={() => void copy(altUrl)}>
+            {copied === altUrl ? 'Copiado' : 'Copiar link do domínio'}
+          </button>
+        )}
         <button type="button" onClick={onClose}>
           Fechar
         </button>

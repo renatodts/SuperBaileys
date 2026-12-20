@@ -91,6 +91,20 @@ export function accountErrorText(code: string | undefined, body: Record<string, 
       return `Este convite é para ${String(body.email ?? 'outro e-mail')}. Saia e entre com essa conta.`;
     case 'invalid_request':
       return 'Confira os campos e tente de novo.';
+    // 06-white-label criteria 8, 14, 20
+    case 'domain_taken':
+      return 'Este domínio já é de outra agência.';
+    case 'domain_in_use':
+      return 'Você está usando este domínio agora.';
+    case 'invalid_domain':
+      return 'Domínio inválido.';
+    case 'low_contrast':
+      return 'Essa cor deixa o texto dos botões ilegível. Escolha uma cor mais escura.';
+    case 'unsupported_image':
+    case 'too_large':
+      return 'Use PNG, JPEG ou WebP de até 512 KB.';
+    case 'storage_unavailable':
+      return 'Não foi possível guardar o arquivo agora. Tente de novo.';
     default:
       return 'Algo deu errado. Tente de novo.';
   }
@@ -122,6 +136,12 @@ export function auditSentence(item: AuditItem): string {
       return `${who} criou a agência ${s('name')}`;
     case 'agency.updated':
       return `${who} alterou o nome ou os limites da agência`;
+    case 'agency.branding_updated':
+      return `${who} alterou a marca da agência`;
+    case 'agency.domain_set': {
+      const to = d.to ? String(d.to) : null;
+      return to ? `${who} definiu o domínio próprio ${to}` : `${who} removeu o domínio próprio`;
+    }
     case 'agency.blocked':
       return `${who} bloqueou a agência ${s('name')}`;
     case 'agency.unblocked':
