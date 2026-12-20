@@ -212,6 +212,35 @@ describe('wa CLI', () => {
     expect((await run(['list'])).out).toContain(ok);
   });
 
+  it('connect on a number that is already connected and alive returns at once (review fix)', async () => {
+    const id = await addNumber();
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(schema.waNumbers)
+        .set({
+          desiredState: 'running',
+          status: 'connected',
+          phone: '5511999998888',
+          lastStatusAt: new Date(Date.now() - 3_600_000),
+          lastSeenAt: new Date(),
+        })
+        .where(eq(schema.waNumbers.id, id)),
+    );
+    expect(await run(['connect', id, '--timeout', '2'])).toEqual({
+      code: 0,
+      out: 'connected 5511999998888',
+    });
+  });
+
+  it('list shows when the number last had a message (review fix)', async () => {
+    const id = await addNumber();
+    const at = new Date('2026-12-20T05:00:00Z');
+    await withSystem(owner.db, (tx) =>
+      tx.update(schema.waNumbers).set({ lastMessageAt: at }).where(eq(schema.waNumbers.id, id)),
+    );
+    expect((await run(['list'])).out).toContain(`msg=${at.toISOString()}`);
+  });
+
   it('prints usage and exits 1 for an unknown command', async () => {
     const { code, out } = await run(['frobnicate']);
     expect(code).toBe(1);

@@ -77,6 +77,8 @@ async function isLinked(ctx: WaCliContext, n: WaNumber): Promise<boolean> {
 }
 
 const FINAL_FAILURES = new Set(['qr_expired', 'logged_out', 'forbidden']);
+/** A connected number whose heartbeat (every 30 s) is this recent is live. */
+const ALIVE_MS = 60_000;
 
 /** Waits for the number to report `connected` after `since`, printing QR or pairing code as they come. */
 async function waitConnected(
@@ -91,11 +93,18 @@ async function waitConnected(
   while (Date.now() < deadline) {
     const row = await getWaNumber(ctx.ownerDb, n.id);
     const fresh = row?.lastStatusAt && row.lastStatusAt.getTime() >= since.getTime();
-    if (row && fresh && row.status === 'connected') {
+    // An already-open session publishes no new `connected`: its recent heartbeat proves it.
+    const alive =
+      row?.status === 'connected' &&
+      row.desiredState === 'running' &&
+      !!row.lastSeenAt &&
+      Date.now() - row.lastSeenAt.getTime() <= ALIVE_MS;
+    if (row && ((fresh && row.status === 'connected') || alive)) {
       ctx.out(`connected ${row.phone ?? ''}`.trim());
       return EXIT.ok;
     }
-    if (row && fresh && FINAL_FAILURES.has(row.status)) {
+    const parked = row?.status === 'disconnected' && row.desiredState === 'stopped';
+    if (row && fresh && (FINAL_FAILURES.has(row.status) || parked)) {
       ctx.out(`${row.status}${row.statusReason ? ` (${row.statusReason})` : ''}`);
       return EXIT.timeout;
     }
@@ -121,6 +130,7 @@ function formatRow(n: WaNumber): string {
     `desired=${n.desiredState}`,
     n.phone ?? '-',
     `seen=${n.lastSeenAt?.toISOString() ?? '-'}`,
+    `msg=${n.lastMessageAt?.toISOString() ?? '-'}`,
     JSON.stringify(n.label),
   ].join('  ');
 }

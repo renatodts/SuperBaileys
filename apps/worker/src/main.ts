@@ -26,6 +26,27 @@ runMain(logger, async () => {
   const waWorkers = startWaWorkers(redis, db.db);
   for (const w of waWorkers) {
     w.on('failed', (job, err) => logger.warn({ queue: w.name, jobId: job?.id, err }, 'job failed'));
+    w.on('completed', (job) => {
+      const d = job.data as {
+        numberId?: string;
+        waMessageId?: string;
+        kind?: string;
+        change?: string;
+        status?: string;
+      };
+      if (d.status === 'heartbeat') return;
+      logger.info(
+        {
+          queue: w.name,
+          numberId: d.numberId,
+          waMessageId: d.waMessageId,
+          kind: d.kind,
+          change: d.change,
+          status: d.status,
+        },
+        'processed',
+      );
+    });
   }
 
   const health = await startHealthServer(config.PORT, {
