@@ -9,6 +9,8 @@ const paths = {
   mic: 'M9 5a3 3 0 1 1 6 0v7a3 3 0 1 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1m-7 8v3',
   send: 'm3 3 19 9-19 9 3-9ZM6 12h15',
   reply: 'm9 5-7 7 7 7v-4q9-1 13 4-1-10-13-10Z',
+  keyboard:
+    'M3 6h18q1 0 1 1v10q0 1-1 1H3q-1 0-1-1V7q0-1 1-1ZM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10',
   box: 'M3 13 6 4h12l3 9v7H3ZM3 13h5l2 3h4l2-3h5',
   plus: 'M5 12h14M12 5v14',
   note: 'M4 3h16v12l-6 6H4ZM14 21v-6h6M8 8h8m-8 4h4',

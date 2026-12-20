@@ -1,0 +1,186 @@
+'use client';
+
+// Tooltips with keycaps and the "Atalhos de teclado" dialog (14-chat-focus-keys). The keys come
+// from `lib/shortcuts.ts`; how to use these is in `.specs/ui-guidelines.md`.
+
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
+import {
+  formatKeys,
+  isMacPlatform,
+  type Place,
+  SHORTCUT_GROUPS,
+  SHORTCUTS,
+  type ShortcutId,
+} from '../lib/shortcuts';
+import { Modal } from './ui';
+
+const HOVER_DELAY_MS = 400;
+
+/** Whether this device is a Mac (or iPad / iPhone with a keyboard), for ⌥ instead of Alt. */
+export function useMac(): boolean {
+  const [mac, setMac] = useState(false);
+  useEffect(() => {
+    const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+    setMac(isMacPlatform(nav.userAgentData?.platform || nav.platform || nav.userAgent));
+  }, []);
+  return mac;
+}
+
+export function Keycaps({ id, mac }: { id: ShortcutId; mac: boolean }) {
+  return (
+    <span className="keycaps">
+      {formatKeys(id, mac).map((k) => (
+        <kbd key={k}>{k}</kbd>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * A tooltip with the action's label and its keycaps (criteria 10, 12): after 400 ms of hover with a
+ * mouse or pen, at once on keyboard focus, never on a tap; hidden on leave, blur or Esc. Drawn in
+ * the top layer (popover) so the composer's scroll box never cuts it. The wrapped control keeps its
+ * own accessible name and carries `aria-keyshortcuts` itself.
+ */
+export function Tip({
+  label,
+  shortcut,
+  children,
+}: {
+  label: string;
+  shortcut?: ShortcutId | undefined;
+  children: ReactNode;
+}) {
+  const mac = useMac();
+  const wrap = useRef<HTMLSpanElement>(null);
+  const tip = useRef<HTMLSpanElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tipId = useId();
+
+  function place() {
+    const el = tip.current;
+    const anchor = wrap.current?.firstElementChild ?? wrap.current;
+    if (!el || !anchor) return;
+    const r = anchor.getBoundingClientRect();
+    const t = el.getBoundingClientRect();
+    const left = Math.min(
+      Math.max(8, r.left + r.width / 2 - t.width / 2),
+      window.innerWidth - t.width - 8,
+    );
+    const above = r.top - t.height - 8;
+    el.style.left = `${left}px`;
+    el.style.top = `${above >= 8 ? above : r.bottom + 8}px`;
+  }
+
+  function show() {
+    const el = tip.current;
+    if (!el?.isConnected) return;
+    try {
+      if (!el.matches(':popover-open')) el.showPopover();
+    } catch {
+      return; // no Popover API: the control still has its accessible name
+    }
+    place();
+  }
+
+  const hide = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const el = tip.current;
+    try {
+      if (el?.matches(':popover-open')) el.hidePopover();
+    } catch {
+      // nothing shown
+    }
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') hide();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      hide();
+    };
+  }, [hide]);
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only watches hover and focus of the control it wraps; the control stays the interactive element
+    <span
+      ref={wrap}
+      className="tip-anchor"
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'touch') return;
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(show, HOVER_DELAY_MS);
+      }}
+      onPointerLeave={() => {
+        if (!wrap.current?.contains(document.activeElement)) hide();
+        else if (timer.current) clearTimeout(timer.current);
+      }}
+      onPointerDown={hide}
+      onFocus={(e) => {
+        if (e.target instanceof Element && e.target.matches(':focus-visible')) show();
+      }}
+      onBlur={(e) => {
+        if (!wrap.current?.contains(e.relatedTarget as Node | null)) hide();
+      }}
+    >
+      {children}
+      <span ref={tip} id={tipId} popover="manual" role="tooltip" className="tip">
+        <span>{label}</span>
+        {shortcut && <Keycaps id={shortcut} mac={mac} />}
+      </span>
+    </span>
+  );
+}
+
+/** The list of every shortcut (criterion 15), grouped, read from the registry. */
+export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+  const mac = useMac();
+  return (
+    <Modal label="Atalhos de teclado" onClose={onClose}>
+      <div className="shortcuts">
+        <strong>Atalhos de teclado</strong>
+        {SHORTCUT_GROUPS.map((g) => (
+          <section key={g} aria-label={g}>
+            <h3>{g}</h3>
+            <dl>
+              {SHORTCUTS.filter((s) => s.group === g).map((s) => (
+                <div key={s.id}>
+                  <dt>{s.label}</dt>
+                  <dd>
+                    <Keycaps id={s.id} mac={mac} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+        <button type="button" onClick={onClose}>
+          Fechar
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/** Where focus is, for `shortcutAllowed` and `mayRefocus` (criteria 5a, 18). */
+export function placeOf(el: Element | null): Place {
+  if (!el || el === document.body || el === document.documentElement) return 'body';
+  if (el.closest('dialog[open]')) return 'other';
+  if (el.matches('.composer textarea')) return 'box';
+  if (el.closest('.composer')) return 'composer';
+  const field = el.matches('input, select, textarea, [contenteditable="true"]');
+  if (el.closest('.inbox > .list')) return field ? 'other' : 'list';
+  if (el.closest('.chat .timeline')) return field ? 'other' : 'timeline';
+  // the conversation's own section, when nothing inside it has focus
+  if (el.matches('.chat')) return 'body';
+  return 'other';
+}
+
+/** Whether a modal dialog is open (criterion 19). */
+export function dialogOpen(): boolean {
+  return !!document.querySelector('dialog[open]');
+}
