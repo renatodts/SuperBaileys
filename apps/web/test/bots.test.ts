@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   blankStep,
+  botBlockedText,
   cleanFlow,
   entrySummary,
   type Flow,
@@ -8,6 +9,7 @@ import {
   parseKeywords,
   parseRanges,
   removeStep,
+  resolveChoice,
   unreachableSteps,
 } from '../lib/bots';
 import { activityText } from '../lib/crm';
@@ -117,5 +119,40 @@ describe('unreachable steps (criterion 4)', () => {
     expect(unreachableSteps(flow)).toEqual([]);
     const orphan: Flow = { ...flow, steps: { ...flow.steps, solto: { type: 'end' } } };
     expect(unreachableSteps(orphan)).toEqual(['solto']);
+  });
+});
+
+describe('12-bot-resolve: Resolver and the panel', () => {
+  const bot = { available: true, off: false, contactDisabled: false };
+  it('asks, applies the remembered choice, or resolves plainly (criteria 1, 5, 5a)', () => {
+    expect(resolveChoice('ask', bot)).toBe('ask');
+    expect(resolveChoice('on', bot)).toBe('on');
+    expect(resolveChoice('off', bot)).toBe('off');
+    expect(resolveChoice('on', { ...bot, off: true })).toBe('ask');
+    expect(resolveChoice('off', { ...bot, available: false })).toBe('plain');
+    expect(resolveChoice('ask', { ...bot, contactDisabled: true })).toBe('plain');
+    expect(resolveChoice('ask', undefined)).toBe('plain');
+  });
+
+  it('says why the bot cannot answer now (criterion 12a)', () => {
+    expect(botBlockedText(bot, 'none')).toBeNull();
+    expect(botBlockedText(bot, 'bot')).toBeNull();
+    expect(botBlockedText(bot, 'user')).toBe('Um atendente está com a conversa.');
+    expect(botBlockedText({ ...bot, available: false }, 'none')).toBe(
+      'Nenhum bot ativo neste número.',
+    );
+    expect(botBlockedText({ ...bot, contactDisabled: true }, 'none')).toBe(
+      'O contato está marcado como Não usar bot.',
+    );
+  });
+
+  it('shows the switch in the history (criterion 16)', () => {
+    expect(eventText({ event: 'bot_on', actorName: 'Ana' })).toBe('Ana ligou o bot nesta conversa');
+    expect(eventText({ event: 'bot_off', actorName: 'Ana' })).toBe(
+      'Ana desligou o bot nesta conversa',
+    );
+    expect(eventText({ event: 'bot_end', agentName: 'X', reason: 'conversation_off' })).toBe(
+      'Bot X saiu: bot desligado na conversa',
+    );
   });
 });

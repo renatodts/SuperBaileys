@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import { type ContactDetail, contactName, phoneLabel } from '../../lib/crm';
+import { ConversationBot } from '../bots/conversation-bot';
 import { BotSwitch } from '../bots/switch';
 import { useRealtime } from '../chrome';
 import { ContactDeals } from '../sales/deals';
@@ -17,10 +18,13 @@ import { TagEditor } from './tags';
 export function ContactPanel({
   contactId,
   conversationId,
+  conversationBot,
   onClose,
 }: {
   contactId: string;
   conversationId?: string;
+  /** The bot options of the chat's conversation (12-bot-resolve S2); absent on the contact page. */
+  conversationBot?: Omit<Parameters<typeof ConversationBot>[0], 'conversationId'>;
   onClose: () => void;
 }) {
   const [contact, setContact] = useState<ContactDetail | null>(null);
@@ -88,8 +92,14 @@ export function ContactPanel({
           <BotSwitch
             contactId={contact.id}
             disabled={contact.botDisabled}
-            onChanged={() => void load()}
+            onChanged={() => {
+              void load();
+              conversationBot?.onChanged();
+            }}
           />
+          {conversationId && conversationBot && (
+            <ConversationBot conversationId={conversationId} {...conversationBot} />
+          )}
           <section aria-label="Etiquetas do contato">
             <h3>Etiquetas</h3>
             <TagEditor

@@ -1,0 +1,89 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { BOT_ON_RESOLVE_LABEL, botBlockedText } from '../../lib/bots';
+import { api } from '../../lib/client';
+import type { ConversationBot as Bot, BotOnResolve } from '../../lib/types';
+
+/**
+ * "Bot nesta conversa" and "Ao resolver" in the chat's contact panel (12-bot-resolve criteria
+ * 12, 12a, 14): the switch writes the conversation, the select the user's own preference.
+ */
+export function ConversationBot({
+  conversationId,
+  bot,
+  ownerType,
+  pref,
+  onPrefChange,
+  onChanged,
+}: {
+  conversationId: string;
+  bot: Bot;
+  ownerType: 'none' | 'user' | 'bot';
+  pref: BotOnResolve;
+  onPrefChange: (v: BotOnResolve) => void;
+  onChanged: () => void;
+}) {
+  const [on, setOn] = useState(!bot.off);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setOn(!bot.off), [bot.off]);
+
+  async function toggle(next: boolean) {
+    setBusy(true);
+    setError(null);
+    setOn(next);
+    try {
+      await api(`/conversations/${conversationId}/bot`, { method: 'PUT', body: { on: next } });
+      onChanged();
+    } catch {
+      setOn(!next);
+      setError('Não foi possível salvar.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function choose(next: BotOnResolve) {
+    const before = pref;
+    setError(null);
+    onPrefChange(next);
+    try {
+      await api('/me/preferences', { method: 'PATCH', body: { botOnResolve: next } });
+    } catch {
+      onPrefChange(before);
+      setError('Não foi possível salvar.');
+    }
+  }
+
+  const blocked = on ? botBlockedText(bot, ownerType) : null;
+  return (
+    <div className="bot-switch">
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={busy}
+          onChange={(e) => void toggle(e.target.checked)}
+        />
+        Bot nesta conversa
+      </label>
+      {blocked && <span className="muted">{blocked}</span>}
+      <label className="bot-pref">
+        Ao resolver
+        <select value={pref} onChange={(e) => void choose(e.target.value as BotOnResolve)}>
+          {(Object.keys(BOT_ON_RESOLVE_LABEL) as BotOnResolve[]).map((k) => (
+            <option key={k} value={k}>
+              {BOT_ON_RESOLVE_LABEL[k]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {error && (
+        <span className="error" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}

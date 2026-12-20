@@ -180,3 +180,21 @@ button.link {
   font-size: 0.85rem;
   color: var(--alert);
 }
+
+.bot-pref {
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-basis: 100%;
+}
+.resolve-bot {
+  display: grid;
+  gap: 12px;
+  max-width: 360px;
+}
+.resolve-bot .row-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

@@ -119,6 +119,7 @@ export const END_REASON: Record<string, string> = {
   loop: 'laço no fluxo',
   end: 'encerrou o atendimento',
   idle: 'cliente sem resposta',
+  conversation_off: 'bot desligado na conversa',
 };
 
 export const PROBLEM_TEXT: Record<string, string> = {
@@ -270,6 +271,36 @@ export function unreachableSteps(flow: Flow): string[] {
   }
   return Object.keys(flow.steps).filter((id) => !seen.has(id));
 }
+
+/**
+ * What "Resolver" does (12-bot-resolve criteria 1, 5, 5a; PO condition 1): `plain` resolves as
+ * before; `ask` shows the question; `on`/`off` apply the remembered choice without asking.
+ */
+export function resolveChoice(
+  pref: 'ask' | 'on' | 'off',
+  bot: { available: boolean; off: boolean; contactDisabled: boolean } | undefined,
+): 'plain' | 'ask' | 'on' | 'off' {
+  if (!bot?.available || bot.contactDisabled) return 'plain';
+  if (bot.off) return 'ask';
+  return pref;
+}
+
+/** Why the bot cannot answer this conversation right now (criterion 12a), or null. */
+export function botBlockedText(
+  bot: { available: boolean; contactDisabled: boolean },
+  ownerType: 'none' | 'user' | 'bot',
+): string | null {
+  if (!bot.available) return 'Nenhum bot ativo neste número.';
+  if (bot.contactDisabled) return 'O contato está marcado como Não usar bot.';
+  if (ownerType === 'user') return 'Um atendente está com a conversa.';
+  return null;
+}
+
+export const BOT_ON_RESOLVE_LABEL: Record<'ask' | 'on' | 'off', string> = {
+  ask: 'Perguntar',
+  on: 'Sempre ligar o bot',
+  off: 'Sempre desligar o bot',
+};
 
 export function entrySummary(e: AgentEntry): string {
   if (e.mode === 'after_minutes') return `Após ${e.minutes ?? 5} min sem resposta humana`;
