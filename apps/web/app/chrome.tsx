@@ -36,7 +36,13 @@ export function useRealtime(onEvent: (e: RealtimeEvent) => void, onReconnect?: (
   }, []);
 }
 
-export function TopBar({ me, current }: { me: Me; current: 'inbox' | 'numbers' }) {
+export function TopBar({
+  me,
+  current,
+}: {
+  me: Me;
+  current: 'inbox' | 'numbers' | 'team' | 'admin' | 'profile';
+}) {
   async function logout() {
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
     window.location.href = '/login';
@@ -55,6 +61,16 @@ export function TopBar({ me, current }: { me: Me; current: 'inbox' | 'numbers' }
         <a href="/numbers" aria-current={current === 'numbers' ? 'page' : undefined}>
           Números
         </a>
+        {me.canManageTeam && (
+          <a href="/team" aria-current={current === 'team' ? 'page' : undefined}>
+            Equipe
+          </a>
+        )}
+        {me.isSuperAdmin && (
+          <a href="/admin" aria-current={current === 'admin' ? 'page' : undefined}>
+            Admin
+          </a>
+        )}
       </nav>
       {me.agencies.length > 1 && (
         <select
@@ -70,7 +86,14 @@ export function TopBar({ me, current }: { me: Me; current: 'inbox' | 'numbers' }
         </select>
       )}
       <span className="spacer" />
-      <span className="who">{me.user.name}</span>
+      <a
+        className="who"
+        href="/profile"
+        title="Meu perfil"
+        aria-current={current === 'profile' ? 'page' : undefined}
+      >
+        {me.user.name}
+      </a>
       <button type="button" onClick={() => void logout()}>
         Sair
       </button>

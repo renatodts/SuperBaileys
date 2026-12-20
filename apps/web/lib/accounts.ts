@@ -1,0 +1,179 @@
+// Wording and small rules of the account screens (05-accounts). Pure, so the tests reach them.
+
+export type InviteRole = 'master' | 'admin' | 'agent';
+export type LimitKind = 'companies' | 'numbers' | 'users';
+
+export const ROLE_LABEL: Record<InviteRole, string> = {
+  master: 'Master da agência',
+  admin: 'Admin da empresa',
+  agent: 'Atendente',
+};
+
+/** Roles a manager may invite (PO Q6: a company admin invites only agents). */
+export const invitableRoles = (isMaster: boolean): InviteRole[] =>
+  isMaster ? ['master', 'admin', 'agent'] : ['agent'];
+
+/** "3 / 5", "2 / sem limite" (criterion 4). */
+export const usageText = (used: number, max: number | undefined) =>
+  `${used} / ${max === undefined ? 'sem limite' : max}`;
+
+const LIMIT_NAME: Record<LimitKind, string> = {
+  companies: 'empresas',
+  numbers: 'números',
+  users: 'usuários',
+};
+
+/** Criteria 13, 14: "Limite de empresas atingido (2). Fale com o administrador da plataforma." */
+export const limitText = (kind: LimitKind, max: number) =>
+  `Limite de ${LIMIT_NAME[kind]} atingido (${max}). Fale com o administrador da plataforma.`;
+
+/** Prefills the agency identifier from its name (criterion 5). */
+export function slugify(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+}
+
+/** Reads a limit input: blank is "no limit", else a whole number from 0. */
+export function parseLimitInput(raw: string): number | null | 'invalid' {
+  const v = raw.trim();
+  if (!v) return null;
+  if (!/^\d+$/.test(v)) return 'invalid';
+  return Number(v);
+}
+
+export const inviteLink = (origin: string, token: string) => `${origin}/invite/${token}`;
+export const resetLink = (origin: string, token: string) => `${origin}/reset/${token}`;
+
+export const ONCE_NOTE = 'Este link vale por 7 dias e só aparece agora.';
+export const RESET_NOTE = 'Este link vale por 24 horas e só aparece agora.';
+export const INVITE_GONE =
+  'Este convite expirou, já foi usado ou foi cancelado. Peça um novo a quem convidou você.';
+
+/** Messages of the account routes' error codes. */
+export function accountErrorText(code: string | undefined, body: Record<string, unknown> = {}) {
+  switch (code) {
+    case 'limit_reached':
+      return limitText(body.limit as LimitKind, Number(body.max));
+    case 'slug_taken':
+      return 'Este identificador já está em uso';
+    case 'already_member':
+      return 'Essa pessoa já tem esse acesso.';
+    case 'last_master':
+      return 'A agência precisa de pelo menos um master.';
+    case 'not_in_agency':
+      return 'Essa pessoa ainda não está na agência. Envie um convite.';
+    case 'weak_password':
+      return 'A senha precisa ter pelo menos 12 caracteres.';
+    case 'invalid_credentials':
+      return 'Senha atual incorreta.';
+    case 'invalid_code':
+      return 'Código de instalação incorreto. Veja o log da api.';
+    case 'already_set_up':
+      return 'Esta instalação já tem um super-admin.';
+    case 'email_taken':
+      return 'Já existe uma conta com este e-mail.';
+    case 'too_many_attempts':
+      return 'Muitas tentativas. Tente de novo em alguns minutos.';
+    case 'forbidden':
+      return 'Você não tem permissão para isso.';
+    case 'not_found':
+      return 'Não encontrado. Atualize a página.';
+    case 'used':
+    case 'expired':
+    case 'revoked':
+      return INVITE_GONE;
+    case 'wrong_account':
+      return `Este convite é para ${String(body.email ?? 'outro e-mail')}. Saia e entre com essa conta.`;
+    case 'invalid_request':
+      return 'Confira os campos e tente de novo.';
+    default:
+      return 'Algo deu errado. Tente de novo.';
+  }
+}
+
+export interface AuditItem {
+  id: string;
+  at: string;
+  agency: { id: string; name: string } | null;
+  actorName: string;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  detail: Record<string, unknown>;
+}
+
+const roleWord = (r: unknown) => ROLE_LABEL[r as InviteRole] ?? String(r ?? '');
+
+/** One Portuguese sentence per audit row (criterion 33). */
+export function auditSentence(item: AuditItem): string {
+  const d = item.detail;
+  const who = item.actorName;
+  const s = (k: string) => String(d[k] ?? '');
+  const where = d.companyName ? ` em ${s('companyName')}` : '';
+  switch (item.action) {
+    case 'setup.completed':
+      return `${who} concluiu a primeira instalação`;
+    case 'agency.created':
+      return `${who} criou a agência ${s('name')}`;
+    case 'agency.updated':
+      return `${who} alterou o nome ou os limites da agência`;
+    case 'agency.blocked':
+      return `${who} bloqueou a agência ${s('name')}`;
+    case 'agency.unblocked':
+      return `${who} desbloqueou a agência ${s('name')}`;
+    case 'company.created':
+      return `${who} criou a empresa ${s('name')}`;
+    case 'company.renamed':
+      return `${who} renomeou a empresa ${s('from')} para ${s('to')}`;
+    case 'company.archived':
+      return `${who} arquivou a empresa ${s('name')}`;
+    case 'company.unarchived':
+      return `${who} desarquivou a empresa ${s('name')}`;
+    case 'invitation.created':
+      return `${who} convidou ${s('email')} como ${roleWord(d.role)}${where}`;
+    case 'invitation.revoked':
+      return `${who} cancelou o convite de ${s('email')}`;
+    case 'invitation.accepted':
+      return `${who} aceitou o convite como ${roleWord(d.role)}`;
+    case 'member.role_changed':
+      return `${who} definiu ${s('name')} como ${roleWord(d.role)}${where}`;
+    case 'member.removed':
+      return `${who} removeu ${s('name')}${d.companyName ? ` de ${s('companyName')}` : ''}`;
+    case 'master.added':
+      return `${who} tornou ${s('name')} master da agência`;
+    case 'master.removed':
+      return `${who} tirou ${s('name')} de master da agência`;
+    case 'password_reset.created':
+      return `${who} gerou um link de nova senha para ${s('name')}`;
+    case 'password_reset.used':
+      return `${who} definiu uma nova senha`;
+    case 'user.login':
+      return `${who} entrou no painel`;
+    case 'number.created':
+      return `${who} adicionou o número ${s('label')}`;
+    default:
+      return `${who}: ${item.action}`;
+  }
+}
+
+/** "20/12/2026 14:05" in America/Sao_Paulo (criterion 33). */
+export function auditTime(iso: string): string {
+  return new Date(iso).toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+/** Where the login page may send the user back to (an invite page only). */
+export function safeNext(next: string | null): string {
+  return next && /^\/invite\/[A-Za-z0-9_-]{1,128}$/.test(next) ? next : '/';
+}

@@ -11,3 +11,7 @@ const handle = async (req: Request, ctx: Ctx) =>
 
 export const GET = handle;
 export const POST = handle;
+// 05-accounts criterion 35 (break H3): the account screens use PATCH, PUT and DELETE.
+export const PATCH = handle;
+export const PUT = handle;
+export const DELETE = handle;

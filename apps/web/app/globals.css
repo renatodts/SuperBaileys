@@ -510,3 +510,91 @@ a {
   border-radius: 50%;
   background: var(--danger);
 }
+
+/* 05-accounts: admin, team, invite, setup, reset and profile screens */
+.page {
+  padding: 16px;
+  max-width: 1040px;
+  width: 100%;
+  margin: 0 auto;
+  overflow-y: auto;
+}
+.page h1 {
+  margin: 4px 0 12px;
+}
+main.page h2 {
+  font-size: 17px;
+  margin: 20px 0 8px;
+}
+.page table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.page th,
+.page td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  vertical-align: top;
+}
+.page td .actions,
+.row-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.page form.inline {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+  flex-wrap: wrap;
+  align-items: end;
+}
+.page form.inline label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.page .muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+.page .archived td {
+  color: var(--muted);
+}
+.badge {
+  display: inline-block;
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--brand-weak);
+  color: var(--brand);
+  margin-right: 4px;
+}
+.badge.warn {
+  background: var(--warn-weak);
+  color: var(--warn);
+}
+.once {
+  background: var(--brand-weak);
+  border: 1px solid var(--brand);
+  border-radius: 8px;
+  padding: 12px;
+  margin: 12px 0;
+  display: grid;
+  gap: 8px;
+}
+.once code {
+  word-break: break-all;
+  font-size: 13px;
+}
+.ok {
+  color: var(--brand);
+}
+.topbar a.who {
+  text-decoration: none;
+}
