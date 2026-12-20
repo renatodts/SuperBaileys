@@ -61,6 +61,8 @@ export interface TimelineItem {
   } | null;
   location: { latitude: number; longitude: number } | null;
   quoted: { id: string; text: string | null } | null;
+  /** 14-forwarded */
+  forwarded: { many: boolean } | null;
   status: 'pending' | 'sent' | 'delivered' | 'read' | 'failed' | null;
   failureReason: string | null;
   editedAt: string | null;

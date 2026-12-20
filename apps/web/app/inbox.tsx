@@ -873,6 +873,12 @@ export function Bubble({ m, onReply }: { m: TimelineItem; onReply?: (() => void)
       {m.direction === 'out' && m.author.type === 'user' && m.author.name && (
         <div className="label">{m.author.name}</div>
       )}
+      {m.forwarded && !m.deletedAt && m.kind !== 'note' && m.kind !== 'event' && (
+        <div className="forwarded">
+          <Icon name={m.forwarded.many ? 'forwardMany' : 'forward'} size={14} />
+          {m.forwarded.many ? 'Encaminhada com frequência' : 'Encaminhada'}
+        </div>
+      )}
       {m.quoted && <div className="quote">{m.quoted.text ?? 'Mensagem apagada'}</div>}
       {m.deletedAt ? (
         <span className="deleted">Mensagem apagada</span>
