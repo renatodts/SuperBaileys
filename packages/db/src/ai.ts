@@ -8,11 +8,12 @@ import {
 } from '@superbaileys/ai/rules';
 import { and, asc, count, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
+import { agentSkillIds, checkAgentTools, setAgentSkills } from './ai-tools.js';
 import type { CompanyRole } from './auth.js';
 import { flowsUsingAiAgent } from './bot-agents.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
-import { aiAgents, aiConnections, aiUsage, companies } from './schema.js';
+import { aiAgentSkills, aiAgents, aiConnections, aiUsage, companies } from './schema.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
 // AI connections, AI agents and usage (13-ai-agents, AD-034). Routes call these inside
@@ -596,10 +597,14 @@ export interface AiAgentDetail {
   instructions: string;
   temperature: number | null;
   maxTokens: number;
+  /** 18-ai-tools: ticked tools, CRM fields and tags, ticked skills (company or global). */
+  tools: string[];
+  crm: { fields: string[]; tags: string[] };
+  skillIds: string[];
   updatedAt: string;
 }
 
-const detailOf = (r: typeof aiAgents.$inferSelect): AiAgentDetail => ({
+const detailOf = (r: typeof aiAgents.$inferSelect, skillIds: string[]): AiAgentDetail => ({
   id: r.id,
   companyId: r.companyId,
   name: r.name,
@@ -608,6 +613,9 @@ const detailOf = (r: typeof aiAgents.$inferSelect): AiAgentDetail => ({
   instructions: r.instructions,
   temperature: r.temperature === null ? null : Number(r.temperature),
   maxTokens: r.maxTokens,
+  tools: r.tools,
+  crm: { fields: r.crm?.fields ?? [], tags: r.crm?.tags ?? [] },
+  skillIds,
   updatedAt: r.updatedAt.toISOString(),
 });
 
@@ -700,7 +708,8 @@ async function agentRow(tx: Tx, a: AiActor, id: string, lock = false) {
 }
 
 export async function getAiAgent(tx: Tx, a: AiActor, id: string): Promise<AiAgentDetail> {
-  return detailOf(await agentRow(tx, a, id));
+  const row = await agentRow(tx, a, id);
+  return detailOf(row, await agentSkillIds(tx, row.id));
 }
 
 export interface AiAgentDraft {
@@ -749,6 +758,9 @@ export interface AiAgentPatch {
   instructions?: string;
   temperature?: number | null;
   maxTokens?: number;
+  tools?: string[];
+  crm?: { fields: string[]; tags: string[] };
+  skillIds?: string[];
 }
 
 export async function updateAiAgent(
@@ -777,9 +789,16 @@ export async function updateAiAgent(
   const fields = Object.keys(patch).filter(
     (k) => (patch as Record<string, unknown>)[k] !== undefined,
   );
+  const toolsIn = {
+    tools: patch.tools ?? row.tools,
+    crm: patch.crm ?? { fields: row.crm?.fields ?? [], tags: row.crm?.tags ?? [] },
+    skillIds: patch.skillIds ?? (await agentSkillIds(tx, id)),
+  };
+  const skills = await checkAgentTools(tx, row.companyId, toolsIn);
+  if (patch.skillIds !== undefined) await setAgentSkills(tx, row, skills);
   const [updated] = await tx
     .update(aiAgents)
-    .set({ name, ...draft, updatedAt: new Date() })
+    .set({ name, ...draft, tools: toolsIn.tools, crm: toolsIn.crm, updatedAt: new Date() })
     .where(eq(aiAgents.id, id))
     .returning();
   await audit(tx, a, {
@@ -790,7 +809,7 @@ export async function updateAiAgent(
     targetId: id,
     detail: { name, fields },
   });
-  return detailOf(updated ?? row);
+  return detailOf(updated ?? row, await agentSkillIds(tx, id));
 }
 
 export async function duplicateAiAgent(tx: Tx, a: AiActor, id: string): Promise<{ id: string }> {
@@ -818,9 +837,23 @@ export async function duplicateAiAgent(tx: Tx, a: AiActor, id: string): Promise<
       instructions: src.instructions,
       temperature: src.temperature,
       maxTokens: src.maxTokens,
+      tools: src.tools,
+      crm: src.crm,
     })
     .returning({ id: aiAgents.id });
   if (!row) throw new Error('agent not stored');
+  const links = await tx
+    .select({ skillId: aiAgentSkills.skillId, globalSkillId: aiAgentSkills.globalSkillId })
+    .from(aiAgentSkills)
+    .where(eq(aiAgentSkills.agentId, src.id));
+  await setAgentSkills(
+    tx,
+    { ...src, id: row.id },
+    {
+      company: links.flatMap((l) => (l.skillId ? [l.skillId] : [])),
+      global: links.flatMap((l) => (l.globalSkillId ? [l.globalSkillId] : [])),
+    },
+  );
   await audit(tx, a, {
     agencyId: src.agencyId,
     companyId: src.companyId,

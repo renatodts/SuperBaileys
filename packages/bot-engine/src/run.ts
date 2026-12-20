@@ -31,6 +31,10 @@ export interface RunState {
   ai?: { turns: number; chain: number };
   /** The run's turn whose `bot-ai` job is owed (set and cleared by the db layer on every turn). */
   aiQueued?: number;
+  /** Committed tool writes of the run, shown to later AI turns (18-ai-tools criterion 17a). */
+  aiActions?: string[];
+  /** URLs the run's searches returned, readable by `ler_pagina` (18-ai-tools criterion 26a). */
+  aiUrls?: string[];
 }
 
 export type ParsedField = { ok: true; value: string | number } | { ok: false } | 'missing';

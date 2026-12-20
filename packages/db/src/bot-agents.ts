@@ -662,9 +662,20 @@ export async function simulateAiChoice(
   input: SimInput & { state: SimState },
   choice: AiChoice,
   aiAgentName: string,
+  /** URLs the test turn's searches returned (18-ai-tools criterion 26a). */
+  urls: string[] = [],
 ): Promise<SimResult> {
   assertCanManage(actor, input.companyId);
-  const prev = input.state;
+  const prev: SimState =
+    urls.length > 0
+      ? {
+          ...input.state,
+          run: {
+            ...input.state.run,
+            aiUrls: [...(input.state.run.aiUrls ?? []), ...urls].slice(-50),
+          },
+        }
+      : input.state;
   const flow = await simFlow(tx, input, prev);
   const ctx = await simContext(tx, input.companyId, prev);
   const turn = aiTurn(flow, prev.run, choice, ctx, aiAgentName);

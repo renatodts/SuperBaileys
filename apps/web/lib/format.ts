@@ -63,6 +63,9 @@ export function eventText(e: TimelineItem['event']): string {
         : `${botName(e.agentName)}: IA ${e.aiAgentName ?? ''} escolheu a rota ${e.route ?? ''}`;
     case 'bot_bridge':
       return `${botName(e.agentName)}: passou para o fluxo ${e.to ?? ''}`;
+    // 18-ai-tools criterion 11
+    case 'bot_tools':
+      return `Bot · ${e.aiAgentName ?? ''} usou: ${(e.tools ?? []).join(', ')}`;
     default:
       return 'Atualização da conversa';
   }

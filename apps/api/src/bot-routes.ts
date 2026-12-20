@@ -59,6 +59,9 @@ export const simState = z
         })
         .strict()
         .optional(),
+      // 18-ai-tools criteria 17a, 26a
+      aiActions: z.array(z.string().max(300)).max(20).optional(),
+      aiUrls: z.array(z.string().max(2000)).max(50).optional(),
     }),
     name: z.string().max(120).nullable(),
     fields: z.record(z.string().max(40), z.union([z.string().max(500), z.number()])),

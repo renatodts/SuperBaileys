@@ -1,0 +1,433 @@
+import type { AiToolSpec } from './ai.js';
+
+// Tools of an AI agent (18-ai-tools door 2, AD-038): the catalog the model sees, the pure tools
+// (date and time, calculator) and the executor every caller builds with its own IO, so the
+// worker's real turn and the api's "Testar" run the same rules. Pure: IO arrives as functions.
+
+export const CRM_TOOLS = [
+  'ler_contato',
+  'salvar_campo',
+  'adicionar_etiqueta',
+  'remover_etiqueta',
+  'criar_negocio',
+  'mover_negocio',
+] as const;
+export const DEFAULT_TOOLS = ['data_hora', 'calculadora', 'ler_pagina', 'buscar_na_web'] as const;
+export const TOOL_IDS = [...CRM_TOOLS, ...DEFAULT_TOOLS] as const;
+export type CrmTool = (typeof CRM_TOOLS)[number];
+export type DefaultTool = (typeof DEFAULT_TOOLS)[number];
+export type ToolId = (typeof TOOL_IDS)[number];
+/** Offered when the agent has a skill; never stored on the agent (door 2). */
+export const SKILL_TOOL = 'carregar_skill';
+export const WRITE_TOOLS: readonly CrmTool[] = [
+  'salvar_campo',
+  'adicionar_etiqueta',
+  'remover_etiqueta',
+  'criar_negocio',
+  'mover_negocio',
+];
+
+/** A tool result given to the model (criterion 8); a skill's content may be longer (H2). */
+export const TOOL_RESULT_MAX = 8000;
+export const SKILL_RESULT_MAX = 20_000;
+export const SKILLS_PER_AGENT = 20;
+/** Committed write actions remembered by the run (criterion 17a). */
+export const ACTIONS_KEPT = 20;
+/** URLs a run's searches returned, readable by `ler_pagina` (criterion 26a). */
+export const URLS_KEPT = 50;
+export const EXPRESSION_MAX = 200;
+
+export const isToolId = (v: string): v is ToolId => (TOOL_IDS as readonly string[]).includes(v);
+export const isCrmTool = (v: string): v is CrmTool => (CRM_TOOLS as readonly string[]).includes(v);
+export const isDefaultTool = (v: string): v is DefaultTool =>
+  (DEFAULT_TOOLS as readonly string[]).includes(v);
+
+export interface ToolInfo {
+  label: string;
+  /** One line for the agent page (criterion 1). */
+  about: string;
+  group: 'crm' | 'default';
+  /** What the model reads. */
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+const obj = (properties: Record<string, unknown>, required: string[]) => ({
+  type: 'object',
+  properties,
+  required,
+});
+const str = (description: string) => ({ type: 'string', description });
+
+export const TOOLS: Record<ToolId, ToolInfo> = {
+  ler_contato: {
+    label: 'Ler contato',
+    about:
+      'Lê o nome, o telefone e os campos e etiquetas escolhidos abaixo do contato da conversa.',
+    group: 'crm',
+    description:
+      'Lê os dados do cliente desta conversa no CRM: nome, telefone, campos, etiquetas e negócios abertos. São dados internos: não os repita ao cliente sem necessidade.',
+    parameters: obj({}, []),
+  },
+  salvar_campo: {
+    label: 'Salvar campo',
+    about: 'Salva um campo escolhido abaixo no contato da conversa (nunca apaga).',
+    group: 'crm',
+    description:
+      'Salva um valor num campo do cliente desta conversa (ex.: campo "E-mail", valor "ana@exemplo.com"). Use "nome" para o nome.',
+    parameters: obj({ campo: str('Nome do campo.'), valor: str('Valor a salvar.') }, [
+      'campo',
+      'valor',
+    ]),
+  },
+  adicionar_etiqueta: {
+    label: 'Adicionar etiqueta',
+    about: 'Põe uma das etiquetas escolhidas abaixo no contato.',
+    group: 'crm',
+    description: 'Adiciona uma etiqueta existente ao cliente desta conversa.',
+    parameters: obj({ etiqueta: str('Nome da etiqueta.') }, ['etiqueta']),
+  },
+  remover_etiqueta: {
+    label: 'Remover etiqueta',
+    about: 'Tira uma das etiquetas escolhidas abaixo do contato.',
+    group: 'crm',
+    description: 'Remove uma etiqueta do cliente desta conversa.',
+    parameters: obj({ etiqueta: str('Nome da etiqueta.') }, ['etiqueta']),
+  },
+  criar_negocio: {
+    label: 'Criar negócio',
+    about: 'Abre um negócio no funil, na primeira etapa (até 3 por conversa do bot).',
+    group: 'crm',
+    description:
+      'Cria um negócio no funil de vendas para o cliente desta conversa, na primeira etapa.',
+    parameters: obj(
+      {
+        titulo: str('Título do negócio, ex.: "2 velas aromáticas".'),
+        valor: str('Valor em reais, ex.: "349,90". Opcional.'),
+      },
+      ['titulo'],
+    ),
+  },
+  mover_negocio: {
+    label: 'Mover negócio',
+    about: 'Move um negócio aberto do contato para outra etapa do funil (nunca ganho ou perdido).',
+    group: 'crm',
+    description:
+      'Move um negócio aberto do cliente desta conversa para outra etapa do funil, pelo nome da etapa.',
+    parameters: obj(
+      {
+        etapa: str('Nome da etapa de destino.'),
+        negocio: str('Título do negócio, se o cliente tiver mais de um aberto.'),
+      },
+      ['etapa'],
+    ),
+  },
+  data_hora: {
+    label: 'Data e hora',
+    about: 'Informa a data, a hora e o dia da semana no fuso da empresa.',
+    group: 'default',
+    description: 'Informa a data e a hora atuais no fuso horário da empresa.',
+    parameters: obj({}, []),
+  },
+  calculadora: {
+    label: 'Calculadora',
+    about: 'Faz contas (+ - * / % ^ e parênteses).',
+    group: 'default',
+    description:
+      'Calcula uma expressão numérica com + - * / % ^ e parênteses, ex.: "3*34,90". Use sempre que precisar de uma conta.',
+    parameters: obj({ expressao: str('A expressão, ex.: "(2+3)*4".') }, ['expressao']),
+  },
+  ler_pagina: {
+    label: 'Ler página',
+    about: 'Lê uma página pública que o cliente enviou ou que a busca encontrou.',
+    group: 'default',
+    description:
+      'Lê o texto de uma página pública. Só funciona com links que o cliente enviou nesta conversa ou que a busca na web encontrou.',
+    parameters: obj({ url: str('O endereço completo, com https://.') }, ['url']),
+  },
+  buscar_na_web: {
+    label: 'Busca na web',
+    about: 'Pesquisa na internet e traz os 5 primeiros resultados.',
+    group: 'default',
+    description:
+      'Pesquisa na internet e devolve título, endereço e trecho dos 5 primeiros resultados. Nunca inclua dados pessoais do cliente na busca.',
+    parameters: obj({ consulta: str('O que pesquisar.') }, ['consulta']),
+  },
+};
+
+export const SKILL_TOOL_LABEL = 'Carregar skill';
+
+/** The label of a tool name for the history and the testers (criteria 11, 12). */
+export function toolLabel(name: string): string {
+  if (name === SKILL_TOOL) return SKILL_TOOL_LABEL;
+  return isToolId(name) ? TOOLS[name].label : name;
+}
+
+export function toolSpec(id: ToolId): AiToolSpec {
+  const t = TOOLS[id];
+  return { name: id, description: t.description, parameters: t.parameters };
+}
+
+export function skillToolSpec(names: string[]): AiToolSpec {
+  return {
+    name: SKILL_TOOL,
+    description: `Carrega o conteúdo de uma skill. Skills: ${names.join(', ')}.`,
+    parameters: obj({ nome: str('O nome da skill.') }, ['nome']),
+  };
+}
+
+/** Valid tool ids of an agent (criterion 3): known, never repeated. */
+export function validTools(ids: readonly string[]): boolean {
+  return ids.every(isToolId) && new Set(ids).size === ids.length;
+}
+
+// ------------------------------------------------------------------ date and time (criterion 5)
+
+const WEEKDAYS: Record<string, string> = {
+  Sunday: 'domingo',
+  Monday: 'segunda-feira',
+  Tuesday: 'terça-feira',
+  Wednesday: 'quarta-feira',
+  Thursday: 'quinta-feira',
+  Friday: 'sexta-feira',
+  Saturday: 'sábado',
+};
+
+export function dateTimeText(now: Date, timeZone: string): string {
+  let zone = timeZone;
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = fmt(zone).formatToParts(now);
+  } catch {
+    zone = 'America/Sao_Paulo';
+    parts = fmt(zone).formatToParts(now);
+  }
+  const p = (t: string) => parts.find((x) => x.type === t)?.value ?? '';
+  const hour = p('hour') === '24' ? '00' : p('hour');
+  const weekday = WEEKDAYS[p('weekday')] ?? p('weekday');
+  return `${weekday}, ${p('day')}/${p('month')}/${p('year')} ${hour}:${p('minute')} (${zone})`;
+}
+
+const fmt = (timeZone: string) =>
+  new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    weekday: 'long',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+
+// ------------------------------------------------------------------ calculator (criterion 6)
+
+class CalcError extends Error {}
+
+/** Evaluates an arithmetic expression with a recursive-descent parser; never runs code. */
+export function calculate(expression: string): string {
+  const src = expression.trim();
+  if (!src || src.length > EXPRESSION_MAX) return 'erro: expressão inválida';
+  let i = 0;
+  const peek = () => {
+    while (src[i] === ' ') i++;
+    return src[i];
+  };
+  const number = (): number => {
+    peek();
+    const m = /^\d+(?:[.,]\d+)?/.exec(src.slice(i));
+    if (!m) throw new CalcError('invalid');
+    i += m[0].length;
+    return Number(m[0].replace(',', '.'));
+  };
+  const primary = (): number => {
+    const c = peek();
+    if (c === '(') {
+      i++;
+      const v = sum();
+      if (peek() !== ')') throw new CalcError('invalid');
+      i++;
+      return v;
+    }
+    if (c === '-' || c === '+') {
+      i++;
+      const v = power();
+      return c === '-' ? -v : v;
+    }
+    return number();
+  };
+  const power = (): number => {
+    const base = primary();
+    if (peek() === '^') {
+      i++;
+      return base ** power();
+    }
+    return base;
+  };
+  const product = (): number => {
+    let v = power();
+    for (;;) {
+      const c = peek();
+      if (c !== '*' && c !== '/' && c !== '%') return v;
+      i++;
+      const r = power();
+      if ((c === '/' || c === '%') && r === 0) throw new CalcError('zero');
+      v = c === '*' ? v * r : c === '/' ? v / r : v % r;
+    }
+  };
+  const sum = (): number => {
+    let v = product();
+    for (;;) {
+      const c = peek();
+      if (c !== '+' && c !== '-') return v;
+      i++;
+      const r = product();
+      v = c === '+' ? v + r : v - r;
+    }
+  };
+  try {
+    const v = sum();
+    if (peek() !== undefined) return 'erro: expressão inválida';
+    if (!Number.isFinite(v)) return 'erro: resultado inválido';
+    return String(Number(v.toPrecision(10)));
+  } catch (err) {
+    if (err instanceof CalcError && err.message === 'zero') return 'erro: divisão por zero';
+    return 'erro: expressão inválida';
+  }
+}
+
+// ------------------------------------------------------------------ executor (criteria 7-9)
+
+export interface ToolCallIn {
+  id: string;
+  function: { name: string; arguments: string };
+}
+
+export interface ToolOutcome {
+  content: string;
+  ok: boolean;
+  /** A CRM tool simulated in "Testar" (criterion 19). */
+  simulated?: boolean;
+  /** A write's re-check failed: the turn is discarded (criterion 14). */
+  stop?: boolean;
+}
+
+export interface SkillRef {
+  name: string;
+  content: string;
+}
+
+export interface ExecutorDeps {
+  /** Tools offered in this turn (ticked, available); `carregar_skill` is offered with skills. */
+  offered: ReadonlySet<string>;
+  skills: readonly SkillRef[];
+  timeZone: string;
+  now: () => Date;
+  crm: (tool: CrmTool, args: Record<string, string>) => Promise<ToolOutcome>;
+  readPage: (url: string) => Promise<ToolOutcome>;
+  search: (query: string) => Promise<ToolOutcome>;
+}
+
+export const ERR_UNAVAILABLE = 'erro: ferramenta indisponível';
+export const ERR_ARGS = 'erro: argumentos inválidos';
+
+const fold = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .trim();
+
+export { fold as foldName };
+
+/** Arguments as strings, or null when they are not a JSON object or a required one is missing. */
+export function toolArgs(name: string, raw: string): Record<string, string> | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(raw || '{}');
+  } catch {
+    return null;
+  }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out: Record<string, string> = {};
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof x === 'string') out[k] = x;
+    else if (typeof x === 'number' && Number.isFinite(x)) out[k] = String(x);
+  }
+  const required =
+    name === SKILL_TOOL
+      ? ['nome']
+      : isToolId(name)
+        ? ((TOOLS[name].parameters.required as string[] | undefined) ?? [])
+        : [];
+  if (required.some((r) => !out[r]?.trim())) return null;
+  return out;
+}
+
+const cutResult = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+
+/** Runs one tool call with the caller's IO (criteria 5-9, 24). */
+export function createToolExecutor(deps: ExecutorDeps) {
+  return async (call: ToolCallIn): Promise<ToolOutcome> => {
+    const name = call.function.name;
+    if (!deps.offered.has(name)) return { content: ERR_UNAVAILABLE, ok: false };
+    const args = toolArgs(name, call.function.arguments);
+    if (!args) return { content: ERR_ARGS, ok: false };
+    let out: ToolOutcome;
+    if (name === SKILL_TOOL) {
+      const skill = deps.skills.find((s) => fold(s.name) === fold(args.nome ?? ''));
+      out = skill
+        ? { content: cutResult(skill.content, SKILL_RESULT_MAX), ok: true }
+        : {
+            content: `erro: skill não existe. Skills: ${deps.skills.map((s) => s.name).join(', ')}`,
+            ok: false,
+          };
+      return out;
+    }
+    if (name === 'data_hora') out = { content: dateTimeText(deps.now(), deps.timeZone), ok: true };
+    else if (name === 'calculadora') {
+      const r = calculate(args.expressao ?? '');
+      out = { content: r, ok: !r.startsWith('erro:') };
+    } else if (name === 'ler_pagina') out = await deps.readPage((args.url ?? '').trim());
+    else if (name === 'buscar_na_web') out = await deps.search((args.consulta ?? '').trim());
+    else if (isCrmTool(name)) out = await deps.crm(name, args);
+    else return { content: ERR_UNAVAILABLE, ok: false };
+    return { ...out, content: cutResult(out.content, TOOL_RESULT_MAX) };
+  };
+}
+
+/** A short line of a tool's result for the testers (criterion 12). */
+export function resultPreview(content: string): string {
+  const line = content.replace(/\s+/g, ' ').trim();
+  return line.length > 120 ? `${line.slice(0, 119)}…` : line;
+}
+
+// ------------------------------------------------------------------ URLs (criterion 26a)
+
+const URL_RE = /https?:\/\/[^\s<>"'`)\]}]+/gi;
+
+/** The links in a text, without trailing punctuation. */
+export function linksIn(text: string): string[] {
+  return (text.match(URL_RE) ?? []).map((u) => u.replace(/[.,;:!?]+$/, ''));
+}
+
+// ------------------------------------------------------------------ search privacy (criterion 39)
+
+/** True when a query carries the contact's phone digits (8+) or a field value of 6+ characters. */
+export function leaksContact(query: string, phone: string | null, values: readonly string[]) {
+  const digits = (phone ?? '').replace(/\D/g, '');
+  const runs = query.match(/\d[\d\s().-]{6,}\d/g) ?? [];
+  for (const r of runs) {
+    const d = r.replace(/\D/g, '');
+    if (d.length >= 8 && digits && (digits.includes(d) || d.includes(digits))) return true;
+    // any 8 consecutive digits of the phone inside the query run
+    for (let k = 0; k + 8 <= digits.length; k++) {
+      if (d.includes(digits.slice(k, k + 8))) return true;
+    }
+  }
+  const q = fold(query);
+  return values.some((v) => {
+    const t = fold(v);
+    return t.length >= 6 && q.includes(t);
+  });
+}

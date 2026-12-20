@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { aiErrorText, aiFailureText } from '../../../lib/ai';
+import { aiErrorText, aiFailureText, toolLineText } from '../../../lib/ai';
 import {
   botErrorText,
   cleanFlow,
@@ -61,17 +61,22 @@ export function Tester({
         method: 'POST',
         body: { companyId, flow: cleanFlow(flow), state: current.state, transcript, maxMessages },
       });
+      const toolLines: Line[] = ((r.ok ? r.ai.tools : r.tools) ?? []).map((t) => ({
+        who: 'system',
+        text: toolLineText(t),
+      }));
       if (!r.ok) {
         const text =
           r.code.startsWith('ai_') || r.code === 'blocked_url'
             ? aiFailureText(r)
             : aiErrorText(r.code);
-        lines = [...lines, { who: 'system', text }];
+        lines = [...lines, ...toolLines, { who: 'system', text }];
         setLines(lines);
         return;
       }
       lines = [
         ...lines,
+        ...toolLines,
         ...(r.route ? [{ who: 'system' as const, text: `IA escolheu a rota ${r.route}` }] : []),
         ...r.replies.map((t) => ({ who: 'bot' as const, text: t })),
         ...bridgeLines(r),

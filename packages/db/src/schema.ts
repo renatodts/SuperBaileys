@@ -525,12 +525,15 @@ export const deals = pgTable(
     lostReason: text('lost_reason'),
     closedAt: timestamp('closed_at', { withTimezone: true }),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    /** The bot run whose AI created it (18-ai-tools criterion 17): at most 3 per run. */
+    createdByRunId: uuid('created_by_run_id'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index('deals_board_idx').on(t.stageId, t.status, t.updatedAt),
     index('deals_contact_idx').on(t.contactId),
+    index('deals_created_by_run_idx').on(t.createdByRunId),
   ],
 );
 
@@ -641,6 +644,13 @@ export const aiAgents = pgTable(
     /** Null: the model's own default, left out of the request. */
     temperature: numeric('temperature', { precision: 3, scale: 2, mode: 'number' }),
     maxTokens: integer('max_tokens').notNull().default(2000),
+    /** Tool ids of `@superbaileys/bot-engine` TOOL_IDS the agent may use (18-ai-tools door 1). */
+    tools: text('tools').array().notNull().default(sql`'{}'::text[]`),
+    /** Custom field keys (and `nome`) and tag ids the CRM tools may read and change (criterion 13a). */
+    crm: jsonb('crm')
+      .$type<{ fields: string[]; tags: string[] }>()
+      .notNull()
+      .default({ fields: [], tags: [] }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -675,3 +685,77 @@ export const aiUsage = pgTable(
     index('ai_usage_bot_run_idx').on(t.botRunId),
   ],
 );
+
+// Tools and skills of AI agents (18-ai-tools door 1, AD-038). RLS, composite FKs and grants live
+// in the hand-written migration `0021_ai_tools_rls.sql`.
+
+/** A company's skill library: instructions an agent loads on demand (criterion 21). */
+export const aiSkills = pgTable(
+  'ai_skills',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    name: text('name').notNull(),
+    when: text('when').notNull(),
+    content: text('content').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('ai_skills_name_key').on(t.companyId, t.name),
+    uniqueIndex('ai_skills_id_tenant_key').on(t.id, t.agencyId, t.companyId),
+  ],
+);
+
+/** Skills published by the super-admin for every agency (criterion 28); no tenant. */
+export const aiGlobalSkills = pgTable(
+  'ai_global_skills',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    when: text('when').notNull(),
+    content: text('content').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('ai_global_skills_name_key').on(t.name)],
+);
+
+/** Skills an agent ticked: exactly one of a company skill or a global skill (criterion 23). */
+export const aiAgentSkills = pgTable(
+  'ai_agent_skills',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    agentId: uuid('agent_id').notNull(),
+    skillId: uuid('skill_id'),
+    globalSkillId: uuid('global_skill_id').references(() => aiGlobalSkills.id, {
+      onDelete: 'cascade',
+    }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('ai_agent_skills_skill_key').on(t.agentId, t.skillId),
+    uniqueIndex('ai_agent_skills_global_key').on(t.agentId, t.globalSkillId),
+    index('ai_agent_skills_skill_idx').on(t.skillId),
+    index('ai_agent_skills_global_idx').on(t.globalSkillId),
+  ],
+);
+
+/** The instance's AI settings, one row `id = 1` (criteria 28-36); written by the super-admin only. */
+export const aiSettings = pgTable('ai_settings', {
+  id: integer('id').primaryKey(),
+  /** Default tools the super-admin switched off for the instance. */
+  disabledTools: text('disabled_tools').array().notNull().default(sql`'{}'::text[]`),
+  /** `tavily` or `searxng`; null = no web search. */
+  searchProvider: text('search_provider'),
+  searchUrl: text('search_url'),
+  /** AES-256-GCM (door 3): HKDF info `ai_settings/v1`, AAD `ai_settings:search_key`. */
+  searchKey: bytea('search_key'),
+  searchKeyHint: text('search_key_hint'),
+  searchDailyPerCompany: integer('search_daily_per_company').notNull().default(20),
+  searchMonthlyInstance: integer('search_monthly_instance').notNull().default(1000),
+  updatedAt: updatedAt(),
+});

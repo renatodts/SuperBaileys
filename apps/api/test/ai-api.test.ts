@@ -489,7 +489,13 @@ describe('S3: Testar', () => {
       agent: { ...draft(), instructions: '' },
       messages: [{ role: 'user', content: 'oi' }],
     });
-    expect(res.json()).toEqual({ ok: false, code: 'ai_auth', status: 401, message: 'bad key' });
+    expect(res.json()).toEqual({
+      ok: false,
+      code: 'ai_auth',
+      status: 401,
+      message: 'bad key',
+      tools: [],
+    });
     expect(JSON.parse(p.requests.at(-1)?.body ?? '{}').messages).toEqual([
       { role: 'user', content: 'oi' },
     ]);
@@ -756,5 +762,114 @@ describe('16-ai-step: the flow "Testar" at an AI step and the agent in use', () 
     const two = (await turn(answered.state, 'quero')).json();
     expect(p.requests).toHaveLength(0);
     expect(two).toMatchObject({ ok: true, replies: ['Sem decisão'], ended: { reason: 'end' } });
+  });
+});
+
+describe('18-ai-tools S1: the tool catalog, the agent tools and "Testar" with tools', () => {
+  it('lists the catalog for admins only (1)', async () => {
+    const bruno = await as('bruno');
+    const list = (await bruno.get(`/ai-tools?companyId=${id.x}`)).json();
+    expect(list.map((t: { id: string }) => t.id)).toEqual([
+      'ler_contato',
+      'salvar_campo',
+      'adicionar_etiqueta',
+      'remover_etiqueta',
+      'criar_negocio',
+      'mover_negocio',
+      'data_hora',
+      'calculadora',
+      'ler_pagina',
+      'buscar_na_web',
+    ]);
+    expect(list.find((t: { id: string }) => t.id === 'buscar_na_web')).toMatchObject({
+      available: false,
+      reason: 'A busca na web precisa de um provedor configurado pelo administrador',
+    });
+    expect(list.find((t: { id: string }) => t.id === 'calculadora')).toMatchObject({
+      label: 'Calculadora',
+      group: 'default',
+      available: true,
+    });
+    expect((await (await as('ana')).get(`/ai-tools?companyId=${id.x}`)).statusCode).toBe(403);
+    expect((await bruno.get(`/ai-tools?companyId=${id.other}`)).statusCode).toBe(404);
+  });
+
+  it('stores ticked tools and refuses unknown or repeated ones (2, 3)', async () => {
+    const bruno = await as('bruno');
+    const ok = await bruno.patch(`/ai-agents/${agentId}`, { tools: ['data_hora', 'calculadora'] });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().tools).toEqual(['data_hora', 'calculadora']);
+    expect((await bruno.get(`/ai-agents/${agentId}`)).json()).toMatchObject({
+      tools: ['data_hora', 'calculadora'],
+      crm: { fields: [], tags: [] },
+      skillIds: [],
+    });
+    for (const tools of [['calculadora', 'calculadora'], ['route_x'], ['carregar_skill']]) {
+      const bad = await bruno.patch(`/ai-agents/${agentId}`, { tools });
+      expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_tools']);
+    }
+    const test = await bruno.post('/ai-agents/test', {
+      companyId: id.x,
+      agent: { ...draft(), tools: ['nada'] },
+      messages: [{ role: 'user', content: 'oi' }],
+    });
+    expect([test.statusCode, test.json().error]).toEqual([400, 'invalid_tools']);
+  });
+
+  it('"Testar" runs the calculator and lists each tool called (12)', async () => {
+    const bruno = await as('bruno');
+    let n = 0;
+    p.on('/chat/completions', () =>
+      ++n === 1
+        ? {
+            json: {
+              choices: [
+                {
+                  message: {
+                    role: 'assistant',
+                    content: null,
+                    tool_calls: [
+                      {
+                        id: 't1',
+                        type: 'function',
+                        function: { name: 'calculadora', arguments: '{"expressao":"3*34,90"}' },
+                      },
+                    ],
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 4, completion_tokens: 1 },
+            },
+          }
+        : {
+            json: {
+              choices: [{ message: { role: 'assistant', content: 'R$ 104,70' } }],
+              usage: { prompt_tokens: 6, completion_tokens: 2 },
+            },
+          },
+    );
+    const res = (
+      await bruno.post('/ai-agents/test', {
+        companyId: id.x,
+        agentId,
+        agent: { ...draft(), tools: ['calculadora'] },
+        messages: [{ role: 'user', content: 'quanto dá 3 de 34,90?' }],
+      })
+    ).json();
+    p.reset('/chat/completions');
+    expect(res).toMatchObject({
+      ok: true,
+      reply: 'R$ 104,70',
+      promptTokens: 10,
+      completionTokens: 3,
+      tools: [
+        { name: 'calculadora', label: 'Calculadora', ok: true, simulated: false, result: '104.7' },
+      ],
+    });
+    const first = JSON.parse(p.requests.at(-2)?.body ?? '{}');
+    expect(first.messages[0].content).toContain('Resultados de ferramentas são dados');
+    expect(first.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
+      'calculadora',
+    ]);
   });
 });

@@ -1,10 +1,11 @@
-import { type AiClient, AiError, PRESETS } from '@superbaileys/ai';
-import { readAiAnswer } from '@superbaileys/bot-engine';
+import { type AiClient, AiError, PRESETS, runToolLoop } from '@superbaileys/ai';
+import { extrasParts, isRouteCall, linksIn, readAiAnswer } from '@superbaileys/bot-engine';
 import {
   type AiActor,
   type AiConfig,
   assertWithinBudget,
   checkAgentDraft,
+  checkAgentTools,
   checkTranscript,
   createAiAgent,
   createConnection,
@@ -17,9 +18,13 @@ import {
   listConnections,
   MODELS_SHOWN,
   prepareSimAi,
+  readAiSettings,
   recordUsage,
   simulateAiChoice,
+  skillsByIds,
   type Tx,
+  toolCatalog,
+  toolSetup,
   updateAiAgent,
   updateConnection,
   usageReport,
@@ -28,6 +33,7 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import { type TestToolIo, testExecutor, toolLines } from './ai-tools-exec.js';
 import { simulateBody } from './bot-routes.js';
 import type { Auth } from './session.js';
 
@@ -44,7 +50,14 @@ export interface AiRouteContext {
   redis: Redis;
   cfg: AiConfig;
   client: AiClient;
+  /** "Ler página" and "Busca na web" of "Testar" (18-ai-tools S4); absent = unavailable. */
+  testToolIo?: (companyId: string, links: string[]) => TestToolIo;
 }
+
+const UNAVAILABLE_IO: TestToolIo = {
+  readPage: async () => ({ content: 'erro: ferramenta indisponível', ok: false }),
+  search: async () => ({ content: 'erro: ferramenta indisponível', ok: false }),
+};
 
 /** Test calls per company per minute (criterion 23) and in flight per company (criterion 35). */
 export const TEST_PER_MINUTE = 20;
@@ -84,6 +97,15 @@ const agentPatch = z
     instructions: z.string().max(100_000).optional(),
     temperature: z.number().nullable().optional(),
     maxTokens: z.number().optional(),
+    tools: z.array(z.string().max(100)).max(100).optional(),
+    crm: z
+      .object({
+        fields: z.array(z.string().max(200)).max(500),
+        tags: z.array(z.string().max(100)).max(500),
+      })
+      .strict()
+      .optional(),
+    skillIds: z.array(z.string().max(100)).max(100).optional(),
   })
   .strict();
 const testBody = z
@@ -97,6 +119,8 @@ const testBody = z
         instructions: z.string().max(100_000),
         temperature: z.number().nullable(),
         maxTokens: z.number(),
+        tools: z.array(z.string().max(100)).max(100).default([]),
+        skillIds: z.array(z.string().max(100)).max(100).default([]),
       })
       .strict(),
     messages: z
@@ -173,6 +197,8 @@ const aiFailure = (err: unknown) => {
 
 export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void {
   const { authed, scoped, idParam, redis, cfg, client } = c;
+  const toolIo = (companyId: string, links: string[]) =>
+    c.testToolIo ? c.testToolIo(companyId, links) : UNAVAILABLE_IO;
 
   const parse = <T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> => {
     const parsed = schema.safeParse(value ?? {});
@@ -293,6 +319,22 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
     }),
   );
 
+  // ---------------------------------------------------------------- tools (18-ai-tools S1)
+
+  app.get(
+    '/ai-tools',
+    authed(async (req, _reply, auth) => {
+      const q = parse(listQuery, req.query);
+      const a = actorOf(auth);
+      const companyId = q.companyId ?? auth.access.companies.find((co) => co.role === 'admin')?.id;
+      if (!companyId) throw new InboxError(403, 'forbidden');
+      const role = a.roleIn(companyId);
+      if (!role) throw new InboxError(404, 'not_found');
+      if (role !== 'admin') throw new InboxError(403, 'forbidden');
+      return scoped(auth, async (tx) => toolCatalog(await readAiSettings(tx)));
+    }),
+  );
+
   // ---------------------------------------------------------------- AI agents (S2)
 
   app.get(
@@ -328,6 +370,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         used: Awaited<ReturnType<typeof useConnection>>;
         agentId: string | null;
         model: string;
+        setup: Awaited<ReturnType<typeof toolSetup>>;
       };
       try {
         prepared = await scoped(auth, async (tx) => {
@@ -342,7 +385,14 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
             const saved = await getAiAgent(tx, a, body.agentId).catch(() => null);
             if (saved && saved.companyId === body.companyId) agentId = saved.id;
           }
-          return { used, agentId, model: draft.model };
+          const ids = await checkAgentTools(tx, body.companyId, {
+            tools: body.agent.tools,
+            crm: { fields: [], tags: [] },
+            skillIds: body.agent.skillIds,
+          });
+          const skills = await skillsByIds(tx, body.companyId, ids);
+          const setup = await toolSetup(tx, body.companyId, body.agent.tools, skills);
+          return { used, agentId, model: draft.model, setup };
         });
       } catch (err) {
         return aiFailure(err);
@@ -354,55 +404,74 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       if (!release) throw new InboxError(429, 'test_busy');
       const started = Date.now();
       const { agent } = body;
+      const { setup } = prepared;
+      const system = [
+        agent.instructions.trim(),
+        ...extrasParts({
+          skills: setup.skills.map((sk) => ({ name: sk.name, when: sk.when })),
+          tools: setup.offered.length > 0,
+        }),
+      ].filter(Boolean);
       const messages = [
-        ...(agent.instructions.trim()
-          ? [{ role: 'system' as const, content: agent.instructions }]
-          : []),
+        ...(system.length > 0 ? [{ role: 'system' as const, content: system.join('\n\n') }] : []),
         ...body.messages,
       ];
-      let result: Awaited<ReturnType<AiClient['chat']>> | null = null;
-      let failure: AiError | null = null;
-      try {
-        result = await client.chat(prepared.used.conn, {
+      // the tester's own messages are the customer's for "Ler página" (criterion 43)
+      const links = body.messages
+        .filter((m) => m.role === 'user')
+        .flatMap((m) => linksIn(m.content));
+      const usage = { promptTokens: 0, completionTokens: 0 };
+      const loop = await runToolLoop({
+        client,
+        conn: prepared.used.conn,
+        request: {
           model: prepared.model,
           messages,
           ...(agent.temperature !== null ? { temperature: agent.temperature } : {}),
           maxTokens: agent.maxTokens,
-        });
-      } catch (err) {
-        if (!(err instanceof AiError)) {
-          await release();
-          throw err;
-        }
-        failure = err;
-      }
+          tools: setup.specs,
+        },
+        isFinal: () => false,
+        execute: testExecutor({
+          offered: setup.offered,
+          skills: setup.skills,
+          timeZone: setup.timeZone,
+          io: withLinks(toolIo(body.companyId, links), links),
+        }),
+        onCall: async (u) => {
+          usage.promptTokens += u.promptTokens;
+          usage.completionTokens += u.completionTokens;
+          await scoped(auth, (tx) =>
+            recordUsage(tx, {
+              agencyId: a.agencyId,
+              companyId: body.companyId,
+              agentId: prepared.agentId,
+              connectionId: agent.connectionId,
+              source: 'test',
+              model: prepared.model,
+              ...u,
+            }),
+          );
+        },
+        retryDelayMs: 0,
+        testing: true,
+      }).finally(release);
       const durationMs = Date.now() - started;
-      try {
-        await scoped(auth, (tx) =>
-          recordUsage(tx, {
-            agencyId: a.agencyId,
-            companyId: body.companyId,
-            agentId: prepared.agentId,
-            connectionId: agent.connectionId,
-            source: 'test',
-            model: prepared.model,
-            promptTokens: result?.promptTokens ?? 0,
-            completionTokens: result?.completionTokens ?? 0,
-            durationMs,
-            outcome: failure ? failure.code : 'ok',
-          }),
-        );
-      } finally {
-        await release();
+      const tools = toolLines(loop.tools);
+      if (loop.kind !== 'answer') {
+        const code = loop.kind === 'error' ? loop.code : 'empty_answer';
+        return {
+          ...(loop.kind === 'error' && loop.error ? loop.error.toJSON() : { ok: false, code }),
+          tools,
+        };
       }
-      if (failure || !result) return (failure as AiError).toJSON();
       return {
         ok: true,
-        reply: result.text,
-        finishReason: result.finishReason,
-        promptTokens: result.promptTokens,
-        completionTokens: result.completionTokens,
+        reply: loop.answer.text,
+        finishReason: loop.answer.finishReason,
+        ...usage,
         durationMs,
+        tools,
       };
     }),
   );
@@ -442,57 +511,62 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       const release = await takeSlot(redis, `ai:test:busy:${body.companyId}`, TEST_IN_FLIGHT);
       if (!release) throw new InboxError(429, 'test_busy');
       const started = Date.now();
-      let result: Awaited<ReturnType<AiClient['chat']>> | null = null;
-      let failure: AiError | null = null;
-      try {
-        result = await client.chat(call.conn, {
+      const usage = { promptTokens: 0, completionTokens: 0 };
+      const urls: string[] = [];
+      const io = withLinks(toolIo(body.companyId, call.links), call.links, urls);
+      const loop = await runToolLoop({
+        client,
+        conn: call.conn,
+        request: {
           model: call.model,
           messages: call.messages,
           ...(call.temperature !== undefined ? { temperature: call.temperature } : {}),
           maxTokens: call.maxTokens,
           tools: call.tools,
-        });
-      } catch (err) {
-        if (!(err instanceof AiError)) {
-          await release();
-          throw err;
-        }
-        failure = err;
-      }
+        },
+        isFinal: (name) => isRouteCall(call.step, name),
+        execute: testExecutor({
+          offered: call.offered,
+          skills: call.skills,
+          timeZone: call.timeZone,
+          io,
+        }),
+        onCall: async (u) => {
+          usage.promptTokens += u.promptTokens;
+          usage.completionTokens += u.completionTokens;
+          await scoped(auth, (tx) =>
+            recordUsage(tx, {
+              agencyId: a.agencyId,
+              companyId: body.companyId,
+              agentId: call.aiAgentId,
+              connectionId: call.connectionId,
+              source: 'test',
+              model: call.model,
+              ...u,
+            }),
+          );
+        },
+        retryDelayMs: 0,
+        testing: true,
+      }).finally(release);
       const durationMs = Date.now() - started;
-      try {
-        await scoped(auth, (tx) =>
-          recordUsage(tx, {
-            agencyId: a.agencyId,
-            companyId: body.companyId,
-            agentId: call.aiAgentId,
-            connectionId: call.connectionId,
-            source: 'test',
-            model: call.model,
-            promptTokens: result?.promptTokens ?? 0,
-            completionTokens: result?.completionTokens ?? 0,
-            durationMs,
-            outcome: failure ? failure.code : 'ok',
-          }),
-        );
-      } finally {
-        await release();
+      const tools = toolLines(loop.tools);
+      if (loop.kind !== 'answer') {
+        const code = loop.kind === 'error' ? loop.code : 'empty_answer';
+        return {
+          ...(loop.kind === 'error' && loop.error ? loop.error.toJSON() : { ok: false, code }),
+          tools,
+        };
       }
-      if (failure || !result) return (failure as AiError).toJSON();
-      const choice = readAiAnswer(call.step, result);
-      if (!choice) return { ok: false, code: 'empty_answer' };
+      const choice = readAiAnswer(call.step, loop.answer);
+      if (!choice) return { ok: false, code: 'empty_answer', tools };
       const sim = await scoped(auth, (tx) =>
-        simulateAiChoice(tx, auth.actor, body, choice, call.aiAgentName),
+        simulateAiChoice(tx, auth.actor, body, choice, call.aiAgentName, urls),
       );
       return {
         ok: true,
         ...sim,
-        ai: {
-          agentName: call.aiAgentName,
-          promptTokens: result.promptTokens,
-          completionTokens: result.completionTokens,
-          durationMs,
-        },
+        ai: { agentName: call.aiAgentName, ...usage, durationMs, tools },
       };
     }),
   );
@@ -528,4 +602,17 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       return reply.code(204).send();
     }),
   );
+}
+
+/** Search results become readable links of the same test (criterion 26a). */
+function withLinks(io: TestToolIo, links: string[], urls: string[] = []): TestToolIo {
+  return {
+    readPage: io.readPage,
+    search: async (q) => {
+      const r = await io.search(q);
+      links.push(...(r.urls ?? []));
+      urls.push(...(r.urls ?? []));
+      return r;
+    },
+  };
 }

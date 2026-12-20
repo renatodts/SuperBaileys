@@ -1,5 +1,6 @@
 export * from './accounts.js';
 export * from './ai.js';
+export * from './ai-tools.js';
 export * from './auth.js';
 export * from './bootstrap.js';
 export * from './bot.js';

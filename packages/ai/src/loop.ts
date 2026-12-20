@@ -1,0 +1,165 @@
+import type { AiClient, ChatMessage, ChatRequest, ChatResult, ToolCall } from './client.js';
+import { AiError } from './errors.js';
+import type { Connection } from './presets.js';
+
+// The tool loop of one AI turn (18-ai-tools door 4, AD-038): call the model, run the tools it
+// asks for, give it the results, call again, until it answers with text or a final (route) call
+// or a limit is reached. The worker's real turn and the api's "Testar" both run it.
+
+export interface LoopLimits {
+  /** Tool executions per turn (criterion 8). */
+  toolCalls: number;
+  /** Model calls per turn, failures and empty answers included. */
+  modelCalls: number;
+  /** The whole turn, checked before each model call. */
+  deadlineMs: number;
+}
+
+export const TURN_LIMITS: LoopLimits = { toolCalls: 8, modelCalls: 6, deadlineMs: 60_000 };
+/** A failed call is retried once; an empty answer once (16-ai-step criterion 18). */
+export const LOOP_FAILURES = 2;
+export const LOOP_EMPTIES = 2;
+export const TOOL_LIMIT_TEXT = 'erro: limite de ferramentas neste turno';
+
+export interface ToolRun {
+  content: string;
+  ok: boolean;
+  simulated?: boolean;
+  /** Stop the turn now: its answer must be discarded (18-ai-tools criterion 14). */
+  stop?: boolean;
+}
+
+export interface ToolTrace {
+  name: string;
+  ok: boolean;
+  simulated: boolean;
+  content: string;
+}
+
+export interface CallUsage {
+  promptTokens: number;
+  completionTokens: number;
+  durationMs: number;
+  outcome: string;
+}
+
+export interface LoopInput {
+  client: AiClient;
+  conn: Connection;
+  request: ChatRequest;
+  /** True for a call that ends the turn (a route); such a call is never executed. */
+  isFinal: (name: string) => boolean;
+  execute: (call: ToolCall) => Promise<ToolRun>;
+  /** After each model call, ok or failed (one `ai_usage` row each). */
+  onCall?: (usage: CallUsage) => Promise<void>;
+  limits?: LoopLimits;
+  retryDelayMs?: number;
+  now?: () => number;
+  /** "Testar" of an agent (13-ai-agents): one try per call, an empty text is an answer. */
+  testing?: boolean;
+}
+
+export type LoopResult =
+  | { kind: 'answer'; answer: ChatResult; tools: ToolTrace[]; calls: number; tokens: number }
+  | {
+      kind: 'error';
+      code: string;
+      /** The provider failure that ended the turn, when it was one. */
+      error?: AiError;
+      tools: ToolTrace[];
+      calls: number;
+      tokens: number;
+    }
+  | { kind: 'stopped'; tools: ToolTrace[]; calls: number; tokens: number };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
+  const limits = input.limits ?? TURN_LIMITS;
+  const now = input.now ?? Date.now;
+  const started = now();
+  const messages: ChatMessage[] = [...input.request.messages];
+  const tools: ToolTrace[] = [];
+  let toolCount = 0;
+  let calls = 0;
+  let failures = 0;
+  let empties = 0;
+  let tokens = 0;
+  let idSeq = 0;
+  let offerAll = true;
+  const finalTools = (input.request.tools ?? []).filter((t) => input.isFinal(t.name));
+  const done = <T extends object>(r: T) => ({ ...r, tools, calls, tokens });
+
+  for (;;) {
+    if (calls >= limits.modelCalls || now() - started > limits.deadlineMs) {
+      return done({ kind: 'error' as const, code: 'ai_timeout' });
+    }
+    calls += 1;
+    const t0 = now();
+    let answer: ChatResult;
+    try {
+      answer = await input.client.chat(input.conn, {
+        ...input.request,
+        messages,
+        tools: offerAll ? input.request.tools : finalTools,
+      });
+    } catch (err) {
+      if (!(err instanceof AiError)) throw err;
+      await input.onCall?.({
+        promptTokens: 0,
+        completionTokens: 0,
+        durationMs: now() - t0,
+        outcome: err.code,
+      });
+      failures += 1;
+      if (failures >= (input.testing ? 1 : LOOP_FAILURES)) {
+        return done({ kind: 'error' as const, code: err.code, error: err });
+      }
+      await sleep(input.retryDelayMs ?? 2_000);
+      continue;
+    }
+    tokens += answer.promptTokens + answer.completionTokens;
+    await input.onCall?.({
+      promptTokens: answer.promptTokens,
+      completionTokens: answer.completionTokens,
+      durationMs: now() - t0,
+      outcome: 'ok',
+    });
+    // a route wins over anything else in the same answer (criterion 8)
+    if (answer.toolCalls.some((c) => input.isFinal(c.function.name))) {
+      return done({ kind: 'answer' as const, answer });
+    }
+    if (answer.toolCalls.length === 0) {
+      if (answer.text.trim() || input.testing) return done({ kind: 'answer' as const, answer });
+      empties += 1;
+      if (empties >= LOOP_EMPTIES) return done({ kind: 'error' as const, code: 'empty_answer' });
+      continue;
+    }
+    // each call back exactly as the provider sent it, with an id (criterion 8a)
+    const sent: ToolCall[] = answer.toolCalls.map((c) => {
+      idSeq += 1;
+      return c.id ? c : { ...c, id: `call_${idSeq}` };
+    });
+    messages.push({ role: 'assistant', content: answer.text || null, tool_calls: sent });
+    for (const call of sent) {
+      let content: string;
+      if (toolCount >= limits.toolCalls) {
+        content = TOOL_LIMIT_TEXT;
+        tools.push({ name: call.function.name, ok: false, simulated: false, content });
+      } else {
+        toolCount += 1;
+        const r = await input.execute(call);
+        tools.push({
+          name: call.function.name,
+          ok: r.ok,
+          simulated: r.simulated ?? false,
+          content: r.content,
+        });
+        if (r.stop) return done({ kind: 'stopped' as const });
+        content = r.content;
+      }
+      messages.push({ role: 'tool', tool_call_id: call.id, content });
+    }
+    if (toolCount >= limits.toolCalls) offerAll = false;
+  }
+}

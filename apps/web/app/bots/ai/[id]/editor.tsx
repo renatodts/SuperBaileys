@@ -14,6 +14,7 @@ import type { Me } from '../../../../lib/types';
 import { TopBar } from '../../../chrome';
 import { ConfirmButton, ErrorLine } from '../../../ui';
 import { AiTester } from './tester';
+import { AgentTools, type ToolChoice } from './tools';
 
 export interface Draft {
   name: string;
@@ -22,6 +23,8 @@ export interface Draft {
   instructions: string;
   temperature: string;
   maxTokens: string;
+  /** 18-ai-tools: tools, the CRM fields and tags they may use, skills. */
+  choice: ToolChoice;
 }
 
 const draftOf = (a: AiAgentDetail): Draft => ({
@@ -31,6 +34,7 @@ const draftOf = (a: AiAgentDetail): Draft => ({
   instructions: a.instructions,
   temperature: a.temperature === null ? '' : String(a.temperature),
   maxTokens: String(a.maxTokens),
+  choice: { tools: a.tools, crm: a.crm, skillIds: a.skillIds },
 });
 
 /** The draft as the api takes it, or the code of the field typed wrong (review fix). */
@@ -143,6 +147,9 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
           instructions: draft.instructions,
           temperature: body.temperature,
           maxTokens: body.maxTokens,
+          tools: draft.choice.tools,
+          crm: draft.choice.crm,
+          skillIds: draft.choice.skillIds,
         },
       });
       setAgent(saved);
@@ -215,82 +222,89 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
           </p>
         )}
         <div className="flow-layout">
-          <section className="bot-box" aria-label="Configuração">
-            <h2>Configuração</h2>
-            <div className="bot-grid">
-              <label>
-                Nome
-                <input
-                  value={draft.name}
-                  maxLength={60}
-                  onChange={(e) => set({ name: e.target.value })}
-                />
-              </label>
-              <label>
-                Conexão
-                <select
-                  value={draft.connectionId}
-                  onChange={(e) => set({ connectionId: e.target.value })}
-                >
-                  {connections.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="wide">
-                Modelo
-                <input
-                  value={draft.model}
-                  maxLength={200}
-                  list={models && models.length > 0 ? listId : undefined}
-                  placeholder="Ex.: gpt-4o-mini"
-                  onChange={(e) => set({ model: e.target.value })}
-                />
-                {models && models.length > 0 && (
-                  <datalist id={listId}>
-                    {models.map((m) => (
-                      <option key={m} value={m} />
+          <div className="agent-column">
+            <section className="bot-box" aria-label="Configuração">
+              <h2>Configuração</h2>
+              <div className="bot-grid">
+                <label>
+                  Nome
+                  <input
+                    value={draft.name}
+                    maxLength={60}
+                    onChange={(e) => set({ name: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Conexão
+                  <select
+                    value={draft.connectionId}
+                    onChange={(e) => set({ connectionId: e.target.value })}
+                  >
+                    {connections.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
                     ))}
-                  </datalist>
-                )}
-                {modelsFailed && (
-                  <span className="muted">Não foi possível listar os modelos desta conexão.</span>
-                )}
-              </label>
-              <label className="wide">
-                Instruções
-                <textarea
-                  rows={10}
-                  value={draft.instructions}
-                  maxLength={20000}
-                  placeholder="Ex.: Você é o vendedor da loja. Responda em português, com frases curtas."
-                  onChange={(e) => set({ instructions: e.target.value })}
-                />
-                <span className="muted">
-                  {draft.instructions.length.toLocaleString('pt-BR')} de 20.000
-                </span>
-              </label>
-              <label>
-                Temperatura (opcional, 0 a 2)
-                <input
-                  inputMode="decimal"
-                  value={draft.temperature}
-                  onChange={(e) => set({ temperature: e.target.value })}
-                />
-              </label>
-              <label>
-                Máximo de tokens da resposta
-                <input
-                  inputMode="numeric"
-                  value={draft.maxTokens}
-                  onChange={(e) => set({ maxTokens: e.target.value })}
-                />
-              </label>
-            </div>
-            <p className="muted">{LGPD_NOTICE}</p>
-          </section>
+                  </select>
+                </label>
+                <label className="wide">
+                  Modelo
+                  <input
+                    value={draft.model}
+                    maxLength={200}
+                    list={models && models.length > 0 ? listId : undefined}
+                    placeholder="Ex.: gpt-4o-mini"
+                    onChange={(e) => set({ model: e.target.value })}
+                  />
+                  {models && models.length > 0 && (
+                    <datalist id={listId}>
+                      {models.map((m) => (
+                        <option key={m} value={m} />
+                      ))}
+                    </datalist>
+                  )}
+                  {modelsFailed && (
+                    <span className="muted">Não foi possível listar os modelos desta conexão.</span>
+                  )}
+                </label>
+                <label className="wide">
+                  Instruções
+                  <textarea
+                    rows={10}
+                    value={draft.instructions}
+                    maxLength={20000}
+                    placeholder="Ex.: Você é o vendedor da loja. Responda em português, com frases curtas."
+                    onChange={(e) => set({ instructions: e.target.value })}
+                  />
+                  <span className="muted">
+                    {draft.instructions.length.toLocaleString('pt-BR')} de 20.000
+                  </span>
+                </label>
+                <label>
+                  Temperatura (opcional, 0 a 2)
+                  <input
+                    inputMode="decimal"
+                    value={draft.temperature}
+                    onChange={(e) => set({ temperature: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Máximo de tokens da resposta
+                  <input
+                    inputMode="numeric"
+                    value={draft.maxTokens}
+                    onChange={(e) => set({ maxTokens: e.target.value })}
+                  />
+                </label>
+              </div>
+              <p className="muted">{LGPD_NOTICE}</p>
+            </section>
+            <AgentTools
+              companyId={agent.companyId}
+              value={draft.choice}
+              onChange={(choice) => set({ choice })}
+            />
+          </div>
           <AiTester
             companyId={agent.companyId}
             agentId={agent.id}
@@ -302,6 +316,8 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                     instructions: draft.instructions,
                     temperature: checked.temperature,
                     maxTokens: checked.maxTokens,
+                    tools: draft.choice.tools,
+                    skillIds: draft.choice.skillIds,
                   }
                 : null
             }

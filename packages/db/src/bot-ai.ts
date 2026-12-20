@@ -8,9 +8,12 @@ import {
   aiStepOf,
   aiTurn,
   type ContextMessage,
+  linksIn,
   maxTurnsOf,
   type RunState,
   routeTools,
+  toolLabel,
+  URLS_KEPT,
 } from '@superbaileys/bot-engine';
 import { and, count, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import {
@@ -22,6 +25,7 @@ import {
   useConnection,
   usedThisMonth,
 } from './ai.js';
+import { type AiSettingsRow, agentSkills, type LoadedSkill, toolSetup } from './ai-tools.js';
 import {
   activeRun,
   agentOf,
@@ -90,6 +94,15 @@ export interface AiCall {
   maxTokens: number;
   messages: AiPromptMessage[];
   tools: AiToolSpec[];
+  /** 18-ai-tools: what the turn's executor may run (criteria 4, 7, 24). */
+  offered: string[];
+  skills: LoadedSkill[];
+  timeZone: string;
+  crm: { fields: string[]; tags: string[] };
+  /** Links the customer sent in the context plus the run's search results (criterion 26a). */
+  links: string[];
+  contactId: string | null;
+  settings: AiSettingsRow;
 }
 
 export type Prepared =
@@ -123,6 +136,29 @@ async function endThroughAttendant(
   await endRun(tx, c, run, reason, { state: { ...state, stepId: null, answers } });
   return { ...none(), changed: changedOf(c) };
 }
+
+type AiAgentRow = typeof aiAgents.$inferSelect;
+
+/** The tools, skills and prompt extras of one AI turn (18-ai-tools criteria 4, 7, 17a, 24, 29). */
+export async function turnTools(tx: Tx, aiAgent: AiAgentRow, companyId: string, state: RunState) {
+  const skills = await agentSkills(tx, aiAgent.id);
+  const setup = await toolSetup(tx, companyId, aiAgent.tools, skills);
+  return {
+    ...setup,
+    crm: { fields: aiAgent.crm?.fields ?? [], tags: aiAgent.crm?.tags ?? [] },
+    extras: {
+      skills: skills.map((sk) => ({ name: sk.name, when: sk.when })),
+      actions: state.aiActions ?? [],
+      tools: setup.offered.length > 0,
+    },
+  };
+}
+
+/** Links in the customer's messages of the context (criteria 26a, 43). */
+export const customerLinks = (context: ContextMessage[]) =>
+  context
+    .filter((m) => m.direction === 'in')
+    .flatMap((m) => linksIn(`${m.text ?? ''} ${m.caption ?? ''}`));
 
 /**
  * Reads everything an AI turn needs (criteria 6, 10, 17-21): ends the run without a call when
@@ -218,6 +254,7 @@ export async function prepareAiTurn(
       return done(await endThroughAttendant(tx, c, run, 'ai_budget'));
     }
     const context = await contextOf(tx, c.id);
+    const t = await turnTools(tx, aiAgent, c.companyId, state);
     return {
       kind: 'call',
       call: {
@@ -237,8 +274,15 @@ export async function prepareAiTurn(
             }
           : {}),
         maxTokens: aiAgent.maxTokens,
-        messages: aiMessages(aiAgent.instructions, step, state.vars, context),
-        tools: routeTools(step),
+        messages: aiMessages(aiAgent.instructions, step, state.vars, context, t.extras),
+        tools: [...routeTools(step), ...t.specs],
+        offered: t.offered,
+        skills: t.skills,
+        timeZone: t.timeZone,
+        crm: t.crm,
+        links: [...customerLinks(context), ...(state.aiUrls ?? [])],
+        contactId: contact.id,
+        settings: t.settings,
       },
     };
   });
@@ -312,7 +356,14 @@ export async function recordBotUsage(appDb: Db, u: BotUsage, now = new Date()): 
   });
 }
 
-export type AiResult = { choice: AiChoice } | { error: string };
+export interface AiTurnExtras {
+  /** Names of the tools the turn ran, in order (criterion 11). */
+  toolsUsed?: string[];
+  /** URLs the turn's searches returned (criterion 26a). */
+  urls?: string[];
+}
+
+export type AiResult = ({ choice: AiChoice } | { error: string }) & AiTurnExtras;
 
 /**
  * Applies the model's answer (criteria 7-8, 14-17, 24, 39-40) in one transaction that locks the
@@ -345,10 +396,14 @@ export async function applyAiTurn(
       await endRun(tx, c, run, 'flow_changed');
       return { ...none(), changed: changedOf(c) };
     }
+    await toolsEvent(tx, c, current.name, call.aiAgentName, result.toolsUsed ?? []);
     if ('error' in result) return endThroughAttendant(tx, c, run, 'ai_error', result.error);
     const ctx = await runContext(tx, contact);
     const choice = result.choice;
-    const turn = aiTurn(current.flow, state, choice, ctx, call.aiAgentName);
+    const withUrls: RunState = result.urls?.length
+      ? { ...state, aiUrls: [...(state.aiUrls ?? []), ...result.urls].slice(-URLS_KEPT) }
+      : state;
+    const turn = aiTurn(current.flow, withUrls, choice, ctx, call.aiAgentName);
     if (choice.kind !== 'reply') {
       await event(tx, c, {
         event: 'bot_route',
@@ -369,6 +424,19 @@ export async function applyAiTurn(
       ...(choice.kind === 'reply' ? { aiAgentName: call.aiAgentName } : {}),
     });
   });
+}
+
+/** One `bot_tools` history event with the labels of the tools a turn used (criterion 11). */
+async function toolsEvent(
+  tx: Tx,
+  c: Conversation,
+  flowName: string,
+  aiAgentName: string,
+  used: string[],
+): Promise<void> {
+  const labels = [...new Set(used.map(toolLabel))];
+  if (labels.length === 0) return;
+  await event(tx, c, { event: 'bot_tools', agentName: flowName, aiAgentName, tools: labels });
 }
 
 // ------------------------------------------------------------------ flow "Testar" (criterion 32)
@@ -417,6 +485,7 @@ export async function prepareSimAi(
     kind: 'text',
     text: l.text.slice(0, MESSAGE_MAX),
   }));
+  const t = await turnTools(tx, aiAgent, input.companyId, input.state.run);
   return {
     conn: used.conn,
     connectionId: aiAgent.connectionId,
@@ -434,7 +503,14 @@ export async function prepareSimAi(
         }
       : {}),
     maxTokens: aiAgent.maxTokens,
-    messages: aiMessages(aiAgent.instructions, step, input.state.run.vars, context),
-    tools: routeTools(step),
+    messages: aiMessages(aiAgent.instructions, step, input.state.run.vars, context, t.extras),
+    tools: [...routeTools(step), ...t.specs],
+    offered: t.offered,
+    skills: t.skills,
+    timeZone: t.timeZone,
+    crm: t.crm,
+    links: [...customerLinks(context), ...(input.state.run.aiUrls ?? [])],
+    contactId: null,
+    settings: t.settings,
   };
 }

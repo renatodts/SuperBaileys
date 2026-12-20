@@ -2,4 +2,5 @@
 export * from './client.js';
 export * from './errors.js';
 export * from './guard.js';
+export * from './loop.js';
 export * from './presets.js';

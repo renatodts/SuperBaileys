@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { aiErrorText, aiFailureText, type ChatResult } from '../../../../lib/ai';
+import { aiErrorText, aiFailureText, type ChatResult, toolLineText } from '../../../../lib/ai';
 import { ApiError, api } from '../../../../lib/client';
 
 interface Line {
-  who: 'bot' | 'customer' | 'system';
+  who: 'bot' | 'customer' | 'system' | 'tool';
   text: string;
   meta?: string;
 }
@@ -21,6 +21,8 @@ export interface AgentDraft {
   instructions: string;
   temperature: number | null;
   maxTokens: number;
+  tools: string[];
+  skillIds: string[];
 }
 
 const LENGTH_TEXT =
@@ -73,8 +75,10 @@ export function AiTester({
         const seconds = (r.durationMs / 1000).toLocaleString('pt-BR', {
           maximumFractionDigits: 1,
         });
+        const used: Line[] = (r.tools ?? []).map((t) => ({ who: 'tool', text: toolLineText(t) }));
         setLines((l) => [
           ...l,
+          ...used,
           {
             who: r.reply.trim() ? 'bot' : 'system',
             text: reply,
@@ -84,7 +88,8 @@ export function AiTester({
         // an empty reply is not sent back to the model as an assistant turn
         setTurns(r.reply.trim() ? [...asked, { role: 'assistant', content: r.reply }] : asked);
       } else {
-        setLines((l) => [...l, { who: 'system', text: aiFailureText(r) }]);
+        const used: Line[] = (r.tools ?? []).map((t) => ({ who: 'tool', text: toolLineText(t) }));
+        setLines((l) => [...l, ...used, { who: 'system', text: aiFailureText(r) }]);
         setTurns(asked);
       }
     } catch (err) {

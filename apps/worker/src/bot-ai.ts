@@ -1,6 +1,18 @@
-import { type AiClient, AiError, createAiClient, parsePrivateHosts } from '@superbaileys/ai';
-import { readAiAnswer } from '@superbaileys/bot-engine';
 import {
+  type AiClient,
+  createAiClient,
+  parsePrivateHosts,
+  runToolLoop,
+  TURN_LIMITS,
+} from '@superbaileys/ai';
+import {
+  createToolExecutor,
+  isRouteCall,
+  readAiAnswer,
+  type ToolOutcome,
+} from '@superbaileys/bot-engine';
+import {
+  type AiCall,
   type AiResult,
   type AuthCipher,
   applyAiTurn,
@@ -22,8 +34,8 @@ export const AI_IN_FLIGHT_PER_COMPANY = 2;
 export const AI_BUSY_RETRY_MS = 3_000;
 /** A bot call never waits longer than this (criterion 20b). */
 export const AI_BOT_TIMEOUT_MS = 30_000;
-/** Model calls in one turn: one retry on a failure, one on an empty answer (criterion 18). */
-export const AI_CALLS_PER_TURN = 3;
+/** Model calls in one turn, tool rounds, retries and empty answers included (18-ai-tools 8). */
+export const AI_CALLS_PER_TURN = TURN_LIMITS.modelCalls;
 export const AI_RETRY_DELAY_MS = 2_000;
 
 export interface BotAiOptions extends BotDeliveryOptions {
@@ -31,7 +43,24 @@ export interface BotAiOptions extends BotDeliveryOptions {
   client: AiClient;
   cipher: AuthCipher;
   retryDelayMs?: number;
+  /** Tools that reach outside (18-ai-tools S2, S4); tests replace them. */
+  tools?: TurnToolIo;
 }
+
+/** The IO of a turn's tools besides the pure ones. */
+export interface TurnToolIo {
+  crm?: (
+    db: Db,
+    ref: BotAi,
+    call: AiCall,
+    tool: string,
+    args: Record<string, string>,
+  ) => Promise<ToolOutcome>;
+  readPage?: (call: AiCall, url: string) => Promise<ToolOutcome>;
+  search?: (call: AiCall, ref: BotAi, query: string) => Promise<ToolOutcome & { urls?: string[] }>;
+}
+
+const UNAVAILABLE: ToolOutcome = { content: 'erro: ferramenta indisponível', ok: false };
 
 export type BotAiStatus = 'busy' | 'skip' | 'done' | 'reply' | 'route' | 'error';
 
@@ -59,8 +88,6 @@ async function takeSlot(redis: Redis, companyId: string): Promise<(() => Promise
   };
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 /** One `bot.ai` job. Logs and returns codes only, never prompt or reply text (criterion 22). */
 export async function processBotAi(
   db: Db,
@@ -80,62 +107,56 @@ export async function processBotAi(
       return { status: 'done', calls: 0, tokens: 0 };
     }
     const call = prepared.call;
-    let result: AiResult | null = null;
-    let calls = 0;
-    let failures = 0;
-    let empties = 0;
-    let tokens = 0;
-    let lastCode = 'empty_answer';
-    while (calls < AI_CALLS_PER_TURN && !result) {
-      calls += 1;
-      const started = Date.now();
-      const usage = {
-        agencyId: ref.agencyId,
-        companyId: ref.companyId,
-        aiAgentId: call.aiAgentId,
-        connectionId: call.connectionId,
-        runId: ref.runId,
+    const usage = {
+      agencyId: ref.agencyId,
+      companyId: ref.companyId,
+      aiAgentId: call.aiAgentId,
+      connectionId: call.connectionId,
+      runId: ref.runId,
+      model: call.model,
+    };
+    const io = options.tools ?? {};
+    const urls: string[] = [];
+    const execute = createToolExecutor({
+      offered: new Set(call.offered),
+      skills: call.skills,
+      timeZone: call.timeZone,
+      now: () => new Date(),
+      crm: async (tool, args) => (io.crm ? io.crm(db, ref, call, tool, args) : UNAVAILABLE),
+      readPage: async (url) => (io.readPage ? io.readPage(call, url) : UNAVAILABLE),
+      search: async (query) => {
+        if (!io.search) return UNAVAILABLE;
+        const r = await io.search(call, ref, query);
+        urls.push(...(r.urls ?? []));
+        call.links.push(...(r.urls ?? []));
+        return r;
+      },
+    });
+    const loop = await runToolLoop({
+      client: options.client,
+      conn: call.conn,
+      request: {
         model: call.model,
-      };
-      try {
-        const answer = await options.client.chat(call.conn, {
-          model: call.model,
-          messages: call.messages,
-          ...(call.temperature !== undefined ? { temperature: call.temperature } : {}),
-          maxTokens: call.maxTokens,
-          tools: call.tools,
-        });
-        tokens += answer.promptTokens + answer.completionTokens;
-        await recordBotUsage(db, {
-          ...usage,
-          promptTokens: answer.promptTokens,
-          completionTokens: answer.completionTokens,
-          durationMs: Date.now() - started,
-          outcome: 'ok',
-        });
-        const choice = readAiAnswer(call.step, answer);
-        if (choice) result = { choice };
-        else {
-          empties += 1;
-          lastCode = 'empty_answer';
-          if (empties >= 2) result = { error: 'empty_answer' };
-        }
-      } catch (err) {
-        if (!(err instanceof AiError)) throw err;
-        lastCode = err.code;
-        await recordBotUsage(db, {
-          ...usage,
-          promptTokens: 0,
-          completionTokens: 0,
-          durationMs: Date.now() - started,
-          outcome: err.code,
-        });
-        failures += 1;
-        if (failures >= 2) result = { error: err.code };
-        else await sleep(options.retryDelayMs ?? AI_RETRY_DELAY_MS);
-      }
+        messages: call.messages,
+        ...(call.temperature !== undefined ? { temperature: call.temperature } : {}),
+        maxTokens: call.maxTokens,
+        tools: call.tools,
+      },
+      isFinal: (name) => isRouteCall(call.step, name),
+      execute,
+      onCall: (u) => recordBotUsage(db, { ...usage, ...u }),
+      retryDelayMs: options.retryDelayMs ?? AI_RETRY_DELAY_MS,
+    });
+    const { calls, tokens } = loop;
+    // a write tool found the conversation changed: nothing is applied (criterion 14)
+    if (loop.kind === 'stopped') return { status: 'skip', calls, tokens };
+    const extras = { toolsUsed: loop.tools.map((t) => t.name), urls };
+    let final: AiResult;
+    if (loop.kind === 'error') final = { error: loop.code, ...extras };
+    else {
+      const choice = readAiAnswer(call.step, loop.answer);
+      final = choice ? { choice, ...extras } : { error: 'empty_answer', ...extras };
     }
-    const final: AiResult = result ?? { error: lastCode };
     const outcome: BotOutcome = await applyAiTurn(db, ref, call, final);
     await deliverBot(outcome, options);
     if ('error' in final) return { status: 'error', calls, tokens, code: final.error };
