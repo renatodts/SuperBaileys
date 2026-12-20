@@ -521,4 +521,13 @@ describe('realtime (criterion 8)', () => {
     await wait(() => s2.ended());
     expect((await api(cookie2).get('/conversations')).json().items).toEqual([]);
   });
+
+  it('ends every stream on shutdown, so browsers reconnect to the new instance (AD-030)', async () => {
+    const a = await stream(await login('ana'));
+    const b = await stream(await login('ana'));
+    await wait(() => hub.size >= 2);
+    hub.closeAll();
+    await wait(() => a.ended() && b.ended());
+    expect(hub.size).toBe(0);
+  });
 });

@@ -115,4 +115,44 @@ describe('web -> api proxy (door 5, AD-017)', () => {
     expect(up.status).toBe(206);
     expect(new Uint8Array(box.init?.body as ArrayBuffer)).toEqual(bytes);
   });
+
+  describe('retries while the api is being replaced (AD-030)', () => {
+    const refused = () =>
+      Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
+    const reset = () =>
+      Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
+    const flaky = (errors: Array<() => Error>) => {
+      let calls = 0;
+      const impl = (async () => {
+        const next = errors[calls++];
+        if (next) throw next();
+        return new Response('{}', { status: 200 });
+      }) as unknown as typeof fetch;
+      return { impl, calls: () => calls };
+    };
+
+    it('retries a read until the new api answers', async () => {
+      const f = flaky([reset, refused]);
+      const res = await forward(new Request('http://p/api/me'), ['me'], 'http://api:3001', f.impl);
+      expect(res.status).toBe(200);
+      expect(f.calls()).toBe(3);
+    });
+
+    it('retries a write only when the connection was refused', async () => {
+      const post = () => new Request('http://p/api/x', { method: 'POST', body: '{}' });
+      const ok = flaky([refused]);
+      expect((await forward(post(), ['x'], 'http://api:3001', ok.impl)).status).toBe(200);
+      expect(ok.calls()).toBe(2);
+      const once = flaky([reset]);
+      expect((await forward(post(), ['x'], 'http://api:3001', once.impl)).status).toBe(502);
+      expect(once.calls()).toBe(1);
+    });
+
+    it('gives up with 502 after the last retry', async () => {
+      const f = flaky([refused, refused, refused, refused]);
+      const res = await forward(new Request('http://p/api/me'), ['me'], 'http://api:3001', f.impl);
+      expect(res.status).toBe(502);
+      expect(f.calls()).toBe(4);
+    });
+  });
 });
