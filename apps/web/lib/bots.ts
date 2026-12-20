@@ -1,0 +1,269 @@
+// Bot by flow (10-bot) browser-side types and presentation helpers. Rules stay in the api; these
+// only turn the editor's inputs into the flow JSON (door 3) and the api's codes into words.
+
+export type EntryMode = 'always' | 'off_hours' | 'after_minutes';
+
+export type Step =
+  | { type: 'message'; text: string; next?: string }
+  | {
+      type: 'menu';
+      text: string;
+      options: { label: string; next: string }[];
+      invalid?: string;
+    }
+  | {
+      type: 'question';
+      text: string;
+      save: { to: 'name' } | { to: 'field'; key: string } | { to: 'var'; name: string };
+      next?: string;
+    }
+  | {
+      type: 'condition';
+      when: {
+        source: 'var' | 'field' | 'name' | 'tag';
+        key?: string;
+        op: 'equals' | 'contains' | 'filled' | 'has_tag';
+        value?: string;
+      };
+      yes: string;
+      no: string;
+    }
+  | { type: 'tag'; tagId: string; next?: string }
+  | { type: 'handoff'; text?: string }
+  | { type: 'end'; text?: string; resolve?: boolean };
+
+export type StepType = Step['type'];
+
+export interface Flow {
+  version: 1;
+  start: string;
+  steps: Record<string, Step>;
+}
+
+export interface AgentEntry {
+  mode: EntryMode;
+  minutes: number | null;
+  timezone: string;
+  hours: Record<string, string[]>;
+}
+
+export interface AgentItem {
+  id: string;
+  name: string;
+  active: boolean;
+  entry: AgentEntry;
+  numbers: { id: string; label: string }[];
+  updatedAt: string;
+}
+
+export interface AgentList {
+  company: { id: string; name: string };
+  items: AgentItem[];
+  canManage: boolean;
+}
+
+export interface AgentDetail extends AgentItem {
+  companyId: string;
+  flow: Flow;
+  maxMessages: number;
+  handoffKeywords: string[];
+  companyNumbers: { id: string; label: string; agentId: string | null }[];
+  canManage: boolean;
+}
+
+export interface Problem {
+  stepId?: string;
+  code: string;
+}
+
+export interface SimState {
+  run: { stepId: string | null; vars: Record<string, string>; answers: unknown[]; retries: number };
+  name: string | null;
+  fields: Record<string, string | number>;
+  tagIds: string[];
+  messagesSent: number;
+  ended: boolean;
+}
+
+export interface SimResult {
+  replies: string[];
+  state: SimState;
+  ended?: { reason: string };
+}
+
+export const ENTRY_LABEL: Record<EntryMode, string> = {
+  always: 'Sempre',
+  off_hours: 'Só fora do horário de atendimento',
+  after_minutes: 'Após X minutos sem resposta humana',
+};
+
+export const STEP_LABEL: Record<StepType, string> = {
+  message: 'Mensagem',
+  menu: 'Menu',
+  question: 'Pergunta',
+  condition: 'Condição',
+  tag: 'Etiqueta',
+  handoff: 'Transferir para atendente',
+  end: 'Encerrar',
+};
+
+/** Words of the end reasons (criterion 31); the api writes the codes. */
+export const END_REASON: Record<string, string> = {
+  handoff: 'transferiu para atendente',
+  customer_asked: 'cliente pediu atendente',
+  limit: 'limite de mensagens',
+  human: 'atendente assumiu',
+  flow_changed: 'fluxo alterado',
+  agent_off: 'agente desligado',
+  invalid_answer: 'respostas inválidas',
+  loop: 'laço no fluxo',
+  end: 'encerrou o atendimento',
+  idle: 'cliente sem resposta',
+};
+
+export const PROBLEM_TEXT: Record<string, string> = {
+  invalid_shape: 'Passo incompleto.',
+  missing_start: 'Escolha o passo de início.',
+  missing_step: '"Vai para" aponta para um passo que não existe.',
+  invalid_step_id: 'Nome de passo inválido.',
+  too_many_steps: 'O fluxo pode ter no máximo 100 passos.',
+  no_steps: 'Adicione pelo menos um passo.',
+  text_too_long: 'O texto pode ter no máximo 4096 caracteres.',
+  empty_text: 'Escreva o texto deste passo.',
+  invalid_options: 'O menu precisa de 1 a 10 opções, cada uma com até 60 caracteres.',
+  invalid_condition: 'Complete a condição.',
+  invalid_variable: 'Nome de variável inválido.',
+};
+
+export const WEEKDAYS: { key: string; label: string }[] = [
+  { key: '1', label: 'Segunda' },
+  { key: '2', label: 'Terça' },
+  { key: '3', label: 'Quarta' },
+  { key: '4', label: 'Quinta' },
+  { key: '5', label: 'Sexta' },
+  { key: '6', label: 'Sábado' },
+  { key: '0', label: 'Domingo' },
+];
+
+/** "08:00-12:00, 13:00-18:00" -> ranges; null when a range is malformed. Empty = closed. */
+export function parseRanges(input: string): string[] | null {
+  const parts = input
+    .split(/[,;]/)
+    .map((p) => p.replace(/\s+/g, '').replace(/[–—]/g, '-'))
+    .filter(Boolean);
+  const ok = parts.every((p) => {
+    const m = /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]|24):([0-5]\d)$/.exec(p);
+    if (!m) return false;
+    const start = Number(m[1]) * 60 + Number(m[2]);
+    const end = Number(m[3]) * 60 + Number(m[4]);
+    return end > start && end <= 1440;
+  });
+  return ok && parts.length <= 4 ? parts : null;
+}
+
+export const rangesText = (r: string[] | undefined) => (r ?? []).join(', ');
+
+/** "atendente, humano" -> trimmed, deduplicated keywords. */
+export function parseKeywords(input: string): string[] {
+  const out: string[] = [];
+  for (const k of input.split(',')) {
+    const v = k.trim().replace(/\s+/g, ' ');
+    if (v && !out.some((o) => o.toLowerCase() === v.toLowerCase())) out.push(v);
+  }
+  return out;
+}
+
+/** A new step id not used yet: `passo-1`, `passo-2`, ... */
+export function newStepId(flow: Flow): string {
+  for (let i = 1; ; i++) {
+    const id = `passo-${i}`;
+    if (!flow.steps[id]) return id;
+  }
+}
+
+/** The empty step of each type, for "Adicionar passo" and a type change. */
+export function blankStep(type: StepType, keep?: Step): Step {
+  const text = keep && 'text' in keep && typeof keep.text === 'string' ? keep.text : '';
+  switch (type) {
+    case 'message':
+      return { type, text };
+    case 'menu':
+      return { type, text, options: [{ label: '', next: '' }] };
+    case 'question':
+      return { type, text, save: { to: 'name' } };
+    case 'condition':
+      return { type, when: { source: 'var', key: '', op: 'equals', value: '' }, yes: '', no: '' };
+    case 'tag':
+      return { type, tagId: '' };
+    case 'handoff':
+      return { type, text };
+    case 'end':
+      return { type, text };
+  }
+}
+
+/** Removes a step; links that pointed at it become empty, so the editor shows them to fix. */
+export function removeStep(flow: Flow, id: string): Flow {
+  const steps: Record<string, Step> = {};
+  const clear = (t: string | undefined) => (t === id ? '' : t);
+  for (const [k, s] of Object.entries(flow.steps)) {
+    if (k === id) continue;
+    if (s.type === 'menu') {
+      steps[k] = { ...s, options: s.options.map((o) => ({ ...o, next: clear(o.next) ?? '' })) };
+    } else if (s.type === 'condition') {
+      steps[k] = { ...s, yes: clear(s.yes) ?? '', no: clear(s.no) ?? '' };
+    } else if ('next' in s && s.next === id) {
+      const { next: _drop, ...rest } = s;
+      steps[k] = rest as Step;
+    } else steps[k] = s;
+  }
+  const first = Object.keys(steps)[0] ?? '';
+  return { ...flow, start: flow.start === id ? first : flow.start, steps };
+}
+
+/**
+ * The flow as it is sent: empty optional texts and empty `next`s removed so they read as
+ * "fim do fluxo"; required links stay empty and the api names them.
+ */
+export function cleanFlow(flow: Flow): Flow {
+  const steps: Record<string, Step> = {};
+  for (const [k, s] of Object.entries(flow.steps)) {
+    const c = { ...s } as Record<string, unknown>;
+    if ('next' in c && !c.next) delete c.next;
+    if ((s.type === 'handoff' || s.type === 'end') && !(s.text ?? '').trim()) delete c.text;
+    if (s.type === 'menu' && !(s.invalid ?? '').trim()) delete c.invalid;
+    if (s.type === 'end' && !s.resolve) delete c.resolve;
+    if (s.type === 'condition') {
+      const w = { ...s.when } as Record<string, unknown>;
+      if (!w.key) delete w.key;
+      if (!w.value || s.when.op === 'filled' || s.when.op === 'has_tag') delete w.value;
+      c.when = w;
+    }
+    steps[k] = c as Step;
+  }
+  return { ...flow, steps };
+}
+
+export function entrySummary(e: AgentEntry): string {
+  if (e.mode === 'after_minutes') return `Após ${e.minutes ?? 5} min sem resposta humana`;
+  return ENTRY_LABEL[e.mode];
+}
+
+export function botErrorText(code: string | undefined): string {
+  switch (code) {
+    case 'invalid_flow':
+      return 'O fluxo tem problemas: veja os passos marcados.';
+    case 'limit_reached':
+      return 'A empresa já tem 20 agentes.';
+    case 'invalid_number':
+      return 'Escolha números desta empresa.';
+    case 'forbidden':
+      return 'Só administradores da empresa podem alterar bots.';
+    case 'not_found':
+      return 'Agente não encontrado.';
+    case 'invalid_request':
+      return 'Confira os campos: algum valor é inválido.';
+    default:
+      return 'Não foi possível salvar. Tente de novo.';
+  }
+}

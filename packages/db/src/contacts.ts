@@ -221,6 +221,8 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     name: c.name,
     phone: c.phone,
     onWhatsApp: !!(c.jid || c.lid),
+    /** "Não usar bot" (10-bot criterion 30). */
+    botDisabled: c.botDisabled,
     tags: tags.get(id) ?? [],
     fields: c.customFields as Record<string, unknown>,
     definitions,

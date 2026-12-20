@@ -1,0 +1,176 @@
+/* Bot by flow (10-bot): the agents list, the agent page, its step cards and "Testar". */
+.company-pick {
+  max-width: 320px;
+  margin-block: 12px;
+}
+.bot-box {
+  background: var(--glass);
+  border: 1px solid var(--rim);
+  box-shadow: var(--shine);
+  border-radius: 18px;
+  padding: 4px 22px 22px;
+  margin-block: 18px;
+}
+.bot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px 18px;
+  align-items: end;
+}
+.bot-grid .wide {
+  grid-column: 1 / -1;
+}
+.bot-grid textarea {
+  width: 100%;
+  resize: vertical;
+}
+.hours {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px 18px;
+  border: 0;
+  padding: 0;
+  margin-top: 18px;
+}
+.hours legend {
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.hours p {
+  grid-column: 1 / -1;
+}
+.hours input[aria-invalid="true"] {
+  outline: 2px solid var(--alert);
+}
+.number-picks {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin-block: 12px 16px;
+}
+.flow-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  gap: 22px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .flow-layout {
+    grid-template-columns: 1fr;
+  }
+}
+.steps {
+  list-style: none;
+  display: grid;
+  gap: 14px;
+  margin-block: 8px 16px;
+  padding: 0;
+}
+.step {
+  background: var(--glass);
+  border: 1px solid var(--rim);
+  box-shadow: var(--shine);
+  border-radius: 16px;
+  padding: 14px 18px 18px;
+}
+.step.bad {
+  border-color: color-mix(in srgb, var(--alert) 60%, transparent);
+}
+.step header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.step header select {
+  width: auto;
+  margin-left: auto;
+}
+.step .options {
+  display: grid;
+  gap: 10px;
+}
+.step .option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+@media (max-width: 640px) {
+  .step .option {
+    grid-template-columns: auto 1fr;
+  }
+}
+button.link {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  min-height: 0;
+  text-decoration: underline;
+  color: var(--accent);
+}
+.tester {
+  position: sticky;
+  top: 16px;
+  background: var(--glass);
+  border: 1px solid var(--rim);
+  box-shadow: var(--shine);
+  border-radius: 18px;
+  padding: 4px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 40px);
+}
+.tester header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.tester-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  min-height: 160px;
+  padding-block: 10px;
+}
+.tline {
+  white-space: pre-wrap;
+  padding: 8px 12px;
+  border-radius: 14px;
+  max-width: 88%;
+}
+.tline.bot {
+  align-self: flex-start;
+  background: var(--tint);
+}
+.tline.customer {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.tline.system {
+  align-self: center;
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+.tester-input {
+  display: flex;
+  gap: 8px;
+}
+.tester-input input {
+  flex: 1;
+}
+.bot-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-block: 10px;
+}
+.notice {
+  color: var(--accent);
+}

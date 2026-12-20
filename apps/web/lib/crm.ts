@@ -48,6 +48,8 @@ export interface ContactConversation {
 }
 
 export interface ContactDetail extends ContactItem {
+  /** "Não usar bot" (10-bot criterion 30). */
+  botDisabled: boolean;
   fields: Record<string, unknown>;
   definitions: FieldDef[];
   canManage: boolean;
@@ -158,6 +160,10 @@ export function activityText(a: ActivityItem): string {
         : `${a.actorName} atualizou o contato por CSV`;
     case 'contact.create':
       return `${a.actorName} criou o contato`;
+    case 'contact.bot':
+      return d.to
+        ? `${a.actorName} marcou "Não usar bot"`
+        : `${a.actorName} desmarcou "Não usar bot"`;
     default:
       return `${a.actorName}: ${a.action}`;
   }

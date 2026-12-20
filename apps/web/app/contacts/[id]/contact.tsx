@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { type ContactDetail, contactName, crmErrorText, phoneLabel } from '../../../lib/crm';
 import type { Me } from '../../../lib/types';
+import { BotSwitch } from '../../bots/switch';
 import { TopBar, useRealtime } from '../../chrome';
 import { ContactDeals } from '../../sales/deals';
 import { ConfirmButton, ErrorLine } from '../../ui';
@@ -95,6 +96,7 @@ function ContactBody({
   return (
     <>
       <NameHeader contact={contact} onChange={onChange} />
+      <BotSwitch contactId={contact.id} disabled={contact.botDisabled} onChanged={reload} />
       <section aria-label="Etiquetas">
         <h2>Etiquetas</h2>
         <TagEditor

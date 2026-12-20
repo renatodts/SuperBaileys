@@ -731,7 +731,12 @@ export function Bubble({ m, onReply }: { m: TimelineItem; onReply?: (() => void)
   const label = kindLabel(m);
   return (
     <div className={cls}>
-      {m.kind === 'note' && <div className="label">Nota interna · {m.author.name}</div>}
+      {m.kind === 'note' && (
+        <div className="label">
+          Nota interna · {m.author.type === 'bot' ? 'Bot' : m.author.name}
+        </div>
+      )}
+      {m.direction === 'out' && m.author.type === 'bot' && <div className="label">Bot</div>}
       {m.direction === 'out' && m.author.type === 'phone' && (
         <div className="label">Enviada pelo celular</div>
       )}

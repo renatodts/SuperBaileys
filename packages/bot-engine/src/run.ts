@@ -88,12 +88,20 @@ function display(v: unknown): string {
 
 /** `{{nome}}` -> the contact's name, `{{key}}` -> the run variable or the field (criterion 29). */
 export function render(text: string, ctx: RunContext, vars: Record<string, string>): string {
-  return text.replace(/\{\{\s*([a-z][a-z0-9_]{0,39})\s*\}\}/gi, (_, raw: string) => {
-    const key = raw.toLowerCase();
-    if (key === 'nome') return ctx.name ?? '';
-    if (key in vars) return vars[key] ?? '';
-    return display(ctx.fields[key]);
-  });
+  // An empty variable also takes the comma or space before it: "Olá, {{nome}}!" becomes "Olá!".
+  return text.replace(
+    /(,?[ \t]*)\{\{\s*([a-z][a-z0-9_]{0,39})\s*\}\}/gi,
+    (_, before: string, raw: string) => {
+      const key = raw.toLowerCase();
+      const value =
+        key === 'nome'
+          ? (ctx.name ?? '')
+          : key in vars
+            ? (vars[key] ?? '')
+            : display(ctx.fields[key]);
+      return value ? before + value : '';
+    },
+  );
 }
 
 function menuText(step: Extract<Step, { type: 'menu' }>, ctx: RunContext, vars: RunState['vars']) {
