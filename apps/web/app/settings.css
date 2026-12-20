@@ -75,6 +75,7 @@
   overflow-wrap: anywhere;
 }
 .page .tabs {
+  overflow-wrap: normal;
   margin: 22px 0 30px;
 }
 .page h1 + .muted,
@@ -197,6 +198,7 @@
   font-size: 13px;
 }
 .page td .actions {
+  overflow-wrap: normal;
   gap: 6px;
 }
 .page td button,
@@ -220,6 +222,7 @@
   color: var(--muted);
 }
 .badge {
+  overflow-wrap: normal;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -299,6 +302,10 @@
   align-items: center;
   flex-wrap: wrap;
 }
+.color-field input[type="text"],
+.color-field input:not([type]) {
+  flex: 1 1 88px;
+}
 .color-field input[type="color"] {
   width: 60px;
   padding: 4px;
@@ -321,6 +328,24 @@
 }
 .button:focus-within {
   outline: 2px solid var(--accent);
+}
+@media (min-width: 951px) {
+  .agencies td[data-label="Status"],
+  .agencies td[data-label="Ações"] button {
+    white-space: nowrap;
+  }
+  .agencies td[data-label="Domínio"] {
+    font-size: 13px;
+    word-break: normal;
+    max-width: clamp(140px, 20vw, 300px);
+  }
+  .agencies th,
+  .agencies td {
+    padding-inline: 10px;
+  }
+  .agencies td[data-label="Ações"] {
+    min-width: 116px;
+  }
 }
 @media (max-width: 1250px) {
   .page th,
@@ -402,8 +427,14 @@
   .page :where(form[aria-label="Nova agência"]) button {
     justify-self: stretch;
   }
+  .page .tabs {
+    width: 100%;
+  }
   .page :where(.tabs) button {
-    flex: 1;
+    flex: 1 0 26%;
+    min-width: max-content;
+    white-space: nowrap;
+    padding-inline: 7px;
   }
   .creation:not([open]) + h2 {
     margin-top: 16px;
