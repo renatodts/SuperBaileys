@@ -200,3 +200,15 @@ export function crmErrorText(code: string | undefined, body?: Record<string, unk
       return 'Não foi possível concluir. Tente de novo.';
   }
 }
+
+/** `POST /contacts/import` answer, for the dry and the real run alike (criterion 32). */
+export interface ImportReport {
+  rows: number;
+  created: number;
+  updated: number;
+  skipped: { line: number; reason: string }[];
+  skippedCount: number;
+  unknownColumns: string[];
+  newTags: string[];
+  company: { id: string; name: string };
+}

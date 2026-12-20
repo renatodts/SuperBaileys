@@ -9,7 +9,7 @@ import {
 } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import { REALTIME_CHANNEL } from '@superbaileys/shared';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -767,5 +767,240 @@ describe('S3: custom fields', () => {
         ),
       );
     expect(del[0]?.detail).toMatchObject({ key: 'data_de_nascimento', contacts: 2 });
+  });
+});
+
+describe('S5: CSV import, new and deleted contacts', () => {
+  const contactsOfX = () =>
+    owner.db.select().from(schema.contacts).where(eq(schema.contacts.companyId, id.x));
+  const auditOf = (action: string) =>
+    owner.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, action));
+  const importUrl = (companyId: string, dry: boolean) =>
+    `/contacts/import?companyId=${companyId}${dry ? '&dryRun=1' : ''}&fileName=clientes.csv`;
+  // Windows-1252, `;`-separated, as Excel saves it (criterion 41).
+  const csv = Buffer.from(
+    [
+      'Nome;Telefone;plano;Etiquetas;Cidade',
+      'João Novo;(11) 91111-0001;Ouro;VIP|Cliente novo;SP',
+      'Outro nome;11 98765-4321;Bronze;;RJ',
+      ';(11) 90000-0001;;;',
+      'Repetido;11 91111-0001;;;',
+      'Ruim;12345;;;',
+      'Plano ruim;(11) 91111-0002;Diamante;;',
+      'Wilson CSV;11 98765-4000;;cliente NOVO;',
+      '"Silva; Bia";(021) 99999-0003;;;',
+      'Nome Dado;11 93333-0001;;;',
+    ].join('\r\n'),
+    'latin1',
+  );
+  let wilson = '';
+  let nameless = '';
+
+  beforeAll(async () => {
+    const [w] = await owner.db
+      .insert(schema.contacts)
+      .values({
+        agencyId: id.agency,
+        companyId: id.x,
+        name: 'Wilson',
+        jid: '551187654000@s.whatsapp.net',
+      })
+      .returning();
+    wilson = w?.id ?? '';
+    const [n] = await owner.db
+      .insert(schema.contacts)
+      .values({ agencyId: id.agency, companyId: id.x, phone: '5511933330001' })
+      .returning();
+    nameless = n?.id ?? '';
+  });
+
+  it('agents never import (32)', async () => {
+    const ana = await as('ana');
+    expect((await ana.raw(importUrl(id.x, true), csv)).statusCode).toBe(403);
+  });
+
+  it('the dry run reports and writes nothing; the real run gives the same counts (32-39, 42)', async () => {
+    const bruno = await as('bruno');
+    const beforeRows = await contactsOfX();
+    const before = beforeRows.length;
+    const noNameBefore = beforeRows.find((r) => r.id === c.noName)?.name;
+    events.length = 0;
+    const dry = await bruno.raw(importUrl(id.x, true), csv);
+    expect(dry.statusCode).toBe(200);
+    const report = dry.json();
+    expect(report).toMatchObject({
+      rows: 9,
+      created: 2,
+      updated: 4,
+      skippedCount: 3,
+      unknownColumns: ['Cidade'],
+      newTags: ['VIP', 'Cliente novo'],
+      company: { id: id.x, name: 'Padaria' },
+    });
+    expect(report.skipped).toEqual([
+      { line: 5, reason: 'telefone repetido (linha 2)' },
+      { line: 6, reason: 'telefone inválido' },
+      { line: 7, reason: 'valor inválido em Plano contratado' },
+    ]);
+    expect((await contactsOfX()).length).toBe(before);
+    expect(await auditOf('contacts.import')).toHaveLength(0);
+
+    const real = await bruno.raw(importUrl(id.x, false), csv);
+    expect(real.statusCode).toBe(200);
+    expect(real.json()).toEqual(report);
+    const rows = await contactsOfX();
+    expect(rows.length).toBe(before + 2);
+    const byPhone = (p: string) => rows.find((r) => r.phone === p);
+    expect(byPhone('5511911110001')).toMatchObject({
+      name: 'João Novo',
+      jid: null,
+      customFields: { plano: 'Ouro' },
+    });
+    expect(byPhone('5521999990003')?.name).toBe('Silva; Bia');
+    // an existing name stays, the field is set (36); an empty cell changes nothing
+    expect(rows.find((r) => r.id === c.alvaro)).toMatchObject({
+      name: 'álvaro Silva Souza',
+      customFields: expect.objectContaining({ plano: 'Bronze' }),
+    });
+    expect(rows.find((r) => r.id === c.noName)?.name).toBe(noNameBefore);
+    expect(rows.find((r) => r.id === nameless)?.name).toBe('Nome Dado');
+    // matched by the jid's digits under the other 9-digit form (34)
+    expect(rows.find((r) => r.id === wilson)?.name).toBe('Wilson');
+
+    const tags = await owner.db.select().from(schema.tags).where(eq(schema.tags.companyId, id.x));
+    expect(tags.find((t) => t.name === 'Cliente novo')?.color).toBe('gray');
+    const links = await owner.db
+      .select()
+      .from(schema.contactTags)
+      .where(eq(schema.contactTags.contactId, wilson));
+    expect(links).toHaveLength(1);
+
+    const [summary] = await auditOf('contacts.import');
+    expect(summary?.detail).toEqual({
+      fileName: 'clientes.csv',
+      rows: 9,
+      created: 2,
+      updated: 4,
+      skipped: 3,
+      newTags: 2,
+    });
+    expect(JSON.stringify(summary?.detail)).not.toContain('João');
+    const perContact = await auditOf('contact.import');
+    expect(perContact).toHaveLength(6);
+    expect(perContact.filter((a) => (a.detail as { created: boolean }).created)).toHaveLength(2);
+    await waitFor(() => events.length > 0);
+    expect(events).toEqual([{ agencyId: id.agency, companyId: id.x, kind: 'contact' }]);
+  });
+
+  it('answers 413, 422 and 400 for files it cannot take (41)', async () => {
+    const bruno = await as('bruno');
+    const big = await bruno.raw(importUrl(id.x, true), Buffer.alloc(5 * 1024 * 1024 + 1, 'a'));
+    expect(big.statusCode).toBe(413);
+    expect(big.json()).toMatchObject({ error: 'too_large' });
+    const many = `telefone\n${'11911110009\n'.repeat(10_001)}`;
+    const tooMany = await bruno.raw(importUrl(id.x, true), many);
+    expect(tooMany.statusCode).toBe(422);
+    expect(tooMany.json()).toMatchObject({ error: 'too_many_rows' });
+    const noPhone = await bruno.raw(importUrl(id.x, true), 'nome;cidade\nAna;SP\n');
+    expect(noPhone.statusCode).toBe(400);
+    expect(noPhone.json()).toMatchObject({ error: 'invalid_csv', reason: 'no_phone_column' });
+    const empty = await bruno.raw(importUrl(id.x, true), 'nome;telefone\n');
+    expect(empty.json()).toMatchObject({ error: 'invalid_csv', reason: 'empty' });
+  });
+
+  it('refuses before writing when new tags would pass 100 (38)', async () => {
+    const mara = await as('mara');
+    const res = await mara.raw(
+      importUrl(id.y, false),
+      'nome,telefone,tags\nNova,11911110050,nova\n',
+    );
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toMatchObject({ error: 'limit_reached', limit: 'tags' });
+    const rows = await owner.db
+      .select()
+      .from(schema.contacts)
+      .where(eq(schema.contacts.phone, '5511911110050'));
+    expect(rows).toHaveLength(0);
+  });
+
+  it('a failed import writes nothing, no audit and no event (39, approval condition 4)', async () => {
+    const bruno = await as('bruno');
+    const file = 'nome,telefone\nFalha,11911110060\n';
+    const imports = (await auditOf('contacts.import')).length;
+    await owner.db.execute(sql`revoke insert on audit_log from superbaileys_app`);
+    events.length = 0;
+    try {
+      const res = await bruno.raw(importUrl(id.x, false), file);
+      expect(res.statusCode).toBe(500);
+    } finally {
+      await owner.db.execute(sql`grant insert on audit_log to superbaileys_app`);
+    }
+    const rows = await owner.db
+      .select()
+      .from(schema.contacts)
+      .where(eq(schema.contacts.phone, '5511911110060'));
+    expect(rows).toHaveLength(0);
+    expect(await auditOf('contacts.import')).toHaveLength(imports);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(events).toHaveLength(0);
+  });
+
+  it('"Novo contato": any member, dedupe in the company only, audited (43, 43a, 44)', async () => {
+    const ana = await as('ana');
+    events.length = 0;
+    const res = await ana.post('/contacts', {
+      companyId: id.x,
+      name: ' Carla Nova ',
+      phone: '(11) 92222-0001',
+    });
+    expect(res.statusCode).toBe(201);
+    const newId = res.json().id;
+    const [row] = await owner.db
+      .select()
+      .from(schema.contacts)
+      .where(eq(schema.contacts.id, newId));
+    expect(row).toMatchObject({ name: 'Carla Nova', phone: '5511922220001', jid: null });
+    expect((await auditOf('contact.create')).some((a) => a.targetId === newId)).toBe(true);
+    await waitFor(() => events.length > 0);
+    expect(events[0]).toMatchObject({ kind: 'contact', contactId: newId });
+    // the other 9-digit form of a WhatsApp contact
+    const dup = await ana.post('/contacts', { companyId: id.x, name: 'W', phone: '11 98765-4000' });
+    expect(dup.statusCode).toBe(409);
+    expect(dup.json()).toMatchObject({ error: 'contact_exists', contactId: wilson });
+    expect(
+      (await ana.post('/contacts', { companyId: id.x, name: 'X', phone: '123' })).statusCode,
+    ).toBe(422);
+    // Carla (agent of Y) may create in Y the same phone a contact of X holds
+    const carla = await as('carla');
+    const inY = await carla.post('/contacts', {
+      companyId: id.y,
+      name: 'Outra',
+      phone: '(11) 92222-0001',
+    });
+    expect(inY.statusCode).toBe(201);
+    expect(
+      (await carla.post('/contacts', { companyId: id.x, name: 'X', phone: '11922220002' }))
+        .statusCode,
+    ).toBe(404);
+  });
+
+  it('"Excluir contato" only for admins and contacts with no WhatsApp history (50, 51)', async () => {
+    const ana = await as('ana');
+    const created = (
+      await ana.post('/contacts', { companyId: id.x, name: 'Apagar', phone: '11922220003' })
+    ).json().id;
+    expect((await ana.get(`/contacts/${created}`)).json().canDelete).toBe(false);
+    expect((await ana.del(`/contacts/${created}`)).statusCode).toBe(403);
+    const bruno = await as('bruno');
+    expect((await bruno.get(`/contacts/${created}`)).json().canDelete).toBe(true);
+    expect((await bruno.get(`/contacts/${c.ana}`)).json().canDelete).toBe(false);
+    const ok = await bruno.del(`/contacts/${created}`);
+    expect(ok.statusCode).toBe(204);
+    const [del] = (await auditOf('contact.delete')).filter((a) => a.targetId === created);
+    expect(del?.detail).toEqual({ name: 'Apagar', phone: '5511922220003' });
+    expect((await bruno.del(`/contacts/${c.ana}`)).statusCode).toBe(409);
+    expect((await bruno.del(`/contacts/${c.lidOnly}`)).json()).toMatchObject({
+      error: 'contact_has_history',
+    });
   });
 });

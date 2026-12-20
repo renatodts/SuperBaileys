@@ -5,7 +5,7 @@ import { ApiError, api } from '../../../lib/client';
 import { type ContactDetail, contactName, crmErrorText, phoneLabel } from '../../../lib/crm';
 import type { Me } from '../../../lib/types';
 import { TopBar, useRealtime } from '../../chrome';
-import { ErrorLine } from '../../ui';
+import { ConfirmButton, ErrorLine } from '../../ui';
 import { Avatar, Icon } from '../../visual';
 import { FieldsEditor } from '../fields';
 import { TagEditor } from '../tags';
@@ -118,7 +118,34 @@ function ContactBody({
         <h2>Atividade</h2>
         <Activity contactId={contact.id} version={version} />
       </section>
+      {contact.canDelete && <DeleteContact contact={contact} />}
     </>
+  );
+}
+
+/** "Excluir contato" (criteria 50, 51): only offered for a contact that never wrote. */
+function DeleteContact({ contact }: { contact: ContactDetail }) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <section aria-label="Excluir contato" className="danger-zone">
+      <ConfirmButton
+        label="Excluir contato"
+        question={`Excluir o contato ${contactName(contact.name)}? Esta ação não pode ser desfeita.`}
+        confirmLabel="Excluir"
+        onConfirm={async () => {
+          setError(null);
+          try {
+            await api(`/contacts/${contact.id}`, { method: 'DELETE' });
+            window.location.href = '/contacts';
+          } catch (err) {
+            setError(
+              err instanceof ApiError ? crmErrorText(err.code, err.body) : crmErrorText(undefined),
+            );
+          }
+        }}
+      />
+      <ErrorLine error={error} />
+    </section>
   );
 }
 

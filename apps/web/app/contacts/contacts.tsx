@@ -7,6 +7,7 @@ import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
 import { Tabs } from '../ui';
 import { FieldsAdmin } from './fields';
+import { ImportButton, NewContactButton } from './import';
 import { TagsAdmin, useTags } from './tags';
 
 type Tab = 'contacts' | 'tags' | 'fields';
@@ -48,7 +49,7 @@ export function TagChips({ tags }: { tags: TagView[] }) {
   );
 }
 
-function ContactList({ me }: { me: Me; managed: Me['companies'] }) {
+function ContactList({ me, managed }: { me: Me; managed: Me['companies'] }) {
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [companyId, setCompanyId] = useState('');
@@ -101,6 +102,11 @@ function ContactList({ me }: { me: Me; managed: Me['companies'] }) {
 
   return (
     <section aria-label="Lista de contatos">
+      <div className="row-actions contact-actions">
+        <NewContactButton companies={me.companies} />
+        {/* Criterion 32: agents never see the import. */}
+        {managed.length > 0 && <ImportButton companies={managed} />}
+      </div>
       <div className="contact-filters">
         <input
           type="search"

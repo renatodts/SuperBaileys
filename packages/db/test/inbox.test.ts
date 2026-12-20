@@ -796,3 +796,71 @@ describe('list (criteria 12, 29)', () => {
     expect(ids.length).toBe(total[0]?.n);
   });
 });
+
+describe('phone-only contacts from the CRM (08-crm criteria 45, 45a, 46)', () => {
+  async function seedContact(phone: string, over: Partial<typeof contacts.$inferInsert> = {}) {
+    const [c] = await withSystem(owner.db, (tx) =>
+      tx
+        .insert(contacts)
+        .values({ agencyId: id.agencyA, companyId: id.x, phone, ...over })
+        .returning(),
+    );
+    if (!c) throw new Error('seed');
+    return c;
+  }
+  async function contactOf(conversationId: string | undefined) {
+    const c = await conv(conversationId ?? '');
+    const [row] = await withSystem(owner.db, (tx) =>
+      tx.select().from(contacts).where(eq(contacts.id, c.contactId)),
+    );
+    return row;
+  }
+
+  it('the first message from an imported phone (other 9-digit form) lands on it and keeps its data', async () => {
+    const imported = await seedContact('5511987650001', {
+      name: 'Importada',
+      customFields: { plano: 'Ouro' },
+    });
+    const r = await ingestInbound(
+      app.db,
+      inbound({ chatJid: '551187650001@s.whatsapp.net', chatJidAlt: '987650001@lid' }),
+    );
+    const c = await contactOf(r?.conversationId);
+    expect(c).toMatchObject({
+      id: imported.id,
+      name: 'Importada',
+      phone: '5511987650001',
+      jid: '551187650001@s.whatsapp.net',
+      lid: '987650001@lid',
+      customFields: { plano: 'Ouro' },
+    });
+  });
+
+  it('a contact that already has a WhatsApp id is not taken over', async () => {
+    const other = await seedContact('5511987650002', { jid: '5511987650099@s.whatsapp.net' });
+    const r = await ingestInbound(app.db, inbound({ chatJid: '5511987650002@s.whatsapp.net' }));
+    const c = await contactOf(r?.conversationId);
+    expect(c?.id).not.toBe(other.id);
+    expect(c?.phone).toBe('5511987650002');
+  });
+
+  it('with two phone-only matches the oldest wins and the message is stored', async () => {
+    const older = await seedContact('5511987650003', { createdAt: new Date('2026-01-01') });
+    await seedContact('551187650003', { createdAt: new Date('2026-02-01') });
+    const r = await ingestInbound(app.db, inbound({ chatJid: '5511987650003@s.whatsapp.net' }));
+    expect((await contactOf(r?.conversationId))?.id).toBe(older.id);
+    expect(await msgs(r?.conversationId ?? '')).toHaveLength(1);
+  });
+
+  it('a LID-first person and an imported phone never fail the message (45a)', async () => {
+    const lidFirst = await ingestInbound(app.db, inbound({ chatJid: '987650004@lid' }));
+    await seedContact('5511987650004', { name: 'Importada 4' });
+    const r = await ingestInbound(
+      app.db,
+      inbound({ chatJid: '987650004@lid', chatJidAlt: '5511987650004@s.whatsapp.net' }),
+    );
+    expect(r?.conversationId).toBe(lidFirst?.conversationId);
+    const c = await contactOf(r?.conversationId);
+    expect(c?.jid).toBe('5511987650004@s.whatsapp.net');
+  });
+});

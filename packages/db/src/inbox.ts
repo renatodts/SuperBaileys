@@ -3,6 +3,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { CompanyRole } from './auth.js';
 import type { Db, Tx } from './client.js';
 import { type InboundMedia, initialMediaStatus, type MediaView, mediaView } from './media.js';
+import { phoneVariants } from './phone.js';
 import {
   agencyMembers,
   companies,
@@ -113,6 +114,31 @@ async function contactBy(tx: Tx, companyId: string, f: Form) {
 }
 
 /**
+ * A contact made in the CRM (CSV import or "Novo contato") has a phone but no WhatsApp id yet.
+ * The first message from that phone, or its Brazilian ninth-digit variant, lands on it; with
+ * several such contacts the oldest wins (08-crm criteria 45, 46). Never throws on a match.
+ */
+async function phoneOnlyContact(tx: Tx, companyId: string, ...forms: (Form | null)[]) {
+  const jid = forms.find((f) => f?.col === 'jid')?.value;
+  const phone = phoneOf(jid);
+  if (!phone) return null;
+  const [row] = await tx
+    .select()
+    .from(contacts)
+    .where(
+      and(
+        eq(contacts.companyId, companyId),
+        inArray(contacts.phone, phoneVariants(phone)),
+        isNull(contacts.jid),
+        isNull(contacts.lid),
+      ),
+    )
+    .orderBy(asc(contacts.createdAt), asc(contacts.id))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
  * Finds the contact by the addressed form first, then by the alternate one; creates it when
  * neither matches. The missing form is filled from the alternate only when no other contact of
  * the company holds it, so a split person never makes a message fail (criterion 9, break C2).
@@ -127,6 +153,7 @@ async function findOrCreateContact(tx: Tx, e: InboundMessage) {
 
   let contact = (await contactBy(tx, e.companyId, primary)) ?? null;
   if (!contact && alt) contact = await contactBy(tx, e.companyId, alt);
+  if (!contact) contact = await phoneOnlyContact(tx, e.companyId, primary, alt);
   if (!contact) {
     const jid = primary.col === 'jid' ? primary.value : (alt?.value ?? null);
     const lid = primary.col === 'lid' ? primary.value : (alt?.value ?? null);
@@ -158,7 +185,7 @@ async function findOrCreateContact(tx: Tx, e: InboundMessage) {
       .update(contacts)
       .set({
         [f.col]: f.value,
-        ...(f.col === 'jid' ? { phone: phoneOf(f.value) } : {}),
+        ...(f.col === 'jid' && !contact.phone ? { phone: phoneOf(f.value) } : {}),
         updatedAt: new Date(),
       })
       .where(eq(contacts.id, contact.id));
