@@ -10,6 +10,7 @@ import {
   defaultMigrationsDir,
   ensureAppRole,
   runMigrations,
+  SETTINGS_CIPHER_INFO,
 } from '@superbaileys/db';
 import { createS3, ensureBucket, pingS3, QUEUES, type SystemPing } from '@superbaileys/shared';
 import { Queue } from 'bullmq';
@@ -93,6 +94,7 @@ runMain(logger, async () => {
           privateHosts: parsePrivateHosts(config.AI_PRIVATE_HOSTS),
           timeoutMs: config.AI_TIMEOUT_MS,
         }),
+        settingsCipher: createSecretCipher(config.APP_SECRET, SETTINGS_CIPHER_INFO),
       },
       media: {
         s3,

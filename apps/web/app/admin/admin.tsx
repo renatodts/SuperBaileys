@@ -16,6 +16,7 @@ import type { Me } from '../../lib/types';
 import { AuditList } from '../audit';
 import { TopBar } from '../chrome';
 import { ConfirmButton, ErrorLine, OnceLink, Tabs, useRunner } from '../ui';
+import { AdminAiTab } from './ai';
 
 type Limits = { companies?: number; numbers?: number; users?: number };
 interface Agency {
@@ -74,7 +75,7 @@ function LimitInputs({ limits }: { limits?: Limits }) {
 
 /** The super-admin panel (05-accounts S1, S2, criteria 4, 5, 9-12, 30, 33). */
 export function Admin({ me }: { me: Me }) {
-  const [tab, setTab] = useState<'agencies' | 'people' | 'audit'>('agencies');
+  const [tab, setTab] = useState<'agencies' | 'people' | 'ai' | 'audit'>('agencies');
   return (
     <div className="app">
       <TopBar me={me} current="admin" />
@@ -84,6 +85,7 @@ export function Admin({ me }: { me: Me }) {
           tabs={[
             { id: 'agencies', label: 'Agências' },
             { id: 'people', label: 'Pessoas' },
+            { id: 'ai', label: 'IA' },
             { id: 'audit', label: 'Auditoria' },
           ]}
           value={tab}
@@ -91,6 +93,7 @@ export function Admin({ me }: { me: Me }) {
         />
         {tab === 'agencies' && <Agencies />}
         {tab === 'people' && <People />}
+        {tab === 'ai' && <AdminAiTab />}
         {tab === 'audit' && <AuditList path="/admin/audit" showAgency />}
       </main>
     </div>

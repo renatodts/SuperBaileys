@@ -1,6 +1,7 @@
-import type { AiClient } from '@superbaileys/ai';
+import type { AiClient, WebOptions } from '@superbaileys/ai';
 import {
   type AiConfig,
+  type AuthCipher,
   addNumber,
   agentNamesByNumber,
   assertRoom,
@@ -54,6 +55,7 @@ import { z } from 'zod';
 import { auditLogin, registerAccountRoutes } from './accounts-routes.js';
 import { registerAiAdminRoutes } from './ai-admin-routes.js';
 import { registerAiRoutes } from './ai-routes.js';
+import { createTestToolIo } from './ai-web-io.js';
 import { registerBotRoutes } from './bot-routes.js';
 import { registerBrandingRoutes } from './branding-routes.js';
 import { registerCrmRoutes } from './crm-routes.js';
@@ -87,7 +89,14 @@ export interface InboxDeps {
   /** S3 and ffmpeg for inbox media (04-inbox-media); absent in tests that do not need them. */
   media?: MediaDeps;
   /** AI connections and agents (13-ai-agents); absent in tests that do not need them. */
-  ai?: { cfg: AiConfig; client: AiClient };
+  ai?: {
+    cfg: AiConfig;
+    client: AiClient;
+    /** Admin › IA's search key (18-ai-tools door 3, HKDF info `ai_settings/v1`). */
+    settingsCipher: AuthCipher;
+    /** "Ler página" and "Busca na web"; tests point them at local servers. */
+    web?: WebOptions;
+  };
 }
 
 const uuid = z.string().uuid();
@@ -571,9 +580,21 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   registerCrmRoutes(app, { authed, scoped, idParam, publish });
   registerSalesRoutes(app, { authed, scoped, idParam, publish });
   registerBotRoutes(app, { authed, scoped, idParam, publish });
-  if (deps.ai) registerAiRoutes(app, { authed, scoped, idParam, redis, ...deps.ai });
-  if (deps.ai && deps.ownerDb) {
-    registerAiAdminRoutes(app, { authed, idParam, ownerDb: deps.ownerDb, redis });
+  if (deps.ai) {
+    const { cfg, client, settingsCipher } = deps.ai;
+    const web = deps.ai.web ?? { privateHosts: cfg.privateHosts };
+    const testToolIo = createTestToolIo({ redis, settingsCipher, web });
+    registerAiRoutes(app, { authed, scoped, idParam, redis, cfg, client, testToolIo });
+    if (deps.ownerDb) {
+      registerAiAdminRoutes(app, {
+        authed,
+        idParam,
+        ownerDb: deps.ownerDb,
+        redis,
+        settingsCipher,
+        web,
+      });
+    }
   }
 
   if (deps.media) {

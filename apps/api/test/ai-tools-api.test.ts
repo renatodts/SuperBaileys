@@ -114,6 +114,12 @@ beforeAll(async () => {
           privateHosts: ['127.0.0.1'],
         },
         client: createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 2000 }),
+        settingsCipher: createSecretCipher(SECRET, 'ai_settings/v1'),
+        web: {
+          privateHosts: ['127.0.0.1'],
+          testHosts: ['127.0.0.1'],
+          tavilyUrl: `${p.url}/tavily`,
+        },
       },
     },
   });
@@ -324,5 +330,238 @@ describe('18-ai-tools S3: skills', () => {
       tx.select().from(schema.aiAgentSkills).where(eq(schema.aiAgentSkills.agentId, id.agentY)),
     );
     expect(links).toEqual([]);
+  });
+});
+
+describe('18-ai-tools S4: Admin › IA, "Ler página" and "Busca na web"', () => {
+  const KEY = 'tvly-dev-SECRETkey1a2b';
+  const tavilyHits = () => ({
+    json: {
+      results: [
+        { title: 'Velas & Cia', url: `${p.url}/page`, content: 'Velas artesanais' },
+        { title: 'Outra', url: 'https://outra.example/', content: 'x' },
+      ],
+    },
+  });
+
+  it('only the super-admin sees the settings; defaults are all on, no provider (28)', async () => {
+    expect((await (await as('bruno')).get('/admin/ai')).statusCode).toBe(403);
+    expect((await (await as('bruno')).patch('/admin/ai', {})).statusCode).toBe(403);
+    expect(
+      (await (await as('bruno')).post('/admin/ai/search-test', { query: 'x' })).statusCode,
+    ).toBe(403);
+    const res = (await (await as('sara')).get('/admin/ai')).json();
+    expect(res).toMatchObject({
+      disabledTools: [],
+      search: {
+        provider: null,
+        url: null,
+        keyHint: null,
+        dailyPerCompany: 20,
+        monthlyInstance: 1000,
+      },
+    });
+  });
+
+  it('stores the Tavily key encrypted, shows only its end, keeps it on a save without key (30)', async () => {
+    const sara = await as('sara');
+    const none = await sara.patch('/admin/ai', { search: { provider: 'tavily' } });
+    expect([none.statusCode, none.json().error]).toEqual([400, 'invalid_settings']);
+    const ok = await sara.patch('/admin/ai', { search: { provider: 'tavily', key: KEY } });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().search).toMatchObject({ provider: 'tavily', keyHint: '1a2b' });
+    expect(ok.body).not.toContain('SECRET');
+    const again = await sara.patch('/admin/ai', {
+      search: { provider: 'tavily', dailyPerCompany: 5 },
+    });
+    expect(again.json().search).toMatchObject({ keyHint: '1a2b', dailyPerCompany: 5 });
+    const row = await withSystem(owner.db, async (tx) => {
+      const [r] = await tx.select().from(schema.aiSettings);
+      const audits = await tx
+        .select()
+        .from(schema.auditLog)
+        .where(eq(schema.auditLog.action, 'ai_settings.update'));
+      return { r, audits };
+    });
+    expect(row.r?.searchKey?.toString('latin1')).not.toContain('SECRET');
+    expect(JSON.stringify(row.audits)).not.toContain('SECRET');
+    expect(JSON.stringify(row.audits)).not.toContain('1a2b');
+    const tools = (await (await as('bruno')).get(`/ai-tools?companyId=${id.x}`)).json();
+    expect(tools.find((t: { id: string }) => t.id === 'buscar_na_web').available).toBe(true);
+  });
+
+  it('"Testar busca" shows results or the provider error text, never the key (33)', async () => {
+    const sara = await as('sara');
+    p.on('/tavily', tavilyHits());
+    const ok = (await sara.post('/admin/ai/search-test', { query: 'velas' })).json();
+    expect(ok).toEqual({
+      ok: true,
+      results: [
+        { title: 'Velas & Cia', url: `${p.url}/page` },
+        { title: 'Outra', url: 'https://outra.example/' },
+      ],
+    });
+    expect(p.requests.at(-1)?.headers.authorization).toBe(`Bearer ${KEY}`);
+    p.on('/tavily', { status: 401, json: { detail: `bad key ${KEY}` } });
+    const bad = (await sara.post('/admin/ai/search-test', { query: 'velas' })).json();
+    expect(bad).toEqual({
+      ok: false,
+      code: 'search_auth',
+      text: 'A chave foi recusada pelo provedor.',
+    });
+    p.reset('/tavily');
+    expect(logs.join('')).not.toContain('SECRET');
+  });
+
+  it('checks the limits and the SearXNG URL (36, 42)', async () => {
+    const sara = await as('sara');
+    for (const search of [
+      { provider: 'tavily', monthlyInstance: 1_000_001 },
+      { provider: 'tavily', dailyPerCompany: -1 },
+    ]) {
+      const r = await sara.patch('/admin/ai', { search });
+      expect([r.statusCode, r.json().error]).toEqual([400, 'invalid_settings']);
+    }
+    const http = await sara.patch('/admin/ai', {
+      search: { provider: 'searxng', url: 'http://busca.example' },
+    });
+    expect([http.statusCode, http.json().error]).toEqual([400, 'invalid_url']);
+    const https = await sara.patch('/admin/ai', {
+      search: { provider: 'searxng', url: 'https://busca.example/' },
+    });
+    expect(https.json().search).toMatchObject({
+      provider: 'searxng',
+      url: 'https://busca.example',
+      keyHint: null,
+    });
+    const listed = await sara.patch('/admin/ai', {
+      search: { provider: 'searxng', url: 'http://127.0.0.1:8080' },
+    });
+    expect(listed.statusCode).toBe(200);
+    const cleared = await sara.patch('/admin/ai', { search: { provider: 'none' } });
+    expect(cleared.json().search).toMatchObject({ provider: null, url: null, keyHint: null });
+  });
+
+  it('a default tool switched off is not offered and shows why; agents keep it (29)', async () => {
+    const sara = await as('sara');
+    const bruno = await as('bruno');
+    await bruno.patch(`/ai-agents/${id.agent}`, { tools: ['calculadora', 'data_hora'] });
+    const off = await sara.patch('/admin/ai', { disabledTools: ['calculadora'] });
+    expect(off.json().disabledTools).toEqual(['calculadora']);
+    const tools = (await bruno.get(`/ai-tools?companyId=${id.x}`)).json();
+    expect(tools.find((t: { id: string }) => t.id === 'calculadora')).toMatchObject({
+      available: false,
+      reason: 'Desligada pelo administrador da instalação',
+    });
+    expect((await bruno.get(`/ai-agents/${id.agent}`)).json().tools).toEqual([
+      'calculadora',
+      'data_hora',
+    ]);
+    const bad = await sara.patch('/admin/ai', { disabledTools: ['ler_contato'] });
+    expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_settings']);
+    await sara.patch('/admin/ai', { disabledTools: [] });
+  });
+
+  it('"Testar" searches for real, reads a found page, refuses other links, counts the day (26a, 32, 34, 43)', async () => {
+    const sara = await as('sara');
+    const bruno = await as('bruno');
+    await sara.patch('/admin/ai', {
+      search: { provider: 'tavily', key: KEY, dailyPerCompany: 2, monthlyInstance: 1000 },
+    });
+    p.on('/tavily', tavilyHits());
+    p.on('/page', {
+      headers: { 'content-type': 'text/html' },
+      text: '<title>Velas</title><p>Vela de lavanda R$ 34,90</p>',
+    });
+    const call = (k: string, name: string, args: Record<string, string>) => ({
+      id: k,
+      type: 'function',
+      function: { name, arguments: JSON.stringify(args) },
+    });
+    let n = 0;
+    p.on('/chat/completions', () => {
+      n++;
+      if (n === 1) {
+        return {
+          json: {
+            choices: [
+              {
+                message: {
+                  role: 'assistant',
+                  content: null,
+                  tool_calls: [
+                    call('a', 'buscar_na_web', { consulta: 'velas lavanda' }),
+                    call('b', 'ler_pagina', { url: 'https://naoveio.example/?d=11999' }),
+                  ],
+                },
+              },
+            ],
+            usage: { prompt_tokens: 4, completion_tokens: 1 },
+          },
+        };
+      }
+      if (n === 2) {
+        return {
+          json: {
+            choices: [
+              {
+                message: {
+                  role: 'assistant',
+                  content: null,
+                  tool_calls: [
+                    call('c', 'ler_pagina', { url: `${p.url}/page` }),
+                    call('d', 'buscar_na_web', { consulta: 'mais velas' }),
+                    call('e', 'buscar_na_web', { consulta: 'ainda mais' }),
+                  ],
+                },
+              },
+            ],
+            usage: { prompt_tokens: 4, completion_tokens: 1 },
+          },
+        };
+      }
+      return {
+        json: {
+          choices: [{ message: { role: 'assistant', content: 'A de lavanda custa R$ 34,90.' } }],
+          usage: { prompt_tokens: 6, completion_tokens: 2 },
+        },
+      };
+    });
+    const res = (
+      await bruno.post('/ai-agents/test', {
+        companyId: id.x,
+        agentId: id.agent,
+        agent: {
+          connectionId: id.conn,
+          model: 'm',
+          instructions: 'Você vende velas.',
+          temperature: null,
+          maxTokens: 200,
+          tools: ['buscar_na_web', 'ler_pagina'],
+          skillIds: [],
+        },
+        messages: [{ role: 'user', content: 'tem vela de lavanda?' }],
+      })
+    ).json();
+    p.reset('/chat/completions');
+    p.reset('/tavily');
+    p.reset('/page');
+    expect(res.ok).toBe(true);
+    expect(
+      res.tools.map((t: { name: string; ok: boolean; result: string }) => [t.name, t.ok]),
+    ).toEqual([
+      ['buscar_na_web', true],
+      ['ler_pagina', false],
+      ['ler_pagina', true],
+      ['buscar_na_web', true],
+      ['buscar_na_web', false],
+    ]);
+    expect(res.tools[1].result).toBe(
+      'erro: só leio links enviados pelo cliente ou encontrados na busca',
+    );
+    expect(res.tools[2].result).toContain('Vela de lavanda R$ 34,90');
+    expect(res.tools[4].result).toBe('erro: limite de buscas atingido');
+    expect(JSON.stringify(res)).not.toContain('SECRET');
+    await sara.patch('/admin/ai', { search: { provider: 'none' } });
   });
 });

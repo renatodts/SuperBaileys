@@ -91,6 +91,7 @@ beforeAll(async () => {
           privateHosts: ['127.0.0.1'],
         },
         client: createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 2000 }),
+        settingsCipher: createSecretCipher(SECRET, 'ai_settings/v1'),
       },
     },
   });
@@ -295,6 +296,7 @@ describe('S1: connections', () => {
             privateHosts: ['127.0.0.1'],
           },
           client: createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 2000 }),
+          settingsCipher: createSecretCipher('y'.repeat(40), 'ai_settings/v1'),
         },
       },
     });

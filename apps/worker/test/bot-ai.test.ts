@@ -30,7 +30,7 @@ import { type Job, Queue, type Worker } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { type BotAiOptions, processBotAi, startBotAiWorker } from '../src/bot-ai.js';
+import { type BotAiOptions, processBotAi, startBotAiWorker, webTools } from '../src/bot-ai.js';
 import { startWaWorkers } from '../src/wa.js';
 
 // 16-ai-step in the worker: a customer message in an AI step becomes a model call and a bot
@@ -683,6 +683,114 @@ describe('CRM tools in the worker (18-ai-tools S2)', () => {
       ]);
     } finally {
       await setAgent([], { fields: [], tags: [] });
+    }
+  });
+});
+
+describe('web tools in the worker (18-ai-tools S4)', () => {
+  const settingsCipher = createSecretCipher('y'.repeat(40), 'ai_settings/v1');
+  const call = (k: string, name: string, args: Record<string, string>) => ({
+    id: k,
+    type: 'function',
+    function: { name, arguments: JSON.stringify(args) },
+  });
+  const answer = (calls: ReturnType<typeof call>[]) => ({
+    json: {
+      choices: [
+        {
+          message: { role: 'assistant', content: null, tool_calls: calls },
+          finish_reason: 'tool_calls',
+        },
+      ],
+      usage: { prompt_tokens: 10, completion_tokens: 2 },
+    },
+  });
+
+  it('keeps the contact out of searches, remembers found links, reads only those (26a, 31, 39)', async () => {
+    await withSystem(owner.db, async (tx) => {
+      await tx
+        .update(schema.aiSettings)
+        .set({
+          searchProvider: 'tavily',
+          searchKey: settingsCipher.encrypt(Buffer.from('tvly-x-1a2b'), 'ai_settings:search_key'),
+          searchKeyHint: '1a2b',
+        })
+        .where(eq(schema.aiSettings.id, 1));
+      await tx
+        .update(schema.aiAgents)
+        .set({ tools: ['buscar_na_web', 'ler_pagina'] })
+        .where(eq(schema.aiAgents.id, aiAgentId));
+    });
+    try {
+      provider.on('/tavily', {
+        json: { results: [{ title: 'A', url: `${provider.url}/page`, content: 'c' }] },
+      });
+      provider.on('/page', { headers: { 'content-type': 'text/plain' }, text: 'Preço: R$ 10' });
+      const p = phone();
+      let n = 0;
+      provider.on('/chat/completions', () => {
+        n++;
+        if (n === 1) {
+          return answer([
+            call('a', 'buscar_na_web', { consulta: `cliente ${p.slice(2)}` }),
+            call('b', 'buscar_na_web', { consulta: 'velas' }),
+          ]);
+        }
+        if (n === 2) {
+          return answer([
+            call('c', 'ler_pagina', { url: `${provider.url}/page` }),
+            call('d', 'ler_pagina', { url: 'https://naoveio.example/' }),
+          ]);
+        }
+        return {
+          json: {
+            choices: [{ message: { role: 'assistant', content: 'R$ 10.' }, finish_reason: 'stop' }],
+            usage: { prompt_tokens: 1, completion_tokens: 1 },
+          },
+        };
+      });
+      const job = await direct(p, 'quanto custa a vela?');
+      const r = await processBotAi(app.db, job, {
+        ...options(),
+        tools: webTools({
+          redis,
+          settingsCipher,
+          web: {
+            privateHosts: ['127.0.0.1'],
+            testHosts: ['127.0.0.1'],
+            tavilyUrl: `${provider.url}/tavily`,
+          },
+        }),
+      });
+      expect(r.status).toBe('reply');
+      const results = (i: number) =>
+        (
+          JSON.parse(provider.requests.filter((q) => q.url.includes('chat'))[i]?.body ?? '{}')
+            .messages as { role: string; content: string }[]
+        )
+          .filter((m) => m.role === 'tool')
+          .map((m) => m.content);
+      expect(results(1)[0]).toBe('erro: não envio dados do cliente na busca');
+      expect(results(1)[1]).toContain(`${provider.url}/page`);
+      expect(results(2)[2]).toBe('Preço: R$ 10');
+      expect(results(2)[3]).toBe(
+        'erro: só leio links enviados pelo cliente ou encontrados na busca',
+      );
+      expect(provider.requests.filter((q) => q.url.includes('tavily'))).toHaveLength(1);
+      expect((await runOf(job.runId))?.state).toMatchObject({ aiUrls: [`${provider.url}/page`] });
+    } finally {
+      provider.reset('/tavily');
+      provider.reset('/page');
+      await withSystem(owner.db, async (tx) => {
+        await tx
+          .update(schema.aiSettings)
+          .set({ searchProvider: null, searchKey: null, searchKeyHint: null })
+          .where(eq(schema.aiSettings.id, 1));
+        await tx
+          .update(schema.aiAgents)
+          .set({ tools: [] })
+          .where(eq(schema.aiAgents.id, aiAgentId));
+      });
     }
   });
 });
