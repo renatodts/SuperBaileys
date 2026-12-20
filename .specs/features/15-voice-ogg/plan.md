@@ -1,7 +1,8 @@
 # Voice notes the customer cannot open: every converted voice note is a valid Ogg/Opus stream
 
 **Approved**: 2026-12-20 - product-owner proxy: "APPROVE" with 3 conditions: (1) after deploy, send a Chrome voice note, check its pages with ffprobe in the api container (ffmpeg 5.1) and have Renato confirm it opens on his iPhone; (2) also send one Safari/iPhone (mp4) voice note; (3) write down the 0.5 s rule - Approved by proxy under Renato's standing authorization of 2026-12-20
-**Gates:** pending
+**Review:** 2 low findings (fresh reviewer at 405d8cd), both fixed in the fix pass
+**Gates:** lint, typecheck, tests (660 passed) and build green; the jitter test fails without the fix (`expected 48336 to be 48000`)
 **Break the plan:** round 1 - critical: 0 - high: 0 - low: gaps in the input are dropped, not kept as silence (accepted, noted in the code); `-frame_duration 20` pinned so the 960-sample test cannot break on a libopus default change; ffmpeg 5.1 is not run in CI, so production is checked after deploy (task 4). Safari AAC 44.1/48 kHz, Firefox ogg and mp3 inputs checked on ffmpeg 6.1: every granule equals 960 × packets
 
 ## Problem
