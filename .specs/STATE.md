@@ -36,7 +36,7 @@
 - 01-skeleton, 02-baileys-gateway, 03-inbox: merged to `main` (2026-12-20); each `plan.md` and `review.md` records its gates.
 - 04-inbox-media: merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates. Open: the README real-phone check, step 5 (media), before the first client number.
 - 05-accounts: merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 4 findings, all fixed in the fix pass).
-- 06-white-label: plan approved by proxy (2026-12-20); building.
+- 06-white-label: merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 1 finding, fixed in the fix pass). Open: the first agency domain needs the README runbook, including Renato's DNS-only record in Cloudflare.
 - Next feature after it: the CRM.
 
 ## Backlog
