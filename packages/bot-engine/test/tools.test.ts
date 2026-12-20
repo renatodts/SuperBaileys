@@ -170,3 +170,15 @@ describe('links and privacy (26a, 39)', () => {
     expect(leaksContact('velas São Paulo', null, ['são paulo'])).toBe(true);
   });
 });
+
+describe('review fixes', () => {
+  it('a blank valor reaches salvar_campo; a made-up tool name is cut (15, review 3)', async () => {
+    const { toolArgs, toolLabel } = await import('../src/tools.js');
+    expect(toolArgs('salvar_campo', '{"campo":"E-mail","valor":""}')).toEqual({
+      campo: 'E-mail',
+      valor: '',
+    });
+    expect(toolArgs('salvar_campo', '{"campo":"E-mail"}')).toBeNull();
+    expect(toolLabel('x'.repeat(100))).toHaveLength(40);
+  });
+});

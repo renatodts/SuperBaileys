@@ -113,4 +113,31 @@ describe('runToolLoop', () => {
     expect(r).toMatchObject({ kind: 'error', code: 'ai_timeout' });
     expect(provider.requests).toHaveLength(1);
   });
+
+  it('runs no tool once the 60 s are spent (review 4)', async () => {
+    provider.on('/chat/completions', answer([{ name: 'calculadora', id: 'a' }]));
+    let t = 0;
+    let ran = 0;
+    const r = await runToolLoop({
+      client: client(),
+      conn: conn(),
+      request: request(),
+      isFinal: (x) => x.startsWith('route_'),
+      execute: async () => {
+        ran++;
+        return { content: '2', ok: true };
+      },
+      // the model call starts at 30 s, the tool would start at 61 s
+      now: () => (t += t === 0 ? 30_000 : 31_000),
+    });
+    expect(ran).toBe(0);
+    expect(r.tools).toEqual([
+      {
+        name: 'calculadora',
+        ok: false,
+        simulated: false,
+        content: 'erro: limite de tempo do turno',
+      },
+    ]);
+  });
 });

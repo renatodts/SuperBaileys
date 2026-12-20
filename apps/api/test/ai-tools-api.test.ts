@@ -564,4 +564,65 @@ describe('18-ai-tools S4: Admin › IA, "Ler página" and "Busca na web"', () =>
     expect(JSON.stringify(res)).not.toContain('SECRET');
     await sara.patch('/admin/ai', { search: { provider: 'none' } });
   });
+
+  it('"Testar busca" counts in the month (review 5)', async () => {
+    const sara = await as('sara');
+    await sara.patch('/admin/ai', {
+      search: { provider: 'tavily', key: KEY, dailyPerCompany: 5, monthlyInstance: 1 },
+    });
+    await redis.del(`ai-search:month:${new Date().toISOString().slice(0, 7)}`);
+    p.on('/tavily', tavilyHits());
+    expect((await sara.post('/admin/ai/search-test', { query: 'a' })).json().ok).toBe(true);
+    expect((await sara.post('/admin/ai/search-test', { query: 'b' })).json()).toMatchObject({
+      ok: false,
+      code: 'search_limit',
+    });
+    p.reset('/tavily');
+    const short = await sara.patch('/admin/ai', {
+      search: { provider: 'tavily', key: 'tvly-1a2b' },
+    });
+    expect([short.statusCode, short.json().error]).toEqual([400, 'invalid_settings']);
+    await sara.patch('/admin/ai', { search: { provider: 'none' } });
+    await redis.del(`ai-search:month:${new Date().toISOString().slice(0, 7)}`);
+  });
+
+  it('a deleted field or tag drops out of the agent, which stays savable (13a, review 1)', async () => {
+    const bruno = await as('bruno');
+    const made = await withSystem(owner.db, async (tx) => {
+      const [f] = await tx
+        .insert(schema.customFields)
+        .values({ agencyId: id.a, companyId: id.x, key: 'cpf', label: 'CPF', type: 'text' })
+        .returning();
+      const [t] = await tx
+        .insert(schema.tags)
+        .values({ agencyId: id.a, companyId: id.x, name: 'Quente', color: 'red' })
+        .returning();
+      return { field: f?.id as string, tag: t?.id as string };
+    });
+    const ok = await bruno.patch(`/ai-agents/${id.agent}`, {
+      tools: ['ler_contato'],
+      crm: { fields: ['cpf', 'nome'], tags: [made.tag] },
+    });
+    expect(ok.statusCode).toBe(200);
+    expect((await bruno.del(`/custom-fields/${made.field}`)).statusCode).toBe(204);
+    expect((await bruno.get(`/ai-agents/${id.agent}`)).json().crm).toEqual({
+      fields: ['nome'],
+      tags: [made.tag],
+    });
+    // a stale pick left by an older version is dropped on save, not refused
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(schema.aiAgents)
+        .set({ crm: { fields: ['gone', 'nome'], tags: [made.tag] } })
+        .where(eq(schema.aiAgents.id, id.agent)),
+    );
+    const saved = await bruno.patch(`/ai-agents/${id.agent}`, {
+      instructions: 'Nova instrução',
+      crm: { fields: ['gone', 'nome'], tags: [made.tag] },
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().crm.fields).toEqual(['nome']);
+    expect((await bruno.del(`/tags/${made.tag}`)).statusCode).toBe(204);
+    expect((await bruno.get(`/ai-agents/${id.agent}`)).json().crm.tags).toEqual([]);
+  });
 });

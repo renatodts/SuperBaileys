@@ -114,6 +114,8 @@ describe('ler_pagina', () => {
       'http://[::1]/',
       'ftp://example.com/',
       'http://user:pw@example.com/',
+      'http://litellm./',
+      'http://[::a00:1]/',
     ]) {
       expect(pageUrlAllowed(new URL(u), o)).toBe(false);
       expect(await readPage(u, o)).toEqual({ ok: false, error: ERR_PAGE_BLOCKED });
