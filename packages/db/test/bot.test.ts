@@ -803,11 +803,8 @@ describe('12-bot-resolve: the bot after resolve and per conversation', () => {
 
   it('a phone message after "Sim" closes the 2 h window again (PO condition 2)', async () => {
     await answeredAndResolved(true);
-    // WhatsApp timestamps are whole seconds: this one is clearly after the resolve
-    const ph = inbound('já te respondo', {
-      fromMe: true,
-      timestamp: Math.floor(Date.now() / 1000) + 2,
-    });
+    // WhatsApp timestamps are whole seconds: the same second as the resolve still counts (review F1)
+    const ph = inbound('já te respondo', { fromMe: true });
     await ingestInbound(app.db, ph);
     await botOnInbound(app.db, ph);
     const c = await conv();
