@@ -1,0 +1,19 @@
+# LiteLLM config for the production proxy on Coolify (infra/coolify/litellm.yml). It serves the
+# models of a ChatGPT subscription through LiteLLM's `chatgpt/` provider, which signs in once with a
+# device code and keeps the tokens in CHATGPT_TOKEN_DIR (a volume, refreshed in place).
+# Docs: https://docs.litellm.ai/docs/providers/chatgpt
+# Each `model_name` is what an AI agent types in "Modelo". A ChatGPT subscription is personal and
+# rate limited: use it for tests, and an API key connection for customer traffic.
+model_list:
+  - model_name: chatgpt/gpt-6.1-sol
+    model_info:
+      mode: responses
+    litellm_params:
+      model: chatgpt/gpt-6.1-sol
+  - model_name: chatgpt/gpt-6-luna
+    model_info:
+      mode: responses
+    litellm_params:
+      model: chatgpt/gpt-6-luna
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
