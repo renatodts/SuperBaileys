@@ -28,6 +28,7 @@ const filters = {
   status: status.optional(),
   mine: z.enum(['0', '1']).optional(),
   q: z.string().max(100).optional(),
+  contact: uuid.optional(),
 };
 const boardQuery = z.object({ companyId: uuid.optional(), ...filters });
 const dealsQuery = z
@@ -107,6 +108,7 @@ export function registerSalesRoutes(app: FastifyInstance, c: CrmRouteContext): v
             status: q.status,
             ownerId: q.mine === '1' ? auth.session.user.id : undefined,
             q: q.q,
+            contact: q.contact,
           }),
         ),
       );
@@ -128,6 +130,7 @@ export function registerSalesRoutes(app: FastifyInstance, c: CrmRouteContext): v
             status: q.status,
             ownerId: q.mine === '1' ? auth.session.user.id : undefined,
             q: q.q,
+            contact: q.contact,
           }),
         ),
       );

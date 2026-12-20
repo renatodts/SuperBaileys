@@ -33,6 +33,7 @@ import type { CanAct, ConversationItem, InboxView, Me, TimelineItem } from '../l
 import { browserVoiceDeps, VoiceSession } from '../lib/voice';
 import { NumbersBanner, type RealtimeEvent, TopBar, useNumbers, useRealtime } from './chrome';
 import { ContactPanel } from './contacts/panel';
+import { ChatDeals } from './sales/chat-deals';
 import { Modal } from './ui';
 import { Avatar, Icon, QuietScene } from './visual';
 
@@ -612,6 +613,11 @@ function Chat({
               {MARK_READ_LABEL}
             </label>
           )}
+          <ChatDeals
+            contact={detail.contact}
+            companyId={detail.company.id}
+            conversationId={detail.id}
+          />
           <button
             type="button"
             aria-expanded={panel}
