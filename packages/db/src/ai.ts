@@ -1,0 +1,859 @@
+import {
+  AiError,
+  type Connection,
+  normalizeBaseUrl,
+  PRESET_IDS,
+  type PresetId,
+  presetOf,
+} from '@superbaileys/ai';
+import { and, asc, count, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { audit } from './accounts.js';
+import type { CompanyRole } from './auth.js';
+import type { Tx } from './client.js';
+import { InboxError } from './inbox.js';
+import { aiAgents, aiConnections, aiUsage, companies } from './schema.js';
+import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
+
+// AI connections, AI agents and usage (13-ai-agents, AD-034). Routes call these inside
+// `withTenant`; the provider call itself happens outside any transaction (`@superbaileys/ai`).
+
+export const CONNECTION_LIMIT = 20;
+export const AI_AGENT_LIMIT = 50;
+export const AI_NAME_MAX = 60;
+export const MODEL_MAX = 200;
+export const API_KEY_MAX = 500;
+export const INSTRUCTIONS_MAX = 20_000;
+export const MAX_TOKENS_MAX = 8000;
+export const DEFAULT_MAX_TOKENS = 2000;
+export const BUDGET_MAX = 1_000_000_000;
+export const DEFAULT_BUDGET = 2_000_000;
+export const TRANSCRIPT_MAX = 30;
+export const MESSAGE_MAX = 4000;
+export const MODELS_SHOWN = 50;
+
+export interface AiActor {
+  id: string;
+  name: string;
+  /** The caller's active agency. */
+  agencyId: string;
+  isMaster: boolean;
+  /** Role in a company (masters: admin). */
+  roleIn: (companyId: string) => CompanyRole | null;
+}
+
+export type KeyState = 'ok' | 'none' | 'unreadable';
+
+export interface ConnectionItem {
+  id: string;
+  name: string;
+  preset: string;
+  baseUrl: string;
+  keyState: KeyState;
+  keyHint: string | null;
+  defaultModel: string | null;
+  monthlyTokensPerCompany: number;
+  agents: number;
+  updatedAt: string;
+}
+
+export interface ConnectionChoice {
+  id: string;
+  name: string;
+  preset: string;
+}
+
+export interface ConnectionInput {
+  name: string;
+  preset: string;
+  baseUrl?: string | undefined;
+  apiKey?: string | null | undefined;
+  defaultModel?: string | null | undefined;
+  monthlyTokensPerCompany?: number | undefined;
+}
+
+export interface AiConfig {
+  cipher: AuthCipher;
+  privateHosts: readonly string[];
+}
+
+export const keyAad = (id: string) => `ai_connections:${id}:api_key`;
+
+function requireMaster(a: AiActor): void {
+  if (!a.isMaster) throw new InboxError(403, 'forbidden');
+}
+
+/** A master, or an admin of at least one company: who may list connections (criterion 9). */
+function requireManager(a: AiActor, companyIds: string[]): void {
+  if (a.isMaster) return;
+  if (!companyIds.some((c) => a.roleIn(c) === 'admin')) throw new InboxError(403, 'forbidden');
+}
+
+/** Admin of the company (masters: any); 404 when not visible, 403 when visible but not admin. */
+function requireAdminOf(a: AiActor, companyId: string): void {
+  const role = a.roleIn(companyId);
+  if (!role) throw new InboxError(404, 'not_found');
+  if (role !== 'admin') throw new InboxError(403, 'forbidden');
+}
+
+function cleanName(raw: string): string {
+  const name = raw.trim().replace(/\s+/g, ' ');
+  if (name.length < 1 || name.length > AI_NAME_MAX) throw new InboxError(400, 'invalid_name');
+  return name;
+}
+
+function cleanKey(raw: string): string {
+  const key = raw.trim();
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: finding control characters is the point
+  if (key.length < 1 || key.length > API_KEY_MAX || /[\s\u0000-\u001f\u007f]/.test(key)) {
+    throw new InboxError(400, 'invalid_key');
+  }
+  return key;
+}
+
+function cleanModel(raw: string | null | undefined, required: boolean): string | null {
+  const model = (raw ?? '').trim();
+  if (!model) {
+    if (required) throw new InboxError(400, 'invalid_model');
+    return null;
+  }
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: finding control characters is the point
+  if (model.length > MODEL_MAX || /[\s\u0000-\u001f]/.test(model)) {
+    throw new InboxError(400, 'invalid_model');
+  }
+  return model;
+}
+
+function cleanBudget(raw: number): number {
+  if (!Number.isInteger(raw) || raw < 0 || raw > BUDGET_MAX) {
+    throw new InboxError(400, 'invalid_budget');
+  }
+  return raw;
+}
+
+function cleanUrl(raw: string, cfg: AiConfig): string {
+  try {
+    return normalizeBaseUrl(raw, cfg.privateHosts);
+  } catch (err) {
+    if (err instanceof AiError) throw new InboxError(400, err.code);
+    throw err;
+  }
+}
+
+function cleanPreset(raw: string): PresetId {
+  if (!(PRESET_IDS as string[]).includes(raw)) throw new InboxError(400, 'invalid_preset');
+  return raw as PresetId;
+}
+
+const hostOf = (url: string) => new URL(url).host.toLowerCase();
+
+function keyStateOf(cfg: AiConfig, row: { id: string; apiKey: Buffer | null }): KeyState {
+  if (!row.apiKey) return 'none';
+  try {
+    cfg.cipher.decrypt(row.apiKey, keyAad(row.id));
+    return 'ok';
+  } catch (err) {
+    if (err instanceof AuthKeyUnreadableError) return 'unreadable';
+    throw err;
+  }
+}
+
+async function agentCounts(tx: Tx, ids: string[]): Promise<Map<string, number>> {
+  if (ids.length === 0) return new Map();
+  // RLS limits `ai_agents` to the caller's visible companies; masters see every active one.
+  const rows = await tx
+    .select({ id: aiAgents.connectionId, n: count() })
+    .from(aiAgents)
+    .where(inArray(aiAgents.connectionId, ids))
+    .groupBy(aiAgents.connectionId);
+  return new Map(rows.map((r) => [r.id, Number(r.n)]));
+}
+
+function itemOf(
+  cfg: AiConfig,
+  row: typeof aiConnections.$inferSelect,
+  agents: number,
+): ConnectionItem {
+  return {
+    id: row.id,
+    name: row.name,
+    preset: row.preset,
+    baseUrl: row.baseUrl,
+    keyState: keyStateOf(cfg, row),
+    keyHint: row.apiKey ? row.keyHint : null,
+    defaultModel: row.defaultModel,
+    monthlyTokensPerCompany: row.monthlyTokensPerCompany,
+    agents,
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+// ------------------------------------------------------------------ connections (S1)
+
+/** Masters get every field but the key; company admins only `{id, name, preset}` (criterion 9). */
+export async function listConnections(
+  tx: Tx,
+  a: AiActor,
+  cfg: AiConfig,
+  companyIds: string[],
+): Promise<ConnectionItem[] | ConnectionChoice[]> {
+  requireManager(a, companyIds);
+  const rows = await tx
+    .select()
+    .from(aiConnections)
+    .where(eq(aiConnections.agencyId, a.agencyId))
+    .orderBy(asc(aiConnections.name), asc(aiConnections.id));
+  if (!a.isMaster) return rows.map((r) => ({ id: r.id, name: r.name, preset: r.preset }));
+  const counts = await agentCounts(
+    tx,
+    rows.map((r) => r.id),
+  );
+  return rows.map((r) => itemOf(cfg, r, counts.get(r.id) ?? 0));
+}
+
+async function lockedRow(tx: Tx, a: AiActor, id: string) {
+  const [row] = await tx
+    .select()
+    .from(aiConnections)
+    .where(and(eq(aiConnections.id, id), eq(aiConnections.agencyId, a.agencyId)))
+    .for('update');
+  if (!row) throw new InboxError(404, 'not_found');
+  return row;
+}
+
+async function nameTaken(tx: Tx, agencyId: string, name: string, except?: string) {
+  const rows = await tx
+    .select({ id: aiConnections.id })
+    .from(aiConnections)
+    .where(and(eq(aiConnections.agencyId, agencyId), eq(aiConnections.name, name)));
+  return rows.some((r) => r.id !== except);
+}
+
+export async function createConnection(
+  tx: Tx,
+  a: AiActor,
+  cfg: AiConfig,
+  input: ConnectionInput,
+): Promise<ConnectionItem> {
+  requireMaster(a);
+  const name = cleanName(input.name);
+  const preset = cleanPreset(input.preset);
+  const baseUrl = cleanUrl(input.baseUrl ?? presetOf(preset).baseUrl, cfg);
+  const key = input.apiKey ? cleanKey(input.apiKey) : null;
+  const defaultModel = cleanModel(input.defaultModel, false);
+  const budget = cleanBudget(input.monthlyTokensPerCompany ?? DEFAULT_BUDGET);
+  // Serializes concurrent creates of one agency, so the limit and the name check hold.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ai_connections:${a.agencyId}`}))`);
+  const [{ n } = { n: 0 }] = await tx
+    .select({ n: count() })
+    .from(aiConnections)
+    .where(eq(aiConnections.agencyId, a.agencyId));
+  if (Number(n) >= CONNECTION_LIMIT) throw new InboxError(409, 'limit_reached');
+  if (await nameTaken(tx, a.agencyId, name)) throw new InboxError(409, 'name_taken');
+  const [row] = await tx
+    .insert(aiConnections)
+    .values({
+      agencyId: a.agencyId,
+      name,
+      preset,
+      baseUrl,
+      defaultModel,
+      monthlyTokensPerCompany: budget,
+    })
+    .returning();
+  if (!row) throw new Error('connection not stored');
+  let stored = row;
+  if (key) {
+    const [withKey] = await tx
+      .update(aiConnections)
+      .set({
+        apiKey: cfg.cipher.encrypt(Buffer.from(key, 'utf8'), keyAad(row.id)),
+        keyHint: key.slice(-4),
+      })
+      .where(eq(aiConnections.id, row.id))
+      .returning();
+    if (withKey) stored = withKey;
+  }
+  await audit(tx, a, {
+    agencyId: a.agencyId,
+    action: 'ai_connection.create',
+    targetType: 'ai_connection',
+    targetId: row.id,
+    detail: { name, preset },
+  });
+  return itemOf(cfg, stored, 0);
+}
+
+export interface ConnectionPatch {
+  name?: string;
+  baseUrl?: string;
+  apiKey?: string | null;
+  defaultModel?: string | null;
+  monthlyTokensPerCompany?: number;
+}
+
+export async function updateConnection(
+  tx: Tx,
+  a: AiActor,
+  cfg: AiConfig,
+  id: string,
+  patch: ConnectionPatch,
+): Promise<{ item: ConnectionItem; keyDropped: boolean }> {
+  requireMaster(a);
+  const row = await lockedRow(tx, a, id);
+  const set: Partial<typeof aiConnections.$inferInsert> = {};
+  const fields: string[] = [];
+  if (patch.name !== undefined) {
+    const name = cleanName(patch.name);
+    if (name !== row.name) {
+      if (await nameTaken(tx, a.agencyId, name, id)) throw new InboxError(409, 'name_taken');
+      set.name = name;
+      fields.push('name');
+    }
+  }
+  let keyDropped = false;
+  if (patch.baseUrl !== undefined) {
+    const baseUrl = cleanUrl(patch.baseUrl, cfg);
+    if (baseUrl !== row.baseUrl) {
+      set.baseUrl = baseUrl;
+      fields.push('baseUrl');
+      // A new host never receives the stored key (criterion 34).
+      if (hostOf(baseUrl) !== hostOf(row.baseUrl) && !patch.apiKey && row.apiKey) {
+        set.apiKey = null;
+        set.keyHint = null;
+        keyDropped = true;
+        fields.push('apiKey');
+      }
+    }
+  }
+  if (patch.apiKey === null) {
+    if (row.apiKey) {
+      set.apiKey = null;
+      set.keyHint = null;
+      if (!fields.includes('apiKey')) fields.push('apiKey');
+    }
+  } else if (patch.apiKey !== undefined && patch.apiKey !== '') {
+    const key = cleanKey(patch.apiKey);
+    set.apiKey = cfg.cipher.encrypt(Buffer.from(key, 'utf8'), keyAad(id));
+    set.keyHint = key.slice(-4);
+    keyDropped = false;
+    if (!fields.includes('apiKey')) fields.push('apiKey');
+  }
+  if (patch.defaultModel !== undefined) {
+    const model = cleanModel(patch.defaultModel, false);
+    if (model !== row.defaultModel) {
+      set.defaultModel = model;
+      fields.push('defaultModel');
+    }
+  }
+  if (patch.monthlyTokensPerCompany !== undefined) {
+    const budget = cleanBudget(patch.monthlyTokensPerCompany);
+    if (budget !== row.monthlyTokensPerCompany) {
+      set.monthlyTokensPerCompany = budget;
+      fields.push('monthlyTokensPerCompany');
+    }
+  }
+  let stored = row;
+  if (fields.length > 0) {
+    const [updated] = await tx
+      .update(aiConnections)
+      .set({ ...set, updatedAt: new Date() })
+      .where(eq(aiConnections.id, id))
+      .returning();
+    if (updated) stored = updated;
+    await audit(tx, a, {
+      agencyId: a.agencyId,
+      action: 'ai_connection.update',
+      targetType: 'ai_connection',
+      targetId: id,
+      detail: { fields },
+    });
+  }
+  const counts = await agentCounts(tx, [id]);
+  return { item: itemOf(cfg, stored, counts.get(id) ?? 0), keyDropped };
+}
+
+export async function deleteConnection(tx: Tx, a: AiActor, id: string): Promise<void> {
+  requireMaster(a);
+  const row = await lockedRow(tx, a, id);
+  const [{ n } = { n: 0 }] = await tx
+    .select({ n: count() })
+    .from(aiAgents)
+    .where(eq(aiAgents.connectionId, id));
+  if (Number(n) > 0) throw new InboxError(409, 'connection_in_use', { agents: Number(n) });
+  // Agents of an archived company are not visible here; the RESTRICT FK still refuses (criterion 5).
+  await tx.execute(sql`savepoint ai_connection_delete`);
+  try {
+    await tx.delete(aiConnections).where(eq(aiConnections.id, id));
+  } catch (err) {
+    const e = err as { code?: string; cause?: { code?: string } };
+    if (e.code !== '23503' && e.cause?.code !== '23503') throw err;
+    await tx.execute(sql`rollback to savepoint ai_connection_delete`);
+    throw new InboxError(409, 'connection_in_use', { agents: 1 });
+  }
+  await audit(tx, a, {
+    agencyId: a.agencyId,
+    action: 'ai_connection.delete',
+    targetType: 'ai_connection',
+    targetId: id,
+    detail: { name: row.name },
+  });
+}
+
+/**
+ * The connection ready for `@superbaileys/ai`, decrypted. `forTest` (masters' "Testar") needs a
+ * master; otherwise a master or an admin of some company may use it (criteria 9, 19, 22).
+ */
+export async function useConnection(
+  tx: Tx,
+  a: AiActor,
+  cfg: AiConfig,
+  id: string,
+  opts: { masterOnly: boolean; companyIds: string[] },
+): Promise<{ conn: Connection; defaultModel: string | null; budget: number; name: string }> {
+  if (opts.masterOnly) requireMaster(a);
+  else requireManager(a, opts.companyIds);
+  const [row] = await tx
+    .select()
+    .from(aiConnections)
+    .where(and(eq(aiConnections.id, id), eq(aiConnections.agencyId, a.agencyId)));
+  if (!row) throw new InboxError(404, 'not_found');
+  let apiKey: string | null = null;
+  if (row.apiKey) {
+    try {
+      apiKey = cfg.cipher.decrypt(row.apiKey, keyAad(row.id)).toString('utf8');
+    } catch (err) {
+      if (err instanceof AuthKeyUnreadableError) throw new AiError('ai_key_unreadable');
+      throw err;
+    }
+  }
+  return {
+    conn: { preset: row.preset, baseUrl: row.baseUrl, apiKey },
+    defaultModel: row.defaultModel,
+    budget: row.monthlyTokensPerCompany,
+    name: row.name,
+  };
+}
+
+// ------------------------------------------------------------------ usage (criteria 25, 28, 33)
+
+export interface UsageRow {
+  agencyId: string;
+  companyId: string;
+  agentId: string | null;
+  connectionId: string | null;
+  source: 'test';
+  model: string;
+  promptTokens: number;
+  completionTokens: number;
+  durationMs: number;
+  outcome: string;
+}
+
+export async function recordUsage(tx: Tx, row: UsageRow): Promise<void> {
+  await tx.insert(aiUsage).values(row);
+}
+
+export function monthRange(
+  month: string | undefined,
+  now = new Date(),
+): { from: Date; to: Date; month: string } {
+  let y = now.getUTCFullYear();
+  let m = now.getUTCMonth();
+  if (month !== undefined) {
+    const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
+    if (!match) throw new InboxError(400, 'invalid_month');
+    y = Number(match[1]);
+    m = Number(match[2]) - 1;
+  }
+  return {
+    from: new Date(Date.UTC(y, m, 1)),
+    to: new Date(Date.UTC(y, m + 1, 1)),
+    month: `${y}-${String(m + 1).padStart(2, '0')}`,
+  };
+}
+
+/** Prompt plus completion tokens of a company on a connection in the current UTC month. */
+export async function usedThisMonth(
+  tx: Tx,
+  companyId: string,
+  connectionId: string,
+  now = new Date(),
+): Promise<number> {
+  const { from, to } = monthRange(undefined, now);
+  const [r] = await tx
+    .select({
+      n: sql<string>`coalesce(sum(${aiUsage.promptTokens} + ${aiUsage.completionTokens}), 0)`,
+    })
+    .from(aiUsage)
+    .where(
+      and(
+        eq(aiUsage.companyId, companyId),
+        eq(aiUsage.connectionId, connectionId),
+        gte(aiUsage.createdAt, from),
+        lt(aiUsage.createdAt, to),
+      ),
+    );
+  return Number(r?.n ?? 0);
+}
+
+/** Refuses a call once the company's month reached the connection's budget (criterion 23a). */
+export async function assertWithinBudget(
+  tx: Tx,
+  companyId: string,
+  connectionId: string,
+  budget: number,
+): Promise<void> {
+  if (budget <= 0) throw new InboxError(429, 'budget_exhausted');
+  if ((await usedThisMonth(tx, companyId, connectionId)) >= budget) {
+    throw new InboxError(429, 'budget_exhausted');
+  }
+}
+
+export interface UsageItem {
+  companyId: string;
+  companyName: string;
+  connectionId: string | null;
+  connectionName: string | null;
+  calls: number;
+  promptTokens: number;
+  completionTokens: number;
+  budget: number | null;
+}
+
+export async function usageReport(
+  tx: Tx,
+  a: AiActor,
+  month?: string,
+): Promise<{ month: string; rows: UsageItem[] }> {
+  requireMaster(a);
+  const range = monthRange(month);
+  const rows = await tx
+    .select({
+      companyId: aiUsage.companyId,
+      companyName: companies.name,
+      connectionId: aiUsage.connectionId,
+      connectionName: aiConnections.name,
+      budget: aiConnections.monthlyTokensPerCompany,
+      calls: sql<string>`count(*)`,
+      promptTokens: sql<string>`coalesce(sum(${aiUsage.promptTokens}), 0)`,
+      completionTokens: sql<string>`coalesce(sum(${aiUsage.completionTokens}), 0)`,
+    })
+    .from(aiUsage)
+    .innerJoin(companies, eq(companies.id, aiUsage.companyId))
+    .leftJoin(aiConnections, eq(aiConnections.id, aiUsage.connectionId))
+    .where(
+      and(
+        eq(aiUsage.agencyId, a.agencyId),
+        gte(aiUsage.createdAt, range.from),
+        lt(aiUsage.createdAt, range.to),
+      ),
+    )
+    .groupBy(
+      aiUsage.companyId,
+      companies.name,
+      aiUsage.connectionId,
+      aiConnections.name,
+      aiConnections.monthlyTokensPerCompany,
+    );
+  const items = rows.map((r) => ({
+    companyId: r.companyId,
+    companyName: r.companyName,
+    connectionId: r.connectionId,
+    connectionName: r.connectionName,
+    calls: Number(r.calls),
+    promptTokens: Number(r.promptTokens),
+    completionTokens: Number(r.completionTokens),
+    budget: r.budget ?? null,
+  }));
+  items.sort(
+    (x, y) =>
+      y.promptTokens + y.completionTokens - (x.promptTokens + x.completionTokens) ||
+      x.companyName.localeCompare(y.companyName) ||
+      (x.connectionName ?? '').localeCompare(y.connectionName ?? ''),
+  );
+  return { month: range.month, rows: items };
+}
+
+// ------------------------------------------------------------------ AI agents (S2)
+
+export interface AiAgentItem {
+  id: string;
+  companyId: string;
+  name: string;
+  connection: { id: string; name: string };
+  model: string;
+  updatedAt: string;
+}
+
+export interface AiAgentDetail {
+  id: string;
+  companyId: string;
+  name: string;
+  connectionId: string;
+  model: string;
+  instructions: string;
+  temperature: number | null;
+  maxTokens: number;
+  updatedAt: string;
+}
+
+const detailOf = (r: typeof aiAgents.$inferSelect): AiAgentDetail => ({
+  id: r.id,
+  companyId: r.companyId,
+  name: r.name,
+  connectionId: r.connectionId,
+  model: r.model,
+  instructions: r.instructions,
+  temperature: r.temperature === null ? null : Number(r.temperature),
+  maxTokens: r.maxTokens,
+  updatedAt: r.updatedAt.toISOString(),
+});
+
+export async function listAiAgents(tx: Tx, a: AiActor, companyId: string): Promise<AiAgentItem[]> {
+  requireAdminOf(a, companyId);
+  const rows = await tx
+    .select({ agent: aiAgents, connectionName: aiConnections.name })
+    .from(aiAgents)
+    .innerJoin(aiConnections, eq(aiConnections.id, aiAgents.connectionId))
+    .where(eq(aiAgents.companyId, companyId))
+    .orderBy(asc(aiAgents.name), asc(aiAgents.id));
+  return rows.map(({ agent, connectionName }) => ({
+    id: agent.id,
+    companyId: agent.companyId,
+    name: agent.name,
+    connection: { id: agent.connectionId, name: connectionName },
+    model: agent.model,
+    updatedAt: agent.updatedAt.toISOString(),
+  }));
+}
+
+async function lockCompanyAgents(tx: Tx, companyId: string) {
+  const [co] = await tx
+    .select({ id: companies.id, agencyId: companies.agencyId })
+    .from(companies)
+    .where(eq(companies.id, companyId))
+    .for('update');
+  if (!co) throw new InboxError(404, 'not_found');
+  const [{ n } = { n: 0 }] = await tx
+    .select({ n: count() })
+    .from(aiAgents)
+    .where(eq(aiAgents.companyId, companyId));
+  if (Number(n) >= AI_AGENT_LIMIT) throw new InboxError(409, 'limit_reached');
+  return co;
+}
+
+async function agentNameTaken(tx: Tx, companyId: string, name: string, except?: string) {
+  const rows = await tx
+    .select({ id: aiAgents.id })
+    .from(aiAgents)
+    .where(and(eq(aiAgents.companyId, companyId), eq(aiAgents.name, name)));
+  return rows.some((r) => r.id !== except);
+}
+
+export async function createAiAgent(
+  tx: Tx,
+  a: AiActor,
+  input: { companyId: string; name: string },
+): Promise<{ id: string }> {
+  requireAdminOf(a, input.companyId);
+  const name = cleanName(input.name);
+  const co = await lockCompanyAgents(tx, input.companyId);
+  const [conn] = await tx
+    .select()
+    .from(aiConnections)
+    .where(eq(aiConnections.agencyId, co.agencyId))
+    .orderBy(asc(aiConnections.name), asc(aiConnections.id))
+    .limit(1);
+  if (!conn) throw new InboxError(409, 'no_connection');
+  if (await agentNameTaken(tx, co.id, name)) throw new InboxError(409, 'name_taken');
+  const [row] = await tx
+    .insert(aiAgents)
+    .values({
+      agencyId: co.agencyId,
+      companyId: co.id,
+      name,
+      connectionId: conn.id,
+      model: conn.defaultModel ?? '',
+      maxTokens: DEFAULT_MAX_TOKENS,
+    })
+    .returning({ id: aiAgents.id });
+  if (!row) throw new Error('agent not stored');
+  await audit(tx, a, {
+    agencyId: co.agencyId,
+    companyId: co.id,
+    action: 'ai_agent.create',
+    targetType: 'ai_agent',
+    targetId: row.id,
+    detail: { name },
+  });
+  return row;
+}
+
+async function agentRow(tx: Tx, a: AiActor, id: string, lock = false) {
+  const q = tx.select().from(aiAgents).where(eq(aiAgents.id, id));
+  const [row] = lock ? await q.for('update') : await q;
+  if (!row) throw new InboxError(404, 'not_found');
+  requireAdminOf(a, row.companyId);
+  return row;
+}
+
+export async function getAiAgent(tx: Tx, a: AiActor, id: string): Promise<AiAgentDetail> {
+  return detailOf(await agentRow(tx, a, id));
+}
+
+export interface AiAgentDraft {
+  connectionId: string;
+  model: string;
+  instructions: string;
+  temperature: number | null;
+  maxTokens: number;
+}
+
+/** Validates an agent's settings (criterion 18); shared by save and "Testar". */
+export async function checkAgentDraft(
+  tx: Tx,
+  a: AiActor,
+  draft: AiAgentDraft,
+): Promise<AiAgentDraft> {
+  const [conn] = await tx
+    .select({ id: aiConnections.id })
+    .from(aiConnections)
+    .where(and(eq(aiConnections.id, draft.connectionId), eq(aiConnections.agencyId, a.agencyId)));
+  if (!conn) throw new InboxError(400, 'invalid_connection');
+  const model = cleanModel(draft.model, true) as string;
+  if (draft.instructions.length > INSTRUCTIONS_MAX)
+    throw new InboxError(400, 'invalid_instructions');
+  const t = draft.temperature;
+  if (t !== null && (!Number.isFinite(t) || t < 0 || t > 2 || Math.round(t * 100) !== t * 100)) {
+    throw new InboxError(400, 'invalid_temperature');
+  }
+  if (
+    !Number.isInteger(draft.maxTokens) ||
+    draft.maxTokens < 1 ||
+    draft.maxTokens > MAX_TOKENS_MAX
+  ) {
+    throw new InboxError(400, 'invalid_max_tokens');
+  }
+  return { ...draft, model };
+}
+
+export interface AiAgentPatch {
+  name?: string;
+  connectionId?: string;
+  model?: string;
+  instructions?: string;
+  temperature?: number | null;
+  maxTokens?: number;
+}
+
+export async function updateAiAgent(
+  tx: Tx,
+  a: AiActor,
+  id: string,
+  patch: AiAgentPatch,
+): Promise<AiAgentDetail> {
+  const row = await agentRow(tx, a, id, true);
+  const name = patch.name !== undefined ? cleanName(patch.name) : row.name;
+  if (name !== row.name && (await agentNameTaken(tx, row.companyId, name, id))) {
+    throw new InboxError(409, 'name_taken');
+  }
+  const draft = await checkAgentDraft(tx, a, {
+    connectionId: patch.connectionId ?? row.connectionId,
+    model: patch.model ?? row.model,
+    instructions: patch.instructions ?? row.instructions,
+    temperature:
+      patch.temperature !== undefined
+        ? patch.temperature
+        : row.temperature === null
+          ? null
+          : Number(row.temperature),
+    maxTokens: patch.maxTokens ?? row.maxTokens,
+  });
+  const fields = Object.keys(patch).filter(
+    (k) => (patch as Record<string, unknown>)[k] !== undefined,
+  );
+  const [updated] = await tx
+    .update(aiAgents)
+    .set({ name, ...draft, updatedAt: new Date() })
+    .where(eq(aiAgents.id, id))
+    .returning();
+  await audit(tx, a, {
+    agencyId: row.agencyId,
+    companyId: row.companyId,
+    action: 'ai_agent.update',
+    targetType: 'ai_agent',
+    targetId: id,
+    detail: { name, fields },
+  });
+  return detailOf(updated ?? row);
+}
+
+export async function duplicateAiAgent(tx: Tx, a: AiActor, id: string): Promise<{ id: string }> {
+  const src = await agentRow(tx, a, id);
+  const co = await lockCompanyAgents(tx, src.companyId);
+  const taken = new Set(
+    (
+      await tx.select({ name: aiAgents.name }).from(aiAgents).where(eq(aiAgents.companyId, co.id))
+    ).map((r) => r.name),
+  );
+  let name = '';
+  for (let i = 1; i < 1000 && !name; i++) {
+    const suffix = i === 1 ? ' (cópia)' : ` (cópia ${i})`;
+    const candidate = `${src.name.slice(0, AI_NAME_MAX - suffix.length)}${suffix}`;
+    if (!taken.has(candidate)) name = candidate;
+  }
+  const [row] = await tx
+    .insert(aiAgents)
+    .values({
+      agencyId: src.agencyId,
+      companyId: src.companyId,
+      name,
+      connectionId: src.connectionId,
+      model: src.model,
+      instructions: src.instructions,
+      temperature: src.temperature,
+      maxTokens: src.maxTokens,
+    })
+    .returning({ id: aiAgents.id });
+  if (!row) throw new Error('agent not stored');
+  await audit(tx, a, {
+    agencyId: src.agencyId,
+    companyId: src.companyId,
+    action: 'ai_agent.create',
+    targetType: 'ai_agent',
+    targetId: row.id,
+    detail: { name, duplicateOf: src.id },
+  });
+  return row;
+}
+
+export async function deleteAiAgent(tx: Tx, a: AiActor, id: string): Promise<void> {
+  const row = await agentRow(tx, a, id, true);
+  await tx.delete(aiAgents).where(eq(aiAgents.id, id));
+  await audit(tx, a, {
+    agencyId: row.agencyId,
+    companyId: row.companyId,
+    action: 'ai_agent.delete',
+    targetType: 'ai_agent',
+    targetId: id,
+    detail: { name: row.name },
+  });
+}
+
+// ------------------------------------------------------------------ "Testar" input (criterion 23)
+
+export interface TestMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export function checkTranscript(messages: TestMessage[]): void {
+  if (
+    messages.length < 1 ||
+    messages.length > TRANSCRIPT_MAX ||
+    messages.some((m) => !m.content.trim() || m.content.length > MESSAGE_MAX) ||
+    messages.at(-1)?.role !== 'user'
+  ) {
+    throw new InboxError(400, 'invalid_messages');
+  }
+}

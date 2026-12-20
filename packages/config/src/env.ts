@@ -59,6 +59,10 @@ export const apiSchema = baseSchema.extend({
   /** ffmpeg conversions of audio (04-inbox-media criterion 26, AD-021). */
   FFMPEG_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30_000),
   FFMPEG_CONCURRENCY: z.coerce.number().int().positive().max(16).default(2),
+  /** Hostnames AI connections may reach on the internal network, e.g. `litellm,ollama` (AD-034). */
+  AI_PRIVATE_HOSTS: z.string().max(2000).default(''),
+  /** How long one AI provider call may take (13-ai-agents). */
+  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(60_000),
 });
 
 export const workerSchema = baseSchema.extend({

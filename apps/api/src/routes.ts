@@ -1,4 +1,6 @@
+import type { AiClient } from '@superbaileys/ai';
 import {
+  type AiConfig,
   addNumber,
   agentNamesByNumber,
   assertRoom,
@@ -50,6 +52,7 @@ import type { Redis } from 'ioredis';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { auditLogin, registerAccountRoutes } from './accounts-routes.js';
+import { registerAiRoutes } from './ai-routes.js';
 import { registerBotRoutes } from './bot-routes.js';
 import { registerBrandingRoutes } from './branding-routes.js';
 import { registerCrmRoutes } from './crm-routes.js';
@@ -82,6 +85,8 @@ export interface InboxDeps {
   queueTimeoutMs?: number;
   /** S3 and ffmpeg for inbox media (04-inbox-media); absent in tests that do not need them. */
   media?: MediaDeps;
+  /** AI connections and agents (13-ai-agents); absent in tests that do not need them. */
+  ai?: { cfg: AiConfig; client: AiClient };
 }
 
 const uuid = z.string().uuid();
@@ -565,6 +570,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   registerCrmRoutes(app, { authed, scoped, idParam, publish });
   registerSalesRoutes(app, { authed, scoped, idParam, publish });
   registerBotRoutes(app, { authed, scoped, idParam, publish });
+  if (deps.ai) registerAiRoutes(app, { authed, scoped, idParam, redis, ...deps.ai });
 
   if (deps.media) {
     registerMediaRoutes(app, {

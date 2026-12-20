@@ -1,0 +1,592 @@
+import { randomBytes } from 'node:crypto';
+import { createAiClient } from '@superbaileys/ai';
+import { type FakeProvider, startFakeProvider } from '@superbaileys/ai/testing';
+import {
+  createDb,
+  createSecretCipher,
+  type DbHandle,
+  hashPassword,
+  schema,
+  withSystem,
+} from '@superbaileys/db';
+import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import { eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { Redis } from 'ioredis';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app.js';
+
+// 13-ai-agents through the api against real Postgres, Redis and a fake OpenAI-compatible
+// provider: connections (S1), AI agents (S2), "Testar" (S3), usage (S4).
+
+const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
+const run = randomBytes(3).toString('hex');
+const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+const SECRET = 'x'.repeat(40);
+const KEY = 'sk-live-ABCDEF0123456789WXYZ';
+let tdb: TestDatabase;
+let owner: DbHandle;
+let appDb: DbHandle;
+let app: FastifyInstance;
+let p: FakeProvider;
+const logs: string[] = [];
+const PASSWORD = 'correct horse battery';
+const id = { a: '', b: '', x: '', y: '', other: '' };
+const email = (n: string) => `${n}-${run}@x.com`;
+
+beforeAll(async () => {
+  p = await startFakeProvider();
+  tdb = await createTestDatabase();
+  owner = createDb(tdb.ownerUrl, { max: 2 });
+  appDb = createDb(tdb.appUrl, { max: 6 });
+  const hash = await hashPassword(PASSWORD);
+  await withSystem(owner.db, async (tx) => {
+    const [a, b] = await tx
+      .insert(schema.agencies)
+      .values([
+        { name: 'Agência', slug: `a-${run}` },
+        { name: 'Outra', slug: `b-${run}` },
+      ])
+      .returning();
+    if (!a || !b) throw new Error('seed');
+    const [x, y, other] = await tx
+      .insert(schema.companies)
+      .values([
+        { agencyId: a.id, name: 'Padaria' },
+        { agencyId: a.id, name: 'Oficina' },
+        { agencyId: b.id, name: 'Alheia' },
+      ])
+      .returning();
+    if (!x || !y || !other) throw new Error('seed');
+    const users = await tx
+      .insert(schema.users)
+      .values(
+        ['Mara', 'Bruno', 'Ana', 'Olga', 'Yuri'].map((name) => ({
+          name,
+          email: email(name.toLowerCase()),
+          passwordHash: hash,
+        })),
+      )
+      .returning();
+    const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
+    await tx.insert(schema.agencyMembers).values([
+      { agencyId: a.id, userId: u.Mara as string },
+      { agencyId: b.id, userId: u.Olga as string },
+    ]);
+    await tx.insert(schema.companyMembers).values([
+      { agencyId: a.id, companyId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { agencyId: a.id, companyId: x.id, userId: u.Ana as string, role: 'agent' },
+      { agencyId: a.id, companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+    ]);
+    Object.assign(id, { a: a.id, b: b.id, x: x.id, y: y.id, other: other.id });
+  });
+  app = buildApp({
+    checks: {},
+    inbox: {
+      db: appDb.db,
+      redis,
+      ai: {
+        cfg: {
+          cipher: createSecretCipher(SECRET, 'ai_connections/v1'),
+          privateHosts: ['127.0.0.1'],
+        },
+        client: createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 2000 }),
+      },
+    },
+  });
+  // Every log line of the run, to prove the key never reaches one (criterion 29).
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
+    logs.push(String(chunk));
+    return (write as (...a: unknown[]) => boolean)(chunk, ...rest);
+  }) as typeof process.stdout.write;
+  await app.ready();
+});
+
+afterAll(async () => {
+  await app.close();
+  redis.disconnect();
+  await appDb.close();
+  await owner.close();
+  await tdb.drop();
+  await p.close();
+});
+
+const CSRF = { 'x-sb-csrf': '1' };
+const cookies = new Map<string, string>();
+
+async function login(name: string) {
+  const cached = cookies.get(name);
+  if (cached) return cached;
+  const res = await app.inject({
+    method: 'POST',
+    url: '/auth/login',
+    headers: { ...CSRF, 'x-forwarded-for': `10.9.2.${name.length}` },
+    payload: { email: email(name), password: PASSWORD },
+  });
+  expect(res.statusCode).toBe(200);
+  const cookie = String(res.headers['set-cookie']).split(';')[0] as string;
+  cookies.set(name, cookie);
+  return cookie;
+}
+
+async function as(name: string) {
+  const cookie = await login(name);
+  const send = (method: 'POST' | 'PATCH') => (url: string, payload?: unknown) =>
+    app.inject({ method, url, headers: { cookie, ...CSRF }, payload: payload ?? {} });
+  return {
+    get: (url: string) => app.inject({ method: 'GET', url, headers: { cookie } }),
+    post: send('POST'),
+    patch: send('PATCH'),
+    del: (url: string) => app.inject({ method: 'DELETE', url, headers: { cookie, ...CSRF } }),
+  };
+}
+
+let connId = '';
+
+describe('S1: connections', () => {
+  it('a master creates a connection; only the last 4 characters leave the server (2, 3)', async () => {
+    const mara = await as('mara');
+    expect((await mara.get('/ai-connections')).json()).toEqual([]);
+    const res = await mara.post('/ai-connections', {
+      name: 'Fake',
+      preset: 'custom',
+      baseUrl: `${p.url}/`,
+      apiKey: KEY,
+      defaultModel: 'a-model',
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.body).not.toContain('ABCDEF0123456789');
+    const item = res.json();
+    expect(item).toMatchObject({
+      name: 'Fake',
+      baseUrl: p.url,
+      keyState: 'ok',
+      keyHint: 'WXYZ',
+      monthlyTokensPerCompany: 2_000_000,
+      agents: 0,
+    });
+    connId = item.id;
+    const [raw] = await owner.db
+      .select()
+      .from(schema.aiConnections)
+      .where(eq(schema.aiConnections.id, connId));
+    expect(raw?.apiKey?.includes(Buffer.from(KEY))).toBe(false);
+    expect(raw?.apiKey?.toString('utf8')).not.toContain('ABCDEF');
+    const list = await mara.get('/ai-connections');
+    expect(list.body).not.toContain('ABCDEF0123456789');
+    const audits = await owner.db
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.targetId, connId));
+    expect(audits.map((x) => x.action)).toEqual(['ai_connection.create']);
+    expect(JSON.stringify(audits)).not.toContain('ABCDEF');
+  });
+
+  it('refuses bad URLs, private addresses, duplicates and non-masters (6, 8, 9, 11, 36)', async () => {
+    const mara = await as('mara');
+    const bad = async (body: object) =>
+      (await mara.post('/ai-connections', { name: 'X', preset: 'custom', ...body })).json().error;
+    expect(await bad({ baseUrl: 'http://api.example.com/v1' })).toBe('invalid_url');
+    expect(await bad({ baseUrl: 'https://u:p@api.example.com/v1' })).toBe('invalid_url');
+    expect(await bad({ baseUrl: 'https://api.example.com/v1?x=1' })).toBe('invalid_url');
+    expect(await bad({ baseUrl: 'https://10.0.0.5/v1' })).toBe('blocked_url');
+    expect(await bad({ baseUrl: 'https://[::1]/v1' })).toBe('blocked_url');
+    expect(await bad({ baseUrl: 'https://localhost/v1' })).toBe('blocked_url');
+    expect(await bad({ baseUrl: 'https://api.example.com/v1', apiKey: 'has space' })).toBe(
+      'invalid_key',
+    );
+    expect(await bad({ baseUrl: 'https://api.example.com/v1', monthlyTokensPerCompany: -1 })).toBe(
+      'invalid_budget',
+    );
+    const dup = await mara.post('/ai-connections', { name: 'Fake', preset: 'openai' });
+    expect([dup.statusCode, dup.json().error]).toEqual([409, 'name_taken']);
+    const bruno = await as('bruno');
+    expect((await bruno.post('/ai-connections', { name: 'B', preset: 'openai' })).statusCode).toBe(
+      403,
+    );
+    expect(
+      (await bruno.patch(`/ai-connections/${connId}`, { monthlyTokensPerCompany: 9 })).statusCode,
+    ).toBe(403);
+    expect((await bruno.post(`/ai-connections/${connId}/test`)).statusCode).toBe(403);
+    expect((await bruno.get('/ai-usage')).statusCode).toBe(403);
+    expect((await bruno.del(`/ai-connections/${connId}`)).statusCode).toBe(403);
+    expect((await bruno.get('/ai-connections')).json()).toEqual([
+      { id: connId, name: 'Fake', preset: 'custom' },
+    ]);
+    const ana = await as('ana');
+    expect((await ana.get('/ai-connections')).statusCode).toBe(403);
+    const olga = await as('olga');
+    expect((await olga.get('/ai-connections')).json()).toEqual([]);
+    expect((await olga.patch(`/ai-connections/${connId}`, { name: 'Z' })).statusCode).toBe(404);
+    expect((await olga.post(`/ai-connections/${connId}/test`)).statusCode).toBe(404);
+  });
+
+  it('"Testar" lists the models; falls back to a one-token chat (7)', async () => {
+    const mara = await as('mara');
+    expect((await mara.post(`/ai-connections/${connId}/test`)).json()).toEqual({
+      ok: true,
+      via: 'models',
+      count: 2,
+      models: ['a-model', 'b-model'],
+    });
+    p.on('/models', { status: 404, json: { error: { message: 'not here' } } });
+    expect((await mara.post(`/ai-connections/${connId}/test`)).json()).toMatchObject({
+      ok: true,
+      via: 'chat',
+    });
+    const ping = JSON.parse(p.requests.at(-1)?.body ?? '{}');
+    expect(ping).toMatchObject({ model: 'a-model', max_tokens: 1 });
+    await mara.patch(`/ai-connections/${connId}`, { defaultModel: null });
+    expect((await mara.post(`/ai-connections/${connId}/test`)).json()).toEqual({
+      ok: false,
+      code: 'ai_models_unavailable',
+      status: 404,
+      message: 'not here',
+    });
+    await mara.patch(`/ai-connections/${connId}`, { defaultModel: 'a-model' });
+    p.on('/models', { status: 400, json: { error: { message: `No connected db. ${KEY}` } } });
+    p.on('/chat/completions', {
+      status: 400,
+      json: { error: { message: `No connected db. ${KEY}` } },
+    });
+    const failed = await mara.post(`/ai-connections/${connId}/test`);
+    expect(failed.json()).toMatchObject({ ok: false, code: 'ai_provider_error', status: 400 });
+    expect(failed.body).not.toContain('ABCDEF0123456789');
+    p.reset('/chat/completions');
+    p.reset('/models');
+  });
+
+  it('keeps the key on an empty field, drops it on a host change, removes it on request (4, 34)', async () => {
+    const mara = await as('mara');
+    let res = await mara.patch(`/ai-connections/${connId}`, { name: 'Fake', apiKey: '' });
+    expect(res.json()).toMatchObject({ keyState: 'ok', keyHint: 'WXYZ', keyDropped: false });
+    res = await mara.patch(`/ai-connections/${connId}`, { baseUrl: `${p.url}beta` });
+    expect(res.json()).toMatchObject({ keyState: 'ok', keyDropped: false });
+    res = await mara.patch(`/ai-connections/${connId}`, {
+      baseUrl: 'https://openrouter.ai/api/v1',
+    });
+    expect(res.json()).toMatchObject({ keyState: 'none', keyHint: null, keyDropped: true });
+    res = await mara.patch(`/ai-connections/${connId}`, { baseUrl: p.url, apiKey: KEY });
+    expect(res.json()).toMatchObject({ keyState: 'ok', keyHint: 'WXYZ' });
+    res = await mara.patch(`/ai-connections/${connId}`, { apiKey: null });
+    expect(res.json()).toMatchObject({ keyState: 'none' });
+    res = await mara.patch(`/ai-connections/${connId}`, { apiKey: KEY });
+    expect(res.json()).toMatchObject({ keyState: 'ok' });
+    const audits = await owner.db
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.action, 'ai_connection.update'));
+    expect(audits.some((x) => (x.detail as { fields: string[] }).fields.includes('apiKey'))).toBe(
+      true,
+    );
+    expect(JSON.stringify(audits)).not.toContain('ABCDEF');
+  });
+
+  it('an unreadable key (APP_SECRET changed) reads as unreadable and calls nothing (14)', async () => {
+    const other = buildApp({
+      checks: {},
+      inbox: {
+        db: appDb.db,
+        redis,
+        ai: {
+          cfg: {
+            cipher: createSecretCipher('y'.repeat(40), 'ai_connections/v1'),
+            privateHosts: ['127.0.0.1'],
+          },
+          client: createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 2000 }),
+        },
+      },
+    });
+    await other.ready();
+    const cookie = await login('mara');
+    const before = p.requests.length;
+    const list = await other.inject({ method: 'GET', url: '/ai-connections', headers: { cookie } });
+    expect(list.json()[0]).toMatchObject({ keyState: 'unreadable' });
+    const test = await other.inject({
+      method: 'POST',
+      url: `/ai-connections/${connId}/test`,
+      headers: { cookie, ...CSRF },
+    });
+    expect(test.json()).toEqual({ ok: false, code: 'ai_key_unreadable' });
+    expect(p.requests.length).toBe(before);
+    await other.close();
+  });
+});
+
+let agentId = '';
+const draft = () => ({
+  connectionId: connId,
+  model: 'a-model',
+  instructions: 'Seja breve.',
+  temperature: null,
+  maxTokens: 50,
+});
+
+describe('S2: AI agents', () => {
+  it('creates with the first connection and its default model; edits; validates (16-18)', async () => {
+    const bruno = await as('bruno');
+    expect((await bruno.get(`/ai-agents?companyId=${id.x}`)).json()).toEqual([]);
+    const res = await bruno.post('/ai-agents', { companyId: id.x, name: 'Vendas' });
+    expect(res.statusCode).toBe(201);
+    agentId = res.json().id;
+    expect((await bruno.get(`/ai-agents/${agentId}`)).json()).toMatchObject({
+      name: 'Vendas',
+      connectionId: connId,
+      model: 'a-model',
+      instructions: '',
+      temperature: null,
+      maxTokens: 2000,
+    });
+    const saved = await bruno.patch(`/ai-agents/${agentId}`, {
+      instructions: 'Você vende pão.',
+      temperature: 0.35,
+      maxTokens: 800,
+    });
+    expect(saved.json()).toMatchObject({
+      instructions: 'Você vende pão.',
+      temperature: 0.35,
+      maxTokens: 800,
+    });
+    const err = async (body: object) =>
+      (await bruno.patch(`/ai-agents/${agentId}`, body)).json().error;
+    expect(await err({ temperature: 2.5 })).toBe('invalid_temperature');
+    expect(await err({ temperature: 0.123 })).toBe('invalid_temperature');
+    expect(await err({ maxTokens: 8001 })).toBe('invalid_max_tokens');
+    expect(await err({ maxTokens: 0 })).toBe('invalid_max_tokens');
+    expect(await err({ model: '' })).toBe('invalid_model');
+    expect(await err({ instructions: 'x'.repeat(20_001) })).toBe('invalid_instructions');
+    expect(await err({ name: '' })).toBe('invalid_name');
+    expect(await err({ connectionId: '00000000-0000-4000-8000-000000000000' })).toBe(
+      'invalid_connection',
+    );
+    expect((await bruno.post('/ai-agents', { companyId: id.x, name: 'Vendas' })).json().error).toBe(
+      'name_taken',
+    );
+    expect((await bruno.get(`/ai-agents?companyId=${id.x}`)).json()).toEqual([
+      expect.objectContaining({
+        id: agentId,
+        name: 'Vendas',
+        connection: { id: connId, name: 'Fake' },
+        model: 'a-model',
+      }),
+    ]);
+  });
+
+  it('duplicates with "(cópia)", deletes, and keeps companies apart (20, 21)', async () => {
+    const bruno = await as('bruno');
+    const d1 = (await bruno.post(`/ai-agents/${agentId}/duplicate`)).json().id;
+    const d2 = (await bruno.post(`/ai-agents/${agentId}/duplicate`)).json().id;
+    expect((await bruno.get(`/ai-agents/${d1}`)).json()).toMatchObject({
+      name: 'Vendas (cópia)',
+      instructions: 'Você vende pão.',
+      temperature: 0.35,
+    });
+    expect((await bruno.get(`/ai-agents/${d2}`)).json().name).toBe('Vendas (cópia 2)');
+    expect((await bruno.del(`/ai-agents/${d2}`)).statusCode).toBe(204);
+    expect((await bruno.get(`/ai-agents/${d2}`)).statusCode).toBe(404);
+    const yuri = await as('yuri');
+    expect((await yuri.get(`/ai-agents/${agentId}`)).statusCode).toBe(404);
+    expect((await yuri.get(`/ai-agents?companyId=${id.x}`)).statusCode).toBe(404);
+    const ana = await as('ana');
+    expect((await ana.get(`/ai-agents?companyId=${id.x}`)).statusCode).toBe(403);
+    expect((await ana.get(`/ai-agents/${agentId}`)).statusCode).toBe(403);
+    const olga = await as('olga');
+    expect((await olga.get(`/ai-agents/${agentId}`)).statusCode).toBe(404);
+    expect((await olga.post('/ai-agents', { companyId: id.other, name: 'X' })).json().error).toBe(
+      'no_connection',
+    );
+    const mara = await as('mara');
+    expect((await mara.get(`/ai-agents?companyId=${id.x}`)).json()).toHaveLength(2);
+  });
+
+  it('refuses a 51st agent (21)', async () => {
+    await withSystem(owner.db, (tx) =>
+      tx.insert(schema.aiAgents).values(
+        Array.from({ length: 48 }, (_, i) => ({
+          agencyId: id.a,
+          companyId: id.x,
+          name: `n${i}`,
+          connectionId: connId,
+        })),
+      ),
+    );
+    const bruno = await as('bruno');
+    expect((await bruno.post('/ai-agents', { companyId: id.x, name: 'Mais' })).json().error).toBe(
+      'limit_reached',
+    );
+    expect((await bruno.post(`/ai-agents/${agentId}/duplicate`)).json().error).toBe(
+      'limit_reached',
+    );
+    await withSystem(owner.db, (tx) =>
+      tx.delete(schema.aiAgents).where(eq(schema.aiAgents.model, '')),
+    );
+  });
+
+  it('a used connection cannot be deleted (5)', async () => {
+    const mara = await as('mara');
+    const res = await mara.del(`/ai-connections/${connId}`);
+    expect([res.statusCode, res.json()]).toEqual([409, { error: 'connection_in_use', agents: 2 }]);
+    expect((await mara.get('/ai-connections')).json()[0].agents).toBe(2);
+  });
+});
+
+describe('S3: Testar', () => {
+  it('sends instructions plus transcript, without temperature when empty, and records usage (22, 25)', async () => {
+    const bruno = await as('bruno');
+    const res = await bruno.post('/ai-agents/test', {
+      companyId: id.x,
+      agentId,
+      agent: draft(),
+      messages: [{ role: 'user', content: 'oi' }],
+    });
+    expect(res.json()).toMatchObject({
+      ok: true,
+      reply: 'Olá!',
+      promptTokens: 12,
+      completionTokens: 3,
+      finishReason: 'stop',
+    });
+    const sent = p.requests.at(-1);
+    const body = JSON.parse(sent?.body ?? '{}');
+    expect(body).toEqual({
+      model: 'a-model',
+      messages: [
+        { role: 'system', content: 'Seja breve.' },
+        { role: 'user', content: 'oi' },
+      ],
+      max_tokens: 50,
+    });
+    expect(sent?.headers.authorization).toBe(`Bearer ${KEY}`);
+    expect(sent?.body).not.toContain(KEY);
+    const rows = await owner.db.select().from(schema.aiUsage);
+    expect(rows.at(-1)).toMatchObject({
+      companyId: id.x,
+      agentId,
+      connectionId: connId,
+      source: 'test',
+      model: 'a-model',
+      promptTokens: 12,
+      completionTokens: 3,
+      outcome: 'ok',
+    });
+  });
+
+  it('records a failure with its code and refuses bad transcripts (23, 25)', async () => {
+    const bruno = await as('bruno');
+    p.on('/chat/completions', { status: 401, json: { error: { message: 'bad key' } } });
+    const res = await bruno.post('/ai-agents/test', {
+      companyId: id.x,
+      agent: { ...draft(), instructions: '' },
+      messages: [{ role: 'user', content: 'oi' }],
+    });
+    expect(res.json()).toEqual({ ok: false, code: 'ai_auth', status: 401, message: 'bad key' });
+    expect(JSON.parse(p.requests.at(-1)?.body ?? '{}').messages).toEqual([
+      { role: 'user', content: 'oi' },
+    ]);
+    p.reset('/chat/completions');
+    const rows = await owner.db.select().from(schema.aiUsage);
+    expect(rows.at(-1)).toMatchObject({ outcome: 'ai_auth', promptTokens: 0, agentId: null });
+    const bad = async (messages: unknown) =>
+      (await bruno.post('/ai-agents/test', { companyId: id.x, agent: draft(), messages })).json()
+        .error;
+    expect(await bad([])).toBe('invalid_messages');
+    expect(await bad([{ role: 'user', content: ' ' }])).toBe('invalid_messages');
+    expect(await bad([{ role: 'user', content: 'x'.repeat(4001) }])).toBe('invalid_messages');
+    expect(await bad(Array.from({ length: 31 }, () => ({ role: 'user', content: 'a' })))).toBe(
+      'invalid_messages',
+    );
+    const ana = await as('ana');
+    expect(
+      (
+        await ana.post('/ai-agents/test', {
+          companyId: id.x,
+          agent: draft(),
+          messages: [{ role: 'user', content: 'oi' }],
+        })
+      ).statusCode,
+    ).toBe(403);
+  });
+
+  it('refuses once the company used its monthly budget; other companies still test (23a, 33)', async () => {
+    const mara = await as('mara');
+    const bruno = await as('bruno');
+    const yuri = await as('yuri');
+    const msg = { agent: draft(), messages: [{ role: 'user', content: 'oi' }] };
+    await mara.patch(`/ai-connections/${connId}`, { monthlyTokensPerCompany: 0 });
+    expect((await bruno.post('/ai-agents/test', { companyId: id.x, ...msg })).json().error).toBe(
+      'budget_exhausted',
+    );
+    // used so far: 15 tokens; budget 16 lets one more call through, then refuses
+    await mara.patch(`/ai-connections/${connId}`, { monthlyTokensPerCompany: 16 });
+    expect((await bruno.post('/ai-agents/test', { companyId: id.x, ...msg })).json().ok).toBe(true);
+    const over = await bruno.post('/ai-agents/test', { companyId: id.x, ...msg });
+    expect([over.statusCode, over.json().error]).toEqual([429, 'budget_exhausted']);
+    expect((await yuri.post('/ai-agents/test', { companyId: id.y, ...msg })).json().ok).toBe(true);
+    const usage = (await mara.get('/ai-usage')).json();
+    expect(usage.rows[0]).toMatchObject({
+      companyId: id.x,
+      connectionName: 'Fake',
+      calls: 3,
+      promptTokens: 24,
+      completionTokens: 6,
+      budget: 16,
+    });
+    expect(usage.rows[1]).toMatchObject({ companyId: id.y, calls: 1 });
+    await mara.patch(`/ai-connections/${connId}`, { monthlyTokensPerCompany: 2_000_000 });
+    expect((await mara.get('/ai-usage?month=2020-01')).json()).toEqual({
+      month: '2020-01',
+      rows: [],
+    });
+    expect((await mara.get('/ai-usage?month=2020-13')).statusCode).toBe(400);
+  });
+
+  it('at most 3 tests in flight per company (35)', async () => {
+    const bruno = await as('bruno');
+    p.on('/chat/completions', {
+      delayMs: 300,
+      json: {
+        choices: [{ message: { content: 'ok' } }],
+        usage: { prompt_tokens: 1, completion_tokens: 1 },
+      },
+    });
+    const before = p.requests.length;
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        bruno.post('/ai-agents/test', {
+          companyId: id.x,
+          agent: draft(),
+          messages: [{ role: 'user', content: 'oi' }],
+        }),
+      ),
+    );
+    p.reset('/chat/completions');
+    const busy = results.filter((r) => r.statusCode === 429 && r.json().error === 'test_busy');
+    expect(p.requests.length - before).toBeLessThanOrEqual(3);
+    expect(busy.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('an empty reply that ran out of tokens says so (27)', async () => {
+    const bruno = await as('bruno');
+    p.on('/chat/completions', {
+      json: {
+        choices: [{ message: { content: '' }, finish_reason: 'length' }],
+        usage: { prompt_tokens: 5, completion_tokens: 50 },
+      },
+    });
+    expect(
+      (
+        await bruno.post('/ai-agents/test', {
+          companyId: id.x,
+          agent: draft(),
+          messages: [{ role: 'user', content: 'oi' }],
+        })
+      ).json(),
+    ).toMatchObject({ ok: true, reply: '', finishReason: 'length' });
+    p.reset('/chat/completions');
+  });
+
+  it('no log line carries the key (29)', () => {
+    expect(logs.join('')).not.toContain('ABCDEF0123456789');
+  });
+});

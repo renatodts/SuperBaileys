@@ -1,0 +1,281 @@
+import { type Dispatcher, fetch } from 'undici';
+import { AiError, redactProviderMessage } from './errors.js';
+import { assertHostAllowed, createGuardedAgent } from './guard.js';
+import { type PresetId, presetOf } from './presets.js';
+
+// OpenAI Chat Completions over guarded `fetch` (13-ai-agents door 3, AD-034). No vendor SDK:
+// LiteLLM, OpenRouter, OpenAI and the native compatibility layers all accept this wire format.
+
+export interface Connection {
+  preset: PresetId | string;
+  /** Normalized by `normalizeBaseUrl`, no trailing slash. */
+  baseUrl: string;
+  /** Null for a keyless server (LiteLLM without auth, Ollama). */
+  apiKey: string | null;
+}
+
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string | null;
+  tool_calls?: ToolCall[];
+  tool_call_id?: string;
+}
+
+export interface ToolSpec {
+  name: string;
+  description: string;
+  /** JSON Schema of the arguments. */
+  parameters: Record<string, unknown>;
+}
+
+export interface ToolCall {
+  id: string;
+  type: 'function';
+  function: { name: string; arguments: string };
+}
+
+export interface ChatRequest {
+  model: string;
+  messages: ChatMessage[];
+  /** Left out of the request when undefined (criterion 22). */
+  temperature?: number;
+  maxTokens: number;
+  tools?: ToolSpec[];
+}
+
+export interface ChatResult {
+  text: string;
+  toolCalls: ToolCall[];
+  finishReason: string | null;
+  promptTokens: number;
+  completionTokens: number;
+}
+
+export interface AiClientOptions {
+  /** Hostnames exempt from the network guard (`AI_PRIVATE_HOSTS`). */
+  privateHosts: readonly string[];
+  timeoutMs: number;
+  /** Tests inject a dispatcher; production uses the guarded agent. */
+  dispatcher?: Dispatcher;
+}
+
+export interface AiClient {
+  listModels(conn: Connection): Promise<string[]>;
+  chat(conn: Connection, req: ChatRequest): Promise<ChatResult>;
+}
+
+/** The body `chat` sends for a request (exported for tests of criterion 22). */
+export function chatBody(conn: Connection, req: ChatRequest): Record<string, unknown> {
+  const preset = presetOf(conn.preset);
+  const body: Record<string, unknown> = {
+    model: req.model,
+    messages: req.messages,
+    [preset.maxTokensParam]: req.maxTokens,
+  };
+  if (req.temperature !== undefined && req.temperature !== null) {
+    body.temperature = Math.min(req.temperature, preset.temperatureMax);
+  }
+  if (req.tools && req.tools.length > 0) {
+    body.tools = req.tools.map((t) => ({
+      type: 'function',
+      function: { name: t.name, description: t.description, parameters: t.parameters },
+    }));
+  }
+  return body;
+}
+
+/** Headers of a request; the key only ever travels here (criterion 37). */
+export function requestHeaders(conn: Connection): Record<string, string> {
+  const headers: Record<string, string> = { accept: 'application/json' };
+  if (conn.apiKey) {
+    headers.authorization = `Bearer ${conn.apiKey}`;
+    for (const [k, v] of Object.entries(presetOf(conn.preset).keyHeaders ?? {})) {
+      headers[k] = v.replace('{key}', conn.apiKey);
+    }
+  } else {
+    for (const [k, v] of Object.entries(presetOf(conn.preset).keyHeaders ?? {})) {
+      if (!v.includes('{key}')) headers[k] = v;
+    }
+  }
+  return headers;
+}
+
+const BODY_MAX = 2 * 1024 * 1024;
+
+export function createAiClient(opts: AiClientOptions): AiClient {
+  const dispatcher = opts.dispatcher ?? createGuardedAgent(opts.privateHosts);
+
+  async function call(
+    conn: Connection,
+    path: string,
+    init: { method: 'GET' | 'POST'; body?: unknown },
+    onStatus: (status: number) => AiError | null,
+  ): Promise<unknown> {
+    const url = new URL(`${conn.baseUrl}${path}`);
+    assertHostAllowed(url, opts.privateHosts);
+    const headers = requestHeaders(conn);
+    if (init.body !== undefined) headers['content-type'] = 'application/json';
+    const secrets = conn.apiKey ? [conn.apiKey] : [];
+    let res: Awaited<ReturnType<typeof fetch>>;
+    try {
+      res = await fetch(url, {
+        method: init.method,
+        headers,
+        ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+        redirect: 'manual',
+        dispatcher,
+        signal: AbortSignal.timeout(opts.timeoutMs),
+      });
+    } catch (err) {
+      throw networkError(err);
+    }
+    // A redirect could lead anywhere, the internal network included (criterion 8).
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new AiError('blocked_url', res.status);
+    }
+    let text: string;
+    try {
+      text = await readLimited(res);
+    } catch (err) {
+      throw networkError(err);
+    }
+    if (res.status < 200 || res.status >= 300) {
+      const message = redactProviderMessage(errorMessage(text), secrets);
+      const mapped = onStatus(res.status);
+      if (mapped) throw new AiError(mapped.code, res.status, message || undefined);
+      throw new AiError(statusCode(res.status), res.status, message || undefined);
+    }
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new AiError('ai_bad_response', res.status);
+    }
+  }
+
+  return {
+    async listModels(conn) {
+      const json = await call(conn, '/models', { method: 'GET' }, (status) =>
+        status >= 400 && status < 500 && ![401, 403, 429].includes(status)
+          ? new AiError('ai_models_unavailable')
+          : null,
+      );
+      const data = (json as { data?: unknown }).data;
+      if (!Array.isArray(data)) throw new AiError('ai_bad_response');
+      const ids = data
+        .map((m) => (m && typeof m === 'object' ? (m as { id?: unknown }).id : undefined))
+        .filter((id): id is string => typeof id === 'string' && id.length > 0);
+      return [...new Set(ids)].sort((a, b) => a.localeCompare(b));
+    },
+
+    async chat(conn, req) {
+      const json = await call(
+        conn,
+        '/chat/completions',
+        { method: 'POST', body: chatBody(conn, req) },
+        (status) => (status === 404 ? new AiError('ai_model_not_found') : null),
+      );
+      return parseChat(json);
+    },
+  };
+}
+
+export function parseChat(json: unknown): ChatResult {
+  const choice = (json as { choices?: unknown[] })?.choices?.[0] as
+    | { message?: { content?: unknown; tool_calls?: unknown }; finish_reason?: unknown }
+    | undefined;
+  if (!choice || typeof choice !== 'object' || !choice.message) {
+    throw new AiError('ai_bad_response');
+  }
+  const content = choice.message.content;
+  const text =
+    typeof content === 'string'
+      ? content
+      : Array.isArray(content)
+        ? content
+            .map((p) =>
+              p && typeof p === 'object' ? String((p as { text?: unknown }).text ?? '') : '',
+            )
+            .join('')
+        : '';
+  const rawCalls = Array.isArray(choice.message.tool_calls) ? choice.message.tool_calls : [];
+  const toolCalls: ToolCall[] = rawCalls.flatMap((c) => {
+    const fn = (c as { function?: { name?: unknown; arguments?: unknown } })?.function;
+    if (!fn || typeof fn.name !== 'string') return [];
+    return [
+      {
+        id: String((c as { id?: unknown }).id ?? ''),
+        type: 'function' as const,
+        function: {
+          name: fn.name,
+          arguments:
+            typeof fn.arguments === 'string' ? fn.arguments : JSON.stringify(fn.arguments ?? {}),
+        },
+      },
+    ];
+  });
+  const usage = (json as { usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } })
+    .usage;
+  const n = (v: unknown) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : 0;
+  return {
+    text,
+    toolCalls,
+    finishReason: typeof choice.finish_reason === 'string' ? choice.finish_reason : null,
+    promptTokens: n(usage?.prompt_tokens),
+    completionTokens: n(usage?.completion_tokens),
+  };
+}
+
+function statusCode(status: number) {
+  if (status === 401 || status === 403) return 'ai_auth' as const;
+  if (status === 429) return 'ai_rate_limited' as const;
+  return 'ai_provider_error' as const;
+}
+
+/** The provider's error message: OpenAI's `{error: {message}}`, a plain `{message}` or the text. */
+function errorMessage(text: string): string {
+  try {
+    const j = JSON.parse(text) as { error?: unknown; message?: unknown };
+    if (j.error && typeof j.error === 'object') {
+      const m = (j.error as { message?: unknown }).message;
+      if (typeof m === 'string') return m;
+    }
+    if (typeof j.error === 'string') return j.error;
+    if (typeof j.message === 'string') return j.message;
+    if (Array.isArray(j) && j[0] && typeof j[0] === 'object') {
+      const m = (j[0] as { error?: { message?: unknown } }).error?.message;
+      if (typeof m === 'string') return m;
+    }
+  } catch {
+    // not JSON
+  }
+  return text.slice(0, 1000);
+}
+
+async function readLimited(res: Awaited<ReturnType<typeof fetch>>): Promise<string> {
+  if (!res.body) return '';
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of res.body) {
+    const buf = Buffer.from(chunk as Uint8Array);
+    size += buf.length;
+    if (size > BODY_MAX) throw new AiError('ai_bad_response', res.status);
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+function networkError(err: unknown): AiError {
+  if (err instanceof AiError) return err;
+  const e = err as { name?: string; cause?: unknown; code?: string };
+  if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return new AiError('ai_timeout');
+  let cause: unknown = e?.cause;
+  for (let i = 0; i < 4 && cause; i++) {
+    if (cause instanceof AiError) return cause;
+    const c = cause as { name?: string; cause?: unknown };
+    if (c.name === 'TimeoutError') return new AiError('ai_timeout');
+    cause = c.cause;
+  }
+  return new AiError('ai_unreachable');
+}
