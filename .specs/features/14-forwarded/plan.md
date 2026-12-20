@@ -1,6 +1,8 @@
 # Forwarded messages: the inbox shows "Encaminhada" and "Encaminhada com frequência" on messages the customer forwarded
 
 **Approved**: 2026-12-20 - product-owner proxy: "APROVO, com 2 condições." (1) no label on deleted messages, as WhatsApp shows only "Mensagem apagada"; (2) the browser check covers both labels on incoming and outgoing bubbles and their absence on internal notes - Approved by proxy under Renato's standing authorization of 2026-12-20
+**Review:** 0 findings (fresh reviewer at 0440e53); fix pass: spec wording aligned to the positive-integer score
+**Gates:** lint, typecheck, tests (658 passed) and build green; visual check of both labels on incoming and outgoing bubbles, hidden on deleted messages and notes
 **Break the plan:** round 1 - critical: 0 - high: 2 - H1 `InboundMessage` is hand-written, so it gains `forwardingScore` explicitly (criterion 4); H2 a schema failure drops the whole message, so the gateway sends only a positive integer and the schema field uses `.catch(undefined)` (criterion 3). Medium: deleted bubbles hide the label (criterion 6), contact messages read `contextInfo` (criterion 2), both `TimelineItem` types gain the field (criterion 5). Low: an ephemeral-wrapped forwarded image is tested; polls and video notes (kind `other`) are out of scope; gateway and worker deploy together
 
 ## Problem
@@ -19,7 +21,7 @@ The inbox should do the same, in the Glass bubble style.
 | Must never                                      | Mechanism                                                                                                                                    | Criteria |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | A message the customer typed shows as forwarded | the label is shown only when the stored `payload.forwarded` is present, set only from WhatsApp's `isForwarded` true or `forwardingScore > 0` | 1, 2, 5  |
-| A malformed score breaks the inbound pipeline   | `forwardingScore` is optional in `waInboundSchema`, a non-negative integer; the gateway clamps anything else away                            | 1, 3     |
+| A malformed score breaks the inbound pipeline   | `forwardingScore` is optional in `waInboundSchema`, a positive integer; the gateway clamps anything else away                                | 1, 3     |
 | A deleted message still shows it was forwarded  | the bubble hides the label when `deletedAt` is set, as WhatsApp shows only "Mensagem apagada"                                                | 6        |
 
 ## External behavior
@@ -31,7 +33,7 @@ is made; we only read what already arrives.
 
 1. The gateway's `toInbound` sets `forwardingScore` on the event when the message's `contextInfo` has `isForwarded` true or a `forwardingScore` above 0: the score, or 1 when only `isForwarded` is set. Otherwise the field is absent.
 2. This works for every kind that carries `contextInfo`: text (extended), image, video, audio, document, sticker, location, and also contact / contacts-array messages (their `contextInfo` is read now too).
-3. `waInboundSchema` accepts an optional non-negative integer `forwardingScore`; the gateway sends only a positive integer, and a bad value reaching the worker parses as absent (`.catch(undefined)`) so the message is still stored.
+3. `waInboundSchema` accepts an optional positive integer `forwardingScore`; the gateway sends only a positive integer, and a bad value reaching the worker parses as absent (`.catch(undefined)`) so the message is still stored.
 4. `ingestInbound` stores it as `payload.forwarded = { score }` for incoming and phone-sent (`fromMe`) messages alike. A repeat of the same message stores nothing twice (unchanged rule).
 5. `GET /conversations/:id/messages` timeline items gain `forwarded: { many: boolean } | null`; `many` is true when the score is 5 or more. Messages stored before this feature have `null`.
 6. The bubble shows, above the quote and content, a small muted line with a forward arrow icon and "Encaminhada", or a double arrow and "Encaminhada com frequência" when `many`. It is shown for incoming and outgoing bubbles, never for deleted messages, internal notes or events.
