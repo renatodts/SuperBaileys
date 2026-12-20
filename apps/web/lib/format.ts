@@ -154,7 +154,7 @@ export function mediaStateText(media: TimelineItem['media']): string | null {
     case 'pending':
       return 'Baixando mídia…';
     case 'too_large':
-      return 'Mídia indisponível - arquivo grande demais, veja no celular';
+      return 'Mídia indisponível – arquivo grande demais, veja no celular';
     default:
       return 'Mídia indisponível';
   }

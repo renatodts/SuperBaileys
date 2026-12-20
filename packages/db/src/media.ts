@@ -57,7 +57,9 @@ export function mediaView(
   deleted: boolean,
 ): MediaView | null {
   if (!media) return null;
-  const status = (media.status as StoredMediaStatus | undefined) ?? 'unavailable';
+  const stored = (media.status as StoredMediaStatus | undefined) ?? 'unavailable';
+  // a cap hit while downloading is still "too large" for the agent (PO Q2, review finding 1)
+  const status = stored === 'failed' && media.reason === 'too_large' ? 'too_large' : stored;
   const size =
     typeof media.size === 'number'
       ? media.size
