@@ -383,7 +383,30 @@ export async function applyMessageUpdate(
       default:
         return null;
     }
-    return rows.length === 0 ? 'missing' : done(rows);
+    if (rows.length === 0) return 'missing';
+    if (e.change === 'edited' || e.change === 'deleted') {
+      // The list preview must not keep the old or deleted text when it was the latest message.
+      const [m] = await tx
+        .select({ conversationId: messages.conversationId, createdAt: messages.createdAt })
+        .from(messages)
+        .where(byWa);
+      if (m) {
+        const preview =
+          e.change === 'deleted'
+            ? 'Mensagem apagada'
+            : previewOf({ kind: 'text', text: e.text ?? '' });
+        await tx
+          .update(conversations)
+          .set({ lastMessagePreview: preview })
+          .where(
+            and(
+              eq(conversations.id, m.conversationId),
+              sql`not exists (select 1 from messages later where later.conversation_id = ${m.conversationId} and later.direction <> 'internal' and later.created_at > ${m.createdAt.toISOString()}::timestamptz)`,
+            ),
+          );
+      }
+    }
+    return done(rows);
   });
 }
 

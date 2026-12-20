@@ -1,6 +1,6 @@
 # Production install: cp .env.example .env, change every CHANGE ME value, then
 #   docker compose up -d --build
-# Only web (3000) and api (3001) are published. Postgres, Redis and S3 stay on the internal
+# Only web (3000) is published; browsers reach the api through it (AD-017). Postgres, Redis and S3 stay on the internal
 # network. The api migrates the database and creates the runtime role on boot.
 name: superbaileys
 x-app-env: &app-env
@@ -68,7 +68,6 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY}
       SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-}
       SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
-    ports: ["3001:3001"]
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -132,7 +131,7 @@ services:
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+          "fetch('http://127.0.0.1:3000/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
 volumes:
   pgdata: {}

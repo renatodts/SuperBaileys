@@ -9,7 +9,8 @@
     "start": "node dist/main.js",
     "wa": "tsx --env-file-if-exists=../../.env src/cli/wa.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "accounts": "tsx --env-file-if-exists=../../.env src/cli/accounts.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1194.0",

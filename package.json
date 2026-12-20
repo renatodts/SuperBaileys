@@ -17,6 +17,7 @@
     "infra:up": "docker compose -f compose.dev.yml up -d --wait",
     "infra:down": "docker compose -f compose.dev.yml down",
     "wa": "pnpm --silent --filter @superbaileys/api wa",
+    "accounts": "pnpm --silent --filter @superbaileys/api accounts",
     "db:generate": "pnpm --filter @superbaileys/db generate"
   },
   "devDependencies": {

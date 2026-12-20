@@ -45,8 +45,9 @@ docker compose up -d --build
 ```
 
 The api applies migrations, creates the restricted database role `superbaileys_app` and the first
-super-admin on boot. In production every example secret is refused. Only ports 3000 (web) and
-3001 (api) are published.
+super-admin on boot. In production every example secret is refused. Only port 3000 (web) is
+published: browsers reach the api through the web app's `/api/*` proxy. Put a TLS reverse proxy in
+front of port 3000 and let it set `X-Forwarded-Proto: https`, so the session cookie is `Secure`.
 
 ## Tenant isolation
 
@@ -104,3 +105,26 @@ linking any client's number, and after every Baileys upgrade, run this on a test
 3. `pnpm wa send <numberId> --to <other phone> --text "teste"`; the other phone receives it once.
 4. Restart the gateway (`docker compose restart wa-gateway`, or stop and start `pnpm dev`); the
    number returns to `connected` without a new QR.
+
+## Shared inbox
+
+Agents log in at `/login` (e-mail and password; 10 failed attempts per address and e-mail, or 30 per
+e-mail, lock that login for 15 minutes; sessions last 30 days). `/` lists the WhatsApp conversations
+of every company the user works in, live: take a conversation ("Assumir") or reply to take it,
+transfer it, hand it back ("Devolver"), resolve it, leave internal notes. A new customer message
+reopens a resolved conversation. `/numbers` shows each number's status; company admins add numbers
+and link them by QR there. Media (audio, images, documents) shows as labels until the inbox media
+feature.
+
+Until the panel has account screens, operators create agencies, companies and users with the
+`accounts` CLI (`pnpm accounts <command>` in development,
+`docker compose exec api node dist/cli/accounts.js <command>` in a compose install):
+
+| Command                                                          | What it does                                             |
+| ---------------------------------------------------------------- | -------------------------------------------------------- |
+| `agency add --name <text> --slug <slug>`                         | creates an agency, prints its id                         |
+| `company add --agency <id> --name <text>`                        | creates a company in the agency                          |
+| `user add --email <e-mail> --name <text> [--password-stdin]`     | creates a user; prints a generated password once         |
+| `user password --email <e-mail> [--password-stdin]`              | sets a new password and ends the user's sessions         |
+| `member add --company <id> --email <e-mail> --role agent\|admin` | gives access to a company (repeat to change the role)    |
+| `master add --agency <id> --email <e-mail>`                      | makes the user master of the agency (sees every company) |

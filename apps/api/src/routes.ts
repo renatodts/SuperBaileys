@@ -361,7 +361,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         const id = idParam(req);
         await managed(auth, id);
         const row = await scoped(auth, (tx) => setNumberDesiredState(tx, id, state));
-        await redis.publish(WA_KEYS.control, id);
+        await redis.publish(WA_KEYS.control, JSON.stringify({ numberId: id }));
         await publish({
           agencyId: row.agencyId,
           companyId: row.companyId,
