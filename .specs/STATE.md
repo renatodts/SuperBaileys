@@ -38,13 +38,13 @@
 - 04-inbox-media: merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates. Open: the README real-phone check, step 5 (media), before the first client number.
 - 05-accounts: merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 4 findings, all fixed in the fix pass).
 - 06-white-label: merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 1 finding, fixed in the fix pass). Open: the first agency domain needs the README runbook, including Renato's DNS-only record in Cloudflare.
-- Next feature after it: the CRM.
+- 07-read-receipts ("Marcar como lida", Renato's request): merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 1 finding, fixed in the fix pass). Open: README real-phone check step 6 (blue ticks, repeated receipts) before go-live with clients.
+- Next feature: the CRM (AD-022). The factory is paused by Renato's request after 07 (2026-12-20, while he moves hosting from Dokploy to Coolify); the coordinator restarts it.
 
 ## Backlog
 
 Deferred by the product-owner proxy; each needs its own feature.
 
-- **Next up (Renato, 2026-12-20): WhatsApp read receipts.** Today the gateway never sends a read receipt (no `readMessages` call; `markOnlineOnConnect: false`), and `POST /conversations/:id/read` only zeroes the panel's unread count (`markRead` in `packages/db/src/inbox.ts`), so customers never see blue ticks. Wanted: inbound messages are never marked read on WhatsApp automatically, and replying does not mark them read either; they are marked read on WhatsApp only through a "Marcar como lida" checkbox, available when the conversation is assigned to someone. Renato: "as mensagens não ficam como lidas? somente quando está atribuída a alguém, e caso a pessoa deixe marcado um \"Marque como lida\"" and then "na vdd, ignora a parte de responder marcar... melhor deixar um checkbox"
 - Inbox v2: queues/departments with round-robin, quick replies with `/`, agent signature, typing and "viewing" indicators
 - Known gap against the vision (PO proxy Q9 of 06-white-label), phase 2: "provisionar domínio e HTTPS pela UI, sem depender de um orquestrador específico" (today the operator adds each agency domain to Dokploy by hand, README runbook)
 - Accounts v2 (05-accounts review notes, not fixed): `POST /me/password` should check the login throttle it feeds; refuse accepting an invitation into a blocked agency or archived company; an admin's invitation into a sibling company answers 404 instead of 403; super-admin "Pessoas" shows raw role codes; Equipe error line stays after switching tabs; drop the old `SUPERADMIN_EMAIL` boot warning when setup is pending; a company admin demoting themselves or leaving (PO Q6, optional)
