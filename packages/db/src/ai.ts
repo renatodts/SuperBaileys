@@ -9,6 +9,7 @@ import {
 import { and, asc, count, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { CompanyRole } from './auth.js';
+import { flowsUsingAiAgent } from './bot-agents.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
 import { aiAgents, aiConnections, aiUsage, companies } from './schema.js';
@@ -441,12 +442,13 @@ export interface UsageRow {
   companyId: string;
   agentId: string | null;
   connectionId: string | null;
-  source: 'test';
+  source: 'test' | 'bot';
   model: string;
   promptTokens: number;
   completionTokens: number;
   durationMs: number;
   outcome: string;
+  botRunId?: string | null;
 }
 
 export async function recordUsage(tx: Tx, row: UsageRow): Promise<void> {
@@ -832,6 +834,9 @@ export async function duplicateAiAgent(tx: Tx, a: AiActor, id: string): Promise<
 
 export async function deleteAiAgent(tx: Tx, a: AiActor, id: string): Promise<void> {
   const row = await agentRow(tx, a, id, true);
+  // a flow step that names it would break silently (14-ai-step criterion 31)
+  const flows = await flowsUsingAiAgent(tx, row.companyId, id);
+  if (flows > 0) throw new InboxError(409, 'agent_in_use', { flows });
   await tx.delete(aiAgents).where(eq(aiAgents.id, id));
   await audit(tx, a, {
     agencyId: row.agencyId,

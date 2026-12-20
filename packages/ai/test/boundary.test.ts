@@ -2,9 +2,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// 13-ai-agents criterion 24: in this feature a model is called only from the two "Testar"
-// routes; no customer conversation reaches one. The worker, the gateway and the inbox and bot
-// rules never import the AI client.
+// 13-ai-agents criterion 24, changed by 14-ai-step criterion 22: of the worker, only the
+// `bot-ai` job calls a model; the gateway, the bot engine and the inbox and bot rules never import
+// the AI client.
 
 const root = join(import.meta.dirname, '..', '..', '..');
 
@@ -17,9 +17,13 @@ function files(dir: string): string[] {
 }
 
 describe('who may call a model', () => {
-  it('the worker, the gateway, the inbox and the flow bot never import @superbaileys/ai', () => {
+  it('in the worker only bot-ai.ts imports @superbaileys/ai; the gateway and the bot rules never', () => {
+    const workerFiles = files(join(root, 'apps', 'worker', 'src'));
+    const importers = workerFiles.filter((p) =>
+      readFileSync(p, 'utf8').includes("from '@superbaileys/ai"),
+    );
+    expect(importers.map((p) => p.slice(root.length))).toEqual(['/apps/worker/src/bot-ai.ts']);
     const paths = [
-      ...files(join(root, 'apps', 'worker', 'src')),
       ...files(join(root, 'apps', 'wa-gateway', 'src')),
       ...files(join(root, 'packages', 'bot-engine', 'src')),
       ...['inbox.ts', 'bot.ts', 'bot-agents.ts', 'wa.ts', 'contacts.ts'].map((f) =>

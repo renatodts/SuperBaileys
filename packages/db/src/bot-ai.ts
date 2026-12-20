@@ -1,0 +1,436 @@
+import { AiError, type Connection, presetOf } from '@superbaileys/ai/rules';
+import {
+  type AiChoice,
+  type AiPromptMessage,
+  type AiStep,
+  type AiToolSpec,
+  aiMessages,
+  aiStepOf,
+  aiTurn,
+  type ContextMessage,
+  maxTurnsOf,
+  type RunState,
+  routeTools,
+} from '@superbaileys/bot-engine';
+import { and, count, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import {
+  type AiActor,
+  type AiConfig,
+  assertWithinBudget,
+  MESSAGE_MAX,
+  TRANSCRIPT_MAX,
+  useConnection,
+  usedThisMonth,
+} from './ai.js';
+import {
+  activeRun,
+  agentOf,
+  agentServes,
+  applyTurn,
+  type BotEndReason,
+  type BotOutcome,
+  changedOf,
+  endRun,
+  event,
+  flowOfRun,
+  isOneToOne,
+  lockConversation,
+  none,
+  runContext,
+} from './bot.js';
+import { type SimInput, type SimState, simFlow } from './bot-agents.js';
+import type { Db, Tx } from './client.js';
+import { InboxError, type InboxTenant } from './inbox.js';
+import { aiAgents, aiConnections, aiUsage, contacts, messages, waNumbers } from './schema.js';
+import { withTenant } from './tenant.js';
+import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
+
+// The "Chat com IA" turn (14-ai-step, AD-036). The worker's `bot-ai` job calls `prepareAiTurn`,
+// then the model outside any transaction, then `recordBotUsage` and `applyAiTurn`, which applies
+// the answer only if the run is still where the job found it (criteria 14-17, 39).
+
+/** Model calls per run, discarded answers included (criterion 20a, break H2). */
+export const AI_CALLS_PER_RUN = 60;
+/** AI turns in a row with no customer message (criterion 20). */
+export const AI_CHAIN_MAX = 5;
+/** `ai_usage` rows older than this are deleted on write (criterion 23). */
+export const AI_USAGE_KEEP_DAYS = 90;
+
+/** Texts of AI failure codes for the summary note (criterion 18); the web shows the same. */
+export const AI_ERROR_TEXT: Record<string, string> = {
+  ai_auth: 'A chave foi recusada pelo provedor.',
+  ai_model_not_found: 'Modelo não encontrado nesta conexão.',
+  ai_rate_limited: 'O provedor recusou por limite de uso ou de crédito.',
+  ai_timeout: 'O provedor não respondeu a tempo.',
+  ai_unreachable: 'Não foi possível conectar ao provedor.',
+  ai_provider_error: 'O provedor recusou o pedido.',
+  ai_bad_response: 'O provedor respondeu num formato inesperado.',
+  ai_key_unreadable: 'A chave desta conexão não pode ser lida.',
+  blocked_url: 'O endereço da conexão aponta para uma rede interna.',
+  invalid_url: 'O endereço da conexão é inválido.',
+  no_model: 'O agente de IA não tem modelo.',
+  empty_answer: 'O modelo não respondeu.',
+};
+
+export interface AiTurnRef extends InboxTenant {
+  conversationId: string;
+  runId: string;
+  turn: number;
+}
+
+export interface AiCall {
+  conn: Connection;
+  connectionId: string;
+  aiAgentId: string;
+  aiAgentName: string;
+  stepId: string;
+  step: AiStep;
+  model: string;
+  temperature?: number;
+  maxTokens: number;
+  messages: AiPromptMessage[];
+  tools: AiToolSpec[];
+}
+
+export type Prepared =
+  { kind: 'skip' } | { kind: 'done'; outcome: BotOutcome } | { kind: 'call'; call: AiCall };
+
+type Conversation = Awaited<ReturnType<typeof lockConversation>> & object;
+type Run = Awaited<ReturnType<typeof activeRun>> & object;
+
+const ctxOf = (r: InboxTenant) => ({ agencyId: r.agencyId, companyIds: [r.companyId] });
+
+async function loadTurn(tx: Tx, ref: AiTurnRef) {
+  const c = await lockConversation(tx, ref.conversationId);
+  if (!c || c.ownerType !== 'bot' || c.botOff) return null;
+  const run = await activeRun(tx, c.id);
+  if (!run || run.id !== ref.runId || run.turn !== ref.turn) return null;
+  return { c, run };
+}
+
+/** Ends the run through the "Atendente" route (criteria 18, 19), the error in the summary. */
+async function endThroughAttendant(
+  tx: Tx,
+  c: Conversation,
+  run: Run,
+  reason: BotEndReason,
+  errorCode?: string,
+): Promise<BotOutcome> {
+  const state = run.state as RunState;
+  const answers = errorCode
+    ? [...state.answers, { question: 'Erro da IA', answer: AI_ERROR_TEXT[errorCode] ?? errorCode }]
+    : state.answers;
+  await endRun(tx, c, run, reason, { state: { ...state, stepId: null, answers } });
+  return { ...none(), changed: changedOf(c) };
+}
+
+/**
+ * Reads everything an AI turn needs (criteria 6, 10, 17-21): ends the run without a call when
+ * a check or limit fails, follows "Sem decisão" when the step's replies are used up.
+ */
+export async function prepareAiTurn(
+  appDb: Db,
+  cipher: AuthCipher,
+  ref: AiTurnRef,
+): Promise<Prepared> {
+  return withTenant(appDb, ctxOf(ref), async (tx): Promise<Prepared> => {
+    const loaded = await loadTurn(tx, ref);
+    if (!loaded) return { kind: 'skip' };
+    const { c, run } = loaded;
+    const done = (outcome: BotOutcome): Prepared => ({ kind: 'done', outcome });
+    const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, c.waNumberId));
+    const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
+    if (!number || !contact) return { kind: 'skip' };
+    const agent = await agentOf(tx, number);
+    if (!agent || !agentServes(agent, number, contact) || run.agentId !== agent.id) {
+      await endRun(tx, c, run, 'agent_off');
+      return done({ ...none(), changed: changedOf(c) });
+    }
+    const current = await flowOfRun(tx, run, agent);
+    const state = run.state as RunState;
+    const step = current ? aiStepOf(current.flow, state) : null;
+    if (!current || !step) {
+      await endRun(tx, c, run, 'flow_changed');
+      return done({ ...none(), changed: changedOf(c) });
+    }
+    const [aiAgent] = await tx
+      .select()
+      .from(aiAgents)
+      .where(and(eq(aiAgents.id, step.agentId), eq(aiAgents.companyId, c.companyId)));
+    if (!aiAgent) {
+      await endRun(tx, c, run, 'agent_off');
+      return done({ ...none(), changed: changedOf(c) });
+    }
+    const ctx = await runContext(tx, contact);
+    if ((state.ai?.turns ?? 0) >= maxTurnsOf(step)) {
+      // "Sem decisão" (criterion 9): no call
+      const result = aiTurn(current.flow, state, { kind: 'no_decision' }, ctx, aiAgent.name);
+      await event(tx, c, {
+        event: 'bot_route',
+        agentName: current.name,
+        aiAgentName: aiAgent.name,
+        route: 'sem_decisao',
+      });
+      return done(
+        await applyTurn(tx, {
+          c,
+          run,
+          agent,
+          contact,
+          result,
+          inputId: null,
+          ctx,
+          flowName: current.name,
+        }),
+      );
+    }
+    if ((state.ai?.chain ?? 0) >= AI_CHAIN_MAX) {
+      await endRun(tx, c, run, 'loop');
+      return done({ ...none(), changed: changedOf(c) });
+    }
+    const [{ n } = { n: 0 }] = await tx
+      .select({ n: count() })
+      .from(aiUsage)
+      .where(eq(aiUsage.botRunId, run.id));
+    if (Number(n) >= AI_CALLS_PER_RUN) {
+      await endRun(tx, c, run, 'limit');
+      return done({ ...none(), changed: changedOf(c) });
+    }
+    const [conn] = await tx
+      .select()
+      .from(aiConnections)
+      .where(eq(aiConnections.id, aiAgent.connectionId));
+    if (!conn) return done(await endThroughAttendant(tx, c, run, 'ai_error', 'ai_unreachable'));
+    if (!aiAgent.model.trim()) {
+      return done(await endThroughAttendant(tx, c, run, 'ai_error', 'no_model'));
+    }
+    let apiKey: string | null = null;
+    if (conn.apiKey) {
+      try {
+        apiKey = cipher.decrypt(conn.apiKey, `ai_connections:${conn.id}:api_key`).toString('utf8');
+      } catch (err) {
+        if (!(err instanceof AuthKeyUnreadableError)) throw err;
+        return done(await endThroughAttendant(tx, c, run, 'ai_error', 'ai_key_unreadable'));
+      }
+    }
+    const budget = conn.monthlyTokensPerCompany;
+    if (budget <= 0 || (await usedThisMonth(tx, c.companyId, conn.id)) >= budget) {
+      return done(await endThroughAttendant(tx, c, run, 'ai_budget'));
+    }
+    const context = await contextOf(tx, c.id);
+    return {
+      kind: 'call',
+      call: {
+        conn: { preset: conn.preset, baseUrl: conn.baseUrl, apiKey },
+        connectionId: conn.id,
+        aiAgentId: aiAgent.id,
+        aiAgentName: aiAgent.name,
+        stepId: state.stepId as string,
+        step,
+        model: aiAgent.model,
+        ...(aiAgent.temperature !== null
+          ? {
+              temperature: Math.min(
+                Number(aiAgent.temperature),
+                presetOf(conn.preset).temperatureMax,
+              ),
+            }
+          : {}),
+        maxTokens: aiAgent.maxTokens,
+        messages: aiMessages(aiAgent.instructions, step, state.vars, context),
+        tools: routeTools(step),
+      },
+    };
+  });
+}
+
+/**
+ * The conversation as the model may see it (criteria 10, 11): only this conversation's
+ * customer-visible messages (`in`, `out`; never `internal`), the last 30, oldest first.
+ */
+export async function contextOf(tx: Tx, conversationId: string): Promise<ContextMessage[]> {
+  const rows = await tx
+    .select({
+      direction: messages.direction,
+      kind: messages.kind,
+      text: messages.text,
+      payload: messages.payload,
+    })
+    .from(messages)
+    .where(
+      and(eq(messages.conversationId, conversationId), inArray(messages.direction, ['in', 'out'])),
+    )
+    // customer messages carry WhatsApp's whole second: the time the bot consumed each one keeps
+    // the order of messages sent within the same second
+    .orderBy(
+      desc(messages.createdAt),
+      desc(sql`coalesce(${messages.botTurnAt}, ${messages.createdAt})`),
+      desc(messages.id),
+    )
+    .limit(30);
+  return rows.reverse().map((m) => ({
+    direction: m.direction as 'in' | 'out',
+    kind: m.kind,
+    text: m.text,
+    caption: (m.payload as { caption?: string } | null)?.caption ?? null,
+  }));
+}
+
+export interface BotUsage {
+  agencyId: string;
+  companyId: string;
+  aiAgentId: string;
+  connectionId: string;
+  runId: string;
+  model: string;
+  promptTokens: number;
+  completionTokens: number;
+  durationMs: number;
+  outcome: string;
+}
+
+/** One `ai_usage` row per call (criterion 23), and the company's rows past 90 days go. */
+export async function recordBotUsage(appDb: Db, u: BotUsage, now = new Date()): Promise<void> {
+  await withTenant(appDb, ctxOf(u), async (tx) => {
+    await tx.insert(aiUsage).values({
+      agencyId: u.agencyId,
+      companyId: u.companyId,
+      agentId: u.aiAgentId,
+      connectionId: u.connectionId,
+      source: 'bot',
+      model: u.model,
+      promptTokens: u.promptTokens,
+      completionTokens: u.completionTokens,
+      durationMs: u.durationMs,
+      outcome: u.outcome,
+      botRunId: u.runId,
+    });
+    const cutoff = new Date(now.getTime() - AI_USAGE_KEEP_DAYS * 86_400_000);
+    await tx
+      .delete(aiUsage)
+      .where(and(eq(aiUsage.companyId, u.companyId), lt(aiUsage.createdAt, cutoff)));
+  });
+}
+
+export type AiResult = { choice: AiChoice } | { error: string };
+
+/**
+ * Applies the model's answer (criteria 7-8, 14-17, 24, 39-40) in one transaction that locks the
+ * conversation and re-checks the owner, the run, the turn, the switches, 1:1 and the step;
+ * anything changed means the answer is discarded and nothing is sent.
+ */
+export async function applyAiTurn(
+  appDb: Db,
+  ref: AiTurnRef,
+  call: Pick<AiCall, 'aiAgentName' | 'stepId'>,
+  result: AiResult,
+): Promise<BotOutcome> {
+  return withTenant(appDb, ctxOf(ref), async (tx) => {
+    const loaded = await loadTurn(tx, ref);
+    if (!loaded) return none();
+    const { c, run } = loaded;
+    const state = run.state as RunState;
+    if (state.stepId !== call.stepId) return none();
+    const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, c.waNumberId));
+    const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
+    if (!number || !contact) return none();
+    if (!isOneToOne(contact)) return none();
+    const agent = await agentOf(tx, number);
+    if (!agent || !agentServes(agent, number, contact) || run.agentId !== agent.id) {
+      await endRun(tx, c, run, 'agent_off');
+      return { ...none(), changed: changedOf(c) };
+    }
+    const current = await flowOfRun(tx, run, agent);
+    if (!current || !aiStepOf(current.flow, state)) {
+      await endRun(tx, c, run, 'flow_changed');
+      return { ...none(), changed: changedOf(c) };
+    }
+    if ('error' in result) return endThroughAttendant(tx, c, run, 'ai_error', result.error);
+    const ctx = await runContext(tx, contact);
+    const choice = result.choice;
+    const turn = aiTurn(current.flow, state, choice, ctx, call.aiAgentName);
+    if (choice.kind !== 'reply') {
+      await event(tx, c, {
+        event: 'bot_route',
+        agentName: current.name,
+        aiAgentName: call.aiAgentName,
+        route: choice.kind === 'route' ? choice.name : 'atendente',
+      });
+    }
+    return applyTurn(tx, {
+      c,
+      run,
+      agent,
+      contact,
+      result: turn,
+      inputId: null,
+      ctx,
+      flowName: current.name,
+      ...(choice.kind === 'reply' ? { aiAgentName: call.aiAgentName } : {}),
+    });
+  });
+}
+
+// ------------------------------------------------------------------ flow "Testar" (criterion 32)
+
+export interface SimTranscriptLine {
+  role: 'customer' | 'bot';
+  text: string;
+}
+
+/**
+ * The model request of a simulated AI turn: the draft flow (or the saved flow a bridge moved it
+ * to), the saved AI agent of the step, the tester's transcript as the conversation. Budget and
+ * connection rules are the agent "Testar"'s (AD-034).
+ */
+export async function prepareSimAi(
+  tx: Tx,
+  a: AiActor,
+  cfg: AiConfig,
+  input: SimInput & { state: SimState; transcript: SimTranscriptLine[]; companyIds: string[] },
+): Promise<AiCall> {
+  if (input.transcript.length > TRANSCRIPT_MAX) throw new InboxError(400, 'invalid_messages');
+  const flow = await simFlow(tx, input, input.state);
+  const step = aiStepOf(flow, input.state.run);
+  if (!step) throw new InboxError(409, 'not_waiting_ai');
+  const [aiAgent] = await tx
+    .select()
+    .from(aiAgents)
+    .where(and(eq(aiAgents.id, step.agentId), eq(aiAgents.companyId, input.companyId)));
+  if (!aiAgent) {
+    throw new InboxError(422, 'invalid_flow', {
+      problems: [{ stepId: input.state.run.stepId, code: 'missing_agent' }],
+    });
+  }
+  if (!aiAgent.model.trim()) throw new AiError('ai_model_not_found');
+  const used = await useConnection(tx, a, cfg, aiAgent.connectionId, {
+    masterOnly: false,
+    companyIds: input.companyIds,
+  });
+  await assertWithinBudget(tx, input.companyId, aiAgent.connectionId, used.budget);
+  const context: ContextMessage[] = input.transcript.map((l) => ({
+    direction: l.role === 'customer' ? 'in' : 'out',
+    kind: 'text',
+    text: l.text.slice(0, MESSAGE_MAX),
+  }));
+  return {
+    conn: used.conn,
+    connectionId: aiAgent.connectionId,
+    aiAgentId: aiAgent.id,
+    aiAgentName: aiAgent.name,
+    stepId: input.state.run.stepId as string,
+    step,
+    model: aiAgent.model,
+    ...(aiAgent.temperature !== null
+      ? {
+          temperature: Math.min(
+            Number(aiAgent.temperature),
+            presetOf(used.conn.preset).temperatureMax,
+          ),
+        }
+      : {}),
+    maxTokens: aiAgent.maxTokens,
+    messages: aiMessages(aiAgent.instructions, step, input.state.run.vars, context),
+    tools: routeTools(step),
+  };
+}
