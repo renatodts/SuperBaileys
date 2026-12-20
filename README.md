@@ -37,6 +37,12 @@ pnpm verify        # lint, typecheck, tests, build: run before every push
 
 Tests need the dev infrastructure running (`pnpm infra:up`).
 
+Browser end-to-end tests (Playwright, Chromium, desktop and phone sizes) run with `pnpm e2e`. They
+build the api and web, start their own Postgres, Redis and S3 in the compose project
+`superbaileys-e2e` (never the dev one, never `.env`), seed a test agency and remove everything when
+they end. `E2E_SKIP_BUILD=1 pnpm e2e` reuses the last build; extra arguments go to `playwright test`
+(for example `pnpm e2e -g "contact panel"`).
+
 ## Install (self-hosted)
 
 ```sh

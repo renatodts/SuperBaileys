@@ -1,0 +1,100 @@
+// Seeds the e2e database (10-chat-voice-deals criterion 16). Run by run.mjs after the api has
+// migrated; prints the ids the tests need as one JSON line. Fictitious data only: the number has
+// no WhatsApp session and nothing here talks to WhatsApp (criterion 16b).
+import { createDb, hashPassword, schema, withSystem } from '@superbaileys/db';
+import { E2E_EMAIL, E2E_PASSWORD, FIELD_LABELS } from './fixtures.js';
+
+const url = process.env.DATABASE_OWNER_URL;
+if (!url) throw new Error('DATABASE_OWNER_URL is required');
+
+const owner = createDb(url, { max: 2 });
+try {
+  const hash = await hashPassword(E2E_PASSWORD);
+  const ids = await withSystem(owner.db, async (tx) => {
+    const [agency] = await tx
+      .insert(schema.agencies)
+      .values({ name: 'Agência E2E', slug: 'e2e' })
+      .returning();
+    if (!agency) throw new Error('seed');
+    const [main, other] = await tx
+      .insert(schema.companies)
+      .values([
+        { agencyId: agency.id, name: 'Romantize' },
+        { agencyId: agency.id, name: 'Outra Empresa' },
+      ])
+      .returning();
+    if (!main || !other) throw new Error('seed');
+    const [ana] = await tx
+      .insert(schema.users)
+      .values({ name: 'Ana', email: E2E_EMAIL, passwordHash: hash })
+      .returning();
+    if (!ana) throw new Error('seed');
+    await tx.insert(schema.companyMembers).values([
+      { agencyId: agency.id, companyId: main.id, userId: ana.id, role: 'admin' },
+      { agencyId: agency.id, companyId: other.id, userId: ana.id, role: 'admin' },
+    ]);
+    const [number] = await tx
+      .insert(schema.waNumbers)
+      .values({ agencyId: agency.id, companyId: main.id, label: 'Loja' })
+      .returning();
+    if (!number) throw new Error('seed');
+    const labels = FIELD_LABELS;
+    await tx.insert(schema.customFields).values(
+      labels.map((label, i) => ({
+        agencyId: agency.id,
+        companyId: main.id,
+        key: `campo_${i + 1}`,
+        label,
+        type: 'text' as const,
+        position: i,
+      })),
+    );
+    const [contact] = await tx
+      .insert(schema.contacts)
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        name: 'Renato Cliente',
+        phone: '5548936183255',
+        jid: '5548936183255@s.whatsapp.net',
+        customFields: { campo_1: 'Baunilha', campo_7: 'Florianópolis' },
+      })
+      .returning();
+    if (!contact) throw new Error('seed');
+    const [conversation] = await tx
+      .insert(schema.conversations)
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        waNumberId: number.id,
+        contactId: contact.id,
+        status: 'open',
+        ownerType: 'user',
+        ownerUserId: ana.id,
+        lastMessagePreview: 'Oi, quero um orçamento',
+      })
+      .returning();
+    if (!conversation) throw new Error('seed');
+    await tx.insert(schema.messages).values({
+      agencyId: agency.id,
+      companyId: main.id,
+      conversationId: conversation.id,
+      waNumberId: number.id,
+      waMessageId: 'E2E-IN-1',
+      direction: 'in',
+      authorType: 'contact',
+      kind: 'text',
+      text: 'Oi, quero um orçamento',
+      waTimestamp: new Date(),
+    });
+    return {
+      companyId: main.id,
+      otherCompanyId: other.id,
+      contactId: contact.id,
+      conversationId: conversation.id,
+    };
+  });
+  process.stdout.write(`${JSON.stringify(ids)}\n`);
+} finally {
+  await owner.close();
+}
