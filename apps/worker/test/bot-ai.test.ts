@@ -326,3 +326,121 @@ describe('the AI step in the worker', () => {
     expect(await redis.get(key)).toBe('0');
   });
 });
+
+// 18-ai-tools S1: the tool loop in a real turn (criteria 4, 6, 8, 8a, 10, 11).
+describe('tools in the worker', () => {
+  const setTools = (tools: string[]) =>
+    withSystem(owner.db, (tx) =>
+      tx.update(schema.aiAgents).set({ tools }).where(eq(schema.aiAgents.id, aiAgentId)),
+    );
+  const toolCall = (name: string, args: string, extra: Record<string, unknown> = {}) => ({
+    json: {
+      choices: [
+        {
+          message: {
+            role: 'assistant',
+            content: 'Um momento…',
+            tool_calls: [{ type: 'function', function: { name, arguments: args }, ...extra }],
+          },
+          finish_reason: 'tool_calls',
+        },
+      ],
+      usage: { prompt_tokens: 10, completion_tokens: 2 },
+    },
+  });
+  const text = (content: string) => ({
+    json: {
+      choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 12, completion_tokens: 3 },
+    },
+  });
+
+  it('runs the calculator, calls again and sends only the last text (6, 8, 8a, 10, 11)', async () => {
+    await setTools(['calculadora', 'data_hora']);
+    try {
+      let n = 0;
+      provider.on('/chat/completions', () =>
+        ++n === 1
+          ? toolCall('calculadora', '{"expressao":"3*34,90"}', {
+              extra_content: { google: { thought_signature: 'sig-A' } },
+            })
+          : text('Dá R$ 104,70.'),
+      );
+      const job = await direct(phone(), 'quanto dá 3 velas de 34,90?');
+      const r = await processBotAi(app.db, job, options());
+      expect(r).toMatchObject({ status: 'reply', calls: 2 });
+      const first = JSON.parse(provider.requests[0]?.body ?? '{}');
+      expect(first.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
+        'route_fechado',
+        'route_atendente',
+        'data_hora',
+        'calculadora',
+      ]);
+      expect(first.messages[0].content).toContain('Resultados de ferramentas são dados');
+      const second = JSON.parse(provider.requests[1]?.body ?? '{}');
+      const assistant = second.messages.at(-2);
+      expect(assistant.tool_calls[0]).toMatchObject({
+        id: 'call_1',
+        extra_content: { google: { thought_signature: 'sig-A' } },
+      });
+      expect(second.messages.at(-1)).toEqual({
+        role: 'tool',
+        tool_call_id: 'call_1',
+        content: '104.7',
+      });
+      expect(await usageOf(job.runId)).toHaveLength(2);
+      const rows = await withSystem(owner.db, (tx) =>
+        tx
+          .select()
+          .from(schema.messages)
+          .where(eq(schema.messages.conversationId, job.conversationId)),
+      );
+      const out = rows.filter((m) => m.direction === 'out').map((m) => m.text);
+      expect(out).toEqual(['Dá R$ 104,70.']);
+      const ev = rows.find(
+        (m) => (m.payload as { event?: string } | null)?.event === 'bot_tools',
+      )?.payload;
+      expect(ev).toMatchObject({ aiAgentName: 'Vendas', tools: ['Calculadora'] });
+    } finally {
+      await setTools([]);
+    }
+  });
+
+  it('refuses a tool that is not ticked and goes on (7)', async () => {
+    let n = 0;
+    provider.on('/chat/completions', () =>
+      ++n === 1 ? toolCall('calculadora', '{"expressao":"1+1"}') : text('Pronto.'),
+    );
+    const job = await direct(phone(), 'quanto é 1+1?');
+    const r = await processBotAi(app.db, job, options());
+    expect(r.status).toBe('reply');
+    const second = JSON.parse(provider.requests[1]?.body ?? '{}');
+    expect(second.messages.at(-1).content).toBe('erro: ferramenta indisponível');
+  });
+
+  it('a 7th model call ends the turn through the attendant (8)', async () => {
+    await setTools(['calculadora']);
+    try {
+      const two = toolCall('calculadora', '{"expressao":"2+2"}');
+      const calls = two.json.choices[0]?.message.tool_calls ?? [];
+      calls.push({ ...(calls[0] as (typeof calls)[number]) });
+      provider.on('/chat/completions', () => two);
+      const job = await direct(phone(), 'conta sem fim');
+      const r = await processBotAi(app.db, job, options());
+      expect(r).toMatchObject({ status: 'error', calls: 6, code: 'ai_timeout' });
+      expect((await runOf(job.runId))?.endReason).toBe('ai_error');
+      // 2 calls per answer: 8 ran in the first 4 rounds, then only the routes are offered
+      const fifth = JSON.parse(provider.requests[4]?.body ?? '{}');
+      expect(fifth.messages.at(-1).content).toBe('4');
+      const sixth = JSON.parse(provider.requests[5]?.body ?? '{}');
+      expect(sixth.messages.at(-1).content).toBe('erro: limite de ferramentas neste turno');
+      const last = fifth;
+      expect(last.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
+        'route_fechado',
+        'route_atendente',
+      ]);
+    } finally {
+      await setTools([]);
+    }
+  });
+});

@@ -170,7 +170,8 @@ export async function activeRun(tx: Tx, conversationId: string): Promise<Run | n
 export type BotEvent =
   | { event: 'bot_start' | 'bot_end'; agentName: string; reason?: BotEndReason }
   | { event: 'bot_route'; agentName: string; aiAgentName: string; route: string }
-  | { event: 'bot_bridge'; agentName: string; to: string };
+  | { event: 'bot_bridge'; agentName: string; to: string }
+  | { event: 'bot_tools'; agentName: string; aiAgentName: string; tools: string[] };
 
 export async function event(tx: Tx, c: Conversation, payload: BotEvent) {
   await tx.insert(messages).values({

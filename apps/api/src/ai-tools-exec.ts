@@ -1,0 +1,71 @@
+import {
+  type CrmTool,
+  createToolExecutor,
+  resultPreview,
+  type SkillRef,
+  type ToolOutcome,
+  toolLabel,
+} from '@superbaileys/bot-engine';
+
+// The executor of "Testar" (18-ai-tools criteria 12, 19, 34, 40, 43): the same tools as a real
+// turn, but the CRM tools only describe what they would do. Nothing here writes to the CRM.
+
+const SAMPLE_CONTACT = [
+  'Nome: Cliente de teste',
+  'Telefone: +55 11 90000-0000',
+  'Etiquetas: (nenhuma)',
+  'Campos: (nenhum)',
+  'Negócios abertos: (nenhum)',
+].join('\n');
+
+/** What a CRM tool would do, without doing it (criterion 19). */
+export function simulatedCrm(tool: CrmTool, args: Record<string, string>): ToolOutcome {
+  if (tool === 'ler_contato') return { content: SAMPLE_CONTACT, ok: true, simulated: true };
+  const would: Record<Exclude<CrmTool, 'ler_contato'>, string> = {
+    salvar_campo: `salvaria o campo ${args.campo ?? ''} = ${args.valor ?? ''}`,
+    adicionar_etiqueta: `adicionaria a etiqueta ${args.etiqueta ?? ''}`,
+    remover_etiqueta: `removeria a etiqueta ${args.etiqueta ?? ''}`,
+    criar_negocio: `criaria o negócio ${args.titulo ?? ''}${args.valor ? ` (R$ ${args.valor})` : ''}`,
+    mover_negocio: `moveria o negócio${args.negocio ? ` ${args.negocio}` : ''} para a etapa ${args.etapa ?? ''}`,
+  };
+  return {
+    content: `teste: nada foi salvo (numa conversa real: ${would[tool]})`,
+    ok: true,
+    simulated: true,
+  };
+}
+
+export interface TestToolIo {
+  readPage: (url: string) => Promise<ToolOutcome>;
+  search: (query: string) => Promise<ToolOutcome & { urls?: string[] }>;
+}
+
+export function testExecutor(input: {
+  offered: string[];
+  skills: SkillRef[];
+  timeZone: string;
+  io: TestToolIo;
+}) {
+  return createToolExecutor({
+    offered: new Set(input.offered),
+    skills: input.skills,
+    timeZone: input.timeZone,
+    now: () => new Date(),
+    crm: async (tool, args) => simulatedCrm(tool, args),
+    readPage: input.io.readPage,
+    search: input.io.search,
+  });
+}
+
+/** The tools of a test turn as the testers show them (criterion 12). */
+export function toolLines(
+  tools: { name: string; ok: boolean; simulated: boolean; content: string }[],
+) {
+  return tools.map((t) => ({
+    name: t.name,
+    label: toolLabel(t.name),
+    ok: t.ok,
+    simulated: t.simulated,
+    result: resultPreview(t.content),
+  }));
+}

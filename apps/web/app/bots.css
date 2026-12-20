@@ -157,6 +157,15 @@ button.link {
   font-size: 0.85em;
   opacity: 0.8;
 }
+/* 18-ai-tools criterion 12: a tool the agent called, before its reply */
+.tline.tool {
+  align-self: flex-start;
+  font-size: 0.85em;
+  color: var(--muted);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  padding: 4px 10px;
+}
 .tester-input {
   display: flex;
   gap: 8px;
@@ -258,4 +267,43 @@ button.link {
   .ai-row .row-actions {
     width: 100%;
   }
+}
+
+/* 18-ai-tools: the agent's tools and skills under its configuration */
+.agent-column {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+.tool-group {
+  border: 0;
+  padding: 0;
+  margin: 12px 0 0;
+  display: grid;
+  gap: 6px;
+}
+.tool-group legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.tool-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-weight: 400;
+}
+.tool-row input {
+  margin-top: 3px;
+  flex: none;
+}
+.tool-row.unavailable > span {
+  opacity: 0.7;
+}
+.tool-reason {
+  display: block;
+  font-size: 0.85em;
+  color: var(--muted);
+}
+.tool-row .chip {
+  margin-inline-start: 6px;
 }

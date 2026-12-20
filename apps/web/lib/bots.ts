@@ -1,6 +1,8 @@
 // Bot by flow (11-bot) browser-side types and presentation helpers. Rules stay in the api; these
 // only turn the editor's inputs into the flow JSON (door 3) and the api's codes into words.
 
+import type { ToolLine } from './ai';
+
 export type EntryMode = 'always' | 'off_hours' | 'after_minutes';
 
 export type Step =
@@ -126,9 +128,15 @@ export interface SimResult {
 export type SimAiResult =
   | (SimResult & {
       ok: true;
-      ai: { agentName: string; promptTokens: number; completionTokens: number; durationMs: number };
+      ai: {
+        agentName: string;
+        promptTokens: number;
+        completionTokens: number;
+        durationMs: number;
+        tools?: ToolLine[];
+      };
     })
-  | { ok: false; code: string; status?: number; message?: string };
+  | { ok: false; code: string; status?: number; message?: string; tools?: ToolLine[] };
 
 export const ENTRY_LABEL: Record<EntryMode, string> = {
   always: 'Sempre',

@@ -79,6 +79,8 @@ export interface TimelineItem {
     aiAgentName?: string;
     route?: string;
     to?: string;
+    /** 18-ai-tools `bot_tools`: labels of the tools used */
+    tools?: string[];
   } | null;
   createdAt: string;
 }

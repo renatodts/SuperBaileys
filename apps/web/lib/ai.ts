@@ -57,14 +57,51 @@ export interface AiAgentDetail {
   instructions: string;
   temperature: number | null;
   maxTokens: number;
+  /** 18-ai-tools: ticked tools, the CRM fields and tags they may use, ticked skills. */
+  tools: string[];
+  crm: { fields: string[]; tags: string[] };
+  skillIds: string[];
   updatedAt: string;
 }
+
+/** `GET /ai-tools` (18-ai-tools criterion 1). */
+export interface ToolItem {
+  id: string;
+  label: string;
+  about: string;
+  group: 'crm' | 'default';
+  available: boolean;
+  reason?: string;
+}
+
+/** One tool call of a test turn (criterion 12). */
+export interface ToolLine {
+  name: string;
+  label: string;
+  ok: boolean;
+  simulated: boolean;
+  result: string;
+}
+
+/** The tester's line for a tool call: "Calculadora: 104.7", marked when simulated (12, 19). */
+export const toolLineText = (t: ToolLine) =>
+  `${t.label}${t.simulated ? ' (simulado)' : ''}: ${t.result}`;
+
+export const CRM_TOOL_IDS = [
+  'ler_contato',
+  'salvar_campo',
+  'adicionar_etiqueta',
+  'remover_etiqueta',
+  'criar_negocio',
+  'mover_negocio',
+];
 
 export interface AiFailure {
   ok: false;
   code: string;
   status?: number;
   message?: string;
+  tools?: ToolLine[];
 }
 
 export type TestResult =
@@ -78,6 +115,7 @@ export type ChatResult =
       promptTokens: number;
       completionTokens: number;
       durationMs: number;
+      tools?: ToolLine[];
     }
   | AiFailure;
 
@@ -137,6 +175,12 @@ export function aiErrorText(
       return 'O máximo de tokens vai de 1 a 8.000.';
     case 'invalid_connection':
       return 'Escolha uma conexão da agência.';
+    case 'invalid_tools':
+      return 'Uma das ferramentas não existe. Recarregue a página.';
+    case 'invalid_crm':
+      return 'Um campo ou etiqueta escolhido não existe mais. Recarregue a página.';
+    case 'invalid_skills':
+      return 'Escolha até 20 skills que existam.';
     case 'name_taken':
       return kind === 'connection'
         ? 'Já existe uma conexão com esse nome.'

@@ -141,6 +141,20 @@
       "when": 1797803852060,
       "tag": "0019_ai_step",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797807905639,
+      "tag": "0020_ai_tools",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797807924417,
+      "tag": "0021_ai_tools_rls",
+      "breakpoints": true
     }
   ]
 }

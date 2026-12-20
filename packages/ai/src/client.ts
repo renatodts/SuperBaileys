@@ -25,6 +25,8 @@ export interface ToolCall {
   id: string;
   type: 'function';
   function: { name: string; arguments: string };
+  /** Any other field the provider set (Gemini's `extra_content`), sent back as received (18-ai-tools 8a). */
+  [extra: string]: unknown;
 }
 
 export interface ChatRequest {
@@ -197,6 +199,7 @@ export function parseChat(json: unknown): ChatResult {
     if (!fn || typeof fn.name !== 'string') return [];
     return [
       {
+        ...(c as Record<string, unknown>),
         id: String((c as { id?: unknown }).id ?? ''),
         type: 'function' as const,
         function: {
