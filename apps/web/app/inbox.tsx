@@ -1,15 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, api } from '../lib/client';
+import { ApiError, api, uploadFile } from '../lib/client';
 import {
   contactLabel,
   DELIVERY_LABEL,
   errorText,
   eventText,
+  fileSize,
   kindLabel,
+  mediaStateText,
   STATUS_LABEL,
   timeLabel,
+  UPLOAD_MAX_BYTES,
+  uploadKindOf,
   VIEWS,
 } from '../lib/format';
 import type { CanAct, ConversationItem, InboxView, Me, TimelineItem } from '../lib/types';
@@ -287,7 +291,69 @@ function Chat({
   }
 
   const clientId = useRef<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const fileInput = useRef<HTMLInputElement | null>(null);
+
+  function pickFile(f: File | null) {
+    // a new attachment is a new message: never reuse the id of what was there (break H4)
+    clientId.current = null;
+    setError(null);
+    if (f && f.size > UPLOAD_MAX_BYTES) {
+      setError('Arquivo acima de 16 MB');
+      setFile(null);
+    } else {
+      setFile(f);
+    }
+    if (fileInput.current) fileInput.current.value = '';
+  }
+
+  /** Uploads a file or a voice note; returns whether it was accepted (criteria 16, 21, 22). */
+  async function sendFile(
+    blob: Blob,
+    kind: 'image' | 'audio' | 'document' | 'voice',
+    extra: { fileName?: string; caption?: string },
+  ): Promise<boolean> {
+    clientId.current ??= crypto.randomUUID();
+    setBusy(true);
+    setError(null);
+    try {
+      await uploadFile(`/conversations/${id}/media`, blob, {
+        kind,
+        clientMessageId: clientId.current,
+        ...(extra.fileName ? { fileName: extra.fileName.slice(0, 200) } : {}),
+        ...(extra.caption ? { caption: extra.caption.slice(0, 1024) } : {}),
+        ...(replyTo ? { quotedMessageId: replyTo.id } : {}),
+      });
+      clientId.current = null;
+      setReplyTo(null);
+      onChanged();
+      await refresh();
+      return true;
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(errorText(err.code, err.body.ownerName as string | undefined));
+        if (err.status < 500) clientId.current = null;
+      } else setError(errorText(undefined));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function send() {
+    if (file && !noteMode) {
+      const kind = uploadKindOf(file.type);
+      const caption = kind === 'audio' ? '' : text.trim();
+      const ok = await sendFile(file, kind, { fileName: file.name, caption });
+      if (!ok) return;
+      setFile(null);
+      if (kind !== 'audio') {
+        setText('');
+        return;
+      }
+      // an audio file has no caption: what was typed goes as its own message
+      if (!text.trim()) return;
+    }
     if (!text.trim()) return;
     clientId.current ??= crypto.randomUUID();
     setBusy(true);
@@ -424,7 +490,42 @@ function Chat({
           }}
           disabled={busy || (!noteMode && !can?.reply)}
         />
+        {file && !noteMode && (
+          <div className="attachment">
+            <span>
+              📎 {file.name} · {fileSize(file.size)}
+            </span>
+            <button type="button" className="link" onClick={() => pickFile(null)}>
+              remover
+            </button>
+          </div>
+        )}
         <div className="bar">
+          {!noteMode && (
+            <>
+              <input
+                ref={fileInput}
+                type="file"
+                hidden
+                aria-label="Arquivo"
+                onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+              />
+              <button
+                type="button"
+                title="Anexar arquivo"
+                aria-label="Anexar arquivo"
+                disabled={busy || !can?.reply}
+                onClick={() => fileInput.current?.click()}
+              >
+                📎
+              </button>
+              <VoiceRecorder
+                disabled={busy || !can?.reply}
+                onError={setError}
+                onSend={(blob) => sendFile(blob, 'voice', {})}
+              />
+            </>
+          )}
           <label>
             <input
               type="checkbox"
@@ -437,7 +538,7 @@ function Chat({
           <button
             type="button"
             className="primary"
-            disabled={busy || !text.trim() || (!noteMode && !can?.reply)}
+            disabled={busy || (!text.trim() && !(file && !noteMode)) || (!noteMode && !can?.reply)}
             onClick={() => void send()}
           >
             {noteMode ? 'Salvar nota' : 'Enviar'}
@@ -490,7 +591,10 @@ function Bubble({ m, onReply }: { m: TimelineItem; onReply?: (() => void) | unde
         <span className="deleted">Mensagem apagada</span>
       ) : (
         <>
-          {label && <div className="label">{label}</div>}
+          {label && !(m.media?.status === 'stored' && m.media.url && m.kind !== 'audio') && (
+            <div className="label">{label}</div>
+          )}
+          {m.media && <MediaContent m={m} />}
           {m.kind === 'location' && m.location && (
             <a
               href={`https://www.google.com/maps?q=${m.location.latitude},${m.location.longitude}`}
@@ -525,5 +629,146 @@ function Bubble({ m, onReply }: { m: TimelineItem; onReply?: (() => void) | unde
         )}
       </div>
     </div>
+  );
+}
+
+/** A received or sent file in the timeline (criteria 7, 8, 14, 25). */
+function MediaContent({ m }: { m: TimelineItem }) {
+  const media = m.media;
+  if (!media) return null;
+  const state = mediaStateText(media);
+  if (state || !media.url)
+    return <div className="media-state">{state ?? 'Mídia indisponível'}</div>;
+  const url = media.url;
+  switch (m.kind) {
+    case 'image':
+    case 'sticker':
+      return (
+        <a href={url} target="_blank" rel="noreferrer">
+          {/* biome-ignore lint/performance/noImgElement: a private, authenticated file, never optimised */}
+          <img
+            className={m.kind === 'sticker' ? 'media sticker' : 'media'}
+            src={url}
+            alt={m.caption ?? (m.kind === 'sticker' ? 'Figurinha' : 'Imagem')}
+            loading="lazy"
+          />
+        </a>
+      );
+    case 'audio':
+      return (
+        // biome-ignore lint/a11y/useMediaCaption: a customer's voice note has no captions
+        <audio className="media" controls preload="metadata">
+          <source src={url} type={media.mimetype} />
+          {/* browsers without Ogg/Opus (Safari) play this one (criterion 25) */}
+          <source src={`${url}?as=mp4`} type="audio/mp4" />
+        </audio>
+      );
+    case 'video':
+      // biome-ignore lint/a11y/useMediaCaption: a customer's video has no captions
+      return <video className="media" controls preload="metadata" src={url} />;
+    default:
+      return (
+        <div className="doc">
+          <span className="name">📄 {media.fileName ?? 'Documento'}</span>
+          {media.size !== undefined && <span className="size">{fileSize(media.size)}</span>}
+          <a href={url} download={media.fileName ?? true}>
+            Baixar
+          </a>
+        </div>
+      );
+  }
+}
+
+/** Records a voice note in the browser and hands it over (criterion 22). */
+function VoiceRecorder({
+  disabled,
+  onError,
+  onSend,
+}: {
+  disabled: boolean;
+  onError: (text: string | null) => void;
+  onSend: (blob: Blob) => Promise<boolean>;
+}) {
+  const [recording, setRecording] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const chunks = useRef<Blob[]>([]);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const keep = useRef(false);
+
+  const cleanup = useCallback(() => {
+    if (timer.current) clearInterval(timer.current);
+    timer.current = null;
+    for (const t of recorder.current?.stream.getTracks() ?? []) t.stop();
+    recorder.current = null;
+    setRecording(false);
+    setSeconds(0);
+  }, []);
+  useEffect(() => cleanup, [cleanup]);
+
+  async function start() {
+    onError(null);
+    let stream: MediaStream;
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+        throw new Error('unavailable');
+      }
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      onError('Microfone indisponível');
+      return;
+    }
+    const type = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4'].find((t) =>
+      MediaRecorder.isTypeSupported(t),
+    );
+    const r = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    chunks.current = [];
+    keep.current = false;
+    r.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.current.push(e.data);
+    };
+    r.onstop = () => {
+      const blob = new Blob(chunks.current, { type: r.mimeType || type || 'audio/webm' });
+      const send = keep.current;
+      cleanup();
+      if (send && blob.size > 0) void onSend(blob);
+    };
+    recorder.current = r;
+    r.start();
+    setRecording(true);
+    const began = Date.now();
+    timer.current = setInterval(() => setSeconds(Math.floor((Date.now() - began) / 1000)), 250);
+  }
+
+  function stop(send: boolean) {
+    keep.current = send;
+    if (recorder.current?.state === 'recording') recorder.current.stop();
+    else cleanup();
+  }
+
+  if (!recording) {
+    return (
+      <button
+        type="button"
+        title="Gravar áudio"
+        aria-label="Gravar áudio"
+        disabled={disabled}
+        onClick={() => void start()}
+      >
+        🎤
+      </button>
+    );
+  }
+  return (
+    <span className="recording" role="status">
+      <span className="dot" aria-hidden="true" /> Gravando {Math.floor(seconds / 60)}:
+      {String(seconds % 60).padStart(2, '0')}
+      <button type="button" onClick={() => stop(false)}>
+        Cancelar
+      </button>
+      <button type="button" className="primary" onClick={() => stop(true)}>
+        Enviar
+      </button>
+    </span>
   );
 }

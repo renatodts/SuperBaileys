@@ -1,6 +1,18 @@
 /** Request headers passed to the api; everything else (host, origin, x-forwarded-*) is dropped. */
-const PASS_REQUEST = ['cookie', 'content-type', 'x-sb-csrf', 'accept', 'last-event-id'];
-const PASS_RESPONSE = ['content-type', 'set-cookie', 'cache-control', 'x-accel-buffering'];
+const PASS_REQUEST = ['cookie', 'content-type', 'x-sb-csrf', 'accept', 'last-event-id', 'range'];
+const PASS_RESPONSE = [
+  'content-type',
+  'set-cookie',
+  'cache-control',
+  'x-accel-buffering',
+  // media (04-inbox-media criterion 13)
+  'content-length',
+  'content-range',
+  'accept-ranges',
+  'content-disposition',
+  'x-content-type-options',
+  'content-security-policy',
+];
 
 /**
  * Forwards one `/api/*` request to the api (AD-017). `x-forwarded-for` and `x-forwarded-proto`

@@ -54,7 +54,10 @@ function duration(seconds: number): string {
 }
 
 /** What a timeline bubble shows for a message kind without its text (criterion 15). */
-export function kindLabel(m: Pick<TimelineItem, 'kind' | 'media'>): string | null {
+export function kindLabel(m: {
+  kind: string;
+  media?: { seconds?: number; fileName?: string } | null;
+}): string | null {
   switch (m.kind) {
     case 'text':
     case 'note':
@@ -105,6 +108,16 @@ export function errorText(code: string | undefined, ownerName?: string | null): 
       return 'A conversa já foi resolvida.';
     case 'unauthenticated':
       return 'Sua sessão terminou. Entre de novo.';
+    case 'too_large':
+      return 'Arquivo acima de 16 MB';
+    case 'unsupported_type':
+      return 'Esse tipo de arquivo não pode ser enviado assim. Envie como documento.';
+    case 'unsupported_audio':
+      return 'Não foi possível converter o áudio. Tente gravar de novo.';
+    case 'busy':
+      return 'O servidor está ocupado convertendo áudios. Tente de novo em instantes.';
+    case 'duplicate_client_message_id':
+      return 'Esta mensagem já foi enviada. Tente de novo.';
     default:
       return 'Algo deu errado. Tente de novo.';
   }
@@ -120,3 +133,37 @@ export function timeLabel(iso: string, now = new Date()): string {
 
 export const contactLabel = (c: { name: string | null; phone: string | null }) =>
   c.name || (c.phone ? `+${c.phone}` : 'Contato sem nome');
+
+/** Upload cap shown and enforced in the composer (04-inbox-media criteria 15, 21). */
+export const UPLOAD_MAX_BYTES = 16 * 1024 * 1024;
+
+/** A file size as people read it: "820 KB", "1,2 MB" (criterion 14). */
+export function fileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  const mb = bytes / (1024 * 1024);
+  return `${mb.toFixed(1).replace('.', ',')} MB`;
+}
+
+/** What a media bubble says instead of the file (criterion 8); null when the file shows. */
+export function mediaStateText(media: TimelineItem['media']): string | null {
+  if (!media) return null;
+  switch (media.status) {
+    case 'stored':
+      return null;
+    case 'pending':
+      return 'Baixando mídia…';
+    case 'too_large':
+      return 'Mídia indisponível - arquivo grande demais, veja no celular';
+    default:
+      return 'Mídia indisponível';
+  }
+}
+
+/** Which upload kind a picked file goes as: an image, an audio file or a document (criterion 15). */
+export function uploadKindOf(type: string): 'image' | 'audio' | 'document' {
+  const t = type.split(';')[0]?.trim().toLowerCase() ?? '';
+  if (t === 'image/jpeg' || t === 'image/png' || t === 'image/webp') return 'image';
+  if (t.startsWith('audio/')) return 'audio';
+  return 'document';
+}

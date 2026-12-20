@@ -118,6 +118,10 @@ linking any client's number, and after every Baileys upgrade, run this on a test
 3. `pnpm wa send <numberId> --to <other phone> --text "teste"`; the other phone receives it once.
 4. Restart the gateway (`docker compose restart wa-gateway`, or stop and start `pnpm dev`); the
    number returns to `connected` without a new QR.
+5. Media (04-inbox-media): from the other phone send a photo, a voice note and a PDF; in the panel
+   each shows within a minute (photo inline, voice note plays, PDF downloads). Reply from the panel
+   with an image, a PDF and a recorded voice note; the other phone receives the image and the PDF,
+   and the voice note plays there as a voice note (waveform icon, not a file).
 
 ## Shared inbox
 
@@ -126,8 +130,16 @@ e-mail, lock that login for 15 minutes; sessions last 30 days). `/` lists the Wh
 of every company the user works in, live: take a conversation ("Assumir") or reply to take it,
 transfer it, hand it back ("Devolver"), resolve it, leave internal notes. A new customer message
 reopens a resolved conversation. `/numbers` shows each number's status; company admins add numbers
-and link them by QR there. Media (audio, images, documents) shows as labels until the inbox media
-feature.
+and link them by QR there.
+
+Media: the gateway downloads every received image, audio, video, document and sticker into the S3
+bucket as it arrives (up to `WA_MEDIA_MAX_MB`, default 64 MB; larger files show "Mídia
+indisponível"); a file still not downloaded after 24 h is marked unavailable. Images show inline,
+audio and video play in the conversation, documents download; files are served only through the
+api to users who can see the conversation. Agents attach an image, a document or an audio file (up
+to 16 MB, with a caption for images and documents) or record a voice note with the microphone
+button; the api converts voice notes to OGG/Opus with ffmpeg (installed in the api image) and also
+serves audio as MP4 to browsers that cannot play Ogg.
 
 Until the panel has account screens, operators create agencies, companies and users with the
 `accounts` CLI (`pnpm accounts <command>` in development,
