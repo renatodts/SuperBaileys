@@ -1,4 +1,5 @@
 verified_sha: 837a69cf3df481e5b3e4f90ba0b8387f1e15bf4d
+fix_pass_sha: be15ccb78b5da437053f09eee0be15aaaffda402
 
 # Review: 02-baileys-gateway
 
