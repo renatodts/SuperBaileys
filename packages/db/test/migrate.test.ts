@@ -49,6 +49,9 @@ describe('runMigrations (criterion 8)', () => {
     expect(await tables(db.ownerUrl)).toEqual([
       'agencies',
       'agency_members',
+      'ai_agents',
+      'ai_connections',
+      'ai_usage',
       'audit_log',
       'bot_agents',
       'bot_runs',

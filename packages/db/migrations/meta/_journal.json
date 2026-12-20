@@ -120,6 +120,20 @@
       "when": 1797798089433,
       "tag": "0016_bot_resolve",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797800766476,
+      "tag": "0017_ai_agents",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797800767207,
+      "tag": "0018_ai_agents_rls",
+      "breakpoints": true
     }
   ]
 }

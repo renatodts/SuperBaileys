@@ -28,9 +28,15 @@ export function authKeyAad(numberId: string, type: string, keyId: string): strin
  * Layout: version byte 0x01, iv (12), tag (16), ciphertext.
  */
 export function createAuthCipher(appSecret: string): AuthCipher {
-  const key = Buffer.from(
-    hkdfSync('sha256', appSecret, 'superbaileys', 'wa_auth_keys/v1', 32) as ArrayBuffer,
-  );
+  return createSecretCipher(appSecret, 'wa_auth_keys/v1');
+}
+
+/**
+ * The same layout for another kind of secret, keyed by its own HKDF `info` (AD-010, AD-034):
+ * `ai_connections/v1` for AI keys. Throws AuthKeyUnreadableError like `createAuthCipher`.
+ */
+export function createSecretCipher(appSecret: string, info: string): AuthCipher {
+  const key = Buffer.from(hkdfSync('sha256', appSecret, 'superbaileys', info, 32) as ArrayBuffer);
   return {
     encrypt(plaintext, aad) {
       const iv = randomBytes(IV_BYTES);

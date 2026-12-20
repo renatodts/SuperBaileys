@@ -6,6 +6,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   primaryKey,
@@ -595,4 +596,77 @@ export const botRuns = pgTable(
     uniqueIndex('bot_runs_active_key').on(t.conversationId).where(sql`${t.endedAt} is null`),
     index('bot_runs_conversation_idx').on(t.conversationId, t.startedAt),
   ],
+);
+
+/** AI provider connections of an agency (13-ai-agents door 1, AD-034); masters only write. */
+export const aiConnections = pgTable(
+  'ai_connections',
+  {
+    id: id(),
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references(() => agencies.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** One of `@superbaileys/ai` PRESET_IDS. */
+    preset: text('preset').notNull(),
+    baseUrl: text('base_url').notNull(),
+    /** AES-256-GCM (door 2): HKDF info `ai_connections/v1`, AAD `ai_connections:<id>:api_key`. */
+    apiKey: bytea('api_key'),
+    /** Last 4 characters of the key; the only part that ever leaves the server. */
+    keyHint: text('key_hint'),
+    defaultModel: text('default_model'),
+    monthlyTokensPerCompany: bigint('monthly_tokens_per_company', { mode: 'number' })
+      .notNull()
+      .default(2_000_000),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('ai_connections_name_key').on(t.agencyId, t.name),
+    uniqueIndex('ai_connections_id_agency_key').on(t.id, t.agencyId),
+  ],
+);
+
+/** AI agents of a company (13-ai-agents door 1); composite FK to the connection in 0017. */
+export const aiAgents = pgTable(
+  'ai_agents',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    name: text('name').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    model: text('model').notNull().default(''),
+    instructions: text('instructions').notNull().default(''),
+    /** Null: the model's own default, left out of the request. */
+    temperature: numeric('temperature', { precision: 3, scale: 2, mode: 'number' }),
+    maxTokens: integer('max_tokens').notNull().default(2000),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('ai_agents_name_key').on(t.companyId, t.name),
+    uniqueIndex('ai_agents_id_tenant_key').on(t.id, t.agencyId, t.companyId),
+    index('ai_agents_connection_idx').on(t.connectionId),
+  ],
+);
+
+/** One row per model call (13-ai-agents criterion 25); metering only, never billing. */
+export const aiUsage = pgTable(
+  'ai_usage',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    agentId: uuid('agent_id'),
+    connectionId: uuid('connection_id'),
+    source: text('source').notNull(),
+    model: text('model').notNull(),
+    promptTokens: integer('prompt_tokens').notNull().default(0),
+    completionTokens: integer('completion_tokens').notNull().default(0),
+    durationMs: integer('duration_ms').notNull().default(0),
+    outcome: text('outcome').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('ai_usage_budget_idx').on(t.companyId, t.connectionId, t.createdAt)],
 );

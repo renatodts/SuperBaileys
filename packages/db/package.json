@@ -19,6 +19,7 @@
   "devDependencies": {
     "drizzle-kit": "^0.31.11",
     "@superbaileys/shared": "workspace:*",
-    "@superbaileys/bot-engine": "workspace:*"
+    "@superbaileys/bot-engine": "workspace:*",
+    "@superbaileys/ai": "workspace:*"
   }
 }

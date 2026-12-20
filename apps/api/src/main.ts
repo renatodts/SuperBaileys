@@ -1,10 +1,12 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { createAiClient, parsePrivateHosts } from '@superbaileys/ai';
 import { apiSchema, createLogger, loadConfig, runMain } from '@superbaileys/config';
 import {
   assertRestrictedRole,
   bootstrapSuperAdmin,
   createDb,
+  createSecretCipher,
   defaultMigrationsDir,
   ensureAppRole,
   runMigrations,
@@ -82,6 +84,16 @@ runMain(logger, async () => {
       ownerDb: owner.db,
       redis,
       hub,
+      ai: {
+        cfg: {
+          cipher: createSecretCipher(config.APP_SECRET, 'ai_connections/v1'),
+          privateHosts: parsePrivateHosts(config.AI_PRIVATE_HOSTS),
+        },
+        client: createAiClient({
+          privateHosts: parsePrivateHosts(config.AI_PRIVATE_HOSTS),
+          timeoutMs: config.AI_TIMEOUT_MS,
+        }),
+      },
       media: {
         s3,
         bucket: config.S3_BUCKET,
