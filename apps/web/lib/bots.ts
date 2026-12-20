@@ -244,6 +244,33 @@ export function cleanFlow(flow: Flow): Flow {
   return { ...flow, steps };
 }
 
+/** Steps no path from the start reaches: saved, but shown with a warning (criterion 4). */
+export function unreachableSteps(flow: Flow): string[] {
+  const targets = (step: Step): string[] => {
+    switch (step.type) {
+      case 'message':
+      case 'question':
+      case 'tag':
+        return step.next ? [step.next] : [];
+      case 'menu':
+        return step.options.map((o) => o.next);
+      case 'condition':
+        return [step.yes, step.no];
+      default:
+        return [];
+    }
+  };
+  const seen = new Set<string>();
+  const stack = [flow.start];
+  while (stack.length > 0) {
+    const id = stack.pop() as string;
+    if (seen.has(id) || !flow.steps[id]) continue;
+    seen.add(id);
+    stack.push(...targets(flow.steps[id] as Step));
+  }
+  return Object.keys(flow.steps).filter((id) => !seen.has(id));
+}
+
 export function entrySummary(e: AgentEntry): string {
   if (e.mode === 'after_minutes') return `Após ${e.minutes ?? 5} min sem resposta humana`;
   return ENTRY_LABEL[e.mode];

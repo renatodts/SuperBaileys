@@ -285,6 +285,26 @@ describe('questions, conditions and tags (S2)', () => {
   });
 });
 
+describe('answers saved to a field (criterion 26)', () => {
+  it('keeps a date-shaped answer as typed in a text field and converts it for a date field', () => {
+    const c = ctx({
+      parseField: (key, raw) =>
+        key === 'pedido' || /^\d{4}-\d{2}-\d{2}$/.test(raw)
+          ? { ok: true, value: raw }
+          : { ok: false },
+    });
+    const f = flow({
+      q1: { type: 'question', text: 'Pedido?', save: { to: 'field', key: 'pedido' }, next: 'q2' },
+      q2: { type: 'question', text: 'Nascimento?', save: { to: 'field', key: 'nasc' } },
+    });
+    const first = startTurn(f, c);
+    const second = answerTurn(f, first.state, '12/05/2024', c);
+    expect(second.effects).toContainEqual({ type: 'setField', key: 'pedido', value: '12/05/2024' });
+    const third = answerTurn(f, second.state, '03/04/1990', c);
+    expect(third.effects).toContainEqual({ type: 'setField', key: 'nasc', value: '1990-04-03' });
+  });
+});
+
 describe('wantsHuman (criterion 24)', () => {
   const kw = ['atendente', 'humano', 'pessoa'];
   it('matches whole words ignoring case and accents', () => {

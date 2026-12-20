@@ -174,3 +174,9 @@ button.link {
 .notice {
   color: var(--accent);
 }
+
+.step-warn {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--alert);
+}
