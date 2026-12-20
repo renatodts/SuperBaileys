@@ -144,6 +144,8 @@ export function AiStepFields({
             <label>
               Campos que a rota pede
               <input
+                // keyed by its value: after "Remover" the route that moves up shows its own fields
+                key={`${i.toString()}-${fieldsText(r)}`}
                 defaultValue={fieldsText(r)}
                 placeholder="produto, valor"
                 onBlur={(e) => {

@@ -428,6 +428,14 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       } catch (err) {
         return aiFailure(err);
       }
+      // "Máximo de respostas da IA" reached: "Sem decisão" without a model call (review 4)
+      if ('exhausted' in call) {
+        const sim = await scoped(auth, (tx) =>
+          simulateAiChoice(tx, auth.actor, body, { kind: 'no_decision' }, call.aiAgentName),
+        );
+        const ai = { agentName: call.aiAgentName, promptTokens: 0, completionTokens: 0 };
+        return { ok: true, ...sim, ai: { ...ai, durationMs: 0 } };
+      }
       if (!(await withinRate(redis, `ai:test:${body.companyId}`, TEST_PER_MINUTE))) {
         throw new InboxError(429, 'test_rate_limited');
       }

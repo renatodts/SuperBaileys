@@ -29,6 +29,8 @@ export interface RunState {
   bridges?: number;
   /** While on an `ai` step: AI replies in this visit, AI turns since the last customer message. */
   ai?: { turns: number; chain: number };
+  /** The run's turn whose `bot-ai` job is owed (set and cleared by the db layer on every turn). */
+  aiQueued?: number;
 }
 
 export type ParsedField = { ok: true; value: string | number } | { ok: false } | 'missing';

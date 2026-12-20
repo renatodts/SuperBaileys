@@ -388,7 +388,7 @@ export async function prepareSimAi(
   a: AiActor,
   cfg: AiConfig,
   input: SimInput & { state: SimState; transcript: SimTranscriptLine[]; companyIds: string[] },
-): Promise<AiCall> {
+): Promise<AiCall | { exhausted: true; aiAgentName: string }> {
   if (input.transcript.length > TRANSCRIPT_MAX) throw new InboxError(400, 'invalid_messages');
   const flow = await simFlow(tx, input, input.state);
   const step = aiStepOf(flow, input.state.run);
@@ -401,6 +401,10 @@ export async function prepareSimAi(
     throw new InboxError(422, 'invalid_flow', {
       problems: [{ stepId: input.state.run.stepId, code: 'missing_agent' }],
     });
+  }
+  // "Máximo de respostas da IA" reached: "Sem decisão", without a call, as the real run does
+  if ((input.state.run.ai?.turns ?? 0) >= maxTurnsOf(step)) {
+    return { exhausted: true, aiAgentName: aiAgent.name };
   }
   if (!aiAgent.model.trim()) throw new AiError('ai_model_not_found');
   const used = await useConnection(tx, a, cfg, aiAgent.connectionId, {
