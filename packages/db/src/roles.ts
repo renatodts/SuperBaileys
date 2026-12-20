@@ -1,0 +1,56 @@
+import postgres from 'postgres';
+
+export const APP_ROLE = 'superbaileys_app';
+
+/**
+ * Creates the restricted runtime role, or resets its password, and grants it DML on every
+ * table plus default privileges for tables the owner creates later. Runs as the owner.
+ */
+export async function ensureAppRole(ownerUrl: string, password: string): Promise<void> {
+  if (!/^[A-Za-z0-9]+$/.test(password)) throw new Error('APP_DB_PASSWORD must be alphanumeric');
+  const sql = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  try {
+    await sql.begin(async (tx) => {
+      // Serialise concurrent boots: CREATE ROLE is not idempotent.
+      await tx`select pg_advisory_xact_lock(7302118002)`;
+      const existing = await tx`select 1 from pg_roles where rolname = ${APP_ROLE}`;
+      const template =
+        existing.length > 0
+          ? 'ALTER ROLE %I WITH LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD %L'
+          : 'CREATE ROLE %I WITH LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD %L';
+      const rows =
+        await tx`select format(${template}, ${APP_ROLE}::text, ${password}::text) as stmt`;
+      await tx.unsafe(String(rows[0]?.stmt));
+      const info = await tx`select current_database() as db, current_user as owner`;
+      const db = String(info[0]?.db);
+      const owner = String(info[0]?.owner);
+      await tx.unsafe(`GRANT CONNECT ON DATABASE "${db}" TO ${APP_ROLE}`);
+      await tx.unsafe(`GRANT USAGE ON SCHEMA public TO ${APP_ROLE}`);
+      await tx.unsafe(
+        `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${APP_ROLE}`,
+      );
+      await tx.unsafe(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${APP_ROLE}`);
+      await tx.unsafe(
+        `ALTER DEFAULT PRIVILEGES FOR ROLE "${owner}" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${APP_ROLE}`,
+      );
+      await tx.unsafe(
+        `ALTER DEFAULT PRIVILEGES FOR ROLE "${owner}" IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ${APP_ROLE}`,
+      );
+    });
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+/** Throws when the connection's role would bypass row level security. */
+export async function assertRestrictedRole(sql: postgres.Sql): Promise<void> {
+  const rows = await sql`
+    select current_user as name, rolsuper, rolbypassrls from pg_roles where rolname = current_user
+  `;
+  const row = rows[0];
+  if (!row || row.rolsuper || row.rolbypassrls) {
+    throw new Error(
+      `DATABASE_URL must use a role subject to row level security (got "${row?.name}", which is superuser or has BYPASSRLS); use ${APP_ROLE}`,
+    );
+  }
+}

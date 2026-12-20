@@ -1,0 +1,20 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "globalEnv": ["NODE_ENV"],
+  "globalPassThroughEnv": [
+    "TEST_*",
+    "DATABASE_*",
+    "REDIS_URL",
+    "APP_*",
+    "S3_*",
+    "SUPERADMIN_*",
+    "API_INTERNAL_URL",
+    "LOG_LEVEL"
+  ],
+  "tasks": {
+    "build": { "dependsOn": ["^build"], "outputs": ["dist/**", ".next/**", "!.next/cache/**"] },
+    "typecheck": { "dependsOn": ["^typecheck"] },
+    "test": { "outputs": [] },
+    "dev": { "cache": false, "persistent": true }
+  }
+}

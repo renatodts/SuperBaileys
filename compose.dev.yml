@@ -1,0 +1,46 @@
+# Local development infrastructure only. Ports are bound to 127.0.0.1.
+# Credentials match .env.example (development values, refused in production).
+name: superbaileys-dev
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: superbaileys
+      POSTGRES_PASSWORD: examplepgpassword
+      POSTGRES_DB: superbaileys
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U superbaileys -d superbaileys"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "exampleredispassword", "--appendonly", "yes"]
+    ports: ["127.0.0.1:6379:6379"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "exampleredispassword", "--no-auth-warning", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  s3:
+    image: chrislusf/seaweedfs:4.58
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    environment:
+      S3_ACCESS_KEY: examples3accesskey
+      S3_SECRET_KEY: examples3secretkey
+    ports: ["127.0.0.1:8333:8333"]
+    volumes:
+      - ./infra/seaweedfs-entrypoint.sh:/entrypoint.sh:ro
+      - s3data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+volumes:
+  pgdata: {}
+  redisdata: {}
+  s3data: {}
