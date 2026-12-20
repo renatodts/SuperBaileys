@@ -2,6 +2,11 @@ import {
   applyMediaResult,
   applyMessageUpdate,
   applyWaStatus,
+  BOT_SEND_PRIORITY,
+  type BotOutcome,
+  botOnIdle,
+  botOnInbound,
+  botOnTimeout,
   type Changed,
   type Db,
   ingestInbound,
@@ -11,8 +16,13 @@ import {
   touchLastMessage,
 } from '@superbaileys/db';
 import {
+  BOT_QUEUE,
+  botIdleSchema,
+  botTimeoutSchema,
   DEFAULT_MEDIA_MAX_MB,
+  enqueueBotJob,
   enqueueMediaFetch,
+  enqueueSend,
   MEDIA_QUEUES,
   mediaJobId,
   publishRealtime,
@@ -145,7 +155,97 @@ export async function processWaInbound(
     }
   }
   if (changed && realtime) await realtime(conversationEvent(changed, 'message'));
+  // The bot's turn, on every attempt: a retry re-queues what a crash left pending (10-bot 19).
+  // It needs the queue connection, which the worker always passes with `media`.
+  if (media) {
+    const outcome = await botOnInbound(db, {
+      agencyId: e.agencyId,
+      companyId: e.companyId,
+      numberId: e.numberId,
+      waMessageId: e.waMessageId,
+      offline: e.offline,
+    });
+    await deliverBot(outcome, { connection: media.connection, prefix: media.prefix, realtime });
+  }
   return changed;
+}
+
+export interface BotDeliveryOptions {
+  connection: ConnectionOptions;
+  prefix?: string | undefined;
+  realtime?: RealtimeSink | undefined;
+}
+
+/**
+ * After the bot's transaction committed: queue its messages (priority below attendants',
+ * criterion 42), its delayed jobs, and the realtime events (10-bot criteria 7, 32, 41).
+ */
+export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOptions): Promise<void> {
+  const prefix = options.prefix ? { prefix: options.prefix } : {};
+  for (const s of outcome.sends) {
+    await enqueueSend(options.connection, { ...s, priority: BOT_SEND_PRIORITY }, prefix);
+  }
+  const t = outcome.changed;
+  const at = new Date().toISOString();
+  const timeout = outcome.schedule.timeout;
+  if (timeout) {
+    await enqueueBotJob(
+      options.connection,
+      {
+        type: 'bot.timeout',
+        agencyId: timeout.agencyId,
+        companyId: timeout.companyId,
+        conversationId: timeout.conversationId,
+        messageId: timeout.messageId,
+        at,
+      },
+      timeout.delayMs,
+      options,
+    );
+  }
+  const idle = outcome.schedule.idle;
+  if (idle) {
+    await enqueueBotJob(
+      options.connection,
+      {
+        type: 'bot.idle',
+        agencyId: idle.agencyId,
+        companyId: idle.companyId,
+        conversationId: idle.conversationId,
+        runId: idle.runId,
+        turn: idle.turn,
+        at,
+      },
+      idle.delayMs,
+      options,
+    );
+  }
+  if (options.realtime) {
+    if (t) await options.realtime(conversationEvent(t, 'message'));
+    if (outcome.contactId && t) {
+      await options.realtime({
+        agencyId: t.agencyId,
+        companyId: t.companyId,
+        kind: 'contact',
+        contactId: outcome.contactId,
+      });
+    }
+  }
+}
+
+/** `bot-events` jobs: `bot.timeout` (criterion 32) and `bot.idle` (criterion 41). */
+export async function processBotJob(
+  db: Db,
+  data: unknown,
+  options: BotDeliveryOptions,
+): Promise<BotOutcome> {
+  const type = (data as { type?: string } | null)?.type;
+  const outcome =
+    type === 'bot.idle'
+      ? await botOnIdle(db, parse(botIdleSchema, data, 'bot.idle'))
+      : await botOnTimeout(db, parse(botTimeoutSchema, data, 'bot.timeout'));
+  await deliverBot(outcome, options);
+  return outcome;
 }
 
 export interface MediaOptions {
@@ -306,6 +406,12 @@ export function startWaWorkers(
       WA_QUEUES.sendExpiry,
       (job: Job) => processWaSendExpiry(redis, job.data, options.prefix),
       { ...common, concurrency: 2 },
+    ),
+    new Worker(
+      BOT_QUEUE,
+      (job: Job) =>
+        processBotJob(db, job.data, { connection: redis, prefix: options.prefix, realtime }),
+      { ...common, concurrency: 1 },
     ),
     new Worker(
       MEDIA_QUEUES.expiry,

@@ -232,6 +232,11 @@ export interface EnqueueSendInput {
   clientMessageId?: string;
   /** Defaults to 24 hours from now (criterion 21). */
   expiresAt?: Date;
+  /**
+   * BullMQ priority on the number's send queue: bot messages pass 10, so a waiting attendant
+   * reply (no priority) goes first (10-bot criterion 42).
+   */
+  priority?: number;
 }
 
 /**
@@ -264,7 +269,11 @@ export async function enqueueSend(
   const send = new Queue(waSendQueueName(job.numberId), { connection, prefix });
   const expiry = new Queue(WA_QUEUES.sendExpiry, { connection, prefix });
   try {
-    await send.add(job.type, job, { ...WA_JOB_OPTIONS, jobId: job.clientMessageId });
+    await send.add(job.type, job, {
+      ...WA_JOB_OPTIONS,
+      jobId: job.clientMessageId,
+      ...(input.priority ? { priority: input.priority } : {}),
+    });
     const expire: WaSendExpiry = {
       type: 'wa.message.expire',
       numberId: job.numberId,

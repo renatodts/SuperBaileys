@@ -1,0 +1,778 @@
+import {
+  answerTurn,
+  CUSTOMER_ASKED_TEXT,
+  checkFlow,
+  type EndReason,
+  type Flow,
+  isWithinHours,
+  type RunContext,
+  type RunState,
+  startTurn,
+  type TurnResult,
+  type WeeklyHours,
+  wantsHuman,
+} from '@superbaileys/bot-engine';
+import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { audit } from './accounts.js';
+import type { Db, Tx } from './client.js';
+import { cut, parseFieldValue } from './contacts.js';
+import { type Changed, type InboxTenant, previewOf } from './inbox.js';
+import {
+  botAgents,
+  botRuns,
+  contacts,
+  contactTags,
+  conversations,
+  customFields,
+  messages,
+  tags,
+  waNumbers,
+} from './schema.js';
+import { withTenant } from './tenant.js';
+
+// Bot by flow (10-bot, AD-030): the entry rule, ownership, limits and persistence of a run. The
+// flow itself runs in `@superbaileys/bot-engine` (pure). Worker functions take the runtime pool
+// and scope themselves to the event's company; api functions (bot-agents.ts) take a transaction.
+
+/** A customer message older than this when processed never starts or advances a run (criterion 17). */
+export const BOT_FRESH_MS = 10 * 60_000;
+/** No new run within this time of a run's end (criterion 40, break C1). */
+export const BOT_RUN_REENTRY_MS = 12 * 3600_000;
+/** No new run within this time of an attendant's or the phone's message (criterion 40, PO Q13). */
+export const BOT_HUMAN_REENTRY_MS = 2 * 3600_000;
+/** A run with no customer answer for this long hands off (criterion 41). */
+export const BOT_IDLE_MS = 30 * 60_000;
+export const BOT_TEXT_MAX = 4096;
+/** BullMQ priority of bot sends: attendants' replies (no priority) go first (criterion 42). */
+export const BOT_SEND_PRIORITY = 10;
+
+export type BotEndReason = EndReason | 'human' | 'customer_asked' | 'limit' | 'agent_off' | 'idle';
+
+export interface BotSend {
+  numberId: string;
+  agencyId: string;
+  companyId: string;
+  to: string;
+  text: string;
+  clientMessageId: string;
+}
+
+export interface BotSchedule {
+  /** `bot.timeout` for `after_minutes` (criterion 32). */
+  timeout?: InboxTenant & { conversationId: string; messageId: string; delayMs: number };
+  /** `bot.idle` after a turn that waits for an answer (criterion 41). */
+  idle?: InboxTenant & { conversationId: string; runId: string; turn: number; delayMs: number };
+}
+
+export interface BotOutcome {
+  sends: BotSend[];
+  schedule: BotSchedule;
+  /** The conversation changed (realtime `message`). */
+  changed: Changed | null;
+  /** The contact's data changed (realtime `contact`). */
+  contactId: string | null;
+}
+
+const none = (): BotOutcome => ({ sends: [], schedule: {}, changed: null, contactId: null });
+
+type Conversation = typeof conversations.$inferSelect;
+type Run = typeof botRuns.$inferSelect;
+type Agent = typeof botAgents.$inferSelect;
+type Contact = typeof contacts.$inferSelect;
+
+const tenantCtx = (t: InboxTenant) => ({ agencyId: t.agencyId, companyIds: [t.companyId] });
+const changedOf = (c: Conversation): Changed => ({
+  agencyId: c.agencyId,
+  companyId: c.companyId,
+  conversationId: c.id,
+});
+
+/** "transferiu para atendente" etc. (criterion 31); the web shows the same words. */
+export const END_REASON_TEXT: Record<BotEndReason, string> = {
+  handoff: 'transferiu para atendente',
+  customer_asked: 'cliente pediu atendente',
+  limit: 'limite de mensagens',
+  human: 'atendente assumiu',
+  flow_changed: 'fluxo alterado',
+  agent_off: 'agente desligado',
+  invalid_answer: 'respostas inválidas',
+  loop: 'laço no fluxo',
+  end: 'encerrou o atendimento',
+  idle: 'cliente sem resposta',
+};
+
+/** One WhatsApp message per turn (break H6): texts joined by a blank line, split past 4096. */
+export function joinTexts(texts: string[]): string[] {
+  const parts = texts.map((t) => t.trim()).filter(Boolean);
+  if (parts.length === 0) return [];
+  const out: string[] = [];
+  let current = '';
+  for (const p of parts) {
+    for (let i = 0; i < p.length; i += BOT_TEXT_MAX) {
+      const piece = p.slice(i, i + BOT_TEXT_MAX);
+      const candidate = current ? `${current}\n\n${piece}` : piece;
+      if (candidate.length <= BOT_TEXT_MAX) current = candidate;
+      else {
+        out.push(current);
+        current = piece;
+      }
+    }
+  }
+  if (current) out.push(current);
+  return out;
+}
+
+/** "Resumo do bot" (criterion 9): each collected answer, or a line saying there was none. */
+export function summaryText(state: RunState): string {
+  if (state.answers.length === 0) return 'Resumo do bot\nNenhuma informação coletada.';
+  const lines = state.answers.map((a) => `${a.question.split('\n')[0]}: ${a.answer}`);
+  return `Resumo do bot\n${lines.join('\n')}`;
+}
+
+const isOneToOne = (c: Pick<Contact, 'jid' | 'lid'>) =>
+  (!!c.jid && /^\d+@s\.whatsapp\.net$/.test(c.jid)) || (!!c.lid && /^\d+@lid$/.test(c.lid));
+const recipientOf = (c: Pick<Contact, 'jid' | 'lid'>) => c.jid ?? c.lid ?? null;
+
+async function lockConversation(tx: Tx, id: string): Promise<Conversation | null> {
+  const [c] = await tx.select().from(conversations).where(eq(conversations.id, id)).for('update');
+  return c ?? null;
+}
+
+async function activeRun(tx: Tx, conversationId: string): Promise<Run | null> {
+  const [r] = await tx
+    .select()
+    .from(botRuns)
+    .where(and(eq(botRuns.conversationId, conversationId), isNull(botRuns.endedAt)))
+    .for('update');
+  return r ?? null;
+}
+
+async function event(
+  tx: Tx,
+  c: Conversation,
+  payload: { event: 'bot_start' | 'bot_end'; agentName: string; reason?: BotEndReason },
+) {
+  await tx.insert(messages).values({
+    agencyId: c.agencyId,
+    companyId: c.companyId,
+    conversationId: c.id,
+    waNumberId: c.waNumberId,
+    direction: 'internal',
+    authorType: 'bot',
+    kind: 'event',
+    payload,
+  });
+}
+
+/**
+ * Ends a run (criteria 9-12, 23, 29, 41; PO condition 2): the "Resumo do bot" note and a
+ * `bot_end` event on every exit but `end` with resolver. With `human` the caller sets the owner;
+ * otherwise the conversation goes to "Aguardando" with the bot held, or is resolved.
+ */
+export async function endRun(
+  tx: Tx,
+  c: Conversation,
+  run: Run,
+  reason: BotEndReason,
+  options: { resolve?: boolean; state?: RunState } = {},
+): Promise<void> {
+  const state = options.state ?? (run.state as RunState);
+  const now = new Date();
+  await tx
+    .update(botRuns)
+    .set({ endedAt: now, endReason: reason, state })
+    .where(eq(botRuns.id, run.id));
+  const resolve = reason === 'end' && options.resolve === true;
+  if (!resolve) {
+    await tx.insert(messages).values({
+      agencyId: c.agencyId,
+      companyId: c.companyId,
+      conversationId: c.id,
+      waNumberId: c.waNumberId,
+      direction: 'internal',
+      authorType: 'bot',
+      kind: 'note',
+      text: summaryText(state),
+      payload: { botRunId: run.id },
+    });
+  }
+  await event(tx, c, { event: 'bot_end', agentName: run.agentName, reason });
+  if (reason === 'human') return;
+  await tx
+    .update(conversations)
+    .set(
+      resolve
+        ? {
+            status: 'resolved',
+            ownerType: 'none',
+            ownerUserId: null,
+            resolvedAt: now,
+            botHold: false,
+            updatedAt: now,
+          }
+        : {
+            status: 'waiting',
+            ownerType: 'none',
+            ownerUserId: null,
+            botHold: true,
+            updatedAt: now,
+          },
+    )
+    .where(eq(conversations.id, c.id));
+}
+
+/**
+ * Called by `setOwner` (inbox.ts) whenever a person changes the owner (criteria 10, 11): ends
+ * the active run as `human` in the same transaction. Returns whether one was active.
+ */
+export async function endRunForHuman(tx: Tx, conversationId: string): Promise<boolean> {
+  const run = await activeRun(tx, conversationId);
+  if (!run) return false;
+  const [c] = await tx.select().from(conversations).where(eq(conversations.id, conversationId));
+  if (!c) return false;
+  await endRun(tx, c, run, 'human');
+  return true;
+}
+
+/**
+ * Ends at once every active run the condition selects, as `agent_off` (criteria 23, 30): an agent
+ * switched off or deleted, a number unlinked, a contact marked "Não usar bot". Returns the
+ * conversations that changed.
+ */
+export async function endRunsWhere(
+  tx: Tx,
+  filter: { agentId?: string; numberIds?: string[]; contactId?: string },
+): Promise<Changed[]> {
+  const conds = [isNull(botRuns.endedAt)];
+  if (filter.agentId) conds.push(eq(botRuns.agentId, filter.agentId));
+  const rows = await tx
+    .select({ run: botRuns, c: conversations })
+    .from(botRuns)
+    .innerJoin(conversations, eq(conversations.id, botRuns.conversationId))
+    .where(
+      and(
+        ...conds,
+        filter.numberIds ? inArray(conversations.waNumberId, filter.numberIds) : undefined,
+        filter.contactId ? eq(conversations.contactId, filter.contactId) : undefined,
+      ),
+    );
+  const out: Changed[] = [];
+  for (const { run, c } of rows) {
+    const locked = await lockConversation(tx, c.id);
+    if (!locked) continue;
+    await endRun(tx, locked, run, 'agent_off');
+    out.push(changedOf(locked));
+  }
+  return out;
+}
+
+async function agentOf(tx: Tx, number: typeof waNumbers.$inferSelect): Promise<Agent | null> {
+  if (!number.botAgentId) return null;
+  const [a] = await tx.select().from(botAgents).where(eq(botAgents.id, number.botAgentId));
+  return a ?? null;
+}
+
+async function runContext(tx: Tx, contact: Contact): Promise<RunContext> {
+  const defs = await tx
+    .select()
+    .from(customFields)
+    .where(eq(customFields.companyId, contact.companyId));
+  const tagRows = await tx
+    .select({ tagId: contactTags.tagId })
+    .from(contactTags)
+    .where(eq(contactTags.contactId, contact.id));
+  return {
+    name: contact.name,
+    fields: { ...(contact.customFields as Record<string, unknown>) },
+    tagIds: new Set(tagRows.map((t) => t.tagId)),
+    parseField: (key, raw) => {
+      const def = defs.find((d) => d.key === key);
+      if (!def) return 'missing';
+      const parsed = parseFieldValue(
+        { type: def.type, options: Array.isArray(def.options) ? (def.options as string[]) : [] },
+        raw,
+      );
+      if (!parsed.ok || parsed.value === null) return { ok: false };
+      return { ok: true, value: parsed.value };
+    },
+  };
+}
+
+/** Applies the flow's contact writes, recorded in the contact's history as the bot (criterion 26). */
+async function applyEffects(
+  tx: Tx,
+  contact: Contact,
+  agentName: string,
+  effects: TurnResult['effects'],
+): Promise<boolean> {
+  if (effects.length === 0) return false;
+  const actor = { id: null, name: `Bot ${agentName}` };
+  const [c] = await tx.select().from(contacts).where(eq(contacts.id, contact.id)).for('update');
+  if (!c) return false;
+  const changes: { field: string; from: unknown; to: unknown }[] = [];
+  const set: Partial<typeof contacts.$inferInsert> = {};
+  const fields = { ...(c.customFields as Record<string, unknown>) };
+  let touched = false;
+  for (const e of effects) {
+    if (e.type === 'setName' && e.value !== c.name) {
+      set.name = e.value.slice(0, 120);
+      changes.push({ field: 'Nome', from: cut(c.name), to: cut(set.name) });
+    } else if (e.type === 'setField') {
+      const [def] = await tx
+        .select()
+        .from(customFields)
+        .where(and(eq(customFields.companyId, c.companyId), eq(customFields.key, e.key)));
+      if (!def || fields[e.key] === e.value) continue;
+      changes.push({ field: def.label, from: cut(fields[e.key] ?? null), to: cut(e.value) });
+      fields[e.key] = e.value;
+      set.customFields = fields;
+    } else if (e.type === 'addTag') {
+      const [t] = await tx.select().from(tags).where(eq(tags.id, e.tagId));
+      if (!t || t.companyId !== c.companyId) continue; // deleted meanwhile: a no-op
+      const rows = await tx
+        .insert(contactTags)
+        .values({ contactId: c.id, tagId: t.id, agencyId: c.agencyId, companyId: c.companyId })
+        .onConflictDoNothing()
+        .returning({ tagId: contactTags.tagId });
+      if (rows.length > 0) {
+        touched = true;
+        await audit(tx, actor, {
+          agencyId: c.agencyId,
+          companyId: c.companyId,
+          action: 'contact.tag_add',
+          targetType: 'contact',
+          targetId: c.id,
+          detail: { tag: t.name },
+        });
+      }
+    }
+  }
+  if (changes.length > 0) {
+    await tx
+      .update(contacts)
+      .set({ ...set, updatedAt: new Date() })
+      .where(eq(contacts.id, c.id));
+    await audit(tx, actor, {
+      agencyId: c.agencyId,
+      companyId: c.companyId,
+      action: 'contact.update',
+      targetType: 'contact',
+      targetId: c.id,
+      detail: { changes },
+    });
+  }
+  return touched || changes.length > 0;
+}
+
+/** Stores the turn's bot messages and returns them to queue after the commit (criteria 7, 21). */
+async function storeTexts(
+  tx: Tx,
+  c: Conversation,
+  run: Run,
+  texts: string[],
+  inputId: string | null,
+  to: string,
+): Promise<BotSend[]> {
+  const sends: BotSend[] = [];
+  const now = new Date();
+  for (const text of texts) {
+    const clientMessageId = crypto.randomUUID();
+    await tx.insert(messages).values({
+      agencyId: c.agencyId,
+      companyId: c.companyId,
+      conversationId: c.id,
+      waNumberId: c.waNumberId,
+      clientMessageId,
+      direction: 'out',
+      authorType: 'bot',
+      kind: 'text',
+      text,
+      payload: { botRunId: run.id, ...(inputId ? { botInputId: inputId } : {}) },
+      status: 'pending',
+      createdAt: now,
+    });
+    sends.push({
+      numberId: c.waNumberId,
+      agencyId: c.agencyId,
+      companyId: c.companyId,
+      to,
+      text,
+      clientMessageId,
+    });
+  }
+  const last = texts[texts.length - 1];
+  if (last !== undefined) {
+    await tx
+      .update(conversations)
+      .set({
+        lastMessageAt: sql`greatest(${conversations.lastMessageAt}, ${now.toISOString()}::timestamptz)`,
+        lastMessagePreview: previewOf({ kind: 'text', text: last }),
+        updatedAt: now,
+      })
+      .where(eq(conversations.id, c.id));
+  }
+  return sends;
+}
+
+interface TurnInput {
+  c: Conversation;
+  run: Run;
+  agent: Agent | null;
+  contact: Contact;
+  result: TurnResult;
+  inputId: string | null;
+  /** End reason forced before the flow ran (keyword), with no flow texts. */
+  forced?: BotEndReason;
+}
+
+/** Applies one turn: limit, messages, contact writes, the run's new state or its end. */
+async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
+  const { c, run, contact, result } = input;
+  const out = none();
+  out.changed = changedOf(c);
+  const to = recipientOf(contact);
+  const maxMessages = input.agent?.maxMessages ?? 20;
+  let texts = joinTexts(result.texts);
+  let reason: BotEndReason | undefined = input.forced ?? result.end?.reason;
+  if (run.messagesSent + texts.length > maxMessages) {
+    texts = texts.slice(0, Math.max(0, maxMessages - run.messagesSent));
+    reason = 'limit';
+  }
+  if (to && texts.length > 0) {
+    out.sends = await storeTexts(tx, c, run, texts, input.inputId, to);
+  }
+  if (await applyEffects(tx, contact, run.agentName, result.effects)) out.contactId = contact.id;
+  const sent = run.messagesSent + out.sends.length;
+  if (reason) {
+    await tx.update(botRuns).set({ messagesSent: sent }).where(eq(botRuns.id, run.id));
+    await endRun(tx, c, run, reason, {
+      resolve: reason === 'end' && result.end?.resolve === true,
+      state: result.state,
+    });
+    return out;
+  }
+  const turn = run.turn + 1;
+  await tx
+    .update(botRuns)
+    .set({ state: result.state, messagesSent: sent, turn })
+    .where(eq(botRuns.id, run.id));
+  out.schedule.idle = {
+    agencyId: c.agencyId,
+    companyId: c.companyId,
+    conversationId: c.id,
+    runId: run.id,
+    turn,
+    delayMs: BOT_IDLE_MS,
+  };
+  return out;
+}
+
+/** Starts a run on a conversation that passed the entry rule (criterion 7). */
+async function startRun(
+  tx: Tx,
+  c: Conversation,
+  agent: Agent,
+  contact: Contact,
+  inputId: string | null,
+): Promise<BotOutcome> {
+  const checked = checkFlow(agent.flow);
+  if (!checked.ok) return none();
+  const now = new Date();
+  const [run] = await tx
+    .insert(botRuns)
+    .values({
+      agencyId: c.agencyId,
+      companyId: c.companyId,
+      conversationId: c.id,
+      agentId: agent.id,
+      agentName: agent.name,
+      flowVersion: agent.flowVersion,
+      state: { stepId: null, vars: {}, answers: [], retries: 0 },
+    })
+    .returning();
+  if (!run) throw new Error('bot run not stored');
+  await tx
+    .update(conversations)
+    .set({ status: 'open', ownerType: 'bot', ownerUserId: null, resolvedAt: null, updatedAt: now })
+    .where(eq(conversations.id, c.id));
+  await event(tx, c, { event: 'bot_start', agentName: agent.name });
+  const ctx = await runContext(tx, contact);
+  return applyTurn(tx, { c, run, agent, contact, result: startTurn(checked.flow, ctx), inputId });
+}
+
+/**
+ * The re-entry window (criterion 40): no run ended within 12 h and no attendant or phone message
+ * within 2 h of `at`.
+ */
+async function windowOpen(tx: Tx, conversationId: string, at: Date): Promise<boolean> {
+  const [recentRun] = await tx
+    .select({ id: botRuns.id })
+    .from(botRuns)
+    .where(
+      and(
+        eq(botRuns.conversationId, conversationId),
+        gt(botRuns.endedAt, new Date(at.getTime() - BOT_RUN_REENTRY_MS)),
+      ),
+    )
+    .limit(1);
+  if (recentRun) return false;
+  const [recentHuman] = await tx
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, conversationId),
+        eq(messages.direction, 'out'),
+        inArray(messages.authorType, ['user', 'phone']),
+        gt(messages.createdAt, new Date(at.getTime() - BOT_HUMAN_REENTRY_MS)),
+      ),
+    )
+    .limit(1);
+  return !recentHuman;
+}
+
+/** Whether `agent` may answer on `number` for `contact` right now (criteria 15, 16, 43). */
+function agentServes(agent: Agent | null, number: typeof waNumbers.$inferSelect, contact: Contact) {
+  return (
+    !!agent &&
+    agent.active &&
+    number.botAgentId === agent.id &&
+    !contact.botDisabled &&
+    isOneToOne(contact) &&
+    checkFlow(agent.flow).ok
+  );
+}
+
+export interface InboundRef extends InboxTenant {
+  numberId: string;
+  waMessageId: string;
+  /** Delivered in WhatsApp's offline batch after a reconnection: never answered (criterion 17). */
+  offline?: boolean | undefined;
+}
+
+/**
+ * The bot's part of `wa.message.inbound` (criteria 7-24, 30, 32, 40, 43), run on every attempt of
+ * the job after `ingestInbound`. One transaction locks the conversation. A customer message is
+ * stamped `bot_turn_at` once considered, so a retry never advances a run twice; it only
+ * re-queues that turn's still-pending bot messages while a human has not taken over (criterion 19).
+ */
+export async function botOnInbound(
+  appDb: Db,
+  ref: InboundRef,
+  now: Date = new Date(),
+): Promise<BotOutcome> {
+  return withTenant(appDb, tenantCtx(ref), async (tx) => {
+    const [msg] = await tx
+      .select()
+      .from(messages)
+      .where(and(eq(messages.waNumberId, ref.numberId), eq(messages.waMessageId, ref.waMessageId)));
+    if (!msg) return none();
+    const c = await lockConversation(tx, msg.conversationId);
+    if (!c) return none();
+
+    // A message typed on the business's phone (criterion 12, break H1).
+    if (msg.direction === 'out' && msg.authorType === 'phone') {
+      if (c.status === 'resolved') return none();
+      const run = await activeRun(tx, c.id);
+      if (run && c.ownerType === 'bot') {
+        await endRun(tx, c, run, 'human');
+        await tx
+          .update(conversations)
+          .set({ status: 'waiting', ownerType: 'none', ownerUserId: null, botHold: true })
+          .where(eq(conversations.id, c.id));
+        return { ...none(), changed: changedOf(c) };
+      }
+      if (!c.botHold) {
+        await tx.update(conversations).set({ botHold: true }).where(eq(conversations.id, c.id));
+      }
+      return none();
+    }
+    if (msg.direction !== 'in') return none();
+
+    // A retry of a message the bot already consumed (criterion 19).
+    if (msg.botTurnAt) {
+      const pending = await tx
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.conversationId, c.id),
+            eq(messages.authorType, 'bot'),
+            eq(messages.status, 'pending'),
+            sql`${messages.payload}->>'botInputId' = ${msg.id}`,
+          ),
+        );
+      if (pending.length === 0) return none();
+      if (c.ownerType === 'user') {
+        await tx
+          .update(messages)
+          .set({ status: 'failed', failureReason: 'bot_cancelled' })
+          .where(
+            inArray(
+              messages.id,
+              pending.map((p) => p.id),
+            ),
+          );
+        return { ...none(), changed: changedOf(c) };
+      }
+      const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
+      const to = contact ? recipientOf(contact) : null;
+      if (!to) return none();
+      return {
+        ...none(),
+        sends: pending.map((p) => ({
+          numberId: c.waNumberId,
+          agencyId: c.agencyId,
+          companyId: c.companyId,
+          to,
+          text: p.text ?? '',
+          clientMessageId: p.clientMessageId as string,
+        })),
+      };
+    }
+    await tx.update(messages).set({ botTurnAt: now }).where(eq(messages.id, msg.id));
+
+    const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, c.waNumberId));
+    const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
+    if (!number || !contact) return none();
+    const agent = await agentOf(tx, number);
+    const at = msg.waTimestamp ?? msg.createdAt;
+    const fresh =
+      !ref.offline &&
+      now.getTime() - at.getTime() <= BOT_FRESH_MS &&
+      !!number.botLinkedAt &&
+      at.getTime() >= number.botLinkedAt.getTime();
+    const input = (msg.text ?? (msg.payload as { caption?: string }).caption ?? '').trim();
+
+    const run = await activeRun(tx, c.id);
+    if (run) {
+      if (c.ownerType !== 'bot') {
+        await endRun(tx, c, run, 'human');
+        return { ...none(), changed: changedOf(c) };
+      }
+      if (!agent || !agentServes(agent, number, contact) || run.agentId !== agent.id) {
+        await endRun(tx, c, run, 'agent_off');
+        return { ...none(), changed: changedOf(c) };
+      }
+      if (!fresh) return none();
+      const checked = checkFlow(agent.flow);
+      if (!checked.ok) {
+        await endRun(tx, c, run, 'flow_changed');
+        return { ...none(), changed: changedOf(c) };
+      }
+      const state = run.state as RunState;
+      if (wantsHuman(input, agent.handoffKeywords)) {
+        return applyTurn(tx, {
+          c,
+          run,
+          agent,
+          contact,
+          inputId: msg.id,
+          forced: 'customer_asked',
+          result: { texts: [CUSTOMER_ASKED_TEXT], effects: [], state },
+        });
+      }
+      const ctx = await runContext(tx, contact);
+      const result = answerTurn(checked.flow, state, input, ctx);
+      return applyTurn(tx, { c, run, agent, contact, result, inputId: msg.id });
+    }
+
+    // The entry rule (criteria 7, 13-18, 32, 40, 43).
+    if (c.status !== 'waiting' || c.ownerType !== 'none' || c.botHold) return none();
+    if (!agent || !agentServes(agent, number, contact) || !fresh) return none();
+    if (!(await windowOpen(tx, c.id, now))) return none();
+    if (agent.entryMode === 'off_hours') {
+      if (isWithinHours(agent.hours as WeeklyHours, agent.timezone, at)) return none();
+    } else if (agent.entryMode === 'after_minutes') {
+      return {
+        ...none(),
+        schedule: {
+          timeout: {
+            agencyId: c.agencyId,
+            companyId: c.companyId,
+            conversationId: c.id,
+            messageId: msg.id,
+            delayMs: (agent.entryMinutes ?? 5) * 60_000,
+          },
+        },
+      };
+    }
+    return startRun(tx, c, agent, contact, msg.id);
+  });
+}
+
+export interface TimeoutRef extends InboxTenant {
+  conversationId: string;
+  messageId: string;
+}
+
+/**
+ * `bot.timeout` (criterion 32; PO condition 3): enters only if, at firing, the conversation is
+ * still waiting with no owner and not held, no attendant or phone message came after the trigger,
+ * the agent is still active, in `after_minutes` and linked to the number, the contact is not
+ * "Não usar bot" and the chat is 1:1.
+ */
+export async function botOnTimeout(
+  appDb: Db,
+  ref: TimeoutRef,
+  now: Date = new Date(),
+): Promise<BotOutcome> {
+  return withTenant(appDb, tenantCtx(ref), async (tx) => {
+    const c = await lockConversation(tx, ref.conversationId);
+    if (!c || c.status !== 'waiting' || c.ownerType !== 'none' || c.botHold) return none();
+    if (await activeRun(tx, c.id)) return none();
+    const [trigger] = await tx.select().from(messages).where(eq(messages.id, ref.messageId));
+    if (!trigger || trigger.conversationId !== c.id) return none();
+    const [human] = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.conversationId, c.id),
+          eq(messages.direction, 'out'),
+          inArray(messages.authorType, ['user', 'phone']),
+          gt(messages.createdAt, trigger.createdAt),
+        ),
+      )
+      .limit(1);
+    if (human) return none();
+    const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, c.waNumberId));
+    const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
+    if (!number || !contact) return none();
+    const agent = await agentOf(tx, number);
+    if (!agent || !agentServes(agent, number, contact) || agent.entryMode !== 'after_minutes') {
+      return none();
+    }
+    if (!(await windowOpen(tx, c.id, now))) return none();
+    // the newest customer message is the turn's input, so a retry of it is not answered again
+    const [latest] = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(and(eq(messages.conversationId, c.id), eq(messages.direction, 'in')))
+      .orderBy(desc(messages.createdAt))
+      .limit(1);
+    return startRun(tx, c, agent, contact, latest?.id ?? trigger.id);
+  });
+}
+
+export interface IdleRef extends InboxTenant {
+  conversationId: string;
+  runId: string;
+  turn: number;
+}
+
+/** `bot.idle` (criterion 41): hands off a run still waiting on the same turn, sending nothing. */
+export async function botOnIdle(appDb: Db, ref: IdleRef): Promise<BotOutcome> {
+  return withTenant(appDb, tenantCtx(ref), async (tx) => {
+    const c = await lockConversation(tx, ref.conversationId);
+    if (!c) return none();
+    const run = await activeRun(tx, c.id);
+    if (!run || run.id !== ref.runId || run.turn !== ref.turn || c.ownerType !== 'bot') {
+      return none();
+    }
+    await endRun(tx, c, run, 'idle');
+    return { ...none(), changed: changedOf(c) };
+  });
+}
+
+export type { Flow };

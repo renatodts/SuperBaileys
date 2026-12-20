@@ -1,0 +1,756 @@
+import { randomUUID } from 'node:crypto';
+import type { Flow } from '@superbaileys/bot-engine';
+import { and, asc, eq, isNull } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { BOT_IDLE_MS, botOnIdle, botOnInbound, botOnTimeout, joinTexts } from '../src/bot.js';
+import {
+  createAgent,
+  deleteAgent,
+  setAgentNumbers,
+  setContactBotDisabled,
+  simulate,
+  updateAgent,
+} from '../src/bot-agents.js';
+import { createDb, type DbHandle } from '../src/client.js';
+import {
+  type Actor,
+  type InboundMessage,
+  ingestInbound,
+  postMessage,
+  releaseConversation,
+  resolveConversation,
+  takeConversation,
+} from '../src/inbox.js';
+import {
+  agencies,
+  auditLog,
+  botAgents,
+  botRuns,
+  companies,
+  contacts,
+  contactTags,
+  conversations,
+  customFields,
+  messages,
+  tags,
+  users,
+  waNumbers,
+} from '../src/schema.js';
+import { withSystem, withTenant } from '../src/tenant.js';
+import { createTestDatabase, type TestDatabase } from './helpers.js';
+
+// 10-bot: the entry rule, ownership, limits and persistence of a run (criteria 7-32, 40-43) and
+// the agent configuration rules (2-6, 23, 30, 33, 36-38), against a real Postgres with RLS.
+
+let tdb: TestDatabase;
+let owner: DbHandle;
+let app: DbHandle;
+const id = { agency: '', x: '', y: '', number: '', number2: '', user: '', tag: '' };
+let actor: Actor;
+let agentActor: Actor;
+
+const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
+  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+
+beforeAll(async () => {
+  tdb = await createTestDatabase();
+  owner = createDb(tdb.ownerUrl, { max: 2 });
+  app = createDb(tdb.appUrl, { max: 4 });
+  await withSystem(owner.db, async (tx) => {
+    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
+    if (!a) throw new Error('seed');
+    const [x, y] = await tx
+      .insert(companies)
+      .values([
+        { agencyId: a.id, name: 'X' },
+        { agencyId: a.id, name: 'Y' },
+      ])
+      .returning();
+    const [u] = await tx
+      .insert(users)
+      .values({ name: 'Ana', email: 'ana@x.test', passwordHash: 'x' })
+      .returning();
+    if (!x || !y || !u) throw new Error('seed');
+    const [n, n2] = await tx
+      .insert(waNumbers)
+      .values([
+        { agencyId: a.id, companyId: x.id, label: 'Loja' },
+        { agencyId: a.id, companyId: x.id, label: 'Loja 2' },
+      ])
+      .returning();
+    const [t] = await tx
+      .insert(tags)
+      .values({ agencyId: a.id, companyId: x.id, name: 'Lead', color: 'blue' })
+      .returning();
+    await tx.insert(customFields).values({
+      agencyId: a.id,
+      companyId: x.id,
+      key: 'idade',
+      label: 'Idade',
+      type: 'number',
+      position: 0,
+    });
+    Object.assign(id, {
+      agency: a.id,
+      x: x.id,
+      y: y.id,
+      number: n?.id,
+      number2: n2?.id,
+      user: u.id,
+      tag: t?.id,
+    });
+  });
+  actor = { id: id.user, name: 'Ana', roleIn: (c) => (c === id.x ? 'admin' : null) };
+  agentActor = { id: id.user, name: 'Ana', roleIn: (c) => (c === id.x ? 'agent' : null) };
+});
+
+afterAll(async () => {
+  await app.close();
+  await owner.close();
+  await tdb.drop();
+});
+
+const menuFlow: Flow = {
+  version: 1,
+  start: 'oi',
+  steps: {
+    oi: { type: 'message', text: 'Olá, {{nome}}!', next: 'menu' },
+    menu: {
+      type: 'menu',
+      text: 'Escolha:',
+      options: [
+        { label: 'Idade', next: 'idade' },
+        { label: 'Falar com atendente', next: 'humano' },
+        { label: 'Fim', next: 'fim' },
+      ],
+    },
+    idade: {
+      type: 'question',
+      text: 'Qual a sua idade?',
+      save: { to: 'field', key: 'idade' },
+      next: 'tag',
+    },
+    tag: { type: 'tag', tagId: '00000000-0000-4000-8000-000000000000', next: 'menu' },
+    humano: { type: 'handoff', text: 'Chamando alguém.' },
+    fim: { type: 'end', text: 'Tchau.', resolve: true },
+  },
+};
+
+let agentId = '';
+let seq = 0;
+let phone = '';
+
+/** A fresh contact per test, so conversations never share state. */
+beforeEach(async () => {
+  seq += 1;
+  phone = `55119${String(10_000_000 + seq)}`;
+  const flow = structuredClone(menuFlow);
+  (flow.steps.tag as { tagId: string }).tagId = id.tag;
+  if (!agentId) {
+    agentId = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Atende' }))).id;
+  }
+  await inX((tx) => updateAgent(tx, actor, agentId, { flow, active: true, maxMessages: 20 }));
+  await inX((tx) =>
+    updateAgent(tx, actor, agentId, { entry: { mode: 'always' }, handoffKeywords: ['atendente'] }),
+  );
+  await inX((tx) => setAgentNumbers(tx, actor, agentId, [id.number]));
+  // linked "a while ago", so messages of the test are after it
+  await withSystem(owner.db, (tx) =>
+    tx
+      .update(waNumbers)
+      .set({ botLinkedAt: new Date(Date.now() - 3600_000) })
+      .where(eq(waNumbers.id, id.number)),
+  );
+});
+
+function inbound(text: string, over: Partial<InboundMessage> = {}): InboundMessage {
+  return {
+    agencyId: id.agency,
+    companyId: id.x,
+    numberId: id.number,
+    waMessageId: `WA-${randomUUID()}`,
+    chatJid: `${phone}@s.whatsapp.net`,
+    fromMe: false,
+    pushName: 'Bia',
+    timestamp: Math.floor(Date.now() / 1000),
+    kind: 'text',
+    text,
+    ...over,
+  };
+}
+
+/** Stores the message like the worker does, then runs the bot's part. */
+async function customer(text: string, over: Partial<InboundMessage> = {}, now?: Date) {
+  const e = inbound(text, over);
+  await ingestInbound(app.db, e);
+  const out = await botOnInbound(app.db, { ...e }, now);
+  return { e, out };
+}
+
+async function conv() {
+  const rows = await withSystem(owner.db, (tx) =>
+    tx
+      .select({ c: conversations })
+      .from(conversations)
+      .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+      .where(eq(contacts.phone, phone)),
+  );
+  const c = rows[0]?.c;
+  if (!c) throw new Error('no conversation');
+  return c;
+}
+
+async function timeline(conversationId: string) {
+  return withSystem(owner.db, (tx) =>
+    tx
+      .select()
+      .from(messages)
+      .where(eq(messages.conversationId, conversationId))
+      .orderBy(asc(messages.createdAt), asc(messages.id)),
+  );
+}
+
+async function runs(conversationId: string) {
+  return withSystem(owner.db, (tx) =>
+    tx.select().from(botRuns).where(eq(botRuns.conversationId, conversationId)),
+  );
+}
+
+describe('S1: the bot answers, follows the menu and hands over', () => {
+  it('answers a new conversation with one WhatsApp message and owns it (criterion 7)', async () => {
+    const { out } = await customer('oi');
+    expect(out.sends).toHaveLength(1);
+    expect(out.sends[0]?.text).toBe(
+      'Olá, Bia!\n\nEscolha:\n1. Idade\n2. Falar com atendente\n3. Fim',
+    );
+    expect(out.sends[0]?.to).toBe(`${phone}@s.whatsapp.net`);
+    expect(out.schedule.idle?.delayMs).toBe(BOT_IDLE_MS);
+    const c = await conv();
+    expect(c).toMatchObject({ status: 'open', ownerType: 'bot', botHold: false });
+    const t = await timeline(c.id);
+    const bot = t.filter((m) => m.authorType === 'bot' && m.direction === 'out');
+    expect(bot).toHaveLength(1);
+    expect(bot[0]).toMatchObject({
+      status: 'pending',
+      clientMessageId: out.sends[0]?.clientMessageId,
+    });
+    expect(
+      t.some((m) => m.kind === 'event' && (m.payload as { event?: string }).event === 'bot_start'),
+    ).toBe(true);
+    expect(t.find((m) => m.direction === 'in')?.botTurnAt).not.toBeNull();
+  });
+
+  it('a second active run in one conversation fails on uniqueness (PO condition 1)', async () => {
+    await customer('oi');
+    const c = await conv();
+    await expect(
+      withSystem(owner.db, (tx) =>
+        tx.insert(botRuns).values({
+          agencyId: id.agency,
+          companyId: id.x,
+          conversationId: c.id,
+          agentName: 'x',
+          flowVersion: 1,
+          state: {},
+        }),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('follows an option and hands off with a summary (criteria 8, 9)', async () => {
+    await customer('oi');
+    const { out } = await customer('2');
+    expect(out.sends.map((s) => s.text)).toEqual(['Chamando alguém.']);
+    const c = await conv();
+    expect(c).toMatchObject({ status: 'waiting', ownerType: 'none', botHold: true });
+    const t = await timeline(c.id);
+    const note = t.find((m) => m.kind === 'note');
+    expect(note?.text).toBe('Resumo do bot\nEscolha:: Falar com atendente');
+    expect(note?.authorType).toBe('bot');
+    const end = t.find((m) => (m.payload as { event?: string }).event === 'bot_end');
+    expect(end?.payload).toMatchObject({ agentName: 'Atende', reason: 'handoff' });
+    expect((await runs(c.id))[0]).toMatchObject({ endReason: 'handoff' });
+  });
+
+  it('repeats the menu on an invalid answer and hands off after the third (criterion 8)', async () => {
+    await customer('oi');
+    const first = await customer('9');
+    expect(first.out.sends[0]?.text.startsWith('Não entendi.')).toBe(true);
+    await customer('xx');
+    const third = await customer('yy');
+    expect(third.out.sends).toEqual([]);
+    expect((await runs((await conv()).id))[0]?.endReason).toBe('invalid_answer');
+  });
+
+  it('an attendant taking or replying ends the run, with the collected answers (criterion 10)', async () => {
+    await customer('oi');
+    await customer('1'); // waiting on "Qual a sua idade?"
+    const c = await conv();
+    await inX((tx) => takeConversation(tx, c.id, actor));
+    const after = await conv();
+    expect(after).toMatchObject({
+      status: 'open',
+      ownerType: 'user',
+      ownerUserId: id.user,
+      botHold: true,
+    });
+    const t = await timeline(c.id);
+    expect(t.find((m) => m.kind === 'note')?.text).toBe('Resumo do bot\nEscolha:: Idade');
+    expect((await runs(c.id))[0]?.endReason).toBe('human');
+    const { out } = await customer('31');
+    expect(out.sends).toEqual([]);
+  });
+
+  it('replying on a bot conversation takes it and ends the run (criterion 10)', async () => {
+    await customer('oi');
+    const c = await conv();
+    await inX((tx) =>
+      postMessage(tx, c.id, actor, { text: 'Oi, sou a Ana', clientMessageId: randomUUID() }),
+    );
+    expect((await runs(c.id))[0]?.endReason).toBe('human');
+    expect((await conv()).botHold).toBe(true);
+  });
+
+  it('resolve clears the hold; release clears it; a reopened conversation can start again (11, 14)', async () => {
+    await customer('oi');
+    const c = await conv();
+    await inX((tx) => takeConversation(tx, c.id, actor));
+    await inX((tx) => releaseConversation(tx, c.id, actor));
+    expect((await conv()).botHold).toBe(false);
+    await inX((tx) => takeConversation(tx, c.id, actor));
+    await inX((tx) => resolveConversation(tx, c.id, actor));
+    expect((await conv()).botHold).toBe(false);
+  });
+
+  it('a phone message holds the bot and ends an active run (criterion 12)', async () => {
+    await customer('oi');
+    const e = inbound('respondi do celular', { fromMe: true });
+    await ingestInbound(app.db, e);
+    const out = await botOnInbound(app.db, e);
+    expect(out.sends).toEqual([]);
+    const c = await conv();
+    expect(c).toMatchObject({ status: 'waiting', ownerType: 'none', botHold: true });
+    expect((await runs(c.id))[0]?.endReason).toBe('human');
+  });
+
+  it('a phone message in a waiting conversation keeps the bot out (break H1)', async () => {
+    const e = inbound('oi', { fromMe: false });
+    await ingestInbound(app.db, e); // stored, bot not called yet
+    const phoneMsg = inbound('já te respondo', { fromMe: true });
+    await ingestInbound(app.db, phoneMsg);
+    await botOnInbound(app.db, phoneMsg);
+    expect((await conv()).botHold).toBe(true);
+    const { out } = await customer('alô?');
+    expect(out.sends).toEqual([]);
+  });
+
+  it('a held conversation gets no reply (criterion 13)', async () => {
+    await customer('oi');
+    await customer('2'); // handoff, held
+    const { out } = await customer('oi de novo');
+    expect(out.sends).toEqual([]);
+  });
+
+  it('no agent, an inactive agent or "Não usar bot" -> no reply (criteria 15, 16)', async () => {
+    await inX((tx) => setAgentNumbers(tx, actor, agentId, []));
+    expect((await customer('oi')).out.sends).toEqual([]);
+    await inX((tx) => setAgentNumbers(tx, actor, agentId, [id.number]));
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(waNumbers)
+        .set({ botLinkedAt: new Date(Date.now() - 3600_000) })
+        .where(eq(waNumbers.id, id.number)),
+    );
+    await inX((tx) => updateAgent(tx, actor, agentId, { active: false }));
+    expect((await customer('oi?')).out.sends).toEqual([]);
+    await inX((tx) => updateAgent(tx, actor, agentId, { active: true }));
+    const c = await conv();
+    await inX((tx) => setContactBotDisabled(tx, actor, c.contactId, true));
+    expect((await customer('oi??')).out.sends).toEqual([]);
+  });
+
+  it('ignores messages older than 10 minutes or from before the link (criterion 17)', async () => {
+    const now = new Date();
+    const nineMin = Math.floor((now.getTime() - 9 * 60_000) / 1000);
+    const elevenMin = Math.floor((now.getTime() - 11 * 60_000) / 1000);
+    expect((await customer('velho', { timestamp: elevenMin }, now)).out.sends).toEqual([]);
+    phone = `${phone}1`;
+    expect((await customer('quase', { timestamp: nineMin }, now)).out.sends).toHaveLength(1);
+    phone = `${phone}2`;
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(waNumbers)
+        .set({ botLinkedAt: new Date(now.getTime() - 60_000) })
+        .where(eq(waNumbers.id, id.number)),
+    );
+    const before = Math.floor((now.getTime() - 61_000) / 1000);
+    expect((await customer('antes', { timestamp: before }, now)).out.sends).toEqual([]);
+  });
+
+  it('a message from the offline batch is never answered (criterion 17)', async () => {
+    const e = inbound('oi');
+    await ingestInbound(app.db, e);
+    expect((await botOnInbound(app.db, { ...e, offline: true })).sends).toEqual([]);
+  });
+
+  it('a retry never advances twice and re-queues the same pending message (criterion 19)', async () => {
+    const { e, out } = await customer('oi');
+    const again = await botOnInbound(app.db, e);
+    expect(again.sends.map((s) => s.clientMessageId)).toEqual(
+      out.sends.map((s) => s.clientMessageId),
+    );
+    const c = await conv();
+    expect(
+      (await timeline(c.id)).filter((m) => m.authorType === 'bot' && m.direction === 'out'),
+    ).toHaveLength(1);
+    // a later message was processed meanwhile; the retry of the first still does not advance
+    const second = await customer('9');
+    const retry = await botOnInbound(app.db, e);
+    expect(retry.sends.map((s) => s.clientMessageId)).toEqual(
+      out.sends.map((s) => s.clientMessageId),
+    );
+    expect(second.out.sends).toHaveLength(1);
+    // once a human owns it, the leftovers fail instead
+    await inX((tx) => takeConversation(tx, c.id, actor));
+    const late = await botOnInbound(app.db, e);
+    expect(late.sends).toEqual([]);
+    const failed = (await timeline(c.id)).find(
+      (m) => m.clientMessageId === out.sends[0]?.clientMessageId,
+    );
+    expect(failed).toMatchObject({ status: 'failed', failureReason: 'bot_cancelled' });
+  });
+
+  it('a loop hands off after 10 steps (criterion 20) and the message limit hands off (21)', async () => {
+    await inX((tx) =>
+      updateAgent(tx, actor, agentId, {
+        flow: {
+          version: 1,
+          start: 'a',
+          steps: {
+            a: { type: 'message', text: 'A', next: 'b' },
+            b: { type: 'message', text: 'B', next: 'a' },
+          },
+        },
+      }),
+    );
+    const { out } = await customer('oi');
+    expect(out.sends).toHaveLength(1);
+    expect((await runs((await conv()).id))[0]?.endReason).toBe('loop');
+    phone = `${phone}9`;
+    await inX((tx) => updateAgent(tx, actor, agentId, { flow: menuFlowWithTag(), maxMessages: 2 }));
+    await customer('oi');
+    const second = await customer('9');
+    expect(second.out.sends).toHaveLength(1);
+    const third = await customer('9');
+    expect(third.out.sends).toEqual([]);
+    expect((await runs((await conv()).id))[0]?.endReason).toBe('limit');
+  });
+
+  it('a removed step hands off as flow_changed (criterion 22)', async () => {
+    await customer('oi');
+    const f = menuFlowWithTag();
+    f.start = 'humano';
+    delete (f.steps as Record<string, unknown>).menu;
+    delete (f.steps as Record<string, unknown>).oi;
+    f.steps.idade = {
+      type: 'question',
+      text: 'Qual a sua idade?',
+      save: { to: 'field', key: 'idade' },
+    };
+    f.steps.tag = { type: 'tag', tagId: id.tag };
+    await inX((tx) => updateAgent(tx, actor, agentId, { flow: f }));
+    await customer('1');
+    expect((await runs((await conv()).id))[0]?.endReason).toBe('flow_changed');
+  });
+
+  it('switching off, unlinking, deleting or "Não usar bot" end runs at once (criteria 23, 30)', async () => {
+    await customer('oi');
+    let c = await conv();
+    const changed = await inX((tx) => updateAgent(tx, actor, agentId, { active: false }));
+    expect(changed.conversations.map((x) => x.conversationId)).toContain(c.id);
+    expect(await conv()).toMatchObject({ status: 'waiting', ownerType: 'none', botHold: true });
+    expect((await runs(c.id))[0]?.endReason).toBe('agent_off');
+    await inX((tx) => updateAgent(tx, actor, agentId, { active: true }));
+
+    phone = `${phone}5`;
+    await customer('oi');
+    c = await conv();
+    await inX((tx) => setAgentNumbers(tx, actor, agentId, [id.number2]));
+    expect((await runs(c.id))[0]?.endReason).toBe('agent_off');
+    await inX((tx) => setAgentNumbers(tx, actor, agentId, [id.number]));
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(waNumbers)
+        .set({ botLinkedAt: new Date(Date.now() - 3600_000) })
+        .where(eq(waNumbers.id, id.number)),
+    );
+
+    phone = `${phone}6`;
+    await customer('oi');
+    c = await conv();
+    const off = await inX((tx) => setContactBotDisabled(tx, actor, c.contactId, true));
+    expect(off?.conversations.map((x) => x.conversationId)).toEqual([c.id]);
+    expect((await runs(c.id))[0]?.endReason).toBe('agent_off');
+    const audits = await withSystem(owner.db, (tx) =>
+      tx
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.action, 'contact.bot'), eq(auditLog.targetId, c.contactId))),
+    );
+    expect(audits).toHaveLength(1);
+
+    phone = `${phone}7`;
+    await customer('oi');
+    c = await conv();
+    await inX((tx) => deleteAgent(tx, actor, agentId));
+    agentId = '';
+    const [r] = await runs(c.id);
+    expect(r).toMatchObject({ endReason: 'agent_off', agentId: null, agentName: 'Atende' });
+    expect(await conv()).toMatchObject({ status: 'waiting', ownerType: 'none' });
+  });
+
+  it('a keyword hands off without running the flow (criterion 24)', async () => {
+    await customer('oi');
+    const { out } = await customer('quero um ATENDENTE');
+    expect(out.sends.map((s) => s.text)).toEqual(['Certo, vou chamar um atendente.']);
+    expect((await runs((await conv()).id))[0]?.endReason).toBe('customer_asked');
+    phone = `${phone}3`;
+    await customer('oi');
+    const plural = await customer('atendentes');
+    expect(plural.out.sends[0]?.text.startsWith('Não entendi.')).toBe(true);
+  });
+
+  it('only 1:1 chats (criterion 43)', async () => {
+    const group = inbound('oi', { chatJid: '1203630000@g.us' });
+    expect(await ingestInbound(app.db, group)).toBeNull();
+    expect((await botOnInbound(app.db, group)).sends).toEqual([]);
+  });
+});
+
+function menuFlowWithTag(): Flow {
+  const flow = structuredClone(menuFlow);
+  (flow.steps.tag as { tagId: string }).tagId = id.tag;
+  return flow;
+}
+
+describe('S2: questions, tags and end', () => {
+  it('saves a field, re-asks an invalid one, tags and records the bot in the history (25-27, 29)', async () => {
+    await customer('oi');
+    await customer('1');
+    const bad = await customer('abc');
+    expect(bad.out.sends[0]?.text).toBe('Resposta inválida. Qual a sua idade?');
+    const ok = await customer('31');
+    expect(ok.out.contactId).not.toBeNull();
+    const c = await conv();
+    const [k] = await withSystem(owner.db, (tx) =>
+      tx.select().from(contacts).where(eq(contacts.id, c.contactId)),
+    );
+    expect(k?.customFields).toEqual({ idade: 31 });
+    const tagged = await withSystem(owner.db, (tx) =>
+      tx.select().from(contactTags).where(eq(contactTags.contactId, c.contactId)),
+    );
+    expect(tagged.map((t) => t.tagId)).toEqual([id.tag]);
+    const audits = await withSystem(owner.db, (tx) =>
+      tx.select().from(auditLog).where(eq(auditLog.targetId, c.contactId)),
+    );
+    expect(audits.map((a) => [a.action, a.actorName]).sort()).toEqual([
+      ['contact.tag_add', 'Bot Atende'],
+      ['contact.update', 'Bot Atende'],
+    ]);
+  });
+
+  it('end with resolver resolves with no summary (criterion 29)', async () => {
+    await customer('oi');
+    const { out } = await customer('3');
+    expect(out.sends.map((s) => s.text)).toEqual(['Tchau.']);
+    const c = await conv();
+    expect(c).toMatchObject({ status: 'resolved', ownerType: 'none', botHold: false });
+    expect((await timeline(c.id)).some((m) => m.kind === 'note')).toBe(false);
+  });
+});
+
+describe('S3: entry modes and the re-entry window', () => {
+  it('off_hours: no bot inside the hours, bot outside (criterion 32)', async () => {
+    await inX((tx) =>
+      updateAgent(tx, actor, agentId, {
+        entry: {
+          mode: 'off_hours',
+          timezone: 'UTC',
+          hours: {
+            '0': ['00:00-24:00'],
+            '1': ['00:00-24:00'],
+            '2': ['00:00-24:00'],
+            '3': ['00:00-24:00'],
+            '4': ['00:00-24:00'],
+            '5': ['00:00-24:00'],
+            '6': ['00:00-24:00'],
+          },
+        },
+      }),
+    );
+    expect((await customer('oi')).out.sends).toEqual([]);
+    phone = `${phone}8`;
+    await inX((tx) => updateAgent(tx, actor, agentId, { entry: { mode: 'off_hours', hours: {} } }));
+    expect((await customer('oi')).out.sends).toHaveLength(1);
+  });
+
+  it('after_minutes schedules a timeout and enters only if nobody answered (criterion 32)', async () => {
+    await inX((tx) =>
+      updateAgent(tx, actor, agentId, { entry: { mode: 'after_minutes', minutes: 5 } }),
+    );
+    const { out } = await customer('oi');
+    expect(out.sends).toEqual([]);
+    expect(out.schedule.timeout?.delayMs).toBe(5 * 60_000);
+    const c = await conv();
+    const ref = {
+      agencyId: id.agency,
+      companyId: id.x,
+      conversationId: c.id,
+      messageId: out.schedule.timeout?.messageId ?? '',
+    };
+    const fired = await botOnTimeout(app.db, ref);
+    expect(fired.sends).toHaveLength(1);
+    expect(await conv()).toMatchObject({ ownerType: 'bot' });
+    // a second timeout of the same conversation is a no-op
+    expect((await botOnTimeout(app.db, ref)).sends).toEqual([]);
+  });
+
+  it('after_minutes: an attendant reply or "Não usar bot" before the timeout keeps the bot out (PO condition 3)', async () => {
+    await inX((tx) =>
+      updateAgent(tx, actor, agentId, { entry: { mode: 'after_minutes', minutes: 5 } }),
+    );
+    const { out } = await customer('oi');
+    const c = await conv();
+    const ref = {
+      agencyId: id.agency,
+      companyId: id.x,
+      conversationId: c.id,
+      messageId: out.schedule.timeout?.messageId ?? '',
+    };
+    await inX((tx) => setContactBotDisabled(tx, actor, c.contactId, true));
+    expect((await botOnTimeout(app.db, ref)).sends).toEqual([]);
+    await inX((tx) => setContactBotDisabled(tx, actor, c.contactId, false));
+    await inX((tx) => updateAgent(tx, actor, agentId, { active: false }));
+    expect((await botOnTimeout(app.db, ref)).sends).toEqual([]);
+    await inX((tx) => updateAgent(tx, actor, agentId, { active: true }));
+    const phoneMsg = inbound('respondi', { fromMe: true });
+    await ingestInbound(app.db, phoneMsg);
+    expect((await botOnTimeout(app.db, ref)).sends).toEqual([]);
+  });
+
+  it('no new run within 12 h of a run, nor 2 h of a human message (criterion 40)', async () => {
+    await inX((tx) =>
+      updateAgent(tx, actor, agentId, {
+        flow: {
+          version: 1,
+          start: 'f',
+          steps: { f: { type: 'end', text: 'Fechado.', resolve: true } },
+        },
+      }),
+    );
+    expect((await customer('oi')).out.sends).toHaveLength(1);
+    expect((await conv()).status).toBe('resolved');
+    expect((await customer('oi?')).out.sends).toEqual([]);
+    expect((await customer('alô')).out.sends).toEqual([]);
+    // 13 hours later the window is open again
+    const later = new Date(Date.now() + 13 * 3600_000);
+    const e = inbound('bom dia', { timestamp: Math.floor(later.getTime() / 1000) });
+    await ingestInbound(app.db, e);
+    const c = await conv();
+    await inX((tx) => takeConversation(tx, c.id, actor));
+    await inX((tx) => resolveConversation(tx, c.id, actor));
+    const e2 = inbound('bom dia de novo', { timestamp: Math.floor(later.getTime() / 1000) });
+    await ingestInbound(app.db, e2);
+    expect((await botOnInbound(app.db, e2, later)).sends).toHaveLength(1);
+  });
+
+  it('an idle run hands off after 30 minutes; an older turn is a no-op (criterion 41)', async () => {
+    const { out } = await customer('oi');
+    const idle = out.schedule.idle;
+    if (!idle) throw new Error('no idle');
+    const ref = { ...idle };
+    await customer('9'); // another turn: the first idle job is stale
+    expect((await botOnIdle(app.db, ref)).changed).toBeNull();
+    const c = await conv();
+    const [run] = await runs(c.id);
+    await botOnIdle(app.db, { ...ref, turn: run?.turn ?? 0 });
+    expect((await runs(c.id))[0]?.endReason).toBe('idle');
+    expect(await conv()).toMatchObject({ status: 'waiting', ownerType: 'none', botHold: true });
+  });
+});
+
+describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
+  it('attendants cannot write; invalid flows are refused with problems (4, 5, 37)', async () => {
+    await expect(
+      inX((tx) => createAgent(tx, agentActor, { companyId: id.x, name: 'x' })),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      inX((tx) => updateAgent(tx, agentActor, agentId, { active: false })),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      inX((tx) =>
+        updateAgent(tx, actor, agentId, {
+          flow: { version: 1, start: 'a', steps: { a: { type: 'message', text: 'x', next: 'z' } } },
+        }),
+      ),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: 'invalid_flow',
+      detail: { problems: [{ stepId: 'a', code: 'missing_step' }] },
+    });
+    await expect(
+      inX((tx) => createAgent(tx, actor, { companyId: id.x, name: '  ' })),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('refuses a number of another company and the 21st agent (2, 6)', async () => {
+    const [ny] = await withSystem(owner.db, (tx) =>
+      tx.insert(waNumbers).values({ agencyId: id.agency, companyId: id.y, label: 'Y' }).returning(),
+    );
+    await expect(
+      inX((tx) => setAgentNumbers(tx, actor, agentId, [ny?.id ?? ''])),
+    ).rejects.toMatchObject({ status: 422, code: 'invalid_number' });
+    const existing = await inX((tx) => tx.select().from(botAgents));
+    for (let i = existing.length; i < 20; i++) {
+      await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: `A${i}` }));
+    }
+    await expect(
+      inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'demais' })),
+    ).rejects.toMatchObject({ status: 422, code: 'limit_reached' });
+  });
+
+  it('another company cannot see the agent (36)', async () => {
+    const seen = await withTenant(app.db, { agencyId: id.agency, companyIds: [id.y] }, (tx) =>
+      tx.select().from(botRuns).where(isNull(botRuns.endedAt)),
+    );
+    expect(seen).toEqual([]);
+  });
+
+  it('simulate runs the edited flow and writes nothing (33)', async () => {
+    const before = await withSystem(owner.db, (tx) => tx.select().from(messages));
+    const first = await inX((tx) =>
+      simulate(tx, actor, { companyId: id.x, flow: menuFlowWithTag() }),
+    );
+    expect(first.replies).toEqual(['Olá, !\n\nEscolha:\n1. Idade\n2. Falar com atendente\n3. Fim']);
+    const second = await inX((tx) =>
+      simulate(tx, actor, {
+        companyId: id.x,
+        flow: menuFlowWithTag(),
+        state: first.state,
+        text: '2',
+      }),
+    );
+    expect(second).toMatchObject({ replies: ['Chamando alguém.'], ended: { reason: 'handoff' } });
+    const after = await withSystem(owner.db, (tx) => tx.select().from(messages));
+    expect(after.length).toBe(before.length);
+    await expect(
+      inX((tx) => simulate(tx, agentActor, { companyId: id.x, flow: menuFlow })),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('joins texts and splits past 4096', () => {
+    expect(joinTexts(['a', ' ', 'b'])).toEqual(['a\n\nb']);
+    const parts = joinTexts(['x'.repeat(4000), 'y'.repeat(200)]);
+    expect(parts).toEqual(['x'.repeat(4000), 'y'.repeat(200)]);
+  });
+});

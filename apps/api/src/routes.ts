@@ -1,5 +1,6 @@
 import {
   addNumber,
+  agentNamesByNumber,
   assertRoom,
   audit,
   collectReadReceipts,
@@ -46,6 +47,7 @@ import type { Redis } from 'ioredis';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { auditLogin, registerAccountRoutes } from './accounts-routes.js';
+import { registerBotRoutes } from './bot-routes.js';
 import { registerBrandingRoutes } from './branding-routes.js';
 import { registerCrmRoutes } from './crm-routes.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
@@ -409,9 +411,14 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     '/numbers',
     authed(async (_req, _reply, auth) => {
       if (!auth.access.ctx) return [];
-      const rows = await scoped(auth, (tx) => listNumbers(tx));
+      const [rows, agents] = await scoped(
+        auth,
+        async (tx) => [await listNumbers(tx), await agentNamesByNumber(tx)] as const,
+      );
       const now = new Date();
       return rows.map(({ n, companyName }) => ({
+        /** The flow agent answering on it (10-bot criterion 6). */
+        botAgent: agents.get(n.id) ?? null,
         id: n.id,
         company: { id: n.companyId, name: companyName },
         label: n.label,
@@ -511,6 +518,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
 
   registerCrmRoutes(app, { authed, scoped, idParam, publish });
   registerSalesRoutes(app, { authed, scoped, idParam, publish });
+  registerBotRoutes(app, { authed, scoped, idParam, publish });
 
   if (deps.media) {
     registerMediaRoutes(app, {

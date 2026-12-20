@@ -14,6 +14,7 @@ import {
   listContacts,
   listFields,
   listTags,
+  setContactBotDisabled,
   setContactTag,
   type Tx,
   updateContact,
@@ -52,6 +53,8 @@ const patchBody = z
     fields: z
       .record(z.string().max(60), z.union([z.string().max(5000), z.number(), z.null()]))
       .optional(),
+    /** "Não usar bot" (10-bot criterion 30). */
+    botDisabled: z.boolean().optional(),
   })
   .strict();
 
@@ -207,13 +210,24 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     authed(async (req, _reply, auth) => {
       const id = idParam(req);
       const body = parse(patchBody, req.body);
-      const changed = await scoped(auth, (tx) =>
-        updateContact(tx, id, auth.actor, {
-          ...(body.name !== undefined ? { name: body.name } : {}),
-          ...(body.fields !== undefined ? { fields: body.fields } : {}),
-        }),
-      );
+      const { changed, bot } = await scoped(auth, async (tx) => ({
+        changed:
+          body.name !== undefined || body.fields !== undefined
+            ? await updateContact(tx, id, auth.actor, {
+                ...(body.name !== undefined ? { name: body.name } : {}),
+                ...(body.fields !== undefined ? { fields: body.fields } : {}),
+              })
+            : null,
+        bot:
+          body.botDisabled !== undefined
+            ? await setContactBotDisabled(tx, auth.actor, id, body.botDisabled)
+            : null,
+      }));
       await changedContact(changed);
+      if (bot) {
+        await changedContact({ agencyId: bot.agencyId, companyId: bot.companyId, contactId: id });
+        for (const conv of bot.conversations) await c.publish({ ...conv, kind: 'message' });
+      }
       return scoped(auth, (tx) => getContact(tx, id, auth.actor));
     }),
   );

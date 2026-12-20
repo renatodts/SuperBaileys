@@ -1,2 +1,4 @@
-/** Flow execution (and later AI agents) lands in the bot milestone. */
-export const BOT_ENGINE_PACKAGE = 'bot-engine';
+/** Flow agents (10-bot): the flow contract and its pure execution. AI agents land in phase 2. */
+export * from './flow.js';
+export * from './hours.js';
+export * from './run.js';

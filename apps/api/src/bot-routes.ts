@@ -1,0 +1,164 @@
+import {
+  type AgentChanged,
+  createAgent,
+  deleteAgent,
+  getAgent,
+  InboxError,
+  listAgents,
+  setAgentNumbers,
+  simulate,
+  updateAgent,
+} from '@superbaileys/db';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { CrmRouteContext } from './crm-routes.js';
+
+// Bot agent routes (10-bot, AD-030). Rules live in `@superbaileys/db` bot-agents.ts and the flow
+// contract in `@superbaileys/bot-engine`; these only parse, scope (AD-018) and publish after the
+// commit: `number` when links change, `message` for each conversation whose run ended.
+
+const uuid = z.string().uuid();
+const listQuery = z.object({ companyId: uuid.optional() });
+const newAgent = z.object({ companyId: uuid, name: z.string().max(1000) }).strict();
+const entry = z
+  .object({
+    mode: z.enum(['always', 'off_hours', 'after_minutes']),
+    minutes: z.number().int().nullable().optional(),
+    timezone: z.string().max(64).optional(),
+    hours: z.record(z.string().max(2), z.array(z.string().max(20)).max(4)).optional(),
+  })
+  .strict();
+const agentPatch = z
+  .object({
+    name: z.string().max(1000).optional(),
+    // the flow's own rules are `checkFlow`'s, answered as 422 invalid_flow with problems
+    flow: z.unknown().optional(),
+    entry: entry.optional(),
+    maxMessages: z.number().int().optional(),
+    handoffKeywords: z.array(z.string().max(200)).max(50).optional(),
+    active: z.boolean().optional(),
+  })
+  .strict();
+const numbersBody = z.object({ numberIds: z.array(uuid).max(200) }).strict();
+const simState = z
+  .object({
+    run: z.object({
+      stepId: z.string().max(40).nullable(),
+      vars: z.record(z.string().max(40), z.string().max(500)),
+      answers: z
+        .array(z.object({ question: z.string().max(5000), answer: z.string().max(5000) }))
+        .max(200),
+      retries: z.number().int().min(0).max(10),
+    }),
+    name: z.string().max(120).nullable(),
+    fields: z.record(z.string().max(40), z.union([z.string().max(500), z.number()])),
+    tagIds: z.array(uuid).max(100),
+    messagesSent: z.number().int().min(0).max(1000),
+    ended: z.boolean(),
+  })
+  .strict();
+const simulateBody = z
+  .object({
+    companyId: uuid,
+    flow: z.unknown(),
+    state: simState.optional(),
+    text: z.string().max(4096).optional(),
+    maxMessages: z.number().int().min(1).max(100).optional(),
+    handoffKeywords: z.array(z.string().max(200)).max(50).optional(),
+  })
+  .strict();
+
+const defined = <T extends Record<string, unknown>>(o: T) =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as {
+    [K in keyof T]: Exclude<T[K], undefined>;
+  };
+
+export function registerBotRoutes(app: FastifyInstance, c: CrmRouteContext): void {
+  const { authed, scoped, idParam } = c;
+
+  const parse = <T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> => {
+    const parsed = schema.safeParse(value ?? {});
+    if (!parsed.success) throw new InboxError(400, 'invalid_request');
+    return parsed.data;
+  };
+
+  const publish = async (ch: AgentChanged) => {
+    for (const conv of ch.conversations) await c.publish({ ...conv, kind: 'message' });
+    if (ch.numbers)
+      await c.publish({ agencyId: ch.agencyId, companyId: ch.companyId, kind: 'number' });
+  };
+
+  app.get(
+    '/bot-agents',
+    authed(async (req, _reply, auth) => {
+      const q = parse(listQuery, req.query);
+      // Default: the caller's first company by name (criterion 1).
+      const companyId = q.companyId ?? auth.access.companies[0]?.id;
+      if (!companyId) throw new InboxError(404, 'not_found');
+      return scoped(auth, (tx) => listAgents(tx, auth.actor, companyId));
+    }),
+  );
+
+  app.post(
+    '/bot-agents',
+    authed(async (req, reply, auth) => {
+      const body = parse(newAgent, req.body);
+      const created = await scoped(auth, (tx) => createAgent(tx, auth.actor, body));
+      return reply.code(201).send(created);
+    }),
+  );
+
+  // Registered before `/bot-agents/:id` routes: "Testar" (criteria 33, 34) writes nothing.
+  app.post(
+    '/bot-agents/simulate',
+    authed(async (req, _reply, auth) => {
+      const body = parse(simulateBody, req.body);
+      return scoped(auth, (tx) => simulate(tx, auth.actor, defined(body)));
+    }),
+  );
+
+  app.get(
+    '/bot-agents/:id',
+    authed(async (req, _reply, auth) =>
+      scoped(auth, (tx) => getAgent(tx, auth.actor, idParam(req))),
+    ),
+  );
+
+  app.patch(
+    '/bot-agents/:id',
+    authed(async (req, _reply, auth) => {
+      const id = idParam(req);
+      const body = parse(agentPatch, req.body);
+      const patch = defined({
+        ...body,
+        entry: body.entry ? defined(body.entry) : undefined,
+      });
+      const changed = await scoped(auth, (tx) => updateAgent(tx, auth.actor, id, patch));
+      await publish(changed);
+      return { id };
+    }),
+  );
+
+  app.delete(
+    '/bot-agents/:id',
+    authed(async (req, reply, auth) => {
+      const changed = await scoped(auth, (tx) => deleteAgent(tx, auth.actor, idParam(req)));
+      await publish(changed);
+      return reply.code(204).send();
+    }),
+  );
+
+  app.put(
+    '/bot-agents/:id/numbers',
+    authed(async (req, _reply, auth) => {
+      const id = idParam(req);
+      const body = parse(numbersBody, req.body);
+      const changed = await scoped(auth, (tx) =>
+        setAgentNumbers(tx, auth.actor, id, body.numberIds),
+      );
+      await publish(changed);
+      const agent = await scoped(auth, (tx) => getAgent(tx, auth.actor, id));
+      return { numbers: agent.numbers };
+    }),
+  );
+}

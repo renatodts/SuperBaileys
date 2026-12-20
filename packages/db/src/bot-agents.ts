@@ -1,0 +1,544 @@
+import {
+  answerTurn,
+  CUSTOMER_ASKED_TEXT,
+  checkFlow,
+  checkHours,
+  DEFAULT_HANDOFF_KEYWORDS,
+  emptyState,
+  type Flow,
+  isValidTimeZone,
+  type Problem,
+  type RunState,
+  starterFlow,
+  startTurn,
+  wantsHuman,
+} from '@superbaileys/bot-engine';
+import { asc, eq, inArray } from 'drizzle-orm';
+import { audit } from './accounts.js';
+import { endRunsWhere, joinTexts } from './bot.js';
+import type { Tx } from './client.js';
+import {
+  assertCanManage,
+  assertMember,
+  canManageCrm,
+  cleanName,
+  parseFieldValue,
+} from './contacts.js';
+import { type Actor, type Changed, InboxError } from './inbox.js';
+import { botAgents, companies, contacts, customFields, waNumbers } from './schema.js';
+
+// Bot agents as the panel configures them (10-bot S1-S4, AD-030). Routes call these inside
+// `withTenant`; only company admins and agency masters write (criterion 37).
+
+export const AGENT_LIMIT = 20;
+export const AGENT_NAME_MAX = 60;
+export const KEYWORD_MAX = 40;
+export const KEYWORDS_MAX = 20;
+
+export type EntryMode = 'always' | 'off_hours' | 'after_minutes';
+
+export interface AgentEntry {
+  mode: EntryMode;
+  minutes: number | null;
+  timezone: string;
+  hours: Record<string, string[]>;
+}
+
+export interface AgentItem {
+  id: string;
+  name: string;
+  active: boolean;
+  entry: AgentEntry;
+  numbers: { id: string; label: string }[];
+  updatedAt: string;
+}
+
+export interface AgentDetail extends AgentItem {
+  companyId: string;
+  flow: Flow;
+  maxMessages: number;
+  handoffKeywords: string[];
+  /** Every number of the company, for the link checklist (criterion 6). */
+  companyNumbers: { id: string; label: string; agentId: string | null }[];
+  canManage: boolean;
+}
+
+/** What changed, for realtime events after the commit. */
+export interface AgentChanged {
+  agencyId: string;
+  companyId: string;
+  /** Conversations whose run ended (realtime `message`). */
+  conversations: Changed[];
+  numbers: boolean;
+}
+
+type Row = typeof botAgents.$inferSelect;
+
+function cleanAgentName(raw: string): string {
+  const name = cleanName(raw);
+  if (!name || name.length > AGENT_NAME_MAX) throw new InboxError(400, 'invalid_request');
+  return name.replace(/\s+/g, ' ');
+}
+
+const entryOf = (a: Row): AgentEntry => ({
+  mode: a.entryMode,
+  minutes: a.entryMinutes,
+  timezone: a.timezone,
+  hours: a.hours as Record<string, string[]>,
+});
+
+async function numbersByAgent(tx: Tx, companyId: string) {
+  return tx
+    .select({ id: waNumbers.id, label: waNumbers.label, agentId: waNumbers.botAgentId })
+    .from(waNumbers)
+    .where(eq(waNumbers.companyId, companyId))
+    .orderBy(asc(waNumbers.label), asc(waNumbers.id));
+}
+
+async function loadAgent(tx: Tx, id: string, lock = false): Promise<Row> {
+  const q = tx.select().from(botAgents).where(eq(botAgents.id, id));
+  const [a] = lock ? await q.for('update') : await q;
+  if (!a) throw new InboxError(404, 'not_found');
+  return a;
+}
+
+/** `GET /bot-agents` (criterion 1): the company's agents by name. */
+export async function listAgents(
+  tx: Tx,
+  actor: Actor,
+  companyId: string,
+): Promise<{ company: { id: string; name: string }; items: AgentItem[]; canManage: boolean }> {
+  assertMember(actor, companyId);
+  const [co] = await tx
+    .select({ id: companies.id, name: companies.name })
+    .from(companies)
+    .where(eq(companies.id, companyId));
+  if (!co) throw new InboxError(404, 'not_found');
+  const rows = await tx
+    .select()
+    .from(botAgents)
+    .where(eq(botAgents.companyId, companyId))
+    .orderBy(asc(botAgents.name), asc(botAgents.id));
+  const nums = await numbersByAgent(tx, companyId);
+  return {
+    company: co,
+    canManage: canManageCrm(actor, companyId),
+    items: rows.map((a) => ({
+      id: a.id,
+      name: a.name,
+      active: a.active,
+      entry: entryOf(a),
+      numbers: nums.filter((n) => n.agentId === a.id).map((n) => ({ id: n.id, label: n.label })),
+      updatedAt: a.updatedAt.toISOString(),
+    })),
+  };
+}
+
+/** `POST /bot-agents` (criterion 2): inactive, with the starter flow. */
+export async function createAgent(
+  tx: Tx,
+  actor: Actor,
+  input: { companyId: string; name: string },
+): Promise<{ id: string }> {
+  assertCanManage(actor, input.companyId);
+  const name = cleanAgentName(input.name);
+  const [co] = await tx
+    .select({ id: companies.id, agencyId: companies.agencyId })
+    .from(companies)
+    .where(eq(companies.id, input.companyId))
+    .for('update');
+  if (!co) throw new InboxError(404, 'not_found');
+  const existing = await tx
+    .select({ id: botAgents.id })
+    .from(botAgents)
+    .where(eq(botAgents.companyId, co.id));
+  if (existing.length >= AGENT_LIMIT) throw new InboxError(422, 'limit_reached');
+  const [row] = await tx
+    .insert(botAgents)
+    .values({ agencyId: co.agencyId, companyId: co.id, name, flow: starterFlow() })
+    .returning({ id: botAgents.id });
+  if (!row) throw new Error('agent not stored');
+  await audit(tx, actor, {
+    agencyId: co.agencyId,
+    companyId: co.id,
+    action: 'bot_agent.create',
+    targetType: 'bot_agent',
+    targetId: row.id,
+    detail: { name },
+  });
+  return row;
+}
+
+export async function getAgent(tx: Tx, actor: Actor, id: string): Promise<AgentDetail> {
+  const a = await loadAgent(tx, id);
+  assertMember(actor, a.companyId);
+  const nums = await numbersByAgent(tx, a.companyId);
+  return {
+    id: a.id,
+    companyId: a.companyId,
+    name: a.name,
+    active: a.active,
+    entry: entryOf(a),
+    flow: a.flow as Flow,
+    maxMessages: a.maxMessages,
+    handoffKeywords: a.handoffKeywords,
+    numbers: nums.filter((n) => n.agentId === a.id).map((n) => ({ id: n.id, label: n.label })),
+    companyNumbers: nums,
+    updatedAt: a.updatedAt.toISOString(),
+    canManage: canManageCrm(actor, a.companyId),
+  };
+}
+
+export interface AgentPatch {
+  name?: string;
+  flow?: unknown;
+  entry?: {
+    mode: EntryMode;
+    minutes?: number | null;
+    timezone?: string;
+    hours?: Record<string, string[]>;
+  };
+  maxMessages?: number;
+  handoffKeywords?: string[];
+  active?: boolean;
+}
+
+function invalidFlow(problems: Problem[]): never {
+  throw new InboxError(422, 'invalid_flow', { problems });
+}
+
+function cleanKeywords(raw: string[]): string[] {
+  if (raw.length > KEYWORDS_MAX) throw new InboxError(400, 'invalid_request');
+  const out: string[] = [];
+  for (const k of raw) {
+    const v = k.trim().replace(/\s+/g, ' ');
+    if (!v) continue;
+    if (v.length > KEYWORD_MAX || cleanName(v) === null)
+      throw new InboxError(400, 'invalid_request');
+    if (!out.some((o) => o.toLowerCase() === v.toLowerCase())) out.push(v);
+  }
+  return out;
+}
+
+/** `PATCH /bot-agents/:id` (criteria 3-5, 23, 32). Switching off ends its runs at once. */
+export async function updateAgent(
+  tx: Tx,
+  actor: Actor,
+  id: string,
+  patch: AgentPatch,
+): Promise<AgentChanged> {
+  const a = await loadAgent(tx, id, true);
+  assertCanManage(actor, a.companyId);
+  const set: Partial<typeof botAgents.$inferInsert> = {};
+  const changed: string[] = [];
+  if (patch.name !== undefined) {
+    const name = cleanAgentName(patch.name);
+    if (name !== a.name) {
+      set.name = name;
+      changed.push('name');
+    }
+  }
+  if (patch.flow !== undefined) {
+    const checked = checkFlow(patch.flow);
+    if (!checked.ok) invalidFlow(checked.problems);
+    set.flow = checked.flow;
+    set.flowVersion = a.flowVersion + 1;
+    changed.push('flow');
+  }
+  if (patch.entry !== undefined) {
+    const e = patch.entry;
+    const timezone = e.timezone ?? a.timezone;
+    if (!isValidTimeZone(timezone)) throw new InboxError(400, 'invalid_request');
+    const hours = e.hours ?? (a.hours as Record<string, string[]>);
+    if (!checkHours(hours)) throw new InboxError(400, 'invalid_request');
+    let minutes: number | null = null;
+    if (e.mode === 'after_minutes') {
+      minutes = e.minutes ?? a.entryMinutes ?? 5;
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+        throw new InboxError(400, 'invalid_request');
+      }
+    }
+    set.entryMode = e.mode;
+    set.entryMinutes = minutes;
+    set.timezone = timezone;
+    set.hours = hours;
+    changed.push('entry');
+  }
+  if (patch.maxMessages !== undefined) {
+    if (!Number.isInteger(patch.maxMessages) || patch.maxMessages < 1 || patch.maxMessages > 100) {
+      throw new InboxError(400, 'invalid_request');
+    }
+    set.maxMessages = patch.maxMessages;
+    changed.push('maxMessages');
+  }
+  if (patch.handoffKeywords !== undefined) {
+    set.handoffKeywords = cleanKeywords(patch.handoffKeywords);
+    changed.push('handoffKeywords');
+  }
+  if (patch.active !== undefined && patch.active !== a.active) {
+    if (patch.active) {
+      const checked = checkFlow(set.flow ?? a.flow);
+      if (!checked.ok) invalidFlow(checked.problems);
+    }
+    set.active = patch.active;
+    changed.push('active');
+  }
+  const out: AgentChanged = {
+    agencyId: a.agencyId,
+    companyId: a.companyId,
+    conversations: [],
+    numbers: false,
+  };
+  if (changed.length === 0) return out;
+  await tx
+    .update(botAgents)
+    .set({ ...set, updatedAt: new Date() })
+    .where(eq(botAgents.id, id));
+  if (set.active === false) {
+    out.conversations = await endRunsWhere(tx, { agentId: id });
+    out.numbers = true;
+  }
+  await audit(tx, actor, {
+    agencyId: a.agencyId,
+    companyId: a.companyId,
+    action: 'bot_agent.update',
+    targetType: 'bot_agent',
+    targetId: id,
+    detail: {
+      name: set.name ?? a.name,
+      fields: changed,
+      ...(set.active !== undefined ? { active: set.active } : {}),
+    },
+  });
+  return out;
+}
+
+/** `DELETE /bot-agents/:id` (criterion 23): its active runs end first, then the row goes. */
+export async function deleteAgent(tx: Tx, actor: Actor, id: string): Promise<AgentChanged> {
+  const a = await loadAgent(tx, id, true);
+  assertCanManage(actor, a.companyId);
+  const conversations = await endRunsWhere(tx, { agentId: id });
+  await tx.delete(botAgents).where(eq(botAgents.id, id));
+  await audit(tx, actor, {
+    agencyId: a.agencyId,
+    companyId: a.companyId,
+    action: 'bot_agent.delete',
+    targetType: 'bot_agent',
+    targetId: id,
+    detail: { name: a.name },
+  });
+  return { agencyId: a.agencyId, companyId: a.companyId, conversations, numbers: true };
+}
+
+/**
+ * `PUT /bot-agents/:id/numbers` (criteria 6, 18, 23): exactly these numbers answer with the agent.
+ * A number taken from another agent moves; newly linked numbers get `bot_linked_at` now; runs on
+ * numbers that leave this agent (unlinked or moved) end at once.
+ */
+export async function setAgentNumbers(
+  tx: Tx,
+  actor: Actor,
+  id: string,
+  numberIds: string[],
+): Promise<AgentChanged> {
+  const a = await loadAgent(tx, id, true);
+  assertCanManage(actor, a.companyId);
+  const wanted = [...new Set(numberIds)];
+  const nums = await tx
+    .select()
+    .from(waNumbers)
+    .where(eq(waNumbers.companyId, a.companyId))
+    .for('update');
+  if (wanted.some((n) => !nums.some((x) => x.id === n))) {
+    throw new InboxError(422, 'invalid_number');
+  }
+  const now = new Date();
+  const toLink = nums.filter((n) => wanted.includes(n.id) && n.botAgentId !== id);
+  const toUnlink = nums.filter((n) => n.botAgentId === id && !wanted.includes(n.id));
+  // A run on a number moving from another agent, or leaving this one, ends now.
+  const leaving = [...toLink.filter((n) => n.botAgentId), ...toUnlink].map((n) => n.id);
+  const conversations = leaving.length > 0 ? await endRunsWhere(tx, { numberIds: leaving }) : [];
+  if (toLink.length > 0) {
+    await tx
+      .update(waNumbers)
+      .set({ botAgentId: id, botLinkedAt: now, updatedAt: now })
+      .where(
+        inArray(
+          waNumbers.id,
+          toLink.map((n) => n.id),
+        ),
+      );
+  }
+  if (toUnlink.length > 0) {
+    await tx
+      .update(waNumbers)
+      .set({ botAgentId: null, botLinkedAt: null, updatedAt: now })
+      .where(
+        inArray(
+          waNumbers.id,
+          toUnlink.map((n) => n.id),
+        ),
+      );
+  }
+  if (toLink.length > 0 || toUnlink.length > 0) {
+    await audit(tx, actor, {
+      agencyId: a.agencyId,
+      companyId: a.companyId,
+      action: 'bot_agent.numbers',
+      targetType: 'bot_agent',
+      targetId: id,
+      detail: {
+        name: a.name,
+        linked: toLink.map((n) => n.label),
+        unlinked: toUnlink.map((n) => n.label),
+      },
+    });
+  }
+  return {
+    agencyId: a.agencyId,
+    companyId: a.companyId,
+    conversations,
+    numbers: toLink.length > 0 || toUnlink.length > 0,
+  };
+}
+
+/** "Não usar bot" (criterion 30): any member; an active run of the contact ends at once. */
+export async function setContactBotDisabled(
+  tx: Tx,
+  actor: Actor,
+  contactId: string,
+  disabled: boolean,
+): Promise<{
+  agencyId: string;
+  companyId: string;
+  contactId: string;
+  conversations: Changed[];
+} | null> {
+  const [c] = await tx.select().from(contacts).where(eq(contacts.id, contactId)).for('update');
+  if (!c) throw new InboxError(404, 'not_found');
+  assertMember(actor, c.companyId);
+  if (c.botDisabled === disabled) return null;
+  await tx
+    .update(contacts)
+    .set({ botDisabled: disabled, updatedAt: new Date() })
+    .where(eq(contacts.id, contactId));
+  await audit(tx, actor, {
+    agencyId: c.agencyId,
+    companyId: c.companyId,
+    action: 'contact.bot',
+    targetType: 'contact',
+    targetId: contactId,
+    detail: { from: c.botDisabled, to: disabled },
+  });
+  const conversations = disabled ? await endRunsWhere(tx, { contactId }) : [];
+  return { agencyId: c.agencyId, companyId: c.companyId, contactId, conversations };
+}
+
+// ------------------------------------------------------------------ "Testar" (S4, criteria 33, 34)
+
+export interface SimState {
+  run: RunState;
+  name: string | null;
+  fields: Record<string, string | number>;
+  tagIds: string[];
+  messagesSent: number;
+  ended: boolean;
+}
+
+export interface SimResult {
+  replies: string[];
+  state: SimState;
+  ended?: { reason: string };
+}
+
+/**
+ * Runs the flow as edited (unsaved included) without writing anything: same engine, same
+ * joining of texts, the company's real field definitions, the keyword and message limits.
+ */
+export async function simulate(
+  tx: Tx,
+  actor: Actor,
+  input: {
+    companyId: string;
+    flow: unknown;
+    state?: SimState | undefined;
+    text?: string | undefined;
+    maxMessages?: number | undefined;
+    handoffKeywords?: string[] | undefined;
+  },
+): Promise<SimResult> {
+  assertCanManage(actor, input.companyId);
+  const checked = checkFlow(input.flow);
+  if (!checked.ok) invalidFlow(checked.problems);
+  const defs = await tx
+    .select()
+    .from(customFields)
+    .where(eq(customFields.companyId, input.companyId));
+  const prev: SimState = input.state ?? {
+    run: emptyState(),
+    name: null,
+    fields: {},
+    tagIds: [],
+    messagesSent: 0,
+    ended: false,
+  };
+  const ctx = {
+    name: prev.name,
+    fields: { ...prev.fields } as Record<string, unknown>,
+    tagIds: new Set(prev.tagIds),
+    parseField: (key: string, raw: string) => {
+      const def = defs.find((d) => d.key === key);
+      if (!def) return 'missing' as const;
+      const p = parseFieldValue(
+        { type: def.type, options: Array.isArray(def.options) ? (def.options as string[]) : [] },
+        raw,
+      );
+      return p.ok && p.value !== null
+        ? { ok: true as const, value: p.value }
+        : { ok: false as const };
+    },
+  };
+  const first = input.state === undefined;
+  const keywords = input.handoffKeywords ?? DEFAULT_HANDOFF_KEYWORDS;
+  const result =
+    !first && wantsHuman(input.text ?? '', keywords)
+      ? {
+          texts: [CUSTOMER_ASKED_TEXT],
+          effects: [],
+          state: prev.run,
+          end: { reason: 'customer_asked', resolve: false },
+        }
+      : first
+        ? startTurn(checked.flow, ctx)
+        : answerTurn(checked.flow, prev.run, input.text ?? '', ctx);
+  let replies = joinTexts(result.texts);
+  const max = input.maxMessages ?? 20;
+  let end = result.end?.reason;
+  if (prev.messagesSent + replies.length > max) {
+    replies = replies.slice(0, Math.max(0, max - prev.messagesSent));
+    end = 'limit';
+  }
+  return {
+    replies,
+    state: {
+      run: result.state,
+      name: ctx.name,
+      fields: ctx.fields as Record<string, string | number>,
+      tagIds: [...ctx.tagIds],
+      messagesSent: prev.messagesSent + replies.length,
+      ended: !!end,
+    },
+    ...(end ? { ended: { reason: end } } : {}),
+  };
+}
+
+/** For the numbers page (criterion 6): agent name per number of the given companies. */
+export async function agentNamesByNumber(
+  tx: Tx,
+): Promise<Map<string, { id: string; name: string }>> {
+  const rows = await tx
+    .select({ numberId: waNumbers.id, id: botAgents.id, name: botAgents.name })
+    .from(waNumbers)
+    .innerJoin(botAgents, eq(botAgents.id, waNumbers.botAgentId));
+  return new Map(rows.map((r) => [r.numberId, { id: r.id, name: r.name }]));
+}

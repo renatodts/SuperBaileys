@@ -1,0 +1,219 @@
+import { z } from 'zod';
+
+// Flow JSON v1 (10-bot door 3). The contract the editor writes, the api validates on every save
+// and the worker runs. Phase 2 (AI agents) adds a new agent kind, not new fields here.
+
+export const FLOW_VERSION = 1;
+export const STEP_LIMIT = 100;
+export const TEXT_MAX = 4096;
+export const OPTIONS_MAX = 10;
+export const OPTION_LABEL_MAX = 60;
+export const STEP_ID = /^[a-z0-9_-]{1,40}$/;
+export const VAR_NAME = /^[a-z][a-z0-9_]{0,39}$/;
+
+const stepId = z.string().regex(STEP_ID);
+// Lengths are checked by `checkFlow`, so an over-long text is a named problem, not a parse error.
+const text = z.string();
+const next = stepId.optional();
+
+const messageStep = z.object({ type: z.literal('message'), text, next }).strict();
+const menuStep = z
+  .object({
+    type: z.literal('menu'),
+    text,
+    options: z.array(z.object({ label: z.string(), next: stepId }).strict()),
+    invalid: z.string().optional(),
+  })
+  .strict();
+const save = z.discriminatedUnion('to', [
+  z.object({ to: z.literal('name') }).strict(),
+  z.object({ to: z.literal('field'), key: z.string().min(1).max(40) }).strict(),
+  z.object({ to: z.literal('var'), name: z.string().regex(VAR_NAME) }).strict(),
+]);
+const questionStep = z.object({ type: z.literal('question'), text, save, next }).strict();
+const conditionStep = z
+  .object({
+    type: z.literal('condition'),
+    when: z
+      .object({
+        source: z.enum(['var', 'field', 'name', 'tag']),
+        key: z.string().max(40).optional(),
+        op: z.enum(['equals', 'contains', 'filled', 'has_tag']),
+        value: z.string().max(200).optional(),
+      })
+      .strict(),
+    /** Where to go when the rule holds, and when it does not (`then`/`else` would make steps thenables). */
+    yes: stepId,
+    no: stepId,
+  })
+  .strict();
+const tagStep = z.object({ type: z.literal('tag'), tagId: z.string().uuid(), next }).strict();
+const handoffStep = z.object({ type: z.literal('handoff'), text: text.optional() }).strict();
+const endStep = z
+  .object({ type: z.literal('end'), text: text.optional(), resolve: z.boolean().optional() })
+  .strict();
+
+export const stepSchema = z.discriminatedUnion('type', [
+  messageStep,
+  menuStep,
+  questionStep,
+  conditionStep,
+  tagStep,
+  handoffStep,
+  endStep,
+]);
+export type Step = z.infer<typeof stepSchema>;
+
+export const flowSchema = z
+  .object({
+    version: z.literal(FLOW_VERSION),
+    start: z.string(),
+    steps: z.record(z.string(), stepSchema),
+  })
+  .strict();
+export type Flow = z.infer<typeof flowSchema>;
+
+export type ProblemCode =
+  | 'invalid_shape'
+  | 'missing_start'
+  | 'missing_step'
+  | 'invalid_step_id'
+  | 'too_many_steps'
+  | 'no_steps'
+  | 'text_too_long'
+  | 'empty_text'
+  | 'invalid_options'
+  | 'invalid_condition'
+  | 'invalid_variable';
+
+export interface Problem {
+  stepId?: string;
+  code: ProblemCode;
+}
+
+export type CheckResult =
+  { ok: true; flow: Flow; unreachable: string[] } | { ok: false; problems: Problem[] };
+
+/** Steps a step can go to, in order. */
+export function targetsOf(step: Step): string[] {
+  switch (step.type) {
+    case 'message':
+    case 'question':
+    case 'tag':
+      return step.next ? [step.next] : [];
+    case 'menu':
+      return step.options.map((o) => o.next);
+    case 'condition':
+      return [step.yes, step.no];
+    case 'handoff':
+    case 'end':
+      return [];
+  }
+}
+
+const tooLong = (s: string | undefined) => s !== undefined && s.length > TEXT_MAX;
+
+/**
+ * Validates a flow before it is stored or run (criterion 4). Shape errors come from zod; every
+ * reference, size and text rule is a named problem the editor shows beside its step.
+ * Unreachable steps are allowed and listed (the editor warns).
+ */
+export function checkFlow(raw: unknown): CheckResult {
+  const parsed = flowSchema.safeParse(raw);
+  if (!parsed.success) {
+    const problems: Problem[] = [];
+    for (const issue of parsed.error.issues) {
+      const [first, id] = issue.path;
+      if (first === 'steps' && typeof id === 'string') {
+        if (issue.path.length === 2 && !STEP_ID.test(id)) {
+          problems.push({ stepId: id, code: 'invalid_step_id' });
+        } else problems.push({ stepId: id, code: 'invalid_shape' });
+      } else problems.push({ code: 'invalid_shape' });
+    }
+    return { ok: false, problems: dedupe(problems) };
+  }
+  const flow = parsed.data;
+  const ids = Object.keys(flow.steps);
+  const problems: Problem[] = [];
+  if (ids.length === 0) problems.push({ code: 'no_steps' });
+  if (ids.length > STEP_LIMIT) problems.push({ code: 'too_many_steps' });
+  if (!flow.steps[flow.start]) problems.push({ code: 'missing_start' });
+  for (const id of ids) {
+    const step = flow.steps[id] as Step;
+    if (!STEP_ID.test(id)) problems.push({ stepId: id, code: 'invalid_step_id' });
+    for (const t of targetsOf(step)) {
+      if (!flow.steps[t]) problems.push({ stepId: id, code: 'missing_step' });
+    }
+    if ('text' in step) {
+      if (tooLong(step.text)) problems.push({ stepId: id, code: 'text_too_long' });
+      const required = step.type === 'message' || step.type === 'menu' || step.type === 'question';
+      if (required && !(step.text ?? '').trim()) problems.push({ stepId: id, code: 'empty_text' });
+    }
+    if (step.type === 'menu') {
+      const labels = step.options.map((o) => o.label.trim());
+      if (
+        labels.length < 1 ||
+        labels.length > OPTIONS_MAX ||
+        labels.some((l) => l.length < 1 || l.length > OPTION_LABEL_MAX)
+      ) {
+        problems.push({ stepId: id, code: 'invalid_options' });
+      }
+      if (tooLong(step.invalid)) problems.push({ stepId: id, code: 'text_too_long' });
+    }
+    if (step.type === 'condition') {
+      const w = step.when;
+      const needsKey = w.source === 'var' || w.source === 'field' || w.source === 'tag';
+      const okOp = w.source === 'tag' ? w.op === 'has_tag' : w.op !== 'has_tag';
+      const needsValue = w.op === 'equals' || w.op === 'contains';
+      if (!okOp || (needsKey && !w.key) || (needsValue && !w.value?.trim())) {
+        problems.push({ stepId: id, code: 'invalid_condition' });
+      }
+    }
+  }
+  if (problems.length > 0) return { ok: false, problems: dedupe(problems) };
+  return { ok: true, flow, unreachable: unreachableSteps(flow) };
+}
+
+function dedupe(problems: Problem[]): Problem[] {
+  const seen = new Set<string>();
+  return problems.filter((p) => {
+    const k = `${p.stepId ?? ''}|${p.code}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+function unreachableSteps(flow: Flow): string[] {
+  const seen = new Set<string>();
+  const stack = [flow.start];
+  while (stack.length > 0) {
+    const id = stack.pop() as string;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const step = flow.steps[id];
+    if (step) stack.push(...targetsOf(step));
+  }
+  return Object.keys(flow.steps).filter((id) => !seen.has(id));
+}
+
+/** The flow a new agent starts with (criterion 2). */
+export function starterFlow(): Flow {
+  return {
+    version: FLOW_VERSION,
+    start: 'boas-vindas',
+    steps: {
+      'boas-vindas': {
+        type: 'message',
+        text: 'Olá, {{nome}}! Obrigado por entrar em contato.',
+        next: 'menu',
+      },
+      menu: {
+        type: 'menu',
+        text: 'Como podemos ajudar? Responda com o número da opção.',
+        options: [{ label: 'Falar com atendente', next: 'atendente' }],
+      },
+      atendente: { type: 'handoff', text: 'Certo, já vou chamar um atendente.' },
+    },
+  };
+}
