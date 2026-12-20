@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "bullmq": "^6.9.0",
     "zod": "^4.3.0"
   }
 }

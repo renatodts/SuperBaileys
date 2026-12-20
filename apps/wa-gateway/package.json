@@ -11,13 +11,18 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "baileys": "7.2.4",
     "bullmq": "^6.9.0",
+    "drizzle-orm": "^0.45.4",
     "ioredis": "^5.11.1",
     "pino": "^10.4.0",
+    "postgres": "^3.4.11",
     "zod": "^4.3.0"
   },
   "devDependencies": {
+    "@hapi/boom": "^9.1.4",
     "@superbaileys/config": "workspace:*",
+    "@superbaileys/db": "workspace:*",
     "@superbaileys/shared": "workspace:*",
     "tsup": "^9.0.0",
     "tsx": "^4.23.16"

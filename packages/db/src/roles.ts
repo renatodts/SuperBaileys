@@ -30,6 +30,8 @@ export async function ensureAppRole(ownerUrl: string, password: string): Promise
         `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${APP_ROLE}`,
       );
       await tx.unsafe(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${APP_ROLE}`);
+      // The gateway's only cross-tenant read (AD-009): ids and intent of numbers to run.
+      await tx.unsafe(`GRANT EXECUTE ON FUNCTION wa_numbers_to_run() TO ${APP_ROLE}`);
       await tx.unsafe(
         `ALTER DEFAULT PRIVILEGES FOR ROLE "${owner}" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${APP_ROLE}`,
       );

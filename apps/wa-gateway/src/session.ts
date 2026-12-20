@@ -1,0 +1,503 @@
+import { randomUUID } from 'node:crypto';
+import type { Logger } from '@superbaileys/config';
+import { type AuthCipher, AuthKeyUnreadableError, type Db, stopAtVersion } from '@superbaileys/db';
+import {
+  toRecipientJid,
+  WA_KEYS,
+  WA_PAIR_TTL_S,
+  WA_QR_TTL_S,
+  WA_SENT_TTL_S,
+  type WaSessionStatus,
+  waSendQueueName,
+  waSendSchema,
+} from '@superbaileys/shared';
+import { jidDecode, type ReconnectPolicy } from 'baileys';
+import {
+  type ConnectionOptions,
+  DelayedError,
+  type Job,
+  Queue,
+  UnrecoverableError,
+  Worker,
+} from 'bullmq';
+import type { Redis } from 'ioredis';
+import {
+  isPaired,
+  type PostgresAuthState,
+  usePostgresAuthState,
+  wipeAuthKeys,
+} from './auth-store.js';
+import { type LockTimings, SessionLock } from './lock.js';
+import { toInbound, toReaction, toUpdates } from './normalize.js';
+import { type CloseOutcome, decideOnClose } from './policy.js';
+import type { Publisher } from './publisher.js';
+import type { SocketFactory, SocketLike } from './socket.js';
+
+export interface SessionDeps {
+  db: Db;
+  cipher: AuthCipher;
+  /** General Redis connection (QR, pairing and send-dedupe keys). */
+  redis: Redis;
+  /** Dedicated lock connection: command timeout, no offline queue (AD-009). */
+  lockRedis: Redis;
+  /** BullMQ connection for the number's send queue. */
+  queueConnection: ConnectionOptions;
+  /** BullMQ key prefix (tests isolate themselves with one). */
+  queuePrefix?: string;
+  publisher: Publisher;
+  socketFactory: SocketFactory;
+  gatewayId: string;
+  logger: Logger;
+  sendPerMinute: number;
+  heartbeatMs?: number;
+  lockTimings?: Partial<LockTimings>;
+}
+
+export interface NumberTarget {
+  id: string;
+  agencyId: string;
+  companyId: string;
+  desiredState: 'running' | 'logout';
+  desiredVersion: number;
+}
+
+export const HEARTBEAT_MS = 30_000;
+
+/** Phone digits from a creds `me.id` such as `5511999998888:12@s.whatsapp.net`. */
+export const phoneOf = (jid: string | undefined): string | undefined => {
+  const user = jid ? jidDecode(jid)?.user : undefined;
+  return user && /^\d+$/.test(user) ? user : undefined;
+};
+
+/**
+ * One WhatsApp number held by this gateway: its lock, its Baileys socket, its credentials in
+ * Postgres and its send queue. Every way it ends calls `onEnded` exactly once.
+ */
+export class Session {
+  readonly token = randomUUID();
+  private lock: SessionLock;
+  private sock: SocketLike | undefined;
+  private auth: PostgresAuthState | undefined;
+  private sendWorker: Worker | undefined;
+  private sendWorkerRunning = false;
+  private heartbeat: NodeJS.Timeout | undefined;
+  private open = false;
+  private closedByUs = false;
+  private ended = false;
+  private pairingRequested = false;
+  private started = false;
+  private readonly log: Logger;
+  desiredVersion: number;
+
+  constructor(
+    readonly target: NumberTarget,
+    private readonly deps: SessionDeps,
+    private readonly onEnded: (s: Session) => void,
+  ) {
+    this.desiredVersion = target.desiredVersion;
+    this.log = deps.logger.child({ numberId: target.id, sessionToken: this.token });
+    this.lock = new SessionLock(
+      deps.lockRedis,
+      target.id,
+      `${deps.gatewayId}:${this.token}`,
+      () => void this.onLockLost(),
+      deps.lockTimings,
+    );
+  }
+
+  get isOpen(): boolean {
+    return this.open;
+  }
+
+  get isEnded(): boolean {
+    return this.ended;
+  }
+
+  /** Takes the lock and starts. False when another gateway holds the number. */
+  async start(): Promise<boolean> {
+    if (!(await this.lock.acquire())) return false;
+    this.started = true;
+    await this.publish('connecting', { sessionStart: true });
+    if (this.target.desiredState === 'logout') {
+      await this.logout();
+      return true;
+    }
+    try {
+      this.auth = await usePostgresAuthState(this.deps.db, this.deps.cipher, this.target);
+    } catch (err) {
+      if (err instanceof AuthKeyUnreadableError) {
+        this.log.warn('stored credentials cannot be decrypted; number must be linked again');
+        await this.finish({ status: 'disconnected', reason: 'auth_unreadable', park: true });
+        return true;
+      }
+      await this.finish({ status: 'disconnected', reason: 'start_failed', park: false });
+      throw err;
+    }
+    this.createSocket();
+    return true;
+  }
+
+  private createSocket(): void {
+    const auth = this.auth as PostgresAuthState;
+    const reconnect: ReconnectPolicy = (ctx) => {
+      const outcome = decideOnClose({
+        statusCode: ctx.statusCode,
+        attempt: ctx.attempt,
+        paired: isPaired(auth.state.creds),
+        closedByUs: this.closedByUs || this.ended,
+      });
+      if (outcome.kind === 'reconnect') {
+        void this.publish('reconnecting', {
+          attempt: ctx.attempt,
+          reason: String(ctx.statusCode ?? 'transport'),
+        });
+        return outcome.delayMs;
+      }
+      setImmediate(() => void this.onFinalClose(outcome));
+      return false;
+    };
+    const sock = this.deps.socketFactory({ auth: auth.state, reconnect, logger: this.deps.logger });
+    this.sock = sock;
+    const ctx = {
+      numberId: this.target.id,
+      agencyId: this.target.agencyId,
+      companyId: this.target.companyId,
+    };
+
+    sock.ev.on('creds.update', () => {
+      auth.saveCreds().catch((err) => this.log.error({ err }, 'saving creds failed'));
+    });
+    sock.ev.on('connection.update', (u) => {
+      if (u.qr) void this.onQr(u.qr);
+      if (u.connection === 'open') void this.onOpen();
+      if (u.connection === 'close') this.onClose();
+    });
+    sock.ev.on('messages.upsert', ({ messages, type }) => {
+      for (const m of messages) {
+        const event = toInbound(ctx, m, type);
+        if (event)
+          this.deps.publisher
+            .inbound(event)
+            .catch((err) => this.log.error({ err }, 'publish inbound failed'));
+      }
+    });
+    sock.ev.on('messages.update', (updates) => {
+      for (const u of updates) {
+        for (const event of toUpdates(ctx, u)) {
+          this.deps.publisher
+            .update(event)
+            .catch((err) => this.log.error({ err }, 'publish update failed'));
+        }
+      }
+    });
+    sock.ev.on('messages.reaction', (reactions) => {
+      for (const r of reactions) {
+        const event = toReaction(ctx, r);
+        if (event)
+          this.deps.publisher
+            .update(event)
+            .catch((err) => this.log.error({ err }, 'publish reaction failed'));
+      }
+    });
+
+    this.sendWorker = new Worker(
+      waSendQueueName(this.target.id),
+      (job, token) => this.processSend(job, token),
+      {
+        connection: this.deps.queueConnection,
+        prefix: this.deps.queuePrefix,
+        autorun: false,
+        concurrency: 1,
+        limiter: { max: this.deps.sendPerMinute, duration: 60_000 },
+      },
+    );
+    this.sendWorker.on('error', (err) => this.log.warn({ err }, 'send worker error'));
+
+    sock.connect().catch(() => {
+      // the reconnect policy above decides what a failed connect means
+    });
+  }
+
+  private async onQr(qr: string): Promise<void> {
+    if (this.ended || this.pairingRequested) return;
+    if (await this.maybeRequestPairing()) return;
+    await this.deps.redis.set(WA_KEYS.qr(this.target.id), qr, 'EX', WA_QR_TTL_S);
+    // the session may have ended while the QR was being stored: never leave a dead QR behind
+    if (this.ended) {
+      await this.deps.redis.del(WA_KEYS.qr(this.target.id));
+      return;
+    }
+    await this.publish('qr', { qr });
+  }
+
+  /** Called on a nudge too: a pairing request can arrive while the QR is already showing. */
+  async maybeRequestPairing(): Promise<boolean> {
+    if (this.ended || !this.sock || this.pairingRequested || this.open) return false;
+    if (!this.auth || isPaired(this.auth.state.creds)) return false;
+    const raw = await this.deps.redis.get(WA_KEYS.pairRequest(this.target.id));
+    if (!raw) return false;
+    const phone = (JSON.parse(raw) as { phone?: string }).phone;
+    if (!phone) return false;
+    this.pairingRequested = true;
+    await this.deps.redis.del(WA_KEYS.pairRequest(this.target.id), WA_KEYS.qr(this.target.id));
+    try {
+      const code = await this.sock.requestPairingCode(phone);
+      await this.deps.redis.set(WA_KEYS.pairCode(this.target.id), code, 'EX', WA_PAIR_TTL_S);
+      await this.publish('pairing_code', { pairingCode: code });
+    } catch (err) {
+      this.pairingRequested = false;
+      this.log.warn({ err }, 'pairing code request failed');
+    }
+    return true;
+  }
+
+  private async onOpen(): Promise<void> {
+    if (this.ended) return;
+    this.open = true;
+    await this.deps.redis.del(WA_KEYS.qr(this.target.id), WA_KEYS.pairCode(this.target.id));
+    const phone = phoneOf(this.auth?.state.creds.me?.id);
+    await this.publish('connected', phone ? { phone } : {});
+    if (!this.heartbeat) {
+      this.heartbeat = setInterval(() => {
+        if (this.open && !this.ended) void this.publish('heartbeat');
+      }, this.deps.heartbeatMs ?? HEARTBEAT_MS);
+      this.heartbeat.unref();
+    }
+    const worker = this.sendWorker;
+    if (worker) {
+      if (!this.sendWorkerRunning) {
+        this.sendWorkerRunning = true;
+        worker.run().catch((err) => this.log.warn({ err }, 'send worker stopped'));
+      } else {
+        worker.resume();
+      }
+    }
+  }
+
+  private onClose(): void {
+    this.open = false;
+    if (this.sendWorkerRunning && this.sendWorker && !this.sendWorker.isPaused()) {
+      void this.sendWorker.pause(true).catch(() => undefined);
+    }
+  }
+
+  private async processSend(job: Job, token?: string): Promise<void> {
+    const parsed = waSendSchema.safeParse(job.data);
+    if (!parsed.success) throw new UnrecoverableError('invalid wa.message.send payload');
+    const m = parsed.data;
+    const base = {
+      numberId: m.numberId,
+      agencyId: m.agencyId,
+      companyId: m.companyId,
+      clientMessageId: m.clientMessageId,
+    };
+    const failed = (reason: string) =>
+      this.deps.publisher.update({
+        type: 'wa.message.update',
+        ...base,
+        at: new Date().toISOString(),
+        change: 'failed',
+        reason,
+      });
+    if (Date.parse(m.expiresAt) <= Date.now()) return failed('expired');
+    const jid = toRecipientJid(m.to);
+    if (!jid) return failed('invalid_recipient');
+    if (!this.open || !this.sock) {
+      // not connected right now: wait for the reconnect instead of failing
+      await job.moveToDelayed(Date.now() + 5_000, token);
+      throw new DelayedError();
+    }
+    const key = WA_KEYS.sent(m.clientMessageId);
+    const claimed = await this.deps.redis.set(key, 'pending', 'EX', WA_SENT_TTL_S, 'NX');
+    if (claimed !== 'OK') {
+      const previous = await this.deps.redis.get(key);
+      if (previous && previous !== 'pending') {
+        return this.deps.publisher.update({
+          type: 'wa.message.update',
+          ...base,
+          at: new Date().toISOString(),
+          change: 'sent',
+          waMessageId: previous,
+          chatJid: jid,
+          fromMe: true,
+        });
+      }
+      return failed('send_interrupted');
+    }
+    let waMessageId: string | undefined;
+    try {
+      const sent = await this.sock.sendMessage(
+        jid,
+        { text: m.text },
+        m.quotedId
+          ? {
+              quoted: {
+                key: { remoteJid: jid, id: m.quotedId, fromMe: false },
+                message: { conversation: '' },
+              },
+            }
+          : undefined,
+      );
+      waMessageId = sent?.key.id ?? undefined;
+    } catch (err) {
+      this.log.warn({ err, clientMessageId: m.clientMessageId }, 'send failed');
+      return failed('send_error');
+    }
+    if (!waMessageId) return failed('send_error');
+    await this.deps.redis.set(key, waMessageId, 'EX', WA_SENT_TTL_S);
+    await this.deps.publisher.update({
+      type: 'wa.message.update',
+      ...base,
+      at: new Date().toISOString(),
+      change: 'sent',
+      waMessageId,
+      chatJid: jid,
+      fromMe: true,
+    });
+  }
+
+  /** Every waiting job of the number's send queue fails with `reason` (criterion 21). */
+  private async failWaitingSends(reason: string): Promise<void> {
+    const queue = new Queue(waSendQueueName(this.target.id), {
+      connection: this.deps.queueConnection,
+      prefix: this.deps.queuePrefix,
+    });
+    try {
+      const jobs = await queue.getJobs(['waiting', 'delayed', 'prioritized', 'waiting-children']);
+      for (const job of jobs) {
+        const parsed = waSendSchema.safeParse(job.data);
+        await job.remove().catch(() => undefined);
+        if (!parsed.success) continue;
+        await this.deps.publisher.update({
+          type: 'wa.message.update',
+          numberId: this.target.id,
+          agencyId: this.target.agencyId,
+          companyId: this.target.companyId,
+          clientMessageId: parsed.data.clientMessageId,
+          at: new Date().toISOString(),
+          change: 'failed',
+          reason,
+        });
+      }
+    } finally {
+      await queue.close();
+    }
+  }
+
+  private async onFinalClose(outcome: CloseOutcome): Promise<void> {
+    if (this.ended || outcome.kind === 'local') return;
+    switch (outcome.kind) {
+      case 'logged_out':
+        await this.wipeIfOwner();
+        return this.finish({ status: 'logged_out', reason: outcome.reason, park: true });
+      case 'forbidden':
+        return this.finish({ status: 'forbidden', reason: outcome.reason, park: true });
+      case 'replaced':
+        return this.finish({ status: 'disconnected', reason: 'replaced', park: true });
+      case 'qr_expired':
+        await this.deps.redis.del(WA_KEYS.qr(this.target.id), WA_KEYS.pairCode(this.target.id));
+        return this.finish({ status: 'qr_expired', reason: outcome.reason, park: true });
+      default:
+        return this.finish({ status: 'disconnected', reason: 'closed', park: false });
+    }
+  }
+
+  /** Operator stop or gateway shutdown: end the socket without logout and keep the keys. */
+  async stop(reason: 'stopped' | 'shutdown' | 'closed'): Promise<void> {
+    if (this.ended) return;
+    this.closedByUs = true;
+    await this.finish({ status: 'disconnected', reason, park: false });
+  }
+
+  /** `wa logout`: logout() when open, wipe keys, park the number (criterion 16). */
+  async logout(): Promise<void> {
+    if (this.ended) return;
+    this.closedByUs = true;
+    if (this.sock && this.open) {
+      await this.sock.logout().catch((err) => this.log.warn({ err }, 'logout call failed'));
+    }
+    await this.wipeIfOwner();
+    await this.finish({ status: 'logged_out', reason: 'requested', park: true });
+  }
+
+  /** Only the lock owner may delete a number's credentials (AD-009). */
+  private async wipeIfOwner(): Promise<void> {
+    await this.auth?.flush().catch(() => undefined);
+    if (!(await this.lock.confirm())) return;
+    await wipeAuthKeys(this.deps.db, this.target);
+    await this.failWaitingSends('logged_out');
+  }
+
+  /** A socket Baileys closed for good without telling the policy (criterion 27). */
+  isDead(): boolean {
+    if (this.ended || !this.sock) return false;
+    return this.sock.status === 'closed' || this.sock.status === 'destroyed';
+  }
+
+  private async onLockLost(): Promise<void> {
+    if (this.ended) return;
+    this.ended = true;
+    this.closedByUs = true;
+    this.log.warn('session lock lost; ending socket');
+    // End the socket first, before anything that can wait on I/O (criterion 13).
+    const sock = this.sock;
+    const teardown = this.teardown();
+    if (sock) void sock.destroy().catch(() => undefined);
+    await this.publish('disconnected', { reason: 'lock_lost' }).catch(() => undefined);
+    await teardown;
+    this.onEnded(this);
+  }
+
+  private async finish(o: {
+    status: WaSessionStatus['status'];
+    reason: string;
+    park: boolean;
+  }): Promise<void> {
+    if (this.ended) return;
+    this.ended = true;
+    this.closedByUs = true;
+    if (this.sock) await this.sock.destroy().catch(() => undefined);
+    await this.teardown();
+    if (o.park && (await this.lock.confirm())) {
+      await stopAtVersion(this.deps.db, this.target, this.desiredVersion).catch((err) =>
+        this.log.error({ err }, 'could not park number'),
+      );
+    }
+    await this.auth?.flush().catch(() => undefined);
+    await this.publish(o.status, { reason: o.reason }).catch((err) =>
+      this.log.error({ err }, 'publish failed'),
+    );
+    await this.lock.release();
+    this.onEnded(this);
+  }
+
+  private async teardown(): Promise<void> {
+    this.open = false;
+    if (this.heartbeat) clearInterval(this.heartbeat);
+    this.heartbeat = undefined;
+    const worker = this.sendWorker;
+    this.sendWorker = undefined;
+    if (worker) await worker.close(true).catch(() => undefined);
+  }
+
+  private async publish(
+    status: WaSessionStatus['status'],
+    extra: Partial<
+      Pick<WaSessionStatus, 'reason' | 'qr' | 'pairingCode' | 'phone' | 'attempt' | 'sessionStart'>
+    > = {},
+  ): Promise<void> {
+    if (!this.started) return;
+    await this.deps.publisher.status({
+      type: 'wa.session.status',
+      numberId: this.target.id,
+      agencyId: this.target.agencyId,
+      companyId: this.target.companyId,
+      at: new Date().toISOString(),
+      sessionToken: this.token,
+      gatewayId: this.deps.gatewayId,
+      sessionStart: false,
+      status,
+      ...extra,
+    });
+  }
+}

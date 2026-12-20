@@ -5,8 +5,10 @@ import {
   startHealthServer,
   workerSchema,
 } from '@superbaileys/config';
+import { assertRestrictedRole, createDb } from '@superbaileys/db';
 import { Redis } from 'ioredis';
 import { startSystemWorker } from './system.js';
+import { startWaWorkers } from './wa.js';
 
 const logger = createLogger('worker');
 
@@ -14,16 +16,29 @@ runMain(logger, async () => {
   const config = loadConfig(workerSchema);
   const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
 
+  const db = createDb(config.DATABASE_URL);
+  await assertRestrictedRole(db.sql);
+
   const worker = startSystemWorker(redis);
   worker.on('completed', (job) => logger.info({ jobId: job.id, name: job.name }, 'job done'));
   worker.on('failed', (job, err) => logger.warn({ jobId: job?.id, err }, 'job failed'));
+  // WhatsApp events: log ids and types only, never message content (criterion 8).
+  const waWorkers = startWaWorkers(redis, db.db);
+  for (const w of waWorkers) {
+    w.on('failed', (job, err) => logger.warn({ queue: w.name, jobId: job?.id, err }, 'job failed'));
+  }
 
-  const health = await startHealthServer(config.PORT, { redis: () => redis.ping() });
+  const health = await startHealthServer(config.PORT, {
+    redis: () => redis.ping(),
+    postgres: () => db.sql`select 1`,
+  });
   logger.info({ port: config.PORT }, 'worker running');
 
   const shutdown = async () => {
     health.close();
     await worker.close();
+    await Promise.all(waWorkers.map((w) => w.close()));
+    await db.close();
     redis.disconnect();
     process.exit(0);
   };

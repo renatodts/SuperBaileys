@@ -1,0 +1,538 @@
+import { randomUUID } from 'node:crypto';
+import { createAuthCipher, schema, withSystem } from '@superbaileys/db';
+import { enqueueSend, WA_KEYS, waSendQueueName } from '@superbaileys/shared';
+import { Queue } from 'bullmq';
+import { eq } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { readCreds, usePostgresAuthState } from '../src/auth-store.js';
+import { Session } from '../src/session.js';
+import {
+  APP_SECRET,
+  createHarness,
+  FakeSocket,
+  type Harness,
+  targetOf,
+  waitFor,
+} from './harness.js';
+
+let h: Harness;
+const live: Session[] = [];
+
+beforeAll(async () => {
+  h = await createHarness();
+});
+afterEach(async () => {
+  await Promise.all(live.splice(0).map((s) => s.stop('shutdown')));
+});
+afterAll(async () => {
+  await h.close();
+});
+
+async function startSession(desired: 'running' | 'logout' = 'running', overrides = {}) {
+  const n = await h.addNumber(desired);
+  let ended = false;
+  const s = new Session(targetOf(n), h.deps(overrides), () => {
+    ended = true;
+  });
+  live.push(s);
+  expect(await s.start()).toBe(true);
+  const sock = FakeSocket.instances.at(-1) as FakeSocket;
+  return { n, s, sock, ended: () => ended };
+}
+
+const keyRows = (numberId: string) =>
+  withSystem(h.owner.db, (tx) =>
+    tx.select().from(schema.waAuthKeys).where(eq(schema.waAuthKeys.numberId, numberId)),
+  );
+const numberRow = async (id: string) =>
+  (
+    await withSystem(h.owner.db, (tx) =>
+      tx.select().from(schema.waNumbers).where(eq(schema.waNumbers.id, id)),
+    )
+  )[0];
+
+describe('S1: linking by QR and the session in Postgres', () => {
+  it('publishes connecting, then the QR (also in Redis for 60 s), then connected with the phone (criterion 3)', async () => {
+    const { n, sock } = await startSession();
+    expect(sock.connects).toBe(1);
+    sock.showQr('QR-1');
+    await waitFor(() => h.publisher.statusesOf(n.id).includes('qr'));
+    expect(await h.redis.get(WA_KEYS.qr(n.id))).toBe('QR-1');
+    const ttl = await h.redis.ttl(WA_KEYS.qr(n.id));
+    expect(ttl).toBeGreaterThan(50);
+    expect(ttl).toBeLessThanOrEqual(60);
+    sock.open('5511999998888:7@s.whatsapp.net');
+    await waitFor(() => h.publisher.statusesOf(n.id).includes('connected'));
+    const statuses = h.publisher.statuses.filter((e) => e.numberId === n.id);
+    expect(statuses[0]).toMatchObject({ status: 'connecting', sessionStart: true });
+    expect(statuses.find((e) => e.status === 'qr')?.qr).toBe('QR-1');
+    expect(statuses.find((e) => e.status === 'connected')?.phone).toBe('5511999998888');
+    expect(new Set(statuses.map((e) => e.sessionToken)).size).toBe(1);
+    expect(await h.redis.get(WA_KEYS.qr(n.id))).toBeNull();
+  });
+
+  it('persists the creds the socket links with (criterion 5)', async () => {
+    const { n, s, sock } = await startSession();
+    sock.open();
+    await waitFor(
+      async () => !!(await readCreds(h.app.db, createAuthCipher(APP_SECRET), n))?.account,
+    );
+    await s.stop('stopped');
+    const creds = await readCreds(h.app.db, createAuthCipher(APP_SECRET), n);
+    expect(creds?.me?.id).toBe('5511999998888:7@s.whatsapp.net');
+  });
+
+  it('does not start with credentials written under another APP_SECRET (criterion 6)', async () => {
+    const n = await h.addNumber('running');
+    const other = await usePostgresAuthState(
+      h.app.db,
+      createAuthCipher('another-secret-0123456789-0123456789'),
+      n,
+    );
+    await other.saveCreds();
+    const before = FakeSocket.instances.length;
+    const s = new Session(targetOf(n), h.deps(), () => {});
+    expect(await s.start()).toBe(true);
+    expect(FakeSocket.instances.length).toBe(before);
+    await waitFor(() => h.publisher.statusesOf(n.id).includes('disconnected'));
+    const last = h.publisher.statuses.filter((e) => e.numberId === n.id).at(-1);
+    expect(last).toMatchObject({ status: 'disconnected', reason: 'auth_unreadable' });
+    expect((await keyRows(n.id)).length).toBe(1);
+    expect((await numberRow(n.id))?.desiredState).toBe('stopped');
+    expect(await h.redis.get(WA_KEYS.lock(n.id))).toBeNull();
+  });
+
+  it('never logs a QR, pairing code or message text (criterion 8)', async () => {
+    const { n, sock } = await startSession();
+    sock.showQr('SECRET-QR-STRING');
+    sock.open();
+    sock.emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        {
+          key: { id: 'IN1', remoteJid: '5511888887777@s.whatsapp.net', fromMe: false },
+          message: { conversation: 'SECRET MESSAGE TEXT' },
+          messageTimestamp: 1_800_000_000,
+        },
+      ],
+    });
+    await waitFor(() => h.publisher.inbound.some((e) => e.numberId === n.id));
+    const logs = h.logLines.join('\n');
+    expect(logs).not.toContain('SECRET-QR-STRING');
+    expect(logs).not.toContain('SECRET MESSAGE TEXT');
+  });
+});
+
+describe('S2: drops, stops and logouts', () => {
+  it('reconnects a paired session with backoff and the same keys (criterion 9)', async () => {
+    const { n, sock } = await startSession();
+    sock.open();
+    await waitFor(() => h.publisher.statusesOf(n.id).includes('connected'));
+    expect(sock.close(408, 'server', 1)).toBe(1000);
+    expect(sock.close(428, 'server', 2)).toBe(2000);
+    expect(sock.close(500, 'server', 4)).toBe(8000);
+    expect(sock.close(undefined, 'transport', 6)).toBe(30_000);
+    expect(sock.close(515, 'server', 1)).toBe(0);
+    await waitFor(
+      () => h.publisher.statusesOf(n.id).filter((s) => s === 'reconnecting').length === 5,
+    );
+    sock.open();
+    await waitFor(() => h.publisher.statusesOf(n.id).filter((s) => s === 'connected').length === 2);
+    expect((await keyRows(n.id)).length).toBeGreaterThan(0);
+    expect(h.publisher.statusesOf(n.id)).not.toContain('qr_expired');
+  });
+
+  it('stops without logout and keeps the keys (criterion 15)', async () => {
+    const { n, s, sock } = await startSession();
+    sock.open();
+    await waitFor(async () => (await keyRows(n.id)).length > 0);
+    await s.stop('stopped');
+    expect(sock.destroyed).toBe(true);
+    expect(sock.loggedOut).toBe(false);
+    expect((await keyRows(n.id)).length).toBeGreaterThan(0);
+    expect(h.publisher.statuses.filter((e) => e.numberId === n.id).at(-1)).toMatchObject({
+      status: 'disconnected',
+      reason: 'stopped',
+    });
+    expect(await h.redis.get(WA_KEYS.lock(n.id))).toBeNull();
+  });
+
+  it.each([
+    [401, 'logged_out', '401', 0],
+    [411, 'logged_out', '411', 0],
+  ])(
+    'closes with %i: wipes the keys, parks the number, no reconnect (criterion 17)',
+    async (code, status, reason) => {
+      const { n, sock, ended } = await startSession();
+      sock.open();
+      await waitFor(async () => (await keyRows(n.id)).length > 0);
+      expect(sock.close(code)).toBe(false);
+      await waitFor(ended);
+      expect(h.publisher.statuses.filter((e) => e.numberId === n.id).at(-1)).toMatchObject({
+        status,
+        reason,
+      });
+      expect(await keyRows(n.id)).toHaveLength(0);
+      expect((await numberRow(n.id))?.desiredState).toBe('stopped');
+      expect(await h.redis.get(WA_KEYS.lock(n.id))).toBeNull();
+    },
+  );
+
+  it.each([
+    [403, 'forbidden', '403'],
+    [440, 'disconnected', 'replaced'],
+  ])(
+    'closes with %i: keeps the keys, parks the number (criterion 17)',
+    async (code, status, reason) => {
+      const { n, sock, ended } = await startSession();
+      sock.open();
+      await waitFor(async () => (await keyRows(n.id)).length > 0);
+      expect(sock.close(code)).toBe(false);
+      await waitFor(ended);
+      expect(h.publisher.statuses.filter((e) => e.numberId === n.id).at(-1)).toMatchObject({
+        status,
+        reason,
+      });
+      expect((await keyRows(n.id)).length).toBeGreaterThan(0);
+      expect(sock.loggedOut).toBe(false);
+      expect((await numberRow(n.id))?.desiredState).toBe('stopped');
+    },
+  );
+
+  it('does not undo a newer operator command when parking (criterion 17)', async () => {
+    const { n, s, sock, ended } = await startSession();
+    sock.open();
+    await waitFor(() => h.publisher.statusesOf(n.id).includes('connected'));
+    await h.owner.db
+      .update(schema.waNumbers)
+      .set({ desiredVersion: n.desiredVersion + 1 })
+      .where(eq(schema.waNumbers.id, n.id));
+    expect(s.desiredVersion).toBe(n.desiredVersion);
+    sock.close(403);
+    await waitFor(ended);
+    expect((await numberRow(n.id))?.desiredState).toBe('running');
+  });
+
+  it('an unpaired session that closes never reconnects: qr_expired, parked (criterion 18)', async () => {
+    const { n, sock, ended } = await startSession();
+    sock.showQr();
+    // Baileys closes an unpaired socket with 408 'local' when the QR codes run out
+    expect(sock.close(408, 'local')).toBe(false);
+    await waitFor(ended);
+    expect(h.publisher.statuses.filter((e) => e.numberId === n.id).at(-1)).toMatchObject({
+      status: 'qr_expired',
+      reason: '408',
+    });
+    expect((await numberRow(n.id))?.desiredState).toBe('stopped');
+    expect(await h.redis.get(WA_KEYS.qr(n.id))).toBeNull();
+    expect(await h.redis.get(WA_KEYS.lock(n.id))).toBeNull();
+  });
+
+  it('a pairing request alone does not count as paired (criterion 18)', async () => {
+    const { n, sock, ended } = await startSession();
+    await sock.requestPairingCode('5511999998888');
+    expect(sock.close(undefined, 'transport')).toBe(false);
+    await waitFor(ended);
+    expect(h.publisher.statusesOf(n.id).at(-1)).toBe('qr_expired');
+  });
+
+  it('wa logout on an open session: logout(), wipe, parked, logged_out requested (criterion 16)', async () => {
+    const { n, s, sock } = await startSession();
+    sock.open();
+    await waitFor(async () => (await keyRows(n.id)).length > 0);
+    await s.logout();
+    expect(sock.loggedOut).toBe(true);
+    expect(await keyRows(n.id)).toHaveLength(0);
+    expect(h.publisher.statuses.filter((e) => e.numberId === n.id).at(-1)).toMatchObject({
+      status: 'logged_out',
+      reason: 'requested',
+    });
+    expect((await numberRow(n.id))?.desiredState).toBe('stopped');
+  });
+
+  it('wa logout with no session running: takes the lock, wipes without a socket (criterion 16)', async () => {
+    const n = await h.addNumber('running');
+    const auth = await usePostgresAuthState(h.app.db, createAuthCipher(APP_SECRET), n);
+    await auth.saveCreds();
+    const { setDesiredState } = await import('@superbaileys/db');
+    const updated = await setDesiredState(h.owner.db, n.id, 'logout');
+    const before = FakeSocket.instances.length;
+    const s = new Session(targetOf(updated as typeof n), h.deps(), () => {});
+    expect(await s.start()).toBe(true);
+    expect(FakeSocket.instances.length).toBe(before);
+    expect(await keyRows(n.id)).toHaveLength(0);
+    expect(h.publisher.statusesOf(n.id)).toEqual(['connecting', 'logged_out']);
+    expect((await numberRow(n.id))?.desiredState).toBe('stopped');
+  });
+
+  it('sends a heartbeat every interval while connected (criterion 24)', async () => {
+    const { n, sock } = await startSession('running', { heartbeatMs: 50 });
+    sock.open();
+    await waitFor(() => h.publisher.statusesOf(n.id).filter((s) => s === 'heartbeat').length >= 2);
+  });
+
+  it('reports a socket Baileys left closed as dead (criterion 27)', async () => {
+    const { s, sock } = await startSession();
+    sock.open();
+    expect(s.isDead()).toBe(false);
+    sock.status = 'closed';
+    expect(s.isDead()).toBe(true);
+  });
+});
+
+describe('S2: lock (criteria 12, 13)', () => {
+  it('a second session for a held number does not create a socket', async () => {
+    const { n } = await startSession();
+    const before = FakeSocket.instances.length;
+    const second = new Session(targetOf(n), h.deps({ gatewayId: 'gw-other' }), () => {});
+    expect(await second.start()).toBe(false);
+    expect(FakeSocket.instances.length).toBe(before);
+  });
+
+  it('ends the socket without logout when the lock is taken away', async () => {
+    const { n, sock, ended } = await startSession('running', { lockTimings: { renewMs: 50 } });
+    sock.open();
+    await h.redis.set(WA_KEYS.lock(n.id), 'gw-other:someone-else');
+    await waitFor(ended, 2000);
+    expect(sock.destroyed).toBe(true);
+    expect(sock.loggedOut).toBe(false);
+    expect(h.publisher.statuses.filter((e) => e.numberId === n.id).at(-1)).toMatchObject({
+      status: 'disconnected',
+      reason: 'lock_lost',
+    });
+    expect((await numberRow(n.id))?.desiredState).toBe('running');
+    expect((await keyRows(n.id)).length).toBeGreaterThan(0);
+    await h.redis.del(WA_KEYS.lock(n.id));
+  });
+});
+
+describe('S3: sending (criteria 19-21)', () => {
+  async function connected() {
+    const ctx = await startSession();
+    ctx.sock.open();
+    await waitFor(() => h.publisher.statusesOf(ctx.n.id).includes('connected'));
+    return ctx;
+  }
+  const send = (
+    n: { id: string; agencyId: string; companyId: string },
+    extra: Record<string, unknown> = {},
+  ) =>
+    enqueueSend(
+      h.redis,
+      {
+        numberId: n.id,
+        agencyId: n.agencyId,
+        companyId: n.companyId,
+        to: '5511888887777',
+        text: 'olá',
+        ...extra,
+      },
+      { prefix: h.prefix },
+    );
+  const updatesFor = (clientMessageId: string) =>
+    h.publisher.updates.filter((u) => u.clientMessageId === clientMessageId);
+
+  it('sends a queued text once and reports sent with the WhatsApp id (criterion 20)', async () => {
+    const { n, sock } = await connected();
+    const job = await send(n, { quotedId: 'QUOTED1' });
+    await waitFor(() => updatesFor(job.clientMessageId).length === 1);
+    expect(sock.sent).toEqual([
+      { jid: '5511888887777@s.whatsapp.net', content: { text: 'olá' }, quotedId: 'QUOTED1' },
+    ]);
+    expect(updatesFor(job.clientMessageId)[0]).toMatchObject({
+      change: 'sent',
+      waMessageId: 'WAMSG1',
+      fromMe: true,
+    });
+  });
+
+  it('a repeat of the same clientMessageId after completion sends nothing new (criterion 20)', async () => {
+    const { n, sock } = await connected();
+    const id = randomUUID();
+    await send(n, { clientMessageId: id });
+    await waitFor(() => updatesFor(id).length === 1);
+    await send(n, { clientMessageId: id });
+    await waitFor(() => updatesFor(id).length === 2);
+    expect(sock.sent).toHaveLength(1);
+    const [a, b] = updatesFor(id);
+    expect(a?.change).toBe('sent');
+    expect(b).toMatchObject({ change: 'sent', waMessageId: a?.waMessageId });
+  });
+
+  it('a job interrupted mid-send is never resent (criterion 21)', async () => {
+    const { n, sock } = await connected();
+    const id = randomUUID();
+    await h.redis.set(WA_KEYS.sent(id), 'pending', 'EX', 60);
+    await send(n, { clientMessageId: id });
+    await waitFor(() => updatesFor(id).length === 1);
+    expect(updatesFor(id)[0]).toMatchObject({ change: 'failed', reason: 'send_interrupted' });
+    expect(sock.sent).toHaveLength(0);
+  });
+
+  it('refuses expired jobs and invalid recipients without sending (criterion 21)', async () => {
+    const { n, sock } = await connected();
+    const expired = await send(n, { expiresAt: new Date(Date.now() - 1000) }).catch(() => null);
+    // enqueueSend accepts an expiry in the past; the gateway refuses it
+    if (expired) await waitFor(() => updatesFor(expired.clientMessageId).length === 1);
+    if (expired)
+      expect(updatesFor(expired.clientMessageId)[0]).toMatchObject({
+        change: 'failed',
+        reason: 'expired',
+      });
+    const queue = new Queue(waSendQueueName(n.id), { connection: h.redis, prefix: h.prefix });
+    const bad = randomUUID();
+    await queue.add(
+      'wa.message.send',
+      {
+        type: 'wa.message.send',
+        numberId: n.id,
+        agencyId: n.agencyId,
+        companyId: n.companyId,
+        at: new Date().toISOString(),
+        clientMessageId: bad,
+        to: '120363000000000000@g.us',
+        text: 'x',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+      { jobId: bad, removeOnComplete: true },
+    );
+    await waitFor(() => updatesFor(bad).length === 1);
+    expect(updatesFor(bad)[0]).toMatchObject({ change: 'failed', reason: 'invalid_recipient' });
+    expect(sock.sent).toHaveLength(0);
+    await queue.close();
+  });
+
+  it('holds jobs while disconnected and sends them after the reconnect (criterion 19)', async () => {
+    const { n, sock } = await connected();
+    sock.close(408);
+    const job = await send(n);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(sock.sent).toHaveLength(0);
+    sock.open();
+    await waitFor(() => updatesFor(job.clientMessageId).length === 1, 10_000);
+    expect(sock.sent).toHaveLength(1);
+  });
+
+  it('limits sends per minute per number (criterion 19)', async () => {
+    const ctx = await startSession('running', { sendPerMinute: 3 });
+    ctx.sock.open();
+    await waitFor(() => h.publisher.statusesOf(ctx.n.id).includes('connected'));
+    for (let i = 0; i < 5; i++) await send(ctx.n);
+    await waitFor(() => ctx.sock.sent.length === 3);
+    await new Promise((r) => setTimeout(r, 1000));
+    expect(ctx.sock.sent).toHaveLength(3);
+  });
+
+  it('fails every waiting job with logged_out when the number logs out (criterion 21)', async () => {
+    const { n, s, sock } = await connected();
+    sock.close(408); // pause sending
+    const a = await send(n);
+    const b = await send(n);
+    await s.logout();
+    expect(updatesFor(a.clientMessageId)).toMatchObject([
+      { change: 'failed', reason: 'logged_out' },
+    ]);
+    expect(updatesFor(b.clientMessageId)).toMatchObject([
+      { change: 'failed', reason: 'logged_out' },
+    ]);
+    expect(sock.sent).toHaveLength(0);
+  });
+});
+
+describe('S3: events from WhatsApp (criteria 22, 23)', () => {
+  it('publishes inbound one-to-one messages and updates, and nothing for groups', async () => {
+    const { n, sock } = await startSession();
+    sock.open();
+    sock.emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        {
+          key: {
+            id: 'G1',
+            remoteJid: '120363000000000000@g.us',
+            participant: '551177@s.whatsapp.net',
+          },
+          message: { conversation: 'grupo' },
+        },
+        {
+          key: {
+            id: 'D1',
+            remoteJid: '5511888887777@s.whatsapp.net',
+            remoteJidAlt: '99887766@lid',
+          },
+          message: { conversation: 'oi' },
+          pushName: 'Ana',
+          messageTimestamp: 1_800_000_000,
+        },
+      ],
+    });
+    sock.emit('messages.update', [
+      {
+        key: { id: 'WAMSG1', remoteJid: '5511888887777@s.whatsapp.net', fromMe: true },
+        update: { status: 4 },
+      },
+    ]);
+    await waitFor(
+      () =>
+        h.publisher.inbound.some((e) => e.numberId === n.id) &&
+        h.publisher.updates.some((u) => u.numberId === n.id),
+    );
+    const inbound = h.publisher.inbound.filter((e) => e.numberId === n.id);
+    expect(inbound).toHaveLength(1);
+    expect(inbound[0]).toMatchObject({
+      waMessageId: 'D1',
+      kind: 'text',
+      text: 'oi',
+      chatJidAlt: '99887766@lid',
+      pushName: 'Ana',
+      offline: false,
+    });
+    expect(h.publisher.updates.find((u) => u.numberId === n.id)).toMatchObject({
+      waMessageId: 'WAMSG1',
+      change: 'read',
+    });
+  });
+});
+
+describe('S4: pairing code (criterion 26)', () => {
+  it('asks WhatsApp for a code instead of showing the QR when a pairing was requested', async () => {
+    const n = await h.addNumber('running');
+    await h.redis.set(
+      WA_KEYS.pairRequest(n.id),
+      JSON.stringify({ phone: '5511999998888' }),
+      'EX',
+      60,
+    );
+    const s = new Session(targetOf(n), h.deps(), () => {});
+    live.push(s);
+    await s.start();
+    const sock = FakeSocket.instances.at(-1) as FakeSocket;
+    sock.showQr('QR-X');
+    await waitFor(() => h.publisher.statusesOf(n.id).includes('pairing_code'));
+    expect(sock.pairingPhones).toEqual(['5511999998888']);
+    expect(
+      h.publisher.statuses.find((e) => e.numberId === n.id && e.status === 'pairing_code')
+        ?.pairingCode,
+    ).toBe('ABCD1234');
+    expect(h.publisher.statusesOf(n.id)).not.toContain('qr');
+    expect(await h.redis.get(WA_KEYS.pairCode(n.id))).toBe('ABCD1234');
+    expect(await h.redis.get(WA_KEYS.pairRequest(n.id))).toBeNull();
+    sock.open();
+    await waitFor(() => h.publisher.statusesOf(n.id).includes('connected'));
+  });
+
+  it('handles a pairing request that arrives while the QR is already showing', async () => {
+    const { n, s, sock } = await startSession();
+    sock.showQr('QR-Y');
+    await waitFor(() => h.publisher.statusesOf(n.id).includes('qr'));
+    await h.redis.set(
+      WA_KEYS.pairRequest(n.id),
+      JSON.stringify({ phone: '5511777776666' }),
+      'EX',
+      60,
+    );
+    expect(await s.maybeRequestPairing()).toBe(true);
+    expect(sock.pairingPhones).toEqual(['5511777776666']);
+    expect(await h.redis.get(WA_KEYS.qr(n.id))).toBeNull();
+  });
+});

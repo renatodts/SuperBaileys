@@ -1,3 +1,4 @@
+import { hostname } from 'node:os';
 import {
   createLogger,
   gatewaySchema,
@@ -5,23 +6,75 @@ import {
   runMain,
   startHealthServer,
 } from '@superbaileys/config';
+import { assertRestrictedRole, createAuthCipher, createDb } from '@superbaileys/db';
 import { Redis } from 'ioredis';
+import { redisReady } from './lock.js';
+import { GatewayManager } from './manager.js';
+import { Publisher } from './publisher.js';
+import { baileysSocketFactory } from './socket.js';
 
 const logger = createLogger('wa-gateway');
 
-// Baileys sessions land in the Baileys gateway milestone. For now the process validates its
-// config, holds its Redis connection and reports health.
 runMain(logger, async () => {
   const config = loadConfig(gatewaySchema);
-  const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
-  const health = await startHealthServer(config.PORT, { redis: () => redis.ping() });
-  logger.info({ port: config.PORT }, 'wa-gateway running');
+  const gatewayId = config.GATEWAY_ID ?? hostname();
+  const db = createDb(config.DATABASE_URL);
+  await assertRestrictedRole(db.sql);
 
-  const shutdown = () => {
-    health.close();
-    redis.disconnect();
-    process.exit(0);
+  const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+  // The lock connection fails fast instead of queueing, so a stalled Redis ends sessions (AD-009).
+  const lockRedis = new Redis(config.REDIS_URL, {
+    commandTimeout: 2000,
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 1,
+  });
+  lockRedis.on('error', (err) => logger.warn({ err }, 'lock redis error'));
+  await redisReady(lockRedis);
+  const subscriber = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+  const publisher = new Publisher(redis);
+
+  const manager = new GatewayManager(
+    {
+      db: db.db,
+      cipher: createAuthCipher(config.APP_SECRET),
+      redis,
+      lockRedis,
+      queueConnection: redis,
+      publisher,
+      socketFactory: baileysSocketFactory,
+      gatewayId,
+      logger,
+      sendPerMinute: config.WA_SEND_PER_MINUTE,
+    },
+    { reconcileMs: config.WA_RECONCILE_MS, subscriber },
+  );
+
+  const health = await startHealthServer(
+    config.PORT,
+    { redis: () => redis.ping(), postgres: () => db.sql`select 1` },
+    () => ({ sessions: manager.counts() }),
+  );
+  await manager.start();
+  logger.info({ port: config.PORT, gatewayId }, 'wa-gateway running');
+
+  let stopping = false;
+  const shutdown = async () => {
+    if (stopping) return;
+    stopping = true;
+    const force = setTimeout(() => process.exit(1), 10_000);
+    force.unref();
+    try {
+      await manager.shutdown();
+      await publisher.close();
+    } finally {
+      health.close();
+      subscriber.disconnect();
+      lockRedis.disconnect();
+      redis.disconnect();
+      await db.close();
+      process.exit(0);
+    }
   };
-  process.once('SIGTERM', shutdown);
-  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', () => void shutdown());
+  process.once('SIGINT', () => void shutdown());
 });

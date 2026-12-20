@@ -16,6 +16,7 @@
     "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "infra:up": "docker compose -f compose.dev.yml up -d --wait",
     "infra:down": "docker compose -f compose.dev.yml down",
+    "wa": "pnpm --silent --filter @superbaileys/api wa",
     "db:generate": "pnpm --filter @superbaileys/db generate"
   },
   "devDependencies": {
