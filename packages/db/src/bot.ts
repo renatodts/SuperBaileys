@@ -12,7 +12,7 @@ import {
   type WeeklyHours,
   wantsHuman,
 } from '@superbaileys/bot-engine';
-import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { Db, Tx } from './client.js';
 import { cut, parseFieldValue } from './contacts.js';
@@ -521,16 +521,27 @@ async function startRun(
  * criterion 3): an attendant's "Sim" at resolve or a switch-on opens the window.
  */
 async function windowOpen(tx: Tx, c: Conversation, at: Date): Promise<boolean> {
-  const since = (ms: number) => {
+  const since = (ms: number, botSince: Date | null) => {
     const from = new Date(at.getTime() - ms);
-    return c.botSince && c.botSince > from ? c.botSince : from;
+    return botSince && botSince > from ? botSince : from;
   };
+  // A phone message's time is WhatsApp's whole second: compare it with `bot_since` rounded
+  // down, so one typed in the same second as the resolve still closes the window (review F1).
+  const sinceSecond = c.botSince ? new Date(Math.floor(c.botSince.getTime() / 1000) * 1000) : null;
   const [recentRun] = await tx
     .select({ id: botRuns.id })
     .from(botRuns)
-    .where(and(eq(botRuns.conversationId, c.id), gt(botRuns.endedAt, since(BOT_RUN_REENTRY_MS))))
+    .where(
+      and(
+        eq(botRuns.conversationId, c.id),
+        gt(botRuns.endedAt, since(BOT_RUN_REENTRY_MS, c.botSince)),
+      ),
+    )
     .limit(1);
   if (recentRun) return false;
+  // Attendants' messages carry the server's clock; a phone message carries WhatsApp's whole
+  // second, so it is compared with `bot_since` rounded down: one typed in the same second as the
+  // resolve still closes the window (review F1).
   const [recentHuman] = await tx
     .select({ id: messages.id })
     .from(messages)
@@ -538,8 +549,16 @@ async function windowOpen(tx: Tx, c: Conversation, at: Date): Promise<boolean> {
       and(
         eq(messages.conversationId, c.id),
         eq(messages.direction, 'out'),
-        inArray(messages.authorType, ['user', 'phone']),
-        gt(messages.createdAt, since(BOT_HUMAN_REENTRY_MS)),
+        or(
+          and(
+            eq(messages.authorType, 'user'),
+            gt(messages.createdAt, since(BOT_HUMAN_REENTRY_MS, c.botSince)),
+          ),
+          and(
+            eq(messages.authorType, 'phone'),
+            gte(messages.createdAt, since(BOT_HUMAN_REENTRY_MS, sinceSecond)),
+          ),
+        ),
       ),
     )
     .limit(1);
