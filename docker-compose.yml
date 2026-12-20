@@ -1,7 +1,8 @@
 # Production install: cp .env.example .env, change every CHANGE ME value, then
 #   docker compose up -d --build
-# Only web (3000) is published; browsers reach the api through it (AD-017). Postgres, Redis and S3 stay on the internal
-# network. The api migrates the database and creates the runtime role on boot.
+# Only web (host port WEB_PORT, default 3000) is published; browsers reach the api through it (AD-017).
+# Postgres, Redis and S3 stay on the internal network. The api migrates the database and creates the
+# runtime role on boot.
 name: superbaileys
 x-app-env: &app-env
   NODE_ENV: production
@@ -121,7 +122,7 @@ services:
     environment:
       NODE_ENV: production
       API_INTERNAL_URL: http://api:3001
-    ports: ["3000:3000"]
+    ports: ["${WEB_PORT:-3000}:3000"]
     depends_on:
       api: { condition: service_healthy }
     healthcheck:

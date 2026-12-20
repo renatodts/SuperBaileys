@@ -48,3 +48,31 @@ jobs:
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:8333/healthz && break; sleep 2; done
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
+
+  # Continuous deployment: after verify passes on main, ask Dokploy to redeploy the compose
+  # stack. Production secrets live in Dokploy's environment, never in this repository.
+  # Repository settings: secrets DOKPLOY_API_KEY and DOKPLOY_COMPOSE_ID, variable DOKPLOY_URL
+  # (for example https://dokploy.example.com). Until they are set the job skips the deploy.
+  deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    environment: production
+    steps:
+      - name: Trigger Dokploy deploy
+        env:
+          DOKPLOY_URL: ${{ vars.DOKPLOY_URL }}
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          DOKPLOY_COMPOSE_ID: ${{ secrets.DOKPLOY_COMPOSE_ID }}
+        run: |
+          if [ -z "$DOKPLOY_URL" ] || [ -z "$DOKPLOY_API_KEY" ] || [ -z "$DOKPLOY_COMPOSE_ID" ]; then
+            echo "::notice::Dokploy is not configured yet; skipping deploy."
+            exit 0
+          fi
+          curl --fail-with-body -sS -X POST "${DOKPLOY_URL%/}/api/compose.deploy" \
+            -H "Content-Type: application/json" -H "x-api-key: $DOKPLOY_API_KEY" \
+            -d "{\"composeId\":\"$DOKPLOY_COMPOSE_ID\"}"
