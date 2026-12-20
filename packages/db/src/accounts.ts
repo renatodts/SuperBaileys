@@ -159,7 +159,8 @@ export async function listAudit(
     .leftJoin(agencies, eq(agencies.id, auditLog.agencyId))
     .where(
       c
-        ? or(lt(auditLog.createdAt, c.at), and(eq(auditLog.createdAt, c.at), lt(auditLog.id, c.id)))
+        ? // Compared in the database: created_at has microseconds, the cursor's ISO time only ms.
+          sql`(${auditLog.createdAt}, ${auditLog.id}) < (select a2.created_at, a2.id from audit_log a2 where a2.id = ${c.id})`
         : undefined,
     )
     .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
@@ -277,7 +278,14 @@ export interface CreatedInvitation {
 export async function insertInvitation(
   tx: Tx,
   actor: AuditActor,
-  input: { agencyId: string; companyId: string | null; email: string; role: InviteRole },
+  input: {
+    agencyId: string;
+    companyId: string | null;
+    email: string;
+    role: InviteRole;
+    /** The agency's first master, invited with the agency itself: never counted (criterion 5). */
+    firstMaster?: boolean;
+  },
   now = new Date(),
 ): Promise<CreatedInvitation> {
   const email = normEmail(input.email);
@@ -315,7 +323,7 @@ export async function insertInvitation(
   }
   const usage = await agencyUsage(tx, input.agencyId, email);
   const max = parseLimits(agency.limits).users;
-  if (max !== undefined && !usage.emailInAgency) {
+  if (max !== undefined && !usage.emailInAgency && !input.firstMaster) {
     // Pending links for this same e-mail are replaced or reused, so they do not count twice.
     const [own] = await tx
       .select({ n: sql<number>`count(*)::int` })
@@ -400,6 +408,21 @@ export async function createInvitation(
         .from(companies)
         .where(eq(companies.id, input.companyId));
       throw c ? new InboxError(403, 'forbidden') : new InboxError(404, 'not_found');
+    }
+    if (!m.isMaster) {
+      // An agent invitation must not turn an admin of this company into an agent (PO Q6).
+      const [admin] = await tx
+        .select({ id: companyMembers.id })
+        .from(companyMembers)
+        .innerJoin(users, eq(users.id, companyMembers.userId))
+        .where(
+          and(
+            eq(companyMembers.companyId, input.companyId),
+            eq(companyMembers.role, 'admin'),
+            sql`lower(${users.email}) = ${normEmail(input.email)}`,
+          ),
+        );
+      if (admin) throw new InboxError(403, 'forbidden');
     }
   }
   return insertInvitation(tx, m, {
@@ -559,7 +582,11 @@ export async function acceptInvitation(
   }
   const usage = await agencyUsage(tx, i.agencyId, i.email);
   const max = parseLimits(agency.limits).users;
-  if (max !== undefined && !usage.emailInAgency && usage.users >= max) overLimit('users', max);
+  // An agency with nobody in it yet may always take its first master (criterion 5, limit 0).
+  const firstMaster = i.role === 'master' && usage.users === 0;
+  if (max !== undefined && !usage.emailInAgency && !firstMaster && usage.users >= max) {
+    overLimit('users', max);
+  }
   if (!existing) {
     const u = await createUser(tx, {
       email: i.email,
@@ -583,6 +610,8 @@ export async function acceptInvitation(
       .onConflictDoUpdate({
         target: [companyMembers.companyId, companyMembers.userId],
         set: { role: i.role as 'admin' | 'agent' },
+        // An agent invitation never demotes an admin; only a master changes roles (PO Q6).
+        setWhere: i.role === 'agent' ? sql`${companyMembers.role} <> 'admin'` : undefined,
       });
   }
   await tx
@@ -768,7 +797,7 @@ export interface CompanyItem {
 }
 
 export async function listCompanies(tx: Tx): Promise<CompanyItem[]> {
-  const members = sql<number>`(select count(*)::int from company_members cm where cm.company_id = ${companies.id})`;
+  const members = sql<number>`(select count(*)::int from company_members cm where cm.company_id = "companies"."id")`;
   const rows = await tx
     .select({ c: companies, members })
     .from(companies)
@@ -1163,6 +1192,7 @@ export async function createAgency(
     companyId: null,
     email: input.masterEmail,
     role: 'master',
+    firstMaster: true,
   });
   return { agency: agencyItem(a, await agencyUsage(tx, a.id)), invitation };
 }

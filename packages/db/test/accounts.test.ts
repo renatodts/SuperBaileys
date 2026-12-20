@@ -12,6 +12,7 @@ import {
   INVITE_TTL_MS,
   insertInvitation,
   listAudit,
+  listCompanies,
   listInvitations,
   listMembers,
   type Manager,
@@ -387,7 +388,9 @@ describe('limits (criteria 13-16)', () => {
         role: 'master',
       }),
     );
-    await withSystem(owner.db, (tx) => updateAgency(tx, SUPER, ag.id, { limits: { users: 0 } }));
+    // Someone is already in the agency, so this is not its first master (criterion 5).
+    await owner.db.insert(agencyMembers).values({ agencyId: ag.id, userId: id.zed });
+    await withSystem(owner.db, (tx) => updateAgency(tx, SUPER, ag.id, { limits: { users: 1 } }));
     expect(
       await err(
         withSystem(owner.db, (tx) =>
@@ -805,5 +808,103 @@ describe('first install (criteria 1, 2)', () => {
       .from(auditLog)
       .where(eq(auditLog.action, 'setup.completed'));
     expect(row?.agencyId).toBeNull();
+  });
+});
+
+describe('review fixes', () => {
+  it('an agent invitation from a company admin never demotes another admin (PO Q6)', async () => {
+    const [x2] = await owner.db
+      .insert(companies)
+      .values({ agencyId: id.a, name: 'X2' })
+      .returning();
+    if (!x2) throw new Error('seed');
+    await owner.db.insert(companyMembers).values([
+      { agencyId: id.a, companyId: x2.id, userId: id.carla, role: 'admin' },
+      { agencyId: id.a, companyId: x2.id, userId: id.ana, role: 'admin' },
+    ]);
+    const carla = await manager(id.carla);
+    expect(
+      await err(
+        as(carla, (tx) =>
+          createInvitation(tx, carla, { email: 'ANA@x.com', role: 'agent', companyId: x2.id }),
+        ),
+      ),
+    ).toBe('403 forbidden');
+    // A link made before the person became admin does not demote them on accept either.
+    const mario = await manager(id.mario);
+    const [y2] = await owner.db
+      .insert(companies)
+      .values({ agencyId: id.a, name: 'Y2' })
+      .returning();
+    if (!y2) throw new Error('seed');
+    const inv = await as(mario, (tx) =>
+      createInvitation(tx, mario, { email: 'yara@x.com', role: 'agent', companyId: y2.id }),
+    );
+    await owner.db
+      .insert(companyMembers)
+      .values({ agencyId: id.a, companyId: y2.id, userId: id.yara, role: 'admin' });
+    await withSystem(owner.db, (tx) =>
+      acceptInvitation(tx, inv.token, { sessionUser: { id: id.yara, email: 'yara@x.com' } }),
+    );
+    const [row] = await owner.db
+      .select({ role: companyMembers.role })
+      .from(companyMembers)
+      .where(sql`${companyMembers.companyId} = ${y2.id} and ${companyMembers.userId} = ${id.yara}`);
+    expect(row?.role).toBe('admin');
+  });
+
+  it("companies list counts each company's people (criterion 17)", async () => {
+    const mario = await manager(id.mario);
+    const list = await as(mario, (tx) => listCompanies(tx));
+    const x = list.find((c) => c.id === id.x);
+    const [n] = await owner.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(companyMembers)
+      .where(eq(companyMembers.companyId, id.x));
+    expect(x?.members).toBe(n?.n);
+    expect(x?.members).toBeGreaterThan(0);
+  });
+
+  it('audit pages never drop rows that share a timestamp (criterion 33)', async () => {
+    const [ag] = await owner.db.insert(agencies).values({ name: 'Q', slug: 'q' }).returning();
+    if (!ag) throw new Error('seed');
+    const scope = { agencyId: ag.id, companyIds: '*' as const };
+    await withTenant(app.db, scope, async (tx) => {
+      // One transaction: every row gets the same now(), with microseconds.
+      for (let i = 0; i < 52; i++) {
+        await audit(tx, SUPER, { agencyId: ag.id, action: `s.${i}`, targetType: 'test' });
+      }
+    });
+    await owner.db.execute(
+      sql`update audit_log set created_at = '2026-01-01 12:00:00.123456+00' where agency_id = ${ag.id}`,
+    );
+    const p1 = await withTenant(app.db, scope, (tx) => listAudit(tx));
+    const p2 = await withTenant(app.db, scope, (tx) => listAudit(tx, p1.nextCursor ?? undefined));
+    expect(new Set([...p1.items, ...p2.items].map((i) => i.id)).size).toBe(52);
+  });
+
+  it('users limit 0 still takes the first master (criterion 5)', async () => {
+    const r = await withSystem(owner.db, (tx) =>
+      createAgency(tx, SUPER, {
+        name: 'Zero',
+        slug: 'zero',
+        limits: { users: 0 },
+        masterEmail: 'boss@zero.com',
+      }),
+    );
+    const done = await withSystem(owner.db, (tx) =>
+      acceptInvitation(tx, r.invitation.token, {
+        sessionUser: null,
+        name: 'Boss',
+        password: 'a-long-password-1',
+      }),
+    );
+    expect(done.created).toBe(true);
+    const boss = await manager(done.userId);
+    expect(
+      await err(
+        as(boss, (tx) => createInvitation(tx, boss, { email: 'two@zero.com', role: 'master' })),
+      ),
+    ).toBe('422 limit_reached');
   });
 });
