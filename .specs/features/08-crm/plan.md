@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-20 - product-owner proxy: "APROVO, com 4 condições." (1) `PATCH`/`DELETE /custom-fields/:id` by an agent answer `403 forbidden` and write nothing, with api tests (criteria 23, 25); (2) `contact.update` from/to cut at 200 characters (criterion 27a) and the LGPD backlog line in `.specs/STATE.md` includes erasing or anonymising, through the owner pool, the `audit_log` rows whose target is the contact; (3) criterion 33a gets a tested example of a field labelled "Telefone" against a CSV column "Telefone"; (4) criterion 39's test checks that a failed import writes no `audit_log` row and publishes no realtime event - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
-**Review:** pending
+**Review:** sent at 20b61b4
 **Fix pass:** pending
 **Break the plan:** round 1 - critical: 1 - high: 3 - C1 a unique `(company_id, phone)` index made the worker's existing jid/phone fill throw for a person first seen by LID and then imported, losing their messages after the retries: door 1 now has a plain (non-unique) lookup index, dedupe stays in code, new Must never row and criterion 45a; H1 the same index made a second message under the other 9-digit form throw `contact vanished`: gone with the unique index, criterion 45a covers it; H2 several phone columns (Telefone and Celular) had no defined winner: door 2 and criterion 33a give the order `whatsapp`, `celular`, `telefone`/`phone`, first valid cell wins, and the built-in headers win over a custom field with the same label; H3 a trunk `0` ("(011) 98765-4321") passed as an international number: criterion 33 now strips one leading `0` and accepts a number without `+`/`00` only as Brazilian (10-11 digits, or 12-13 starting with `55`)
 
