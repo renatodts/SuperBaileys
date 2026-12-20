@@ -14,7 +14,7 @@ import type { Me } from '../../../lib/types';
 import { TopBar, useRealtime } from '../../chrome';
 import { ErrorLine } from '../../ui';
 import { Avatar, Icon } from '../../visual';
-import { TagChips } from '../contacts';
+import { TagEditor } from '../tags';
 
 /** The contact page (08-crm criteria 8-12, 28, 31). */
 export function ContactView({ me, id }: { me: Me; id: string }) {
@@ -67,7 +67,9 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
             Carregando contato…
           </p>
         )}
-        {contact && <ContactBody contact={contact} onChange={setContact} />}
+        {contact && (
+          <ContactBody contact={contact} onChange={setContact} reload={() => void load()} />
+        )}
       </main>
     </div>
   );
@@ -76,20 +78,23 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
 function ContactBody({
   contact,
   onChange,
+  reload,
 }: {
   contact: ContactDetail;
   onChange: (c: ContactDetail) => void;
+  reload: () => void;
 }) {
   return (
     <>
       <NameHeader contact={contact} onChange={onChange} />
       <section aria-label="Etiquetas">
         <h2>Etiquetas</h2>
-        {contact.tags.length === 0 ? (
-          <p className="muted">Sem etiquetas.</p>
-        ) : (
-          <TagChips tags={contact.tags} />
-        )}
+        <TagEditor
+          contactId={contact.id}
+          companyId={contact.company.id}
+          tags={contact.tags}
+          onChanged={reload}
+        />
       </section>
       <section aria-label="Histórico">
         <h2>Conversas</h2>

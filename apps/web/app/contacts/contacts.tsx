@@ -6,6 +6,7 @@ import { type ContactPage, contactName, phoneLabel, type TagView } from '../../l
 import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
 import { Tabs } from '../ui';
+import { TagsAdmin, useTags } from './tags';
 
 type Tab = 'contacts' | 'tags' | 'fields';
 
@@ -14,6 +15,8 @@ export function Contacts({ me }: { me: Me }) {
   const managed = me.companies.filter((c) => c.role === 'admin');
   const [tab, setTab] = useState<Tab>('contacts');
   const tabs: { id: Tab; label: string }[] = [{ id: 'contacts', label: 'Contatos' }];
+  // Criterion 14: only company admins and masters see the definition tabs.
+  if (managed.length > 0) tabs.push({ id: 'tags', label: 'Etiquetas' });
   return (
     <div className="app">
       <TopBar me={me} current="contacts" />
@@ -22,6 +25,7 @@ export function Contacts({ me }: { me: Me }) {
         <p className="muted">Os clientes das suas empresas, com etiquetas, campos e histórico.</p>
         {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
         {tab === 'contacts' && <ContactList me={me} managed={managed} />}
+        {tab === 'tags' && <TagsAdmin companies={managed} />}
       </main>
     </div>
   );
@@ -49,6 +53,7 @@ function ContactList({ me }: { me: Me; managed: Me['companies'] }) {
   const [data, setData] = useState<ContactPage | null>(null);
   const [failed, setFailed] = useState(false);
   const manyCompanies = me.companies.length > 1;
+  const { tags } = useTags(companyId || null);
 
   // Debounced search: the api filters (criterion 3).
   useEffect(() => {
@@ -115,6 +120,25 @@ function ContactList({ me }: { me: Me; managed: Me['companies'] }) {
             {me.companies.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {tags && tags.length > 0 && (
+          <select
+            aria-label="Etiqueta"
+            value={tagId}
+            onChange={(e) => {
+              setTagId(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">Todas as etiquetas</option>
+            {tags.map((t) => (
+              <option key={t.id} value={t.id}>
+                {manyCompanies && !companyId
+                  ? `${t.name} (${me.companies.find((c) => c.id === t.companyId)?.name ?? ''})`
+                  : t.name}
               </option>
             ))}
           </select>

@@ -368,3 +368,141 @@ describe('S1: list and contact page', () => {
     expect((await ana.get(`/contacts/${c.noName}/activity?before=x`)).statusCode).toBe(400);
   });
 });
+
+describe('S2: tags', () => {
+  const tag = { vip: '', lead: '' };
+
+  it('agents may not create, rename or delete tags (14)', async () => {
+    const ana = await as('ana');
+    expect(
+      (await ana.post('/tags', { companyId: id.x, name: 'VIP', color: 'red' })).statusCode,
+    ).toBe(403);
+    const carla = await as('carla');
+    // a company the caller is not in answers 404, not 403
+    expect(
+      (await carla.post('/tags', { companyId: id.x, name: 'VIP', color: 'red' })).statusCode,
+    ).toBe(404);
+  });
+
+  it('an admin creates tags; same name ignoring case refused per company; colours limited (15, 20)', async () => {
+    const bruno = await as('bruno');
+    const res = await bruno.post('/tags', { companyId: id.x, name: ' VIP ', color: 'red' });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ name: 'VIP', color: 'red', companyId: id.x, contacts: 0 });
+    tag.vip = res.json().id;
+    expect(
+      (await bruno.post('/tags', { companyId: id.x, name: 'vip', color: 'blue' })).json(),
+    ).toEqual({ error: 'tag_exists' });
+    expect(
+      (await bruno.post('/tags', { companyId: id.x, name: 'Lead', color: 'pink' })).statusCode,
+    ).toBe(400);
+    expect(
+      (await bruno.post('/tags', { companyId: id.x, name: 'x'.repeat(41), color: 'red' }))
+        .statusCode,
+    ).toBe(400);
+    tag.lead = (
+      await bruno.post('/tags', { companyId: id.x, name: 'Lead quente', color: 'orange' })
+    ).json().id;
+    // the same name in another company is fine (master creates it there)
+    const mara = await as('mara');
+    expect(
+      (await mara.post('/tags', { companyId: id.y, name: 'VIP', color: 'green' })).statusCode,
+    ).toBe(201);
+    const audits = await owner.db
+      .select()
+      .from(schema.auditLog)
+      .where(and(eq(schema.auditLog.targetId, tag.vip), eq(schema.auditLog.action, 'tag.create')));
+    expect(audits).toHaveLength(1);
+  });
+
+  it('stops at 100 tags per company (15)', async () => {
+    const mara = await as('mara');
+    for (let i = 1; i < 100; i++) {
+      const r = await mara.post('/tags', { companyId: id.y, name: `t${i}`, color: 'gray' });
+      expect(r.statusCode).toBe(201);
+    }
+    const over = await mara.post('/tags', { companyId: id.y, name: 'um a mais', color: 'gray' });
+    expect(over.statusCode).toBe(422);
+    expect(over.json()).toMatchObject({ error: 'limit_reached', limit: 'tags' });
+  });
+
+  it('any member tags and untags; twice is a no-op; audited; realtime (18, 20)', async () => {
+    const ana = await as('ana');
+    events.length = 0;
+    expect((await ana.put(`/contacts/${c.ana}/tags/${tag.vip}`)).statusCode).toBe(204);
+    expect((await ana.put(`/contacts/${c.ana}/tags/${tag.vip}`)).statusCode).toBe(204);
+    expect((await ana.put(`/contacts/${c.ana}/tags/${tag.lead}`)).statusCode).toBe(204);
+    const detail = (await ana.get(`/contacts/${c.ana}`)).json();
+    expect(detail.tags.map((t: { name: string }) => t.name)).toEqual(['Lead quente', 'VIP']);
+    await waitFor(() => events.some((e) => e.contactId === c.ana));
+    const adds = await owner.db
+      .select()
+      .from(schema.auditLog)
+      .where(
+        and(eq(schema.auditLog.targetId, c.ana), eq(schema.auditLog.action, 'contact.tag_add')),
+      );
+    expect(adds.map((a) => a.detail)).toEqual(
+      expect.arrayContaining([{ tag: 'VIP' }, { tag: 'Lead quente' }]),
+    );
+    expect(adds).toHaveLength(2);
+    expect((await ana.del(`/contacts/${c.ana}/tags/${tag.lead}`)).statusCode).toBe(204);
+    expect((await ana.del(`/contacts/${c.ana}/tags/${tag.lead}`)).statusCode).toBe(204);
+    const removes = await owner.db
+      .select()
+      .from(schema.auditLog)
+      .where(
+        and(eq(schema.auditLog.targetId, c.ana), eq(schema.auditLog.action, 'contact.tag_remove')),
+      );
+    expect(removes).toHaveLength(1);
+  });
+
+  it('a tag of another company cannot go on the contact (19)', async () => {
+    const mara = await as('mara');
+    const yTags = (await mara.get(`/tags?companyId=${id.y}`)).json();
+    const yVip = yTags.find((t: { name: string }) => t.name === 'VIP').id;
+    expect((await mara.put(`/contacts/${c.ana}/tags/${yVip}`)).statusCode).toBe(404);
+    const carla = await as('carla');
+    expect((await carla.put(`/contacts/${c.ana}/tags/${tag.vip}`)).statusCode).toBe(404);
+  });
+
+  it('filters the list by tag and lists tags with counts (15, 21)', async () => {
+    const ana = await as('ana');
+    const list = (await ana.get(`/contacts?tagId=${tag.vip}`)).json();
+    expect(list.total).toBe(1);
+    expect(list.items[0]).toMatchObject({ id: c.ana, tags: [{ name: 'VIP', color: 'red' }] });
+    const tags = (await ana.get(`/tags?companyId=${id.x}`)).json();
+    expect(tags.find((t: { id: string }) => t.id === tag.vip)).toMatchObject({ contacts: 1 });
+    // Ana sees no tag of company Y
+    expect(
+      (await ana.get('/tags')).json().every((t: { companyId: string }) => t.companyId === id.x),
+    ).toBe(true);
+  });
+
+  it('renames and recolours a tag; every contact shows it (16)', async () => {
+    const bruno = await as('bruno');
+    const res = await bruno.patch(`/tags/${tag.vip}`, { name: 'Cliente VIP', color: 'purple' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ name: 'Cliente VIP', color: 'purple' });
+    expect((await bruno.patch(`/tags/${tag.vip}`, { name: 'lead QUENTE' })).json()).toEqual({
+      error: 'tag_exists',
+    });
+    expect((await (await as('ana')).patch(`/tags/${tag.vip}`, { name: 'x' })).statusCode).toBe(403);
+    const detail = (await bruno.get(`/contacts/${c.ana}`)).json();
+    expect(detail.tags).toEqual([{ id: tag.vip, name: 'Cliente VIP', color: 'purple' }]);
+  });
+
+  it('deleting a tag removes its links and keeps the contacts (17)', async () => {
+    expect((await (await as('ana')).del(`/tags/${tag.vip}`)).statusCode).toBe(403);
+    const bruno = await as('bruno');
+    expect((await bruno.del(`/tags/${tag.vip}`)).statusCode).toBe(204);
+    const detail = (await bruno.get(`/contacts/${c.ana}`)).json();
+    expect(detail.tags).toEqual([]);
+    expect(detail.name).toBe('ana');
+    const links = await owner.db
+      .select()
+      .from(schema.contactTags)
+      .where(eq(schema.contactTags.tagId, tag.vip));
+    expect(links).toHaveLength(0);
+    expect((await bruno.del(`/tags/${tag.vip}`)).statusCode).toBe(404);
+  });
+});

@@ -3,7 +3,16 @@ import { alias } from 'drizzle-orm/pg-core';
 import { audit } from './accounts.js';
 import type { Tx } from './client.js';
 import { type Actor, InboxError } from './inbox.js';
-import { auditLog, companies, contacts, conversations, users, waNumbers } from './schema.js';
+import {
+  auditLog,
+  companies,
+  contacts,
+  contactTags,
+  conversations,
+  tags,
+  users,
+  waNumbers,
+} from './schema.js';
 
 // CRM (08-crm, AD-028): every rule that decides what a user sees or may change lives here, so the
 // tests reach it. Routes call these inside `withTenant` (RLS, AD-003, AD-018).
@@ -318,4 +327,231 @@ export async function contactActivity(
     })),
     nextCursor: rows.length > CONTACT_PAGE && last ? last.id : null,
   };
+}
+
+// ------------------------------------------------------------------ tags (S2, criteria 14-21)
+
+export const TAG_LIMIT = 100;
+export const TAG_NAME_MAX = 40;
+export const TAG_COLORS = [
+  'gray',
+  'red',
+  'orange',
+  'yellow',
+  'green',
+  'teal',
+  'blue',
+  'purple',
+] as const;
+export type TagColor = (typeof TAG_COLORS)[number];
+
+export interface TagDef extends TagView {
+  companyId: string;
+  contacts: number;
+}
+
+/** Trimmed tag name of 1-40 characters (criterion 15). */
+export function cleanTagName(raw: string): string {
+  const name = raw.trim().replace(/\s+/g, ' ');
+  if (name.length < 1 || name.length > TAG_NAME_MAX) throw new InboxError(400, 'invalid_request');
+  return name;
+}
+
+function assertColor(color: string): TagColor {
+  if (!(TAG_COLORS as readonly string[]).includes(color)) {
+    throw new InboxError(400, 'invalid_request');
+  }
+  return color as TagColor;
+}
+
+/** Tags of one company, or of every company in scope; A-Z ignoring case and accents. */
+export async function listTags(tx: Tx, companyId?: string): Promise<TagDef[]> {
+  const rows = await tx.execute<{
+    id: string;
+    company_id: string;
+    name: string;
+    color: string;
+    contacts: number;
+  }>(sql`
+    select t.id, t.company_id, t.name, t.color,
+      (select count(*)::int from contact_tags ct where ct.tag_id = t.id) as contacts
+    from tags t
+    ${companyId ? sql`where t.company_id = ${companyId}::uuid` : sql``}
+    order by ${foldSql(sql`t.name`)}, t.id
+  `);
+  return rows.map((r) => ({
+    id: r.id,
+    companyId: r.company_id,
+    name: r.name,
+    color: r.color,
+    contacts: r.contacts,
+  }));
+}
+
+async function companyOf(tx: Tx, companyId: string) {
+  const [co] = await tx
+    .select({ id: companies.id, agencyId: companies.agencyId })
+    .from(companies)
+    .where(eq(companies.id, companyId));
+  if (!co) throw new InboxError(404, 'not_found');
+  return co;
+}
+
+const isUnique = (err: unknown) =>
+  (err as { code?: string })?.code === '23505' ||
+  (err as { cause?: { code?: string } })?.cause?.code === '23505';
+
+/** A savepoint, so a unique violation answers 409 without aborting the request's transaction. */
+async function unique<T>(tx: Tx, code: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  try {
+    return await tx.transaction(fn);
+  } catch (err) {
+    if (isUnique(err)) throw new InboxError(409, code);
+    throw err;
+  }
+}
+
+export async function createTag(
+  tx: Tx,
+  actor: Actor,
+  input: { companyId: string; name: string; color: string },
+): Promise<TagDef> {
+  assertCanManage(actor, input.companyId);
+  const co = await companyOf(tx, input.companyId);
+  const name = cleanTagName(input.name);
+  const color = assertColor(input.color);
+  // Serialise creations of one company so the limit holds under concurrency.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tags:${co.id}`}))`);
+  const [n] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(tags)
+    .where(eq(tags.companyId, co.id));
+  if ((n?.n ?? 0) >= TAG_LIMIT) throw new InboxError(422, 'limit_reached', { limit: 'tags' });
+  const tag = await unique(tx, 'tag_exists', async (sp) => {
+    const [t] = await sp
+      .insert(tags)
+      .values({ agencyId: co.agencyId, companyId: co.id, name, color })
+      .returning();
+    if (!t) throw new Error('tag insert returned nothing');
+    return t;
+  });
+  await audit(tx, actor, {
+    agencyId: co.agencyId,
+    companyId: co.id,
+    action: 'tag.create',
+    targetType: 'tag',
+    targetId: tag.id,
+    detail: { name, color },
+  });
+  return { id: tag.id, companyId: co.id, name, color, contacts: 0 };
+}
+
+async function loadTag(tx: Tx, id: string) {
+  const [t] = await tx.select().from(tags).where(eq(tags.id, id)).for('update');
+  if (!t) throw new InboxError(404, 'not_found');
+  return t;
+}
+
+/** Rename or recolour (criterion 16); returns the company it touched, or null when unchanged. */
+export async function updateTag(
+  tx: Tx,
+  id: string,
+  actor: Actor,
+  patch: { name?: string; color?: string },
+): Promise<{ agencyId: string; companyId: string } | null> {
+  const t = await loadTag(tx, id);
+  assertCanManage(actor, t.companyId);
+  const set: { name?: string; color?: string } = {};
+  if (patch.name !== undefined) {
+    const name = cleanTagName(patch.name);
+    if (name !== t.name) set.name = name;
+  }
+  if (patch.color !== undefined) {
+    const color = assertColor(patch.color);
+    if (color !== t.color) set.color = color;
+  }
+  if (Object.keys(set).length === 0) return null;
+  await unique(tx, 'tag_exists', (sp) => sp.update(tags).set(set).where(eq(tags.id, id)));
+  await audit(tx, actor, {
+    agencyId: t.agencyId,
+    companyId: t.companyId,
+    action: 'tag.update',
+    targetType: 'tag',
+    targetId: id,
+    detail: { from: { name: t.name, color: t.color }, to: set },
+  });
+  return { agencyId: t.agencyId, companyId: t.companyId };
+}
+
+/** Deletes the tag and its links; the contacts stay (criterion 17). */
+export async function deleteTag(
+  tx: Tx,
+  id: string,
+  actor: Actor,
+): Promise<{ agencyId: string; companyId: string }> {
+  const t = await loadTag(tx, id);
+  assertCanManage(actor, t.companyId);
+  const [n] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(contactTags)
+    .where(eq(contactTags.tagId, id));
+  await tx.delete(tags).where(eq(tags.id, id));
+  await audit(tx, actor, {
+    agencyId: t.agencyId,
+    companyId: t.companyId,
+    action: 'tag.delete',
+    targetType: 'tag',
+    targetId: id,
+    detail: { name: t.name, contacts: n?.n ?? 0 },
+  });
+  return { agencyId: t.agencyId, companyId: t.companyId };
+}
+
+/**
+ * Puts a tag on a contact or takes it off (criteria 18-20). A tag of another company answers 404;
+ * adding twice or removing an absent one changes nothing (null).
+ */
+export async function setContactTag(
+  tx: Tx,
+  contactId: string,
+  tagId: string,
+  actor: Actor,
+  on: boolean,
+): Promise<ContactChanged | null> {
+  const [c] = await tx.select().from(contacts).where(eq(contacts.id, contactId)).for('update');
+  if (!c) throw new InboxError(404, 'not_found');
+  assertMember(actor, c.companyId);
+  const [t] = await tx.select().from(tags).where(eq(tags.id, tagId));
+  if (!t || t.companyId !== c.companyId) throw new InboxError(404, 'not_found');
+  let changed: boolean;
+  if (on) {
+    const rows = await tx
+      .insert(contactTags)
+      .values({
+        contactId,
+        tagId,
+        agencyId: c.agencyId,
+        companyId: c.companyId,
+        createdBy: actor.id,
+      })
+      .onConflictDoNothing()
+      .returning({ tagId: contactTags.tagId });
+    changed = rows.length > 0;
+  } else {
+    const rows = await tx
+      .delete(contactTags)
+      .where(and(eq(contactTags.contactId, contactId), eq(contactTags.tagId, tagId)))
+      .returning({ tagId: contactTags.tagId });
+    changed = rows.length > 0;
+  }
+  if (!changed) return null;
+  await audit(tx, actor, {
+    agencyId: c.agencyId,
+    companyId: c.companyId,
+    action: on ? 'contact.tag_add' : 'contact.tag_remove',
+    targetType: 'contact',
+    targetId: contactId,
+    detail: { tag: t.name },
+  });
+  return { agencyId: c.agencyId, companyId: c.companyId, contactId };
 }
