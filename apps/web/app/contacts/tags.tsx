@@ -90,6 +90,7 @@ export function TagEditor({
       </span>
       {available.length > 0 && (
         <select
+          className="tag-picker"
           aria-label="Adicionar etiqueta"
           value=""
           disabled={busy}

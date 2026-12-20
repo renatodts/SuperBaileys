@@ -466,7 +466,7 @@
   gap: 10px;
   align-items: center;
 }
-.tag-editor > select {
+.tag-editor > select.tag-picker {
   width: auto;
   min-height: 34px;
   padding-block: 6px;
