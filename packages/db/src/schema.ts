@@ -627,7 +627,7 @@ export const aiConnections = pgTable(
   ],
 );
 
-/** AI agents of a company (13-ai-agents door 1); composite FK to the connection in 0017. */
+/** AI agents of a company (13-ai-agents door 1); composite FK to the connection in 0018. */
 export const aiAgents = pgTable(
   'ai_agents',
   {
