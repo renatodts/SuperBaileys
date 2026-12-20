@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-20 - product-owner proxy: "Aprovado, pode construir o esqueleto assim e depois partir pro gateway do Baileys." - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** Renato, 2026-12-20: "Sim, pode ser por feature. mantenha elas, no entanto, atualizando o nosso painel de status =)" - each feature runs in its own thread; this one stops after the skeleton lands on main. Built mid-way: api health also checks S3 (added to Surface, criteria 2 and 4).
-**Review:** pending
+**Review:** sent at d0936f9
 **Fix pass:** pending
 **Break the plan:** round 1 - critical: 1 - C1 app role never wired: added `DATABASE_OWNER_URL`/`APP_DB_PASSWORD`, `ensureAppRole()`, boot check (criterion 20); high: H1 bypass flag dropped for owner-pool `withSystem`, settings transaction-local; H2 company-level RLS (criterion 21); H3 `rls-coverage` test (22); H4 all secrets checked, only web/api published (6, 18); H5 MinIO archived -> SeaweedFS behind S3 API, asked as Q4; H6 migration advisory lock (23); H7 web rendered per request with `API_INTERNAL_URL` (4); H8 local `pnpm verify` is the gate, CI a signal (19, Problem)
 
