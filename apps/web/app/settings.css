@@ -1,0 +1,420 @@
+/* Account entry and system status */
+.login,
+.health {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 24px;
+}
+.login {
+  background:
+    radial-gradient(
+      ellipse at 20% 70%,
+      color-mix(in srgb, var(--brand) 20%, transparent),
+      transparent 47%
+    ),
+    radial-gradient(ellipse at 85% 25%, light-dark(#a3bbcf99, #56718855), transparent 53%);
+}
+.login form,
+.health ul {
+  width: min(420px, 100%);
+  min-width: 0;
+  display: grid;
+  gap: 18px;
+  padding: clamp(24px, 5vw, 38px);
+  border-radius: 28px;
+  background: var(--glass);
+  backdrop-filter: blur(28px);
+  box-shadow: var(--shadow), var(--shine);
+  border: 1px solid var(--rim);
+  overflow-wrap: anywhere;
+}
+.brand-login {
+  font-size: 21px;
+  margin-bottom: 10px;
+}
+.brand-login img,
+.brand-login .emblem {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+}
+.login label,
+.inline label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+.login input,
+.login button {
+  min-height: 46px;
+}
+.login button {
+  margin-top: 6px;
+}
+.login form > a {
+  text-align: center;
+}
+.health {
+  align-content: center;
+  gap: 12px;
+}
+.health ul {
+  list-style: none;
+}
+.health li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.page {
+  padding: clamp(24px, 4vw, 62px) max(3.5vw, calc((100% - 1190px) / 2));
+  overflow-wrap: anywhere;
+}
+.page .tabs {
+  margin: 22px 0 30px;
+}
+.page h1 + .muted,
+.identity p {
+  margin-top: 8px;
+}
+.page h2 {
+  margin: 32px 0 14px;
+}
+.page p:not(.empty) {
+  margin-block: 10px;
+}
+.page form.inline,
+.once {
+  display: flex;
+  align-items: end;
+  gap: 16px;
+  flex-wrap: wrap;
+  background: var(--glass);
+  border: 1px solid var(--rim);
+  box-shadow: var(--shine);
+  padding: 22px;
+  margin-block: 16px 24px;
+  border-radius: 18px;
+}
+.page form.inline label {
+  flex: 1 1 160px;
+}
+.inline input,
+.inline select {
+  font-weight: 400;
+}
+.page :where(form.inline) button {
+  min-height: 41px;
+}
+.page form[aria-label="Nova agência"] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.page :where(form[aria-label="Nova agência"]) button {
+  justify-self: start;
+}
+.creation summary {
+  list-style: none;
+  min-height: 40px;
+  padding-inline: 18px;
+}
+.creation summary::-webkit-details-marker {
+  display: none;
+}
+.creation summary::before {
+  content: "+";
+  font-size: 21px;
+  line-height: 1;
+}
+.creation[open] summary::before {
+  content: "−";
+}
+.creation:not([open]) + h2 {
+  margin: -32px 0 20px;
+  pointer-events: none;
+}
+.creation:not([open]) {
+  text-align: right;
+}
+.creation + form {
+  margin-top: 14px;
+}
+.row-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-block: 8px;
+}
+.row-actions select {
+  width: auto;
+}
+.page table {
+  width: 100%;
+  border-spacing: 0;
+  text-align: left;
+  border-radius: 18px;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  box-shadow: var(--shine);
+}
+.page th,
+.page td {
+  padding: 16px;
+  vertical-align: middle;
+}
+.page th {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.page thead th {
+  background: var(--hover);
+  white-space: nowrap;
+}
+.page thead th:where(:first-child) {
+  border-top-left-radius: 17px;
+}
+.page thead th:where(:last-child) {
+  border-top-right-radius: 17px;
+}
+.page tr + tr td,
+.page tr + tr th,
+.page thead + tbody td {
+  border-top: 1px solid var(--line);
+}
+.page tbody tr:hover {
+  background: var(--hover);
+}
+.page td:first-child {
+  font-weight: 500;
+}
+.page td .muted {
+  font-size: 13px;
+}
+.page td .actions {
+  gap: 6px;
+}
+.page td button,
+.page td select {
+  font-size: 13px;
+  padding: 7px 12px;
+  min-height: 34px;
+}
+.page td form.inline {
+  padding: 12px;
+  gap: 10px;
+  margin: 10px 0;
+}
+.page tr.editing td {
+  vertical-align: top;
+}
+.page tr.editing td:last-child {
+  width: 33%;
+}
+.page .archived {
+  color: var(--muted);
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  color: var(--success);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 12px;
+  border-radius: 40px;
+  padding: 4px 10px;
+}
+.badge::before {
+  content: "";
+  background: currentColor;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+.badge.warn {
+  color: var(--amber);
+}
+.badge.neutral {
+  color: var(--muted);
+}
+.once {
+  display: grid;
+  gap: 6px;
+  background: var(--tint);
+}
+.once code {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.numbers h1 ~ form.inline {
+  margin-top: 26px;
+}
+.qr {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+}
+.qr strong {
+  font-size: 19px;
+}
+.qr .code {
+  background: #fff;
+  padding: 12px;
+  border-radius: 14px;
+  width: min(275px, 100%);
+}
+.qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.profile {
+  padding-inline: max(4vw, calc((100% - 860px) / 2));
+}
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.identity .avatar {
+  width: 64px;
+  height: 64px;
+  font-size: 22px;
+}
+.identity p.muted {
+  margin: 4px 0 0;
+}
+.brand-settings .color-field,
+.brand-preview {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.color-field input[type="color"] {
+  width: 60px;
+  padding: 4px;
+}
+.brand-preview {
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--hover);
+}
+.preview-link {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.logo-preview {
+  max-width: 200px;
+  max-height: 96px;
+  background: white;
+  padding: 8px;
+  border-radius: 12px;
+}
+.button:focus-within {
+  outline: 2px solid var(--accent);
+}
+@media (max-width: 1250px) {
+  .page th,
+  .page td {
+    padding: 12px 10px;
+  }
+}
+@media (max-width: 950px) {
+  .page {
+    padding: 24px 16px;
+  }
+  .page form.inline {
+    padding: 16px;
+  }
+  .page .tabs {
+    gap: 2px;
+    margin: 18px 0 22px;
+  }
+  .page :where(.tabs) button {
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+  .page table:has(thead),
+  .page table:has(thead) tbody {
+    display: block;
+    border: none;
+    box-shadow: none;
+    background: none;
+  }
+  .page thead {
+    position: absolute;
+    clip-path: inset(50%);
+    height: 1px;
+    width: 1px;
+    overflow: hidden;
+  }
+  .page thead + tbody tr {
+    display: grid;
+    gap: 12px;
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 12px;
+    background: var(--glass);
+    border: 1px solid var(--rim);
+  }
+  .page thead + tbody tr td,
+  .page :where(tr.editing) td:last-child {
+    display: block;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    width: auto;
+  }
+  .page td[data-label]:not([data-label=""]):not([data-label="Ações"])::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+    margin-bottom: 2px;
+  }
+  .page tbody tr td:first-child {
+    font-size: 16px;
+  }
+  .page tbody tr td:last-child:empty {
+    display: none;
+  }
+  .page td button,
+  .page td select {
+    min-height: 38px;
+  }
+}
+@media (max-width: 660px) {
+  .page form.inline,
+  .page form[aria-label="Nova agência"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page :where(form[aria-label="Nova agência"]) button {
+    justify-self: stretch;
+  }
+  .page :where(.tabs) button {
+    flex: 1;
+  }
+  .creation:not([open]) + h2 {
+    margin-top: 16px;
+  }
+  .creation:not([open]) {
+    text-align: left;
+  }
+  .creation summary {
+    width: 100%;
+  }
+  .login {
+    padding: 16px;
+  }
+}

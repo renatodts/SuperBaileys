@@ -57,9 +57,10 @@ function LimitInputs({ limits }: { limits?: Limits }) {
     <>
       {LIMIT_FIELDS.map(([k, label]) => (
         <label key={k}>
-          {label} (vazio = sem limite)
+          {label}
           <input
             name={k}
+            placeholder="Sem limite"
             inputMode="numeric"
             pattern="[0-9]*"
             size={6}
@@ -188,46 +189,48 @@ function Agencies() {
       {link && (
         <OnceLink url={link.url} altUrl={link.alt} note={ONCE_NOTE} onClose={() => setLink(null)} />
       )}
-      <h2>Nova agência</h2>
-      <form className="inline" onSubmit={create} aria-label="Nova agência">
-        <label>
-          Nome
-          <input
-            name="name"
-            required
-            maxLength={80}
-            onChange={(e) => {
-              if (!slugTouched) setSlug(slugify(e.target.value));
-            }}
-          />
-        </label>
-        <label>
-          Identificador
-          <input
-            name="slug"
-            required
-            pattern="[a-z0-9-]{2,60}"
-            value={slug}
-            onChange={(e) => {
-              setSlugTouched(true);
-              setSlug(e.target.value);
-            }}
-          />
-        </label>
-        <label>
-          E-mail do primeiro master
-          <input name="masterEmail" type="email" required />
-        </label>
-        <LimitInputs />
-        <button className="primary" type="submit" disabled={busy}>
-          Criar agência
-        </button>
-      </form>
+      <details className="creation">
+        <summary>Nova agência</summary>
+        <form className="inline" onSubmit={create} aria-label="Nova agência">
+          <label>
+            Nome
+            <input
+              name="name"
+              required
+              maxLength={80}
+              onChange={(e) => {
+                if (!slugTouched) setSlug(slugify(e.target.value));
+              }}
+            />
+          </label>
+          <label>
+            Identificador
+            <input
+              name="slug"
+              required
+              pattern="[a-z0-9-]{2,60}"
+              value={slug}
+              onChange={(e) => {
+                setSlugTouched(true);
+                setSlug(e.target.value);
+              }}
+            />
+          </label>
+          <label>
+            E-mail do primeiro master
+            <input name="masterEmail" type="email" required />
+          </label>
+          <LimitInputs />
+          <button className="primary" type="submit" disabled={busy}>
+            Criar agência
+          </button>
+        </form>
+      </details>
 
       <h2>Agências</h2>
       {list && list.length === 0 && <p className="empty">Nenhuma agência ainda</p>}
       {list && list.length > 0 && (
-        <table>
+        <table className="agencies">
           <thead>
             <tr>
               <th>Agência</th>
@@ -241,25 +244,26 @@ function Agencies() {
           </thead>
           <tbody>
             {list.map((a) => (
-              <tr key={a.id}>
-                <td>
+              <tr key={a.id} className={editing === a.id ? 'editing' : undefined}>
+                <td data-label="Agência">
                   {a.name}
                   <br />
                   <span className="muted">{a.slug}</span>
                 </td>
-                <td>{a.domain ?? '—'}</td>
-                <td>
+                <td data-label="Domínio">{a.domain ?? '—'}</td>
+                <td data-label="Status">
                   <span className={a.status === 'active' ? 'badge' : 'badge warn'}>
                     {a.status === 'active' ? 'Ativa' : 'Bloqueada'}
                   </span>
                 </td>
-                <td>{usageText(a.usage.companies, a.limits.companies)}</td>
-                <td>{usageText(a.usage.numbers, a.limits.numbers)}</td>
-                <td>{usageText(a.usage.users, a.limits.users)}</td>
-                <td>
+                <td data-label="Empresas">{usageText(a.usage.companies, a.limits.companies)}</td>
+                <td data-label="Números">{usageText(a.usage.numbers, a.limits.numbers)}</td>
+                <td data-label="Usuários">{usageText(a.usage.users, a.limits.users)}</td>
+                <td data-label="Ações">
                   <div className="actions">
                     <button
                       type="button"
+                      aria-expanded={editing === a.id}
                       onClick={() => setEditing(editing === a.id ? null : a.id)}
                     >
                       Editar
@@ -356,7 +360,7 @@ function People() {
           E-mail
           <input name="email" type="email" required />
         </label>
-        <button type="submit" disabled={busy}>
+        <button className="primary" type="submit" disabled={busy}>
           Buscar
         </button>
       </form>

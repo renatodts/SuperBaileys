@@ -5,6 +5,7 @@ import { canWork } from '../lib/brand';
 import { api } from '../lib/client';
 import type { Me, NumberItem } from '../lib/types';
 import { BrandMark, useBrand } from './brand';
+import { Avatar, Icon } from './visual';
 
 export interface RealtimeEvent {
   kind: 'conversation' | 'message' | 'number';
@@ -55,26 +56,30 @@ export function TopBar({
     window.location.reload();
   }
   return (
-    <div className="topbar">
+    <header className="topbar">
       <BrandMark />
-      <nav>
+      <nav aria-label="Principal">
         {canWork(me) && (
           <>
             <a href="/" aria-current={current === 'inbox' ? 'page' : undefined}>
+              <Icon name="chat" />
               Conversas
             </a>
             <a href="/numbers" aria-current={current === 'numbers' ? 'page' : undefined}>
+              <Icon name="phone" />
               Números
             </a>
           </>
         )}
         {me.canManageTeam && (
           <a href="/team" aria-current={current === 'team' ? 'page' : undefined}>
+            <Icon name="team" />
             Equipe
           </a>
         )}
         {me.isSuperAdmin && (
           <a href="/admin" aria-current={current === 'admin' ? 'page' : undefined}>
+            <Icon name="admin" />
             Admin
           </a>
         )}
@@ -92,19 +97,21 @@ export function TopBar({
           ))}
         </select>
       )}
-      <span className="spacer" />
-      <a
-        className="who"
-        href="/profile"
-        title="Meu perfil"
-        aria-current={current === 'profile' ? 'page' : undefined}
-      >
-        {me.user.name}
-      </a>
-      <button type="button" onClick={() => void logout()}>
-        Sair
-      </button>
-    </div>
+      <div className="account">
+        <a
+          className="who"
+          href="/profile"
+          title="Meu perfil"
+          aria-current={current === 'profile' ? 'page' : undefined}
+        >
+          <Avatar name={me.user.name} />
+          <span>{me.user.name}</span>
+        </a>
+        <button type="button" aria-label="Sair" title="Sair" onClick={() => void logout()}>
+          <Icon name="logout" />
+        </button>
+      </div>
+    </header>
   );
 }
 

@@ -1,0 +1,65 @@
+const paths = {
+  chat: 'M6 18 3 21l.9-5A9 9 0 1 1 6 18ZM8 10h8m-8 4h5',
+  phone: 'M8 2h8q2 0 2 2v16q0 2-2 2H8q-2 0-2-2V4q0-2 2-2ZM10 5h4m-3 14h2',
+  team: 'M2 20v-1a6 5 0 0 1 12 0v1M8 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8ZM16 4a3.5 3.5 0 0 1 0 7m1 3q5 1 5 6',
+  admin: 'M12 2 3 6v5q0 7 9 11 9-4 9-11V6ZM8.5 12l2.5 2.5 5-5',
+  logout: 'M10 3H5q-2 0-2 2v14q0 2 2 2h5m6-14 5 5-5 5M9 12h12',
+  back: 'm14 5-7 7 7 7',
+  attach: 'm9 12 6-6a2.1 2.1 0 0 1 3 3L9 18a4.25 4.25 0 0 1-6-6l9-9a6.36 6.36 0 0 1 9 9L11 22',
+  mic: 'M9 5a3 3 0 1 1 6 0v7a3 3 0 1 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1m-7 8v3',
+  send: 'm3 3 19 9-19 9 3-9ZM6 12h15',
+  reply: 'm9 5-7 7 7 7v-4q9-1 13 4-1-10-13-10Z',
+  box: 'M3 13 6 4h12l3 9v7H3ZM3 13h5l2 3h4l2-3h5',
+  plus: 'M5 12h14M12 5v14',
+  note: 'M4 3h16v12l-6 6H4ZM14 21v-6h6M8 8h8m-8 4h4',
+  lock: 'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
+  tick: 'm5 12 5 5L20 7',
+  file: 'M5 2h9l5 5v15H5ZM14 2v6h5M9 13h6m-6 4h4',
+};
+
+export function Icon({ name, size = 19 }: { name: keyof typeof paths; size?: number }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}
+
+export function Avatar({ name }: { name: string }) {
+  const words = name.trim().split(/\s+/);
+  const initials =
+    words.length > 1 ? (words[0]?.[0] ?? '') + (words.at(-1)?.[0] ?? '') : name.slice(0, 2);
+  return (
+    <span className="avatar" aria-hidden="true">
+      {name.startsWith('+') ? <Icon name="phone" /> : initials.toUpperCase()}
+    </span>
+  );
+}
+
+export function QuietScene() {
+  return (
+    <div className="scene" aria-hidden="true">
+      <svg aria-hidden="true" viewBox="0 0 900 360" preserveAspectRatio="none">
+        {Array.from({ length: 32 }, (_, i) => {
+          const d = `M-30 ${90 + i * 6} C240 ${60 + i * 11} 360 ${490 - i * 9} 620 ${215 + i * 3} S880 ${30 + i * 6} 960 ${70 + i * 9}`;
+          return <path key={d} d={d} />;
+        })}
+      </svg>
+      <div className="glass-chat">
+        <i />
+        <i />
+        <i />
+      </div>
+    </div>
+  );
+}

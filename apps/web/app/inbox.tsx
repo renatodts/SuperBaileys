@@ -25,6 +25,8 @@ import {
 } from '../lib/read-receipts';
 import type { CanAct, ConversationItem, InboxView, Me, TimelineItem } from '../lib/types';
 import { NumbersBanner, type RealtimeEvent, TopBar, useNumbers, useRealtime } from './chrome';
+import { Modal } from './ui';
+import { Avatar, Icon, QuietScene } from './visual';
 
 type Detail = ConversationItem & { canAct: CanAct; whatsappUnread?: number };
 
@@ -106,6 +108,7 @@ export function Inbox({ me }: { me: Me }) {
       <div className={`inbox${selected ? ' has-chat' : ''}`}>
         <section className="list" aria-label="Conversas">
           <div className="filters">
+            <h1>Conversas</h1>
             <nav className="tabs" aria-label="Visão">
               {VIEWS.map((v) => (
                 <button
@@ -147,16 +150,47 @@ export function Inbox({ me }: { me: Me }) {
               Carregando conversas…
             </p>
           ) : items.length === 0 ? (
-            <p className="empty">Nenhuma conversa por aqui.</p>
+            <div className="empty" role="status">
+              <Icon name="box" size={28} />
+              <strong>
+                {
+                  {
+                    mine: 'Você não tem conversas em atendimento',
+                    waiting: 'Ninguém aguardando',
+                    all: 'Nenhuma conversa por aqui',
+                    resolved: 'Nenhuma conversa resolvida',
+                  }[view]
+                }
+              </strong>
+              {view === 'all' && !companyId ? (
+                numbers?.length === 0 ? (
+                  <a href="/numbers">Ver números de WhatsApp</a>
+                ) : (
+                  <span>Novas conversas aparecerão aqui.</span>
+                )
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setView('all');
+                    setCompanyId('');
+                  }}
+                >
+                  Ver todas as conversas
+                </button>
+              )}
+            </div>
           ) : (
             <ul>
               {items.map((c) => (
                 <li key={c.id}>
                   <button
                     type="button"
+                    className="thread-row"
                     aria-current={c.id === selected}
                     onClick={() => setSelected(c.id)}
                   >
+                    <Avatar name={contactLabel(c.contact)} />
                     <span className="row1">
                       <span className="name">{contactLabel(c.contact)}</span>
                       <span className="time">{timeLabel(c.lastMessageAt)}</span>
@@ -198,7 +232,15 @@ export function Inbox({ me }: { me: Me }) {
           />
         ) : (
           <section className="chat placeholder">
-            <p>Escolha uma conversa.</p>
+            <QuietScene />
+            <div className="welcome">
+              <h2>{items?.length === 0 ? 'Atendimento pelo WhatsApp' : 'Escolha uma conversa'}</h2>
+              <p>
+                {items?.length === 0
+                  ? 'Abra uma conversa para responder ao cliente, deixar notas internas ou transferir o atendimento.'
+                  : 'Selecione um contato na lista para ver o histórico e continuar o atendimento.'}
+              </p>
+            </div>
           </section>
         )}
       </div>
@@ -463,7 +505,10 @@ function Chat({
 
   if (!detail || !messages) {
     return (
-      <section className="chat placeholder" aria-busy="true">
+      <section className="chat placeholder" aria-busy={!error}>
+        <button type="button" className="back" onClick={onBack}>
+          Voltar às conversas
+        </button>
         <p>{error ?? 'Carregando…'}</p>
       </section>
     );
@@ -478,13 +523,15 @@ function Chat({
     <section className="chat" aria-label="Conversa">
       <header>
         <button type="button" className="back" onClick={onBack}>
-          ← Conversas
+          <Icon name="back" />
+          <span className="sr">Conversas</span>
         </button>
-        <div>
+        <Avatar name={contactLabel(detail.contact)} />
+        <div className="contact">
           <h2>{contactLabel(detail.contact)}</h2>
           <div className="sub">
             {detail.contact.phone ? `+${detail.contact.phone} · ` : ''}
-            {detail.company.name} · {detail.number.label} · {ownerLine}
+            {detail.company.name} · {detail.number.label} <span className="owner">{ownerLine}</span>
           </div>
         </div>
         <div className="actions">
@@ -506,6 +553,7 @@ function Chat({
               disabled={busy}
               onClick={a.run}
             >
+              {a.label === 'Resolver' && <Icon name="tick" size={16} />}
               {a.label}
             </button>
           ))}
@@ -541,12 +589,13 @@ function Chat({
           </div>
         )}
         <textarea
+          title="Enter para enviar, Shift + Enter para uma nova linha"
           aria-label={noteMode ? 'Nota interna' : 'Mensagem'}
           placeholder={
             noteMode
               ? 'Nota interna: só a equipe vê'
               : can?.reply
-                ? 'Escreva uma mensagem (Enter envia, Shift+Enter quebra linha)'
+                ? 'Escreva uma mensagem…'
                 : 'Outra pessoa está atendendo. Você pode deixar uma nota interna.'
           }
           value={text}
@@ -563,7 +612,7 @@ function Chat({
         {file && !noteMode && (
           <div className="attachment">
             <span>
-              📎 {file.name} · {fileSize(file.size)}
+              <Icon name="attach" /> {file.name} · {fileSize(file.size)}
             </span>
             <button type="button" className="link" onClick={() => pickFile(null)}>
               remover
@@ -587,7 +636,7 @@ function Chat({
                 disabled={busy || !can?.reply}
                 onClick={() => fileInput.current?.click()}
               >
-                📎
+                <Icon name="attach" />
               </button>
               <VoiceRecorder
                 disabled={busy || !can?.reply}
@@ -596,12 +645,13 @@ function Chat({
               />
             </>
           )}
-          <label>
+          <label className="note-toggle">
             <input
               type="checkbox"
               checked={noteMode}
               onChange={(e) => setNoteMode(e.target.checked)}
             />{' '}
+            <Icon name="note" size={16} />
             Nota interna
           </label>
           <span className="spacer" />
@@ -612,32 +662,31 @@ function Chat({
             onClick={() => void send()}
           >
             {noteMode ? 'Salvar nota' : 'Enviar'}
+            <Icon name={noteMode ? 'lock' : 'send'} size={16} />
           </button>
         </div>
       </div>
       {transferring && (
-        <div className="modal-backdrop">
-          <div className="modal" role="dialog" aria-label="Transferir conversa">
-            <strong>Transferir para</strong>
-            {transferring
-              .filter((u) => u.id !== detail.owner.id)
-              .map((u) => (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => {
-                    setTransferring(null);
-                    void act('transfer', { userId: u.id });
-                  }}
-                >
-                  {u.name}
-                </button>
-              ))}
-            <button type="button" onClick={() => setTransferring(null)}>
-              Cancelar
-            </button>
-          </div>
-        </div>
+        <Modal label="Transferir conversa" onClose={() => setTransferring(null)}>
+          <strong>Transferir para</strong>
+          {transferring
+            .filter((u) => u.id !== detail.owner.id)
+            .map((u) => (
+              <button
+                key={u.id}
+                type="button"
+                onClick={() => {
+                  setTransferring(null);
+                  void act('transfer', { userId: u.id });
+                }}
+              >
+                {u.name}
+              </button>
+            ))}
+          <button type="button" onClick={() => setTransferring(null)}>
+            Cancelar
+          </button>
+        </Modal>
       )}
     </section>
   );
@@ -693,8 +742,14 @@ function Bubble({ m, onReply }: { m: TimelineItem; onReply?: (() => void) | unde
           </span>
         )}
         {onReply && m.kind !== 'note' && !m.deletedAt && (
-          <button type="button" className="link" onClick={onReply}>
-            responder
+          <button
+            type="button"
+            className="link"
+            aria-label="Responder"
+            title="Responder"
+            onClick={onReply}
+          >
+            <Icon name="reply" size={15} />
           </button>
         )}
       </div>
@@ -739,7 +794,9 @@ function MediaContent({ m }: { m: TimelineItem }) {
     default:
       return (
         <div className="doc">
-          <span className="name">📄 {media.fileName ?? 'Documento'}</span>
+          <span className="name">
+            <Icon name="file" /> {media.fileName ?? 'Documento'}
+          </span>
           {media.size !== undefined && <span className="size">{fileSize(media.size)}</span>}
           <a href={url} download={media.fileName ?? true}>
             Baixar
@@ -825,7 +882,7 @@ function VoiceRecorder({
         disabled={disabled}
         onClick={() => void start()}
       >
-        🎤
+        <Icon name="mic" />
       </button>
     );
   }

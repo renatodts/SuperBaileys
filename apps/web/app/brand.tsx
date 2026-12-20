@@ -2,6 +2,7 @@
 
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { type Brand, DEFAULT_BRAND } from '../lib/brand';
+import { Icon } from './visual';
 
 // White-label (06-white-label): the request's brand, loaded once by the root layout.
 
@@ -23,6 +24,11 @@ export function BrandMark({ brand, size = 'bar' }: { brand?: Brand; size?: 'bar'
       {b.logoUrl && !broken && (
         // biome-ignore lint/performance/noImgElement: a same-origin logo; next/image adds nothing here
         <img src={b.logoUrl} alt="" onError={() => setBroken(true)} />
+      )}
+      {!b.logoUrl && b.appName === DEFAULT_BRAND.appName && (
+        <span className="emblem">
+          <Icon name="chat" size={23} />
+        </span>
       )}
       <span>{b.appName}</span>
     </span>

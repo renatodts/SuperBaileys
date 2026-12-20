@@ -6,12 +6,14 @@ export const dynamic = 'force-dynamic';
 export default async function Status() {
   const rows = await fetchStatus(process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:3001');
   return (
-    <main style={{ padding: '2rem' }}>
+    <main className="health">
       <h1>SuperBaileys</h1>
+      <h2>Status dos serviços</h2>
       <ul aria-label="status">
         {rows.map((row) => (
-          <li key={row.name} style={{ color: row.state === 'ok' ? 'green' : 'crimson' }}>
-            {row.name}: {row.state}
+          <li key={row.name}>
+            {row.name}
+            <span className={row.state === 'ok' ? 'badge' : 'badge warn'}>{row.state}</span>
           </li>
         ))}
       </ul>
