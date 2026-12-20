@@ -419,7 +419,7 @@ describe('numbers (criteria 32-34)', () => {
     const started = await carla.post(`/numbers/${added.json().id}/start`);
     expect(started.json()).toMatchObject({ desiredState: 'running' });
     await new Promise((r) => setTimeout(r, 100));
-    expect(nudges).toContain(added.json().id);
+    expect(nudges).toContain(JSON.stringify({ numberId: added.json().id }));
     await withSystem(owner.db, (tx) =>
       tx
         .update(schema.waNumbers)

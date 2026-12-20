@@ -1,0 +1,114 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from '../lib/client';
+import type { Me, NumberItem } from '../lib/types';
+
+export interface RealtimeEvent {
+  kind: 'conversation' | 'message' | 'number';
+  companyId: string;
+  conversationId?: string;
+  numberId?: string;
+}
+
+/** Live changes from `GET /api/events` (AD-016); the browser reconnects on its own. */
+export function useRealtime(onEvent: (e: RealtimeEvent) => void, onReconnect?: () => void) {
+  const handler = useRef(onEvent);
+  handler.current = onEvent;
+  const reconnect = useRef(onReconnect);
+  reconnect.current = onReconnect;
+  useEffect(() => {
+    const source = new EventSource('/api/events');
+    let opened = false;
+    source.addEventListener('change', (msg) => {
+      try {
+        handler.current(JSON.parse((msg as MessageEvent).data) as RealtimeEvent);
+      } catch {
+        // ignore a malformed event
+      }
+    });
+    // after a drop, refetch what may have changed meanwhile
+    source.onopen = () => {
+      if (opened) reconnect.current?.();
+      opened = true;
+    };
+    return () => source.close();
+  }, []);
+}
+
+export function TopBar({ me, current }: { me: Me; current: 'inbox' | 'numbers' }) {
+  async function logout() {
+    await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
+    window.location.href = '/login';
+  }
+  async function switchAgency(agencyId: string) {
+    await api('/me/agency', { method: 'POST', body: { agencyId } });
+    window.location.reload();
+  }
+  return (
+    <div className="topbar">
+      <span className="brand">SuperBaileys</span>
+      <nav>
+        <a href="/" aria-current={current === 'inbox' ? 'page' : undefined}>
+          Conversas
+        </a>
+        <a href="/numbers" aria-current={current === 'numbers' ? 'page' : undefined}>
+          Números
+        </a>
+      </nav>
+      {me.agencies.length > 1 && (
+        <select
+          aria-label="Agência"
+          value={me.activeAgencyId ?? ''}
+          onChange={(e) => void switchAgency(e.target.value)}
+        >
+          {me.agencies.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      )}
+      <span className="spacer" />
+      <span className="who">{me.user.name}</span>
+      <button type="button" onClick={() => void logout()}>
+        Sair
+      </button>
+    </div>
+  );
+}
+
+/** Numbers of the user's companies, refetched on `number` events and every 60 s (criterion 35). */
+export function useNumbers() {
+  const [numbers, setNumbers] = useState<NumberItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      setNumbers(await api<NumberItem[]>('/numbers'));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => void load(), 60_000);
+    return () => clearInterval(t);
+  }, [load]);
+  return { numbers, failed, reload: load };
+}
+
+export function NumbersBanner({ numbers }: { numbers: NumberItem[] | null }) {
+  const problems = (numbers ?? []).filter((n) => n.problem);
+  if (problems.length === 0) return null;
+  return (
+    <div className="banner" role="status">
+      {problems.map((n) => (
+        <p key={n.id}>
+          O número {n.label} ({n.company.name}) está desconectado.{' '}
+          <a href="/numbers">Ver números</a>
+        </p>
+      ))}
+    </div>
+  );
+}

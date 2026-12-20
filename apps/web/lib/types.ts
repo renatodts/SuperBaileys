@@ -1,0 +1,63 @@
+export interface Me {
+  user: { id: string; name: string; email: string };
+  agencies: { id: string; name: string }[];
+  activeAgencyId: string | null;
+  companies: { id: string; name: string; role: 'admin' | 'agent' }[];
+  isMaster: boolean;
+}
+
+export type ConversationStatus = 'waiting' | 'open' | 'resolved';
+
+export interface ConversationItem {
+  id: string;
+  company: { id: string; name: string };
+  number: { id: string; label: string };
+  contact: { id: string; name: string | null; phone: string | null };
+  status: ConversationStatus;
+  owner: { type: 'none' | 'user' | 'bot'; id: string | null; name: string | null };
+  lastMessageAt: string;
+  preview: string | null;
+  unreadCount: number;
+}
+
+export interface CanAct {
+  take: boolean;
+  reply: boolean;
+  transfer: boolean;
+  release: boolean;
+  resolve: boolean;
+}
+
+export interface TimelineItem {
+  id: string;
+  direction: 'in' | 'out' | 'internal';
+  author: { type: string; id: string | null; name: string | null };
+  kind: string;
+  text: string | null;
+  caption: string | null;
+  media: { mimetype?: string; fileName?: string; seconds?: number } | null;
+  location: { latitude: number; longitude: number } | null;
+  quoted: { id: string; text: string | null } | null;
+  status: 'pending' | 'sent' | 'delivered' | 'read' | 'failed' | null;
+  failureReason: string | null;
+  editedAt: string | null;
+  deletedAt: string | null;
+  reactions: { emoji: string; count: number }[];
+  event: { event?: string; actorName?: string; targetName?: string } | null;
+  createdAt: string;
+}
+
+export interface NumberItem {
+  id: string;
+  company: { id: string; name: string };
+  label: string;
+  phone: string | null;
+  status: string;
+  statusReason: string | null;
+  desiredState: string;
+  lastSeenAt: string | null;
+  problem: boolean;
+  canManage: boolean;
+}
+
+export type InboxView = 'mine' | 'waiting' | 'all' | 'resolved';

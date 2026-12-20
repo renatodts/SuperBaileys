@@ -1,0 +1,34 @@
+'use client';
+
+/** Browser-side calls to the api through the web proxy, always with the CSRF header (AD-017). */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string | undefined,
+    readonly body: Record<string, unknown>,
+  ) {
+    super(code ?? `http ${status}`);
+  }
+}
+
+export async function api<T>(
+  path: string,
+  init: { method?: string; body?: unknown } = {},
+): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method: init.method ?? 'GET',
+    headers: {
+      'x-sb-csrf': '1',
+      ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
+    },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    cache: 'no-store',
+  });
+  if (res.status === 401 && typeof window !== 'undefined' && !path.startsWith('/auth/login')) {
+    window.location.href = '/login';
+  }
+  if (res.status === 204) return undefined as T;
+  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) throw new ApiError(res.status, body.error as string | undefined, body);
+  return body as T;
+}

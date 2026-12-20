@@ -660,10 +660,12 @@ describe('updates (criteria 20, 21)', () => {
     expect(m?.text).toBe('depois');
     expect(m?.editedAt).not.toBeNull();
     expect(m?.reactions).toEqual([{ emoji: '👍', count: 2 }]);
+    expect((await conv(cid)).lastMessagePreview).toBe('depois');
     await applyMessageUpdate(app.db, { ...base, change: 'deleted', waMessageId: 'EDIT-1' });
     page = await asUser(id.ana, (tx) => listMessages(tx, cid));
     m = page.items.find((i) => i.kind === 'text');
     expect([m?.text, m?.deletedAt !== null]).toEqual([null, true]);
+    expect((await conv(cid)).lastMessagePreview).toBe('Mensagem apagada');
   });
 
   it('a receipt for an inbound message is not missing', async () => {
