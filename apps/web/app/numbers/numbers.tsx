@@ -97,6 +97,7 @@ export function Numbers({ me }: { me: Me }) {
                 <th>Número</th>
                 <th>Telefone</th>
                 <th>Status</th>
+                <th>Bot</th>
                 <th>Última atividade</th>
                 <th />
               </tr>
@@ -119,6 +120,9 @@ export function Numbers({ me }: { me: Me }) {
                     >
                       {numberStatusLabel(n.status)}
                     </span>
+                  </td>
+                  <td data-label="Bot">
+                    {n.botAgent ? <a href={`/bots/${n.botAgent.id}`}>{n.botAgent.name}</a> : '-'}
                   </td>
                   <td data-label="Última atividade">
                     {n.lastSeenAt ? timeLabel(n.lastSeenAt) : '-'}

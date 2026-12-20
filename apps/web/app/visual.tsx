@@ -21,6 +21,7 @@ const paths = {
   close: 'M6 6l12 12M18 6 6 18',
   sales: 'M3 4h18l-7 8.5V18l-4 2.5v-8Z',
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  bot: 'M5 8h14q2 0 2 2v8q0 2-2 2H5q-2 0-2-2v-8q0-2 2-2ZM12 8V4m-1 0h2M9 13h.01M15 13h.01M9 17h6',
 };
 
 export function Icon({ name, size = 19 }: { name: keyof typeof paths; size?: number }) {

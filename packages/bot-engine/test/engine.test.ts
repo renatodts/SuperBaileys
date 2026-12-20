@@ -276,6 +276,13 @@ describe('questions, conditions and tags (S2)', () => {
       '|02/01/2026|Ana',
     );
   });
+
+  it('drops the comma or space before an empty placeholder', () => {
+    const noName = ctx({ name: null });
+    expect(render('Olá, {{nome}}! Tudo bem?', noName, {})).toBe('Olá! Tudo bem?');
+    expect(render('Pedido {{pedido}} confirmado', noName, {})).toBe('Pedido confirmado');
+    expect(render('Olá, {{nome}}!', ctx(), {})).toBe('Olá, Ana!');
+  });
 });
 
 describe('wantsHuman (criterion 24)', () => {

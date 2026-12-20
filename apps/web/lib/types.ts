@@ -55,7 +55,14 @@ export interface TimelineItem {
   editedAt: string | null;
   deletedAt: string | null;
   reactions: { emoji: string; count: number }[];
-  event: { event?: string; actorName?: string; targetName?: string } | null;
+  event: {
+    event?: string;
+    actorName?: string;
+    targetName?: string;
+    /** 10-bot `bot_start` / `bot_end` */
+    agentName?: string;
+    reason?: string;
+  } | null;
   createdAt: string;
 }
 
@@ -70,6 +77,8 @@ export interface NumberItem {
   lastSeenAt: string | null;
   problem: boolean;
   canManage: boolean;
+  /** The flow agent answering on it (10-bot criterion 6). */
+  botAgent?: { id: string; name: string } | null;
 }
 
 export type InboxView = 'mine' | 'waiting' | 'all' | 'resolved';

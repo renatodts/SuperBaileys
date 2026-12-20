@@ -1,3 +1,4 @@
+import { END_REASON } from './bots';
 import type { InboxView, TimelineItem } from './types';
 
 // Panel wording in Portuguese (03-inbox). Pure functions, covered by test/format.test.ts.
@@ -31,6 +32,8 @@ export const NUMBER_STATUS: Record<string, string> = {
 
 export const numberStatusLabel = (s: string) => NUMBER_STATUS[s] ?? s;
 
+const botName = (n: string | undefined) => (n ? `Bot ${n}` : 'Bot');
+
 /** The history line of a conversation event (criterion 28). */
 export function eventText(e: TimelineItem['event']): string {
   const actor = e?.actorName ?? 'Alguém';
@@ -43,6 +46,11 @@ export function eventText(e: TimelineItem['event']): string {
       return `${actor} devolveu para a fila`;
     case 'resolve':
       return `${actor} resolveu a conversa`;
+    // 10-bot criterion 31
+    case 'bot_start':
+      return `${botName(e.agentName)} começou a atender`;
+    case 'bot_end':
+      return `${botName(e.agentName)} saiu: ${END_REASON[String(e.reason)] ?? 'saiu da conversa'}`;
     default:
       return 'Atualização da conversa';
   }

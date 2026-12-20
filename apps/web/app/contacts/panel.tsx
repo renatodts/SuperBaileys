@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import { type ContactDetail, contactName, phoneLabel } from '../../lib/crm';
+import { BotSwitch } from '../bots/switch';
 import { useRealtime } from '../chrome';
 import { ContactDeals } from '../sales/deals';
 import { Icon } from '../visual';
@@ -84,6 +85,11 @@ export function ContactPanel({
             <span className="muted">{phoneLabel(contact.phone)}</span>
             <span className="muted">{contact.company.name}</span>
           </div>
+          <BotSwitch
+            contactId={contact.id}
+            disabled={contact.botDisabled}
+            onChanged={() => void load()}
+          />
           <section aria-label="Etiquetas do contato">
             <h3>Etiquetas</h3>
             <TagEditor
