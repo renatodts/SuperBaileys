@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// 13-ai-agents criterion 24, changed by 14-ai-step criterion 22: of the worker, only the
+// 13-ai-agents criterion 24, changed by 16-ai-step criterion 22: of the worker, only the
 // `bot-ai` job calls a model; the gateway, the bot engine and the inbox and bot rules never import
 // the AI client.
 

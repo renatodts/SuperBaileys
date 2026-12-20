@@ -42,7 +42,7 @@ export type Step =
     }
   | { type: 'bridge'; flowId: string };
 
-/** A route of a "Chat com IA" step (14-ai-step door 1). */
+/** A route of a "Chat com IA" step (16-ai-step door 1). */
 export interface AiRoute {
   name: string;
   when: string;
@@ -122,7 +122,7 @@ export interface SimResult {
   route?: string;
 }
 
-/** `POST /bot-agents/simulate-ai` (14-ai-step criterion 32). */
+/** `POST /bot-agents/simulate-ai` (16-ai-step criterion 32). */
 export type SimAiResult =
   | (SimResult & {
       ok: true;

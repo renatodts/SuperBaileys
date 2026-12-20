@@ -49,7 +49,7 @@ export const simState = z
         .array(z.object({ question: z.string().max(5000), answer: z.string().max(5000) }))
         .max(200),
       retries: z.number().int().min(0).max(10),
-      // 14-ai-step door 2
+      // 16-ai-step door 2
       flowId: uuid.optional(),
       bridges: z.number().int().min(0).max(10).optional(),
       ai: z

@@ -157,7 +157,7 @@ describe('12-bot-resolve: Resolver and the panel', () => {
   });
 });
 
-describe('14-ai-step in the editor (criteria 1, 3, 24, 28)', () => {
+describe('16-ai-step in the editor (criteria 1, 3, 24, 28)', () => {
   const ai: Flow = {
     version: 1,
     start: 'v',

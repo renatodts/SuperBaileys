@@ -47,7 +47,7 @@ export function Tester({
   const bridgeLines = (r: SimResult): Line[] =>
     (r.bridges ?? []).map((name) => ({ who: 'system', text: `Passou para o fluxo ${name}` }));
 
-  /** An AI step answers with the real model (14-ai-step criteria 32-34). */
+  /** An AI step answers with the real model (16-ai-step criteria 32-34). */
   async function aiTurns(all: Line[], at: SimResult) {
     let lines = all;
     let current = at;

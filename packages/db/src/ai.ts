@@ -834,7 +834,7 @@ export async function duplicateAiAgent(tx: Tx, a: AiActor, id: string): Promise<
 
 export async function deleteAiAgent(tx: Tx, a: AiActor, id: string): Promise<void> {
   const row = await agentRow(tx, a, id, true);
-  // a flow step that names it would break silently (14-ai-step criterion 31)
+  // a flow step that names it would break silently (16-ai-step criterion 31)
   const flows = await flowsUsingAiAgent(tx, row.companyId, id);
   if (flows > 0) throw new InboxError(409, 'agent_in_use', { flows });
   await tx.delete(aiAgents).where(eq(aiAgents.id, id));

@@ -67,7 +67,7 @@ export async function enqueueBotJob(
   }
 }
 
-// "Chat com IA" turns (14-ai-step door 3, AD-036): the model call runs on its own queue, outside
+// "Chat com IA" turns (16-ai-step door 3, AD-036): the model call runs on its own queue, outside
 // the inbox consumer, and applies its answer only if the run is still on `turn`.
 
 export const BOT_AI_QUEUE = 'bot-ai';

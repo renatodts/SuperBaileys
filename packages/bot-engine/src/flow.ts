@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Flow JSON (11-bot door 3; v2 = 14-ai-step door 1). The contract the editor writes, the api
+// Flow JSON (11-bot door 3; v2 = 16-ai-step door 1). The contract the editor writes, the api
 // validates on every save and the worker runs. v2 adds the `ai` and `bridge` steps; a v1 flow
 // parses unchanged.
 
@@ -11,7 +11,7 @@ export const OPTIONS_MAX = 10;
 export const OPTION_LABEL_MAX = 60;
 export const STEP_ID = /^[a-z0-9_-]{1,40}$/;
 export const VAR_NAME = /^[a-z][a-z0-9_]{0,39}$/;
-/** A route's name; the model sees it as tool `route_<name>` (14-ai-step criterion 4). */
+/** A route's name; the model sees it as tool `route_<name>` (16-ai-step criterion 4). */
 export const ROUTE_NAME = /^[a-z][a-z0-9_]{0,29}$/;
 export const RESERVED_ROUTES = ['atendente', 'sem_decisao'];
 export const ROUTES_MAX = 10;

@@ -212,7 +212,8 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: MediaRouteContext
             const out: Converted = await media.converter.toVoiceNote(body).catch(conversionError);
             data = out.data;
             mimetype = 'audio/ogg; codecs=opus';
-            seconds = out.seconds;
+            // WhatsApp shows a voice note of 0 s as broken; a tap shorter than half a second is 1 s
+            seconds = out.seconds !== undefined ? Math.max(1, Math.round(out.seconds)) : undefined;
           }
           const key = sentMediaKey(
             {

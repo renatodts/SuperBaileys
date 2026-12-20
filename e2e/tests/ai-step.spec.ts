@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
-// 14-ai-step in the browser: a "Chat com IA" step in the flow editor (criteria 1, 2, 36, 40) and
+// 16-ai-step in the browser: a "Chat com IA" step in the flow editor (criteria 1, 2, 36, 40) and
 // "Testar" with the AI answering, then calling a route (criteria 33, 34), against a fake
 // OpenAI-compatible provider on 127.0.0.1. Runs at 1280x800 and 390x844.
 

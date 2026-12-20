@@ -96,6 +96,15 @@ export function createFfmpeg(options: FfmpegOptions): AudioConverter {
     toVoiceNote: (input) =>
       run(input, 'out.ogg', [
         '-vn',
+        // Ogg granule positions follow the packets' timestamps; a recording whose timestamps jitter
+        // (Chrome's MediaRecorder rounds them to the millisecond) could put the first page's granule
+        // below its own sample count, an invalid Opus stream that WhatsApp on iPhone refuses to play.
+        // Renumber the timestamps from the decoded samples so the stream always starts at zero
+        // (a real gap in the input is dropped, not kept as silence; MediaRecorder does not make any).
+        '-af',
+        'asetpts=N/SR/TB',
+        '-map_metadata',
+        '-1',
         '-ac',
         '1',
         '-ar',
@@ -104,6 +113,9 @@ export function createFfmpeg(options: FfmpegOptions): AudioConverter {
         'libopus',
         '-b:a',
         '32k',
+        // 20 ms frames, pinned so a libopus default change cannot move the granules (15-voice-ogg)
+        '-frame_duration',
+        '20',
         '-f',
         'ogg',
       ]),
