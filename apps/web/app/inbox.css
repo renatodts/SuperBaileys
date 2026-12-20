@@ -602,3 +602,12 @@ button.link {
     border-left: none;
   }
 }
+
+/* 10-chat-voice-deals S1: the primary button is the microphone when there is nothing to send. */
+.bar > .primary.mic {
+  width: 40px;
+  min-width: 40px;
+  padding-inline: 0;
+  justify-content: center;
+  border-radius: 50%;
+}

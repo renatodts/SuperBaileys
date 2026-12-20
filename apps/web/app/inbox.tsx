@@ -3,6 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, uploadFile } from '../lib/client';
 import {
+  COMPOSER_LABEL,
+  composerAction,
+  composerDisabled,
+  type RecorderState,
+} from '../lib/composer';
+import {
   contactLabel,
   DELIVERY_LABEL,
   errorText,
@@ -24,6 +30,7 @@ import {
   showMarkReadBox,
 } from '../lib/read-receipts';
 import type { CanAct, ConversationItem, InboxView, Me, TimelineItem } from '../lib/types';
+import { browserVoiceDeps, VoiceSession } from '../lib/voice';
 import { NumbersBanner, type RealtimeEvent, TopBar, useNumbers, useRealtime } from './chrome';
 import { ContactPanel } from './contacts/panel';
 import { Modal } from './ui';
@@ -426,12 +433,13 @@ function Chat({
     blob: Blob,
     kind: 'image' | 'audio' | 'document' | 'voice',
     extra: { fileName?: string; caption?: string },
+    conversationId = id,
   ): Promise<boolean> {
     clientId.current ??= crypto.randomUUID();
     setBusy(true);
     setError(null);
     try {
-      await uploadFile(`/conversations/${id}/media`, blob, {
+      await uploadFile(`/conversations/${conversationId}/media`, blob, {
         kind,
         clientMessageId: clientId.current,
         ...(extra.fileName ? { fileName: extra.fileName.slice(0, 200) } : {}),
@@ -454,7 +462,49 @@ function Chat({
     }
   }
 
+  // The voice note behind the primary button (10-chat-voice-deals S1): recorded for this
+  // conversation, sent once, stopped when the conversation closes (criteria 3-9b).
+  const [recorder, setRecorder] = useState<RecorderState>('idle');
+  const [seconds, setSeconds] = useState(0);
+  const voice = useRef<VoiceSession | null>(null);
+  const sendVoice = useRef<(blob: Blob, to: string) => void>(() => {});
+  sendVoice.current = (blob, to) => void sendFile(blob, 'voice', {}, to);
+  useEffect(() => {
+    const v = new VoiceSession(browserVoiceDeps(), {
+      onChange: setRecorder,
+      onError: setError,
+      onSend: (blob, to) => sendVoice.current(blob, to),
+    });
+    voice.current = v;
+    return () => v.dispose();
+  }, []);
+  useEffect(() => {
+    if (recorder !== 'recording') {
+      setSeconds(0);
+      return;
+    }
+    const began = voice.current?.startedAt ?? Date.now();
+    const t = setInterval(() => setSeconds(Math.floor((Date.now() - began) / 1000)), 250);
+    return () => clearInterval(t);
+  }, [recorder]);
+
+  const action = composerAction({ noteMode, text, hasFile: !!file, recorder });
+  const primaryDisabled = composerDisabled({
+    action,
+    busy,
+    canReply: !!detail?.canAct.reply,
+    text,
+    recorder,
+  });
+
+  function primary() {
+    if (action === 'record') void voice.current?.start(id);
+    else if (action === 'send-voice') voice.current?.finish(true);
+    else void send();
+  }
+
   async function send() {
+    if (recorder !== 'idle') return;
     if (file && !noteMode) {
       const kind = uploadKindOf(file.type);
       const caption = kind === 'audio' ? '' : text.trim();
@@ -640,7 +690,7 @@ function Chat({
               void send();
             }
           }}
-          disabled={busy || (!noteMode && !can?.reply)}
+          disabled={busy || recorder !== 'idle' || (!noteMode && !can?.reply)}
         />
         {file && !noteMode && (
           <div className="attachment">
@@ -653,7 +703,7 @@ function Chat({
           </div>
         )}
         <div className="bar">
-          {!noteMode && (
+          {!noteMode && recorder === 'idle' && (
             <>
               <input
                 ref={fileInput}
@@ -671,31 +721,43 @@ function Chat({
               >
                 <Icon name="attach" />
               </button>
-              <VoiceRecorder
-                disabled={busy || !can?.reply}
-                onError={setError}
-                onSend={(blob) => sendFile(blob, 'voice', {})}
-              />
             </>
           )}
-          <label className="note-toggle">
-            <input
-              type="checkbox"
-              checked={noteMode}
-              onChange={(e) => setNoteMode(e.target.checked)}
-            />{' '}
-            <Icon name="note" size={16} />
-            Nota interna
-          </label>
+          {recorder !== 'idle' ? (
+            <span className="recording" role="status">
+              <span className="dot" aria-hidden="true" />{' '}
+              {recorder === 'starting'
+                ? 'Abrindo o microfone…'
+                : `Gravando ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}
+              <button type="button" onClick={() => voice.current?.finish(false)}>
+                Cancelar
+              </button>
+            </span>
+          ) : (
+            <label className="note-toggle">
+              <input
+                type="checkbox"
+                checked={noteMode}
+                onChange={(e) => setNoteMode(e.target.checked)}
+              />{' '}
+              <Icon name="note" size={16} />
+              Nota interna
+            </label>
+          )}
           <span className="spacer" />
           <button
             type="button"
-            className="primary"
-            disabled={busy || (!text.trim() && !(file && !noteMode)) || (!noteMode && !can?.reply)}
-            onClick={() => void send()}
+            className={`primary${action === 'record' ? ' mic' : ''}`}
+            disabled={primaryDisabled}
+            title={action === 'record' ? 'Gravar áudio' : undefined}
+            aria-label={action === 'record' ? 'Gravar áudio' : undefined}
+            onClick={primary}
           >
-            {noteMode ? 'Salvar nota' : 'Enviar'}
-            <Icon name={noteMode ? 'lock' : 'send'} size={16} />
+            {action !== 'record' && COMPOSER_LABEL[action]}
+            <Icon
+              name={action === 'note' ? 'lock' : action === 'record' ? 'mic' : 'send'}
+              size={16}
+            />
           </button>
         </div>
       </div>
@@ -837,98 +899,4 @@ function MediaContent({ m }: { m: TimelineItem }) {
         </div>
       );
   }
-}
-
-/** Records a voice note in the browser and hands it over (criterion 22). */
-function VoiceRecorder({
-  disabled,
-  onError,
-  onSend,
-}: {
-  disabled: boolean;
-  onError: (text: string | null) => void;
-  onSend: (blob: Blob) => Promise<boolean>;
-}) {
-  const [recording, setRecording] = useState(false);
-  const [seconds, setSeconds] = useState(0);
-  const recorder = useRef<MediaRecorder | null>(null);
-  const chunks = useRef<Blob[]>([]);
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
-  const keep = useRef(false);
-
-  const cleanup = useCallback(() => {
-    if (timer.current) clearInterval(timer.current);
-    timer.current = null;
-    for (const t of recorder.current?.stream.getTracks() ?? []) t.stop();
-    recorder.current = null;
-    setRecording(false);
-    setSeconds(0);
-  }, []);
-  useEffect(() => cleanup, [cleanup]);
-
-  async function start() {
-    onError(null);
-    let stream: MediaStream;
-    try {
-      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-        throw new Error('unavailable');
-      }
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      onError('Microfone indisponível');
-      return;
-    }
-    const type = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4'].find((t) =>
-      MediaRecorder.isTypeSupported(t),
-    );
-    const r = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
-    chunks.current = [];
-    keep.current = false;
-    r.ondataavailable = (e) => {
-      if (e.data.size > 0) chunks.current.push(e.data);
-    };
-    r.onstop = () => {
-      const blob = new Blob(chunks.current, { type: r.mimeType || type || 'audio/webm' });
-      const send = keep.current;
-      cleanup();
-      if (send && blob.size > 0) void onSend(blob);
-    };
-    recorder.current = r;
-    r.start();
-    setRecording(true);
-    const began = Date.now();
-    timer.current = setInterval(() => setSeconds(Math.floor((Date.now() - began) / 1000)), 250);
-  }
-
-  function stop(send: boolean) {
-    keep.current = send;
-    if (recorder.current?.state === 'recording') recorder.current.stop();
-    else cleanup();
-  }
-
-  if (!recording) {
-    return (
-      <button
-        type="button"
-        title="Gravar áudio"
-        aria-label="Gravar áudio"
-        disabled={disabled}
-        onClick={() => void start()}
-      >
-        <Icon name="mic" />
-      </button>
-    );
-  }
-  return (
-    <span className="recording" role="status">
-      <span className="dot" aria-hidden="true" /> Gravando {Math.floor(seconds / 60)}:
-      {String(seconds % 60).padStart(2, '0')}
-      <button type="button" onClick={() => stop(false)}>
-        Cancelar
-      </button>
-      <button type="button" className="primary" onClick={() => stop(true)}>
-        Enviar
-      </button>
-    </span>
-  );
 }
