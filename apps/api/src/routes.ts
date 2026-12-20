@@ -52,6 +52,7 @@ import type { Redis } from 'ioredis';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { auditLogin, registerAccountRoutes } from './accounts-routes.js';
+import { registerAiAdminRoutes } from './ai-admin-routes.js';
 import { registerAiRoutes } from './ai-routes.js';
 import { registerBotRoutes } from './bot-routes.js';
 import { registerBrandingRoutes } from './branding-routes.js';
@@ -571,6 +572,9 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   registerSalesRoutes(app, { authed, scoped, idParam, publish });
   registerBotRoutes(app, { authed, scoped, idParam, publish });
   if (deps.ai) registerAiRoutes(app, { authed, scoped, idParam, redis, ...deps.ai });
+  if (deps.ai && deps.ownerDb) {
+    registerAiAdminRoutes(app, { authed, idParam, ownerDb: deps.ownerDb, redis });
+  }
 
   if (deps.media) {
     registerMediaRoutes(app, {

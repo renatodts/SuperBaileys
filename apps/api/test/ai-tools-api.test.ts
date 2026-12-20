@@ -1,0 +1,328 @@
+import { randomBytes } from 'node:crypto';
+import { createAiClient } from '@superbaileys/ai';
+import { type FakeProvider, startFakeProvider } from '@superbaileys/ai/testing';
+import {
+  createDb,
+  createSecretCipher,
+  type DbHandle,
+  hashPassword,
+  schema,
+  withSystem,
+} from '@superbaileys/db';
+import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import { eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { Redis } from 'ioredis';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app.js';
+
+// 18-ai-tools through the api: skills (S3) and Admin › IA (S4), against real Postgres, Redis and
+// a fake provider.
+
+const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
+const run = randomBytes(3).toString('hex');
+const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+const SECRET = 'x'.repeat(40);
+let tdb: TestDatabase;
+let owner: DbHandle;
+let appDb: DbHandle;
+let app: FastifyInstance;
+let p: FakeProvider;
+const logs: string[] = [];
+const PASSWORD = 'correct horse battery';
+const id = { a: '', x: '', y: '', agent: '', agentY: '', conn: '' };
+const email = (n: string) => `${n}-${run}@x.com`;
+
+beforeAll(async () => {
+  p = await startFakeProvider();
+  tdb = await createTestDatabase();
+  owner = createDb(tdb.ownerUrl, { max: 2 });
+  appDb = createDb(tdb.appUrl, { max: 6 });
+  const hash = await hashPassword(PASSWORD);
+  await withSystem(owner.db, async (tx) => {
+    const [a] = await tx
+      .insert(schema.agencies)
+      .values({ name: 'Agência', slug: `a-${run}` })
+      .returning();
+    if (!a) throw new Error('seed');
+    const [x, y] = await tx
+      .insert(schema.companies)
+      .values([
+        { agencyId: a.id, name: 'Padaria' },
+        { agencyId: a.id, name: 'Oficina' },
+      ])
+      .returning();
+    if (!x || !y) throw new Error('seed');
+    const users = await tx
+      .insert(schema.users)
+      .values(
+        ['Sara', 'Bruno', 'Ana', 'Yuri'].map((name) => ({
+          name,
+          email: email(name.toLowerCase()),
+          passwordHash: hash,
+          isSuperAdmin: name === 'Sara',
+        })),
+      )
+      .returning();
+    const u = Object.fromEntries(users.map((r) => [r.name, r.id])) as Record<string, string>;
+    await tx.insert(schema.companyMembers).values([
+      { agencyId: a.id, companyId: x.id, userId: u.Bruno as string, role: 'admin' },
+      { agencyId: a.id, companyId: x.id, userId: u.Ana as string, role: 'agent' },
+      { agencyId: a.id, companyId: y.id, userId: u.Yuri as string, role: 'admin' },
+    ]);
+    const [conn] = await tx
+      .insert(schema.aiConnections)
+      .values({ agencyId: a.id, name: 'Fake', preset: 'custom', baseUrl: p.url })
+      .returning();
+    const [ag, agY] = await tx
+      .insert(schema.aiAgents)
+      .values([
+        {
+          agencyId: a.id,
+          companyId: x.id,
+          name: 'Vendas',
+          connectionId: conn?.id as string,
+          model: 'm',
+        },
+        {
+          agencyId: a.id,
+          companyId: y.id,
+          name: 'Oficina',
+          connectionId: conn?.id as string,
+          model: 'm',
+        },
+      ])
+      .returning();
+    Object.assign(id, {
+      a: a.id,
+      x: x.id,
+      y: y.id,
+      agent: ag?.id,
+      agentY: agY?.id,
+      conn: conn?.id,
+    });
+  });
+  app = buildApp({
+    checks: {},
+    inbox: {
+      db: appDb.db,
+      ownerDb: owner.db,
+      redis,
+      ai: {
+        cfg: {
+          cipher: createSecretCipher(SECRET, 'ai_connections/v1'),
+          privateHosts: ['127.0.0.1'],
+        },
+        client: createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 2000 }),
+      },
+    },
+  });
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
+    logs.push(String(chunk));
+    return (write as (...a: unknown[]) => boolean)(chunk, ...rest);
+  }) as typeof process.stdout.write;
+  await app.ready();
+});
+
+afterAll(async () => {
+  await app.close();
+  redis.disconnect();
+  await appDb.close();
+  await owner.close();
+  await tdb.drop();
+  await p.close();
+});
+
+const CSRF = { 'x-sb-csrf': '1' };
+const cookies = new Map<string, string>();
+
+async function login(name: string) {
+  const cached = cookies.get(name);
+  if (cached) return cached;
+  const res = await app.inject({
+    method: 'POST',
+    url: '/auth/login',
+    headers: { ...CSRF, 'x-forwarded-for': `10.9.3.${name.length}` },
+    payload: { email: email(name), password: PASSWORD },
+  });
+  expect(res.statusCode).toBe(200);
+  const cookie = String(res.headers['set-cookie']).split(';')[0] as string;
+  cookies.set(name, cookie);
+  return cookie;
+}
+
+async function as(name: string) {
+  const cookie = await login(name);
+  const send = (method: 'POST' | 'PATCH') => (url: string, payload?: unknown) =>
+    app.inject({ method, url, headers: { cookie, ...CSRF }, payload: payload ?? {} });
+  return {
+    get: (url: string) => app.inject({ method: 'GET', url, headers: { cookie } }),
+    post: send('POST'),
+    patch: send('PATCH'),
+    del: (url: string) => app.inject({ method: 'DELETE', url, headers: { cookie, ...CSRF } }),
+  };
+}
+
+const skill = (name: string) => ({
+  name,
+  when: 'Quando o cliente perguntar de entrega',
+  content: '# Entrega\nEntregamos em 2 dias úteis.',
+});
+
+describe('18-ai-tools S3: skills', () => {
+  let skillId = '';
+  let globalId = '';
+
+  it('creates, lists and edits a company skill; names are unique ignoring case (20, 21)', async () => {
+    const bruno = await as('bruno');
+    const empty = (await bruno.get(`/ai-skills?companyId=${id.x}`)).json();
+    expect(empty).toEqual({ skills: [], global: [] });
+    const res = await bruno.post('/ai-skills', { companyId: id.x, ...skill('Entrega') });
+    expect(res.statusCode).toBe(201);
+    skillId = res.json().id;
+    const dup = await bruno.post('/ai-skills', { companyId: id.x, ...skill('ENTREGA') });
+    expect([dup.statusCode, dup.json().error]).toEqual([409, 'name_taken']);
+    for (const bad of [
+      { ...skill(''), companyId: id.x },
+      { ...skill('x'.repeat(61)), companyId: id.x },
+      { ...skill('Ok'), when: '', companyId: id.x },
+      { ...skill('Ok'), content: 'x'.repeat(20_001), companyId: id.x },
+    ]) {
+      const r = await bruno.post('/ai-skills', bad);
+      expect([r.statusCode, r.json().error]).toEqual([400, 'invalid_skill']);
+    }
+    const list = (await bruno.get(`/ai-skills?companyId=${id.x}`)).json();
+    expect(list.skills).toEqual([
+      expect.objectContaining({
+        id: skillId,
+        name: 'Entrega',
+        size: skill('x').content.length,
+        agents: 0,
+      }),
+    ]);
+    const patched = await bruno.patch(`/ai-skills/${skillId}`, { content: 'Novo texto' });
+    expect(patched.json()).toMatchObject({ name: 'Entrega', content: 'Novo texto', size: 10 });
+    // another company's admin and an agent of the company get nothing
+    expect((await (await as('yuri')).get(`/ai-skills/${skillId}`)).statusCode).toBe(404);
+    expect((await (await as('ana')).get(`/ai-skills?companyId=${id.x}`)).statusCode).toBe(403);
+  });
+
+  it('only the super-admin writes global skills; agents tick them next to company ones (23, 28)', async () => {
+    const sara = await as('sara');
+    const bruno = await as('bruno');
+    expect((await bruno.get('/admin/ai/skills')).statusCode).toBe(403);
+    expect((await bruno.post('/admin/ai/skills', skill('Global'))).statusCode).toBe(403);
+    const res = await sara.post('/admin/ai/skills', skill('Tom de voz'));
+    expect(res.statusCode).toBe(201);
+    globalId = res.json().id;
+    const list = (await bruno.get(`/ai-skills?companyId=${id.x}`)).json();
+    expect(list.global).toEqual([expect.objectContaining({ id: globalId, name: 'Tom de voz' })]);
+    const ok = await bruno.patch(`/ai-agents/${id.agent}`, { skillIds: [skillId, globalId] });
+    expect(ok.statusCode).toBe(200);
+    expect([...ok.json().skillIds].sort()).toEqual([skillId, globalId].sort());
+    // Yuri's agent may tick the global skill, never Bruno's company skill
+    const yuri = await as('yuri');
+    const bad = await yuri.patch(`/ai-agents/${id.agentY}`, { skillIds: [skillId] });
+    expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_skills']);
+    expect((await yuri.patch(`/ai-agents/${id.agentY}`, { skillIds: [globalId] })).statusCode).toBe(
+      200,
+    );
+    const g = (await sara.get('/admin/ai/skills')).json();
+    expect(g).toEqual([expect.objectContaining({ id: globalId, agents: 2 })]);
+    expect((await bruno.get(`/ai-skills?companyId=${id.x}`)).json().skills[0].agents).toBe(1);
+  });
+
+  it('refuses more than 20 skills on one agent (23)', async () => {
+    const bruno = await as('bruno');
+    const ids: string[] = [];
+    for (let i = 0; i < 21; i++) {
+      ids.push((await bruno.post('/ai-skills', { companyId: id.x, ...skill(`S${i}`) })).json().id);
+    }
+    const bad = await bruno.patch(`/ai-agents/${id.agent}`, { skillIds: ids });
+    expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_skills']);
+    for (const s of ids) await bruno.del(`/ai-skills/${s}`);
+  });
+
+  it('"Testar" offers carregar_skill and answers the skill content (24)', async () => {
+    const bruno = await as('bruno');
+    let n = 0;
+    p.on('/chat/completions', () =>
+      ++n === 1
+        ? {
+            json: {
+              choices: [
+                {
+                  message: {
+                    role: 'assistant',
+                    content: null,
+                    tool_calls: [
+                      {
+                        id: 'k1',
+                        type: 'function',
+                        function: { name: 'carregar_skill', arguments: '{"nome":"entrega"}' },
+                      },
+                      {
+                        id: 'k2',
+                        type: 'function',
+                        function: { name: 'carregar_skill', arguments: '{"nome":"Nada"}' },
+                      },
+                    ],
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 4, completion_tokens: 1 },
+            },
+          }
+        : {
+            json: {
+              choices: [{ message: { role: 'assistant', content: 'Em 2 dias.' } }],
+              usage: { prompt_tokens: 6, completion_tokens: 2 },
+            },
+          },
+    );
+    p.requests.length = 0;
+    const res = (
+      await bruno.post('/ai-agents/test', {
+        companyId: id.x,
+        agentId: id.agent,
+        agent: {
+          connectionId: id.conn,
+          model: 'm',
+          instructions: 'Você atende.',
+          temperature: null,
+          maxTokens: 200,
+          tools: [],
+          skillIds: [skillId, globalId],
+        },
+        messages: [{ role: 'user', content: 'quando chega?' }],
+      })
+    ).json();
+    p.reset('/chat/completions');
+    expect(res).toMatchObject({ ok: true, reply: 'Em 2 dias.' });
+    const first = JSON.parse(p.requests[0]?.body ?? '{}');
+    expect(first.messages[0].content).toContain('- Entrega: Quando o cliente perguntar de entrega');
+    expect(first.messages[0].content).toContain('chame carregar_skill');
+    expect(first.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
+      'carregar_skill',
+    ]);
+    const second = JSON.parse(p.requests[1]?.body ?? '{}');
+    const results = second.messages.filter((m: { role: string }) => m.role === 'tool');
+    expect(results[0].content).toBe('Novo texto');
+    expect(results[1].content).toBe('erro: skill não existe. Skills: Entrega, Tom de voz');
+  });
+
+  it('deleting a skill takes it off every agent (22, 25)', async () => {
+    const bruno = await as('bruno');
+    const sara = await as('sara');
+    expect((await bruno.del(`/ai-skills/${skillId}`)).statusCode).toBe(204);
+    expect((await bruno.get(`/ai-agents/${id.agent}`)).json().skillIds).toEqual([globalId]);
+    expect((await bruno.del(`/admin/ai/skills/${globalId}`)).statusCode).toBe(403);
+    expect((await sara.del(`/admin/ai/skills/${globalId}`)).statusCode).toBe(204);
+    expect((await bruno.get(`/ai-agents/${id.agent}`)).json().skillIds).toEqual([]);
+    const links = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.aiAgentSkills).where(eq(schema.aiAgentSkills.agentId, id.agentY)),
+    );
+    expect(links).toEqual([]);
+  });
+});
