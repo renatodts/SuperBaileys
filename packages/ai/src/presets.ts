@@ -83,3 +83,12 @@ export const PRESET_IDS = PRESETS.map((p) => p.id) as [PresetId, ...PresetId[]];
 export function presetOf(id: string): Preset {
   return PRESETS.find((p) => p.id === id) ?? (PRESETS.at(-1) as Preset);
 }
+
+/** What a call needs from a stored connection, its key decrypted. */
+export interface Connection {
+  preset: PresetId | string;
+  /** Normalized by `normalizeBaseUrl`, no trailing slash. */
+  baseUrl: string;
+  /** Null for a keyless server (LiteLLM without auth, Ollama). */
+  apiKey: string | null;
+}
