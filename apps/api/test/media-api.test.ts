@@ -26,7 +26,7 @@ import { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { type AudioConverter, ConversionError, createFfmpeg } from '../src/ffmpeg.js';
 
@@ -130,6 +130,11 @@ beforeAll(async () => {
     inbox: { db: appDb.db, redis, queuePrefix: prefix, media: { s3, bucket, converter } },
   });
   await app.listen({ port: 0, host: '127.0.0.1' });
+});
+
+// a failed test must not leave the next one on another converter mode
+afterEach(() => {
+  converter.mode = 'fake';
 });
 
 afterAll(async () => {
@@ -677,6 +682,10 @@ describe('S4/S5: voice notes and mp4 for Safari (criteria 19, 25, 26)', () => {
       'libopus',
       '-bsf:a',
       'setts=ts=TS+if(eq(N\\,10)\\,3\\,0)',
+      '-metadata:s:a',
+      'language=eng',
+      '-metadata',
+      'title=gravação',
       '-f',
       'webm',
       'pipe:1',
@@ -694,6 +703,7 @@ describe('S4/S5: voice notes and mp4 for Safari (criteria 19, 25, 26)', () => {
     }
     // no metadata copied from the recording (WhatsApp's own notes carry none)
     expect(out.data.includes(Buffer.from('language='))).toBe(false);
+    expect(out.data.includes(Buffer.from('title='))).toBe(false);
   });
 
   it('kills a conversion past its time limit and refuses past the concurrency limit (criterion 26)', async () => {
