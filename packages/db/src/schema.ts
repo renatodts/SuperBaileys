@@ -163,6 +163,10 @@ export const waNumbers = pgTable(
     lastStatusAt: timestamp('last_status_at', { withTimezone: true }),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
     lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
+    /** The flow agent answering on this number (10-bot door 1); composite FK in 0015_bot_rls. */
+    botAgentId: uuid('bot_agent_id'),
+    /** When the number was linked to its agent: older messages never start the bot (criterion 17). */
+    botLinkedAt: timestamp('bot_linked_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -228,6 +232,8 @@ export const contacts = pgTable(
     lid: text('lid'),
     /** Custom field values keyed by `custom_fields.key` (08-crm door 1, AD-028). */
     customFields: jsonb('custom_fields').notNull().default(sql`'{}'::jsonb`),
+    /** "Não usar bot" (10-bot criterion 30). */
+    botDisabled: boolean('bot_disabled').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -258,6 +264,8 @@ export const conversations = pgTable(
     lastMessagePreview: text('last_message_preview'),
     unreadCount: integer('unread_count').notNull().default(0),
     resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    /** The bot stays out until a human resolves or releases the conversation (10-bot door 1). */
+    botHold: boolean('bot_hold').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -309,6 +317,8 @@ export const messages = pgTable(
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     /** When a WhatsApp read receipt was queued for this inbound message (AD-027). */
     waReadSentAt: timestamp('wa_read_sent_at', { withTimezone: true }),
+    /** When the bot consumed this customer message, so a retry never advances twice (criterion 19). */
+    botTurnAt: timestamp('bot_turn_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -512,5 +522,69 @@ export const deals = pgTable(
   (t) => [
     index('deals_board_idx').on(t.stageId, t.status, t.updatedAt),
     index('deals_contact_idx').on(t.contactId),
+  ],
+);
+
+// Bot by flow (10-bot door 1, AD-030). RLS and composite tenant FKs live in the hand-written
+// migration `0015_bot_rls.sql`.
+
+export const botAgentKind = pgEnum('bot_agent_kind', ['flow']);
+export const botEntryMode = pgEnum('bot_entry_mode', ['always', 'off_hours', 'after_minutes']);
+
+export const botAgents = pgTable(
+  'bot_agents',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    name: text('name').notNull(),
+    kind: botAgentKind('kind').notNull().default('flow'),
+    /** Flow JSON v1 (door 3), validated by `checkFlow` on every save. */
+    flow: jsonb('flow').notNull(),
+    /** Incremented on every flow save. */
+    flowVersion: integer('flow_version').notNull().default(1),
+    active: boolean('active').notNull().default(false),
+    entryMode: botEntryMode('entry_mode').notNull().default('always'),
+    entryMinutes: integer('entry_minutes'),
+    timezone: text('timezone').notNull().default('America/Sao_Paulo'),
+    /** Weekday (0 = Sunday) -> list of `HH:MM-HH:MM`; a missing day is closed. */
+    hours: jsonb('hours').notNull().default(sql`'{}'::jsonb`),
+    maxMessages: integer('max_messages').notNull().default(20),
+    handoffKeywords: text('handoff_keywords')
+      .array()
+      .notNull()
+      .default(sql`'{atendente,humano,pessoa}'::text[]`),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('bot_agents_company_idx').on(t.companyId),
+    uniqueIndex('bot_agents_id_tenant_key').on(t.id, t.agencyId, t.companyId),
+  ],
+);
+
+export const botRuns = pgTable(
+  'bot_runs',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    conversationId: uuid('conversation_id').notNull(),
+    /** Null once the agent is deleted; the run keeps its history (criterion 23). */
+    agentId: uuid('agent_id'),
+    agentName: text('agent_name').notNull(),
+    flowVersion: integer('flow_version').notNull(),
+    /** Run state of `@superbaileys/bot-engine` (step, variables, answers, retries). */
+    state: jsonb('state').notNull(),
+    messagesSent: integer('messages_sent').notNull().default(0),
+    /** Bot turns so far; the idle job of an older turn is a no-op (criterion 41). */
+    turn: integer('turn').notNull().default(0),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    endReason: text('end_reason'),
+  },
+  (t) => [
+    uniqueIndex('bot_runs_active_key').on(t.conversationId).where(sql`${t.endedAt} is null`),
+    index('bot_runs_conversation_idx').on(t.conversationId, t.startedAt),
   ],
 );

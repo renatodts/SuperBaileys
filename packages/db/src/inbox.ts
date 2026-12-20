@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { CompanyRole } from './auth.js';
+import { endRunForHuman } from './bot.js';
 import type { Db, Tx } from './client.js';
 import { type InboundMedia, initialMediaStatus, type MediaView, mediaView } from './media.js';
 import { phoneVariants } from './phone.js';
@@ -296,6 +297,8 @@ export async function ingestInbound(
               ownerType: sql`case when ${conversations.status} = 'resolved' then 'none'::owner_type else ${conversations.ownerType} end`,
               ownerUserId: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.ownerUserId} end`,
               resolvedAt: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.resolvedAt} end`,
+              // A reopened conversation lets the bot answer again (10-bot criterion 14).
+              botHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.botHold} end`,
             }),
       })
       .where(eq(conversations.id, conversation.id));
@@ -550,11 +553,20 @@ const changed = (c: typeof conversations.$inferSelect): Changed => ({
   conversationId: c.id,
 });
 
+/**
+ * Every human ownership change goes through here (10-bot criteria 10, 11, 14): an active bot run
+ * ends as `human` in the same transaction; a person taking the conversation holds the bot, a
+ * release or a resolve lets it come back.
+ */
 async function setOwner(
   tx: Tx,
   id: string,
   set: Partial<typeof conversations.$inferInsert>,
 ): Promise<void> {
+  if (set.ownerType === 'user' || set.ownerType === 'none') {
+    await endRunForHuman(tx, id);
+    set.botHold = set.ownerType === 'user';
+  }
   await tx
     .update(conversations)
     .set({ ...set, updatedAt: new Date() })

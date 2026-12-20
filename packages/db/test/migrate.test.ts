@@ -50,6 +50,8 @@ describe('runMigrations (criterion 8)', () => {
       'agencies',
       'agency_members',
       'audit_log',
+      'bot_agents',
+      'bot_runs',
       'companies',
       'company_members',
       'contact_tags',

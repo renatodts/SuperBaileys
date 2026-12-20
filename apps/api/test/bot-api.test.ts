@@ -1,0 +1,300 @@
+import { randomBytes } from 'node:crypto';
+import { createDb, type DbHandle, hashPassword, schema, withSystem } from '@superbaileys/db';
+import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import { REALTIME_CHANNEL } from '@superbaileys/shared';
+import { eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { Redis } from 'ioredis';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app.js';
+
+// 10-bot: agent routes, number links, "Testar", "Não usar bot" and the human taking a bot
+// conversation, through the api against real Postgres and Redis (criteria 1-6, 10, 30, 33-38).
+
+const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
+const prefix = `test-${randomBytes(4).toString('hex')}`;
+const run = randomBytes(3).toString('hex');
+const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+const listener = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+let tdb: TestDatabase;
+let owner: DbHandle;
+let appDb: DbHandle;
+let app: FastifyInstance;
+const PASSWORD = 'correct horse battery';
+const id = { agency: '', x: '', y: '', other: '', nx: '', ny: '', contact: '', conv: '' };
+const email = (n: string) => `${n}-${run}@x.com`;
+const events: { kind: string; companyId: string; conversationId?: string }[] = [];
+
+beforeAll(async () => {
+  tdb = await createTestDatabase();
+  owner = createDb(tdb.ownerUrl, { max: 2 });
+  appDb = createDb(tdb.appUrl, { max: 6 });
+  const hash = await hashPassword(PASSWORD);
+  await withSystem(owner.db, async (tx) => {
+    const [a, b] = await tx
+      .insert(schema.agencies)
+      .values([
+        { name: 'Agência', slug: `a-${run}` },
+        { name: 'Outra', slug: `b-${run}` },
+      ])
+      .returning();
+    if (!a || !b) throw new Error('seed');
+    const [x, y, other] = await tx
+      .insert(schema.companies)
+      .values([
+        { agencyId: a.id, name: 'Padaria' },
+        { agencyId: a.id, name: 'Oficina' },
+        { agencyId: b.id, name: 'Alheia' },
+      ])
+      .returning();
+    if (!x || !y || !other) throw new Error('seed');
+    const [ana, bruno, olga] = await tx
+      .insert(schema.users)
+      .values(
+        ['Ana', 'Bruno', 'Olga'].map((name) => ({
+          name,
+          email: email(name.toLowerCase()),
+          passwordHash: hash,
+        })),
+      )
+      .returning();
+    if (!ana || !bruno || !olga) throw new Error('seed');
+    await tx.insert(schema.companyMembers).values([
+      { agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' },
+      { agencyId: a.id, companyId: x.id, userId: bruno.id, role: 'admin' },
+      { agencyId: b.id, companyId: other.id, userId: olga.id, role: 'admin' },
+    ]);
+    const [nx, ny] = await tx
+      .insert(schema.waNumbers)
+      .values([
+        { agencyId: a.id, companyId: x.id, label: 'Balcão' },
+        { agencyId: a.id, companyId: y.id, label: 'Oficina' },
+      ])
+      .returning();
+    const [k] = await tx
+      .insert(schema.contacts)
+      .values({
+        agencyId: a.id,
+        companyId: x.id,
+        name: 'Cliente',
+        phone: '5511900000002',
+        jid: '5511900000002@s.whatsapp.net',
+      })
+      .returning();
+    const [cv] = await tx
+      .insert(schema.conversations)
+      .values({
+        agencyId: a.id,
+        companyId: x.id,
+        waNumberId: nx?.id as string,
+        contactId: k?.id as string,
+        status: 'open',
+        ownerType: 'bot',
+      })
+      .returning();
+    Object.assign(id, {
+      agency: a.id,
+      x: x.id,
+      y: y.id,
+      other: other.id,
+      nx: nx?.id,
+      ny: ny?.id,
+      contact: k?.id,
+      conv: cv?.id,
+    });
+  });
+  await listener.subscribe(REALTIME_CHANNEL);
+  listener.on('message', (_ch, raw) => events.push(JSON.parse(raw)));
+  app = buildApp({ checks: {}, inbox: { db: appDb.db, redis, queuePrefix: prefix } });
+  await app.ready();
+});
+
+afterAll(async () => {
+  await app.close();
+  listener.disconnect();
+  redis.disconnect();
+  await appDb.close();
+  await owner.close();
+  await tdb.drop();
+});
+
+const CSRF = { 'x-sb-csrf': '1' };
+const cookies = new Map<string, string>();
+
+async function login(name: string) {
+  const cached = cookies.get(name);
+  if (cached) return cached;
+  const res = await app.inject({
+    method: 'POST',
+    url: '/auth/login',
+    headers: { ...CSRF, 'x-forwarded-for': `10.9.1.${name.length}` },
+    payload: { email: email(name), password: PASSWORD },
+  });
+  expect(res.statusCode).toBe(200);
+  const cookie = String(res.headers['set-cookie']).split(';')[0] as string;
+  cookies.set(name, cookie);
+  return cookie;
+}
+
+async function as(name: string) {
+  const cookie = await login(name);
+  const send = (method: 'POST' | 'PATCH' | 'PUT') => (url: string, payload?: unknown) =>
+    app.inject({ method, url, headers: { cookie, ...CSRF }, payload: payload ?? {} });
+  return {
+    get: (url: string) => app.inject({ method: 'GET', url, headers: { cookie } }),
+    post: send('POST'),
+    patch: send('PATCH'),
+    put: send('PUT'),
+    del: (url: string) => app.inject({ method: 'DELETE', url, headers: { cookie, ...CSRF } }),
+  };
+}
+
+const waitFor = async (pred: () => boolean) => {
+  for (let i = 0; i < 50 && !pred(); i++) await new Promise((r) => setTimeout(r, 20));
+};
+
+let agentId = '';
+
+describe('bot agents through the api', () => {
+  it('an admin creates an inactive agent with the starter flow; attendants get 403 (2, 37)', async () => {
+    const bruno = await as('bruno');
+    const ana = await as('ana');
+    expect((await ana.post('/bot-agents', { companyId: id.x, name: 'Atende' })).statusCode).toBe(
+      403,
+    );
+    expect((await bruno.post('/bot-agents', { companyId: id.x, name: '' })).statusCode).toBe(400);
+    const res = await bruno.post('/bot-agents', { companyId: id.x, name: 'Atende' });
+    expect(res.statusCode).toBe(201);
+    agentId = res.json().id;
+    const got = (await bruno.get(`/bot-agents/${agentId}`)).json();
+    expect(got).toMatchObject({
+      name: 'Atende',
+      active: false,
+      canManage: true,
+      entry: { mode: 'always' },
+    });
+    expect(got.flow.start).toBe('boas-vindas');
+    expect(got.companyNumbers.map((n: { label: string }) => n.label)).toEqual(['Balcão']);
+    // attendants read the list without manage rights (criterion 1)
+    const list = (await ana.get('/bot-agents')).json();
+    expect(list).toMatchObject({ canManage: false, items: [{ id: agentId, active: false }] });
+    const audit = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.auditLog).where(eq(schema.auditLog.targetId, agentId)),
+    );
+    expect(audit.map((a) => a.action)).toEqual(['bot_agent.create']);
+  });
+
+  it('refuses an invalid flow with its problems and an unknown key (4)', async () => {
+    const bruno = await as('bruno');
+    const bad = await bruno.patch(`/bot-agents/${agentId}`, {
+      flow: { version: 1, start: 'a', steps: { a: { type: 'message', text: 'x', next: 'z' } } },
+    });
+    expect(bad.statusCode).toBe(422);
+    expect(bad.json()).toEqual({
+      error: 'invalid_flow',
+      problems: [{ stepId: 'a', code: 'missing_step' }],
+    });
+    expect((await bruno.patch(`/bot-agents/${agentId}`, { nope: 1 })).statusCode).toBe(400);
+    expect(
+      (await (await as('ana')).patch(`/bot-agents/${agentId}`, { active: true })).statusCode,
+    ).toBe(403);
+  });
+
+  it('activates, sets entry hours and links a number of its company only (5, 6, 32)', async () => {
+    const bruno = await as('bruno');
+    expect((await bruno.patch(`/bot-agents/${agentId}`, { active: true })).statusCode).toBe(200);
+    const hours = await bruno.patch(`/bot-agents/${agentId}`, {
+      entry: { mode: 'off_hours', timezone: 'America/Sao_Paulo', hours: { '1': ['08:00-18:00'] } },
+    });
+    expect(hours.statusCode).toBe(200);
+    const badTz = await bruno.patch(`/bot-agents/${agentId}`, {
+      entry: { mode: 'always', timezone: 'Mars/Base' },
+    });
+    expect(badTz.statusCode).toBe(400);
+    expect(
+      (await bruno.put(`/bot-agents/${agentId}/numbers`, { numberIds: [id.ny] })).statusCode,
+    ).toBe(422);
+    const linked = await bruno.put(`/bot-agents/${agentId}/numbers`, { numberIds: [id.nx] });
+    expect(linked.json()).toEqual({ numbers: [{ id: id.nx, label: 'Balcão' }] });
+    const numbers = (await bruno.get('/numbers')).json() as {
+      id: string;
+      botAgent: { name: string } | null;
+    }[];
+    expect(numbers.find((n) => n.id === id.nx)?.botAgent?.name).toBe('Atende');
+  });
+
+  it('"Testar" runs the edited flow and writes nothing; attendants 403 (33, 34, 37)', async () => {
+    const bruno = await as('bruno');
+    const flow = (await bruno.get(`/bot-agents/${agentId}`)).json().flow;
+    const first = await bruno.post('/bot-agents/simulate', { companyId: id.x, flow });
+    expect(first.statusCode).toBe(200);
+    expect(first.json().replies[0]).toContain('Obrigado por entrar em contato.');
+    const second = await bruno.post('/bot-agents/simulate', {
+      companyId: id.x,
+      flow,
+      state: first.json().state,
+      text: '1',
+    });
+    expect(second.json()).toMatchObject({
+      replies: ['Certo, já vou chamar um atendente.'],
+      ended: { reason: 'handoff' },
+    });
+    const invalid = await bruno.post('/bot-agents/simulate', {
+      companyId: id.x,
+      flow: { version: 1, start: 'x', steps: {} },
+    });
+    expect(invalid.statusCode).toBe(422);
+    expect(
+      (await (await as('ana')).post('/bot-agents/simulate', { companyId: id.x, flow })).statusCode,
+    ).toBe(403);
+  });
+
+  it('another agency sees nothing (36)', async () => {
+    const olga = await as('olga');
+    expect((await olga.get(`/bot-agents/${agentId}`)).statusCode).toBe(404);
+    expect((await olga.patch(`/bot-agents/${agentId}`, { active: false })).statusCode).toBe(404);
+    expect((await olga.get(`/bot-agents?companyId=${id.x}`)).statusCode).toBe(404);
+  });
+
+  it('"Não usar bot" on a contact ends its run at once and is audited (30, 38)', async () => {
+    await withSystem(owner.db, (tx) =>
+      tx.insert(schema.botRuns).values({
+        agencyId: id.agency,
+        companyId: id.x,
+        conversationId: id.conv,
+        agentId,
+        agentName: 'Atende',
+        flowVersion: 1,
+        state: { stepId: 'menu', vars: {}, answers: [], retries: 0 },
+      }),
+    );
+    events.length = 0;
+    const ana = await as('ana');
+    const res = await ana.patch(`/contacts/${id.contact}`, { botDisabled: true });
+    expect(res.statusCode).toBe(200);
+    const [k] = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.contacts).where(eq(schema.contacts.id, id.contact)),
+    );
+    expect(k?.botDisabled).toBe(true);
+    const [cv] = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.conversations).where(eq(schema.conversations.id, id.conv)),
+    );
+    expect(cv).toMatchObject({ status: 'waiting', ownerType: 'none', botHold: true });
+    await waitFor(() => events.some((e) => e.kind === 'message' && e.conversationId === id.conv));
+    expect(events.some((e) => e.kind === 'contact')).toBe(true);
+    const audit = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.auditLog).where(eq(schema.auditLog.action, 'contact.bot')),
+    );
+    expect(audit).toHaveLength(1);
+  });
+
+  it('deleting the agent unlinks its numbers (23)', async () => {
+    const bruno = await as('bruno');
+    expect((await (await as('ana')).del(`/bot-agents/${agentId}`)).statusCode).toBe(403);
+    expect((await bruno.del(`/bot-agents/${agentId}`)).statusCode).toBe(204);
+    const [n] = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.waNumbers).where(eq(schema.waNumbers.id, id.nx)),
+    );
+    expect(n?.botAgentId).toBeNull();
+  });
+});

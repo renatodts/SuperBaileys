@@ -24,6 +24,7 @@
     "zod": "^4.3.0"
   },
   "devDependencies": {
+    "@superbaileys/bot-engine": "workspace:*",
     "@superbaileys/config": "workspace:*",
     "@superbaileys/db": "workspace:*",
     "@superbaileys/shared": "workspace:*",

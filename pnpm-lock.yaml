@@ -54,6 +54,9 @@ importers:
         specifier: ^4.3.0
         version: 4.6.7
     devDependencies:
+      '@superbaileys/bot-engine':
+        specifier: workspace:*
+        version: link:../../packages/bot-engine
       '@superbaileys/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -162,6 +165,9 @@ importers:
         specifier: ^4.3.0
         version: 4.6.7
     devDependencies:
+      '@superbaileys/bot-engine':
+        specifier: workspace:*
+        version: link:../../packages/bot-engine
       '@superbaileys/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -178,7 +184,11 @@ importers:
         specifier: ^4.23.16
         version: 4.23.16
 
-  packages/bot-engine: {}
+  packages/bot-engine:
+    dependencies:
+      zod:
+        specifier: ^4.3.0
+        version: 4.6.7
 
   packages/channel: {}
 
@@ -200,6 +210,9 @@ importers:
         specifier: ^3.4.7
         version: 3.4.11
     devDependencies:
+      '@superbaileys/bot-engine':
+        specifier: workspace:*
+        version: link:../bot-engine
       '@superbaileys/shared':
         specifier: workspace:*
         version: link:../shared
