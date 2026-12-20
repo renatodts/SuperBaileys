@@ -1,4 +1,5 @@
 verified_sha: 0dae9509d8b31c357dc3119b2b75857e7c953d46
+fix_pass_sha: 3525a6597ea46f3a52fd1e7a7ed74c68323daccf
 
 # Review: 14-chat-focus-keys
 
