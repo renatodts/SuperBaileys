@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-20 - product-owner proxy: "APROVO, com 3 condições." (1) the api accepts only open→won, open→lost, won→open and lost→open, anything else (won→lost, a status equal to the current one) answers 422 `invalid_transition` and writes nothing, with api tests for won→lost and lost→won (criterion 21b); (2) `lostReason` is accepted only when the result is `status = lost`, else 400 `invalid_request`; trimmed, 1-200 characters, control characters refused with 400; "Reabrir" clears it (criteria 20, 20a, 21); (3) changing the stage of a won or lost deal is accepted, keeps the status and `closed_at` and writes `deal.move`, with an api test (criterion 21c) - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
-**Review:** pending
+**Review:** sent at 2368f81
 **Fix pass:** pending
 **Break the plan:** round 1 - critical: 0 - high: 3 - H1 two admins deleting the last two stages at once (or adding the 20th) both passed a count check: every stage write now locks the pipeline row `FOR UPDATE` before counting (Must never row, criteria 28a, 29); H2 the inbox reloads its conversation list on every kind it does not know, so kind `deal` would refetch every open inbox: `inbox.tsx` ignores kind `deal` (shared code row, criterion 15a); H3 a deal whose owner left the company could not be edited without reassigning: the owner is validated only when it changes and the select keeps the current owner (criteria 9, 32)
 
