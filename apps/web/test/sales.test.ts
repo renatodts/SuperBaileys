@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { crmErrorText } from '../lib/crm';
 import {
   type Board,
   type DealItem,
@@ -149,6 +150,14 @@ describe('salesErrorText (criterion 29)', () => {
     );
     expect(salesErrorText('stage_not_empty', { count: 1 })).toBe(
       'Mova o negócio desta etapa antes de excluí-la.',
+    );
+  });
+});
+
+describe('contact deletion refused for deals (criterion 34, review finding 1)', () => {
+  it('names the reason', () => {
+    expect(crmErrorText('contact_has_deals')).toBe(
+      'Este contato tem negócios e não pode ser excluído.',
     );
   });
 });

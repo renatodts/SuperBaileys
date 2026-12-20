@@ -39,6 +39,8 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
     (e) => {
       if (e.kind === 'contact' && (!e.contactId || e.contactId === id)) void load();
       if (e.kind === 'conversation' || e.kind === 'message') void load();
+      // 09-sales criterion 34: a deal of this contact turns "Excluir" off (review finding 1)
+      if (e.kind === 'deal' && e.contactId === id) void load();
     },
     () => void load(),
   );
@@ -120,6 +122,7 @@ function ContactBody({
             phone: contact.phone,
             companyId: contact.company.id,
           }}
+          onCreated={reload}
         />
       </section>
       <section aria-label="Histórico">
