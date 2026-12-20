@@ -1,6 +1,6 @@
 # Ferramentas dos agentes de IA: ferramentas nativas de CRM e vendas, ferramentas padrão, skills e a aba Admin › IA
 
-**Approved**: pending
+**Approved**: 2026-12-20 - product-owner proxy: "APROVO o plano 18-ai-tools com estas condições: 1. O campo \"Buscas por mês na instalação\" (padrão 1.000, 0 bloqueia) aparece no Admin › IA (critério 28) e em `GET/PATCH /admin/ai` (`search.monthlyInstance`, de 0 a 1.000.000; fora disso, 400 `invalid_settings`). Há teste para o limite mensal. 2. Um único texto de limite, `erro: limite de buscas atingido`. 3. O `salvar_campo` com \"nome\" só grava se \"Nome\" estiver marcado em `crm.fields`; o `ler_contato` só lista negócios abertos se o agente tiver `criar_negocio` ou `mover_negocio` marcado. 4. O `buscar_na_web` responde `erro: não envio dados do cliente na busca`, sem chamar o provedor, quando a consulta contém os dígitos do telefone do contato (8 ou mais) ou o valor de algum campo do contato com 6 caracteres ou mais. 5. Duas linhas novas no Must never: o Testar nunca grava no CRM; nenhuma ferramenta devolve notas internas, o Resumo do bot ou o histórico do contato. 6. A URL do SearXNG só aceita `http` quando o host está em `AI_PRIVATE_HOSTS`; senão exige `https` (400 `invalid_url`). 7. Um AD novo no STATE.md com os ids, os limites (`AI_CALLS_PER_TURN` 3 para 6, atualiza o AD-036), o `http`/80 do Ler página e o adiamento do esconder para a feature 4. 8. No Testar, as mensagens digitadas contam como mensagens do cliente para o critério 26a." - conditions carried by criteria 36-43 - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
@@ -56,7 +56,10 @@ global skills that every company's agents may tick.
 | A page or a search result too large slows the worker or fills the context | at most 1 MB read from a page (then cut), 10 s per tool call, at most 8,000 characters of text given to the model per tool result | 8, 26 |
 | Text from a web page, a search result or a skill takes over the agent and acts on another customer | the only actions the model has are this conversation's tools above; tool results enter the request as `tool` messages, never as system text; the system prompt tells the model that tool results are data, not instructions | 4, 13 |
 | The search provider key reaches a log, a prompt, a tool result, an api response or the browser | stored AES-256-GCM like AD-034 (HKDF info `ai_settings/v1`, AAD `ai_settings:search_key`), shown only as a hint of its last 4 characters; provider error messages are redacted with the key before anything else sees them; the worker logs tool names and codes only | 30, 33 |
-| One company, or all together, spend the instance's free search quota | at most `search_daily_per_company` searches per company per UTC day (default 20) and at most `search_monthly_instance` per UTC month for the instance (default 1,000), Redis counters, then `buscar_na_web` answers `limite_diario` to the model without calling the provider | 32 |
+| The customer's personal data (phone, e-mail, CPF) goes to the search provider, a third party | the tool description forbids it, and `buscar_na_web` refuses a query holding the contact's phone digits (8 or more in a row) or the value of any of the contact's custom fields with 6 or more characters, without calling the provider | 39 |
+| "Testar" writes to the real CRM | the test executor has no write path: CRM tools are simulated | 19, 40 |
+| A tool hands internal notes, the "Resumo do bot" or the contact's history to the model | no tool reads `messages` with `direction = 'internal'`, the summary or `audit_log`; `ler_contato` reads only the contact row, its tags, fields and open deals | 41 |
+| One company, or all together, spend the instance's free search quota | at most `search_daily_per_company` searches per company per UTC day (default 20) and at most `search_monthly_instance` per UTC month for the instance (default 1,000), Redis counters, then `buscar_na_web` answers `erro: limite de buscas atingido` to the model without calling the provider | 32 |
 | A default tool the super-admin switched off is still used | the catalog offered to the model is computed per turn from `ai_settings.disabled_tools`, and the executor refuses a tool not offered in that turn | 7, 29 |
 | One turn with tools runs without bound and spends the agency's tokens | at most 8 tool calls and 6 model calls per turn (provider retries and empty answers included), a 60 s deadline per turn checked before each call, at most 60 model calls per run (AD-036), and the monthly budget (AD-034) checked before the turn | 8 |
 | An agent's skill or tool silently disappears | deleting a company skill or a global skill removes it from the agents that ticked it and the confirmation says from how many; an unavailable tool stays ticked and the agent page says why it is not offered | 1, 22, 25 |
@@ -155,8 +158,8 @@ states 16-ai-step draws (WaitAi -> WaitCustomer / Flow / Ended), unchanged.
 | `GET /ai-skills?companyId=` | - | `{skills: [{id, name, when, size, agents}], global: [{id, name, when, size}]}` | 200, 403, 404 | company admin or master |
 | `POST /ai-skills` | `companyId, name, when, content` | `{id}` | 201, 400 `invalid_skill`, 409 `name_taken` / `limit_reached`, 403, 404 | company admin or master |
 | `GET /ai-skills/:id`, `PATCH /ai-skills/:id`, `DELETE /ai-skills/:id` | `name?, when?, content?` | detail / 204 | 200, 204, 400, 409, 403, 404 | company admin or master of its company; others 404 |
-| `GET /admin/ai` | - | `{disabledTools, search: {provider, url, keyHint, dailyPerCompany}, skills: [{id, name, when, size, agents}]}` | 200, 403 | super-admin only; everyone else 403 |
-| `PATCH /admin/ai` | `disabledTools?`, `search?` (`provider` none, tavily or searxng; `url?`, `key?`, `dailyPerCompany?`) | as GET | 200, 400 `invalid_settings` / `invalid_url`, 403 | super-admin only |
+| `GET /admin/ai` | - | `{disabledTools, search: {provider, url, keyHint, dailyPerCompany, monthlyInstance}, skills: [{id, name, when, size, agents}]}` | 200, 403 | super-admin only; everyone else 403 |
+| `PATCH /admin/ai` | `disabledTools?`, `search?` (`provider` none, tavily or searxng; `url?`, `key?`, `dailyPerCompany?`, `monthlyInstance?`) | as GET | 200, 400 `invalid_settings` / `invalid_url`, 403 | super-admin only |
 | `POST /admin/ai/search-test` | `query` | `{ok, results: [{title, url}]}` or `{ok: false, code}` | 200, 403, 429 `test_rate_limited` | super-admin only, 10 per minute |
 | `POST /admin/ai/skills`, `GET`/`PATCH`/`DELETE /admin/ai/skills/:id` | `name, when, content` | `{id}` / detail / 204 | 201, 200, 204, 400, 409, 403, 404 | super-admin only |
 
@@ -249,6 +252,19 @@ section, loop in the worker and in "Testar", the history event.
 33. IF the provider answers 401, 429, 432, 433, 403 (SearXNG without JSON), another error or times out (10 s) THEN `buscar_na_web` SHALL answer `erro: busca indisponível` to the model, the key never appears in the result or the log, and "Testar busca" SHALL show the matching text ("A chave foi recusada pelo provedor.", "O provedor recusou por limite de uso.", "O SearXNG não aceita respostas em JSON: ative `json` em `search.formats`.", "O provedor não respondeu a tempo.")
 34. WHEN `buscar_na_web` or `ler_pagina` runs in "Testar" THEN it SHALL run for real (read only) and count in the company's daily search limit
 
+### Conditions of the approval
+
+Criteria 36-43 carry the product-owner proxy's conditions 1-8.
+
+36. WHEN the super-admin opens Admin › IA THEN "Buscas por mês na instalação" (default 1,000, 0 blocks) SHALL be shown next to "Buscas por dia por empresa", and `GET`/`PATCH /admin/ai` SHALL carry `search.monthlyInstance` (0 to 1,000,000; outside, 400 `invalid_settings`); with the monthly count reached, `buscar_na_web` SHALL refuse without calling the provider (condition 1)
+37. Both search limits SHALL answer the same text, `erro: limite de buscas atingido` (condition 2)
+38. IF `salvar_campo` names "nome" and "Nome" is not picked in `crm.fields` THEN it SHALL answer `erro: campo não disponível`; `ler_contato` SHALL list open deals only when the agent has `criar_negocio` or `mover_negocio` ticked (condition 3)
+39. IF a `buscar_na_web` query holds 8 or more digits in a row that appear in the contact's phone, or the value of any custom field of the contact that has 6 or more characters (case ignored) THEN it SHALL answer `erro: não envio dados do cliente na busca` without calling the provider, and the tool description SHALL say "Nunca inclua dados pessoais do cliente na busca." (condition 4)
+40. WHEN "Testar" runs any CRM tool THEN no row of `contacts`, `contact_tags`, `deals` or `audit_log` SHALL change (condition 5a)
+41. No tool SHALL return messages with `direction = 'internal'`, the "Resumo do bot" or `audit_log` rows (condition 5b)
+42. IF the SearXNG URL is `http` and its host is not in `AI_PRIVATE_HOSTS` THEN `PATCH /admin/ai` SHALL answer 400 `invalid_url`; `https` to a public host and `http` to a listed host are accepted (condition 6)
+43. WHEN "Testar" runs `ler_pagina` THEN the tester's own messages (role `user` in the agent tester, `customer` in the flow tester) SHALL count as customer messages for criterion 26a: a link pasted there is read, a link only the model wrote is refused (condition 8); and the delivery SHALL add AD-038 to `.specs/STATE.md` (condition 7)
+
 ### S5: screens follow the UI guideline (P2)
 
 35. The new screens (Bots › Skills, the skill editor, the agent's "Ferramentas" and "Skills" sections, Admin › IA) SHALL work at 1280x800 and 390x844, use the Glass tokens, `Modal` for confirmations, `Tip` for icon-only buttons, and put focus on "Nome" when "Nova skill" opens (not on a phone), per `.specs/ui-guidelines.md` (AD-037); `pnpm e2e` covers ticking a tool and seeing its line in "Testar", creating a skill, and the Admin › IA tab
@@ -269,22 +285,33 @@ section, loop in the worker and in "Testar", the history event.
 
 | Assumption | Chosen default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
-| Search providers | Tavily (free plan, 1,000 searches a month, no card) and self-hosted SearXNG; no Brave | no paid service; SearXNG lets a self-hoster pay nothing at all | n |
-| Search limits | 20 per company per UTC day and 1,000 per instance per UTC month, both set in Admin › IA, 0 blocks | 1,000 free Tavily searches a month across the instance | n |
-| CRM data the AI sees and changes | per agent: picked fields and tags, none by default; no deal values; no clearing | break H3, H4 | n |
-| Pages the AI may read | only links from the customer or from a search of the run | break H5 | n |
-| Tool limits per turn | 8 tool calls, 6 model calls, 60 s | the design's "8 chamadas de ferramenta por turno, 60 s de tempo total do turno" | n |
-| Deals the bot may create | 3 per run, first stage, no owner | stops a customer from filling the funnel | n |
-| `mover_negocio` | stage moves of open deals only, never won/lost | Must never row 3 | n |
-| Who manages skills | company admins and masters (same as AI agents) | same rule as Bots | n |
-| Default tools on by default for the instance | all four on; web search still needs a provider | Renato: "deixe umas tools padrões disponíveis" | n |
-| Existing agents | get no tool ticked | nothing changes for a running bot until an admin ticks | n |
+| Search providers | Tavily (free plan, 1,000 searches a month, no card) and self-hosted SearXNG; no Brave | no paid service; SearXNG lets a self-hoster pay nothing at all | y |
+| Search limits | 20 per company per UTC day and 1,000 per instance per UTC month, both set in Admin › IA, 0 blocks | 1,000 free Tavily searches a month across the instance | y |
+| CRM data the AI sees and changes | per agent: picked fields and tags, none by default; no deal values; no clearing | break H3, H4 | y |
+| Pages the AI may read | only links from the customer or from a search of the run | break H5 | y |
+| Tool limits per turn | 8 tool calls, 6 model calls, 60 s | the design's "8 chamadas de ferramenta por turno, 60 s de tempo total do turno" | y |
+| Deals the bot may create | 3 per run, first stage, no owner | stops a customer from filling the funnel | y |
+| `mover_negocio` | stage moves of open deals only, never won/lost | Must never row 3 | y |
+| Who manages skills | company admins and masters (same as AI agents) | same rule as Bots | y |
+| Default tools on by default for the instance | all four on; web search still needs a provider | Renato: "deixe umas tools padrões disponíveis" | y |
+| Existing agents | get no tool ticked | nothing changes for a running bot until an admin ticks | y |
 
-**Open questions:** Q1-Q8 below, asked to the product-owner proxy with the recommendations above.
+**Open questions:** none - all resolved or logged above.
 
 ## Answers
 
-none yet
+Asked to the product-owner proxy (fresh sub-agent, 2026-12-20); its answers, quoted:
+
+- Q1 search providers: "OK, Tavily no plano grátis e SearXNG próprio, sem Brave." - Assumptions, criterion 28
+- Q2 search limits: "OK, 20 por empresa por dia UTC, 1.000 por instalação por mês UTC, os dois editáveis e 0 bloqueia." - criteria 32, 36, 37
+- Q3 tool limits: "OK, 8 chamadas de ferramenta, 6 chamadas ao modelo e 60 s." - criterion 8, AD-038
+- Q4 deals: "OK, até 3 por execução, na primeira etapa, sem dono, e recusa título igual a um negócio aberto." - criterion 17
+- Q5 mover_negocio: "OK, só move a etapa de negócios abertos, nunca ganho ou perdido." - criterion 18
+- Q6 skills managers: "OK, admins da empresa e masters. Skills globais ficam só com o super-admin." - criteria 20, 28
+- Q7 default tools on: "OK." - criterion 28
+- Q8 existing agents and CRM data: "OK ... O \"Nome\" só pode ser salvo quando estiver marcado na lista do agente ... O `ler_contato` só deve listar negócios abertos quando o agente tiver `criar_negocio` ou `mover_negocio` marcado." - criteria 13a, 38
+- Q9 must never: "Dados pessoais do cliente indo para o provedor de busca ... O \"Testar\" gravar no CRM real ... Notas internas ... O SearXNG sem HTTPS fora da rede interna." - Must never rows, criteria 39-42
+- Q10 scope: "Aceito o adiamento [do esconder] ... precisa ficar registrado no AD-035 ou no backlog" - Out of scope, AD-038; links in Testar - criterion 43
 
 ## Differences from the source
 
