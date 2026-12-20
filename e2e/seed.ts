@@ -2,7 +2,13 @@
 // migrated; prints the ids the tests need as one JSON line. Fictitious data only: the number has
 // no WhatsApp session and nothing here talks to WhatsApp (criterion 16b).
 import { createDb, hashPassword, schema, withSystem } from '@superbaileys/db';
-import { E2E_EMAIL, E2E_MASTER_EMAIL, E2E_PASSWORD, FIELD_LABELS } from './fixtures.js';
+import {
+  E2E_EMAIL,
+  E2E_MASTER_EMAIL,
+  E2E_PASSWORD,
+  E2E_SUPER_EMAIL,
+  FIELD_LABELS,
+} from './fixtures.js';
 
 const url = process.env.DATABASE_OWNER_URL;
 if (!url) throw new Error('DATABASE_OWNER_URL is required');
@@ -34,6 +40,9 @@ try {
       .values({ name: 'Mara', email: E2E_MASTER_EMAIL, passwordHash: hash })
       .returning();
     if (!mara) throw new Error('seed');
+    await tx
+      .insert(schema.users)
+      .values({ name: 'Sara', email: E2E_SUPER_EMAIL, passwordHash: hash, isSuperAdmin: true });
     await tx.insert(schema.agencyMembers).values({ agencyId: agency.id, userId: mara.id });
     await tx.insert(schema.companyMembers).values([
       { agencyId: agency.id, companyId: main.id, userId: ana.id, role: 'admin' },
