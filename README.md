@@ -234,3 +234,33 @@ Until the panel has account screens, operators create agencies, companies and us
 | `user password --email <e-mail> [--password-stdin]`              | sets a new password and ends the user's sessions         |
 | `member add --company <id> --email <e-mail> --role agent\|admin` | gives access to a company (repeat to change the role)    |
 | `master add --agency <id> --email <e-mail>`                      | makes the user master of the agency (sees every company) |
+
+## AI providers (connections and AI agents)
+
+Agency masters add the agency's AI providers in **Bots › Conexões de IA** (13-ai-agents, AD-034):
+pick a preset (OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, LiteLLM, Ollama or any
+OpenAI-compatible URL), paste the agency's key and press **Testar**. The key is stored encrypted with
+`APP_SECRET` and only its last 4 characters are ever shown again. Each connection has a monthly token
+limit per company (default 2,000,000; 0 blocks), and the same page shows this month's use by company.
+Company admins then create **Agentes de IA** (model, instructions, temperature, maximum tokens) and
+try them in the editor's **Testar** chat. In this version agents answer only there: the flow step
+that hands a WhatsApp conversation to an agent is the next phase-2 feature.
+
+Connections may only reach public addresses. To use a LiteLLM or Ollama running in this compose,
+list its host name in `AI_PRIVATE_HOSTS` (e.g. `litellm,ollama`); nothing else on the internal
+network is reachable.
+
+Optional LiteLLM proxy, one key for many providers:
+
+1. In `.env` set `LITELLM_MASTER_KEY` (starts with `sk-`), the provider keys you use
+   (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`) and `AI_PRIVATE_HOSTS=litellm`.
+2. Copy `infra/litellm/config.example.yaml` to `infra/litellm/config.yaml`, list your models and set
+   `LITELLM_CONFIG=./infra/litellm/config.yaml` (without it the example file is used).
+3. `docker compose --profile ai up -d` starts `litellm` (port 4000, internal network only) next to
+   the other services; restart the api once so it reads `AI_PRIVATE_HOSTS`.
+4. In **Conexões de IA** add a "LiteLLM" connection (its base URL comes filled in as host `litellm`,
+   port 4000, path `/v1`, over http) with `LITELLM_MASTER_KEY` as the key, and press **Testar**:
+   it lists the `model_name`s of your config.
+
+Without a database LiteLLM answers a wrong key with "O provedor recusou o pedido (400). No connected
+db." rather than "A chave foi recusada": check `LITELLM_MASTER_KEY` when you see it.
