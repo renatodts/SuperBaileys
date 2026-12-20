@@ -3,6 +3,7 @@ import {
   acceptInvitation,
   addMaster,
   audit,
+  brandOfAgency,
   changeOwnPassword,
   checkPassword,
   completeSetup,
@@ -13,6 +14,7 @@ import {
   createSession,
   type Db,
   findUserForAdmin,
+  getAgencyItem,
   InboxError,
   insertInvitation,
   insertReset,
@@ -33,6 +35,7 @@ import {
   revokeInvitation,
   SLUG,
   schema,
+  setAgencyDomain,
   setAgencyStatus,
   setCompanyStatus,
   setMemberRole,
@@ -57,8 +60,10 @@ import {
   actorFor,
   authenticate,
   clientIp,
+  hostPin,
   isHttps,
   recordFailure,
+  requestHost,
   sessionCookie,
 } from './session.js';
 import { checkSetupCode, recordSetupFailure, SETUP_KEY, setupThrottled } from './setup.js';
@@ -192,13 +197,25 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     '/admin/agencies/:id',
     superAdmin(async (req, _reply, actor) => {
       const id = param(req, 'id');
-      const b = body(z.object({ name: name80.optional(), limits: limitsBody.optional() }), req);
-      return sys((tx) =>
-        updateAgency(tx, actor, id, {
+      const b = body(
+        z.object({
+          name: name80.optional(),
+          limits: limitsBody.optional(),
+          // 06-white-label criteria 15, 16
+          domain: z.string().max(300).nullable().optional(),
+        }),
+        req,
+      );
+      return sys(async (tx) => {
+        if (b.domain !== undefined) {
+          await setAgencyDomain(tx, actor, id, b.domain, requestHost(req));
+        }
+        if (b.name === undefined && b.limits === undefined) return getAgencyItem(tx, id);
+        return updateAgency(tx, actor, id, {
           ...(b.name !== undefined ? { name: b.name } : {}),
           ...(b.limits !== undefined ? { limits: b.limits } : {}),
-        }),
-      );
+        });
+      });
     }),
   );
 
@@ -393,7 +410,18 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
 
   // ---------------------------------------------------------------- invitations (S5)
 
-  app.get('/invitations/:token', async (req) => sys((tx) => viewInvitation(tx, tokenParam(req))));
+  // 06-white-label criterion 18b: on an agency's domain, another agency's invitation is not found.
+  const pinnedOk = async (req: FastifyRequest, agencyId: string) => {
+    const pinned = await hostPin(db, req);
+    if (pinned && pinned !== agencyId) throw new InboxError(404, 'not_found');
+  };
+
+  app.get('/invitations/:token', async (req) => {
+    const view = await sys((tx) => viewInvitation(tx, tokenParam(req)));
+    await pinnedOk(req, view.agencyId);
+    // criterion 23: the invite page shows the invited agency's brand
+    return { ...view, brand: await brandOfAgency(db, view.agencyId) };
+  });
 
   app.post('/invitations/:token/accept', async (req, reply) => {
     const b = body(
@@ -402,13 +430,19 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     );
     const auth = await authenticate(db, req);
     const sessionUser = auth ? { id: auth.session.user.id, email: auth.session.user.email } : null;
-    const r = await sys((tx) =>
-      acceptInvitation(tx, tokenParam(req), {
+    const pinned = await hostPin(db, req);
+    const r = await sys(async (tx) => {
+      if (pinned) {
+        // check before accepting, so nothing is created for another agency's token (18b)
+        const view = await viewInvitation(tx, tokenParam(req));
+        if (view.agencyId !== pinned) throw new InboxError(404, 'not_found');
+      }
+      return acceptInvitation(tx, tokenParam(req), {
         sessionUser,
         ...(b.name !== undefined ? { name: b.name } : {}),
         ...(b.password !== undefined ? { password: b.password } : {}),
-      }),
-    );
+      });
+    });
     if (auth) {
       await setSessionAgency(db, auth.session.id, r.agencyId);
       const access = await loadAccess(db, auth.session.user.id, r.agencyId);

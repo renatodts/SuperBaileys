@@ -494,6 +494,7 @@ export async function revokeInvitation(tx: Tx, m: Manager, id: string, now = new
 }
 
 export interface InvitationView {
+  agencyId: string;
   agencyName: string;
   companyName: string | null;
   role: InviteRole;
@@ -537,6 +538,7 @@ export async function viewInvitation(
     .from(users)
     .where(sql`lower(${users.email}) = ${i.email}`);
   return {
+    agencyId: i.agencyId,
     agencyName: a?.name ?? '',
     companyName: c?.name ?? null,
     role: i.role as InviteRole,
@@ -1157,6 +1159,8 @@ export interface AgencyItem {
   status: 'active' | 'blocked';
   limits: Limits;
   usage: { companies: number; numbers: number; users: number };
+  /** The agency's own host (06-white-label), or null. */
+  domain: string | null;
   createdAt: string;
 }
 
@@ -1167,8 +1171,16 @@ const agencyItem = (a: typeof agencies.$inferSelect, u: Usage): AgencyItem => ({
   status: a.status,
   limits: parseLimits(a.limits),
   usage: { companies: u.companies, numbers: u.numbers, users: u.users },
+  domain: a.domain ?? null,
   createdAt: a.createdAt.toISOString(),
 });
+
+/** One agency as the super-admin list shows it. */
+export async function getAgencyItem(tx: Tx, id: string): Promise<AgencyItem> {
+  const [a] = await tx.select().from(agencies).where(eq(agencies.id, id));
+  if (!a) throw new InboxError(404, 'not_found');
+  return agencyItem(a, await agencyUsage(tx, id));
+}
 
 /** Owner connection only. */
 export async function listAgencies(tx: Tx): Promise<AgencyItem[]> {

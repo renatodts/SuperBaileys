@@ -38,10 +38,15 @@ export const agencies = pgTable(
     status: agencyStatus('status').notNull().default('active'),
     limits: jsonb('limits').notNull().default(sql`'{}'::jsonb`),
     branding: jsonb('branding').notNull().default(sql`'{}'::jsonb`),
+    /** The agency's own host (06-white-label door 1): lower-case, set only by the super-admin. */
+    domain: text('domain'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex('agencies_slug_key').on(t.slug)],
+  (t) => [
+    uniqueIndex('agencies_slug_key').on(t.slug),
+    uniqueIndex('agencies_domain_key').on(sql`lower(${t.domain})`),
+  ],
 );
 
 /** Instance-level: a user may belong to several agencies/companies. No RLS. */

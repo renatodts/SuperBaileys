@@ -57,6 +57,13 @@
       "when": 1797749292635,
       "tag": "0007_accounts_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797752595232,
+      "tag": "0008_white_label",
+      "breakpoints": true
     }
   ]
 }
