@@ -70,9 +70,9 @@ its `verify` job passes, the `deploy` job calls Coolify's `GET /api/v1/deploy?uu
   certificate and sets `X-Forwarded-Proto`).
 - Leave Coolify's own automatic deploy off (no GitHub App webhook), so a push never deploys before
   CI passes.
-- GitHub repository settings: variable `COOLIFY_URL` (the panel's base URL), secrets
-  `COOLIFY_TOKEN` (Coolify: Keys & Tokens, API Tokens, with the `deploy` permission) and
-  `COOLIFY_APP_UUID` (the application's UUID, in its URL). Without them the deploy job skips with a
+- GitHub repository settings: variable `DEVOPS_URL` (the panel's base URL), secrets
+  `DEVOPS_TOKEN` (Coolify: Keys & Tokens, API Tokens, with the `deploy` permission) and
+  `DEVOPS_APP_UUID` (the application's UUID, in its URL). Without them the deploy job skips with a
   notice.
 
 ## Agency domain (white-label)
