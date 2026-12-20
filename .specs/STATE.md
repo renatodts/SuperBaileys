@@ -34,14 +34,16 @@
 
 - 01-skeleton, 02-baileys-gateway, 03-inbox: merged to `main` (2026-12-20); each `plan.md` and `review.md` records its gates.
 - 04-inbox-media: merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates. Open: the README real-phone check, step 5 (media), before the first client number.
-- Next feature after it: Contas e acessos (AD-022), then the CRM.
+- 05-accounts: merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 4 findings, all fixed in the fix pass).
+- Next feature: 06 white-label (AD-023), then the CRM.
 
 ## Backlog
 
 Deferred by the product-owner proxy; each needs its own feature.
 
 - Inbox v2: queues/departments with round-robin, quick replies with `/`, agent signature, typing and "viewing" indicators
-- Contas e acessos (next feature after inbox media, AD-022): super-admin (agencies, block, limits), companies, users, invitations, roles; first-install wizard; `audit_log`; white-label (last slice or a short feature right after)
+- White-label (feature 06, next, AD-023): agency domain, app name, logo and colours on login and panel; `agencies.branding`
+- Accounts v2 (05-accounts review notes, not fixed): `POST /me/password` should check the login throttle it feeds; refuse accepting an invitation into a blocked agency or archived company; an admin's invitation into a sibling company answers 404 instead of 403; super-admin "Pessoas" shows raw role codes; Equipe error line stays after switching tabs; drop the old `SUPERADMIN_EMAIL` boot warning when setup is pending; a company admin demoting themselves or leaving (PO Q6, optional)
 - LGPD: opt-out and permanent deletion of a contact's messages on request, including their S3 media objects (PO proxy Q4 of 03-inbox, Q7 of 04-inbox-media: not to be left to the end of the MVP)
 - Inbox media v2: fetch media of messages stored before 04-inbox-media, manual "try again" for a failed download, send video/stickers, several files per send, paste and drag and drop
 - Contact merge when one person shows up as two contacts (jid vs lid) - CRM

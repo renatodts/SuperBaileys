@@ -1,4 +1,5 @@
 verified_sha: 0348b9a88ed28c0ee34df85a20beecc1a67132b5
+fix_pass_sha: 3892f4eedd4de85d292041ac3cc703e29dd66a29
 
 # Review: 05-accounts (Contas e acessos)
 
