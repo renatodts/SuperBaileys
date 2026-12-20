@@ -630,3 +630,39 @@
   display: grid;
   gap: 6px;
 }
+.history {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.timeline.readonly {
+  max-height: 560px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--glass);
+  padding: 18px;
+}
+.history-pick {
+  text-align: left;
+}
+.activity {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  display: grid;
+  gap: 8px;
+}
+.activity li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+@media (max-width: 760px) {
+  .history {
+    grid-template-columns: 1fr;
+  }
+}

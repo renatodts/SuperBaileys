@@ -2,30 +2,27 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
-import {
-  type ContactDetail,
-  contactName,
-  crmErrorText,
-  phoneLabel,
-  statusLabel,
-} from '../../../lib/crm';
-import { timeLabel } from '../../../lib/format';
+import { type ContactDetail, contactName, crmErrorText, phoneLabel } from '../../../lib/crm';
 import type { Me } from '../../../lib/types';
 import { TopBar, useRealtime } from '../../chrome';
 import { ErrorLine } from '../../ui';
 import { Avatar, Icon } from '../../visual';
 import { FieldsEditor } from '../fields';
 import { TagEditor } from '../tags';
+import { Activity, ConversationHistory } from './history';
 
 /** The contact page (08-crm criteria 8-12, 28, 31). */
 export function ContactView({ me, id }: { me: Me; id: string }) {
   const [contact, setContact] = useState<ContactDetail | null>(null);
   const [missing, setMissing] = useState(false);
   const [failed, setFailed] = useState(false);
+  // bumped on every reload, so the history and activity refetch with the contact
+  const [version, setVersion] = useState(0);
 
   const load = useCallback(async () => {
     try {
       setContact(await api<ContactDetail>(`/contacts/${id}`));
+      setVersion((v) => v + 1);
       setFailed(false);
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) setMissing(true);
@@ -69,7 +66,12 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
           </p>
         )}
         {contact && (
-          <ContactBody contact={contact} onChange={setContact} reload={() => void load()} />
+          <ContactBody
+            contact={contact}
+            onChange={setContact}
+            reload={() => void load()}
+            version={version}
+          />
         )}
       </main>
     </div>
@@ -80,10 +82,12 @@ function ContactBody({
   contact,
   onChange,
   reload,
+  version,
 }: {
   contact: ContactDetail;
   onChange: (c: ContactDetail) => void;
   reload: () => void;
+  version: number;
 }) {
   return (
     <>
@@ -108,20 +112,11 @@ function ContactBody({
       </section>
       <section aria-label="Histórico">
         <h2>Conversas</h2>
-        {contact.conversations.length === 0 ? (
-          <p className="empty">Nenhuma conversa ainda.</p>
-        ) : (
-          <ul className="history-list">
-            {contact.conversations.map((cv) => (
-              <li key={cv.id}>
-                <strong>{cv.number.label}</strong> · {statusLabel(cv)}
-                <span className="muted"> · {timeLabel(cv.lastMessageAt)}</span>
-                {cv.preview && <div className="muted preview">{cv.preview}</div>}
-                <a href={`/?c=${cv.id}`}>Abrir na caixa de entrada</a>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ConversationHistory conversations={contact.conversations} version={version} />
+      </section>
+      <section aria-label="Atividade">
+        <h2>Atividade</h2>
+        <Activity contactId={contact.id} version={version} />
       </section>
     </>
   );

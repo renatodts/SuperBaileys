@@ -704,7 +704,7 @@ function Chat({
   );
 }
 
-function Bubble({ m, onReply }: { m: TimelineItem; onReply?: (() => void) | undefined }) {
+export function Bubble({ m, onReply }: { m: TimelineItem; onReply?: (() => void) | undefined }) {
   if (m.kind === 'event') return <div className="event">{eventText(m.event)}</div>;
   const cls = m.kind === 'note' ? 'bubble note' : m.direction === 'out' ? 'bubble out' : 'bubble';
   const label = kindLabel(m);
