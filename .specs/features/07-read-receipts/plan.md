@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-20 - product-owner proxy: "APROVO: sob as condições de que (1) a seção Must never ganhe a linha \"o recibo nunca coloca o número online / não envia presença\", com mecanismo (`markOnlineOnConnect: false` mantido; o worker de leitura só chama `readMessages`) e um critério com teste no FakeSocket; (2) o critério 3/4 e a tabela Assumptions digam explicitamente que o dono marca qualquer que seja o papel (master/admin atribuído inclusive) e que olhar sem ser dono nunca marca; (3) um 503 em `/read` não pode mostrar erro em toda atualização nem gerar novas chamadas fora dos gatilhos do critério 16; (4) as respostas Q1–Q8 sejam registradas na seção Answers do plan.md e as linhas de Assumptions passem a \"Confirmed? y (PO proxy)\"" - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
-**Review:** pending
+**Review:** sent at 8523412
 **Fix pass:** pending
 **Break the plan:** round 1 - critical: 1 - high: 0 - C1 an endless refresh-and-read loop: every `/read` publishes a realtime event, the tab refreshes, and a `whatsappUnread` above 0 that the viewer cannot clear (not the owner, box unchecked, 503) calls `/read` again forever, loading api, Postgres, Redis and every panel of the company: `whatsappUnread` now counts only for the viewer who can mark (criterion 17) and `/read` publishes only when something changed (criterion 17a, Must never row)
 
