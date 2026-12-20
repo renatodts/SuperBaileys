@@ -9,3 +9,6 @@ coverage/
 !.env.example
 next-env.d.ts
 *.tsbuildinfo
+
+# Next.js writes this on dev
+apps/web/AGENTS.md
