@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { MARK_READ_LABEL, shouldCallRead, showMarkReadBox } from '../lib/read-receipts';
+
+describe('"Marcar como lida" in the panel (07-read-receipts)', () => {
+  const me = 'u1';
+  it('shows the box only to the owner of an open conversation (criteria 14, 15)', () => {
+    expect(showMarkReadBox({ status: 'open', owner: { type: 'user', id: me } }, me)).toBe(true);
+    expect(showMarkReadBox({ status: 'open', owner: { type: 'user', id: 'u2' } }, me)).toBe(false);
+    expect(showMarkReadBox({ status: 'waiting', owner: { type: 'none', id: null } }, me)).toBe(
+      false,
+    );
+    expect(showMarkReadBox({ status: 'open', owner: { type: 'bot', id: null } }, me)).toBe(false);
+    expect(showMarkReadBox({ status: 'resolved', owner: { type: 'none', id: null } }, me)).toBe(
+      false,
+    );
+    expect(MARK_READ_LABEL).toBe('Marcar como lida');
+  });
+
+  it('calls /read only with the tab visible and something unread (criterion 16)', () => {
+    expect(shouldCallRead({ visible: true, unreadCount: 1, whatsappUnread: 0 })).toBe(true);
+    expect(shouldCallRead({ visible: true, unreadCount: 0, whatsappUnread: 2 })).toBe(true);
+    expect(shouldCallRead({ visible: true, unreadCount: 0, whatsappUnread: 0 })).toBe(false);
+    expect(shouldCallRead({ visible: false, unreadCount: 3, whatsappUnread: 3 })).toBe(false);
+  });
+});

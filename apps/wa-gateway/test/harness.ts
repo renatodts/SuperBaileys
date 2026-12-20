@@ -21,7 +21,7 @@ import {
   waMessageUpdateSchema,
   waSessionStatusSchema,
 } from '@superbaileys/shared';
-import type { AnyMessageContent, ReconnectPolicy, WAMessage } from 'baileys';
+import type { AnyMessageContent, ReconnectPolicy, WAMessage, WAMessageKey } from 'baileys';
 import { Redis } from 'ioredis';
 import { redisReady } from '../src/lock.js';
 import type { Publisher } from '../src/publisher.js';
@@ -48,6 +48,9 @@ export class FakeSocket implements SocketLike {
     quoted?: { fromMe: boolean; text: string };
   }[] = [];
   failNextSend = false;
+  /** Read receipts sent (07-read-receipts); `failNextRead` makes the next one throw. */
+  reads: WAMessageKey[][] = [];
+  failNextRead = false;
   private seq = 0;
 
   constructor(readonly options: SocketOptions) {
@@ -104,6 +107,14 @@ export class FakeSocket implements SocketLike {
     });
     this.seq++;
     return { key: { id: `WAMSG${this.seq}`, remoteJid: jid, fromMe: true } } as WAMessage;
+  }
+
+  async readMessages(keys: WAMessageKey[]): Promise<void> {
+    if (this.failNextRead) {
+      this.failNextRead = false;
+      throw new Error('read boom');
+    }
+    this.reads.push(keys);
   }
 
   /** What a re-upload request answers: a new directPath, `hang` (never answers) or `fail`. */

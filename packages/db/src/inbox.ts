@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { CompanyRole } from './auth.js';
 import type { Db, Tx } from './client.js';
@@ -219,6 +219,8 @@ export async function ingestInbound(
     if (!conversation) throw new Error('conversation vanished during upsert');
 
     const payload: Record<string, unknown> = {};
+    // The chat WhatsApp delivered it on: a read receipt goes back there (07-read-receipts door 1).
+    if (!e.fromMe) payload.chatJid = e.chatJid;
     if (e.caption) payload.caption = e.caption;
     if (e.media) {
       // A fetchable file starts `pending` (or `too_large`); 04-inbox-media criteria 1, 4.
@@ -620,14 +622,137 @@ export async function resolveConversation(tx: Tx, id: string, actor: Actor): Pro
   return changed(c);
 }
 
-export async function markRead(tx: Tx, id: string): Promise<Changed> {
+/** Zeroes the panel's unread count; `wasUnread` says whether it changed (07 criterion 17a). */
+export async function markRead(tx: Tx, id: string): Promise<Changed & { wasUnread: boolean }> {
+  const [before] = await tx
+    .select({ unreadCount: conversations.unreadCount })
+    .from(conversations)
+    .where(eq(conversations.id, id))
+    .for('update');
+  if (!before) throw new InboxError(404, 'not_found');
   const [c] = await tx
     .update(conversations)
     .set({ unreadCount: 0 })
     .where(eq(conversations.id, id))
     .returning();
   if (!c) throw new InboxError(404, 'not_found');
-  return changed(c);
+  return { ...changed(c), wasUnread: before.unreadCount > 0 };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Read receipts (07-read-receipts, AD-027).
+
+/** Most keys one `wa.message.read` job carries (criterion 3). */
+export const READ_RECEIPT_BATCH = 100;
+
+export interface ReadReceipts {
+  numberId: string;
+  agencyId: string;
+  companyId: string;
+  /** Message row ids, to stamp once the job is queued. */
+  ids: string[];
+  keys: { chatJid: string; waMessageId: string }[];
+}
+
+/**
+ * True only when `userId` owns the open conversation and has "Marcar como lida" on (criteria
+ * 3-5): nobody else's viewing, no waiting or bot conversation, no reply ever marks.
+ */
+async function mayMarkOnWhatsapp(tx: Tx, conversationId: string, userId: string) {
+  const [c] = await tx
+    .select({
+      status: conversations.status,
+      ownerType: conversations.ownerType,
+      ownerUserId: conversations.ownerUserId,
+      numberId: conversations.waNumberId,
+      agencyId: conversations.agencyId,
+      companyId: conversations.companyId,
+      pref: users.markReadOnWhatsapp,
+    })
+    .from(conversations)
+    .innerJoin(users, eq(users.id, userId))
+    .where(eq(conversations.id, conversationId));
+  if (!c) return null;
+  if (c.status !== 'open' || c.ownerType !== 'user' || c.ownerUserId !== userId || !c.pref) {
+    return null;
+  }
+  return c;
+}
+
+const unmarkedInbound = (conversationId: string) =>
+  and(
+    eq(messages.conversationId, conversationId),
+    eq(messages.direction, 'in'),
+    isNull(messages.waReadSentAt),
+    isNotNull(messages.waMessageId),
+    sql`${messages.payload} ? 'chatJid'`,
+  );
+
+/** The newest unmarked customer messages the caller may mark now, or null (criteria 3-8). */
+export async function collectReadReceipts(
+  tx: Tx,
+  conversationId: string,
+  userId: string,
+): Promise<ReadReceipts | null> {
+  const c = await mayMarkOnWhatsapp(tx, conversationId, userId);
+  if (!c) return null;
+  const rows = await tx
+    .select({
+      id: messages.id,
+      waMessageId: messages.waMessageId,
+      chatJid: sql<string>`${messages.payload}->>'chatJid'`,
+    })
+    .from(messages)
+    .where(unmarkedInbound(conversationId))
+    .orderBy(desc(messages.createdAt), desc(messages.id))
+    .limit(READ_RECEIPT_BATCH);
+  if (rows.length === 0) return null;
+  return {
+    numberId: c.numberId,
+    agencyId: c.agencyId,
+    companyId: c.companyId,
+    ids: rows.map((r) => r.id),
+    keys: rows.map((r) => ({ chatJid: r.chatJid, waMessageId: r.waMessageId as string })),
+  };
+}
+
+/** Marks rows whose receipt job was queued (criterion 10: only after the queue accepted it). */
+export async function stampReadReceipts(tx: Tx, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await tx
+    .update(messages)
+    .set({ waReadSentAt: new Date() })
+    .where(and(inArray(messages.id, ids), isNull(messages.waReadSentAt)));
+}
+
+/** Unmarked customer messages the caller could mark; 0 for anyone else (criterion 17). */
+export async function whatsappUnreadFor(
+  tx: Tx,
+  conversationId: string,
+  userId: string,
+): Promise<number> {
+  if (!(await mayMarkOnWhatsapp(tx, conversationId, userId))) return 0;
+  const [r] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(messages)
+    .where(unmarkedInbound(conversationId));
+  return r?.n ?? 0;
+}
+
+/** "Marcar como lida" of one person (criterion 2). */
+export async function setMarkReadPreference(db: Db | Tx, userId: string, on: boolean) {
+  await db
+    .update(users)
+    .set({ markReadOnWhatsapp: on, updatedAt: new Date() })
+    .where(eq(users.id, userId));
+}
+
+export async function getMarkReadPreference(db: Db | Tx, userId: string): Promise<boolean> {
+  const [u] = await db
+    .select({ on: users.markReadOnWhatsapp })
+    .from(users)
+    .where(eq(users.id, userId));
+  return u?.on ?? false;
 }
 
 // ---------------------------------------------------------------------------------------------

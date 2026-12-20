@@ -58,6 +58,8 @@ export const users = pgTable(
     email: text('email').notNull(),
     passwordHash: text('password_hash').notNull(),
     isSuperAdmin: boolean('is_super_admin').notNull().default(false),
+    /** "Marcar como lida" (07-read-receipts, AD-027): per person, off by default. */
+    markReadOnWhatsapp: boolean('mark_read_on_whatsapp').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -300,9 +302,14 @@ export const messages = pgTable(
     waTimestamp: timestamp('wa_timestamp', { withTimezone: true }),
     editedAt: timestamp('edited_at', { withTimezone: true }),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    /** When a WhatsApp read receipt was queued for this inbound message (AD-027). */
+    waReadSentAt: timestamp('wa_read_sent_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
+    index('messages_read_pending_idx')
+      .on(t.conversationId)
+      .where(sql`${t.direction} = 'in' and ${t.waReadSentAt} is null`),
     uniqueIndex('messages_number_wa_id_key')
       .on(t.waNumberId, t.waMessageId)
       .where(sql`${t.waMessageId} is not null`),

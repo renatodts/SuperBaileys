@@ -7,6 +7,7 @@ import makeWASocket, {
   makeCacheableSignalKeyStore,
   type ReconnectPolicy,
   type WAMessage,
+  type WAMessageKey,
 } from 'baileys';
 import type { Logger } from 'pino';
 
@@ -30,6 +31,8 @@ export interface SocketLike {
   ): Promise<WAMessage | undefined>;
   /** Asks the business's phone to upload an expired media file again (04-inbox-media criterion 6). */
   updateMediaMessage(message: WAMessage): Promise<WAMessage>;
+  /** Sends read receipts (07-read-receipts criterion 11); never changes presence. */
+  readMessages(keys: WAMessageKey[]): Promise<void>;
 }
 
 export interface SocketOptions {
@@ -66,5 +69,6 @@ export const baileysSocketFactory: SocketFactory = ({ auth, reconnect, logger })
     requestPairingCode: (phone) => sock.requestPairingCode(phone),
     sendMessage: (jid, content, options) => sock.sendMessage(jid, content, options),
     updateMediaMessage: (message) => sock.updateMediaMessage(message),
+    readMessages: (keys) => sock.readMessages(keys),
   };
 };

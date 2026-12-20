@@ -13,12 +13,15 @@ import {
   WA_KEYS,
   WA_PAIR_TTL_S,
   WA_QR_TTL_S,
+  WA_READ_MAX_AGE_MS,
   WA_SENT_TTL_S,
   type WaMediaFetch,
   type WaSend,
   type WaSessionStatus,
   waMediaFetchSchema,
   waMediaQueueName,
+  waReadQueueName,
+  waReadSchema,
   waSendQueueName,
   waSendSchema,
 } from '@superbaileys/shared';
@@ -107,6 +110,7 @@ export class Session {
   private sendWorker: Worker | undefined;
   private sendWorkerRunning = false;
   private mediaWorker: Worker | undefined;
+  private readWorker: Worker | undefined;
   private heartbeat: NodeJS.Timeout | undefined;
   private open = false;
   private closedByUs = false;
@@ -257,6 +261,14 @@ export class Session {
       );
       this.mediaWorker.on('error', (err) => this.log.warn({ err }, 'media worker error'));
     }
+
+    // Read receipts (07-read-receipts): their own queue, outside the send limiter (criterion 12).
+    this.readWorker = new Worker(
+      waReadQueueName(this.target.id),
+      (job, token) => this.processRead(job, token),
+      { connection: this.deps.queueConnection, prefix: this.deps.queuePrefix, concurrency: 1 },
+    );
+    this.readWorker.on('error', (err) => this.log.warn({ err }, 'read worker error'));
 
     sock.connect().catch(() => {
       // the reconnect policy above decides what a failed connect means
@@ -431,6 +443,27 @@ export class Session {
       chatJid: jid,
       fromMe: true,
     });
+  }
+
+  /**
+   * Sends a read receipt (criteria 11, 13, 13a): only `readMessages`, never a presence update;
+   * waits for an open socket in 5 s delays; a job older than 24 h is dropped.
+   */
+  private async processRead(job: Job, token?: string): Promise<void> {
+    const parsed = waReadSchema.safeParse(job.data);
+    if (!parsed.success) throw new UnrecoverableError('invalid wa.message.read payload');
+    const r = parsed.data;
+    if (Date.now() - Date.parse(r.at) > WA_READ_MAX_AGE_MS) {
+      this.log.info({ keys: r.keys.length }, 'read receipt dropped: older than 24 h');
+      return;
+    }
+    if (!this.open || !this.sock) {
+      await job.moveToDelayed(Date.now() + 5_000, token);
+      throw new DelayedError();
+    }
+    await this.sock.readMessages(
+      r.keys.map((k) => ({ remoteJid: k.chatJid, id: k.waMessageId, fromMe: false })),
+    );
   }
 
   private async readSendMedia(key: string): Promise<Buffer | null> {
@@ -668,9 +701,12 @@ export class Session {
     this.sendWorker = undefined;
     const mediaWorker = this.mediaWorker;
     this.mediaWorker = undefined;
+    const readWorker = this.readWorker;
+    this.readWorker = undefined;
     await Promise.all([
       worker?.close(true).catch(() => undefined),
       mediaWorker?.close(true).catch(() => undefined),
+      readWorker?.close(true).catch(() => undefined),
     ]);
   }
 

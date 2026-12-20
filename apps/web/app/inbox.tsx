@@ -16,10 +16,16 @@ import {
   uploadKindOf,
   VIEWS,
 } from '../lib/format';
+import {
+  MARK_READ_LABEL,
+  MARK_READ_SAVE_ERROR,
+  shouldCallRead,
+  showMarkReadBox,
+} from '../lib/read-receipts';
 import type { CanAct, ConversationItem, InboxView, Me, TimelineItem } from '../lib/types';
 import { NumbersBanner, type RealtimeEvent, TopBar, useNumbers, useRealtime } from './chrome';
 
-type Detail = ConversationItem & { canAct: CanAct };
+type Detail = ConversationItem & { canAct: CanAct; whatsappUnread?: number };
 
 export function Inbox({ me }: { me: Me }) {
   const [view, setView] = useState<InboxView>('all');
@@ -30,6 +36,8 @@ export function Inbox({ me }: { me: Me }) {
   const [selected, setSelected] = useState<string | null>(null);
   const { numbers, reload: reloadNumbers } = useNumbers();
   const chatRef = useRef<{ refresh: () => void } | null>(null);
+  // "Marcar como lida" lives on the person (criterion 2): kept here so every conversation shares it.
+  const [markRead, setMarkRead] = useState(me.preferences?.markReadOnWhatsApp ?? false);
 
   const query = useCallback(
     (cursor?: string) => {
@@ -181,6 +189,8 @@ export function Inbox({ me }: { me: Me }) {
             key={selected}
             id={selected}
             me={me}
+            markRead={markRead}
+            onMarkReadChange={setMarkRead}
             handle={chatRef}
             onBack={() => setSelected(null)}
             onChanged={() => void loadList()}
@@ -198,12 +208,16 @@ export function Inbox({ me }: { me: Me }) {
 function Chat({
   id,
   me,
+  markRead,
+  onMarkReadChange,
   handle,
   onBack,
   onChanged,
 }: {
   id: string;
   me: Me;
+  markRead: boolean;
+  onMarkReadChange: (on: boolean) => void;
   handle: React.RefObject<{ refresh: () => void } | null>;
   onBack: () => void;
   onChanged: () => void;
@@ -236,11 +250,43 @@ function Chat({
         return [...older, ...page.items];
       });
       setHasMore((h) => h || page.hasMore);
-      if (d.unreadCount > 0) await api(`/conversations/${id}/read`, { method: 'POST' });
+      if (
+        shouldCallRead({
+          visible: document.visibilityState === 'visible',
+          unreadCount: d.unreadCount,
+          whatsappUnread: d.whatsappUnread ?? 0,
+        })
+      ) {
+        // A failed /read shows nothing and is retried only on the next trigger (criterion 16a).
+        await api(`/conversations/${id}/read`, { method: 'POST' }).catch(() => undefined);
+      }
     } catch (err) {
       setError(err instanceof ApiError ? errorText(err.code) : errorText(undefined));
     }
   }, [id]);
+
+  // The tab becoming visible again counts as reading (criterion 16).
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refresh]);
+
+  async function toggleMarkRead(on: boolean) {
+    onMarkReadChange(on);
+    setError(null);
+    try {
+      await api('/me/preferences', { method: 'PATCH', body: { markReadOnWhatsApp: on } });
+    } catch {
+      onMarkReadChange(!on);
+      setError(MARK_READ_SAVE_ERROR);
+      return;
+    }
+    // Checking it marks what is on screen at once (criterion 14).
+    if (on) await refresh();
+  }
 
   useEffect(() => {
     handle.current = { refresh: () => void refresh() };
@@ -428,6 +474,16 @@ function Chat({
           </div>
         </div>
         <div className="actions">
+          {showMarkReadBox(detail, me.user.id) && (
+            <label className="mark-read">
+              <input
+                type="checkbox"
+                checked={markRead}
+                onChange={(e) => void toggleMarkRead(e.target.checked)}
+              />{' '}
+              {MARK_READ_LABEL}
+            </label>
+          )}
           {actions.map((a) => (
             <button
               key={a.label}

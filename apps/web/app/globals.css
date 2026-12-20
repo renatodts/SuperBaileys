@@ -655,3 +655,11 @@ label.button {
   color: var(--brand);
   text-decoration: underline;
 }
+.chat header .mark-read {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}

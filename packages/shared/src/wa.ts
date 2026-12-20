@@ -283,3 +283,64 @@ export async function enqueueSend(
   }
   return job;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Read receipts (07-read-receipts door 2, AD-027).
+
+/** One read-receipt queue per number, consumed only by the lock holder, outside the send limiter. */
+export const waReadQueueName = (numberId: string) => `wa-read-${numberId}`;
+
+/** A job older than this is dropped without calling WhatsApp (criterion 13). */
+export const WA_READ_MAX_AGE_MS = 24 * 3600 * 1000;
+
+export const WA_READ_JOB_OPTIONS = {
+  removeOnComplete: true,
+  removeOnFail: { age: 86_400 },
+  attempts: 3,
+  backoff: { type: 'exponential', delay: 5_000 },
+} as const;
+
+export const waReadSchema = z.object({
+  type: z.literal('wa.message.read'),
+  ...tenant,
+  keys: z
+    .array(
+      z.object({
+        chatJid: z.string().regex(/^(\d+@s\.whatsapp\.net|\d+@lid)$/),
+        waMessageId: z.string().min(1),
+      }),
+    )
+    .min(1)
+    .max(100),
+});
+export type WaRead = z.infer<typeof waReadSchema>;
+
+export interface EnqueueReadInput {
+  numberId: string;
+  agencyId: string;
+  companyId: string;
+  keys: WaRead['keys'];
+}
+
+/** Queues a read receipt for the number's gateway (criterion 3). */
+export async function enqueueRead(
+  connection: ConnectionOptions,
+  input: EnqueueReadInput,
+  options: { now?: Date; prefix?: string } = {},
+): Promise<WaRead> {
+  const job = waReadSchema.parse({
+    type: 'wa.message.read',
+    numberId: input.numberId,
+    agencyId: input.agencyId,
+    companyId: input.companyId,
+    at: (options.now ?? new Date()).toISOString(),
+    keys: input.keys,
+  });
+  const queue = new Queue(waReadQueueName(job.numberId), { connection, prefix: options.prefix });
+  try {
+    await queue.add(job.type, job, { ...WA_READ_JOB_OPTIONS, jobId: randomUUID() });
+  } finally {
+    await queue.close();
+  }
+  return job;
+}
