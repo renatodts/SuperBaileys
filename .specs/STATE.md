@@ -52,6 +52,7 @@
 - 10-chat-voice-deals (one send button for voice notes, the contact's deals in the conversation header, contact panel header with many fields, `pnpm e2e`): merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 0 findings).
 - 11-bot (bot agents by flow: step editor, Testar, entry modes and business hours, handoff with summary, "Não usar bot"): merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates. Open: README real-phone check step 7 (bot, including the WhatsApp Business greeting) before go-live with clients. AI replies through LiteLLM are phase 2 (backlog).
 - 12-bot-resolve (Resolver asks whether the bot may answer when the customer returns, with a remembered choice; "Bot nesta conversa" and "Ao resolver" in the chat's contact panel): merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates.
+- 14-forwarded ("Encaminhada" / "Encaminhada com frequência" on forwarded messages, Renato's request): merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 0 findings).
 - Next feature: the CRM (AD-022). The factory is paused by Renato's request after 07 (2026-12-20, while he moves hosting from Dokploy to Coolify); the coordinator restarts it.
 
 ## Backlog
