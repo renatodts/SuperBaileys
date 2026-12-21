@@ -1,6 +1,15 @@
 'use client';
 
-import { type ClipboardEvent, type KeyboardEvent, useId, useRef, useState } from 'react';
+import {
+  type ClipboardEvent,
+  type FocusEvent,
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
+import { flushSync } from 'react-dom';
 import {
   addChips,
   type Chip,
@@ -119,6 +128,40 @@ export function ChipsInput({
     }
   }
 
+  // A blur that moves focus to a button (Salvar, Criar campo) waits for that click: making the
+  // chip at once reflows the form, the button moves under the pointer and the click is lost. The
+  // chip is made (flushSync) in the capture phase of the click, before the button's handler.
+  const pending = useRef<(() => void) | null>(null);
+  useEffect(() => () => pending.current?.(), []);
+
+  function onBlur(e: FocusEvent<HTMLInputElement>) {
+    setOpen(false);
+    if (!text.trim()) return;
+    const pieces = splitAll(text, separators);
+    // Only a button waits: a radio or checkbox is checked before the click's listeners run, and a
+    // render in its capture phase would undo that.
+    if (!(e.relatedTarget instanceof HTMLButtonElement)) {
+      commit(pieces);
+      return;
+    }
+    pending.current?.();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const run = () => {
+      document.removeEventListener('click', run, true);
+      clearTimeout(timer);
+      pending.current = null;
+      flushSync(() => commit(pieces));
+    };
+    pending.current = () => {
+      document.removeEventListener('click', run, true);
+      clearTimeout(timer);
+      pending.current = null;
+    };
+    document.addEventListener('click', run, true);
+    // focus moved by a key or a press that never clicks: still make the chip
+    timer = setTimeout(run, 1500);
+  }
+
   function onPaste(e: ClipboardEvent<HTMLInputElement>) {
     const pasted = e.clipboardData.getData('text');
     if (!separators.some((s) => pasted.includes(s)) && !pasted.includes('\r')) return;
@@ -185,11 +228,11 @@ export function ChipsInput({
           }}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
-          onFocus={() => setOpen(true)}
-          onBlur={() => {
-            setOpen(false);
-            if (text.trim()) commit(splitAll(text, separators));
+          onFocus={() => {
+            pending.current?.();
+            setOpen(true);
           }}
+          onBlur={onBlur}
         />
       </div>
       {showList && (

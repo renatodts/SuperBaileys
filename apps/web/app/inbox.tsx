@@ -403,6 +403,7 @@ function Chat({
   const [messages, setMessages] = useState<TimelineItem[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [savingMarkRead, setSavingMarkRead] = useState(false);
   const [text, setText] = useState('');
   const [noteMode, setNoteMode] = useState(false);
   const [replyTo, setReplyTo] = useState<TimelineItem | null>(null);
@@ -522,6 +523,9 @@ function Chat({
   }, [refresh]);
 
   async function toggleMarkRead(on: boolean) {
+    // One save at a time: the switch is busy until the api answers (48-screen-layout criterion 3).
+    if (savingMarkRead) return;
+    setSavingMarkRead(true);
     onMarkReadChange(on);
     setError(null);
     try {
@@ -530,6 +534,8 @@ function Chat({
       onMarkReadChange(!on);
       setError(MARK_READ_SAVE_ERROR);
       return;
+    } finally {
+      setSavingMarkRead(false);
     }
     // Checking it marks what is on screen at once (criterion 14).
     if (on) await refresh(true);
@@ -1067,6 +1073,7 @@ function Chat({
               className="mark-read"
               label={MARK_READ_LABEL}
               checked={markRead}
+              busy={savingMarkRead}
               onChange={(next) => void toggleMarkRead(next)}
             />
           )}
