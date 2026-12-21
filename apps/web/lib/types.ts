@@ -99,7 +99,17 @@ export interface TimelineItem {
 }
 
 /** 24-wa-groups criterion 13 */
+/** The bot of a group (25-group-bots criterion 27). */
+export interface GroupBotSettings {
+  agentId: string | null;
+  agentName: string | null;
+  keywords: string[];
+  participantMode: 'all' | 'only' | 'except';
+  participants: string[];
+}
+
 export interface GroupPanel {
+  companyId: string;
   subject: string | null;
   description: string | null;
   size: number | null;
@@ -113,6 +123,8 @@ export interface GroupPanel {
     admin: 'member' | 'admin' | 'superadmin';
     contactId: string | null;
   }[];
+  bot: GroupBotSettings;
+  canManageBot: boolean;
 }
 
 export interface NumberItem {

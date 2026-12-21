@@ -5,6 +5,7 @@ import { api } from '../lib/client';
 import { participantsLabel } from '../lib/groups';
 import type { GroupPanel as GroupPanelData } from '../lib/types';
 import { useRealtime } from './chrome';
+import { GroupBotSection } from './group-bot';
 import { Icon } from './visual';
 
 const ADMIN_LABEL: Record<GroupPanelData['participants'][number]['admin'], string | null> = {
@@ -86,6 +87,11 @@ export function GroupPanel({
             <span className="muted">{participantsLabel(group.size)}</span>
           </div>
           {group.description && <p className="group-description">{group.description}</p>}
+          <GroupBotSection
+            conversationId={conversationId}
+            group={group}
+            onSaved={() => void load()}
+          />
           <section aria-label="Participantes do grupo">
             <h3>Participantes</h3>
             {group.participants.length === 0 ? (

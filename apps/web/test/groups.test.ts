@@ -142,3 +142,13 @@ describe('mentions in a message (criterion 16) and the header (criterion 19)', (
     expect(participantsLabel(12)).toBe('12 participantes');
   });
 });
+
+describe('group bot form (25-group-bots criterion 27)', () => {
+  it('parses keywords and names the flow for members without the right', async () => {
+    const { parseKeywords, groupBotLine } = await import('../lib/groups');
+    expect(parseKeywords(' preço,  horário  de hoje ,, ')).toEqual(['preço', 'horário de hoje']);
+    expect(parseKeywords('')).toEqual([]);
+    expect(groupBotLine({ agentName: 'Atende' })).toBe('Responde neste grupo: Atende');
+    expect(groupBotLine({ agentName: null })).toBe('Nenhum bot neste grupo');
+  });
+});
