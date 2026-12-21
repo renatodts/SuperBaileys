@@ -18,37 +18,12 @@ function git(cwd: string, ...args: string[]) {
   return r.stdout.trim();
 }
 
-// A fake `curl` on the PATH: records each call, answers a queue with one deployment per uuid and
-// every deployment read with `finished`. ON_DEPLOY runs after the first queue call (a push to main
-// while the api deploys).
-const fakeCurl = `#!/usr/bin/env bash
-echo "$*" >> "$CALLS"
-out=""; body=""
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -o) out="$2"; shift ;;
-    -d) body="$2"; shift ;;
-  esac
-  shift
-done
-if [ -n "$body" ]; then
-  uuids=$(sed -E 's/.*"uuid":"([^"]*)".*/\\1/' <<<"$body")
-  printf '{"deployments":['
-  first=1
-  for u in $(tr ',' ' ' <<<"$uuids"); do
-    [ $first = 1 ] || printf ','
-    first=0
-    printf '{"deployment_uuid":"d-%s","resource_uuid":"%s"}' "$u" "$u"
-  done
-  printf ']}'
-  if [ -n "\${ON_DEPLOY:-}" ] && [ ! -f "$CALLS.hooked" ]; then touch "$CALLS.hooked"; bash -c "$ON_DEPLOY"; fi
-  exit 0
-fi
-echo '{"status":"finished"}' > "$out"
-printf 200
-`;
+// A fake Coolify installed as `curl` on the PATH (scripts/ci/fake-curl.sh): records each call,
+// answers queues, pins, app reads and deployment reads. ON_DEPLOY runs after the first queue call
+// (a push to main while the api deploys).
+const fakeCurl = readFileSync(join(root, 'scripts/ci/fake-curl.sh'), 'utf8');
 
-describe('deploy.sh deploys only the tested commit (criteria 3a, 3b)', () => {
+describe('deploy.sh deploys only the tested commit (20-e2e-ci criteria 3a, 3b; 30-deploy-sha)', () => {
   let dir: string;
   let remote: string;
   let work: string;
@@ -91,6 +66,8 @@ describe('deploy.sh deploys only the tested commit (criteria 3a, 3b)', () => {
         PATH: `${dir}:${process.env.PATH}`,
         HOME: process.env.HOME ?? dir,
         CALLS: join(dir, 'calls'),
+        STATE: dir,
+        MAIN_HEAD: git(work, 'rev-parse', 'origin/main'),
         DEVOPS_URL: 'https://devops.example.test',
         DEVOPS_TOKEN: 'token',
         API_APP: 'api1',
@@ -102,7 +79,24 @@ describe('deploy.sh deploys only the tested commit (criteria 3a, 3b)', () => {
       ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n')
       : [];
     const queued = calls.filter((c) => c.includes('/deploy ')).length;
-    return { code: r.status, out: r.stdout + r.stderr, calls, queued };
+    const queues = calls
+      .filter((c) => c.includes('/deploy '))
+      .map((c) => c.replace(/.*"uuid":"([^"]*)".*/, '$1'));
+    const pins = calls
+      .filter((c) => c.includes('-X PATCH'))
+      .map((c) => c.replace(/.*\/applications\/(\S+).*/, '$1'));
+    const order = calls
+      .filter((c) => c.includes('/deploy ') || c.includes('-X PATCH'))
+      .map((c) =>
+        c.includes('-X PATCH')
+          ? `pin ${c.replace(/.*\/applications\/(\S+).*/, '$1')}`
+          : `queue ${c.replace(/.*"uuid":"([^"]*)".*/, '$1')}`,
+      );
+    const pinOf = (u: string) =>
+      existsSync(join(dir, `pin-${u}`))
+        ? readFileSync(join(dir, `pin-${u}`), 'utf8').trim()
+        : 'HEAD';
+    return { code: r.status, out: r.stdout + r.stderr, calls, queued, queues, pins, order, pinOf };
   }
 
   it('main is still the tested commit: queues the api, then the other apps', () => {
@@ -121,8 +115,8 @@ describe('deploy.sh deploys only the tested commit (criteria 3a, 3b)', () => {
     expect(r.out).toContain('the newer run deploys it');
   });
 
-  it('main moves while the api deploys: the other apps are not queued', () => {
-    const r = run({ EXPECTED_SHA: tested, ON_DEPLOY: pushNewer() });
+  it('token without write, main moves while the api deploys: the other apps are not queued (AD-040 fallback)', () => {
+    const r = run({ EXPECTED_SHA: tested, ON_DEPLOY: pushNewer(), PATCH_CODE: '403' });
     expect(r.code).toBe(0);
     expect(r.queued).toBe(1);
     expect(r.out).toContain('::notice::main moved past');
@@ -162,6 +156,119 @@ describe('deploy.sh deploys only the tested commit (criteria 3a, 3b)', () => {
     const r = run({});
     expect(r.code).toBe(0);
     expect(r.queued).toBe(2);
+    expect(r.pins).toEqual([]);
+  });
+
+  // 30-deploy-sha (AD-049): every app builds the tested commit.
+  it('pins the api before queueing it, and the other apps only after the api finished (criterion 1)', () => {
+    const r = run({ EXPECTED_SHA: tested });
+    expect(r.code).toBe(0);
+    expect(r.order).toEqual([
+      'pin api1',
+      'queue api1',
+      'pin web1',
+      'pin worker1',
+      'pin gw1',
+      'queue web1,worker1,gw1',
+    ]);
+    for (const u of ['api1', 'web1', 'worker1', 'gw1']) expect(r.pinOf(u)).toBe(tested);
+    expect(r.calls.find((c) => c.includes('-X PATCH'))).toContain(`{"git_commit_sha":"${tested}"}`);
+    expect(r.out).not.toContain('token');
+  });
+
+  it('pinned: a push while the api deploys still deploys the other three at the tested commit (criterion 2)', () => {
+    const r = run({ EXPECTED_SHA: tested, ON_DEPLOY: pushNewer() });
+    expect(r.code).toBe(0);
+    expect(r.queues).toEqual(['api1', 'web1,worker1,gw1']);
+    expect(r.pinOf('gw1')).toBe(tested);
+    expect(r.out).not.toContain('moved past');
+  });
+
+  it('pinned: the api deployment fails, so the other apps are neither pinned nor queued (criterion 1)', () => {
+    const r = run({ EXPECTED_SHA: tested, DEPLOY_STATUS_api1: 'failed' });
+    expect(r.code).toBe(1);
+    expect(r.order).toEqual(['pin api1', 'queue api1']);
+    expect(r.pinOf('web1')).toBe('HEAD');
+  });
+
+  it('pinned: the deployments cannot be read, so the other apps are neither pinned nor queued (criterion 1)', () => {
+    const r = run({ EXPECTED_SHA: tested, DEPLOYMENT_READ_CODE: '403' });
+    expect(r.code).toBe(1);
+    expect(r.order).toEqual(['pin api1', 'queue api1']);
+    expect(r.out).toContain('::error::DEVOPS_TOKEN cannot read deployments');
+  });
+
+  it('a deployment built another commit: error and exit 1 after the others finish (criterion 3)', () => {
+    const other = 'f'.repeat(40);
+    const r = run({ EXPECTED_SHA: tested, DEPLOYED_COMMIT_worker1: other });
+    expect(r.code).toBe(1);
+    expect(r.queued).toBe(2);
+    expect(r.out).toContain(`::error::deployment d-worker1 built ${other}, not ${tested}`);
+    expect(r.out).toContain('deployment d-gw1 finished');
+  });
+
+  it('the api deployment built another commit: the other apps are not deployed (criterion 3)', () => {
+    const r = run({ EXPECTED_SHA: tested, DEPLOYED_COMMIT_api1: 'e'.repeat(40) });
+    expect(r.code).toBe(1);
+    expect(r.queues).toEqual(['api1']);
+  });
+
+  it('main moved before the run: pins nothing (criterion 4)', () => {
+    spawnSync('bash', ['-c', pushNewer()]);
+    const r = run({ EXPECTED_SHA: tested });
+    expect(r.code).toBe(0);
+    expect(r.pins).toEqual([]);
+  });
+
+  it('the api pin answers 500: queues nothing and exits 1 (criterion 5)', () => {
+    const r = run({ EXPECTED_SHA: tested, PATCH_CODE: '500' });
+    expect(r.code).toBe(1);
+    expect(r.queued).toBe(0);
+    expect(r.out).toContain('::error::pinning api1 answered HTTP 500');
+  });
+
+  it('a pin of the other apps fails part-way: none of the three is queued (criterion 5)', () => {
+    const r = run({ EXPECTED_SHA: tested, PATCH_CODE_worker1: '422' });
+    expect(r.code).toBe(1);
+    expect(r.queues).toEqual(['api1']);
+    expect(r.pinOf('web1')).toBe(tested);
+    expect(r.out).toContain('::error::pinning worker1 answered HTTP 422');
+  });
+
+  it('a pin of the other apps answers 403: none of the three is queued (criterion 5)', () => {
+    const r = run({ EXPECTED_SHA: tested, PATCH_CODE_web1: '403' });
+    expect(r.code).toBe(1);
+    expect(r.queues).toEqual(['api1']);
+  });
+
+  it('the api pin answers 000 (network error): queues nothing and exits 1 (criterion 5)', () => {
+    const r = run({ EXPECTED_SHA: tested, PATCH_CODE: '000' });
+    expect(r.code).toBe(1);
+    expect(r.queued).toBe(0);
+  });
+
+  it('token without write and every app on HEAD: warns and deploys as AD-040 (criterion 6)', () => {
+    const r = run({ EXPECTED_SHA: tested, PATCH_CODE: '403' });
+    expect(r.code).toBe(0);
+    expect(r.queues).toEqual(['api1', 'web1,worker1,gw1']);
+    expect(r.out).toContain(
+      '::warning::DEVOPS_TOKEN cannot write apps, so Coolify builds the head of main; give the token the write permission',
+    );
+  });
+
+  it('token without write but an app still pinned: fails red and queues nothing (criterion 6)', () => {
+    const old = 'a'.repeat(40);
+    const r = run({ EXPECTED_SHA: tested, PATCH_CODE: '401', INITIAL_PIN_gw1: old });
+    expect(r.code).toBe(1);
+    expect(r.queued).toBe(0);
+    expect(r.out).toContain(
+      `::error::gw1 is pinned to ${old} but DEVOPS_TOKEN cannot write apps, so a deploy would rebuild it; give the token the write permission or set Git Commit SHA back to HEAD`,
+    );
+  });
+
+  it('EXPECTED_SHA is not a sha: pins and queues nothing', () => {
+    const r = run({ EXPECTED_SHA: 'main' });
+    expect(r.calls).toEqual([]);
   });
 });
 

@@ -96,3 +96,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-031 - Browser e2e package `e2e/`, own compose project, two viewports
 - AD-039 - Agent docs: `AGENTS.md` per unit, `docs/`, `pnpm docs:check` in `pnpm verify`
 - AD-040 - Browser tests run in CI job `e2e` and gate the deploy; deploy only the tested commit
+- AD-049 - Deploy pins each Coolify app's `git_commit_sha` to the tested commit; api first, then the other three together
