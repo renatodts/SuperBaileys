@@ -1,5 +1,8 @@
 import {
   ACTIONS_KEPT,
+  AI_NOTE_MAX,
+  AI_NOTES_PER_RUN,
+  AUTOFILL_TOOLS,
   type CrmTool,
   clip,
   foldName,
@@ -7,7 +10,7 @@ import {
   type ToolOutcome,
   WRITE_TOOLS,
 } from '@superbaileys/bot-engine';
-import { and, asc, count, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { NAME_FIELD } from './ai-tools.js';
 import { activeRun, isOneToOne, lockConversation } from './bot.js';
@@ -16,7 +19,17 @@ import type { Db, Tx } from './client.js';
 import { AUDIT_VALUE_MAX, CONTROL_CHARS, NAME_MAX, parseFieldValue } from './contacts.js';
 import { DEAL_TITLE_MAX, DEAL_VALUE_MAX, ensurePipeline } from './deals.js';
 import { NIL_UUID } from './groups.js';
-import { botRuns, contacts, contactTags, customFields, deals, stages, tags } from './schema.js';
+import {
+  botRuns,
+  companies,
+  contacts,
+  contactTags,
+  customFields,
+  deals,
+  messages,
+  stages,
+  tags,
+} from './schema.js';
 import { withTenant } from './tenant.js';
 
 // The CRM and sales tools of an AI turn (18-ai-tools S2, criteria 13-18, 38, 41). They act only
@@ -27,8 +40,14 @@ import { withTenant } from './tenant.js';
 /** Deals one run's AI may create (criterion 17). */
 export const DEALS_PER_RUN = 3;
 
-/** A CRM tool's result; `contactChanged` asks the worker for a realtime `contact` event. */
-export type CrmOutcome = ToolOutcome & { contactChanged?: boolean };
+/**
+ * A CRM tool's result; `contactChanged` asks the worker for a realtime `contact` event and
+ * `noteAdded` for the conversation's `message` event (34-ai-extra-tools criterion 4).
+ */
+export type CrmOutcome = ToolOutcome & { contactChanged?: boolean; noteAdded?: boolean };
+
+/** Answer of an auto-fill tool on a contact or company that switched it off (criterion 10). */
+export const AUTOFILL_OFF = 'erro: preenchimento automático desligado para este contato';
 
 const STOP: CrmOutcome = { content: 'erro: a conversa mudou', ok: false, stop: true };
 const err = (content: string): CrmOutcome => ({ content, ok: false });
@@ -144,7 +163,11 @@ interface WriteCtx {
   call: AiCall;
   contact: Contact;
   runId: string;
+  turn: number;
+  /** The run's flow (bot agent) name, signed on AI notes (criterion 2). */
+  flowName: string;
   conversationId: string;
+  waNumberId: string;
   actor: { id: null; name: string };
 }
 
@@ -240,6 +263,54 @@ async function setTag(w: WriteCtx, args: Record<string, string>, on: boolean): P
     });
   }
   return done(w, `${on ? 'Etiqueta adicionada' : 'Etiqueta removida'}: ${t.name}`, true);
+}
+
+/**
+ * `nota_interna` (34-ai-extra-tools criteria 2-3b): an internal note signed with the AI agent and
+ * the flow, one per turn and 3 per run; it touches no `conversations` column (AD-015).
+ */
+async function writeNote(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
+  const { tx, contact: c } = w;
+  const text = (args.texto ?? '').trim();
+  if (!text || text.length > AI_NOTE_MAX || CONTROL_CHARS.test(text)) {
+    return err(`erro: texto inválido (até ${AI_NOTE_MAX} caracteres)`);
+  }
+  const mine = await tx
+    .select({ turn: sql<string | null>`${messages.payload}->>'turn'` })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, w.conversationId),
+        eq(messages.direction, 'internal'),
+        eq(messages.kind, 'note'),
+        sql`${messages.payload}->>'botRunId' = ${w.runId}`,
+        sql`${messages.payload}->>'aiNote' = 'true'`,
+      ),
+    );
+  // a retried job runs the same turn again: its note is already there (break C1)
+  if (mine.some((m) => m.turn === String(w.turn))) {
+    return { content: 'feito: nota já registrada neste turno', ok: true };
+  }
+  if (mine.length >= AI_NOTES_PER_RUN) return err('erro: limite de notas desta conversa atingido');
+  await tx.insert(messages).values({
+    agencyId: c.agencyId,
+    companyId: c.companyId,
+    conversationId: w.conversationId,
+    waNumberId: w.waNumberId,
+    direction: 'internal',
+    authorType: 'bot',
+    kind: 'note',
+    text,
+    payload: {
+      botRunId: w.runId,
+      turn: w.turn,
+      aiNote: true,
+      aiAgentName: w.call.aiAgentName,
+      flowName: w.flowName,
+    },
+  });
+  const out = await done(w, 'Nota interna registrada', false);
+  return { ...out, noteAdded: true };
 }
 
 /** `criar_negocio` (criterion 17): first stage, no owner, 3 per run, no duplicate open title. */
@@ -374,18 +445,42 @@ export async function runCrmTool(
       .where(eq(contacts.id, c.contactId ?? NIL_UUID))
       .for('update');
     if (!contact || contact.botDisabled || !isOneToOne(contact)) return STOP;
+    // a switch turned off after the turn was prepared (34-ai-extra-tools criterion 10)
+    if (AUTOFILL_TOOLS.includes(tool)) {
+      const [co] = await tx
+        .select({ on: companies.aiAutofill })
+        .from(companies)
+        .where(eq(companies.id, contact.companyId));
+      if (contact.aiAutofillOff || co?.on === false) return err(AUTOFILL_OFF);
+    }
     const w: WriteCtx = {
       tx,
       call,
       contact,
       runId: run.id,
+      turn: run.turn,
+      flowName: call.flowName,
       conversationId: c.id,
+      waNumberId: c.waNumberId,
       actor: { id: null, name: `Bot ${call.aiAgentName}` },
     };
-    if (tool === 'salvar_campo') return saveField(w, args);
-    if (tool === 'adicionar_etiqueta') return setTag(w, args, true);
-    if (tool === 'remover_etiqueta') return setTag(w, args, false);
-    if (tool === 'criar_negocio') return createDeal(w, args);
-    return moveDeal(w, args);
+    switch (tool) {
+      case 'salvar_campo':
+        return saveField(w, args);
+      case 'adicionar_etiqueta':
+        return setTag(w, args, true);
+      case 'remover_etiqueta':
+        return setTag(w, args, false);
+      case 'criar_negocio':
+        return createDeal(w, args);
+      case 'mover_negocio':
+        return moveDeal(w, args);
+      case 'nota_interna':
+        return writeNote(w, args);
+      default: {
+        const never: never = tool;
+        throw new Error(`unknown CRM tool ${String(never)}`);
+      }
+    }
   });
 }

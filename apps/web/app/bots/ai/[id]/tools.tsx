@@ -87,6 +87,10 @@ export function AgentTools({
         <p className="muted">
           O agente só usa o que estiver marcado. As de CRM agem apenas no contato da conversa.
         </p>
+        <p className="muted">
+          Áudios: quando a Transcrição estiver ligada em Bots › Transcrição, o agente lê o que o
+          cliente disse nos áudios.
+        </p>
         {groups.map((g) => (
           <fieldset key={g.id} className="tool-group">
             <legend>{g.title}</legend>

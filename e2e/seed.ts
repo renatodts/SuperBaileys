@@ -138,6 +138,18 @@ try {
       })
       .returning();
     if (!conversation2) throw new Error('seed');
+    // 34-ai-extra-tools criterion 5: a note an AI agent wrote, signed with the agent and the flow
+    await tx.insert(schema.messages).values({
+      agencyId: agency.id,
+      companyId: main.id,
+      conversationId: conversation2.id,
+      waNumberId: number.id,
+      direction: 'internal',
+      authorType: 'bot',
+      kind: 'note',
+      text: 'Cliente quer trocar o aroma do pedido.',
+      payload: { aiNote: true, aiAgentName: 'Vendas IA', flowName: 'Atendimento', turn: 1 },
+    });
     // 24-wa-groups: a resolved group with three participants and one message from Ana.
     const [group] = await tx
       .insert(schema.waGroups)

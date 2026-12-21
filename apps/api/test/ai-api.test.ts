@@ -142,12 +142,13 @@ async function login(name: string) {
 
 async function as(name: string) {
   const cookie = await login(name);
-  const send = (method: 'POST' | 'PATCH') => (url: string, payload?: unknown) =>
+  const send = (method: 'POST' | 'PATCH' | 'PUT') => (url: string, payload?: unknown) =>
     app.inject({ method, url, headers: { cookie, ...CSRF }, payload: payload ?? {} });
   return {
     get: (url: string) => app.inject({ method: 'GET', url, headers: { cookie } }),
     post: send('POST'),
     patch: send('PATCH'),
+    put: send('PUT'),
     del: (url: string) => app.inject({ method: 'DELETE', url, headers: { cookie, ...CSRF } }),
   };
 }
@@ -788,6 +789,7 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Testar" with to
       'remover_etiqueta',
       'criar_negocio',
       'mover_negocio',
+      'nota_interna',
       'data_hora',
       'calculadora',
       'ler_pagina',
@@ -1054,6 +1056,139 @@ describe('21-ai-review-fixes: the model list is rate-limited (criteria 8, 9)', (
     } finally {
       p.reset('/models');
       await del();
+    }
+  });
+});
+
+describe('34-ai-extra-tools: auto-fill switches and the note in "Testar"', () => {
+  it('the company switch: admins and masters, 404 elsewhere, audited once (9)', async () => {
+    const bruno = await as('bruno');
+    const ana = await as('ana');
+    const olga = await as('olga');
+    expect((await bruno.get(`/companies/${id.x}/ai-autofill`)).json()).toEqual({
+      companyId: id.x,
+      enabled: true,
+    });
+    expect((await ana.get(`/companies/${id.x}/ai-autofill`)).statusCode).toBe(403);
+    expect((await ana.put(`/companies/${id.x}/ai-autofill`, { enabled: false })).statusCode).toBe(
+      403,
+    );
+    expect((await bruno.get(`/companies/${id.y}/ai-autofill`)).statusCode).toBe(404);
+    expect((await olga.get(`/companies/${id.x}/ai-autofill`)).statusCode).toBe(404);
+    expect((await bruno.put(`/companies/${id.x}/ai-autofill`, { enabled: 'no' })).statusCode).toBe(
+      400,
+    );
+    const unauth = await app.inject({ method: 'GET', url: `/companies/${id.x}/ai-autofill` });
+    expect(unauth.statusCode).toBe(401);
+    for (let i = 0; i < 2; i++) {
+      const off = await bruno.put(`/companies/${id.x}/ai-autofill`, { enabled: false });
+      expect(off.json()).toEqual({ companyId: id.x, enabled: false });
+    }
+    const mara = await as('mara');
+    expect((await mara.put(`/companies/${id.x}/ai-autofill`, { enabled: true })).json()).toEqual({
+      companyId: id.x,
+      enabled: true,
+    });
+    const rows = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.auditLog).where(eq(schema.auditLog.action, 'company.ai_autofill')),
+    );
+    expect(rows.map((r) => r.detail)).toEqual([
+      { from: true, to: false },
+      { from: false, to: true },
+    ]);
+  });
+
+  it('the contact switch: any member, audited, shown with the company switch (8, 8a)', async () => {
+    const contactId = await withSystem(owner.db, async (tx) => {
+      const [c] = await tx
+        .insert(schema.contacts)
+        .values({ agencyId: id.a, companyId: id.x, name: 'Bia', phone: '5511988887777' })
+        .returning();
+      return c?.id as string;
+    });
+    const ana = await as('ana');
+    const yuri = await as('yuri');
+    expect((await yuri.patch(`/contacts/${contactId}`, { aiAutofillOff: true })).statusCode).toBe(
+      404,
+    );
+    const res = await ana.patch(`/contacts/${contactId}`, { aiAutofillOff: true });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      aiAutofillOff: true,
+      companyAiAutofill: true,
+      botDisabled: false,
+    });
+    await ana.patch(`/contacts/${contactId}`, { aiAutofillOff: true });
+    const bruno = await as('bruno');
+    await bruno.put(`/companies/${id.x}/ai-autofill`, { enabled: false });
+    expect((await ana.get(`/contacts/${contactId}`)).json()).toMatchObject({
+      aiAutofillOff: true,
+      companyAiAutofill: false,
+    });
+    await bruno.put(`/companies/${id.x}/ai-autofill`, { enabled: true });
+    const rows = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.auditLog).where(eq(schema.auditLog.action, 'contact.ai_autofill')),
+    );
+    expect(rows.map((r) => r.detail)).toEqual([{ from: false, to: true }]);
+  });
+
+  it('"Testar" simulates the note and hides fill tools while the company switch is off (6, 7a)', async () => {
+    const bruno = await as('bruno');
+    await bruno.put(`/companies/${id.x}/ai-autofill`, { enabled: false });
+    let n = 0;
+    p.on('/chat/completions', () =>
+      ++n === 1
+        ? {
+            json: {
+              choices: [
+                {
+                  message: {
+                    role: 'assistant',
+                    content: null,
+                    tool_calls: [
+                      {
+                        id: 'n1',
+                        type: 'function',
+                        function: {
+                          name: 'nota_interna',
+                          arguments: JSON.stringify({ texto: 'Quer troca' }),
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 4, completion_tokens: 1 },
+            },
+          }
+        : {
+            json: {
+              choices: [{ message: { role: 'assistant', content: 'Ok.' } }],
+              usage: { prompt_tokens: 6, completion_tokens: 2 },
+            },
+          },
+    );
+    p.requests.length = 0;
+    try {
+      const res = (
+        await bruno.post('/ai-agents/test', {
+          companyId: id.x,
+          agentId,
+          agent: { ...draft(), tools: ['salvar_campo', 'nota_interna'] },
+          messages: [{ role: 'user', content: 'quero trocar' }],
+        })
+      ).json();
+      expect(res.ok).toBe(true);
+      expect(res.tools[0].result).toBe(
+        'teste: nada foi salvo (numa conversa real: escreveria a nota interna "Quer troca")',
+      );
+      const sent = JSON.parse(p.requests[0]?.body ?? '{}') as {
+        tools?: { function: { name: string } }[];
+      };
+      expect((sent.tools ?? []).map((t) => t.function.name)).toEqual(['nota_interna']);
+    } finally {
+      p.reset('/chat/completions');
+      await bruno.put(`/companies/${id.x}/ai-autofill`, { enabled: true });
     }
   });
 });

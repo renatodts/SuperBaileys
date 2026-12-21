@@ -107,6 +107,8 @@ export interface AiCall {
   connectionId: string;
   aiAgentId: string;
   aiAgentName: string;
+  /** The flow the run is in now (after bridges), signed on AI notes (34-ai-extra-tools review 2). */
+  flowName: string;
   stepId: string;
   step: AiStep;
   model: string;
@@ -171,12 +173,14 @@ export async function turnTools(
   aiAgent: AiAgentRow,
   companyId: string,
   state: RunState,
-  options: { group?: boolean } = {},
+  options: { group?: boolean; contactAutofillOff?: boolean } = {},
 ) {
   const skills = await agentSkills(tx, aiAgent.id);
   // a group turn never gets the CRM tools (25-group-bots criterion 26)
   const ticked = options.group ? aiAgent.tools.filter((t) => !isCrmTool(t)) : aiAgent.tools;
-  const setup = await toolSetup(tx, companyId, ticked, skills);
+  const setup = await toolSetup(tx, companyId, ticked, skills, {
+    contactAutofillOff: options.contactAutofillOff === true,
+  });
   const crm = { fields: aiAgent.crm?.fields ?? [], tags: aiAgent.crm?.tags ?? [] };
   return {
     ...setup,
@@ -357,7 +361,10 @@ export async function prepareAiTurn(
       return done(await endThroughAttendant(tx, c, run, 'ai_budget'));
     }
     const context = group ? await groupContextOf(tx, c, run) : await contextOf(tx, c.id);
-    const t = await turnTools(tx, aiAgent, c.companyId, state, { group: !!group });
+    const t = await turnTools(tx, aiAgent, c.companyId, state, {
+      group: !!group,
+      contactAutofillOff: contact?.aiAutofillOff === true,
+    });
     return {
       kind: 'call',
       call: {
@@ -365,6 +372,7 @@ export async function prepareAiTurn(
         connectionId: conn.id,
         aiAgentId: aiAgent.id,
         aiAgentName: aiAgent.name,
+        flowName: current.name,
         stepId: state.stepId as string,
         step,
         model: aiAgent.model,
@@ -607,6 +615,8 @@ export async function prepareSimAi(
     connectionId: aiAgent.connectionId,
     aiAgentId: aiAgent.id,
     aiAgentName: aiAgent.name,
+    // "Testar" simulates the CRM tools, so no note is ever signed here
+    flowName: '',
     stepId: input.state.run.stepId as string,
     step,
     model: aiAgent.model,

@@ -23,6 +23,7 @@ import {
   deleteSkill,
   duplicateAiAgent,
   getAiAgent,
+  getAiAutofill,
   getSkill,
   InboxError,
   listAiAgents,
@@ -30,6 +31,7 @@ import {
   listSkills,
   MODELS_SHOWN,
   prepareSimAi,
+  putAiAutofill,
   readAiSettings,
   recordUsage,
   simulateAiChoice,
@@ -174,6 +176,7 @@ const skillBody = z
     content: z.string().max(100_000),
   })
   .strict();
+const autofillBody = z.object({ enabled: z.boolean() }).strict();
 const skillPatch = skillBody.omit({ companyId: true }).partial().strict();
 
 const defined = <T extends Record<string, unknown>>(o: T) =>
@@ -361,6 +364,24 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       if (!role) throw new InboxError(404, 'not_found');
       if (role !== 'admin') throw new InboxError(403, 'forbidden');
       return scoped(auth, async (tx) => toolCatalog(await readAiSettings(tx)));
+    }),
+  );
+
+  // ---------------------------------------------------------------- auto-fill switch (34 criterion 9)
+
+  app.get(
+    '/companies/:id/ai-autofill',
+    authed(async (req, _reply, auth) =>
+      scoped(auth, (tx) => getAiAutofill(tx, actorOf(auth), idParam(req))),
+    ),
+  );
+
+  app.put(
+    '/companies/:id/ai-autofill',
+    authed(async (req, _reply, auth) => {
+      const id = idParam(req);
+      const body = parse(autofillBody, req.body);
+      return scoped(auth, (tx) => putAiAutofill(tx, actorOf(auth), id, body.enabled));
     }),
   );
 

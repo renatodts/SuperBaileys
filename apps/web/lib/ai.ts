@@ -99,6 +99,7 @@ export const CRM_TOOL_IDS = [
   'remover_etiqueta',
   'criar_negocio',
   'mover_negocio',
+  'nota_interna',
 ];
 
 export interface AiFailure {

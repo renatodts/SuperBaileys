@@ -342,6 +342,14 @@
   align-self: center;
   border-radius: 14px;
 }
+/* 34-ai-extra-tools criterion 5: a note an AI agent wrote never looks like an attendant's */
+.bubble.note.ai {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.bubble.note.ai .label {
+  color: var(--accent);
+}
 .bubble .foot {
   justify-content: flex-end;
   margin-top: 4px;
