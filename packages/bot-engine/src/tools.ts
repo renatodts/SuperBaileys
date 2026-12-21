@@ -1,4 +1,5 @@
 import type { AiToolSpec } from './ai.js';
+import { isMcpName, mcpArgs } from './mcp-tools.js';
 import { clip } from './text.js';
 
 // Tools of an AI agent (18-ai-tools door 2, AD-038): the catalog the model sees, the pure tools
@@ -350,6 +351,8 @@ export interface ExecutorDeps {
   crm: (tool: CrmTool, args: Record<string, string>) => Promise<ToolOutcome>;
   readPage: (url: string) => Promise<ToolOutcome>;
   search: (query: string) => Promise<ToolOutcome>;
+  /** An offered `mcp_` tool with its JSON arguments (35-mcp-servers criterion 15). */
+  mcp?: (name: string, args: Record<string, unknown>) => Promise<ToolOutcome>;
 }
 
 export const ERR_UNAVAILABLE = 'erro: ferramenta indisponível';
@@ -399,6 +402,14 @@ export function createToolExecutor(deps: ExecutorDeps) {
   return async (call: ToolCallIn): Promise<ToolOutcome> => {
     const name = call.function.name;
     if (!deps.offered.has(name)) return { content: ERR_UNAVAILABLE, ok: false };
+    if (isMcpName(name)) {
+      // the arguments go to the server as the model wrote them, not as strings (criterion 15)
+      const json = mcpArgs(call.function.arguments);
+      if (!json) return { content: ERR_ARGS, ok: false };
+      if (!deps.mcp) return { content: ERR_UNAVAILABLE, ok: false };
+      const r = await deps.mcp(name, json);
+      return { ...r, content: cutResult(r.content, TOOL_RESULT_MAX) };
+    }
     const args = toolArgs(name, call.function.arguments);
     if (!args) return { content: ERR_ARGS, ok: false };
     let out: ToolOutcome;

@@ -35,6 +35,14 @@ export interface RunState {
   aiActions?: string[];
   /** URLs the run's searches returned, readable by `ler_pagina` (18-ai-tools criterion 26a). */
   aiUrls?: string[];
+  /** MCP write calls of the run, never repeated with the same key (35-mcp-servers criterion 16a). */
+  aiMcp?: {
+    turn: number;
+    key: string;
+    label: string;
+    status: 'started' | 'ok' | 'failed';
+    result?: string;
+  }[];
 }
 
 export type ParsedField = { ok: true; value: string | number } | { ok: false } | 'missing';

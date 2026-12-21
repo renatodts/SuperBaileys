@@ -9,6 +9,7 @@ import {
   createSecretCipher,
   defaultMigrationsDir,
   ensureAppRole,
+  MCP_CIPHER_INFO,
   runMigrations,
   SETTINGS_CIPHER_INFO,
 } from '@superbaileys/db';
@@ -93,6 +94,7 @@ runMain(logger, async () => {
         }),
         timeoutMs: config.AI_TIMEOUT_MS,
         settingsCipher: createSecretCipher(config.APP_SECRET, SETTINGS_CIPHER_INFO),
+        mcpCipher: createSecretCipher(config.APP_SECRET, MCP_CIPHER_INFO),
       },
       media: {
         s3,
