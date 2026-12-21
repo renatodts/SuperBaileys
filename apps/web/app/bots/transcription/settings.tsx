@@ -180,7 +180,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
               {chosen && !servesTranscription(chosen.preset) && (
                 <p className="muted">
                   Este provedor não oferece transcrição de áudio. Use OpenAI, Groq, Mistral AI,
-                  LiteLLM ou um servidor compatível.
+                  Cloudflare Workers AI, LiteLLM ou um servidor compatível.
                 </p>
               )}
               <p className="muted">

@@ -297,9 +297,15 @@ export function Connections({ me }: { me: Me }) {
                     value={form.baseUrl}
                     maxLength={300}
                     required
-                    placeholder="https://"
+                    placeholder={presetOf(form.preset)?.baseUrlHint ?? 'https://'}
                     onChange={(e) => setForm({ ...form, baseUrl: e.target.value })}
                   />
+                  {form.preset === 'cloudflare' && (
+                    <span className="muted">
+                      O ID da conta aparece no painel da Cloudflare, em Workers AI. A chave é um
+                      token de API com permissão de Workers AI.
+                    </span>
+                  )}
                 </label>
                 <label className="wide">
                   Chave da API
