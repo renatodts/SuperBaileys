@@ -191,15 +191,19 @@ erDiagram
 ```mermaid
 flowchart LR
   P[1. push to main] --> V[2. CI verify: pnpm verify]
+  P --> E[2. CI e2e: pnpm e2e]
   V --> D[3. infra/coolify/deploy.sh]
+  E --> D
   D --> A[4. superbaileys-api]
   A --> R[5. superbaileys-web, superbaileys-worker, superbaileys-wa-gateway]
   I[(superbaileys infra: Postgres, Redis, S3)] -.never by CI.- D
 ```
 
 1. `.github/workflows/ci.yml` on `main`.
-2. Postgres, Redis and SeaweedFS as CI services; the deploy job needs it green.
-3. Needs `DEVOPS_URL` and `DEVOPS_TOKEN`; skips without them.
+2. `verify`: Postgres, Redis and SeaweedFS as CI services; `e2e`, in parallel: the browser tests in
+   their own compose project. The deploy job needs both green (AD-040).
+3. Needs `DEVOPS_URL` and `DEVOPS_TOKEN`; skips without them. Deploys only the run's commit: stops
+   when `main` has moved on, fails when it cannot check.
 4. The api deploys first because it migrates; migrations stay backward compatible.
 5. Rolling updates for web and gateway (the Redis lock makes the overlap safe); the worker stops first.
 
