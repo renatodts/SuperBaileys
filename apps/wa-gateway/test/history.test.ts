@@ -181,6 +181,25 @@ describe('pacing (criteria 12, 13)', () => {
     await h.redis.del(WA_HISTORY_KEYS.requests(id));
   });
 
+  it('says why it waits: the interval or the cap of the source (28-history-progress criterion 9)', async () => {
+    const p = new HistoryPacer(h.redis, { intervalMs: 15_000, perHour: 4 });
+    const id = randomUUID();
+    const t0 = 10_000_000_000;
+    expect(await p.wait(id, 'attendant', t0)).toEqual({ ms: 0, capped: false, cap: 4 });
+    await p.record(id, t0);
+    expect(await p.wait(id, 'attendant', t0 + 5000)).toEqual({
+      ms: 10_000,
+      capped: false,
+      cap: 4,
+    });
+    await p.record(id, t0 + 20_000);
+    const admin = await p.wait(id, 'admin', t0 + 40_000);
+    expect(admin).toEqual({ ms: 3_600_000 - 40_000, capped: true, cap: 2 });
+    expect(admin.ms).toBe(await p.waitMs(id, 'admin', t0 + 40_000));
+    expect(await p.wait(id, 'attendant', t0 + 40_000)).toEqual({ ms: 0, capped: false, cap: 4 });
+    await h.redis.del(WA_HISTORY_KEYS.requests(id));
+  });
+
   it('PendingAnswers matches either jid and times out with null', async () => {
     const p = new PendingAnswers();
     const waiting = p.wait([A, LID], 1000);
@@ -323,6 +342,15 @@ describe('on-demand requests (criteria 11, 14-18)', () => {
     await enqueueHistoryFetch(h.redis, fetchOf(n), { prefix: h.prefix });
     await new Promise((r) => setTimeout(r, 300));
     expect(sock.historyRequests).toHaveLength(0);
-    await h.redis.del(WA_HISTORY_KEYS.requests(n.id));
+    // what the progress block reads (28-history-progress criteria 9, 10)
+    const wait = JSON.parse((await h.redis.get(WA_HISTORY_KEYS.wait(n.id))) ?? 'null');
+    expect(wait).toMatchObject({ capped: true, cap: 2 });
+    expect(wait.until).toBeGreaterThan(Date.now() + 3_500_000);
+    expect(await h.redis.pttl(WA_HISTORY_KEYS.wait(n.id))).toBeGreaterThan(3_500_000);
+    expect(JSON.parse((await h.redis.get(WA_HISTORY_KEYS.limits)) ?? 'null')).toEqual({
+      perHour: 2,
+      intervalMs: 15_000,
+    });
+    await h.redis.del(WA_HISTORY_KEYS.requests(n.id), WA_HISTORY_KEYS.wait(n.id));
   });
 });

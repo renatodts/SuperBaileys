@@ -8,7 +8,12 @@ import {
   withSystem,
 } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
-import { type WaHistoryFetch, waHistoryQueueName } from '@superbaileys/shared';
+import {
+  REALTIME_CHANNEL,
+  WA_HISTORY_KEYS,
+  type WaHistoryFetch,
+  waHistoryQueueName,
+} from '@superbaileys/shared';
 import { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -209,5 +214,112 @@ describe('POST /numbers/:id/history-sync (criteria 24, 25)', () => {
     const off = await caio.post(`/numbers/${id.ny}/history-sync`, { days: 30, conversations: 5 });
     expect(off.statusCode).toBe(409);
     expect(off.json().error).toBe('not_connected');
+  });
+});
+
+// 28-history-progress criteria 4-7, 10, 11: the progress route and the `history` event.
+describe('GET /numbers/history-progress', () => {
+  it('401 without a session', async () => {
+    const res = await app.inject({ method: 'GET', url: '/numbers/history-progress' });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('shows only visible numbers, counts a capped stale request as pending and a lost one as failed', async () => {
+    const stale = await conversation();
+    const lost = await conversation();
+    const long = new Date(Date.now() - 90 * 60_000);
+    await withSystem(owner.db, async (tx) => {
+      await tx
+        .update(schema.conversations)
+        .set({ historyState: 'idle', historyAt: null })
+        .where(eq(schema.conversations.waNumberId, id.nx));
+      for (const c of [stale, lost]) {
+        await tx
+          .update(schema.conversations)
+          .set({ historyState: 'requested', historyAt: long })
+          .where(eq(schema.conversations.id, c));
+      }
+      await tx
+        .update(schema.waNumbers)
+        .set({ historyMessages: 1, historyConversations: 1 })
+        .where(eq(schema.waNumbers.id, id.nx));
+    });
+    // the job of `stale` is still held by the gateway's pacing
+    const q = new Queue(waHistoryQueueName(id.nx), { connection: redis, prefix });
+    await q.obliterate({ force: true });
+    await q.add('wa.history.fetch', {}, { jobId: `hist-${stale}`, delay: 600_000 });
+    await q.close();
+    const until = Date.now() + 600_000;
+    await redis.set(
+      WA_HISTORY_KEYS.wait(id.nx),
+      JSON.stringify({ until, capped: true, cap: 20 }),
+      'PX',
+      600_000,
+    );
+    await redis.del(WA_HISTORY_KEYS.limits, WA_HISTORY_KEYS.requests(id.nx));
+    await redis.zadd(
+      WA_HISTORY_KEYS.requests(id.nx),
+      Date.now() - 61 * 60_000,
+      'old',
+      Date.now() - 1000,
+      'new',
+    );
+
+    const ana = api(await login('ana'));
+    const res = await ana.get('/numbers/history-progress');
+    expect(res.statusCode).toBe(200);
+    const list = res.json() as { numberId: string }[];
+    expect(list.map((r) => r.numberId)).toEqual([id.nx]);
+    expect(list[0]).toMatchObject({
+      state: 'waiting',
+      pending: 1,
+      failed: 1,
+      messages: 1,
+      conversations: 1,
+      requestsUsed: 1,
+      requestsPerHour: 40,
+      adminPerHour: 20,
+      waitCap: 20,
+      nextWindowAt: new Date(until).toISOString(),
+    });
+
+    // the gateway's own limits win over the defaults (criterion 10)
+    await redis.set(WA_HISTORY_KEYS.limits, JSON.stringify({ perHour: 10, intervalMs: 15_000 }));
+    const again = (await ana.get('/numbers/history-progress')).json() as {
+      requestsPerHour: number;
+    }[];
+    expect(again[0]?.requestsPerHour).toBe(10);
+    await redis.del(
+      WA_HISTORY_KEYS.limits,
+      WA_HISTORY_KEYS.wait(id.nx),
+      WA_HISTORY_KEYS.requests(id.nx),
+    );
+    const q2 = new Queue(waHistoryQueueName(id.nx), { connection: redis, prefix });
+    await q2.obliterate({ force: true });
+    await q2.close();
+  });
+
+  it('publishes a `history` event with ids only when a request is queued (criterion 7)', async () => {
+    const sub = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+    const events: Record<string, unknown>[] = [];
+    await sub.subscribe(REALTIME_CHANNEL);
+    sub.on('message', (_c, raw) => events.push(JSON.parse(raw)));
+    const cid = await conversation();
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(schema.conversations)
+        .set({ historyState: 'idle', historyAt: null })
+        .where(eq(schema.conversations.id, cid)),
+    );
+    const res = await api(await login('ana')).post(`/conversations/${cid}/history`);
+    expect(res.statusCode).toBe(202);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(events).toContainEqual({
+      agencyId: id.agency,
+      companyId: id.x,
+      kind: 'history',
+      numberId: id.nx,
+    });
+    sub.disconnect();
   });
 });

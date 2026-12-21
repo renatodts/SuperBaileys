@@ -21,7 +21,9 @@ import {
   HISTORY_SYNC_DAYS,
   HISTORY_SYNC_MAX_CONVERSATIONS,
   type HistoryFetchInput,
+  type HistoryWait,
   hashPassword,
+  historyProgressOf,
   InboxError,
   isProblemNumber,
   listAssignees,
@@ -30,6 +32,7 @@ import {
   listNumbers,
   loadAccess,
   markRead,
+  numbersHistory,
   pickHistoryConversations,
   postMessage,
   releaseConversation,
@@ -54,9 +57,12 @@ import {
   enqueueHistoryFetch,
   enqueueRead,
   enqueueSend,
+  historyJobsQueued,
   MAX_MENTIONS,
   publishRealtime,
   type RealtimeEvent,
+  WA_HISTORY_DEFAULT_LIMITS,
+  WA_HISTORY_KEYS,
   WA_KEYS,
 } from '@superbaileys/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -403,6 +409,12 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
           conversationId: id,
           kind: 'conversation',
         });
+        await publish({
+          agencyId: r.fetch.agencyId,
+          companyId: r.fetch.companyId,
+          kind: 'history',
+          numberId: r.fetch.numberId,
+        });
       }
       return reply.code(202).send({ history: r.history });
     }),
@@ -636,6 +648,62 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     );
   }
 
+  // History sync progress of every visible number (28-history-progress criteria 4-6, 11). Read
+  // only: it never queues a request (Must never).
+  app.get(
+    '/numbers/history-progress',
+    authed(async (_req, _reply, auth) => {
+      if (!auth.access.ctx) return [];
+      const now = new Date();
+      const rows = await scoped(auth, (tx) => numbersHistory(tx, now));
+      const limits = parseJson<{ perHour?: unknown }>(await redis.get(WA_HISTORY_KEYS.limits));
+      const perHour =
+        typeof limits?.perHour === 'number' && limits.perHour > 0
+          ? limits.perHour
+          : WA_HISTORY_DEFAULT_LIMITS.perHour;
+      const prefix = deps.queuePrefix ? { prefix: deps.queuePrefix } : {};
+      const out = [];
+      for (const r of rows) {
+        const queued = await historyJobsQueued(redis, r.numberId, r.staleRequested, prefix);
+        const times = (
+          await redis.zrangebyscore(
+            WA_HISTORY_KEYS.requests(r.numberId),
+            now.getTime() - 3_600_000,
+            '+inf',
+            'WITHSCORES',
+          )
+        )
+          .filter((_, i) => i % 2 === 1)
+          .map(Number);
+        const w = parseJson<Partial<HistoryWait>>(
+          await redis.get(WA_HISTORY_KEYS.wait(r.numberId)),
+        );
+        const wait: HistoryWait | null =
+          w && typeof w.until === 'number'
+            ? { until: w.until, capped: w.capped === true, cap: Number(w.cap) || perHour }
+            : null;
+        out.push({
+          numberId: r.numberId,
+          ...historyProgressOf(
+            {
+              numberStatus: r.numberStatus,
+              messages: r.messages,
+              conversations: r.conversations,
+              lastBatchAt: r.lastBatchAt,
+              pending: r.pendingFresh + queued.size,
+              failed: r.failed + r.staleRequested.length - queued.size,
+              requestTimes: times,
+              perHour,
+              wait,
+            },
+            now,
+          ),
+        });
+      }
+      return out;
+    }),
+  );
+
   // "Sincronizar histórico recente" (26-history-sync criteria 23-25).
   app.post(
     '/numbers/:id/history-sync',
@@ -667,6 +735,14 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         return picked;
       });
       await queueHistory(fetches);
+      if (fetches.length > 0) {
+        await publish({
+          agencyId: n.agencyId,
+          companyId: n.companyId,
+          kind: 'history',
+          numberId: id,
+        });
+      }
       for (const f of fetches) {
         await publish({
           agencyId: f.agencyId,
@@ -797,4 +873,14 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     }, deps.recheckMs ?? 60_000);
     req.raw.on('close', close);
   });
+}
+
+/** A Redis JSON value, or null when missing or not JSON (display data only). */
+function parseJson<T>(raw: string | null): T | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
 }

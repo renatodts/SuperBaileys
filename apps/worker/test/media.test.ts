@@ -366,7 +366,31 @@ describe('26-history-sync: the history lane (criteria 7, 10)', () => {
     expect((await mediaOf(e.waMessageId))?.status).toBe('on_demand');
     expect(await mediaQ.getJob(mediaJobId(number.id, e.waMessageId))).toBeUndefined();
     expect(events.filter((x) => x.kind === 'message')).toHaveLength(1);
+    // the number's sync progress moved: one `history` event, ids only (28-history-progress criterion 7)
+    expect(events.filter((x) => x.kind === 'history')).toEqual([
+      {
+        agencyId: number.agencyId,
+        companyId: number.companyId,
+        kind: 'history',
+        numberId: number.id,
+      },
+    ]);
     const runs = await withSystem(owner.db, (tx) => tx.select().from(schema.botRuns));
     expect(runs).toHaveLength(0);
+    // a repeat batch changes nothing and publishes nothing
+    events.length = 0;
+    await processWaHistory(
+      app.db,
+      {
+        type: 'wa.history.batch',
+        ...tenant(),
+        at: new Date().toISOString(),
+        chatJid: e.chatJid,
+        messages: [e],
+      },
+      realtime,
+      media(),
+    );
+    expect(events).toHaveLength(0);
   });
 });
