@@ -1,3 +1,11 @@
+import {
+  DEAL_FILLS_PER_RUN,
+  type DealEffect,
+  type DealFilled,
+  dealEffect,
+  dealStepOf,
+  dealUsesAi,
+} from './deal.js';
 import { AI_TURNS_DEFAULT, type AiStep, type Flow, type Step } from './flow.js';
 import type { HttpStep } from './http.js';
 
@@ -53,6 +61,8 @@ export interface RunState {
   /** The site of the last recorded call, and the turn whose history event was written (18). */
   httpSite?: string;
   httpLogged?: number;
+  /** AI fills of deal steps so far (57-flow-deal-step criterion 7). */
+  dealFills?: number;
   /** A webhook run: a customer message got no answer, so a person must see it (51 criterion 32). */
   missed?: boolean;
   /** Variables holding a call's answer: never written in the summary (51 criterion 14). */
@@ -65,6 +75,8 @@ export interface RunContext {
   name: string | null;
   fields: Record<string, unknown>;
   tagIds: Set<string>;
+  /** A group run: no contact, so no deal (57-flow-deal-step criterion 11). */
+  group?: true;
   /** Parses an answer for a custom field (the CRM's `parseFieldValue`); 'missing' if deleted. */
   parseField: (key: string, raw: string) => ParsedField;
 }
@@ -72,7 +84,8 @@ export interface RunContext {
 export type Effect =
   | { type: 'setName'; value: string }
   | { type: 'setField'; key: string; value: string | number }
-  | { type: 'addTag'; tagId: string };
+  | { type: 'addTag'; tagId: string }
+  | DealEffect;
 
 export type EndReason =
   'handoff' | 'end' | 'invalid_answer' | 'loop' | 'flow_changed' | 'http_error';
@@ -92,8 +105,10 @@ export interface TurnResult {
   effects: Effect[];
   state: RunState;
   end?: { reason: EndReason; resolve: boolean };
-  /** The run waits on an `ai` step and the AI should speak now (criteria 5, 12). */
+  /** The run waits on an `ai` step, or on a `deal` step the AI fills: its turn is due now. */
   awaitAi?: boolean;
+  /** The deal of that `deal` step without the AI, when the run ends before it (57 criterion 7). */
+  owedDeal?: DealEffect;
   /** The run waits on an `http` step and its call is due now (51-http-integrations criterion 10). */
   awaitHttp?: boolean;
   /** The run reached a bridge: the caller continues in that flow (criterion 28). */
@@ -307,6 +322,22 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
         state.retries = 0;
         out.awaitHttp = true;
         return;
+      case 'deal':
+        // the AI fills it first; past the cap the written fields make the deal (57 criterion 7)
+        if (!ctx.group && dealUsesAi(step) && (state.dealFills ?? 0) < DEAL_FILLS_PER_RUN) {
+          state.stepId = id;
+          state.retries = 0;
+          out.awaitAi = true;
+          out.owedDeal = dealEffect(step, ctx, state.vars, {}, ['message_limit']);
+          return;
+        }
+        if (!ctx.group) {
+          const notes = dealUsesAi(step) ? ['ai_limit'] : [];
+          out.effects.push(dealEffect(step, ctx, state.vars, {}, notes));
+        }
+        if (step.next) v.via = 'next';
+        id = step.next;
+        break;
       case 'bridge':
         state.stepId = null;
         out.bridge = { flowId: step.flowId };
@@ -432,6 +463,9 @@ export function answerTurn(
   return out;
 }
 
+/** The turn goes on without the customer: a call or a fill is due, so the AI chain is kept. */
+const waitsOnMachine = (out: TurnResult) => out.awaitHttp === true || out.awaitAi === true;
+
 /** The `ai` step the run waits on, or null (criteria 5-9). */
 export function aiStepOf(flow: Flow, state: RunState): AiStep | null {
   const step = state.stepId ? flow.steps[state.stepId] : undefined;
@@ -524,7 +558,7 @@ export function aiTurn(
       state.ai = { turns: 0, chain };
       visit(out, previous.stepId as string, `route:${index}`);
       runFrom(flow, route.next, state, ctx, out);
-      if (!aiStepOf(flow, state) && !out.awaitHttp) delete state.ai;
+      if (!aiStepOf(flow, state) && !waitsOnMachine(out)) delete state.ai;
       return out;
     }
   }
@@ -565,6 +599,41 @@ export function httpTurn(
   }
   runFrom(flow, to, state, ctx, out);
   // the AI chain survives a call, so AI and HTTP steps in a circle stay bounded
-  if (!aiStepOf(flow, state) && !out.awaitHttp) delete state.ai;
+  if (!aiStepOf(flow, state) && !waitsOnMachine(out)) delete state.ai;
+  return out;
+}
+
+/**
+ * Goes on after the AI filled a `deal` step (57-flow-deal-step criteria 7, 8): the deal of what is
+ * known becomes an effect and the flow continues, whatever happened to the AI (`note` says why).
+ */
+export function dealTurn(
+  flow: Flow,
+  previous: RunState,
+  filled: DealFilled | null,
+  ctx: RunContext,
+  note?: string,
+): TurnResult {
+  const state = copy(previous);
+  const out: TurnResult = { texts: [], effects: [], state };
+  const step = dealStepOf(flow, state);
+  if (!step) {
+    out.end = { reason: 'flow_changed', resolve: false };
+    state.stepId = null;
+    return out;
+  }
+  state.dealFills = (state.dealFills ?? 0) + 1;
+  if (!ctx.group) {
+    out.effects.push(dealEffect(step, ctx, state.vars, filled ?? {}, note ? [note] : []));
+  }
+  visit(out, previous.stepId as string, step.next ? 'next' : undefined);
+  if (!step.next) {
+    out.end = { reason: 'end', resolve: false };
+    state.stepId = null;
+    return out;
+  }
+  runFrom(flow, step.next, state, ctx, out);
+  // the AI chain survives a fill, so AI and deal steps in a circle stay bounded
+  if (!aiStepOf(flow, state) && !waitsOnMachine(out)) delete state.ai;
   return out;
 }

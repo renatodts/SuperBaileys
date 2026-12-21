@@ -1629,3 +1629,140 @@ describe('MCP tools in the worker (35-mcp-servers S2)', () => {
     expect(state.aiActions ?? []).toEqual([]);
   });
 });
+
+// 57-flow-deal-step in the worker: one job fills a deal, and a failing one still goes on (7, 7b).
+describe('a deal the AI fills', () => {
+  const scope = () => ({ agencyId: number.agencyId, companyIds: [number.companyId] });
+  const setFlow = (steps: Record<string, unknown>, start: string) =>
+    withTenant(app.db, scope(), (tx) =>
+      updateAgent(tx, actor, flowId, { flow: { version: 2, start, steps } }),
+    );
+  let before: unknown;
+  beforeAll(async () => {
+    const [f] = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.botAgents).where(eq(schema.botAgents.id, flowId)),
+    );
+    before = f?.flow;
+    await setFlow(
+      {
+        neg: {
+          type: 'deal',
+          title: { from: 'ai' },
+          value: { from: 'ai' },
+          agentId: aiAgentId,
+          next: 'fim',
+        },
+        fim: { type: 'end', text: 'Anotado!' },
+      },
+      'neg',
+    );
+  });
+  afterAll(async () => {
+    await withTenant(app.db, scope(), (tx) => updateAgent(tx, actor, flowId, { flow: before }));
+  });
+
+  const fillCall = (args: string) => ({
+    json: {
+      choices: [
+        {
+          message: {
+            role: 'assistant',
+            content: null,
+            tool_calls: [
+              {
+                id: 'c1',
+                type: 'function',
+                function: { name: 'registrar_negocio', arguments: args },
+              },
+            ],
+          },
+          finish_reason: 'tool_calls',
+        },
+      ],
+      usage: { prompt_tokens: 30, completion_tokens: 4 },
+    },
+  });
+  const dealsOf = (runId: string) =>
+    withSystem(owner.db, (tx) =>
+      tx.select().from(schema.deals).where(eq(schema.deals.createdByRunId, runId)),
+    );
+  const noteOf = async (conversationId: string) =>
+    (
+      await withSystem(owner.db, (tx) =>
+        tx.select().from(schema.messages).where(eq(schema.messages.conversationId, conversationId)),
+      )
+    )
+      .map((m) => m.payload as { event?: string; notes?: string[] })
+      .find((x) => x?.event === 'bot_deal')?.notes;
+
+  it('creates it from the tool call, meters the call and publishes kind deal (5, 7)', async () => {
+    provider.on('/chat/completions', fillCall('{"titulo":"Fone X2","valor":"R$ 1.299,90"}'));
+    const events: { kind: string; dealId?: string | undefined }[] = [];
+    const job = await direct(phone(), 'quero o fone X2 de 1.299,90');
+    const r = await processBotAi(app.db, job, {
+      ...options(),
+      realtime: async (e) => void events.push(e),
+    });
+    expect(r).toMatchObject({ status: 'done', calls: 1, tokens: 34 });
+    const body = JSON.parse(provider.requests[0]?.body ?? '{}');
+    expect(body.tools).toHaveLength(1);
+    expect(body.messages).toHaveLength(2);
+    expect(body.messages[1].content).toContain('Cliente: quero o fone X2');
+    const [d] = await dealsOf(job.runId);
+    expect(d).toMatchObject({ title: 'Fone X2', valueCents: 129990 });
+    expect(events.filter((e) => e.kind === 'deal')).toMatchObject([{ dealId: d?.id }]);
+    expect((await runOf(job.runId))?.endReason).toBe('end');
+    expect(await usageOf(job.runId)).toHaveLength(1);
+  });
+
+  it('asks once more when the model answers with text, then goes on without it', async () => {
+    let n = 0;
+    provider.on('/chat/completions', () =>
+      ++n === 1
+        ? { json: { choices: [{ message: { role: 'assistant', content: 'Ok, registrado.' } }] } }
+        : fillCall('{"titulo":"Fone"}'),
+    );
+    const job = await direct(phone(), 'quero um fone');
+    expect(await processBotAi(app.db, job, options())).toMatchObject({ status: 'done', calls: 2 });
+    expect((await dealsOf(job.runId))[0]?.title).toBe('Fone');
+
+    provider.on('/chat/completions', {
+      json: { choices: [{ message: { role: 'assistant', content: 'Não achei.' } }] },
+    });
+    const other = await direct(phone(), 'oi');
+    expect((await processBotAi(app.db, other, options())).calls).toBeLessThanOrEqual(3);
+    expect((await dealsOf(other.runId))[0]?.title).toBe('Negócio de Bia');
+    expect(await noteOf(other.conversationId)).toEqual(['ai_empty', 'title']);
+  });
+
+  it('a provider failure creates the deal without the AI, with a note', async () => {
+    provider.on('/chat/completions', { status: 500, json: { error: { message: 'boom' } } });
+    const job = await direct(phone(), 'oi');
+    const r = await processBotAi(app.db, job, options());
+    expect(r).toMatchObject({ status: 'done', code: 'ai_provider_error' });
+    expect(await dealsOf(job.runId)).toHaveLength(1);
+    expect(await noteOf(job.conversationId)).toEqual(['ai_provider_error', 'title']);
+  });
+
+  it('an unexpected error is retried, and the last attempt goes on without the AI (7b)', async () => {
+    const job = await direct(phone(), 'oi');
+    const broken = {
+      ...options(),
+      client: {
+        ...options().client,
+        chat: async () => {
+          throw new Error('unexpected');
+        },
+      },
+    };
+    await expect(processBotAi(app.db, job, broken)).rejects.toThrow('unexpected');
+    expect(await dealsOf(job.runId)).toEqual([]);
+    const r = await processBotAi(app.db, job, { ...broken, lastAttempt: true });
+    expect(r).toMatchObject({ status: 'done', code: 'ai_failed' });
+    expect(await dealsOf(job.runId)).toHaveLength(1);
+    expect((await runOf(job.runId))?.endReason).toBe('end');
+    // the job once more finds the run gone
+    expect((await processBotAi(app.db, job, options())).status).toBe('skip');
+    expect(await dealsOf(job.runId)).toHaveLength(1);
+  });
+});

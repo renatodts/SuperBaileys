@@ -17,7 +17,7 @@ leave a private note or resolve it. A new customer message reopens a resolved co
 
 **Read receipts are opt-in for each agent.** WhatsApp shows blue ticks only while the assigned
 agent has the conversation open with **Mark as read** enabled. Replying alone leaves the
-read status unchanged.
+read status unchanged. The switch shows in every conversation and keeps each agent's last choice.
 
 **Quick replies** are the company's saved answers. Type `/` in an empty message box, keep typing the
 shortcut or a word of the text, and press Enter to put the answer in the box; it leaves only when you
@@ -101,6 +101,13 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   person takes over. A call waits up to 15 seconds and is never repeated when it may change data.
   "Testar" makes a GET at once and asks before any other method: send it for real or simulate the
   answer. Admins see each call in the conversation's history (site and result only).
+- **Deal** (a block of the flow) creates a deal for the customer in the sales funnel, linked to the
+  conversation. The title, the value and the stage are written in the block, may use the flow's
+  variables (an answer, a field of an HTTP answer or of a webhook), or are filled by an AI agent
+  from the conversation. The deal is created after the bot's message is sent; when a value is not
+  readable, a stage is gone or the AI does not answer, the deal is still created with the rest and
+  the conversation's history says what was left out. An open deal with the same title is not
+  repeated, and groups skip the block. "Testar" shows the deal it would create and creates none.
 - **Credentials** (`/bots/credentials`) keep the access to those systems: an API key in a header, a
   bearer token, or a user name and password. A company admin or a master saves them once; they are
   stored encrypted and never shown again, on screen or in logs. Each one belongs to a site and is
