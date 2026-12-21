@@ -37,7 +37,6 @@ let pageBase = '';
 let pageHtml =
   '<html><head><title>Loja Exemplo</title></head><body><p>Entregamos em Curitiba.</p></body></html>';
 let p: FakeProvider;
-const logs: string[] = [];
 const id = { a: '', x: '', y: '', agent: '', conn: '' };
 const email = (n: string) => `${n}-${run}@kb.com`;
 
@@ -143,11 +142,6 @@ beforeAll(async () => {
       },
     },
   });
-  const write = process.stdout.write.bind(process.stdout);
-  process.stdout.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
-    logs.push(String(chunk));
-    return (write as (...a: unknown[]) => boolean)(chunk, ...rest);
-  }) as typeof process.stdout.write;
   await app.ready();
 });
 

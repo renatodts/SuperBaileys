@@ -194,7 +194,7 @@ States: none - a document is stored only when its text was read; there is no pro
 
 16. WHEN the admin uses "Enviar PDF" and picks a `.pdf` file of at most 10 MB THEN the system SHALL extract its text page by page in a child process (20 s limit, 512 MB data limit with `ulimit -d`, 192 MB heap, at most 500 pages, one extraction at a time per api process), join pages with a blank line, title the document with the given title or the file name without `.pdf` (a derived title that is taken gets " (2)", " (3)"... ; a title the admin typed that is taken is 409 `title_taken`), and store it as source `pdf` with the file name
 
-- a 3-page text PDF → a document whose content has the 3 pages' text; the api log line of a failure has code, page count and duration only
+- a 3-page text PDF → a document whose content has the 3 pages' text; the api log line of a failure has code, file size and duration only
 
 17. IF the PDF yields no text (scanned or images only, under 20 non-blank characters in total) THEN the system SHALL answer 422 `pdf_no_text` ("O PDF não tem texto selecionável (talvez seja digitalizado).") and store nothing
 18. IF the body is not a PDF, is encrypted, malformed, takes over 20 s or the child exits non-zero THEN the system SHALL answer 422 `pdf_unreadable` and store nothing; IF it is over 10 MB THEN 413; IF the content type is not `application/pdf` THEN 415 `not_pdf`; IF an extraction is already running in that api process THEN 503 `kb_busy`

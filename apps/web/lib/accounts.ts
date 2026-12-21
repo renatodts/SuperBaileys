@@ -301,6 +301,14 @@ export function auditSentence(item: AuditItem): string {
       return `${who} alterou a skill ${s('name')}`;
     case 'ai_skill.delete':
       return `${who} excluiu a skill ${s('name')}`;
+    case 'kb_document.create':
+      return `${who} adicionou o documento ${s('title')} à base de conhecimento`;
+    case 'kb_document.update':
+      return `${who} alterou o documento ${s('title')} da base de conhecimento`;
+    case 'kb_document.refresh':
+      return `${who} atualizou a página ${s('title')} da base de conhecimento`;
+    case 'kb_document.delete':
+      return `${who} excluiu o documento ${s('title')} da base de conhecimento`;
     case 'ai_global_skill.create':
       return `${who} criou a skill global ${s('name')}`;
     case 'ai_global_skill.update':
