@@ -138,32 +138,41 @@ flowchart TD
 8. Re-checks the run under lock, so a stale or retried turn changes nothing.
 9. AD-066: `prepareHttpTurn` opens the credential and records the call before it leaves; a retry never repeats a call that may change data. Job id `bot-http-<runId>-<turn>`, 5 in flight and 60 a minute per company.
 
+A flow also starts from another system (AD-070): `POST /api/hooks/:id/:secret` (web proxy, then
+`apps/api/src/hook-routes.ts`) checks the address, signature and body, stores the call in
+`bot_webhook_calls` and answers 202; the `bot-hooks` job (`apps/worker/src/bot-hooks.ts`) calls
+`startWebhookCall` of `packages/db/src/bot-webhooks.ts`, which starts the webhook's own flow or marks
+why not. A phone with no known WhatsApp id goes to the number's gateway first
+(`wa-lookup-<numberId>`), and the answer comes back on `bot-hooks`.
+
 The editor's Test chat (api) runs the same `bot-engine` and `ai` code without sending.
 
 ## Queues
 
 All names and payload schemas live in `packages/shared/src` (AD-008).
 
-| Queue                    | Producer                               | Consumer                      |
-| ------------------------ | -------------------------------------- | ----------------------------- |
-| `system`                 | apps/api (health ping)                 | apps/worker                   |
-| `wa-session-status`      | apps/wa-gateway                        | apps/worker                   |
-| `wa-inbound`             | apps/wa-gateway                        | apps/worker (concurrency 1)   |
-| `wa-message-update`      | apps/wa-gateway                        | apps/worker (concurrency 1)   |
-| `wa-group-inbound`       | apps/wa-gateway                        | apps/worker (concurrency 1)   |
-| `wa-group-update`        | apps/wa-gateway                        | apps/worker (concurrency 1)   |
-| `wa-send-<numberId>`     | apps/api, apps/worker (bot), `pnpm wa` | apps/wa-gateway (lock holder) |
-| `wa-send-expiry`         | with every send                        | apps/worker                   |
-| `wa-read-<numberId>`     | apps/api                               | apps/wa-gateway (lock holder) |
-| `wa-media-<numberId>`    | apps/worker                            | apps/wa-gateway (lock holder) |
-| `wa-media-expiry`        | apps/worker                            | apps/worker                   |
-| `wa-history-<numberId>`  | apps/api                               | apps/wa-gateway (lock holder) |
-| `wa-history-inbound`     | apps/wa-gateway                        | apps/worker (concurrency 1)   |
-| `bot-events`             | apps/worker                            | apps/worker                   |
-| `wa-presence-<numberId>` | apps/worker (bot `bot.say`)            | apps/wa-gateway (lock holder) |
-| `bot-ai`                 | apps/worker                            | apps/worker                   |
-| `bot-http`               | apps/worker                            | apps/worker (5 per company)   |
-| `transcribe`             | apps/worker (stored audio), apps/api   | apps/worker (2 per company)   |
+| Queue                    | Producer                                                            | Consumer                      |
+| ------------------------ | ------------------------------------------------------------------- | ----------------------------- |
+| `system`                 | apps/api (health ping)                                              | apps/worker                   |
+| `wa-session-status`      | apps/wa-gateway                                                     | apps/worker                   |
+| `wa-inbound`             | apps/wa-gateway                                                     | apps/worker (concurrency 1)   |
+| `wa-message-update`      | apps/wa-gateway                                                     | apps/worker (concurrency 1)   |
+| `wa-group-inbound`       | apps/wa-gateway                                                     | apps/worker (concurrency 1)   |
+| `wa-group-update`        | apps/wa-gateway                                                     | apps/worker (concurrency 1)   |
+| `wa-send-<numberId>`     | apps/api, apps/worker (bot), `pnpm wa`                              | apps/wa-gateway (lock holder) |
+| `wa-send-expiry`         | with every send                                                     | apps/worker                   |
+| `wa-read-<numberId>`     | apps/api                                                            | apps/wa-gateway (lock holder) |
+| `wa-media-<numberId>`    | apps/worker                                                         | apps/wa-gateway (lock holder) |
+| `wa-media-expiry`        | apps/worker                                                         | apps/worker                   |
+| `wa-history-<numberId>`  | apps/api                                                            | apps/wa-gateway (lock holder) |
+| `wa-history-inbound`     | apps/wa-gateway                                                     | apps/worker (concurrency 1)   |
+| `bot-events`             | apps/worker                                                         | apps/worker                   |
+| `wa-presence-<numberId>` | apps/worker (bot `bot.say`)                                         | apps/wa-gateway (lock holder) |
+| `bot-ai`                 | apps/worker                                                         | apps/worker                   |
+| `bot-http`               | apps/worker                                                         | apps/worker (5 per company)   |
+| `bot-hooks`              | apps/api, apps/wa-gateway (lookup answer), apps/worker (late close) | apps/worker                   |
+| `wa-lookup-<numberId>`   | apps/worker (webhook to a new phone)                                | apps/wa-gateway (lock holder) |
+| `transcribe`             | apps/worker (stored audio), apps/api                                | apps/worker (2 per company)   |
 
 ## Data model
 
@@ -199,6 +208,8 @@ erDiagram
   companies ||--o{ bot_agents : has
   bot_agents ||--o{ bot_runs : runs
   companies ||--o{ http_credentials : "keeps, encrypted"
+  bot_agents ||--o{ bot_webhooks : "started by"
+  bot_webhooks ||--o{ bot_webhook_calls : receives
   companies ||--o{ bot_builder_applies : "applied by the builder"
   agencies ||--o{ ai_connections : has
   ai_connections ||--o{ ai_agents : serves

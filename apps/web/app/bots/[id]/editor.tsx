@@ -37,6 +37,7 @@ import { ApiError, api } from '../../../lib/client';
 import type { Credential } from '../../../lib/credentials';
 import type { FieldDef, TagDef } from '../../../lib/crm';
 import type { Me } from '../../../lib/types';
+import { deletedWithFlow, type Webhook } from '../../../lib/webhooks';
 import { TopBar } from '../../chrome';
 import { ConfirmButton, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
@@ -45,6 +46,7 @@ import type { Choice } from './ai-step';
 import { FlowCanvas, type PanelKind } from './canvas';
 import { StepFields } from './step-fields';
 import { Tester } from './tester';
+import { Webhooks } from './webhooks';
 
 interface Draft {
   name: string;
@@ -103,6 +105,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [aiAgents, setAiAgents] = useState<Choice[]>([]);
   const [flows, setFlows] = useState<Choice[]>([]);
   const [credentials, setCredentials] = useState<Credential[]>([]);
+  const [webhooks, setWebhooks] = useState<Webhook[] | null | 'failed'>(null);
   const [problems, setProblems] = useState<Problem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -114,6 +117,14 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const savedLayout = useRef<FlowLayout | null>(null);
   /** The flow as loaded or last saved (JSON): a move-only save leaves `flow_version` alone. */
   const savedFlow = useRef<string | null>(null);
+
+  const loadWebhooks = useCallback(async () => {
+    try {
+      setWebhooks((await api<{ items: Webhook[] }>(`/bot-agents/${id}/webhooks`)).items);
+    } catch {
+      setWebhooks('failed');
+    }
+  }, [id]);
 
   const load = useCallback(async () => {
     try {
@@ -152,6 +163,11 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const manages = agent?.canManage === true;
+  useEffect(() => {
+    if (manages) void loadWebhooks();
+  }, [manages, loadWebhooks]);
 
   const hoursProblem = useMemo(
     () =>
@@ -608,36 +624,46 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                   />
                 )}
                 trigger={
-                  <fieldset className="step-fields" disabled={!canManage}>
-                    <legend className="sr">Gatilho</legend>
-                    <label>
-                      Quando entra
-                      <select
-                        value={draft.mode}
-                        onChange={(e) => set({ mode: e.target.value as EntryMode })}
-                      >
-                        {(Object.keys(ENTRY_LABEL) as EntryMode[]).map((m) => (
-                          <option key={m} value={m}>
-                            {ENTRY_LABEL[m]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Começa em
-                      <select
-                        value={draft.flow.steps[draft.flow.start] ? draft.flow.start : ''}
-                        onChange={(e) => setFlow({ ...draft.flow, start: e.target.value })}
-                      >
-                        <option value="">Escolha um passo</option>
-                        {ids.map((i) => (
-                          <option key={i} value={i}>
-                            {i}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </fieldset>
+                  <>
+                    <fieldset className="step-fields" disabled={!canManage}>
+                      <legend className="sr">Gatilho</legend>
+                      <label>
+                        Quando entra
+                        <select
+                          value={draft.mode}
+                          onChange={(e) => set({ mode: e.target.value as EntryMode })}
+                        >
+                          {(Object.keys(ENTRY_LABEL) as EntryMode[]).map((m) => (
+                            <option key={m} value={m}>
+                              {ENTRY_LABEL[m]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Começa em
+                        <select
+                          value={draft.flow.steps[draft.flow.start] ? draft.flow.start : ''}
+                          onChange={(e) => setFlow({ ...draft.flow, start: e.target.value })}
+                        >
+                          <option value="">Escolha um passo</option>
+                          {ids.map((i) => (
+                            <option key={i} value={i}>
+                              {i}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </fieldset>
+                    {canManage && (
+                      <Webhooks
+                        agentId={agent.id}
+                        companyId={agent.companyId}
+                        items={webhooks}
+                        onChanged={loadWebhooks}
+                      />
+                    )}
+                  </>
                 }
                 tester={
                   <Tester
@@ -665,7 +691,9 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
               </p>
               <ConfirmButton
                 label="Excluir agente"
-                question={`Excluir o agente ${agent.name}? Isso não pode ser desfeito.`}
+                question={`Excluir o agente ${agent.name}? Isso não pode ser desfeito.${deletedWithFlow(
+                  Array.isArray(webhooks) ? webhooks.map((w) => w.name) : [],
+                )}`}
                 confirmLabel="Excluir"
                 onConfirm={remove}
               />

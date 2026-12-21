@@ -4,6 +4,7 @@ import {
   CUSTOMER_ASKED_TEXT,
   checkFlow,
   type EndReason,
+  emptyState,
   type Flow,
   httpStepOf,
   isWithinHours,
@@ -224,6 +225,7 @@ export async function activeRun(tx: Tx, conversationId: string): Promise<Run | n
 
 export type BotEvent =
   | { event: 'bot_start' | 'bot_end'; agentName: string; reason?: BotEndReason }
+  | { event: 'bot_webhook'; agentName: string; webhook: string }
   | { event: 'bot_route'; agentName: string; aiAgentName: string; route: string }
   | { event: 'bot_bridge'; agentName: string; to: string }
   | { event: 'bot_tools'; agentName: string; aiAgentName: string; tools: string[] }
@@ -240,6 +242,26 @@ export async function event(tx: Tx, c: Conversation, payload: BotEvent) {
     kind: 'event',
     payload,
   });
+}
+
+/** Whether the customer said something in this webhook run that got no answer (51 criterion 32). */
+async function unanswered(tx: Tx, c: Conversation, run: Run, state: RunState): Promise<boolean> {
+  if (state.missed) return true;
+  const last = async (direction: 'in' | 'out') => {
+    const [m] = await tx
+      .select({ at: messages.createdAt, turnAt: messages.botTurnAt })
+      .from(messages)
+      .where(and(eq(messages.conversationId, c.id), eq(messages.direction, direction)))
+      .orderBy(desc(messages.createdAt))
+      .limit(1);
+    return m;
+  };
+  const said = await last('in');
+  // the time the bot consumed it: WhatsApp's own is a whole second, earlier than the run's start
+  const saidAt = said && (said.turnAt ?? said.at);
+  if (!saidAt || saidAt < run.startedAt) return false;
+  const answered = await last('out');
+  return !answered || answered.at < saidAt;
 }
 
 /**
@@ -273,7 +295,10 @@ export async function endRun(
   const inGroup = !!c.groupId;
   const resolve = inGroup
     ? (reason === 'end' || reason === 'idle') && !(await pendingCall(tx, c, run))
-    : reason === 'end' && options.resolve === true;
+    : run.trigger === 'webhook'
+      ? // a notification nobody has to follow up (51-http-integrations criterion 32)
+        (reason === 'end' || reason === 'idle') && !(await unanswered(tx, c, run, state))
+      : reason === 'end' && options.resolve === true;
   const hold = inGroup ? GROUP_HOLD_REASONS.has(reason) : true;
   if (!resolve) {
     await tx.insert(messages).values({
@@ -362,8 +387,10 @@ export async function endRunsWhere(
         ...conds,
         filter.numberIds ? inArray(conversations.waNumberId, filter.numberIds) : undefined,
         filter.contactId ? eq(conversations.contactId, filter.contactId) : undefined,
-        // a number's 1:1 bot never reaches its group runs (25-group-bots criterion 21)
+        // a number's 1:1 bot never reaches its group runs (25-group-bots criterion 21), nor the
+        // runs a webhook started, which belong to the webhook's flow (51 criterion 30)
         filter.numberIds ? isNotNull(conversations.contactId) : undefined,
+        filter.numberIds ? eq(botRuns.trigger, 'message') : undefined,
       ),
     )
     // one lock order for every bulk end, so two of them never wait on each other
@@ -701,6 +728,11 @@ export interface TurnInput {
 export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   const { c, run, contact } = input;
   let result = input.result;
+  if (input.inputId && result.state.missed) {
+    // a later message of the customer that gets its answer settles the one before it (51, 32)
+    const { missed: _missed, ...state } = result.state;
+    result = { ...result, state };
+  }
   if (result.bridge && input.ctx) {
     result = await followBridges(tx, c, input.flowName ?? run.agentName, result, input.ctx);
   } else if (result.bridge) {
@@ -928,7 +960,7 @@ async function recipientIn(tx: Tx, c: Conversation): Promise<string | null> {
 }
 
 /** Starts a run on a conversation that passed the entry rule (criterion 7). */
-async function startRun(
+export async function startRun(
   tx: Tx,
   c: Conversation,
   agent: Agent,
@@ -936,6 +968,8 @@ async function startRun(
   inputId: string | null,
   input: string,
   group?: GroupWho,
+  /** Started by a webhook: its name and the request's variables (51-http-integrations S3). */
+  webhook?: { name: string; vars: Record<string, string> },
 ): Promise<BotOutcome> {
   const checked = checkFlow(agent.flow);
   if (!checked.ok) return none();
@@ -950,7 +984,19 @@ async function startRun(
       agentName: agent.name,
       participant: group?.participant ?? null,
       flowVersion: agent.flowVersion,
-      state: { stepId: null, vars: {}, answers: [], retries: 0 },
+      trigger: webhook ? 'webhook' : 'message',
+      state: {
+        ...emptyState(),
+        ...(webhook
+          ? {
+              vars: { ...webhook.vars },
+              // a person who takes over reads what the other system sent (51 criterion 26)
+              answers: Object.entries(webhook.vars).flatMap(([question, answer]) =>
+                answer ? [{ question, answer }] : [],
+              ),
+            }
+          : {}),
+      },
     })
     .returning();
   if (!run) throw new Error('bot run not stored');
@@ -958,7 +1004,13 @@ async function startRun(
     .update(conversations)
     .set({ status: 'open', ownerType: 'bot', ownerUserId: null, resolvedAt: null, updatedAt: now })
     .where(eq(conversations.id, c.id));
-  await event(tx, c, { event: 'bot_start', agentName: agent.name });
+  await event(
+    tx,
+    c,
+    webhook
+      ? { event: 'bot_webhook', agentName: agent.name, webhook: webhook.name }
+      : { event: 'bot_start', agentName: agent.name },
+  );
   if (wantsHuman(input, agent.handoffKeywords)) {
     // a first message that asks for a person (33-bot-fixes-reports criteria 1-3): the handoff
     // answer of a run, before any flow step, so it counts as a handoff in the reports
@@ -980,7 +1032,7 @@ async function startRun(
     agent,
     contact,
     ...(group ? { group } : {}),
-    result: startTurn(checked.flow, ctx),
+    result: startTurn(checked.flow, ctx, run.state as RunState),
     inputId,
     ctx,
     flowName: agent.name,
@@ -1072,15 +1124,28 @@ async function humanWindowOpen(tx: Tx, c: Conversation, g: Group, at: Date): Pro
   return !recentHuman;
 }
 
+/** The flow that serves a 1:1 run: the webhook's own, else the number's (51 criterion 30). */
+export async function servingAgent(
+  tx: Tx,
+  number: typeof waNumbers.$inferSelect,
+  run: Run | null,
+): Promise<Agent | null> {
+  if (run?.trigger !== 'webhook') return agentOf(tx, number);
+  if (!run.agentId) return null;
+  const [agent] = await tx.select().from(botAgents).where(eq(botAgents.id, run.agentId));
+  return agent ?? null;
+}
+
 export function agentServes(
   agent: Agent | null,
   number: typeof waNumbers.$inferSelect,
   contact: Contact,
+  run: Run | null = null,
 ) {
   return (
     !!agent &&
     agent.active &&
-    number.botAgentId === agent.id &&
+    (run?.trigger === 'webhook' || number.botAgentId === agent.id) &&
     !contact.botDisabled &&
     isOneToOne(contact) &&
     checkFlow(agent.flow).ok
@@ -1391,8 +1456,8 @@ export async function botOnInbound(
       .from(contacts)
       .where(eq(contacts.id, c.contactId ?? NIL_UUID));
     if (!number || !contact) return none();
-    const agent = await agentOf(tx, number);
     const run = await activeRun(tx, c.id);
+    const agent = await servingAgent(tx, number, run);
     // a number with no bot and no run gets no bot write (33-bot-fixes-reports criterion 9)
     if (!agent && !run) return none();
     await tx.update(messages).set({ botTurnAt: now }).where(eq(messages.id, msg.id));
@@ -1400,8 +1465,10 @@ export async function botOnInbound(
     const fresh =
       !ref.offline &&
       now.getTime() - at.getTime() <= BOT_FRESH_MS &&
-      !!number.botLinkedAt &&
-      at.getTime() >= number.botLinkedAt.getTime();
+      (run?.trigger === 'webhook'
+        ? // WhatsApp's time is a whole second, the run's start is not
+          at.getTime() >= Math.floor(run.startedAt.getTime() / 1000) * 1000
+        : !!number.botLinkedAt && at.getTime() >= number.botLinkedAt.getTime());
     const input = (msg.text ?? (msg.payload as { caption?: string }).caption ?? '').trim();
 
     if (run) {
@@ -1413,7 +1480,7 @@ export async function botOnInbound(
         await endRun(tx, c, run, 'conversation_off');
         return { ...none(), changed: changedOf(c) };
       }
-      if (!agent || !agentServes(agent, number, contact) || run.agentId !== agent.id) {
+      if (!agent || !agentServes(agent, number, contact, run) || run.agentId !== agent.id) {
         await endRun(tx, c, run, 'agent_off');
         return { ...none(), changed: changedOf(c) };
       }
@@ -1438,11 +1505,13 @@ export async function botOnInbound(
       // a call is pending: the message moves nothing (51 criterion 15); a call whose job was lost in a
       // crash is queued again
       if (httpStepOf(current.flow, state)) {
+        await markMissed(tx, run);
         return { ...none(), schedule: await owedSchedule(tx, c, run) };
       }
       // a message sent while the bot's reply is still planned answers no flow step: the
       // customer has not seen the question yet (43-bot-typing criterion 6a)
       if (!aiStepOf(current.flow, state) && (await latestPlannedDue(tx, c.id, now, run.id))) {
+        await markMissed(tx, run);
         return none();
       }
       const ctx = await runContext(tx, contact);
@@ -1486,6 +1555,13 @@ export async function botOnInbound(
 export interface TimeoutRef extends InboxTenant {
   conversationId: string;
   messageId: string;
+}
+
+/** A webhook run remembers a message it will not answer, so it does not end resolved (51, 32). */
+async function markMissed(tx: Tx, run: Run): Promise<void> {
+  if (run.trigger !== 'webhook') return;
+  const state: RunState = { ...(run.state as RunState), missed: true };
+  await tx.update(botRuns).set({ state }).where(eq(botRuns.id, run.id));
 }
 
 /** The first turn an earlier try of a `bot.timeout` stored without queueing it, if there is one. */

@@ -82,6 +82,7 @@ import { registerBuilderRoutes } from './builder-routes.js';
 import { registerCrmRoutes } from './crm-routes.js';
 import { createDomainNet, type DomainNet } from './domain-net.js';
 import { registerDomainRoutes } from './domain-routes.js';
+import { registerHookRoutes } from './hook-routes.js';
 import { registerHttpRoutes } from './http-routes.js';
 import { registerKbRoutes } from './kb-routes.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
@@ -136,6 +137,8 @@ export interface InboxDeps {
     mcpOpen?: McpOpen;
     /** The credential vault (51-http-integrations door 1, HKDF info `http_credentials/v1`). */
     httpCipher?: AuthCipher;
+    /** Signature secrets of webhooks (51 door 3, HKDF info `bot_webhooks/v1`). */
+    webhookCipher?: AuthCipher;
     /** Tests only: "Testar" calls against a local server. */
     sendHttp?: typeof sendHttp;
   };
@@ -197,6 +200,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   // CSRF (AD-017): every non-GET route requires a header a cross-site form cannot send.
   app.addHook('onRequest', async (req, reply) => {
     if (req.method === 'GET' || req.method === 'HEAD' || req.url === '/health') return;
+    // the webhook receiver has no session to protect: its address is the proof (AD-070)
+    if ((req.routeOptions.config as { csrf?: boolean } | undefined)?.csrf === false) return;
     if (req.headers['x-sb-csrf'] !== '1') return reply.code(403).send({ error: 'csrf' });
   });
 
@@ -887,6 +892,17 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         cipher: deps.ai.httpCipher,
         privateHosts: cfg.privateHosts,
         ...(deps.ai.sendHttp ? { send: deps.ai.sendHttp } : {}),
+      });
+    }
+    if (deps.ai.webhookCipher) {
+      registerHookRoutes(app, {
+        authed,
+        scoped,
+        idParam,
+        db,
+        redis,
+        queuePrefix: deps.queuePrefix,
+        cipher: deps.ai.webhookCipher,
       });
     }
     if (deps.ai.mcpCipher) {

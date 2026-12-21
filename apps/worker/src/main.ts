@@ -17,6 +17,7 @@ import {
 import { createS3, type MediaStore, s3MediaStore } from '@superbaileys/shared';
 import { Redis } from 'ioredis';
 import { createBotAiClient, startBotAiWorker, webOptions, webTools } from './bot-ai.js';
+import { startBotHooksWorker } from './bot-hooks.js';
 import { startBotHttpWorker } from './bot-http.js';
 import { mcpTurnOptions } from './bot-mcp.js';
 import { createAudioToMp3 } from './ffmpeg.js';
@@ -124,6 +125,23 @@ runMain(logger, async () => {
     logger.info({ queue: httpWorker.name, runId: d.runId, turn: d.turn, ...r }, 'processed');
   });
 
+  // Webhook calls (51-http-integrations criterion 34): ids, outcomes and reasons only.
+  const hooksWorker = startBotHooksWorker(db.db, {
+    redis,
+    connection: redis,
+    realtime: redisRealtime(redis),
+  });
+  hooksWorker.on('failed', (job, err) =>
+    logger.warn(
+      { queue: hooksWorker.name, jobId: job?.id, err: err?.name, code: errorCode(err) },
+      'job failed',
+    ),
+  );
+  hooksWorker.on('completed', (job, r) => {
+    const d = job.data as { callId?: string };
+    logger.info({ queue: hooksWorker.name, callId: d.callId, ...r }, 'processed');
+  });
+
   // Audio transcription (27-audio-transcription): ids, codes, seconds and durations only (criterion 22).
   const { S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY } = config;
   const store: MediaStore =
@@ -176,7 +194,9 @@ runMain(logger, async () => {
   const shutdown = async () => {
     health.close();
     await worker.close();
-    await Promise.all([...waWorkers, aiWorker, httpWorker, transcribeWorker].map((w) => w.close()));
+    await Promise.all(
+      [...waWorkers, aiWorker, httpWorker, hooksWorker, transcribeWorker].map((w) => w.close()),
+    );
     await db.close();
     redis.disconnect();
     process.exit(0);

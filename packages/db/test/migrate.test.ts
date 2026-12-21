@@ -64,6 +64,8 @@ describe('runMigrations (criterion 8)', () => {
       'bot_agents',
       'bot_builder_applies',
       'bot_runs',
+      'bot_webhook_calls',
+      'bot_webhooks',
       'companies',
       'company_members',
       'contact_tags',

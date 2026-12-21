@@ -55,6 +55,9 @@ export function eventText(e: TimelineItem['event']): string {
     // 11-bot criterion 31
     case 'bot_start':
       return `${botName(e.agentName)} começou a atender`;
+    // 51-http-integrations criterion 26
+    case 'bot_webhook':
+      return `Fluxo iniciado pelo webhook ${e.webhook ?? ''}`;
     case 'bot_end':
       return `${botName(e.agentName)} saiu: ${END_REASON[String(e.reason)] ?? 'saiu da conversa'}`;
     // 16-ai-step criteria 24, 28

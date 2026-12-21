@@ -44,6 +44,7 @@ import { type Actor, type Changed, InboxError } from './inbox.js';
 import {
   aiAgents,
   botAgents,
+  botWebhooks,
   companies,
   contacts,
   conversations,
@@ -465,6 +466,11 @@ export async function deleteAgent(tx: Tx, actor: Actor, id: string): Promise<Age
   const a = await loadAgent(tx, id, true);
   assertCanManage(actor, a.companyId);
   const conversations = await endRunsWhere(tx, { agentId: id });
+  // its webhooks go with it (51-http-integrations criterion 37)
+  const hooks = await tx
+    .select({ name: botWebhooks.name })
+    .from(botWebhooks)
+    .where(eq(botWebhooks.agentId, id));
   await tx.delete(botAgents).where(eq(botAgents.id, id));
   await audit(tx, actor, {
     agencyId: a.agencyId,
@@ -472,7 +478,7 @@ export async function deleteAgent(tx: Tx, actor: Actor, id: string): Promise<Age
     action: 'bot_agent.delete',
     targetType: 'bot_agent',
     targetId: id,
-    detail: { name: a.name },
+    detail: { name: a.name, ...(hooks.length ? { webhooks: hooks.map((h) => h.name) } : {}) },
   });
   return { agencyId: a.agencyId, companyId: a.companyId, conversations, numbers: true };
 }
