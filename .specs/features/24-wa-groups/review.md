@@ -1,7 +1,7 @@
 verified_sha: 42585d40a4d903119023cfdc154f740575ab5d53
 fix_pass_sha: b0303680dbdd5335ddcb81dd2656237038da20fa
 
-# Review: 23-wa-groups (WhatsApp groups in the inbox)
+# Review: 24-wa-groups (WhatsApp groups in the inbox)
 
 **Verdict: changes needed.** Part (a) of the request is built end to end. Group messages are stored with their author, metadata and participants. Replies, quotes, one-person mentions and "Todos" work. The reopen rule, bot refusal, on-demand media and the not-in-group / admins-only blocks also work, and every `## Must never` row holds on the paths read. Three behaviours are wrong, and a probe confirmed each one:
 
@@ -19,7 +19,7 @@ How it was checked:
 
 ## Design captures
 
-`.specs/features/23-wa-groups/captures/` does not exist, and the plan says "None - no binding capture". There was nothing to inventory. The screens seen in the browser run are described under Notes.
+`.specs/features/24-wa-groups/captures/` does not exist, and the plan says "None - no binding capture". There was nothing to inventory. The screens seen in the browser run are described under Notes.
 
 ## Findings
 

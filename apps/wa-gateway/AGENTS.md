@@ -14,7 +14,7 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 - `src/socket.ts` - the only `baileys` import; tests swap in a fake
 - `src/normalize.ts` - WhatsApp message to inbound event (one-to-one chats and groups, with the
   group author and mentions)
-- `src/groups.ts` - group events to `wa.group.update`, the in-memory group cache (AD-042)
+- `src/groups.ts` - group events to `wa.group.update`, the in-memory group cache (AD-043)
 - `src/publisher.ts` - publishes `wa-session-status`, `wa-inbound`, `wa-group-inbound`,
   `wa-message-update`, `wa-group-update`
 - `src/auth-store.ts` - encrypted credentials in `wa_auth_keys` (AD-010)
@@ -27,7 +27,7 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 - AD-010 - credentials encrypted per value; changing `APP_SECRET` means relinking
 - AD-011 - event contracts, at-most-once sends, `emitOwnEvents: false`
 - AD-019, AD-020 - media fetched here, stored at the AD-020 key layout
-- AD-042 - groups: author in `sender`, metadata never stored here, one fetch per group an hour
+- AD-043 - groups: author in `sender`, metadata never stored here, one fetch per group an hour
 - Index and full text: [decisions](../../docs/decisions.md)
 
 ## How to test it

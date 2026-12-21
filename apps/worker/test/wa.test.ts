@@ -173,7 +173,7 @@ describe('worker consumers of gateway events', () => {
     expect(await stored()).toMatchObject({ direction: 'in', text: 'quero um orçamento' });
   });
 
-  it('groups have their own lane: stored while one-to-one inbound waits (23-wa-groups 1, 12, 28)', async () => {
+  it('groups have their own lane: stored while one-to-one inbound waits (24-wa-groups 1, 12, 28)', async () => {
     const GROUP = '120363000000000077@g.us';
     const oneToOne = queue(WA_QUEUES.inbound);
     await oneToOne.pause();

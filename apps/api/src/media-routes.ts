@@ -64,7 +64,7 @@ const uploadQuery = z.object({
   fileName: z.string().trim().min(1).max(200).optional(),
   caption: z.string().max(1024).optional(),
   quotedMessageId: uuid.optional(),
-  /** Group only: comma-separated participant JIDs the caption mentions (23-wa-groups criterion 30). */
+  /** Group only: comma-separated participant JIDs the caption mentions (24-wa-groups criterion 30). */
   mentions: z
     .string()
     .max(80 * MAX_MENTIONS)
@@ -102,7 +102,7 @@ function conversionError(err: unknown): never {
 export function registerMediaRoutes(app: FastifyInstance, ctx: MediaRouteContext): void {
   const { media, authed, scoped, idParam } = ctx;
 
-  // ------------------------------------- group files on demand (23-wa-groups criteria 29, 38)
+  // ------------------------------------- group files on demand (24-wa-groups criteria 29, 38)
 
   app.post(
     '/messages/:id/media/fetch',

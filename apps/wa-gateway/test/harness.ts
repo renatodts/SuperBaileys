@@ -129,7 +129,7 @@ export class FakeSocket implements SocketLike {
     this.reads.push(keys);
   }
 
-  /** Groups the fake number is in (23-wa-groups); `failGroupFetch` makes the next fetch throw. */
+  /** Groups the fake number is in (24-wa-groups); `failGroupFetch` makes the next fetch throw. */
   groups: Record<string, GroupMetadata> = {};
   groupFetches = 0;
   groupMetadataCalls: string[] = [];

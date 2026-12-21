@@ -60,7 +60,7 @@ describe('read receipts in the gateway', () => {
     expect(sock.sent).toHaveLength(0);
   });
 
-  it('a group key carries its author (23-wa-groups criterion 21)', async () => {
+  it('a group key carries its author (24-wa-groups criterion 21)', async () => {
     const { n, sock } = await connected();
     await enqueueRead(
       h.redis,

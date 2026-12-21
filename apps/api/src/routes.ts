@@ -118,7 +118,7 @@ const postBody = z.object({
   clientMessageId: uuid,
   quotedMessageId: uuid.optional(),
   note: z.boolean().optional(),
-  /** Group only (23-wa-groups criteria 17, 18). */
+  /** Group only (24-wa-groups criteria 17, 18). */
   mentions: z.array(z.string().min(1).max(80)).max(MAX_MENTIONS).optional(),
   mentionAll: z.boolean().optional(),
 });
@@ -310,7 +310,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     }),
   );
 
-  // The group beside a conversation (23-wa-groups criterion 13); 404 for a 1:1 conversation.
+  // The group beside a conversation (24-wa-groups criterion 13); 404 for a 1:1 conversation.
   app.get(
     '/conversations/:id/group',
     authed(async (req, _reply, auth) =>

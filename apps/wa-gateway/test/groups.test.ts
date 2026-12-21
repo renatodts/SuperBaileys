@@ -11,7 +11,7 @@ import {
 } from '../src/groups.js';
 import { toInbound, toReaction, toUpdates } from '../src/normalize.js';
 
-// 23-wa-groups criteria 1-3, 10-12, 16, 31-33: what the gateway makes of group traffic.
+// 24-wa-groups criteria 1-3, 10-12, 16, 31-33: what the gateway makes of group traffic.
 
 const ctx = {
   numberId: '0b9e9a2e-9f43-4b7e-8d64-2f8b1f0c9a11',

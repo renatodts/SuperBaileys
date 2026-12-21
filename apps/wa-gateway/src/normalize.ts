@@ -32,7 +32,7 @@ export function isDirectChat(jid: string | null | undefined): jid is string {
   return !!(isPnUser(jid) || isLidUser(jid));
 }
 
-/** A one-to-one chat or a group (23-wa-groups criterion 2). */
+/** A one-to-one chat or a group (24-wa-groups criterion 2). */
 export function isSupportedChat(jid: string | null | undefined): jid is string {
   return isDirectChat(jid) || isGroupJid(jid);
 }

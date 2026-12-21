@@ -308,7 +308,7 @@ linking any client's number, and after every Baileys upgrade, run this on a test
    Business test number, enable the greeting message under **Business tools** and write from a
    third phone. Check the history for an unexpected agent takeover. If the automatic greeting
    ends the flow, report it and repeat the test with greetings off.
-8. Groups (23-wa-groups): add the test number and the other phone to a new WhatsApp group. Within
+8. Groups (24-wa-groups): add the test number and the other phone to a new WhatsApp group. Within
    a minute the group shows under **Groups** in the inbox with its name and participant count.
    Send a text from the other phone without mentioning the business: it appears with the author's
    name and the conversation stays resolved. Mention the business number: the group moves to the
@@ -319,12 +319,15 @@ linking any client's number, and after every Baileys upgrade, run this on a test
 
 ## Contributing
 
-Every change goes through a pull request. Fork the repository, create a topic branch from
-the latest `main` and run `pnpm verify` locally. Open a PR against `main` with a summary of
-the change and how you tested it. A maintainer reviews and merges the PR.
+Every change goes through a pull request. Fork the repository, create a topic branch and
+run `pnpm verify` locally. Open a PR with a summary of the change and how you tested it.
+Target `main` by default. For stacked PRs, target the preceding branch in this repository
+so reviewers see only the changes in that layer.
 
-The required `pr-checks` job runs lint, type checks, unit tests, CI script tests and documentation
-checks. After merge, the full test suite, build and browser tests must pass before deployment.
+Every PR must pass `pr-checks` for its target branch. The job runs lint, type checks, unit tests,
+CI script tests and documentation checks. After a merge into `main`, the full test suite, build
+and browser tests must pass before deployment. The full workflow, stacked pull requests and the
+branch protection rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Develop
 

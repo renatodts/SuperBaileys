@@ -2,7 +2,7 @@ import type { WaGroupUpdate } from '@superbaileys/shared';
 import type { GroupMetadata, GroupParticipant, ParticipantAction } from 'baileys';
 import { bareJid, isSelf, type NumberContext, type SelfIds } from './normalize.js';
 
-// WhatsApp groups (23-wa-groups criteria 10-12, 31-33, AD-042). The gateway stores nothing about
+// WhatsApp groups (24-wa-groups criteria 10-12, 31-33, AD-043). The gateway stores nothing about
 // groups: it keeps an in-memory cache, used to answer Baileys' `cachedGroupMetadata` on sends and
 // to fetch an unknown group's metadata at most once an hour, and translates group events into
 // `wa.group.update` jobs. Every rule about what is stored lives in `packages/db/src/groups.ts`.

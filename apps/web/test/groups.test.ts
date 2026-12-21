@@ -12,7 +12,7 @@ import {
 } from '../lib/groups';
 import type { GroupPanel } from '../lib/types';
 
-// 23-wa-groups criteria 16, 17, 19, 20: presentation rules of groups in the inbox.
+// 24-wa-groups criteria 16, 17, 19, 20: presentation rules of groups in the inbox.
 
 const people: GroupPanel['participants'] = [
   {

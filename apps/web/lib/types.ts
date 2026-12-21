@@ -28,7 +28,7 @@ export interface ConversationItem {
   id: string;
   company: { id: string; name: string };
   number: { id: string; label: string };
-  /** Null for a group conversation (23-wa-groups). */
+  /** Null for a group conversation (24-wa-groups). */
   contact: { id: string; name: string | null; phone: string | null } | null;
   group: {
     id: string;
@@ -91,14 +91,14 @@ export interface TimelineItem {
     /** 18-ai-tools `bot_tools`: labels of the tools used */
     tools?: string[];
   } | null;
-  /** 23-wa-groups: author of an incoming group message */
+  /** 24-wa-groups: author of an incoming group message */
   sender: { jid: string; name: string } | null;
   mentions: { jid: string; user: string; name: string }[];
   callsBusiness: boolean;
   createdAt: string;
 }
 
-/** 23-wa-groups criterion 13 */
+/** 24-wa-groups criterion 13 */
 export interface GroupPanel {
   subject: string | null;
   description: string | null;

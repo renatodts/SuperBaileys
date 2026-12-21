@@ -778,7 +778,7 @@ export async function botOnInbound(
     if (!msg) return none();
     const c = await lockConversation(tx, msg.conversationId);
     if (!c) return none();
-    // Bots never answer in a group (23-wa-groups criterion 14, AD-042).
+    // Bots never answer in a group (24-wa-groups criterion 14, AD-043).
     if (c.groupId) return none();
 
     // A message typed on the business's phone (criterion 12, break H1).

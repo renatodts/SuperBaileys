@@ -262,7 +262,7 @@ describe('toUpdates and toReaction (criterion 23)', () => {
     ).toMatchObject([{ change: 'deleted' }]);
   });
 
-  it('reaction added and removed; groups too (23-wa-groups)', () => {
+  it('reaction added and removed; groups too (24-wa-groups)', () => {
     expect(
       toReaction(ctx, { key, reaction: { text: '❤️', key: { remoteJid: jid } } }, now),
     ).toMatchObject({ change: 'reaction', emoji: '❤️' });

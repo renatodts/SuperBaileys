@@ -1,6 +1,6 @@
 import type { ConversationItem, GroupPanel, TimelineItem } from './types';
 
-// Presentation rules of WhatsApp groups in the inbox (23-wa-groups criteria 16, 17, 20). They are
+// Presentation rules of WhatsApp groups in the inbox (24-wa-groups criteria 16, 17, 20). They are
 // pure and tested in `test/groups.test.ts`; the api checks the same limits again.
 
 export const LEFT_GROUP_TEXT = 'Este número não está mais no grupo';

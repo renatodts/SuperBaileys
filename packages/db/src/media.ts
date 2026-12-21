@@ -8,7 +8,7 @@ import { withTenant } from './tenant.js';
 // `messages.payload.media.status`; a media message without one (stored before this feature, or
 // sent by WhatsApp without keys) reads as `unavailable`.
 
-/** `on_demand`: a group file fetched only when an attendant asks (23-wa-groups criterion 29). */
+/** `on_demand`: a group file fetched only when an attendant asks (24-wa-groups criterion 29). */
 export type StoredMediaStatus = 'pending' | 'stored' | 'failed' | 'too_large' | 'on_demand';
 export type MediaStatusView = StoredMediaStatus | 'unavailable';
 

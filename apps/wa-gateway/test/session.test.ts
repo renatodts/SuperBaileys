@@ -450,7 +450,7 @@ describe('S3: sending (criteria 19-21)', () => {
 });
 
 describe('S3: events from WhatsApp (criteria 22, 23)', () => {
-  it('publishes inbound one-to-one and group messages and updates (23-wa-groups criterion 1)', async () => {
+  it('publishes inbound one-to-one and group messages and updates (24-wa-groups criterion 1)', async () => {
     const { n, sock } = await startSession();
     sock.open();
     sock.emit('messages.upsert', {
@@ -609,7 +609,7 @@ describe('review fixes', () => {
   });
 });
 
-describe('23-wa-groups: groups in the session', () => {
+describe('24-wa-groups: groups in the session', () => {
   const GROUP = '120363000000000009@g.us';
   const ANA = '111111111111111@lid';
   const BIA = '222222222222222@lid';

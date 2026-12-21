@@ -46,10 +46,13 @@ same job twice.
 
 - One file while you fix: `pnpm --filter @superbaileys/<pkg> test test/<file>.test.ts` (no `--`: with it vitest runs every file)
 - One package: `pnpm --filter @superbaileys/<pkg> test`
-- Pull requests to `main`: `.github/workflows/pr.yml` runs `pnpm lint`, `pnpm typecheck`,
+- Pull requests to any branch: `.github/workflows/pr.yml` runs `pnpm lint`, `pnpm typecheck`,
   `pnpm test:unit` (shared, config, ai, bot-engine and web), `pnpm ci:check` and `pnpm docs:check`.
-  Fix any failure in `pr-checks` on the same branch. After merge, `verify` runs the full suite
-  including service-backed tests and builds, in parallel with `e2e`.
+  Each PR in a stack gets its own `pr-checks` run. After a parent changes, update the child
+  branch or retarget its PR to test the new combination. A new run cancels only the previous
+  run for that PR.
+- After a merge into `main`, `verify` runs the full suite including service-backed tests and
+  builds, in parallel with `e2e`. Merging into an intermediate branch does not deploy.
 - Everything before pushing a topic branch: `pnpm verify` (lint, typecheck, tests, build, CI script tests, docs check)
 - Browser: `pnpm e2e` (`E2E_SKIP_BUILD=1` reuses the build; `-g "<title>"` filters); CI runs it on
   every push to `main` and a red test stops the deploy; a failed run keeps screenshots and traces

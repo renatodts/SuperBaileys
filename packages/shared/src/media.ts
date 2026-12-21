@@ -80,7 +80,7 @@ export const waMediaFetchSchema = z.object({
   waMessageId: z.string().min(1),
   chatJid: z.string().min(1),
   fromMe: z.boolean(),
-  /** In a group: the author, needed to ask WhatsApp to re-upload (23-wa-groups criterion 29). */
+  /** In a group: the author, needed to ask WhatsApp to re-upload (24-wa-groups criterion 29). */
   participant: z.string().min(1).optional(),
   kind: z.enum(FETCHED_KINDS),
   mimetype: z.string().optional(),
@@ -108,7 +108,7 @@ export async function enqueueMediaFetch(
   options: {
     prefix?: string;
     now?: Date;
-    /** A new attempt asked by an attendant ("Baixar", "Tentar de novo"): its own job ids (23-wa-groups 29, 38). */
+    /** A new attempt asked by an attendant ("Baixar", "Tentar de novo"): its own job ids (24-wa-groups 29, 38). */
     attempt?: string;
   } = {},
 ): Promise<void> {

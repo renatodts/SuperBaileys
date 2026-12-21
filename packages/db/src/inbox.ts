@@ -107,7 +107,7 @@ export interface InboundMessage extends InboxTenant {
   quotedId?: string | undefined;
   /** 14-forwarded: WhatsApp's forwarding score, stored as `payload.forwarded`. */
   forwardingScore?: number | undefined;
-  /** 23-wa-groups: the author of a group message. */
+  /** 24-wa-groups: the author of a group message. */
   sender?: { jid: string; altJid?: string | undefined; pushName?: string | undefined } | undefined;
   mentions?: string[] | undefined;
   mentionsMe?: boolean | undefined;
@@ -117,7 +117,7 @@ export interface InboundMessage extends InboxTenant {
 }
 
 /**
- * A group message that calls for the business (23-wa-groups criteria 7, 8): it mentions the
+ * A group message that calls for the business (24-wa-groups criteria 7, 8): it mentions the
  * number, mentions everyone, or replies to a business message. The number's own messages never do.
  */
 export function groupWakes(
@@ -276,7 +276,7 @@ export async function ingestInbound(
       .where(eq(waNumbers.id, e.numberId));
     if (!number) return null;
     const isGroup = isGroupJid(e.chatJid);
-    // A group is its own counterpart: never a CRM contact (23-wa-groups criteria 3, 4, 35).
+    // A group is its own counterpart: never a CRM contact (24-wa-groups criteria 3, 4, 35).
     const group = isGroup
       ? await ensureGroup(
           tx,
@@ -338,7 +338,7 @@ export async function ingestInbound(
     if (e.caption) payload.caption = e.caption;
     if (e.media) {
       // A fetchable file starts `pending` (or `too_large`); 04-inbox-media criteria 1, 4. In a
-      // group it waits for an attendant's "Baixar" instead (23-wa-groups criterion 29).
+      // group it waits for an attendant's "Baixar" instead (24-wa-groups criterion 29).
       const status = initialMediaStatus(
         e.kind,
         e.media as InboundMedia,
@@ -811,7 +811,7 @@ export async function setConversationBot(
 ): Promise<Changed & { changed: boolean }> {
   const c = await lockConversation(tx, id);
   roleOf(actor, c.companyId);
-  // Bots never answer in a group (23-wa-groups criterion 14).
+  // Bots never answer in a group (24-wa-groups criterion 14).
   if (c.groupId) throw new InboxError(422, 'group_conversation');
   if (!on && c.botOff) return { ...changed(c), changed: false };
   await writeConversationBot(tx, c, actor, on);
@@ -861,7 +861,7 @@ export async function conversationBot(tx: Tx, id: string): Promise<ConversationB
     .leftJoin(botAgents, eq(botAgents.id, waNumbers.botAgentId))
     .where(eq(conversations.id, id));
   if (!r) throw new InboxError(404, 'not_found');
-  // Bots never run in groups (23-wa-groups): the switch is unavailable there.
+  // Bots never run in groups (24-wa-groups): the switch is unavailable there.
   const available = !r.groupId && !!r.agentName && r.active === true;
   return {
     available,
@@ -965,7 +965,7 @@ export async function collectReadReceipts(
     keys: rows.map((r) => ({
       chatJid: r.chatJid,
       waMessageId: r.waMessageId as string,
-      // In a group, the author of each message (23-wa-groups criterion 21).
+      // In a group, the author of each message (24-wa-groups criterion 21).
       ...(r.participant ? { participant: r.participant } : {}),
     })),
   };
@@ -1039,7 +1039,7 @@ export interface PostInput {
   note?: boolean | undefined;
   /** A file already put in S3 (04-inbox-media criterion 16). */
   media?: OutgoingMedia | undefined;
-  /** Group only: participant JIDs the text mentions (23-wa-groups criterion 17). */
+  /** Group only: participant JIDs the text mentions (24-wa-groups criterion 17). */
   mentions?: string[] | undefined;
   /** Group only: the attendant picked "Todos" (criterion 17). */
   mentionAll?: boolean | undefined;
@@ -1064,7 +1064,7 @@ export interface SendRequest {
   text?: string;
   clientMessageId: string;
   quoted?: { id: string; fromMe: boolean; text: string; participant?: string };
-  /** Group only (23-wa-groups criterion 17). */
+  /** Group only (24-wa-groups criterion 17). */
   mentions?: string[];
   media?: {
     key: string;
@@ -1231,7 +1231,7 @@ export async function postMessage(
         fromMe: q.direction === 'out',
         // WhatsApp shows only the start of a quote; the send contract caps it (review finding 1).
         text: full.length > QUOTE_MAX ? `${full.slice(0, QUOTE_MAX - 1)}…` : full,
-        // In a group, who wrote the quoted message (23-wa-groups criterion 18).
+        // In a group, who wrote the quoted message (24-wa-groups criterion 18).
         ...(group && q.direction === 'in' && sender ? { participant: sender } : {}),
       };
     }
@@ -1306,7 +1306,7 @@ export async function postMessage(
   };
 }
 
-/** Where a conversation's replies go: the contact's JID, or the group's (23-wa-groups criterion 9). */
+/** Where a conversation's replies go: the contact's JID, or the group's (24-wa-groups criterion 9). */
 async function recipientOf(
   tx: Tx,
   c: { contactId: string | null; groupId: string | null },
@@ -1382,7 +1382,7 @@ export interface ConversationItem {
   id: string;
   company: { id: string; name: string };
   number: { id: string; label: string };
-  /** Null for a group conversation (23-wa-groups). */
+  /** Null for a group conversation (24-wa-groups). */
   contact: { id: string; name: string | null; phone: string | null } | null;
   /** Set for a group conversation; `subject` null until WhatsApp sent it (criterion 5). */
   group: {
@@ -1490,7 +1490,7 @@ export async function listConversations(
     );
   } else if (input.view === 'waiting') conds.push(eq(conversations.status, 'waiting'));
   else if (input.view === 'resolved') conds.push(eq(conversations.status, 'resolved'));
-  // Every group conversation, of any status (23-wa-groups criterion 22).
+  // Every group conversation, of any status (24-wa-groups criterion 22).
   else if (input.view === 'groups') conds.push(isNotNull(conversations.groupId));
   else conds.push(inArray(conversations.status, ['waiting', 'open']));
   if (input.companyId) conds.push(eq(conversations.companyId, input.companyId));
@@ -1557,7 +1557,7 @@ export interface TimelineItem {
   createdAt: string;
 }
 
-/** Sender, mentions and highlight of a group message (23-wa-groups criteria 6, 16). */
+/** Sender, mentions and highlight of a group message (24-wa-groups criteria 6, 16). */
 function groupView(
   book: NameBook | null,
   direction: string,

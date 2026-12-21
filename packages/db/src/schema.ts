@@ -253,7 +253,7 @@ export const contacts = pgTable(
 
 export const groupAdmin = pgEnum('group_admin', ['member', 'admin', 'superadmin']);
 
-/** A WhatsApp group a number belongs to (23-wa-groups door 1, AD-042). Not a CRM contact. */
+/** A WhatsApp group a number belongs to (24-wa-groups door 1, AD-043). Not a CRM contact. */
 export const waGroups = pgTable(
   'wa_groups',
   {
@@ -318,7 +318,7 @@ export const conversations = pgTable(
     agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     waNumberId: uuid('wa_number_id').notNull(),
-    /** The person of a one-to-one chat; null for a group (23-wa-groups door 1, AD-042). */
+    /** The person of a one-to-one chat; null for a group (24-wa-groups door 1, AD-043). */
     contactId: uuid('contact_id'),
     /** The WhatsApp group of a group chat; exactly one of contact and group is set (CHECK). */
     groupId: uuid('group_id'),

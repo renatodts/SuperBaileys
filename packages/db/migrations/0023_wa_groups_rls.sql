@@ -1,4 +1,4 @@
--- WhatsApp groups in the inbox (23-wa-groups door 1, AD-042): tenant isolation (AD-003),
+-- WhatsApp groups in the inbox (24-wa-groups door 1, AD-043): tenant isolation (AD-003),
 -- composite tenant FKs, and exactly one counterpart per conversation (a contact or a group).
 -- Hand-written: drizzle-kit does not emit these.
 
