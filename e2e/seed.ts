@@ -295,10 +295,11 @@ try {
         companyId: main.id,
         waNumberId: number.id,
         contactId: contact6.id,
-        status: 'open',
-        ownerType: 'bot',
+        // resolved and old, so it stays out of the lists other specs walk with Alt+arrows
+        status: 'resolved',
+        ownerType: 'none',
         lastMessagePreview: 'Qual o seu nome?',
-        lastMessageAt: new Date(),
+        lastMessageAt: new Date(Date.now() - 2 * 86_400_000),
       })
       .returning();
     if (!conversation6) throw new Error('seed');
