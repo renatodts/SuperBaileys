@@ -244,6 +244,29 @@ describe('bot agents through the api', () => {
     expect(await botOf()).toEqual({ id: agentId, name: 'Atende', active: true });
     await waitFor(() => events.some((e) => e.kind === 'number'));
     expect(events.some((e) => e.kind === 'number')).toBe(true);
+    // a choice that ends a conversation's run tells the inbox
+    await withSystem(owner.db, async (tx) => {
+      await tx.insert(schema.botRuns).values({
+        agencyId: id.agency,
+        companyId: id.x,
+        conversationId: id.conv,
+        agentId,
+        agentName: 'Atende',
+        flowVersion: 1,
+        state: { stepId: 'menu', vars: {}, answers: [], retries: 0 },
+      });
+    });
+    events.length = 0;
+    expect(await put('bruno', id.nx, null)).toBe(204);
+    await waitFor(() => events.some((e) => e.kind === 'message' && e.conversationId === id.conv));
+    expect(events.some((e) => e.kind === 'message' && e.conversationId === id.conv)).toBe(true);
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(schema.conversations)
+        .set({ status: 'open', ownerType: 'bot', botHold: false })
+        .where(eq(schema.conversations.id, id.conv)),
+    );
+    expect(await put('bruno', id.nx, agentId)).toBe(204);
     // the page of the flow no longer sets numbers
     const old = await bruno.put(`/bot-agents/${agentId}/numbers`, { numberIds: [] });
     expect(old.statusCode).toBe(404);

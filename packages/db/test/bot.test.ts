@@ -743,7 +743,26 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
           .where(eq(auditLog.action, 'number.bot'))
           .orderBy(auditLog.createdAt),
       );
-    await inX((tx) => setNumberBot(tx, actor, id.number2, agentId));
+    const [n3] = await withSystem(owner.db, (tx) =>
+      tx
+        .insert(waNumbers)
+        .values({ agencyId: id.agency, companyId: id.x, label: 'X3' })
+        .returning(),
+    );
+    const third = n3?.id ?? '';
+    await inX((tx) => setNumberBot(tx, actor, third, agentId));
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(waNumbers)
+        .set({ botLinkedAt: new Date(Date.now() - 3600_000) })
+        .where(eq(waNumbers.id, third)),
+    );
+    // a run on the flow's other number, which must go on
+    const mine = phone;
+    phone = `${phone}7`;
+    await customer('oi', { numberId: third });
+    const elsewhere = await conv();
+    phone = mine;
     await customer('oi');
     const c = await conv();
     const { id: other } = await inX((tx) =>
@@ -767,8 +786,9 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
     const now = await numberRow(id.number);
     expect(now?.botAgentId).toBe(other);
     expect(Date.now() - (now?.botLinkedAt?.getTime() ?? 0)).toBeLessThan(10_000);
-    // the old flow keeps its other number
-    expect((await numberRow(id.number2))?.botAgentId).toBe(agentId);
+    // the old flow keeps its other number, and its run there
+    expect((await runs(elsewhere.id)).map((r) => r.endedAt)).toEqual([null]);
+    expect((await numberRow(third))?.botAgentId).toBe(agentId);
 
     await inX((tx) => setNumberBot(tx, actor, id.number, null));
     expect(await numberRow(id.number)).toMatchObject({ botAgentId: null, botLinkedAt: null });
@@ -777,7 +797,7 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
       { label, agent: 'Outro', from: 'Atende' },
       { label, agent: null, from: 'Outro' },
     ]);
-    await inX((tx) => setNumberBot(tx, actor, id.number2, null));
+    await inX((tx) => setNumberBot(tx, actor, third, null));
     await inX((tx) => deleteAgent(tx, actor, other));
   });
 
@@ -815,8 +835,19 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
       tx.insert(waNumbers).values({ agencyId: id.agency, companyId: id.y, label: 'Y' }).returning(),
     );
     await expect(inX((tx) => setNumberBot(tx, actor, ny?.id ?? '', agentId))).rejects.toMatchObject(
-      { status: 422, code: 'invalid_agent' },
+      { status: 404, code: 'not_found' },
     );
+    const [fy] = await withSystem(owner.db, (tx) =>
+      tx
+        .insert(botAgents)
+        .values({ agencyId: id.agency, companyId: id.y, name: 'De Y', flow: {} })
+        .returning(),
+    );
+    // on the owner connection the flow is visible, so only the company rule refuses it
+    await expect(
+      withSystem(owner.db, (tx) => setNumberBot(tx, actor, id.number, fy?.id ?? '')),
+    ).rejects.toMatchObject({ status: 422, code: 'invalid_agent' });
+    await withSystem(owner.db, (tx) => tx.delete(botAgents).where(eq(botAgents.id, fy?.id ?? '')));
     const existing = await inX((tx) => tx.select().from(botAgents));
     for (let i = existing.length; i < 20; i++) {
       await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: `A${i}` }));

@@ -248,8 +248,10 @@ export function Numbers({ me }: { me: Me }) {
           <NumberBotDialog
             number={choosing}
             onClose={() => setChoosing(null)}
+            onCreate={() => setAddCompany(choosing.company.id)}
             onSaved={async () => {
-              setChoosing(null);
+              // another number's dialog may be open by now
+              setChoosing((c) => (c?.id === choosing.id ? null : c));
               await reload();
             }}
           />
@@ -445,14 +447,18 @@ function NewNumberDialog({
 function NumberBotDialog({
   number,
   onClose,
+  onCreate,
   onSaved,
 }: {
   number: NumberItem;
   onClose: () => void;
+  /** Bots opens on the remembered company: this number's. */
+  onCreate: () => void;
   onSaved: () => Promise<void>;
 }) {
   const [flows, setFlows] = useState<AgentList['items'] | null>(null);
   const [agentId, setAgentId] = useState(number.botAgent?.id ?? '');
+  const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const companyId = number.company.id;
@@ -477,6 +483,8 @@ function NumberBotDialog({
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy || !flows) return;
+    // nothing chosen: never write back a value a colleague changed meanwhile
+    if (!touched) return onClose();
     setBusy(true);
     setError(null);
     try {
@@ -519,13 +527,22 @@ function NumberBotDialog({
       <form id="number-bot-form" className="stack" onSubmit={submit}>
         {none ? (
           <p>
-            Esta empresa ainda não tem bots. <a href="/bots">Criar um bot</a>
+            Esta empresa ainda não tem bots.{' '}
+            <a href="/bots" onClick={onCreate}>
+              Criar um bot
+            </a>
           </p>
         ) : flows ? (
           <>
             <label>
               Bot
-              <select value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+              <select
+                value={agentId}
+                onChange={(e) => {
+                  setAgentId(e.target.value);
+                  setTouched(true);
+                }}
+              >
                 <option value="">Sem bot</option>
                 {flows.map((f) => (
                   <option key={f.id} value={f.id}>
