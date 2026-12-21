@@ -92,6 +92,8 @@ export interface InboxDeps {
   ai?: {
     cfg: AiConfig;
     client: AiClient;
+    /** `AI_TIMEOUT_MS` of the client, for the in-flight slot lifetime; absent = the 300 s maximum. */
+    timeoutMs?: number;
     /** Admin › IA's search key (18-ai-tools door 3, HKDF info `ai_settings/v1`). */
     settingsCipher: AuthCipher;
     /** "Ler página" and "Busca na web"; tests point them at local servers. */
@@ -584,7 +586,16 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     const { cfg, client, settingsCipher } = deps.ai;
     const web = deps.ai.web ?? { privateHosts: cfg.privateHosts };
     const testToolIo = createTestToolIo({ redis, settingsCipher, web });
-    registerAiRoutes(app, { authed, scoped, idParam, redis, cfg, client, testToolIo });
+    registerAiRoutes(app, {
+      authed,
+      scoped,
+      idParam,
+      redis,
+      cfg,
+      client,
+      testToolIo,
+      timeoutMs: deps.ai.timeoutMs ?? 300_000,
+    });
     if (deps.ownerDb) {
       registerAiAdminRoutes(app, {
         authed,

@@ -315,8 +315,9 @@ describe('the AI step in the worker', () => {
 
   it('a company with 2 AI turns in flight waits without calling (20b)', async () => {
     const job = await direct(phone(), 'oi');
-    const key = `bot-ai:busy:${number.companyId}`;
-    await redis.set(key, '2');
+    const key = `bot-ai:slots:${number.companyId}`;
+    const live = Date.now() + 60_000;
+    await redis.zadd(key, live, 'a', live, 'b');
     try {
       const r = await processBotAi(app.db, job, options());
       expect(r.status).toBe('busy');
@@ -325,7 +326,7 @@ describe('the AI step in the worker', () => {
       await redis.del(key);
     }
     expect((await processBotAi(app.db, job, options())).status).toBe('reply');
-    expect(await redis.get(key)).toBe('0');
+    expect(await redis.zcard(key)).toBe(0);
   });
 });
 

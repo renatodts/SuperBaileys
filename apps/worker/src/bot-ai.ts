@@ -31,7 +31,7 @@ import {
   runCrmTool,
   searchConfigOf,
 } from '@superbaileys/db';
-import { BOT_AI_QUEUE, type BotAi, botAiSchema } from '@superbaileys/shared';
+import { BOT_AI_QUEUE, type BotAi, botAiSchema, takeSlot } from '@superbaileys/shared';
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { type BotDeliveryOptions, deliverBot } from './wa.js';
@@ -126,22 +126,9 @@ export function createBotAiClient(privateHostsEnv: string, timeoutMs: number): A
   });
 }
 
-const busyKey = (companyId: string) => `bot-ai:busy:${companyId}`;
-
-/** Takes one of the company's AI slots, or null when it has 2 in flight. */
-async function takeSlot(redis: Redis, companyId: string): Promise<(() => Promise<void>) | null> {
-  const key = busyKey(companyId);
-  const n = await redis.incr(key);
-  // above the worst turn: 60 s of calls plus a last model call and its tools (review 4)
-  await redis.expire(key, 240);
-  if (n > AI_IN_FLIGHT_PER_COMPANY) {
-    await redis.decr(key);
-    return null;
-  }
-  return async () => {
-    await redis.decr(key);
-  };
-}
+const slotsKey = (companyId: string) => `bot-ai:slots:${companyId}`;
+// above the worst turn: 60 s of calls plus a last model call and its tools (18 review 4)
+const AI_SLOT_LIFETIME_MS = 240_000;
 
 /** One `bot.ai` job. Logs and returns codes only, never prompt or reply text (criterion 22). */
 export async function processBotAi(
@@ -152,7 +139,12 @@ export async function processBotAi(
   const parsed = botAiSchema.safeParse(data);
   if (!parsed.success) throw new UnrecoverableError('invalid bot.ai payload');
   const ref: BotAi = parsed.data;
-  const release = await takeSlot(options.redis, ref.companyId);
+  const release = await takeSlot(
+    options.redis,
+    slotsKey(ref.companyId),
+    AI_IN_FLIGHT_PER_COMPANY,
+    AI_SLOT_LIFETIME_MS,
+  );
   if (!release) return { status: 'busy', calls: 0, tokens: 0 };
   try {
     const prepared = await prepareAiTurn(db, options.cipher, ref);
