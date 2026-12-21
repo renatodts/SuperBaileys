@@ -1,0 +1,31 @@
+# TLS edge behind a proxy that already owns ports 80 and 443 and passes it, still encrypted, every
+# host it does not know (infra/coolify/edge.yml, AD-067). Differences from ./Caddyfile:
+# - PROXY protocol, only from private addresses, so the login throttle sees the visitor's address;
+# - no HTTP-01: Traefik answers that path itself, and TLS-ALPN-01 goes through the passthrough;
+# - no HTTP/3: UDP 443 belongs to the proxy in front.
+{
+	admin off
+	on_demand_tls {
+		ask http://api:3001/internal/tls-allowed
+	}
+	servers :443 {
+		protocols h1 h2
+		listener_wrappers {
+			proxy_protocol {
+				timeout 5s
+				allow 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+			}
+			tls
+		}
+	}
+}
+
+https:// {
+	tls {
+		on_demand
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	reverse_proxy web:3000
+}
