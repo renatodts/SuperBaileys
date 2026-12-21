@@ -13,6 +13,7 @@ export * from './client.js';
 export * from './contacts.js';
 export * from './contacts-csv.js';
 export * from './deals.js';
+export * from './groups.js';
 export * from './inbox.js';
 export * from './media.js';
 export * from './migrate.js';

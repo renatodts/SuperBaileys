@@ -17,6 +17,7 @@ import { and, desc, eq, gt, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { Db, Tx } from './client.js';
 import { cut, parseFieldValue } from './contacts.js';
+import { NIL_UUID } from './groups.js';
 import { type Changed, type InboxTenant, previewOf } from './inbox.js';
 import {
   botAgents,
@@ -777,6 +778,8 @@ export async function botOnInbound(
     if (!msg) return none();
     const c = await lockConversation(tx, msg.conversationId);
     if (!c) return none();
+    // Bots never answer in a group (23-wa-groups criterion 14, AD-042).
+    if (c.groupId) return none();
 
     // A message typed on the business's phone (criterion 12, break H1).
     if (msg.direction === 'out' && msg.authorType === 'phone') {
@@ -823,7 +826,10 @@ export async function botOnInbound(
           );
         return { ...none(), changed: changedOf(c) };
       }
-      const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
+      const [contact] = await tx
+        .select()
+        .from(contacts)
+        .where(eq(contacts.id, c.contactId ?? NIL_UUID));
       const to = contact ? recipientOf(contact) : null;
       if (!to) return none();
       return {
@@ -841,7 +847,10 @@ export async function botOnInbound(
     await tx.update(messages).set({ botTurnAt: now }).where(eq(messages.id, msg.id));
 
     const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, c.waNumberId));
-    const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
+    const [contact] = await tx
+      .select()
+      .from(contacts)
+      .where(eq(contacts.id, c.contactId ?? NIL_UUID));
     if (!number || !contact) return none();
     const agent = await agentOf(tx, number);
     const at = msg.waTimestamp ?? msg.createdAt;
@@ -960,7 +969,10 @@ export async function botOnTimeout(
       .limit(1);
     if (human) return none();
     const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, c.waNumberId));
-    const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
+    const [contact] = await tx
+      .select()
+      .from(contacts)
+      .where(eq(contacts.id, c.contactId ?? NIL_UUID));
     if (!number || !contact) return none();
     const agent = await agentOf(tx, number);
     if (!agent || !agentServes(agent, number, contact) || agent.entryMode !== 'after_minutes') {

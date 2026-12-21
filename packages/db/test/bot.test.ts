@@ -369,7 +369,7 @@ describe('S1: the bot answers, follows the menu and hands over', () => {
     expect((await customer('oi?')).out.sends).toEqual([]);
     await inX((tx) => updateAgent(tx, actor, agentId, { active: true }));
     const c = await conv();
-    await inX((tx) => setContactBotDisabled(tx, actor, c.contactId, true));
+    await inX((tx) => setContactBotDisabled(tx, actor, c.contactId as string, true));
     expect((await customer('oi??')).out.sends).toEqual([]);
   });
 
@@ -492,14 +492,16 @@ describe('S1: the bot answers, follows the menu and hands over', () => {
     phone = `${phone}6`;
     await customer('oi');
     c = await conv();
-    const off = await inX((tx) => setContactBotDisabled(tx, actor, c.contactId, true));
+    const off = await inX((tx) => setContactBotDisabled(tx, actor, c.contactId as string, true));
     expect(off?.conversations.map((x) => x.conversationId)).toEqual([c.id]);
     expect((await runs(c.id))[0]?.endReason).toBe('agent_off');
     const audits = await withSystem(owner.db, (tx) =>
       tx
         .select()
         .from(auditLog)
-        .where(and(eq(auditLog.action, 'contact.bot'), eq(auditLog.targetId, c.contactId))),
+        .where(
+          and(eq(auditLog.action, 'contact.bot'), eq(auditLog.targetId, c.contactId as string)),
+        ),
     );
     expect(audits).toHaveLength(1);
 
@@ -547,15 +549,24 @@ describe('S2: questions, tags and end', () => {
     expect(ok.out.contactId).not.toBeNull();
     const c = await conv();
     const [k] = await withSystem(owner.db, (tx) =>
-      tx.select().from(contacts).where(eq(contacts.id, c.contactId)),
+      tx
+        .select()
+        .from(contacts)
+        .where(eq(contacts.id, c.contactId as string)),
     );
     expect(k?.customFields).toEqual({ idade: 31 });
     const tagged = await withSystem(owner.db, (tx) =>
-      tx.select().from(contactTags).where(eq(contactTags.contactId, c.contactId)),
+      tx
+        .select()
+        .from(contactTags)
+        .where(eq(contactTags.contactId, c.contactId as string)),
     );
     expect(tagged.map((t) => t.tagId)).toEqual([id.tag]);
     const audits = await withSystem(owner.db, (tx) =>
-      tx.select().from(auditLog).where(eq(auditLog.targetId, c.contactId)),
+      tx
+        .select()
+        .from(auditLog)
+        .where(eq(auditLog.targetId, c.contactId as string)),
     );
     expect(audits.map((a) => [a.action, a.actorName]).sort()).toEqual([
       ['contact.tag_add', 'Bot Atende'],
@@ -631,9 +642,9 @@ describe('S3: entry modes and the re-entry window', () => {
       conversationId: c.id,
       messageId: out.schedule.timeout?.messageId ?? '',
     };
-    await inX((tx) => setContactBotDisabled(tx, actor, c.contactId, true));
+    await inX((tx) => setContactBotDisabled(tx, actor, c.contactId as string, true));
     expect((await botOnTimeout(app.db, ref)).sends).toEqual([]);
-    await inX((tx) => setContactBotDisabled(tx, actor, c.contactId, false));
+    await inX((tx) => setContactBotDisabled(tx, actor, c.contactId as string, false));
     await inX((tx) => updateAgent(tx, actor, agentId, { active: false }));
     expect((await botOnTimeout(app.db, ref)).sends).toEqual([]);
     await inX((tx) => updateAgent(tx, actor, agentId, { active: true }));
