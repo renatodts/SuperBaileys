@@ -562,3 +562,52 @@ export async function enqueueHistoryFetch(
   }
   return job;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Presence (43-bot-typing door 3, AD-059): "typing…" in one chat, sent by the number's gateway.
+
+/** One presence queue per number, consumed only by the lock holder, outside the send limiter. */
+export const waPresenceQueueName = (numberId: string) => `wa-presence-${numberId}`;
+
+/** A presence job older than this is dropped: "typing" would show after the fact. */
+export const WA_PRESENCE_MAX_AGE_MS = 10_000;
+
+export const WA_PRESENCE_JOB_OPTIONS = {
+  removeOnComplete: true,
+  removeOnFail: { age: 3_600 },
+  attempts: 1,
+} as const;
+
+/** Only chat states: never `available`, which would stop the business phone's notifications. */
+export const WA_PRESENCE_STATES = ['composing', 'paused'] as const;
+
+export const waPresenceSchema = z.object({
+  type: z.literal('wa.presence'),
+  ...tenant,
+  to: waRecipientSchema,
+  state: z.enum(WA_PRESENCE_STATES),
+});
+export type WaPresence = z.infer<typeof waPresenceSchema>;
+
+/** Queues a presence update for the number's gateway. */
+export async function enqueuePresence(
+  connection: ConnectionOptions,
+  input: Omit<WaPresence, 'type' | 'at'>,
+  options: { now?: Date; prefix?: string | undefined } = {},
+): Promise<WaPresence> {
+  const job = waPresenceSchema.parse({
+    type: 'wa.presence',
+    ...input,
+    at: (options.now ?? new Date()).toISOString(),
+  });
+  const queue = new Queue(waPresenceQueueName(job.numberId), {
+    connection,
+    prefix: options.prefix,
+  });
+  try {
+    await queue.add(job.type, job, { ...WA_PRESENCE_JOB_OPTIONS, jobId: randomUUID() });
+  } finally {
+    await queue.close();
+  }
+  return job;
+}
