@@ -311,6 +311,15 @@ linking any client's number, and after every Baileys upgrade, run this on a test
    third phone. Check the history for an unexpected agent takeover. If the automatic greeting
    ends the flow, report it and repeat the test with greetings off.
 
+## Contributing
+
+Every change goes through a pull request. Fork the repository, create a topic branch from
+the latest `main` and run `pnpm verify` locally. Open a PR against `main` with a summary of
+the change and how you tested it. A maintainer reviews and merges the PR.
+
+The required `pr-checks` job runs lint, type checks, unit tests, CI script tests and documentation
+checks. After merge, the full test suite, build and browser tests must pass before deployment.
+
 ## Develop
 
 Use Node.js 22+, pnpm 10 and Docker Compose. Install FFmpeg locally for audio conversion.
@@ -329,6 +338,7 @@ API output in the development terminal. Keep the infrastructure running for test
 
 | Command                                      | Purpose                                                                                       |
 | -------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `pnpm test:unit`                             | Run the unit suites used by pull requests without starting infrastructure.                    |
 | `pnpm verify`                                | Run lint, type checks, tests, builds, CI script tests and documentation checks before a push. |
 | `pnpm docs:check`                            | Check documentation links, headings, coverage and the decision index.                         |
 | `pnpm --filter @superbaileys/<package> test` | Run one package's tests. Append a test file path to narrow the run.                           |
