@@ -58,8 +58,8 @@ import { withTenant } from './tenant.js';
 
 /** A customer message older than this when processed never starts or advances a run (criterion 17). */
 export const BOT_FRESH_MS = 10 * 60_000;
-/** No new run within this time of a run's end (criterion 40, break C1). */
-export const BOT_RUN_REENTRY_MS = 12 * 3600_000;
+/** At most this many 1:1 runs per conversation per rolling 24 h (33-bot-fixes-reports 10a). */
+export const BOT_RUNS_PER_DAY = 3;
 /** No new run within this time of an attendant's or the phone's message (criterion 40, PO Q13). */
 export const BOT_HUMAN_REENTRY_MS = 2 * 3600_000;
 /** A run with no customer answer for this long hands off (criterion 41). */
@@ -749,11 +749,12 @@ async function startRun(
 }
 
 /**
- * The re-entry window (criterion 40): no run ended within 12 h and no attendant or phone message
+ * The re-entry window (criterion 40): no run ended within the agent's `reentry_hours` (default
+ * 12, AD-050), at most 3 runs per 24 h, and no attendant or phone message
  * within 2 h of `at`. Only what happened strictly after `bot_since` counts (12-bot-resolve
  * criterion 3): an attendant's "Sim" at resolve or a switch-on opens the window.
  */
-async function windowOpen(tx: Tx, c: Conversation, at: Date): Promise<boolean> {
+async function windowOpen(tx: Tx, c: Conversation, agent: Agent, at: Date): Promise<boolean> {
   const since = (ms: number, botSince: Date | null) => {
     const from = new Date(at.getTime() - ms);
     return botSince && botSince > from ? botSince : from;
@@ -767,11 +768,22 @@ async function windowOpen(tx: Tx, c: Conversation, at: Date): Promise<boolean> {
     .where(
       and(
         eq(botRuns.conversationId, c.id),
-        gt(botRuns.endedAt, since(BOT_RUN_REENTRY_MS, c.botSince)),
+        gt(botRuns.endedAt, since(agent.reentryHours * 3600_000, c.botSince)),
       ),
     )
     .limit(1);
   if (recentRun) return false;
+  // the loop brake (33-bot-fixes-reports criterion 10a): whatever the agent's window says
+  const [{ n } = { n: 0 }] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(botRuns)
+    .where(
+      and(
+        eq(botRuns.conversationId, c.id),
+        gt(botRuns.startedAt, since(24 * 3600_000, c.botSince)),
+      ),
+    );
+  if (n >= BOT_RUNS_PER_DAY) return false;
   // Attendants' messages carry the server's clock; a phone message carries WhatsApp's whole
   // second, so it is compared with `bot_since` rounded down: one typed in the same second as the
   // resolve still closes the window (review F1).
@@ -1204,7 +1216,7 @@ export async function botOnInbound(
     // The entry rule (criteria 7, 13-18, 32, 40, 43).
     if (c.status !== 'waiting' || c.ownerType !== 'none' || c.botHold || c.botOff) return none();
     if (!agent || !agentServes(agent, number, contact) || !fresh) return none();
-    if (!(await windowOpen(tx, c, now))) return none();
+    if (!(await windowOpen(tx, c, agent, now))) return none();
     if (agent.entryMode === 'off_hours') {
       if (isWithinHours(agent.hours as WeeklyHours, agent.timezone, at)) return none();
     } else if (agent.entryMode === 'after_minutes') {
@@ -1272,7 +1284,7 @@ export async function botOnTimeout(
     if (!agent || !agentServes(agent, number, contact) || agent.entryMode !== 'after_minutes') {
       return none();
     }
-    if (!(await windowOpen(tx, c, now))) return none();
+    if (!(await windowOpen(tx, c, agent, now))) return none();
     // the newest customer message is the turn's input, so a retry of it is not answered again
     const [latest] = await tx
       .select({ id: messages.id, text: messages.text, payload: messages.payload })

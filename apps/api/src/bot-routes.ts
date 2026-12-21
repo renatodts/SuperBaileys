@@ -35,6 +35,8 @@ const agentPatch = z
     flow: z.unknown().optional(),
     entry: entry.optional(),
     maxMessages: z.number().int().optional(),
+    // range and whole number are `updateAgent`'s: 422 invalid_reentry
+    reentryHours: z.number().optional(),
     handoffKeywords: z.array(z.string().max(200)).max(50).optional(),
     active: z.boolean().optional(),
   })

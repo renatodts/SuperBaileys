@@ -17,6 +17,7 @@ import {
 import {
   createAgent,
   deleteAgent,
+  getAgent,
   setAgentNumbers,
   setContactBotDisabled,
   simulate,
@@ -164,7 +165,9 @@ beforeEach(async () => {
   if (!agentId) {
     agentId = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Atende' }))).id;
   }
-  await inX((tx) => updateAgent(tx, actor, agentId, { flow, active: true, maxMessages: 20 }));
+  await inX((tx) =>
+    updateAgent(tx, actor, agentId, { flow, active: true, maxMessages: 20, reentryHours: 12 }),
+  );
   await inX((tx) =>
     updateAgent(tx, actor, agentId, { entry: { mode: 'always' }, handoffKeywords: ['atendente'] }),
   );
@@ -1066,5 +1069,65 @@ describe('33-bot-fixes-reports S1: review fixes in the engine', () => {
     );
     expect(m?.botTurnAt).not.toBeNull();
     expect((await runs(c.id))[0]?.endReason).toBe('agent_off');
+  });
+});
+
+describe('33-bot-fixes-reports S2: per-agent re-entry window', () => {
+  const endFlow: Flow = {
+    version: 1,
+    start: 'f',
+    steps: { f: { type: 'end', text: 'Fechado.', resolve: true } },
+  };
+  const at = (ms: number) => new Date(Date.now() + ms);
+  async function later(text: string, when: Date) {
+    const e = inbound(text, { timestamp: Math.floor(when.getTime() / 1000) });
+    await ingestInbound(app.db, e);
+    return botOnInbound(app.db, e, when);
+  }
+
+  it('every agent starts with 12 hours (criterion 11)', async () => {
+    // every agent other tests created and never set: the column default
+    const others = await withSystem(owner.db, (tx) => tx.select().from(botAgents));
+    const untouched = others.filter((a) => a.id !== agentId);
+    expect(untouched.length).toBeGreaterThan(0);
+    expect(untouched.every((a) => a.reentryHours === 12)).toBe(true);
+  });
+
+  it("the agent's hours decide when a run may start again (criterion 10)", async () => {
+    await inX((tx) => updateAgent(tx, actor, agentId, { flow: endFlow, reentryHours: 3 }));
+    expect((await customer('oi')).out.sends).toHaveLength(1);
+    expect((await later('oi de novo', at(2 * 3600_000 + 59 * 60_000))).sends).toEqual([]);
+    expect((await later('e agora', at(3 * 3600_000 + 60_000))).sends).toHaveLength(1);
+  });
+
+  it('at most 3 runs a day per conversation, whatever the hours (criterion 10a)', async () => {
+    await inX((tx) => updateAgent(tx, actor, agentId, { flow: endFlow, reentryHours: 1 }));
+    expect((await customer('oi')).out.sends).toHaveLength(1);
+    expect((await later('2', at(61 * 60_000))).sends).toHaveLength(1);
+    expect((await later('3', at(122 * 60_000))).sends).toHaveLength(1);
+    expect((await later('4', at(183 * 60_000))).sends).toEqual([]);
+    // an attendant switching the bot on opens a new count (bot_since)
+    const c = await conv();
+    await inX((tx) => setConversationBot(tx, c.id, actor, true));
+    expect((await later('5', at(244 * 60_000))).sends).toHaveLength(1);
+  });
+
+  it('refuses hours outside 1..168 and audits the change (criterion 12)', async () => {
+    for (const bad of [0, 169, 1.5]) {
+      await expect(
+        inX((tx) => updateAgent(tx, actor, agentId, { reentryHours: bad })),
+      ).rejects.toMatchObject({ status: 422, code: 'invalid_reentry' });
+    }
+    await inX((tx) => updateAgent(tx, actor, agentId, { reentryHours: 24 }));
+    expect((await inX((tx) => getAgent(tx, actor, agentId))).reentryHours).toBe(24);
+    const rows = await withSystem(owner.db, (tx) =>
+      tx
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.action, 'bot_agent.update'), eq(auditLog.targetId, agentId))),
+    );
+    expect(
+      rows.some((r) => ((r.detail as { fields?: string[] }).fields ?? []).includes('reentryHours')),
+    ).toBe(true);
   });
 });

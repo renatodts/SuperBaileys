@@ -39,6 +39,7 @@ interface Draft {
   timezone: string;
   hours: Record<string, string>;
   maxMessages: string;
+  reentryHours: string;
   keywords: string;
 }
 
@@ -51,6 +52,7 @@ function draftOf(a: AgentDetail): Draft {
     timezone: a.entry.timezone,
     hours: Object.fromEntries(WEEKDAYS.map((d) => [d.key, rangesText(a.entry.hours[d.key])])),
     maxMessages: String(a.maxMessages),
+    reentryHours: String(a.reentryHours),
     keywords: a.handoffKeywords.join(', '),
   };
 }
@@ -183,6 +185,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
             hours,
           },
           maxMessages: Number(draft.maxMessages),
+          reentryHours: Number(draft.reentryHours),
           handoffKeywords: parseKeywords(draft.keywords),
         },
       });
@@ -317,6 +320,22 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 value={draft.maxMessages}
                 onChange={(e) => set({ maxMessages: e.target.value })}
               />
+            </label>
+            <label>
+              Voltar a atender depois de (horas)
+              <input
+                type="number"
+                min={1}
+                max={168}
+                step={1}
+                value={draft.reentryHours}
+                onChange={(e) => set({ reentryHours: e.target.value })}
+                aria-describedby="reentry-help"
+              />
+              <small id="reentry-help" className="muted">
+                Depois que o bot termina um atendimento, ele só volta a atender a mesma conversa
+                após esse tempo.
+              </small>
             </label>
             <label className="wide">
               Palavras que chamam um atendente
