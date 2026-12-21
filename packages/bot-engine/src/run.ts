@@ -53,6 +53,8 @@ export interface RunState {
   /** The site of the last recorded call, and the turn whose history event was written (18). */
   httpSite?: string;
   httpLogged?: number;
+  /** A webhook run: a customer message got no answer, so a person must see it (51 criterion 32). */
+  missed?: boolean;
   /** Variables holding a call's answer: never written in the summary (51 criterion 14). */
   httpVars?: string[];
 }

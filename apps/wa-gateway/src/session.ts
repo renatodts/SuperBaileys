@@ -8,11 +8,13 @@ import {
   stopAtVersion,
 } from '@superbaileys/db';
 import {
+  type BotHook,
   isGroupJid,
   receivedMediaKey,
   toRecipientJid,
   WA_HISTORY_KEYS,
   WA_KEYS,
+  WA_LOOKUP_MAX_AGE_MS,
   WA_PAIR_TTL_S,
   WA_PRESENCE_MAX_AGE_MS,
   WA_QR_TTL_S,
@@ -24,6 +26,8 @@ import {
   type WaSessionStatus,
   waHistoryFetchSchema,
   waHistoryQueueName,
+  waLookupQueueName,
+  waLookupSchema,
   waMediaFetchSchema,
   waMediaQueueName,
   waPresenceQueueName,
@@ -144,6 +148,7 @@ export class Session {
   private readWorker: Worker | undefined;
   private presenceWorker: Worker | undefined;
   private historyWorker: Worker | undefined;
+  private lookupWorker: Worker | undefined;
   /** On-demand requests waiting for their answer (26-history-sync criterion 18). */
   private readonly pendingHistory = new PendingAnswers();
   /**
@@ -403,6 +408,14 @@ export class Session {
       { connection: this.deps.queueConnection, prefix: this.deps.queuePrefix, concurrency: 1 },
     );
     this.historyWorker.on('error', (err) => this.log.warn({ err }, 'history worker error'));
+
+    // Whether a phone is on WhatsApp, for a webhook (51-http-integrations door 6): one at a time.
+    this.lookupWorker = new Worker(
+      waLookupQueueName(this.target.id),
+      (job, token) => this.processLookup(job, token),
+      { connection: this.deps.queueConnection, prefix: this.deps.queuePrefix, concurrency: 1 },
+    );
+    this.lookupWorker.on('error', (err) => this.log.warn({ err }, 'lookup worker error'));
 
     sock.connect().catch(() => {
       // the reconnect policy above decides what a failed connect means
@@ -974,6 +987,32 @@ export class Session {
     }
   }
 
+  /** Answers through `bot-hooks`; the phone is never logged (51-http-integrations criterion 34). */
+  private async processLookup(job: Job, token?: string): Promise<void> {
+    const parsed = waLookupSchema.safeParse(job.data);
+    if (!parsed.success) throw new UnrecoverableError('invalid wa.lookup payload');
+    const l = parsed.data;
+    // the worker closes a call this old by itself
+    if (Date.now() - Date.parse(l.at) > WA_LOOKUP_MAX_AGE_MS) return;
+    if (!this.open || !this.sock) {
+      await job.moveToDelayed(Date.now() + 5_000, token);
+      throw new DelayedError();
+    }
+    let found: BotHook['found'];
+    try {
+      found = (await this.sock.lookupPhone(l.phone)) ?? { jid: null, lid: null };
+    } catch {
+      this.log.info({ callId: l.callId }, 'number lookup failed');
+      found = { failed: true };
+    }
+    await this.deps.publisher.hook({
+      agencyId: l.agencyId,
+      companyId: l.companyId,
+      callId: l.callId,
+      found,
+    });
+  }
+
   private async processRead(job: Job, token?: string): Promise<void> {
     const parsed = waReadSchema.safeParse(job.data);
     if (!parsed.success) throw new UnrecoverableError('invalid wa.message.read payload');
@@ -1249,6 +1288,8 @@ export class Session {
     this.presenceWorker = undefined;
     const historyWorker = this.historyWorker;
     this.historyWorker = undefined;
+    const lookupWorker = this.lookupWorker;
+    this.lookupWorker = undefined;
     this.historyEpoch += 1;
     this.pendingHistory.clear();
     // Let a cut history job hand itself back while its worker and Redis are still there (bounded).
@@ -1261,6 +1302,7 @@ export class Session {
       mediaWorker?.close(true).catch(() => undefined),
       readWorker?.close(true).catch(() => undefined),
       presenceWorker?.close(true).catch(() => undefined),
+      lookupWorker?.close(true).catch(() => undefined),
     ]);
   }
 

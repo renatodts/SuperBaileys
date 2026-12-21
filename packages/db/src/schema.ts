@@ -714,6 +714,84 @@ export const httpCredentials = pgTable(
   (t) => [uniqueIndex('http_credentials_name_key').on(t.companyId, sql`lower(${t.name})`)],
 );
 
+/** One variable a webhook takes from the request: a dotted path and the name it gets in the flow. */
+export interface WebhookVar {
+  path: string;
+  name: string;
+}
+
+/**
+ * An address another system calls to start a flow (51-http-integrations door 3). The secret of the
+ * address is stored as a SHA-256 hash; the sender's signature secret is sealed under HKDF info
+ * `bot_webhooks/v1`, AAD `bot_webhooks:<id>:sign_secret`. Tenant keys in the migration.
+ */
+export const botWebhooks = pgTable(
+  'bot_webhooks',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    agentId: uuid('agent_id').notNull(),
+    waNumberId: uuid('wa_number_id').notNull(),
+    name: text('name').notNull(),
+    active: boolean('active').notNull().default(true),
+    secretHash: bytea('secret_hash').notNull(),
+    signHeader: text('sign_header'),
+    signSecret: bytea('sign_secret'),
+    phonePath: text('phone_path').notNull(),
+    namePath: text('name_path'),
+    vars: jsonb('vars').$type<WebhookVar[]>().notNull().default([]),
+    /** "Iniciar conversa com contatos novos" (criterion 28). */
+    allowNew: boolean('allow_new').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('bot_webhooks_agent_idx').on(t.agentId),
+    index('bot_webhooks_number_idx').on(t.waNumberId),
+    uniqueIndex('bot_webhooks_name_key').on(t.agentId, sql`lower(${t.name})`),
+  ],
+);
+
+/** What a webhook took from a request; erased once the call is done (criterion 26). */
+export interface WebhookInput {
+  phone: string;
+  name: string | null;
+  vars: Record<string, string>;
+}
+
+/** Requests a webhook received (door 4), kept 30 days without their content. */
+export const botWebhookCalls = pgTable(
+  'bot_webhook_calls',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    /** Null once the webhook is deleted: the call still counts for the number's daily cap. */
+    webhookId: uuid('webhook_id').references(() => botWebhooks.id, { onDelete: 'set null' }),
+    waNumberId: uuid('wa_number_id').notNull(),
+    /** Hash of the sender's key or of the body; null on a refused or repeated request. */
+    dedupe: text('dedupe'),
+    /** `pending`, `started`, `skipped`, `refused` or `repeated`. */
+    status: text('status').notNull(),
+    reason: text('reason'),
+    input: jsonb('input').$type<WebhookInput>(),
+    conversationId: uuid('conversation_id'),
+    runId: uuid('run_id'),
+    /** When the call took one of the number's daily places for new people (criterion 28). */
+    newAt: timestamp('new_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    doneAt: timestamp('done_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('bot_webhook_calls_webhook_idx').on(t.webhookId, t.createdAt),
+    index('bot_webhook_calls_dedupe_idx').on(t.webhookId, t.dedupe),
+    index('bot_webhook_calls_new_idx').on(t.waNumberId, t.newAt),
+    index('bot_webhook_calls_company_idx').on(t.companyId, t.createdAt),
+    index('bot_webhook_calls_conversation_idx').on(t.conversationId, t.createdAt),
+  ],
+);
+
 export const botRuns = pgTable(
   'bot_runs',
   {
@@ -726,6 +804,8 @@ export const botRuns = pgTable(
     agentName: text('agent_name').notNull(),
     /** In a group: the participant JID the run serves (25-group-bots door 2); null for 1:1. */
     participant: text('participant'),
+    /** `message`, or `webhook`: then the run belongs to the webhook's flow (51 door 5). */
+    trigger: text('trigger').notNull().default('message'),
     flowVersion: integer('flow_version').notNull(),
     /** Run state of `@superbaileys/bot-engine` (step, variables, answers, retries). */
     state: jsonb('state').notNull(),

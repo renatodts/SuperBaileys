@@ -14,6 +14,7 @@ import {
 } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import {
+  type BotHook,
   type WaGroupUpdate,
   type WaHistoryBatch,
   type WaInbound,
@@ -142,6 +143,15 @@ export class FakeSocket implements SocketLike {
     }
     this.online.push(state);
     this.wire.push(state);
+  }
+
+  /** Phones WhatsApp knows (51-http-integrations); `null` answers as if it did not reply. */
+  accounts: Record<string, { jid: string; lid: string | null }> | null = {};
+  lookups: string[] = [];
+  async lookupPhone(phone: string) {
+    this.lookups.push(phone);
+    if (!this.accounts) throw new Error('no answer');
+    return this.accounts[phone] ?? null;
   }
 
   async readMessages(keys: WAMessageKey[]): Promise<void> {
@@ -277,6 +287,10 @@ export class RecordingPublisher {
   async history_(e: WaHistoryBatch) {
     this.history.push(waHistoryBatchSchema.parse(e));
   }
+  hooks: Omit<BotHook, 'type' | 'at'>[] = [];
+  async hook(e: Omit<BotHook, 'type' | 'at'>) {
+    this.hooks.push(e);
+  }
   async close() {}
 
   asPublisher(): Publisher {
@@ -286,6 +300,7 @@ export class RecordingPublisher {
       update: (e: WaMessageUpdate) => this.update(e),
       group: (e: WaGroupUpdate) => this.group(e),
       history: (e: WaHistoryBatch) => this.history_(e),
+      hook: (e: Omit<BotHook, 'type' | 'at'>) => this.hook(e),
       close: () => this.close(),
     } as unknown as Publisher;
   }

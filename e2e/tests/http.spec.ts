@@ -137,3 +137,78 @@ test('a credential, an HTTP block and its test', async ({ page }, info) => {
     `Pedidos ${info.project.name}`,
   );
 });
+
+test('a webhook of a flow, from its form to a call from another system', async ({
+  page,
+  playwright,
+}, info) => {
+  const { companyId } = seeded();
+  await login(page);
+  const created = await page.request.post('/api/bot-agents', {
+    headers: CSRF,
+    data: { companyId, name: `Avisos ${info.project.name}` },
+  });
+  const { id } = (await created.json()) as { id: string };
+  await page.goto(`/bots/${id}`);
+  // by the keyboard: on a phone the block may be out of the canvas's view
+  const trigger = page.locator('.react-flow__node[data-id="$trigger"] button.cv-head');
+  await trigger.press('Enter');
+  const hooks = page.getByRole('region', { name: 'Webhooks' });
+  await hooks.getByRole('button', { name: 'Novo webhook' }).click();
+
+  // the form (criterion 21)
+  const form = page.getByRole('form', { name: 'Novo webhook' });
+  await form.getByLabel('Nome', { exact: true }).fill('Pedido pago');
+  await expect(form.getByLabel('Número do WhatsApp')).toContainText('Loja');
+  await expect(form.getByLabel('Campo do telefone')).toHaveValue('telefone');
+  await form.getByLabel('Campo do telefone').fill('cliente.telefone');
+  await form.getByRole('button', { name: 'Adicionar variável' }).click();
+  await form.getByLabel('Campo recebido 1').fill('pedido.numero');
+  await form.getByLabel('Variável 1', { exact: true }).fill('numero');
+  await expect(
+    form.getByRole('switch', { name: 'Iniciar conversa com contatos novos' }),
+  ).not.toBeChecked();
+  await form.getByRole('switch', { name: 'Conferir assinatura' }).click();
+  await expect(form.getByLabel('Segredo da assinatura')).toBeVisible();
+  await form.getByRole('switch', { name: 'Conferir assinatura' }).click();
+  await noSideScroll(page);
+  await form.getByRole('button', { name: 'Salvar' }).click();
+
+  // the address, once (criterion 22)
+  const once = page.getByRole('dialog', { name: 'Endereço do webhook' });
+  await expect(once).toContainText('Ele não será mostrado de novo.');
+  await expect(once.locator('pre')).toContainText('"numero": "valor de numero"');
+  const address = (await once.locator('code').textContent()) ?? '';
+  expect(address).toMatch(/\/api\/hooks\/[0-9a-f-]{36}\/[\w-]{43}$/);
+  await noSideScroll(page);
+  await once.locator('.row-actions').getByRole('button', { name: 'Fechar' }).click();
+  await page.reload();
+  expect(await page.content()).not.toContain(address.split('/').at(-1));
+
+  // the other system: no session, through the web's proxy (criterion 23). No worker runs here, so
+  // the call stays in progress; its start is covered in the worker tests.
+  const system = await playwright.request.newContext();
+  const good = await system.post(address, {
+    data: { cliente: { telefone: '11987654321' }, pedido: { numero: 7 } },
+  });
+  expect(good.status()).toBe(202);
+  expect((await system.post(address, { data: { cliente: {} } })).status()).toBe(422);
+  expect((await system.post(`${address}x`, { data: {} })).status()).toBe(404);
+
+  await page.reload();
+  await trigger.press('Enter');
+  await hooks.getByText('Últimas chamadas').click();
+  await expect(hooks).toContainText('Em andamento');
+  await expect(hooks).toContainText('Recusado: telefone não encontrado ou inválido');
+  await expect(hooks).not.toContainText('987654321');
+  await noSideScroll(page);
+
+  // a new address stops the old one (criterion 22)
+  await hooks.getByRole('button', { name: 'Gerar novo endereço' }).click();
+  const ask = page.getByRole('dialog', { name: 'Gerar novo endereço' });
+  await ask.getByRole('button', { name: 'Gerar novo endereço' }).click();
+  await expect(once).toBeVisible();
+  expect((await system.post(address, { data: {} })).status()).toBe(404);
+  await once.locator('.row-actions').getByRole('button', { name: 'Fechar' }).click();
+  await system.dispose();
+});

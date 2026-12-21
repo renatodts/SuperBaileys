@@ -41,6 +41,7 @@ export async function ensureAppRole(ownerUrl: string, password: string): Promise
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION branding_for_host(text) TO ${APP_ROLE}`);
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION branding_for_agency(uuid) TO ${APP_ROLE}`);
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION tls_allowed_for_host(text) TO ${APP_ROLE}`);
+      await tx.unsafe(`GRANT EXECUTE ON FUNCTION webhook_for_call(uuid) TO ${APP_ROLE}`);
       // The audit log is append-only for the runtime role (AD-025), also after the grant above.
       await tx.unsafe(`REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM ${APP_ROLE}`);
       // Instance AI settings and global skills: written by the super-admin through the owner pool
