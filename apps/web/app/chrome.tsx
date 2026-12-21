@@ -8,7 +8,7 @@ import { BrandMark, useBrand } from './brand';
 import { Avatar, Icon } from './visual';
 
 export interface RealtimeEvent {
-  kind: 'conversation' | 'message' | 'number' | 'contact' | 'deal';
+  kind: 'conversation' | 'message' | 'number' | 'contact' | 'deal' | 'history';
   companyId: string;
   dealId?: string;
   conversationId?: string;

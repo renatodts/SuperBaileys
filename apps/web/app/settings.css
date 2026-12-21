@@ -299,6 +299,21 @@
 .numbers td button + button {
   margin-left: 8px;
 }
+/* History sync progress per number (28-history-progress); the extra column must not split names. */
+.numbers td[data-label="Empresa"] {
+  min-width: 96px;
+}
+.history-progress {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  max-width: 240px;
+  font-size: 13px;
+}
+.history-progress strong {
+  font-size: 13px;
+}
+
 .profile {
   padding-inline: max(4vw, calc((100% - 860px) / 2));
 }

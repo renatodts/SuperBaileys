@@ -196,7 +196,18 @@ export async function processWaHistory(
   const changed = await ingestHistoryBatch(db, e, {
     mediaMaxBytes: mediaMaxBytes(media?.maxMb ?? DEFAULT_MEDIA_MAX_MB),
   });
-  if (realtime) for (const c of changed) await realtime(conversationEvent(c, 'message'));
+  if (realtime) {
+    for (const c of changed) await realtime(conversationEvent(c, 'message'));
+    // The number's sync progress moved (28-history-progress criterion 7): ids only.
+    if (changed.length > 0) {
+      await realtime({
+        agencyId: e.agencyId,
+        companyId: e.companyId,
+        kind: 'history',
+        numberId: e.numberId,
+      });
+    }
+  }
   return changed;
 }
 

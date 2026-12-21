@@ -172,6 +172,11 @@ export const waNumbers = pgTable(
     botAgentId: uuid('bot_agent_id'),
     /** When the number was linked to its agent: older messages never start the bot (criterion 17). */
     botLinkedAt: timestamp('bot_linked_at', { withTimezone: true }),
+    /** Messages and conversations WhatsApp history brought so far (28-history-progress door 1). */
+    historyMessages: integer('history_messages').notNull().default(0),
+    historyConversations: integer('history_conversations').notNull().default(0),
+    /** When the last history batch stored something on this number. */
+    historyLastAt: timestamp('history_last_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

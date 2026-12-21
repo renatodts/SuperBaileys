@@ -51,7 +51,15 @@ try {
     const [number] = await tx
       .insert(schema.waNumbers)
       // connected, so older history can be requested (26-history-sync); no gateway runs here
-      .values({ agencyId: agency.id, companyId: main.id, label: 'Loja', status: 'connected' })
+      // 28-history-progress: its counters hold the one synced message seeded below
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        label: 'Loja',
+        status: 'connected',
+        historyMessages: 1,
+        historyConversations: 1,
+      })
       .returning();
     if (!number) throw new Error('seed');
     const labels = FIELD_LABELS;
