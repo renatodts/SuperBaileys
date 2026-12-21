@@ -714,3 +714,80 @@ button.link {
     display: none !important;
   }
 }
+
+/* WhatsApp groups (24-wa-groups criteria 5, 6, 16, 17, 19, 20) */
+.group-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--hover);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.bubble .sender {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  margin-bottom: 3px;
+}
+.bubble.calls-business {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow:
+    var(--shine),
+    0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.mention {
+  color: var(--accent);
+  font-weight: 600;
+}
+.composer .group-blocked {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--amber);
+}
+.mention-list {
+  max-height: 200px;
+  overflow-y: auto;
+  margin: 0 0 6px;
+  padding: 4px;
+  list-style: none;
+  background: var(--solid);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.mention-list [role="option"] {
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.mention-list [role="option"][aria-selected="true"],
+.mention-list [role="option"]:hover {
+  background: var(--hover);
+}
+.contact-panel .group-description {
+  white-space: pre-wrap;
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0;
+}
+.contact-panel .participants {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.contact-panel .participants li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}

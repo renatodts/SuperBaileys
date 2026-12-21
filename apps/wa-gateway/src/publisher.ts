@@ -1,10 +1,13 @@
 import {
+  isGroupJid,
   WA_EVENT_JOB_OPTIONS,
   WA_JOB_OPTIONS,
   WA_QUEUES,
+  type WaGroupUpdate,
   type WaInbound,
   type WaMessageUpdate,
   type WaSessionStatus,
+  waGroupUpdateSchema,
   waInboundSchema,
   waMessageUpdateSchema,
   waSessionStatusSchema,
@@ -13,17 +16,21 @@ import { type ConnectionOptions, Queue } from 'bullmq';
 
 /**
  * Publishes the gateway's events, each validated by its zod schema first (criterion 25).
- * Inbound messages and updates are retried by the worker (AD-014); status events are not.
+ * Inbound messages, updates and group events are retried by the worker (AD-014); status events are not.
  */
 export class Publisher {
   private readonly statusQ: Queue;
   private readonly inboundQ: Queue;
   private readonly updateQ: Queue;
+  private readonly groupInboundQ: Queue;
+  private readonly groupUpdateQ: Queue;
 
   constructor(connection: ConnectionOptions, prefix?: string) {
     this.statusQ = new Queue(WA_QUEUES.sessionStatus, { connection, prefix });
     this.inboundQ = new Queue(WA_QUEUES.inbound, { connection, prefix });
     this.updateQ = new Queue(WA_QUEUES.messageUpdate, { connection, prefix });
+    this.groupInboundQ = new Queue(WA_QUEUES.groupInbound, { connection, prefix });
+    this.groupUpdateQ = new Queue(WA_QUEUES.groupUpdate, { connection, prefix });
   }
 
   async status(e: WaSessionStatus): Promise<void> {
@@ -33,7 +40,14 @@ export class Publisher {
 
   async inbound(e: WaInbound): Promise<void> {
     const event = waInboundSchema.parse(e);
-    await this.inboundQ.add(event.type, event, WA_EVENT_JOB_OPTIONS);
+    // Group chatter has its own lane, so it never delays one-to-one customers (AD-043).
+    const queue = isGroupJid(event.chatJid) ? this.groupInboundQ : this.inboundQ;
+    await queue.add(event.type, event, WA_EVENT_JOB_OPTIONS);
+  }
+
+  async group(e: WaGroupUpdate): Promise<void> {
+    const event = waGroupUpdateSchema.parse(e);
+    await this.groupUpdateQ.add(event.type, event, WA_EVENT_JOB_OPTIONS);
   }
 
   async update(e: WaMessageUpdate): Promise<void> {
@@ -42,6 +56,12 @@ export class Publisher {
   }
 
   async close(): Promise<void> {
-    await Promise.all([this.statusQ.close(), this.inboundQ.close(), this.updateQ.close()]);
+    await Promise.all([
+      this.statusQ.close(),
+      this.inboundQ.close(),
+      this.updateQ.close(),
+      this.groupInboundQ.close(),
+      this.groupUpdateQ.close(),
+    ]);
   }
 }

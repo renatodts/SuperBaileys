@@ -1,0 +1,66 @@
+import { expect, type Page, test } from '@playwright/test';
+import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+
+// 24-wa-groups in the browser: the group in the list, its header and panel, the author of each
+// message and a mention picked from the `@` list. Runs at 1280x800 and at 390x844.
+
+const CSRF = { 'x-sb-csrf': '1' };
+const s = seeded();
+
+async function login(page: Page) {
+  const res = await page.request.post('/api/auth/login', {
+    headers: CSRF,
+    data: { email: E2E_EMAIL, password: E2E_PASSWORD },
+  });
+  expect(res.status()).toBe(200);
+}
+
+test('the Groups view lists the group with its badge (criteria 5, 22)', async ({ page }) => {
+  await login(page);
+  await page.goto('/');
+  const list = page.getByRole('region', { name: 'Conversas' });
+  await list.getByRole('navigation', { name: 'Visão' }).getByText('Grupos').click();
+  const row = list.getByText('Clientes VIP');
+  await expect(row).toBeVisible();
+  await expect(list.locator('.group-badge').first()).toBeVisible();
+  await expect(list.getByText('Renato Cliente')).toHaveCount(0);
+});
+
+test('a group chat: author, participants and a picked mention (criteria 6, 16, 17, 19)', async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto(`/?c=${s.groupConversationId}`);
+  const chat = page.getByRole('region', { name: 'Conversa' });
+  await expect(chat).toBeVisible();
+  await expect(chat.getByText('3 participantes')).toBeVisible();
+  await expect(chat.locator('.bubble .sender').first()).toHaveText('Ana do grupo');
+  await expect(chat.getByRole('button', { name: 'Ver contato' })).toHaveCount(0);
+
+  await chat.getByRole('button', { name: 'Grupo', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Grupo' });
+  await expect(panel.getByText('Beto Silva')).toBeVisible();
+  await expect(panel.getByText('Avisos da loja')).toBeVisible();
+  await panel.getByRole('button', { name: 'Fechar' }).click();
+  await expect(panel).toHaveCount(0);
+
+  const box = chat.getByRole('textbox', { name: 'Mensagem' });
+  await box.click();
+  await box.pressSequentially('Oi @Be');
+  const options = page.getByRole('listbox', { name: 'Mencionar' });
+  await expect(options.getByRole('option')).toHaveCount(1);
+  await expect(options.getByRole('option').first()).toContainText('Beto Silva');
+  await box.press('Enter');
+  await expect(box).toHaveValue('Oi @Beto Silva ');
+  await box.pressSequentially('tudo certo?');
+
+  const sent = page.waitForRequest(
+    (r) => r.method() === 'POST' && /\/api\/conversations\/[^/]+\/messages$/.test(r.url()),
+  );
+  await box.press('Enter');
+  const body = (await sent).postDataJSON() as { text: string; mentions?: string[] };
+  expect(body.text).toBe('Oi @222222222222222 tudo certo?');
+  expect(body.mentions).toEqual(['222222222222222@lid']);
+  // The sent text shows the name back as a mention chip.
+  await expect(chat.locator('.mention', { hasText: '@Beto Silva' }).last()).toBeVisible();
+});

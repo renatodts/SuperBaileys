@@ -173,6 +173,78 @@ describe('worker consumers of gateway events', () => {
     expect(await stored()).toMatchObject({ direction: 'in', text: 'quero um orçamento' });
   });
 
+  it('groups have their own lane: stored while one-to-one inbound waits (24-wa-groups 1, 12, 28)', async () => {
+    const GROUP = '120363000000000077@g.us';
+    const oneToOne = queue(WA_QUEUES.inbound);
+    await oneToOne.pause();
+    try {
+      await queue(WA_QUEUES.groupInbound).add(
+        'g',
+        {
+          type: 'wa.message.inbound',
+          ...tenant(),
+          at: new Date().toISOString(),
+          waMessageId: 'GRP-IN-1',
+          chatJid: GROUP,
+          fromMe: false,
+          timestamp: 1_800_000_200,
+          kind: 'text',
+          text: 'oi grupo',
+          offline: false,
+          sender: { jid: '111111111111111@lid', pushName: 'Ana' },
+          mentionsMe: true,
+        },
+        WA_EVENT_JOB_OPTIONS,
+      );
+      const stored = async () =>
+        (
+          await withSystem(owner.db, (tx) =>
+            tx.select().from(schema.messages).where(eq(schema.messages.waMessageId, 'GRP-IN-1')),
+          )
+        )[0];
+      await waitFor(async () => !!(await stored()));
+      const conversationId = (await stored())?.conversationId as string;
+      const conv = async () =>
+        (
+          await withSystem(owner.db, (tx) =>
+            tx
+              .select()
+              .from(schema.conversations)
+              .where(eq(schema.conversations.id, conversationId)),
+          )
+        )[0];
+      expect(await conv()).toMatchObject({ contactId: null, status: 'waiting' });
+
+      realtimeEvents.length = 0;
+      await queue(WA_QUEUES.groupUpdate).add(
+        'u',
+        {
+          type: 'wa.group.update',
+          ...tenant(),
+          at: new Date().toISOString(),
+          kind: 'patch',
+          groupJid: GROUP,
+          subject: 'Clientes VIP',
+        },
+        WA_EVENT_JOB_OPTIONS,
+      );
+      const group = async () =>
+        (
+          await withSystem(owner.db, (tx) =>
+            tx.select().from(schema.waGroups).where(eq(schema.waGroups.jid, GROUP)),
+          )
+        )[0];
+      await waitFor(async () => (await group())?.subject === 'Clientes VIP');
+      await waitFor(async () =>
+        realtimeEvents.some(
+          (e) => e.conversationId === conversationId && e.kind === 'conversation',
+        ),
+      );
+    } finally {
+      await oneToOne.resume();
+    }
+  });
+
   it('retries an update whose message is not stored yet, then applies it (break H2, criteria 21, 38)', async () => {
     const updates = queue(WA_QUEUES.messageUpdate);
     await updates.add(

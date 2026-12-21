@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ADMINS_ONLY_TEXT,
+  encodeMentions,
+  groupBlock,
+  insertMention,
+  LEFT_GROUP_TEXT,
+  mentionOptions,
+  mentionQuery,
+  mentionSegments,
+  participantsLabel,
+} from '../lib/groups';
+import type { GroupPanel } from '../lib/types';
+
+// 24-wa-groups criteria 16, 17, 19, 20: presentation rules of groups in the inbox.
+
+const people: GroupPanel['participants'] = [
+  {
+    jid: '111111111111111@lid',
+    name: 'Ana Souza',
+    phone: '+55 11 98888-7777',
+    admin: 'admin',
+    contactId: null,
+  },
+  {
+    jid: '5511977776666@s.whatsapp.net',
+    name: 'Bia',
+    phone: null,
+    admin: 'member',
+    contactId: null,
+  },
+  { jid: '333@lid', name: 'José', phone: null, admin: 'member', contactId: null },
+];
+
+const group = (over: Partial<NonNullable<Parameters<typeof groupBlock>[0]>> = {}) => ({
+  id: 'g',
+  subject: 'Clientes',
+  size: 3,
+  leftAt: null,
+  announce: false,
+  selfAdmin: false,
+  ...over,
+});
+
+describe('groupBlock (criteria 20, 34)', () => {
+  it('blocks replies only when the number left or only admins may send', () => {
+    expect(groupBlock(null)).toBeNull();
+    expect(groupBlock(group())).toBeNull();
+    expect(groupBlock(group({ leftAt: '2026-12-21T00:00:00Z' }))).toBe(LEFT_GROUP_TEXT);
+    expect(groupBlock(group({ announce: true }))).toBe(ADMINS_ONLY_TEXT);
+    expect(groupBlock(group({ announce: true, selfAdmin: true }))).toBeNull();
+  });
+});
+
+describe('mentions in the composer (criterion 17)', () => {
+  it('finds the @word at the caret, not inside an e-mail', () => {
+    expect(mentionQuery('oi @an', 6)).toEqual({ start: 3, query: 'an' });
+    expect(mentionQuery('@', 1)).toEqual({ start: 0, query: '' });
+    expect(mentionQuery('ana@x', 5)).toBeNull();
+    expect(mentionQuery('oi @ana tudo', 12)).toBeNull();
+  });
+
+  it('lists Todos first, then matches by name without accents or by digits', () => {
+    expect(mentionOptions(people, '').map((o) => o.label)).toEqual([
+      'Todos',
+      'Ana Souza',
+      'Bia',
+      'José',
+    ]);
+    expect(mentionOptions(people, 'jose').map((o) => o.label)).toEqual(['José']);
+    expect(mentionOptions(people, 'tod').map((o) => o.label)).toEqual(['Todos']);
+    expect(mentionOptions(people, '9777').map((o) => o.label)).toEqual(['Bia']);
+    expect(mentionOptions(people, '', 2)).toHaveLength(2);
+  });
+
+  it('inserting replaces the typed query and moves the caret after a space', () => {
+    const at = { start: 3, query: 'an' };
+    const person = mentionOptions(people, 'an')[0];
+    if (!person) throw new Error('no option');
+    expect(insertMention('oi @an!', at, person)).toEqual({
+      text: 'oi @Ana Souza !',
+      caret: 14,
+      token: '@Ana Souza',
+    });
+    expect(insertMention('@', { start: 0, query: '' }, { kind: 'all', label: 'Todos' })).toEqual({
+      text: '@todos ',
+      caret: 7,
+      token: '@todos',
+    });
+  });
+
+  it('encodes picked mentions still in the text; @todos only when Todos was picked', () => {
+    expect(
+      encodeMentions('@Ana Souza e @Ana e @todos', [
+        { token: '@Ana', jid: '999@lid' },
+        { token: '@Ana Souza', jid: '111111111111111@lid' },
+        { token: '@todos', jid: null },
+        { token: '@Bia', jid: '5511977776666@s.whatsapp.net' },
+      ]),
+    ).toEqual({
+      text: '@111111111111111 e @999 e @todos',
+      mentions: ['111111111111111@lid', '999@lid'],
+      mentionAll: true,
+    });
+    // review F2: a picked token is a whole word only
+    expect(
+      encodeMentions('@Ana confere com @Anabela?', [{ token: '@Ana', jid: '111@lid' }]),
+    ).toEqual({ text: '@111 confere com @Anabela?', mentions: ['111@lid'], mentionAll: false });
+    // review F3: two people with the same name stay two mentions, in the order picked
+    expect(
+      encodeMentions('@Ana e @Ana', [
+        { token: '@Ana', jid: '111@lid' },
+        { token: '@Ana', jid: '222@lid' },
+      ]),
+    ).toEqual({ text: '@111 e @222', mentions: ['111@lid', '222@lid'], mentionAll: false });
+    expect(encodeMentions('e-mail x@Ana.', [{ token: '@Ana', jid: '111@lid' }]).mentions).toEqual(
+      [],
+    );
+    expect(encodeMentions('@todos sem escolher', [])).toEqual({
+      text: '@todos sem escolher',
+      mentions: [],
+      mentionAll: false,
+    });
+  });
+});
+
+describe('mentions in a message (criterion 16) and the header (criterion 19)', () => {
+  it('shows each mentioned user as a chip with the name; other @digits stay text', () => {
+    expect(
+      mentionSegments('oi @111 e @222', [{ jid: '111@lid', user: '111', name: 'Ana' }]),
+    ).toEqual([
+      { kind: 'text', text: 'oi ' },
+      { kind: 'mention', text: '@Ana', jid: '111@lid' },
+      { kind: 'text', text: ' e @222' },
+    ]);
+    expect(mentionSegments('sem nada', [])).toEqual([{ kind: 'text', text: 'sem nada' }]);
+  });
+
+  it('counts participants', () => {
+    expect(participantsLabel(null)).toBe('Grupo');
+    expect(participantsLabel(1)).toBe('1 participante');
+    expect(participantsLabel(12)).toBe('12 participantes');
+  });
+});

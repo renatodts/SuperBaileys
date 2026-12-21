@@ -1,4 +1,9 @@
-import type { WaInbound, WaMessageUpdate } from '@superbaileys/shared';
+import {
+  isGroupJid,
+  MAX_MENTIONS,
+  type WaInbound,
+  type WaMessageUpdate,
+} from '@superbaileys/shared';
 import {
   getContentType,
   isJidBroadcast,
@@ -6,6 +11,7 @@ import {
   isJidNewsletter,
   isLidUser,
   isPnUser,
+  jidNormalizedUser,
   normalizeMessageContent,
   proto,
   type WAMessage,
@@ -19,11 +25,38 @@ export interface NumberContext {
   companyId: string;
 }
 
-/** One-to-one chats only: groups, status broadcasts, broadcast lists and newsletters are out of scope. */
+/** One-to-one chats: status broadcasts, broadcast lists and newsletters are out of scope. */
 export function isDirectChat(jid: string | null | undefined): jid is string {
   if (!jid) return false;
   if (isJidGroup(jid) || isJidBroadcast(jid) || isJidNewsletter(jid)) return false;
   return !!(isPnUser(jid) || isLidUser(jid));
+}
+
+/** A one-to-one chat or a group (24-wa-groups criterion 2). */
+export function isSupportedChat(jid: string | null | undefined): jid is string {
+  return isDirectChat(jid) || isGroupJid(jid);
+}
+
+/** The business number's own ids, to tell a mention or a reply to it (criterion 16). */
+export interface SelfIds {
+  jid?: string | undefined;
+  lid?: string | undefined;
+}
+
+/** A user JID without its device suffix (`123:4@lid` -> `123@lid`). */
+export function bareJid(jid: string | null | undefined): string | undefined {
+  if (!jid) return undefined;
+  try {
+    return jidNormalizedUser(jid) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function isSelf(self: SelfIds | undefined, jid: string | null | undefined): boolean {
+  const j = bareJid(jid);
+  if (!j || !self) return false;
+  return j === bareJid(self.jid) || j === bareJid(self.lid);
 }
 
 const toNumber = (v: unknown): number | undefined => {
@@ -77,9 +110,13 @@ export function toInbound(
   msg: WAMessage,
   upsertType: string,
   now = new Date(),
+  self?: SelfIds,
 ): WaInbound | null {
   const key = msg.key;
-  if (!key?.id || !isDirectChat(key.remoteJid)) return null;
+  if (!key?.id || !isSupportedChat(key.remoteJid)) return null;
+  const group = isGroupJid(key.remoteJid);
+  // A group message names its author; without one it can't be attributed (criterion 2).
+  if (group && !key.fromMe && !key.participant) return null;
   if (isEditCarrier(msg.message)) return null;
   const content = normalizeMessageContent(msg.message);
   if (isEditCarrier(content)) return null;
@@ -97,9 +134,16 @@ export function toInbound(
     offline: upsertType === 'append',
   };
   const extra: Partial<WaInbound> = clean({
-    chatJidAlt: (key as WAMessageKey).remoteJidAlt ?? undefined,
+    chatJidAlt: group ? undefined : ((key as WAMessageKey).remoteJidAlt ?? undefined),
     pushName: msg.pushName ?? undefined,
   });
+  if (group && key.participant) {
+    extra.sender = clean({
+      jid: bareJid(key.participant) ?? key.participant,
+      altJid: bareJid((key as WAMessageKey).participantAlt) ?? undefined,
+      pushName: key.fromMe ? undefined : (msg.pushName ?? undefined),
+    });
+  }
 
   let kind: WaInbound['kind'] = 'other';
   let text: string | undefined;
@@ -213,7 +257,27 @@ export function toInbound(
       quotedId: contextInfo?.stanzaId ?? undefined,
       forwardingScore: forwardingScoreOf(contextInfo),
     }),
+    ...(group ? groupContext(contextInfo, self) : {}),
   };
+}
+
+/** Mentions and reply-to of a group message (criterion 16). */
+export function groupContext(
+  c: proto.IContextInfo | null | undefined,
+  self: SelfIds | undefined,
+): Partial<WaInbound> {
+  const mentions = [
+    ...new Set((c?.mentionedJid ?? []).map((j) => bareJid(j) ?? j).filter((j) => !!j)),
+  ].slice(0, MAX_MENTIONS);
+  const out: Partial<WaInbound> = {};
+  if (mentions.length) out.mentions = mentions;
+  if (mentions.some((j) => isSelf(self, j))) out.mentionsMe = true;
+  if ((c?.nonJidMentions ?? 0) > 0) out.mentionAll = true;
+  if (c?.stanzaId && c.participant) {
+    out.quotedParticipant = bareJid(c.participant) ?? c.participant;
+    if (isSelf(self, c.participant)) out.repliesToMe = true;
+  }
+  return out;
 }
 
 /**
@@ -239,7 +303,7 @@ export function toUpdates(
   now = new Date(),
 ): WaMessageUpdate[] {
   const key = u.key;
-  if (!key?.id || !isDirectChat(key.remoteJid)) return [];
+  if (!key?.id || !isSupportedChat(key.remoteJid)) return [];
   const base = {
     type: 'wa.message.update' as const,
     ...ctx,
@@ -279,7 +343,11 @@ export function toReaction(
   r: { key: WAMessageKey; reaction: proto.IReaction },
   now = new Date(),
 ): WaMessageUpdate | null {
-  if (!r.key?.id || !isDirectChat(r.key.remoteJid)) return null;
+  if (!r.key?.id || !isSupportedChat(r.key.remoteJid)) return null;
+  // In a group the reactor is the reaction's author, not the chat (criterion 25).
+  const reactor = isGroupJid(r.key.remoteJid)
+    ? (bareJid(r.reaction.key?.participant) ?? undefined)
+    : (r.reaction.key?.remoteJid ?? undefined);
   return {
     type: 'wa.message.update',
     ...ctx,
@@ -289,6 +357,6 @@ export function toReaction(
     fromMe: !!r.key.fromMe,
     change: 'reaction',
     emoji: r.reaction.text ?? '',
-    ...clean({ reactorJid: r.reaction.key?.remoteJid ?? undefined }),
+    ...clean({ reactorJid: reactor }),
   };
 }
