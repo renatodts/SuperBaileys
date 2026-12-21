@@ -118,7 +118,7 @@ export function BotList({ me }: { me: Me }) {
               <p className="empty">
                 <Icon name="bot" size={28} />
                 <strong>Nenhum agente ainda.</strong>
-                Crie um agente, monte o fluxo e ligue-o a um número.
+                Crie um agente, monte o fluxo e escolha-o na página Números.
               </p>
             ) : (
               <table>

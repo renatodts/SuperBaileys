@@ -274,6 +274,12 @@
   margin-left: 6px;
   vertical-align: middle;
 }
+.number-bot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
 .number-card .facts {
   margin-block: 4px 12px;
 }

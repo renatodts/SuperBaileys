@@ -227,7 +227,7 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   await board.getByRole('button', { name: 'Fechar' }).click();
 
   await preview.getByRole('button', { name: 'Aplicar' }).click();
-  await expect(panel).toContainText('Mudanças aplicadas. Ligue um número e ative o bot');
+  await expect(panel).toContainText('Mudanças aplicadas. Escolha este bot na página Números');
   await expect(preview).toHaveCount(0);
   await shot(page, `${tag}-4-applied`);
 

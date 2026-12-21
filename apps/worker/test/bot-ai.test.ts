@@ -17,7 +17,7 @@ import {
   MCP_CIPHER_INFO,
   runCrmTool,
   schema,
-  setAgentNumbers,
+  setNumberBot,
   updateAgent,
   type WaNumber,
   withSystem,
@@ -152,7 +152,7 @@ beforeAll(async () => {
       },
     }),
   );
-  await withTenant(app.db, scope, (tx) => setAgentNumbers(tx, actor, flowId, [number.id]));
+  await withTenant(app.db, scope, (tx) => setNumberBot(tx, actor, number.id, flowId));
   await withSystem(owner.db, (tx) =>
     tx
       .update(schema.waNumbers)

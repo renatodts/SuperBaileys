@@ -1391,20 +1391,18 @@ function Chat({
             </span>
           ) : (
             <Tip label="Nota interna: só a equipe vê">
-              <Switch
+              <button
+                type="button"
                 className="note-toggle"
-                label={
-                  <>
-                    <Icon name="note" size={16} />
-                    Nota interna
-                  </>
-                }
-                checked={noteMode}
-                onChange={(next) => {
-                  setNoteMode(next);
+                aria-pressed={noteMode}
+                onClick={() => {
+                  setNoteMode(!noteMode);
                   focusBox();
                 }}
-              />
+              >
+                <Icon name="note" size={16} />
+                Nota interna
+              </button>
             </Tip>
           )}
           <span className="spacer" />

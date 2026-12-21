@@ -6,7 +6,7 @@ import {
   createWaNumber,
   type DbHandle,
   schema,
-  setAgentNumbers,
+  setNumberBot,
   updateAgent,
   type WaNumber,
   withSystem,
@@ -88,7 +88,7 @@ beforeAll(async () => {
     withTenant(app.db, scope, (tx) =>
       updateAgent(tx, actor, id, { simulate: { on, minSeconds: 1, maxSeconds: 1 } }),
     );
-  await withTenant(app.db, scope, (tx) => setAgentNumbers(tx, actor, id, [number.id]));
+  await withTenant(app.db, scope, (tx) => setNumberBot(tx, actor, number.id, id));
   await withSystem(owner.db, (tx) =>
     tx
       .update(schema.waNumbers)
