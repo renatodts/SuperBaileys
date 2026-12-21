@@ -396,6 +396,8 @@ export const conversations = pgTable(
     autoAssignedAt: timestamp('auto_assigned_at', { withTimezone: true }),
     /** `bot_hold` before that assignment, restored if nobody opens it. */
     autoAssignedHold: boolean('auto_assigned_hold'),
+    /** Moved to a queue by a person: the bot stays held until it is resolved (criterion 5). */
+    queueHold: boolean('queue_hold').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

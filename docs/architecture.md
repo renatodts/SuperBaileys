@@ -85,7 +85,7 @@ once, other group files only when an agent asks for them (AD-043).
 A conversation that starts waiting takes its number's queue in the same transaction. Every 10 s the
 `inbox-distribute` job (`apps/worker/src/inbox-distribute.ts`) asks `queues_to_distribute()` which
 companies have work, reads who is using the panel from Redis (`inbox:online:<agencyId>`, renewed by
-`POST /me/presence`), and `distributeCompany` (`packages/db/src/queues.ts`) gives each waiting
+`POST /me/presence`), and `distributeAgency` (`packages/db/src/queues.ts`) gives each waiting
 one-to-one conversation to a person, one transaction each. A bot entry rule comes first: a customer
 message the bot has not looked at yet, or a bot message still planned, keeps the conversation out
 of the sweep. What its new owner does not open in 5 minutes goes back to the queue.
