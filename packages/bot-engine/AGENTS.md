@@ -7,7 +7,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 ## Entry files
 
 - `src/flow.ts` - flow JSON v1 and v2 (`flowSchema`, `checkFlow`)
-- `src/run.ts` - pure execution of a flow step by step
+- `src/run.ts` - pure execution of a flow step by step; `visited` lists the steps a turn ran (AD-063)
 - `src/hours.ts` - business hours in the agent's time zone
 - `src/ai.ts` - prompt, one tool per route (`route_<name>`), reading the model's answer
 - `src/tools.ts` - tool catalog, pure tools (date and time, calculator), executor

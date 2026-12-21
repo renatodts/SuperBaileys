@@ -11,6 +11,7 @@ import '@superbaileys/ui/modal.css';
 import '@superbaileys/ui/section-nav.css';
 import '@superbaileys/ui/side-panel.css';
 import '@superbaileys/ui/sortable.css';
+import '@xyflow/react/dist/base.css';
 import '@superbaileys/ui/switch.css';
 import './globals.css';
 
