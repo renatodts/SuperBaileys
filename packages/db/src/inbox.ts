@@ -23,6 +23,7 @@ import { phoneVariants } from './phone.js';
 import {
   agencyMembers,
   botAgents,
+  botRuns,
   companies,
   companyMembers,
   contacts,
@@ -239,7 +240,14 @@ async function phoneOnlyContact(tx: Tx, companyId: string, ...forms: (Form | nul
  * the company holds it, so a split person never makes a message fail (criterion 9, break C2).
  * On `fromMe` the alternate is the business's own id and is ignored (criterion 22, break H3).
  */
-async function findOrCreateContact(tx: Tx, e: InboundMessage, history = false) {
+export async function findOrCreateContact(
+  tx: Tx,
+  e: Pick<
+    InboundMessage,
+    'agencyId' | 'companyId' | 'chatJid' | 'chatJidAlt' | 'fromMe' | 'pushName'
+  >,
+  history = false,
+) {
   const primary = formOf(e.chatJid);
   if (!primary) return null;
   // A history chat's alternate comes from WhatsApp's chat record, not from the message, so it is
@@ -274,26 +282,25 @@ async function findOrCreateContact(tx: Tx, e: InboundMessage, history = false) {
     if (!contact) throw new Error('contact vanished during upsert');
     return contact;
   }
+  let known: typeof contacts.$inferSelect = contact;
   for (const f of [primary, alt]) {
-    if (!f || contact[f.col]) continue;
+    if (!f || known[f.col]) continue;
     const holder = await contactBy(tx, e.companyId, f);
     if (holder) continue;
-    await tx
-      .update(contacts)
-      .set({
-        [f.col]: f.value,
-        ...(f.col === 'jid' && !contact.phone ? { phone: phoneOf(f.value) } : {}),
-        updatedAt: new Date(),
-      })
-      .where(eq(contacts.id, contact.id));
+    const filled: Partial<typeof contacts.$inferSelect> = {
+      [f.col]: f.value,
+      ...(f.col === 'jid' && !known.phone ? { phone: phoneOf(f.value) } : {}),
+      updatedAt: new Date(),
+    };
+    await tx.update(contacts).set(filled).where(eq(contacts.id, known.id));
+    // the caller may address the person by what was just learned (51-http-integrations)
+    known = { ...known, ...filled };
   }
-  if (name && !contact.name) {
-    await tx
-      .update(contacts)
-      .set({ name, updatedAt: new Date() })
-      .where(eq(contacts.id, contact.id));
+  if (name && !known.name) {
+    await tx.update(contacts).set({ name, updatedAt: new Date() }).where(eq(contacts.id, known.id));
+    known = { ...known, name };
   }
-  return contact;
+  return known;
 }
 
 /** How a message synced from WhatsApp's history is stored (26-history-sync criteria 5, 6, AD-045). */
@@ -945,11 +952,25 @@ export async function conversationBot(tx: Tx, id: string): Promise<ConversationB
     .where(eq(conversations.id, id));
   if (!r) throw new InboxError(404, 'not_found');
   // In a group the bot is chosen in the group panel (AD-044): this switch is unavailable there.
-  const available = !r.groupId && !!r.agentName && r.active === true;
+  const own = !r.groupId && r.active === true ? r.agentName : null;
+  // a webhook's flow serves its run on any number (51-http-integrations criterion 30)
+  const [hook] = own
+    ? []
+    : await tx
+        .select({ name: botRuns.agentName })
+        .from(botRuns)
+        .where(
+          and(
+            eq(botRuns.conversationId, id),
+            isNull(botRuns.endedAt),
+            eq(botRuns.trigger, 'webhook'),
+          ),
+        );
+  const agentName = own ?? hook?.name ?? null;
   return {
-    available,
+    available: agentName !== null,
     off: r.off,
-    agentName: available ? r.agentName : null,
+    agentName,
     contactDisabled: r.contactDisabled ?? false,
   };
 }

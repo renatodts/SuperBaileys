@@ -67,6 +67,41 @@ describe('web -> api proxy (door 5, AD-017)', () => {
     expect(seen[0]?.get('host')).toBeNull();
   });
 
+  it("passes a webhook sender's own headers, never a session or a proxy's (51 criterion 23)", async () => {
+    const got: { headers?: Headers; body?: unknown } = {};
+    const fake = (async (_url: URL, init: RequestInit) => {
+      got.headers = new Headers(init.headers);
+      got.body = init.body;
+      return new Response('{"ok":true}', { status: 202 });
+    }) as unknown as typeof fetch;
+    const send = (path: string[]) =>
+      forward(
+        new Request(`http://p/api/${path.join('/')}`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-hub-signature-256': 'sha256=abc',
+            'idempotency-key': 'evt_1',
+            cookie: 'sb_session=1',
+            'x-sb-csrf': '1',
+            'x-real-ip': '1.2.3.4',
+          },
+          body: '{"a": 1}',
+        }),
+        path,
+        'http://api',
+        fake,
+      );
+    expect((await send(['hooks', 'w1', 's3'])).status).toBe(202);
+    expect(got.headers?.get('x-hub-signature-256')).toBe('sha256=abc');
+    expect(got.headers?.get('idempotency-key')).toBe('evt_1');
+    for (const h of ['cookie', 'x-sb-csrf', 'x-real-ip']) expect(got.headers?.get(h)).toBeNull();
+    expect(new TextDecoder().decode(got.body as ArrayBuffer)).toBe('{"a": 1}');
+    await send(['bot-agents']);
+    expect(got.headers?.get('x-hub-signature-256')).toBeNull();
+    expect(got.headers?.get('cookie')).toBe('sb_session=1');
+  });
+
   it('answers 502 when the api is down and 404 on path tricks', async () => {
     const down = (async () => {
       throw new Error('ECONNREFUSED');

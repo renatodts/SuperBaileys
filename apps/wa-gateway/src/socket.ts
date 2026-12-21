@@ -37,6 +37,11 @@ export interface SocketLike {
   /** A chat state in one chat (43-bot-typing criterion 13). */
   sendPresenceUpdate(state: 'composing' | 'paused', jid: string): Promise<void>;
   /**
+   * WhatsApp's own ids of a phone (51-http-integrations door 6): null when it has no account.
+   * Throws when WhatsApp did not answer.
+   */
+  lookupPhone(phone: string): Promise<{ jid: string; lid: string | null } | null>;
+  /**
    * The number-wide presence, used only by the bot-typing keeper (AD-068, src/online.ts).
    * Throws when Baileys would ignore it (no push name yet), so the keeper fails closed.
    */
@@ -62,6 +67,25 @@ export interface SocketOptions {
 }
 
 export type SocketFactory = (options: SocketOptions) => SocketLike;
+
+/** An id without the device part: `5511...:3@lid` is `5511...@lid`. */
+const bare = (jid: string) => jid.replace(/:\d+@/, '@');
+
+/** `SocketLike.lookupPhone` over the two Baileys calls it needs. */
+export async function lookupPhone(
+  sock: {
+    onWhatsApp(phone: string): Promise<{ jid: string; exists: boolean }[] | undefined>;
+    signalRepository: { lidMapping: { getLIDForPN(jid: string): Promise<string | null> } };
+  },
+  phone: string,
+): Promise<{ jid: string; lid: string | null } | null> {
+  const found = await sock.onWhatsApp(phone);
+  if (!found) throw new Error('no answer');
+  const hit = found.find((f) => f.exists);
+  if (!hit) return null;
+  const lid = await sock.signalRepository.lidMapping.getLIDForPN(hit.jid).catch(() => null);
+  return { jid: bare(hit.jid), lid: lid ? bare(lid) : null };
+}
 
 /** The real Baileys socket (AD-012: Baileys is imported only inside apps/wa-gateway). */
 export const baileysSocketFactory: SocketFactory = ({
@@ -98,6 +122,7 @@ export const baileysSocketFactory: SocketFactory = ({
     updateMediaMessage: (message) => sock.updateMediaMessage(message),
     readMessages: (keys) => sock.readMessages(keys),
     sendPresenceUpdate: (state, jid) => sock.sendPresenceUpdate(state, jid),
+    lookupPhone: (phone) => lookupPhone(sock, phone),
     setOnline: async (state) => {
       // Baileys only logs and returns without a push name: report it instead.
       if (!auth.creds.me?.name) throw new Error('no push name');

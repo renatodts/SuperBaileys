@@ -13,6 +13,7 @@ import {
   MCP_CIPHER_INFO,
   runMigrations,
   SETTINGS_CIPHER_INFO,
+  WEBHOOK_CIPHER_INFO,
 } from '@superbaileys/db';
 import { createS3, ensureBucket, pingS3, QUEUES, type SystemPing } from '@superbaileys/shared';
 import { Queue } from 'bullmq';
@@ -98,6 +99,7 @@ runMain(logger, async () => {
         settingsCipher: createSecretCipher(config.APP_SECRET, SETTINGS_CIPHER_INFO),
         mcpCipher: createSecretCipher(config.APP_SECRET, MCP_CIPHER_INFO),
         httpCipher: createSecretCipher(config.APP_SECRET, HTTP_CIPHER_INFO),
+        webhookCipher: createSecretCipher(config.APP_SECRET, WEBHOOK_CIPHER_INFO),
       },
       media: {
         s3,

@@ -34,7 +34,6 @@ import { agentMcpPicks, type McpEntry, mcpSetup } from './ai-mcp.js';
 import { type AiSettingsRow, agentSkills, type LoadedSkill, toolSetup } from './ai-tools.js';
 import {
   activeRun,
-  agentOf,
   agentServes,
   applyTurn,
   type BotEndReason,
@@ -52,6 +51,7 @@ import {
   lockConversation,
   none,
   runContext,
+  servingAgent,
   simulationOf,
 } from './bot.js';
 import { type SimInput, type SimState, simFlow } from './bot-agents.js';
@@ -233,7 +233,7 @@ type Counterpart =
   | { kind: 'agent_off' }
   | {
       kind: 'ok';
-      agent: NonNullable<Awaited<ReturnType<typeof agentOf>>>;
+      agent: NonNullable<Awaited<ReturnType<typeof servingAgent>>>;
       contact: typeof contacts.$inferSelect | null;
       group?: GroupWho;
       ctx: RunContext;
@@ -266,8 +266,8 @@ export async function counterpartOf(tx: Tx, c: Conversation, run: Run): Promise<
     .from(contacts)
     .where(eq(contacts.id, c.contactId ?? NIL_UUID));
   if (!number || !contact || !isOneToOne(contact)) return { kind: 'skip' };
-  const agent = await agentOf(tx, number);
-  if (!agent || !agentServes(agent, number, contact) || run.agentId !== agent.id) {
+  const agent = await servingAgent(tx, number, run);
+  if (!agent || !agentServes(agent, number, contact, run) || run.agentId !== agent.id) {
     return { kind: 'agent_off' };
   }
   return {

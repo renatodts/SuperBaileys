@@ -92,6 +92,9 @@ describe('entry settings (criterion 32)', () => {
 
 describe('history lines (criteria 30, 31)', () => {
   it('shows the bot starting and leaving with its reason', () => {
+    expect(eventText({ event: 'bot_webhook', agentName: 'Atende', webhook: 'Pago' })).toBe(
+      'Fluxo iniciado pelo webhook Pago',
+    );
     expect(eventText({ event: 'bot_start', agentName: 'Atende' })).toBe(
       'Bot Atende começou a atender',
     );

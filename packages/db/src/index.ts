@@ -15,6 +15,7 @@ export * from './bot-http.js';
 export * from './bot-pending.js';
 export * from './bot-reports.js';
 export * from './bot-say.js';
+export * from './bot-webhooks.js';
 export * from './branding.js';
 export * from './builder.js';
 export * from './client.js';

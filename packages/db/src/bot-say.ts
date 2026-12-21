@@ -282,7 +282,8 @@ async function guard(
     return g.jid;
   }
   const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, c.waNumberId));
-  if (!number || number.botAgentId !== agent.id) return null;
+  // a webhook's run belongs to the webhook's flow, whatever flow the number has (51 criterion 30)
+  if (!number || (run.trigger !== 'webhook' && number.botAgentId !== agent.id)) return null;
   const [contact] = c.contactId
     ? await tx.select().from(contacts).where(eq(contacts.id, c.contactId))
     : [];
