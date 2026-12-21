@@ -19,6 +19,7 @@ import {
   type RealtimeEvent,
   WA_EVENT_JOB_OPTIONS,
   WA_QUEUES,
+  waPresenceQueueName,
   waSendQueueName,
 } from '@superbaileys/shared';
 import { type Job, Queue, Worker } from 'bullmq';
@@ -39,6 +40,7 @@ let app: DbHandle;
 let workers: ReturnType<typeof startWaWorkers>;
 let number: WaNumber;
 const realtimeEvents: RealtimeEvent[] = [];
+let setSimulate: (on: boolean) => Promise<unknown>;
 const queues: Queue[] = [];
 const queue = (name: string) => {
   const q = new Queue(name, { connection: redis, prefix });
@@ -82,6 +84,10 @@ beforeAll(async () => {
     createAgent(tx, actor, { companyId, name: 'Atende' }),
   );
   await withTenant(app.db, scope, (tx) => updateAgent(tx, actor, id, { active: true }));
+  setSimulate = (on) =>
+    withTenant(app.db, scope, (tx) =>
+      updateAgent(tx, actor, id, { simulate: { on, minSeconds: 1, maxSeconds: 1 } }),
+    );
   await withTenant(app.db, scope, (tx) => setAgentNumbers(tx, actor, id, [number.id]));
   await withSystem(owner.db, (tx) =>
     tx
@@ -183,4 +189,55 @@ describe('the bot in the worker', () => {
     await w.close();
     expect(order).toEqual(['humano', 'bot']);
   });
+
+  it('"Simular atendente": typing first, then each message on the send queue (43-bot-typing criteria 5, 7, 8)', async () => {
+    await setSimulate(true);
+    try {
+      const inbound = queue(WA_QUEUES.inbound);
+      const send = queue(waSendQueueName(number.id));
+      const presence = queue(waPresenceQueueName(number.id));
+      const bot = queue(BOT_QUEUE);
+      const before = (await send.getJobs(['prioritized', 'waiting'])).length;
+      await inbound.add(
+        'wa.message.inbound',
+        {
+          type: 'wa.message.inbound',
+          numberId: number.id,
+          agencyId: number.agencyId,
+          companyId: number.companyId,
+          at: new Date().toISOString(),
+          waMessageId: `WA-${randomUUID()}`,
+          chatJid: '5511977776666@s.whatsapp.net',
+          fromMe: false,
+          pushName: 'Caio',
+          timestamp: Math.floor(Date.now() / 1000),
+          kind: 'text',
+          text: 'oi',
+          offline: false,
+        },
+        WA_EVENT_JOB_OPTIONS,
+      );
+      // planned: `bot.say` jobs wait, nothing is on the send queue yet
+      await waitFor(async () => (await bot.getJobs(['delayed'])).some((j) => j.name === 'bot.say'));
+      expect((await send.getJobs(['prioritized', 'waiting'])).length).toBe(before);
+      await waitFor(
+        async () => (await presence.getJobs(['waiting', 'completed'])).length > 0,
+        10_000,
+      );
+      let jobs: Job[] = [];
+      await waitFor(async () => {
+        jobs = (await send.getJobs(['prioritized', 'waiting'])).filter(
+          (j) => j.data.to === '5511977776666@s.whatsapp.net',
+        );
+        return jobs.length === 2;
+      }, 20_000);
+      expect(jobs.every((j) => j.opts.priority === 10)).toBe(true);
+      const texts = jobs.map((j) => j.data.text as string).sort();
+      expect(texts.some((t) => t.startsWith('Olá, Caio!'))).toBe(true);
+      const [p] = await presence.getJobs(['waiting', 'completed']);
+      expect(p?.data).toMatchObject({ state: 'composing', to: '5511977776666@s.whatsapp.net' });
+    } finally {
+      await setSimulate(false);
+    }
+  }, 30_000);
 });

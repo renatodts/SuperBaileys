@@ -569,3 +569,14 @@ button.link {
   opacity: 0.6;
   pointer-events: none;
 }
+/* "Simular atendente" (43-bot-typing criterion 15). */
+.bot-grid .simulate {
+  display: grid;
+  gap: 6px;
+}
+.bot-grid .simulate-range {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 220px));
+  gap: 12px 18px;
+  margin-top: 4px;
+}
