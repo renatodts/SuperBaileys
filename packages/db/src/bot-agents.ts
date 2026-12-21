@@ -21,7 +21,7 @@ import {
 } from '@superbaileys/bot-engine';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { audit } from './accounts.js';
-import { BRIDGES_MAX, endRunsWhere, joinTexts } from './bot.js';
+import { BRIDGES_MAX, capTurn, endRunsWhere, joinTexts } from './bot.js';
 import type { Tx } from './client.js';
 import {
   assertCanManage,
@@ -609,10 +609,10 @@ async function finishSim(
   let replies = joinTexts(result.texts);
   const max = input.maxMessages ?? 20;
   let end: string | undefined = result.end?.reason;
-  if (prev.messagesSent + replies.length > max) {
-    replies = replies.slice(0, Math.max(0, max - prev.messagesSent));
-    end = 'limit';
-  }
+  // the run's own limit rule (33-bot-fixes-reports criterion 6)
+  const capped = capTurn(prev.messagesSent, replies, max, end);
+  replies = capped.texts;
+  if (capped.limit) end = 'limit';
   return {
     replies,
     state: {

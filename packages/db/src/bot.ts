@@ -172,6 +172,24 @@ export function joinTexts(texts: string[]): string[] {
   return out;
 }
 
+/**
+ * The message limit of a run (11-bot criterion 21; 33-bot-fixes-reports criteria 5, 6): texts past
+ * the limit are cut and the run ends `limit`; a turn that reaches the limit exactly while the run
+ * would go on ends `limit` too, so the customer never answers a bot that can no longer reply.
+ * A turn that ends the run for another reason keeps that reason. Shared with "Testar".
+ */
+export function capTurn(
+  sentBefore: number,
+  texts: string[],
+  max: number,
+  reason: string | undefined,
+): { texts: string[]; limit: boolean } {
+  if (sentBefore + texts.length > max) {
+    return { texts: texts.slice(0, Math.max(0, max - sentBefore)), limit: true };
+  }
+  return { texts, limit: !reason && sentBefore + texts.length >= max };
+}
+
 /** "Resumo do bot" (criterion 9): each collected answer, or a line saying there was none. */
 export function summaryText(state: RunState): string {
   if (state.answers.length === 0) return 'Resumo do bot\nNenhuma informação coletada.';
@@ -227,13 +245,17 @@ export async function endRun(
   run: Run,
   reason: BotEndReason,
   options: { resolve?: boolean; state?: RunState } = {},
-): Promise<void> {
+): Promise<boolean> {
   const state = options.state ?? (run.state as RunState);
   const now = new Date();
-  await tx
+  // only a run still active ends (33-bot-fixes-reports criterion 7): a caller holding a stale row
+  // writes no second summary, `bot_end` or conversation change
+  const ended = await tx
     .update(botRuns)
     .set({ endedAt: now, endReason: reason, state })
-    .where(eq(botRuns.id, run.id));
+    .where(and(eq(botRuns.id, run.id), isNull(botRuns.endedAt)))
+    .returning({ id: botRuns.id });
+  if (ended.length === 0) return false;
   // In a group (25-group-bots criterion 20): resolved only when no call to the business is left
   // unanswered; the bot stays off only after a handoff or a loop.
   const inGroup = !!c.groupId;
@@ -255,7 +277,7 @@ export async function endRun(
     });
   }
   await event(tx, c, { event: 'bot_end', agentName: run.agentName, reason });
-  if (reason === 'human') return;
+  if (reason === 'human') return true;
   await tx
     .update(conversations)
     .set(
@@ -277,6 +299,7 @@ export async function endRun(
           },
     )
     .where(eq(conversations.id, c.id));
+  return true;
 }
 
 /**
@@ -328,13 +351,17 @@ export async function endRunsWhere(
         // a number's 1:1 bot never reaches its group runs (25-group-bots criterion 21)
         filter.numberIds ? isNotNull(conversations.contactId) : undefined,
       ),
-    );
+    )
+    // one lock order for every bulk end, so two of them never wait on each other
+    .orderBy(conversations.id);
   const out: Changed[] = [];
   for (const { run, c } of rows) {
     const locked = await lockConversation(tx, c.id);
     if (!locked) continue;
-    await endRun(tx, locked, run, 'agent_off');
-    out.push(changedOf(locked));
+    // the run may have ended between the select and the lock (33-bot-fixes-reports criterion 8)
+    const current = await activeRun(tx, locked.id);
+    if (!current || current.id !== run.id) continue;
+    if (await endRun(tx, locked, current, 'agent_off')) out.push(changedOf(locked));
   }
   return out;
 }
@@ -606,10 +633,9 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   const maxMessages = input.agent?.maxMessages ?? 20;
   let texts = joinTexts(result.texts);
   let reason: BotEndReason | undefined = input.forced ?? result.end?.reason;
-  if (run.messagesSent + texts.length > maxMessages) {
-    texts = texts.slice(0, Math.max(0, maxMessages - run.messagesSent));
-    reason = 'limit';
-  }
+  const capped = capTurn(run.messagesSent, texts, maxMessages, reason);
+  texts = capped.texts;
+  if (capped.limit) reason = 'limit';
   if (group && texts.length > 0) {
     // the group may not get more than its hourly bot messages (25-group-bots criterion 15)
     const left = await messagesLeft(tx, c, new Date());
@@ -669,6 +695,7 @@ async function startRun(
   agent: Agent,
   contact: Contact | null,
   inputId: string | null,
+  input: string,
   group?: GroupWho,
 ): Promise<BotOutcome> {
   const checked = checkFlow(agent.flow);
@@ -693,6 +720,20 @@ async function startRun(
     .set({ status: 'open', ownerType: 'bot', ownerUserId: null, resolvedAt: null, updatedAt: now })
     .where(eq(conversations.id, c.id));
   await event(tx, c, { event: 'bot_start', agentName: agent.name });
+  if (wantsHuman(input, agent.handoffKeywords)) {
+    // a first message that asks for a person (33-bot-fixes-reports criteria 1-3): the handoff
+    // answer of a run, before any flow step, so it counts as a handoff in the reports
+    return applyTurn(tx, {
+      c,
+      run,
+      agent,
+      contact,
+      ...(group ? { group } : {}),
+      inputId,
+      forced: 'customer_asked',
+      result: { texts: [CUSTOMER_ASKED_TEXT], effects: [], state: run.state as RunState },
+    });
+  }
   const ctx = group ? groupRunContext(group.name) : await runContext(tx, contact as Contact);
   return applyTurn(tx, {
     c,
@@ -1033,7 +1074,7 @@ async function groupOnInbound(
   const participant = ids[0] as string;
   if (await entryLimit(tx, c, participant, now)) return none();
   await tx.update(messages).set({ botTurnAt: now }).where(eq(messages.id, msg.id));
-  return startRun(tx, c, agent, null, msg.id, {
+  return startRun(tx, c, agent, null, msg.id, input, {
     group: g,
     participant,
     name: await participantName(tx, g, participant, payload),
@@ -1096,8 +1137,6 @@ export async function botOnInbound(
         .where(eq(contacts.id, c.contactId ?? NIL_UUID));
       return retryConsumed(tx, c, msg, ref, contact ? recipientOf(contact) : null);
     }
-    await tx.update(messages).set({ botTurnAt: now }).where(eq(messages.id, msg.id));
-
     const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, c.waNumberId));
     const [contact] = await tx
       .select()
@@ -1105,6 +1144,10 @@ export async function botOnInbound(
       .where(eq(contacts.id, c.contactId ?? NIL_UUID));
     if (!number || !contact) return none();
     const agent = await agentOf(tx, number);
+    const run = await activeRun(tx, c.id);
+    // a number with no bot and no run gets no bot write (33-bot-fixes-reports criterion 9)
+    if (!agent && !run) return none();
+    await tx.update(messages).set({ botTurnAt: now }).where(eq(messages.id, msg.id));
     const at = msg.waTimestamp ?? msg.createdAt;
     const fresh =
       !ref.offline &&
@@ -1113,7 +1156,6 @@ export async function botOnInbound(
       at.getTime() >= number.botLinkedAt.getTime();
     const input = (msg.text ?? (msg.payload as { caption?: string }).caption ?? '').trim();
 
-    const run = await activeRun(tx, c.id);
     if (run) {
       if (c.ownerType !== 'bot') {
         await endRun(tx, c, run, 'human');
@@ -1179,7 +1221,7 @@ export async function botOnInbound(
         },
       };
     }
-    return startRun(tx, c, agent, contact, msg.id);
+    return startRun(tx, c, agent, contact, msg.id, input);
   });
 }
 
@@ -1233,12 +1275,13 @@ export async function botOnTimeout(
     if (!(await windowOpen(tx, c, now))) return none();
     // the newest customer message is the turn's input, so a retry of it is not answered again
     const [latest] = await tx
-      .select({ id: messages.id })
+      .select({ id: messages.id, text: messages.text, payload: messages.payload })
       .from(messages)
       .where(and(eq(messages.conversationId, c.id), eq(messages.direction, 'in')))
       .orderBy(desc(messages.createdAt))
       .limit(1);
-    return startRun(tx, c, agent, contact, latest?.id ?? trigger.id);
+    const input = (latest?.text ?? (latest?.payload as { caption?: string })?.caption ?? '').trim();
+    return startRun(tx, c, agent, contact, latest?.id ?? trigger.id, input);
   });
 }
 
