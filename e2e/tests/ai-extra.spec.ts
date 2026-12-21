@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { chatAction, E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
 // 34-ai-extra-tools in the browser, at 1280x800 and 390x844: an AI agent's signed note (5), the
 // contact switch (8, 8a) and the company switch on Bots › AI agents (9).
@@ -30,10 +30,7 @@ test('an AI note is signed with the agent and the flow (5)', async ({ page }) =>
 test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
   await login(page);
   await page.goto(`/?c=${s.secondConversationId}`);
-  await page
-    .getByRole('region', { name: 'Conversa' })
-    .getByRole('button', { name: 'Contato', exact: true })
-    .click();
+  await chatAction(page, 'Contato');
   const panel = page.getByRole('complementary', { name: 'Contato' });
   const contactSwitch = panel.getByRole('switch', { name: 'IA não altera este contato' });
   await expect(contactSwitch).not.toBeChecked();
@@ -52,10 +49,7 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
   await expect(companySwitch).not.toBeChecked();
 
   await page.goto(`/?c=${s.secondConversationId}`);
-  await page
-    .getByRole('region', { name: 'Conversa' })
-    .getByRole('button', { name: 'Contato', exact: true })
-    .click();
+  await chatAction(page, 'Contato');
   const again = page
     .getByRole('complementary', { name: 'Contato' })
     .getByRole('switch', { name: 'IA não altera este contato' });
@@ -72,10 +66,7 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
   await companySwitch.click();
   await expect(page.getByRole('status').filter({ hasText: 'Salvo.' })).toBeVisible();
   await page.goto(`/?c=${s.secondConversationId}`);
-  await page
-    .getByRole('region', { name: 'Conversa' })
-    .getByRole('button', { name: 'Contato', exact: true })
-    .click();
+  await chatAction(page, 'Contato');
   const last = page
     .getByRole('complementary', { name: 'Contato' })
     .getByRole('switch', { name: 'IA não altera este contato' });

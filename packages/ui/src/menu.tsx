@@ -30,7 +30,7 @@ export interface MenuProps {
  */
 /** The items of an open menu, in order. */
 function itemsOf(list: HTMLElement | null): HTMLElement[] {
-  return Array.from(list?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []);
+  return Array.from(list?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? []);
 }
 
 export function Menu({ label, items, icon, className }: MenuProps) {
@@ -58,7 +58,11 @@ export function Menu({ label, items, icon, className }: MenuProps) {
     itemsOf(el)[0]?.focus();
     const onToggle = (e: Event) => {
       // light dismiss (a click outside) closes the popover by itself
-      if ((e as ToggleEvent).newState === 'closed') setOpen(false);
+      if ((e as ToggleEvent).newState !== 'closed') return;
+      setOpen(false);
+      // a click on nothing focusable would leave focus on the page: give it back (criterion 22)
+      const at = document.activeElement;
+      if (!at || at === document.body || el.contains(at)) b.focus();
     };
     el.addEventListener('toggle', onToggle);
     return () => el.removeEventListener('toggle', onToggle);

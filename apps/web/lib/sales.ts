@@ -65,6 +65,13 @@ export const STATUS_FILTERS: { id: DealStatus; label: string }[] = [
   { id: 'lost', label: 'Perdidos' },
 ];
 
+/** Filters that differ from the board's default (open deals of everyone), for "Filtros · n" (48-screen-layout 20). */
+export function salesFilterCount(f: { status: DealStatus; mine: boolean }): number {
+  return (f.status !== 'open' ? 1 : 0) + (f.mine ? 1 : 0);
+}
+
+export const salesFiltersLabel = (n: number) => (n > 0 ? `Filtros · ${n}` : 'Filtros');
+
 export const DEAL_STATUS_LABEL: Record<DealStatus, string> = {
   open: 'Aberto',
   won: 'Ganho',

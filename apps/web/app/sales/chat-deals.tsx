@@ -29,36 +29,49 @@ export function ChatDeals({
   contact,
   companyId,
   conversationId,
+  open: openProp,
+  onOpenChange,
+  onCount,
 }: {
   contact: ChatContact;
   companyId: string;
   conversationId: string;
+  /** Opened from elsewhere (the phone header's "Mais opções", 48-screen-layout 21): no button. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** The open deals' count, for the menu item that replaces the button. */
+  onCount?: (count: number) => void;
 }) {
   // Criterion 10: another person's change to this contact's deals refreshes the count; the
   // count is the server's, over every page (32-chat-deals-ids criterion 1).
   const all = useContactDeals(contact.id);
   const { deals, failed, reload: load } = all;
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = openProp ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
   const [creating, setCreating] = useState(false);
   const count = all.openTotal;
+  useEffect(() => onCount?.(count), [onCount, count]);
 
   return (
     <>
-      <button
-        type="button"
-        className="chat-deals-button"
-        aria-haspopup="dialog"
-        aria-label={count ? `Negócios: ${count} abertos` : 'Negócios'}
-        onClick={() => setOpen(true)}
-      >
-        <Icon name="sales" size={16} />
-        <span className="chat-deals-word">Negócios</span>
-        {count > 0 && (
-          <span className="count-badge" aria-hidden="true">
-            {count}
-          </span>
-        )}
-      </button>
+      {openProp === undefined && (
+        <button
+          type="button"
+          className="chat-deals-button"
+          aria-haspopup="dialog"
+          aria-label={count ? `Negócios: ${count} abertos` : 'Negócios'}
+          onClick={() => setOpen(true)}
+        >
+          <Icon name="sales" size={16} />
+          <span className="chat-deals-word">Negócios</span>
+          {count > 0 && (
+            <span className="count-badge" aria-hidden="true">
+              {count}
+            </span>
+          )}
+        </button>
+      )}
       {open && !creating && (
         <DealsDialog
           contact={contact}

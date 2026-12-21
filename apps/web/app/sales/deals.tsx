@@ -1,5 +1,6 @@
 'use client';
 
+import { Card } from '@superbaileys/ui';
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { type ContactPage, contactName, phoneLabel } from '../../lib/crm';
@@ -170,18 +171,26 @@ export function ContactDeals({
   contact,
   conversationId,
   onCreated,
+  card,
 }: {
   contact: { id: string; name: string | null; phone: string | null; companyId: string };
   conversationId?: string;
   /** The contact page reloads, so "Excluir" goes away (criterion 34). */
   onCreated?: () => void;
+  /** The contact page: a "Negócios" card with "Novo negócio" in its header (48-screen-layout 14). */
+  card?: boolean;
 }) {
   const { deals, failed, hasMore, loadingMore, reload: load, more } = useContactDeals(contact.id);
   const [creating, setCreating] = useState(false);
   const listRef = useRef<HTMLUListElement | null>(null);
   const markMore = useMoreFocus(listRef, deals?.length ?? 0);
 
-  return (
+  const newButton = (
+    <button type="button" onClick={() => setCreating(true)}>
+      <Icon name="plus" size={16} /> Novo negócio
+    </button>
+  );
+  const body = (
     <div className="contact-deals">
       {failed && (
         <p className="error" role="alert">
@@ -209,9 +218,7 @@ export function ContactDeals({
         </ul>
       )}
       {hasMore && <MoreDeals busy={loadingMore} onMore={more} mark={markMore} />}
-      <button type="button" onClick={() => setCreating(true)}>
-        <Icon name="plus" size={16} /> Novo negócio
-      </button>
+      {!card && newButton}
       {creating && (
         <NewDealDialog
           companyId={contact.companyId}
@@ -226,6 +233,13 @@ export function ContactDeals({
         />
       )}
     </div>
+  );
+  return card ? (
+    <Card title="Negócios" actions={newButton}>
+      {body}
+    </Card>
+  ) : (
+    body
   );
 }
 

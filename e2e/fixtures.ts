@@ -1,5 +1,7 @@
 // Shared by the seed and the tests (10-chat-voice-deals S3).
 
+import type { Page } from '@playwright/test';
+
 export const E2E_EMAIL = 'ana@e2e.test';
 export const E2E_PASSWORD = 'e2e-password-123';
 /** An agency master (13-ai-agents): only masters see "Conexões de IA". */
@@ -45,4 +47,29 @@ export function seeded(): Seeded {
   const raw = process.env.E2E_SEED;
   if (!raw) throw new Error('E2E_SEED is missing: run the suite with `pnpm e2e`');
   return JSON.parse(raw) as Seeded;
+}
+
+/**
+ * Runs one of the conversation header's actions (48-screen-layout criterion 21): a button above
+ * 820 px; on a phone everything but the primary action sits in the "Mais opções" menu.
+ */
+export async function chatAction(page: Page, name: string | RegExp) {
+  const chat = page.getByRole('region', { name: 'Conversa' });
+  const exact = typeof name === 'string';
+  if ((page.viewportSize()?.width ?? 1280) > 820) {
+    await chat.getByRole('button', { name, exact }).click();
+    return;
+  }
+  const more = chat.getByRole('button', { name: 'Mais opções' });
+  await more.waitFor();
+  const direct = chat.locator('header').getByRole('button', { name, exact });
+  if (await direct.isVisible()) {
+    await direct.click();
+    return;
+  }
+  await more.click();
+  await page
+    .getByRole('menu', { name: 'Mais opções' })
+    .getByRole('menuitem', { name, exact })
+    .click();
 }
