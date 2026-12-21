@@ -622,9 +622,9 @@ describe('Cloudflare Workers AI preset (42-cloudflare-preset criteria 1-6)', () 
       status: 429,
       json: { success: false, errors: [{ code: 3036, message: 'daily free allocation used' }] },
     });
-    const err = await ai()
+    const err = (await ai()
       .transcribe(conn(), req)
-      .catch((e: unknown) => e as AiError);
+      .catch((e: unknown) => e)) as AiError;
     expect(err.code).toBe('ai_quota_exhausted');
     expect(err.providerMessage).toBe('daily free allocation used');
     p.on(path, { json: { success: false, errors: [], result: null } });
