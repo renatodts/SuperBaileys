@@ -45,6 +45,14 @@ import {
   participantsLabel,
 } from '../lib/groups';
 import {
+  fillReply,
+  insertReply,
+  type QuickReply,
+  quickOptions,
+  quickQuery,
+  slashEnter,
+} from '../lib/quick-replies';
+import {
   MARK_READ_LABEL,
   MARK_READ_SAVE_ERROR,
   READ_RETRY_PAUSE_MS,
@@ -73,18 +81,25 @@ import type {
   Me,
   TimelineItem,
 } from '../lib/types';
+import { typingText, viewersText } from '../lib/viewing';
 import { browserVoiceDeps, VoiceSession } from '../lib/voice';
+import { useChatPresence } from './chat-presence';
 import { NumbersBanner, type RealtimeEvent, TopBar, useNumbers, useRealtime } from './chrome';
 import { ContactPanel } from './contacts/panel';
 import { GroupPanel } from './group-panel';
 import { dialogOpen, placeOf, ShortcutsDialog, Tip } from './keys';
 import { usePhone } from './phone';
+import { QuickReplyList, QuickReplyPicker, useQuickReplies } from './quick-replies';
 import { ChatDeals } from './sales/chat-deals';
 import { Modal } from './ui';
 import { Avatar, Icon, QuietScene } from './visual';
 
 /** What the inbox may ask the open conversation (refresh; whether Alt+↑/↓ may leave it). */
-type ChatHandle = { refresh: () => void; canSwitch: () => boolean };
+type ChatHandle = {
+  refresh: () => void;
+  canSwitch: () => boolean;
+  presence: (e: RealtimeEvent) => void;
+};
 
 /** The primary button's tooltip in each of its actions (criterion 10). */
 const PRIMARY_TIP = {
@@ -174,6 +189,9 @@ export function Inbox({ me }: { me: Me }) {
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onEvent = useCallback(
     (e: RealtimeEvent) => {
+      // who is viewing and the customer typing are for the open conversation only (57)
+      if (e.conversationId && e.conversationId === selected) chatRef.current?.presence(e);
+      if (e.kind === 'viewing' || e.kind === 'typing') return;
       if (e.kind === 'number') {
         void reloadNumbers();
         return;
@@ -416,6 +434,7 @@ function Chat({
   const [transferring, setTransferring] = useState<{ id: string; name: string }[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [askBot, setAskBot] = useState(false);
+  const presence = useChatPresence(id);
   const [panel, setPanel] = useState(false);
   const closePanel = useCallback(() => setPanel(false), []);
   // Group mentions (24-wa-groups criterion 17): participants for the `@` list, what was picked.
@@ -550,11 +569,15 @@ function Chat({
   // what Alt+↑ / Alt+↓ in the inbox may do with this conversation (criterion 13a)
   const workRef = useRef<() => boolean>(() => true);
   useEffect(() => {
-    handle.current = { refresh: () => void refresh(), canSwitch: () => workRef.current() };
+    handle.current = {
+      refresh: () => void refresh(),
+      canSwitch: () => workRef.current(),
+      presence: presence.onEvent,
+    };
     return () => {
       handle.current = null;
     };
-  }, [handle, refresh]);
+  }, [handle, refresh, presence.onEvent]);
 
   useEffect(() => {
     void refresh(true);
@@ -949,6 +972,34 @@ function Chat({
   const boxDisabled = recorder !== 'idle' || (!noteMode && (!can?.reply || !!blocked));
   const options: MentionOption[] =
     mention && isGroup && !noteMode ? mentionOptions(people, mention.query) : [];
+  // Quick replies (57-inbox-replies criteria 6-9): the list `/` opens, or the button's own.
+  const quick = useQuickReplies(detail?.company.id);
+  const [quickIndex, setQuickIndex] = useState(0);
+  const [quickClosed, setQuickClosed] = useState<string | null>(null);
+  const [picker, setPicker] = useState<{ caret: number } | null>(null);
+  const quickState = quick.list ? 'ready' : quick.failed ? 'failed' : 'loading';
+  const slash = noteMode || boxDisabled || quickClosed === text ? null : quickQuery(text);
+  const slashOptions = slash !== null && !picker ? quickOptions(quick.list ?? [], slash) : [];
+  const slashOpen =
+    slash !== null && !picker && (slashOptions.length > 0 || quickState !== 'ready');
+  function pickReply(r: QuickReply, caret: number | null) {
+    const filled = fillReply(r.text, {
+      contact: detail?.contact?.name ?? null,
+      attendant: me.user.name,
+    });
+    const next = insertReply(text, caret, filled);
+    if (!next) {
+      setError('A mensagem passaria de 4096 caracteres. Encurte o texto antes.');
+      return;
+    }
+    flushSync(() => {
+      setText(next.text);
+      setPicker(null);
+      setQuickClosed(next.text);
+    });
+    box.current?.focus();
+    box.current?.setSelectionRange(next.caret, next.caret);
+  }
   function pickMention(o: MentionOption) {
     if (!mention) return;
     const r = insertMention(text, mention, o);
@@ -1080,6 +1131,9 @@ function Chat({
       ? `Em atendimento por ${detail.owner.id === me.user.id ? 'você' : (detail.owner.name ?? 'alguém')}`
       : STATUS_LABEL[detail.status];
 
+  const typing = typingText(presence.typing);
+  const viewing = viewersText(presence.viewers.map((v) => v.name));
+
   return (
     <section className="chat" aria-label="Conversa">
       <header>
@@ -1102,9 +1156,14 @@ function Chat({
             )}
           </h2>
           <div className="sub">
+            {typing ? <span className="typing">{typing}</span> : null}
+            {typing ? ' · ' : ''}
             {detail.group ? `${participantsLabel(detail.group.size)} · ` : ''}
             {detail.contact?.phone ? `+${detail.contact.phone} · ` : ''}
             {detail.company.name} · {detail.number.label} <span className="owner">{ownerLine}</span>
+          </div>
+          <div className="viewers" role="status">
+            {viewing}
           </div>
         </div>
         {phone ? (
@@ -1277,6 +1336,29 @@ function Chat({
             ))}
           </div>
         )}
+        {slashOpen && (
+          <QuickReplyList
+            id="quick-list"
+            options={slashOptions}
+            index={quickIndex}
+            state={quickState}
+            onPick={(r) => pickReply(r, null)}
+            onRetry={() => void quick.load()}
+          />
+        )}
+        {picker && !noteMode && !boxDisabled && (
+          <QuickReplyPicker
+            list={quick.list ?? []}
+            state={quickState}
+            canManage={me.companies.some((c) => c.id === detail.company.id && c.role === 'admin')}
+            onPick={(r) => pickReply(r, picker.caret)}
+            onRetry={() => void quick.load()}
+            onClose={() => {
+              setPicker(null);
+              focusBox();
+            }}
+          />
+        )}
         <textarea
           ref={box}
           title="Enter para enviar, Shift + Enter para uma nova linha"
@@ -1294,14 +1376,48 @@ function Chat({
           maxLength={4096}
           onChange={(e) => {
             setText(e.target.value);
+            setQuickClosed(null);
+            setQuickIndex(0);
+            if (e.target.value === '/' && !noteMode) void quick.load();
             if (isGroup && !noteMode) {
               setMention(mentionQuery(e.target.value, e.target.selectionStart ?? 0));
               setMentionIndex(0);
             }
           }}
-          aria-autocomplete={isGroup ? 'list' : undefined}
-          aria-controls={options.length ? 'mention-list' : undefined}
+          aria-autocomplete="list"
+          aria-controls={
+            options.length ? 'mention-list' : slashOptions.length ? 'quick-list' : undefined
+          }
+          aria-activedescendant={slashOptions.length ? `quick-list-${quickIndex}` : undefined}
           onKeyDown={(e) => {
+            // The `/` list (57-inbox-replies criterion 7): Enter picks and never sends.
+            if (slashOpen) {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setQuickClosed(text);
+                return;
+              }
+              if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && slashOptions.length) {
+                e.preventDefault();
+                const step = e.key === 'ArrowDown' ? 1 : -1;
+                setQuickIndex((i) => (i + step + slashOptions.length) % slashOptions.length);
+                return;
+              }
+              if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && !e.shiftKey)) {
+                const what = slashEnter({
+                  query: slash,
+                  loaded: quickState === 'ready',
+                  options: slashOptions.length,
+                });
+                if (what !== 'send') {
+                  e.preventDefault();
+                  const r = slashOptions[quickIndex] ?? slashOptions[0];
+                  if (what === 'pick' && r) pickReply(r, null);
+                  return;
+                }
+              }
+            }
             // The `@` list (criterion 17): arrows move, Enter or Tab picks, Escape closes.
             if (options.length) {
               if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -1369,6 +1485,25 @@ function Chat({
                   onClick={() => fileInput.current?.click()}
                 >
                   <Icon name="attach" />
+                </button>
+              </Tip>
+              <Tip label="Respostas rápidas: digite / na mensagem">
+                <button
+                  type="button"
+                  aria-label="Respostas rápidas"
+                  aria-expanded={!!picker}
+                  disabled={boxDisabled}
+                  onClick={() => {
+                    if (picker) {
+                      setPicker(null);
+                      focusBox();
+                      return;
+                    }
+                    void quick.load();
+                    setPicker({ caret: box.current?.selectionEnd ?? text.length });
+                  }}
+                >
+                  <Icon name="bolt" />
                 </button>
               </Tip>
             </>
@@ -1520,7 +1655,10 @@ export function Bubble({
         <div className="label">Enviada pelo celular</div>
       )}
       {m.direction === 'out' && m.author.type === 'user' && m.author.name && (
-        <div className="label">{m.author.name}</div>
+        <div className="label">
+          {m.author.name}
+          {m.signed && ' · assinada'}
+        </div>
       )}
       {m.forwarded && !m.deletedAt && m.kind !== 'note' && m.kind !== 'event' && (
         <div className="forwarded">

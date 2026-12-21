@@ -84,6 +84,8 @@ export function accountErrorText(code: string | undefined, body: Record<string, 
       return 'Este convite não pode ser aceito agora porque a empresa foi arquivada. Fale com quem convidou você.';
     case 'not_in_agency':
       return 'Essa pessoa ainda não está na agência. Envie um convite.';
+    case 'invalid_signature':
+      return 'Use até 40 caracteres na assinatura, sem *, _, ~ ou crase.';
     case 'weak_password':
       return 'A senha precisa ter pelo menos 12 caracteres.';
     case 'invalid_credentials':
@@ -217,6 +219,15 @@ export function auditSentence(item: AuditItem): string {
       return `${who} definiu uma nova senha`;
     case 'user.login':
       return `${who} entrou no painel`;
+    // 57-inbox-replies
+    case 'quick_reply.created':
+      return `${who} criou a resposta rápida /${s('shortcut')}`;
+    case 'quick_reply.updated':
+      return `${who} alterou a resposta rápida /${s('shortcut')}`;
+    case 'quick_reply.deleted':
+      return `${who} excluiu a resposta rápida /${s('shortcut')}`;
+    case 'number.typing':
+      return `${who} ${d.on ? 'ligou' : 'desligou'} o aviso de cliente digitando no número ${s('label')}`;
     case 'number.created':
       return `${who} adicionou o número ${s('label')}`;
     // 26-history-sync

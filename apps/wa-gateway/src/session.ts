@@ -10,6 +10,7 @@ import {
 import {
   type BotHook,
   isGroupJid,
+  publishRealtime,
   receivedMediaKey,
   toRecipientJid,
   WA_HISTORY_KEYS,
@@ -17,6 +18,7 @@ import {
   WA_LOOKUP_MAX_AGE_MS,
   WA_PAIR_TTL_S,
   WA_PRESENCE_MAX_AGE_MS,
+  WA_PRESENCE_WATCH_MS,
   WA_QR_TTL_S,
   WA_READ_MAX_AGE_MS,
   WA_SENT_TTL_S,
@@ -32,6 +34,7 @@ import {
   waMediaQueueName,
   waPresenceQueueName,
   waPresenceSchema,
+  waPresenceWatchSchema,
   waReadQueueName,
   waReadSchema,
   waSendQueueName,
@@ -86,6 +89,7 @@ import { OnlineKeeper } from './online.js';
 import { type CloseOutcome, decideOnClose } from './policy.js';
 import type { Publisher } from './publisher.js';
 import type { SocketFactory, SocketLike } from './socket.js';
+import { type TypingEvent, TypingWatches } from './typing.js';
 
 export interface SessionDeps {
   db: Db;
@@ -106,6 +110,8 @@ export interface SessionDeps {
   heartbeatMs?: number;
   /** Online keeper timings for bot typing (AD-068); defaults 30 s idle, 2 min cap. */
   online?: { idleMs?: number; capMs?: number; backoffMs?: number };
+  /** How long one typing watch holds (57-inbox-replies); tests shorten it. */
+  typingWatchMs?: number;
   lockTimings?: Partial<LockTimings>;
   /** S3 store, downloader and caps for inbox media (04-inbox-media); absent, no media work. */
   media?: GatewayMedia;
@@ -147,6 +153,8 @@ export class Session {
   private mediaWorker: Worker | undefined;
   private readWorker: Worker | undefined;
   private presenceWorker: Worker | undefined;
+  /** Chats an attendant is looking at, watched for the customer typing (57-inbox-replies). */
+  private readonly typing = new TypingWatches();
   private historyWorker: Worker | undefined;
   private lookupWorker: Worker | undefined;
   /** On-demand requests waiting for their answer (26-history-sync criterion 18). */
@@ -309,6 +317,10 @@ export class Session {
       void this.onHistory(set.messages, set.chats).catch((err) =>
         this.log.error({ err: { message: (err as Error).message } }, 'history set failed'),
       );
+    });
+    sock.ev.on('presence.update', (u) => {
+      const event = this.typing.update(u);
+      if (event) this.publishTyping(event);
     });
     sock.ev.on('groups.upsert', (list) => {
       for (const meta of list) {
@@ -541,6 +553,7 @@ export class Session {
 
   private onClose(): void {
     this.open = false;
+    this.typing.clear();
     // The socket is gone, so WhatsApp already sees the number offline.
     void this.online?.close(false);
     this.online = undefined;
@@ -962,6 +975,9 @@ export class Session {
    * than none; so is one the keeper refused (the message itself still goes).
    */
   private async processPresence(job: Job): Promise<void> {
+    if ((job.data as { type?: unknown } | null)?.type === 'wa.presence.watch') {
+      return this.processWatch(job);
+    }
     const parsed = waPresenceSchema.safeParse(job.data);
     if (!parsed.success) throw new UnrecoverableError('invalid wa.presence payload');
     const p = parsed.data;
@@ -985,6 +1001,47 @@ export class Session {
     } catch (err) {
       this.log.info({ err: { message: (err as Error).message } }, 'presence failed');
     }
+  }
+
+  /**
+   * Watches one chat for the customer typing while an attendant looks at it: online for the time of
+   * the watch, one subscription per watch (57-inbox-replies criteria 19-24). A failure drops it;
+   * the open conversation asks again in 20 s.
+   */
+  private async processWatch(job: Job): Promise<void> {
+    const parsed = waPresenceWatchSchema.safeParse(job.data);
+    if (!parsed.success) throw new UnrecoverableError('invalid wa.presence.watch payload');
+    const w = parsed.data;
+    const sock = this.sock;
+    const stale = Date.now() - Date.parse(w.at) > WA_PRESENCE_MAX_AGE_MS;
+    if (stale || !this.open || !sock) return;
+    const held = await this.online?.hold(this.deps.typingWatchMs ?? WA_PRESENCE_WATCH_MS);
+    if (!held) {
+      this.log.info({ jobId: job.id, reason: 'offline' }, 'typing watch dropped');
+      return;
+    }
+    const isNew = this.typing.watch(
+      w.conversationId,
+      w.jids,
+      this.deps.typingWatchMs ?? WA_PRESENCE_WATCH_MS,
+    );
+    if (!isNew) return;
+    for (const jid of w.jids) {
+      try {
+        await sock.presenceSubscribe(jid);
+      } catch (err) {
+        this.log.info({ err: { message: (err as Error).message } }, 'presence subscribe failed');
+      }
+    }
+  }
+
+  private publishTyping(event: TypingEvent): void {
+    publishRealtime(this.deps.redis, {
+      agencyId: this.target.agencyId,
+      companyId: this.target.companyId,
+      kind: 'typing',
+      ...event,
+    }).catch(() => this.log.info({}, 'publish typing failed'));
   }
 
   /** Answers through `bot-hooks`; the phone is never logged (51-http-integrations criterion 34). */

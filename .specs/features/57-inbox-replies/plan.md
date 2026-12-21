@@ -21,28 +21,28 @@ sees "typing" while the customer writes.
 
 ## Must never
 
-| Must never | Mechanism | Criterion |
-| --- | --- | --- |
-| A number is kept online (which can silence the business phone's notifications) without an admin choosing it | `wa_numbers.show_typing` default false; the api queues a watch only when it is true; the gateway goes online only for a watch or for bot typing (AD-068) | 20, 21 |
-| A number stays online after nobody is looking | a watch holds 45 s and is renewed only by a visible, open conversation; the keeper goes offline when it ends; offline on connect and stop | 22, 24 |
-| An abandoned desktop silences the business phone all night | the heartbeat stops after 5 min without pointer, key, scroll or touch | 25 |
-| A quick reply leaves before the attendant read it | picking only inserts text in the box; Enter in the list picks and never sends | 7 |
-| The raw `/shortcut` reaches the customer because the list had not loaded | the list is loaded when the conversation opens and kept; while it is loading or failed, Enter on `/word` does not send | 7 |
-| Picking a reply erases what was typed | a pick replaces only the `/query` token; from the button it inserts at the caret | 7 |
-| A retry sends a second or a different message | the signature used is stored in `payload.signature` with the message; a repeat of the `clientMessageId` composes from the stored row | 13 |
-| A note, or a bot message, is signed | the signature is applied only in the customer branch of `postMessage` | 12 |
-| Viewing or typing leaks to another company | both routes check the conversation through RLS first; events are filtered by company (AD-016) | 17 |
-| Realtime or logs carry content | events carry ids and the fixed state `composing`, `recording` or `paused`; gateway logs carry ids and codes | 23 |
+| Must never                                                                                                  | Mechanism                                                                                                                                                | Criterion |
+| ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| A number is kept online (which can silence the business phone's notifications) without an admin choosing it | `wa_numbers.show_typing` default false; the api queues a watch only when it is true; the gateway goes online only for a watch or for bot typing (AD-068) | 20, 21    |
+| A number stays online after nobody is looking                                                               | a watch holds 45 s and is renewed only by a visible, open conversation; the keeper goes offline when it ends; offline on connect and stop                | 22, 24    |
+| An abandoned desktop silences the business phone all night                                                  | the heartbeat stops after 5 min without pointer, key, scroll or touch                                                                                    | 25        |
+| A quick reply leaves before the attendant read it                                                           | picking only inserts text in the box; Enter in the list picks and never sends                                                                            | 7         |
+| The raw `/shortcut` reaches the customer because the list had not loaded                                    | the list is loaded when the conversation opens and kept; while it is loading or failed, Enter on `/word` does not send                                   | 7         |
+| Picking a reply erases what was typed                                                                       | a pick replaces only the `/query` token; from the button it inserts at the caret                                                                         | 7         |
+| A retry sends a second or a different message                                                               | the signature used is stored in `payload.signature` with the message; a repeat of the `clientMessageId` composes from the stored row                     | 13        |
+| A note, or a bot message, is signed                                                                         | the signature is applied only in the customer branch of `postMessage`                                                                                    | 12        |
+| Viewing or typing leaks to another company                                                                  | both routes check the conversation through RLS first; events are filtered by company (AD-016)                                                            | 17        |
+| Realtime or logs carry content                                                                              | events carry ids and the fixed state `composing`, `recording` or `paused`; gateway logs carry ids and codes                                              | 23        |
 
 ## External behavior
 
-| Behavior relied on | Verified by | Evidence |
-| --- | --- | --- |
-| WhatsApp sends a customer's chat state (typing) only to a client that is marked online | doc | whatsmeow `types/events/events.go` `ChatPresence`: "WhatsApp won't send you these updates unless you mark yourself as online" |
-| An online linked device can stop push notifications on the phone | doc | Baileys README, and AD-027 and AD-068 of this project |
-| Baileys emits `presence.update` `{id, presences: {[jid]: {lastKnownPresence}}}`; `paused` arrives as `available`, a voice recording as `recording` | code | `baileys` 7.2.4 `lib/Socket/chats.js` `handlePresenceUpdate` |
-| `presenceSubscribe(jid)` asks for the presence of one person; whether typing also needs it is not documented, so it is called once per watch | code, open until the real phone | `lib/Socket/chats.js`; real-phone check in `docs/self-hosting.md` (the sandbox cannot reach WhatsApp). Failure shows nothing and breaks nothing |
-| `*text*` is bold in WhatsApp | doc | WhatsApp formatting help |
+| Behavior relied on                                                                                                                                 | Verified by                     | Evidence                                                                                                                                        |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| WhatsApp sends a customer's chat state (typing) only to a client that is marked online                                                             | doc                             | whatsmeow `types/events/events.go` `ChatPresence`: "WhatsApp won't send you these updates unless you mark yourself as online"                   |
+| An online linked device can stop push notifications on the phone                                                                                   | doc                             | Baileys README, and AD-027 and AD-068 of this project                                                                                           |
+| Baileys emits `presence.update` `{id, presences: {[jid]: {lastKnownPresence}}}`; `paused` arrives as `available`, a voice recording as `recording` | code                            | `baileys` 7.2.4 `lib/Socket/chats.js` `handlePresenceUpdate`                                                                                    |
+| `presenceSubscribe(jid)` asks for the presence of one person; whether typing also needs it is not documented, so it is called once per watch       | code, open until the real phone | `lib/Socket/chats.js`; real-phone check in `docs/self-hosting.md` (the sandbox cannot reach WhatsApp). Failure shows nothing and breaks nothing |
+| `*text*` is bold in WhatsApp                                                                                                                       | doc                             | WhatsApp formatting help                                                                                                                        |
 
 ## Shape
 
@@ -72,33 +72,33 @@ sequenceDiagram
 
 **Changes underneath**
 
-| Front | What changes |
-| --- | --- |
-| domain | the online keeper served bot typing only (AD-068); it now also holds for a watch on an opted-in number. The 2 min cap applies to bot typing without a hold |
-| stored data | additive columns and one table; nothing to migrate |
-| readers | the inbox ignores the two new realtime kinds for its list; other screens listen by kind |
-| shared code | `waSendSchema.text` max 4096 -> 4200 for the signature line; `postMessage`, callers: `routes.ts`, `media-routes.ts` |
+| Front       | What changes                                                                                                                                               |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| domain      | the online keeper served bot typing only (AD-068); it now also holds for a watch on an opted-in number. The 2 min cap applies to bot typing without a hold |
+| stored data | additive columns and one table; nothing to migrate                                                                                                         |
+| readers     | the inbox ignores the two new realtime kinds for its list; other screens listen by kind                                                                    |
+| shared code | `waSendSchema.text` max 4096 -> 4200 for the signature line; `postMessage`, callers: `routes.ts`, `media-routes.ts`                                        |
 
 ## Surface
 
-| Route | In | Out | Status | Who |
-| --- | --- | --- | --- | --- |
-| `GET /quick-replies?companyId` | | `[{id, companyId, shortcut, text}]` | 200, 404 | member |
-| `POST /quick-replies` | `companyId, shortcut, text` | the row | 201, 400 `invalid_quick_reply`, 403, 404, 409 `name_taken`, `limit_reached` | company admin, master |
-| `PATCH /quick-replies/:id`, `DELETE` | `shortcut?, text?` | the row, 204 | same | company admin, master |
-| `PATCH /me/preferences` | `signMessages?, signature?` | `/me` | 200, 400 | self |
-| `POST /conversations/:id/viewing` | | `{viewers: [{id, name}]}` | 200, 404 | who sees the conversation |
-| `DELETE /conversations/:id/viewing` | | | 204, 404 | same |
-| `PATCH /numbers/:id` | `{showTyping}` | `{id, showTyping}` | 200, 400, 403, 404 | company admin, master |
+| Route                                | In                              | Out                                 | Status                                                                      | Who                       |
+| ------------------------------------ | ------------------------------- | ----------------------------------- | --------------------------------------------------------------------------- | ------------------------- |
+| `GET /quick-replies?companyId`       |                                 | `[{id, companyId, shortcut, text}]` | 200, 404                                                                    | member                    |
+| `POST /quick-replies`                | `companyId, shortcut, text`     | the row                             | 201, 400 `invalid_quick_reply`, 403, 404, 409 `name_taken`, `limit_reached` | company admin, master     |
+| `PATCH /quick-replies/:id`, `DELETE` | `shortcut?, text?`              | the row, 204                        | same                                                                        | company admin, master     |
+| `PATCH /me/preferences`              | `signMessages?, signature?`     | `/me`                               | 200, 400                                                                    | self                      |
+| `POST /conversations/:id/viewing`    | `tab` (uuid of the browser tab) | `{viewers: [{id, name}]}`           | 200, 404                                                                    | who sees the conversation |
+| `DELETE /conversations/:id/viewing`  |                                 |                                     | 204, 404                                                                    | same                      |
+| `PATCH /numbers/:id`                 | `{showTyping}`                  | `{id, showTyping}`                  | 200, 400, 403, 404                                                          | company admin, master     |
 
 ## Landing
 
-| One-way door | Literal shape | Alternative rejected |
-| --- | --- | --- |
-| 1. table | `quick_replies(id, agency_id, company_id, shortcut, text, created_at, updated_at)`, unique `(company_id, lower(shortcut))`, forced RLS | per person: the backlog says per company |
-| 2. signature | `users.sign_messages boolean default false`, `users.signature text null` (null = the person's name); `messages.payload.signature` | the signed text in `messages.text`: pollutes search, previews and the AI context |
-| 3. job | `{type: 'wa.presence.watch', numberId, agencyId, companyId, conversationId, jids: 1..2, at}` on `wa-presence-<numberId>`; `wa_numbers.show_typing boolean default false` | always online: silences the phone (AD-027) |
-| 4. realtime | kinds `viewing`, `typing`; field `typing: composing, recording, paused` | a new channel: one stream is enough |
+| One-way door | Literal shape                                                                                                                                                            | Alternative rejected                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| 1. table     | `quick_replies(id, agency_id, company_id, shortcut, text, created_at, updated_at)`, unique `(company_id, lower(shortcut))`, forced RLS                                   | per person: the backlog says per company                                         |
+| 2. signature | `users.sign_messages boolean default false`, `users.signature text null` (null = the person's name); `messages.payload.signature`                                        | the signed text in `messages.text`: pollutes search, previews and the AI context |
+| 3. job       | `{type: 'wa.presence.watch', numberId, agencyId, companyId, conversationId, jids: 1..2, at}` on `wa-presence-<numberId>`; `wa_numbers.show_typing boolean default false` | always online: silences the phone (AD-027)                                       |
+| 4. realtime  | kinds `viewing`, `typing`; field `typing: composing, recording, paused`                                                                                                  | a new channel: one stream is enough                                              |
 
 ## Criteria
 
@@ -125,7 +125,7 @@ sequenceDiagram
 
 ### S3: Who is viewing
 
-15. WHILE another attendant has the same conversation open in a visible tab THEN the chat SHALL show their name within 2 s of them opening it, and stop within 2 s of them leaving, or within 45 s if their browser died.
+15. WHILE another attendant has the same conversation open in a visible tab THEN the chat SHALL show their name within 2 s of them opening it, and stop within 2 s of them leaving, or within about a minute if their browser died.
 16. The caller SHALL never see themselves, whatever the number of tabs.
 17. IF the conversation is not visible to the caller THEN both routes SHALL answer 404 and store nothing.
 18. WHEN nobody else is viewing THEN no event SHALL be published.
@@ -142,27 +142,27 @@ sequenceDiagram
 
 ## Out of scope
 
-| Excluded | Why |
-| --- | --- |
-| files in quick replies, personal quick replies | not asked; ideas for the backlog |
-| "typing" of a colleague | the item asks who is viewing |
-| the attendant's typing shown to the customer | not asked; needs the number online |
-| typing in the conversation list | only open conversations are watched |
+| Excluded                                       | Why                                 |
+| ---------------------------------------------- | ----------------------------------- |
+| files in quick replies, personal quick replies | not asked; ideas for the backlog    |
+| "typing" of a colleague                        | the item asks who is viewing        |
+| the attendant's typing shown to the customer   | not asked; needs the number online  |
+| typing in the conversation list                | only open conversations are watched |
 
 ## Side effects
 
-| Item | Applies? | Where |
-| --- | --- | --- |
-| Audit sentence | yes | 4, 20 |
-| Tenant isolation | yes | door 1, `findRlsGaps` |
-| Access | yes | 3, 17, 20 |
-| Error texts | yes | `invalid_quick_reply`, `invalid_signature` |
-| Queue or job | yes | door 3; no new queue |
-| Realtime | yes | door 4 |
-| Migration | yes | additive |
-| Screen or control | yes | composer, Team tab, profile, Numbers card, both sizes, e2e |
-| WhatsApp behaviour | yes | self-hosting: signature and typing steps |
-| Decisions | yes | one AD, narrows AD-068 |
+| Item               | Applies? | Where                                                      |
+| ------------------ | -------- | ---------------------------------------------------------- |
+| Audit sentence     | yes      | 4, 20                                                      |
+| Tenant isolation   | yes      | door 1, `findRlsGaps`                                      |
+| Access             | yes      | 3, 17, 20                                                  |
+| Error texts        | yes      | `invalid_quick_reply`, `invalid_signature`                 |
+| Queue or job       | yes      | door 3; no new queue                                       |
+| Realtime           | yes      | door 4                                                     |
+| Migration          | yes      | additive                                                   |
+| Screen or control  | yes      | composer, Team tab, profile, Numbers card, both sizes, e2e |
+| WhatsApp behaviour | yes      | self-hosting: signature and typing steps                   |
+| Decisions          | yes      | one AD, narrows AD-068                                     |
 
 ## Assumptions
 

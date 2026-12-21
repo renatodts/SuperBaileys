@@ -1,6 +1,11 @@
-import { enqueuePresence } from '@superbaileys/shared';
+import {
+  enqueuePresence,
+  enqueuePresenceWatch,
+  REALTIME_CHANNEL,
+  type RealtimeEvent,
+} from '@superbaileys/shared';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { Session } from '../src/session.js';
+import { Session, type SessionDeps } from '../src/session.js';
 import { createHarness, FakeSocket, type Harness, targetOf, waitFor } from './harness.js';
 
 // 43-bot-typing criterion 13: the lock holder turns `wa.presence` into one chat state and drops
@@ -20,9 +25,9 @@ afterAll(async () => {
   await h.close();
 });
 
-async function connected() {
+async function connected(deps: Partial<SessionDeps> = {}) {
   const n = await h.addNumber('running');
-  const s = new Session(targetOf(n), h.deps(), () => {});
+  const s = new Session(targetOf(n), { ...h.deps(), ...deps }, () => {});
   live.push(s);
   expect(await s.start()).toBe(true);
   const sock = FakeSocket.instances.at(-1) as FakeSocket;
@@ -96,5 +101,84 @@ describe('presence in the gateway', () => {
         state: 'available' as 'composing',
       }),
     ).rejects.toThrow();
+  });
+});
+
+// 57-inbox-replies S4: the customer typing, on a chat an attendant looks at
+describe('typing watch', () => {
+  const CONVERSATION = '00000000-0000-4000-8000-0000000000c1';
+  const JID = '5511888887777@s.whatsapp.net';
+  const LID = '123456789@lid';
+  const watch = (n: N) =>
+    enqueuePresenceWatch(
+      h.redis,
+      {
+        numberId: n.id,
+        agencyId: n.agencyId,
+        companyId: n.companyId,
+        conversationId: CONVERSATION,
+        jids: [JID, LID],
+      },
+      { prefix: h.prefix },
+    );
+  const says = (sock: FakeSocket, id: string, state: string) =>
+    sock.ev.emit('presence.update', { id, presences: { [id]: { lastKnownPresence: state } } });
+
+  async function listen(numberCompany: string) {
+    const events: RealtimeEvent[] = [];
+    const sub = h.redis.duplicate();
+    await sub.subscribe(REALTIME_CHANNEL);
+    sub.on('message', (_c, m: string) => {
+      const e = JSON.parse(m) as RealtimeEvent;
+      if (e.companyId === numberCompany && e.kind === 'typing') events.push(e);
+    });
+    return { events, end: () => sub.disconnect() };
+  }
+
+  it('subscribes once, goes online and tells only the watched chat (19, 22, 23)', async () => {
+    const { n, sock } = await connected();
+    const { events, end } = await listen(n.companyId);
+    says(sock, JID, 'composing');
+    await watch(n);
+    await waitFor(() => sock.subscribed.length === 2);
+    await watch(n);
+    says(sock, '5511777776666@s.whatsapp.net', 'composing');
+    says(sock, JID, 'available');
+    says(sock, LID, 'composing');
+    says(sock, LID, 'composing');
+    says(sock, JID, 'available');
+    says(sock, JID, 'recording');
+    await waitFor(() => events.length >= 3);
+    await new Promise((r) => setTimeout(r, 200));
+    end();
+    expect(events.map((e) => [e.conversationId, e.typing])).toEqual([
+      [CONVERSATION, 'composing'],
+      [CONVERSATION, 'paused'],
+      [CONVERSATION, 'recording'],
+    ]);
+    expect(sock.subscribed).toEqual([JID, LID]);
+    expect(sock.online).toEqual(['unavailable', 'available']);
+  });
+
+  it('goes offline and quiet when the watch ends (22)', async () => {
+    const { n, sock } = await connected({ typingWatchMs: 300 });
+    const { events, end } = await listen(n.companyId);
+    await watch(n);
+    await waitFor(() => sock.online.length === 3);
+    expect(sock.online).toEqual(['unavailable', 'available', 'unavailable']);
+    says(sock, JID, 'composing');
+    await new Promise((r) => setTimeout(r, 200));
+    end();
+    expect(events).toEqual([]);
+  });
+
+  it('drops the watch when the number cannot go online (24)', async () => {
+    const { n, sock } = await connected();
+    await waitFor(() => sock.online.length === 1);
+    sock.failNextOnline = true;
+    await watch(n);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(sock.subscribed).toEqual([]);
+    expect(sock.online).toEqual(['unavailable']);
   });
 });

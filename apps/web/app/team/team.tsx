@@ -16,11 +16,13 @@ import {
 } from '../../lib/accounts';
 import { DEFAULT_BRAND, domainLink } from '../../lib/brand';
 import { api, uploadFile } from '../../lib/client';
+import { managedCompanies } from '../../lib/quick-replies';
 import type { Me } from '../../lib/types';
 import { AuditList } from '../audit';
 import { TopBar } from '../chrome';
 import { ConfirmButton, ErrorLine, Modal, OnceLink, Tabs, useRunner } from '../ui';
 import { DomainCard } from './domain-card';
+import { QuickRepliesAdmin } from './quick-replies';
 
 interface Company {
   id: string;
@@ -46,7 +48,7 @@ interface Invitation {
   state: 'pending' | 'expired';
 }
 
-type Tab = 'companies' | 'people' | 'invitations' | 'brand' | 'audit';
+type Tab = 'companies' | 'people' | 'invitations' | 'quick-replies' | 'brand' | 'audit';
 
 interface BrandingSettings {
   appName: string | null;
@@ -63,6 +65,12 @@ export function Team({ me }: { me: Me }) {
   const [link, setLink] = useState<{ url: string; note: string } | null>(null);
   const [settings, setSettings] = useState<BrandingSettings | null>(null);
   const { error, setError, busy, run } = useRunner();
+
+  // `/team?tab=quick-replies`: the message box links here (57-inbox-replies)
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('tab');
+    if (wanted === 'quick-replies') setTab(wanted);
+  }, []);
 
   const loadCompanies = useCallback(async () => {
     const r = await api<Company[]>('/account/companies').catch(() => null);
@@ -90,12 +98,14 @@ export function Team({ me }: { me: Me }) {
         { id: 'companies', label: 'Empresas' },
         { id: 'people', label: 'Pessoas' },
         { id: 'invitations', label: 'Convites' },
+        { id: 'quick-replies', label: 'Respostas rápidas' },
         { id: 'brand', label: 'Marca' },
         { id: 'audit', label: 'Auditoria' },
       ]
     : [
         { id: 'people', label: 'Pessoas' },
         { id: 'invitations', label: 'Convites' },
+        { id: 'quick-replies', label: 'Respostas rápidas' },
       ];
   const showInvite = (token: string) =>
     setLink({ url: inviteLink(window.location.origin, token), note: ONCE_NOTE });
@@ -139,6 +149,9 @@ export function Team({ me }: { me: Me }) {
           />
         )}
         {tab === 'invitations' && <Invitations run={run} onInvite={showInvite} />}
+        {tab === 'quick-replies' && (
+          <QuickRepliesAdmin companies={managedCompanies(me)} userId={me.user.id} />
+        )}
         {tab === 'brand' && master && settings && (
           <BrandTab settings={settings} onChange={setSettings} onDomain={setDomain} />
         )}

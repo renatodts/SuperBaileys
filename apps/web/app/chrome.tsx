@@ -6,16 +6,27 @@ import { clearSessions } from '../lib/builder';
 import { api } from '../lib/client';
 import { activeAgencyName, navItems } from '../lib/nav';
 import type { Me, NumberItem } from '../lib/types';
+import type { Typing } from '../lib/viewing';
 import { BrandMark, useBrand } from './brand';
 import { Avatar, Icon } from './visual';
 
 export interface RealtimeEvent {
-  kind: 'conversation' | 'message' | 'number' | 'contact' | 'deal' | 'history';
+  kind:
+    | 'conversation'
+    | 'message'
+    | 'number'
+    | 'contact'
+    | 'deal'
+    | 'history'
+    | 'viewing'
+    | 'typing';
   companyId: string;
   dealId?: string;
   conversationId?: string;
   contactId?: string;
   numberId?: string;
+  /** Only with `typing` (57-inbox-replies). */
+  typing?: Typing;
 }
 
 /** Live changes from `GET /api/events` (AD-016); reconnects after a drop and after an error answer. */
