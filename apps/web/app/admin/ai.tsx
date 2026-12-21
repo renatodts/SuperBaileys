@@ -41,6 +41,7 @@ const DEFAULT_TOOLS = [
   ['calculadora', 'Calculadora'],
   ['ler_pagina', 'Ler página'],
   ['buscar_na_web', 'Busca na web'],
+  ['buscar_na_base', 'Buscar na base'],
 ] as const;
 
 const ERRORS: Record<string, string> = {

@@ -246,6 +246,20 @@
       "when": 1797857623178,
       "tag": "0034_mcp_servers_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797862191461,
+      "tag": "0035_knowledge_base",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797862192028,
+      "tag": "0036_knowledge_base_rls",
+      "breakpoints": true
     }
   ]
 }

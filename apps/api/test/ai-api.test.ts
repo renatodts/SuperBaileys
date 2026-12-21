@@ -794,6 +794,8 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Testar" with to
       'calculadora',
       'ler_pagina',
       'buscar_na_web',
+      // 36-knowledge-base door 2: the knowledge base search is a default tool
+      'buscar_na_base',
     ]);
     expect(list.find((t: { id: string }) => t.id === 'buscar_na_web')).toMatchObject({
       available: false,

@@ -162,6 +162,14 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   server marks read-only run for real in Testar; the others are only described there. In a real
   conversation a tool that may change something is recorded before the call and never repeated
   with the same arguments in that run. Groups never get MCP tools.
+- **Knowledge base** (`/bots/knowledge`, AD-053) holds a company's documents for its AI agents:
+  pasted text (up to 200,000 characters), a PDF with selectable text (up to 10 MB; scanned PDFs
+  have no text to read) or one public web page, which **Atualizar** reads again. A company admin
+  or a master manages them; each company has up to 200 documents and 2,000,000 characters. An
+  agent with the default tool **Buscar na base** searches them (Portuguese full-text search, the 5
+  best passages) in real conversations, groups included, and in Testar. Anything in the base can
+  be quoted to customers, so keep internal information out of it. Nothing is sent to an AI
+  provider while documents are stored or searched.
 - **Admin → AI** lets the super-admin control default tools and search limits. Web search stays
   off until a provider is configured. Choose Tavily or a self-hosted SearXNG instance and set
   daily limits per company and monthly limits per installation.

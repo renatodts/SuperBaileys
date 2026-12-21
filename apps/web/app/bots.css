@@ -548,3 +548,32 @@ button.link {
   font-size: 0.85em;
   margin-top: 2px;
 }
+
+/* 36-knowledge-base: Bots › Base de conhecimento */
+.kb-warning {
+  color: var(--amber);
+  max-width: 760px;
+}
+.kb-usage {
+  margin: 8px 0;
+}
+.kb-view {
+  display: grid;
+  gap: 8px;
+  max-width: 900px;
+}
+.kb-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 50dvh;
+  overflow: auto;
+  font-family: inherit;
+  margin: 0;
+}
+.kb-page label.button {
+  position: relative;
+}
+.kb-page label.button.disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
