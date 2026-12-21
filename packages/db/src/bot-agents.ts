@@ -22,6 +22,7 @@ import {
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { BRIDGES_MAX, capTurn, endRunsWhere, joinTexts } from './bot.js';
+import { validReplyDelay } from './bot-say.js';
 import type { Tx } from './client.js';
 import {
   assertCanManage,
@@ -68,6 +69,8 @@ export interface AgentDetail extends AgentItem {
   maxMessages: number;
   /** "Voltar a atender depois de" (33-bot-fixes-reports criterion 12, AD-050). */
   reentryHours: number;
+  /** "Simular atendente" (42-bot-typing criterion 2). */
+  simulate: { on: boolean; minSeconds: number; maxSeconds: number };
   handoffKeywords: string[];
   /** Every number of the company, for the link checklist (criterion 6). */
   companyNumbers: { id: string; label: string; agentId: string | null }[];
@@ -193,6 +196,7 @@ export async function getAgent(tx: Tx, actor: Actor, id: string): Promise<AgentD
     flow: a.flow as Flow,
     maxMessages: a.maxMessages,
     reentryHours: a.reentryHours,
+    simulate: { on: a.simulateTyping, minSeconds: a.replyDelayMinS, maxSeconds: a.replyDelayMaxS },
     handoffKeywords: a.handoffKeywords,
     numbers: nums.filter((n) => n.agentId === a.id).map((n) => ({ id: n.id, label: n.label })),
     companyNumbers: nums,
@@ -212,6 +216,7 @@ export interface AgentPatch {
   };
   maxMessages?: number;
   reentryHours?: number;
+  simulate?: { on: boolean; minSeconds: number; maxSeconds: number };
   handoffKeywords?: string[];
   active?: boolean;
 }
@@ -343,6 +348,16 @@ export async function updateAgent(
     }
     set.reentryHours = h;
     changed.push('reentryHours');
+  }
+  if (patch.simulate !== undefined) {
+    const sim = patch.simulate;
+    if (typeof sim?.on !== 'boolean' || !validReplyDelay(sim.minSeconds, sim.maxSeconds)) {
+      throw new InboxError(422, 'invalid_reply_delay');
+    }
+    set.simulateTyping = sim.on;
+    set.replyDelayMinS = sim.minSeconds;
+    set.replyDelayMaxS = sim.maxSeconds;
+    changed.push('simulate');
   }
   if (patch.handoffKeywords !== undefined) {
     set.handoffKeywords = cleanKeywords(patch.handoffKeywords);

@@ -43,18 +43,46 @@ export const botIdleSchema = z
   .strict();
 export type BotIdle = z.infer<typeof botIdleSchema>;
 
-export const botJobId = (job: BotTimeout | BotIdle) =>
-  job.type === 'bot.timeout' ? `bot-timeout-${job.messageId}` : `bot-idle-${job.runId}-${job.turn}`;
+/**
+ * "Simular atendente" (42-bot-typing door 2, AD-058): one step of a planned bot message, `typing`
+ * (a presence update; `n` numbers the refreshes) or `send`.
+ */
+export const botSaySchema = z
+  .object({
+    type: z.literal('bot.say'),
+    agencyId: uuid,
+    companyId: uuid,
+    conversationId: uuid,
+    messageId: uuid,
+    step: z.enum(['typing', 'send']),
+    n: z.number().int().min(0).max(20).optional(),
+    at: iso,
+  })
+  .strict();
+export type BotSay = z.infer<typeof botSaySchema>;
+
+export const botJobId = (job: BotTimeout | BotIdle | BotSay) =>
+  job.type === 'bot.timeout'
+    ? `bot-timeout-${job.messageId}`
+    : job.type === 'bot.say'
+      ? `bot-say-${job.messageId}-${job.step}${job.n ? `-${job.n}` : ''}`
+      : `bot-idle-${job.runId}-${job.turn}`;
+
+const parseBotJob = (job: BotTimeout | BotIdle | BotSay) =>
+  job.type === 'bot.timeout'
+    ? botTimeoutSchema.parse(job)
+    : job.type === 'bot.say'
+      ? botSaySchema.parse(job)
+      : botIdleSchema.parse(job);
 
 /** Adds a delayed bot job; the job id dedupes a repeat (a retried inbound job). */
 export async function enqueueBotJob(
   connection: ConnectionOptions,
-  job: BotTimeout | BotIdle,
+  job: BotTimeout | BotIdle | BotSay,
   delayMs: number,
   options: { prefix?: string | undefined } = {},
 ): Promise<void> {
-  const parsed =
-    job.type === 'bot.timeout' ? botTimeoutSchema.parse(job) : botIdleSchema.parse(job);
+  const parsed = parseBotJob(job);
   const queue = new Queue(BOT_QUEUE, { connection, prefix: options.prefix });
   try {
     await queue.add(parsed.type, parsed, {

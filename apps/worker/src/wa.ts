@@ -9,23 +9,29 @@ import {
   botOnIdle,
   botOnInbound,
   botOnTimeout,
+  botSayStep,
   type Changed,
   type Db,
   ingestHistoryBatch,
   ingestInbound,
   isFetchedKindName,
+  markSayQueued,
   mediaMaxBytes,
   mediaStateOf,
   touchLastMessage,
+  typingMoments,
 } from '@superbaileys/db';
 import {
   BOT_QUEUE,
+  type BotSay,
   botIdleSchema,
+  botSaySchema,
   botTimeoutSchema,
   DEFAULT_MEDIA_MAX_MB,
   enqueueBotAi,
   enqueueBotJob,
   enqueueMediaFetch,
+  enqueuePresence,
   enqueueSend,
   enqueueTranscription,
   MEDIA_QUEUES,
@@ -238,11 +244,16 @@ export interface BotDeliveryOptions {
  */
 export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOptions): Promise<void> {
   const prefix = options.prefix ? { prefix: options.prefix } : {};
+  const at = new Date().toISOString();
   for (const s of outcome.sends) {
-    await enqueueSend(options.connection, { ...s, priority: BOT_SEND_PRIORITY }, prefix);
+    if (s.say) {
+      await scheduleSay(s, s.say, options);
+      continue;
+    }
+    const { say: _none, ...send } = s;
+    await enqueueSend(options.connection, { ...send, priority: BOT_SEND_PRIORITY }, prefix);
   }
   const t = outcome.changed;
-  const at = new Date().toISOString();
   const timeout = outcome.schedule.timeout;
   if (timeout) {
     await enqueueBotJob(
@@ -306,13 +317,83 @@ export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOption
   }
 }
 
-/** `bot-events` jobs: `bot.timeout` (criterion 32) and `bot.idle` (criterion 41). */
+/**
+ * A planned message (42-bot-typing criterion 5): `bot.say` typing at `typingAt` and every 8 s
+ * while more than 10 s remain, and `send` at `dueAt`. Job ids dedupe a re-plan of a retry.
+ */
+async function scheduleSay(
+  s: BotOutcome['sends'][number],
+  say: NonNullable<BotOutcome['sends'][number]['say']>,
+  options: BotDeliveryOptions,
+): Promise<void> {
+  const now = Date.now();
+  const base = {
+    type: 'bot.say' as const,
+    agencyId: s.agencyId,
+    companyId: s.companyId,
+    conversationId: say.conversationId,
+    messageId: say.messageId,
+    at: new Date(now).toISOString(),
+  };
+  const due = new Date(say.dueAt);
+  const moments = typingMoments({ typingAt: new Date(say.typingAt), dueAt: due });
+  for (const [n, m] of moments.entries()) {
+    if (m.getTime() < now && n < moments.length - 1) continue;
+    await enqueueBotJob(
+      options.connection,
+      { ...base, step: 'typing', ...(n ? { n } : {}) },
+      m.getTime() - now,
+      options,
+    );
+  }
+  await enqueueBotJob(options.connection, { ...base, step: 'send' }, due.getTime() - now, options);
+}
+
+/**
+ * `bot.say` (42-bot-typing criteria 7, 8, 10-12): the guard runs under the conversation lock; a
+ * send is queued with the message's `clientMessageId` first and marked after, so a crash between
+ * the two re-queues the same id (AD-011) instead of losing the message.
+ */
+export async function processBotSay(
+  db: Db,
+  job: BotSay,
+  options: BotDeliveryOptions,
+): Promise<string> {
+  const outcome = await botSayStep(db, job);
+  const prefix = options.prefix ? { prefix: options.prefix } : {};
+  if (outcome.kind === 'presence') {
+    await enqueuePresence(
+      options.connection,
+      {
+        numberId: outcome.presence.numberId,
+        agencyId: outcome.presence.agencyId,
+        companyId: outcome.presence.companyId,
+        to: outcome.presence.to,
+        state: 'composing',
+      },
+      prefix,
+    );
+  } else if (outcome.kind === 'send') {
+    await enqueueSend(options.connection, { ...outcome.send, priority: BOT_SEND_PRIORITY }, prefix);
+    await markSayQueued(db, job);
+  }
+  if ((outcome.kind === 'send' || outcome.kind === 'cancelled') && options.realtime) {
+    await options.realtime(conversationEvent(outcome.changed, 'message'));
+  }
+  return outcome.kind;
+}
+
+/** `bot-events` jobs: `bot.timeout` (criterion 32), `bot.idle` (criterion 41) and `bot.say`. */
 export async function processBotJob(
   db: Db,
   data: unknown,
   options: BotDeliveryOptions,
 ): Promise<BotOutcome> {
   const type = (data as { type?: string } | null)?.type;
+  if (type === 'bot.say') {
+    await processBotSay(db, parse(botSaySchema, data, 'bot.say'), options);
+    return { sends: [], schedule: {}, changed: null, contactId: null };
+  }
   const outcome =
     type === 'bot.idle'
       ? await botOnIdle(db, parse(botIdleSchema, data, 'bot.idle'))
