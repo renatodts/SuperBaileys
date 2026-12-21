@@ -151,7 +151,7 @@ export interface NumberItem {
   problem: boolean;
   canManage: boolean;
   /** The flow agent answering on it (11-bot criterion 6). */
-  botAgent?: { id: string; name: string } | null;
+  botAgent?: { id: string; name: string; active: boolean } | null;
 }
 
 export type InboxView = 'mine' | 'waiting' | 'all' | 'resolved' | 'groups';

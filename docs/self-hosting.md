@@ -205,7 +205,7 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
    the message with blue ticks. Close and open the conversation again: nothing changes there.
    Uncheck the box, send another text from the other phone, open the conversation: its ticks stay
    grey. Reply from the panel: they still stay grey.
-7. In **Bots**, create a bot with the starter flow, enable it, link the test number and save.
+7. In **Bots**, create a bot with the starter flow and enable it. In **Numbers**, choose it on the test number's card and save.
    Send “Hi” from the other phone. Within a minute, the welcome and menu should arrive together
    and the chat should appear in the bot queue. Reply with `1`. Confirm that the bot acknowledges
    the handoff, moves the chat to the waiting queue and leaves a private summary. On a WhatsApp
@@ -237,7 +237,7 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
     scrolling until the panel says there is nothing older, and note how many requests it took.
     Turn the phone's internet off and scroll up another conversation: after about a minute the
     panel offers to try again. Report how the phone answered when nothing older existed.
-11. Simulate typing: turn it on in a flow linked to the test number with a wait
+11. Simulate typing: turn it on in the flow the test number uses with a wait
     of 10 to 15 seconds. Write from the other phone: for about 10 seconds nothing happens, then
     the chat shows "typing…" for a few seconds and the bot's messages arrive one by
     one. The panel shows "Bot waiting" and then "Bot typing…" under each. Write again and

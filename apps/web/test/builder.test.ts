@@ -132,7 +132,7 @@ describe('the conversation', () => {
     const applied = withApplied(s, [flow, agent]);
     expect(applied).toMatchObject({ draft: null, preview: null });
     expect(applied.lines.at(-1)?.links?.map((l) => l.href)).toEqual(['/bots/f', '/bots/ai/g']);
-    expect(applied.lines.at(-1)?.text).toContain('Ligue um número');
+    expect(applied.lines.at(-1)?.text).toContain('Escolha este bot na página Números');
     expect(withApplied(s, [agent]).lines.at(-1)?.text).toBe('Mudanças aplicadas.');
     const undone = withUndone(applied, ['Lia: Etiqueta “VIP”']);
     expect(undone.lines.at(-2)?.links).toEqual([]);

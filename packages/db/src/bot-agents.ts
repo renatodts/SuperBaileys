@@ -34,7 +34,16 @@ import {
 } from './contacts.js';
 import { checkLayout, type FlowLayout, sameLayout } from './flow-layout.js';
 import { type Actor, type Changed, InboxError } from './inbox.js';
-import { aiAgents, botAgents, companies, contacts, customFields, waNumbers } from './schema.js';
+import {
+  aiAgents,
+  botAgents,
+  companies,
+  contacts,
+  conversations,
+  customFields,
+  waGroups,
+  waNumbers,
+} from './schema.js';
 
 // Bot agents as the panel configures them (11-bot S1-S4, AD-032). Routes call these inside
 // `withTenant`; only company admins and agency masters write (criterion 37).
@@ -76,8 +85,8 @@ export interface AgentDetail extends AgentItem {
   handoffKeywords: string[];
   /** Block positions of the flow canvas (49-flow-canvas criterion 13); null = auto layout. */
   layout: FlowLayout | null;
-  /** Every number of the company, for the link checklist (criterion 6). */
-  companyNumbers: { id: string; label: string; agentId: string | null }[];
+  /** Groups answered by this flow (AD-044), each with its conversation (54-number-bot). */
+  groups: { conversationId: string; name: string | null }[];
   canManage: boolean;
 }
 
@@ -199,6 +208,12 @@ export async function getAgent(tx: Tx, actor: Actor, id: string): Promise<AgentD
   const a = await loadAgent(tx, id);
   assertMember(actor, a.companyId);
   const nums = await numbersByAgent(tx, a.companyId);
+  const groups = await tx
+    .select({ conversationId: conversations.id, name: waGroups.subject })
+    .from(waGroups)
+    .innerJoin(conversations, eq(conversations.groupId, waGroups.id))
+    .where(and(eq(waGroups.botAgentId, a.id), eq(waGroups.companyId, a.companyId)))
+    .orderBy(asc(waGroups.subject), asc(conversations.id));
   return {
     id: a.id,
     companyId: a.companyId,
@@ -212,7 +227,7 @@ export async function getAgent(tx: Tx, actor: Actor, id: string): Promise<AgentD
     handoffKeywords: a.handoffKeywords,
     layout: (a.layout as FlowLayout | null) ?? null,
     numbers: nums.filter((n) => n.agentId === a.id).map((n) => ({ id: n.id, label: n.label })),
-    companyNumbers: nums,
+    groups,
     updatedAt: a.updatedAt.toISOString(),
     canManage: canManageCrm(actor, a.companyId),
   };
@@ -408,8 +423,9 @@ export async function updateAgent(
     .where(eq(botAgents.id, id));
   if (set.active === false) {
     out.conversations = await endRunsWhere(tx, { agentId: id });
-    out.numbers = true;
   }
+  // the Numbers page shows the flow's name and whether it is on (54-number-bot)
+  out.numbers = set.active !== undefined || set.name !== undefined;
   await audit(tx, actor, {
     agencyId: a.agencyId,
     companyId: a.companyId,
@@ -443,75 +459,65 @@ export async function deleteAgent(tx: Tx, actor: Actor, id: string): Promise<Age
 }
 
 /**
- * `PUT /bot-agents/:id/numbers` (criteria 6, 18, 23): exactly these numbers answer with the agent.
- * A number taken from another agent moves; newly linked numbers get `bot_linked_at` now; runs on
- * numbers that leave this agent (unlinked or moved) end at once.
+ * `PUT /numbers/:id/bot` (54-number-bot, AD-069): the one flow that answers on a number, or none.
+ * Its 1:1 runs of the flow it leaves end at once, and `bot_linked_at` becomes now, so older
+ * messages never start the new flow. The lock order is flow, conversations, number: the paths that
+ * delete a flow or store a message lock a conversation before they touch its number.
  */
-export async function setAgentNumbers(
+export async function setNumberBot(
   tx: Tx,
   actor: Actor,
-  id: string,
-  numberIds: string[],
+  numberId: string,
+  agentId: string | null,
 ): Promise<AgentChanged> {
-  const a = await loadAgent(tx, id, true);
-  assertCanManage(actor, a.companyId);
-  const wanted = [...new Set(numberIds)];
-  const nums = await tx
-    .select()
-    .from(waNumbers)
-    .where(eq(waNumbers.companyId, a.companyId))
-    .for('update');
-  if (wanted.some((n) => !nums.some((x) => x.id === n))) {
-    throw new InboxError(422, 'invalid_number');
+  const [n] = await tx.select().from(waNumbers).where(eq(waNumbers.id, numberId));
+  if (!n) throw new InboxError(404, 'not_found');
+  assertCanManage(actor, n.companyId);
+  let agent: Row | undefined;
+  if (agentId) {
+    [agent] = await tx
+      .select()
+      .from(botAgents)
+      .where(and(eq(botAgents.id, agentId), eq(botAgents.companyId, n.companyId)))
+      .for('update');
+    if (agent?.kind !== 'flow') throw new InboxError(422, 'invalid_agent');
   }
-  const now = new Date();
-  const toLink = nums.filter((n) => wanted.includes(n.id) && n.botAgentId !== id);
-  const toUnlink = nums.filter((n) => n.botAgentId === id && !wanted.includes(n.id));
-  // A run on a number moving from another agent, or leaving this one, ends now.
-  const leaving = [...toLink.filter((n) => n.botAgentId), ...toUnlink].map((n) => n.id);
-  const conversations = leaving.length > 0 ? await endRunsWhere(tx, { numberIds: leaving }) : [];
-  if (toLink.length > 0) {
-    await tx
-      .update(waNumbers)
-      .set({ botAgentId: id, botLinkedAt: now, updatedAt: now })
-      .where(
-        inArray(
-          waNumbers.id,
-          toLink.map((n) => n.id),
-        ),
-      );
-  }
-  if (toUnlink.length > 0) {
-    await tx
-      .update(waNumbers)
-      .set({ botAgentId: null, botLinkedAt: null, updatedAt: now })
-      .where(
-        inArray(
-          waNumbers.id,
-          toUnlink.map((n) => n.id),
-        ),
-      );
-  }
-  if (toLink.length > 0 || toUnlink.length > 0) {
-    await audit(tx, actor, {
-      agencyId: a.agencyId,
-      companyId: a.companyId,
-      action: 'bot_agent.numbers',
-      targetType: 'bot_agent',
-      targetId: id,
-      detail: {
-        name: a.name,
-        linked: toLink.map((n) => n.label),
-        unlinked: toUnlink.map((n) => n.label),
-      },
-    });
-  }
-  return {
-    agencyId: a.agencyId,
-    companyId: a.companyId,
-    conversations,
-    numbers: toLink.length > 0 || toUnlink.length > 0,
+  const out: AgentChanged = {
+    agencyId: n.agencyId,
+    companyId: n.companyId,
+    conversations: [],
+    numbers: false,
   };
+  if (n.botAgentId === agentId) return out;
+  if (n.botAgentId) out.conversations = await endRunsWhere(tx, { numberIds: [n.id] });
+  const [now] = await tx
+    .select({ botAgentId: waNumbers.botAgentId })
+    .from(waNumbers)
+    .where(eq(waNumbers.id, n.id))
+    .for('no key update');
+  if (!now) throw new InboxError(404, 'not_found');
+  // someone else made the same choice meanwhile
+  if (now.botAgentId === agentId) return out;
+  const [from] = now.botAgentId
+    ? await tx
+        .select({ name: botAgents.name })
+        .from(botAgents)
+        .where(eq(botAgents.id, now.botAgentId))
+    : [];
+  const at = new Date();
+  await tx
+    .update(waNumbers)
+    .set({ botAgentId: agentId, botLinkedAt: agentId ? at : null, updatedAt: at })
+    .where(eq(waNumbers.id, n.id));
+  await audit(tx, actor, {
+    agencyId: n.agencyId,
+    companyId: n.companyId,
+    action: 'number.bot',
+    targetType: 'number',
+    targetId: n.id,
+    detail: { label: n.label, agent: agent?.name ?? null, from: from?.name ?? null },
+  });
+  return { ...out, numbers: true };
 }
 
 /** "Não usar bot" (criterion 30): any member; an active run of the contact ends at once. */
@@ -772,13 +778,18 @@ export async function simulateAiChoice(
   return finishSim(tx, input, prev, ctx, turn, route);
 }
 
-/** For the numbers page (criterion 6): agent name per number of the given companies. */
+/** For the numbers page (criterion 6): the flow of each visible number. */
 export async function agentNamesByNumber(
   tx: Tx,
-): Promise<Map<string, { id: string; name: string }>> {
+): Promise<Map<string, { id: string; name: string; active: boolean }>> {
   const rows = await tx
-    .select({ numberId: waNumbers.id, id: botAgents.id, name: botAgents.name })
+    .select({
+      numberId: waNumbers.id,
+      id: botAgents.id,
+      name: botAgents.name,
+      active: botAgents.active,
+    })
     .from(waNumbers)
     .innerJoin(botAgents, eq(botAgents.id, waNumbers.botAgentId));
-  return new Map(rows.map((r) => [r.numberId, { id: r.id, name: r.name }]));
+  return new Map(rows.map(({ numberId, ...agent }) => [numberId, agent]));
 }
