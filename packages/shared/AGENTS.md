@@ -13,7 +13,7 @@ from here, so a payload is defined once.
   `waHistoryQueueName`, `waHistoryFetchSchema`, `waHistoryBatchSchema`, `enqueueHistoryFetch`;
   progress (AD-047): `WA_HISTORY_KEYS.wait`/`limits`, `historyJobsQueued`, realtime kind `history`
 - `src/media.ts` - `MEDIA_QUEUES` (`wa-media-expiry`), `waMediaQueueName`
-- `src/bot.ts` - `BOT_QUEUE` (`bot-events`, incl. `bot.say`, AD-059), `BOT_AI_QUEUE` (`bot-ai`), `BOT_HTTP_QUEUE` (`bot-http`, AD-066)
+- `src/bot.ts` - `BOT_QUEUE` (`bot-events`, incl. `bot.say`, AD-059), `BOT_AI_QUEUE` (`bot-ai`), `BOT_HTTP_QUEUE` (`bot-http`, AD-066), `BOT_HOOKS_QUEUE` (`bot-hooks`, AD-070)
 - `src/transcribe.ts` - `TRANSCRIBE_QUEUE` (`transcribe`), `transcribeSchema`, per-attempt `transcribeJobId`, `enqueueTranscription` (AD-046)
 - `src/realtime.ts` - event schema and `publishRealtime` on Redis `rt:events`
 - `src/slots.ts` - `takeSlot`: in-flight slots on a Redis sorted set (AI tests, bot turns, transcriptions);

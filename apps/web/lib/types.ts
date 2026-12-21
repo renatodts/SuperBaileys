@@ -104,6 +104,8 @@ export interface TimelineItem {
     tools?: string[];
     /** 51-http-integrations `bot_http` */
     site?: string;
+    /** 51-http-integrations `bot_webhook`: the webhook's name */
+    webhook?: string;
     status?: number;
     error?: string;
   } | null;

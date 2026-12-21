@@ -1,4 +1,6 @@
 import {
+  type BotHook,
+  enqueueBotHook,
   isGroupJid,
   WA_EVENT_JOB_OPTIONS,
   WA_HISTORY_INBOUND_QUEUE,
@@ -29,7 +31,10 @@ export class Publisher {
   private readonly groupUpdateQ: Queue;
   private readonly historyQ: Queue;
 
-  constructor(connection: ConnectionOptions, prefix?: string) {
+  constructor(
+    private readonly connection: ConnectionOptions,
+    private readonly prefix?: string,
+  ) {
     this.statusQ = new Queue(WA_QUEUES.sessionStatus, { connection, prefix });
     this.inboundQ = new Queue(WA_QUEUES.inbound, { connection, prefix });
     this.updateQ = new Queue(WA_QUEUES.messageUpdate, { connection, prefix });
@@ -64,6 +69,11 @@ export class Publisher {
   async update(e: WaMessageUpdate): Promise<void> {
     const event = waMessageUpdateSchema.parse(e);
     await this.updateQ.add(event.type, event, WA_EVENT_JOB_OPTIONS);
+  }
+
+  /** The answer of a number lookup, back to the webhook call (51-http-integrations door 6). */
+  async hook(e: Omit<BotHook, 'type' | 'at'>): Promise<void> {
+    await enqueueBotHook(this.connection, e, { prefix: this.prefix });
   }
 
   async close(): Promise<void> {

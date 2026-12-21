@@ -12,6 +12,7 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
   (incl. `bot.say` of planned bot messages, AD-059), `wa-media-expiry`
 - `src/bot-ai.ts` - consumer of `bot-ai`: calls a model for AI turns
 - `src/bot-mcp.ts` - MCP tools of an AI turn: one session per server, write ledger, global daily limit (AD-052)
+- `src/bot-hooks.ts` - consumer of `bot-hooks`: starts a webhook's flow, or asks for a number lookup first (AD-070)
 - `src/bot-http.ts` - consumer of `bot-http`: the call of an HTTP step, per-company limits (AD-066)
 - `src/transcribe.ts` - consumer of `transcribe`: sends a stored audio to the company's AI connection (AD-046)
 - `src/ffmpeg.ts` - audio to MP3 for presets with `transcribeAs: 'mp3'` (ffmpeg in the worker image, AD-056)
@@ -25,7 +26,7 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 - AD-019 - received media: the worker queues `wa.media.fetch`, the gateway downloads
 - AD-043 - groups on their own lane; group media is queued only when an agent asks
 - AD-045 - history on its own lane: never the bot, never a media fetch, no read receipt
-- AD-032, AD-033, AD-036, AD-038, AD-052, AD-066 - bot entry, runs, AI turns, tools, MCP and HTTP steps
+- AD-032, AD-033, AD-036, AD-038, AD-052, AD-066, AD-070 - bot entry, runs, AI turns, tools, MCP and HTTP steps
 - AD-046 - transcription: 2 in flight per company, a timeout retried once, an AI turn waits for a pending audio
 - AD-056 - Mistral transcriptions are converted to MP3 first; a refusal logs the HTTP status and the provider's redacted message (at most 200 characters)
 - Index and full text: [decisions](../../docs/decisions.md)

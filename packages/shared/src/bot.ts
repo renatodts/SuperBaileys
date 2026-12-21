@@ -155,6 +155,57 @@ export async function enqueueBotHttp(
   }
 }
 
+/**
+ * A request a webhook accepted (51-http-integrations door 7), on its own queue so a burst never
+ * delays typed messages. `found` is the gateway's answer about a phone never seen before;
+ * `late` closes a call whose lookup never came back.
+ */
+export const BOT_HOOKS_QUEUE = 'bot-hooks';
+
+export const botHookSchema = z
+  .object({
+    type: z.literal('bot.hook'),
+    agencyId: uuid,
+    companyId: uuid,
+    callId: uuid,
+    found: z
+      .union([
+        z
+          .object({ jid: z.string().max(60).nullable(), lid: z.string().max(60).nullable() })
+          .strict(),
+        z.object({ failed: z.literal(true) }).strict(),
+      ])
+      .optional(),
+    late: z.literal(true).optional(),
+    at: iso,
+  })
+  .strict();
+export type BotHook = z.infer<typeof botHookSchema>;
+
+export const botHookJobId = (job: Pick<BotHook, 'callId' | 'found' | 'late'>) =>
+  `bot-hook-${job.callId}${job.found ? '-found' : job.late ? '-late' : ''}`;
+
+/** Adds a webhook call; the job id dedupes a repeat. */
+export async function enqueueBotHook(
+  connection: ConnectionOptions,
+  job: Omit<BotHook, 'type' | 'at'>,
+  options: { prefix?: string | undefined; delayMs?: number } = {},
+): Promise<void> {
+  const parsed = botHookSchema.parse({ type: 'bot.hook', ...job, at: new Date().toISOString() });
+  const queue = new Queue(BOT_HOOKS_QUEUE, { connection, prefix: options.prefix });
+  try {
+    await queue.add(parsed.type, parsed, {
+      ...BOT_JOB_OPTIONS,
+      // the content is in the database: a failed job keeps ids only, and its id is free again
+      removeOnFail: true,
+      jobId: botHookJobId(parsed),
+      delay: Math.max(0, options.delayMs ?? 0),
+    });
+  } finally {
+    await queue.close();
+  }
+}
+
 /** Adds an AI turn; the job id dedupes a retried inbound job (criterion 13). */
 export async function enqueueBotAi(
   connection: ConnectionOptions,

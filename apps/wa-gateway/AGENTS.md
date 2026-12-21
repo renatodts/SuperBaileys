@@ -9,7 +9,8 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 - `src/main.ts` - boot, health server on `PORT` (3003)
 - `src/manager.ts` - reconciles `wa_numbers.desired_state` with held sessions (AD-009)
 - `src/session.ts` - one number: lock, socket, credentials, consumers of `wa-send-<numberId>`,
-  `wa-media-<numberId>`, `wa-read-<numberId>`, `wa-history-<numberId>`, `wa-presence-<numberId>`
+  `wa-media-<numberId>`, `wa-read-<numberId>`, `wa-history-<numberId>`, `wa-presence-<numberId>`,
+  `wa-lookup-<numberId>` (is this phone on WhatsApp, AD-070)
 - `src/history.ts` - history sets to per-chat batches, on-demand answers, Redis pacing (AD-045) and why it waits (AD-047)
 - `src/online.ts` - online keeper for bot typing (AD-068)
 - `src/lock.ts` - Redis lock `wa:lock:<numberId>` and its renewal
@@ -18,7 +19,7 @@ downloads. It stores nothing about messages; every rule about what is stored liv
   group author and mentions)
 - `src/groups.ts` - group events to `wa.group.update`, the in-memory group cache (AD-043)
 - `src/publisher.ts` - publishes `wa-session-status`, `wa-inbound`, `wa-group-inbound`,
-  `wa-message-update`, `wa-group-update`, `wa-history-inbound`
+  `wa-message-update`, `wa-group-update`, `wa-history-inbound`, and lookup answers to `bot-hooks`
 - `src/auth-store.ts` - encrypted credentials in `wa_auth_keys` (AD-010)
 - `src/media.ts`, `src/policy.ts` - media download to S3; reconnect policy
 

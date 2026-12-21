@@ -627,3 +627,58 @@ button.link {
   gap: 12px 18px;
   margin-top: 4px;
 }
+
+/* 51-http-integrations: "Webhooks" in the trigger block's panel */
+.webhooks {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.webhooks h3,
+.webhooks p {
+  margin: 0;
+}
+.webhooks .mcp-list {
+  margin-top: 0;
+}
+.webhooks .mcp-item {
+  display: grid;
+  gap: 8px;
+}
+.webhooks .row-actions {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+/* a text link, not the app's button-like summary */
+.webhooks details > summary {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.webhook-calls {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.webhook-calls time {
+  color: var(--muted);
+}
+.webhook-example {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-x: auto;
+}
