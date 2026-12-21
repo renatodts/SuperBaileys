@@ -2,10 +2,22 @@ import { randomUUID } from 'node:crypto';
 import type { Flow } from '@superbaileys/bot-engine';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { BOT_IDLE_MS, botOnIdle, botOnInbound, botOnTimeout, joinTexts } from '../src/bot.js';
+import {
+  activeRun,
+  BOT_IDLE_MS,
+  botOnIdle,
+  botOnInbound,
+  botOnTimeout,
+  capTurn,
+  endRun,
+  endRunsWhere,
+  joinTexts,
+  lockConversation,
+} from '../src/bot.js';
 import {
   createAgent,
   deleteAgent,
+  getAgent,
   setAgentNumbers,
   setContactBotDisabled,
   simulate,
@@ -153,7 +165,9 @@ beforeEach(async () => {
   if (!agentId) {
     agentId = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Atende' }))).id;
   }
-  await inX((tx) => updateAgent(tx, actor, agentId, { flow, active: true, maxMessages: 20 }));
+  await inX((tx) =>
+    updateAgent(tx, actor, agentId, { flow, active: true, maxMessages: 20, reentryHours: 12 }),
+  );
   await inX((tx) =>
     updateAgent(tx, actor, agentId, { entry: { mode: 'always' }, handoffKeywords: ['atendente'] }),
   );
@@ -904,5 +918,234 @@ describe('12-bot-resolve: the bot after resolve and per conversation', () => {
     await setBotOnResolvePreference(app.db, id.user, 'on');
     expect(await getBotOnResolvePreference(app.db, id.user)).toBe('on');
     await setBotOnResolvePreference(app.db, id.user, 'ask');
+  });
+});
+
+describe('33-bot-fixes-reports S1: review fixes in the engine', () => {
+  const ended = (t: Awaited<ReturnType<typeof timeline>>) =>
+    t.filter((m) => m.kind === 'event' && (m.payload as { event?: string }).event === 'bot_end');
+  const notes = (t: Awaited<ReturnType<typeof timeline>>) =>
+    t.filter((m) => m.kind === 'note' && m.text?.startsWith('Resumo do bot'));
+
+  it('a first message asking for a person gets the handoff answer, no flow step (criterion 1)', async () => {
+    const { out } = await customer('quero falar com um atendente');
+    expect(out.sends.map((s) => s.text)).toEqual(['Certo, vou chamar um atendente.']);
+    const c = await conv();
+    expect(c).toMatchObject({ status: 'waiting', ownerType: 'none', botHold: true });
+    const [run] = await runs(c.id);
+    expect(run).toMatchObject({ endReason: 'customer_asked', messagesSent: 1 });
+    const t = await timeline(c.id);
+    expect(notes(t)).toHaveLength(1);
+    expect(ended(t)).toHaveLength(1);
+    // held: the next message starts nothing
+    expect((await customer('oi')).out.sends).toEqual([]);
+    phone = `${phone}1`;
+    expect((await customer('Atendente!')).out.sends.map((s) => s.text)).toEqual([
+      'Certo, vou chamar um atendente.',
+    ]);
+    phone = `${phone}2`;
+    expect((await customer('oi')).out.sends[0]?.text.startsWith('Olá, Bia!')).toBe(true);
+  });
+
+  it('after_minutes: a later message asking for a person is answered once at the timeout (criterion 2)', async () => {
+    await inX((tx) =>
+      updateAgent(tx, actor, agentId, { entry: { mode: 'after_minutes', minutes: 5 } }),
+    );
+    const first = await customer('oi');
+    await customer('quero um atendente');
+    const c = await conv();
+    const ref = {
+      agencyId: id.agency,
+      companyId: id.x,
+      conversationId: c.id,
+      messageId: first.out.schedule.timeout?.messageId ?? '',
+    };
+    const fired = await botOnTimeout(app.db, ref);
+    expect(fired.sends.map((s) => s.text)).toEqual(['Certo, vou chamar um atendente.']);
+    expect((await runs(c.id))[0]?.endReason).toBe('customer_asked');
+    // the second scheduled timeout (of the second message) sends nothing (Must never, PO)
+    expect((await botOnTimeout(app.db, ref)).sends).toEqual([]);
+    expect(await runs(c.id)).toHaveLength(1);
+  });
+
+  it('after_minutes: a request for a person followed by another message is still a handoff (review F1)', async () => {
+    await inX((tx) =>
+      updateAgent(tx, actor, agentId, { entry: { mode: 'after_minutes', minutes: 5 } }),
+    );
+    const first = await customer('quero falar com um atendente');
+    await customer('oi');
+    const c = await conv();
+    const fired = await botOnTimeout(app.db, {
+      agencyId: id.agency,
+      companyId: id.x,
+      conversationId: c.id,
+      messageId: first.out.schedule.timeout?.messageId ?? '',
+    });
+    expect(fired.sends.map((s) => s.text)).toEqual(['Certo, vou chamar um atendente.']);
+    expect((await runs(c.id))[0]?.endReason).toBe('customer_asked');
+    expect(await conv()).toMatchObject({ status: 'waiting', botHold: true });
+  });
+
+  it('a turn that uses the last allowed message ends the run as limit at once (criterion 5)', async () => {
+    await inX((tx) => updateAgent(tx, actor, agentId, { maxMessages: 2 }));
+    await customer('oi');
+    const second = await customer('9');
+    expect(second.out.sends).toHaveLength(1);
+    const c = await conv();
+    expect((await runs(c.id))[0]).toMatchObject({ endReason: 'limit', messagesSent: 2 });
+    expect(c).toMatchObject({ status: 'waiting', botHold: true });
+    // a turn that ends the flow at the limit keeps its own reason
+    phone = `${phone}5`;
+    await customer('oi');
+    await customer('3');
+    const r = (await runs((await conv()).id))[0];
+    expect(r).toMatchObject({ endReason: 'end', messagesSent: 2 });
+  });
+
+  it('capTurn cuts past the limit and ends at it (criteria 5, 6)', () => {
+    expect(capTurn(0, ['a'], 3, undefined)).toEqual({ texts: ['a'], limit: false });
+    expect(capTurn(2, ['a'], 3, undefined)).toEqual({ texts: ['a'], limit: true });
+    expect(capTurn(2, ['a'], 3, 'end')).toEqual({ texts: ['a'], limit: false });
+    expect(capTurn(2, ['a', 'b'], 3, 'end')).toEqual({ texts: ['a'], limit: true });
+  });
+
+  it('"Testar" ends at the limit on the same turn (criterion 6)', async () => {
+    const flow = menuFlowWithTag();
+    const first = await inX((tx) => simulate(tx, actor, { companyId: id.x, flow, maxMessages: 2 }));
+    expect(first.ended).toBeUndefined();
+    const second = await inX((tx) =>
+      simulate(tx, actor, { companyId: id.x, flow, maxMessages: 2, state: first.state, text: '9' }),
+    );
+    expect(second.ended).toEqual({ reason: 'limit' });
+  });
+
+  it('endRun on a run already ended writes nothing and says false (criterion 7)', async () => {
+    await customer('oi');
+    const c = await conv();
+    const [run] = await runs(c.id);
+    if (!run) throw new Error('no run');
+    expect(await inX(async (tx) => endRun(tx, c, run, 'human'))).toBe(true);
+    expect(await inX(async (tx) => endRun(tx, c, run, 'agent_off'))).toBe(false);
+    const t = await timeline(c.id);
+    expect(ended(t)).toHaveLength(1);
+    expect(notes(t)).toHaveLength(1);
+    expect((await runs(c.id))[0]?.endReason).toBe('human');
+  });
+
+  it('endRunsWhere skips a run another transaction ended before the lock (criterion 8)', async () => {
+    await customer('oi');
+    const c = await conv();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let locked: () => void = () => {};
+    const isLocked = new Promise<void>((r) => {
+      locked = r;
+    });
+    // transaction 1 holds the conversation and ends the run, then waits
+    const first = inX(async (tx) => {
+      const lc = await lockConversation(tx, c.id);
+      const run = await activeRun(tx, c.id);
+      if (!lc || !run) throw new Error('no run');
+      await endRun(tx, lc, run, 'human');
+      locked();
+      await gate;
+    });
+    await isLocked;
+    // transaction 2 selects the (still active for it) run and waits on the lock
+    const second = inX((tx) => endRunsWhere(tx, { contactId: c.contactId as string }));
+    await new Promise((r) => setTimeout(r, 300));
+    release();
+    await first;
+    expect(await second).toEqual([]);
+    const t = await timeline(c.id);
+    expect(ended(t)).toHaveLength(1);
+    expect(notes(t)).toHaveLength(1);
+  });
+
+  it('no bot_turn_at on a number with no agent and no run (criterion 9)', async () => {
+    await customer('oi', { numberId: id.number2 });
+    const rows = await withSystem(owner.db, (tx) =>
+      tx
+        .select()
+        .from(messages)
+        .where(and(eq(messages.waNumberId, id.number2), eq(messages.direction, 'in'))),
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((m) => m.botTurnAt === null)).toBe(true);
+    // a run still active after the agent was unlinked behind its back: stamped, ended agent_off
+    phone = `${phone}7`;
+    await customer('oi');
+    const c = await conv();
+    await withSystem(owner.db, (tx) =>
+      tx.update(waNumbers).set({ botAgentId: null }).where(eq(waNumbers.id, id.number)),
+    );
+    const { e } = await customer('1');
+    const [m] = await withSystem(owner.db, (tx) =>
+      tx.select().from(messages).where(eq(messages.waMessageId, e.waMessageId)),
+    );
+    expect(m?.botTurnAt).not.toBeNull();
+    expect((await runs(c.id))[0]?.endReason).toBe('agent_off');
+  });
+});
+
+describe('33-bot-fixes-reports S2: per-agent re-entry window', () => {
+  const endFlow: Flow = {
+    version: 1,
+    start: 'f',
+    steps: { f: { type: 'end', text: 'Fechado.', resolve: true } },
+  };
+  const at = (ms: number) => new Date(Date.now() + ms);
+  async function later(text: string, when: Date) {
+    const e = inbound(text, { timestamp: Math.floor(when.getTime() / 1000) });
+    await ingestInbound(app.db, e);
+    return botOnInbound(app.db, e, when);
+  }
+
+  it('every agent starts with 12 hours (criterion 11)', async () => {
+    // every agent other tests created and never set: the column default
+    const others = await withSystem(owner.db, (tx) => tx.select().from(botAgents));
+    const untouched = others.filter((a) => a.id !== agentId);
+    expect(untouched.length).toBeGreaterThan(0);
+    expect(untouched.every((a) => a.reentryHours === 12)).toBe(true);
+  });
+
+  it("the agent's hours decide when a run may start again (criterion 10)", async () => {
+    await inX((tx) => updateAgent(tx, actor, agentId, { flow: endFlow, reentryHours: 3 }));
+    expect((await customer('oi')).out.sends).toHaveLength(1);
+    expect((await later('oi de novo', at(2 * 3600_000 + 59 * 60_000))).sends).toEqual([]);
+    expect((await later('e agora', at(3 * 3600_000 + 60_000))).sends).toHaveLength(1);
+  });
+
+  it('at most 3 runs a day per conversation, whatever the hours (criterion 10a)', async () => {
+    await inX((tx) => updateAgent(tx, actor, agentId, { flow: endFlow, reentryHours: 1 }));
+    expect((await customer('oi')).out.sends).toHaveLength(1);
+    expect((await later('2', at(61 * 60_000))).sends).toHaveLength(1);
+    expect((await later('3', at(122 * 60_000))).sends).toHaveLength(1);
+    expect((await later('4', at(183 * 60_000))).sends).toEqual([]);
+    // an attendant switching the bot on opens a new count (bot_since)
+    const c = await conv();
+    await inX((tx) => setConversationBot(tx, c.id, actor, true));
+    expect((await later('5', at(244 * 60_000))).sends).toHaveLength(1);
+  });
+
+  it('refuses hours outside 1..168 and audits the change (criterion 12)', async () => {
+    for (const bad of [0, 169, 1.5]) {
+      await expect(
+        inX((tx) => updateAgent(tx, actor, agentId, { reentryHours: bad })),
+      ).rejects.toMatchObject({ status: 422, code: 'invalid_reentry' });
+    }
+    await inX((tx) => updateAgent(tx, actor, agentId, { reentryHours: 24 }));
+    expect((await inX((tx) => getAgent(tx, actor, agentId))).reentryHours).toBe(24);
+    const rows = await withSystem(owner.db, (tx) =>
+      tx
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.action, 'bot_agent.update'), eq(auditLog.targetId, agentId))),
+    );
+    expect(
+      rows.some((r) => ((r.detail as { fields?: string[] }).fields ?? []).includes('reentryHours')),
+    ).toBe(true);
   });
 });

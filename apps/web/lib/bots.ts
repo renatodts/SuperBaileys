@@ -88,6 +88,7 @@ export interface AgentDetail extends AgentItem {
   companyId: string;
   flow: Flow;
   maxMessages: number;
+  reentryHours: number;
   handoffKeywords: string[];
   companyNumbers: { id: string; label: string; agentId: string | null }[];
   canManage: boolean;
@@ -172,6 +173,56 @@ export const END_REASON: Record<string, string> = {
   ai_error: 'a IA não respondeu',
   ai_budget: 'limite de tokens da IA',
 };
+
+/** A row of "Bots > Relatórios" (33-bot-fixes-reports S3); `GET /bot-reports` computes it. */
+export interface BotReportRow {
+  agentId: string | null;
+  name: string;
+  deleted: boolean;
+  runs: number;
+  finished: number;
+  handedOff: number;
+  failed: number;
+  human: number;
+  stopped: number;
+  active: number;
+  finishedPct: number | null;
+  reasons: Record<string, number>;
+}
+
+export interface BotReport {
+  company: { id: string; name: string; timezone: string };
+  from: string;
+  to: string;
+  by: 'start' | 'end';
+  totals: BotReportRow;
+  agents: BotReportRow[];
+}
+
+/** The report's columns, in order, with their Portuguese headers (criterion 18). */
+export const REPORT_COLUMNS: { key: keyof BotReportRow; label: string }[] = [
+  { key: 'runs', label: 'Execuções' },
+  { key: 'finished', label: 'Concluídas' },
+  { key: 'handedOff', label: 'Transferidas' },
+  { key: 'failed', label: 'Sem resposta ou erro' },
+  { key: 'human', label: 'Atendente assumiu' },
+  { key: 'stopped', label: 'Interrompidas' },
+  { key: 'active', label: 'Em andamento' },
+];
+
+/** "01/12/2026" from `2026-12-01`. */
+export function dayLabel(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+/** The end reasons of a row with their words, most first (criterion 20). */
+export function reasonLines(row: BotReportRow): { reason: string; text: string; n: number }[] {
+  return Object.entries(row.reasons)
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([reason, n]) => ({ reason, text: END_REASON[reason] ?? reason, n }));
+}
 
 export const PROBLEM_TEXT: Record<string, string> = {
   invalid_shape: 'Passo incompleto.',
@@ -405,6 +456,8 @@ export function botErrorText(code: string | undefined): string {
   switch (code) {
     case 'invalid_flow':
       return 'O fluxo tem problemas: veja os passos marcados.';
+    case 'invalid_reentry':
+      return 'Informe de 1 a 168 horas, em número inteiro.';
     case 'limit_reached':
       return 'A empresa já tem 20 agentes.';
     case 'invalid_number':

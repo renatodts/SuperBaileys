@@ -644,6 +644,8 @@ export const botAgents = pgTable(
     /** Weekday (0 = Sunday) -> list of `HH:MM-HH:MM`; a missing day is closed. */
     hours: jsonb('hours').notNull().default(sql`'{}'::jsonb`),
     maxMessages: integer('max_messages').notNull().default(20),
+    /** Hours after a run's end before a new 1:1 run (33-bot-fixes-reports door 1, AD-050); 1..168. */
+    reentryHours: integer('reentry_hours').notNull().default(12),
     handoffKeywords: text('handoff_keywords')
       .array()
       .notNull()
@@ -682,6 +684,8 @@ export const botRuns = pgTable(
   (t) => [
     uniqueIndex('bot_runs_active_key').on(t.conversationId).where(sql`${t.endedAt} is null`),
     index('bot_runs_conversation_idx').on(t.conversationId, t.startedAt),
+    // bot reports read a company's runs by start time (33-bot-fixes-reports door 2)
+    index('bot_runs_company_started_idx').on(t.companyId, t.startedAt),
   ],
 );
 
