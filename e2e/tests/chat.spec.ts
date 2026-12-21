@@ -215,9 +215,12 @@ test.describe('S2b: every deal of the contact', () => {
     const more = dialog.getByRole('button', { name: 'Carregar mais' });
     await more.scrollIntoViewIfNeeded();
     await expect(more).toBeInViewport();
-    await more.click();
+    // by keyboard: the focus moves to the first deal the press added (review finding 1)
+    await more.focus();
+    await page.keyboard.press('Enter');
     await expect(rows).toHaveCount(55);
     await expect(more).toHaveCount(0);
+    await expect(rows.nth(50).locator('a.deal-title')).toBeFocused();
     // open first, then the closed ones; each deal once
     const titles = await dialog.locator('.chat-deal-list .deal-title').allTextContents();
     expect(new Set(titles).size).toBe(55);
@@ -242,6 +245,7 @@ test.describe('S2b: every deal of the contact', () => {
     await expect(deals.locator('.deal-list > li')).toHaveCount(50);
     await deals.getByRole('button', { name: 'Carregar mais' }).click();
     await expect(deals.locator('.deal-list > li')).toHaveCount(55);
+    await expect(deals.locator('.deal-list > li').nth(50).locator('a')).toBeFocused();
   });
 });
 
