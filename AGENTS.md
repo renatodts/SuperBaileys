@@ -45,8 +45,9 @@ Read the rows that match your change, in order, and nothing else until you need 
 7. **Decisions.** A choice a later feature must follow is a new `AD-NNN` row in `.specs/STATE.md`
    `## Decisions` and a line in `docs/decisions.md`, in the commit that makes it. Never restate an
    AD in another file: link it.
-8. **Language.** Code, comments, docs, commits: English. Every user-facing text (labels, errors,
-   audit sentences, tooltips): Portuguese (Brazil).
+8. **Language (AD-041).** Everything in the repository (code, docs, markdown, commits, sub-agent
+   output) is English, whatever language the chat uses; only product text (UI, customer messages,
+   what the AI model reads) is Portuguese (Brazil).
 9. **Never** log secrets or message content (AD-006); never import `baileys` outside
    `apps/wa-gateway` (AD-012); never bypass RLS from a request path (AD-003, AD-018).
 

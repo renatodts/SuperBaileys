@@ -34,7 +34,7 @@ How the panel's code is put together; look, focus, keyboard and tooltips are in 
 ## Texts
 
 - All user-facing text is Portuguese (Brazil): labels, tooltips, errors, empty states, audit
-  sentences. Code and comments stay English.
+  sentences. Code, comments and docs stay English (AD-041).
 - Each area has `<area>ErrorText(code, body)` in `apps/web/lib/<area>.ts` mapping every api error
   code to a sentence; a new api code gets its line there in the same change.
 - Audit sentences live in `auditSentence` (`apps/web/lib/accounts.ts`); deal history in
