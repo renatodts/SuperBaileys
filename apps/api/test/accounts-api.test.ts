@@ -457,6 +457,44 @@ describe('29-accounts-security', () => {
     expect((await as(a).get('/me')).statusCode).toBe(401);
   });
 
+  it('a burst of password changes sent at once checks at most 10 passwords (review finding 1)', async () => {
+    const hash = await hashPassword(PASSWORD);
+    await withSystem(owner.db, (tx) =>
+      tx.insert(schema.users).values({ name: 'Bia', email: email('bia'), passwordHash: hash }),
+    );
+    const a = await login('bia');
+    const codes = await Promise.all(
+      Array.from({ length: 50 }, (_, i) =>
+        as(a)
+          .send('POST', '/me/password', {
+            currentPassword: `wrong-${i}`,
+            newPassword: 'another long one',
+          })
+          .then((r) => r.statusCode),
+      ),
+    );
+    expect(codes.filter((c) => c === 403)).toHaveLength(10);
+    expect(codes.filter((c) => c === 429)).toHaveLength(40);
+  });
+
+  it('a right current password gives its attempt back: only failures count (criterion 1)', async () => {
+    const hash = await hashPassword(PASSWORD);
+    await withSystem(owner.db, (tx) =>
+      tx.insert(schema.users).values({ name: 'Leo', email: email('leo'), passwordHash: hash }),
+    );
+    const a = await login('leo');
+    let current = PASSWORD;
+    for (let i = 0; i < 12; i++) {
+      const next = `rotated password ${i}`;
+      const r = await as(a).send('POST', '/me/password', {
+        currentPassword: current,
+        newPassword: next,
+      });
+      expect(r.statusCode).toBe(204);
+      current = next;
+    }
+  });
+
   it('an invitation into a blocked agency answers 409 on the page and on accept (criteria 4, 6)', async () => {
     const ag = (
       await as(superCookie).send('POST', '/admin/agencies', {

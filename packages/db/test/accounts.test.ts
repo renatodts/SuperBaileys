@@ -1110,6 +1110,40 @@ describe('29-accounts-security', () => {
     }
   });
 
+  it('unarchiving locks the agency before the company, the order an accept takes (review finding 2)', async () => {
+    const w = await world('order');
+    const boss = await manager(w.boss);
+    await as(boss, (tx) => setCompanyStatus(tx, boss, w.q, 'archived'));
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let held = () => {};
+    const holding = new Promise<void>((r) => {
+      held = r;
+    });
+    // someone (an accept) holds the agency row
+    const holder = withSystem(owner.db, async (tx) => {
+      await tx.select().from(agencies).where(eq(agencies.id, w.ag)).for('update');
+      held();
+      await gate;
+    });
+    await holding;
+    const unarchive = as(boss, (tx) => setCompanyStatus(tx, boss, w.q, 'active'));
+    await new Promise((r) => setTimeout(r, 300));
+    // the unarchive waits on the agency and holds no company lock meanwhile, so an accept that
+    // holds the agency can still take the company row
+    const probe = await err(
+      withSystem(owner.db, (tx) =>
+        tx.execute(sql`select id from companies where id = ${w.q} for update nowait`),
+      ),
+    );
+    release();
+    await holder;
+    expect(probe).toBe('ok');
+    expect((await unarchive)?.status).toBe('active');
+  });
+
   it('a company admin still cannot raise anyone or touch another admin (criterion 15)', async () => {
     const w = await world('q6');
     const p1 = await manager(w.p1);
