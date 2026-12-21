@@ -751,7 +751,8 @@ export async function updateStage(
         if (list.find((x) => x.id === sid)?.position !== k)
           await tx.update(stages).set({ position: k }).where(eq(stages.id, sid));
       }
-      const before = patch.after === null ? null : (list.find((x) => x.id === patch.after)?.name ?? null);
+      const before =
+        patch.after === null ? null : (list.find((x) => x.id === patch.after)?.name ?? null);
       await audit(tx, actor, {
         agencyId: p.agencyId,
         companyId: p.companyId,

@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
 import { Modal } from '@superbaileys/ui';
+import { useState } from 'react';
 import { accountErrorText } from '../lib/accounts';
 import { DOMAIN_LINK_LABEL } from '../lib/brand';
 import { ApiError, api } from '../lib/client';

@@ -1,5 +1,5 @@
 import { type CDPSession, expect, type Locator, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_PASSWORD, E2E_MASTER_EMAIL } from '../fixtures.js';
+import { E2E_EMAIL, E2E_MASTER_EMAIL, E2E_PASSWORD } from '../fixtures.js';
 
 // 40-base-components: drag to reorder (mouse, finger, keyboard), the field side panel and the
 // Bots section list, at 1280x800 and 390x844 (criterion 16).
@@ -58,9 +58,9 @@ async function patchesTo(page: Page, path: RegExp, fn: () => Promise<void>) {
 }
 
 async function stageNames(dialog: Locator) {
-  return dialog.getByRole('textbox', { name: /^Nome da etapa / }).evaluateAll((els) =>
-    els.map((e) => (e as HTMLInputElement).value),
-  );
+  return dialog
+    .getByRole('textbox', { name: /^Nome da etapa / })
+    .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
 }
 
 test('reorders funnel stages by drag and by keyboard; a click sends nothing (1-4, 8)', async ({
@@ -96,7 +96,9 @@ test('reorders funnel stages by drag and by keyboard; a click sends nothing (1-4
     expect((await answer).status()).toBe(200);
   });
   expect(dragged).toEqual([{ after: null }]);
-  await expect.poll(() => stageNames(dialog)).toEqual(['Negociação', 'Novo', 'Qualificação', 'Proposta']);
+  await expect
+    .poll(() => stageNames(dialog))
+    .toEqual(['Negociação', 'Novo', 'Qualificação', 'Proposta']);
   if (isPhone(page)) await expect(page.getByRole('dialog', { name: 'Menu' })).toBeHidden();
 
   // keyboard: pick, End, drop puts it back last; focus stays on its handle (criterion 3)
@@ -203,7 +205,9 @@ test('reorders contact fields and edits one in the side panel (9)', async ({ pag
   }
   // the window crosses 820 px: the panel switches and keeps the text
   const size = page.viewportSize();
-  await page.setViewportSize(isPhone(page) ? { width: 1280, height: 800 } : { width: 390, height: 844 });
+  await page.setViewportSize(
+    isPhone(page) ? { width: 1280, height: 800 } : { width: 390, height: 844 },
+  );
   await expect(panel).toBeVisible();
   await expect(name).toHaveValue('Cidade natal');
   expect(await panel.evaluate((d) => d.matches(':modal'))).toBe(!modal);
@@ -261,7 +265,10 @@ test('Bots sections: a side list on a wide screen, one scrolling row on a phone 
   } else {
     // a vertical list beside the content
     expect(boxes.every((t, i) => i === 0 || t > (boxes[i - 1] ?? 0))).toBe(true);
-    const heading = await page.getByRole('heading', { name: 'Uso em' }).boundingBox().catch(() => null);
+    const heading = await page
+      .getByRole('heading', { name: 'Uso em' })
+      .boundingBox()
+      .catch(() => null);
     const content = await page.locator('.section-body').boundingBox();
     expect((content?.x ?? 0) > (navBox?.x ?? 0) + (navBox?.width ?? 0) - 1).toBe(true);
     expect(heading === null || (heading.x ?? 0) >= (content?.x ?? 0)).toBe(true);

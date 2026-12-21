@@ -14,8 +14,8 @@ this file are English (AD-041): screens and controls are named here by their Eng
   `--solid`, `--line`, `--rim`, `--shadow`, `--accent`, `--action`, `--radius`. Use them; never a
   raw colour outside `base.css`. Light and dark come from `light-dark()`.
 - Icons only from `Icon` in `apps/web/app/visual.tsx` (one stroke path each, 24 px grid).
-- Dialogs use `Modal` from `apps/web/app/ui.tsx` (native `<dialog>`, Esc closes, focus inside); a
-  side panel uses `Drawer` from `@superbaileys/ui` (native modal `<dialog>` from the left, AD-054).
+- Dialogs use `Modal` from `@superbaileys/ui` (native `<dialog>`, Esc closes, focus inside); the
+  phone navigation uses `Drawer` (native modal `<dialog>` from the left, AD-054). See Components.
 - Every screen works at 1280x800 and at 390x844 (the two `pnpm e2e` projects).
 
 ## Phone navigation
@@ -35,6 +35,25 @@ Added by 37-mobile-drawer (AD-054), at Renato's request: the bottom bar had too 
    edge touch inside a box scrolled away from its start does not open the drawer.
 4. Items are at least 44 px tall and show their full label. The page behind does not scroll.
 5. A new main area is a new `navItems` entry, never a second menu.
+
+## Components
+
+Added by 40-base-components (AD-056), so new screens and the bot builder look and behave the same.
+All of them come from `@superbaileys/ui`.
+
+1. `Modal`: a short task or a question. Give it a `title` (it then has a close button) and put
+   the actions in `footer`; `size="wide"` for a list inside it. Focus goes back to the opener.
+2. `SortableList`: any list a person orders (stages, fields, steps). Each row has a handle; a
+   drag moves it after 6 px, a click on the handle does nothing, and the keyboard works (Space or
+   Enter picks, arrows, Home and End move, Space or Enter drops, Esc cancels). One move at a time;
+   the row stays where it was dropped while the api answers. No arrow buttons for ordering.
+3. `SidePanel`: edit an item without leaving its list. Docked on the right above 820 px (wrap the
+   list and the panel in `.side-panel-host`), a sheet from the right at 820 px or less. Esc and
+   the close button close it; with unsaved changes, ask before discarding.
+4. `SectionNav`: a page with several sections (Bots). A side list above 820 px, one row that
+   scrolls sideways at 820 px or less; only that row scrolls sideways, never the page.
+5. `Card`: a titled region of a settings or editor page, with an optional one-line description
+   and actions in the header. Use it instead of a bare `section` with an `h2`.
 
 ## Focus
 

@@ -6,7 +6,11 @@ import { InboxError } from './inbox.js';
  * item already sits there. Throws 400 `invalid_request` when `after` is the item itself and 409
  * `order_changed` when `after` is not a sibling any more (deleted meanwhile, another list).
  */
-export function placeAfter(ids: readonly string[], id: string, after: string | null): string[] | null {
+export function placeAfter(
+  ids: readonly string[],
+  id: string,
+  after: string | null,
+): string[] | null {
   if (after === id) throw new InboxError(400, 'invalid_request');
   const from = ids.indexOf(id);
   if (from < 0) throw new InboxError(404, 'not_found');

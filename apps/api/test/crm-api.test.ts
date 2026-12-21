@@ -752,16 +752,17 @@ describe('S3: custom fields', () => {
     expect(await keys()).toEqual(['cpf', 'plano', 'valor', 'data_de_nascimento']);
     expect((await bruno.patch(`/custom-fields/${f.nasc}`, { after: null })).statusCode).toBe(200);
     expect(await keys()).toEqual(['data_de_nascimento', 'cpf', 'plano', 'valor']);
-    expect((await bruno.patch(`/custom-fields/${f.cpf}`, { after: f.valor })).statusCode).toBe(
-      200,
-    );
+    expect((await bruno.patch(`/custom-fields/${f.cpf}`, { after: f.valor })).statusCode).toBe(200);
     expect(await keys()).toEqual(['data_de_nascimento', 'plano', 'valor', 'cpf']);
     const rows = await withSystem(owner.db, (tx) =>
       tx
         .select()
         .from(schema.auditLog)
         .where(
-          and(eq(schema.auditLog.targetId, f.cpf), eq(schema.auditLog.action, 'custom_field.update')),
+          and(
+            eq(schema.auditLog.targetId, f.cpf),
+            eq(schema.auditLog.action, 'custom_field.update'),
+          ),
         ),
     );
     expect(rows.map((r) => r.detail)).toContainEqual({ key: 'cpf', after: 'valor' });
@@ -772,7 +773,13 @@ describe('S3: custom fields', () => {
     const other = await withSystem(owner.db, async (tx) => {
       const [row] = await tx
         .insert(schema.customFields)
-        .values({ agencyId: id.agency, companyId: id.y, key: 'outra_ordem', label: 'Outra', type: 'text' })
+        .values({
+          agencyId: id.agency,
+          companyId: id.y,
+          key: 'outra_ordem',
+          label: 'Outra',
+          type: 'text',
+        })
         .returning();
       return row?.id ?? '';
     });

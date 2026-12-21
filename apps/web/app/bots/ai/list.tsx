@@ -70,8 +70,8 @@ export function AiAgentList({ me }: { me: Me }) {
         <h1>Bots</h1>
         <BotTabs me={me} current="ai">
           <p className="muted">
-            Agentes que conversam com um modelo de IA, com instruções próprias. Use-os na etapa
-            Chat com IA dos fluxos.
+            Agentes que conversam com um modelo de IA, com instruções próprias. Use-os na etapa Chat
+            com IA dos fluxos.
           </p>
           {companies.length > 1 && (
             <label className="company-pick">
