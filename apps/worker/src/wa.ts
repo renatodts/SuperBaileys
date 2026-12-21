@@ -146,6 +146,8 @@ export async function processWaInbound(
           at: e.at,
           chatJid: e.chatJid,
           fromMe: e.fromMe,
+          // In a group the re-upload request needs the author (24-wa-groups criterion 29).
+          ...(e.sender ? { participant: e.sender.jid } : {}),
           kind: e.kind as 'image' | 'audio' | 'video' | 'document' | 'sticker',
           directPath: e.media.directPath,
           mediaKey: e.media.mediaKey,

@@ -854,11 +854,17 @@ describe('24-wa-groups: group routes (criteria 13, 17, 20, 25, 30)', () => {
     expect(job?.data).toMatchObject({ to: GROUP, mentions: [BIA_LID] });
   });
 
-  it('group media waits for Baixar: the fetch queues a job with the author, once (criterion 13)', async () => {
+  it('a group document waits for Baixar: the fetch queues a job with the author, once (criterion 13)', async () => {
     const { messageId } = await groupIn({
-      kind: 'image',
+      kind: 'document',
       text: undefined,
-      media: { mimetype: 'image/jpeg', directPath: '/g/p', mediaKey: 'a2V5', fileLength: 10 },
+      media: {
+        mimetype: 'application/pdf',
+        fileName: 'a.pdf',
+        directPath: '/g/p',
+        mediaKey: 'a2V5',
+        fileLength: 10,
+      },
     });
     const q = new Queue(waMediaQueueName(id.nx), { connection: redis, prefix });
     const before = (await q.getJobs(['waiting', 'delayed', 'prioritized'])).length;
