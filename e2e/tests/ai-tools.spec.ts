@@ -90,7 +90,7 @@ test('an admin ticks "Calculadora" and "Testar" shows the tool line (2, 12, 35)'
   expect(patched.status()).toBe(200);
 
   await page.goto(`/bots/ai/${id}`);
-  const tools = page.getByRole('region', { name: 'Ferramentas' });
+  const tools = page.getByRole('region', { name: 'Ferramentas', exact: true });
   await expect(tools.getByText('Ferramentas padrão')).toBeVisible();
   await expect(tools.getByText('Busca na web', { exact: true })).toBeVisible();
   await expect(tools).toContainText('precisa de um provedor configurado');
