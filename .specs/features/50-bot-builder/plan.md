@@ -3,6 +3,8 @@
 **Approved**: 2026-12-21 - product-owner proxy sub-agent: "APPROVE with the 12 conditions below" (Approved by proxy under Renato's standing authorization of 2026-12-20). The conditions are written into the criteria; the changes from the break-the-plan round came after this approval and the proxy did not review them.
 **Settled mid-build:** the builder's 30% share of the monthly budget, 200,000 tokens and 300 s per turn (criterion 4) - the feature thread's own choice, not reviewed by the proxy
 **Break the plan:** round 1 - critical: 2 - high: 6 - C1 a bridge from an active bot makes a new "inactive" bot live, and a shared AI agent changes live bots (criterion 11: live by reachability); C2 the builder could use up the budget the live bots run on (criterion 4); H1 undo under open runs and groups (criterion 23); H2 the router agent had no criterion and new flows began from the static-menu starter (criteria 6, 8); H3 tags and fields of flow steps were not checked (criterion 18); H4 undo against things deleted since (criteria 21, 23); H5 full lists would drop hidden picks (criterion 7); H6 60 s per call (criterion 4, `continua` in criterion 7)
+**Side effects check:** done: audit sentences, access, tenant isolation (RLS), error texts and the add-only migration are in place; turns run in the api process, so no queue, env or realtime change
+**Docs check:** done: AD-064 in STATE.md and docs/decisions.md, architecture, user guide, AGENTS files; `pnpm docs:check`
 
 ## Problem
 
@@ -150,7 +152,7 @@ stateDiagram-v2
 
 **Acceptance Criteria**
 
-11. WHEN there is a proposal THEN "Prévia das mudanças" SHALL list, computed by the api from the stored item and the draft (never from the model's words): "+" per created flow or AI agent, "~" per changed one, each with what changes (settings as label and new value; steps added, changed and removed with type and id; tools, skills, MCP tools, fields and tags added and removed by name; instructions with "Ver texto" showing the new text and, when changed, the current one); and "⚠" lines for what is missing: those the builder reports and those the api finds ("O agente “<nome>” busca na base, mas ainda não há documentos."; for each item that is live, meaning reached from an active bot through bridges and "Chat com IA" steps in the stored or proposed flows: an active bot "Este bot está ativo: as mudanças valem assim que você aplicar.", another flow "“<nome>” é usado por um bot ativo: vale assim que você aplicar.", an AI agent "Há bot ativo com este agente: as mudanças valem assim que você aplicar."; a changed AI agent also used outside the draft "O agente “<nome>” também é usado em: <fluxos>.")
+11. WHEN there is a proposal THEN "Prévia das mudanças" SHALL list, computed by the api from the stored item and the draft (never from the model's words): "+" per created flow or AI agent, "~" per changed one, each with what changes (settings as label and new value; steps added, changed and removed with type and id; tools, skills, MCP tools, fields and tags added and removed by name; instructions with "Ver texto" showing the new text and, when changed, the current one); and "⚠" lines for what is missing: those the builder reports and those the api finds ("O agente “<nome>” busca na base, mas ainda não há documentos."; for each item that is live, meaning reached from an active bot through bridges and "Chat com IA" steps in the stored or proposed flows: an active bot "“<nome>”: este bot está ativo: as mudanças valem assim que você aplicar.", another flow "“<nome>” é usado por um bot ativo: vale assim que você aplicar.", an AI agent "Há bot ativo com o agente “<nome>”: as mudanças valem assim que você aplicar."; a changed AI agent also used outside the draft "O agente “<nome>” também é usado em: <fluxos>.")
 12. Above 820 px the preview SHALL show beside the conversation, at the top of the page's content; at 820 px or less inside the panel, under the conversation
 13. WHEN "Ver no canvas" is pressed for a flow THEN the proposed flow SHALL show on a read-only board with new and changed blocks and their arrows highlighted (`Highlight` kind `proposal`): on the page's own board with a bar "Prévia do builder" and "Voltar ao meu fluxo" when it is the flow on screen, else in a wide dialog; on the phone the sheet closes to show it; the person's own draft SHALL be untouched; blocks that stay keep their saved positions and new ones take free spots
 14. WHEN "Descartar" is pressed THEN the draft SHALL go and the conversation stay; "Nova conversa" SHALL clear both, asking "Começar outra conversa? A proposta atual será descartada." when there is one; "Sair" SHALL clear what the tab stored; the conversation, draft and running turn SHALL survive a reload and moving between the three pages in the same tab, per person and company
@@ -228,9 +230,9 @@ From the product-owner proxy, 2026-12-21, summarized:
 
 ## Differences from the source
 
-| Source shows                        | Product shows                               | Confirmed |
-| ----------------------------------- | ------------------------------------------- | --------- |
-| the preview beside the conversation | beside it above 820 px, under it on a phone | y - Q8    |
+| Source shows                        | Product shows                               | Confirmed  |
+| ----------------------------------- | ------------------------------------------- | ---------- |
+| the preview beside the conversation | beside it above 820 px, under it on a phone | y - AD-064 |
 
 ## Sources
 

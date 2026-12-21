@@ -1,0 +1,206 @@
+import { describe, expect, it } from 'vitest';
+import {
+  type BuilderDraft,
+  type BuilderState,
+  builderErrorText,
+  choicesActive,
+  clearSessions,
+  emptySession,
+  type Line,
+  lost,
+  modelFor,
+  type Preview,
+  type PreviewItem,
+  proposalLight,
+  readSession,
+  type Session,
+  sessionKey,
+  stepTitle,
+  transcript,
+  turnErrorText,
+  undoQuestion,
+  withApplied,
+  withResult,
+  withUndone,
+  writeSession,
+} from '../lib/builder';
+
+// 50-bot-builder: the panel's conversation, storage and words (criteria 3-5, 10-14, 16-21).
+
+class FakeStorage {
+  map = new Map<string, string>();
+  get length() {
+    return this.map.size;
+  }
+  key(i: number) {
+    return [...this.map.keys()][i] ?? null;
+  }
+  getItem(k: string) {
+    return this.map.get(k) ?? null;
+  }
+  setItem(k: string, v: string) {
+    this.map.set(k, v);
+  }
+  removeItem(k: string) {
+    this.map.delete(k);
+  }
+}
+
+const draft: BuilderDraft = { v: 1, items: [{}], summary: 's', missing: [] };
+const none: BuilderDraft = { v: 1, items: [], summary: '', missing: [] };
+const preview: Preview = { items: [], warnings: ['x'], names: {} };
+const user = (text: string): Line => ({ who: 'user', text });
+
+describe('the stored conversation', () => {
+  it('is kept per person and company, and "Sair" forgets all of them', () => {
+    const st = new FakeStorage();
+    st.setItem('other', '1');
+    const a = { ...emptySession(), lines: [user('oi')], turnId: 't1' };
+    writeSession(st, sessionKey('u', 'x'), a);
+    writeSession(st, sessionKey('u', 'y'), { ...a, lines: [user('ola')] });
+    expect(readSession(st, sessionKey('u', 'x'))).toEqual(a);
+    expect(readSession(st, sessionKey('v', 'x')).lines).toEqual([]);
+    clearSessions(st);
+    expect([...st.map.keys()]).toEqual(['other']);
+  });
+
+  it('starts empty when the storage is broken, foreign or blocked', () => {
+    const st = new FakeStorage();
+    st.setItem('k', '{"v":9}');
+    expect(readSession(st, 'k')).toEqual(emptySession());
+    st.setItem('k', '{');
+    expect(readSession(st, 'k')).toEqual(emptySession());
+    expect(readSession(null, 'k')).toEqual(emptySession());
+    const full = {
+      ...st,
+      length: 0,
+      key: () => null,
+      getItem: () => null,
+      removeItem: () => undefined,
+      setItem: () => {
+        throw new Error('quota');
+      },
+    };
+    expect(() => writeSession(full, 'k', { ...emptySession(), lines: [user('oi')] })).not.toThrow();
+  });
+});
+
+describe('the conversation', () => {
+  it('sends the last 30 messages, choices included and failures left out', () => {
+    const lines: Line[] = [
+      ...Array.from({ length: 40 }, (_, i) => user(`m${i}`)),
+      { who: 'builder', text: 'Qual tom?', choices: ['Formal', 'Leve'] },
+      { who: 'system', text: 'O builder parou antes de terminar.', retry: true },
+      user('x'.repeat(5000)),
+    ];
+    const t = transcript(lines);
+    expect(t).toHaveLength(30);
+    expect(t.at(-2)).toEqual({ role: 'assistant', content: 'Qual tom?\n(Formal / Leve)' });
+    expect(t.at(-1)?.role).toBe('user');
+    expect(t.at(-1)?.content).toHaveLength(4000);
+  });
+
+  it('keeps only the last question clickable', () => {
+    const q: Line = { who: 'builder', text: 'Qual?', choices: ['A'] };
+    expect(choicesActive([user('a'), q], 1)).toBe(true);
+    expect(choicesActive([q, user('A')], 0)).toBe(false);
+  });
+
+  it('keeps the proposal on screen when a turn fails or is lost', () => {
+    const s: Session = { ...emptySession(), lines: [user('a')], draft, preview, turnId: 't' };
+    const failed = withResult(s, { error: { code: 'ai_timeout' }, draft, preview: null });
+    expect(failed).toMatchObject({ draft, preview, turnId: null });
+    expect(failed.lines.at(-1)).toMatchObject({ who: 'system', retry: true });
+    expect(lost(s)).toMatchObject({ draft, preview, turnId: null });
+    // a turn that ended well decides what is proposed
+    expect(withResult(s, { reply: 'ok', draft: none, preview: null }).preview).toBeNull();
+  });
+
+  it('links what was applied, and drops the links on undo', () => {
+    const s = { ...emptySession(), lines: [user('a')], draft, preview };
+    const flow = { kind: 'flow' as const, id: 'f', name: 'Loja', created: true };
+    const agent = { kind: 'agent' as const, id: 'g', name: 'Lia', created: false };
+    const applied = withApplied(s, [flow, agent]);
+    expect(applied).toMatchObject({ draft: null, preview: null });
+    expect(applied.lines.at(-1)?.links?.map((l) => l.href)).toEqual(['/bots/f', '/bots/ai/g']);
+    expect(applied.lines.at(-1)?.text).toContain('Ligue um número');
+    expect(withApplied(s, [agent]).lines.at(-1)?.text).toBe('Mudanças aplicadas.');
+    const undone = withUndone(applied, ['Lia: Etiqueta “VIP”']);
+    expect(undone.lines.at(-2)?.links).toEqual([]);
+    expect(undone.lines.at(-1)?.text).toContain('ficaram de fora: Lia: Etiqueta “VIP”');
+    expect(undoQuestion([flow, agent])).toBe(
+      'Desfazer a última aplicação? Serão excluídos: Loja. Voltam ao que eram: Lia.',
+    );
+    expect(undoQuestion([flow])).toBe('Desfazer a última aplicação? Serão excluídos: Loja.');
+  });
+});
+
+describe('models and words', () => {
+  const m = (model: string) => ({ connectionId: 'c', connection: 'OpenAI', model });
+  const state: BuilderState = {
+    models: [m('a'), m('b'), m('c')],
+    suggested: m('b'),
+    lastApply: null,
+  };
+
+  it('uses the chosen model, then the one on screen, then the suggested one', () => {
+    const pick = (model: string) => ({ connectionId: 'c', model });
+    expect(modelFor(state, pick('c'), pick('a'))?.model).toBe('c');
+    expect(modelFor(state, pick('gone'), pick('a'))?.model).toBe('a');
+    expect(modelFor(state, null, pick('gone'))?.model).toBe('b');
+    expect(modelFor({ ...state, models: [], suggested: null }, null)).toBeNull();
+  });
+
+  it('names what is in the way', () => {
+    expect(builderErrorText('builder_stale', { item: 'Lia' })).toBe(
+      '“Lia” mudou depois desta prévia. Peça ao builder para refazer a proposta.',
+    );
+    expect(builderErrorText('undo_blocked', { items: ['Loja'] })).toBe(
+      'Não dá para desfazer: “Loja” mudou ou está em uso desde a aplicação.',
+    );
+    expect(builderErrorText('undo_blocked', { items: ['A', 'B', 'C'] })).toContain(
+      '“A”, “B” e “C” mudaram ou estão em uso',
+    );
+    expect(builderErrorText('undo_blocked', { items: [] })).toBe(
+      'Não dá mais para desfazer esta aplicação.',
+    );
+    expect(
+      builderErrorText('invalid_flow', {
+        item: 'Loja',
+        problems: [{ code: 'missing_tag', stepId: 'marca' }],
+      }),
+    ).toContain('Passo marca:');
+    expect(turnErrorText({ code: 'builder_limit' })).toContain('dividir em partes');
+    // a builder call may take longer than the 60 seconds the shared text names
+    expect(turnErrorText({ code: 'ai_timeout' })).not.toContain('60');
+  });
+});
+
+it('lights new and changed blocks with their arrows (criterion 13)', () => {
+  const item: PreviewItem = {
+    kind: 'flow',
+    id: 'f',
+    name: 'Loja',
+    isNew: false,
+    settings: [],
+    lists: [],
+    steps: [
+      { id: 'oi', type: 'message', change: 'changed', before: 'a', after: 'b' },
+      { id: 'velho', type: 'message', change: 'removed', before: 'a', after: null },
+    ],
+    flow: {
+      version: 2,
+      start: 'oi',
+      steps: {
+        oi: { type: 'message', text: 'Oi', next: 'fim' },
+        fim: { type: 'end', text: 'Tchau' },
+      },
+    },
+  };
+  expect(proposalLight(item)).toEqual({
+    kind: 'proposal',
+    nodes: ['oi'],
+    edges: [expect.stringMatching(/^oi:/)],
+  });
+  expect(item.steps.map(stepTitle)[1]).toMatch(/^− .* velho \(sai\)$/);
+});

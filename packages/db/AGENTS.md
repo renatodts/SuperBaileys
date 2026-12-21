@@ -15,7 +15,7 @@ all call these functions, so a rule is written once and tested here.
 - `src/history.ts` - synced history batches, the older-history request state and anchor (AD-045), the number's history counters and `historyProgressOf` (AD-047)
 - `src/transcription.ts` - per-company transcription setting, `payload.transcript` states, queueing, audio budget, the AI turn's audio wait (AD-046)
 - `src/contacts.ts`, `contacts-csv.ts`, `phone.ts` - CRM; `src/deals.ts` - sales funnel
-- `src/bot.ts`, `bot-agents.ts`, `bot-ai.ts` - bots; `src/flow-layout.ts` - canvas block positions (AD-063); `src/bot-reports.ts` - bot reports (AD-050); `src/bot-say.ts` - "Simular atendente": plan, guard, cancel of planned bot messages (AD-059); `src/group-bots.ts` - bots in groups (AD-044); `src/ai.ts`, `ai-crm.ts`, `ai-skills.ts`, `ai-tools.ts` - AI (`ai-crm.ts` also AI notes, AD-051); `src/ai-mcp.ts` - MCP servers, agent picks, hidden global items, one turn's MCP tools; `ai-mcp-turn.ts` - the turn check and write ledger before an MCP call (AD-052); `src/knowledge.ts` - knowledge base documents, chunks, `searchForm` and `searchKnowledge` (AD-053)
+- `src/bot.ts`, `bot-agents.ts`, `bot-ai.ts` - bots; `src/flow-layout.ts` - canvas block positions (AD-063); `src/builder.ts` - the bot builder's catalog, trial, apply and undo (AD-064); `src/bot-reports.ts` - bot reports (AD-050); `src/bot-say.ts` - "Simular atendente": plan, guard, cancel of planned bot messages (AD-059); `src/group-bots.ts` - bots in groups (AD-044); `src/ai.ts`, `ai-crm.ts`, `ai-skills.ts`, `ai-tools.ts` - AI (`ai-crm.ts` also AI notes, AD-051); `src/ai-mcp.ts` - MCP servers, agent picks, hidden global items, one turn's MCP tools; `ai-mcp-turn.ts` - the turn check and write ledger before an MCP call (AD-052); `src/knowledge.ts` - knowledge base documents, chunks, `searchForm` and `searchKnowledge` (AD-053)
 - `test/helpers.ts` - exported as `@superbaileys/db/testing`: a fresh database per test file
 
 ## Rules that bind it
@@ -24,7 +24,7 @@ all call these functions, so a rule is written once and tested here.
   check `app_company_visible`; `findRlsGaps` must stay empty
 - AD-018, AD-024 - tenant context and manage scope
 - AD-025 - `audit_log` append-only, actions `<entity>.<verb>`
-- AD-028, AD-029, AD-032..AD-038, AD-043..AD-047, AD-050..AD-053, AD-059..AD-061, AD-063 - the rules of each area
+- AD-028, AD-029, AD-032..AD-038, AD-043..AD-047, AD-050..AD-053, AD-059..AD-061, AD-063, AD-064 - the rules of each area
 - Imports only `@superbaileys/ai/rules` from the AI package, never its client (no undici in the worker or gateway bundle)
 - Index and full text: [decisions](../../docs/decisions.md)
 

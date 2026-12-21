@@ -4,6 +4,7 @@
 @import "./sales.css";
 @import "./bots.css";
 @import "./canvas.css";
+@import "./builder.css";
 
 /* 48-screen-layout: a labelled ChipsInput and a group title above chips or switches. */
 .chips-field {

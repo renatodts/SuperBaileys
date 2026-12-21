@@ -154,6 +154,8 @@ export interface CatalogFlow {
   active: boolean;
   updatedAt: string;
   numbers: string[];
+  /** Saved block positions, so the preview draws the board as it is (criterion 13). */
+  layout?: unknown;
   settings: FlowSettings;
 }
 export interface CatalogAgent {
@@ -1250,11 +1252,14 @@ export interface PreviewItem {
   steps: PreviewStep[];
   /** The proposed flow, for "Ver no canvas"; only when the flow itself changes. */
   flow?: Flow;
+  layout?: unknown;
   instructions?: { before: string | null; after: string };
 }
 export interface BuilderPreview {
   items: PreviewItem[];
   warnings: string[];
+  /** Names of what the proposed flows point at (AI agents, flows, tags), by id. */
+  names: Record<string, string>;
 }
 
 const DAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -1396,6 +1401,9 @@ function flowPreview(cat: BuilderCatalog, item: FlowItem, n: NameBook): PreviewI
     lists: [],
     steps,
     ...(p.flow ? { flow: after.flow } : {}),
+    ...(p.flow && !item.isNew
+      ? { layout: cat.flows.find((f) => f.id === item.id)?.layout ?? null }
+      : {}),
   };
 }
 
@@ -1514,5 +1522,16 @@ export function builderPreview(cat: BuilderCatalog, draft: BuilderDraft): Builde
       );
     }
   }
-  return { items, warnings: [...new Set(warnings)] };
+  const names: Record<string, string> = {};
+  for (const i of items) {
+    for (const st of Object.values(i.flow?.steps ?? {})) {
+      if (st.type === 'ai') names[st.agentId] = n.agent(st.agentId);
+      if (st.type === 'bridge') names[st.flowId] = n.flow(st.flowId);
+      if (st.type === 'tag') names[st.tagId] = n.tag(st.tagId);
+      if (st.type === 'condition' && st.when.source === 'tag' && st.when.key) {
+        names[st.when.key] = n.tag(st.when.key);
+      }
+    }
+  }
+  return { items, warnings: [...new Set(warnings)], names };
 }

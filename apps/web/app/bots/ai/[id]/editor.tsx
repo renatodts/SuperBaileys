@@ -14,6 +14,7 @@ import { ApiError, api } from '../../../../lib/client';
 import type { Me } from '../../../../lib/types';
 import { TopBar } from '../../../chrome';
 import { ConfirmButton, ErrorLine } from '../../../ui';
+import { BuilderButton, BuilderHost } from '../../builder';
 import { AgentMcpTools } from './mcp';
 import { AiTester } from './tester';
 import { AgentTools, type ToolChoice } from './tools';
@@ -77,8 +78,9 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [builder, setBuilder] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     Promise.all([
       api<AiAgentDetail>(`/ai-agents/${id}`),
       api<ConnectionChoice[]>('/ai-connections'),
@@ -90,6 +92,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
       })
       .catch(() => setFailed(true));
   }, [id]);
+  useEffect(() => load(), [load]);
 
   const connectionId = draft?.connectionId;
   const loadModels = useCallback(async (cid: string) => {
@@ -216,6 +219,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
             </p>
           </div>
           <div className="row-actions">
+            <BuilderButton open={builder} onOpen={() => setBuilder(true)} />
             <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
               Salvar
             </button>
@@ -230,120 +234,135 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
             />
           </div>
         </div>
-        <ErrorLine error={error} />
-        {notice && (
-          <p className="notice" role="status">
-            {notice}
-          </p>
-        )}
-        <div className="flow-layout">
-          <div className="agent-column">
-            <Card title="Configuração" className="agent-card">
-              <div className="bot-grid">
-                <label>
-                  Nome
-                  <input
-                    value={draft.name}
-                    maxLength={60}
-                    onChange={(e) => set({ name: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Conexão
-                  <select
-                    value={draft.connectionId}
-                    onChange={(e) => set({ connectionId: e.target.value })}
-                  >
-                    {connections.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="wide">
-                  Modelo
-                  <input
-                    value={draft.model}
-                    maxLength={200}
-                    list={models && models.length > 0 ? listId : undefined}
-                    placeholder="Ex.: gpt-4o-mini"
-                    onChange={(e) => set({ model: e.target.value })}
-                  />
-                  {models && models.length > 0 && (
-                    <datalist id={listId}>
-                      {models.map((m) => (
-                        <option key={m} value={m} />
+        <BuilderHost
+          me={me}
+          companyId={agent.companyId}
+          focus={{ kind: 'agent', id }}
+          model={{ connectionId: agent.connectionId, model: agent.model }}
+          dirty={JSON.stringify(draft) !== JSON.stringify(draftOf(agent))}
+          open={builder}
+          onOpenChange={setBuilder}
+          onStored={(items, undone) => {
+            if (undone && items.some((i) => i.id === id && i.created)) {
+              window.location.href = '/bots/ai';
+            } else load();
+          }}
+        >
+          <ErrorLine error={error} />
+          {notice && (
+            <p className="notice" role="status">
+              {notice}
+            </p>
+          )}
+          <div className="flow-layout">
+            <div className="agent-column">
+              <Card title="Configuração" className="agent-card">
+                <div className="bot-grid">
+                  <label>
+                    Nome
+                    <input
+                      value={draft.name}
+                      maxLength={60}
+                      onChange={(e) => set({ name: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Conexão
+                    <select
+                      value={draft.connectionId}
+                      onChange={(e) => set({ connectionId: e.target.value })}
+                    >
+                      {connections.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
                       ))}
-                    </datalist>
-                  )}
-                  {modelsFailed && <span className="muted">{modelsFailed}</span>}
-                </label>
-                <label className="wide">
-                  Instruções
-                  <textarea
-                    rows={10}
-                    value={draft.instructions}
-                    maxLength={20000}
-                    placeholder="Ex.: Você é o vendedor da loja. Responda em português, com frases curtas."
-                    onChange={(e) => set({ instructions: e.target.value })}
-                  />
-                  <span className="muted">
-                    {draft.instructions.length.toLocaleString('pt-BR')} de 20.000
-                  </span>
-                </label>
-                <label>
-                  Temperatura (opcional, 0 a 2)
-                  <input
-                    inputMode="decimal"
-                    value={draft.temperature}
-                    onChange={(e) => set({ temperature: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Máximo de tokens da resposta
-                  <input
-                    inputMode="numeric"
-                    value={draft.maxTokens}
-                    onChange={(e) => set({ maxTokens: e.target.value })}
-                  />
-                </label>
-              </div>
-              <p className="muted">{LGPD_NOTICE}</p>
-            </Card>
-            <AgentTools
+                    </select>
+                  </label>
+                  <label className="wide">
+                    Modelo
+                    <input
+                      value={draft.model}
+                      maxLength={200}
+                      list={models && models.length > 0 ? listId : undefined}
+                      placeholder="Ex.: gpt-4o-mini"
+                      onChange={(e) => set({ model: e.target.value })}
+                    />
+                    {models && models.length > 0 && (
+                      <datalist id={listId}>
+                        {models.map((m) => (
+                          <option key={m} value={m} />
+                        ))}
+                      </datalist>
+                    )}
+                    {modelsFailed && <span className="muted">{modelsFailed}</span>}
+                  </label>
+                  <label className="wide">
+                    Instruções
+                    <textarea
+                      rows={10}
+                      value={draft.instructions}
+                      maxLength={20000}
+                      placeholder="Ex.: Você é o vendedor da loja. Responda em português, com frases curtas."
+                      onChange={(e) => set({ instructions: e.target.value })}
+                    />
+                    <span className="muted">
+                      {draft.instructions.length.toLocaleString('pt-BR')} de 20.000
+                    </span>
+                  </label>
+                  <label>
+                    Temperatura (opcional, 0 a 2)
+                    <input
+                      inputMode="decimal"
+                      value={draft.temperature}
+                      onChange={(e) => set({ temperature: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Máximo de tokens da resposta
+                    <input
+                      inputMode="numeric"
+                      value={draft.maxTokens}
+                      onChange={(e) => set({ maxTokens: e.target.value })}
+                    />
+                  </label>
+                </div>
+                <p className="muted">{LGPD_NOTICE}</p>
+              </Card>
+              <AgentTools
+                companyId={agent.companyId}
+                isMaster={me.isMaster}
+                value={draft.choice}
+                onChange={(choice) => set({ choice })}
+              />
+              <AgentMcpTools
+                companyId={agent.companyId}
+                value={draft.choice.mcpTools}
+                saved={agent.mcpTools}
+                onChange={(mcpTools) => set({ choice: { ...draft.choice, mcpTools } })}
+              />
+            </div>
+            <AiTester
               companyId={agent.companyId}
-              isMaster={me.isMaster}
-              value={draft.choice}
-              onChange={(choice) => set({ choice })}
-            />
-            <AgentMcpTools
-              companyId={agent.companyId}
-              value={draft.choice.mcpTools}
-              saved={agent.mcpTools}
-              onChange={(mcpTools) => set({ choice: { ...draft.choice, mcpTools } })}
+              agentId={agent.id}
+              draft={
+                checked.ok
+                  ? {
+                      connectionId: draft.connectionId,
+                      model: draft.model,
+                      instructions: draft.instructions,
+                      temperature: checked.temperature,
+                      maxTokens: checked.maxTokens,
+                      tools: draft.choice.tools,
+                      skillIds: draft.choice.skillIds,
+                      mcpTools: draft.choice.mcpTools,
+                    }
+                  : null
+              }
+              problem={checked.ok ? null : aiErrorText(checked.code, {}, 'agent')}
             />
           </div>
-          <AiTester
-            companyId={agent.companyId}
-            agentId={agent.id}
-            draft={
-              checked.ok
-                ? {
-                    connectionId: draft.connectionId,
-                    model: draft.model,
-                    instructions: draft.instructions,
-                    temperature: checked.temperature,
-                    maxTokens: checked.maxTokens,
-                    tools: draft.choice.tools,
-                    skillIds: draft.choice.skillIds,
-                    mcpTools: draft.choice.mcpTools,
-                  }
-                : null
-            }
-            problem={checked.ok ? null : aiErrorText(checked.code, {}, 'agent')}
-          />
-        </div>
+        </BuilderHost>
       </main>
     </div>
   );
