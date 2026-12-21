@@ -19,22 +19,24 @@ disagree, the code is the fact: fix the doc, and if the code is wrong, that is a
 ## Doc map
 
 Re-read only the docs whose rows match the paths in your diff.
+Keep the [README](../README.md) focused on what individuals, businesses and agencies can do.
+Put commands, implementation details and decision references in the relevant guides.
 
-| Changed path                                                | Re-read and update                                                                                       |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| a feature people can see or use                             | README `## What it does` and the README section of that area (operators and Renato read it)              |
-| `apps/<app>/**`, `packages/<pkg>/**`                        | that folder's `AGENTS.md` (entry files, rules, how to test)                                              |
-| a new folder under `apps/` or `packages/`                   | a new `AGENTS.md` there, root `AGENTS.md` "Where things are", README `## Layout`, `docs/architecture.md` |
-| `packages/shared/src/**` (queues, jobs, realtime)           | `docs/architecture.md` (queues table and drawings), `packages/shared/AGENTS.md`                          |
-| `packages/db/src/schema.ts`, `packages/db/migrations/**`    | `docs/architecture.md#data-model`, `packages/db/AGENTS.md`                                               |
-| `apps/api/src/*-routes.ts`, `apps/api/src/routes.ts`        | `apps/api/AGENTS.md`; `docs/patterns/backend.md` if the route shape changed                              |
-| `apps/web/app/**`, `apps/web/lib/**`                        | `apps/web/AGENTS.md`, `docs/patterns/web.md`; `.specs/ui-guidelines.md` if a UI rule changed             |
-| `packages/config/src/env.ts`, `.env.example`, compose files | README (install, deploy), `packages/config/AGENTS.md`                                                    |
-| `infra/**`, `.github/workflows/**`, `Dockerfile`            | `docs/architecture.md#production-deploy`, README `## Continuous deployment (Coolify)`, `CONTRIBUTING.md` |
-| `e2e/**`                                                    | `e2e/AGENTS.md`, `docs/patterns/testing.md`                                                              |
-| `.specs/STATE.md` `## Decisions`                            | `docs/decisions.md` (one line per AD)                                                                    |
-| `package.json` scripts, test setup                          | root `AGENTS.md` "Commands", `docs/patterns/testing.md`                                                  |
-| `docs/**`, `AGENTS.md`                                      | this file's [writing rules](#writing-for-agents)                                                         |
+| Changed path                                                | Re-read and update                                                                                                 |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| a feature people can see or use                             | `docs/user-guide.md` and the README overview if the feature changes what users can do                              |
+| `apps/<app>/**`, `packages/<pkg>/**`                        | that folder's `AGENTS.md` (entry files, rules, how to test)                                                        |
+| a new folder under `apps/` or `packages/`                   | a new `AGENTS.md` there, root `AGENTS.md` "Where things are", `docs/development.md#layout`, `docs/architecture.md` |
+| `packages/shared/src/**` (queues, jobs, realtime)           | `docs/architecture.md` (queues table and drawings), `packages/shared/AGENTS.md`                                    |
+| `packages/db/src/schema.ts`, `packages/db/migrations/**`    | `docs/architecture.md#data-model`, `packages/db/AGENTS.md`                                                         |
+| `apps/api/src/*-routes.ts`, `apps/api/src/routes.ts`        | `apps/api/AGENTS.md`; `docs/patterns/backend.md` if the route shape changed                                        |
+| `apps/web/app/**`, `apps/web/lib/**`                        | `apps/web/AGENTS.md`, `docs/patterns/web.md`; `.specs/ui-guidelines.md` if a UI rule changed                       |
+| `packages/config/src/env.ts`, `.env.example`, compose files | `docs/self-hosting.md`, `packages/config/AGENTS.md`                                                                |
+| `infra/**`, `.github/workflows/**`, `Dockerfile`            | `docs/architecture.md#production-deploy`, `docs/self-hosting.md#continuous-deployment-coolify`, `CONTRIBUTING.md`  |
+| `e2e/**`                                                    | `e2e/AGENTS.md`, `docs/patterns/testing.md`                                                                        |
+| `.specs/STATE.md` `## Decisions`                            | `docs/decisions.md` (one line per AD)                                                                              |
+| `package.json` scripts, test setup                          | root `AGENTS.md` "Commands", `docs/development.md`, `docs/patterns/testing.md`                                     |
+| `docs/**`, `AGENTS.md`                                      | this file's [writing rules](#writing-for-agents)                                                                   |
 
 ## Docs check before the review
 
