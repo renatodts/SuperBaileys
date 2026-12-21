@@ -91,6 +91,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-055 - Mistral AI connection preset: transcription without `response_format`, 400 `invalid_model` maps to model not found, fallback tool-call ids of 9 letters and digits
 - AD-056 - Transcription audio converted to MP3 for Mistral (ffmpeg in the worker image); refusals log HTTP status and the redacted provider message
 - AD-057 - Base components in `packages/ui` (`SortableList`, `SidePanel`, `SectionNav`, `Modal`, `Card`); reorder contract `PATCH {after}` with 409 `order_changed`
+- AD-058 - "Simular atendente": planned bot messages (`payload.botSay`) sent by delayed `bot.say` jobs with a guard; "typing" through `wa-presence-<numberId>`, never `available`
 
 ## Web and UI
 
