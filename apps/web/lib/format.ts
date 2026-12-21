@@ -112,6 +112,22 @@ export const DELIVERY_LABEL: Record<string, string> = {
   failed: 'Falhou',
 };
 
+/** Failure reasons of a planned bot message the bot stopped (42-bot-typing criterion 14). */
+export const BOT_STOPPED_REASONS = new Set(['bot_cancelled', 'bot_expired']);
+
+/**
+ * The line under a planned bot message (42-bot-typing criterion 14): the wait counting down, then
+ * "typing", then null once due (the usual pending label takes over; never a count below 0:00).
+ */
+export function botSayLabel(say: { typingAt: string; dueAt: string }, now: number): string | null {
+  const typingAt = Date.parse(say.typingAt);
+  const dueAt = Date.parse(say.dueAt);
+  if (now >= dueAt) return null;
+  if (now >= typingAt) return 'Bot digitando…';
+  const left = Math.max(1, Math.ceil((typingAt - now) / 1000));
+  return `Bot aguardando · responde em ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+}
+
 /** Error codes from the api, as the panel says them. */
 export function errorText(code: string | undefined, ownerName?: string | null): string {
   switch (code) {
