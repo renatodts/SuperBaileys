@@ -68,84 +68,85 @@ export function AiAgentList({ me }: { me: Me }) {
       <TopBar me={me} current="bots" />
       <main className="page bots ai-page">
         <h1>Bots</h1>
-        <BotTabs me={me} current="ai" />
-        <p className="muted">
-          Agentes que conversam com um modelo de IA, com instruções próprias. Nesta versão eles
-          podem ser testados aqui; a etapa de fluxo que os usa vem a seguir.
-        </p>
-        {companies.length > 1 && (
-          <label className="company-pick">
-            Empresa
-            <select value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {companyId && <CompanyAutofill companyId={companyId} />}
-        {noConnection ? (
-          <p className="notice">
-            {me.isMaster ? (
-              <>
-                Nenhuma conexão de IA ainda. <a href="/bots/connections">Adicionar conexão</a>
-              </>
-            ) : (
-              'Peça ao master da agência para adicionar uma conexão de IA.'
-            )}
+        <BotTabs me={me} current="ai">
+          <p className="muted">
+            Agentes que conversam com um modelo de IA, com instruções próprias. Use-os na etapa
+            Chat com IA dos fluxos.
           </p>
-        ) : (
-          <form className="inline" onSubmit={create} aria-label="Novo agente de IA">
-            <label>
-              Nome do agente
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Ex.: Vendas"
-                maxLength={60}
-                required
-              />
+          {companies.length > 1 && (
+            <label className="company-pick">
+              Empresa
+              <select value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
             </label>
-            <button className="primary" type="submit" disabled={connections === null}>
-              <Icon name="plus" />
-              Novo agente
-            </button>
-          </form>
-        )}
-        <ErrorLine error={error} />
-        {failed ? (
-          <p className="empty">Não foi possível carregar os agentes de IA.</p>
-        ) : list === null ? (
-          <p className="empty">Carregando…</p>
-        ) : list.length === 0 ? (
-          <p className="empty">
-            <Icon name="bot" size={28} />
-            <strong>Nenhum agente de IA ainda.</strong>
-          </p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Agente</th>
-                <th>Conexão</th>
-                <th>Modelo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((a) => (
-                <tr key={a.id}>
-                  <td data-label="Agente">
-                    <a href={`/bots/ai/${a.id}`}>{a.name}</a>
-                  </td>
-                  <td data-label="Conexão">{a.connection.name}</td>
-                  <td data-label="Modelo">{a.model || '-'}</td>
+          )}
+          {companyId && <CompanyAutofill companyId={companyId} />}
+          {noConnection ? (
+            <p className="notice">
+              {me.isMaster ? (
+                <>
+                  Nenhuma conexão de IA ainda. <a href="/bots/connections">Adicionar conexão</a>
+                </>
+              ) : (
+                'Peça ao master da agência para adicionar uma conexão de IA.'
+              )}
+            </p>
+          ) : (
+            <form className="inline" onSubmit={create} aria-label="Novo agente de IA">
+              <label>
+                Nome do agente
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Ex.: Vendas"
+                  maxLength={60}
+                  required
+                />
+              </label>
+              <button className="primary" type="submit" disabled={connections === null}>
+                <Icon name="plus" />
+                Novo agente
+              </button>
+            </form>
+          )}
+          <ErrorLine error={error} />
+          {failed ? (
+            <p className="empty">Não foi possível carregar os agentes de IA.</p>
+          ) : list === null ? (
+            <p className="empty">Carregando…</p>
+          ) : list.length === 0 ? (
+            <p className="empty">
+              <Icon name="bot" size={28} />
+              <strong>Nenhum agente de IA ainda.</strong>
+            </p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Agente</th>
+                  <th>Conexão</th>
+                  <th>Modelo</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+              </thead>
+              <tbody>
+                {list.map((a) => (
+                  <tr key={a.id}>
+                    <td data-label="Agente">
+                      <a href={`/bots/ai/${a.id}`}>{a.name}</a>
+                    </td>
+                    <td data-label="Conexão">{a.connection.name}</td>
+                    <td data-label="Modelo">{a.model || '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </BotTabs>
       </main>
     </div>
   );

@@ -227,9 +227,6 @@ button.link {
     0 2px 6px #1828310c;
   border-color: var(--rim);
 }
-.page .bot-tabs {
-  margin: 14px 0 18px;
-}
 .ai-list {
   list-style: none;
   padding: 0;

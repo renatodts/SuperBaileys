@@ -1,5 +1,6 @@
 'use client';
 
+import { SortableList } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import {
@@ -359,11 +360,18 @@ function StageEditor({
   }
 
   return (
-    <Modal label="Editar etapas" onClose={onClose}>
-      <h2>Etapas do funil</h2>
-      <ol className="stage-list">
-        {board.stages.map((s, i) => (
-          <li key={s.id}>
+    <Modal label="Etapas do funil" title="Etapas do funil" onClose={onClose}>
+      {/* 38-base-components criteria 1-4: drag a handle (mouse, finger or keyboard), one move at a time */}
+      <SortableList
+        className="stage-list"
+        label="Etapas do funil"
+        items={board.stages}
+        getId={(s) => s.id}
+        getLabel={(s) => s.name}
+        onMove={(id, after) => run(() => api(`/stages/${id}`, { method: 'PATCH', body: { after } }))}
+        renderItem={(s, { handle }) => (
+          <>
+            {handle}
             <input
               aria-label={`Nome da etapa ${s.name}`}
               value={names[s.id] ?? s.name}
@@ -380,26 +388,6 @@ function StageEditor({
                 }
               }}
             />
-            <button
-              type="button"
-              className="icon-button"
-              disabled={i === 0}
-              onClick={() =>
-                void run(() => api(`/stages/${s.id}`, { method: 'PATCH', body: { move: 'left' } }))
-              }
-            >
-              ←<span className="sr">Mover {s.name} para a esquerda</span>
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              disabled={i === board.stages.length - 1}
-              onClick={() =>
-                void run(() => api(`/stages/${s.id}`, { method: 'PATCH', body: { move: 'right' } }))
-              }
-            >
-              →<span className="sr">Mover {s.name} para a direita</span>
-            </button>
             <ConfirmButton
               label="Excluir"
               question={`Excluir a etapa "${s.name}"? Só é possível sem negócios nela.`}
@@ -407,9 +395,9 @@ function StageEditor({
                 await run(() => api(`/stages/${s.id}`, { method: 'DELETE' }));
               }}
             />
-          </li>
-        ))}
-      </ol>
+          </>
+        )}
+      />
       <form
         className="inline"
         onSubmit={(e) => {
@@ -430,11 +418,6 @@ function StageEditor({
         <button type="submit">Adicionar</button>
       </form>
       <ErrorLine error={error} />
-      <div className="row-actions">
-        <button type="button" onClick={onClose}>
-          Fechar
-        </button>
-      </div>
     </Modal>
   );
 }

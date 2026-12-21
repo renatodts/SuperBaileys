@@ -1,5 +1,6 @@
 'use client';
 
+import { SidePanel, SortableList } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import {
@@ -11,7 +12,7 @@ import {
 } from '../../lib/crm';
 import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
-import { ConfirmButton, ErrorLine } from '../ui';
+import { ConfirmButton, ErrorLine, Modal } from '../ui';
 import { errorOf } from './tags';
 
 type CompanyField = FieldDef & { companyId: string; contacts: number };
@@ -179,7 +180,27 @@ export function FieldsAdmin({ companies }: { companies: Me['companies'] }) {
   const [keyTouched, setKeyTouched] = useState(false);
   const [type, setType] = useState<FieldDef['type']>('text');
   const [options, setOptions] = useState('');
+  // the field open in the side panel and its form (38-base-components criterion 9)
   const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ label: '', options: '' });
+  const [askDiscard, setAskDiscard] = useState<string | null>(null);
+  const editingField = fields?.find((f) => f.id === editing) ?? null;
+  const dirty =
+    !!editingField &&
+    (draft.label !== editingField.label ||
+      (editingField.type === 'select' && draft.options !== editingField.options.join('\n')));
+
+  function openEditor(f: CompanyField) {
+    setDraft({ label: f.label, options: f.options.join('\n') });
+    setEditing(f.id);
+  }
+
+  /** "Editar" on a field: never throws away what was typed for another one without asking. */
+  function edit(f: CompanyField) {
+    if (editing === f.id) return;
+    if (dirty) setAskDiscard(f.id);
+    else openEditor(f);
+  }
 
   async function run(fn: () => Promise<unknown>) {
     setError(null);
@@ -222,17 +243,16 @@ export function FieldsAdmin({ companies }: { companies: Me['companies'] }) {
     }
   }
 
-  async function save(e: React.FormEvent<HTMLFormElement>, f: CompanyField) {
+  async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const data = new FormData(e.currentTarget);
+    const f = editingField;
+    if (!f) return;
     const ok = await run(() =>
       api(`/custom-fields/${f.id}`, {
         method: 'PATCH',
         body: {
-          label: String(data.get('label') ?? ''),
-          ...(f.type === 'select'
-            ? { options: optionList(String(data.get('options') ?? '')) }
-            : {}),
+          label: draft.label,
+          ...(f.type === 'select' ? { options: optionList(draft.options) } : {}),
         },
       }),
     );
@@ -313,55 +333,37 @@ export function FieldsAdmin({ companies }: { companies: Me['companies'] }) {
       {!fields && <p className="muted">Carregando campos…</p>}
       {fields && fields.length === 0 && <p className="empty">Nenhum campo ainda.</p>}
       {fields && fields.length > 0 && (
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Campo</th>
-                <th scope="col">Chave</th>
-                <th scope="col">Tipo</th>
-                <th scope="col">Contatos</th>
-                <th scope="col">
-                  <span className="sr">Ações</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {fields.map((f, i) =>
-                editing === f.id ? (
-                  <tr key={f.id} className="editing">
-                    <td colSpan={5}>
-                      <form
-                        className="inline"
-                        onSubmit={(e) => void save(e, f)}
-                        aria-label={`Editar ${f.label}`}
-                      >
-                        <label>
-                          Nome do campo
-                          <input name="label" defaultValue={f.label} required maxLength={40} />
-                        </label>
-                        {f.type === 'select' && (
-                          <label>
-                            Opções (uma por linha)
-                            <textarea
-                              name="options"
-                              rows={4}
-                              defaultValue={f.options.join('\n')}
-                              required
-                            />
-                          </label>
-                        )}
-                        <button className="primary" type="submit">
-                          Salvar
-                        </button>
-                        <button type="button" onClick={() => setEditing(null)}>
-                          Cancelar
-                        </button>
-                      </form>
-                    </td>
-                  </tr>
-                ) : (
-                  <tr key={f.id}>
+        <div className="side-panel-host">
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <span className="sr">Ordem</span>
+                  </th>
+                  <th scope="col">Campo</th>
+                  <th scope="col">Chave</th>
+                  <th scope="col">Tipo</th>
+                  <th scope="col">Contatos</th>
+                  <th scope="col">
+                    <span className="sr">Ações</span>
+                  </th>
+                </tr>
+              </thead>
+              {/* 38-base-components criterion 9: drag a handle (mouse, finger or keyboard) */}
+              <SortableList
+                as="tbody"
+                label="Campos da empresa"
+                items={fields}
+                getId={(f) => f.id}
+                getLabel={(f) => f.label}
+                disabled={editing !== null}
+                onMove={(id, after) =>
+                  run(() => api(`/custom-fields/${id}`, { method: 'PATCH', body: { after } }))
+                }
+                renderItem={(f, { handle }) => (
+                  <>
+                    <td className="sort-cell">{handle}</td>
                     <td>
                       {f.label}
                       {f.type === 'select' && <div className="muted">{f.options.join(', ')}</div>}
@@ -375,35 +377,10 @@ export function FieldsAdmin({ companies }: { companies: Me['companies'] }) {
                       <span className="row-actions">
                         <button
                           type="button"
-                          aria-label={`Subir ${f.label}`}
-                          disabled={i === 0}
-                          onClick={() =>
-                            void run(() =>
-                              api(`/custom-fields/${f.id}`, {
-                                method: 'PATCH',
-                                body: { move: 'up' },
-                              }),
-                            )
-                          }
+                          aria-label={`Editar ${f.label}`}
+                          aria-expanded={editing === f.id}
+                          onClick={() => edit(f)}
                         >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Descer ${f.label}`}
-                          disabled={i === fields.length - 1}
-                          onClick={() =>
-                            void run(() =>
-                              api(`/custom-fields/${f.id}`, {
-                                method: 'PATCH',
-                                body: { move: 'down' },
-                              }),
-                            )
-                          }
-                        >
-                          ↓
-                        </button>
-                        <button type="button" onClick={() => setEditing(f.id)}>
                           Editar
                         </button>
                         <ConfirmButton
@@ -415,12 +392,88 @@ export function FieldsAdmin({ companies }: { companies: Me['companies'] }) {
                         />
                       </span>
                     </td>
-                  </tr>
-                ),
-              )}
-            </tbody>
-          </table>
+                  </>
+                )}
+              />
+            </table>
+          </div>
+          <SidePanel
+            open={editingField !== null}
+            onClose={() => setEditing(null)}
+            title="Editar campo"
+            footer={
+              <>
+                <button className="primary" type="submit" form="field-edit-form">
+                  Salvar
+                </button>
+                <button type="button" onClick={() => setEditing(null)}>
+                  Cancelar
+                </button>
+              </>
+            }
+          >
+            {editingField && (
+              <form
+                id="field-edit-form"
+                className="field-edit"
+                onSubmit={(e) => void save(e)}
+                aria-label={`Editar ${editingField.label}`}
+              >
+                <label>
+                  Nome do campo
+                  <input
+                    required
+                    maxLength={40}
+                    value={draft.label}
+                    onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
+                  />
+                </label>
+                <p className="muted">
+                  Chave <code>{editingField.key}</code> ·{' '}
+                  {FIELD_TYPES.find((t) => t.value === editingField.type)?.label}
+                </p>
+                {editingField.type === 'select' && (
+                  <label>
+                    Opções (uma por linha)
+                    <textarea
+                      required
+                      rows={6}
+                      value={draft.options}
+                      onChange={(e) => setDraft((d) => ({ ...d, options: e.target.value }))}
+                    />
+                  </label>
+                )}
+              </form>
+            )}
+          </SidePanel>
         </div>
+      )}
+      {askDiscard && (
+        <Modal
+          label="Descartar as alterações?"
+          title="Descartar as alterações?"
+          onClose={() => setAskDiscard(null)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="danger"
+                onClick={() => {
+                  const next = fields?.find((f) => f.id === askDiscard);
+                  setAskDiscard(null);
+                  if (next) openEditor(next);
+                }}
+              >
+                Descartar
+              </button>
+              <button type="button" onClick={() => setAskDiscard(null)}>
+                Continuar editando
+              </button>
+            </>
+          }
+        >
+          <p>O que você digitou em {editingField?.label} ainda não foi salvo.</p>
+        </Modal>
       )}
     </section>
   );

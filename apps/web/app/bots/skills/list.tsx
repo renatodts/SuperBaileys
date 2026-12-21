@@ -92,138 +92,139 @@ export function SkillList({ me }: { me: Me }) {
       <TopBar me={me} current="bots" />
       <main className="page bots ai-page skills-page">
         <h1>Bots</h1>
-        <BotTabs me={me} current="skills" />
-        <p className="muted">
-          Skills são instruções longas que o agente de IA lê só quando precisa, por exemplo a
-          política de trocas ou a tabela de frete. Marque-as na página de cada agente.
-        </p>
-        {companies.length > 1 && (
-          <label className="company-pick">
-            Empresa
-            <select
-              value={companyId}
-              onChange={(e) => {
-                setEditing(null);
-                setCompanyId(e.target.value);
-              }}
-            >
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {editing ? (
-          <SkillForm
-            key={editing.id ?? 'new'}
-            title={editing.id ? 'Editar skill' : 'Nova skill'}
-            initial={editing.draft}
-            onSave={save}
-            onCancel={() => setEditing(null)}
-          />
-        ) : (
-          <div className="row-actions">
-            <button
-              type="button"
-              className="primary"
-              onClick={() => setEditing({ id: null, draft: EMPTY })}
-            >
-              <Icon name="plus" />
-              Nova skill
-            </button>
-          </div>
-        )}
-        <ErrorLine error={error} />
-        {failed ? (
-          <p className="empty">Não foi possível carregar as skills.</p>
-        ) : lists === null ? (
-          <p className="empty">Carregando…</p>
-        ) : (
-          <>
-            {lists.skills.length === 0 ? (
-              <p className="empty">
-                <strong>Nenhuma skill ainda.</strong>
-              </p>
-            ) : (
-              <table aria-label="Skills da empresa">
-                <thead>
-                  <tr>
-                    <th>Skill</th>
-                    <th>Quando usar</th>
-                    <th>Tamanho</th>
-                    <th>Agentes</th>
-                    <th aria-label="Ações" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {lists.skills.map((s) => (
-                    <tr key={s.id}>
-                      <td data-label="Skill">
-                        <button type="button" className="link" onClick={() => void open(s.id)}>
-                          {s.name}
-                        </button>
-                      </td>
-                      <td data-label="Quando usar">{s.when}</td>
-                      <td data-label="Tamanho">{sizeText(s.size)}</td>
-                      <td data-label="Agentes">{s.agents}</td>
-                      <td data-label="Ações" className="row-actions">
-                        <button type="button" onClick={() => void open(s.id)}>
-                          Editar
-                        </button>
-                        <ConfirmButton
-                          label="Excluir"
-                          question={deleteQuestion(s.name, s.agents)}
-                          onConfirm={() => remove(s.id)}
-                        />
-                      </td>
+        <BotTabs me={me} current="skills">
+          <p className="muted">
+            Skills são instruções longas que o agente de IA lê só quando precisa, por exemplo a
+            política de trocas ou a tabela de frete. Marque-as na página de cada agente.
+          </p>
+          {companies.length > 1 && (
+            <label className="company-pick">
+              Empresa
+              <select
+                value={companyId}
+                onChange={(e) => {
+                  setEditing(null);
+                  setCompanyId(e.target.value);
+                }}
+              >
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {editing ? (
+            <SkillForm
+              key={editing.id ?? 'new'}
+              title={editing.id ? 'Editar skill' : 'Nova skill'}
+              initial={editing.draft}
+              onSave={save}
+              onCancel={() => setEditing(null)}
+            />
+          ) : (
+            <div className="row-actions">
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setEditing({ id: null, draft: EMPTY })}
+              >
+                <Icon name="plus" />
+                Nova skill
+              </button>
+            </div>
+          )}
+          <ErrorLine error={error} />
+          {failed ? (
+            <p className="empty">Não foi possível carregar as skills.</p>
+          ) : lists === null ? (
+            <p className="empty">Carregando…</p>
+          ) : (
+            <>
+              {lists.skills.length === 0 ? (
+                <p className="empty">
+                  <strong>Nenhuma skill ainda.</strong>
+                </p>
+              ) : (
+                <table aria-label="Skills da empresa">
+                  <thead>
+                    <tr>
+                      <th>Skill</th>
+                      <th>Quando usar</th>
+                      <th>Tamanho</th>
+                      <th>Agentes</th>
+                      <th aria-label="Ações" />
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            <h2>Skills globais</h2>
-            {lists.global.length === 0 ? (
-              <p className="muted">Nenhuma skill global na instalação.</p>
-            ) : (
-              <table aria-label="Skills globais">
-                <thead>
-                  <tr>
-                    <th>Skill</th>
-                    <th>Quando usar</th>
-                    <th>Tamanho</th>
-                    {lists.canHide && <th>Agência</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {lists.global.map((s) => (
-                    <tr key={s.id}>
-                      <td data-label="Skill">
-                        {s.name}
-                        {s.hidden && <span className="muted"> · Escondida pela agência</span>}
-                      </td>
-                      <td data-label="Quando usar">{s.when}</td>
-                      <td data-label="Tamanho">{sizeText(s.size)}</td>
-                      {lists.canHide && (
-                        <td data-label="Agência">
-                          <label className="check">
-                            <input
-                              type="checkbox"
-                              checked={!s.hidden}
-                              onChange={(e) => void hide(s.id, !e.target.checked)}
-                            />
-                            Mostrar para a agência
-                          </label>
+                  </thead>
+                  <tbody>
+                    {lists.skills.map((s) => (
+                      <tr key={s.id}>
+                        <td data-label="Skill">
+                          <button type="button" className="link" onClick={() => void open(s.id)}>
+                            {s.name}
+                          </button>
                         </td>
-                      )}
+                        <td data-label="Quando usar">{s.when}</td>
+                        <td data-label="Tamanho">{sizeText(s.size)}</td>
+                        <td data-label="Agentes">{s.agents}</td>
+                        <td data-label="Ações" className="row-actions">
+                          <button type="button" onClick={() => void open(s.id)}>
+                            Editar
+                          </button>
+                          <ConfirmButton
+                            label="Excluir"
+                            question={deleteQuestion(s.name, s.agents)}
+                            onConfirm={() => remove(s.id)}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              <h2>Skills globais</h2>
+              {lists.global.length === 0 ? (
+                <p className="muted">Nenhuma skill global na instalação.</p>
+              ) : (
+                <table aria-label="Skills globais">
+                  <thead>
+                    <tr>
+                      <th>Skill</th>
+                      <th>Quando usar</th>
+                      <th>Tamanho</th>
+                      {lists.canHide && <th>Agência</th>}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </>
-        )}
+                  </thead>
+                  <tbody>
+                    {lists.global.map((s) => (
+                      <tr key={s.id}>
+                        <td data-label="Skill">
+                          {s.name}
+                          {s.hidden && <span className="muted"> · Escondida pela agência</span>}
+                        </td>
+                        <td data-label="Quando usar">{s.when}</td>
+                        <td data-label="Tamanho">{sizeText(s.size)}</td>
+                        {lists.canHide && (
+                          <td data-label="Agência">
+                            <label className="check">
+                              <input
+                                type="checkbox"
+                                checked={!s.hidden}
+                                onChange={(e) => void hide(s.id, !e.target.checked)}
+                              />
+                              Mostrar para a agência
+                            </label>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </>
+          )}
+        </BotTabs>
       </main>
     </div>
   );
