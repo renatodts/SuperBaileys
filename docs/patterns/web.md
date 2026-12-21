@@ -25,10 +25,10 @@ How the panel's code is put together; look, focus, keyboard and tooltips are in 
 
 - Wrap each call in `run()` from `useRunner()` (`app/ui.tsx`) and show `<ErrorLine error={error} />`;
   `busy` blocks a second submit. Pass a screen's own error map when it has one.
-- Show "Salvo" or move a card only after the api answered OK; on failure put the old state back.
+- Show the saved state or move a card only after the api answered OK; on failure put the old state back.
   A screen that showed success for a refused request was a review finding three times (10, 13).
 - After an action, refresh what the action changed, including controls that no longer apply
-  (09-sales review 1: "Excluir" still offered after a deal existed).
+  (09-sales review 1: Delete still offered after a deal existed).
 - Keep the field being typed in editable while the request runs (ui-guidelines, Focus 2).
 
 ## Texts
@@ -38,7 +38,7 @@ How the panel's code is put together; look, focus, keyboard and tooltips are in 
 - Each area has `<area>ErrorText(code, body)` in `apps/web/lib/<area>.ts` mapping every api error
   code to a sentence; a new api code gets its line there in the same change.
 - Audit sentences live in `auditSentence` (`apps/web/lib/accounts.ts`); deal history in
-  `dealActivityText` (`apps/web/lib/sales.ts`), reused by Auditoria.
+  `dealActivityText` (`apps/web/lib/sales.ts`), reused by the audit log.
 
 ## Components and styles
 

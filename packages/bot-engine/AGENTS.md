@@ -2,7 +2,7 @@
 
 Pure bot logic with no IO: the flow JSON contract and its validation, flow execution, business
 hours, the "Chat com IA" prompt and answer reading, and the AI tool catalog. The worker and the
-editor's "Testar" (api) run the same code, so a test here covers both.
+editor's Test chat (api) run the same code, so a test here covers both.
 
 ## Entry files
 
@@ -11,7 +11,7 @@ editor's "Testar" (api) run the same code, so a test here covers both.
 - `src/hours.ts` - business hours in the agent's time zone
 - `src/ai.ts` - prompt, one tool per route (`route_<name>`), reading the model's answer
 - `src/tools.ts` - tool catalog, pure tools (date and time, calculator), executor
-- `src/web-tools.ts` - limits and privacy rules around "Ler página" and "Busca na web"
+- `src/web-tools.ts` - limits and privacy rules around the read-page and web-search tools
 
 ## Rules that bind it
 
