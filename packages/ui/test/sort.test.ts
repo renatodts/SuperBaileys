@@ -4,6 +4,8 @@ import {
   AUTO_SCROLL_MAX_PX,
   afterOf,
   autoScrollStep,
+  boardDrop,
+  boardKeyMove,
   DRAG_START_PX,
   dragStarted,
   dropIndex,
@@ -91,5 +93,42 @@ describe('autoScrollStep', () => {
   it('shrinks the edge zone in a short container so its middle never scrolls', () => {
     expect(autoScrollStep(45, 0, 90)).toBe(0);
     expect(autoScrollStep(2, 0, 90)).toBeLessThan(0);
+  });
+});
+
+describe('board drag (48-screen-layout criteria 34-36)', () => {
+  const cols = [
+    { left: 0, right: 100, mids: [10, 30, 50] },
+    { left: 120, right: 220, mids: [10, 30] },
+    { left: 240, right: 340, mids: [] },
+  ];
+
+  it('lands in the column under the pointer, or the nearest one between columns', () => {
+    expect(boardDrop(150, 20, cols, { col: 0, index: 0 })).toEqual({ col: 1, index: 1 });
+    expect(boardDrop(110, 40, cols, { col: 0, index: 0 })).toEqual({ col: 0, index: 1 });
+    expect(boardDrop(118, 40, cols, { col: 0, index: 0 })).toEqual({ col: 1, index: 2 });
+    expect(boardDrop(500, 0, cols, { col: 0, index: 0 })).toEqual({ col: 2, index: 0 });
+    expect(boardDrop(10, 0, [], { col: 0, index: 0 })).toBeNull();
+  });
+
+  it('skips the dragged card in its own column only', () => {
+    // the card drawn at index 0 of column 0: the other two midpoints count
+    expect(boardDrop(50, 60, cols, { col: 0, index: 0 })).toEqual({ col: 0, index: 2 });
+    expect(boardDrop(170, 60, cols, { col: 0, index: 0 })).toEqual({ col: 1, index: 2 });
+  });
+
+  it('moves a picked card with the keys, clamped to the columns', () => {
+    const lengths = [2, 3, 0];
+    expect(boardKeyMove({ col: 0, index: 1 }, 'ArrowUp', lengths)).toEqual({ col: 0, index: 0 });
+    expect(boardKeyMove({ col: 0, index: 0 }, 'ArrowUp', lengths)).toEqual({ col: 0, index: 0 });
+    expect(boardKeyMove({ col: 0, index: 2 }, 'ArrowDown', lengths)).toEqual({ col: 0, index: 2 });
+    expect(boardKeyMove({ col: 0, index: 2 }, 'ArrowRight', lengths)).toEqual({ col: 1, index: 2 });
+    expect(boardKeyMove({ col: 1, index: 3 }, 'ArrowRight', lengths)).toEqual({ col: 2, index: 0 });
+    expect(boardKeyMove({ col: 2, index: 0 }, 'ArrowRight', lengths)).toEqual({ col: 2, index: 0 });
+    expect(boardKeyMove({ col: 1, index: 3 }, 'ArrowLeft', lengths)).toEqual({ col: 0, index: 2 });
+    expect(boardKeyMove({ col: 0, index: 0 }, 'ArrowLeft', lengths)).toEqual({ col: 0, index: 0 });
+    expect(boardKeyMove({ col: 1, index: 2 }, 'Home', lengths)).toEqual({ col: 1, index: 0 });
+    expect(boardKeyMove({ col: 1, index: 0 }, 'End', lengths)).toEqual({ col: 1, index: 3 });
+    expect(boardKeyMove({ col: 1, index: 0 }, 'x', lengths)).toBeNull();
   });
 });

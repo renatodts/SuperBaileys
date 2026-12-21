@@ -372,6 +372,8 @@ describe('S1: the board and creating and moving deals', () => {
           contactId: c.inW,
           title: `Lote ${i}`,
           updatedAt: new Date(Date.UTC(2026, 0, 1, 0, i)),
+          // the stage's manual order (48-screen-layout criterion 24): Lote 51 on top
+          position: 51 - i,
         })),
       );
     });
@@ -562,6 +564,92 @@ describe('S2: edit, win, lose, reopen and history', () => {
         .insert(schema.companyMembers)
         .values({ agencyId: id.agency, companyId: id.x, userId: id.dora, role: 'agent' }),
     );
+  });
+});
+
+describe('S9: manual deal order (48-screen-layout criteria 24-31, 33)', () => {
+  const ids = async (stage: number) =>
+    ((await board('mara', `?companyId=${id.w}`)).stages[stage]?.items ?? []).map((i) => i.id);
+  const stageId = async (stage: number) =>
+    (await board('mara', `?companyId=${id.w}`)).stages[stage]?.id ?? '';
+
+  it('puts new deals on top and moves one after a sibling without touching it otherwise (25, 26, 29, 33)', async () => {
+    const s1 = await stageId(1);
+    const a = await newDeal('mara', { contactId: c.inW, title: 'Ordem A', stageId: s1 });
+    const b = await newDeal('mara', { contactId: c.inW, title: 'Ordem B', stageId: s1 });
+    const d = await newDeal('mara', { contactId: c.inW, title: 'Ordem C', stageId: s1 });
+    expect((await ids(1)).slice(0, 3)).toEqual([d, b, a]);
+    const mara = await as('mara');
+    const before = (await mara.get(`/deals/${d}`)).json();
+    events.length = 0;
+    const res = await mara.patch(`/deals/${d}`, { after: a });
+    expect(res.statusCode, res.body).toBe(200);
+    expect((await ids(1)).slice(0, 3)).toEqual([b, a, d]);
+    const after = (await mara.get(`/deals/${d}`)).json();
+    expect(after.updatedAt).toBe(before.updatedAt);
+    expect((await auditRows(d)).map((r) => r.action)).toEqual(['deal.create']);
+    await waitFor(() => events.some((e) => e.dealId === d));
+    expect(events.find((e) => e.dealId === d)?.kind).toBe('deal');
+    // between two siblings, then first
+    expect((await mara.patch(`/deals/${d}`, { after: b })).statusCode).toBe(200);
+    expect((await ids(1)).slice(0, 3)).toEqual([b, d, a]);
+    expect((await mara.patch(`/deals/${a}`, { after: null })).statusCode).toBe(200);
+    expect((await ids(1)).slice(0, 3)).toEqual([a, b, d]);
+  });
+
+  it('moves to another stage at a place, or on top with stageId alone, and writes deal.move (27, 29)', async () => {
+    const [s1, s2] = [await stageId(1), await stageId(2)];
+    const x = await newDeal('mara', { contactId: c.inW, title: 'Destino X', stageId: s2 });
+    const y = await newDeal('mara', { contactId: c.inW, title: 'Destino Y', stageId: s2 });
+    const m = await newDeal('mara', { contactId: c.inW, title: 'Mover M', stageId: s1 });
+    const mara = await as('mara');
+    expect((await mara.patch(`/deals/${m}`, { stageId: s2, after: y })).statusCode).toBe(200);
+    expect((await ids(2)).slice(0, 3)).toEqual([y, m, x]);
+    expect((await auditRows(m)).map((r) => r.action)).toEqual(['deal.create', 'deal.move']);
+    const n = await newDeal('mara', { contactId: c.inW, title: 'Mover N', stageId: s1 });
+    expect((await mara.patch(`/deals/${n}`, { stageId: s2 })).statusCode).toBe(200);
+    expect((await ids(2))[0]).toBe(n);
+  });
+
+  it('refuses itself with 400, a sibling gone, elsewhere or of another company with 409 (30, 31)', async () => {
+    const [s1, s2] = [await stageId(1), await stageId(2)];
+    const p = await newDeal('mara', { contactId: c.inW, title: 'Recusa P', stageId: s1 });
+    const q = await newDeal('mara', { contactId: c.inW, title: 'Recusa Q', stageId: s2 });
+    const mara = await as('mara');
+    const order = await ids(1);
+    const self = await mara.patch(`/deals/${p}`, { after: p });
+    expect(self.statusCode).toBe(400);
+    const elsewhere = await mara.patch(`/deals/${p}`, { after: q });
+    expect(elsewhere.statusCode).toBe(409);
+    expect(elsewhere.json()).toEqual({ error: 'order_changed' });
+    expect((await mara.del(`/deals/${q}`)).statusCode).toBe(204);
+    expect((await mara.patch(`/deals/${p}`, { stageId: s2, after: q })).statusCode).toBe(409);
+    expect(await ids(1)).toEqual(order);
+    // ana sees only company X: a deal of company W is as good as missing
+    const mine = await newDeal('ana', { contactId: c.alvaro, title: 'Da Ana' });
+    const res = await (await as('ana')).patch(`/deals/${mine}`, { after: p });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: 'order_changed' });
+  });
+
+  it('renumbers a stage whose neighbours are too close and still lands where asked (28)', async () => {
+    const s3 = await stageId(3);
+    const [e, f, g] = [
+      await newDeal('mara', { contactId: c.inW, title: 'Junto E', stageId: s3 }),
+      await newDeal('mara', { contactId: c.inW, title: 'Junto F', stageId: s3 }),
+      await newDeal('mara', { contactId: c.inW, title: 'Junto G', stageId: s3 }),
+    ];
+    // E and F right next to each other, G anywhere after: G moves between them
+    await withSystem(owner.db, async (tx) => {
+      await tx.update(schema.deals).set({ position: -1000 }).where(eq(schema.deals.id, e));
+      await tx
+        .update(schema.deals)
+        .set({ position: -1000 + 1e-12 })
+        .where(eq(schema.deals.id, f));
+    });
+    const res = await (await as('mara')).patch(`/deals/${g}`, { after: e });
+    expect(res.statusCode, res.body).toBe(200);
+    expect((await ids(3)).slice(0, 3)).toEqual([e, g, f]);
   });
 });
 

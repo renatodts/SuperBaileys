@@ -252,11 +252,12 @@ export async function getBoard(
   const rows = await tx.execute<DealRow>(sql`
     select * from (
       select ${DEAL_COLUMNS},
-        row_number() over (partition by d.stage_id order by d.updated_at desc, d.id desc) as rn
+        d.position as sort_position,
+        row_number() over (partition by d.stage_id order by d.position, d.id) as rn
       from ${DEAL_FROM}
       where d.pipeline_id = ${p.id}::uuid and ${where}
     ) x where x.rn <= ${DEAL_PAGE}
-    order by x.updated_at desc, x.id desc
+    order by x.sort_position, x.id
   `);
   const byStage = new Map<string, DealItem[]>();
   for (const r of rows) {
@@ -285,7 +286,7 @@ export async function getBoard(
 }
 
 /**
- * One page of deals (criteria 4, 23, 24): of a stage (newest change first, status `open` by
+ * One page of deals (criteria 4, 23, 24): of a stage (manual order, 48-screen-layout, status `open` by
  * default) or of a contact (every status unless asked; open first, then newest change).
  */
 export async function listDeals(
@@ -309,7 +310,8 @@ export async function listDeals(
     if (!s) throw new InboxError(404, 'not_found');
     assertMember(actor, s.companyId);
     scope = sql`d.stage_id = ${s.id}::uuid`;
-    order = sql`d.updated_at desc, d.id desc`;
+    // 48-screen-layout criterion 24: the manual order of the stage
+    order = sql`d.position, d.id`;
     f = { ...input, status: input.status ?? 'open' };
   } else if (input.contactId) {
     const [c] = await tx.select().from(contacts).where(eq(contacts.id, input.contactId));
@@ -338,6 +340,71 @@ export async function listDeals(
     page,
     pageSize: DEAL_PAGE,
   };
+}
+
+// ------------------------------------------------------------------ order (48-screen-layout)
+
+/** Under this gap between two neighbours the stage is renumbered first (door 1, AD-064). */
+export const POSITION_EPSILON = 1e-9;
+
+/**
+ * The position between two neighbours in a stage (`null` = no neighbour on that side), or null
+ * when the gap is too small to split and the stage must be renumbered first.
+ */
+export function positionBetween(before: number | null, next: number | null): number | null {
+  if (before === null) return next === null ? 0 : next - 1;
+  if (next === null) return before + 1;
+  if (next - before < POSITION_EPSILON) return null;
+  return (before + next) / 2;
+}
+
+/** The top of a stage (criterion 25): its lowest position minus one, 0 when it is empty. */
+export async function topPosition(tx: Tx, stageId: string, exceptId?: string): Promise<number> {
+  const [r] = await tx.execute<{ p: number | string | null }>(sql`
+    select min(position) as p from deals
+    where stage_id = ${stageId}::uuid
+      ${exceptId ? sql`and id <> ${exceptId}::uuid` : sql``}
+  `);
+  return r?.p === null || r?.p === undefined ? 0 : Number(r.p) - 1;
+}
+
+/**
+ * Where `dealId` lands right after `after` in `stageId` (`null` = first), in the stage's order
+ * over every status, so each status filter keeps its order (criteria 26-28, 30, 31). `after`
+ * must be another deal of that stage, else 409 `order_changed` (a deal of another company is
+ * invisible through RLS, so it answers the same). The caller holds the stage's lock.
+ */
+async function positionAfter(
+  tx: Tx,
+  stageId: string,
+  dealId: string,
+  after: string | null,
+): Promise<number> {
+  if (after === null) return topPosition(tx, stageId, dealId);
+  for (let round = 0; round < 2; round++) {
+    const [a] = await tx.execute<{ position: number | string }>(sql`
+      select position from deals
+      where id = ${after}::uuid and stage_id = ${stageId}::uuid and id <> ${dealId}::uuid
+    `);
+    if (!a) throw new InboxError(409, 'order_changed');
+    const at = Number(a.position);
+    const [n] = await tx.execute<{ position: number | string }>(sql`
+      select position from deals
+      where stage_id = ${stageId}::uuid and id <> ${dealId}::uuid
+        and (position, id) > (${at}::double precision, ${after}::uuid)
+      order by position, id limit 1
+    `);
+    const p = positionBetween(at, n ? Number(n.position) : null);
+    if (p !== null) return p;
+    // criterion 28: renumber the stage in its current order, then place again
+    await tx.execute(sql`
+      update deals d set position = o.rn from (
+        select id, (row_number() over (order by position, id) - 1)::double precision as rn
+        from deals where stage_id = ${stageId}::uuid and id <> ${dealId}::uuid
+      ) o where o.id = d.id
+    `);
+  }
+  throw new Error('deal position not found after renumbering');
 }
 
 // ------------------------------------------------------------------ deals
@@ -409,6 +476,7 @@ export async function createDeal(tx: Tx, actor: Actor, input: NewDeal): Promise<
       valueCents,
       ownerUserId: ownerId,
       createdBy: actor.id,
+      position: await topPosition(tx, stage.id),
     })
     .returning({ id: deals.id });
   if (!d) throw new Error('deal insert returned nothing');
@@ -458,6 +526,8 @@ export interface DealPatch {
   status?: DealStatus;
   lostReason?: string | null;
   conversationId?: string | null;
+  /** The deal it lands right after in its (new) stage, null = first (48-screen-layout 26-31). */
+  after?: string | null;
 }
 
 /**
@@ -510,11 +580,23 @@ export async function updateDeal(
   }
   if (Object.keys(changes).length) rows.push({ action: 'deal.update', detail: { changes } });
 
-  if (patch.stageId !== undefined && patch.stageId !== d.stageId) {
-    const to = await stageIn(tx, d.pipelineId, patch.stageId);
+  if (patch.after === id) throw new InboxError(400, 'invalid_request');
+  const newStage = patch.stageId !== undefined && patch.stageId !== d.stageId;
+  if (newStage) {
+    const to = await stageIn(tx, d.pipelineId, patch.stageId as string);
     const [from] = await tx.select().from(stages).where(eq(stages.id, d.stageId));
     set.stageId = to.id;
     rows.push({ action: 'deal.move', detail: { from: from?.name ?? null, to: to.name } });
+  }
+  // 48-screen-layout criteria 26-28: a place in the stage; a new stage alone puts it on top.
+  // The stage's lock serialises moves into it.
+  if (newStage || patch.after !== undefined) {
+    const target = set.stageId ?? d.stageId;
+    await tx.select({ id: stages.id }).from(stages).where(eq(stages.id, target)).for('update');
+    set.position =
+      patch.after !== undefined
+        ? await positionAfter(tx, target, id, patch.after)
+        : await topPosition(tx, target, id);
   }
 
   const status = patch.status ?? d.status;
@@ -543,7 +625,12 @@ export async function updateDeal(
     });
   }
 
-  if (rows.length === 0) return null;
+  if (rows.length === 0) {
+    if (set.position === undefined || set.position === d.position) return null;
+    // a move inside the stage: no audit row and the deal's last change stays (criteria 26, 29)
+    await tx.update(deals).set({ position: set.position }).where(eq(deals.id, id));
+    return { agencyId: d.agencyId, companyId: d.companyId, dealId: id, contactId: d.contactId };
+  }
   await tx
     .update(deals)
     .set({ ...set, updatedAt: new Date() })
