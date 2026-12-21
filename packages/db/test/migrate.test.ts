@@ -62,6 +62,7 @@ describe('runMigrations (criterion 8)', () => {
       'ai_usage',
       'audit_log',
       'bot_agents',
+      'bot_builder_applies',
       'bot_runs',
       'companies',
       'company_members',

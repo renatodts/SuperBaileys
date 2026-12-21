@@ -29,6 +29,8 @@ export interface ToolRun {
   simulated?: boolean;
   /** Stop the turn now: its answer must be discarded (18-ai-tools criterion 14). */
   stop?: boolean;
+  /** End the turn after this call when no other call of the same answer follows it. */
+  stopLast?: boolean;
 }
 
 export interface ToolTrace {
@@ -52,6 +54,8 @@ export interface LoopInput {
   /** True for a call that ends the turn (a route); such a call is never executed. */
   isFinal: (name: string) => boolean;
   execute: (call: ToolCall) => Promise<ToolRun>;
+  /** Before each model call: a code ends the turn as that error (a budget spent on the way). */
+  beforeCall?: (tokens: number) => Promise<string | null>;
   /** After each model call, ok or failed (one `ai_usage` row each). */
   onCall?: (usage: CallUsage) => Promise<void>;
   limits?: LoopLimits;
@@ -96,6 +100,8 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
     if (calls >= limits.modelCalls || now() - started > limits.deadlineMs) {
       return done({ kind: 'error' as const, code: 'ai_timeout' });
     }
+    const refused = await input.beforeCall?.(tokens);
+    if (refused) return done({ kind: 'error' as const, code: refused });
     calls += 1;
     const t0 = now();
     let answer: ChatResult;
@@ -103,6 +109,15 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
       answer = await input.client.chat(input.conn, {
         ...input.request,
         messages,
+        // a long call never runs past the turn's own limit (50-bot-builder criterion 4)
+        ...(input.request.timeoutMs
+          ? {
+              timeoutMs: Math.max(
+                1_000,
+                Math.min(input.request.timeoutMs, limits.deadlineMs - (now() - started)),
+              ),
+            }
+          : {}),
         tools: offerAll ? input.request.tools : finalTools,
       });
     } catch (err) {
@@ -162,7 +177,8 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
           simulated: r.simulated ?? false,
           content: r.content,
         });
-        if (r.stop) return done({ kind: 'stopped' as const });
+        if (r.stop || (r.stopLast && call === sent.at(-1)))
+          return done({ kind: 'stopped' as const });
         content = r.content;
       }
       messages.push({ role: 'tool', tool_call_id: call.id, content });

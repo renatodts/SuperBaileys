@@ -1,0 +1,160 @@
+/* The bot builder's panel and preview (50-bot-builder, AD-065). Bubbles reuse .tline (bots.css). */
+.builder-open svg {
+  color: var(--accent);
+}
+.builder-main {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.builder-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  /* never squeezed by what comes under it: the last message stays in view */
+  flex: none;
+  min-height: 120px;
+  max-height: 46dvh;
+  position: relative;
+}
+.builder-lines .tline {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.builder-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  white-space: normal;
+}
+.builder-links {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  white-space: normal;
+}
+.builder-form {
+  display: grid;
+  gap: 8px;
+}
+.builder-form textarea {
+  width: 100%;
+  resize: vertical;
+}
+.builder-model {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+.builder-model select {
+  min-width: 0;
+  max-width: 100%;
+}
+.builder-undo {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.builder-undo p {
+  margin: 0;
+}
+.builder-preview {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 18px;
+  border-radius: 18px;
+  border: 2px solid var(--accent);
+  background: var(--glass);
+}
+.builder-preview h2,
+.builder-preview > .muted {
+  margin: 0;
+}
+.builder-preview h3 {
+  margin: 8px 0 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.builder-items,
+.builder-changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.builder-changes {
+  gap: 4px;
+  padding: 6px 0 0 18px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.builder-changes del {
+  color: var(--muted);
+}
+.builder-changes ins {
+  text-decoration: none;
+  font-weight: 500;
+}
+.builder-changes details {
+  display: inline-block;
+  max-width: 100%;
+  margin-left: 6px;
+  vertical-align: top;
+}
+.builder-changes details[open] {
+  display: block;
+  margin-left: 0;
+}
+/* a text link, not the app's button-like summary */
+.builder-changes details > summary {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.builder-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.builder-text {
+  margin: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.builder-warning {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--tint);
+}
+.builder-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--tint);
+}
+.builder-board-wait {
+  height: 70dvh;
+}
+/* the AI agent page's tester goes under the settings while the builder takes the side */
+.builder-on .flow-layout {
+  grid-template-columns: minmax(0, 1fr);
+}

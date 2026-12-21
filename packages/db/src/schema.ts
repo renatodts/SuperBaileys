@@ -1027,6 +1027,26 @@ export const kbDocuments = pgTable(
   ],
 );
 
+/**
+ * What an "Aplicar" of the bot builder stored (50-bot-builder door 1): enough to undo it. RLS and
+ * the composite FK live in the hand-written end of `0041_bot_builder.sql`.
+ */
+export const botBuilderApplies = pgTable(
+  'bot_builder_applies',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    summary: text('summary').notNull().default(''),
+    /** `BuilderApplyItem[]` of `builder.ts`. */
+    items: jsonb('items').notNull(),
+    createdAt: createdAt(),
+    undoneAt: timestamp('undone_at', { withTimezone: true }),
+  },
+  (t) => [index('bot_builder_applies_company_idx').on(t.companyId, t.createdAt)],
+);
+
 /** A searchable passage of a document (criterion 5); `tsv` from `searchForm` (criterion 9). */
 export const kbChunks = pgTable(
   'kb_chunks',

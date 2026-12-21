@@ -2,6 +2,7 @@
 
 import { Drawer } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { clearSessions } from '../lib/builder';
 import { api } from '../lib/client';
 import { activeAgencyName, navItems } from '../lib/nav';
 import type { Me, NumberItem } from '../lib/types';
@@ -81,6 +82,7 @@ export function TopBar({
   const showAgencies = me.agencies.length > 1 && !brand.pinned;
   async function logout() {
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
+    clearSessions(window.sessionStorage);
     window.location.href = '/login';
   }
   async function switchAgency(agencyId: string) {

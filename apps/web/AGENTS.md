@@ -15,6 +15,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
   phone drawer from `@superbaileys/ui`); `app/audit.tsx` - the audit log
 - `app/base.css` (tokens, the "Glass" look) plus one CSS file per area
 - `app/bots/[id]/canvas.tsx` - the flow canvas (`@xyflow/react`, AD-063); its rules in `lib/canvas.ts`
+- `app/bots/builder.tsx` - the bot builder: panel, preview and proposal board (AD-065); its rules in `lib/builder.ts`
 - `lib/` - pure logic the tests reach: `client.ts`, `server.ts`, `shortcuts.ts`, and one module per
   area (`accounts.ts`, `crm.ts`, `sales.ts`, `bots.ts`, `ai.ts`, ...) with its Portuguese texts;
   `nav.ts` is the one list of main navigation items

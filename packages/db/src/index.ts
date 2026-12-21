@@ -13,6 +13,7 @@ export * from './bot-ai.js';
 export * from './bot-reports.js';
 export * from './bot-say.js';
 export * from './branding.js';
+export * from './builder.js';
 export * from './client.js';
 export * from './contacts.js';
 export * from './contacts-csv.js';

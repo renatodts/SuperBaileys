@@ -540,7 +540,7 @@ export interface UsageRow {
   companyId: string;
   agentId: string | null;
   connectionId: string | null;
-  source: 'test' | 'bot' | 'transcribe';
+  source: 'test' | 'bot' | 'transcribe' | 'builder';
   model: string;
   promptTokens: number;
   completionTokens: number;
@@ -578,6 +578,7 @@ export async function usedThisMonth(
   companyId: string,
   connectionId: string,
   now = new Date(),
+  source?: UsageRow['source'],
 ): Promise<number> {
   const { from, to } = monthRange(undefined, now);
   const [r] = await tx
@@ -589,6 +590,7 @@ export async function usedThisMonth(
       and(
         eq(aiUsage.companyId, companyId),
         eq(aiUsage.connectionId, connectionId),
+        source ? eq(aiUsage.source, source) : undefined,
         gte(aiUsage.createdAt, from),
         lt(aiUsage.createdAt, to),
       ),
@@ -760,7 +762,8 @@ async function lockCompanyAgents(tx: Tx, companyId: string) {
     .select({ id: companies.id, agencyId: companies.agencyId })
     .from(companies)
     .where(eq(companies.id, companyId))
-    .for('update');
+    // NO KEY: enough to count and create one at a time, and foreign key checks do not wait for it
+    .for('no key update');
   if (!co) throw new InboxError(404, 'not_found');
   const [{ n } = { n: 0 }] = await tx
     .select({ n: count() })
@@ -781,7 +784,8 @@ async function agentNameTaken(tx: Tx, companyId: string, name: string, except?: 
 export async function createAiAgent(
   tx: Tx,
   a: AiActor,
-  input: { companyId: string; name: string },
+  /** `id`: drawn beforehand by the bot builder, so a flow can name the agent (50-bot-builder). */
+  input: { companyId: string; name: string; id?: string },
 ): Promise<{ id: string }> {
   requireAdminOf(a, input.companyId);
   const name = cleanName(input.name);
@@ -797,6 +801,7 @@ export async function createAiAgent(
   const [row] = await tx
     .insert(aiAgents)
     .values({
+      ...(input.id ? { id: input.id } : {}),
       agencyId: co.agencyId,
       companyId: co.id,
       name,
