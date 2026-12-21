@@ -70,6 +70,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 ## Accounts and white-label
 
 - AD-026 - Agency domain and branding; public brand reads through `SECURITY DEFINER` functions
+- AD-067 - Agency domains from the panel: claim with TXT proof, optional Caddy TLS edge that asks the api
 - AD-060 - Default agency and company: `is_default` flags, created or joined by `/setup`, marked by migration 0038, order and label only; `masterSelf` on agency creation; one card for one item
 
 ## CRM and sales
