@@ -4,7 +4,7 @@
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
-**Break the plan:** pending
+**Break the plan:** round 1 - critical: 0 - high: 4 - H1 left/admin state went stale (`groups.upsert` is only for new groups; re-add, promote and demote of the number were not applied; groups missing from the open fetch never marked left; retries undid newer state): criteria 31-33, External behavior row corrected; H2 group chatter shared the single inbound lane with 1:1 customers: own queue `wa-group-inbound` (criterion 28, door 3); H3 every group file downloaded and kept: group media on demand, `participant` on the fetch job (criterion 29); H4 mentions lost on captions and re-queued repeats: criterion 30
 
 ## Problem
 
@@ -37,6 +37,9 @@ not. Bots never answer in groups.
 | Group chatter floods the waiting queue                                                             | reopen rule in `ingestInbound` (mention, reply to the business, `@todos` only); test                                                     | 7, 8      |
 | One company sees another company's group                                                           | new tables with forced RLS and composite tenant FKs (AD-003); `findRlsGaps` test; api test with two companies                            | 1, 24     |
 | The gateway hammers WhatsApp with metadata queries (ban risk)                                      | one `groupFetchAllParticipating` per session open, then events; at most one `groupMetadata` per unknown group per hour; cached for sends | 10, 11    |
+| Group chatter delays 1:1 customers and bots (one inbound lane, concurrency 1)                       | group inbound events go to their own queue `wa-group-inbound` with its own consumer; 1:1 stays on `wa-inbound`; worker test             | 28        |
+| Group media fills the server's storage (every photo of every group downloaded and kept)            | group media is not fetched on arrival: status `on_demand`, fetched only when an attendant asks; db test                                  | 29        |
+| A mention is lost on a caption or a re-queued repeat                                               | `mentions` stored on the message and read back by every send path (`postMessage` repeat, media route); test                              | 30        |
 | A mention or message text is logged                                                                | log lines carry ids and counts only (AD-006)                                                                                            | 26        |
 | A send to a group goes out with a quote attributed to the wrong person                             | quoted key carries the sender's `participant`; gateway test                                                                             | 18        |
 
@@ -46,7 +49,8 @@ not. Bots never answer in groups.
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A group message arrives on `messages.upsert` with `key.remoteJid` `<id>@g.us`, the author in `key.participant` (LID or PN) and the other form in `key.participantAlt`                                                    | doc         | baileys 7.2.4 `lib/Types/Message.d.ts` `WAMessageKey` (`participant`, `participantAlt`); read 2026-12-21 in `node_modules`                                       |
 | Join, leave, remove, promote, demote and subject changes arrive as stub messages with no content (already dropped by `toInbound`) and Baileys emits `group-participants.update` / `groups.update` for them             | doc         | `lib/Utils/process-message.js` lines 620-700 (`emitParticipantsUpdate`, `GROUP_CHANGE_SUBJECT`)                                                                  |
-| `groupFetchAllParticipating()` returns every group the number is in with participants; `groups.upsert` fires when the number is added to a group                                                                       | doc         | `lib/Socket/groups.d.ts` line 50; `lib/Socket/messages-recv.js` line 1214                                                                                       |
+| `groupFetchAllParticipating()` returns only the groups the number is still in, with participants; `groups.upsert` fires only when a group is created; the number being added to an existing group arrives as `group-participants.update` `add` with the number's own id | doc         | `lib/Socket/groups.js` lines 26-62; `lib/Socket/messages-recv.js` lines 1205-1268; `lib/Utils/process-message.js` lines 668-675 (break round 1, H1)            |
+| Asking the phone to re-upload expired media of a group message needs the sender's `participant` in the request key | doc | `lib/Utils/messages-media.js` lines 1081-1115 (break round 1, H3) |
 | A send to a group without `cachedGroupMetadata` calls `groupMetadata` on every send                                                                                                                                     | doc         | `lib/Socket/messages-send.js` lines 936-948                                                                                                                     |
 | `sendMessage(jid, { text, mentions })` puts `mentions` into `contextInfo.mentionedJid`; WhatsApp clients render `@<user part>` in the text as the mentioned person and notify them                                       | doc         | `lib/Utils/messages.js` lines 624-642 (Baileys); rendering and notification on a real phone is the README go-live check step this feature adds (Renato)        |
 | Mention everyone: sending `mentions` with every participant's id notifies each of them; Baileys' `mentionAll` (`nonJidMentions: 1`) is a newer flag whose rendering is not documented                                   | doc         | `lib/Utils/messages.js` line 633; we send the explicit list (criterion 17); real-phone check step                                                              |
@@ -148,14 +152,16 @@ that the number is no longer in the group and disables the composer.
 | `GET /conversations/:id` (changed)     | -                                                      | as above, plus `group.leftAt`, `group.announce`, `group.selfAdmin`                                      | 200, 401, 404                           | as today                                              |
 | `GET /conversations/:id/group` (new)   | -                                                      | `{ subject, description, size, announce, leftAt, participants: [{ jid, name, phone, admin, contactId }] }` | 200, 401, 404 (invisible or not a group) | members of the conversation's company (RLS)           |
 | `POST /conversations/:id/messages` (changed) | as today plus `mentions?: string[]` (participant JIDs, max 1024), `mentionAll?: boolean` | as today                                                                                                | 201, 400 `invalid_mentions`, 401, 404, 409, 422 `not_in_group` / `admins_only` | as today                                              |
+| `POST /messages/:id/media/fetch` (new) | - | `{ status: 'pending' }` | 200, 401, 404, 409 `not_on_demand` | members who can see the conversation (RLS) |
+| media send route (changed) | as today plus `mentions?`, `mentionAll?` | as today | as today plus 400 `invalid_mentions` | as today |
 
 ## Landing
 
 | One-way door                                    | Literal shape                                                                                                                                                                                                                                                                                                  | Alternative rejected                                                                                                                                                                 |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1. Group tables and the conversation counterpart | `wa_groups(id, agency_id, company_id, wa_number_id, jid, subject, description, announce, restrict_info, self_admin, size, left_at, metadata_at, created_at, updated_at)` unique `(wa_number_id, jid)`; `wa_group_participants(id, agency_id, company_id, group_id, jid, alt_jid, name, admin 'member'\|'admin'\|'superadmin', created_at, updated_at)` unique `(group_id, jid)`; `conversations.group_id` uuid null, composite FK to `wa_groups`, CHECK `num_nonnulls(contact_id, group_id) = 1`, unique `(wa_number_id, group_id)`; forced RLS like every tenant table | a group as a `contacts` row with a kind flag: the CRM list, import, tags, custom fields, deals and LGPD would all have to filter it out, and a group is not a person (ingest note) |
+| 1. Group tables and the conversation counterpart | `wa_groups(id, agency_id, company_id, wa_number_id, jid, subject, description, announce, restrict_info, self_admin, size, left_at, self_state_at, metadata_at, created_at, updated_at)` unique `(wa_number_id, jid)`; `wa_group_participants(id, agency_id, company_id, group_id, jid, alt_jid, name, admin 'member'\|'admin'\|'superadmin', created_at, updated_at)` unique `(group_id, jid)`; `conversations.group_id` uuid null, composite FK to `wa_groups`, CHECK `num_nonnulls(contact_id, group_id) = 1`, unique `(wa_number_id, group_id)`; forced RLS like every tenant table | a group as a `contacts` row with a kind flag: the CRM list, import, tags, custom fields, deals and LGPD would all have to filter it out, and a group is not a person (ingest note) |
 | 2. Inbound contract                             | `wa.message.inbound` gains optional `sender { jid, altJid?, pushName? }`, `mentions: string[]`, `mentionsMe`, `repliesToMe`, `quotedParticipant`; `chatJid` may be a group JID                                                                                                                                 | a separate `wa.group.message` event: duplicates the media, quote and forwarded handling of `wa.message.inbound`                                                                      |
-| 3. Group metadata contract and queue           | queue `wa-group-update`, job `wa.group.update` `{ ...tenant, groupJid, kind: 'snapshot'\|'patch'\|'participants', subject?, description?, announce?, restrict?, size?, selfAdmin?, left?, participants?: [{ jid, altJid?, admin? }], action?: 'add'\|'remove'\|'promote'\|'demote' }`, `WA_EVENT_JOB_OPTIONS` | storing metadata in the gateway: the gateway stores nothing about messages (AD-011)                                                                                                |
+| 3. Group metadata contract and queues          | queue `wa-group-inbound` (group `wa.message.inbound`); queue `wa-group-update`, job `wa.group.update` `{ ...tenant, groupJid, kind: 'snapshot'\|'patch'\|'participants'\|'all', groupJids?, self?: 'added'\|'removed'\|'promoted'\|'demoted', subject?, description?, announce?, restrict?, size?, selfAdmin?, left?, participants?: [{ jid, altJid?, admin? }], action?: 'add'\|'remove'\|'promote'\|'demote' }`, `WA_EVENT_JOB_OPTIONS` | storing metadata in the gateway: the gateway stores nothing about messages (AD-011)                                                                                                |
 | 4. Send contract                                | `wa.message.send` gains `mentions?: string[]` (max 1024) and `quoted.participant?`; `to` may be a group JID                                                                                                                                                                                                    | the gateway resolving `@todos` itself: the worker/api owns the participant list                                                                                                     |
 
 - Nothing else in this change is hard to reverse
@@ -273,6 +279,31 @@ The group's name, description and participants stay current, and the panel shows
     (`toUpdates`, `toReaction` accept group JIDs); a reaction's reactor in a group is
     `reaction.key.participant`.
 
+### Across slices (added by break round 1)
+
+28. Group inbound events SHALL be published on their own queue `wa-group-inbound` (same
+    `wa.message.inbound` contract, `WA_EVENT_JOB_OPTIONS`) and consumed by their own worker with
+    concurrency 1; a test SHALL show a queued 1:1 message is processed while 50 group jobs wait.
+29. WHEN a group message carries a fetchable file THEN it SHALL be stored with media status
+    `on_demand` (shown as "Baixar" with the file's kind, name and size) and no fetch queued; WHEN an
+    attendant who can see the conversation uses "Baixar" THEN `POST /messages/:id/media/fetch`
+    SHALL set it `pending` and queue the fetch (200; 404 invisible; 409 `not_on_demand` when not
+    `on_demand`), and the timeline shows the file once stored. The `wa.media.fetch` job SHALL carry
+    the sender's `participant` so a re-upload request works in groups.
+30. Every send path SHALL carry mentions: the media route (caption) takes `mentions` /
+    `mentionAll` like the text route, and the repeat path of `postMessage` SHALL rebuild the send
+    with the stored `payload.mentions`; a test re-posts a mention and gets the same `mentions`.
+31. WHEN the gateway gets `group-participants.update` whose participants include the number's own
+    JID or LID THEN it SHALL publish the self change in the event (`self: 'added' | 'removed' |
+    'promoted' | 'demoted'`), drop (removed) or refetch (added, at most once per group per hour)
+    the cache entry; the worker SHALL set or clear `left_at` and set `self_admin` from it.
+32. WHEN the session-open fetch succeeds THEN the gateway SHALL also publish one `wa.group.update`
+    `all` event listing every group JID it returned; the worker SHALL set `left_at` on every stored
+    group of that number not in the list and clear it on the ones in it.
+33. Self-state changes (`left_at`, `self_admin`) SHALL apply only when the event's `at` is not
+    older than the group's `self_state_at`, which they then set; a retried older job SHALL leave
+    the newer state.
+
 ### Across slices
 
 14. WHEN `botOnInbound` runs for a group conversation THEN it SHALL return no outcome, start no
@@ -301,7 +332,7 @@ The group's name, description and participants stay current, and the panel shows
 | Tenant isolation   | yes      | criterion 1, 24                                                                           |
 | Access             | yes      | criteria 13, 24                                                                           |
 | Error texts        | yes      | `invalid_mentions`, `not_in_group`, `admins_only`, `group_conversation` in the inbox error texts |
-| Queue or job       | yes      | `wa-group-update` (door 3), listed in `docs/architecture.md#queues`; worker retry test     |
+| Queue or job       | yes      | `wa-group-inbound`, `wa-group-update` (door 3), listed in `docs/architecture.md#queues`; worker retry test     |
 | Realtime           | yes      | criterion 23                                                                              |
 | Env var            | no       | -                                                                                         |
 | Migration          | yes      | additive; nullable column; CHECK holds for every existing row                              |
@@ -311,6 +342,7 @@ The group's name, description and participants stay current, and the panel shows
 | WhatsApp behaviour | yes      | criterion 27, told to Renato                                                              |
 | Contact data       | yes      | participants and group messages added to the Backlog `lgpd` item                          |
 | Logs               | yes      | criterion 26                                                                              |
+| Storage            | yes      | group media on demand (criterion 29)                                                      |
 | Paid service       | no       | -                                                                                         |
 | Deploy             | yes      | CI deploy job after push                                                                  |
 | Docs               | yes      | architecture (data model, queues, inbound), gateway/db/worker AGENTS.md, README            |
