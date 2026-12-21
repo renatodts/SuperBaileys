@@ -11,5 +11,7 @@ export default defineConfig({
   noExternal: [/^@superbaileys\//],
   onSuccess: async () => {
     cpSync('../../packages/db/migrations', 'dist/migrations', { recursive: true });
+    // 36-knowledge-base door 3: the PDF child script runs as is next to main.js
+    cpSync('src/pdf-text.mjs', 'dist/pdf-text.mjs');
   },
 });

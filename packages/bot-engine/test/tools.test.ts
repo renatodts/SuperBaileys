@@ -207,3 +207,52 @@ describe('review fixes', () => {
     expect(toolLabel('x'.repeat(100))).toHaveLength(40);
   });
 });
+
+describe('buscar_na_base (36-knowledge-base criteria 8-10)', () => {
+  const base = {
+    skills: [],
+    timeZone: 'America/Sao_Paulo',
+    now: () => new Date(),
+    crm: async () => ({ content: '', ok: true }),
+    readPage: async () => ({ content: '', ok: true }),
+    search: async () => ({ content: '', ok: true }),
+  };
+
+  it('passes the query to the knowledge IO and cuts the result at 8,000', async () => {
+    const seen: string[] = [];
+    const exec = createToolExecutor({
+      ...base,
+      offered: new Set(['buscar_na_base']),
+      knowledge: async (q) => {
+        seen.push(q);
+        return { content: 'k'.repeat(9000), ok: true };
+      },
+    });
+    const r = await exec({
+      id: '1',
+      function: { name: 'buscar_na_base', arguments: '{"consulta":" prazo de troca "}' },
+    });
+    expect(seen).toEqual(['prazo de troca']);
+    expect(r.content.length).toBeLessThanOrEqual(TOOL_RESULT_MAX);
+    expect(TOOLS.buscar_na_base.label).toBe('Buscar na base');
+    expect(validTools(['buscar_na_base'])).toBe(true);
+  });
+
+  it('refuses a blank consulta, an unoffered call and a caller with no knowledge IO', async () => {
+    const offered = new Set(['buscar_na_base']);
+    const exec = createToolExecutor({
+      ...base,
+      offered,
+      knowledge: async () => ({ content: 'x', ok: true }),
+    });
+    const call = (args: string) => ({
+      id: '1',
+      function: { name: 'buscar_na_base', arguments: args },
+    });
+    expect((await exec(call('{"consulta":"  "}'))).content).toBe(ERR_ARGS);
+    const none = createToolExecutor({ ...base, offered });
+    expect((await none(call('{"consulta":"x"}'))).content).toBe(ERR_UNAVAILABLE);
+    const off = createToolExecutor({ ...base, offered: new Set() });
+    expect((await off(call('{"consulta":"x"}'))).content).toBe(ERR_UNAVAILABLE);
+  });
+});

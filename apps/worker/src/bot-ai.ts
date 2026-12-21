@@ -30,6 +30,8 @@ import {
   recordBotUsage,
   runCrmTool,
   searchConfigOf,
+  searchKnowledge,
+  withTenant,
 } from '@superbaileys/db';
 import { BOT_AI_QUEUE, type BotAi, botAiSchema, takeSlot } from '@superbaileys/shared';
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
@@ -197,6 +199,15 @@ export async function processBotAi(
         call.links.push(...(r.urls ?? []));
         return r;
       },
+      // 36-knowledge-base criteria 9, 12: read only, under the conversation's tenant
+      knowledge: async (query) => ({
+        content: await withTenant(
+          db,
+          { agencyId: ref.agencyId, companyIds: [ref.companyId] },
+          (tx) => searchKnowledge(tx, ref.companyId, query),
+        ),
+        ok: true,
+      }),
       ...(turnMcp ? { mcp: turnMcp.exec } : {}),
     });
     const loop = await runToolLoop({

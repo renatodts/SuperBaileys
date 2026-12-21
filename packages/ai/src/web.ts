@@ -133,7 +133,12 @@ export function htmlToText(html: string): { title: string; text: string } {
 const cut = clip;
 
 /** `ler_pagina` (criteria 26, 27): GET, 3 redirects each checked again, 10 s, 1 MB. */
-export async function readPage(raw: string, o: WebOptions): Promise<PageResult> {
+export async function readPage(
+  raw: string,
+  o: WebOptions,
+  /** The knowledge base keeps more text than a tool result (36-knowledge-base criterion 19). */
+  textMax: number = PAGE_TEXT_MAX,
+): Promise<PageResult> {
   let url: URL;
   try {
     url = new URL(raw);
@@ -187,9 +192,9 @@ export async function readPage(raw: string, o: WebOptions): Promise<PageResult> 
     } catch {
       return { ok: false, error: ERR_PAGE_FAILED };
     }
-    if (plain) return { ok: true, title: '', text: cut(body.trim(), PAGE_TEXT_MAX) };
+    if (plain) return { ok: true, title: '', text: cut(body.trim(), textMax) };
     const t = htmlToText(body);
-    return { ok: true, title: t.title, text: cut(t.text, PAGE_TEXT_MAX) };
+    return { ok: true, title: t.title, text: cut(t.text, textMax) };
   }
 }
 
