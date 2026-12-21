@@ -864,6 +864,97 @@ export const aiAgentSkills = pgTable(
   ],
 );
 
+/** A tool of an MCP server as discovered (35-mcp-servers criteria 5, 11). */
+export interface McpToolRow {
+  name: string;
+  title: string | null;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  readOnly: boolean;
+  unusable?: 'schema';
+}
+
+const mcpColumns = () => ({
+  name: text('name').notNull(),
+  url: text('url').notNull(),
+  /** AES-256-GCM (door 2): HKDF info `mcp_servers/v1`, AAD `<table>:<id>:headers`, JSON `[{name, value}]`. */
+  headers: bytea('headers'),
+  /** Header names and the last 4 characters of each value: the only parts that leave the server. */
+  headerNames: text('header_names').array().notNull().default(sql`'{}'::text[]`),
+  headerHints: text('header_hints').array().notNull().default(sql`'{}'::text[]`),
+  tools: jsonb('tools').$type<McpToolRow[]>().notNull().default([]),
+  toolsAt: timestamp('tools_at', { withTimezone: true }),
+  /** `ok`, `never` or a failure code (criterion 8); null = never discovered. */
+  status: text('status'),
+  statusAt: timestamp('status_at', { withTimezone: true }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** Remote MCP servers of a company (35-mcp-servers door 1). */
+export const mcpServers = pgTable(
+  'mcp_servers',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    ...mcpColumns(),
+  },
+  (t) => [
+    uniqueIndex('mcp_servers_name_key').on(t.companyId, sql`lower(${t.name})`),
+    uniqueIndex('mcp_servers_id_tenant_key').on(t.id, t.agencyId, t.companyId),
+  ],
+);
+
+/** MCP servers published by the super-admin (criterion 23); no tenant, the runtime role reads. */
+export const aiGlobalMcpServers = pgTable(
+  'ai_global_mcp_servers',
+  {
+    id: id(),
+    ...mcpColumns(),
+    /** Calls per company per UTC day (criterion 24a); 0 blocks. */
+    dailyPerCompany: integer('daily_per_company').notNull().default(200),
+  },
+  (t) => [uniqueIndex('ai_global_mcp_servers_name_key').on(sql`lower(${t.name})`)],
+);
+
+/** MCP tools an agent may call: exactly one of a company or a global server (criterion 12). */
+export const aiAgentMcpTools = pgTable(
+  'ai_agent_mcp_tools',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    agentId: uuid('agent_id').notNull(),
+    serverId: uuid('server_id'),
+    globalServerId: uuid('global_server_id').references(() => aiGlobalMcpServers.id, {
+      onDelete: 'cascade',
+    }),
+    tool: text('tool').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('ai_agent_mcp_tools_server_key').on(t.agentId, t.serverId, t.tool),
+    uniqueIndex('ai_agent_mcp_tools_global_key').on(t.agentId, t.globalServerId, t.tool),
+    index('ai_agent_mcp_tools_server_idx').on(t.serverId),
+    index('ai_agent_mcp_tools_global_idx').on(t.globalServerId),
+  ],
+);
+
+/** Global items an agency hid from its agents (criteria 25-29): `mcp`, `skill` or `tool`. */
+export const agencyAiHidden = pgTable(
+  'agency_ai_hidden',
+  {
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references(() => agencies.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    ref: text('ref').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.agencyId, t.kind, t.ref] })],
+);
+
 /** The instance's AI settings, one row `id = 1` (criteria 28-36); written by the super-admin only. */
 export const aiSettings = pgTable('ai_settings', {
   id: integer('id').primaryKey(),

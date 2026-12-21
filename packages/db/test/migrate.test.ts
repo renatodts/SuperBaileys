@@ -48,10 +48,13 @@ describe('runMigrations (criterion 8)', () => {
     await runMigrations(db.ownerUrl);
     expect(await tables(db.ownerUrl)).toEqual([
       'agencies',
+      'agency_ai_hidden',
       'agency_members',
+      'ai_agent_mcp_tools',
       'ai_agent_skills',
       'ai_agents',
       'ai_connections',
+      'ai_global_mcp_servers',
       'ai_global_skills',
       'ai_settings',
       'ai_skills',
@@ -68,6 +71,7 @@ describe('runMigrations (criterion 8)', () => {
       'custom_fields',
       'deals',
       'invitations',
+      'mcp_servers',
       'messages',
       'password_resets',
       'pipelines',

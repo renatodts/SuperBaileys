@@ -199,7 +199,7 @@ export function actorOf(auth: Auth): AiActor {
 const companyIdsOf = (auth: Auth) => auth.access.companies.map((c) => c.id);
 
 /** A fixed window counter; true when the call is within `limit` for the current minute. */
-async function withinRate(redis: Redis, key: string, limit: number): Promise<boolean> {
+export async function withinRate(redis: Redis, key: string, limit: number): Promise<boolean> {
   const minute = Math.floor(Date.now() / 60_000);
   const k = `${key}:${minute}`;
   const n = await redis.incr(k);

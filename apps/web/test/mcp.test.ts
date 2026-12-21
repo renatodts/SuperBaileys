@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { draftBody, headerLine, mcpErrorText, mcpStatusText } from '../lib/mcp';
+
+// 35-mcp-servers criteria 2, 8, 9, 10: the texts and the request body of Bots › MCPs.
+
+describe('MCP texts', () => {
+  it('shows each status code as a sentence (8)', () => {
+    expect(mcpStatusText('ok')).toBeNull();
+    expect(mcpStatusText(null)).toBe('Ferramentas ainda não descobertas.');
+    expect(mcpStatusText('never')).toContain('descubra de novo');
+    expect(mcpStatusText('mcp_http_502')).toBe('O servidor respondeu 502.');
+    for (const c of [
+      'mcp_unauthorized',
+      'mcp_timeout',
+      'mcp_unreachable',
+      'mcp_redirect',
+      'mcp_version',
+      'mcp_bad_response',
+      'mcp_too_large',
+      'mcp_key_unreadable',
+    ]) {
+      expect(mcpStatusText(c)).not.toBe('Não foi possível descobrir as ferramentas.');
+    }
+  });
+
+  it('has a sentence for every api error code (9)', () => {
+    for (const c of [
+      'invalid_mcp',
+      'invalid_url',
+      'blocked_url',
+      'mcp_limit',
+      'name_taken',
+      'discover_rate_limited',
+      'invalid_hidden',
+      'invalid_mcp_tools',
+    ]) {
+      expect(mcpErrorText(c)).not.toBe(mcpErrorText(undefined));
+    }
+  });
+
+  it('shows a header by name and the end of its value (2)', () => {
+    expect(headerLine({ name: 'Authorization', hint: 'wxyz' })).toBe('Authorization ••••wxyz');
+  });
+});
+
+describe('draftBody', () => {
+  it('sends a stored header left blank without a value, so it is kept (10)', () => {
+    const body = draftBody(
+      {
+        name: ' Estoque ',
+        url: 'https://mcp.loja.com/mcp ',
+        headers: [
+          { name: 'Authorization', value: '', hint: 'wxyz' },
+          { name: 'X-New', value: 'v1' },
+          { name: ' ', value: 'ignored' },
+        ],
+      },
+      false,
+    );
+    expect(body).toEqual({
+      name: 'Estoque',
+      url: 'https://mcp.loja.com/mcp',
+      headers: [{ name: 'Authorization' }, { name: 'X-New', value: 'v1' }],
+    });
+  });
+
+  it('sends the daily limit of a global server only when typed (24a)', () => {
+    const d = { name: 'G', url: 'https://g.com/mcp', headers: [] };
+    expect(draftBody({ ...d, dailyPerCompany: '' }, true).dailyPerCompany).toBeUndefined();
+    expect(draftBody({ ...d, dailyPerCompany: '50' }, true).dailyPerCompany).toBe(50);
+    expect(draftBody({ ...d, dailyPerCompany: '5.5' }, true).dailyPerCompany).toBe(-1);
+  });
+});
