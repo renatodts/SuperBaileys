@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createDb, type DbHandle, hashPassword, schema, withSystem } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import { REALTIME_CHANNEL } from '@superbaileys/shared';
@@ -791,6 +791,17 @@ describe('S3: deals of a contact', () => {
 });
 
 describe('S4: stages', () => {
+  it('lists the stages alone for a member of the company (57-flow-deal-step 2)', async () => {
+    const ana = await as('ana');
+    const r = await ana.get(`/companies/${id.x}/stages`);
+    const b = await board('ana', `?companyId=${id.x}`);
+    expect(r.json()).toEqual({ stages: b.stages.map((s) => ({ id: s.id, name: s.name })) });
+    const mara = await as('mara');
+    expect((await mara.get(`/companies/${randomUUID()}/stages`)).statusCode).toBe(404);
+    const bruno = await as('bruno');
+    expect((await bruno.get(`/companies/${id.y}/stages`)).statusCode).toBe(404);
+  });
+
   it('lets only admins and masters manage stages and delete deals (27, 31)', async () => {
     const b = await board('ana', `?companyId=${id.x}`);
     const ana = await as('ana');

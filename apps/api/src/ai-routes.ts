@@ -26,6 +26,7 @@ import {
   deleteConnection,
   deleteSkill,
   duplicateAiAgent,
+  fillLoop,
   getAiAgent,
   getAiAutofill,
   getSkill,
@@ -39,10 +40,12 @@ import {
   prepareSimAi,
   putAiAutofill,
   readAiSettings,
+  readFill,
   readHidden,
   recordUsage,
   searchKnowledge,
   simulateAiChoice,
+  simulateDealFill,
   skillsByIds,
   type Tx,
   toolCatalog,
@@ -618,6 +621,13 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         const ai = { agentName: call.aiAgentName, promptTokens: 0, completionTokens: 0 };
         return { ok: true, ...sim, ai: { ...ai, durationMs: 0 } };
       }
+      if ('noFill' in call) {
+        const sim = await scoped(auth, (tx) =>
+          simulateDealFill(tx, auth.actor, body, null, call.noFill),
+        );
+        const ai = { agentName: call.aiAgentName, promptTokens: 0, completionTokens: 0 };
+        return { ok: true, ...sim, ai: { ...ai, durationMs: 0 } };
+      }
       if (!(await withinRate(redis, `ai:test:${body.companyId}`, TEST_PER_MINUTE))) {
         throw new InboxError(429, 'test_rate_limited');
       }
@@ -630,6 +640,36 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       if (!release) throw new InboxError(429, 'test_busy');
       const started = Date.now();
       const usage = { promptTokens: 0, completionTokens: 0 };
+      // a "Negócio" step: the real model fills the deal, nothing is created (57 criterion 13)
+      if ('fill' in call) {
+        const fill = call.fill;
+        const loop = await runToolLoop({
+          client,
+          ...fillLoop(fill),
+          retryDelayMs: 0,
+          onCall: async (u) => {
+            usage.promptTokens += u.promptTokens;
+            usage.completionTokens += u.completionTokens;
+            await scoped(auth, (tx) =>
+              recordUsage(tx, {
+                agencyId: a.agencyId,
+                companyId: body.companyId,
+                agentId: fill.aiAgentId,
+                connectionId: fill.connectionId,
+                source: 'test',
+                model: fill.model,
+                ...u,
+              }),
+            );
+          },
+        }).finally(release);
+        const got = readFill(loop);
+        const sim = await scoped(auth, (tx) =>
+          simulateDealFill(tx, auth.actor, body, got.filled, got.note),
+        );
+        const durationMs = Date.now() - started;
+        return { ok: true, ...sim, ai: { agentName: fill.aiAgentName, ...usage, durationMs } };
+      }
       const urls: string[] = [];
       const io = withLinks(toolIo(body.companyId, call.links, call.settings), call.links, urls);
       const testMcp = createTestMcp({

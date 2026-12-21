@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { OnlineKeeper } from '../src/online.js';
+import { OnlineKeeper, onlineVisible } from '../src/online.js';
 
 // AD-068: the number is online only around bot typing: one state and one pair of timers per
 // number, offline after 30 s idle or 2 min in a row, fail closed.
@@ -145,5 +145,56 @@ describe('OnlineKeeper (AD-068)', () => {
     expect(await k.hold(45_000)).toBe(false);
     expect(wire).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('online only when everyone sees it (AD-068)', () => {
+  it('a watch works with a hidden online, but bot typing meanwhile is still skipped', async () => {
+    vi.useFakeTimers();
+    const wire: string[] = [];
+    let online = 'match_last_seen';
+    const k = new OnlineKeeper({
+      send: async (state) => {
+        wire.push(state);
+      },
+      log: () => undefined,
+      privacy: async () => ({ online, last: 'contacts' }),
+    });
+    expect(await k.hold(45_000)).toBe(true);
+    expect(await k.touch()).toBe(false);
+    online = 'all';
+    expect(await k.touch()).toBe(true);
+    expect(wire).toEqual(['available']);
+    await k.close(false);
+  });
+
+  it('reads the privacy: online for all, or same as a last seen for all', () => {
+    expect(onlineVisible({ online: 'all', last: 'none' })).toBe(true);
+    expect(onlineVisible({ online: 'match_last_seen', last: 'all' })).toBe(true);
+    expect(onlineVisible({ online: 'match_last_seen', last: 'contacts' })).toBe(false);
+    expect(onlineVisible({ online: 'match_last_seen', last: 'none' })).toBe(false);
+    expect(onlineVisible({})).toBe(false);
+    expect(onlineVisible(null)).toBe(false);
+  });
+
+  it('skips typing while hidden, logs it once, and types again once visible', async () => {
+    let p: { online?: string; last?: string } = { online: 'match_last_seen', last: 'none' };
+    const wire: string[] = [];
+    const logs: string[] = [];
+    const k = new OnlineKeeper({
+      send: async (s) => {
+        wire.push(s);
+      },
+      log: (msg, reason) => logs.push(`${msg} ${reason}`),
+      privacy: async () => p,
+    });
+    expect(await k.touch()).toBe(false);
+    expect(await k.touch()).toBe(false);
+    expect(wire).toEqual([]);
+    expect(logs).toEqual(['presence typing skipped online_match_last_seen_last_none']);
+    p = { online: 'all', last: 'none' };
+    expect(await k.touch()).toBe(true);
+    expect(wire).toEqual(['available']);
+    await k.close(false);
   });
 });

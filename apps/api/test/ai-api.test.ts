@@ -841,6 +841,82 @@ describe('16-ai-step: the flow "Testar" at an AI step and the agent in use', () 
   });
 });
 
+describe('57-flow-deal-step: "Testar" at a deal step (13)', () => {
+  it('shows the deal it would create, filled by the model or not, and creates none', async () => {
+    const yuri = await as('yuri');
+    const ai = (await yuri.post('/ai-agents', { companyId: id.y, name: 'Do funil' })).json().id;
+    const flow = {
+      version: 2,
+      start: 'neg',
+      steps: {
+        neg: {
+          type: 'deal',
+          title: { from: 'ai' },
+          value: { from: 'text', text: '10,50' },
+          stage: { from: 'text', text: 'proposta' },
+          agentId: ai,
+          next: 'fim',
+        },
+        fim: { type: 'end', text: 'Pronto' },
+      },
+    };
+    const first = (await yuri.post('/bot-agents/simulate', { companyId: id.y, flow })).json();
+    expect(first).toMatchObject({ replies: [], awaitingAi: true });
+    // a customer message meanwhile still waits for the fill
+    const mid = await yuri.post('/bot-agents/simulate', {
+      companyId: id.y,
+      flow,
+      state: first.state,
+      text: 'oi',
+    });
+    expect(mid.json()).toMatchObject({ replies: [], awaitingAi: true });
+    const run = () =>
+      yuri.post('/bot-agents/simulate-ai', {
+        companyId: id.y,
+        flow,
+        state: first.state,
+        transcript: [{ role: 'customer', text: 'quero pão' }],
+      });
+    p.on('/chat/completions', {
+      json: {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'c',
+                  type: 'function',
+                  function: { name: 'registrar_negocio', arguments: '{"titulo":"Pão"}' },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    const filled = (await run()).json();
+    expect(filled).toMatchObject({
+      ok: true,
+      replies: ['Pronto'],
+      deals: [{ title: 'Pão', stage: 'Proposta', valueCents: 1050, notes: [] }],
+      path: [{ id: 'neg', via: 'next' }, { id: 'fim' }],
+      ai: { agentName: 'Do funil' },
+    });
+    p.on('/chat/completions', { status: 500, json: { error: { message: 'boom' } } });
+    const failed = (await run()).json();
+    p.reset('/chat/completions');
+    expect(failed).toMatchObject({
+      ok: true,
+      deals: [{ title: 'Novo negócio', notes: ['ai_provider_error', 'title'] }],
+    });
+    expect(
+      await owner.db.select().from(schema.deals).where(eq(schema.deals.companyId, id.y)),
+    ).toEqual([]);
+  });
+});
+
 describe('18-ai-tools S1: the tool catalog, the agent tools and "Testar" with tools', () => {
   it('lists the catalog for admins only (1)', async () => {
     const bruno = await as('bruno');

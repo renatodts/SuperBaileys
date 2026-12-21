@@ -10,6 +10,8 @@ import {
   type ContextMessage,
   clip,
   crmMemoryOf,
+  type DealStep,
+  dealStepOf,
   isCrmTool,
   linksIn,
   maxTurnsOf,
@@ -55,6 +57,7 @@ import {
   simulationOf,
 } from './bot.js';
 import { type SimInput, type SimState, simFlow } from './bot-agents.js';
+import { type FillCall, fillAgent, fillRequest, prepareFill } from './bot-deal-ai.js';
 import type { DeferredMcp } from './bot-pending.js';
 import { notStruck } from './bot-say.js';
 import type { Db, Tx } from './client.js';
@@ -145,7 +148,9 @@ export type Prepared =
   /** 27-audio-transcription criterion 19: a customer audio of this turn is not transcribed yet. */
   | { kind: 'wait' }
   | { kind: 'done'; outcome: BotOutcome }
-  | { kind: 'call'; call: AiCall };
+  | { kind: 'call'; call: AiCall }
+  /** 57-flow-deal-step criterion 7: the AI fills a deal's fields and says nothing. */
+  | { kind: 'fill'; call: FillCall };
 
 type Conversation = Awaited<ReturnType<typeof lockConversation>> & object;
 type Run = Awaited<ReturnType<typeof activeRun>> & object;
@@ -178,6 +183,44 @@ async function endThroughAttendant(
 }
 
 type AiAgentRow = typeof aiAgents.$inferSelect;
+
+/** The agent's connection with its key open, or the code of what stops the call (criterion 18). */
+export async function agentConnection(
+  tx: Tx,
+  cipher: AuthCipher,
+  companyId: string,
+  aiAgent: AiAgentRow,
+): Promise<{ conn: Connection } | { code: string }> {
+  const [conn] = await tx
+    .select()
+    .from(aiConnections)
+    .where(eq(aiConnections.id, aiAgent.connectionId));
+  if (!conn) return { code: 'ai_unreachable' };
+  if (!aiAgent.model.trim()) return { code: 'no_model' };
+  let apiKey: string | null = null;
+  if (conn.apiKey) {
+    try {
+      apiKey = cipher.decrypt(conn.apiKey, `ai_connections:${conn.id}:api_key`).toString('utf8');
+    } catch (err) {
+      if (!(err instanceof AuthKeyUnreadableError)) throw err;
+      return { code: 'ai_key_unreadable' };
+    }
+  }
+  const budget = conn.monthlyTokensPerCompany;
+  if (budget <= 0 || (await usedThisMonth(tx, companyId, conn.id)) >= budget) {
+    return { code: 'ai_budget' };
+  }
+  return { conn: { preset: conn.preset, baseUrl: conn.baseUrl, apiKey } };
+}
+
+/** The agent's temperature within what the provider takes; nothing when it uses the default. */
+export const agentTemperature = (
+  aiAgent: AiAgentRow,
+  preset: Connection['preset'],
+): { temperature?: number } =>
+  aiAgent.temperature !== null
+    ? { temperature: Math.min(Number(aiAgent.temperature), presetOf(preset).temperatureMax) }
+    : {};
 
 /** The tools, skills and prompt extras of one AI turn (18-ai-tools criteria 4, 7, 17a, 24, 29). */
 export async function turnTools(
@@ -305,6 +348,9 @@ export async function prepareAiTurn(
     const groupPart = group ? { group } : {};
     const current = await flowOfRun(tx, run, agent);
     const state = run.state as RunState;
+    const deal = current && !group ? dealStepOf(current.flow, state) : null;
+    // a "Negócio" step whose fields the AI fills (57-flow-deal-step criterion 7)
+    if (current && deal) return prepareFill(tx, cipher, { c, run, who, current }, deal);
     const step = current ? aiStepOf(current.flow, state) : null;
     if (!current || !step) {
       await endRun(tx, c, run, 'flow_changed');
@@ -358,26 +404,13 @@ export async function prepareAiTurn(
     if (group && (await aiCallsSpent(tx, c, new Date()))) {
       return done(await endThroughAttendant(tx, c, run, 'ai_budget'));
     }
-    const [conn] = await tx
-      .select()
-      .from(aiConnections)
-      .where(eq(aiConnections.id, aiAgent.connectionId));
-    if (!conn) return done(await endThroughAttendant(tx, c, run, 'ai_error', 'ai_unreachable'));
-    if (!aiAgent.model.trim()) {
-      return done(await endThroughAttendant(tx, c, run, 'ai_error', 'no_model'));
-    }
-    let apiKey: string | null = null;
-    if (conn.apiKey) {
-      try {
-        apiKey = cipher.decrypt(conn.apiKey, `ai_connections:${conn.id}:api_key`).toString('utf8');
-      } catch (err) {
-        if (!(err instanceof AuthKeyUnreadableError)) throw err;
-        return done(await endThroughAttendant(tx, c, run, 'ai_error', 'ai_key_unreadable'));
-      }
-    }
-    const budget = conn.monthlyTokensPerCompany;
-    if (budget <= 0 || (await usedThisMonth(tx, c.companyId, conn.id)) >= budget) {
-      return done(await endThroughAttendant(tx, c, run, 'ai_budget'));
+    const link = await agentConnection(tx, cipher, c.companyId, aiAgent);
+    if ('code' in link) {
+      return done(
+        link.code === 'ai_budget'
+          ? await endThroughAttendant(tx, c, run, 'ai_budget')
+          : await endThroughAttendant(tx, c, run, 'ai_error', link.code),
+      );
     }
     const context = group ? await groupContextOf(tx, c, run) : await contextOf(tx, c.id);
     const t = await turnTools(tx, aiAgent, c.companyId, state, {
@@ -387,22 +420,15 @@ export async function prepareAiTurn(
     return {
       kind: 'call',
       call: {
-        conn: { preset: conn.preset, baseUrl: conn.baseUrl, apiKey },
-        connectionId: conn.id,
+        conn: link.conn,
+        connectionId: aiAgent.connectionId,
         aiAgentId: aiAgent.id,
         aiAgentName: aiAgent.name,
         flowName: current.name,
         stepId: state.stepId as string,
         step,
         model: aiAgent.model,
-        ...(aiAgent.temperature !== null
-          ? {
-              temperature: Math.min(
-                Number(aiAgent.temperature),
-                presetOf(conn.preset).temperatureMax,
-              ),
-            }
-          : {}),
+        ...agentTemperature(aiAgent, link.conn.preset),
         maxTokens: aiAgent.maxTokens,
         messages: aiMessages(aiAgent.instructions, step, state.vars, context, t.extras),
         tools: [...routeTools(step), ...t.specs],
@@ -637,9 +663,22 @@ export async function prepareSimAi(
   a: AiActor,
   cfg: AiConfig,
   input: SimInput & { state: SimState; transcript: SimTranscriptLine[]; companyIds: string[] },
-): Promise<AiCall | { exhausted: true; aiAgentName: string }> {
+): Promise<
+  | AiCall
+  | { exhausted: true; aiAgentName: string }
+  /** A "Negócio" step: the call that fills it, or why there is none (57 criterion 13). */
+  | { fill: FillCall }
+  | { noFill: string; aiAgentName: string }
+> {
   if (input.transcript.length > TRANSCRIPT_MAX) throw new InboxError(400, 'invalid_messages');
   const flow = await simFlow(tx, input, input.state);
+  const context: ContextMessage[] = input.transcript.map((l) => ({
+    direction: l.role === 'customer' ? 'in' : 'out',
+    kind: 'text',
+    text: clip(l.text, MESSAGE_MAX),
+  }));
+  const deal = dealStepOf(flow, input.state.run);
+  if (deal) return simFill(tx, a, cfg, { ...input, step: deal, context });
   const step = aiStepOf(flow, input.state.run);
   if (!step) throw new InboxError(409, 'not_waiting_ai');
   const [aiAgent] = await tx
@@ -661,11 +700,6 @@ export async function prepareSimAi(
     companyIds: input.companyIds,
   });
   await assertWithinBudget(tx, input.companyId, aiAgent.connectionId, used.budget);
-  const context: ContextMessage[] = input.transcript.map((l) => ({
-    direction: l.role === 'customer' ? 'in' : 'out',
-    kind: 'text',
-    text: clip(l.text, MESSAGE_MAX),
-  }));
   const t = await turnTools(tx, aiAgent, input.companyId, input.state.run);
   return {
     conn: used.conn,
@@ -677,14 +711,7 @@ export async function prepareSimAi(
     stepId: input.state.run.stepId as string,
     step,
     model: aiAgent.model,
-    ...(aiAgent.temperature !== null
-      ? {
-          temperature: Math.min(
-            Number(aiAgent.temperature),
-            presetOf(used.conn.preset).temperatureMax,
-          ),
-        }
-      : {}),
+    ...agentTemperature(aiAgent, used.conn.preset),
     maxTokens: aiAgent.maxTokens,
     messages: aiMessages(aiAgent.instructions, step, input.state.run.vars, context, t.extras),
     tools: [...routeTools(step), ...t.specs],
@@ -698,4 +725,43 @@ export async function prepareSimAi(
     settings: t.settings,
     mcp: t.mcp,
   };
+}
+
+/** The fill of a "Negócio" step in "Testar"; a refusal is a note, never an error (criterion 13). */
+async function simFill(
+  tx: Tx,
+  a: AiActor,
+  cfg: AiConfig,
+  o: SimInput & {
+    state: SimState;
+    step: DealStep;
+    context: ContextMessage[];
+    companyIds: string[];
+  },
+) {
+  const aiAgent = await fillAgent(tx, o.companyId, o.step);
+  if (!aiAgent) return { noFill: 'missing_agent', aiAgentName: '' };
+  const without = (code: string) => ({ noFill: code, aiAgentName: aiAgent.name });
+  if (!aiAgent.model.trim()) return without('no_model');
+  try {
+    const used = await useConnection(tx, a, cfg, aiAgent.connectionId, {
+      masterOnly: false,
+      companyIds: o.companyIds,
+    });
+    await assertWithinBudget(tx, o.companyId, aiAgent.connectionId, used.budget);
+    return {
+      fill: await fillRequest(tx, {
+        step: o.step,
+        stepId: o.state.run.stepId as string,
+        aiAgent,
+        conn: used.conn,
+        vars: o.state.run.vars,
+        context: o.context,
+        contactId: null,
+      }),
+    };
+  } catch (err) {
+    if (err instanceof AiError) return without(err.code);
+    throw err;
+  }
 }
