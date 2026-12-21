@@ -22,3 +22,4 @@ CI and deploy rows apply. No application code, database, runtime dependency or C
 **Docs check:** AGENTS.md delivery and routing table, README contributing, `docs/docs-maintenance.md` map, `.specs/STATE.md`, `docs/decisions.md`, new `CONTRIBUTING.md`.
 **Side effects check:** `ci.yml` unchanged (verify, e2e, deploy on `main` only, tested-SHA guard). The production environment now rejects deploy jobs from other refs. Coolify auto deploy cannot fire: no repository webhook, read-only deploy key.
 **Break the plan:** A skipped `pr-checks` run counts as success, so the job never skips on `edited`. Stacked PRs merged into a red parent are caught by the PR into `main`. Several third-party GitHub Apps are installed with repository access; none is a bypass actor, so none can push to `main` or tags.
+<!-- temporary stacked PR test, do not merge -->
