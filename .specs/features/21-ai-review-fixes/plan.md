@@ -2,9 +2,9 @@
 
 **Approved**: 2026-12-21 - product-owner proxy: "APROVO, com condições: 1. Rate limit: reaproveitar o `withinRate` que já existe em `ai-routes.ts` (as chaves `ai:models:user:<id>` e `ai:models:agency:<id>`). 2. Testes de redação: incluir um caso negativo de chave com hífens e segmentos curtos (ex. `abcd1234-efgh5678-…`); redigido ou registrado como risco aceito. 3. Assumptions: registrar que uma string com formato de UUID de terceiros, que não seja a chave da própria conexão, passa sem redação, e que isso é aceito." Conditions 1 and 2 are criteria 8 and 7; condition 3 is moot after the break-the-plan round: UUIDs are now replaced (stricter than the proxy accepted). (Approved by proxy under Renato's standing authorization of 2026-12-20)
 **Settled mid-build:** none
-**Side effects check:** pending
-**Docs check:** pending
-**Review:** pending
+**Side effects check:** all 18 rows walked against `a2c447e..HEAD` - applied: access (limit after the 404/403 checks, api test with a second agency), error texts (`models_rate_limited` in `aiErrorText`), screen and copy (one line under the model field, no new control), docs, deploy; no table, migration, queue, realtime, env var (`AI_TIMEOUT_MS` read only), audit, contact data, log line, dependency, WhatsApp behaviour or paid service - gap found and fixed: the api `timeoutMs` reaches the routes through `InboxDeps.ai.timeoutMs` (absent in tests = the 300 s maximum)
+**Docs check:** re-read `packages/shared/AGENTS.md` (entry `src/slots.ts` added), `packages/ai/AGENTS.md` (errors line), `apps/api/AGENTS.md`, `apps/worker/AGENTS.md`, `apps/web/AGENTS.md`, `docs/patterns/backend.md` (route step 8: `withinRate`, `takeSlot`), `docs/architecture.md` (no queue change) - `pnpm docs:check` green
+**Review:** sent at c4baec4 - fresh reviewer sub-agent on `a2c447e..c4baec4`
 **Fix pass:** pending
 **Break the plan:** round 1 - critical: 0 - high: 2 - H1 add-then-count lets a burst refuse every call: one Lua script prunes, counts, then adds (criterion 1); H2 `ZADD` on the old string counters answers WRONGTYPE during the deploy: new key names (criterion 5); medium: Redis `TIME` instead of each instance's clock, the worker test that seeds the counter, user limit checked before the agency counter is touched, the editor reads `ApiError.code`; low: exact redaction rule with test rows (UUID and grouped keys replaced, all-letter mixed-case keys too), key expiry = largest score, `::ffff:0:0/96` added (criteria 1, 5-10)
 
