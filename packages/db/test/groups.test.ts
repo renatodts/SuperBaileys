@@ -658,12 +658,31 @@ describe('bots, read receipts and media in groups (criteria 14, 21, 29, 38)', ()
     expect(r?.keys.every((k) => k.chatJid === G && k.participant === ANA_LID)).toBe(true);
   });
 
-  it('keeps group files on demand and fetches them when asked (29, 38)', async () => {
+  it('downloads group images and stickers at once, like a one-to-one chat (AD-043)', async () => {
+    for (const kind of ['image', 'sticker']) {
+      const e = groupMsg({
+        chatJid: G,
+        kind,
+        text: undefined,
+        media: { mimetype: 'image/webp', directPath: '/s', mediaKey: 'a2V5', fileLength: 10 },
+      });
+      await ingestInbound(app.db, e);
+      const [m] = await sys((tx) =>
+        tx
+          .select()
+          .from(messages)
+          .where(and(eq(messages.waNumberId, id.nx), eq(messages.waMessageId, e.waMessageId))),
+      );
+      expect((m!.payload as { media: { status: string } }).media.status).toBe('pending');
+    }
+  });
+
+  it('keeps other group files on demand and fetches them when asked (29, 38)', async () => {
     const e = groupMsg({
       chatJid: G,
-      kind: 'image',
+      kind: 'document',
       text: undefined,
-      media: { mimetype: 'image/jpeg', directPath: '/p', mediaKey: 'a2V5', fileLength: 10 },
+      media: { mimetype: 'application/pdf', directPath: '/p', mediaKey: 'a2V5', fileLength: 10 },
     });
     await ingestInbound(app.db, e);
     const [m] = await sys((tx) =>
@@ -676,7 +695,12 @@ describe('bots, read receipts and media in groups (criteria 14, 21, 29, 38)', ()
     const page = await asAna((tx) => listMessages(tx, cid));
     expect(page.items.find((i) => i.id === m?.id)?.media?.status).toBe('on_demand');
     const f = await asAna((tx) => requestMediaFetch(tx, m?.id ?? ''));
-    expect(f).toMatchObject({ chatJid: G, participant: ANA_LID, kind: 'image', directPath: '/p' });
+    expect(f).toMatchObject({
+      chatJid: G,
+      participant: ANA_LID,
+      kind: 'document',
+      directPath: '/p',
+    });
     await expect(asAna((tx) => requestMediaFetch(tx, m?.id ?? ''))).rejects.toMatchObject({
       code: 'not_on_demand',
       status: 409,
@@ -691,7 +715,7 @@ describe('bots, read receipts and media in groups (criteria 14, 21, 29, 38)', ()
         .where(eq(messages.id, m?.id ?? '')),
     );
     await expect(asAna((tx) => requestMediaFetch(tx, m?.id ?? ''))).resolves.toMatchObject({
-      kind: 'image',
+      kind: 'document',
     });
     await expect(asZed((tx) => requestMediaFetch(tx, m?.id ?? ''))).rejects.toMatchObject({
       status: 404,

@@ -7,6 +7,7 @@ import type { Db, Tx } from './client.js';
 import {
   ensureGroup,
   type Group,
+  groupAutoFetch,
   type NameBook,
   nameBook,
   participantJids,
@@ -338,13 +339,15 @@ export async function ingestInbound(
     if (e.caption) payload.caption = e.caption;
     if (e.media) {
       // A fetchable file starts `pending` (or `too_large`); 04-inbox-media criteria 1, 4. In a
-      // group it waits for an attendant's "Baixar" instead (24-wa-groups criterion 29).
+      // group, images and stickers download as in a one-to-one chat; other files wait for an
+      // attendant's "Baixar" (24-wa-groups criterion 29, Renato 2026-12-21; AD-043).
       const status = initialMediaStatus(
         e.kind,
         e.media as InboundMedia,
         options.mediaMaxBytes ?? 64 * 1024 * 1024,
       );
-      const groupStatus = group && status === 'pending' ? 'on_demand' : status;
+      const groupStatus =
+        group && status === 'pending' && !groupAutoFetch(e.kind) ? 'on_demand' : status;
       payload.media = groupStatus ? { ...e.media, status: groupStatus } : e.media;
     }
     if (group) {
