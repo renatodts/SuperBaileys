@@ -188,8 +188,8 @@ erDiagram
 
 ## Production deploy
 
-Pull requests to `main` run [lightweight checks](patterns/testing.md#running-tests).
-The production workflow starts after merge and can also be dispatched manually on `main`.
+Pull requests to any branch run [lightweight checks](patterns/testing.md#running-tests).
+The production workflow starts after a merge into `main` and can also be dispatched manually on `main`.
 
 ```mermaid
 flowchart LR
