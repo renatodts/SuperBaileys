@@ -463,8 +463,7 @@ export function createToolExecutor(deps: ExecutorDeps) {
     else if (name === KNOWLEDGE_TOOL) {
       if (!deps.knowledge) return { content: ERR_UNAVAILABLE, ok: false };
       out = await deps.knowledge((args.consulta ?? '').trim());
-    }
-    else if (isCrmTool(name)) out = await deps.crm(name, args);
+    } else if (isCrmTool(name)) out = await deps.crm(name, args);
     else return { content: ERR_UNAVAILABLE, ok: false };
     return { ...out, content: cutResult(out.content, TOOL_RESULT_MAX) };
   };
