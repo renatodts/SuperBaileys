@@ -17,7 +17,7 @@ leave a private note or resolve it. A new customer message reopens a resolved co
 
 **Read receipts are opt-in for each agent.** WhatsApp shows blue ticks only while the assigned
 agent has the conversation open with **Mark as read** enabled. Replying alone leaves the
-read status unchanged.
+read status unchanged. The switch shows in every conversation and keeps each agent's last choice.
 
 **WhatsApp groups** the number is in show under **Groups**, with the author of each message and a
 side panel listing the participants. A group moves to the waiting queue only when a message
