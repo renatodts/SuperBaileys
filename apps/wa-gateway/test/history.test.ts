@@ -374,6 +374,28 @@ describe('on-demand requests (criteria 11, 14-18)', () => {
     await h.redis.del(WA_HISTORY_KEYS.requests(n.id));
   }, 20_000);
 
+  it('an ask cut by a socket drop leaves no pending key; after the reconnect it is asked as a fresh request (47 criterion 3)', async () => {
+    const { n, sock } = await connected({ history: { timeoutMs: 300, intervalMs: 0 } });
+    const f = fetchOf(n);
+    const real = sock.fetchMessageHistory.bind(sock);
+    sock.fetchMessageHistory = async () => {
+      sock.fetchMessageHistory = real;
+      sock.close(408, 'server');
+      throw new Error('connection closed');
+    };
+    await enqueueHistoryFetch(h.redis, f, { prefix: h.prefix });
+    await waitFor(() => sock.status === 'reconnecting');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(h.publisher.history).toHaveLength(0);
+    expect(await h.redis.exists(WA_HISTORY_KEYS.pending(f.conversationId))).toBe(0);
+    sock.open();
+    await waitFor(() => sock.historyRequests.length === 2, 10_000);
+    expect(sock.historyRequests.map((r) => r.key.remoteJid)).toEqual([A, LID]);
+    await waitFor(() => h.publisher.history.length === 1);
+    expect(h.publisher.history[0]?.outcome).toBe('timeout');
+    await h.redis.del(WA_HISTORY_KEYS.requests(n.id));
+  }, 20_000);
+
   it('a cut request whose two forms were asked and whose time is out ends as timeout, unasked (47 criterion 2)', async () => {
     const { n, s } = await connected({ history: { timeoutMs: 200, intervalMs: 0 } });
     await stopOf(s, 'shutdown');

@@ -31,6 +31,7 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 - AD-059 - presence: chat states (`composing`, `paused`) to one chat only, never `available`
 - AD-043 - groups: author in `sender`, metadata never stored here, one fetch per group an hour
 - AD-045 - history: never the full sync; on-demand requests paced per number in Redis
+- 47-history-teardown - a history request cut by a teardown or a socket drop is handed back to its queue with the forms it asked (`asked` on the job), never published as `timeout`
 - Index and full text: [decisions](../../docs/decisions.md)
 
 ## How to test it
