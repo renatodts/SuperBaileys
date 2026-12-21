@@ -29,8 +29,8 @@ export function Contacts({ me }: { me: Me }) {
         <p className="muted">Os clientes das suas empresas, com etiquetas, campos e histórico.</p>
         {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
         {tab === 'contacts' && <ContactList me={me} managed={managed} />}
-        {tab === 'tags' && <TagsAdmin companies={managed} />}
-        {tab === 'fields' && <FieldsAdmin companies={managed} />}
+        {tab === 'tags' && <TagsAdmin companies={managed} userId={me.user.id} />}
+        {tab === 'fields' && <FieldsAdmin companies={managed} userId={me.user.id} />}
       </main>
     </div>
   );
@@ -103,9 +103,9 @@ function ContactList({ me, managed }: { me: Me; managed: Me['companies'] }) {
   return (
     <section aria-label="Lista de contatos">
       <div className="row-actions contact-actions">
-        <NewContactButton companies={me.companies} />
+        <NewContactButton companies={me.companies} userId={me.user.id} />
         {/* Criterion 32: agents never see the import. */}
-        {managed.length > 0 && <ImportButton companies={managed} />}
+        {managed.length > 0 && <ImportButton companies={managed} userId={me.user.id} />}
       </div>
       <div className="contact-filters">
         <input

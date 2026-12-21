@@ -1,5 +1,6 @@
 'use client';
 
+import { Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import {
@@ -10,7 +11,9 @@ import {
 } from '../../../lib/transcription';
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
+import { useCompanyChoice } from '../../company-choice';
 import { ErrorLine } from '../../ui';
+import { Icon } from '../../visual';
 import { BotTabs } from '../tabs';
 
 interface Choice {
@@ -39,7 +42,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
   const companies = me.companies
     .filter((c) => c.role === 'admin' || me.isMaster)
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const [companyId, setCompanyId] = useState(companies[0]?.id ?? '');
+  const [companyId, setCompanyId] = useCompanyChoice(me.user.id, companies);
   const [connections, setConnections] = useState<Choice[] | null>(null);
   const [setting, setSetting] = useState<Setting | null>(null);
   const [draft, setDraft] = useState<Draft>({ enabled: false, connectionId: '', model: '' });
@@ -131,35 +134,46 @@ export function TranscriptionSettings({ me }: { me: Me }) {
           )}
           {failed && <ErrorLine error="Não foi possível carregar a transcrição." />}
           {!failed && (!connections || !setting) && <p className="muted">Carregando…</p>}
-          {connections && setting && (
+          {connections && setting && none && (
+            // 48-screen-layout criterion 13: no form without a connection, only the empty state
             <section className="bot-box" aria-label="Transcrição de áudio">
               <h2>Transcrição de áudio</h2>
-              {none && <p className="muted">Peça a um master para criar uma conexão de IA.</p>}
+              <p className="empty">
+                <Icon name="bot" size={28} />
+                <strong>Nenhuma conexão de IA ainda.</strong>
+                {me.isMaster ? (
+                  <a href="/bots/connections">Adicionar conexão</a>
+                ) : (
+                  <span className="muted">Peça a um master para criar uma conexão de IA.</span>
+                )}
+              </p>
+            </section>
+          )}
+          {connections && setting && !none && (
+            <section className="bot-box" aria-label="Transcrição de áudio">
+              <h2>Transcrição de áudio</h2>
               <div className="bot-grid">
-                <label className="check wide">
-                  <input
-                    type="checkbox"
-                    checked={draft.enabled}
-                    disabled={none}
-                    onChange={(e) => {
-                      if (!e.target.checked || draft.connectionId) {
-                        setDraft({ ...draft, enabled: e.target.checked });
-                        return;
-                      }
-                      // ticked with "Nenhuma": the first connection that transcribes, else the
-                      // first one, whose "não oferece transcrição" note then shows (criterion 8)
-                      const pick =
-                        connections.find((c) => servesTranscription(c.preset)) ?? connections[0];
-                      if (!pick) return;
-                      setDraft({
-                        enabled: true,
-                        connectionId: pick.id,
-                        model: draft.model || suggestedModel(pick.preset),
-                      });
-                    }}
-                  />
-                  Transcrever áudios
-                </label>
+                <Switch
+                  className="wide"
+                  label="Transcrever áudios"
+                  checked={draft.enabled}
+                  onChange={(on) => {
+                    if (!on || draft.connectionId) {
+                      setDraft({ ...draft, enabled: on });
+                      return;
+                    }
+                    // ticked with "Nenhuma": the first connection that transcribes, else the
+                    // first one, whose "não oferece transcrição" note then shows (criterion 8)
+                    const pick =
+                      connections.find((c) => servesTranscription(c.preset)) ?? connections[0];
+                    if (!pick) return;
+                    setDraft({
+                      enabled: true,
+                      connectionId: pick.id,
+                      model: draft.model || suggestedModel(pick.preset),
+                    });
+                  }}
+                />
                 <label>
                   Conexão
                   <select

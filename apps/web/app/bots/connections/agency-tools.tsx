@@ -1,5 +1,6 @@
 'use client';
 
+import { Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { api } from '../../../lib/client';
 import { type AgencyToolItem, setHiddenItem } from '../../../lib/mcp';
@@ -45,20 +46,20 @@ export function AgencyTools() {
       <ErrorLine error={failed ? 'Não foi possível carregar as ferramentas.' : null} />
       {!failed && !items && <p className="muted">Carregando ferramentas…</p>}
       {items?.map((t) => (
-        <label key={t.id} className="tool-row">
-          <input
-            type="checkbox"
-            checked={!t.hidden}
-            disabled={busy !== null}
-            aria-busy={busy === t.id}
-            onChange={(e) => void toggle(t.id, e.target.checked)}
-          />
-          <span>
-            <b>{t.label}</b>
-            <span className="muted"> · {t.about}</span>
-            {t.reason && <span className="tool-reason">{t.reason}</span>}
-          </span>
-        </label>
+        <Switch
+          key={t.id}
+          className="tool-row"
+          label={<b>{t.label}</b>}
+          description={
+            <>
+              {t.about}
+              {t.reason && <span className="tool-reason">{t.reason}</span>}
+            </>
+          }
+          checked={!t.hidden}
+          busy={busy !== null}
+          onChange={(on) => void toggle(t.id, on)}
+        />
       ))}
       <ErrorLine error={error} />
     </section>

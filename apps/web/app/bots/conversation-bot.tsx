@@ -1,5 +1,6 @@
 'use client';
 
+import { Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { BOT_ON_RESOLVE_LABEL, botBlockedText } from '../../lib/bots';
 import { api } from '../../lib/client';
@@ -59,15 +60,12 @@ export function ConversationBot({
   const blocked = on ? botBlockedText(bot, ownerType) : null;
   return (
     <div className="bot-switch">
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={on}
-          disabled={busy}
-          onChange={(e) => void toggle(e.target.checked)}
-        />
-        Bot nesta conversa
-      </label>
+      <Switch
+        label="Bot nesta conversa"
+        checked={on}
+        busy={busy}
+        onChange={(next) => void toggle(next)}
+      />
       {blocked && <span className="muted">{blocked}</span>}
       <label className="bot-pref">
         Ao resolver

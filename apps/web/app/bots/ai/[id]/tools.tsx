@@ -1,12 +1,11 @@
 'use client';
 
-import { Card } from '@superbaileys/ui';
+import { Card, ChipsInput, Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
-import { CRM_TOOL_IDS, type ToolItem } from '../../../../lib/ai';
+import { CRM_TOOL_IDS, pickedChips, type ToolItem } from '../../../../lib/ai';
 import { api } from '../../../../lib/client';
 import type { FieldDef, TagDef } from '../../../../lib/crm';
 import type { McpPick } from '../../../../lib/mcp';
-import { ErrorLine } from '../../../ui';
 
 // The agent's "Ferramentas", "Campos que a IA pode ler e salvar", "Etiquetas que a IA pode usar"
 // and "Skills" (18-ai-tools criteria 1, 2, 13a, 23). Rules stay in the api; this only picks.
@@ -86,13 +85,18 @@ export function AgentTools({
   ];
   const ticked = new Set(value.skillIds);
   const crmOn = CRM_TOOL_IDS.some((t) => ticks.has(t));
+  const fieldChoices = [
+    { id: 'nome', label: 'Nome' },
+    ...fields.map((f) => ({ id: f.key, label: f.label })),
+  ];
+  const tagChoices = tags.map((t) => ({ id: t.id, label: t.name }));
 
   return (
     <>
       <Card
         title="Ferramentas"
         className="agent-card agent-tools"
-        description="Marque o que o agente pode fazer durante a conversa."
+        description="Ligue o que o agente pode fazer durante a conversa."
       >
         <p className="muted">
           Áudios: quando a Transcrição estiver ligada em Bots › Transcrição, o agente lê o que o
@@ -106,78 +110,78 @@ export function AgentTools({
               .map((t) => {
                 const on = ticks.has(t.id);
                 return (
-                  <label key={t.id} className={`tool-row${t.available ? '' : ' unavailable'}`}>
-                    <input
-                      type="checkbox"
-                      checked={on}
-                      disabled={!t.available && !on}
-                      onChange={(e) =>
-                        onChange({ ...value, tools: toggle(value.tools, t.id, e.target.checked) })
-                      }
-                    />
-                    <span>
-                      <b>{t.label}</b>
-                      <span className="muted"> · {t.about}</span>
-                      {!t.available && (
-                        <span className="tool-reason">
-                          {t.reason}
-                          {t.hidden && isMaster && (
-                            <>
-                              {' · '}
-                              <a href="/bots/connections">Mostrar em Conexões de IA</a>
-                            </>
-                          )}
-                        </span>
-                      )}
-                    </span>
-                  </label>
+                  <Switch
+                    key={t.id}
+                    className={`tool-row${t.available ? '' : ' unavailable'}`}
+                    label={<b>{t.label}</b>}
+                    description={
+                      <>
+                        {t.about}
+                        {!t.available && (
+                          <span className="tool-reason">
+                            {t.reason}
+                            {t.hidden && isMaster && (
+                              <>
+                                {' · '}
+                                <a href="/bots/connections">Mostrar em Conexões de IA</a>
+                              </>
+                            )}
+                          </span>
+                        )}
+                      </>
+                    }
+                    checked={on}
+                    disabled={!t.available && !on}
+                    onChange={(next) =>
+                      onChange({ ...value, tools: toggle(value.tools, t.id, next) })
+                    }
+                  />
                 );
               })}
           </fieldset>
         ))}
         {usesFields && (
-          <fieldset className="tool-group">
-            <legend>Campos que a IA pode ler e salvar</legend>
-            {[{ key: 'nome', label: 'Nome' }, ...fields].map((f) => (
-              <label key={f.key} className="tool-row">
-                <input
-                  type="checkbox"
-                  checked={value.crm.fields.includes(f.key)}
-                  onChange={(e) =>
-                    onChange({
-                      ...value,
-                      crm: {
-                        ...value.crm,
-                        fields: toggle(value.crm.fields, f.key, e.target.checked),
-                      },
-                    })
-                  }
-                />
-                <span>{f.label}</span>
-              </label>
-            ))}
-          </fieldset>
+          <div className="tool-group">
+            <span className="tool-group-title" id="ai-crm-fields">
+              Campos que a IA pode ler e salvar
+            </span>
+            <ChipsInput
+              label="Campos que a IA pode ler e salvar"
+              describedBy="ai-crm-fields"
+              placeholder="Buscar campo"
+              restricted
+              suggestions={fieldChoices}
+              items={pickedChips(fieldChoices, value.crm.fields)}
+              onChange={(items) =>
+                onChange({
+                  ...value,
+                  crm: { ...value.crm, fields: items.flatMap((c) => (c.id ? [c.id] : [])) },
+                })
+              }
+            />
+          </div>
         )}
         {usesTags && (
-          <fieldset className="tool-group">
-            <legend>Etiquetas que a IA pode usar</legend>
-            {tags.length === 0 && <p className="muted">A empresa ainda não tem etiquetas.</p>}
-            {tags.map((t) => (
-              <label key={t.id} className="tool-row">
-                <input
-                  type="checkbox"
-                  checked={value.crm.tags.includes(t.id)}
-                  onChange={(e) =>
-                    onChange({
-                      ...value,
-                      crm: { ...value.crm, tags: toggle(value.crm.tags, t.id, e.target.checked) },
-                    })
-                  }
-                />
-                <span>{t.name}</span>
-              </label>
-            ))}
-          </fieldset>
+          <div className="tool-group">
+            <span className="tool-group-title">Etiquetas que a IA pode usar</span>
+            {tags.length === 0 ? (
+              <p className="muted">A empresa ainda não tem etiquetas.</p>
+            ) : (
+              <ChipsInput
+                label="Etiquetas que a IA pode usar"
+                placeholder="Buscar etiqueta"
+                restricted
+                suggestions={tagChoices}
+                items={pickedChips(tagChoices, value.crm.tags)}
+                onChange={(items) =>
+                  onChange({
+                    ...value,
+                    crm: { ...value.crm, tags: items.flatMap((c) => (c.id ? [c.id] : [])) },
+                  })
+                }
+              />
+            )}
+          </div>
         )}
         {crmOn && (
           <p className="muted">
@@ -189,7 +193,7 @@ export function AgentTools({
       <Card
         title="Skills"
         className="agent-card agent-skills"
-        description={`Marque as skills que o agente pode consultar, até ${SKILLS_MAX}.`}
+        description={`Ligue as skills que o agente pode consultar, até ${SKILLS_MAX}.`}
       >
         {allSkills.length === 0 && (
           <p className="muted">
@@ -199,21 +203,22 @@ export function AgentTools({
         {allSkills.map((s) => {
           const on = ticked.has(s.id);
           return (
-            <label key={s.id} className="tool-row">
-              <input
-                type="checkbox"
-                checked={on}
-                disabled={!on && ticked.size >= SKILLS_MAX}
-                onChange={(e) =>
-                  onChange({ ...value, skillIds: toggle(value.skillIds, s.id, e.target.checked) })
-                }
-              />
-              <span>
-                <b>{s.name}</b>
-                {s.global && <span className="chip">global</span>}
-                <span className="muted"> · {s.when}</span>
-              </span>
-            </label>
+            <Switch
+              key={s.id}
+              className="tool-row"
+              label={
+                <>
+                  <b>{s.name}</b>
+                  {s.global && <span className="chip">global</span>}
+                </>
+              }
+              description={s.when}
+              checked={on}
+              disabled={!on && ticked.size >= SKILLS_MAX}
+              onChange={(next) =>
+                onChange({ ...value, skillIds: toggle(value.skillIds, s.id, next) })
+              }
+            />
           );
         })}
       </Card>

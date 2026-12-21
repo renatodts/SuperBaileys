@@ -1,5 +1,6 @@
 'use client';
 
+import { Switch } from '@superbaileys/ui';
 import {
   blankStep,
   PROBLEM_TEXT,
@@ -439,14 +440,11 @@ export function StepFields({
             {text('Mensagem de despedida (opcional)', step.text, false, (v) =>
               onChange({ ...step, text: v }),
             )}
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={step.resolve === true}
-                onChange={(e) => onChange({ ...step, resolve: e.target.checked })}
-              />
-              Resolver a conversa
-            </label>
+            <Switch
+              label="Resolver a conversa"
+              checked={step.resolve === true}
+              onChange={(next) => onChange({ ...step, resolve: next })}
+            />
           </>
         )}
       </div>

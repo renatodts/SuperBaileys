@@ -2,7 +2,7 @@ export interface Me {
   user: { id: string; name: string; email: string };
   agencies: { id: string; name: string }[];
   activeAgencyId: string | null;
-  companies: { id: string; name: string; role: 'admin' | 'agent' }[];
+  companies: { id: string; name: string; role: 'admin' | 'agent'; isDefault?: boolean }[];
   isMaster: boolean;
   isSuperAdmin: boolean;
   /** Master, or admin of at least one company (05-accounts criterion 7). */

@@ -48,6 +48,7 @@
   flex-wrap: wrap;
   gap: 10px 22px;
   margin-block: 12px 16px;
+  padding: 0;
 }
 .flow-layout {
   display: grid;
@@ -311,7 +312,7 @@ button.link {
   gap: 12px;
   max-width: 760px;
 }
-.skill-form label {
+.skill-form label:not(.ui-switch) {
   display: grid;
   gap: 4px;
 }
@@ -347,7 +348,7 @@ button.link {
   gap: 12px 16px;
   margin-block: 16px 8px;
 }
-.report-filters label {
+.report-filters label:not(.ui-switch) {
   display: grid;
   gap: 4px;
 }
@@ -452,7 +453,7 @@ button.link {
   }
 }
 @media (max-width: 640px) {
-  .page .report-filters label,
+  .page .report-filters label:not(.ui-switch),
   .page .report-filters select,
   .page .report-filters input,
   .page .report-filters button {
@@ -466,7 +467,7 @@ button.link {
   gap: 12px;
   max-width: 760px;
 }
-.mcp-form label {
+.mcp-form label:not(.ui-switch) {
   display: grid;
   gap: 4px;
 }

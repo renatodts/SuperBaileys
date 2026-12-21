@@ -1,6 +1,6 @@
 'use client';
 
-import { Card, SidePanel } from '@superbaileys/ui';
+import { Card, SidePanel, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
   inviteLink,
@@ -393,10 +393,7 @@ function NewAgency({
             }}
           />
         </label>
-        <label className="check">
-          <input type="checkbox" checked={self} onChange={(e) => setSelf(e.target.checked)} />
-          Eu serei o master desta agência
-        </label>
+        <Switch label="Eu serei o master desta agência" checked={self} onChange={setSelf} />
         {!self && (
           <label>
             E-mail do primeiro master

@@ -96,6 +96,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-059 - "Simular atendente": planned bot messages (`payload.botSay`) sent by delayed `bot.say` jobs with a guard; "typing" through `wa-presence-<numberId>`, never `available`
 - AD-063 - Flow canvas: block positions in `bot_agents.layout` (never in the flow JSON), `@xyflow/react` pinned, simulate `path` for the lit test path
 - AD-061 - Deleting an AI connection: only agents and switched-on transcription settings hold it (409 names them); switched-off settings are cleared; lock order connection then settings
+- AD-062 - Panel controls: `Switch` instead of checkboxes, `ChipsInput` for lists (separators per field, restricted picks keep ids), `Menu`; company pickers remember the last company per user
 
 ## Web and UI
 

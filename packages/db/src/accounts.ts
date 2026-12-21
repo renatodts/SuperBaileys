@@ -1425,3 +1425,15 @@ export async function findUserForAdmin(tx: Tx, email: string) {
     agencies: [...map.values()].sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
+
+/**
+ * The ids of the default companies (AD-060) among those the tenant context sees: the panel
+ * pre-selects one in its company pickers (48-screen-layout criterion 11).
+ */
+export async function defaultCompanyIds(tx: Tx): Promise<string[]> {
+  const rows = await tx
+    .select({ id: companies.id })
+    .from(companies)
+    .where(and(eq(companies.isDefault, true), eq(companies.status, 'active')));
+  return rows.map((r) => r.id);
+}
