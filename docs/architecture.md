@@ -41,7 +41,7 @@ flowchart LR
 7. Model and web calls go only through `packages/ai` and its SSRF guard (AD-034, AD-038).
 
 Shared code: `packages/db` (schema and rules), `packages/shared` (queues, schemas), `packages/config`,
-`packages/bot-engine` (pure bot logic), `packages/ai`. `packages/channel` and `packages/ui` are placeholders.
+`packages/bot-engine` (pure bot logic), `packages/ai`. `packages/ui` holds shared React components of the panel (AD-054); `packages/channel` is a placeholder.
 Browser tests: `e2e` runs the built api and web against its own compose project (AD-031).
 
 ## Inbound message
