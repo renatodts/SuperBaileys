@@ -52,6 +52,8 @@ export interface LoopInput {
   /** True for a call that ends the turn (a route); such a call is never executed. */
   isFinal: (name: string) => boolean;
   execute: (call: ToolCall) => Promise<ToolRun>;
+  /** Before each model call: a code ends the turn as that error (a budget spent on the way). */
+  beforeCall?: (tokens: number) => Promise<string | null>;
   /** After each model call, ok or failed (one `ai_usage` row each). */
   onCall?: (usage: CallUsage) => Promise<void>;
   limits?: LoopLimits;
@@ -96,6 +98,8 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
     if (calls >= limits.modelCalls || now() - started > limits.deadlineMs) {
       return done({ kind: 'error' as const, code: 'ai_timeout' });
     }
+    const refused = await input.beforeCall?.(tokens);
+    if (refused) return done({ kind: 'error' as const, code: refused });
     calls += 1;
     const t0 = now();
     let answer: ChatResult;
