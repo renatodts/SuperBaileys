@@ -458,14 +458,24 @@ export interface OnDemandFetch {
 
 const ON_DEMAND_KINDS = new Set(['image', 'audio', 'video', 'document', 'sticker']);
 
+/** The jid a one-to-one chat is addressed by: the phone jid, else the lid. */
+async function contactChatJid(tx: Tx, contactId: string | null): Promise<string | undefined> {
+  if (!contactId) return undefined;
+  const [c] = await tx
+    .select({ jid: contacts.jid, lid: contacts.lid })
+    .from(contacts)
+    .where(eq(contacts.id, contactId));
+  return c?.jid ?? c?.lid ?? undefined;
+}
+
 /**
- * "Baixar" / "Tentar de novo" of a group file: an `on_demand` or `failed` file of a group message
- * becomes `pending` and its fetch is returned for the caller to queue after the commit. 404 when
+ * "Baixar" / "Tentar de novo" of a group file, or of a file synced from history: an `on_demand`
+ * or `failed` file becomes `pending` and its fetch is returned for the caller to queue after the commit. 404 when
  * the caller cannot see it, 409 `not_on_demand` when it is not waiting for a download.
  */
 export async function requestMediaFetch(tx: Tx, messageId: string): Promise<OnDemandFetch> {
   const [row] = await tx
-    .select({ m: messages, groupId: conversations.groupId })
+    .select({ m: messages, groupId: conversations.groupId, contactId: conversations.contactId })
     .from(messages)
     .innerJoin(conversations, eq(conversations.id, messages.conversationId))
     .where(eq(messages.id, messageId))
@@ -474,6 +484,7 @@ export async function requestMediaFetch(tx: Tx, messageId: string): Promise<OnDe
   const m = row.m;
   const p = m.payload as {
     chatJid?: string;
+    history?: boolean;
     sender?: { jid?: string };
     media?: {
       status?: string;
@@ -488,8 +499,9 @@ export async function requestMediaFetch(tx: Tx, messageId: string): Promise<OnDe
   const media = p.media;
   const retryable =
     media?.status === 'on_demand' || (media?.status === 'failed' && media.reason !== 'too_large');
+  // One-to-one files wait for "Baixar" only when synced from history (26-history-sync criterion 10).
   if (
-    !row.groupId ||
+    (!row.groupId && !p.history) ||
     m.deletedAt ||
     !m.waMessageId ||
     !ON_DEMAND_KINDS.has(m.kind) ||
@@ -499,11 +511,11 @@ export async function requestMediaFetch(tx: Tx, messageId: string): Promise<OnDe
   ) {
     throw new InboxError(409, 'not_on_demand');
   }
-  const [g] = await tx
-    .select({ jid: waGroups.jid })
-    .from(waGroups)
-    .where(eq(waGroups.id, row.groupId));
-  if (!g) throw new InboxError(409, 'not_on_demand');
+  const chatJid = row.groupId
+    ? (await tx.select({ jid: waGroups.jid }).from(waGroups).where(eq(waGroups.id, row.groupId)))[0]
+        ?.jid
+    : await contactChatJid(tx, row.contactId);
+  if (!chatJid) throw new InboxError(409, 'not_on_demand');
   const { reason: _reason, ...rest } = media;
   await tx
     .update(messages)
@@ -515,7 +527,7 @@ export async function requestMediaFetch(tx: Tx, messageId: string): Promise<OnDe
     numberId: m.waNumberId,
     conversationId: m.conversationId,
     waMessageId: m.waMessageId,
-    chatJid: g.jid,
+    chatJid,
     fromMe: m.direction === 'out',
     ...(p.sender?.jid ? { participant: p.sender.jid } : {}),
     kind: m.kind as OnDemandFetch['kind'],
