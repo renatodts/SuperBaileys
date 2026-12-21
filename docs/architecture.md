@@ -120,7 +120,7 @@ flowchart TD
 ```
 
 1. Every stored inbound message reaches the bot entry check.
-2. AD-032, AD-033: number has an agent, no attendant has the conversation, the contact's "no bot" switch off, `bot_off` off.
+2. AD-032, AD-033: number has an agent, no attendant has the conversation, the contact's "no bot" switch off, `bot_off` off. In a group (AD-044) the agent is the group's own pick (`wa_groups.bot_agent_id`), a run starts on a mention or keyword, serves one participant (`bot_runs.participant`), quotes what it answers and follows the limits in `packages/db/src/group-bots.ts`.
 3. Pure execution; persistence and sending belong to the caller.
 4. Timeouts and waits are delayed jobs on `bot-events`.
 5. Job id `bot-ai-<runId>-<turn>`; the only queue that calls a model (AD-036).

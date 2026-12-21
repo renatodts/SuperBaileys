@@ -29,34 +29,34 @@ limits are hit, or when the flow ends; groups without a flow picked never get a 
 
 ## Must never
 
-| Must never                                                                                    | Mechanism                                                                                                                                                        | Criterion |
-| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| A bot answers in a group nobody switched on (public spam in every group the number is in)     | the group entry rule requires `wa_groups.bot_agent_id` set by a company admin; default null; existing groups stay null                                           | 1, 2      |
-| A bot answers every group message                                                             | entry only on a mention of the number or a configured keyword; follow-ups only from the run's participant                                                         | 6, 7, 12  |
-| A bot answers another bot (two bots loop in a group)                                          | never on `fromMe`; never on a participant who is one of the company's own WhatsApp numbers; 3 runs per participant per 24 h; a fast-reply loop guard ends the run and holds the bot until a person acts | 10, 15, 31 |
-| A bot looks like spam (bursts of bot messages in a group)                                     | per group: at most 6 runs started and 20 bot messages per rolling hour; one active run per group (existing unique index); one WhatsApp message per turn          | 13, 14    |
-| A bot answers while an attendant has the group                                                | entry and every turn require `owner_type` not `user`; any human ownership change ends the run (existing `setOwner` -> `endRunForHuman`); phone message ends it   | 16, 17    |
-| A bot writes group members into the CRM or reads a CRM contact's data into a group            | group runs read no contact and apply no contact effects; AI CRM tools are not offered in groups; `{nome}` is the participant's WhatsApp name                     | 19, 20    |
-| The AI reads other participants' messages (privacy, cost)                                     | group AI context holds only the run participant's consumed messages and this run's bot messages                                                                  | 21        |
-| A bot reply quotes or addresses the wrong person                                              | each bot message quotes the message the turn answers, with that message's `participant`                                                                          | 8         |
-| A bot answers old messages (offline batch, before the flow was picked)                        | existing freshness rule with `wa_groups.bot_since` in place of `bot_linked_at`; offline batch never triggers                                                     | 11        |
-| A bot sends to a group the number left or where only admins write                             | the entry rule and every turn check `left_at` and announce/`self_admin`; the run ends without sending                                                            | 18        |
-| Switching the 1:1 bot of a number on or off changes group runs                                | group runs never read `wa_numbers.bot_agent_id`; `endRunsWhere({numberIds})` skips group conversations                                                           | 3, 24     |
-| Someone without the right changes a group's bot                                               | `PUT /conversations/:id/group/bot` requires `canManageCrm` (the role that manages flows); 404 for another company's group                                        | 25        |
-| A call to the business is silently lost (another participant's, or one from before the run)  | at the run's end the group is resolved only when no call to the business arrived since the business last spoke there, other than what the run consumed; otherwise waiting | 23        |
-| Group bots drain the company's AI budget and stop 1:1 AI support                              | at most 100 model calls per group per rolling 24 h; past it the run ends as `ai_budget` and the group waits                                                       | 32        |
-| The bot jumps into a conversation an attendant just had                                       | no new run within 2 h of an attendant's or the phone's message in the group (the 1:1 human window)                                                               | 16        |
-| A group run brings a participant's private 1:1 conversation or CRM data into the group         | the group AI context reads only this run's consumed messages and bot messages; the participant is never resolved to a CRM contact; db test with a participant who has a 1:1 chat | 19, 21    |
-| A mention or message text is logged                                                           | no new log line carries text (AD-006)                                                                                                                             | 26        |
+| Must never                                                                                  | Mechanism                                                                                                                                                                                               | Criterion  |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| A bot answers in a group nobody switched on (public spam in every group the number is in)   | the group entry rule requires `wa_groups.bot_agent_id` set by a company admin; default null; existing groups stay null                                                                                  | 1, 2       |
+| A bot answers every group message                                                           | entry only on a mention of the number or a configured keyword; follow-ups only from the run's participant                                                                                               | 6, 7, 12   |
+| A bot answers another bot (two bots loop in a group)                                        | never on `fromMe`; never on a participant who is one of the company's own WhatsApp numbers; 3 runs per participant per 24 h; a fast-reply loop guard ends the run and holds the bot until a person acts | 10, 15, 31 |
+| A bot looks like spam (bursts of bot messages in a group)                                   | per group: at most 6 runs started and 20 bot messages per rolling hour; one active run per group (existing unique index); one WhatsApp message per turn                                                 | 13, 14     |
+| A bot answers while an attendant has the group                                              | entry and every turn require `owner_type` not `user`; any human ownership change ends the run (existing `setOwner` -> `endRunForHuman`); phone message ends it                                          | 16, 17     |
+| A bot writes group members into the CRM or reads a CRM contact's data into a group          | group runs read no contact and apply no contact effects; AI CRM tools are not offered in groups; `{nome}` is the participant's WhatsApp name                                                            | 19, 20     |
+| The AI reads other participants' messages (privacy, cost)                                   | group AI context holds only the run participant's consumed messages and this run's bot messages                                                                                                         | 21         |
+| A bot reply quotes or addresses the wrong person                                            | each bot message quotes the message the turn answers, with that message's `participant`                                                                                                                 | 8          |
+| A bot answers old messages (offline batch, before the flow was picked)                      | existing freshness rule with `wa_groups.bot_since` in place of `bot_linked_at`; offline batch never triggers                                                                                            | 11         |
+| A bot sends to a group the number left or where only admins write                           | the entry rule and every turn check `left_at` and announce/`self_admin`; the run ends without sending                                                                                                   | 18         |
+| Switching the 1:1 bot of a number on or off changes group runs                              | group runs never read `wa_numbers.bot_agent_id`; `endRunsWhere({numberIds})` skips group conversations                                                                                                  | 3, 24      |
+| Someone without the right changes a group's bot                                             | `PUT /conversations/:id/group/bot` requires `canManageCrm` (the role that manages flows); 404 for another company's group                                                                               | 25         |
+| A call to the business is silently lost (another participant's, or one from before the run) | at the run's end the group is resolved only when no call to the business arrived since the business last spoke there, other than what the run consumed; otherwise waiting                               | 23         |
+| Group bots drain the company's AI budget and stop 1:1 AI support                            | at most 100 model calls per group per rolling 24 h; past it the run ends as `ai_budget` and the group waits                                                                                             | 32         |
+| The bot jumps into a conversation an attendant just had                                     | no new run within 2 h of an attendant's or the phone's message in the group (the 1:1 human window)                                                                                                      | 16         |
+| A group run brings a participant's private 1:1 conversation or CRM data into the group      | the group AI context reads only this run's consumed messages and bot messages; the participant is never resolved to a CRM contact; db test with a participant who has a 1:1 chat                        | 19, 21     |
+| A mention or message text is logged                                                         | no new log line carries text (AD-006)                                                                                                                                                                   | 26         |
 
 ## External behavior
 
-| Behavior relied on                                                                                                                                          | Verified by | Evidence                                                                                                                                        |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| A group message carries the author (`key.participant`, `participantAlt`) and `contextInfo.mentionedJid`; the gateway already turns these into `sender`, `mentionsMe`, `repliesToMe` | test        | 24-wa-groups `apps/wa-gateway/test` normalize tests; AD-043                                                                                     |
-| A quote in a group needs the quoted author's `participant`, else WhatsApp attributes it to the group                                                        | doc         | 24-wa-groups plan External behavior row; gateway `processSend` already sends `quoted.participant` (24-wa-groups criterion 18)                   |
-| A bot cannot tell another bot from a person on WhatsApp: message ids of Baileys (`3EB0` + hex) and of WhatsApp Web have the same shape                       | doc         | baileys 7.2.4 `lib/Utils/generics.js` lines 135-151 (`generateMessageID`, `generateMessageIDV2`), read 2026-12-21; so no id heuristic is used   |
-| WhatsApp can't be reached from the sandbox; gateway behavior is tested with the FakeSocket harness                                                          | test        | `apps/wa-gateway/test/harness.ts`; README real-phone check gets a group-bot step (AD-012)                                                       |
+| Behavior relied on                                                                                                                                                                  | Verified by | Evidence                                                                                                                                      |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| A group message carries the author (`key.participant`, `participantAlt`) and `contextInfo.mentionedJid`; the gateway already turns these into `sender`, `mentionsMe`, `repliesToMe` | test        | 24-wa-groups `apps/wa-gateway/test` normalize tests; AD-043                                                                                   |
+| A quote in a group needs the quoted author's `participant`, else WhatsApp attributes it to the group                                                                                | doc         | 24-wa-groups plan External behavior row; gateway `processSend` already sends `quoted.participant` (24-wa-groups criterion 18)                 |
+| A bot cannot tell another bot from a person on WhatsApp: message ids of Baileys (`3EB0` + hex) and of WhatsApp Web have the same shape                                              | doc         | baileys 7.2.4 `lib/Utils/generics.js` lines 135-151 (`generateMessageID`, `generateMessageIDV2`), read 2026-12-21; so no id heuristic is used |
+| WhatsApp can't be reached from the sandbox; gateway behavior is tested with the FakeSocket harness                                                                                  | test        | `apps/wa-gateway/test/harness.ts`; README real-phone check gets a group-bot step (AD-012)                                                     |
 
 ## Shape
 
@@ -96,12 +96,12 @@ flowchart LR
 
 **Changes underneath**
 
-| Front       | What changes                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| domain      | "a bot run" meant a run with the conversation's CRM contact; now a run serves either the contact (1:1) or one group participant (`bot_runs.participant`). Who branches on the contact today: `bot.ts` (`botOnInbound`, `botOnTimeout`, `applyTurn`, `runContext`, `agentServes`, `requeueAi`), `bot-ai.ts` (`prepareAiTurn`, `applyAiTurn`), `ai-crm.ts` (tool writes, refuses without a 1:1 contact), web `bots/switch.tsx` (1:1 only, unchanged) |
-| stored data | nothing to migrate: new nullable / defaulted columns; every existing group has no bot and every existing run has no participant                                                                                                                                                                                                                                                                                                                          |
-| readers     | group panel (criterion 27); chat timeline shows `bot_start`/`bot_end` events and bot messages with quotes (existing rendering, criterion 28); bot reports none; `listConversations` owner filter "Bot" includes groups (existing, unchanged)                                                                                                                                                                                                           |
-| shared code | `endRun` - group runs: end status by criterion 23, hold only for handoff reasons (callers: every end path in `bot.ts`, `bot-ai.ts`, `ai-crm.ts`); `windowOpen` - group: only the human window; `BotSend` gains optional `quoted` - callers `deliverBot` (worker), `botOnInbound` retry path; `endRunsWhere({numberIds})` - callers `bot-agents.ts` number unlink: restricted to 1:1 conversations; `GroupPanel` type - callers web `group-panel.tsx`, api route: gains `bot`; `botOnTimeout` / `botOnIdle` - groups never schedule `timeout`; idle reads the group rule                                                                                       |
+| Front       | What changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| domain      | "a bot run" meant a run with the conversation's CRM contact; now a run serves either the contact (1:1) or one group participant (`bot_runs.participant`). Who branches on the contact today: `bot.ts` (`botOnInbound`, `botOnTimeout`, `applyTurn`, `runContext`, `agentServes`, `requeueAi`), `bot-ai.ts` (`prepareAiTurn`, `applyAiTurn`), `ai-crm.ts` (tool writes, refuses without a 1:1 contact), web `bots/switch.tsx` (1:1 only, unchanged)                                                                                                                      |
+| stored data | nothing to migrate: new nullable / defaulted columns; every existing group has no bot and every existing run has no participant                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| readers     | group panel (criterion 27); chat timeline shows `bot_start`/`bot_end` events and bot messages with quotes (existing rendering, criterion 28); bot reports none; `listConversations` owner filter "Bot" includes groups (existing, unchanged)                                                                                                                                                                                                                                                                                                                            |
+| shared code | `endRun` - group runs: end status by criterion 23, hold only for handoff reasons (callers: every end path in `bot.ts`, `bot-ai.ts`, `ai-crm.ts`); `windowOpen` - group: only the human window; `BotSend` gains optional `quoted` - callers `deliverBot` (worker), `botOnInbound` retry path; `endRunsWhere({numberIds})` - callers `bot-agents.ts` number unlink: restricted to 1:1 conversations; `GroupPanel` type - callers web `group-panel.tsx`, api route: gains `bot`; `botOnTimeout` / `botOnIdle` - groups never schedule `timeout`; idle reads the group rule |
 
 ```mermaid
 erDiagram
@@ -130,39 +130,39 @@ stateDiagram-v2
 
 ## Surface
 
-| Route                                | In                                                                                                      | Out                               | Status                                                                                         | Who                                                                         |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `PUT /conversations/:id/group/bot`   | `agentId` (uuid or null), `keywords` (0-10 strings, 2-40 chars), `participantMode` (`all`/`only`/`except`), `participants` (0-256 JIDs) | `{ bot: GroupBotSettings }`       | 200; 400 `invalid_group_bot`; 404 not a visible group conversation; 403 `forbidden`; 422 `invalid_agent`; 401 | members who `canManageCrm` the conversation's company; others 403; another company 404 |
-| `GET /conversations/:id/group`       | -                                                                                                       | adds `bot: GroupBotSettings`, `canManageBot` | 200; 404; 401 (unchanged)                                                                      | unchanged                                                                   |
+| Route                              | In                                                                                                                                      | Out                                          | Status                                                                                                        | Who                                                                                    |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `PUT /conversations/:id/group/bot` | `agentId` (uuid or null), `keywords` (0-10 strings, 2-40 chars), `participantMode` (`all`/`only`/`except`), `participants` (0-256 JIDs) | `{ bot: GroupBotSettings }`                  | 200; 400 `invalid_group_bot`; 404 not a visible group conversation; 403 `forbidden`; 422 `invalid_agent`; 401 | members who `canManageCrm` the conversation's company; others 403; another company 404 |
+| `GET /conversations/:id/group`     | -                                                                                                                                       | adds `bot: GroupBotSettings`, `canManageBot` | 200; 404; 401 (unchanged)                                                                                     | unchanged                                                                              |
 
 ## Landing
 
-| One-way door                     | Literal shape                                                                                                                                                                                                       | Alternative rejected                                                                                                                                |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One-way door                       | Literal shape                                                                                                                                                                                                                                                                                                                                      | Alternative rejected                                                                                                                                                                     |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. group bot settings on the group | `wa_groups.bot_agent_id uuid null` FK `(bot_agent_id, agency_id, company_id)` -> `bot_agents` `ON DELETE SET NULL (bot_agent_id)`; `bot_keywords text[] not null default '{}'`; `bot_participant_mode text not null default 'all'` CHECK in (`all`,`only`,`except`); `bot_participants text[] not null default '{}'`; `bot_since timestamptz null` | settings on the flow agent ("answer in groups") - one switch would turn a bot on in every group of the number, the spam the request forbids; a separate table - one row per group anyway |
-| 2. run counterpart               | `bot_runs.participant text null` (the participant JID as stored in `wa_group_participants.jid`; null for 1:1); one active run per conversation stays (`bot_runs_active_key`)                                        | one active run per participant - two flows talking to two people at once in one group doubles the noise and breaks the conversation-level owner |
-| 3. decision                      | AD-044 in `.specs/STATE.md`; AD-043's "bots never run in groups" is superseded for groups with a flow picked                                                                                                         | -                                                                                                                                                   |
+| 2. run counterpart                 | `bot_runs.participant text null` (the participant JID as stored in `wa_group_participants.jid`; null for 1:1); one active run per conversation stays (`bot_runs_active_key`)                                                                                                                                                                       | one active run per participant - two flows talking to two people at once in one group doubles the noise and breaks the conversation-level owner                                          |
+| 3. decision                        | AD-044 in `.specs/STATE.md`; AD-043's "bots never run in groups" is superseded for groups with a flow picked                                                                                                                                                                                                                                       | -                                                                                                                                                                                        |
 
 - Nothing else in this change is hard to reverse
 
 ## Side effects
 
-| Item               | Applies? | Where                                                                                     |
-| ------------------ | -------- | ----------------------------------------------------------------------------------------- |
-| Audit sentence     | yes      | `group.bot` audit action with agent name and keyword count; sentence in `auditSentence` (criterion 25) |
-| Tenant isolation   | yes      | new columns on tables with RLS already; composite FK keeps the agent in the company (criterion 2) |
-| Access             | yes      | new route: 401, 403, 404 (criterion 25)                                                   |
-| Error texts        | yes      | `invalid_group_bot`, `invalid_agent` in the inbox error texts (criterion 27)             |
-| Queue or job       | no       | reuses `wa-group-inbound`, `bot-events`, `bot-ai`; payload of `wa.send` already has `quoted` |
-| Realtime           | yes      | settings change publishes `conversation` for the group (criterion 27)                     |
-| Migration          | yes      | 0024 additive columns, 0025 FK (criterion 2)                                              |
-| Screen or control  | yes      | group panel section (criterion 27), 1280x800 and 390x844, e2e                             |
-| Copy               | yes      | Portuguese labels in the panel                                                            |
-| WhatsApp behaviour | yes      | README real-phone check step for group bots (criterion 29)                                |
-| Contact data       | no       | group runs store no contact data; `bot_runs.participant` is a JID already in `wa_group_participants` (covered by the LGPD item's group note) |
-| Logs               | yes      | no text in logs (criterion 26)                                                            |
-| Paid service       | no       | none                                                                                      |
-| Deploy, Docs, Decisions | yes | AD-044, architecture inbound/bot notes, packages/db AGENTS.md, README                     |
+| Item                    | Applies? | Where                                                                                                                                        |
+| ----------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Audit sentence          | yes      | `group.bot` audit action with agent name and keyword count; sentence in `auditSentence` (criterion 25)                                       |
+| Tenant isolation        | yes      | new columns on tables with RLS already; composite FK keeps the agent in the company (criterion 2)                                            |
+| Access                  | yes      | new route: 401, 403, 404 (criterion 25)                                                                                                      |
+| Error texts             | yes      | `invalid_group_bot`, `invalid_agent` in the inbox error texts (criterion 27)                                                                 |
+| Queue or job            | no       | reuses `wa-group-inbound`, `bot-events`, `bot-ai`; payload of `wa.send` already has `quoted`                                                 |
+| Realtime                | yes      | settings change publishes `conversation` for the group (criterion 27)                                                                        |
+| Migration               | yes      | 0024 additive columns, 0025 FK (criterion 2)                                                                                                 |
+| Screen or control       | yes      | group panel section (criterion 27), 1280x800 and 390x844, e2e                                                                                |
+| Copy                    | yes      | Portuguese labels in the panel                                                                                                               |
+| WhatsApp behaviour      | yes      | README real-phone check step for group bots (criterion 29)                                                                                   |
+| Contact data            | no       | group runs store no contact data; `bot_runs.participant` is a JID already in `wa_group_participants` (covered by the LGPD item's group note) |
+| Logs                    | yes      | no text in logs (criterion 26)                                                                                                               |
+| Paid service            | no       | none                                                                                                                                         |
+| Deploy, Docs, Decisions | yes      | AD-044, architecture inbound/bot notes, packages/db AGENTS.md, README                                                                        |
 
 ## Criteria
 
@@ -192,7 +192,7 @@ message goes to the group quoting that participant's message.
    has `bot_hold`, `bot_off`, or already has an active run
 6. A message that mentions everyone (`mentionAll`) or only replies to a business message SHALL NOT
    start a run; a keyword (criterion 7) or a direct mention SHALL
-8. WHEN a group run sends a turn THEN each bot message SHALL be sent to the group JID quoting the
+7. WHEN a group run sends a turn THEN each bot message SHALL be sent to the group JID quoting the
    message the turn answers (`quoted.id`, `quoted.participant` = that message's sender JID,
    `quoted.text`) and store `payload.quotedId`; a turn with no input message (an AI turn after the
    debounce, a bridge) SHALL quote the latest message of the run's participant that the run
@@ -208,20 +208,20 @@ The run follows only its participant; keywords and the participant rule decide w
    mention
    - keyword "preço": "qual o PRECO?" -> starts; "precos" -> no; "apreço" -> no; keywords empty ->
      only mentions start
-9. The participant rule SHALL be: mode `all` - anyone; `only` - the sender's JID or alt JID is in
+8. The participant rule SHALL be: mode `all` - anyone; `only` - the sender's JID or alt JID is in
    `bot_participants`; `except` - neither is in it; `only` with an empty list SHALL start nothing
-12. WHILE a group run is active, a fresh message SHALL feed it only WHEN its sender (JID or alt JID)
-    is the run's participant; any other message SHALL be stored as usual and SHALL NOT be stamped
-    `bot_turn_at`, advance the run or start another
-    - run for Ana: Ana types "12345" without reply or mention -> fed; Bruno mentions the number ->
-      ignored (and criterion 23)
-11. IF a group message is in the offline batch, older than 10 min when processed (`BOT_FRESH_MS`),
+9. WHILE a group run is active, a fresh message SHALL feed it only WHEN its sender (JID or alt JID)
+   is the run's participant; any other message SHALL be stored as usual and SHALL NOT be stamped
+   `bot_turn_at`, advance the run or start another
+   - run for Ana: Ana types "12345" without reply or mention -> fed; Bruno mentions the number ->
+     ignored (and criterion 23)
+10. IF a group message is in the offline batch, older than 10 min when processed (`BOT_FRESH_MS`),
     or older than the group's `bot_since` (set each time the agent is picked or changed) THEN it
     SHALL neither start nor feed a run
-10. IF the sender is one of the company's own WhatsApp numbers (a `wa_numbers.phone` of the
+11. IF the sender is one of the company's own WhatsApp numbers (a `wa_numbers.phone` of the
     company matching the user part of the sender's JID, alt JID, or the participant row's alt JID)
     or the message is `fromMe` THEN the system SHALL NOT start or feed a run
-22. The handoff keywords of the agent (`wantsHuman`) SHALL work in a group run as in 1:1
+12. The handoff keywords of the agent (`wantsHuman`) SHALL work in a group run as in 1:1
 
 ### S3: limits and human priority
 
@@ -242,7 +242,7 @@ The run follows only its participant; keywords and the participant rule decide w
     returns after the owner changed (existing re-check under the conversation lock)
 18. IF the group has `left_at` set, or announce on and `self_admin` false THEN the entry rule SHALL
     NOT start a run, and an active run's next turn SHALL end it as `agent_off` without sending
-23. WHEN a group run ends as `end` (with or without resolve) or `idle` THEN the group SHALL be
+19. WHEN a group run ends as `end` (with or without resolve) or `idle` THEN the group SHALL be
     resolved only IF no call to the business (a non-`fromMe` message with `mentionsMe`,
     `mentionAll` or `repliesToMe`) arrived after the business's last message in the group before
     the run started, other than the messages this run consumed, AND the run's participant wrote
@@ -253,14 +253,14 @@ The run follows only its participant; keywords and the participant rule decide w
     - run ends quietly, nobody else called -> resolved; Bruno mentioned the number during the run
       -> waiting; Bruno mentioned it before Ana's run started -> waiting; the run ends `limit` ->
       waiting without hold, a mention an hour later starts a run
-24. Changing or unlinking a number's 1:1 bot (`endRunsWhere({numberIds})`) SHALL NOT end group
+20. Changing or unlinking a number's 1:1 bot (`endRunsWhere({numberIds})`) SHALL NOT end group
     runs; switching off or deleting the picked agent SHALL end them (`agent_off`)
-30. A group run SHALL go idle after 10 minutes without a fed message (`bot.idle`), not 30
-31. IF, in one group run, 3 messages of the participant arrive less than 3 seconds after the bot's
+21. A group run SHALL go idle after 10 minutes without a fed message (`bot.idle`), not 30
+22. IF, in one group run, 3 messages of the participant arrive less than 3 seconds after the bot's
     previous message THEN the run SHALL end as `loop` with `bot_hold` set (the group waits for a
     person), sending nothing more
     - another bot answering instantly three times -> run ends; a person answering in 10 s -> fed
-32. IF the group's runs made 100 model calls (`ai_usage` rows of runs of this conversation) in the
+23. IF the group's runs made 100 model calls (`ai_usage` rows of runs of this conversation) in the
     last 24 hours THEN the next AI turn of a group run SHALL end the run as `ai_budget` without a
     call; the company's monthly budget SHALL still apply
 
@@ -277,10 +277,10 @@ The run follows only its participant; keywords and the participant rule decide w
     (`payload.botRunId`), the last 30, oldest first; never other participants' messages
     - Ana also has a 1:1 conversation and a CRM contact with fields: neither that history nor
       those fields reach the group context, and `{nome}` is her WhatsApp name in the group
-33. IF a call refused by a cap, the cooldown, the human window or the participant rule was a
+22. IF a call refused by a cap, the cooldown, the human window or the participant rule was a
     keyword without a mention THEN the system SHALL send nothing and leave the group's status as
     it was; a refused direct mention SHALL still send the group to waiting (24-wa-groups)
-26. No new log line SHALL carry message text, keywords or names (AD-006)
+23. No new log line SHALL carry message text, keywords or names (AD-006)
 
 ### S5: the settings screen
 
@@ -289,7 +289,7 @@ The run follows only its participant; keywords and the participant rule decide w
     it SHALL write audit `group.bot` with the agent name (or none) and keyword count
     - keywords: 11 items, an item of 1 or 41 chars, a participant not a JID -> 400
       `invalid_group_bot`; keywords trimmed and deduplicated without case
-27. WHEN a company admin opens a group's side panel THEN the system SHALL show a "Bot no grupo"
+26. WHEN a company admin opens a group's side panel THEN the system SHALL show a "Bot no grupo"
     section with the flow picker ("Nenhum" by default), keywords, and who may call it ("Todos",
     "Só estes participantes", "Todos menos estes" with the group's participants to tick); WHEN
     they press "Salvar" THEN the panel SHALL show "Salvo." only after the api answered 200, the
@@ -297,23 +297,23 @@ The run follows only its participant; keywords and the participant rule decide w
     the section SHALL say that in groups the flow does not read or save CRM data; a member
     without the right SHALL see the current flow's name read only; it SHALL work at
     1280x800 and 390x844
-28. The chat timeline SHALL show group bot messages with their quote and the `bot_start` /
+27. The chat timeline SHALL show group bot messages with their quote and the `bot_start` /
     `bot_end` events as for 1:1 (existing rendering), and the e2e seed's group SHALL get a case
     that saves the settings in the panel
-29. The README real-phone check SHALL gain a group-bot step: a mention gets a quoted reply, a
+28. The README real-phone check SHALL gain a group-bot step: a mention gets a quoted reply, a
     second mention by another participant during the run is not answered, an attendant taking
     the group stops the bot
 
 ## Out of scope
 
-| Excluded                                                                    | Why                                                                                    |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Several runs at once in one group (one per participant)                     | doubles the noise; door 2 keeps one per group; Backlog note if asked                    |
-| Detecting other bots by message id or behaviour                             | WhatsApp ids of bots and people look the same (External behavior); caps, cooldown, own numbers and the participant rule bound it |
-| The bot mentioning the participant (`@Ana`) in its replies                  | the quote addresses the person; mentions notify and add noise                           |
-| A group bot in the flow editor's "Testar"                                   | the test chat is 1:1 and unchanged                                                      |
-| Group-level schedules (only answer at night) and per-group rate settings    | fixed limits first; a later backlog item if needed                                      |
-| Bot reports per group                                                       | no bot reports exist yet                                                                |
+| Excluded                                                                 | Why                                                                                                                              |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| Several runs at once in one group (one per participant)                  | doubles the noise; door 2 keeps one per group; Backlog note if asked                                                             |
+| Detecting other bots by message id or behaviour                          | WhatsApp ids of bots and people look the same (External behavior); caps, cooldown, own numbers and the participant rule bound it |
+| The bot mentioning the participant (`@Ana`) in its replies               | the quote addresses the person; mentions notify and add noise                                                                    |
+| A group bot in the flow editor's "Testar"                                | the test chat is 1:1 and unchanged                                                                                               |
+| Group-level schedules (only answer at night) and per-group rate settings | fixed limits first; a later backlog item if needed                                                                               |
+| Bot reports per group                                                    | no bot reports exist yet                                                                                                         |
 
 ## Assumptions
 

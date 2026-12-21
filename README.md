@@ -89,7 +89,14 @@ read status unchanged.
 side panel listing the participants. A group moves to the waiting queue only when a message
 mentions the business, mentions everyone or replies to one of your messages. Type `@` to mention a
 participant, or pick **Everyone** to notify the whole group. Group photos and files download only
-when an agent clicks the download button. Bots never answer in groups.
+when an agent clicks the download button.
+
+**Bots in groups** are off until a company admin picks a flow in the group's side panel (**Bot in
+the group**), optionally with keywords and a list of who may or may not call it. The flow then
+answers whoever mentions the number (or writes a keyword), quoting their message, and follows only
+that person until the flow ends. It stays quiet while an agent has the group, for two hours after
+an agent or the phone wrote there, and past its limits (6 runs and 20 bot messages per group per
+hour). In groups a flow never reads or saves CRM data.
 
 <details>
 <summary>Session limits, attachments and voice notes</summary>
@@ -316,6 +323,12 @@ linking any client's number, and after every Baileys upgrade, run this on a test
    `@`: on the phone the quote shows its author and the mention is highlighted. Send a photo from
    the phone: the panel offers a download button and shows it after a click. Remove the test
    number from the group: replies are blocked with a notice, notes still work.
+9. Group bots (25-group-bots): in the group's panel pick an active flow under the bot section.
+   Mention the business number from the other phone: within a minute the flow's first message
+   arrives in the group quoting the mention. Answer its question without quoting: the bot goes on.
+   From a third phone, mention the number while the bot is talking: the bot does not answer it,
+   and when the flow ends the group is in the waiting queue. Take the group in the panel and
+   mention the number again: the bot stays quiet.
 
 ## Contributing
 
