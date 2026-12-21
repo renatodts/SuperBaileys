@@ -19,6 +19,7 @@ import {
   getConversation,
   getMarkReadPreference,
   getNumber,
+  getReceivingPreference,
   getSignaturePreference,
   groupPanel,
   HISTORY_SYNC_DAYS,
@@ -47,7 +48,9 @@ import {
   setConversationBot,
   setMarkReadPreference,
   setNumberDesiredState,
+  setNumberQueue,
   setNumberTyping,
+  setReceivingPreference,
   setSessionAgency,
   setSignaturePreference,
   stampReadReceipts,
@@ -92,6 +95,7 @@ import { registerInboxToolsRoutes } from './inbox-tools-routes.js';
 import { registerKbRoutes } from './kb-routes.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
 import type { PdfOptions } from './pdf-text.js';
+import { registerQueueRoutes } from './queue-routes.js';
 import type { RealtimeHub } from './realtime.js';
 import { registerSalesRoutes } from './sales-routes.js';
 import {
@@ -157,6 +161,8 @@ const loginBody = z.object({
 const listQuery = z.object({
   view: z.enum(['mine', 'waiting', 'all', 'resolved', 'groups']).default('all'),
   companyId: uuid.optional(),
+  /** 58-inbox-queues criterion 7 */
+  queue: z.union([uuid, z.enum(['mine', 'none'])]).optional(),
   cursor: z.string().max(200).optional(),
 });
 const postBody = z.object({
@@ -176,6 +182,7 @@ function meOf(
     botOnResolve: 'ask' | 'on' | 'off';
     signMessages: boolean;
     signature: string | null;
+    receiving: boolean;
   },
   defaults: readonly string[] = [],
 ) {
@@ -204,6 +211,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         markReadOnWhatsApp: await getMarkReadPreference(db, auth.session.user.id),
         botOnResolve: await getBotOnResolvePreference(db, auth.session.user.id),
         ...(await getSignaturePreference(db, auth.session.user.id)),
+        receiving: await getReceivingPreference(db, auth.session.user.id),
       },
       auth.access.ctx ? await withTenant(db, auth.access.ctx, (tx) => defaultCompanyIds(tx)) : [],
     );
@@ -321,6 +329,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
           // 57-inbox-replies criterion 10; null goes back to the person's name
           signMessages: z.boolean().optional(),
           signature: z.string().max(200).nullable().optional(),
+          // 58-inbox-queues criterion 18
+          receiving: z.boolean().optional(),
         })
         .strict()
         .refine((b) => Object.values(b).some((v) => v !== undefined))
@@ -337,6 +347,9 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       }
       if (body.data.signMessages !== undefined || body.data.signature !== undefined) {
         await setSignaturePreference(db, userId, body.data);
+      }
+      if (body.data.receiving !== undefined) {
+        await setReceivingPreference(db, userId, body.data.receiving);
       }
       return me(auth);
     }),
@@ -372,6 +385,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
           view: q.data.view,
           userId: auth.session.user.id,
           ...(q.data.companyId ? { companyId: q.data.companyId } : {}),
+          ...(q.data.queue ? { queue: q.data.queue } : {}),
           ...(q.data.cursor ? { cursor: q.data.cursor } : {}),
         }),
       );
@@ -647,6 +661,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         canManage: canManage(auth, n.companyId),
         /** 57-inbox-replies criterion 20 */
         showTyping: n.showTyping,
+        /** 58-inbox-queues criterion 3 */
+        queueId: n.queueId,
       }));
     }),
   );
@@ -681,19 +697,30 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     }),
   );
 
-  // Settings of a number (57-inbox-replies criterion 20)
+  // Settings of a number (57-inbox-replies criterion 20, 58-inbox-queues criterion 3)
   app.patch(
     '/numbers/:id',
     authed(async (req, reply, auth) => {
       const id = idParam(req);
-      const body = z.object({ showTyping: z.boolean() }).strict().safeParse(req.body);
+      const body = z
+        .object({ showTyping: z.boolean().optional(), queueId: uuid.nullable().optional() })
+        .strict()
+        .refine((b) => b.showTyping !== undefined || b.queueId !== undefined)
+        .safeParse(req.body);
       if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
-      const { showTyping } = body.data;
-      const { changed, ...n } = await scoped(auth, (tx) =>
-        setNumberTyping(tx, auth.actor, id, showTyping),
-      );
-      if (changed) await publish({ ...n, kind: 'number', numberId: id });
-      return { id, showTyping };
+      const { showTyping, queueId } = body.data;
+      const done = await scoped(auth, async (tx) => [
+        ...(showTyping === undefined
+          ? []
+          : [await setNumberTyping(tx, auth.actor, id, showTyping)]),
+        ...(queueId === undefined ? [] : [await setNumberQueue(tx, auth.actor, id, queueId)]),
+      ]);
+      const hit = done.find((d) => d.changed);
+      if (hit) {
+        const { agencyId, companyId } = hit;
+        await publish({ agencyId, companyId, kind: 'number', numberId: id });
+      }
+      return { id, ...body.data };
     }),
   );
 
@@ -882,6 +909,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     queuePrefix: deps.queuePrefix,
     log: app.log,
   });
+  registerQueueRoutes(app, { authed, scoped, idParam, publish, redis });
   registerSalesRoutes(app, { authed, scoped, idParam, publish });
   registerBotRoutes(app, { authed, scoped, idParam, publish });
   registerTranscriptionRoutes(app, {

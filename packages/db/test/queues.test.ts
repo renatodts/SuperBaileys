@@ -201,8 +201,7 @@ const patch = (conversationId: string, set: Partial<typeof conversations.$inferI
   );
 const sweep = (online: string[] = all, now?: Date) =>
   distributeCompany(app.db, { agencyId: id.agency, companyId: id.x }, online, now);
-const ownersOf = (ids: string[]) =>
-  Promise.all(ids.map(async (c) => (await conv(c)).ownerUserId));
+const ownersOf = (ids: string[]) => Promise.all(ids.map(async (c) => (await conv(c)).ownerUserId));
 const open = (conversationId: string, who: Who) =>
   inX((tx) => openedByOwner(tx, conversationId, uid[who]));
 const events = async (conversationId: string) =>
@@ -228,7 +227,11 @@ describe('queues of a company (criteria 1, 2, 4)', () => {
     const saved = await inX((tx) =>
       updateQueue(tx, actor('admin'), q.id, { name: 'Suporte', memberIds: [uid.master] }),
     );
-    expect(saved).toMatchObject({ name: 'Suporte', members: [{ name: 'Mario' }], autoAssign: true });
+    expect(saved).toMatchObject({
+      name: 'Suporte',
+      members: [{ name: 'Mario' }],
+      autoAssign: true,
+    });
     // nothing changed, nothing written
     await inX((tx) => updateQueue(tx, actor('admin'), q.id, { name: 'Suporte' }));
     await inX((tx) => deleteQueue(tx, actor('admin'), q.id));
@@ -339,9 +342,9 @@ describe('what enters a queue (criteria 3, 5-8)', () => {
     await expect(inX((tx) => moveToQueue(tx, c, actor('bruno'), q.id))).rejects.toEqual(
       code('forbidden'),
     );
-    await expect(
-      inX((tx) => moveToQueue(tx, c, actor('ana'), randomUUID())),
-    ).rejects.toEqual(code('invalid_queue'));
+    await expect(inX((tx) => moveToQueue(tx, c, actor('ana'), randomUUID()))).rejects.toEqual(
+      code('invalid_queue'),
+    );
     await inX((tx) => moveToQueue(tx, c, actor('ana'), q.id));
     expect(await conv(c)).toMatchObject({
       status: 'waiting',
