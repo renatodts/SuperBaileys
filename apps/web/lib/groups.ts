@@ -157,3 +157,16 @@ export function mentionSegments(text: string, mentions: TimelineItem['mentions']
 /** The group header line: "12 participantes" (criterion 19). */
 export const participantsLabel = (n: number | null) =>
   n === null ? 'Grupo' : `${n} ${n === 1 ? 'participante' : 'participantes'}`;
+
+/** Keywords as typed in the group bot form: comma separated, trimmed, no empties (criterion 31). */
+export function parseKeywords(text: string): string[] {
+  return text
+    .split(',')
+    .map((k) => k.trim().replace(/\s+/g, ' '))
+    .filter(Boolean);
+}
+
+/** The line a member without the right sees for the group's bot (criterion 31). */
+export function groupBotLine(bot: { agentName: string | null }): string {
+  return bot.agentName ? `Responde neste grupo: ${bot.agentName}` : 'Nenhum bot neste grupo';
+}

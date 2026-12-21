@@ -791,3 +791,43 @@ button.link {
   gap: 8px;
   font-size: 14px;
 }
+
+/* 25-group-bots criterion 27: the group's bot in the group panel. */
+.contact-panel .group-bot form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.contact-panel .group-bot label:not(.check) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+.contact-panel .group-bot p {
+  margin: 0;
+  font-size: 13px;
+}
+.contact-panel .group-bot fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.contact-panel .group-bot legend {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 0 4px;
+}
+.contact-panel .group-bot .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.contact-panel .group-bot button {
+  align-self: flex-start;
+}

@@ -279,6 +279,16 @@ export const waGroups = pgTable(
     selfStateAt: timestamp('self_state_at', { withTimezone: true }),
     /** Time of the last snapshot applied (criterion 12). */
     metadataAt: timestamp('metadata_at', { withTimezone: true }),
+    /** The flow that answers in this group (25-group-bots door 1, AD-044); null: no bot. */
+    botAgentId: uuid('bot_agent_id'),
+    /** Words that call the bot without a mention (whole word, case and accent insensitive). */
+    botKeywords: text('bot_keywords').array().notNull().default(sql`'{}'::text[]`),
+    /** Who may call the bot: `all`, `only` (the listed participants) or `except` them. */
+    botParticipantMode: text('bot_participant_mode').notNull().default('all'),
+    /** Participant JIDs the mode lists. */
+    botParticipants: text('bot_participants').array().notNull().default(sql`'{}'::text[]`),
+    /** Set each time the flow is picked or changed: older messages never call the bot. */
+    botSince: timestamp('bot_since', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -646,6 +656,8 @@ export const botRuns = pgTable(
     /** Null once the agent is deleted; the run keeps its history (criterion 23). */
     agentId: uuid('agent_id'),
     agentName: text('agent_name').notNull(),
+    /** In a group: the participant JID the run serves (25-group-bots door 2); null for 1:1. */
+    participant: text('participant'),
     flowVersion: integer('flow_version').notNull(),
     /** Run state of `@superbaileys/bot-engine` (step, variables, answers, retries). */
     state: jsonb('state').notNull(),

@@ -6,6 +6,7 @@ import {
   agentNamesByNumber,
   assertRoom,
   audit,
+  canManageCrm,
   collectReadReceipts,
   createSession,
   type Db,
@@ -29,6 +30,7 @@ import {
   releaseConversation,
   resolveConversation,
   roleIn,
+  saveGroupBot,
   setBotOnResolvePreference,
   setConversationBot,
   setMarkReadPreference,
@@ -317,9 +319,29 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       scoped(auth, async (tx) => {
         const g = await groupPanel(tx, idParam(req));
         if (!g) throw new InboxError(404, 'not_found');
-        return g;
+        return { ...g, canManageBot: canManageCrm(auth.actor, g.companyId) };
       }),
     ),
+  );
+
+  // The group's bot (25-group-bots criteria 2, 30, 31): who manages the CRM picks the flow.
+  app.put(
+    '/conversations/:id/group/bot',
+    authed(async (req, _reply, auth) => {
+      const body = z
+        .object({
+          agentId: z.string().uuid().nullable(),
+          keywords: z.array(z.string().max(200)).max(50),
+          participantMode: z.enum(['all', 'only', 'except']),
+          participants: z.array(z.string().max(200)).max(1000),
+        })
+        .strict()
+        .safeParse(req.body);
+      if (!body.success) throw new InboxError(400, 'invalid_group_bot');
+      const r = await scoped(auth, (tx) => saveGroupBot(tx, auth.actor, idParam(req), body.data));
+      await publish({ ...r.changed, kind: 'conversation' });
+      return { bot: r.bot };
+    }),
   );
 
   app.get(
