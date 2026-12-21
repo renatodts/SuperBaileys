@@ -2,8 +2,8 @@
 
 ## Scope
 
-1. Require a pull request targeting `main` in AGENTS.md, the decisions, guides and affected plans. Contributors work on branches in forks. Maintainers review and merge.
-2. A pull request to `main` runs a required GitHub Actions job named `pr-checks`. Run lint, workspace type checks, unit tests for shared, config, ai, bot-engine and web, docs and CI script tests. Use a read-only token and a frozen lockfile. Cancel superseded runs on the same PR.
+1. Require a pull request for every change in AGENTS.md, the decisions, guides and affected plans. Contributors work on branches in forks. Maintainers review and merge.
+2. A pull request to any branch, including a parent branch in a stack, runs a required GitHub Actions job named `pr-checks`. Run lint, workspace type checks, unit tests for shared, config, ai, bot-engine and web, docs and CI script tests. Use a read-only token and a frozen lockfile. Cancel superseded runs on the same PR. Recheck the PR when its target changes.
 3. A merge to `main` runs the existing `ci` workflow with the full verification suite and browser tests in parallel. Both must pass before production deployment. Preserve the tested-SHA guard and manual production workflow.
 4. Verify GitHub settings separately. Protect the main branch against deletion and history rewrites. Require PRs and the fast check for contributions. Only repository maintainers can merge.
 
