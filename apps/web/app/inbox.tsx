@@ -678,8 +678,9 @@ function Chat({
     blob: Blob,
     kind: 'image' | 'audio' | 'document' | 'voice',
     extra: { fileName?: string; caption?: string; mentions?: string; mentionAll?: string },
-    conversationId = id,
+    opts: { to?: string; onAccepted?: () => void; refresh?: boolean } = {},
   ): Promise<boolean> {
+    const conversationId = opts.to ?? id;
     clientId.current ??= crypto.randomUUID();
     sending.current = true;
     setBusy(true);
@@ -697,6 +698,8 @@ function Chat({
       });
       clientId.current = null;
       setReplyTo(null);
+      // the attachment leaves before the composer is free, or a press would send it again
+      opts.onAccepted?.();
       onChanged();
       ok = true;
     } catch (err) {
@@ -710,7 +713,7 @@ function Chat({
       flushSync(() => setBusy(false));
       focusBox('if-allowed');
     }
-    if (ok) await refresh();
+    if (ok && opts.refresh !== false) await refresh();
     return ok;
   }
 
@@ -720,7 +723,7 @@ function Chat({
   const [seconds, setSeconds] = useState(0);
   const voice = useRef<VoiceSession | null>(null);
   const sendVoice = useRef<(blob: Blob, to: string) => void>(() => {});
-  sendVoice.current = (blob, to) => void sendFile(blob, 'voice', {}, to);
+  sendVoice.current = (blob, to) => void sendFile(blob, 'voice', {}, { to });
   useEffect(() => {
     const v = new VoiceSession(browserVoiceDeps(), {
       onChange: setRecorder,
@@ -819,33 +822,58 @@ function Chat({
     // the box stays editable while sending: Enter during a send starts nothing (criterion 2 of
     // 17, 31-enter-race criterion 3)
     if (recorder !== 'idle' || busy || sending.current) return;
+    const hasText = !!text.trim();
     if (file && !noteMode) {
       const kind = uploadKindOf(file.type);
-      const raw = kind === 'audio' ? '' : text.trim();
-      const enc = isGroup ? encodeMentions(raw, picked.current) : null;
-      // the caption leaves the box at the press, like a text (31-enter-race criterion 1)
-      const taken = kind === 'audio' ? '' : text;
-      if (taken) flushSync(() => setText(''));
-      const ok = await sendFile(file, kind, {
-        fileName: file.name,
-        caption: enc ? enc.text : raw,
-        ...(enc?.mentions.length ? { mentions: enc.mentions.join(',') } : {}),
-        ...(enc?.mentionAll ? { mentionAll: '1' } : {}),
-      });
-      if (!ok) {
-        if (taken) flushSync(() => setText((cur) => restoreText(taken, cur)));
+      if (kind !== 'audio') {
+        const raw = text.trim();
+        const enc = isGroup ? encodeMentions(raw, picked.current) : null;
+        // the caption leaves the box at the press, like a text (31-enter-race criterion 1)
+        const taken = text;
+        if (taken) flushSync(() => setText(''));
+        const ok = await sendFile(
+          file,
+          kind,
+          {
+            fileName: file.name,
+            caption: enc ? enc.text : raw,
+            ...(enc?.mentions.length ? { mentions: enc.mentions.join(',') } : {}),
+            ...(enc?.mentionAll ? { mentionAll: '1' } : {}),
+          },
+          { onAccepted: () => setFile(null) },
+        );
+        if (!ok && taken) flushSync(() => setText((cur) => restoreText(taken, cur)));
         return;
       }
-      setFile(null);
-      if (kind !== 'audio') return;
-      // an audio file has no caption: what was typed goes as its own message
-      if (!text.trim()) return;
+      // an audio file has no caption: what was typed goes as its own message after it, and
+      // leaves the box at the press too
+      const pick = hasText ? takeText(text, failedText.current) : null;
+      if (pick) flushSync(() => setText(pick.rest));
+      // no refresh in between: the text's send takes the composer before any key is handled
+      const ok = await sendFile(
+        file,
+        kind,
+        { fileName: file.name },
+        { onAccepted: () => setFile(null), refresh: !pick },
+      );
+      if (!ok) {
+        if (pick) flushSync(() => setText((cur) => restoreText(pick.taken, cur)));
+        return;
+      }
+      if (pick) await postText(pick);
+      return;
     }
-    if (!text.trim()) return;
+    if (!hasText) return;
     // a retry posts only what failed; what was typed after it stays (review finding 1 of 17).
     // The posted text leaves the box now, before the request: a key typed meanwhile is never
     // mixed with it, and a failure puts it back in front (31-enter-race criteria 1, 2).
     const pick = takeText(text, failedText.current);
+    flushSync(() => setText(pick.rest));
+    await postText(pick);
+  }
+
+  /** Posts a text already taken out of the box; a failure puts it back (31-enter-race 2). */
+  async function postText(pick: ReturnType<typeof takeText>) {
     if (!pick.retry) clientId.current = null;
     failedText.current = null;
     const posted = pick.posted;
@@ -857,7 +885,6 @@ function Chat({
     clientId.current ??= crypto.randomUUID();
     sending.current = true;
     flushSync(() => {
-      setText(pick.rest);
       setBusy(true);
       setError(null);
     });
