@@ -92,7 +92,9 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   texts arrives as separate messages. The panel shows each planned reply with "Bot waiting" or
   "Bot typing…"; when a person takes, moves or answers the conversation, or the bot is switched
   off, the planned replies are not sent. It covers the flow's AI chat answers and group bots too.
-  The test chat answers at once.
+  The test chat answers at once. WhatsApp shows "typing…" only while the sender is online, so the
+  number shows as online while the bot types and goes offline 30 seconds later (at most 2 minutes
+  in a row, then at least 30 seconds offline); during that time the business phone may not get push notifications.
 - **Reports** (`/bots/reports`) show, per flow and period (last 7, 30 or 90 days or
   custom dates, in the company's time zone), how many runs each flow had, finished, handed off,
   ended without an answer or with an error, lost to an attendant or were interrupted. Group by
