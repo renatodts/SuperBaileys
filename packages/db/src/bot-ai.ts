@@ -47,6 +47,7 @@ import {
 } from './bot.js';
 import { type SimInput, type SimState, simFlow } from './bot-agents.js';
 import type { Db, Tx } from './client.js';
+import { NIL_UUID } from './groups.js';
 import { InboxError, type InboxTenant } from './inbox.js';
 import { aiAgents, aiConnections, aiUsage, contacts, messages, waNumbers } from './schema.js';
 import { withTenant } from './tenant.js';
@@ -190,7 +191,10 @@ export async function prepareAiTurn(
     const { c, run } = loaded;
     const done = (outcome: BotOutcome): Prepared => ({ kind: 'done', outcome });
     const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, c.waNumberId));
-    const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
+    const [contact] = await tx
+      .select()
+      .from(contacts)
+      .where(eq(contacts.id, c.contactId ?? NIL_UUID));
     if (!number || !contact) return { kind: 'skip' };
     const agent = await agentOf(tx, number);
     if (!agent || !agentServes(agent, number, contact) || run.agentId !== agent.id) {
@@ -399,7 +403,10 @@ export async function applyAiTurn(
     const state = run.state as RunState;
     if (state.stepId !== call.stepId) return none();
     const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, c.waNumberId));
-    const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
+    const [contact] = await tx
+      .select()
+      .from(contacts)
+      .where(eq(contacts.id, c.contactId ?? NIL_UUID));
     if (!number || !contact) return none();
     if (!isOneToOne(contact)) return none();
     const agent = await agentOf(tx, number);

@@ -251,6 +251,63 @@ export const contacts = pgTable(
   ],
 );
 
+export const groupAdmin = pgEnum('group_admin', ['member', 'admin', 'superadmin']);
+
+/** A WhatsApp group a number belongs to (23-wa-groups door 1, AD-042). Not a CRM contact. */
+export const waGroups = pgTable(
+  'wa_groups',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    waNumberId: uuid('wa_number_id').notNull(),
+    /** `<id>@g.us` */
+    jid: text('jid').notNull(),
+    /** Null until the gateway sends the metadata. */
+    subject: text('subject'),
+    description: text('description'),
+    /** Only admins may send messages. */
+    announce: boolean('announce').notNull().default(false),
+    /** Only admins may edit the group's info. */
+    restrictInfo: boolean('restrict_info').notNull().default(false),
+    /** The business number is an admin of the group. */
+    selfAdmin: boolean('self_admin').notNull().default(false),
+    size: integer('size'),
+    /** Set when the business number is no longer in the group. */
+    leftAt: timestamp('left_at', { withTimezone: true }),
+    /** Time of the event that last set `left_at` / `self_admin` (criterion 33). */
+    selfStateAt: timestamp('self_state_at', { withTimezone: true }),
+    /** Time of the last snapshot applied (criterion 12). */
+    metadataAt: timestamp('metadata_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('wa_groups_number_jid_key').on(t.waNumberId, t.jid),
+    uniqueIndex('wa_groups_id_tenant_key').on(t.id, t.agencyId, t.companyId),
+  ],
+);
+
+/** A participant of a WhatsApp group, by the id WhatsApp addresses them with (LID or phone JID). */
+export const waGroupParticipants = pgTable(
+  'wa_group_participants',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    groupId: uuid('group_id').notNull(),
+    jid: text('jid').notNull(),
+    /** The other form of the id (phone JID for a LID, or LID for a phone JID), when known. */
+    altJid: text('alt_jid'),
+    /** WhatsApp push name, learnt from the participant's messages. */
+    name: text('name'),
+    admin: groupAdmin('admin').notNull().default('member'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('wa_group_participants_group_jid_key').on(t.groupId, t.jid)],
+);
+
 export const conversationStatus = pgEnum('conversation_status', ['waiting', 'open', 'resolved']);
 export const ownerType = pgEnum('owner_type', ['none', 'user', 'bot']);
 
@@ -261,7 +318,10 @@ export const conversations = pgTable(
     agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     waNumberId: uuid('wa_number_id').notNull(),
-    contactId: uuid('contact_id').notNull(),
+    /** The person of a one-to-one chat; null for a group (23-wa-groups door 1, AD-042). */
+    contactId: uuid('contact_id'),
+    /** The WhatsApp group of a group chat; exactly one of contact and group is set (CHECK). */
+    groupId: uuid('group_id'),
     status: conversationStatus('status').notNull().default('waiting'),
     ownerType: ownerType('owner_type').notNull().default('none'),
     ownerUserId: uuid('owner_user_id').references(() => users.id, { onDelete: 'set null' }),
@@ -280,6 +340,7 @@ export const conversations = pgTable(
   },
   (t) => [
     uniqueIndex('conversations_number_contact_key').on(t.waNumberId, t.contactId),
+    uniqueIndex('conversations_number_group_key').on(t.waNumberId, t.groupId),
     uniqueIndex('conversations_id_tenant_key').on(t.id, t.agencyId, t.companyId),
     index('conversations_list_idx').on(t.agencyId, t.status, t.lastMessageAt),
   ],

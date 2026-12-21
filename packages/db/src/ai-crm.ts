@@ -15,6 +15,7 @@ import type { AiCall, AiTurnRef } from './bot-ai.js';
 import type { Db, Tx } from './client.js';
 import { AUDIT_VALUE_MAX, CONTROL_CHARS, NAME_MAX, parseFieldValue } from './contacts.js';
 import { DEAL_TITLE_MAX, DEAL_VALUE_MAX, ensurePipeline } from './deals.js';
+import { NIL_UUID } from './groups.js';
 import { botRuns, contacts, contactTags, customFields, deals, stages, tags } from './schema.js';
 import { withTenant } from './tenant.js';
 
@@ -370,7 +371,7 @@ export async function runCrmTool(
     const [contact] = await tx
       .select()
       .from(contacts)
-      .where(eq(contacts.id, c.contactId))
+      .where(eq(contacts.id, c.contactId ?? NIL_UUID))
       .for('update');
     if (!contact || contact.botDisabled || !isOneToOne(contact)) return STOP;
     const w: WriteCtx = {
