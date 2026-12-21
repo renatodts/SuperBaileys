@@ -341,3 +341,124 @@ button.link {
   display: grid;
   gap: 4px;
 }
+
+/* 33-bot-fixes-reports: "Bots > Relatórios" */
+.report-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 16px;
+  margin-block: 16px 8px;
+}
+.report-filters label {
+  display: grid;
+  gap: 4px;
+}
+.page .report-filters select,
+.page .report-filters input {
+  width: auto;
+}
+.report-period {
+  margin-bottom: 12px;
+}
+.page.bot-reports {
+  /* a flex item: without this the wide table widens the page instead of scrolling */
+  min-width: 0;
+}
+.bot-reports .scroll-x {
+  /* the containing block of the header's .sr text, so it scrolls with the table */
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.bot-reports .scroll-x table {
+  width: 100%;
+  min-width: 760px;
+}
+.bot-reports td,
+.bot-reports tbody th {
+  white-space: nowrap;
+}
+.bot-reports thead th {
+  vertical-align: bottom;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+@media (min-width: 951px) {
+  .page.bot-reports th,
+  .page.bot-reports td {
+    padding-inline: 12px;
+  }
+}
+.bot-reports tbody th button.link {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 400;
+}
+.page.bot-reports tbody th {
+  text-align: left;
+  font-size: inherit;
+  color: var(--ink);
+}
+.bot-reports tbody th .badge {
+  margin-left: 8px;
+}
+.page.bot-reports td {
+  font-variant-numeric: tabular-nums;
+}
+.bot-reports tr.report-total > * {
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+.report-reasons ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+}
+.report-reasons li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+@media (max-width: 950px) {
+  .bot-reports .scroll-x table {
+    width: 100%;
+    min-width: 0;
+  }
+  .bot-reports thead + tbody tr {
+    gap: 6px;
+  }
+  .bot-reports thead + tbody tr th {
+    padding: 0 0 4px;
+    font-size: 16px;
+    white-space: normal;
+  }
+  .bot-reports thead + tbody tr td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .bot-reports thead + tbody tr td[data-label]::before {
+    display: inline;
+    margin: 0;
+  }
+  .bot-reports tr.report-total > * {
+    border-top: 0;
+  }
+  .page .report-reasons td {
+    display: block;
+  }
+}
+@media (max-width: 640px) {
+  .page .report-filters label,
+  .page .report-filters select,
+  .page .report-filters input,
+  .page .report-filters button {
+    width: 100%;
+  }
+}
