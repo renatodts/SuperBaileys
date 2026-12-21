@@ -9,6 +9,7 @@ import {
   assertRestrictedRole,
   createDb,
   createSecretCipher,
+  HTTP_CIPHER_INFO,
   MCP_CIPHER_INFO,
   SETTINGS_CIPHER_INFO,
   waitForDatabase,
@@ -16,6 +17,7 @@ import {
 import { createS3, type MediaStore, s3MediaStore } from '@superbaileys/shared';
 import { Redis } from 'ioredis';
 import { createBotAiClient, startBotAiWorker, webOptions, webTools } from './bot-ai.js';
+import { startBotHttpWorker } from './bot-http.js';
 import { mcpTurnOptions } from './bot-mcp.js';
 import { createAudioToMp3 } from './ffmpeg.js';
 import { startSystemWorker } from './system.js';
@@ -23,6 +25,13 @@ import { createTranscribeClient, startTranscribeWorker, TranscribeRetry } from '
 import { redisRealtime, startWaWorkers } from './wa.js';
 
 const logger = createLogger('worker');
+
+/** The database's error code, never its message: that one carries the query's values. */
+const errorCode = (err: unknown): string | undefined => {
+  const e = err as { code?: unknown; cause?: { code?: unknown } } | undefined;
+  const code = e?.code ?? e?.cause?.code;
+  return typeof code === 'string' ? code : undefined;
+};
 
 runMain(logger, async () => {
   const config = loadConfig(workerSchema);
@@ -96,6 +105,25 @@ runMain(logger, async () => {
     logger.info({ queue: aiWorker.name, runId: d.runId, turn: d.turn, ...r }, 'processed');
   });
 
+  // "Requisição HTTP" turns (51-http-integrations criterion 34): ids, codes and status numbers only.
+  const httpWorker = startBotHttpWorker(db.db, {
+    redis,
+    connection: redis,
+    realtime: redisRealtime(redis),
+    cipher: createSecretCipher(config.APP_SECRET, HTTP_CIPHER_INFO),
+    privateHostsEnv: config.AI_PRIVATE_HOSTS,
+  });
+  httpWorker.on('failed', (job, err) =>
+    logger.warn(
+      { queue: httpWorker.name, jobId: job?.id, err: err?.name, code: errorCode(err) },
+      'job failed',
+    ),
+  );
+  httpWorker.on('completed', (job, r) => {
+    const d = job.data as { runId?: string; turn?: number };
+    logger.info({ queue: httpWorker.name, runId: d.runId, turn: d.turn, ...r }, 'processed');
+  });
+
   // Audio transcription (27-audio-transcription): ids, codes, seconds and durations only (criterion 22).
   const { S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY } = config;
   const store: MediaStore =
@@ -148,7 +176,7 @@ runMain(logger, async () => {
   const shutdown = async () => {
     health.close();
     await worker.close();
-    await Promise.all([...waWorkers, aiWorker, transcribeWorker].map((w) => w.close()));
+    await Promise.all([...waWorkers, aiWorker, httpWorker, transcribeWorker].map((w) => w.close()));
     await db.close();
     redis.disconnect();
     process.exit(0);

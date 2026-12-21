@@ -118,6 +118,43 @@ export type BotAi = z.infer<typeof botAiSchema>;
 /** No `:` in the id: BullMQ refuses it (break C1). */
 export const botAiJobId = (job: Pick<BotAi, 'runId' | 'turn'>) => `bot-ai-${job.runId}-${job.turn}`;
 
+/**
+ * "Requisição HTTP" turns (51-http-integrations door 2): the call to the other system runs on its
+ * own queue, outside the inbox consumer, and is applied only if the run is still on `turn`.
+ */
+export const BOT_HTTP_QUEUE = 'bot-http';
+
+export const botHttpSchema = z
+  .object({
+    type: z.literal('bot.http'),
+    agencyId: uuid,
+    companyId: uuid,
+    conversationId: uuid,
+    runId: uuid,
+    turn: z.number().int().min(0),
+    at: iso,
+  })
+  .strict();
+export type BotHttp = z.infer<typeof botHttpSchema>;
+
+export const botHttpJobId = (job: Pick<BotHttp, 'runId' | 'turn'>) =>
+  `bot-http-${job.runId}-${job.turn}`;
+
+/** Adds an HTTP turn; the job id dedupes a turn queued again after a crash (criterion 16). */
+export async function enqueueBotHttp(
+  connection: ConnectionOptions,
+  job: BotHttp,
+  options: { prefix?: string | undefined } = {},
+): Promise<void> {
+  const parsed = botHttpSchema.parse(job);
+  const queue = new Queue(BOT_HTTP_QUEUE, { connection, prefix: options.prefix });
+  try {
+    await queue.add(parsed.type, parsed, { ...BOT_JOB_OPTIONS, jobId: botHttpJobId(parsed) });
+  } finally {
+    await queue.close();
+  }
+}
+
 /** Adds an AI turn; the job id dedupes a retried inbound job (criterion 13). */
 export async function enqueueBotAi(
   connection: ConnectionOptions,

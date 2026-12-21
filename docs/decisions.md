@@ -96,6 +96,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-059 - "Simular atendente": planned bot messages (`payload.botSay`) sent by delayed `bot.say` jobs with a guard; "typing" through `wa-presence-<numberId>`, never `available`
 - AD-063 - Flow canvas: block positions in `bot_agents.layout` (never in the flow JSON), `@xyflow/react` pinned, simulate `path` for the lit test path
 - AD-065 - Bot builder: three-tool model turn detached in the api, draft held by the browser, preview computed by the api, apply in one transaction, undo of the newest apply, 30% of the monthly budget
+- AD-066 - HTTP step of flows: credential vault bound to a site, `bot-http` queue, guarded call without redirects, a call that may change data never sent twice
 - AD-061 - Deleting an AI connection: only agents and switched-on transcription settings hold it (409 names them); switched-off settings are cleared; lock order connection then settings
 - AD-062 - Panel controls: `Switch` instead of checkboxes, `ChipsInput` for lists (separators per field, restricted picks keep ids), `Menu`; company pickers remember the last company per user
 - AD-064 - Manual deal order: `deals.position` double, midpoint moves, renumber under 1e-9, new deals on top, `PATCH {after}` 409 `order_changed`, no audit inside a stage

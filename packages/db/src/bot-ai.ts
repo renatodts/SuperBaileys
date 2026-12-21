@@ -145,7 +145,8 @@ type Run = Awaited<ReturnType<typeof activeRun>> & object;
 
 const ctxOf = (r: InboxTenant) => ({ agencyId: r.agencyId, companyIds: [r.companyId] });
 
-async function loadTurn(tx: Tx, ref: AiTurnRef) {
+/** Locks the conversation and answers the run if it is still on the job's turn. */
+export async function loadTurn(tx: Tx, ref: AiTurnRef) {
   const c = await lockConversation(tx, ref.conversationId);
   if (!c || c.ownerType !== 'bot' || c.botOff) return null;
   const run = await activeRun(tx, c.id);
@@ -232,7 +233,7 @@ type Counterpart =
       privacy: { phone: string | null; values: string[] };
     };
 
-async function counterpartOf(tx: Tx, c: Conversation, run: Run): Promise<Counterpart> {
+export async function counterpartOf(tx: Tx, c: Conversation, run: Run): Promise<Counterpart> {
   if (c.groupId) {
     const [g] = await tx.select().from(waGroups).where(eq(waGroups.id, c.groupId));
     if (!g || !run.participant) return { kind: 'skip' };

@@ -29,6 +29,7 @@ import {
   botTimeoutSchema,
   DEFAULT_MEDIA_MAX_MB,
   enqueueBotAi,
+  enqueueBotHttp,
   enqueueBotJob,
   enqueueMediaFetch,
   enqueuePresence,
@@ -301,6 +302,13 @@ export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOption
         at,
       },
       ai.delayMs,
+      options,
+    );
+  }
+  if (outcome.schedule.http) {
+    await enqueueBotHttp(
+      options.connection,
+      { type: 'bot.http', ...outcome.schedule.http, at },
       options,
     );
   }
