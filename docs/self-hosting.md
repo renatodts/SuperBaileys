@@ -103,14 +103,84 @@ The `accounts` CLI handles provisioning from a terminal, on the owner connection
 ## Agency domain (white-label)
 
 Each agency's master sets the app name, a main colour and a logo in **Team → Branding**; the panel,
-the login, the page title and the favicon follow them. The super-admin can also give an agency its
-own domain (for example `panel.agency.example.com`): the login page there shows the agency's brand,
-only that agency's people can log in there, and invite links get a second copy on that domain.
+the login, the page title and the favicon follow them. An agency can also have its own domain (for
+example `panel.agency.example.com`): the login page there shows the agency's brand, only that
+agency's people can log in there, and invite links get a second copy on that domain.
+
+There are two ways to give an agency its domain:
+
+| Way                                       | Who does the work                           | Needs                                                |
+| ----------------------------------------- | ------------------------------------------- | ---------------------------------------------------- |
+| [From the panel](#domains-from-the-panel) | the agency's master, in **Team → Branding** | the TLS edge and `CUSTOM_DOMAIN_TARGET`, set up once |
+| [By hand](#domains-by-hand)               | the operator, for each domain               | access to the proxy                                  |
+
+### Domains from the panel
+
+The master registers the domain, copies a TXT record (proof of control) and a CNAME or A record,
+and follows the status: pending, verified, certificate active or error. The panel checks while that
+page is open. The domain replaces the current one only when HTTPS answers on it. The certificate
+comes from the TLS edge, a [Caddy](https://caddyserver.com) that gets one on the first visit to a
+host, only after the api confirms that the domain is verified and its agency active. An agency can
+verify at most five domains in seven days.
+
+Both setups need a **target host**, such as `clients.example.com`: an `A` record to the server's
+public IP, **DNS-only** (not behind Cloudflare's proxy, which would answer error 1014 to other
+accounts and hide the server's address). Agencies point their domains at it.
+
+<details>
+<summary>Turn it on with plain Docker Compose</summary>
+
+1. Create the DNS records of the panel's own host and of the target host.
+2. Free ports 80 and 443 on the server and open them in its firewall. If another reverse proxy
+   uses them, keep it and add domains by hand.
+3. In `.env` set `PANEL_DOMAIN` (the panel's own host) and `CUSTOM_DOMAIN_TARGET` (the target host).
+4. Run `docker compose --profile domains up -d`. The `edge` service serves both the panel's host and
+   the agencies' domains with HTTPS; a proxy you ran in front of `WEB_PORT` is no longer needed.
+
+Keep the `edgedata` volume: it holds the certificates, and Let's Encrypt limits how many can be
+requested again.
+
+</details>
+
+<details>
+<summary>Turn it on behind Coolify's Traefik</summary>
+
+Traefik keeps ports 80 and 443 and every domain it already serves. Hosts it does not know go,
+still encrypted, to the edge ([`infra/coolify/edge.yml`](../infra/coolify/edge.yml)). Checked with
+Traefik 3.8 and Coolify 4.7.13.
+
+1. **DNS**: create the target host's record.
+2. **Edge**: create a Docker Compose application from this repository, compose file
+   `/infra/coolify/edge.yml`, on the destination `superbaileys`, with no domain and with "Preserve
+   repository during deployment" on. Deploy it.
+3. **Proxy**: turn off the server's default redirect (Servers → Proxy, the setting that writes
+   `default_redirect_503.yaml`). While it is on, Traefik answers 503 for every unknown host itself
+   and the edge never sees it. Turning it off affects only hosts with no application: instead of the
+   503 page they get a refused TLS connection, and plain HTTP redirects to HTTPS. This applies to
+   the whole server, also to other projects on it.
+4. **Check** that the panel's own host still opens, and that `https://<target host>` is refused
+   (it has no certificate, which is right).
+5. **Panel**: set `CUSTOM_DOMAIN_TARGET` to the target host on the `superbaileys-api` application and
+   deploy it through CI. The card in **Team → Branding** now offers registration.
+
+</details>
+
+**Turn it off**: clear `CUSTOM_DOMAIN_TARGET` and deploy the api. Registration disappears; live
+domains keep working while the edge runs. Before removing the edge, add each live domain by hand;
+on Coolify, turn the default redirect back on last.
+
+**Domains added by hand before** keep their certificate in the current proxy and need no change. To
+move one to the edge, remove it from the proxy; the edge gets a certificate on the next visit.
+
+The super-admin's **Admin → Agencies → Edit → Custom domain** field still sets a domain at once,
+without the TXT proof.
+
+### Domains by hand
 
 <details>
 <summary>Configure a custom domain in DNS and Coolify</summary>
 
-The panel does not provision domains yet. For each agency domain, the operator:
+For each agency domain, the operator:
 
 1. **Admin → Agencies → Edit → Custom domain**: enter the host only (no `https://`, no path)
    and save. You cannot use the host you are on now; the main host never belongs to an agency.

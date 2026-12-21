@@ -29,7 +29,8 @@ export async function forward(
   apiUrl: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<Response> {
-  if (path.some((p) => p === '..' || p.includes('/'))) {
+  // `/internal/*` is for services beside the api, never for browsers (52-agency-domains).
+  if (path[0] === 'internal' || path.some((p) => p === '.' || p === '..' || p.includes('/'))) {
     return Response.json({ error: 'not_found' }, { status: 404 });
   }
   const incoming = new URL(req.url);

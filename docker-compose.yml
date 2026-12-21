@@ -76,6 +76,7 @@ services:
       FFMPEG_CONCURRENCY: ${FFMPEG_CONCURRENCY:-2}
       AI_PRIVATE_HOSTS: ${AI_PRIVATE_HOSTS:-}
       AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-60000}
+      CUSTOM_DOMAIN_TARGET: ${CUSTOM_DOMAIN_TARGET:-}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -163,6 +164,25 @@ services:
           "-e",
           "fetch('http://127.0.0.1:3000/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
+  # Optional TLS edge (52-agency-domains, AD-067): starts only with `--profile domains`. It takes ports
+  # 80 and 443, serves PANEL_DOMAIN and gets certificates by itself for the agencies' domains.
+  edge:
+    image: caddy:2.11.9-alpine
+    profiles: ["domains"]
+    restart: unless-stopped
+    environment:
+      PANEL_DOMAIN: ${PANEL_DOMAIN:-localhost}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./infra/edge/Caddyfile:/etc/caddy/Caddyfile:ro
+      - edgedata:/data
+    depends_on:
+      web: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 443"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
   # Optional LiteLLM proxy (13-ai-agents S4, AD-034): starts only with `--profile ai`. Reached by
   # the api as http://litellm:4000/v1 once AI_PRIVATE_HOSTS=litellm; never published on the host.
   litellm:
@@ -192,3 +212,5 @@ volumes:
   pgdata: {}
   redisdata: {}
   s3data: {}
+  # the edge's certificates: losing it means asking for every one again
+  edgedata: {}

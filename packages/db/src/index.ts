@@ -1,4 +1,5 @@
 export * from './accounts.js';
+export * from './agency-domains.js';
 export * from './ai.js';
 export * from './ai-crm.js';
 export * from './ai-mcp.js';
