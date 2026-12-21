@@ -11,3 +11,4 @@ next-env.d.ts
 *.tsbuildinfo
 
 .results/
+dump.rdb
