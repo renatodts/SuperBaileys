@@ -1,10 +1,12 @@
-# Post-push signal (AD-002): pushes go straight to main, so the gate is `pnpm verify` run
-# locally before each push. This workflow re-runs the same checks on GitHub.
+# Production checks run on main after merge. Pull requests use pr.yml.
 name: ci
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   verify:

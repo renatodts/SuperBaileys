@@ -59,6 +59,7 @@ Read the rows that match your change, in order, and nothing else until you need 
 | `pnpm infra:up`                                   | Postgres 17, Redis 7, SeaweedFS on 127.0.0.1 (needed by most tests)                |
 | `pnpm dev`                                        | web :3000, api :3001, worker :3002, wa-gateway :3003 (reads `.env`)                |
 | `pnpm verify`                                     | lint, typecheck, tests, build, CI script tests, docs check: the gate before a push |
+| `pnpm test:unit`                                  | service-free unit suites used by the pull request workflow                         |
 | `pnpm ci:check`                                   | tests of the CI scripts: deploy only the tested commit, flaky summary              |
 | `pnpm docs:check`                                 | doc checks alone: links, anchors, AGENTS.md coverage, AD index, architecture names |
 | `pnpm e2e`                                        | Playwright, desktop and phone; own compose project (see `e2e/AGENTS.md`)           |
@@ -68,9 +69,12 @@ Read the rows that match your change, in order, and nothing else until you need 
 
 ## Delivery
 
-- Push straight to `main` after every gate passes (AD-002), then check that the CI run's deploy
-  job ran (`.github/workflows/ci.yml`). Conventional Commits; the message names the slice and the
-  criteria it closes.
+- Every change requires a pull request to `main` (AD-002), including docs and automation.
+  Start a topic branch from the latest `main`. Never push directly to `main`.
+- Use Conventional Commits. Name the slice and the criteria it closes. Run `pnpm verify`,
+  push the topic branch and open a PR with a summary and test results.
+- Wait for `pr-checks`, address review comments and leave the merge to a maintainer.
+  After merge, check `verify`, `e2e` and `deploy` in the `ci` run for the merged commit.
 - Factory threads also keep the progress dashboard file `factory/status.json` and the dashboard
   Backlog item current (rules in the project's factory README, outside this repository).
 - Ideas and deferred work go to the dashboard Backlog, not to a list in this repository
