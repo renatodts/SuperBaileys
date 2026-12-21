@@ -30,7 +30,7 @@ Re-read only the docs whose rows match the paths in your diff.
 | `apps/api/src/*-routes.ts`, `apps/api/src/routes.ts`        | `apps/api/AGENTS.md`; `docs/patterns/backend.md` if the route shape changed                              |
 | `apps/web/app/**`, `apps/web/lib/**`                        | `apps/web/AGENTS.md`, `docs/patterns/web.md`; `.specs/ui-guidelines.md` if a UI rule changed             |
 | `packages/config/src/env.ts`, `.env.example`, compose files | README (install, deploy), `packages/config/AGENTS.md`                                                    |
-| `infra/**`, `.github/workflows/**`, `Dockerfile`            | `docs/architecture.md#production-deploy`, README `## Continuous deployment (Coolify)`                    |
+| `infra/**`, `.github/workflows/**`, `Dockerfile`            | `docs/architecture.md#production-deploy`, README `## Continuous deployment (Coolify)`, `CONTRIBUTING.md` |
 | `e2e/**`                                                    | `e2e/AGENTS.md`, `docs/patterns/testing.md`                                                              |
 | `.specs/STATE.md` `## Decisions`                            | `docs/decisions.md` (one line per AD)                                                                    |
 | `package.json` scripts, test setup                          | root `AGENTS.md` "Commands", `docs/patterns/testing.md`                                                  |
