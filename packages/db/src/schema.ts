@@ -78,6 +78,8 @@ export const users = pgTable(
     /** Sign the texts this person sends (57-inbox-replies door 2); null signature = their name. */
     signMessages: boolean('sign_messages').notNull().default(false),
     signature: text('signature'),
+    /** "Receber conversas" (58-inbox-queues criterion 18): off, round-robin gives them nothing. */
+    receiving: boolean('receiving').notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -201,6 +203,8 @@ export const waNumbers = pgTable(
      * conversation is open, which can silence the business phone, so an admin switches it on.
      */
     showTyping: boolean('show_typing').notNull().default(false),
+    /** Where its new conversations wait (58-inbox-queues door 1); composite FK in the migration. */
+    queueId: uuid('queue_id'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -382,6 +386,16 @@ export const conversations = pgTable(
     historyAt: timestamp('history_at', { withTimezone: true }),
     /** The oldest raw item WhatsApp returned for this chat, the next request's anchor. */
     historyAnchor: jsonb('history_anchor'),
+    /** The queue it waits in, or came from (58-inbox-queues door 1); composite FK in the migration. */
+    queueId: uuid('queue_id'),
+    /** Who had it last and gave it back: round-robin skips them (criterion 15). */
+    queueSkipUserId: uuid('queue_skip_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    /** Given by round-robin and not opened by its owner yet (criterion 20). */
+    autoAssignedAt: timestamp('auto_assigned_at', { withTimezone: true }),
+    /** `bot_hold` before that assignment, restored if nobody opens it. */
+    autoAssignedHold: boolean('auto_assigned_hold'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -390,6 +404,10 @@ export const conversations = pgTable(
     uniqueIndex('conversations_number_group_key').on(t.waNumberId, t.groupId),
     uniqueIndex('conversations_id_tenant_key').on(t.id, t.agencyId, t.companyId),
     index('conversations_list_idx').on(t.agencyId, t.status, t.lastMessageAt),
+    index('conversations_queue_idx').on(t.queueId, t.status, t.lastMessageAt),
+    index('conversations_auto_assigned_idx')
+      .on(t.companyId, t.autoAssignedAt)
+      .where(sql`${t.autoAssignedAt} is not null`),
   ],
 );
 
@@ -980,6 +998,45 @@ export const quickReplies = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex('quick_replies_shortcut_key').on(t.companyId, sql`lower(${t.shortcut})`)],
+);
+
+/** Queues or departments of a company (58-inbox-queues door 1). */
+export const queues = pgTable(
+  'queues',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    name: text('name').notNull(),
+    /** Round-robin: free conversations go to available members by turns. */
+    autoAssign: boolean('auto_assign').notNull().default(false),
+    /** Open conversations a person may have in the company and still receive (criterion 10). */
+    maxOpen: integer('max_open').notNull().default(20),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('queues_name_key').on(t.companyId, sql`lower(${t.name})`),
+    uniqueIndex('queues_id_tenant_key').on(t.id, t.agencyId, t.companyId),
+  ],
+);
+
+/** Who works in a queue; `last_assigned_at` is the round-robin's memory (criterion 11). */
+export const queueMembers = pgTable(
+  'queue_members',
+  {
+    queueId: uuid('queue_id').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    lastAssignedAt: timestamp('last_assigned_at', { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.queueId, t.userId] }),
+    index('queue_members_user_idx').on(t.userId),
+  ],
 );
 
 /** Skills published by the super-admin for every agency (criterion 28); no tenant. */
