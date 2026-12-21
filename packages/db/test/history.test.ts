@@ -170,7 +170,7 @@ describe('storing a history batch (criteria 5-10)', () => {
 
   it('an older synced message changes nothing on an open conversation (criterion 5)', async () => {
     const jid = `${jidSeq()}@s.whatsapp.net`;
-    const live = await ingestInbound(app.db, { ...m(jid, { timestamp: S(HOUR) }), offline: false });
+    const live = await ingestInbound(app.db, { ...m(jid, { timestamp: S(HOUR) }) });
     if (!live) throw new Error('live');
     const before = await conv(live.conversationId);
     await ingestHistoryBatch(app.db, batch(jid, [m(jid, { timestamp: S(2 * HOUR) })]), {
@@ -218,7 +218,7 @@ describe('storing a history batch (criteria 5-10)', () => {
     expect(await tenant((tx) => collectReadReceipts(tx, cid, id.ana))).toBeNull();
     expect(await tenant((tx) => whatsappUnreadFor(tx, cid, id.ana))).toBe(0);
     // a live message in the same conversation still counts
-    await ingestInbound(app.db, { ...m(jid, { timestamp: S(HOUR) }), offline: false });
+    await ingestInbound(app.db, { ...m(jid, { timestamp: S(HOUR) }) });
     expect(await tenant((tx) => whatsappUnreadFor(tx, cid, id.ana))).toBe(1);
   });
 
