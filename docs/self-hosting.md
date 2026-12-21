@@ -324,10 +324,8 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
     shows as online while the bot types and offline again about 30 seconds after (AD-068); check
     that the business phone gets notifications again after that. Report whether "typing…" showed
     on the customer's phone; if it still does not, the keeper is reverted to never online.
-    Typing needs the number's online visible to everyone (WhatsApp privacy: online "Everyone",
-    or "Same as last seen" with last seen "Everyone"): the gateway logs `privacy` with both
-    values at each connect, and `presence typing skipped` with them while hidden, when it sends
-    neither online nor "typing…". The customer's messages turn read (blue ticks) when the bot
+    "typing…" shows even while the number hides its online; the gateway logs `privacy` with the
+    number's online and last-seen settings at each connect, for support. The customer's messages turn read (blue ticks) when the bot
     starts typing, before its reply (AD-074).
     With an AI chat step: write again before its reply arrives. The planned reply shows struck
     through as "Reavaliado" in the panel, never reaches the phone, and a new reply that takes
