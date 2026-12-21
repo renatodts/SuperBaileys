@@ -80,7 +80,10 @@ test('the flow opens as a board, is edited on it and "Testar" lights the path', 
     await page.getByRole('button', { name: 'Adicionar bloco' }).click();
     tiles = page.getByRole('dialog', { name: 'Adicionar bloco' });
   }
-  await expect(tiles.getByRole('button', { name: /^HTTP/ })).toHaveAttribute('aria-disabled', 'true');
+  await expect(tiles.getByRole('button', { name: /^HTTP/ })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
   await tiles.getByRole('button', { name: /^HTTP/ }).click({ force: true });
   await tiles.getByRole('button', { name: /^Negócio/ }).click({ force: true });
   await expect(blocks).toHaveCount(5);
