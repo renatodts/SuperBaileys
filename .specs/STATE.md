@@ -100,6 +100,7 @@ Before planning or building a screen, read `.specs/ui-guidelines.md` (AD-037).
 - 44-mention-preview (the chat list preview of a group message names each mention as the conversation does, instead of the raw LID or phone digits; follows AD-043): delivered through a pull request (2026-12-21); `plan.md` and `review.md` record its gates.
 - 45-default-org (`/setup` creates the default agency and company with the super-admin inside; one agency or company shows as a card, more as a list; agency and company management in dialogs and a side panel; AD-060): delivered through a pull request (2026-12-21); `plan.md` and `review.md` record its gates.
 - 46-aiconn-delete (an AI connection held only by switched-off transcription settings can be deleted; the refusal names the agents and companies that still use it; "none" on the transcription tab; AD-061): delivered through a pull request (2026-12-21); `plan.md` and `review.md` record its gates.
+- 47-history-teardown (an on-demand history request cut by a gateway shutdown, lock move or socket drop goes back to the queue with the forms it already asked instead of being reported as unanswered; fixes the flaky `history.test.ts` case of backlog item `flaky-history-timeout`; follows AD-045): delivered through a pull request (2026-12-21); `plan.md` and `review.md` record its gates.
 
 ## Backlog
 
