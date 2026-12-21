@@ -290,11 +290,24 @@ export async function nameBook(
   tx: Tx,
   groupId: string,
   extra: SenderRef[] = [],
+  options: { onlyExtra?: boolean } = {},
 ): Promise<NameBook> {
+  // `onlyExtra`: read just the participants the refs name, not the whole group (43, large groups).
+  const refIds = extra.flatMap((r) => [r.jid, ...(r.altJid ? [r.altJid] : [])]);
   const parts = await tx
     .select()
     .from(waGroupParticipants)
-    .where(eq(waGroupParticipants.groupId, groupId));
+    .where(
+      and(
+        eq(waGroupParticipants.groupId, groupId),
+        options.onlyExtra
+          ? or(
+              inArray(waGroupParticipants.jid, refIds.length ? refIds : ['']),
+              inArray(waGroupParticipants.altJid, refIds.length ? refIds : ['']),
+            )
+          : undefined,
+      ),
+    );
   const byJid = new Map<string, (typeof parts)[number]>();
   for (const p of parts) {
     byJid.set(p.jid, p);
@@ -360,6 +373,59 @@ export async function nameBook(
       return contactFor(jid, alt)?.id ?? null;
     },
   };
+}
+
+/** The user part of a JID (`10000000000001@lid` -> `10000000000001`), device suffix dropped. */
+export const jidUser = (jid: string) => jid.split('@')[0]?.split(':')[0] ?? jid;
+
+const MENTION_TOKEN = /@(\d+)/g;
+
+/**
+ * The mentioned JIDs whose `@<user>` is in the text, in `mentions` order. A "@todos" send lists
+ * every participant in `mentions` but writes none of them, so it resolves nothing (43 PO 2).
+ */
+export function mentionedInText(text: string, mentions: readonly string[]): string[] {
+  const users = new Set([...text.matchAll(MENTION_TOKEN)].map((m) => m[1]));
+  return mentions.filter((jid) => users.has(jidUser(jid)));
+}
+
+/**
+ * The text with each `@<user>` of a mentioned JID written as `@<name>`: the same token rule as the
+ * timeline's chips (`mentionSegments` in apps/web/lib/groups.ts, 24-wa-groups criterion 16), so
+ * the chat list preview names a mention as the conversation does (43-mention-preview).
+ */
+export function mentionsAsNames(
+  text: string,
+  mentions: readonly string[],
+  nameOf: (jid: string) => string,
+): string {
+  if (!mentions.length) return text;
+  const byUser = new Map<string, string>();
+  // Later JIDs win a shared user part, as the timeline's `Map` does.
+  for (const jid of mentions) byUser.set(jidUser(jid), jid);
+  return text.replace(MENTION_TOKEN, (token, user: string) => {
+    const jid = byUser.get(user);
+    return jid ? `@${nameOf(jid)}` : token;
+  });
+}
+
+/** `mentionsAsNames` with names from the group's `nameBook`, querying only the mentioned people. */
+export async function previewMentions(
+  tx: Tx,
+  groupId: string,
+  text: string | null | undefined,
+  mentions: readonly string[] | undefined,
+): Promise<string | null | undefined> {
+  if (!text || !mentions?.length) return text;
+  const jids = mentionedInText(text, mentions);
+  if (!jids.length) return text;
+  const book = await nameBook(
+    tx,
+    groupId,
+    jids.map((jid) => ({ jid })),
+    { onlyExtra: true },
+  );
+  return mentionsAsNames(text, jids, (jid) => book.nameOf({ jid }));
 }
 
 export interface GroupPanel {
