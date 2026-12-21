@@ -703,3 +703,62 @@ describe('bots, read receipts and media in groups (criteria 14, 21, 29, 38)', ()
     expect(r.conversationId).toBe(cid);
   });
 });
+
+describe('names come only from the group company (review F1, criteria 6, 13)', () => {
+  it('a contact of another company the user also sees never names a participant', async () => {
+    const LID = '444444444444444@lid';
+    const ids = await withSystem(owner.db, async (tx) => {
+      const [a] = await tx
+        .insert(agencies)
+        .values({ name: 'F1', slug: `f1-${randomUUID()}` })
+        .returning();
+      if (!a) throw new Error('seed');
+      const [x, y] = await tx
+        .insert(companies)
+        .values([
+          { agencyId: a.id, name: 'X' },
+          { agencyId: a.id, name: 'Y' },
+        ])
+        .returning();
+      const [u] = await tx
+        .insert(users)
+        .values({ name: 'U', email: `u-${randomUUID()}@x.com`, passwordHash: 'x' })
+        .returning();
+      if (!x || !y || !u) throw new Error('seed');
+      await tx.insert(companyMembers).values([
+        { agencyId: a.id, companyId: x.id, userId: u.id, role: 'agent' },
+        { agencyId: a.id, companyId: y.id, userId: u.id, role: 'agent' },
+      ]);
+      const [n] = await tx
+        .insert(waNumbers)
+        .values({ agencyId: a.id, companyId: x.id, label: 'X1' })
+        .returning();
+      await tx
+        .insert(contacts)
+        .values({ agencyId: a.id, companyId: y.id, name: 'Contato da empresa Y', lid: LID });
+      if (!n) throw new Error('seed');
+      return { a: a.id, x: x.id, u: u.id, n: n.id };
+    });
+    const changed = await ingestInbound(app.db, {
+      agencyId: ids.a,
+      companyId: ids.x,
+      numberId: ids.n,
+      waMessageId: `F1-${randomUUID()}`,
+      chatJid: '120363000000000099@g.us',
+      fromMe: false,
+      timestamp: 1_800_000_000,
+      kind: 'text',
+      text: 'oi',
+      sender: { jid: LID, pushName: 'Ana do grupo' },
+    });
+    const cid = changed?.conversationId as string;
+    const access = await loadAccess(app.db, ids.u, null);
+    if (!access.ctx) throw new Error('access');
+    const out = await withTenant(app.db, access.ctx, async (tx) => ({
+      panel: await groupPanel(tx, cid),
+      page: await listMessages(tx, cid),
+    }));
+    expect(out.panel?.participants[0]).toMatchObject({ name: 'Ana do grupo', contactId: null });
+    expect(out.page.items[0]?.sender?.name).toBe('Ana do grupo');
+  });
+});
