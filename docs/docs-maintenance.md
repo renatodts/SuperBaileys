@@ -22,6 +22,7 @@ Re-read only the docs whose rows match the paths in your diff.
 
 | Changed path                                                | Re-read and update                                                                                       |
 | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| a feature people can see or use                             | README `## What it does` and the README section of that area (operators and Renato read it)              |
 | `apps/<app>/**`, `packages/<pkg>/**`                        | that folder's `AGENTS.md` (entry files, rules, how to test)                                              |
 | a new folder under `apps/` or `packages/`                   | a new `AGENTS.md` there, root `AGENTS.md` "Where things are", README `## Layout`, `docs/architecture.md` |
 | `packages/shared/src/**` (queues, jobs, realtime)           | `docs/architecture.md` (queues table and drawings), `packages/shared/AGENTS.md`                          |
