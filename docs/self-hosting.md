@@ -7,6 +7,7 @@ Install SuperBaileys, connect a test number and manage access for yourself, a bu
 | [Install (self-hosted)](#install-self-hosted)                           | Docker Compose and first sign-in           |
 | [First conversation](#first-conversation)                               | Work on your own or invite a team          |
 | [Accounts and access](#accounts-and-access)                             | Roles, invitations and the accounts CLI    |
+| [Webhooks and access logs](#webhooks-and-access-logs)                   | Keep webhook addresses out of proxy logs   |
 | [Agency domain (white-label)](#agency-domain-white-label)               | Branding and custom domains                |
 | [WhatsApp numbers (Baileys gateway)](#whatsapp-numbers-baileys-gateway) | Linking, history sync and the WhatsApp CLI |
 | [Go-live check with a real phone](#go-live-check-with-a-real-phone)     | Check a test number before going live      |
@@ -99,6 +100,13 @@ The `accounts` CLI handles provisioning from a terminal, on the owner connection
 | `master add --agency <id> --email <e-mail>`                      | makes the user master of the agency (sees every company) |
 
 </details>
+
+## Webhooks and access logs
+
+The address of a flow's webhook carries its secret in the path (`/api/hooks/<id>/<secret>`), as most
+systems can only be given a URL. SuperBaileys never logs it, but a reverse proxy in front of the
+panel may write request paths to its access log. Turn that log off, or leave `/api/hooks/` out of
+it, and treat old logs as secret. If one leaks, make a new address in the flow's trigger panel.
 
 ## Agency domain (white-label)
 
@@ -319,6 +327,13 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
     With an AI chat step: write again before its reply arrives. The planned reply shows struck
     through as "Reavaliado" in the panel, never reaches the phone, and a new reply that takes
     the second message into account arrives instead (AD-072).
+12. Webhooks: in the trigger block of an active flow create a webhook for the test number, with the
+    phone field `telefone` and new contacts allowed. From a terminal, `POST` to its address
+    `{"telefone": "<phone>"}` with a phone that has written to the number: the flow's first message
+    arrives within a minute. Repeat with a phone that never wrote (a colleague's, who expects it),
+    once with and once without the ninth digit: it arrives, and one contact is created. Then use a
+    number without WhatsApp: the webhook's calls say so. A reply to the first contact lands in the
+    same conversation.
 
 ## Continuous deployment (Coolify)
 

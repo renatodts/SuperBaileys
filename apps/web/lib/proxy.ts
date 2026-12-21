@@ -1,5 +1,11 @@
 /** Request headers passed to the api; everything else (host, origin, x-forwarded-*) is dropped. */
 const PASS_REQUEST = ['cookie', 'content-type', 'x-sb-csrf', 'accept', 'last-event-id', 'range'];
+/**
+ * A webhook's sender chooses its signature header (51-http-integrations criterion 23), so `/hooks/*`
+ * passes every header but the session's, the connection's and the ones only a proxy may set.
+ */
+const HOOK_DROP =
+  /^(cookie|host|origin|referer|connection|keep-alive|transfer-encoding|te|trailer|upgrade|content-length|content-encoding|accept-encoding|expect|forwarded|via|x-real-ip|x-sb-.*|x-forwarded-.*|proxy-.*)$/;
 const PASS_RESPONSE = [
   'content-type',
   'set-cookie',
@@ -37,9 +43,13 @@ export async function forward(
   const target = new URL(`${apiUrl.replace(/\/$/, '')}/${path.map(encodeURIComponent).join('/')}`);
   target.search = incoming.search;
   const headers = new Headers();
-  for (const name of PASS_REQUEST) {
-    const value = req.headers.get(name);
-    if (value) headers.set(name, value);
+  if (path[0] === 'hooks') {
+    for (const [name, value] of req.headers) if (!HOOK_DROP.test(name)) headers.set(name, value);
+  } else {
+    for (const name of PASS_REQUEST) {
+      const value = req.headers.get(name);
+      if (value) headers.set(name, value);
+    }
   }
   const fwd = req.headers.get('x-forwarded-for');
   if (fwd) headers.set('x-forwarded-for', fwd.split(',')[0]?.trim() ?? '');

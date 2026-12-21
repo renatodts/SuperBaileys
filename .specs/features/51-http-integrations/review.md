@@ -22,3 +22,25 @@ gateway claims `wa:sent:<clientMessageId>` before it sends.
 
 Known limits: a username under 4 characters is not masked, since it would hide half of an answer; a
 `bot-http` job that fails all its attempts leaves the run to the 30 minute inactivity handoff.
+
+## Part 2: webhook triggers (S3)
+
+**Verdict:** 1 high, 7 low. Fresh reviewer sub-agent (2026-12-21). 1 fix pass: all fixed, but the two
+exceptions under "Known limits".
+
+| #   | Finding                                                                                            | Outcome                                                                                                                        |
+| --- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| H1  | A contact with only a phone never got the first message: the lookup's ids were stored but not used | fixed: `findOrCreateContact` returns the person as stored; test with a phone-only contact and the form without the ninth digit |
+| L2  | A long name cut inside an emoji answered 500 to every repeat                                       | fixed; test                                                                                                                    |
+| L3  | A missed message kept the conversation waiting after a later one was answered                      | fixed: the later turn settles it; test                                                                                         |
+| L4  | A flow switched off during a start could still start                                               | fixed: the start waits for the flow's row (`key share`)                                                                        |
+| L5  | A malformed `Content-Type` got 415, unlisted                                                       | fixed: the receiver ignores the declared type; test                                                                            |
+| L6  | The chat panel said there was no bot while a webhook's flow served a number with no flow           | fixed: `conversationBot` knows the webhook run; test                                                                           |
+| L7  | A foreign phone without `+` is read as Brazilian                                                   | documented in the form and the user guide (the CRM's own rule)                                                                 |
+| L8  | Event sentence, README, and `origin`/`referer` accepted as signature headers that the proxy drops  | fixed; test of the sentence                                                                                                    |
+
+Proof added for the weak spots the reviewer named: the Baileys lookup calls, an attendant's recent
+message, an invalid flow, planned replies on a number with another flow.
+
+Known limits: a body over 1 MB gets 413 without a line in the list of calls; the browser test stops at
+the accepted call, because no worker runs in the e2e stack.
