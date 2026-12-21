@@ -1,4 +1,5 @@
 verified_sha: 2395a196b3f106a2c508112bf989c4d705641d6a
+fix_pass_sha: ad7b925dc72acca9967e1ab05681e51d325900ad
 
 # Review: 36-knowledge-base (5a1ab1b..2395a19, nothing uncommitted)
 
