@@ -170,7 +170,7 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `wa-history-<numberId>`  | apps/api                                                            | apps/wa-gateway (lock holder) |
 | `wa-history-inbound`     | apps/wa-gateway                                                     | apps/worker (concurrency 1)   |
 | `bot-events`             | apps/worker                                                         | apps/worker                   |
-| `wa-presence-<numberId>` | apps/worker (bot `bot.say`)                                         | apps/wa-gateway (lock holder) |
+| `wa-presence-<numberId>` | apps/worker (bot `bot.say`), apps/api (typing watch, AD-073)        | apps/wa-gateway (lock holder) |
 | `bot-ai`                 | apps/worker                                                         | apps/worker                   |
 | `bot-http`               | apps/worker                                                         | apps/worker (5 per company)   |
 | `bot-hooks`              | apps/api, apps/wa-gateway (lookup answer), apps/worker (late close) | apps/worker                   |

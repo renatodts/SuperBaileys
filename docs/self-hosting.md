@@ -334,6 +334,13 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
     once with and once without the ninth digit: it arrives, and one contact is created. Then use a
     number without WhatsApp: the webhook's calls say so. A reply to the first contact lands in the
     same conversation.
+13. Signature and customer typing: in the profile turn the signature on and reply from the panel: on
+    the other phone your name shows in bold above the text, and the panel shows only the text. Then
+    turn on "Show when the customer is typing" on the number's card, open the conversation in the
+    panel and type on the other phone without sending: the header shows it within a few seconds.
+    Record a voice note: the header says so. Leave the conversation, wait a minute and write from
+    the other phone: the business phone notifies again. Report whether typing showed, and whether the
+    phone went quiet while the conversation was open.
 
 ## Continuous deployment (Coolify)
 

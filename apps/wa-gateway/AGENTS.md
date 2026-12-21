@@ -12,7 +12,7 @@ downloads. It stores nothing about messages; every rule about what is stored liv
   `wa-media-<numberId>`, `wa-read-<numberId>`, `wa-history-<numberId>`, `wa-presence-<numberId>`,
   `wa-lookup-<numberId>` (is this phone on WhatsApp, AD-070)
 - `src/history.ts` - history sets to per-chat batches, on-demand answers, Redis pacing (AD-045) and why it waits (AD-047)
-- `src/online.ts` - online keeper for bot typing (AD-068)
+- `src/online.ts` - online keeper for bot typing (AD-068) and typing watches; `src/typing.ts` - the chats watched for the customer typing (AD-073)
 - `src/lock.ts` - Redis lock `wa:lock:<numberId>` and its renewal
 - `src/socket.ts` - the only `baileys` import; tests swap in a fake
 - `src/normalize.ts` - WhatsApp message to inbound event (one-to-one chats and groups, with the
@@ -30,7 +30,7 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 - AD-010 - credentials encrypted per value; changing `APP_SECRET` means relinking
 - AD-011 - event contracts, at-most-once sends, `emitOwnEvents: false`
 - AD-019, AD-020 - media fetched here, stored at the AD-020 key layout
-- AD-059, AD-068 - presence: chat states (`composing`, `paused`) to one chat; the number `available` only around bot typing (`src/online.ts`)
+- AD-059, AD-068 - presence: chat states (`composing`, `paused`) to one chat; the number `available` only around bot typing or a typing watch of an opted-in number (`src/online.ts`, AD-073)
 - AD-043 - groups: author in `sender`, metadata never stored here, one fetch per group an hour
 - AD-045 - history: never the full sync; on-demand requests paced per number in Redis
 - 47-history-teardown - a history request cut by a teardown or a socket drop is handed back to its queue with the forms it asked (`asked` on the job), never published as `timeout`

@@ -976,7 +976,7 @@ function Chat({
   const quick = useQuickReplies(detail?.company.id);
   const [quickIndex, setQuickIndex] = useState(0);
   const [quickClosed, setQuickClosed] = useState<string | null>(null);
-  const [picker, setPicker] = useState<{ caret: number } | null>(null);
+  const [picker, setPicker] = useState<{ caret: number | null } | null>(null);
   const quickState = quick.list ? 'ready' : quick.failed ? 'failed' : 'loading';
   const slash = noteMode || boxDisabled || quickClosed === text ? null : quickQuery(text);
   const slashOptions = slash !== null && !picker ? quickOptions(quick.list ?? [], slash) : [];
@@ -1500,7 +1500,9 @@ function Chat({
                       return;
                     }
                     void quick.load();
-                    setPicker({ caret: box.current?.selectionEnd ?? text.length });
+                    // over a `/word` it replaces it, like the typed list
+                    const at = box.current?.selectionEnd ?? text.length;
+                    setPicker({ caret: quickQuery(text) === null ? at : null });
                   }}
                 >
                   <Icon name="bolt" />
