@@ -46,10 +46,11 @@ export function isBlockedAddress(address: string): boolean {
   if (family === 4) return blocked.check(address, 'ipv4');
   if (family === 6) {
     const lower = address.toLowerCase();
-    // IPv4-mapped (::ffff:10.0.0.1) and IPv4-compatible forms carry an IPv4 address.
-    const mapped = /^::(ffff:)?(\d+\.\d+\.\d+\.\d+)$/.exec(lower);
-    if (mapped?.[2]) return blocked.check(mapped[2], 'ipv4');
-    const hexMapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(lower);
+    // IPv4-mapped (::ffff:10.0.0.1), IPv4-translated (::ffff:0:10.0.0.1, 21 criterion 10) and
+    // IPv4-compatible forms carry an IPv4 address.
+    const mapped = /^::(ffff:(0:)?)?(\d+\.\d+\.\d+\.\d+)$/.exec(lower);
+    if (mapped?.[3]) return blocked.check(mapped[3], 'ipv4');
+    const hexMapped = /^::ffff:(?:0:)?([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(lower);
     if (hexMapped?.[1] && hexMapped[2]) {
       const hi = Number.parseInt(hexMapped[1], 16);
       const lo = Number.parseInt(hexMapped[2], 16);

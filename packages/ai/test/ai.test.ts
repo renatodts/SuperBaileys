@@ -94,10 +94,13 @@ describe('isBlockedAddress', () => {
       'fe80::1',
       '::ffff:192.168.0.1',
       '::ffff:c0a8:0001',
+      // IPv4-translated (21-ai-review-fixes criterion 10)
+      '::ffff:0:10.0.0.1',
+      '::ffff:0:a00:1',
     ]) {
       expect(isBlockedAddress(a), a).toBe(true);
     }
-    for (const a of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111']) {
+    for (const a of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111', '::ffff:0:808:808']) {
       expect(isBlockedAddress(a), a).toBe(false);
     }
   });
@@ -289,5 +292,39 @@ describe('redactProviderMessage (criterion 13)', () => {
       'invalid_request_error happened',
     );
     expect(redactProviderMessage('x'.repeat(10) + ' y'.repeat(400)).length).toBe(300);
+  });
+
+  // 21-ai-review-fixes criteria 6, 7
+  it.each([
+    'gpt-4o-mini-2024-07-18',
+    'claude-sonnet-4-5-20250929',
+    'meta-llama/Llama-3.3-70B-Instruct',
+    'mistralai/Mixtral-8x7B-Instruct-v0.1',
+    'anthropic.claude-3-5-sonnet-20240620-v1:0',
+    'gemini-2.5-flash-preview',
+    'deepseek-ai/DeepSeek-R1-Distill',
+    'invalid_request_error_happened',
+  ])('keeps the model id %s readable', (id) => {
+    expect(redactProviderMessage(`The model \`${id}\` does not exist`)).toBe(
+      `The model \`${id}\` does not exist`,
+    );
+  });
+
+  it.each([
+    ['a Google key', 'AIzaSyD1234567890abcdefghijklmnopqrstu'],
+    ['a Groq key', 'gsk_8fJ2kQ9xLmN4pR7sT1vW3yZ5aB6cD0eF'],
+    ['an xAI key', 'xai-Ab12Cd34Ef56Gh78Ij90Kl12Mn34Op56'],
+    ['a Tavily key', 'tvly-dev-a1B2c3D4e5F6g7H8i9J0k1L2'],
+    ['a 32-character hex key', '9f86d081884c7d659a2feaa0c55ad015'],
+    ['an all-letter mixed-case key', 'QwErTyUiOpAsDfGhJkLzXcVbNmQwErTy'],
+    [
+      'a JWT',
+      'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U',
+    ],
+    ['a UUID', '550e8400-e29b-41d4-a716-446655440000'],
+    ['a grouped key', 'abcd1234-efgh5678-ijkl9012-mnop3456'],
+    ['a base64 run', 'dGhpcyBpcyBhIHNlY3JldCBrZXk='],
+  ])('replaces %s', (_name, secret) => {
+    expect(redactProviderMessage(`bad credential ${secret} here`)).toBe('bad credential ••• here');
   });
 });

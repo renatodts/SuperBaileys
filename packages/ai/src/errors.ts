@@ -38,8 +38,24 @@ export class AiError extends Error {
 export const PROVIDER_MESSAGE_MAX = 300;
 
 /**
+ * Whether a run of key characters looks like a secret rather than an identifier such as a model
+ * id (21-ai-review-fixes criterion 6): `+` or `=`, or a segment that is long and has a digit or
+ * both cases, or a mid-size segment mixing letters and digits.
+ */
+function looksLikeSecret(run: string): boolean {
+  if (/[+=]/.test(run)) return true;
+  return run.split(/[-_.:/]/).some((seg) => {
+    const digit = /[0-9]/.test(seg);
+    const letter = /[A-Za-z]/.test(seg);
+    if (seg.length > 12 && (digit || (/[a-z]/.test(seg) && /[A-Z]/.test(seg)))) return true;
+    return seg.length >= 6 && digit && letter;
+  });
+}
+
+/**
  * Cuts a provider message to 300 characters after replacing the connection's key and anything
- * that looks like a key: `sk-...`, and runs of 20 or more base64, base64url or hex characters.
+ * that looks like a key: `sk-...`, and runs of 20 or more key characters that are not shaped like
+ * an identifier (`looksLikeSecret`). Model ids such as `gpt-4o-mini-2024-07-18` stay readable.
  */
 export function redactProviderMessage(message: string, secrets: readonly string[] = []): string {
   let out = message;
@@ -48,9 +64,7 @@ export function redactProviderMessage(message: string, secrets: readonly string[
   }
   out = out
     .replace(/\b(sk|rk|pk)-[A-Za-z0-9_*.-]{4,}/g, '•••')
-    .replace(/[A-Za-z0-9+/_=-]{20,}/g, (run) =>
-      /[0-9]/.test(run) || /[+/=]/.test(run) ? '•••' : run,
-    )
+    .replace(/[A-Za-z0-9+/_=.:-]{20,}/g, (run) => (looksLikeSecret(run) ? '•••' : run))
     .replace(/\s+/g, ' ')
     .trim();
   return out.length > PROVIDER_MESSAGE_MAX ? `${out.slice(0, PROVIDER_MESSAGE_MAX - 1)}…` : out;
