@@ -50,7 +50,13 @@ import {
   setGroupBot,
 } from './group-bots.js';
 import { type Group, NIL_UUID } from './groups.js';
-import { type Changed, type InboxTenant, previewOf } from './inbox.js';
+import {
+  type Changed,
+  type InboxTenant,
+  previewOf,
+  type ReadReceipts,
+  takeBotReadReceipts,
+} from './inbox.js';
 import {
   botAgents,
   botRuns,
@@ -137,6 +143,8 @@ export interface BotOutcome {
   changed: Changed | null;
   /** The contact's data changed (realtime `contact`). */
   contactId: string | null;
+  /** Read receipts to queue before the sends (AD-074): the bot reads right before it answers. */
+  read?: ReadReceipts | null;
 }
 
 export const none = (): BotOutcome => ({ sends: [], schedule: {}, changed: null, contactId: null });
@@ -805,6 +813,9 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
       quoted,
       plan,
     );
+    // without "Simular atendente" the bot reads right before its reply; with it, its typing
+    // step reads (AD-074)
+    if (out.sends.length > 0 && !plan) out.read = await takeBotReadReceipts(tx, c.id);
   }
   // timers and the next AI turn start once the planned messages are out (criteria 5a, 6b)
   const planned = lastDue ? Math.max(0, lastDue.getTime() - now.getTime()) : 0;
