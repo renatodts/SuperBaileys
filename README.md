@@ -263,8 +263,9 @@ while another admin of that company stays. An invitation into a blocked agency o
 company cannot be accepted until the agency or company is active again; the link stays valid.
 The installation's default agency and company (made by setup, or the only ones when an older
 install upgraded) are listed first with a "main" badge. While there is only one agency or one
-company, Admin and Team show it as a single card. If agencies were created with the CLI before
-anyone ran setup, setup joins the default agency instead of creating a new one.
+company, Admin and Team show it as a single card. When setup runs on an install that already has
+a default agency (an older install upgraded with exactly one agency), it makes the super-admin its
+master instead of creating a new one; agencies created with the CLI are never marked as default.
 
 <details>
 <summary>Manage accounts from the command line</summary>
