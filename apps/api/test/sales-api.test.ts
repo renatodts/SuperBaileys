@@ -578,6 +578,46 @@ describe('S3: deals of a contact', () => {
     expect((await ana.get('/deals')).statusCode).toBe(400);
   });
 
+  it('counts the open deals of a contact over every page (32-chat-deals-ids 1)', async () => {
+    const b = await board('ana', `?companyId=${id.x}`);
+    const stageId = b.stages[0]?.id ?? '';
+    const contactId = await withSystem(owner.db, async (tx) => {
+      const [ct] = await tx
+        .insert(schema.contacts)
+        .values({ agencyId: id.agency, companyId: id.x, name: 'Atacado', phone: '5511933333333' })
+        .returning();
+      const base = {
+        agencyId: id.agency,
+        companyId: id.x,
+        pipelineId: b.pipeline.id,
+        stageId,
+        contactId: ct?.id ?? '',
+      };
+      await tx.insert(schema.deals).values([
+        ...Array.from({ length: 52 }, (_, i) => ({ ...base, title: `Aberto ${i}` })),
+        ...Array.from({ length: 3 }, (_, i) => ({
+          ...base,
+          title: `Ganho ${i}`,
+          status: 'won' as const,
+          closedAt: new Date(),
+        })),
+      ]);
+      return ct?.id ?? '';
+    });
+    const ana = await as('ana');
+    const first = (await ana.get(`/deals?contactId=${contactId}`)).json();
+    expect(first).toMatchObject({ total: 55, openTotal: 52, page: 1, pageSize: 50 });
+    expect(first.items).toHaveLength(50);
+    const second = (await ana.get(`/deals?contactId=${contactId}&page=2`)).json();
+    expect(second).toMatchObject({ total: 55, openTotal: 52, page: 2 });
+    expect(second.items).toHaveLength(5);
+    const ids = new Set([...first.items, ...second.items].map((i: { id: string }) => i.id));
+    expect(ids.size).toBe(55);
+    // the same filters as `total`: only won deals asked for, none of them open
+    const won = (await ana.get(`/deals?contactId=${contactId}&status=won`)).json();
+    expect(won).toMatchObject({ total: 3, openTotal: 0 });
+  });
+
   it('filters the board and a stage page by the contact id, never by text (10: 13a)', async () => {
     const mine = await newDeal('bruno', {
       contactId: c.alvaro,

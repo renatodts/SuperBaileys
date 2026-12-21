@@ -288,6 +288,49 @@ test.describe('focus (S1)', () => {
     await box(page).fill('');
   });
 
+  test('an upload after a failed text carries its own id; the text retry keeps its id (32: 5)', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === 'phone', 'keyboard flow is a desktop one');
+    await openChat(page);
+    const textIds: string[] = [];
+    const uploadIds: string[] = [];
+    const media = `/api/conversations/${s.conversationId}/media`;
+    await page.route(
+      (url) => url.pathname === media,
+      async (route) => {
+        uploadIds.push(new URL(route.request().url()).searchParams.get('clientMessageId') ?? '');
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+      },
+    );
+    await page.route(`**/api/conversations/${s.conversationId}/messages`, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      textIds.push((route.request().postDataJSON() as { clientMessageId: string }).clientMessageId);
+      // the first text fails with a 5xx before reaching the api; the retry goes through
+      if (textIds.length === 1) return route.fulfill({ status: 503, body: '{}' });
+      return route.continue();
+    });
+    await box(page).click();
+    await page.keyboard.type('ids-texto');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.composer [role="alert"]')).toBeVisible();
+    await expect(box(page)).toHaveValue('ids-texto');
+    // an audio file goes first, then the failed text is retried after it
+    await page.locator('.composer input[type="file"]').setInputFiles({
+      name: 'ids.mp3',
+      mimeType: 'audio/mpeg',
+      buffer: Buffer.from('ID3'),
+    });
+    await box(page).click();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => textIds.length, { timeout: 5000 }).toBe(2);
+    expect(uploadIds).toHaveLength(1);
+    expect(uploadIds[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(uploadIds[0]).not.toBe(textIds[0]);
+    expect(textIds[1]).toBe(textIds[0]);
+    await expect(page.locator('.timeline')).toContainText('ids-texto');
+  });
+
   test('the button Enviar also returns the cursor to the box (2)', async ({ page }, info) => {
     test.skip(info.project.name === 'phone', 'desktop flow');
     await openChat(page);

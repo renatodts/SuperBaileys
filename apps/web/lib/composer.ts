@@ -81,3 +81,50 @@ export function takeText(
 export function restoreText(taken: string, current: string): string {
   return taken + current;
 }
+
+/**
+ * The `clientMessageId` of each send of the composer (32-chat-deals-ids criteria 4-7). The text
+ * route and the upload route each keep their own, so an upload never carries the id of a text
+ * that failed (the api would refuse one of the two, 04-inbox-media break H4) and a text retry
+ * never carries a file's. A send that failed with a 5xx or a network error keeps its id for the
+ * retry of the same text or the same attachment (`Blob` identity); anything else draws a new one.
+ */
+export class SendIds {
+  private textId: string | null = null;
+  private fileId: { of: Blob; id: string } | null = null;
+
+  constructor(private readonly newId: () => string = () => crypto.randomUUID()) {}
+
+  /** The id of a text send; `retry` is `takeText`'s verdict (17's retry rule). */
+  text(retry: boolean): string {
+    if (!retry || !this.textId) this.textId = this.newId();
+    return this.textId;
+  }
+
+  /** After a text send: `keep` when it failed with a 5xx or a network error. */
+  textDone(keep: boolean): void {
+    if (!keep) this.textId = null;
+  }
+
+  /** The id of an upload of `blob`; the same attachment after a kept failure gets its id back. */
+  file(blob: Blob): string {
+    if (this.fileId?.of !== blob) this.fileId = { of: blob, id: this.newId() };
+    return this.fileId.id;
+  }
+
+  /** After an upload: `keep` when it failed with a 5xx or a network error. */
+  fileDone(blob: Blob, keep: boolean): void {
+    if (!keep || this.fileId?.of !== blob) this.fileId = null;
+  }
+
+  /** A new attachment was picked or removed: never reuse the old one's id (04 break H4). */
+  dropFile(): void {
+    this.fileId = null;
+  }
+}
+
+/** Whether a failed send keeps its id for a retry: a 5xx or no answer at all (17, 32). */
+export function keepIdAfter(err: unknown): boolean {
+  const status = (err as { status?: unknown } | null)?.status;
+  return typeof status !== 'number' || status >= 500;
+}

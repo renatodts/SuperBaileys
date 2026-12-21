@@ -170,6 +170,85 @@ test.describe('S2: deals in the conversation', () => {
   });
 });
 
+// 32-chat-deals-ids S1: a contact with more deals than one page (criteria 1-3).
+test.describe('S2b: every deal of the contact', () => {
+  /** 52 open and 3 won deals on the seeded buyer, created once for both projects. */
+  async function manyDeals(page: Page) {
+    const first = await page.request.get(`/api/deals?contactId=${s.manyDealsContactId}`);
+    const have = ((await first.json()) as { total: number }).total;
+    for (let i = have; i < 55; i++) {
+      const res = await page.request.post('/api/deals', {
+        headers: CSRF,
+        data: {
+          contactId: s.manyDealsContactId,
+          title: `Pedido ${String(i + 1).padStart(2, '0')}`,
+        },
+      });
+      expect(res.status()).toBe(201);
+      if (i >= 52) {
+        const { id } = (await res.json()) as { id: string };
+        const won = await page.request.patch(`/api/deals/${id}`, {
+          headers: CSRF,
+          data: { status: 'won' },
+        });
+        expect(won.status()).toBeLessThan(300);
+      }
+    }
+  }
+
+  test('the badge counts all 52 open deals and "Carregar mais" lists all 55 (1-3)', async ({
+    page,
+  }) => {
+    await login(page);
+    await manyDeals(page);
+    await page.goto(`/?c=${s.manyDealsConversationId}`);
+    const chat = page.getByRole('region', { name: 'Conversa' });
+    const header = chat.locator('header').first();
+    const button = header.getByRole('button', { name: 'Negócios: 52 abertos' });
+    await expect(button).toBeVisible();
+    await expect(button.locator('.count-badge')).toHaveText('52');
+
+    await button.click();
+    const dialog = page.getByRole('dialog', { name: 'Negócios de Eva Atacado' });
+    const rows = dialog.locator('.chat-deal-list > li');
+    await expect(rows).toHaveCount(50);
+    const more = dialog.getByRole('button', { name: 'Carregar mais' });
+    await more.scrollIntoViewIfNeeded();
+    await expect(more).toBeInViewport();
+    // by keyboard: the focus moves to the first deal the press added (review finding 1)
+    await more.focus();
+    await page.keyboard.press('Enter');
+    await expect(rows).toHaveCount(55);
+    await expect(more).toHaveCount(0);
+    await expect(rows.nth(50).locator('a.deal-title')).toBeFocused();
+    // open first, then the closed ones; each deal once
+    const titles = await dialog.locator('.chat-deal-list .deal-title').allTextContents();
+    expect(new Set(titles).size).toBe(55);
+    await expect(rows.last().locator('.chip.deal-won')).toBeVisible();
+
+    // a change by someone else reloads every page shown, still each deal once (3)
+    const list = await page.request.get(`/api/deals?contactId=${s.manyDealsContactId}&page=2`);
+    const last = ((await list.json()) as { items: { id: string }[] }).items.at(-1);
+    const renamed = await page.request.patch(`/api/deals/${last?.id}`, {
+      headers: CSRF,
+      data: { title: `Renomeado ${test.info().project.name}` },
+    });
+    expect(renamed.status()).toBeLessThan(300);
+    await expect(dialog.getByText(`Renomeado ${test.info().project.name}`)).toBeVisible();
+    await expect(rows).toHaveCount(55);
+    await dialog.getByRole('button', { name: 'Fechar' }).click();
+
+    // the contact panel lists them all the same way (Q2)
+    await chat.getByRole('button', { name: 'Contato', exact: true }).click();
+    const panel = page.getByRole('complementary', { name: 'Contato' });
+    const deals = panel.getByRole('region', { name: 'Negócios do contato' });
+    await expect(deals.locator('.deal-list > li')).toHaveCount(50);
+    await deals.getByRole('button', { name: 'Carregar mais' }).click();
+    await expect(deals.locator('.deal-list > li')).toHaveCount(55);
+    await expect(deals.locator('.deal-list > li').nth(50).locator('a')).toBeFocused();
+  });
+});
+
 test.describe('S3: the contact panel with many fields', () => {
   test('keeps its header and shows the last field when scrolled to the end (17)', async ({
     page,
