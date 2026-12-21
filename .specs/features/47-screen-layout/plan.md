@@ -1,10 +1,10 @@
 # Screen migration to the new layout
 
-**Approved**: pending
+**Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions" - conditions 1-6 (criterion 21 replaces the Q5 default in the plan, experience doc and prototype; one opening-hours error string "Use o formato 08:00-18:00." and "Editar campos"; ChipsInput separators per field in experience.md; phone contact page and desktop Numbers prototypes before part 2; 390x844 captures of Team › Companies and Admin › Agencies close finding 10 or get compact rows in part 2; S10 numbering) - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
-**Break the plan:** pending
+**Break the plan:** round 1 - critical: 0 - high: 5 - H1 the AI tools `criar_negocio` / `mover_negocio` (packages/db/src/ai-crm.ts) write deals directly and would skip positions: both now use the same `topPosition` helper (criteria 25, 27, Changes underneath); H2 the Sales link from the chat carries `?companyId=` and the remembered company would override it: the company in the link comes first (criterion 11); H3 the phone chat header dropped "Assumir"/"Reabrir" and "Marcar como lida": the primary action of today stays visible and every other allowed action, the read switch included, goes in the menu (criterion 21); H4 select options may hold commas ("Campinas, SP"): `ChipsInput` takes its separators per field and select options split on line breaks only (criteria 4, 5, 10); H5 Android keyboards send no comma keydown: chips split on the input's value, not on key events (criterion 4); scope gap: help texts and shortcuts reviewed per screen (criterion 39, experience.md); also `/me` companies gain `isDefault` (Surface, criterion 11) and the checkbox grep reads only `.tsx`
 
 ## Problem
 
@@ -117,14 +117,17 @@ States: none - a deal's status transitions are unchanged; position is an order k
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | domain           | the order of deals in a stage meant "last change first", now means "manual position, new deals first" - read by `getBoard`, `listDeals` (stage pages), the board screen                                                                                          |
 | stored data      | migration backfills `position` per stage from today's order (`updated_at desc, id desc` -> 0, 1, 2, ...), so no board changes order on the day it ships                                                                                                           |
+| shared code      | `packages/db/src/ai-crm.ts` `criar_negocio` and `mover_negocio` insert and move deals directly: both set the position with `topPosition` (criteria 25, 27) |
+| shared code      | `/me` (`apps/api/src/routes.ts`) companies gain `isDefault` (additive); readers: `apps/web/lib/types.ts` `Me`, the company pickers (criterion 11) |
 | shared code      | `listDeals` ordering for a contact (`contactId`) stays "open first, then newest change" (the chat deals dialog, contact page) - criterion 32; `createDeal` sets the top position; `updateDeal` gains `after`                                                     |
 | shared code      | `BotSwitch`, `AiAutofillSwitch`, `ConversationBot`, `AutofillToggle`, `TagEditor`, `FieldsAdmin`, `parseKeywords` (lib/bots.ts and lib/groups.ts), `parseFields`, `parseRanges` callers: each moves to `Switch` / `ChipsInput`; the parse rules stay and are reused by the chips validators |
-| shared code      | every `useState(companies[0]?.id ?? '')` company picker (bots list, AI agents, skills, knowledge, MCPs, reports, transcription, contacts fields, tags, import, sales board, numbers): each uses `useCompanyChoice` - criterion 12                                |
+| shared code      | every `useState(companies[0]?.id ?? '')` company picker (bots list, AI agents, skills, knowledge, MCPs, reports, transcription, contacts fields, tags, import, numbers) and Sales' `initialCompany(companies, wantedCompany)` (link first, chat's `funnelHref`, "Limpar"): each uses `useCompanyChoice` - criteria 11, 12 |
 
 ## Surface
 
 | Route                  | In                                                                    | Out                       | Status                                                                                                     | Who                                                                     |
 | ---------------------- | --------------------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `GET /me`              | -                                                                     | each of `companies[]` gains `isDefault` | `200`, `401` as today | any signed-in user |
 | `PATCH /deals/:id`     | adds optional `after` (deal uuid or `null`), alone or with `stageId` | the deal, as today        | `200`; `409 order_changed` when `after` is not a deal of the target stage; `400` when `after` is the deal itself; `401`, `404` as today | any member of the deal's company (as a stage move today)                |
 
 ## Landing
@@ -164,8 +167,8 @@ Every on/off option is a switch.
 
 1. The panel SHALL render every on/off option with `Switch` from `@superbaileys/ui`
    (`<input type="checkbox" role="switch">` styled as a track and knob, label beside it, optional
-   one-line description under the label); no `type="checkbox"` SHALL remain in `apps/web/app`
-   outside `Switch` (a unit test greps the folder)
+   one-line description under the label); no `type="checkbox"` SHALL remain in the `.tsx` files
+   of `apps/web/app` (a unit test greps them)
    - the 25 places listed in `experience.md` "Screen by screen" -> switches
 2. WHEN a person clicks a switch, presses Space on it, or taps it THEN it SHALL flip, and its
    accessible state SHALL be `aria-checked` true or false
@@ -181,11 +184,14 @@ Typed lists become chips; picked lists keep database ids.
 
 **Acceptance Criteria**
 
-4. WHEN a person presses Enter, Tab (with text) or a comma in a `ChipsInput` THEN the text SHALL
-   become a chip and the box SHALL clear; Tab with an empty box SHALL move focus as usual
-5. WHEN a person pastes text holding commas or line breaks THEN each piece SHALL become a chip
+4. WHEN a `ChipsInput` box holds a separator THEN the text SHALL become a chip and the box clear
+   - also on Enter or Tab with text; Tab with an empty box moves focus as usual
+   - separators are read from the input's value, not key events (Android keyboards send none)
+   - separators are set per field: comma and line break by default, line break only for a
+     select field's options
+5. WHEN a person pastes text holding the field's separators THEN each piece SHALL become a chip
    - "a, b,, c" -> a, b, c; "A" when "a" exists -> not added (case-insensitive, trimmed, inner
-     spaces collapsed)
+     spaces collapsed); "Campinas, SP" in select options (line break only) -> one chip
 6. WHEN the box is empty and the person presses Backspace THEN the last chip SHALL be removed;
    each chip SHALL have a remove button named "Remover <label>"
 7. WHEN the field loses focus with text in the box THEN that text SHALL become a chip before any
@@ -205,11 +211,13 @@ Typed lists become chips; picked lists keep database ids.
 
 **Acceptance Criteria**
 
-11. WHEN a page with a company picker opens THEN it SHALL select, in order: the company the person
-    last picked on any such page if it is in the page's list; else the agency's default company
-    (`isDefault`, AD-060) if in the list; else the first of the list
-    - remembered "Romantize", list [Outra, Romantize] -> Romantize; remembered id not in list,
-      default "Romantize" -> Romantize; nothing remembered, no default -> first
+11. WHEN a page with a company picker opens THEN it SHALL select, in order: the company named in
+    the page's link (`?companyId=`, as the chat's "Ver no funil" sends) if it is in the list; else
+    the company the person last picked on any such page if in the list; else the agency's default
+    company (`isDefault`, AD-060, now on `/me` companies) if in the list; else the first
+    - remembered "Romantize", list [Outra, Romantize] -> Romantize; link X and remembered Y ->
+      X; remembered id not in list, default "Romantize" -> Romantize; nothing remembered, no
+      default -> first
 12. WHEN a person changes the company on a page with a picker THEN the page SHALL remember it
     per user id in the browser (Contacts › Tags, Fields, Import, Sales, Numbers' add dialog, every
     Bots tab)
@@ -259,8 +267,11 @@ Typed lists become chips; picked lists keep database ids.
     a `SidePanel` SHALL hold Empresa, the status buttons and the "Meus negócios" switch, and each
     change SHALL apply at once; above 820 px the filter row SHALL stay as today with the switch
 21. WHILE the window is 820 px wide or less THEN the conversation header SHALL show back, the
-    contact, "Resolver" when allowed and a "Mais opções" `Menu` holding the other allowed actions
-    (Negócios, Contato, Transferir, Devolver) in that order; above 820 px it SHALL stay as today
+    contact, today's primary action ("Assumir" or "Reabrir" when allowed, else "Resolver") and a
+    "Mais opções" `Menu` holding every other allowed action in today's order (Negócios, Contato,
+    Transferir, Devolver, Resolver when not primary) and "Marcar como lida" as a switch item
+    (`menuitemcheckbox`); nothing the header offers today SHALL be missing; above 820 px it SHALL
+    stay as today
 22. WHEN a person opens a `Menu` THEN focus SHALL go to its first item, ↑/↓ SHALL move, Enter
     SHALL run the item and close, Esc or a click outside SHALL close and return focus to the button
 
@@ -270,11 +281,13 @@ Typed lists become chips; picked lists keep database ids.
     stage (`updated_at desc, id desc`)
 24. The board and the stage pages of `GET /deals?stageId=` SHALL order deals by `position`, then
     `id`, for every status filter
-25. WHEN a deal is created THEN it SHALL go to the top of its stage
+25. WHEN a deal is created, by a person or by the AI tool `criar_negocio`, THEN it SHALL go to
+    the top of its stage (one helper, `topPosition`, in `packages/db/src/deals.ts`)
 26. WHEN `PATCH /deals/:id {after}` arrives THEN the deal SHALL sit right after `after` in its
     stage (`null` = first) and nothing else of the deal SHALL change (`updated_at` included)
 27. WHEN `PATCH /deals/:id {stageId, after}` arrives THEN the deal SHALL move to that stage at that
-    place; `{stageId}` alone SHALL put it on top of the new stage
+    place; `{stageId}` alone, and the AI tool `mover_negocio`, SHALL put it on top of the new
+    stage
 28. WHEN the gap between the two neighbours is under 1e-9 THEN the stage SHALL be renumbered in
     its current order in the same transaction and the move SHALL still land where asked
 29. A move inside one stage SHALL write no audit row; a stage change SHALL write `deal.move` as today
@@ -297,17 +310,20 @@ Typed lists become chips; picked lists keep database ids.
     column's list SHALL scroll near its top and bottom edges (48 px, `autoScrollStep`)
 37. The board drag SHALL work at 1280x800 and 390x844 (e2e: mouse, finger via CDP, keyboard)
 
-### S10: guideline and docs (P2, all parts)
+### S10: guideline, copy and docs (P2, all parts)
 
 38. `.specs/ui-guidelines.md` Components SHALL list `Switch`, `ChipsInput` and `Menu` with when to
     use each, and the remembered company rule; `packages/ui/AGENTS.md` SHALL list the components
     and `chips.ts`; README Sales SHALL say cards can be ordered by hand
+39. Every help line, empty state and tooltip on the screens this plan touches SHALL follow the
+    ui-guidelines Copy rule, and the review of texts and shortcuts per screen SHALL be recorded in
+    `experience.md` ("Help texts and shortcuts"); no shortcut SHALL be added or changed
 
 ## Out of scope
 
 | Excluded                                                     | Why                                                                                                     |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| Team › Companies, People, Invitations, Admin › Agencies layout | rebuilt with cards, `Modal` and `SidePanel` by 45-default-org (PR #32, AD-060); they only get switches |
+| Team › Companies, People, Invitations, Admin › Agencies layout | rebuilt with cards, `Modal` and `SidePanel` by 45-default-org (PR #32, AD-060); they only get switches; the 390x844 captures `evidence/team-companies-phone-before.png` and `evidence/admin-agencies-phone-before.png` (2026-12-21, `9587f88`) show compact cards, which closes finding 10 for them (PO condition 5) |
 | Profile layout                                               | already two short cards; the audit's finding 11 for Profile does not hold since 45-default-org          |
 | Several funnels per company, deal custom fields, expected close date | other Sales v2 items, still in the backlog                                                      |
 | Remembering the company on the server                        | a convenience per browser is enough; no new table for it (criterion 12)                                 |
@@ -317,19 +333,25 @@ Typed lists become chips; picked lists keep database ids.
 
 | Assumption                                    | Chosen default                                                                                                                             | Rationale                                                                                       | Confirmed? |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- | ---------- |
-| Q1 which checkboxes become switches           | all of them, picks from a list included (tools, numbers linked to a flow, group participants)                                               | one control for on/off makes the panel consistent and the grep test simple                     | n          |
-| Q2 where the company is remembered            | one choice per user in the browser, shared by every page with a picker                                                                      | the person usually works in one company at a time; server storage adds a table for a convenience | n          |
-| Q3 audit of a reorder inside a stage          | no audit row; stage change keeps `deal.move`                                                                                               | a reorder is not a change of the deal; rows would flood the deal's activity                    | n          |
-| Q4 where a new deal lands                     | top of its stage                                                                                                                            | matches today's "newest first" feel and the board's first visible slot                         | n          |
-| Q5 phone chat header                          | "Resolver" stays visible, the rest in "Mais opções"                                                                                         | resolving is the most frequent end action; the others are occasional                           | n          |
-| Q6 restricted chips for tags                  | contact tags and AI agent tags/fields pick only existing items; creating a tag stays on Contacts › Tags                                    | creating tags from a contact page is a new capability not asked                                 | n          |
-| Q7 three pull requests                        | part 1 (S1-S4, S10 part), part 2 (S5-S8), part 3 (S9), each merged before the next starts                                                  | smaller reviews; each part ships value alone                                                    | n          |
+| Q1 which checkboxes become switches           | all of them, picks from a list included (tools, numbers linked to a flow, group participants)                                               | one control for on/off makes the panel consistent and the grep test simple                     | y          |
+| Q2 where the company is remembered            | one choice per user in the browser, shared by every page with a picker                                                                      | the person usually works in one company at a time; server storage adds a table for a convenience | y          |
+| Q3 audit of a reorder inside a stage          | no audit row; stage change keeps `deal.move`                                                                                               | a reorder is not a change of the deal; rows would flood the deal's activity                    | y          |
+| Q4 where a new deal lands                     | top of its stage                                                                                                                            | matches today's "newest first" feel and the board's first visible slot                         | y          |
+| Q5 phone chat header                          | today's primary action stays visible ("Assumir"/"Reabrir" when allowed, else "Resolver"); every other action and "Marcar como lida" in "Mais opções" (criterion 21) | PO proxy: taking an unassigned conversation is the main inbox action                           | y          |
+| Q6 restricted chips for tags                  | contact tags and AI agent tags/fields pick only existing items; creating a tag stays on Contacts › Tags                                    | creating tags from a contact page is a new capability not asked                                 | y          |
+| Q7 three pull requests                        | part 1 (S1-S4, S10 part), part 2 (S5-S8), part 3 (S9), each merged before the next starts                                                  | smaller reviews; each part ships value alone                                                    | y          |
 
-**Open questions:** Q1-Q7 (product-owner proxy).
+**Open questions:** none - all resolved or logged above.
 
 ## Answers
 
-none - no question was asked yet
+- Q1 which checkboxes become switches: "Accept the default. Every on/off control becomes a switch, list picks included." - criterion 1
+- Q2 where the company is remembered: "Accept the default. One choice per user, kept in the browser and shared by every page with a picker. [...] The link's `?companyId=` still comes first (criterion 11)." - criteria 11, 12
+- Q3 audit of a reorder: "Accept the default. A reorder inside a stage writes no audit row; a stage change keeps `deal.move`." - criterion 29
+- Q4 where a new deal lands: "Accept the default. A new deal goes to the top of its stage, for people and for `criar_negocio`." - criterion 25
+- Q5 phone chat header: "Different decision. Use criterion 21 as written [...] the header shows today's primary action: "Assumir" or "Reabrir" when allowed, otherwise "Resolver". "Mais opções" holds every other allowed action in today's order, plus "Marcar como lida" as a switch item." - criterion 21
+- Q6 restricted chips: "Accept the default. Contact tags and AI agent tags/fields only pick existing items; tags are still created on Contacts › Tags." - criterion 10
+- Q7 three pull requests: "Accept the default. Three PRs, each merged before the next starts." - Assumptions
 
 ## Differences from the source
 
@@ -342,3 +364,5 @@ the prototypes in `experience.md` are proposals approved with this plan)
 - `.specs/features/41-base-components/audit.md` findings 7-14 - binding - problems per screen
 - `experience.md` and https://claude.ai/artifact/J6aoeTC1roE2CgKzZmsTfU - proposal - layout per
   screen, approved with this plan
+- ![Team › Companies at 390x844, before](evidence/team-companies-phone-before.png) - evidence - closes finding 10 for Team › Companies
+- ![Admin › Agencies at 390x844, before](evidence/admin-agencies-phone-before.png) - evidence - closes finding 10 for Admin › Agencies
