@@ -744,8 +744,7 @@ export const aiAgents = pgTable(
     tools: text('tools').array().notNull().default(sql`'{}'::text[]`),
     /** Custom field keys (and `nome`) and tag ids the CRM tools may read and change (criterion 13a). */
     crm: jsonb('crm')
-      // `newTags` (34-ai-extra-tools S4): `adicionar_etiqueta` may create a tag; absent = false
-      .$type<{ fields: string[]; tags: string[]; newTags?: boolean }>()
+      .$type<{ fields: string[]; tags: string[] }>()
       .notNull()
       .default({ fields: [], tags: [] }),
     createdAt: createdAt(),

@@ -125,8 +125,6 @@ const agentPatch = z
       .object({
         fields: z.array(z.string().max(200)).max(500),
         tags: z.array(z.string().max(100)).max(500),
-        // 34-ai-extra-tools S4: the agent may create tags
-        newTags: z.boolean().optional(),
       })
       .strict()
       .optional(),

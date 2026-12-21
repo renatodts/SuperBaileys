@@ -1,6 +1,5 @@
 import {
   ACTIONS_KEPT,
-  AI_NEW_TAGS_PER_RUN,
   AI_NOTE_MAX,
   AI_NOTES_PER_RUN,
   AUTOFILL_TOOLS,
@@ -17,14 +16,7 @@ import { NAME_FIELD } from './ai-tools.js';
 import { activeRun, isOneToOne, lockConversation } from './bot.js';
 import type { AiCall, AiTurnRef } from './bot-ai.js';
 import type { Db, Tx } from './client.js';
-import {
-  AUDIT_VALUE_MAX,
-  CONTROL_CHARS,
-  NAME_MAX,
-  parseFieldValue,
-  TAG_LIMIT,
-  TAG_NAME_MAX,
-} from './contacts.js';
+import { AUDIT_VALUE_MAX, CONTROL_CHARS, NAME_MAX, parseFieldValue } from './contacts.js';
 import { DEAL_TITLE_MAX, DEAL_VALUE_MAX, ensurePipeline } from './deals.js';
 import { NIL_UUID } from './groups.js';
 import {
@@ -239,24 +231,11 @@ async function saveField(w: WriteCtx, args: Record<string, string>): Promise<Crm
   return done(w, `Campo ${def.label}: ${showValue(parsed.value)}`, true);
 }
 
-/**
- * `adicionar_etiqueta` / `remover_etiqueta` (criterion 16): picked tags only. With the agent's
- * `newTags` (34-ai-extra-tools S4, criterion 14) an add may attach any company tag of the same
- * folded name or create one, at most 3 per run.
- */
+/** `adicionar_etiqueta` / `remover_etiqueta` (criterion 16): picked tags only, none created. */
 async function setTag(w: WriteCtx, args: Record<string, string>, on: boolean): Promise<CrmOutcome> {
   const { tx, contact: c, call } = w;
   const defs = await pickedTags(tx, c.companyId, call.crm.tags);
-  let t: { id: string; name: string } | undefined = defs.find(
-    (d) => foldName(d.name) === foldName(args.etiqueta ?? ''),
-  );
-  let created = false;
-  if (!t && on && call.crm.newTags) {
-    const made = await findOrCreateTag(w, args.etiqueta ?? '');
-    if ('error' in made) return err(made.error);
-    t = made.tag;
-    created = made.created;
-  }
+  const t = defs.find((d) => foldName(d.name) === foldName(args.etiqueta ?? ''));
   if (!t) {
     const names = defs.map((d) => d.name);
     return err(
@@ -283,59 +262,7 @@ async function setTag(w: WriteCtx, args: Record<string, string>, on: boolean): P
       detail: { tag: t.name },
     });
   }
-  const text = created
-    ? `Etiqueta criada e adicionada: ${t.name}`
-    : `${on ? 'Etiqueta adicionada' : 'Etiqueta removida'}: ${t.name}`;
-  return done(w, text, true, created ? { newTag: true } : {});
-}
-
-/**
- * A company tag with the folded name, or a new one (S4, criterion 14) under the same company lock
- * and `TAG_LIMIT` as `createTag`; a name an attendant takes meanwhile is re-read, never thrown.
- */
-async function findOrCreateTag(
-  w: WriteCtx,
-  raw: string,
-): Promise<{ tag: { id: string; name: string }; created: boolean } | { error: string }> {
-  const { tx, contact: c } = w;
-  const name = raw.trim().replace(/\s+/g, ' ');
-  if (name.length < 1 || name.length > TAG_NAME_MAX || CONTROL_CHARS.test(name)) {
-    return { error: 'erro: nome de etiqueta inválido (até 40 caracteres)' };
-  }
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tags:${c.companyId}`}))`);
-  const all = await tx
-    .select({ id: tags.id, name: tags.name })
-    .from(tags)
-    .where(eq(tags.companyId, c.companyId));
-  const same = all.find((d) => foldName(d.name) === foldName(name));
-  if (same) return { tag: same, created: false };
-  const [run] = await tx.select().from(botRuns).where(eq(botRuns.id, w.runId));
-  if (((run?.state as RunState | undefined)?.aiNewTags ?? 0) >= AI_NEW_TAGS_PER_RUN) {
-    return { error: 'erro: limite de etiquetas novas desta conversa atingido' };
-  }
-  if (all.length >= TAG_LIMIT) return { error: 'erro: a empresa já tem o máximo de etiquetas' };
-  const [made] = await tx
-    .insert(tags)
-    .values({ agencyId: c.agencyId, companyId: c.companyId, name, color: 'gray' })
-    .onConflictDoNothing()
-    .returning({ id: tags.id, name: tags.name });
-  if (!made) {
-    const [again] = await tx
-      .select({ id: tags.id, name: tags.name })
-      .from(tags)
-      .where(and(eq(tags.companyId, c.companyId), sql`lower(${tags.name}) = lower(${name})`));
-    if (!again) return { error: 'erro: não foi possível criar a etiqueta' };
-    return { tag: again, created: false };
-  }
-  await audit(tx, w.actor, {
-    agencyId: c.agencyId,
-    companyId: c.companyId,
-    action: 'tag.create',
-    targetType: 'tag',
-    targetId: made.id,
-    detail: { name, color: 'gray' },
-  });
-  return { tag: made, created: true };
+  return done(w, `${on ? 'Etiqueta adicionada' : 'Etiqueta removida'}: ${t.name}`, true);
 }
 
 /**
@@ -481,19 +408,15 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
 }
 
 /** Records the action in the run (criterion 17a) and answers it. */
-async function done(
-  w: WriteCtx,
-  text: string,
-  contactChanged: boolean,
-  options: { newTag?: boolean } = {},
-): Promise<CrmOutcome> {
+async function done(w: WriteCtx, text: string, contactChanged: boolean): Promise<CrmOutcome> {
   const [run] = await w.tx.select().from(botRuns).where(eq(botRuns.id, w.runId));
   if (run) {
     const state = run.state as RunState;
     const aiActions = [...(state.aiActions ?? []), text].slice(-ACTIONS_KEPT);
-    const next: RunState = { ...state, aiActions };
-    if (options.newTag) next.aiNewTags = (state.aiNewTags ?? 0) + 1;
-    await w.tx.update(botRuns).set({ state: next }).where(eq(botRuns.id, w.runId));
+    await w.tx
+      .update(botRuns)
+      .set({ state: { ...state, aiActions } })
+      .where(eq(botRuns.id, w.runId));
   }
   return { content: `feito: ${text}`, ok: true, contactChanged };
 }
@@ -536,7 +459,7 @@ export async function runCrmTool(
       contact,
       runId: run.id,
       turn: run.turn,
-      flowName: run.agentName,
+      flowName: call.flowName,
       conversationId: c.id,
       waNumberId: c.waNumberId,
       actor: { id: null, name: `Bot ${call.aiAgentName}` },

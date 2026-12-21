@@ -10,7 +10,7 @@ import type { FieldDef, TagDef } from '../../../../lib/crm';
 
 export interface ToolChoice {
   tools: string[];
-  crm: { fields: string[]; tags: string[]; newTags?: boolean };
+  crm: { fields: string[]; tags: string[] };
   skillIds: string[];
 }
 
@@ -160,24 +160,6 @@ export function AgentTools({
                 <span>{t.name}</span>
               </label>
             ))}
-            {ticks.has('adicionar_etiqueta') && (
-              <label className="tool-row">
-                <input
-                  type="checkbox"
-                  checked={value.crm.newTags === true}
-                  onChange={(e) =>
-                    onChange({ ...value, crm: { ...value.crm, newTags: e.target.checked } })
-                  }
-                />
-                <span>
-                  <b>Pode criar etiquetas novas</b>
-                  <span className="muted">
-                    {' '}
-                    · quando nenhuma etiqueta existente servir (até 3 por conversa).
-                  </span>
-                </span>
-              </label>
-            )}
           </fieldset>
         )}
         {crmOn && (

@@ -41,8 +41,6 @@ export const AUTOFILL_TOOLS: readonly CrmTool[] = [
 /** Internal notes one run's AI may write, one per turn (34-ai-extra-tools criteria 3, 3a). */
 export const AI_NOTES_PER_RUN = 3;
 export const AI_NOTE_MAX = 1000;
-/** New tags one run's AI may create (34-ai-extra-tools S4, criterion 14). */
-export const AI_NEW_TAGS_PER_RUN = 3;
 
 /** A tool result given to the model (criterion 8); a skill's content may be longer (H2). */
 export const TOOL_RESULT_MAX = 8000;
@@ -189,15 +187,9 @@ export function toolLabel(name: string): string {
   return isToolId(name) ? TOOLS[name].label : clip(name, 40);
 }
 
-/** With `newTags` (S4), `adicionar_etiqueta` may create a tag the company does not have yet. */
-export const NEW_TAGS_DESCRIPTION =
-  'Adiciona uma etiqueta ao cliente desta conversa. Se nenhuma etiqueta existente servir, você pode criar uma nova com um nome curto (até 40 caracteres); prefira sempre as existentes.';
-
-export function toolSpec(id: ToolId, options: { newTags?: boolean } = {}): AiToolSpec {
+export function toolSpec(id: ToolId): AiToolSpec {
   const t = TOOLS[id];
-  const description =
-    id === 'adicionar_etiqueta' && options.newTags ? NEW_TAGS_DESCRIPTION : t.description;
-  return { name: id, description, parameters: t.parameters };
+  return { name: id, description: t.description, parameters: t.parameters };
 }
 
 export function skillToolSpec(names: string[]): AiToolSpec {

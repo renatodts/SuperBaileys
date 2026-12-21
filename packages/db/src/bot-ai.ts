@@ -107,6 +107,8 @@ export interface AiCall {
   connectionId: string;
   aiAgentId: string;
   aiAgentName: string;
+  /** The flow the run is in now (after bridges), signed on AI notes (34-ai-extra-tools review 2). */
+  flowName: string;
   stepId: string;
   step: AiStep;
   model: string;
@@ -118,7 +120,7 @@ export interface AiCall {
   offered: string[];
   skills: LoadedSkill[];
   timeZone: string;
-  crm: { fields: string[]; tags: string[]; newTags: boolean };
+  crm: { fields: string[]; tags: string[] };
   /** Links the customer sent in the context plus the run's search results (criterion 26a). */
   links: string[];
   contactId: string | null;
@@ -176,12 +178,10 @@ export async function turnTools(
   const skills = await agentSkills(tx, aiAgent.id);
   // a group turn never gets the CRM tools (25-group-bots criterion 26)
   const ticked = options.group ? aiAgent.tools.filter((t) => !isCrmTool(t)) : aiAgent.tools;
-  const newTags = aiAgent.crm?.newTags === true;
   const setup = await toolSetup(tx, companyId, ticked, skills, {
-    newTags,
     contactAutofillOff: options.contactAutofillOff === true,
   });
-  const crm = { fields: aiAgent.crm?.fields ?? [], tags: aiAgent.crm?.tags ?? [], newTags };
+  const crm = { fields: aiAgent.crm?.fields ?? [], tags: aiAgent.crm?.tags ?? [] };
   return {
     ...setup,
     crm,
@@ -372,6 +372,7 @@ export async function prepareAiTurn(
         connectionId: conn.id,
         aiAgentId: aiAgent.id,
         aiAgentName: aiAgent.name,
+        flowName: current.name,
         stepId: state.stepId as string,
         step,
         model: aiAgent.model,
@@ -614,6 +615,8 @@ export async function prepareSimAi(
     connectionId: aiAgent.connectionId,
     aiAgentId: aiAgent.id,
     aiAgentName: aiAgent.name,
+    // "Testar" simulates the CRM tools, so no note is ever signed here
+    flowName: '',
     stepId: input.state.run.stepId as string,
     step,
     model: aiAgent.model,
