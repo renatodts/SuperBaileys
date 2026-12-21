@@ -25,7 +25,7 @@ the conversation. Each company controls who can see its customers and which numb
 | [Contacts](#crm-and-sales) · `/contacts`                  | Tag customers, define company-specific fields, review changes and preview CSV imports.                           |
 | [Sales](#crm-and-sales) · `/sales`                        | Create deals from chats and track value, stage and owner on a Kanban board.                                      |
 | [Bots](#bots-and-ai-agents) · `/bots`                     | Test a flow, add an optional AI step and hand the chat to a person with a summary.                               |
-| [Numbers](#whatsapp-numbers-baileys-gateway) · `/numbers` | Link a company number by QR code and monitor its connection.                                                     |
+| [Numbers](#whatsapp-numbers-baileys-gateway) · `/numbers` | Link a company number by QR code, monitor its connection and its history sync.                                   |
 | [Team](#accounts-and-access) · `/team`                    | Manage companies, invite teammates, review the audit log and set the [agency brand](#agency-domain-white-label). |
 | [Admin](#accounts-and-access) · `/admin`                  | Create agencies, set limits and configure installation-wide AI tools as a super-admin.                           |
 
@@ -293,7 +293,10 @@ History (AD-045): the first link stores the conversations WhatsApp pushes, each 
 to the top of a conversation or an admin presses "recent history" on the number, at most one
 request every `WA_HISTORY_INTERVAL_S` (15) seconds and `WA_HISTORY_PER_HOUR` (40) an hour per
 number (the admin button at most half of it); a request waits `WA_HISTORY_TIMEOUT_S` (45) seconds
-for the phone. Keep these defaults: the full history sync stays off on purpose.
+for the phone. Keep these defaults: the full history sync stays off on purpose. The Numbers page
+shows each number's sync (AD-047): whether it is running, waiting for the hourly cap (and when it
+resumes), paused while the number is disconnected, or done; the conversations and messages history
+brought; requests used in the last hour; and conversations the phone did not answer in the last 24 h.
 
 Sends happen at most once: a message interrupted mid-send is reported `failed`
 (`send_interrupted`) and never resent automatically; a message still waiting 24 hours after it was

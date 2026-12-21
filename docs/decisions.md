@@ -56,6 +56,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-044 - Bots in WhatsApp groups: flow picked per group, mention or keyword, one run per group, limits
 - AD-045 - WhatsApp history: pushed history stored quietly, older messages on demand, paced per number
 - AD-046 - Audio transcription: opt-in per company, agency AI connections, transcript in the message payload, audio budget
+- AD-047 - History sync progress: counters on the number, the gateway's wait reason in Redis, a progress route and the `history` realtime kind
 
 ## Inbox and media
 
