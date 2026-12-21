@@ -97,6 +97,16 @@ describe('Auditoria sentences', () => {
     expect(s('stage.update', { from: 'Novo', to: 'Entrada' })).toBe(
       'Renato renomeou a etapa Novo para Entrada',
     );
+    // 38-base-components criterion 12: a move by `after` (null = first)
+    expect(s('stage.update', { name: 'Proposta', after: null })).toBe(
+      'Renato moveu a etapa Proposta no funil',
+    );
+    expect(s('custom_field.update', { key: 'cidade', after: 'cpf' })).toBe(
+      'Renato mudou a ordem do campo cidade',
+    );
+    expect(s('custom_field.update', { key: 'cidade', label: 'Cidade' })).toBe(
+      'Renato alterou o campo cidade',
+    );
     expect(s('bot_agent.numbers', { name: 'Recepção', linked: ['Loja'], unlinked: [] })).toBe(
       'Renato mudou os números do bot Recepção: ligou Loja',
     );

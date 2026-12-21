@@ -62,7 +62,12 @@ const dealPatch = z
   .strict();
 const newStage = z.object({ pipelineId: uuid, name: z.string().max(1000) }).strict();
 const stagePatch = z
-  .object({ name: z.string().max(1000).optional(), move: z.enum(['left', 'right']).optional() })
+  .object({
+    name: z.string().max(1000).optional(),
+    move: z.enum(['left', 'right']).optional(),
+    // 38-base-components criterion 6 (AD-055): the stage it lands after, null = first
+    after: uuid.nullable().optional(),
+  })
   .strict();
 const activityQuery = z.object({ before: uuid.optional() });
 

@@ -10,6 +10,7 @@ import {
   foldSql,
 } from './contacts.js';
 import { type Actor, InboxError, listCompanyAssignees } from './inbox.js';
+import { placeAfter } from './order.js';
 import {
   auditLog,
   companies,
@@ -685,13 +686,19 @@ async function loadStageLocked(tx: Tx, actor: Actor, id: string) {
   return { p, list, stage };
 }
 
-/** `PATCH /stages/:id` (criterion 28): rename, or swap with the neighbour on the left or right. */
+/**
+ * `PATCH /stages/:id` (criterion 28): rename, swap with the neighbour on the left or right
+ * (`move`, kept for old callers), or place right after another stage (`after`, 38-base-components
+ * criterion 5, AD-055).
+ */
 export async function updateStage(
   tx: Tx,
   actor: Actor,
   id: string,
-  patch: { name?: string; move?: 'left' | 'right' },
+  patch: { name?: string; move?: 'left' | 'right'; after?: string | null },
 ): Promise<DealChanged | null> {
+  if (patch.move !== undefined && patch.after !== undefined)
+    throw new InboxError(400, 'invalid_request');
   const { p, list, stage } = await loadStageLocked(tx, actor, id);
   let changed = false;
   if (patch.name !== undefined) {
@@ -729,6 +736,29 @@ export async function updateStage(
         targetType: 'stage',
         targetId: id,
         detail: { name: stage.name, move: patch.move },
+      });
+      changed = true;
+    }
+  }
+  if (patch.after !== undefined) {
+    const order = placeAfter(
+      list.map((x) => x.id),
+      id,
+      patch.after,
+    );
+    if (order) {
+      for (const [k, sid] of order.entries()) {
+        if (list.find((x) => x.id === sid)?.position !== k)
+          await tx.update(stages).set({ position: k }).where(eq(stages.id, sid));
+      }
+      const before = patch.after === null ? null : (list.find((x) => x.id === patch.after)?.name ?? null);
+      await audit(tx, actor, {
+        agencyId: p.agencyId,
+        companyId: p.companyId,
+        action: 'stage.update',
+        targetType: 'stage',
+        targetId: id,
+        detail: { name: stage.name, after: before },
       });
       changed = true;
     }

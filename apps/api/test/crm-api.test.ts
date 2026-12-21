@@ -743,6 +743,52 @@ describe('S3: custom fields', () => {
     ).toEqual(['cpf', 'plano', 'valor', 'data_de_nascimento']);
   });
 
+  it('places a field after another by id; stale, invalid and forbidden moves change nothing (38-base-components 10)', async () => {
+    const bruno = await as('bruno');
+    const keys = async () =>
+      (await bruno.get(`/custom-fields?companyId=${id.x}`))
+        .json()
+        .map((d: { key: string }) => d.key);
+    expect(await keys()).toEqual(['cpf', 'plano', 'valor', 'data_de_nascimento']);
+    expect((await bruno.patch(`/custom-fields/${f.nasc}`, { after: null })).statusCode).toBe(200);
+    expect(await keys()).toEqual(['data_de_nascimento', 'cpf', 'plano', 'valor']);
+    expect((await bruno.patch(`/custom-fields/${f.cpf}`, { after: f.valor })).statusCode).toBe(
+      200,
+    );
+    expect(await keys()).toEqual(['data_de_nascimento', 'plano', 'valor', 'cpf']);
+    const rows = await withSystem(owner.db, (tx) =>
+      tx
+        .select()
+        .from(schema.auditLog)
+        .where(
+          and(eq(schema.auditLog.targetId, f.cpf), eq(schema.auditLog.action, 'custom_field.update')),
+        ),
+    );
+    expect(rows.map((r) => r.detail)).toContainEqual({ key: 'cpf', after: 'valor' });
+    for (const body of [{ after: f.cpf }, { after: 'x' }, { after: null, move: 'up' }]) {
+      expect((await bruno.patch(`/custom-fields/${f.cpf}`, body)).statusCode).toBe(400);
+    }
+    // a field of another company is not a sibling: 409, order unchanged
+    const other = await withSystem(owner.db, async (tx) => {
+      const [row] = await tx
+        .insert(schema.customFields)
+        .values({ agencyId: id.agency, companyId: id.y, key: 'outra_ordem', label: 'Outra', type: 'text' })
+        .returning();
+      return row?.id ?? '';
+    });
+    const stale = await bruno.patch(`/custom-fields/${f.cpf}`, { after: other });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json()).toEqual({ error: 'order_changed' });
+    expect(
+      (await (await as('ana')).patch(`/custom-fields/${f.cpf}`, { after: null })).statusCode,
+    ).toBe(403);
+    expect(await keys()).toEqual(['data_de_nascimento', 'plano', 'valor', 'cpf']);
+    // restore the order the next tests expect
+    await bruno.patch(`/custom-fields/${f.cpf}`, { after: null });
+    await bruno.patch(`/custom-fields/${f.nasc}`, { after: f.valor });
+    expect(await keys()).toEqual(['cpf', 'plano', 'valor', 'data_de_nascimento']);
+  });
+
   it('deleting a field removes its values from every contact; agents get 403 (25)', async () => {
     const ana = await as('ana');
     await ana.patch(`/contacts/${c.bruno}`, { fields: { data_de_nascimento: '2000-01-01' } });
