@@ -1037,10 +1037,17 @@ describe('21-ai-review-fixes: the model list is rate-limited (criteria 8, 9)', (
       expect(refused.json().error).toBe('models_rate_limited');
       expect(p.requests.length - before).toBe(30);
       // the 11 refused calls did not count against the agency
+      expect(await redis.get(`ai:models:agency:${id.a}:${Math.floor(Date.now() / 60_000)}`)).toBe(
+        '30',
+      );
+      // a limited user still gets 404 for a connection they cannot see: access comes first
+      expect(
+        (await bruno.get('/ai-connections/00000000-0000-4000-8000-000000000000/models')).statusCode,
+      ).toBe(404);
       const yuris = await yuri.get(`/ai-connections/${connId}/models`);
       expect(yuris.statusCode).toBe(200);
       expect(yuris.json()).toMatchObject({ ok: true, models: ['a-model'] });
-      // another agency's user still gets 404, not 429
+      // another agency's user gets 404
       expect((await olga.get(`/ai-connections/${connId}/models`)).statusCode).toBe(404);
     } finally {
       p.reset('/models');
