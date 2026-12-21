@@ -1,12 +1,12 @@
 # A history request cut by a teardown is not "unanswered"
 
-**Approved**: pending
+**Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions: 1. Done criterion as the item states it: 3 consecutive green `verify` jobs on the final commit via `workflow_dispatch`, run ids recorded, no failed attempt and no re-run; the 40 local runs are extra evidence. 2. The hourly cap is never loosened: a slot spent by a cut request stays spent; say so in Side effects; no refund code. 3. The new tests must not leak (nothing queued, no pending key left that another test reads). 4. Docs: the 47 feature line in `.specs/STATE.md` with no new AD." (Approved by proxy under Renato's standing authorization of 2026-12-20)
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
-**Side effects check:** pending
-**Docs check:** pending
-**Break the plan:** pending
+**Side effects check:** all rows of `docs/side-effects.md` walked against `72478ac..HEAD` - applied: queue or job (`wa-history-<numberId>` payload gains the gateway-only `asked`, no schema change), log line (`history request handed back after a cut`, job id and `asked` only), docs, deploy; no route, table, migration, realtime, env var, copy, screen, dependency or paid service touched; WhatsApp behaviour: asks only get fewer, README step 10 holds; decisions: none new (AD-045 holds)
+**Docs check:** re-read `apps/wa-gateway/AGENTS.md`, `docs/architecture.md` (history paragraph, queues table), `docs/patterns/testing.md` - gateway AGENTS.md rule line added for 47; `.specs/STATE.md` feature line added; nothing else was false
+**Break the plan:** round 1 - critical: 0 - high: 1 - medium: 3 - low: 3. H1 a cut request asked again (3rd ask) once its pending key expired before the next run: the forms already asked are now stored on the job (`asked`, criterion 2) and a run with both asked and the time out ends as `timeout` unasked; M2 a real answer that arrived with the cut was dropped: hand back only when no answer came, and `askAlt` returns a late first answer instead of null when the pacing refuses the second ask; M3 a re-run never asked the other form: a run with `asked: 1` asks only the other form (criterion 2); M4 a socket drop and reconnect inside one Session was not covered: a closed socket also counts as a cut (criterion 1, own test); L5 a slot of the hourly cap spent by a cut request stays spent (accepted, Side effects); L6 `teardown` now lets the in-flight history job settle, at most 1 s, before closing its worker, so the hand-back reaches Redis; L7 an operator stop or a logout keeps the old end (`timeout`), so a stopped number never holds a stale job (criterion 5)
 
 ## Problem
 
@@ -29,40 +29,46 @@ of the 375 ms test that followed, so inside "times out after both forms".
 
 The same path is a real product bug: every gateway restart, deploy, lock move or socket drop turns
 each request in flight into "the phone did not answer" on the Numbers progress block and the
-conversation, and frees the pending key, so the next request asks WhatsApp again before the first
-ask's time is out. When this ships, a request cut by a teardown publishes nothing and goes back to
-the queue; whoever holds the number next runs it again, as a re-run when WhatsApp was already
-asked (it waits out the rest, never asks again) and as a fresh request when it was not.
+conversation, without the second ask under the other form, and frees the pending key, so the next
+request asks WhatsApp again before the first ask's time is out. When this ships, a request cut by
+a teardown or a socket drop publishes nothing and goes back to the queue with the forms it already
+asked; whoever holds the number next finishes it: it waits out what is left of the first ask's
+time, asks only the forms not yet asked, and never asks a form twice. An operator stop or a logout
+ends the request as `timeout`, as before.
 
 ## Must never
 
-| Must never                                                                    | Mechanism                                                                                                                                 | Criterion |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| A request cut by a teardown is published as `timeout` or `failed`             | `historyEpoch` (bumped by `teardown`) is compared after every await of `processHistory`; a changed epoch hands the job back (`handBack`) | 1         |
-| A cut request asks WhatsApp more than the two asks AD-045 allows              | the pending key of an ask already sent is kept, so the next run is a re-run (no ask); the other form is never asked after a teardown      | 2         |
-| A cut request that was never sent to WhatsApp is lost or never asked          | the epoch is checked before the pending key is written, so an unsent request leaves no key and its next run asks as a fresh request      | 3         |
-| The hand-back loses the job when Redis or the worker is gone                  | `moveToDelayed` errors are ignored and the job stays active; BullMQ's stalled check moves it back to wait                                 | 1         |
-| Pacing or the hourly cap change                                               | nothing in `HistoryPacer`, its options or the defaults changes (AD-045)                                                                    | 2         |
-| The test becomes green by retrying, a longer sleep or a CI retry              | the fix is in the gateway; the test that failed is unchanged; no CI retry setting is touched                                              | 4         |
+| Must never                                                      | Mechanism                                                                                                                                                        | Criterion |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| A cut request is published as `timeout` or `failed`             | `historyCut(epoch)`: `historyEpoch` (bumped by `teardown`) changed or the socket is closed; checked after every await of `processHistory`; a cut hands back      | 1         |
+| A form of a cut request is asked twice, or a third ask happens  | `handBack` stores `asked` (forms sent) on the job; the next run asks only what is left, and with both asked and the time out publishes `timeout` without asking  | 2         |
+| A cut request never sent to WhatsApp is lost or never asked     | the cut is checked before the pending key is written and in the ask's `catch` (key deleted), so the job comes back with `asked: 0` and asks as a fresh request   | 3         |
+| A real answer that came with the cut is dropped                 | the hand-back happens only when the wait ended with no answer                                                                                                    | 1         |
+| The hand-back loses the job when Redis or the worker is gone    | `teardown` lets the in-flight job settle (at most 1 s) before closing the worker; `updateData`/`moveToDelayed` errors leave the job active for the stalled check | 1         |
+| A stopped or logged-out number keeps a stale request queued     | `stop('stopped')` and `logout()` turn the hand-back off: the request ends as `timeout`, as before                                                                | 5         |
+| Pacing or the hourly cap change                                 | nothing in `HistoryPacer`, its options or the defaults changes (AD-045); a slot spent by a cut request stays spent                                               | 2         |
+| The test becomes green by a retry, a longer sleep or a CI retry | the fix is in the gateway; the test that failed is unchanged; no CI retry setting is touched                                                                     | 4         |
 
 ## External behavior
 
-| Behavior relied on                                                                                                     | Verified by | Evidence                                                                                                                   |
-| ---------------------------------------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `job.moveToDelayed(ts, token)` then throwing `DelayedError` leaves the job delayed, not failed or completed            | code        | already used by `processHistory` for a closed socket and for pacing waits (26-history-sync)                                |
-| A worker built on a shared `connection` does not close that connection on `close(true)`, so `moveToDelayed` still runs | test        | criterion 1's test: the job comes back on the next session after the 5 s delay                                             |
-| An active job whose worker is gone returns to wait through the stalled check                                           | doc         | BullMQ docs "Stalled Jobs"; only the fallback when `moveToDelayed` throws                                                  |
+| Behavior relied on                                                                                                     | Verified by | Evidence                                                                                                               |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `job.moveToDelayed(ts, token)` then throwing `DelayedError` leaves the job delayed, not failed or completed            | code        | already used by `processHistory` for a closed socket and for pacing waits (26-history-sync)                            |
+| A worker built on a shared `connection` does not close that connection on `close(true)`, so `moveToDelayed` still runs | test        | criterion 1's test (the job comes back on the next session after the 5 s delay); break-the-plan script on BullMQ 6.9.0 |
+| An active job whose worker is gone returns to wait through the stalled check                                           | doc         | BullMQ docs "Stalled Jobs"; only the fallback when `moveToDelayed` throws                                              |
 
 ## Shape
 
-Only `apps/wa-gateway/src/session.ts` changes: `historyEpoch`, checks in `processHistory` and
-`askAlt`, and `handBack(job, token)` (delay 5 s, the same as a closed socket). No queue, payload,
-table, route, env var or text changes.
+Changes `apps/wa-gateway/src/session.ts` (`processHistory`, `askAlt`, `historyCut`, `handBack`,
+`teardown`, `stop`, `logout`) and adds `askedOf` to `apps/wa-gateway/src/history.ts`. The job
+payload gains an optional `asked` (0, 1 or 2) written only by the gateway through `job.updateData`;
+the shared schema does not change (zod drops the field when parsing). No queue, table, route, env
+var or text changes.
 
-1. `teardown()` - `historyEpoch += 1`, then `pendingHistory.clear()` (as today)
-2. `processHistory` - reads the epoch at start; checks it after the pacing read, after `pacer.record` (before the pending key), in the ask's `catch`, after the answer and after `askAlt`
-3. `askAlt` - checks it after the pacing read and after `pacer.record`; returns `null` and the caller hands back
-4. `handBack` - logs `history request handed back after teardown`, `moveToDelayed(now + 5 s)`, throws `DelayedError`
+1. `teardown()` - `historyEpoch += 1`, `pendingHistory.clear()`, waits up to 1 s for the in-flight history job, then closes the workers
+2. `processHistory` - `asked = askedOf(job.data)`; with both forms asked and no live pending key: `timeout`, no ask; with `asked: 0` and no key: pacing, ask the main form (as today); with a live key: wait the rest; then the other form only when one form was sent
+3. `askAlt` - returns `{chat, sent}`; a late first answer is returned when the pacing refuses the ask or a cut comes
+4. `handBack(job, token, asked)` - logs `history request handed back after a cut` (job id, `asked`), `updateData`, `moveToDelayed(now + 5 s)`, throws `DelayedError`
 
 ## Surface
 
@@ -75,21 +81,23 @@ reach the worker; the ones that remain are real timeouts.
 
 ## Side effects
 
-| Item               | Applies? | Where                                                                                                   |
-| ------------------ | -------- | ------------------------------------------------------------------------------------------------------- |
-| Queue or job       | yes      | `wa-history-<numberId>`: same queue and payload; a cut job is delayed instead of completed (criteria 1-3) |
-| WhatsApp behaviour | no       | asks only get fewer (no ask from a closed session, no re-ask after a cut); README step 10 still holds    |
-| Log line           | yes      | new info line `history request handed back after teardown` with the job id only (no phone, no content)  |
-| Docs               | yes      | `.specs/STATE.md` feature line for 47; AD-045 holds unchanged (no new AD); doc map re-read for the gateway |
-| Deploy             | yes      | the `main` run after the merge: `verify`, `e2e`, `deploy`                                               |
+| Item               | Applies? | Where                                                                                                                                                                        |
+| ------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Queue or job       | yes      | `wa-history-<numberId>`: same queue; payload gains the gateway-only `asked`; a cut job is delayed instead of completed (criteria 1-3); a cap slot spent by a cut stays spent |
+| WhatsApp behaviour | no       | asks only get fewer (no ask from a closed session, no re-ask after a cut); README step 10 still holds                                                                        |
+| Log line           | yes      | new info line `history request handed back after a cut` with the job id and `asked` (no phone, no content)                                                                   |
+| Docs               | yes      | `.specs/STATE.md` feature line for 47; AD-045 holds unchanged (no new AD); doc map re-read for the gateway                                                                   |
+| Deploy             | yes      | the `main` run after the merge: `verify`, `e2e`, `deploy`                                                                                                                    |
 
 ## Criteria
 
-### S1: a teardown never reports a request (P1)
+### S1: a cut never reports a request, and finishing it never asks a form twice (P1)
 
-1. WHEN a session tears down while an on-demand history job waits for its answer THEN the system SHALL publish no `wa.history.batch` for it and SHALL put the job back on the number's queue
-   - ask sent, `stop('shutdown')` → no batch within 300 ms, the pending key is still set
-2. WHEN the next session of that number runs a cut job whose ask was already sent THEN it SHALL run it as a re-run: no new ask to WhatsApp, `timeout` once the first ask's time is out, or the answer if it comes
-   - new session on the same number → after the 5 s delay one `timeout` batch for that conversation, zero requests on the new socket
-3. WHEN the teardown happens before the ask was sent THEN no pending key SHALL be left, so the next run asks as a fresh request
-4. The test "times out after both forms go unanswered, and never asks a third time" SHALL pass in every run: 40 local runs of `history.test.ts` (half with the CPU loaded) and 3 `workflow_dispatch` runs of CI, with no CI retry change
+1. WHEN a session tears down (shutdown, lock lost, dead socket) or its socket drops while an on-demand history job waits with no answer THEN the system SHALL publish no `wa.history.batch` for it and SHALL put the job back on the number's queue
+   - ask sent, `stop('shutdown')` → no batch within 300 ms, the pending key is still set; socket closed during the wait → no batch after the timeout
+2. WHEN the job runs again THEN the system SHALL ask only the forms not asked before the cut, after the rest of the first ask's time, and SHALL publish `timeout` without asking when both forms were asked and the time is out
+   - next session after a shutdown → one request, under the other form, then `timeout`; reconnect after a drop → the other form is asked and its answer is `received`; `asked: 2` with no pending key → `timeout`, zero requests
+3. WHEN the cut happens before the ask was sent THEN no pending key SHALL be left, so the next run asks as a fresh request
+4. The test "times out after both forms go unanswered, and never asks a third time" SHALL pass in every run: 40 local runs of `history.test.ts` (half with the CPU loaded) and 3 consecutive `workflow_dispatch` runs of CI with `verify` green on the final commit, with no CI retry change
+5. WHEN an operator stops a number or logs it out while a request waits THEN the system SHALL end the request as `timeout`, as before this feature
+   - `stop('stopped')` during the wait → one `timeout` batch
