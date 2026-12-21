@@ -2,6 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/renatodts/SuperBaileys/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI status on main" src="https://github.com/renatodts/SuperBaileys/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE.md"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/License-Apache_2.0-17624e"></a>
   <a href="package.json"><img alt="Node.js 22 or newer" src="https://img.shields.io/badge/Node.js-22%2B-166549?logo=nodedotjs&amp;logoColor=white"></a>
   <a href="pnpm-lock.yaml"><img alt="pnpm 10" src="https://img.shields.io/badge/pnpm-10-985713?logo=pnpm&amp;logoColor=white"></a>
   <a href="apps/wa-gateway/package.json"><img alt="Baileys 7.2.4" src="https://img.shields.io/badge/Baileys-7.2.4-225668"></a>
@@ -11,15 +12,6 @@
 **SuperBaileys** lets an agency handle WhatsApp conversations for multiple companies in one
 self-hosted inbox. Agents can pick up a chat, update a contact and open a deal without leaving
 the conversation. Each company controls who can see its customers and which numbers use bots.
-
-> [!CAUTION]
-> **SuperBaileys is an independent, unofficial project. It has no affiliation with Meta, WhatsApp,
-> or any of their subsidiaries or affiliates.** None of these organizations authorizes, sponsors
-> or endorses SuperBaileys. All trademarks belong to their respective owners.
->
-> The gateway uses [Baileys](https://github.com/WhiskeySockets/Baileys#disclaimer), an independent
-> library for WhatsApp Web. Follow the [WhatsApp Terms of Service](https://www.whatsapp.com/legal/terms-of-service).
-> Never use SuperBaileys for spam, unsolicited bulk messaging or surveillance.
 
 [Features](#what-it-does) · [Self-host](#install-self-hosted) · [Development](#develop) · [Architecture](docs/architecture.md) · [Go-live checklist](#go-live-check-with-a-real-phone)
 
@@ -435,5 +427,35 @@ take the whole panel down on each deploy.
 - `/docker-compose.yml` stays the all-in-one install for a plain Docker host.
 
 </details>
+
+## License
+
+SuperBaileys is licensed under the [Apache License 2.0](LICENSE.md). You can use, modify and
+distribute it, including commercially.
+
+When redistributing SuperBaileys, include a copy of the license. If you distribute a modified
+version, mark the files you changed and retain the applicable notices. Include the attribution
+from [NOTICE](NOTICE) in your distribution as described in Section 4 of the license.
+
+> SuperBaileys · Copyright 2026 Renato de Matos and the SuperBaileys contributors
+>
+> Original project: [github.com/renatodts/SuperBaileys](https://github.com/renatodts/SuperBaileys)
+
+## Disclaimer
+
+> [!CAUTION]
+> **SuperBaileys is an independent project.** It is not affiliated with, authorized by, endorsed by,
+> or otherwise officially connected to Meta, WhatsApp, or any of their subsidiaries or affiliates.
+> The official WhatsApp website is [whatsapp.com](https://www.whatsapp.com/). The WhatsApp name,
+> logos, and related trademarks belong to their respective owners.
+>
+> The maintainers of SuperBaileys do not condone any use that violates the
+> [WhatsApp Terms of Service](https://www.whatsapp.com/legal/terms-of-service). You are responsible
+> for how you use this software. Respect people's privacy and only contact people who have agreed
+> to hear from you. Never use SuperBaileys for spam, stalking, or covert monitoring. We discourage
+> bulk messaging and unsolicited automated messages.
+
+SuperBaileys uses [Baileys](https://github.com/WhiskeySockets/Baileys), an unofficial library for
+WhatsApp Web. See the [Baileys disclaimer](https://github.com/WhiskeySockets/Baileys#disclaimer).
 
 [Back to features](#what-it-does)
