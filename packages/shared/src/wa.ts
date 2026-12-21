@@ -435,3 +435,96 @@ export const waGroupUpdateSchema = z.object({
   self: z.enum(['added', 'removed', 'promoted', 'demoted']).optional(),
 });
 export type WaGroupUpdate = z.infer<typeof waGroupUpdateSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// History sync (26-history-sync door 2, AD-045).
+
+/** One on-demand history queue per number, consumed only by the lock holder (criterion 11). */
+export const waHistoryQueueName = (numberId: string) => `wa-history-${numberId}`;
+
+/** History batches: own lane, so a big first sync never delays live messages (criterion 2). */
+export const WA_HISTORY_INBOUND_QUEUE = 'wa-history-inbound';
+
+/** Messages one on-demand request asks for, and most messages one batch carries. */
+export const WA_HISTORY_PAGE = 50;
+
+/** Redis keys of the history pacing (criteria 12, 13, 17). */
+export const WA_HISTORY_KEYS = {
+  /** Sorted set of request times (ms) of one number in the last hour. */
+  requests: (numberId: string) => `wa:history:${numberId}`,
+  /** When one conversation's request went out (ms), for a re-run job (criterion 17). */
+  pending: (conversationId: string) => `wa:history-pending:${conversationId}`,
+} as const;
+
+/** Job priorities: an attendant's scroll before the admin button (criterion 13). */
+export const WA_HISTORY_PRIORITY = { attendant: 1, admin: 10 } as const;
+
+/** Removed when done and when failed, so a new request can reuse the job id (criterion 16). */
+export const WA_HISTORY_JOB_OPTIONS = {
+  removeOnComplete: true,
+  removeOnFail: true,
+  attempts: 1,
+} as const;
+
+export const waHistoryAnchorSchema = z.object({
+  waMessageId: z.string().min(1),
+  fromMe: z.boolean(),
+  timestampMs: z.number().int().nonnegative(),
+});
+export type WaHistoryAnchor = z.infer<typeof waHistoryAnchorSchema>;
+
+export const waHistoryFetchSchema = z.object({
+  type: z.literal('wa.history.fetch'),
+  ...tenant,
+  conversationId: uuid,
+  chatJid: z.string().min(1),
+  /** The other form of the chat (phone jid or lid): an answer may come in either (criterion 18). */
+  chatJidAlt: z.string().min(1).optional(),
+  anchor: waHistoryAnchorSchema,
+  count: z.number().int().positive().max(WA_HISTORY_PAGE),
+  source: z.enum(['attendant', 'admin']),
+});
+export type WaHistoryFetch = z.infer<typeof waHistoryFetchSchema>;
+
+export const WA_HISTORY_OUTCOMES = ['received', 'empty', 'timeout', 'failed'] as const;
+
+export const waHistoryBatchSchema = z.object({
+  type: z.literal('wa.history.batch'),
+  ...tenant,
+  chatJid: z.string().min(1),
+  /** Set when the batch answers an on-demand request (criteria 15, 16, 18). */
+  conversationId: uuid.optional(),
+  outcome: z.enum(WA_HISTORY_OUTCOMES).optional(),
+  /** The oldest raw item WhatsApp returned for the chat, storable or not (criterion 18). */
+  oldest: waHistoryAnchorSchema.optional(),
+  messages: z.array(waInboundSchema).max(WA_HISTORY_PAGE),
+});
+export type WaHistoryBatch = z.infer<typeof waHistoryBatchSchema>;
+
+/** Queues one conversation's on-demand request; a waiting or running one is not doubled (criterion 14). */
+export async function enqueueHistoryFetch(
+  connection: ConnectionOptions,
+  input: Omit<WaHistoryFetch, 'type' | 'at' | 'count'>,
+  options: { now?: Date; prefix?: string } = {},
+): Promise<WaHistoryFetch> {
+  const job = waHistoryFetchSchema.parse({
+    ...input,
+    type: 'wa.history.fetch',
+    at: (options.now ?? new Date()).toISOString(),
+    count: WA_HISTORY_PAGE,
+  });
+  const queue = new Queue(waHistoryQueueName(job.numberId), {
+    connection,
+    prefix: options.prefix,
+  });
+  try {
+    await queue.add(job.type, job, {
+      ...WA_HISTORY_JOB_OPTIONS,
+      jobId: `hist-${job.conversationId}`,
+      priority: WA_HISTORY_PRIORITY[job.source],
+    });
+  } finally {
+    await queue.close();
+  }
+  return job;
+}

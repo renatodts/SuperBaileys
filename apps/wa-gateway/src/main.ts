@@ -63,6 +63,12 @@ runMain(logger, async () => {
       gatewayId,
       logger,
       sendPerMinute: config.WA_SEND_PER_MINUTE,
+      history: {
+        perChat: config.WA_HISTORY_PER_CHAT,
+        intervalMs: config.WA_HISTORY_INTERVAL_S * 1000,
+        perHour: config.WA_HISTORY_PER_HOUR,
+        timeoutMs: config.WA_HISTORY_TIMEOUT_S * 1000,
+      },
       media: {
         store: s3MediaStore(s3, config.S3_BUCKET),
         download: baileysDownloader,

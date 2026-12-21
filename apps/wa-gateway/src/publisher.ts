@@ -1,13 +1,16 @@
 import {
   isGroupJid,
   WA_EVENT_JOB_OPTIONS,
+  WA_HISTORY_INBOUND_QUEUE,
   WA_JOB_OPTIONS,
   WA_QUEUES,
   type WaGroupUpdate,
+  type WaHistoryBatch,
   type WaInbound,
   type WaMessageUpdate,
   type WaSessionStatus,
   waGroupUpdateSchema,
+  waHistoryBatchSchema,
   waInboundSchema,
   waMessageUpdateSchema,
   waSessionStatusSchema,
@@ -16,7 +19,7 @@ import { type ConnectionOptions, Queue } from 'bullmq';
 
 /**
  * Publishes the gateway's events, each validated by its zod schema first (criterion 25).
- * Inbound messages, updates and group events are retried by the worker (AD-014); status events are not.
+ * Inbound messages, history batches, updates and group events are retried by the worker (AD-014); status events are not.
  */
 export class Publisher {
   private readonly statusQ: Queue;
@@ -24,6 +27,7 @@ export class Publisher {
   private readonly updateQ: Queue;
   private readonly groupInboundQ: Queue;
   private readonly groupUpdateQ: Queue;
+  private readonly historyQ: Queue;
 
   constructor(connection: ConnectionOptions, prefix?: string) {
     this.statusQ = new Queue(WA_QUEUES.sessionStatus, { connection, prefix });
@@ -31,6 +35,7 @@ export class Publisher {
     this.updateQ = new Queue(WA_QUEUES.messageUpdate, { connection, prefix });
     this.groupInboundQ = new Queue(WA_QUEUES.groupInbound, { connection, prefix });
     this.groupUpdateQ = new Queue(WA_QUEUES.groupUpdate, { connection, prefix });
+    this.historyQ = new Queue(WA_HISTORY_INBOUND_QUEUE, { connection, prefix });
   }
 
   async status(e: WaSessionStatus): Promise<void> {
@@ -50,6 +55,12 @@ export class Publisher {
     await this.groupUpdateQ.add(event.type, event, WA_EVENT_JOB_OPTIONS);
   }
 
+  /** History batches: own lane, retried like inbound (26-history-sync criterion 2). */
+  async history(e: WaHistoryBatch): Promise<void> {
+    const event = waHistoryBatchSchema.parse(e);
+    await this.historyQ.add(event.type, event, WA_EVENT_JOB_OPTIONS);
+  }
+
   async update(e: WaMessageUpdate): Promise<void> {
     const event = waMessageUpdateSchema.parse(e);
     await this.updateQ.add(event.type, event, WA_EVENT_JOB_OPTIONS);
@@ -62,6 +73,7 @@ export class Publisher {
       this.updateQ.close(),
       this.groupInboundQ.close(),
       this.groupUpdateQ.close(),
+      this.historyQ.close(),
     ]);
   }
 }

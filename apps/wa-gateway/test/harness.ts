@@ -15,10 +15,12 @@ import {
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import {
   type WaGroupUpdate,
+  type WaHistoryBatch,
   type WaInbound,
   type WaMessageUpdate,
   type WaSessionStatus,
   waGroupUpdateSchema,
+  waHistoryBatchSchema,
   waInboundSchema,
   waMessageUpdateSchema,
   waSessionStatusSchema,
@@ -132,6 +134,22 @@ export class FakeSocket implements SocketLike {
   /** Groups the fake number is in (24-wa-groups); `failGroupFetch` makes the next fetch throw. */
   groups: Record<string, GroupMetadata> = {};
   groupFetches = 0;
+  /** On-demand history requests (26-history-sync); `failNextHistory` makes the next one throw. */
+  historyRequests: { count: number; key: WAMessageKey; timestampMs: number }[] = [];
+  failNextHistory = false;
+  async fetchMessageHistory(
+    count: number,
+    key: WAMessageKey,
+    timestampMs: number,
+  ): Promise<string> {
+    this.historyRequests.push({ count, key, timestampMs });
+    if (this.failNextHistory) {
+      this.failNextHistory = false;
+      throw new Error('history request refused');
+    }
+    return `req-${this.historyRequests.length}`;
+  }
+
   groupMetadataCalls: string[] = [];
   failGroupFetch = false;
 
@@ -221,6 +239,7 @@ export class RecordingPublisher {
   inbound: WaInbound[] = [];
   updates: WaMessageUpdate[] = [];
   groups: WaGroupUpdate[] = [];
+  history: WaHistoryBatch[] = [];
 
   async status(e: WaSessionStatus) {
     this.statuses.push(waSessionStatusSchema.parse(e));
@@ -234,6 +253,9 @@ export class RecordingPublisher {
   async group(e: WaGroupUpdate) {
     this.groups.push(waGroupUpdateSchema.parse(e));
   }
+  async history_(e: WaHistoryBatch) {
+    this.history.push(waHistoryBatchSchema.parse(e));
+  }
   async close() {}
 
   asPublisher(): Publisher {
@@ -242,6 +264,7 @@ export class RecordingPublisher {
       inbound: (e: WaInbound) => this.inbound_(e),
       update: (e: WaMessageUpdate) => this.update(e),
       group: (e: WaGroupUpdate) => this.group(e),
+      history: (e: WaHistoryBatch) => this.history_(e),
       close: () => this.close(),
     } as unknown as Publisher;
   }

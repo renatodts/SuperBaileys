@@ -10,6 +10,7 @@ import {
   botOnTimeout,
   type Changed,
   type Db,
+  ingestHistoryBatch,
   ingestInbound,
   isFetchedKindName,
   mediaMaxBytes,
@@ -29,10 +30,12 @@ import {
   mediaJobId,
   publishRealtime,
   type RealtimeEvent,
+  WA_HISTORY_INBOUND_QUEUE,
   WA_JOB_OPTIONS,
   WA_QUEUES,
   type WaMessageUpdate,
   waGroupUpdateSchema,
+  waHistoryBatchSchema,
   waInboundSchema,
   waMediaExpirySchema,
   waMediaQueueName,
@@ -172,6 +175,26 @@ export async function processWaInbound(
     });
     await deliverBot(outcome, { connection: media.connection, prefix: media.prefix, realtime });
   }
+  return changed;
+}
+
+/**
+ * `wa.history.batch` -> messages synced from WhatsApp's history, stored quietly, and the request
+ * state of an on-demand answer (26-history-sync criteria 5-9, 15, 16, 18; AD-045). Never the bot
+ * (criterion 7) and never a media fetch: synced files wait for "Baixar" (criterion 10).
+ * Idempotent: a retry stores nothing twice.
+ */
+export async function processWaHistory(
+  db: Db,
+  data: unknown,
+  realtime?: RealtimeSink,
+  media?: Pick<MediaOptions, 'maxMb'>,
+): Promise<Changed[]> {
+  const e = parse(waHistoryBatchSchema, data, 'wa.history.batch');
+  const changed = await ingestHistoryBatch(db, e, {
+    mediaMaxBytes: mediaMaxBytes(media?.maxMb ?? DEFAULT_MEDIA_MAX_MB),
+  });
+  if (realtime) for (const c of changed) await realtime(conversationEvent(c, 'message'));
   return changed;
 }
 
@@ -438,6 +461,13 @@ export function startWaWorkers(
     new Worker(
       WA_QUEUES.groupInbound,
       (job: Job) => processWaInbound(db, job.data, realtime, media),
+      { ...common, concurrency: 1 },
+    ),
+    // History: own lane, one batch at a time, so a first sync never delays live messages
+    // (26-history-sync criterion 2).
+    new Worker(
+      WA_HISTORY_INBOUND_QUEUE,
+      (job: Job) => processWaHistory(db, job.data, realtime, media),
       { ...common, concurrency: 1 },
     ),
     new Worker(WA_QUEUES.groupUpdate, (job: Job) => processWaGroupUpdate(db, job.data, realtime), {

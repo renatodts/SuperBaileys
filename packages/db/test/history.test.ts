@@ -1,0 +1,402 @@
+import { randomUUID } from 'node:crypto';
+import type { WaHistoryBatch, WaInbound } from '@superbaileys/shared';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createDb, type DbHandle } from '../src/client.js';
+import { requestMediaFetch } from '../src/groups.js';
+import {
+  HISTORY_EXHAUSTED_MS,
+  HISTORY_REQUEST_STALE_MS,
+  historyStateOf,
+  ingestHistoryBatch,
+  pickHistoryConversations,
+  requestHistory,
+} from '../src/history.js';
+import { collectReadReceipts, InboxError, ingestInbound, whatsappUnreadFor } from '../src/inbox.js';
+import {
+  agencies,
+  companies,
+  companyMembers,
+  contacts,
+  conversations,
+  messages,
+  users,
+  waNumbers,
+} from '../src/schema.js';
+import { withSystem, withTenant } from '../src/tenant.js';
+import { createTestDatabase, type TestDatabase } from './helpers.js';
+
+// 26-history-sync: storing synced history quietly, and the on-demand request state (AD-045).
+
+let tdb: TestDatabase;
+let owner: DbHandle;
+let app: DbHandle;
+const id = { agency: '', x: '', nx: '', ana: '' };
+const NOW = new Date('2026-12-21T12:00:00Z');
+const S = (msAgo: number) => Math.floor((NOW.getTime() - msAgo) / 1000);
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+beforeAll(async () => {
+  tdb = await createTestDatabase();
+  owner = createDb(tdb.ownerUrl, { max: 2 });
+  app = createDb(tdb.appUrl, { max: 4 });
+  await withSystem(owner.db, async (tx) => {
+    const [a] = await tx.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
+    if (!a) throw new Error('seed');
+    const [x] = await tx.insert(companies).values({ agencyId: a.id, name: 'X' }).returning();
+    if (!x) throw new Error('seed');
+    const [ana] = await tx
+      .insert(users)
+      .values({ name: 'Ana', email: 'ana@x.com', passwordHash: 'x', markReadOnWhatsapp: true })
+      .returning();
+    if (!ana) throw new Error('seed');
+    await tx
+      .insert(companyMembers)
+      .values({ agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' });
+    const [nx] = await tx
+      .insert(waNumbers)
+      .values({ agencyId: a.id, companyId: x.id, label: 'X1', status: 'connected' })
+      .returning();
+    if (!nx) throw new Error('seed');
+    Object.assign(id, { agency: a.id, x: x.id, nx: nx.id, ana: ana.id });
+  });
+});
+
+afterAll(async () => {
+  await app.close();
+  await owner.close();
+  await tdb.drop();
+});
+
+let seq = 0;
+const jidSeq = () => `55119${String(10_000_000 + Math.floor(Math.random() * 89_999_999))}`;
+
+function m(chatJid: string, over: Partial<WaInbound> = {}): WaInbound {
+  seq += 1;
+  return {
+    type: 'wa.message.inbound',
+    agencyId: id.agency,
+    companyId: id.x,
+    numberId: id.nx,
+    at: NOW.toISOString(),
+    waMessageId: `H${seq}-${randomUUID().slice(0, 8)}`,
+    chatJid,
+    fromMe: false,
+    timestamp: S(10 * DAY),
+    kind: 'text',
+    text: `oi ${seq}`,
+    offline: true,
+    ...over,
+  };
+}
+
+function batch(chatJid: string, msgs: WaInbound[], over: Partial<WaHistoryBatch> = {}) {
+  return {
+    type: 'wa.history.batch' as const,
+    agencyId: id.agency,
+    companyId: id.x,
+    numberId: id.nx,
+    at: NOW.toISOString(),
+    chatJid,
+    messages: msgs,
+    ...over,
+  };
+}
+
+const sys = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
+const tenant = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
+  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+
+async function conv(conversationId: string) {
+  const [c] = await sys((tx) =>
+    tx.select().from(conversations).where(eq(conversations.id, conversationId)),
+  );
+  if (!c) throw new Error('no conversation');
+  return c;
+}
+
+describe('storing a history batch (criteria 5-10)', () => {
+  it('creates a resolved conversation with no unread, marks messages history, and stores nothing twice', async () => {
+    const jid = `${jidSeq()}@s.whatsapp.net`;
+    const msgs = [m(jid, { timestamp: S(3 * DAY) }), m(jid, { timestamp: S(2 * DAY) })];
+    const [changed] = await ingestHistoryBatch(app.db, batch(jid, msgs), { now: NOW });
+    if (!changed) throw new Error('nothing changed');
+    const c = await conv(changed.conversationId);
+    expect(c.status).toBe('resolved');
+    expect(c.unreadCount).toBe(0);
+    expect(c.lastMessageAt.getTime()).toBe(S(2 * DAY) * 1000);
+    const rows = await sys((tx) =>
+      tx.select().from(messages).where(eq(messages.conversationId, changed.conversationId)),
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => (r.payload as { history?: boolean }).history === true)).toBe(true);
+    // a repeat stores nothing (criterion 9)
+    expect(await ingestHistoryBatch(app.db, batch(jid, msgs), { now: NOW })).toHaveLength(0);
+  });
+
+  it('wakes on a customer message under 24 h newer than what is stored; not at 30 h; not after the business answered (criterion 6)', async () => {
+    const recent = `${jidSeq()}@s.whatsapp.net`;
+    const [r] = await ingestHistoryBatch(
+      app.db,
+      batch(recent, [m(recent, { timestamp: S(3 * HOUR) })]),
+      { now: NOW },
+    );
+    expect((await conv(r?.conversationId ?? '')).status).toBe('waiting');
+    expect((await conv(r?.conversationId ?? '')).unreadCount).toBe(1);
+
+    const old = `${jidSeq()}@s.whatsapp.net`;
+    const [o] = await ingestHistoryBatch(
+      app.db,
+      batch(old, [m(old, { timestamp: S(30 * HOUR) })]),
+      {
+        now: NOW,
+      },
+    );
+    expect((await conv(o?.conversationId ?? '')).status).toBe('resolved');
+
+    const answered = `${jidSeq()}@s.whatsapp.net`;
+    const [a] = await ingestHistoryBatch(
+      app.db,
+      batch(answered, [
+        m(answered, { timestamp: S(3 * HOUR) }),
+        m(answered, { timestamp: S(2 * HOUR), fromMe: true }),
+      ]),
+      { now: NOW },
+    );
+    expect((await conv(a?.conversationId ?? '')).status).toBe('resolved');
+    expect((await conv(a?.conversationId ?? '')).unreadCount).toBe(0);
+  });
+
+  it('an older synced message changes nothing on an open conversation (criterion 5)', async () => {
+    const jid = `${jidSeq()}@s.whatsapp.net`;
+    const live = await ingestInbound(app.db, { ...m(jid, { timestamp: S(HOUR) }), offline: false });
+    if (!live) throw new Error('live');
+    const before = await conv(live.conversationId);
+    await ingestHistoryBatch(app.db, batch(jid, [m(jid, { timestamp: S(2 * HOUR) })]), {
+      now: NOW,
+    });
+    const after = await conv(live.conversationId);
+    expect(after.status).toBe(before.status);
+    expect(after.unreadCount).toBe(before.unreadCount);
+    expect(after.lastMessagePreview).toBe(before.lastMessagePreview);
+  });
+
+  it('one contact for a lid chat whose phone form a CSV contact holds, also on own messages (criterion 4)', async () => {
+    const pn = `${jidSeq()}@s.whatsapp.net`;
+    const lid = `${Math.floor(Math.random() * 1e12)}@lid`;
+    const [csv] = await sys((tx) =>
+      tx
+        .insert(contacts)
+        .values({ agencyId: id.agency, companyId: id.x, name: 'CSV', phone: pn.split('@')[0] })
+        .returning(),
+    );
+    await ingestHistoryBatch(
+      app.db,
+      batch(lid, [m(lid, { fromMe: true, chatJidAlt: pn, timestamp: S(5 * DAY) })]),
+      { now: NOW },
+    );
+    const rows = await sys((tx) => tx.select().from(contacts).where(eq(contacts.companyId, id.x)));
+    const mine = rows.filter((c) => c.lid === lid || c.jid === pn || c.id === csv?.id);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]?.id).toBe(csv?.id);
+    expect(mine[0]?.lid).toBe(lid);
+  });
+
+  it('synced messages never reach read receipts or the WhatsApp-unread count (criterion 8)', async () => {
+    const jid = `${jidSeq()}@s.whatsapp.net`;
+    const [c] = await ingestHistoryBatch(app.db, batch(jid, [m(jid, { timestamp: S(3 * HOUR) })]), {
+      now: NOW,
+    });
+    const cid = c?.conversationId ?? '';
+    await sys((tx) =>
+      tx
+        .update(conversations)
+        .set({ status: 'open', ownerType: 'user', ownerUserId: id.ana })
+        .where(eq(conversations.id, cid)),
+    );
+    expect(await tenant((tx) => collectReadReceipts(tx, cid, id.ana))).toBeNull();
+    expect(await tenant((tx) => whatsappUnreadFor(tx, cid, id.ana))).toBe(0);
+    // a live message in the same conversation still counts
+    await ingestInbound(app.db, { ...m(jid, { timestamp: S(HOUR) }), offline: false });
+    expect(await tenant((tx) => whatsappUnreadFor(tx, cid, id.ana))).toBe(1);
+  });
+
+  it('a synced file starts on_demand in a one-to-one chat, and "Baixar" queues it to the contact (criterion 10)', async () => {
+    const jid = `${jidSeq()}@s.whatsapp.net`;
+    const file = m(jid, {
+      kind: 'image',
+      text: undefined,
+      media: { mimetype: 'image/jpeg', fileLength: 100, directPath: '/d', mediaKey: 'a2V5' },
+    });
+    const [c] = await ingestHistoryBatch(app.db, batch(jid, [file]), { now: NOW });
+    const [row] = await sys((tx) =>
+      tx
+        .select()
+        .from(messages)
+        .where(eq(messages.conversationId, c?.conversationId ?? '')),
+    );
+    expect((row?.payload as { media?: { status?: string } } | undefined)?.media?.status).toBe(
+      'on_demand',
+    );
+    const f = await tenant((tx) => requestMediaFetch(tx, row?.id ?? ''));
+    expect(f.chatJid).toBe(jid);
+    expect(f.fromMe).toBe(false);
+  });
+});
+
+describe('the request state (criteria 14-20)', () => {
+  let cid = '';
+  let jid = '';
+  let oldestId = '';
+  beforeEach(async () => {
+    jid = `${jidSeq()}@s.whatsapp.net`;
+    const first = m(jid, { timestamp: S(5 * DAY) });
+    oldestId = first.waMessageId;
+    const [c] = await ingestHistoryBatch(
+      app.db,
+      batch(jid, [first, m(jid, { timestamp: S(4 * DAY), fromMe: true })]),
+      { now: NOW },
+    );
+    cid = c?.conversationId ?? '';
+  });
+
+  it('requests with the oldest stored message as anchor, then answers 202 with no second job (criteria 14, 19)', async () => {
+    const r = await tenant((tx) => requestHistory(tx, cid, 'attendant', NOW));
+    expect(r.history.state).toBe('requested');
+    expect(r.fetch?.anchor).toEqual({
+      waMessageId: oldestId,
+      fromMe: false,
+      timestampMs: S(5 * DAY) * 1000,
+    });
+    expect(r.fetch?.chatJid).toBe(jid);
+    const again = await tenant((tx) => requestHistory(tx, cid, 'attendant', NOW));
+    expect(again.fetch).toBeNull();
+    expect(again.history.state).toBe('requested');
+  });
+
+  it('moves the state on each outcome and keeps the oldest raw anchor (criteria 15, 16, 18)', async () => {
+    await tenant((tx) => requestHistory(tx, cid, 'attendant', NOW));
+    await ingestHistoryBatch(app.db, batch(jid, [], { conversationId: cid, outcome: 'timeout' }), {
+      now: NOW,
+    });
+    expect((await conv(cid)).historyState).toBe('failed');
+    await tenant((tx) => requestHistory(tx, cid, 'attendant', NOW));
+    const stubAnchor = { waMessageId: 'STUB', fromMe: false, timestampMs: S(9 * DAY) * 1000 };
+    await ingestHistoryBatch(
+      app.db,
+      batch(jid, [], { conversationId: cid, outcome: 'received', oldest: stubAnchor }),
+      { now: NOW },
+    );
+    const c = await conv(cid);
+    expect(c.historyState).toBe('idle');
+    expect(c.historyAnchor).toEqual(stubAnchor);
+    // the next request starts from the stub, older than every stored message
+    const r = await tenant((tx) => requestHistory(tx, cid, 'attendant', NOW));
+    expect(r.fetch?.anchor.waMessageId).toBe('STUB');
+    await ingestHistoryBatch(app.db, batch(jid, [], { conversationId: cid, outcome: 'empty' }), {
+      now: NOW,
+    });
+    expect((await conv(cid)).historyState).toBe('exhausted');
+    await expect(tenant((tx) => requestHistory(tx, cid, 'attendant', NOW))).rejects.toMatchObject({
+      status: 409,
+      code: 'history_exhausted',
+    });
+  });
+
+  it('a late timeout does not undo a received answer', async () => {
+    await tenant((tx) => requestHistory(tx, cid, 'attendant', NOW));
+    await ingestHistoryBatch(app.db, batch(jid, [], { conversationId: cid, outcome: 'received' }), {
+      now: NOW,
+    });
+    await ingestHistoryBatch(app.db, batch(jid, [], { conversationId: cid, outcome: 'timeout' }), {
+      now: NOW,
+    });
+    expect((await conv(cid)).historyState).toBe('idle');
+  });
+
+  it('reads a stale request as failed and an old exhausted as idle (criterion 20)', () => {
+    const at = (ms: number) => new Date(NOW.getTime() - ms);
+    expect(historyStateOf({ historyState: 'requested', historyAt: at(10 * 60_000) }, NOW)).toBe(
+      'requested',
+    );
+    expect(
+      historyStateOf(
+        { historyState: 'requested', historyAt: at(HISTORY_REQUEST_STALE_MS + 1) },
+        NOW,
+      ),
+    ).toBe('failed');
+    expect(
+      historyStateOf({ historyState: 'exhausted', historyAt: at(HISTORY_EXHAUSTED_MS - 1) }, NOW),
+    ).toBe('exhausted');
+    expect(
+      historyStateOf({ historyState: 'exhausted', historyAt: at(HISTORY_EXHAUSTED_MS + 1) }, NOW),
+    ).toBe('idle');
+  });
+
+  it('refuses without a connected number (criterion 19)', async () => {
+    await sys((tx) =>
+      tx.update(waNumbers).set({ status: 'disconnected' }).where(eq(waNumbers.id, id.nx)),
+    );
+    try {
+      await expect(
+        tenant((tx) => requestHistory(tx, cid, 'attendant', NOW)),
+      ).rejects.toBeInstanceOf(InboxError);
+    } finally {
+      await sys((tx) =>
+        tx.update(waNumbers).set({ status: 'connected' }).where(eq(waNumbers.id, id.nx)),
+      );
+    }
+  });
+
+  it('404 for a conversation the caller cannot see', async () => {
+    await expect(
+      tenant((tx) => requestHistory(tx, randomUUID(), 'attendant', NOW)),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('the admin button (criterion 24)', () => {
+  it('picks recent conversations newest first, skipping exhausted and history already past the period', async () => {
+    // an isolated number so other tests' conversations do not count
+    const [n] = await sys((tx) =>
+      tx
+        .insert(waNumbers)
+        .values({ agencyId: id.agency, companyId: id.x, label: 'X2', status: 'connected' })
+        .returning(),
+    );
+    const numberId = n?.id ?? '';
+    const make = async (ages: number[]) => {
+      const jid = `${jidSeq()}@s.whatsapp.net`;
+      const [c] = await ingestHistoryBatch(
+        app.db,
+        {
+          ...batch(
+            jid,
+            ages.map((a) => ({ ...m(jid, { timestamp: S(a) }), numberId })),
+          ),
+          numberId,
+        },
+        { now: NOW },
+      );
+      return c?.conversationId ?? '';
+    };
+    const fresh = await make([2 * DAY, DAY]);
+    const exhausted = await make([3 * DAY]);
+    const past = await make([40 * DAY, 2 * HOUR + DAY]);
+    const newer = await make([5 * DAY, 2 * HOUR]);
+    await sys((tx) =>
+      tx
+        .update(conversations)
+        .set({ historyState: 'exhausted', historyAt: NOW })
+        .where(eq(conversations.id, exhausted)),
+    );
+    const picked = await tenant((tx) => pickHistoryConversations(tx, numberId, 30, 10, NOW));
+    expect(picked.map((p) => p.conversationId)).toEqual([newer, fresh]);
+    expect(picked.every((p) => p.source === 'admin')).toBe(true);
+    expect(past).not.toBe('');
+    const limited = await tenant((tx) => pickHistoryConversations(tx, numberId, 30, 1, NOW));
+    // both are now requested, so nothing is picked again
+    expect(limited).toHaveLength(0);
+  });
+});

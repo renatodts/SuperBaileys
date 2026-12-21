@@ -15,6 +15,7 @@ export * from './contacts-csv.js';
 export * from './deals.js';
 export * from './group-bots.js';
 export * from './groups.js';
+export * from './history.js';
 export * from './inbox.js';
 export * from './media.js';
 export * from './migrate.js';

@@ -82,6 +82,11 @@ export const gatewaySchema = baseSchema.extend({
   WA_RECONCILE_MS: z.coerce.number().int().min(1000).default(10_000),
   ...s3Schema.shape,
   WA_MEDIA_MAX_MB: mediaMaxMb,
+  /** History sync (26-history-sync, AD-045). They protect numbers against bans: do not loosen them. */
+  WA_HISTORY_PER_CHAT: z.coerce.number().int().min(1).max(200).default(30),
+  WA_HISTORY_INTERVAL_S: z.coerce.number().int().min(5).max(3600).default(15),
+  WA_HISTORY_PER_HOUR: z.coerce.number().int().min(2).max(120).default(40),
+  WA_HISTORY_TIMEOUT_S: z.coerce.number().int().min(10).max(600).default(45),
   /** Fetches running at once in one gateway process (04-inbox-media criterion 2). */
   WA_MEDIA_CONCURRENCY: z.coerce.number().int().positive().max(16).default(2),
   /** Names this gateway in locks and status events; defaults to the host name. */

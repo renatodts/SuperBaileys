@@ -183,6 +183,13 @@
       "when": 1797825678288,
       "tag": "0025_group_bots_fk",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797829464876,
+      "tag": "0026_history_sync",
+      "breakpoints": true
     }
   ]
 }
