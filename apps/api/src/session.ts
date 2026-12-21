@@ -118,3 +118,21 @@ export async function recordFailure(redis: Redis, ip: string, email: string): Pr
     .expire(k.email, THROTTLE.windowS, 'NX')
     .exec();
 }
+
+/**
+ * Password change throttle (29-accounts-security criterion 1, AD-048): its own counter per session,
+ * never the login keys, so failed logins from elsewhere cannot stop the owner rotating the password.
+ */
+const pwKey = (sessionId: string) => `auth:fail:pw:${sessionId}`;
+
+export async function isPasswordChangeThrottled(redis: Redis, sessionId: string): Promise<boolean> {
+  return Number((await redis.get(pwKey(sessionId))) ?? 0) >= THROTTLE.perIpEmail;
+}
+
+export async function recordPasswordChangeFailure(redis: Redis, sessionId: string): Promise<void> {
+  await redis
+    .multi()
+    .incr(pwKey(sessionId))
+    .expire(pwKey(sessionId), THROTTLE.windowS, 'NX')
+    .exec();
+}

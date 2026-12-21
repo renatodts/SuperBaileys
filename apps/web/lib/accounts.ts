@@ -67,6 +67,13 @@ export function accountErrorText(code: string | undefined, body: Record<string, 
       return 'Essa pessoa já tem esse acesso.';
     case 'last_master':
       return 'A agência precisa de pelo menos um master.';
+    // 29-accounts-security criteria 7, 14
+    case 'last_admin':
+      return 'Esta empresa precisa de pelo menos um admin. Peça ao master da agência para tornar outra pessoa admin primeiro.';
+    case 'agency_blocked':
+      return 'Este convite não pode ser aceito agora porque a agência está bloqueada. Fale com quem convidou você.';
+    case 'company_archived':
+      return 'Este convite não pode ser aceito agora porque a empresa foi arquivada. Fale com quem convidou você.';
     case 'not_in_agency':
       return 'Essa pessoa ainda não está na agência. Envie um convite.';
     case 'weak_password':
@@ -125,6 +132,10 @@ export interface AuditItem {
 
 const roleWord = (r: unknown) => ROLE_LABEL[r as InviteRole] ?? String(r ?? '');
 
+/** "Agência Alfa (Atendente); Beta (Master da agência)" (29-accounts-security criterion 16). */
+export const rolesText = (agencies: { name: string; roles: string[] }[]) =>
+  agencies.map((a) => `${a.name} (${a.roles.map(roleWord).join(', ')})`).join('; ');
+
 /** One Portuguese sentence per audit row (criterion 33). */
 export function auditSentence(item: AuditItem): string {
   const d = item.detail;
@@ -162,9 +173,12 @@ export function auditSentence(item: AuditItem): string {
       return `${who} cancelou o convite de ${s('email')}`;
     case 'invitation.accepted':
       return `${who} aceitou o convite como ${roleWord(d.role)}`;
+    // 29-accounts-security criterion 19: an admin stepping down or leaving on their own
     case 'member.role_changed':
+      if (d.self) return `${who} passou a ser ${roleWord(d.role)}${where}`;
       return `${who} definiu ${s('name')} como ${roleWord(d.role)}${where}`;
     case 'member.removed':
+      if (d.self) return `${who} saiu de ${s('companyName')}`;
       return `${who} removeu ${s('name')}${d.companyName ? ` de ${s('companyName')}` : ''}`;
     case 'master.added':
       return `${who} tornou ${s('name')} master da agência`;

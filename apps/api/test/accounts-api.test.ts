@@ -272,7 +272,9 @@ describe('S3/S4: companies, limits and the team', () => {
       role: 'agent',
       companyId: companyY,
     });
-    expect(other.statusCode).toBe(404);
+    // a sibling company answers 403 since 29-accounts-security (criterion 8, AD-048)
+    expect(other.statusCode).toBe(403);
+    expect(other.json()).toEqual({ error: 'forbidden' });
     expect((await c.get('/account/audit')).statusCode).toBe(403);
     await as().send('POST', `/invitations/${agentInv.json().token}/accept`, {
       name: 'Ana',
@@ -286,8 +288,21 @@ describe('S3/S4: companies, limits and the team', () => {
     const del = await c.send('DELETE', `/account/companies/${companyX}/members/${anaId}`);
     expect(del.statusCode).toBe(204);
     const carlaId = members.find((x) => x.email === email('carla'))?.id;
+    // Carla is X's only admin: she cannot leave it (29-accounts-security criterion 14)
+    const self = await c.send('DELETE', `/account/companies/${companyX}/members/${carlaId}`);
+    expect(self.statusCode).toBe(409);
+    expect(self.json()).toEqual({ error: 'last_admin' });
     expect(
-      (await c.send('DELETE', `/account/companies/${companyX}/members/${carlaId}`)).statusCode,
+      (await c.send('PUT', `/account/companies/${companyX}/members/${carlaId}`, { role: 'agent' }))
+        .statusCode,
+    ).toBe(409);
+    expect(
+      (await c.send('PUT', `/account/companies/${companyX}/members/${anaId}`, { role: 'admin' }))
+        .statusCode,
+    ).toBe(403);
+    // removing someone in a sibling company: 403, not 404 (criterion 9)
+    expect(
+      (await c.send('DELETE', `/account/companies/${companyY}/members/${anaId}`)).statusCode,
     ).toBe(403);
     // a master sets roles with PUT
     const put = await m.send('PUT', `/account/companies/${companyY}/members/${carlaId}`, {
@@ -397,5 +412,72 @@ describe('S6: resets and profile (criteria 30, 31)', () => {
     expect(ok.statusCode).toBe(204);
     expect((await as(a).get('/me')).statusCode).toBe(200);
     expect((await as(b).get('/me')).statusCode).toBe(401);
+  });
+});
+
+describe('29-accounts-security', () => {
+  it('the password change has its own per-session throttle (criteria 1, 2)', async () => {
+    const hash = await hashPassword(PASSWORD);
+    await withSystem(owner.db, (tx) =>
+      tx.insert(schema.users).values({ name: 'Gus', email: email('gus'), passwordHash: hash }),
+    );
+    const a = await login('gus');
+    const b = await login('gus');
+    for (let i = 0; i < 10; i++) {
+      const r = await as(a).send('POST', '/me/password', {
+        currentPassword: `wrong-${i}`,
+        newPassword: 'another long one',
+      });
+      expect(r.statusCode).toBe(403);
+    }
+    // the 11th, even with the right password, is refused and changes nothing
+    const blocked = await as(a).send('POST', '/me/password', {
+      currentPassword: PASSWORD,
+      newPassword: 'another long one',
+    });
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.json()).toEqual({ error: 'too_many_attempts' });
+    // those failures fed the login throttle for the e-mail (pair counter is per IP, the e-mail
+    // counter is shared): 10 recorded
+    expect(Number(await redis.get(`auth:fail:email:${email('gus')}`))).toBe(10);
+    // another session of the same user is not blocked, and failed logins never block it
+    for (let i = 0; i < 30; i++) {
+      await as().send('POST', '/auth/login', { email: email('gus'), password: 'nope' });
+    }
+    expect(
+      (await as().send('POST', '/auth/login', { email: email('gus'), password: PASSWORD }))
+        .statusCode,
+    ).toBe(429);
+    const ok = await as(b).send('POST', '/me/password', {
+      currentPassword: PASSWORD,
+      newPassword: 'another long one',
+    });
+    expect(ok.statusCode).toBe(204);
+    // the change ended session a
+    expect((await as(a).get('/me')).statusCode).toBe(401);
+  });
+
+  it('an invitation into a blocked agency answers 409 on the page and on accept (criteria 4, 6)', async () => {
+    const ag = (
+      await as(superCookie).send('POST', '/admin/agencies', {
+        name: 'Fechada',
+        slug: `fechada-${run}`,
+        limits: {},
+        masterEmail: email('fechada'),
+      })
+    ).json();
+    const token = ag.invitation.token as string;
+    const id = ag.agency?.id ?? ag.id;
+    await as(superCookie).send('POST', `/admin/agencies/${id}/block`);
+    const view = await as().get(`/invitations/${token}`);
+    expect(view.statusCode).toBe(409);
+    expect(view.json()).toEqual({ error: 'agency_blocked' });
+    const acc = await as().send('POST', `/invitations/${token}/accept`, {
+      name: 'F',
+      password: PASSWORD,
+    });
+    expect(acc.statusCode).toBe(409);
+    await as(superCookie).send('POST', `/admin/agencies/${id}/unblock`);
+    expect((await as().get(`/invitations/${token}`)).statusCode).toBe(200);
   });
 });

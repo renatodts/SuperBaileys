@@ -201,8 +201,11 @@ When LiteLLM runs without a database, a wrong key can return HTTP 400 with
 | Agent         | Handles conversations for the companies they belong to.                                                                |
 
 Use **Team → Invitations** for invitations and **Audit log** for the history of account and
-configuration changes. People can change their password at `/profile`. A master or super-admin
-can generate a password reset link.
+configuration changes. People can change their password at `/profile` (ten wrong current
+passwords in a session lock the change for 15 minutes). A master or super-admin can generate a
+password reset link. A company admin can step down to agent or leave a company in **Team → People**
+while another admin of that company stays. An invitation into a blocked agency or an archived
+company cannot be accepted until the agency or company is active again; the link stays valid.
 
 <details>
 <summary>Manage accounts from the command line</summary>

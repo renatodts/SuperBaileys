@@ -78,10 +78,11 @@ afterAll(async () => {
 });
 
 describe('api boot', () => {
-  it('warns when no super-admin can be created and keeps running (criterion 16)', async () => {
+  it('with no super-admin it keeps running and points only at /setup (01 criterion 16, 29-accounts-security criterion 18)', async () => {
     const { outcome, out } = await boot(baseEnv());
     expect(outcome).toBe('listening');
-    expect(out).toContain('SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD');
+    expect(out).toContain('first-install: open /setup');
+    expect(out).not.toContain('SUPERADMIN_EMAIL');
   }, 60_000);
 
   it('exits 1 when SUPERADMIN_PASSWORD is shorter than 12 characters (criterion 16)', async () => {

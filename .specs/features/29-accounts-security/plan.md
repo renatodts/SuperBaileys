@@ -4,6 +4,9 @@
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
+**Side effects check:** all 18 rows walked against `70d5869..HEAD` - applied: audit sentence (`detail.self` variants of `member.role_changed` / `member.removed`, `audit-sentences.test.ts`), access (403 outside an admin's companies, 409 refusals, self-service only downwards; db tests with two companies and two agencies, api tests), error texts (`agency_blocked`, `company_archived`, `last_admin` in `accountErrorText`, unit-tested), screen and control (own-row controls with confirmation, tab change clears the error, invite page shows the codes through `accountErrorText`; `e2e/tests/team.spec.ts` at 1280x800 and 390x844), copy (PO-approved Portuguese), logs (one warning removed, `boot.test.ts`), docs, decisions (AD-048), deploy (checked after merge); not applicable: tenant isolation, queue, realtime (`removeMember` already publishes released conversations), env var, migration, dependency, WhatsApp behaviour, contact data, paid service - gaps found and fixed: the 01 boot test asserted the removed warning (claim changed with criterion 18); two 05 tests asserted 404 for a sibling company and 403 for an admin removing themselves (claims changed with criteria 8, 9, 14)
+**Docs check:** re-read README (Accounts and access, First conversation), `docs/decisions.md`, `.specs/STATE.md`, `apps/api/AGENTS.md`, `packages/db/AGENTS.md`, `apps/web/AGENTS.md`, `e2e/AGENTS.md` - updated README (password-change lock, admin step-down/leave, invitations into blocked or archived targets), STATE and decisions (AD-048), e2e AGENTS (team spec); `pnpm docs:check` green
+**Settled build note:** S1-S3 were built in one pass and land in one commit naming all three slices; each slice's criteria have their own tests
 **Break the plan:** round 1 - critical: 0 - high: 3 - H1 an outsider failing logins for the e-mail would have blocked the owner's password change (the only self-service way to end a stolen session): the change now uses its own per-session counter, a Must never row added (criterion 1); H2 two admins leaving at once deadlocked (each held its own member row) and got a 500: every self-service path locks the company row first (criterion 14, Must never); H3 criterion 1 named 5 where the limit is `THROTTLE.perIpEmail` = 10: fixed to name the constant, the login limit is unchanged; the archive-vs-accept race it noted is closed by locking the company row in `acceptInvitation`
 
 ## Problem
@@ -39,16 +42,16 @@ companies, and the small account screens read correctly.
 
 ## Must never
 
-| Must never | Mechanism | Criterion |
-| --- | --- | --- |
-| Someone with a session guesses the current password without limit | `POST /me/password` checks a per-session failure counter before verifying, answers 429, and keeps feeding `recordFailure` | 1, 2 |
-| An outsider stops the owner from rotating a password (which ends a stolen session) by failing logins for the e-mail | the password change does not read the login keys (`auth:fail:ip:*`, `auth:fail:email:*`), only its own per-session key (break H1) | 1 |
-| A person joins a blocked agency or an archived company through an invitation | `acceptInvitation` reads the agency (locked) and the company (locked `FOR UPDATE`, as `setCompanyStatus` does) and throws before any user or membership is written | 4, 5, 6 |
-| A refused accept burns the invitation | the throw happens before `acceptedAt` is set, in the same transaction, so the row stays pending | 6 |
-| A company admin learns whether a company id exists outside their companies | the admin check runs before any lookup and answers the same 403 for every id the admin does not admin | 8, 9 |
-| A company is left with no admin by its own admin stepping down or leaving | the company row is locked `FOR UPDATE` first on every self-service path (one common lock, no deadlock; break H2), then the other admins are counted in the same transaction; refused with 409 `last_admin` | 12, 13, 14 |
-| A company admin's own step-down or leave writes a misleading audit sentence | self variants of `member.role_changed` and `member.removed` in `auditSentence` when the actor is the target (PO Q5) | 19 |
-| A company admin changes another person's role or an admin removes another admin | the self-service branch applies only when `userId` is the caller and the role goes down; everything else keeps 05's 403 | 15 |
+| Must never                                                                                                          | Mechanism                                                                                                                                                                                                  | Criterion  |
+| ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| Someone with a session guesses the current password without limit                                                   | `POST /me/password` checks a per-session failure counter before verifying, answers 429, and keeps feeding `recordFailure`                                                                                  | 1, 2       |
+| An outsider stops the owner from rotating a password (which ends a stolen session) by failing logins for the e-mail | the password change does not read the login keys (`auth:fail:ip:*`, `auth:fail:email:*`), only its own per-session key (break H1)                                                                          | 1          |
+| A person joins a blocked agency or an archived company through an invitation                                        | `acceptInvitation` reads the agency (locked) and the company (locked `FOR UPDATE`, as `setCompanyStatus` does) and throws before any user or membership is written                                         | 4, 5, 6    |
+| A refused accept burns the invitation                                                                               | the throw happens before `acceptedAt` is set, in the same transaction, so the row stays pending                                                                                                            | 6          |
+| A company admin learns whether a company id exists outside their companies                                          | the admin check runs before any lookup and answers the same 403 for every id the admin does not admin                                                                                                      | 8, 9       |
+| A company is left with no admin by its own admin stepping down or leaving                                           | the company row is locked `FOR UPDATE` first on every self-service path (one common lock, no deadlock; break H2), then the other admins are counted in the same transaction; refused with 409 `last_admin` | 12, 13, 14 |
+| A company admin's own step-down or leave writes a misleading audit sentence                                         | self variants of `member.role_changed` and `member.removed` in `auditSentence` when the actor is the target (PO Q5)                                                                                        | 19         |
+| A company admin changes another person's role or an admin removes another admin                                     | the self-service branch applies only when `userId` is the caller and the role goes down; everything else keeps 05's 403                                                                                    | 15         |
 
 ## External behavior
 
@@ -89,12 +92,12 @@ flowchart LR
 
 **Changes underneath**
 
-| Front | What changes |
-| --- | --- |
-| domain | 05 PO Q6 "a company admin cannot change their own admin role" now allows stepping down or leaving while another admin of that company stays (AD-048) |
-| domain | AD-018 "an invisible id answers 404": in account management a company admin naming a company they do not admin gets 403 whatever the id (AD-048) |
-| stored data | nothing to migrate - no schema change |
-| readers | invite page shows the two new codes; Equipe shows the two self-service controls; profile shows the existing "too many attempts" text |
+| Front       | What changes                                                                                                                                                                                                                                                                 |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| domain      | 05 PO Q6 "a company admin cannot change their own admin role" now allows stepping down or leaving while another admin of that company stays (AD-048)                                                                                                                         |
+| domain      | AD-018 "an invisible id answers 404": in account management a company admin naming a company they do not admin gets 403 whatever the id (AD-048)                                                                                                                             |
+| stored data | nothing to migrate - no schema change                                                                                                                                                                                                                                        |
+| readers     | invite page shows the two new codes; Equipe shows the two self-service controls; profile shows the existing "too many attempts" text                                                                                                                                         |
 | shared code | `acceptInvitation`, `viewInvitation`, `createInvitation`, `removeMember`, `setMemberRole` change - callers (`grep -rln` over `apps packages`): only `apps/api/src/accounts-routes.ts` (the CLI uses `insertInvitation` and `upsertCompanyMember`, unchanged) - criteria 1-15 |
 
 States: none - agency `active|blocked` and company `active|archived` are read, not moved.
@@ -112,14 +115,14 @@ New: nothing - reads `agencies.status`, `companies.status`; writes only existing
 
 ## Surface
 
-| Route | In | Out | Status | Who |
-| --- | --- | --- | --- | --- |
-| `POST /me/password` | unchanged | unchanged | adds `429 too_many_attempts`; `401` without a session (existing) | any session |
-| `GET /invitations/:token` | unchanged | unchanged | adds `409 agency_blocked`, `409 company_archived` | anyone with the token |
-| `POST /invitations/:token/accept` | unchanged | unchanged | adds `409 agency_blocked`, `409 company_archived` | anyone with the token |
-| `PUT /account/companies/:id/members/:userId` | `{role}` | unchanged | a company admin on themselves with `agent`: 200 or `409 last_admin`; else unchanged (403) | master; company admin on own row |
-| `DELETE /account/companies/:id/members/:userId` | none | unchanged | a company admin on themselves: 204 or `409 last_admin`; a company they do not admin: 403 (was 404) | master; company admin |
-| `POST /account/invitations` | unchanged | unchanged | a company they do not admin: 403 (was 404 for invisible ids) | master; company admin |
+| Route                                           | In        | Out       | Status                                                                                             | Who                              |
+| ----------------------------------------------- | --------- | --------- | -------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `POST /me/password`                             | unchanged | unchanged | adds `429 too_many_attempts`; `401` without a session (existing)                                   | any session                      |
+| `GET /invitations/:token`                       | unchanged | unchanged | adds `409 agency_blocked`, `409 company_archived`                                                  | anyone with the token            |
+| `POST /invitations/:token/accept`               | unchanged | unchanged | adds `409 agency_blocked`, `409 company_archived`                                                  | anyone with the token            |
+| `PUT /account/companies/:id/members/:userId`    | `{role}`  | unchanged | a company admin on themselves with `agent`: 200 or `409 last_admin`; else unchanged (403)          | master; company admin on own row |
+| `DELETE /account/companies/:id/members/:userId` | none      | unchanged | a company admin on themselves: 204 or `409 last_admin`; a company they do not admin: 403 (was 404) | master; company admin            |
+| `POST /account/invitations`                     | unchanged | unchanged | a company they do not admin: 403 (was 404 for invisible ids)                                       | master; company admin            |
 
 ## Landing
 
@@ -174,40 +177,40 @@ A company admin can hand their admin role back or leave a company, never leaving
 
 ## Side effects
 
-| Item | Applies? | Where |
-| --- | --- | --- |
-| Audit sentence | yes - no new action; `member.role_changed` and `member.removed` now also come from an admin on themselves, the sentence must still read right | criteria 12, 13; `audit-sentences.test.ts` |
-| Access | yes - the whole feature | criteria 1, 4-10, 14, 15 (api tests with two companies) |
-| Error texts | yes - `agency_blocked`, `company_archived`, `last_admin` | criteria 7, 14 |
-| Screen or control | yes - two controls on Equipe, invite page message, tabs | criteria 7, 11-14, 17; e2e at 1280x800 and 390x844 |
-| Copy | yes | criteria 7, 14, 16 |
-| Logs | yes - one warning removed | criterion 18 |
-| Docs | yes | README first install, `apps/api/AGENTS.md` if it names the warning |
-| Decisions | yes | AD-048 |
-| Deploy | yes | after merge |
-| Tenant isolation, Queue, Realtime, Env var, Migration, Dependency, WhatsApp behaviour, Contact data, Paid service | no | nothing of the kind changes (removeMember's release publish exists) |
+| Item                                                                                                              | Applies?                                                                                                                                      | Where                                                               |
+| ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Audit sentence                                                                                                    | yes - no new action; `member.role_changed` and `member.removed` now also come from an admin on themselves, the sentence must still read right | criteria 12, 13; `audit-sentences.test.ts`                          |
+| Access                                                                                                            | yes - the whole feature                                                                                                                       | criteria 1, 4-10, 14, 15 (api tests with two companies)             |
+| Error texts                                                                                                       | yes - `agency_blocked`, `company_archived`, `last_admin`                                                                                      | criteria 7, 14                                                      |
+| Screen or control                                                                                                 | yes - two controls on Equipe, invite page message, tabs                                                                                       | criteria 7, 11-14, 17; e2e at 1280x800 and 390x844                  |
+| Copy                                                                                                              | yes                                                                                                                                           | criteria 7, 14, 16                                                  |
+| Logs                                                                                                              | yes - one warning removed                                                                                                                     | criterion 18                                                        |
+| Docs                                                                                                              | yes                                                                                                                                           | README first install, `apps/api/AGENTS.md` if it names the warning  |
+| Decisions                                                                                                         | yes                                                                                                                                           | AD-048                                                              |
+| Deploy                                                                                                            | yes                                                                                                                                           | after merge                                                         |
+| Tenant isolation, Queue, Realtime, Env var, Migration, Dependency, WhatsApp behaviour, Contact data, Paid service | no                                                                                                                                            | nothing of the kind changes (removeMember's release publish exists) |
 
 ## Out of scope
 
-| Excluded | Why |
-| --- | --- |
-| Redesign of Equipe and the agency screens | backlog items "Novo layout das telas" and "agência e empresa padrão" (ingest note) |
-| Throttle on the setup code keyed on `x-forwarded-for` | 05 review: harmless with a 20-character code |
-| `revokeInvitation` 410 `used` missing from 05's Surface table | documentation of an existing answer, not a defect |
-| A master leaving the agency | already covered by "never the last master" (05 criterion 23) |
+| Excluded                                                        | Why                                                                                          |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Redesign of Equipe and the agency screens                       | backlog items "Novo layout das telas" and "agência e empresa padrão" (ingest note)           |
+| Throttle on the setup code keyed on `x-forwarded-for`           | 05 review: harmless with a 20-character code                                                 |
+| `revokeInvitation` 410 `used` missing from 05's Surface table   | documentation of an existing answer, not a defect                                            |
+| A master leaving the agency                                     | already covered by "never the last master" (05 criterion 23)                                 |
 | Blocking the creation of an invitation into an archived company | masters manage archived companies on purpose (05 door 5); the accept refusal covers the harm |
 
 ## Assumptions
 
-| Assumption | Chosen default | Rationale | Confirmed? |
-| --- | --- | --- | --- |
-| Whether S2 (self demote / leave) is in | in, guarded by "another admin stays" | ingest scope lists it as optional | y |
-| Who counts as "another admin" | another `company_members` row with role `admin`; masters do not count | the ingest says "without leaving the company with no admin"; masters manage every company anyway | y |
-| Status code for blocked/archived on the invite | 409 with the two codes, invitation kept pending | the invitation is valid, the target is not: 410 is for dead tokens | y |
-| 403 for any company id an admin does not admin, existence never probed | constant 403 (AD-048) | no SECURITY DEFINER lookup, nothing leaks, 05 criterion 22 holds | y |
-| Copy of the invite refusals (Q3) | criterion 7 sentences, in `accountErrorText` | PO | y |
-| Copy of the self-service controls and `last_admin` (Q7) | criteria 11 and 14 as written | PO | y |
-| Password-change throttle | its own per-session counter, 10 failures per 15 min, still feeding the login counters | break H1 | y |
+| Assumption                                                             | Chosen default                                                                        | Rationale                                                                                        | Confirmed? |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------- |
+| Whether S2 (self demote / leave) is in                                 | in, guarded by "another admin stays"                                                  | ingest scope lists it as optional                                                                | y          |
+| Who counts as "another admin"                                          | another `company_members` row with role `admin`; masters do not count                 | the ingest says "without leaving the company with no admin"; masters manage every company anyway | y          |
+| Status code for blocked/archived on the invite                         | 409 with the two codes, invitation kept pending                                       | the invitation is valid, the target is not: 410 is for dead tokens                               | y          |
+| 403 for any company id an admin does not admin, existence never probed | constant 403 (AD-048)                                                                 | no SECURITY DEFINER lookup, nothing leaks, 05 criterion 22 holds                                 | y          |
+| Copy of the invite refusals (Q3)                                       | criterion 7 sentences, in `accountErrorText`                                          | PO                                                                                               | y          |
+| Copy of the self-service controls and `last_admin` (Q7)                | criteria 11 and 14 as written                                                         | PO                                                                                               | y          |
+| Password-change throttle                                               | its own per-session counter, 10 failures per 15 min, still feeding the login counters | break H1                                                                                         | y          |
 
 **Open questions:** none - all answered by the product-owner proxy (see Answers). Asked, with the defaults above as recommendations:
 Q1 is S2 (admin steps down or leaves) in; Q2 do masters count as "another admin"; Q3 409 codes for a blocked agency or archived company, invitation kept pending, and the two invite-page sentences of criterion 7; Q4 constant 403 for any company an admin does not admin (AD-048); Q5 what must never happen (the `## Must never` table); Q6 the per-session password-change counter; Q7 the copy of criteria 11 and 14 ("Passar para atendente", "Sair da empresa", "Esta empresa precisa de pelo menos um admin. Peça ao master da agência para tornar outra pessoa admin primeiro." (`accountErrorText`)).

@@ -8,6 +8,7 @@ import {
   inviteLink,
   limitText,
   parseLimitInput,
+  rolesText,
   safeNext,
   slugify,
   usageText,
@@ -114,5 +115,33 @@ describe('proxy methods (criterion 35, break H3)', () => {
       expect(new Headers(box.init?.headers).get('x-sb-csrf')).toBe('1');
       expect(box.init?.body).toBeTruthy();
     }
+  });
+});
+
+describe('29-accounts-security wording', () => {
+  it('role labels in the super-admin lookup, unknown codes as they are (criterion 16)', () => {
+    expect(
+      rolesText([
+        { name: 'Agência Alfa', roles: ['agent'] },
+        { name: 'Beta', roles: ['master', 'admin'] },
+        { name: 'Gama', roles: ['owner'] },
+      ]),
+    ).toBe('Agência Alfa (Atendente); Beta (Master da agência, Admin da empresa); Gama (owner)');
+    expect(rolesText([])).toBe('');
+  });
+
+  it('texts for the new codes (criteria 7, 14)', () => {
+    expect(accountErrorText('agency_blocked')).toBe(
+      'Este convite não pode ser aceito agora porque a agência está bloqueada. Fale com quem convidou você.',
+    );
+    expect(accountErrorText('company_archived')).toBe(
+      'Este convite não pode ser aceito agora porque a empresa foi arquivada. Fale com quem convidou você.',
+    );
+    expect(accountErrorText('last_admin')).toBe(
+      'Esta empresa precisa de pelo menos um admin. Peça ao master da agência para tornar outra pessoa admin primeiro.',
+    );
+    expect(accountErrorText('too_many_attempts')).toBe(
+      'Muitas tentativas. Tente de novo em alguns minutos.',
+    );
   });
 });

@@ -104,4 +104,22 @@ describe('Auditoria sentences', () => {
       'Renato marcou "Não usar bot" em um contato',
     );
   });
+
+  it('an admin stepping down or leaving reads as their own act (29-accounts-security criterion 19)', () => {
+    const s = (action: string, detail: Record<string, unknown>) =>
+      auditSentence({ ...item(action), detail });
+    expect(
+      s('member.role_changed', { name: 'Renato', role: 'agent', companyName: 'Loja', self: true }),
+    ).toBe('Renato passou a ser Atendente em Loja');
+    expect(s('member.removed', { name: 'Renato', companyName: 'Loja', self: true })).toBe(
+      'Renato saiu de Loja',
+    );
+    // someone else's change keeps the old sentences
+    expect(s('member.role_changed', { name: 'Ana', role: 'agent', companyName: 'Loja' })).toBe(
+      'Renato definiu Ana como Atendente em Loja',
+    );
+    expect(s('member.removed', { name: 'Ana', companyName: 'Loja' })).toBe(
+      'Renato removeu Ana de Loja',
+    );
+  });
 });

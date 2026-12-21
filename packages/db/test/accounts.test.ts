@@ -222,21 +222,17 @@ describe('roles (criteria 20, 22)', () => {
         as(carla, (tx) => createInvitation(tx, carla, { email: 'n3@x.com', role: 'master' })),
       ),
     ).toBe('403 forbidden');
-    // company Y of the same agency is not visible to her -> 404; Z of another agency -> 404
-    expect(
-      await err(
-        as(carla, (tx) =>
-          createInvitation(tx, carla, { email: 'n4@x.com', role: 'agent', companyId: id.y }),
+    // any company she does not admin -> 403, whatever the id (29 criterion 8, AD-048): sibling Y,
+    // Z of another agency, and an id that does not exist
+    for (const companyId of [id.y, id.z, '00000000-0000-4000-8000-000000000000']) {
+      expect(
+        await err(
+          as(carla, (tx) =>
+            createInvitation(tx, carla, { email: 'n4@x.com', role: 'agent', companyId }),
+          ),
         ),
-      ),
-    ).toBe('404 not_found');
-    expect(
-      await err(
-        as(carla, (tx) =>
-          createInvitation(tx, carla, { email: 'n5@x.com', role: 'agent', companyId: id.z }),
-        ),
-      ),
-    ).toBe('404 not_found');
+      ).toBe('403 forbidden');
+    }
   });
 
   it('a company admin sees no master invitation and no other company (RLS)', async () => {
@@ -260,8 +256,9 @@ describe('roles (criteria 20, 22)', () => {
     expect(await err(as(carla, (tx) => setMemberRole(tx, carla, id.x, id.ana, 'admin')))).toBe(
       '403 forbidden',
     );
+    // removing herself as X's only admin: 409 since 29-accounts-security (AD-048)
     expect(await err(as(carla, (tx) => removeMember(tx, carla, id.x, id.carla)))).toBe(
-      '403 forbidden',
+      '409 last_admin',
     );
     const mario = await manager(id.mario);
     await as(mario, (tx) => setMemberRole(tx, mario, id.y, id.ana, 'agent'));
@@ -906,5 +903,230 @@ describe('review fixes', () => {
         as(boss, (tx) => createInvitation(tx, boss, { email: 'two@zero.com', role: 'master' })),
       ),
     ).toBe('422 limit_reached');
+  });
+});
+
+describe('29-accounts-security', () => {
+  /** A fresh agency with companies P and Q; boss is master; p1, p2 admins of P; agent in P and Q. */
+  async function world(slug: string) {
+    return withSystem(owner.db, async (tx) => {
+      const [ag] = await tx.insert(agencies).values({ name: slug, slug }).returning();
+      if (!ag) throw new Error('seed');
+      const [p, q] = await tx
+        .insert(companies)
+        .values([
+          { agencyId: ag.id, name: `${slug}-P` },
+          { agencyId: ag.id, name: `${slug}-Q` },
+        ])
+        .returning();
+      if (!p || !q) throw new Error('seed');
+      const us = await tx
+        .insert(users)
+        .values(
+          ['boss', 'p1', 'p2', 'agent'].map((n) => ({
+            name: n,
+            email: `${n}@${slug}.com`,
+            passwordHash: 'x',
+          })),
+        )
+        .returning();
+      const [boss, p1, p2, agent] = us;
+      if (!boss || !p1 || !p2 || !agent) throw new Error('seed');
+      await tx.insert(agencyMembers).values({ agencyId: ag.id, userId: boss.id });
+      await tx.insert(companyMembers).values([
+        { agencyId: ag.id, companyId: p.id, userId: p1.id, role: 'admin' },
+        { agencyId: ag.id, companyId: p.id, userId: p2.id, role: 'admin' },
+        { agencyId: ag.id, companyId: p.id, userId: agent.id, role: 'agent' },
+        { agencyId: ag.id, companyId: q.id, userId: agent.id, role: 'agent' },
+      ]);
+      return { ag: ag.id, p: p.id, q: q.id, boss: boss.id, p1: p1.id, p2: p2.id, agent: agent.id };
+    });
+  }
+  const roleIn = async (companyId: string, userId: string) =>
+    (
+      await owner.db
+        .select()
+        .from(companyMembers)
+        .where(
+          sql`${companyMembers.companyId} = ${companyId} and ${companyMembers.userId} = ${userId}`,
+        )
+    )[0]?.role ?? null;
+  const accept = (token: string, sessionUser: { id: string; email: string } | null = null) =>
+    withSystem(owner.db, (tx) =>
+      acceptInvitation(tx, token, { sessionUser, name: 'Nova', password: 'longenoughpass' }),
+    );
+  const pending = async (token: string) =>
+    (await err(withSystem(owner.db, (tx) => viewInvitation(tx, token)))) === 'ok';
+
+  it('blocked agency: view and accept answer 409, nothing is written, the link stays pending (criteria 4, 6)', async () => {
+    const w = await world('blk');
+    const boss = await manager(w.boss);
+    const inv = await as(boss, (tx) =>
+      createInvitation(tx, boss, { email: 'new@blk.com', role: 'agent', companyId: w.p }),
+    );
+    const master = await as(boss, (tx) =>
+      createInvitation(tx, boss, { email: 'm2@blk.com', role: 'master' }),
+    );
+    // an existing account (Zed, of agency B) invited into Q
+    const zed = await as(boss, (tx) =>
+      createInvitation(tx, boss, { email: 'zed@x.com', role: 'agent', companyId: w.q }),
+    );
+    await withSystem(owner.db, (tx) => setAgencyStatus(tx, SUPER, w.ag, 'blocked'));
+    for (const t of [inv.token, master.token, zed.token]) {
+      expect(await err(withSystem(owner.db, (tx) => viewInvitation(tx, t)))).toBe(
+        '409 agency_blocked',
+      );
+    }
+    expect(await err(accept(inv.token))).toBe('409 agency_blocked');
+    expect(await err(accept(master.token))).toBe('409 agency_blocked');
+    expect(await err(accept(zed.token, { id: id.zed, email: 'zed@x.com' }))).toBe(
+      '409 agency_blocked',
+    );
+    expect(await owner.db.select().from(users).where(eq(users.email, 'new@blk.com'))).toEqual([]);
+    expect(await roleIn(w.q, id.zed)).toBeNull();
+    const accepted = await owner.db
+      .select()
+      .from(auditLog)
+      .where(sql`${auditLog.agencyId} = ${w.ag} and ${auditLog.action} = 'invitation.accepted'`);
+    expect(accepted).toEqual([]);
+    // unblocked: the same link works
+    await withSystem(owner.db, (tx) => setAgencyStatus(tx, SUPER, w.ag, 'active'));
+    expect(await pending(inv.token)).toBe(true);
+    expect((await accept(inv.token)).created).toBe(true);
+  });
+
+  it('archived company: 409 company_archived, blocked agency wins, and it works after unarchiving (criteria 5, 6)', async () => {
+    const w = await world('arc');
+    const boss = await manager(w.boss);
+    const inv = await as(boss, (tx) =>
+      createInvitation(tx, boss, { email: 'new@arc.com', role: 'admin', companyId: w.q }),
+    );
+    const master = await as(boss, (tx) =>
+      createInvitation(tx, boss, { email: 'm2@arc.com', role: 'master' }),
+    );
+    await as(boss, (tx) => setCompanyStatus(tx, boss, w.q, 'archived'));
+    expect(await err(withSystem(owner.db, (tx) => viewInvitation(tx, inv.token)))).toBe(
+      '409 company_archived',
+    );
+    expect(await err(accept(inv.token))).toBe('409 company_archived');
+    // a master invitation names no company: an archived company does not stop it
+    expect(await pending(master.token)).toBe(true);
+    await withSystem(owner.db, (tx) => setAgencyStatus(tx, SUPER, w.ag, 'blocked'));
+    expect(await err(accept(inv.token))).toBe('409 agency_blocked');
+    await withSystem(owner.db, (tx) => setAgencyStatus(tx, SUPER, w.ag, 'active'));
+    await as(boss, (tx) => setCompanyStatus(tx, boss, w.q, 'active'));
+    const r = await accept(inv.token);
+    expect(await roleIn(w.q, r.userId)).toBe('admin');
+  });
+
+  it('a company admin gets 403 for any company they do not admin, a master keeps 404 (criteria 8-10)', async () => {
+    const w = await world('scope');
+    const p1 = await manager(w.p1);
+    const nobody = '00000000-0000-4000-8000-000000000000';
+    for (const companyId of [w.q, id.z, nobody]) {
+      expect(
+        await err(
+          as(p1, (tx) => createInvitation(tx, p1, { email: 'a@s.com', role: 'agent', companyId })),
+        ),
+      ).toBe('403 forbidden');
+      expect(await err(as(p1, (tx) => removeMember(tx, p1, companyId, w.agent)))).toBe(
+        '403 forbidden',
+      );
+    }
+    expect(await roleIn(w.q, w.agent)).toBe('agent');
+    const boss = await manager(w.boss);
+    for (const companyId of [id.z, nobody]) {
+      expect(
+        await err(
+          as(boss, (tx) =>
+            createInvitation(tx, boss, { email: 'a@s.com', role: 'agent', companyId }),
+          ),
+        ),
+      ).toBe('404 not_found');
+      expect(await err(as(boss, (tx) => removeMember(tx, boss, companyId, w.agent)))).toBe(
+        '404 not_found',
+      );
+    }
+  });
+
+  it('an admin steps down while another admin stays; the last one gets 409 (criteria 12, 14)', async () => {
+    const w = await world('down');
+    const p1 = await manager(w.p1);
+    const row = await as(p1, (tx) => setMemberRole(tx, p1, w.p, w.p1, 'agent'));
+    expect(row.role).toBe('agent');
+    expect(await roleIn(w.p, w.p1)).toBe('agent');
+    const [a] = await owner.db
+      .select()
+      .from(auditLog)
+      .where(
+        sql`${auditLog.agencyId} = ${w.ag} and ${auditLog.action} = 'member.role_changed' and ${auditLog.targetId} = ${w.p1}`,
+      );
+    expect(a?.actorUserId).toBe(w.p1);
+    expect(a?.detail).toMatchObject({ role: 'agent', self: true, companyName: 'down-P' });
+    const p2 = await manager(w.p2);
+    expect(await err(as(p2, (tx) => setMemberRole(tx, p2, w.p, w.p2, 'agent')))).toBe(
+      '409 last_admin',
+    );
+    expect(await err(as(p2, (tx) => removeMember(tx, p2, w.p, w.p2)))).toBe('409 last_admin');
+    expect(await roleIn(w.p, w.p2)).toBe('admin');
+  });
+
+  it('an admin leaves: membership gone, conversations released, audited as self (criterion 13)', async () => {
+    const w = await world('leave');
+    const p1 = await manager(w.p1);
+    await as(p1, (tx) => removeMember(tx, p1, w.p, w.p1));
+    expect(await roleIn(w.p, w.p1)).toBeNull();
+    const [a] = await owner.db
+      .select()
+      .from(auditLog)
+      .where(sql`${auditLog.agencyId} = ${w.ag} and ${auditLog.action} = 'member.removed'`);
+    expect(a?.detail).toMatchObject({ self: true, companyName: 'leave-P' });
+  });
+
+  it('two admins stepping down at once: exactly one succeeds, the other gets 409 (criterion 14)', async () => {
+    for (const [i, mix] of [
+      [0, 'leave+leave'],
+      [1, 'leave+demote'],
+    ] as const) {
+      const w = await world(`race${i}`);
+      const p1 = await manager(w.p1);
+      const p2 = await manager(w.p2);
+      const r = await Promise.all([
+        err(as(p1, (tx) => removeMember(tx, p1, w.p, w.p1))),
+        err(
+          as<unknown>(p2, (tx) =>
+            mix === 'leave+leave'
+              ? removeMember(tx, p2, w.p, w.p2)
+              : setMemberRole(tx, p2, w.p, w.p2, 'agent'),
+          ),
+        ),
+      ]);
+      expect(r.sort()).toEqual(['409 last_admin', 'ok']);
+      const admins = await owner.db
+        .select()
+        .from(companyMembers)
+        .where(sql`${companyMembers.companyId} = ${w.p} and ${companyMembers.role} = 'admin'`);
+      expect(admins).toHaveLength(1);
+    }
+  });
+
+  it('a company admin still cannot raise anyone or touch another admin (criterion 15)', async () => {
+    const w = await world('q6');
+    const p1 = await manager(w.p1);
+    expect(await err(as(p1, (tx) => setMemberRole(tx, p1, w.p, w.agent, 'admin')))).toBe(
+      '403 forbidden',
+    );
+    expect(await err(as(p1, (tx) => setMemberRole(tx, p1, w.p, w.p2, 'agent')))).toBe(
+      '403 forbidden',
+    );
+    expect(await err(as(p1, (tx) => setMemberRole(tx, p1, w.p, w.p1, 'admin')))).toBe(
+      '403 forbidden',
+    );
+    expect(await err(as(p1, (tx) => removeMember(tx, p1, w.p, w.p2)))).toBe('403 forbidden');
+    expect(await err(as(p1, (tx) => removeMember(tx, p1, w.p, w.boss)))).toBe('404 not_found');
+    // stepped down to agent: no longer a manager of P at all
+    await as(p1, (tx) => setMemberRole(tx, p1, w.p, w.p1, 'agent'));
+    const access = await loadAccess(app.db, w.p1, null);
+    expect(managerOf(access, { id: w.p1, name: 'p1' })).toBeNull();
   });
 });
