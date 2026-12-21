@@ -360,6 +360,40 @@ try {
       })
       .returning();
     if (!conversation5) throw new Error('seed');
+    // 33-bot-fixes-reports: ended bot runs of two flows, yesterday, for Bots › Relatórios
+    const [triagem, vendas] = await tx
+      .insert(schema.botAgents)
+      .values([
+        { agencyId: agency.id, companyId: main.id, name: 'Triagem', flow: {}, flowVersion: 1 },
+        { agencyId: agency.id, companyId: main.id, name: 'Vendas', flow: {}, flowVersion: 1 },
+      ])
+      .returning();
+    if (!triagem || !vendas) throw new Error('seed');
+    const day = Date.now() - 86_400_000;
+    const ended: [string, string, string, string | null][] = [
+      [triagem.id, 'Triagem', 'end', null],
+      [triagem.id, 'Triagem', 'end', null],
+      [triagem.id, 'Triagem', 'handoff', null],
+      [triagem.id, 'Triagem', 'customer_asked', null],
+      [triagem.id, 'Triagem', 'idle', null],
+      [triagem.id, 'Triagem', 'human', null],
+      [triagem.id, 'Triagem', 'end', vendas.id],
+      [vendas.id, 'Vendas', 'limit', null],
+    ];
+    await tx.insert(schema.botRuns).values(
+      ended.map(([agentId, agentName, endReason, flowId], i) => ({
+        agencyId: agency.id,
+        companyId: main.id,
+        conversationId: conversation5.id,
+        agentId,
+        agentName,
+        flowVersion: 1,
+        state: { stepId: null, vars: {}, answers: [], retries: 0, ...(flowId ? { flowId } : {}) },
+        startedAt: new Date(day + i * 60_000),
+        endedAt: new Date(day + i * 60_000 + 30_000),
+        endReason,
+      })),
+    );
     return {
       manyDealsContactId: contact5.id,
       manyDealsConversationId: conversation5.id,

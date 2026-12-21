@@ -21,7 +21,7 @@ import {
 } from '@superbaileys/bot-engine';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { audit } from './accounts.js';
-import { BRIDGES_MAX, endRunsWhere, joinTexts } from './bot.js';
+import { BRIDGES_MAX, capTurn, endRunsWhere, joinTexts } from './bot.js';
 import type { Tx } from './client.js';
 import {
   assertCanManage,
@@ -40,6 +40,9 @@ export const AGENT_LIMIT = 20;
 export const AGENT_NAME_MAX = 60;
 export const KEYWORD_MAX = 40;
 export const KEYWORDS_MAX = 20;
+/** Bounds of `bot_agents.reentry_hours` (33-bot-fixes-reports door 1): a floor keeps the anti-loop. */
+export const REENTRY_HOURS_MIN = 1;
+export const REENTRY_HOURS_MAX = 168;
 
 export type EntryMode = 'always' | 'off_hours' | 'after_minutes';
 
@@ -63,6 +66,8 @@ export interface AgentDetail extends AgentItem {
   companyId: string;
   flow: Flow;
   maxMessages: number;
+  /** "Voltar a atender depois de" (33-bot-fixes-reports criterion 12, AD-050). */
+  reentryHours: number;
   handoffKeywords: string[];
   /** Every number of the company, for the link checklist (criterion 6). */
   companyNumbers: { id: string; label: string; agentId: string | null }[];
@@ -187,6 +192,7 @@ export async function getAgent(tx: Tx, actor: Actor, id: string): Promise<AgentD
     entry: entryOf(a),
     flow: a.flow as Flow,
     maxMessages: a.maxMessages,
+    reentryHours: a.reentryHours,
     handoffKeywords: a.handoffKeywords,
     numbers: nums.filter((n) => n.agentId === a.id).map((n) => ({ id: n.id, label: n.label })),
     companyNumbers: nums,
@@ -205,6 +211,7 @@ export interface AgentPatch {
     hours?: Record<string, string[]>;
   };
   maxMessages?: number;
+  reentryHours?: number;
   handoffKeywords?: string[];
   active?: boolean;
 }
@@ -328,6 +335,14 @@ export async function updateAgent(
     }
     set.maxMessages = patch.maxMessages;
     changed.push('maxMessages');
+  }
+  if (patch.reentryHours !== undefined) {
+    const h = patch.reentryHours;
+    if (!Number.isInteger(h) || h < REENTRY_HOURS_MIN || h > REENTRY_HOURS_MAX) {
+      throw new InboxError(422, 'invalid_reentry');
+    }
+    set.reentryHours = h;
+    changed.push('reentryHours');
   }
   if (patch.handoffKeywords !== undefined) {
     set.handoffKeywords = cleanKeywords(patch.handoffKeywords);
@@ -609,10 +624,10 @@ async function finishSim(
   let replies = joinTexts(result.texts);
   const max = input.maxMessages ?? 20;
   let end: string | undefined = result.end?.reason;
-  if (prev.messagesSent + replies.length > max) {
-    replies = replies.slice(0, Math.max(0, max - prev.messagesSent));
-    end = 'limit';
-  }
+  // the run's own limit rule (33-bot-fixes-reports criterion 6)
+  const capped = capTurn(prev.messagesSent, replies, max, end);
+  replies = capped.texts;
+  if (capped.limit) end = 'limit';
   return {
     replies,
     state: {

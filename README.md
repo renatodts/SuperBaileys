@@ -24,7 +24,7 @@ the conversation. Each company controls who can see its customers and which numb
 | [Inbox](#shared-inbox) · `/`                              | Claim a chat, leave a private note, send a voice message, answer WhatsApp groups with @mentions or hand off.     |
 | [Contacts](#crm-and-sales) · `/contacts`                  | Tag customers, define company-specific fields, review changes and preview CSV imports.                           |
 | [Sales](#crm-and-sales) · `/sales`                        | Create deals from chats and track value, stage and owner on a Kanban board.                                      |
-| [Bots](#bots-and-ai-agents) · `/bots`                     | Test a flow, add an optional AI step and hand the chat to a person with a summary.                               |
+| [Bots](#bots-and-ai-agents) · `/bots`                     | Test a flow, add an optional AI step, hand the chat to a person with a summary and read bot reports.             |
 | [Numbers](#whatsapp-numbers-baileys-gateway) · `/numbers` | Link a company number by QR code, monitor its connection and its history sync.                                   |
 | [Team](#accounts-and-access) · `/team`                    | Manage companies, invite teammates, review the audit log and set the [agency brand](#agency-domain-white-label). |
 | [Admin](#accounts-and-access) · `/admin`                  | Create agencies, set limits and configure installation-wide AI tools as a super-admin.                           |
@@ -137,6 +137,14 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   A company admin can save answers to contact fields, test a flow, set business hours and entry
   conditions, and assign one bot per number. A handoff leaves a private summary for the team.
   Disable bots for a contact or just the current chat in the contact panel (AD-032, AD-033).
+  A first message that already asks for a person (the flow's handoff words) gets only the handoff
+  reply. After a run ends, the bot waits the agent's **Voltar a atender depois de** hours (default
+  12) before it answers that conversation again, and never starts more than 3 runs a day in one
+  conversation (AD-050).
+- **Reports** (`/bots/reports`, AD-050) show, per flow and period (last 7, 30 or 90 days or
+  custom dates, in the company's time zone), how many runs each flow had, finished, handed off,
+  ended without an answer or with an error, lost to an attendant or were interrupted. Group by
+  the flow a run started in or the flow it ended in after bridges; open a row for its end reasons.
 - **AI chat** gives an agent a goal and a set of routes. The agent can continue the current
   flow, switch flows, hand the chat to a person or return no decision. Only the worker calls
   the model (AD-036).
@@ -336,7 +344,9 @@ linking any client's number, and after every Baileys upgrade, run this on a test
    the handoff, moves the chat to the waiting queue and leaves a private summary. On a WhatsApp
    Business test number, enable the greeting message under **Business tools** and write from a
    third phone. Check the history for an unexpected agent takeover. If the automatic greeting
-   ends the flow, report it and repeat the test with greetings off.
+   ends the flow, report it and repeat the test with greetings off. From a phone that has not
+   written yet, send “quero falar com um atendente” as the first message: only “Certo, vou chamar
+   um atendente.” arrives, with no welcome or menu, and the chat waits for a person (AD-050).
 8. Groups (24-wa-groups): add the test number and the other phone to a new WhatsApp group. Within
    a minute the group shows under **Groups** in the inbox with its name and participant count.
    Send a text from the other phone without mentioning the business: it appears with the author's

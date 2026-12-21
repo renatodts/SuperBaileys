@@ -1,17 +1,19 @@
 import type { Me } from '../../lib/types';
 
-/** The tabs of "Bots" (13-ai-agents criterion 30): flows, AI agents, skills (18-ai-tools), transcription (27) and, for masters, connections. */
+/** The tabs of "Bots" (13-ai-agents criterion 30): flows, AI agents, skills (18-ai-tools), reports (33), transcription (27) and, for masters, connections. */
 export function BotTabs({
   me,
   current,
 }: {
   me: Me;
-  current: 'flows' | 'ai' | 'skills' | 'transcription' | 'connections';
+  current: 'flows' | 'ai' | 'skills' | 'reports' | 'transcription' | 'connections';
 }) {
   const tabs = [
     { id: 'flows', label: 'Fluxos', href: '/bots' },
     { id: 'ai', label: 'Agentes de IA', href: '/bots/ai' },
     { id: 'skills', label: 'Skills', href: '/bots/skills' },
+    // 33-bot-fixes-reports criterion 18: the same people as "Fluxos"
+    { id: 'reports', label: 'Relatórios', href: '/bots/reports' },
     // 27-audio-transcription criterion 1: company admins and masters, like AI agents
     ...(me.canManageTeam
       ? [{ id: 'transcription', label: 'Transcrição', href: '/bots/transcription' }]
