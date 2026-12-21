@@ -1,7 +1,7 @@
 verified_sha: c4baec4
 fix_pass_sha: 613612f17c51f58a03e6265511eb2c88dc7abf7a
 
-# Review: 21-ai-review-fixes (pendências do review de IA)
+# Review: 21-ai-review-fixes (AI review follow-ups)
 
 **Verdict: ready after the fix pass.** A fresh reviewer sub-agent read `a2c447e..c4baec4` against
 the plan. No critical or high finding. Checked and holding: the Lua script is atomic (6 concurrent

@@ -1,6 +1,6 @@
-# Pendências do review de IA
+# AI review follow-ups (13-ai-agents notes)
 
-**Approved**: 2026-12-21 - product-owner proxy: "APROVO, com condições: 1. Rate limit: reaproveitar o `withinRate` que já existe em `ai-routes.ts` (as chaves `ai:models:user:<id>` e `ai:models:agency:<id>`). 2. Testes de redação: incluir um caso negativo de chave com hífens e segmentos curtos (ex. `abcd1234-efgh5678-…`); redigido ou registrado como risco aceito. 3. Assumptions: registrar que uma string com formato de UUID de terceiros, que não seja a chave da própria conexão, passa sem redação, e que isso é aceito." Conditions 1 and 2 are criteria 8 and 7; condition 3 is moot after the break-the-plan round: UUIDs are now replaced (stricter than the proxy accepted). (Approved by proxy under Renato's standing authorization of 2026-12-20)
+**Approved**: 2026-12-21 - product-owner proxy (answered in Portuguese before AD-041; translated): "APPROVED, with conditions: 1. Rate limit: reuse the existing `withinRate` in `ai-routes.ts` (keys `ai:models:user:<id>` and `ai:models:agency:<id>`), no second fixed-window mechanism. 2. Redaction tests: include a negative case of a key with hyphens and short segments (e.g. `abcd1234-efgh5678-...`), redacted or recorded as an accepted risk. 3. Assumptions: record that a third-party UUID-shaped string that is not the connection's own key passes unredacted, and that this is accepted." Conditions 1 and 2 are criteria 8 and 7; condition 3 is moot after the break-the-plan round: UUIDs are now replaced (stricter than the proxy accepted). (Approved by proxy under Renato's standing authorization of 2026-12-20)
 **Settled mid-build:** none
 **Side effects check:** all 18 rows walked against `a2c447e..HEAD` - applied: access (limit after the 404/403 checks, api test with a second agency), error texts (`models_rate_limited` in `aiErrorText`), screen and copy (one line under the model field, no new control), docs, deploy; no table, migration, queue, realtime, env var (`AI_TIMEOUT_MS` read only), audit, contact data, log line, dependency, WhatsApp behaviour or paid service - gap found and fixed: the api `timeoutMs` reaches the routes through `InboxDeps.ai.timeoutMs` (absent in tests = the 300 s maximum)
 **Docs check:** re-read `packages/shared/AGENTS.md` (entry `src/slots.ts` added), `packages/ai/AGENTS.md` (errors line), `apps/api/AGENTS.md`, `apps/worker/AGENTS.md`, `apps/web/AGENTS.md`, `docs/patterns/backend.md` (route step 8: `withinRate`, `takeSlot`), `docs/architecture.md` (no queue change) - `pnpm docs:check` green
@@ -21,8 +21,7 @@ notes, queued by Ingest as the dashboard Backlog item `review13`. Two are alread
 | Secret redaction also hides long model ids and request ids              | **open** - "gpt-4o-mini-2024-07-18" in a provider message becomes `•••`                                                        |
 | `GET /ai-connections/:id/models` has no rate limit                      | **open** - any company admin can make unbounded provider calls                                                                 |
 
-Who pays: masters and company admins testing agents (a wrong `test_busy`, unreadable "modelo não
-encontrado" errors) and the instance, whose outbound calls a company admin can multiply. MCP
+Who pays: masters and company admins testing agents (a wrong `test_busy`, unreadable model-not-found errors) and the instance, whose outbound calls a company admin can multiply. MCP
 (next in the AI line) opens more network access, so the guard work lands first.
 
 When this ships: an in-flight slot always frees itself after the longest call it can cover, even
@@ -76,8 +75,8 @@ is rate-limited per user and per agency. Request ids such as UUIDs and `req_...`
    `ai:models:user:<id>`, `ai:models:agency:<id>`). A test: user A makes 40 calls, user B of the
    same agency still gets 200.
 9. The limit SHALL be checked after access (404/403 stay as today) and before the provider call.
-   The agent editor's `loadModels` SHALL read `ApiError.code` and show `aiErrorText` of it ("Muitas
-   consultas de modelos. Aguarde um minuto.") under the model field, keeping it a plain text field;
+   The agent editor's `loadModels` SHALL read `ApiError.code` and show `aiErrorText` of it (too
+   many model lookups, wait a minute) under the model field, keeping it a plain text field;
    any other failure keeps today's text.
 10. The URL guard SHALL also block the IPv4-translated range `::ffff:0:0/96` (`::ffff:0:a.b.c.d`)
     when the IPv4 address it carries is private (break-the-plan note 9, one line, same file).
