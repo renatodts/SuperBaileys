@@ -41,7 +41,8 @@ describe('registry rules (criterion 16)', () => {
         expect(MAC_DEAD_KEY_CODES, s.id).not.toContain(s.keys.code);
         expect(s.keys.code, s.id).toMatch(/^(Key[A-Z]|ArrowUp|ArrowDown)$/);
       } else {
-        expect(['Enter', 'Escape', '?'], s.id).toContain(s.keys.key);
+        // Delete: only the flow canvas's selected arrow (49-flow-canvas criterion 8)
+        expect(['Enter', 'Escape', '?', 'Delete'], s.id).toContain(s.keys.key);
       }
     }
   });

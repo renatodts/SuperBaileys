@@ -92,6 +92,8 @@ export interface AgentDetail extends AgentItem {
   /** "Simular atendente" (43-bot-typing criterion 15). */
   simulate: { on: boolean; minSeconds: number; maxSeconds: number };
   handoffKeywords: string[];
+  /** Canvas positions (49-flow-canvas door 1); null = automatic. */
+  layout: { v: 1; nodes: Record<string, { x: number; y: number }> } | null;
   companyNumbers: { id: string; label: string; agentId: string | null }[];
   canManage: boolean;
 }
@@ -125,6 +127,8 @@ export interface SimResult {
   awaitingAi?: boolean;
   bridges?: string[];
   route?: string;
+  /** Steps of the edited flow this turn ran (49-flow-canvas door 3); absent from an old api. */
+  path?: { id: string; via?: string }[];
 }
 
 /** `POST /bot-agents/simulate-ai` (16-ai-step criterion 32). */

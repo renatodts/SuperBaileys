@@ -13,9 +13,10 @@ export type ShortcutId =
   | 'focus-box'
   | 'next-conversation'
   | 'prev-conversation'
-  | 'help';
+  | 'help'
+  | 'board-delete-arrow';
 
-export type ShortcutGroup = 'Mensagem' | 'Gravação' | 'Conversas';
+export type ShortcutGroup = 'Mensagem' | 'Gravação' | 'Conversas' | 'Fluxo';
 
 /**
  * When a shortcut is live: `idle` (not recording), `recording`, or `always`. Two shortcuts may
@@ -136,9 +137,23 @@ export const SHORTCUTS: readonly Shortcut[] = [
     keys: { key: '?' },
     handled: 'dispatch',
   },
+  {
+    // the flow canvas (49-flow-canvas criterion 8): the board handles it; Backspace too, for a Mac
+    id: 'board-delete-arrow',
+    label: 'Apagar a seta selecionada',
+    group: 'Fluxo',
+    when: 'always',
+    keys: { key: 'Delete' },
+    handled: 'native',
+  },
 ];
 
-export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = ['Mensagem', 'Gravação', 'Conversas'];
+export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
+  'Mensagem',
+  'Gravação',
+  'Conversas',
+  'Fluxo',
+];
 
 export function shortcut(id: ShortcutId): Shortcut {
   const s = SHORTCUTS.find((x) => x.id === id);
