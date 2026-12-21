@@ -166,6 +166,12 @@ export const requestJids = (f: Pick<WaHistoryFetch, 'chatJid' | 'chatJidAlt'>): 
   f.chatJidAlt ? [f.chatJid, f.chatJidAlt] : [f.chatJid];
 
 /** Waiting on-demand requests of one session, by every jid their answer may come under. */
+/** Forms of a request already asked before a cut handed its job back (47-history-teardown). */
+export function askedOf(data: unknown): 0 | 1 | 2 {
+  const n = (data as { asked?: unknown } | null)?.asked;
+  return n === 1 || n === 2 ? n : 0;
+}
+
 export class PendingAnswers {
   private readonly waiting = new Map<string, (chat: ChatHistory | null) => void>();
 
