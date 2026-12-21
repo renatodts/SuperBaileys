@@ -859,3 +859,74 @@
 .add-level {
   margin: 12px 0 0;
 }
+
+/* Own domain in Team > Branding (52-agency-domains) */
+.domain-card {
+  margin-top: 24px;
+}
+.domain-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.domain-problems {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+.domain-problems li,
+.domain-warn {
+  color: var(--amber);
+}
+.domain-record {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 8px 16px;
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.domain-record dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.domain-record dd {
+  display: flex;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 4px 0 0;
+}
+.domain-record code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.domain-card details {
+  margin-bottom: 12px;
+}
+.domain-record dd button {
+  flex: none;
+}
+.domain-card details > summary {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--accent);
+  font-weight: 500;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.domain-card details[open] .domain-record {
+  margin-top: 8px;
+}
+@media (max-width: 820px) {
+  .domain-record {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
