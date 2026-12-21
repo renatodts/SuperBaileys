@@ -26,7 +26,7 @@ export interface Preset {
   keyHeaders?: Record<string, string>;
   /**
    * Whether `/audio/transcriptions` gets `response_format=json` (default true). Mistral does not
-   * document the field, so its preset leaves it out (38-mistral-preset, AD-055).
+   * document the field, so its preset leaves it out (39-mistral-preset, AD-055).
    */
   transcribeResponseFormat?: boolean;
 }
