@@ -37,6 +37,8 @@ export interface ChatRequest {
   temperature?: number;
   maxTokens: number;
   tools?: ToolSpec[];
+  /** Overrides the client's timeout for this call; never sent (50-bot-builder criterion 4). */
+  timeoutMs?: number;
 }
 
 export interface ChatResult {
@@ -125,7 +127,7 @@ export function createAiClient(opts: AiClientOptions): AiClient {
   async function call(
     conn: Connection,
     path: string,
-    init: { method: 'GET' | 'POST'; body?: unknown; form?: FormData },
+    init: { method: 'GET' | 'POST'; body?: unknown; form?: FormData; timeoutMs?: number },
     onStatus: (status: number, text: string) => AiError | null,
   ): Promise<unknown> {
     const url = new URL(`${conn.baseUrl}${path}`);
@@ -143,7 +145,7 @@ export function createAiClient(opts: AiClientOptions): AiClient {
         ...(init.form ? { body: init.form } : {}),
         redirect: 'manual',
         dispatcher,
-        signal: AbortSignal.timeout(opts.timeoutMs),
+        signal: AbortSignal.timeout(init.timeoutMs ?? opts.timeoutMs),
       });
     } catch (err) {
       throw networkError(err);
@@ -226,7 +228,11 @@ export function createAiClient(opts: AiClientOptions): AiClient {
       const json = await call(
         conn,
         '/chat/completions',
-        { method: 'POST', body: chatBody(conn, req) },
+        {
+          method: 'POST',
+          body: chatBody(conn, req),
+          ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
+        },
         modelNotFound,
       );
       return parseChat(json);

@@ -1,0 +1,919 @@
+import { AiError } from '@superbaileys/ai/rules';
+import {
+  type AgentItem,
+  type AgentSettings,
+  type BuilderCatalog,
+  type BuilderDraft,
+  type BuilderItem,
+  type BuilderKind,
+  type BuilderMcpPick,
+  type CatalogAgent,
+  type CatalogFlow,
+  type CatalogModel,
+  type Flow,
+  type FlowItem,
+  type FlowSettings,
+  mcpKey,
+  type Problem,
+  problemForModel,
+  type Step,
+} from '@superbaileys/bot-engine';
+import { and, asc, desc, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm';
+import { audit } from './accounts.js';
+import {
+  type AiActor,
+  type AiAgentPatch,
+  type AiConfig,
+  createAiAgent,
+  deleteAiAgent,
+  updateAiAgent,
+  useConnection,
+  usedThisMonth,
+} from './ai.js';
+import { agentMcpPicks, agentMcpView, listMcpServers, readHidden } from './ai-mcp.js';
+import { listSkills } from './ai-skills.js';
+import { agentSkillIds, NAME_FIELD, readAiSettings, toolCatalog } from './ai-tools.js';
+import { type AgentPatch, createAgent, deleteAgent, updateAgent } from './bot-agents.js';
+import type { Tx } from './client.js';
+import type { FlowLayout } from './flow-layout.js';
+import { InboxError } from './inbox.js';
+import {
+  aiAgents,
+  aiConnections,
+  aiGlobalSkills,
+  aiSkills,
+  botAgents,
+  botBuilderApplies,
+  botRuns,
+  companies,
+  customFields,
+  kbDocuments,
+  pipelines,
+  stages,
+  tags,
+  users,
+  waGroups,
+  waNumbers,
+} from './schema.js';
+
+// The bot builder's storage side (50-bot-builder, AD-064): the catalog the model reads, the trial
+// of a proposal (always rolled back), "Aplicar" and its undo. Everything goes through the editors'
+// own functions, so a proposal can never store what a person could not save.
+
+/** The builder's share of a connection's monthly budget per company: the rest is the live bots'. */
+export const BUILDER_BUDGET_SHARE = 0.3;
+/** Applies kept per company for the undo (door 1). */
+export const BUILDER_APPLIES_KEPT = 20;
+
+/** Admin of the company (masters: any); 404 when not visible, 403 when not admin (criterion 2). */
+export function requireBuilder(a: AiActor, companyId: string): void {
+  const role = a.roleIn(companyId);
+  if (!role) throw new InboxError(404, 'not_found');
+  if (role !== 'admin') throw new InboxError(403, 'forbidden');
+}
+
+// ------------------------------------------------------------------ reading what is stored
+
+type FlowRow = typeof botAgents.$inferSelect;
+type AgentRow = typeof aiAgents.$inferSelect;
+
+const flowSettings = (r: FlowRow): FlowSettings => ({
+  name: r.name,
+  flow: r.flow as Flow,
+  entry: {
+    mode: r.entryMode,
+    minutes: r.entryMinutes,
+    timezone: r.timezone,
+    hours: r.hours as Record<string, string[]>,
+  },
+  maxMessages: r.maxMessages,
+  reentryHours: r.reentryHours,
+  simulate: { on: r.simulateTyping, minSeconds: r.replyDelayMinS, maxSeconds: r.replyDelayMaxS },
+  handoffKeywords: r.handoffKeywords,
+});
+
+async function agentSettings(tx: Tx, r: AgentRow): Promise<AgentSettings> {
+  return {
+    name: r.name,
+    connectionId: r.connectionId,
+    model: r.model,
+    instructions: r.instructions,
+    temperature: r.temperature === null ? null : Number(r.temperature),
+    maxTokens: r.maxTokens,
+    tools: r.tools,
+    crm: { fields: r.crm?.fields ?? [], tags: r.crm?.tags ?? [] },
+    skillIds: await agentSkillIds(tx, r.id),
+    mcpTools: await agentMcpPicks(tx, r.id),
+  };
+}
+
+const pairId = (m: { connectionId: string; model: string }) => `${m.connectionId} ${m.model}`;
+
+/**
+ * The (connection, model) pairs the builder may run on (criterion 3): those of the company's AI
+ * agents, most used first, then each connection's default model by name; only connections whose
+ * key can be read now.
+ */
+export async function builderModels(
+  tx: Tx,
+  a: AiActor,
+  cfg: AiConfig,
+  companyId: string,
+): Promise<CatalogModel[]> {
+  requireBuilder(a, companyId);
+  const conns = await tx
+    .select()
+    .from(aiConnections)
+    .where(eq(aiConnections.agencyId, a.agencyId))
+    .orderBy(asc(aiConnections.name), asc(aiConnections.id));
+  const usable = new Map<string, string>();
+  for (const c of conns) {
+    try {
+      await useConnection(tx, a, cfg, c.id, { masterOnly: false, companyIds: [companyId] });
+      usable.set(c.id, c.name);
+    } catch (err) {
+      if (!(err instanceof AiError)) throw err;
+    }
+  }
+  const used = await tx
+    .select({ connectionId: aiAgents.connectionId, model: aiAgents.model })
+    .from(aiAgents)
+    .where(eq(aiAgents.companyId, companyId));
+  const times = new Map<string, number>();
+  for (const u of used) times.set(pairId(u), (times.get(pairId(u)) ?? 0) + 1);
+  const out = new Map<string, CatalogModel>();
+  const add = (connectionId: string, model: string | null) => {
+    const connection = usable.get(connectionId);
+    if (!connection || !model?.trim()) return;
+    const m = { connectionId, connection, model };
+    out.set(pairId(m), m);
+  };
+  for (const u of [...used].sort(
+    (x, y) =>
+      (times.get(pairId(y)) ?? 0) - (times.get(pairId(x)) ?? 0) ||
+      pairId(x).localeCompare(pairId(y)),
+  )) {
+    add(u.connectionId, u.model);
+  }
+  for (const c of conns) add(c.id, c.defaultModel);
+  return [...out.values()];
+}
+
+/** Everything the company has that a proposal may use (criterion 6): no key, URL or contact. */
+export async function builderCatalog(
+  tx: Tx,
+  a: AiActor,
+  cfg: AiConfig,
+  companyId: string,
+): Promise<BuilderCatalog> {
+  requireBuilder(a, companyId);
+  const [co] = await tx
+    .select({ name: companies.name, timezone: companies.timezone })
+    .from(companies)
+    .where(eq(companies.id, companyId));
+  if (!co) throw new InboxError(404, 'not_found');
+  const nums = await tx
+    .select({ label: waNumbers.label, agentId: waNumbers.botAgentId })
+    .from(waNumbers)
+    .where(eq(waNumbers.companyId, companyId))
+    .orderBy(asc(waNumbers.label));
+  const flowRows = await tx
+    .select()
+    .from(botAgents)
+    .where(eq(botAgents.companyId, companyId))
+    .orderBy(asc(botAgents.name), asc(botAgents.id));
+  const agentRows = await tx
+    .select()
+    .from(aiAgents)
+    .where(eq(aiAgents.companyId, companyId))
+    .orderBy(asc(aiAgents.name), asc(aiAgents.id));
+  const flows: CatalogFlow[] = flowRows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    active: r.active,
+    updatedAt: r.updatedAt.toISOString(),
+    numbers: nums.filter((n) => n.agentId === r.id).map((n) => n.label),
+    settings: flowSettings(r),
+  }));
+  const agents: CatalogAgent[] = [];
+  for (const r of agentRows) {
+    agents.push({
+      id: r.id,
+      name: r.name,
+      updatedAt: r.updatedAt.toISOString(),
+      settings: await agentSettings(tx, r),
+    });
+  }
+  const hidden = await readHidden(tx, a.agencyId);
+  const skills = await listSkills(tx, a, companyId);
+  const mcp = await listMcpServers(tx, a, companyId);
+  const pickNames: Record<string, string> = {};
+  for (const s of skills.global) if (s.hidden) pickNames[s.id] = s.name;
+  const conns = await tx
+    .select({ id: aiConnections.id, name: aiConnections.name })
+    .from(aiConnections)
+    .where(eq(aiConnections.agencyId, a.agencyId));
+  for (const c of conns) pickNames[c.id] = c.name;
+  const servers = [
+    ...mcp.items.map((s) => ({ s, global: false })),
+    ...mcp.globals.filter((s) => !hidden.mcp.has(s.id)).map((s) => ({ s, global: true })),
+  ];
+  const picks = servers.flatMap(({ s, global }) =>
+    s.tools
+      .filter((t) => t.usable)
+      .map((t) => ({ serverId: s.id, global, tool: t.name, description: t.description })),
+  );
+  const views = await agentMcpView(tx, { agencyId: a.agencyId, companyId }, picks);
+  // labels of stored picks that are hidden or gone, for the preview only
+  const stored = agents.flatMap((x) => x.settings.mcpTools);
+  for (const v of await agentMcpView(tx, { agencyId: a.agencyId, companyId }, stored)) {
+    pickNames[mcpKey(v)] = v.label;
+  }
+  const fields = await tx
+    .select()
+    .from(customFields)
+    .where(eq(customFields.companyId, companyId))
+    .orderBy(asc(customFields.position), asc(customFields.id));
+  const tagRows = await tx
+    .select({ id: tags.id, name: tags.name })
+    .from(tags)
+    .where(eq(tags.companyId, companyId))
+    .orderBy(sql`lower(${tags.name})`, asc(tags.id));
+  const stageRows = await tx
+    .select({ name: stages.name })
+    .from(stages)
+    .innerJoin(pipelines, eq(pipelines.id, stages.pipelineId))
+    .where(and(eq(pipelines.companyId, companyId), pipelines.isDefault))
+    .orderBy(asc(stages.position));
+  const docs = await tx
+    .select({ title: kbDocuments.title })
+    .from(kbDocuments)
+    .where(eq(kbDocuments.companyId, companyId))
+    .orderBy(sql`lower(${kbDocuments.title})`);
+  return {
+    company: co.name,
+    timezone: co.timezone,
+    flows,
+    agents,
+    models: await builderModels(tx, a, cfg, companyId),
+    tools: toolCatalog(await readAiSettings(tx), hidden.tool)
+      // a default tool the agency hid is not offered at all; one that lacks setup says why
+      .filter((t) => !t.hidden)
+      .map((t) => ({
+        id: t.id,
+        label: t.label,
+        about: t.about,
+        ...(t.reason ? { reason: t.reason } : {}),
+      })),
+    skills: [
+      ...skills.skills.map((s) => ({ id: s.id, name: s.name, when: s.when })),
+      ...skills.global
+        .filter((s) => !hidden.skill.has(s.id))
+        .map((s) => ({ id: s.id, name: s.name, when: s.when })),
+    ],
+    mcp: views.map((v, i) => ({
+      serverId: v.serverId,
+      global: v.global,
+      tool: v.tool,
+      label: v.label,
+      description: picks[i]?.description ?? '',
+    })),
+    fields: fields.map((f) => ({
+      key: f.key,
+      label: f.label,
+      type: f.type,
+      options: Array.isArray(f.options) ? (f.options as string[]) : [],
+    })),
+    tags: tagRows,
+    stages: stageRows.map((s) => s.name),
+    documents: docs.map((d) => d.title),
+    numbers: nums.map((n) => n.label),
+    hiddenNames: pickNames,
+  };
+}
+
+/** Drops the draft's items whose stored version changed or went away (criterion 19). */
+export function freshDraft(
+  cat: BuilderCatalog,
+  draft: BuilderDraft,
+): { draft: BuilderDraft; dropped: string[] } {
+  const dropped: string[] = [];
+  const items = draft.items.filter((i) => {
+    const list: { id: string; name: string; updatedAt: string }[] =
+      i.kind === 'flow' ? cat.flows : cat.agents;
+    const stored = list.find((x) => x.id === i.id);
+    // a new item already stored was applied (in another tab): it is an existing item now
+    if (i.isNew ? !stored : stored?.updatedAt === i.base) return true;
+    dropped.push(stored?.name ?? i.patch.name ?? '');
+    return false;
+  });
+  return { draft: { ...draft, items }, dropped };
+}
+
+// ------------------------------------------------------------------ budget (criterion 4)
+
+/** Refuses once the builder used its share of the company's month on this connection. */
+export async function assertBuilderBudget(
+  tx: Tx,
+  companyId: string,
+  connectionId: string,
+  budget: number,
+): Promise<void> {
+  const used = await usedThisMonth(tx, companyId, connectionId, new Date(), 'builder');
+  if (used >= Math.floor(budget * BUILDER_BUDGET_SHARE)) {
+    throw new InboxError(429, 'builder_budget');
+  }
+}
+
+// ------------------------------------------------------------------ apply (criteria 16-20)
+
+export interface AppliedItem {
+  kind: BuilderKind;
+  id: string;
+  name: string;
+  created: boolean;
+}
+interface StoredItem extends AppliedItem {
+  after: string;
+  /** The previous values of what the apply changed; null for a created item. */
+  before: Record<string, unknown> | null;
+}
+
+/** A refusal that names the item it is about. */
+const refuse = (
+  status: InboxError['status'],
+  code: string,
+  item: string,
+  extra: Record<string, unknown> = {},
+) => new InboxError(status, code, { item, ...extra });
+
+async function lockItems(tx: Tx, companyId: string, items: { kind: BuilderKind; id: string }[]) {
+  const of = (kind: BuilderKind) => items.filter((i) => i.kind === kind).map((i) => i.id);
+  const flowIds = of('flow');
+  const agentIds = of('agent');
+  // one order for every caller: AI agents, then flows, each by id
+  const agents = agentIds.length
+    ? await tx
+        .select()
+        .from(aiAgents)
+        .where(and(eq(aiAgents.companyId, companyId), inArray(aiAgents.id, agentIds)))
+        .orderBy(asc(aiAgents.id))
+        .for('update')
+    : [];
+  const flows = flowIds.length
+    ? await tx
+        .select()
+        .from(botAgents)
+        .where(and(eq(botAgents.companyId, companyId), inArray(botAgents.id, flowIds)))
+        .orderBy(asc(botAgents.id))
+        .for('update')
+    : [];
+  return {
+    flows: new Map(flows.map((r) => [r.id, r])),
+    agents: new Map(agents.map((r) => [r.id, r])),
+  };
+}
+
+const sameStep = (a: Step | undefined, b: Step) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Tags and fields named by new or changed steps must exist in the company (criterion 18). */
+async function stepPickProblems(
+  tx: Tx,
+  companyId: string,
+  flow: Flow,
+  before: Flow | null,
+): Promise<Problem[]> {
+  const wanted: { stepId: string; tag?: string; field?: string }[] = [];
+  for (const [stepId, s] of Object.entries(flow.steps)) {
+    const was =
+      before && Object.hasOwn(before.steps, stepId) ? (before.steps[stepId] as Step) : undefined;
+    if (sameStep(was, s)) continue;
+    if (s.type === 'tag') wanted.push({ stepId, tag: s.tagId });
+    if (s.type === 'condition' && s.when.source === 'tag') {
+      wanted.push({ stepId, tag: s.when.key ?? '' });
+    }
+    if (s.type === 'condition' && s.when.source === 'field') {
+      wanted.push({ stepId, field: s.when.key ?? '' });
+    }
+    if (s.type === 'question' && s.save.to === 'field') wanted.push({ stepId, field: s.save.key });
+  }
+  if (wanted.length === 0) return [];
+  const tagIds = new Set(
+    (await tx.select({ id: tags.id }).from(tags).where(eq(tags.companyId, companyId))).map(
+      (t) => t.id,
+    ),
+  );
+  const keys = new Set(
+    (
+      await tx
+        .select({ key: customFields.key })
+        .from(customFields)
+        .where(eq(customFields.companyId, companyId))
+    ).map((f) => f.key),
+  );
+  return wanted.flatMap((w): Problem[] => {
+    if (w.tag !== undefined && !tagIds.has(w.tag)) {
+      return [{ stepId: w.stepId, code: 'missing_tag' }];
+    }
+    if (w.field !== undefined && !keys.has(w.field)) {
+      return [{ stepId: w.stepId, code: 'missing_field' }];
+    }
+    return [];
+  });
+}
+
+/** A pick the agency hid or that is not set up cannot be added (criterion 7); a stored one stays. */
+async function assertAddedPicks(
+  tx: Tx,
+  a: AiActor,
+  patch: AgentItem['patch'],
+  stored: AgentSettings | null,
+): Promise<void> {
+  const hidden = await readHidden(tx, a.agencyId);
+  const added = (patch.skillIds ?? []).filter((s) => !stored?.skillIds.includes(s));
+  if (added.some((s) => hidden.skill.has(s))) throw new InboxError(400, 'invalid_skills');
+  const offered = new Set<string>(
+    toolCatalog(await readAiSettings(tx), hidden.tool)
+      .filter((t) => t.available)
+      .map((t) => t.id),
+  );
+  const tools = (patch.tools ?? []).filter((t) => !stored?.tools.includes(t));
+  if (tools.some((t) => !offered.has(t))) throw new InboxError(400, 'invalid_tools');
+}
+
+const definedOnly = <T extends object>(o: T) =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as {
+    [K in keyof T]: Exclude<T[K], undefined>;
+  };
+
+/** The stored values of the keys a patch sets. */
+const previous = (settings: object, patch: object): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.keys(definedOnly(patch)).map((k) => [k, (settings as Record<string, unknown>)[k]]),
+  );
+
+async function named<T>(item: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof InboxError) throw refuse(err.status, err.code, item, err.detail);
+    throw err;
+  }
+}
+
+/** Stores the whole draft inside the caller's transaction, or throws and stores nothing. */
+async function storeDraft(
+  tx: Tx,
+  a: AiActor,
+  companyId: string,
+  draft: BuilderDraft,
+): Promise<StoredItem[]> {
+  requireBuilder(a, companyId);
+  if (draft.items.length === 0) throw new InboxError(400, 'invalid_request');
+  // the company row first, as the creates take it too: two applies never cross
+  await tx
+    .select({ id: companies.id })
+    .from(companies)
+    .where(eq(companies.id, companyId))
+    .for('update');
+  const rows = await lockItems(tx, companyId, draft.items);
+  const rowOf = (i: BuilderItem) => (i.kind === 'flow' ? rows.flows : rows.agents).get(i.id);
+  for (const i of draft.items) {
+    const row = rowOf(i);
+    if (i.isNew) {
+      if (row) throw refuse(409, 'already_applied', row.name);
+      if (!i.patch.name) throw new InboxError(400, 'invalid_request');
+    } else {
+      if (!row) throw refuse(409, 'builder_stale', i.patch.name ?? '');
+      if (row.updatedAt.toISOString() !== i.base) throw refuse(409, 'builder_stale', row.name);
+    }
+  }
+  const before = new Map<string, Record<string, unknown> | null>();
+  const agentItems = draft.items.filter((i): i is AgentItem => i.kind === 'agent');
+  const flowItems = draft.items.filter((i): i is FlowItem => i.kind === 'flow');
+  const label = (i: BuilderItem) => rowOf(i)?.name ?? i.patch.name ?? '';
+
+  // AI agents first, then every new flow, then the flows' content: names resolve in any order
+  for (const i of agentItems) {
+    await named(label(i), async () => {
+      const row = rows.agents.get(i.id);
+      const stored = row ? await agentSettings(tx, row) : null;
+      await assertAddedPicks(tx, a, i.patch, stored);
+      before.set(i.id, stored ? previous(stored, i.patch) : null);
+      if (i.isNew)
+        await createAiAgent(tx, a, { companyId, name: i.patch.name as string, id: i.id });
+      await updateAiAgent(tx, a, i.id, definedOnly(i.patch) as AiAgentPatch);
+    });
+  }
+  for (const i of flowItems) {
+    if (!i.isNew) continue;
+    await named(label(i), () =>
+      createAgent(tx, a, { companyId, name: i.patch.name as string, id: i.id }),
+    );
+  }
+  for (const i of flowItems) {
+    await named(label(i), async () => {
+      const row = rows.flows.get(i.id);
+      if (i.isNew && !i.patch.flow) {
+        throw new InboxError(422, 'invalid_flow', { problems: [{ code: 'no_steps' }] });
+      }
+      if (i.patch.flow) {
+        const stored = row ? (row.flow as Flow) : null;
+        const problems = await stepPickProblems(tx, companyId, i.patch.flow, stored);
+        if (problems.length > 0) throw new InboxError(422, 'invalid_flow', { problems });
+      }
+      before.set(
+        i.id,
+        row
+          ? {
+              ...previous(flowSettings(row), i.patch),
+              ...(i.patch.flow ? { layout: row.layout ?? null } : {}),
+            }
+          : null,
+      );
+      await updateAgent(tx, a, i.id, definedOnly(i.patch) as AgentPatch);
+    });
+  }
+  const after = await lockItems(tx, companyId, draft.items);
+  return [...agentItems, ...flowItems].map((i) => {
+    const row = (i.kind === 'flow' ? after.flows : after.agents).get(i.id);
+    if (!row) throw new Error('builder item not stored');
+    return {
+      kind: i.kind,
+      id: i.id,
+      name: row.name,
+      created: i.isNew,
+      after: row.updatedAt.toISOString(),
+      before: before.get(i.id) ?? null,
+    };
+  });
+}
+
+class Rollback extends Error {}
+
+/** Runs `fn` in a savepoint that is always rolled back; its refusal, if any, comes out. */
+async function onTrial(tx: Tx, fn: (sp: Tx) => Promise<unknown>): Promise<void> {
+  try {
+    await tx.transaction(async (sp) => {
+      await fn(sp as Tx);
+      throw new Rollback();
+    });
+  } catch (err) {
+    if (!(err instanceof Rollback)) throw err;
+  }
+}
+
+/** A primary-key clash on a pre-drawn id: the item exists already. */
+const isUnique = (err: unknown) => {
+  const e = err as { code?: string; cause?: { code?: string } };
+  return e.code === '23505' || e.cause?.code === '23505';
+};
+
+/** What "Aplicar" would answer, with nothing stored (criterion 9); null when it would work. */
+export async function tryDraft(
+  tx: Tx,
+  a: AiActor,
+  companyId: string,
+  draft: BuilderDraft,
+): Promise<InboxError | null> {
+  try {
+    await onTrial(tx, (sp) => storeDraft(sp, a, companyId, draft));
+    return null;
+  } catch (err) {
+    if (err instanceof InboxError) return err;
+    if (isUnique(err)) return new InboxError(409, 'already_applied');
+    throw err;
+  }
+}
+
+/** `POST /bot-builder/apply`: the whole draft or nothing, with its undo snapshot. */
+export async function applyDraft(
+  tx: Tx,
+  a: AiActor,
+  companyId: string,
+  draft: BuilderDraft,
+): Promise<{ applyId: string; items: AppliedItem[] }> {
+  let stored: StoredItem[];
+  try {
+    stored = await storeDraft(tx, a, companyId, draft);
+  } catch (err) {
+    if (isUnique(err)) throw new InboxError(409, 'already_applied');
+    throw err;
+  }
+  const [row] = await tx
+    .insert(botBuilderApplies)
+    .values({
+      agencyId: a.agencyId,
+      companyId,
+      userId: a.id,
+      summary: draft.summary,
+      items: stored,
+    })
+    .returning({ id: botBuilderApplies.id });
+  if (!row) throw new Error('apply not stored');
+  const keep = await tx
+    .select({ id: botBuilderApplies.id })
+    .from(botBuilderApplies)
+    .where(eq(botBuilderApplies.companyId, companyId))
+    .orderBy(desc(botBuilderApplies.createdAt), desc(botBuilderApplies.id))
+    .limit(BUILDER_APPLIES_KEPT);
+  await tx.delete(botBuilderApplies).where(
+    and(
+      eq(botBuilderApplies.companyId, companyId),
+      notInArray(
+        botBuilderApplies.id,
+        keep.map((k) => k.id),
+      ),
+    ),
+  );
+  await audit(tx, a, {
+    agencyId: a.agencyId,
+    companyId,
+    action: 'bot_builder.apply',
+    targetType: 'bot_builder_apply',
+    targetId: row.id,
+    detail: {
+      created: stored.filter((i) => i.created).map((i) => i.name),
+      changed: stored.filter((i) => !i.created).map((i) => i.name),
+    },
+  });
+  return { applyId: row.id, items: stored.map(publicItem) };
+}
+
+const publicItem = ({ kind, id, name, created }: AppliedItem): AppliedItem => ({
+  kind,
+  id,
+  name,
+  created,
+});
+
+// ------------------------------------------------------------------ undo (criteria 21-23)
+
+/** The stored picks that still exist, so a restored agent is savable; the rest is named. */
+async function restorable(
+  tx: Tx,
+  a: AiActor,
+  companyId: string,
+  row: AgentRow,
+  before: Record<string, unknown>,
+): Promise<{ patch: AiAgentPatch; dropped: string[] }> {
+  const patch = { ...before } as AiAgentPatch;
+  const dropped: string[] = [];
+  if (patch.skillIds?.length) {
+    const own = await tx
+      .select({ id: aiSkills.id })
+      .from(aiSkills)
+      .where(and(eq(aiSkills.companyId, companyId), inArray(aiSkills.id, patch.skillIds)));
+    const glob = await tx
+      .select({ id: aiGlobalSkills.id })
+      .from(aiGlobalSkills)
+      .where(inArray(aiGlobalSkills.id, patch.skillIds));
+    const live = new Set([...own, ...glob].map((s) => s.id));
+    const kept = patch.skillIds.filter((s) => live.has(s));
+    if (kept.length < patch.skillIds.length) dropped.push('skills');
+    patch.skillIds = kept;
+  }
+  if (patch.crm) {
+    const keys = new Set([
+      NAME_FIELD,
+      ...(
+        await tx
+          .select({ key: customFields.key })
+          .from(customFields)
+          .where(eq(customFields.companyId, companyId))
+      ).map((f) => f.key),
+    ]);
+    const ids = new Set(
+      (await tx.select({ id: tags.id }).from(tags).where(eq(tags.companyId, companyId))).map(
+        (t) => t.id,
+      ),
+    );
+    const crm = {
+      fields: patch.crm.fields.filter((k) => keys.has(k)),
+      tags: patch.crm.tags.filter((t) => ids.has(t)),
+    };
+    if (crm.fields.length < patch.crm.fields.length) dropped.push('campos');
+    if (crm.tags.length < patch.crm.tags.length) dropped.push('etiquetas');
+    patch.crm = crm;
+  }
+  if (patch.mcpTools?.length) {
+    const current = new Set((await agentMcpPicks(tx, row.id)).map(mcpKey));
+    const views = await agentMcpView(tx, { agencyId: a.agencyId, companyId }, patch.mcpTools);
+    const kept: BuilderMcpPick[] = views
+      .filter((v) => v.available || current.has(mcpKey(v)))
+      .map((v) => ({ serverId: v.serverId, global: v.global, tool: v.tool }));
+    if (kept.length < patch.mcpTools.length) dropped.push('ferramentas MCP');
+    patch.mcpTools = kept;
+  }
+  return { patch, dropped };
+}
+
+async function undoStored(
+  tx: Tx,
+  a: AiActor,
+  companyId: string,
+  items: StoredItem[],
+): Promise<string[]> {
+  await tx
+    .select({ id: companies.id })
+    .from(companies)
+    .where(eq(companies.id, companyId))
+    .for('update');
+  const rows = await lockItems(tx, companyId, items);
+  const rowOf = (i: StoredItem) => (i.kind === 'flow' ? rows.flows : rows.agents).get(i.id);
+  const block = (names: string[]) =>
+    new InboxError(409, 'undo_blocked', { items: [...new Set(names)] });
+  const changed = items.filter((i) => rowOf(i)?.updatedAt.toISOString() !== i.after);
+  if (changed.length > 0) throw block(changed.map((i) => rowOf(i)?.name ?? i.name));
+
+  const created = items.filter((i) => i.created);
+  const newFlows = created.filter((i) => i.kind === 'flow').map((i) => i.id);
+  if (newFlows.length > 0) {
+    const busy = new Set<string>();
+    const nums = await tx
+      .select({ id: waNumbers.botAgentId })
+      .from(waNumbers)
+      .where(and(eq(waNumbers.companyId, companyId), inArray(waNumbers.botAgentId, newFlows)));
+    const groups = await tx
+      .select({ id: waGroups.botAgentId })
+      .from(waGroups)
+      .where(and(eq(waGroups.companyId, companyId), inArray(waGroups.botAgentId, newFlows)));
+    const inside = sql<string | null>`${botRuns.state}->>'flowId'`;
+    const runs = await tx
+      .select({ agentId: botRuns.agentId, flowId: inside })
+      .from(botRuns)
+      .where(
+        and(
+          eq(botRuns.companyId, companyId),
+          isNull(botRuns.endedAt),
+          or(inArray(botRuns.agentId, newFlows), inArray(inside, newFlows)),
+        ),
+      );
+    for (const x of [...nums, ...groups]) if (x.id) busy.add(x.id);
+    for (const r of runs) {
+      if (r.agentId) busy.add(r.agentId);
+      if (r.flowId) busy.add(r.flowId);
+    }
+    const names = created.filter((i) => busy.has(i.id)).map((i) => i.name);
+    if (names.length > 0) throw block(names);
+  }
+
+  const dropped: string[] = [];
+  const restore = async (i: StoredItem, fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+    } catch (err) {
+      // an agent, flow, connection or name the previous content needs is gone or taken
+      if (err instanceof InboxError) throw block([i.name]);
+      throw err;
+    }
+  };
+  for (const i of items) {
+    if (i.created || i.kind !== 'agent' || !i.before) continue;
+    const before = i.before;
+    await restore(i, async () => {
+      const r = await restorable(tx, a, companyId, rows.agents.get(i.id) as AgentRow, before);
+      if (r.dropped.length > 0) dropped.push(`${i.name}: ${r.dropped.join(', ')}`);
+      await updateAiAgent(tx, a, i.id, r.patch);
+    });
+  }
+  for (const i of items) {
+    if (i.created || i.kind !== 'flow' || !i.before) continue;
+    const { layout, ...before } = i.before as Record<string, unknown> & {
+      layout?: FlowLayout | null;
+    };
+    await restore(i, () =>
+      updateAgent(tx, a, i.id, {
+        ...(before as AgentPatch),
+        ...(layout !== undefined ? { layout } : {}),
+      }),
+    );
+  }
+
+  // with the previous content back, nobody outside this apply may still name a created item
+  if (created.length > 0) {
+    const gone = new Set(created.map((i) => i.id));
+    const others = await tx
+      .select({ id: botAgents.id, flow: botAgents.flow })
+      .from(botAgents)
+      .where(eq(botAgents.companyId, companyId));
+    const named = new Set<string>();
+    for (const f of others) {
+      if (gone.has(f.id)) continue;
+      for (const s of Object.values((f.flow as Flow).steps ?? {})) {
+        const id = s.type === 'bridge' ? s.flowId : s.type === 'ai' ? s.agentId : '';
+        if (gone.has(id)) named.add(id);
+      }
+    }
+    if (named.size > 0) throw block(created.filter((i) => named.has(i.id)).map((i) => i.name));
+    for (const i of created) if (i.kind === 'flow') await deleteAgent(tx, a, i.id);
+    for (const i of created) if (i.kind === 'agent') await deleteAiAgent(tx, a, i.id);
+  }
+  return dropped;
+}
+
+async function newestApply(tx: Tx, companyId: string, lock = false) {
+  const q = tx
+    .select()
+    .from(botBuilderApplies)
+    .where(and(eq(botBuilderApplies.companyId, companyId), isNull(botBuilderApplies.undoneAt)))
+    .orderBy(desc(botBuilderApplies.createdAt), desc(botBuilderApplies.id))
+    .limit(1);
+  const [row] = lock ? await q.for('update') : await q;
+  return row ?? null;
+}
+
+export interface LastApply {
+  id: string;
+  at: string;
+  by: string | null;
+  items: AppliedItem[];
+}
+
+/** The apply "Desfazer" would undo now; null when there is none or it would be refused. */
+export async function lastApply(tx: Tx, a: AiActor, companyId: string): Promise<LastApply | null> {
+  requireBuilder(a, companyId);
+  const row = await newestApply(tx, companyId);
+  if (!row) return null;
+  const items = row.items as StoredItem[];
+  try {
+    await onTrial(tx, (sp) => undoStored(sp, a, companyId, items));
+  } catch (err) {
+    if (err instanceof InboxError) return null;
+    throw err;
+  }
+  const [u] = row.userId
+    ? await tx.select({ name: users.name }).from(users).where(eq(users.id, row.userId))
+    : [];
+  return {
+    id: row.id,
+    at: row.createdAt.toISOString(),
+    by: u?.name ?? null,
+    items: items.map(publicItem),
+  };
+}
+
+/** `POST /bot-builder/applies/:id/undo`: only the company's newest apply (criterion 21). */
+export async function undoApply(
+  tx: Tx,
+  a: AiActor,
+  id: string,
+): Promise<{ companyId: string; items: AppliedItem[]; dropped: string[] }> {
+  const [found] = await tx
+    .select({ companyId: botBuilderApplies.companyId })
+    .from(botBuilderApplies)
+    .where(eq(botBuilderApplies.id, id));
+  if (!found) throw new InboxError(404, 'not_found');
+  const { companyId } = found;
+  requireBuilder(a, companyId);
+  const row = await newestApply(tx, companyId, true);
+  if (!row || row.id !== id) throw new InboxError(409, 'undo_blocked', { items: [] });
+  const items = row.items as StoredItem[];
+  const dropped = await undoStored(tx, a, companyId, items);
+  await tx
+    .update(botBuilderApplies)
+    .set({ undoneAt: new Date() })
+    .where(eq(botBuilderApplies.id, id));
+  await audit(tx, a, {
+    agencyId: a.agencyId,
+    companyId,
+    action: 'bot_builder.undo',
+    targetType: 'bot_builder_apply',
+    targetId: id,
+    detail: {
+      deleted: items.filter((i) => i.created).map((i) => i.name),
+      restored: items.filter((i) => !i.created).map((i) => i.name),
+    },
+  });
+  return { companyId, items: items.map(publicItem), dropped };
+}
+
+// ------------------------------------------------------------------ refusals for the model
+
+const REFUSAL: Record<string, string> = {
+  name_taken: 'o nome já está em uso; escolha outro',
+  invalid_name: 'nome inválido (1 a 60 caracteres)',
+  limit_reached: 'a empresa chegou ao limite de itens deste tipo; mude um existente',
+  invalid_instructions: 'as instruções passam de 20000 caracteres',
+  invalid_temperature: 'temperatura de 0 a 2, com até 2 casas',
+  invalid_max_tokens: 'maxTokens de 1 a 8000',
+  invalid_model: 'modelo inválido',
+  invalid_connection: 'conexão de IA inválida',
+  invalid_tools: 'ferramenta inválida ou indisponível',
+  invalid_crm: 'campo ou etiqueta inválido',
+  invalid_skills: 'skill inválida ou mais de 20 skills',
+  invalid_mcp_tools: 'ferramenta MCP inválida ou mais de 30',
+  invalid_reentry: 'voltarDepoisHoras de 1 a 168',
+  invalid_reply_delay: 'simularAtendente: segundos de 1 a 120, mínimo menor ou igual ao máximo',
+  invalid_request: 'algum valor está fora do permitido (nome, horário, limite ou palavras)',
+};
+
+/** A trial's refusal in words the model can act on (criterion 9). */
+export function refusalForModel(err: InboxError): string {
+  const extra = (err.detail ?? {}) as { item?: string; problems?: Problem[] };
+  const at = extra.item ? `"${extra.item}": ` : '';
+  if (err.code === 'invalid_flow' && extra.problems) {
+    return `${at}${extra.problems.slice(0, 20).map(problemForModel).join('; ')}`;
+  }
+  return `${at}${REFUSAL[err.code] ?? err.code}`;
+}
