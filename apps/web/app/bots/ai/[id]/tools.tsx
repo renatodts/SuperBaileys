@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { CRM_TOOL_IDS, type ToolItem } from '../../../../lib/ai';
 import { api } from '../../../../lib/client';
 import type { FieldDef, TagDef } from '../../../../lib/crm';
+import type { McpPick } from '../../../../lib/mcp';
 
 // The agent's "Ferramentas", "Campos que a IA pode ler e salvar", "Etiquetas que a IA pode usar"
 // and "Skills" (18-ai-tools criteria 1, 2, 13a, 23). Rules stay in the api; this only picks.
@@ -12,6 +13,8 @@ export interface ToolChoice {
   tools: string[];
   crm: { fields: string[]; tags: string[] };
   skillIds: string[];
+  /** 35-mcp-servers criterion 12. */
+  mcpTools: McpPick[];
 }
 
 interface SkillOption {

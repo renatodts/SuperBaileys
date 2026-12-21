@@ -46,6 +46,8 @@ export function testExecutor(input: {
   skills: SkillRef[];
   timeZone: string;
   io: TestToolIo;
+  /** 35-mcp-servers criterion 20: real read-only company tools, the rest simulated. */
+  mcp?: (name: string, args: Record<string, unknown>) => Promise<ToolOutcome>;
 }) {
   return createToolExecutor({
     offered: new Set(input.offered),
@@ -55,16 +57,19 @@ export function testExecutor(input: {
     crm: async (tool, args) => simulatedCrm(tool, args),
     readPage: input.io.readPage,
     search: input.io.search,
+    ...(input.mcp ? { mcp: input.mcp } : {}),
   });
 }
 
 /** The tools of a test turn as the testers show them (criterion 12). */
 export function toolLines(
   tools: { name: string; ok: boolean; simulated: boolean; content: string }[],
+  /** MCP model names to "MCP <server>: <tool>" (35-mcp-servers criterion 19). */
+  mcpLabels: ReadonlyMap<string, string> = new Map(),
 ) {
   return tools.map((t) => ({
     name: t.name,
-    label: toolLabel(t.name),
+    label: mcpLabels.get(t.name) ?? toolLabel(t.name),
     ok: t.ok,
     simulated: t.simulated,
     result: resultPreview(t.content),

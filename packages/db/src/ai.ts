@@ -8,6 +8,14 @@ import {
 } from '@superbaileys/ai/rules';
 import { and, asc, count, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
+import {
+  agentMcpPicks,
+  agentMcpView,
+  checkAgentMcp,
+  type McpPick,
+  type McpPickView,
+  setAgentMcp,
+} from './ai-mcp.js';
 import { agentSkillIds, checkAgentTools, livePicks, setAgentSkills } from './ai-tools.js';
 import type { CompanyRole } from './auth.js';
 import { flowsUsingAiAgent } from './bot-agents.js';
@@ -646,10 +654,23 @@ export interface AiAgentDetail {
   tools: string[];
   crm: { fields: string[]; tags: string[] };
   skillIds: string[];
+  /** 35-mcp-servers criterion 12: ticked MCP tools, each available or why not. */
+  mcpTools: McpPickView[];
   updatedAt: string;
 }
 
-const detailOf = (r: typeof aiAgents.$inferSelect, skillIds: string[]): AiAgentDetail => ({
+async function fullDetail(tx: Tx, r: typeof aiAgents.$inferSelect): Promise<AiAgentDetail> {
+  const picks = await agentMcpPicks(tx, r.id);
+  return {
+    ...detailOf(r, await agentSkillIds(tx, r.id)),
+    mcpTools: await agentMcpView(tx, r, picks),
+  };
+}
+
+const detailOf = (
+  r: typeof aiAgents.$inferSelect,
+  skillIds: string[],
+): Omit<AiAgentDetail, 'mcpTools'> => ({
   id: r.id,
   companyId: r.companyId,
   name: r.name,
@@ -754,7 +775,7 @@ async function agentRow(tx: Tx, a: AiActor, id: string, lock = false) {
 
 export async function getAiAgent(tx: Tx, a: AiActor, id: string): Promise<AiAgentDetail> {
   const row = await agentRow(tx, a, id);
-  return detailOf(row, await agentSkillIds(tx, row.id));
+  return fullDetail(tx, row);
 }
 
 export interface AiAgentDraft {
@@ -806,6 +827,7 @@ export interface AiAgentPatch {
   tools?: string[];
   crm?: { fields: string[]; tags: string[] };
   skillIds?: string[];
+  mcpTools?: McpPick[];
 }
 
 export async function updateAiAgent(
@@ -847,6 +869,10 @@ export async function updateAiAgent(
   };
   const skills = await checkAgentTools(tx, row.companyId, toolsIn);
   if (patch.skillIds !== undefined) await setAgentSkills(tx, row, skills);
+  if (patch.mcpTools !== undefined) {
+    const mcp = await checkAgentMcp(tx, row, patch.mcpTools, await agentMcpPicks(tx, id));
+    await setAgentMcp(tx, row, mcp);
+  }
   const [updated] = await tx
     .update(aiAgents)
     .set({ name, ...draft, tools: toolsIn.tools, crm: toolsIn.crm, updatedAt: new Date() })
@@ -860,7 +886,7 @@ export async function updateAiAgent(
     targetId: id,
     detail: { name, fields },
   });
-  return detailOf(updated ?? row, await agentSkillIds(tx, id));
+  return fullDetail(tx, updated ?? row);
 }
 
 export async function duplicateAiAgent(tx: Tx, a: AiActor, id: string): Promise<{ id: string }> {
@@ -905,6 +931,8 @@ export async function duplicateAiAgent(tx: Tx, a: AiActor, id: string): Promise<
       global: links.flatMap((l) => (l.globalSkillId ? [l.globalSkillId] : [])),
     },
   );
+  // 35-mcp-servers criterion 21: the copy keeps the MCP picks
+  await setAgentMcp(tx, { ...src, id: row.id }, await agentMcpPicks(tx, src.id));
   await audit(tx, a, {
     agencyId: src.agencyId,
     companyId: src.companyId,

@@ -13,6 +13,7 @@ import { ApiError, api } from '../../../../lib/client';
 import type { Me } from '../../../../lib/types';
 import { TopBar } from '../../../chrome';
 import { ConfirmButton, ErrorLine } from '../../../ui';
+import { AgentMcpTools } from './mcp';
 import { AiTester } from './tester';
 import { AgentTools, type ToolChoice } from './tools';
 
@@ -34,7 +35,12 @@ const draftOf = (a: AiAgentDetail): Draft => ({
   instructions: a.instructions,
   temperature: a.temperature === null ? '' : String(a.temperature),
   maxTokens: String(a.maxTokens),
-  choice: { tools: a.tools, crm: a.crm, skillIds: a.skillIds },
+  choice: {
+    tools: a.tools,
+    crm: a.crm,
+    skillIds: a.skillIds,
+    mcpTools: a.mcpTools.map((t) => ({ serverId: t.serverId, global: t.global, tool: t.tool })),
+  },
 });
 
 /** The draft as the api takes it, or the code of the field typed wrong (review fix). */
@@ -157,6 +163,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
           tools: draft.choice.tools,
           crm: draft.choice.crm,
           skillIds: draft.choice.skillIds,
+          mcpTools: draft.choice.mcpTools,
         },
       });
       setAgent(saved);
@@ -309,6 +316,12 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
               value={draft.choice}
               onChange={(choice) => set({ choice })}
             />
+            <AgentMcpTools
+              companyId={agent.companyId}
+              value={draft.choice.mcpTools}
+              saved={agent.mcpTools}
+              onChange={(mcpTools) => set({ choice: { ...draft.choice, mcpTools } })}
+            />
           </div>
           <AiTester
             companyId={agent.companyId}
@@ -323,6 +336,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                     maxTokens: checked.maxTokens,
                     tools: draft.choice.tools,
                     skillIds: draft.choice.skillIds,
+                    mcpTools: draft.choice.mcpTools,
                   }
                 : null
             }

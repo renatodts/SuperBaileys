@@ -128,3 +128,29 @@ export const deleteServerQuestion = (name: string, agents: number) =>
     : `Excluir "${name}"?`;
 
 export const toolLabel = (t: McpTool) => t.title || t.name;
+
+// ------------------------------------------------------------------ agent picks (S2)
+
+export const MCP_TOOLS_PER_AGENT = 30;
+
+export interface McpPick {
+  serverId: string;
+  global: boolean;
+  tool: string;
+}
+
+export interface McpPickView extends McpPick {
+  serverName: string;
+  label: string;
+  available: boolean;
+  reason?: string;
+}
+
+export const pickKey = (p: McpPick) => `${p.global ? 'g' : 'c'}:${p.serverId}:${p.tool}`;
+
+/** Ticks or unticks one tool, keeping the order of the others. */
+export function togglePick(list: McpPick[], p: McpPick, on: boolean): McpPick[] {
+  const k = pickKey(p);
+  const rest = list.filter((x) => pickKey(x) !== k);
+  return on ? [...rest, { serverId: p.serverId, global: p.global, tool: p.tool }] : rest;
+}

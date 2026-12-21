@@ -875,6 +875,8 @@ export async function checkAgentMcp(
   tx: Tx,
   agent: { agencyId: string; companyId: string },
   picks: McpPick[],
+  /** Picks already stored stay even when hidden or gone (criterion 25: unhiding restores). */
+  keep: McpPick[] = [],
 ): Promise<McpPick[]> {
   const invalid = () => new InboxError(400, 'invalid_mcp_tools');
   if (!Array.isArray(picks) || picks.length > MCP_TOOLS_PER_AGENT) throw invalid();
@@ -888,8 +890,10 @@ export async function checkAgentMcp(
     keys.add(k);
   }
   if (picks.length === 0) return [];
-  const servers = await usableServers(tx, agent, picks);
-  for (const p of picks) {
+  const kept = new Set(keep.map((p) => `${p.global}:${p.serverId}:${p.tool}`));
+  const added = picks.filter((p) => !kept.has(`${p.global}:${p.serverId}:${p.tool}`));
+  const servers = await usableServers(tx, agent, added);
+  for (const p of added) {
     const s = servers.get(`${p.global}:${p.serverId}`);
     const t = s?.tools.find((x) => x.name === p.tool);
     if (!s || s.hidden || !t || !toolView(p.serverId, p.global, t).usable) throw invalid();
