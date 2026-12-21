@@ -9,6 +9,7 @@ export type PresetId =
   | 'openrouter'
   | 'groq'
   | 'mistral'
+  | 'cloudflare'
   | 'litellm'
   | 'ollama'
   | 'custom';
@@ -34,6 +35,13 @@ export interface Preset {
    * real WhatsApp voice note (Ogg/Opus) and documents only MP3 and WAV by name.
    */
   transcribeAs?: 'mp3';
+  /**
+   * `workers-ai`: transcription is `POST <account>/ai/run/<model>` with `{"audio": base64}` and
+   * models are listed by `<account>/ai/models/search` (Cloudflare, AD-058). Default: OpenAI wire.
+   */
+  transcribeWire?: 'workers-ai';
+  /** Placeholder of the base URL field when the preset has no fixed address. */
+  baseUrlHint?: string;
 }
 
 export const PRESETS: readonly Preset[] = [
@@ -84,6 +92,18 @@ export const PRESETS: readonly Preset[] = [
     transcribeAs: 'mp3',
   },
   {
+    id: 'cloudflare',
+    label: 'Cloudflare Workers AI',
+    // the account id is part of the address: the master fills it in
+    baseUrl: '',
+    baseUrlHint: 'https://api.cloudflare.com/client/v4/accounts/<ID da conta>/ai/v1',
+    maxTokensParam: 'max_tokens',
+    temperatureMax: 2,
+    transcribeResponseFormat: false,
+    transcribeAs: 'mp3',
+    transcribeWire: 'workers-ai',
+  },
+  {
     id: 'litellm',
     label: 'LiteLLM',
     baseUrl: 'http://litellm:4000/v1',
@@ -119,4 +139,21 @@ export interface Connection {
   baseUrl: string;
   /** Null for a keyless server (LiteLLM without auth, Ollama). */
   apiKey: string | null;
+}
+
+/** A Cloudflare account's OpenAI-compatible AI base (AD-058). */
+export const CLOUDFLARE_BASE =
+  /^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/[0-9a-fA-F]{32}\/ai\/v1$/;
+
+/**
+ * Whether a normalized base URL fits its preset: a `cloudflare` connection must point at one
+ * account's `/ai/v1`, the rest accept any address the guard accepts.
+ */
+export function presetBaseUrlOk(preset: string, baseUrl: string): boolean {
+  return preset !== 'cloudflare' || CLOUDFLARE_BASE.test(baseUrl);
+}
+
+/** Workers AI model ids: `@cf/` then letters, digits, `.`, `_`, `-` and `/`, never `..`. */
+export function workersAiModelOk(model: string): boolean {
+  return /^@cf\/[A-Za-z0-9._/-]{1,120}$/.test(model) && !model.includes('..');
 }

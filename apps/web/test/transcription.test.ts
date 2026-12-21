@@ -16,3 +16,16 @@ describe('transcription settings per preset', () => {
     expect(servesTranscription('anthropic')).toBe(false);
   });
 });
+
+describe('Cloudflare Workers AI (42-cloudflare-preset criterion 9)', () => {
+  it('suggests Whisper for Cloudflare and names the quota and URL errors', async () => {
+    expect(suggestedModel('cloudflare')).toBe('@cf/openai/whisper-large-v3-turbo');
+    expect(servesTranscription('cloudflare')).toBe(true);
+    const { transcriptReasonText } = await import('../lib/transcription');
+    expect(transcriptReasonText('ai_quota_exhausted')).toContain('cota gratuita');
+    const { aiErrorText } = await import('../lib/ai');
+    expect(aiErrorText('cloudflare_account_url', {}, 'connection')).toContain(
+      '/accounts/<ID da conta>/ai/v1',
+    );
+  });
+});

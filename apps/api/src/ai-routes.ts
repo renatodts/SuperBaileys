@@ -248,7 +248,14 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
   // The form's preset list (criterion 2): one source for labels and base URLs.
   app.get(
     '/ai-presets',
-    authed(async () => PRESETS.map((p) => ({ id: p.id, label: p.label, baseUrl: p.baseUrl }))),
+    authed(async () =>
+      PRESETS.map((p) => ({
+        id: p.id,
+        label: p.label,
+        baseUrl: p.baseUrl,
+        ...(p.baseUrlHint ? { baseUrlHint: p.baseUrlHint } : {}),
+      })),
+    ),
   );
 
   app.get(

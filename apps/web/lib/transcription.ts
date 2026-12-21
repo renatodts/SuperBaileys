@@ -21,6 +21,8 @@ export function transcriptReasonText(reason: string | undefined): string {
       return 'A conexão de IA recusou a chave.';
     case 'ai_model_not_found':
       return 'O modelo de transcrição não foi encontrado nesta conexão.';
+    case 'ai_quota_exhausted':
+      return 'A cota gratuita do provedor acabou por hoje; tente amanhã.';
     case 'ai_rate_limited':
       return 'O provedor está limitando as chamadas; tente mais tarde.';
     case 'ai_timeout':
@@ -85,6 +87,8 @@ export function suggestedModel(preset: string): string {
       return 'whisper-large-v3-turbo';
     case 'mistral':
       return 'voxtral-mini-latest';
+    case 'cloudflare':
+      return '@cf/openai/whisper-large-v3-turbo';
     default:
       return '';
   }
