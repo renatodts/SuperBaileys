@@ -65,7 +65,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-016 - Realtime: ids-only events on Redis `rt:events`, SSE `GET /events`, browser refetches
 - AD-019 - Received media fetched by the gateway on `wa-media-<numberId>`
 - AD-020 - Media S3 key layout; files served only by `GET /messages/:id/media`
-- AD-021 - ffmpeg only in the api: voice notes to OGG/Opus, audio to `audio/mp4`
+- AD-021 - ffmpeg in the api for media: voice notes to OGG/Opus, audio to `audio/mp4` (the worker also converts transcription audio)
 
 ## Accounts and white-label
 
@@ -89,6 +89,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-053 - Knowledge base: company documents (text, PDF, page), Portuguese full-text search, stable tool `buscar_na_base`, PDFs in a memory-capped child process
 - AD-054 - Shared React components in `packages/ui`; phone navigation drawer (no bottom bar at 820 px or less), swipe rules in `swipe.ts`
 - AD-055 - Mistral AI connection preset: transcription without `response_format`, 400 `invalid_model` maps to model not found, fallback tool-call ids of 9 letters and digits
+- AD-056 - Transcription audio converted to MP3 for Mistral (ffmpeg in the worker image); refusals log HTTP status and the redacted provider message
 
 ## Web and UI
 
