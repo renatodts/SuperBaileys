@@ -728,6 +728,15 @@
   width: 52px;
   padding: 4px 0 4px 6px;
 }
+/* beside the docked panel the table is narrower: short columns keep one line (review finding 2) */
+.side-panel-host td:nth-child(4),
+.side-panel-host td:nth-child(5),
+.side-panel-host .row-actions {
+  white-space: nowrap;
+}
+.side-panel-host .row-actions {
+  flex-wrap: nowrap;
+}
 .field-edit {
   display: grid;
   gap: 12px;

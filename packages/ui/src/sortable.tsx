@@ -231,6 +231,10 @@ export function SortableList<T>({
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const from = latest.current.ids.indexOf(id);
     if (from < 0) return;
+    // A finger fires no mousedown, so a name box being typed in keeps focus; blurring it here
+    // saves the rename before the move is sent, as a mouse does (criterion 1, review finding 1).
+    const typing = document.activeElement;
+    if (typing instanceof HTMLElement && typing !== e.currentTarget) typing.blur();
     e.currentTarget.setPointerCapture(e.pointerId);
     dragRef.current = {
       id,
