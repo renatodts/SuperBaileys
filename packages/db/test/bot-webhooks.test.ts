@@ -446,7 +446,7 @@ describe('the receiver (24, 25)', () => {
     expect(await code(w.id, 'telefone=1')).toBe('invalid_json');
     expect(await code(w.id, '')).toBe('invalid_json');
     expect(await code(w.id, { fone: phone })).toBe('invalid_phone');
-    expect(await code(w.id, { telefone: 'abc' })).toBe('invalid_phone');
+    expect(await code(w.id, { telefone: 'sem-numero' })).toBe('invalid_phone');
     const list = async () => (await inX((tx) => listWebhooks(tx, actor, id.flow)))[0]?.calls ?? [];
     expect((await list()).map((c) => [c.status, c.reason])).toEqual([
       ['refused', 'invalid_phone'],
@@ -459,7 +459,7 @@ describe('the receiver (24, 25)', () => {
     for (let i = 0; i < 20; i++) await send(w.id, 'x');
     const rows = await system((tx) => tx.select().from(botWebhookCalls));
     expect(rows).toHaveLength(20);
-    expect(JSON.stringify(rows)).not.toContain('abc');
+    expect(JSON.stringify(rows)).not.toContain('sem-numero');
   });
 
   it('a repeat gives the first id and starts nothing; two at once store one', async () => {
