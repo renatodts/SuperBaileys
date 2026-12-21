@@ -39,6 +39,7 @@ import {
   readAiSettings,
   readHidden,
   recordUsage,
+  searchKnowledge,
   simulateAiChoice,
   skillsByIds,
   type Tx,
@@ -524,6 +525,10 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           skills: setup.skills,
           timeZone: setup.timeZone,
           io: withLinks(toolIo(body.companyId, links, setup.settings), links),
+          knowledge: async (q) => ({
+            content: await scoped(auth, (tx) => searchKnowledge(tx, body.companyId, q)),
+            ok: true,
+          }),
           mcp: testMcp.exec,
         }),
         onCall: async (u) => {
@@ -632,6 +637,10 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           skills: call.skills,
           timeZone: call.timeZone,
           io,
+          knowledge: async (q) => ({
+            content: await scoped(auth, (tx) => searchKnowledge(tx, body.companyId, q)),
+            ok: true,
+          }),
           mcp: testMcp.exec,
         }),
         onCall: async (u) => {

@@ -46,6 +46,8 @@ export function testExecutor(input: {
   skills: SkillRef[];
   timeZone: string;
   io: TestToolIo;
+  /** 36-knowledge-base criterion 11: the real search, read only. */
+  knowledge?: (query: string) => Promise<ToolOutcome>;
   /** 35-mcp-servers criterion 20: real read-only company tools, the rest simulated. */
   mcp?: (name: string, args: Record<string, unknown>) => Promise<ToolOutcome>;
 }) {
@@ -57,6 +59,7 @@ export function testExecutor(input: {
     crm: async (tool, args) => simulatedCrm(tool, args),
     readPage: input.io.readPage,
     search: input.io.search,
+    ...(input.knowledge ? { knowledge: input.knowledge } : {}),
     ...(input.mcp ? { mcp: input.mcp } : {}),
   });
 }
