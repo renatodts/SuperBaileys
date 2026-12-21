@@ -64,7 +64,7 @@ sequenceDiagram
   G->>K: 8. wa-message-update (media stored in S3)
 ```
 
-1. `src/normalize.ts` keeps one-to-one chats only and builds the event.
+1. `src/normalize.ts` keeps one-to-one chats and groups and builds the event; a group message carries its author (`sender`) and its mentions (AD-042) and goes to `wa-group-inbound` instead, so busy groups never delay one-to-one chats.
 2. Published with `WA_EVENT_JOB_OPTIONS` (8 attempts, AD-014); the consumer runs with concurrency 1 (AD-013).
 3. Idempotent on the WhatsApp message id; the bot entry rule runs here too (see below).
 4. Ids only, never content (AD-016).
@@ -73,7 +73,10 @@ sequenceDiagram
 7. AD-019: the gateway holding the number downloads; a delayed `wa-media-expiry` job marks it unavailable after 24 h.
 8. Status changes (sent, delivered, read, media ready) all come back as `wa-message-update`.
 
-Session status flows the same way on `wa-session-status`.
+Session status flows the same way on `wa-session-status`. Group metadata and participants flow
+as `wa.group.update` on `wa-group-update` (on session open, on group events and on the first
+message of an unknown group) into `packages/db/src/groups.ts`; group media is fetched only when
+an agent asks for it (AD-042).
 
 ## Outbound send
 
@@ -137,6 +140,8 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `wa-session-status`   | apps/wa-gateway                        | apps/worker                   |
 | `wa-inbound`          | apps/wa-gateway                        | apps/worker (concurrency 1)   |
 | `wa-message-update`   | apps/wa-gateway                        | apps/worker (concurrency 1)   |
+| `wa-group-inbound`    | apps/wa-gateway                        | apps/worker (concurrency 1)   |
+| `wa-group-update`     | apps/wa-gateway                        | apps/worker (concurrency 1)   |
 | `wa-send-<numberId>`  | apps/api, apps/worker (bot), `pnpm wa` | apps/wa-gateway (lock holder) |
 | `wa-send-expiry`      | with every send                        | apps/worker                   |
 | `wa-read-<numberId>`  | apps/api                               | apps/wa-gateway (lock holder) |
@@ -162,6 +167,9 @@ erDiagram
   wa_numbers ||--o{ wa_auth_keys : creds
   companies ||--o{ contacts : has
   contacts ||--o{ conversations : in
+  wa_numbers ||--o{ wa_groups : "is in"
+  wa_groups ||--o{ wa_group_participants : has
+  wa_groups ||--o{ conversations : in
   conversations ||--o{ messages : holds
   contacts ||--o{ contact_tags : tagged
   tags ||--o{ contact_tags : on
@@ -184,7 +192,8 @@ erDiagram
 
 - Instance: `users`, `user_sessions`, `password_resets`, `ai_settings`, `ai_global_skills` (read only to the runtime role).
 - Agency: `agencies`, `agency_members`, `companies`, `ai_connections`; `audit_log` and `invitations` may also carry `company_id`.
-- Company: everything else above.
+- Company: everything else above. A conversation has exactly one counterpart: a contact or a
+  WhatsApp group (AD-042).
 
 ## Production deploy
 

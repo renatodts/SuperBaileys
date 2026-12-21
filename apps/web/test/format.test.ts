@@ -33,7 +33,13 @@ describe('panel wording (03-inbox)', () => {
   });
 
   it('views, statuses and errors', () => {
-    expect(VIEWS.map((v) => v.label)).toEqual(['Minhas', 'Aguardando', 'Todas', 'Resolvidas', 'Grupos']);
+    expect(VIEWS.map((v) => v.label)).toEqual([
+      'Minhas',
+      'Aguardando',
+      'Todas',
+      'Resolvidas',
+      'Grupos',
+    ]);
     expect(numberStatusLabel('connected')).toBe('Conectado');
     expect(numberStatusLabel('logged_out')).toBe('Deslogado');
     expect(errorText('already_owned', 'Fulano')).toBe('Fulano já está atendendo esta conversa.');
