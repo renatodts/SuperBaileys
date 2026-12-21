@@ -192,11 +192,14 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
           },
           maxMessages: Number(draft.maxMessages),
           reentryHours: Number(draft.reentryHours),
-          simulate: {
-            on: draft.simulate,
-            minSeconds: Number(draft.delayMin),
-            maxSeconds: Number(draft.delayMax),
-          },
+          // switched off, the hidden range fields keep the saved values (review note)
+          simulate: draft.simulate
+            ? {
+                on: true,
+                minSeconds: Number(draft.delayMin),
+                maxSeconds: Number(draft.delayMax),
+              }
+            : { ...(agent as AgentDetail).simulate, on: false },
           handoffKeywords: parseKeywords(draft.keywords),
         },
       });
