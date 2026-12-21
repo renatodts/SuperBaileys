@@ -162,6 +162,31 @@ describe('links and privacy (26a, 39)', () => {
     ]);
   });
 
+  it('counts a bare domain as a link, never an e-mail or a price (Renato 2026-12-21)', async () => {
+    const { linkAllowed } = await import('../src/tools.js');
+    expect(linksIn('Acesse o site da romantize.com')).toEqual(['https://romantize.com']);
+    expect(linksIn('veja www.Loja.com.br/velas?c=1, e me diga')).toEqual([
+      'https://www.Loja.com.br/velas?c=1',
+    ]);
+    expect(linksIn('meu email é ana@romantize.com, custa R$ 34,90 ou 3.5 kg')).toEqual([]);
+    expect(linksIn('https://a.example/x e b.example')).toEqual([
+      'https://a.example/x',
+      'https://b.example',
+    ]);
+    const links = linksIn('Acesse o site da romantize.com');
+    for (const u of [
+      'https://romantize.com',
+      'https://romantize.com/',
+      'http://www.romantize.com',
+    ]) {
+      expect(linkAllowed(u, links)).toBe(true);
+    }
+    // a different path or a query the customer never sent stays refused
+    expect(linkAllowed('https://romantize.com/?d=11999', links)).toBe(false);
+    expect(linkAllowed('https://romantize.com/admin', links)).toBe(false);
+    expect(linkAllowed('https://evil.example/romantize.com', links)).toBe(false);
+  });
+
   it('flags the contact phone digits and long field values', () => {
     expect(leaksContact('cliente 11 99876-5432 velas', '5511998765432', [])).toBe(true);
     expect(leaksContact('velas aromáticas 2026', '5511998765432', [])).toBe(false);

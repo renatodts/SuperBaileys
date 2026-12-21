@@ -143,7 +143,7 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
     about: 'Lê uma página pública que o cliente enviou ou que a busca encontrou.',
     group: 'default',
     description:
-      'Lê o texto de uma página pública. Só funciona com links que o cliente enviou nesta conversa ou que a busca na web encontrou.',
+      'Lê o texto de uma página pública. Só funciona com links que o cliente enviou nesta conversa (um site citado, como loja.com, vale como https://loja.com) ou que a busca na web encontrou. Para um site que o cliente citou, prefira ler a página a buscar.',
     parameters: obj({ url: str('O endereço completo, com https://.') }, ['url']),
   },
   buscar_na_web: {
@@ -411,10 +411,44 @@ export function resultPreview(content: string): string {
 // ------------------------------------------------------------------ URLs (criterion 26a)
 
 const URL_RE = /https?:\/\/[^\s<>"'`)\]}]+/gi;
+/** A bare domain the customer typed ("romantize.com", "www.loja.com.br/x"), not an e-mail. */
+const BARE_RE =
+  /(?<![@\w./-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}(?::\d{1,5})?(?:\/[^\s<>"'`)\]}]*)?/gi;
 
-/** The links in a text, without trailing punctuation. */
+const trimEnd = (u: string) => u.replace(/[.,;:!?]+$/, '');
+
+/**
+ * The links in a text, without trailing punctuation (criterion 26a). A bare domain counts as
+ * a link too and is given as `https://` (Renato 2026-12-21: "Acesse o site da romantize.com").
+ */
 export function linksIn(text: string): string[] {
-  return (text.match(URL_RE) ?? []).map((u) => u.replace(/[.,;:!?]+$/, ''));
+  const full = (text.match(URL_RE) ?? []).map(trimEnd);
+  const rest = text.replace(URL_RE, ' ');
+  const bare = (rest.match(BARE_RE) ?? []).map((d) => `https://${trimEnd(d)}`);
+  return [...full, ...bare];
+}
+
+/** A link compared without its scheme, `www.`, letter case of the host or a final slash. */
+export function linkKey(raw: string): string | null {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    const host = u.hostname
+      .toLowerCase()
+      .replace(/^www\./, '')
+      .replace(/\.+$/, '');
+    const port = u.port ? `:${u.port}` : '';
+    const path = u.pathname.replace(/\/+$/, '');
+    return `${host}${port}${path}${u.search}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether a URL is one of the links, by `linkKey`: the path and query must match exactly. */
+export function linkAllowed(url: string, links: readonly string[]): boolean {
+  const k = linkKey(url);
+  return k !== null && links.some((l) => linkKey(l) === k);
 }
 
 // ------------------------------------------------------------------ search privacy (criterion 39)

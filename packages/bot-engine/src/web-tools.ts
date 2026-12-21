@@ -1,4 +1,4 @@
-import { leaksContact, type ToolOutcome } from './tools.js';
+import { leaksContact, linkAllowed, type ToolOutcome } from './tools.js';
 
 // The rules of "Ler página" and "Busca na web" around the network calls (18-ai-tools criteria
 // 26a, 32, 34, 37, 39), shared by the worker and "Testar". The fetchers come from
@@ -83,7 +83,7 @@ export async function readLinkedPage(
   links: readonly string[],
   fetchPage: PageFetch,
 ): Promise<ToolOutcome> {
-  if (!links.includes(url)) return { content: ERR_LINK, ok: false };
+  if (!linkAllowed(url, links)) return { content: ERR_LINK, ok: false };
   const r = await fetchPage(url);
   return r.ok ? { content: r.content, ok: true } : { content: r.error, ok: false };
 }
