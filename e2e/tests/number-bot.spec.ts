@@ -63,12 +63,34 @@ test('picks, changes and removes the bot of a number on its card (1, 7, 8, 9)', 
 
   await card.getByRole('link', { name: bot }).click();
   await expect(uses.getByRole('listitem')).toHaveText([label]);
+  // a group that answers with this bot links to its conversation (8)
+  const { groupConversationId } = seeded();
+  await page.route(`**/api/bot-agents/${botId}`, async (route) => {
+    const res = await route.fetch();
+    const groups = [{ conversationId: groupConversationId, name: 'Clientes VIP' }];
+    await route.fulfill({ response: res, json: { ...(await res.json()), groups } });
+  });
+  await page.reload();
+  await expect(uses.getByRole('listitem')).toHaveText([label, 'Clientes VIP']);
+  await expect(uses.getByRole('link', { name: 'Clientes VIP' })).toHaveAttribute(
+    'href',
+    `/?c=${groupConversationId}`,
+  );
   await uses.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `.results/number-bot-uses-${info.project.name}.png` });
 
   await page.goto('/numbers');
   await card.getByRole('button', { name: `Trocar bot: ${label}` }).click();
   await expect(select).toHaveValue(botId);
+  // saving without a new choice writes nothing (a colleague may have changed it meanwhile)
+  let writes = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'PUT' && r.url().endsWith('/bot')) writes += 1;
+  });
+  await dialog.getByRole('button', { name: 'Salvar' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toBe(0);
+  await card.getByRole('button', { name: `Trocar bot: ${label}` }).click();
   await select.selectOption({ label: 'Sem bot' });
   await dialog.getByRole('button', { name: 'Salvar' }).click();
   await expect(card).toContainText('Sem bot');
@@ -84,4 +106,17 @@ test('a bot list that fails to load offers no choice (7)', async ({ page }) => {
   await expect(dialog.getByRole('button', { name: 'Salvar' })).toBeDisabled();
   await expect(dialog.getByRole('combobox')).toHaveCount(0);
   await expect(dialog.getByRole('link')).toHaveCount(0);
+});
+
+test('who does not manage the company sees the bot but no choice (7)', async ({ page }) => {
+  await login(page);
+  await page.route('**/api/numbers', async (route) => {
+    const res = await route.fetch();
+    const list = (await res.json()) as object[];
+    await route.fulfill({ response: res, json: list.map((n) => ({ ...n, canManage: false })) });
+  });
+  await page.goto('/numbers');
+  const card = page.getByRole('region', { name: 'Loja', exact: true });
+  await expect(card).toContainText('Bot');
+  await expect(page.getByRole('button', { name: /(Escolher|Trocar) bot/ })).toHaveCount(0);
 });

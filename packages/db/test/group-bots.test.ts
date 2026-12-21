@@ -620,7 +620,7 @@ describe('S3: limits and human priority', () => {
     // the flow's page names the number and the group it answers (54-number-bot criterion 8)
     expect(await inX((tx) => getAgent(tx, actor, flowId))).toMatchObject({
       numbers: [{ id: id.number }],
-      groups: [{ conversationId: c.id }],
+      groups: expect.arrayContaining([{ conversationId: c.id, name: null }]),
     });
     await inX((tx) => setNumberBot(tx, actor, id.number, null));
     expect((await runs(c.id))[0]?.endedAt).toBeNull();
