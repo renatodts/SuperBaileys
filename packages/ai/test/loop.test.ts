@@ -92,9 +92,9 @@ describe('runToolLoop', () => {
     expect(r.kind).toBe('answer');
     const body = JSON.parse(provider.requests[1]?.body ?? '{}');
     const ids = body.messages[1].tool_calls.map((c: { id: string }) => c.id);
-    expect(ids).toEqual(['call_1', 'prov-2']);
+    expect(ids).toEqual(['call00001', 'prov-2']);
     expect(body.messages.slice(2).map((m: { tool_call_id: string }) => m.tool_call_id)).toEqual([
-      'call_1',
+      'call00001',
       'prov-2',
     ]);
   });

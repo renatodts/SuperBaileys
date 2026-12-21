@@ -140,7 +140,8 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
     // each call back exactly as the provider sent it, with an id (criterion 8a)
     const sent: ToolCall[] = answer.toolCalls.map((c) => {
       idSeq += 1;
-      return c.id ? c : { ...c, id: `call_${idSeq}` };
+      // 9 letters and digits: the only id form Mistral accepts back (AD-055)
+      return c.id ? c : { ...c, id: `call${String(idSeq).padStart(5, '0')}` };
     });
     messages.push({ role: 'assistant', content: answer.text || null, tool_calls: sent });
     for (const call of sent) {
