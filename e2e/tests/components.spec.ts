@@ -131,6 +131,36 @@ test('reorders funnel stages by drag and by keyboard; a click sends nothing (1-4
   await expect(dialog).toBeVisible();
   expect(await stageNames(dialog)).toEqual(start);
 
+  // a half-typed rename is saved before a drag's move, by mouse and by finger (review finding 1)
+  const box = dialog.getByRole('textbox', { name: `Nome da etapa ${bottom}` });
+  await box.fill(`${bottom} X`);
+  const topBox = await dialog.getByRole('button', { name: `Reordenar ${top}` }).boundingBox();
+  const grip = dialog.getByRole('button', { name: `Reordenar ${bottom}` });
+  const gripBox = await grip.boundingBox();
+  const both = await patchesTo(page, /\/api\/stages\//, async () => {
+    const moved = page.waitForResponse(
+      (r) => r.request().method() === 'PATCH' && /"after"/.test(r.request().postData() ?? ''),
+    );
+    await dragHandle(page, grip, (topBox?.y ?? 0) - (gripBox?.y ?? 0) - 20);
+    expect((await moved).status()).toBe(200);
+  });
+  expect(both).toEqual([{ name: `${bottom} X` }, { after: null }]);
+  await expect.poll(() => stageNames(dialog)).toEqual([`${bottom} X`, ...start.slice(0, 3)]);
+  // put it back: the old name, then last again by keyboard
+  const renamed = dialog.getByRole('textbox', { name: `Nome da etapa ${bottom} X` });
+  const back = page.waitForResponse((r) => r.request().method() === 'PATCH');
+  await renamed.fill(bottom);
+  await renamed.blur();
+  expect((await back).status()).toBe(200);
+  const again = dialog.getByRole('button', { name: `Reordenar ${bottom}` });
+  await again.focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('End');
+  const last2 = page.waitForResponse((r) => r.request().method() === 'PATCH');
+  await page.keyboard.press('Enter');
+  expect((await last2).status()).toBe(200);
+  await expect.poll(() => stageNames(dialog)).toEqual(start);
+
   // the title bar closes it; focus back on "Editar etapas" (criterion 1, 13)
   await dialog.getByRole('button', { name: 'Fechar' }).click();
   await expect(dialog).toBeHidden();
@@ -191,6 +221,11 @@ test('reorders contact fields and edits one in the side panel (9)', async ({ pag
       return el ? el.scrollWidth > el.clientWidth : false;
     });
     expect(wide).toBe(false);
+    // beside the docked panel a row keeps its height: type and actions on one line (review 2)
+    const tall = await section
+      .locator('tr.sortable-row')
+      .evaluateAll((rows) => Math.max(...rows.map((r) => r.getBoundingClientRect().height)));
+    expect(tall).toBeLessThan(100);
   }
   const name = panel.getByRole('textbox', { name: 'Nome do campo' });
   await expect(name).toHaveValue(start[6] ?? '');
