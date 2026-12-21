@@ -946,7 +946,10 @@ describe('signed messages (57-inbox-replies criterion 14)', () => {
       text: '*Ana:*\ndepois',
     });
     const [after] = await withSystem(owner.db, (tx) =>
-      tx.select().from(messages).where(eq(messages.id, m?.id as string)),
+      tx
+        .select()
+        .from(messages)
+        .where(eq(messages.id, m?.id as string)),
     );
     expect(after?.text).toBe('depois');
   });
