@@ -305,12 +305,15 @@ linking any client's number, and after every Baileys upgrade, run this on a test
 
 ## Contributing
 
-Every change goes through a pull request. Fork the repository, create a topic branch from
-the latest `main` and run `pnpm verify` locally. Open a PR against `main` with a summary of
-the change and how you tested it. A maintainer reviews and merges the PR.
+Every change goes through a pull request. Fork the repository, create a topic branch and
+run `pnpm verify` locally. Open a PR with a summary of the change and how you tested it.
+Target `main` by default. For stacked PRs, target the preceding branch in this repository
+so reviewers see only the changes in that layer.
 
-The required `pr-checks` job runs lint, type checks, unit tests, CI script tests and documentation
-checks. After merge, the full test suite, build and browser tests must pass before deployment.
+Every PR must pass `pr-checks` for its target branch. The job runs lint, type checks, unit tests,
+CI script tests and documentation checks. After a merge into `main`, the full test suite, build
+and browser tests must pass before deployment. The full workflow, stacked pull requests and the
+branch protection rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Develop
 

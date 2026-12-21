@@ -1,7 +1,15 @@
+# Lightweight checks for every pull request, whatever its base branch (AD-002, AD-042):
+# main, a release or hotfix branch, or the parent branch of a stacked PR. Fork PRs run here too.
+# Uses `pull_request`, never `pull_request_target`: contributor code runs with a read-only token,
+# no secrets, no environment and no persisted Git credentials. The full suite and the production
+# deploy stay in ci.yml, which runs only on main.
 name: Pull request
 on:
   pull_request:
-    branches: [main]
+    # No `branches:` filter, so stacked PRs are checked against their parent branch.
+    # `edited` covers a changed base branch (retargeting) and also reruns after a title or body
+    # edit; the job is never skipped, so a skipped run can never stand in for a failed one.
+    types: [opened, synchronize, reopened, edited, ready_for_review]
 
 permissions:
   contents: read
