@@ -108,6 +108,10 @@ systems can only be given a URL. SuperBaileys never logs it, but a reverse proxy
 panel may write request paths to its access log. Turn that log off, or leave `/api/hooks/` out of
 it, and treat old logs as secret. If one leaks, make a new address in the flow's trigger panel.
 
+On Coolify, set the web application's **Docker Build Stage Target** to `web-coolify` and deploy it.
+That image carries Traefik routes that leave only the webhook addresses out of the access log, on
+every domain. Keep the request path in the log: Coolify's traffic analytics ignores lines without it.
+
 ## Agency domain (white-label)
 
 Each agency's master sets the app name, a main colour and a logo in **Team → Branding**; the panel,
@@ -348,7 +352,7 @@ take the whole panel down on each deploy.
 | ----------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------- |
 | `superbaileys` (Docker Compose, `/infra/coolify/infra.yml`) | Postgres, Redis, S3 and their volumes            | by hand, only when that file changes (every container restarts) |
 | `superbaileys-api` (Dockerfile, target `api`)               | api, migrations on boot                          | CI, rolling update                                              |
-| `superbaileys-web` (Dockerfile, target `web`)               | panel and `/api` proxy; holds the public domains | CI, rolling update                                              |
+| `superbaileys-web` (Dockerfile, target `web-coolify`)       | panel and `/api` proxy; holds the public domains | CI, rolling update                                              |
 | `superbaileys-wa-gateway` (Dockerfile, target `wa-gateway`) | Baileys sessions                                 | CI, rolling update                                              |
 | `superbaileys-worker` (Dockerfile, target `worker`)         | queue consumers                                  | CI, stops before the new one starts                             |
 

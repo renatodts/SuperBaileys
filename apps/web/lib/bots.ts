@@ -2,6 +2,7 @@
 // only turn the editor's inputs into the flow JSON (door 3) and the api's codes into words.
 
 import type { ToolLine } from './ai';
+import { cleanDeal, type SimDeal } from './deal-step';
 
 export type EntryMode = 'always' | 'off_hours' | 'after_minutes';
 
@@ -53,7 +54,21 @@ export type Step =
       save?: { path: string; name: string }[];
       next?: string;
       error?: string;
+    }
+  | {
+      type: 'deal';
+      title: DealFill;
+      value?: DealFill;
+      /** Absent = the funnel's first stage. */
+      stage?: { from: 'stage'; id: string } | DealFill;
+      /** Fills the fields left to the AI. */
+      agentId?: string;
+      next?: string;
     };
+
+/** How a field of "Negócio" is filled (57-flow-deal-step door 1). */
+export type DealFill = { from: 'text'; text: string } | { from: 'ai'; about?: string };
+export type DealStep = Extract<Step, { type: 'deal' }>;
 
 /** "Requisição HTTP" (51-http-integrations criterion 7). */
 export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
@@ -151,6 +166,8 @@ export interface SimResult {
   /** The run waits on a call (51-http-integrations criterion 20). */
   awaitingHttp?: { method: HttpMethod; site: string };
   bridges?: string[];
+  /** Deals the turn would create (57-flow-deal-step criterion 13). */
+  deals?: SimDeal[];
   route?: string;
   /** Steps of the edited flow this turn ran (49-flow-canvas door 3); absent from an old api. */
   path?: { id: string; via?: string }[];
@@ -211,6 +228,7 @@ export const STEP_LABEL: Record<StepType, string> = {
   ai: 'Chat com IA',
   bridge: 'Ir para outro bot',
   http: 'Requisição HTTP',
+  deal: 'Negócio',
 };
 
 /** Words of the end reasons (criterion 31); the api writes the codes. */
@@ -310,6 +328,9 @@ export const PROBLEM_TEXT: Record<string, string> = {
     'Confira "Salvar da resposta": use campos como pedido.status e variáveis com letras minúsculas, números e _, sem repetir.',
   missing_credential: 'Escolha uma credencial que exista.',
   credential_host: 'A credencial é de outro sistema. Escolha a do site do endereço.',
+  invalid_deal_step:
+    'Escreva o título do negócio. Cada texto pode ter até 500 caracteres e cada orientação para a IA, até 200.',
+  missing_stage: 'Escolha uma etapa do funil que exista.',
 };
 
 /** Route names as the model sees them (`route_<name>`): lower case, digits and `_`. */
@@ -407,6 +428,8 @@ export function blankStep(type: StepType, keep?: Step): Step {
       return { type, flowId: '' };
     case 'http':
       return { type, method: 'GET', url: '' };
+    case 'deal':
+      return { type, title: { from: 'text', text: '' } };
   }
 }
 
@@ -488,7 +511,7 @@ export function cleanFlow(flow: Flow): Flow {
       if (!w.value || s.when.op === 'filled' || s.when.op === 'has_tag') delete w.value;
       c.when = w;
     }
-    steps[k] = c as Step;
+    steps[k] = s.type === 'deal' ? cleanDeal(s) : (c as Step);
   }
   return { ...flow, version: 2, steps };
 }
@@ -500,6 +523,7 @@ export function unreachableSteps(flow: Flow): string[] {
       case 'message':
       case 'question':
       case 'tag':
+      case 'deal':
         return step.next ? [step.next] : [];
       case 'menu':
         return step.options.map((o) => o.next);

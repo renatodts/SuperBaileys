@@ -13,6 +13,7 @@ import {
   siteOf,
   unreachableSteps,
 } from './bots';
+import { dealPreview } from './deal-step';
 
 /** The fixed "Gatilho" block's id; also its key in the stored layout (door 1). */
 export const TRIGGER_ID = '$trigger';
@@ -63,6 +64,7 @@ export function outputsOf(step: Step): Output[] {
     case 'message':
     case 'question':
     case 'tag':
+    case 'deal':
       return [
         {
           handle: 'next',
@@ -296,7 +298,8 @@ function setOutput(step: Step, handle: string, target: string): Step {
   switch (step.type) {
     case 'message':
     case 'question':
-    case 'tag': {
+    case 'tag':
+    case 'deal': {
       if (handle !== 'next') return step;
       if (target) return { ...step, next: target };
       const { next: _drop, ...rest } = step;
@@ -390,7 +393,10 @@ export function waitingStep(
 }
 
 /** A one-line preview of a block's content. */
-export function previewOf(step: Step, names: { agents: Names; flows: Names; tags: Names }): string {
+export function previewOf(
+  step: Step,
+  names: { agents: Names; flows: Names; tags: Names; stages: Names },
+): string {
   const cut = (s: string) => {
     const t = s.replace(/\s+/g, ' ').trim();
     return t.length > 60 ? `${t.slice(0, 59)}…` : t;
@@ -413,6 +419,8 @@ export function previewOf(step: Step, names: { agents: Names; flows: Names; tags
       return step.flowId ? (names.flows[step.flowId] ?? 'Fluxo não encontrado') : '';
     case 'http':
       return siteOf(step.url) ? cut(`${step.method} ${siteOf(step.url)}`) : '';
+    case 'deal':
+      return cut(dealPreview(step, names.stages));
   }
 }
 
@@ -450,7 +458,7 @@ export function blockDescription(flow: Flow, id: string): string {
 }
 
 /** The palette, in the order the approved prototype lists it (criterion 6). */
-export const PALETTE: { type: StepType | 'deal'; label: string; soon?: boolean }[] = [
+export const PALETTE: { type: StepType; label: string }[] = [
   { type: 'message', label: STEP_LABEL.message },
   { type: 'question', label: STEP_LABEL.question },
   { type: 'menu', label: STEP_LABEL.menu },
@@ -458,7 +466,7 @@ export const PALETTE: { type: StepType | 'deal'; label: string; soon?: boolean }
   { type: 'condition', label: STEP_LABEL.condition },
   { type: 'http', label: STEP_LABEL.http },
   { type: 'tag', label: STEP_LABEL.tag },
-  { type: 'deal', label: 'Negócio', soon: true },
+  { type: 'deal', label: STEP_LABEL.deal },
   { type: 'handoff', label: STEP_LABEL.handoff },
   { type: 'end', label: STEP_LABEL.end },
   { type: 'bridge', label: STEP_LABEL.bridge },

@@ -113,7 +113,7 @@ flowchart TD
   E --> F[3. flow step, packages/bot-engine run.ts]
   F -->|send step| S[wa-send-numberId]
   F -->|wait or timeout| T[4. bot-events delayed job]
-  F -->|ai step| Q[5. bot-ai job]
+  F -->|ai step, or deal step with an AI field| Q[5. bot-ai job]
   F -->|http step| H[9. bot-http job]
   H --> N[apps/worker bot-http.ts: packages/ai http.ts]
   N --> O[applyHttpTurn, packages/db bot-http.ts]
@@ -122,6 +122,8 @@ flowchart TD
   L --> C[7. CRM tools packages/db ai-crm.ts, web tools packages/ai web.ts]
   L --> P[8. applyAiTurn, packages/db bot-ai.ts]
   P -->|text| S
+  L -->|deal step| D[10. applyDealFill, packages/db bot-deal-ai.ts]
+  D --> F
   P -->|route or handoff| F
 ```
 
@@ -140,6 +142,7 @@ flowchart TD
 7. Tools and limits: AD-038.
 8. Re-checks the run under lock, so a stale or retried turn changes nothing.
 9. AD-066: `prepareHttpTurn` opens the credential and records the call before it leaves; a retry never repeats a call that may change data. Job id `bot-http-<runId>-<turn>`, 5 in flight and 60 a minute per company.
+10. AD-073: a deal step creates its deal through `insertBotDeal` (`packages/db/src/bot-deal.ts`, shared with the AI's deal tool) with the turn's other actions. Fields left to the AI are filled by the same job: one tool, at most 3 calls, no text to the customer; when it finds nothing, or on the job's last failed attempt, the flow goes on and the deal is created with what is known.
 
 A flow also starts from another system (AD-070): `POST /api/hooks/:id/:secret` (web proxy, then
 `apps/api/src/hook-routes.ts`) checks the address, signature and body, stores the call in

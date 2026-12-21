@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AiPromptMessage, AiToolSpec } from './ai.js';
+import type { DealFill } from './deal.js';
 import {
   FLOW_VERSION,
   type Flow,
@@ -182,7 +183,8 @@ export interface BuilderCatalog {
   mcp: (BuilderMcpPick & { label: string; description: string })[];
   fields: { key: string; label: string; type: string; options: string[] }[];
   tags: { id: string; name: string }[];
-  stages: string[];
+  /** The funnel's stages, in order; the first is where a deal starts. */
+  stages: { id: string; name: string }[];
   documents: string[];
   numbers: string[];
   /** The credential vault as names (51-http-integrations criterion 33): never a secret or its parts. */
@@ -201,6 +203,7 @@ export interface Aliases {
   mcp: Map<string, string>;
   models: Map<string, string>;
   credentials: Map<string, string>;
+  stages: Map<string, string>;
   /** Kinds whose list was cut in the prompt, with the full size. */
   cut: { label: string; total: number }[];
 }
@@ -220,6 +223,7 @@ function usedByFocus(cat: BuilderCatalog, focus: BuilderFocus | null, draft: Bui
       if (s.type === 'condition' && s.when.source === 'field' && s.when.key) fields.add(s.when.key);
       if (s.type === 'question' && s.save.to === 'field') fields.add(s.save.key);
       if (s.type === 'ai') agents.add(s.agentId);
+      if (s.type === 'deal' && s.agentId) agents.add(s.agentId);
     }
   };
   const addAgent = (a: Partial<AgentSettings>) => {
@@ -298,6 +302,7 @@ export function builderView(
       mcp: number('M', mcp, mcpKey),
       models: number('C', cat.models, pairKey),
       credentials: number('K', cat.credentials, (c) => c.id),
+      stages: number('E', cat.stages, (s) => s.id),
       cut,
     },
   };
@@ -359,6 +364,7 @@ interface NameBook {
   field: (key: string) => string;
   connection: (id: string) => string;
   credential: (id: string) => string;
+  stage: (id: string) => string;
 }
 const GONE = 'item que não existe mais';
 
@@ -380,6 +386,7 @@ function nameBook(cat: BuilderCatalog, draft: BuilderDraft): NameBook {
     field: (k) => (k === 'nome' ? 'Nome' : (field.get(k) ?? k)),
     connection: (id) => conn.get(id) ?? cat.hiddenNames[id] ?? 'outra conexão',
     credential: of(cat.credentials),
+    stage: of(cat.stages),
   };
 }
 
@@ -415,6 +422,21 @@ function stepForModel(step: Step, v: BuilderView, draft: BuilderDraft): Record<s
       return step.credentialId
         ? { ...step, credentialId: aliasOr(v.aliases.credentials, step.credentialId) }
         : step;
+    case 'deal':
+      return {
+        ...step,
+        ...(step.stage?.from === 'stage'
+          ? { stage: { from: 'stage', id: aliasOr(v.aliases.stages, step.stage.id) } }
+          : {}),
+        ...(step.agentId
+          ? {
+              agentId:
+                v.aliases.agents.get(step.agentId) ??
+                newAliases(draft, 'agent').get(step.agentId) ??
+                '?',
+            }
+          : {}),
+      };
     default:
       return step;
   }
@@ -557,7 +579,7 @@ export function builderPrompt(
     ),
     lines(
       'Etapas do funil',
-      cat.stages.map((s) => one(s, 60)),
+      cat.stages.map((s) => `${aliases.stages.get(s.id)} "${one(s.name, 60)}"`),
     ),
     lines(
       'Documentos da base de conhecimento',
@@ -589,7 +611,7 @@ export function builderPrompt(
         const flow = cat.flows.find((f) => f.id === focus.id);
         const ids = new Set(
           Object.values(flow?.settings.flow.steps ?? {}).flatMap((s) =>
-            s.type === 'ai' ? [s.agentId] : [],
+            s.type === 'ai' ? [s.agentId] : s.type === 'deal' && s.agentId ? [s.agentId] : [],
           ),
         );
         const used = [...ids].flatMap((id) => aliases.agents.get(id) ?? []);
@@ -628,6 +650,7 @@ const STEP_DOC = `Passos: cada um com "id" (letras minúsculas, números, - e _)
 - tag: {tagId:"T1", next}
 - ai: {agentId:"A1" ou "novo:apelido", goal, opening, routes:[{name, when, fields:[{name, about}], next}], maxTurns, noDecision}. name da rota: letras minúsculas, números e _ (nunca "atendente": o cliente sempre pode chamar um atendente).
 - http: {method:"GET"|"POST"|"PUT"|"PATCH"|"DELETE", url, credentialId:"K1", headers:[{name, value}], body, save:[{path, name}], next, error}. Chama outro sistema: url com https; body é um texto JSON (não em GET); save guarda partes da resposta JSON em variáveis (path "pedido.itens.0.nome"); next se der certo, error se der erro. {{variavel}} vale em url (depois do endereço do sistema), headers e body.
+- deal: {title:{from:"text", text} ou {from:"ai", about}, value, stage, agentId, next}. Cria um negócio do cliente no funil de vendas. value (em reais, opcional) tem o mesmo formato de title. stage é {from:"stage", id:"E1"}, ou {from:"text", text} com o nome da etapa, ou {from:"ai", about}; sem stage, vai para a primeira etapa. "ai" deixa a IA achar o dado na conversa, "about" diz o que procurar, e exige agentId ("A1" ou "novo:apelido"). Um dado que já está em variável vai em text, como "Pedido {{produto}}".
 - bridge: {flowId:"F1" ou "novo:apelido"} (continua em outro fluxo)
 - handoff: {text} (chama um atendente)
 - end: {text, resolve} (encerra; resolve true conclui a conversa)
@@ -795,6 +818,7 @@ const STEP_KEYS: Record<Step['type'], string[]> = {
   tag: ['tagId', 'next'],
   ai: ['agentId', 'goal', 'opening', 'routes', 'maxTurns', 'noDecision'],
   bridge: ['flowId'],
+  deal: ['title', 'value', 'stage', 'agentId', 'next'],
   http: ['method', 'url', 'credentialId', 'headers', 'body', 'save', 'next', 'error'],
   handoff: ['text'],
   end: ['text', 'resolve'],
@@ -805,7 +829,16 @@ function tidyStep(raw: Record<string, unknown>): Record<string, unknown> | null 
   const type = raw.type as Step['type'];
   if (typeof type !== 'string' || !Object.hasOwn(STEP_KEYS, type)) return null;
   const out: Record<string, unknown> = { type, ...only(raw, STEP_KEYS[type]) };
-  for (const k of ['next', 'invalid', 'opening', 'noDecision', 'credentialId', 'body', 'error'])
+  for (const k of [
+    'next',
+    'invalid',
+    'opening',
+    'noDecision',
+    'credentialId',
+    'body',
+    'error',
+    'agentId',
+  ])
     if (out[k] === '') delete out[k];
   if ((type === 'handoff' || type === 'end') && out.text === '') delete out.text;
   if (type === 'menu') {
@@ -828,6 +861,18 @@ function tidyStep(raw: Record<string, unknown>): Record<string, unknown> | null 
       );
       return fields.length > 0 ? { ...route, fields } : route;
     });
+  }
+  if (type === 'deal') {
+    for (const k of ['title', 'value', 'stage']) {
+      const f = out[k];
+      // the model often sends a plain text or number
+      if (typeof f === 'string' || typeof f === 'number') {
+        if (f === '') delete out[k];
+        else out[k] = { from: 'text', text: String(f) };
+      } else if (isObj(f)) {
+        out[k] = only(f, ['from', f.from === 'stage' ? 'id' : f.from === 'ai' ? 'about' : 'text']);
+      }
+    }
   }
   if (type === 'http') {
     // the model often sends the body as an object
@@ -888,6 +933,7 @@ export function mergeProposal(
     mcp: reverse(v.aliases.mcp),
     model: reverse(v.aliases.models),
     credential: reverse(v.aliases.credentials),
+    stage: reverse(v.aliases.stages),
   };
   const known = (m: Map<string, string>) => [...m.keys()].slice(0, 30).join(', ') || 'nenhum';
 
@@ -1019,6 +1065,19 @@ export function mergeProposal(
           continue;
         }
         if (tidy.type === 'ai') tidy.agentId = ref('agent', tidy.agentId, where);
+        if (tidy.type === 'deal') {
+          if (tidy.agentId !== undefined) tidy.agentId = ref('agent', tidy.agentId, where);
+          if (isObj(tidy.stage) && tidy.stage.from === 'stage') {
+            const id = ids.stage.get(String(tidy.stage.id).trim().toUpperCase());
+            if (!id) {
+              errors.push(
+                `${where}: etapa "${clip(String(tidy.stage.id), 60)}" não existe. Existentes: ${known(ids.stage)}`,
+              );
+              continue;
+            }
+            tidy.stage.id = id;
+          }
+        }
         if (tidy.type === 'bridge') tidy.flowId = ref('flow', tidy.flowId, where);
         if (tidy.type === 'tag') tidy.tagId = tagRef(tidy.tagId, where);
         if (tidy.type === 'http' && tidy.credentialId !== undefined) {
@@ -1275,6 +1334,9 @@ export function problemForModel(p: Problem): string {
       'save inválido: até 20, com name em minúsculas sem acento, único e diferente de "nome"',
     missing_credential: 'a credencial não existe',
     credential_host: 'a credencial é de outro site que não o do endereço',
+    invalid_deal_step:
+      'o Negócio precisa de title; textos de até 500 caracteres e "about" de até 200',
+    missing_stage: 'a etapa do funil não existe',
   };
   return `${at}${text[p.code]}`;
 }
@@ -1390,6 +1452,20 @@ export function stepText(step: Step, n: NameBook): string {
         `Deu certo${to(step.next)}`,
         `Deu erro${to(step.error)}`,
       ].join('\n');
+    case 'deal': {
+      const fill = (f: DealFill) =>
+        f.from === 'ai' ? `a IA preenche${f.about ? ` (${f.about})` : ''}` : f.text;
+      const stage = step.stage;
+      return [
+        `Título: ${fill(step.title)}`,
+        ...(step.value ? [`Valor: ${fill(step.value)}`] : []),
+        `Etapa: ${
+          !stage ? 'primeira do funil' : stage.from === 'stage' ? n.stage(stage.id) : fill(stage)
+        }`,
+        ...(step.agentId ? [`Agente: ${n.agent(step.agentId)}`] : []),
+        `Segue${to(step.next)}`,
+      ].join('\n');
+    }
     case 'bridge':
       return `Continua em ${n.flow(step.flowId)}`;
     case 'handoff':
@@ -1528,7 +1604,13 @@ function agentPreview(cat: BuilderCatalog, item: AgentItem, n: NameBook): Previe
 /** Flows and AI agents a flow leads to. */
 const edgesOf = (flow: Flow | undefined): string[] =>
   Object.values(flow?.steps ?? {}).flatMap((x) =>
-    x.type === 'bridge' ? [x.flowId] : x.type === 'ai' ? [x.agentId] : [],
+    x.type === 'bridge'
+      ? [x.flowId]
+      : x.type === 'ai'
+        ? [x.agentId]
+        : x.type === 'deal' && x.agentId
+          ? [x.agentId]
+          : [],
   );
 
 /**
@@ -1608,6 +1690,10 @@ export function builderPreview(cat: BuilderCatalog, draft: BuilderDraft): Builde
         names[st.credentialId] = n.credential(st.credentialId);
       }
       if (st.type === 'ai') names[st.agentId] = n.agent(st.agentId);
+      if (st.type === 'deal') {
+        if (st.agentId) names[st.agentId] = n.agent(st.agentId);
+        if (st.stage?.from === 'stage') names[st.stage.id] = n.stage(st.stage.id);
+      }
       if (st.type === 'bridge') names[st.flowId] = n.flow(st.flowId);
       if (st.type === 'tag') names[st.tagId] = n.tag(st.tagId);
       if (st.type === 'condition' && st.when.source === 'tag' && st.when.key) {

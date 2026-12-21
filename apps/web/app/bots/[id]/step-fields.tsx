@@ -12,6 +12,7 @@ import {
 import type { Credential } from '../../../lib/credentials';
 import type { FieldDef, TagDef } from '../../../lib/crm';
 import { AiStepFields, BridgeFields, type Choice } from './ai-step';
+import { DealStepFields } from './deal-step';
 import { HttpStepFields } from './http-step';
 
 function NextSelect({
@@ -64,6 +65,7 @@ export function StepFields({
   aiAgents,
   flows,
   credentials,
+  stages,
   maxMessages,
   problems,
   onChange,
@@ -81,6 +83,7 @@ export function StepFields({
   aiAgents: Choice[];
   flows: Choice[];
   credentials: Pick<Credential, 'id' | 'name' | 'host'>[];
+  stages: Choice[];
   maxMessages: number;
   problems: Problem[];
   onChange: (s: Step) => void;
@@ -455,6 +458,19 @@ export function StepFields({
               optional
               empty="Atendente assume"
               onChange={(v) => onChange({ ...step, error: v })}
+            />
+          </>
+        )}
+        {step.type === 'deal' && (
+          <>
+            <DealStepFields step={step} stages={stages} aiAgents={aiAgents} onChange={onChange} />
+            <NextSelect
+              label="Vai para"
+              value={step.next}
+              ids={ids}
+              self={id}
+              optional
+              onChange={(v) => onChange({ ...step, next: v })}
             />
           </>
         )}
