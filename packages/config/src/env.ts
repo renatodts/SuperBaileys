@@ -69,8 +69,11 @@ export const workerSchema = baseSchema.extend({
   ...databaseSchema.shape,
   PORT: z.coerce.number().int().positive().default(3002),
   WA_MEDIA_MAX_MB: mediaMaxMb,
-  /** The `transcribe` job reads stored audio (27-audio-transcription door 5). */
-  ...s3Schema.shape,
+  /**
+   * The `transcribe` job reads stored audio (27-audio-transcription door 5). Optional, so a worker
+   * deployed before its S3 variables still boots; without them transcriptions fail visibly.
+   */
+  ...s3Schema.partial().shape,
   /** Same meaning and defaults as the api's: the `bot-ai` job calls the providers (16-ai-step). */
   AI_PRIVATE_HOSTS: z.string().max(2000).default(''),
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(60_000),
@@ -155,6 +158,8 @@ export function loadConfig<S extends z.ZodObject>(
     for (const key of ['APP_DB_PASSWORD', 'S3_SECRET_KEY'] as const) {
       if (!(key in shape)) continue;
       const value = env[key];
+      // an optional secret may be absent; when given it must not be the example
+      if (value === undefined && (shape[key] as z.ZodType).safeParse(undefined).success) continue;
       if (!value || value === EXAMPLE_SECRETS[key]) invalid.add(key);
     }
     if ('DATABASE_OWNER_URL' in shape) {
