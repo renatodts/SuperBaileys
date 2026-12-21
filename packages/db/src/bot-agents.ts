@@ -482,14 +482,20 @@ export async function setNumberBot(
       .for('update');
     if (agent?.kind !== 'flow') throw new InboxError(422, 'invalid_agent');
   }
+  // read again: the choice may have changed while this one waited for the flow
+  const [fresh] = await tx
+    .select({ botAgentId: waNumbers.botAgentId })
+    .from(waNumbers)
+    .where(eq(waNumbers.id, n.id));
   const out: AgentChanged = {
     agencyId: n.agencyId,
     companyId: n.companyId,
     conversations: [],
     numbers: false,
   };
-  if (n.botAgentId === agentId) return out;
-  if (n.botAgentId) out.conversations = await endRunsWhere(tx, { numberIds: [n.id] });
+  if (!fresh) throw new InboxError(404, 'not_found');
+  if (fresh.botAgentId === agentId) return out;
+  if (fresh.botAgentId) out.conversations = await endRunsWhere(tx, { numberIds: [n.id] });
   const [now] = await tx
     .select({ botAgentId: waNumbers.botAgentId })
     .from(waNumbers)

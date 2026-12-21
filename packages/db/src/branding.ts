@@ -339,6 +339,30 @@ export async function clearLogo(
   return { settings: r.settings, previousKey: r.previous.logo?.key ?? null };
 }
 
+/** Writes `agencies.domain`; false when another agency holds it (the unique index decides). */
+export async function writeAgencyDomain(
+  tx: Tx,
+  id: string,
+  domain: string | null,
+): Promise<boolean> {
+  try {
+    // A nested transaction: postgres.js fails the outer one on any error inside it, even a caught
+    // one, unless it happened in its own savepoint.
+    await tx.transaction((sp) =>
+      sp.update(agencies).set({ domain, updatedAt: new Date() }).where(eq(agencies.id, id)),
+    );
+    return true;
+  } catch (err) {
+    if (
+      (err as { code?: string }).code === '23505' ||
+      (err as { cause?: { code?: string } }).cause?.code === '23505'
+    ) {
+      return false;
+    }
+    throw err;
+  }
+}
+
 /**
  * Super-admin: sets or clears an agency's domain (criteria 15, 16). Owner transaction.
  * `requestHost` is the host the super-admin is using; it can never become an agency domain.
@@ -363,20 +387,12 @@ export async function setAgencyDomain(
       .where(sql`lower(${agencies.domain}) = ${domain} and ${agencies.id} <> ${id}`);
     if (taken) throw new InboxError(409, 'domain_taken');
   }
-  try {
-    await tx.execute(sql`savepoint set_domain`);
-    await tx.update(agencies).set({ domain, updatedAt: new Date() }).where(eq(agencies.id, id));
-    await tx.execute(sql`release savepoint set_domain`);
-  } catch (err) {
-    await tx.execute(sql`rollback to savepoint set_domain`);
-    if (
-      (err as { code?: string }).code === '23505' ||
-      (err as { cause?: { code?: string } }).cause?.code === '23505'
-    ) {
-      throw new InboxError(409, 'domain_taken');
-    }
-    throw err;
-  }
+  if (!(await writeAgencyDomain(tx, id, domain))) throw new InboxError(409, 'domain_taken');
+  // The operator vouches for this host, so a pending claim of the same one is settled.
+  await tx
+    .update(agencies)
+    .set({ domainSetup: sql`${agencies.domainSetup} - 'claim'` })
+    .where(sql`${agencies.id} = ${id} and ${agencies.domainSetup}->'claim'->>'domain' = ${domain}`);
   await audit(tx, actor, {
     agencyId: id,
     action: 'agency.domain_set',

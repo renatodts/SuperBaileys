@@ -1,0 +1,42 @@
+# TLS edge for the agencies' own domains on Coolify (52-agency-domains, AD-067). Coolify's Traefik
+# keeps ports 80 and 443 and every host it knows; what it does not know goes, still encrypted, to
+# this Caddy, which asks the api before it gets a certificate. Optional: without it, add each
+# agency domain to the web app by hand. How to turn it on and off, and what must change in the proxy
+# first (the default catch-all wins over this router): docs/self-hosting.md, "Agency domain".
+# Coolify needs "Preserve repository during deployment" on, for the mounted Caddyfile.
+services:
+  edge:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    volumes:
+      - ./infra/edge/Caddyfile.behind-proxy:/etc/caddy/Caddyfile:ro
+      - edgedata:/data
+    networks: [superbaileys]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 443"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=superbaileys
+      # plain HTTP: Caddy redirects to HTTPS
+      - traefik.http.routers.superbaileys-edge.entrypoints=http
+      - traefik.http.routers.superbaileys-edge.rule=PathPrefix(`/`)
+      - traefik.http.routers.superbaileys-edge.priority=1
+      - traefik.http.routers.superbaileys-edge.service=superbaileys-edge
+      - traefik.http.services.superbaileys-edge.loadbalancer.server.port=80
+      # HTTPS of hosts no other router has
+      - traefik.tcp.routers.superbaileys-edge.entrypoints=https
+      - traefik.tcp.routers.superbaileys-edge.rule=HostSNI(`*`)
+      - traefik.tcp.routers.superbaileys-edge.priority=1
+      - traefik.tcp.routers.superbaileys-edge.tls.passthrough=true
+      - traefik.tcp.routers.superbaileys-edge.service=superbaileys-edge
+      - traefik.tcp.services.superbaileys-edge.loadbalancer.server.port=443
+      - traefik.tcp.services.superbaileys-edge.loadbalancer.proxyprotocol.version=2
+volumes:
+  # the certificates: losing it means asking for every one again
+  edgedata: {}
+networks:
+  superbaileys:
+    external: true

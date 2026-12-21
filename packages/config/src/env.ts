@@ -63,6 +63,16 @@ export const apiSchema = baseSchema.extend({
   AI_PRIVATE_HOSTS: z.string().max(2000).default(''),
   /** How long one AI provider call may take (13-ai-agents). */
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(60_000),
+  /**
+   * The host agencies point their own domains at (52-agency-domains, AD-067), served by the TLS
+   * edge. Empty = agencies cannot register domains in the panel.
+   */
+  CUSTOM_DOMAIN_TARGET: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^$|^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)
+    .default(''),
 });
 
 export const workerSchema = baseSchema.extend({
