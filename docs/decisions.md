@@ -27,6 +27,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-001 - Product-owner proxy answers product questions and approves plans for Renato
 - AD-002 - Gates (break the plan, typecheck, lint, tests, build, reviewer, fix pass), then push to `main`
 - AD-007 - One feature per thread; it updates `.specs/` and the dashboard, then stops
+- AD-041 - Repository artifacts (code, docs, markdown, commits, sub-agent output) in English; product text in Portuguese
 - AD-022 - Feature order after inbox media (history)
 - AD-023 - White-label as its own feature 06 (history)
 - AD-035 - Phase 2 roadmap: AI connections, AI step, tools, MCP, builder, canvas, HTTP
