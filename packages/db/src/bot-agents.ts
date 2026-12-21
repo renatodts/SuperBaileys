@@ -32,7 +32,7 @@ import {
 } from '@superbaileys/bot-engine';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { audit } from './accounts.js';
-import { BRIDGES_MAX, capTurn, endRunsWhere, joinTexts } from './bot.js';
+import { BRIDGES_MAX, capTurn, endRunsWhere, joinTexts, withOwedDeal } from './bot.js';
 import { buildHttpCall, type PreparedCall } from './bot-http.js';
 import { validReplyDelay } from './bot-say.js';
 import type { Tx } from './client.js';
@@ -817,7 +817,10 @@ async function finishSim(
   // the run's own limit rule (33-bot-fixes-reports criterion 6)
   const capped = capTurn(prev.messagesSent, replies, max, end);
   replies = capped.texts;
-  if (capped.limit) end = 'limit';
+  if (capped.limit) {
+    end = 'limit';
+    result = withOwedDeal(result);
+  }
   return {
     replies,
     state: {

@@ -17,6 +17,7 @@ const NOTE_TEXT: Record<string, string> = {
   stage: 'etapa não encontrada, foi usada a primeira',
   ai_empty: 'a IA não encontrou os dados',
   ai_limit: 'limite de uso da IA neste atendimento',
+  message_limit: 'limite de mensagens do atendimento',
   ai_budget: 'limite de tokens da IA',
   missing_agent: 'agente de IA não encontrado',
   no_model: 'o agente de IA não tem modelo',
@@ -52,7 +53,7 @@ export function dealEventText(e: {
   notes?: string[];
 }): string {
   if (e.skipped) {
-    return `não criou o negócio ${e.title ?? ''}: ${SKIP_TEXT[e.skipped] ?? SKIP_TEXT.failed}`;
+    return `não criou o negócio ${e.title ?? ''}: ${SKIP_TEXT[e.skipped] ?? SKIP_TEXT.failed}${notesText(e.notes)}`;
   }
   return `criou o negócio ${e.title ?? ''}${place(e.stage, e.valueCents)}${notesText(e.notes)}`;
 }

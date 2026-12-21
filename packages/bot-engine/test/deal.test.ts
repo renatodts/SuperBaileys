@@ -66,6 +66,7 @@ describe('values and titles (8, 8a)', () => {
     ['1.234.567', 123456700],
     ['r$10', 1000],
     ['50 reais', 5000],
+    [' R$ 0,50 ', 50],
     ['0', 0],
     ['999999999,99', 99_999_999_999],
   ])('reads %s', (raw, cents) => {
@@ -82,6 +83,11 @@ describe('values and titles (8, 8a)', () => {
     '1000000000',
     '10 a 20',
     '5%',
+    '2 349,90',
+    '10 20',
+    '3 1.200,00',
+    '0.125',
+    '0,500',
   ])('refuses %j', (raw) => {
     expect(parseMoney(raw)).toBeNull();
   });
@@ -244,7 +250,9 @@ describe('the request of a fill (7)', () => {
       ['Fone X2'],
     );
     expect(rest).toEqual([]);
-    expect(system?.content).toContain('- Fone X2');
+    // a title may hold the customer's words: data, never beside the rules
+    expect(system?.content).not.toContain('Fone X2');
+    expect(user?.content).toContain('- Fone X2');
     expect(user?.content).toContain('Cliente: quero o X2\nEmpresa: claro');
     expect(user?.content).toContain('- produto: X2');
   });

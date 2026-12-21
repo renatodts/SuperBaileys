@@ -101,11 +101,12 @@ export async function insertBotDeal(tx: Tx, d: BotDeal): Promise<BotDealResult> 
 export const dealActionText = (title: string, stage: string) =>
   `Negócio criado: ${title} (etapa ${stage})`;
 
-/** A deadlock or serialization failure: the whole job must run again, not just this deal. */
-const mustRetry = (err: unknown) => {
+const sqlCode = (err: unknown): string | undefined => {
   const e = err as { code?: string; cause?: { code?: string } };
-  return ['40P01', '40001'].includes(e?.code ?? e?.cause?.code ?? '');
+  return e?.code ?? e?.cause?.code;
 };
+/** Deadlock, serialization, lock or statement timeout: the whole job runs again, not this deal. */
+const RETRY_CODES = ['40P01', '40001', '55P03', '57014'];
 
 export interface AppliedDeals {
   created: { dealId: string; contactId: string }[];
@@ -159,10 +160,13 @@ export async function applyDeals(
           ...(e.valueCents !== null ? { valueCents: e.valueCents } : {}),
           ...(notes.length > 0 ? { notes } : {}),
         };
-      } else line = { ...base, skipped: r.why };
+      } else {
+        line = { ...base, skipped: r.why, ...(e.notes.length > 0 ? { notes: e.notes } : {}) };
+      }
     } catch (err) {
-      if (mustRetry(err)) throw err;
-      line = { ...base, skipped: 'failed' };
+      const code = sqlCode(err);
+      if (code && RETRY_CODES.includes(code)) throw err;
+      line = { ...base, skipped: 'failed', ...(code ? { code } : {}) };
     }
     await event(tx, c, line);
   }
