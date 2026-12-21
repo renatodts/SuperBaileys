@@ -83,6 +83,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-034 - AI connections (agency) and AI agents (company); provider client and SSRF guard
 - AD-036 - "Chat com IA" step and bridges: flow JSON v2, `bot-ai` job, routes as tools
 - AD-038 - AI agent tools (CRM, default tools) and skills; Admin › IA
+- AD-050 - Bot fixes and reports: per-agent re-entry hours, 3 runs a day brake, first-message handoff, bot reports buckets
 
 ## Web and UI
 
