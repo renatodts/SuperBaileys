@@ -222,8 +222,10 @@ flowchart LR
 2. `verify`: Postgres, Redis and SeaweedFS as CI services; `e2e`, in parallel: the browser tests in
    their own compose project. The deploy job needs both green (AD-040).
 3. Needs `DEVOPS_URL` and `DEVOPS_TOKEN`; skips without them. Deploys only the run's commit: stops
-   when `main` has moved on, fails when it cannot check.
-4. The api deploys first because it migrates; migrations stay backward compatible.
+   when `main` has moved on before it starts, fails when it cannot check, and pins each app's Git
+   Commit SHA to the tested commit before queueing it, so Coolify checks out that commit (AD-049).
+4. The api deploys first because it migrates; migrations stay backward compatible. The other three
+   are pinned and queued only after the api finished at the tested commit.
 5. Rolling updates for web and gateway (the Redis lock makes the overlap safe); the worker stops first.
 
 Details and runbook: [AD-030](decisions.md#infra-deploy-and-tests) and
