@@ -27,7 +27,7 @@ import {
   updateGlobalMcp,
   updateMcpServer,
 } from '../src/ai-mcp.js';
-import { listSkills } from '../src/ai-skills.js';
+import { deleteGlobalSkill, listSkills } from '../src/ai-skills.js';
 import { readAiSettings, toolCatalog, toolSetup } from '../src/ai-tools.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import {
@@ -335,6 +335,10 @@ describe('discovery state (criteria 5, 8, 11a)', () => {
     [row] = await sys((tx) => tx.select().from(mcpServers).where(eq(mcpServers.id, item.id)));
     expect(row?.status).toBe('never');
     expect(row?.tools.map((x) => x.name)).toEqual(['a']);
+    // a success does not clear `never`: only a discovery does (PO Q11, review 5)
+    await inX((tx) => recordMcpStatus(tx, item.id, 'ok'));
+    [row] = await sys((tx) => tx.select().from(mcpServers).where(eq(mcpServers.id, item.id)));
+    expect(row?.status).toBe('never');
     // a turn's failure, then a success brings it back (PO condition 2)
     await inX((tx) => recordMcpStatus(tx, item.id, 'mcp_unreachable'));
     [row] = await sys((tx) => tx.select().from(mcpServers).where(eq(mcpServers.id, item.id)));
@@ -591,5 +595,25 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
       code: 'invalid_mcp_tools',
     });
     expect(await inX((tx) => checkAgentMcp(tx, agent, [gone], [gone]))).toEqual([gone]);
+  });
+
+  it('the hide audit names the ids; deleting a hidden global skill keeps hiding usable (28, review 3, 4)', async () => {
+    const [gs] = await sys((tx) =>
+      tx.insert(aiGlobalSkills).values({ name: 'Some', when: 'x', content: 'y' }).returning(),
+    );
+    const sid = gs?.id as string;
+    await inAgency((tx) => setHidden(tx, master(), { mcp: [], skills: [sid], tools: [] }));
+    const rows = await sys((tx) =>
+      tx.select().from(auditLog).where(eq(auditLog.action, 'agency_ai_hidden.update')),
+    );
+    expect(rows.at(-1)?.detail).toEqual({ mcp: [], skills: [sid], tools: [] });
+    await sys((tx) => deleteGlobalSkill(tx, { id: null, name: 'S' }, sid));
+    const after = await inAgency((tx) => getHidden(tx, master()));
+    expect(after.skills).toEqual([]);
+    const next = await inAgency((tx) =>
+      setHidden(tx, master(), { ...after, tools: ['calculadora'] }),
+    );
+    expect(next.tools).toEqual(['calculadora']);
+    await inAgency((tx) => setHidden(tx, master(), { mcp: [], skills: [], tools: [] }));
   });
 });

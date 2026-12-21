@@ -453,3 +453,43 @@ describe('pure helpers', () => {
     );
   });
 });
+
+describe('review fix 1: tool results never carry a header value', () => {
+  it('redacts the whole value and the token of a "Bearer" value', async () => {
+    const { redactValues } = await import('../src/mcp.js');
+    expect(
+      redactValues('invalid token Bearer abc123secret\nretry with abc123secret', [
+        'Bearer abc123secret',
+      ]),
+    ).toBe('invalid token ***\nretry with ***');
+    expect(redactValues('ok', ['abc'])).toBe('ok');
+  });
+
+  it('callTool redacts an error result echoing the header', async () => {
+    fakes.set('/echo', (req, res, body) => {
+      const id = body.id as number | undefined;
+      if (id === undefined) {
+        res.statusCode = 202;
+        res.end();
+        return;
+      }
+      const result =
+        body.method === 'initialize'
+          ? { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'e' } }
+          : {
+              isError: true,
+              content: [{ type: 'text', text: `invalid token ${req.headers.authorization}` }],
+            };
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ jsonrpc: '2.0', id, result }));
+    });
+    const session = await openSession({
+      url: `${sdkBase}/echo`,
+      headers: [{ name: 'Authorization', value: 'Bearer echo-secret-123' }],
+      privateHosts: ['127.0.0.1'],
+    });
+    const r = await callTool(session, 'x', {});
+    expect(r).toEqual({ text: 'invalid token ***', isError: true });
+    await session.close();
+  });
+});

@@ -153,6 +153,8 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 export interface McpSession {
   request(method: string, params?: Record<string, unknown>): Promise<Record<string, unknown>>;
   close(): Promise<void>;
+  /** Replaces every header value of this server by `***` (criterion 6). */
+  redact?(text: string): string;
 }
 
 export async function openSession(target: McpTarget, o: McpOptions = {}): Promise<McpSession> {
@@ -240,7 +242,8 @@ export async function openSession(target: McpTarget, o: McpOptions = {}): Promis
     new McpError(
       'mcp_rpc',
       undefined,
-      redactProviderMessage(clip(String(e?.message ?? ''), MCP_MESSAGE_MAX), secrets) || undefined,
+      // redacted before the cut, so a key crossing the cut cannot leak its start (review note)
+      clip(redactProviderMessage(String(e?.message ?? ''), secrets), MCP_MESSAGE_MAX) || undefined,
     );
 
   async function initialize(): Promise<void> {
@@ -272,6 +275,7 @@ export async function openSession(target: McpTarget, o: McpOptions = {}): Promis
   await initialize();
 
   return {
+    redact: (text: string) => redactValues(text, secrets),
     async request(method, params) {
       for (let attempt = 0; ; attempt++) {
         seq += 1;
@@ -383,6 +387,22 @@ export async function discoverTools(target: McpTarget, o: McpOptions = {}): Prom
   }
 }
 
+/**
+ * Every header value, and the token of a `<scheme> <token>` value, replaced by `***`; the text
+ * keeps its length and line breaks otherwise (tool results are long and formatted).
+ */
+export function redactValues(text: string, secrets: readonly string[]): string {
+  let out = text;
+  const parts = secrets.flatMap((v) => {
+    const token = /^\S+\s+(\S+)$/.exec(v.trim())?.[1];
+    return token ? [v, token] : [v];
+  });
+  for (const v of parts.sort((a, b) => b.length - a.length)) {
+    if (v.length >= 4) out = out.split(v).join('***');
+  }
+  return out;
+}
+
 /** A `tools/call` result as the text the model reads (criterion 15). */
 export function callResultText(result: Record<string, unknown>): McpCallResult {
   const parts: string[] = [];
@@ -409,5 +429,7 @@ export async function callTool(
   name: string,
   args: Record<string, unknown>,
 ): Promise<McpCallResult> {
-  return callResultText(await session.request('tools/call', { name, arguments: args }));
+  const r = callResultText(await session.request('tools/call', { name, arguments: args }));
+  // a server may echo a header value in its result, an error result above all (review 1)
+  return session.redact ? { ...r, text: session.redact(r.text) } : r;
 }
