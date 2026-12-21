@@ -1,5 +1,11 @@
 import { type AiClient, AiError, PRESETS, runToolLoop } from '@superbaileys/ai';
-import { extrasParts, isRouteCall, linksIn, readAiAnswer } from '@superbaileys/bot-engine';
+import {
+  DISCRETION_NOTICE,
+  extrasParts,
+  isRouteCall,
+  linksIn,
+  readAiAnswer,
+} from '@superbaileys/bot-engine';
 import {
   type AiActor,
   type AiConfig,
@@ -427,9 +433,10 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           skills: setup.skills.map((sk) => ({ name: sk.name, when: sk.when })),
           tools: setup.offered.length > 0,
         }),
+        DISCRETION_NOTICE,
       ].filter(Boolean);
       const messages = [
-        ...(system.length > 0 ? [{ role: 'system' as const, content: system.join('\n\n') }] : []),
+        { role: 'system' as const, content: system.join('\n\n') },
         ...body.messages,
       ];
       // the tester's own messages are the customer's for "Ler página" (criterion 43)
