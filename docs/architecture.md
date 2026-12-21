@@ -124,7 +124,9 @@ flowchart TD
 1. Every stored inbound message reaches the bot entry check.
 2. AD-032, AD-033, AD-050: number has an agent (the agent's re-entry hours and 3 runs a day per conversation), no attendant has the conversation, the contact's "no bot" switch off, `bot_off` off. In a group (AD-044) the agent is the group's own pick (`wa_groups.bot_agent_id`), a run starts on a mention or keyword, serves one participant (`bot_runs.participant`), quotes what it answers and follows the limits in `packages/db/src/group-bots.ts`.
 3. Pure execution; persistence and sending belong to the caller.
-4. Timeouts and waits are delayed jobs on `bot-events`.
+4. Timeouts and waits are delayed jobs on `bot-events`. With "Simular atendente" (AD-058) the
+   turn's texts are stored planned and leave through delayed `bot.say` jobs on the same queue:
+   "typing" on `wa-presence-<numberId>`, then the send, each re-checked under the conversation lock.
 5. Job id `bot-ai-<runId>-<turn>`; with `transcribe` (AD-046), the only queues that call a model (AD-036). A turn waits up to 30 s while the newest audio is still being stored or transcribed, and the agent reads a transcribed audio as its text behind an audio marker.
 6. Loop: model call, tools, call again until text or a route call; budget per company (AD-034).
 7. Tools and limits: AD-038.
@@ -136,24 +138,25 @@ The editor's Test chat (api) runs the same `bot-engine` and `ai` code without se
 
 All names and payload schemas live in `packages/shared/src` (AD-008).
 
-| Queue                   | Producer                               | Consumer                      |
-| ----------------------- | -------------------------------------- | ----------------------------- |
-| `system`                | apps/api (health ping)                 | apps/worker                   |
-| `wa-session-status`     | apps/wa-gateway                        | apps/worker                   |
-| `wa-inbound`            | apps/wa-gateway                        | apps/worker (concurrency 1)   |
-| `wa-message-update`     | apps/wa-gateway                        | apps/worker (concurrency 1)   |
-| `wa-group-inbound`      | apps/wa-gateway                        | apps/worker (concurrency 1)   |
-| `wa-group-update`       | apps/wa-gateway                        | apps/worker (concurrency 1)   |
-| `wa-send-<numberId>`    | apps/api, apps/worker (bot), `pnpm wa` | apps/wa-gateway (lock holder) |
-| `wa-send-expiry`        | with every send                        | apps/worker                   |
-| `wa-read-<numberId>`    | apps/api                               | apps/wa-gateway (lock holder) |
-| `wa-media-<numberId>`   | apps/worker                            | apps/wa-gateway (lock holder) |
-| `wa-media-expiry`       | apps/worker                            | apps/worker                   |
-| `wa-history-<numberId>` | apps/api                               | apps/wa-gateway (lock holder) |
-| `wa-history-inbound`    | apps/wa-gateway                        | apps/worker (concurrency 1)   |
-| `bot-events`            | apps/worker                            | apps/worker                   |
-| `bot-ai`                | apps/worker                            | apps/worker                   |
-| `transcribe`            | apps/worker (stored audio), apps/api   | apps/worker (2 per company)   |
+| Queue                    | Producer                               | Consumer                      |
+| ------------------------ | -------------------------------------- | ----------------------------- |
+| `system`                 | apps/api (health ping)                 | apps/worker                   |
+| `wa-session-status`      | apps/wa-gateway                        | apps/worker                   |
+| `wa-inbound`             | apps/wa-gateway                        | apps/worker (concurrency 1)   |
+| `wa-message-update`      | apps/wa-gateway                        | apps/worker (concurrency 1)   |
+| `wa-group-inbound`       | apps/wa-gateway                        | apps/worker (concurrency 1)   |
+| `wa-group-update`        | apps/wa-gateway                        | apps/worker (concurrency 1)   |
+| `wa-send-<numberId>`     | apps/api, apps/worker (bot), `pnpm wa` | apps/wa-gateway (lock holder) |
+| `wa-send-expiry`         | with every send                        | apps/worker                   |
+| `wa-read-<numberId>`     | apps/api                               | apps/wa-gateway (lock holder) |
+| `wa-media-<numberId>`    | apps/worker                            | apps/wa-gateway (lock holder) |
+| `wa-media-expiry`        | apps/worker                            | apps/worker                   |
+| `wa-history-<numberId>`  | apps/api                               | apps/wa-gateway (lock holder) |
+| `wa-history-inbound`     | apps/wa-gateway                        | apps/worker (concurrency 1)   |
+| `bot-events`             | apps/worker                            | apps/worker                   |
+| `wa-presence-<numberId>` | apps/worker (bot `bot.say`)            | apps/wa-gateway (lock holder) |
+| `bot-ai`                 | apps/worker                            | apps/worker                   |
+| `transcribe`             | apps/worker (stored audio), apps/api   | apps/worker (2 per company)   |
 
 ## Data model
 
