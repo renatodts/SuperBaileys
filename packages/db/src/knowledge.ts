@@ -57,13 +57,22 @@ function requireAdminOf(a: AiActor, companyId: string): void {
 
 const invalid = () => new InboxError(400, 'invalid_document');
 
+/** Characters as Postgres counts them (code points): an emoji is one (review finding 1). */
+export const charCount = (s: string) => {
+  let n = 0;
+  for (const _ of s) n++;
+  return n;
+};
+
 // ------------------------------------------------------------------ cleaning (criteria 2, 18)
 
 /** A title as stored: one line of 1..120 characters. */
 export function cleanTitle(raw: unknown): string {
   if (typeof raw !== 'string') throw invalid();
+  // criterion 2: one line; a line break is refused, other runs of spaces become one
+  if (/[\r\n]/.test(raw.trim())) throw invalid();
   const v = raw.trim().replace(/\s+/g, ' ');
-  if (v.length < 1 || v.length > KB_TITLE_MAX || CONTROL_CHARS.test(v)) throw invalid();
+  if (v.length < 1 || charCount(v) > KB_TITLE_MAX || CONTROL_CHARS.test(v)) throw invalid();
   return v;
 }
 
@@ -74,7 +83,7 @@ export function cleanContent(raw: unknown): string {
     .replace(/\r\n?/g, '\n')
     .replace(/[ \t]+\n/g, '\n')
     .trim();
-  if (v.length < 1 || v.length > KB_CONTENT_MAX || CONTROL_CHARS.test(v)) throw invalid();
+  if (v.length < 1 || charCount(v) > KB_CONTENT_MAX || CONTROL_CHARS.test(v)) throw invalid();
   return v;
 }
 
@@ -91,9 +100,10 @@ export function cleanExtracted(raw: string): { content: string; truncated: boole
     .replace(/\n{3,}/g, '\n\n')
     .trim();
   let truncated = false;
-  if (v.length > KB_CONTENT_MAX) {
+  if (charCount(v) > KB_CONTENT_MAX) {
     truncated = true;
-    const cut = v.slice(0, KB_CONTENT_MAX);
+    // by code points, so an emoji is never split (review notes)
+    const cut = Array.from(v).slice(0, KB_CONTENT_MAX).join('');
     const space = cut.lastIndexOf(' ');
     v = (space > KB_CONTENT_MAX - 200 ? cut.slice(0, space) : cut).trim();
   }
@@ -104,7 +114,13 @@ export function cleanExtracted(raw: string): { content: string; truncated: boole
 export function derivedTitle(raw: string, fallback: string): string {
   const v = raw.replace(/\s+/g, ' ').replace(new RegExp(CONTROL_CHARS.source, 'g'), '').trim();
   const t = v || fallback;
-  return t.length > KB_TITLE_MAX - 5 ? t.slice(0, KB_TITLE_MAX - 5).trim() : t;
+  const cps = Array.from(t);
+  return cps.length > KB_TITLE_MAX - 5
+    ? cps
+        .slice(0, KB_TITLE_MAX - 5)
+        .join('')
+        .trim()
+    : t;
 }
 
 // ------------------------------------------------------------------ chunks (criterion 5)
@@ -165,8 +181,27 @@ const fold = (s: string) =>
     .toLowerCase();
 
 /** Singular of a folded Portuguese word of 4+ letters; the stemmer leaves these plurals apart. */
+/** Words whose final "s" is not a plural ("mais" is not the plural of "mal"). */
+const NOT_PLURAL = new Set([
+  'mais',
+  'menos',
+  'pais',
+  'seis',
+  'tres',
+  'depois',
+  'apos',
+  'antes',
+  'simples',
+  'lapis',
+  'onibus',
+  'virus',
+  'atras',
+  'jamais',
+  'atraves',
+]);
+
 export function singular(w: string): string {
-  if (w.length < 4 || !/^[a-z]+$/.test(w)) return w;
+  if (w.length < 4 || !/^[a-z]+$/.test(w) || NOT_PLURAL.has(w)) return w;
   if (w.endsWith('coes')) return `${w.slice(0, -4)}cao`;
   if (w.endsWith('oes') || w.endsWith('aes')) return `${w.slice(0, -3)}ao`;
   if (w.endsWith('ais')) return `${w.slice(0, -3)}al`;
@@ -312,7 +347,11 @@ async function titleTaken(tx: Tx, companyId: string, title: string, except?: str
 async function freeTitle(tx: Tx, companyId: string, base: string): Promise<string> {
   if (!(await titleTaken(tx, companyId, base))) return base;
   for (let n = 2; n <= KB_DOCUMENTS_MAX + 1; n++) {
-    const t = `${base} (${n})`;
+    const suffix = ` (${n})`;
+    // the title with its suffix stays within 120 characters (review notes)
+    const room = KB_TITLE_MAX - suffix.length;
+    const cps = Array.from(base);
+    const t = `${cps.length > room ? cps.slice(0, room).join('').trim() : base}${suffix}`;
     if (!(await titleTaken(tx, companyId, t))) return t;
   }
   throw new InboxError(409, 'title_taken');
@@ -362,12 +401,12 @@ export async function createDocument(
 ): Promise<{ id: string }> {
   requireAdminOf(a, input.companyId);
   const content = input.source === 'text' ? cleanContent(input.content) : input.content;
-  if (content.length < 1 || content.length > KB_CONTENT_MAX) throw invalid();
+  if (content.length < 1 || charCount(content) > KB_CONTENT_MAX) throw invalid();
   const typed =
     input.title !== undefined && input.title.trim() !== '' ? cleanTitle(input.title) : null;
   if (!typed && !input.fallbackTitle) throw invalid();
   const co = await lockCompany(tx, input.companyId);
-  await assertRoom(tx, co.id, content.length);
+  await assertRoom(tx, co.id, charCount(content));
   let title: string;
   if (typed) {
     if (await titleTaken(tx, co.id, typed)) throw new InboxError(409, 'title_taken');
@@ -385,7 +424,7 @@ export async function createDocument(
       fileName: input.fileName ?? null,
       url: input.url ?? null,
       content,
-      chars: content.length,
+      chars: charCount(content),
       chunks: 1,
       truncated: input.truncated === true,
       createdBy: a.id,
@@ -406,7 +445,7 @@ export async function createDocument(
     action: 'kb_document.create',
     targetType: 'kb_document',
     targetId: row.id,
-    detail: { title, source: input.source, chars: content.length },
+    detail: { title, source: input.source, chars: charCount(content) },
   });
   return row;
 }
@@ -443,7 +482,9 @@ export async function updateDocument(
   if (changed.includes('title') && (await titleTaken(tx, row.companyId, nextTitle, id))) {
     throw new InboxError(409, 'title_taken');
   }
-  if (changed.includes('content')) await assertRoom(tx, row.companyId, nextContent.length, id);
+  if (changed.includes('content')) {
+    await assertRoom(tx, row.companyId, charCount(nextContent), id);
+  }
   // the title is in every chunk's index (door 1): a rename rewrites them too
   const n = await writeChunks(tx, row, nextTitle, nextContent);
   await tx
@@ -451,7 +492,7 @@ export async function updateDocument(
     .set({
       title: nextTitle,
       content: nextContent,
-      chars: nextContent.length,
+      chars: charCount(nextContent),
       chunks: n,
       updatedBy: a.id,
       updatedAt: new Date(),
@@ -463,7 +504,7 @@ export async function updateDocument(
     action: 'kb_document.update',
     targetType: 'kb_document',
     targetId: id,
-    detail: { title: nextTitle, source: row.source, chars: nextContent.length, changed },
+    detail: { title: nextTitle, source: row.source, chars: charCount(nextContent), changed },
   });
   return getDocument(tx, a, id);
 }
@@ -484,16 +525,16 @@ export async function refreshDocument(
 ): Promise<KbDocumentDetail> {
   const peek = await documentRow(tx, a, id);
   if (peek.source !== 'page') throw new InboxError(400, 'not_page');
-  if (read.content.length < 1 || read.content.length > KB_CONTENT_MAX) throw invalid();
+  if (read.content.length < 1 || charCount(read.content) > KB_CONTENT_MAX) throw invalid();
   await lockCompany(tx, peek.companyId);
   const row = await documentRow(tx, a, id, true);
-  await assertRoom(tx, row.companyId, read.content.length, id);
+  await assertRoom(tx, row.companyId, charCount(read.content), id);
   const n = await writeChunks(tx, row, row.title, read.content);
   await tx
     .update(kbDocuments)
     .set({
       content: read.content,
-      chars: read.content.length,
+      chars: charCount(read.content),
       chunks: n,
       truncated: read.truncated,
       updatedBy: a.id,
@@ -506,7 +547,7 @@ export async function refreshDocument(
     action: 'kb_document.refresh',
     targetType: 'kb_document',
     targetId: id,
-    detail: { title: row.title, source: row.source, chars: read.content.length },
+    detail: { title: row.title, source: row.source, chars: charCount(read.content) },
   });
   return getDocument(tx, a, id);
 }

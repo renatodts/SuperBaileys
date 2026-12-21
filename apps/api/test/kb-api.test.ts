@@ -387,6 +387,8 @@ describe('pages (criteria 19, 20)', () => {
     expect(err(await page('http://10.0.0.1/'))).toEqual([400, 'invalid_url']);
     expect(err(await page('http://litellm/x'))).toEqual([400, 'invalid_url']);
     expect(err(await page('ftp://loja.com/'))).toEqual([400, 'invalid_url']);
+    // spaces become %20: 1,990 characters grow past 2,000 once normalized
+    expect(err(await page(`https://loja.com/${'a b'.repeat(660)}`))).toEqual([400, 'invalid_url']);
     expect(err(await page(`${pageBase}/catalogo.pdf`))).toEqual([422, 'page_not_html']);
     expect(err(await page(`${pageBase}/empty`))).toEqual([422, 'page_no_text']);
     expect(err(await page(`${pageBase}/missing`))).toEqual([422, 'page_unreadable']);

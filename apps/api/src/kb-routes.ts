@@ -77,7 +77,8 @@ async function readPageText(raw: string, web: WebOptions) {
   } catch {
     throw new InboxError(400, 'invalid_url');
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+  // the normalized form can grow past the stored column's 2,000 (review notes)
+  if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.toString().length > 2000) {
     throw new InboxError(400, 'invalid_url');
   }
   const r = await readPage(url.toString(), web, PAGE_TEXT_READ);

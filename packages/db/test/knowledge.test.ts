@@ -116,6 +116,9 @@ describe('search form (criterion 9)', () => {
     expect(singular('trocas')).toBe('troca');
     expect(singular('classe')).toBe('classe');
     expect(singular('as')).toBe('as');
+    // review notes: a final "s" that is not a plural stays
+    expect(singular('mais')).toBe('mais');
+    expect(singular('tres')).toBe('tres');
   });
 
   it('keeps up to 12 distinct words of 2+ letters or digits', () => {
@@ -197,6 +200,19 @@ describe('documents (criteria 1-7, 15)', () => {
     expect(await refused(inX((tx) => listDocuments(tx, actor({}), id.x)))).toBe('404 not_found');
   });
 
+  it('counts an emoji as one character and refuses a title with a line break', async () => {
+    // review finding 1: chars must match Postgres char_length (code points)
+    const text = 'Abrimos às 9h 😀 e fechamos às 18h.';
+    const { id: docId } = await addText('Horário 😀', text);
+    const doc = await inX((tx) => getDocument(tx, adminX(), docId));
+    expect(doc.chars).toBe(Array.from(text).length);
+    await inX((tx) => updateDocument(tx, adminX(), docId, { content: `${text} 🎉` }));
+    const after = await inX((tx) => getDocument(tx, adminX(), docId));
+    expect(after.chars).toBe(Array.from(text).length + 2);
+    expect(await refused(addText('Duas\nlinhas', 'x'))).toBe('400 invalid_document');
+    await inX((tx) => deleteDocument(tx, adminX(), docId));
+  });
+
   it('keeps another company out (RLS and the role check)', async () => {
     const { id: docId } = await addText('Só do Y', 'conteúdo do Y', id.y);
     expect(await refused(inX((tx) => getDocument(tx, adminX(), docId)))).toBe('404 not_found');
@@ -263,6 +279,24 @@ describe('documents (criteria 1-7, 15)', () => {
       refreshDocument(tx, adminX(), b.id, { content: 'novo texto da loja', truncated: false }),
     );
     expect(r.content).toBe('novo texto da loja');
+    // review notes: a long derived title with its suffix stays within 120 characters
+    const long = 'L'.repeat(119);
+    const makeLong = () =>
+      inX((tx) =>
+        createDocument(tx, adminX(), {
+          companyId: id.x,
+          source: 'page',
+          fallbackTitle: long,
+          content: 'página longa',
+          url: 'https://loja.com/longa',
+        }),
+      );
+    const c = await makeLong();
+    const d = await makeLong();
+    const td = await inX((tx) => getDocument(tx, adminX(), d.id));
+    expect(td.title.length).toBeLessThanOrEqual(120);
+    expect(td.title.endsWith(' (2)')).toBe(true);
+    for (const x of [a, b, c, d]) await inX((tx) => deleteDocument(tx, adminX(), x.id));
   });
 
   it('deletes a document and its chunks', async () => {
