@@ -305,12 +305,24 @@ export async function nameBook(
     if (r.altJid) ids.add(r.altJid);
   }
   const list = [...ids];
-  const found = list.length
-    ? await tx
-        .select({ id: contacts.id, name: contacts.name, jid: contacts.jid, lid: contacts.lid })
-        .from(contacts)
-        .where(or(inArray(contacts.jid, list), inArray(contacts.lid, list)))
-    : [];
+  // Only the group's own company: a user who sees several companies must never get a name or a
+  // contact link from another company's CRM (criteria 6, 13; review F1).
+  const [g] = await tx
+    .select({ companyId: waGroups.companyId })
+    .from(waGroups)
+    .where(eq(waGroups.id, groupId));
+  const found =
+    list.length && g
+      ? await tx
+          .select({ id: contacts.id, name: contacts.name, jid: contacts.jid, lid: contacts.lid })
+          .from(contacts)
+          .where(
+            and(
+              eq(contacts.companyId, g.companyId),
+              or(inArray(contacts.jid, list), inArray(contacts.lid, list)),
+            ),
+          )
+      : [];
   const contactBy = new Map<string, (typeof found)[number]>();
   for (const c of found) {
     if (c.jid) contactBy.set(c.jid, c);

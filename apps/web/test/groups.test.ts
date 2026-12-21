@@ -102,6 +102,20 @@ describe('mentions in the composer (criterion 17)', () => {
       mentions: ['111111111111111@lid', '999@lid'],
       mentionAll: true,
     });
+    // review F2: a picked token is a whole word only
+    expect(
+      encodeMentions('@Ana confere com @Anabela?', [{ token: '@Ana', jid: '111@lid' }]),
+    ).toEqual({ text: '@111 confere com @Anabela?', mentions: ['111@lid'], mentionAll: false });
+    // review F3: two people with the same name stay two mentions, in the order picked
+    expect(
+      encodeMentions('@Ana e @Ana', [
+        { token: '@Ana', jid: '111@lid' },
+        { token: '@Ana', jid: '222@lid' },
+      ]),
+    ).toEqual({ text: '@111 e @222', mentions: ['111@lid', '222@lid'], mentionAll: false });
+    expect(encodeMentions('e-mail x@Ana.', [{ token: '@Ana', jid: '111@lid' }]).mentions).toEqual(
+      [],
+    );
     expect(encodeMentions('@todos sem escolher', [])).toEqual({
       text: '@todos sem escolher',
       mentions: [],

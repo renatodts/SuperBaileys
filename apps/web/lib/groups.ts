@@ -78,28 +78,57 @@ export interface PickedMention {
 
 const userPart = (jid: string) => jid.split('@')[0]?.split(':')[0] ?? jid;
 
+const WORD_CHAR = /[\p{L}\p{N}_]/u;
+
 /**
  * Turns the composer text into what WhatsApp needs (criterion 17): each picked `@Name` still in
  * the text becomes `@<user part of the JID>` and its JID goes in `mentions`; `@todos` sets
- * `mentionAll` only when "Todos" was picked. Typed mentions that were not picked stay plain text.
+ * `mentionAll` only when "Todos" was picked. A token counts only as a whole word (`@Ana` never
+ * matches the start of `@Anabela`), and picks of the same name are used in the order they were
+ * picked, so two people called Ana stay two mentions (review F2, F3). Typed mentions that were not
+ * picked stay plain text.
  */
 export function encodeMentions(
   text: string,
   picked: PickedMention[],
 ): { text: string; mentions: string[]; mentionAll: boolean } {
-  let out = text;
+  const queues = new Map<string, (string | null)[]>();
+  for (const p of picked) {
+    const q = queues.get(p.token) ?? [];
+    q.push(p.jid);
+    queues.set(p.token, q);
+  }
+  // longest token first, so "@Ana Souza" wins over "@Ana" at the same place
+  const tokens = [...queues.keys()].sort((a, b) => b.length - a.length);
   const mentions: string[] = [];
   let mentionAll = false;
-  // longest token first, so "@Ana Souza" is replaced before "@Ana"
-  const sorted = [...picked].sort((a, b) => b.token.length - a.token.length);
-  for (const p of sorted) {
-    if (!out.includes(p.token)) continue;
-    if (p.jid === null) {
-      mentionAll = true;
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const atWordStart = i === 0 || !WORD_CHAR.test(text[i - 1] ?? '');
+    const token =
+      text[i] === '@' && atWordStart
+        ? tokens.find(
+            (t) =>
+              text.startsWith(t, i) &&
+              !WORD_CHAR.test(text[i + t.length] ?? '') &&
+              (queues.get(t)?.length ?? 0) > 0,
+          )
+        : undefined;
+    if (!token) {
+      out += text[i];
+      i += 1;
       continue;
     }
-    out = out.split(p.token).join(`@${userPart(p.jid)}`);
-    if (!mentions.includes(p.jid)) mentions.push(p.jid);
+    const jid = queues.get(token)?.shift() ?? null;
+    if (jid === null) {
+      mentionAll = true;
+      out += token;
+    } else {
+      out += `@${userPart(jid)}`;
+      if (!mentions.includes(jid)) mentions.push(jid);
+    }
+    i += token.length;
   }
   return { text: out, mentions, mentionAll };
 }
