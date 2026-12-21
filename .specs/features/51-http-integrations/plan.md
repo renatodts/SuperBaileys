@@ -5,6 +5,9 @@
 **Side effects check:** part 1 (S1, S2): audit sentence, isolation, access, error texts, queue, migration, screen, copy, contact data (values stay in the run, deleted with it), logs, deploy, docs, decisions - fixed: the tester said nothing is sent
 **Docs check:** part 1: README, user guide, architecture, decisions, STATE, side effects, AGENTS of api, worker, web, db, ai, bot-engine, shared, e2e - all updated but side effects and e2e, where nothing was false
 
+**Side effects check:** part 2 (S3): audit sentences, isolation (RLS on both tables, one definer function), access, error texts, queues, realtime, migration, screen, copy, first contact on the real-phone list, contact data (a call's phone, name and variables erased once processed), logs, deploy, docs, decisions - fixed: actions of a webhook cut in the side panel
+**Docs check:** part 2: user guide, self-hosting (access logs, real-phone step 12), architecture, decisions, STATE, AGENTS of api, worker, db, shared, wa-gateway - all updated; README and AGENTS of web, bot-engine and e2e re-read, nothing false. The browser test stops at the accepted call, because the e2e stack runs no worker; the start is proved from the queue in `apps/worker/test/bot-hooks.test.ts`
+
 ## Problem
 
 A flow can only use what the customer types and what the CRM holds. An agency whose client has an

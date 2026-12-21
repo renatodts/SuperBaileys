@@ -91,6 +91,18 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   stored encrypted and never shown again, on screen or in logs. Each one belongs to a site and is
   sent only there: moving it to another site asks for the secret again. One in use by a flow cannot
   be deleted.
+- **Webhooks** (in the panel of the flow's trigger block) start the flow when another system sends a
+  `POST` with JSON, such as an order paid in a shop. Choose the WhatsApp number, which field holds
+  the phone, and the fields to use as variables. Phones outside Brazil must come with `+` and the
+  country code; without it a number is read as Brazilian. The full address appears once: copy it to the
+  other system. Whoever has it can start the flow, so make a new one if it leaks; the old one stops
+  at once. For systems that sign what they send (HMAC SHA-256), add the signature header and its
+  secret. The last 20 calls show what happened and why a flow did not start: for example, the
+  conversation is in progress, or someone of the team wrote in the last 2 hours.
+  **People who never wrote to the number** get a message only with the switch for new contacts on, at
+  most 20 a day per number: WhatsApp can ban numbers that write to strangers, so use it for people
+  who expect the message. When the flow ends the conversation stays resolved, unless a customer's
+  message got no answer.
 - **Bot builder** (the builder button on the flows list, a flow or an AI agent) builds and changes bots by
   conversation. Say what the bot should do; the builder asks for what is missing, with answer
   buttons, and shows a preview: `+` created, `~` changed (with today's text and the new one) and `⚠`

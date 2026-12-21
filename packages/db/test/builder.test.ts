@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type AiActor, deleteAiAgent, recordUsage, updateAiAgent } from '../src/ai.js';
 import { createAgent, setNumberBot, updateAgent } from '../src/bot-agents.js';
+import { createWebhook, deleteWebhook, WEBHOOK_CIPHER_INFO } from '../src/bot-webhooks.js';
 import {
   applyDraft,
   assertBuilderBudget,
@@ -476,6 +477,13 @@ describe('undo', () => {
     );
     expect(await refused(inX((tx) => undoApply(tx, actor, applyId)))).toMatchObject(blocked);
     await inX((tx) => tx.delete(waGroups).where(eq(waGroups.id, g?.id as string)));
+    // a webhook of the flow would go with it (51-http-integrations criterion 37)
+    const cipher = createSecretCipher('x'.repeat(40), WEBHOOK_CIPHER_INFO);
+    const w = await inX((tx) =>
+      createWebhook(tx, actor, cipher, flow, { name: 'Pago', numberId: id.number }),
+    );
+    expect(await refused(inX((tx) => undoApply(tx, actor, applyId)))).toMatchObject(blocked);
+    await inX((tx) => deleteWebhook(tx, actor, w.id));
     await inX((tx) => undoApply(tx, actor, applyId));
     expect(await counts()).toMatchObject({ flows: 0, agents: 0 });
   });

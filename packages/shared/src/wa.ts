@@ -589,6 +589,44 @@ export const waPresenceSchema = z.object({
 });
 export type WaPresence = z.infer<typeof waPresenceSchema>;
 
+// Number lookup (51-http-integrations door 6): whether a phone is on WhatsApp, and under which id.
+
+/** One lookup queue per number, consumed only by the lock holder. */
+export const waLookupQueueName = (numberId: string) => `wa-lookup-${numberId}`;
+
+/** A webhook call older than this starts nothing (criterion 27), so its lookup is dropped too. */
+export const WA_LOOKUP_MAX_AGE_MS = 10 * 60_000;
+
+export const waLookupSchema = z.object({
+  type: z.literal('wa.lookup'),
+  ...tenant,
+  callId: uuid,
+  phone: z.string().regex(/^\d{8,15}$/),
+});
+export type WaLookup = z.infer<typeof waLookupSchema>;
+
+export async function enqueueLookup(
+  connection: ConnectionOptions,
+  input: Omit<WaLookup, 'type' | 'at'>,
+  options: { now?: Date; prefix?: string | undefined } = {},
+): Promise<void> {
+  const job = waLookupSchema.parse({
+    type: 'wa.lookup',
+    ...input,
+    at: (options.now ?? new Date()).toISOString(),
+  });
+  const queue = new Queue(waLookupQueueName(job.numberId), { connection, prefix: options.prefix });
+  try {
+    await queue.add(job.type, job, {
+      removeOnComplete: true,
+      removeOnFail: true,
+      jobId: `wa-lookup-${job.callId}`,
+    });
+  } finally {
+    await queue.close();
+  }
+}
+
 /** Queues a presence update for the number's gateway. */
 export async function enqueuePresence(
   connection: ConnectionOptions,

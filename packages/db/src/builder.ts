@@ -47,6 +47,7 @@ import {
   botAgents,
   botBuilderApplies,
   botRuns,
+  botWebhooks,
   companies,
   customFields,
   kbDocuments,
@@ -766,7 +767,12 @@ async function undoStored(
           or(inArray(botRuns.agentId, newFlows), inArray(inside, newFlows)),
         ),
       );
-    for (const x of [...nums, ...groups]) if (x.id) busy.add(x.id);
+    // an address another system already calls is never lost by an undo (51 criterion 37)
+    const hooks = await tx
+      .select({ id: botWebhooks.agentId })
+      .from(botWebhooks)
+      .where(inArray(botWebhooks.agentId, newFlows));
+    for (const x of [...nums, ...groups, ...hooks]) if (x.id) busy.add(x.id);
     for (const r of runs) {
       if (r.agentId) busy.add(r.agentId);
       if (r.flowId) busy.add(r.flowId);
