@@ -10,8 +10,10 @@ import {
   type ContextMessage,
   clip,
   crmMemoryOf,
+  isCrmTool,
   linksIn,
   maxTurnsOf,
+  type RunContext,
   type RunState,
   routeTools,
   toolLabel,
@@ -40,6 +42,9 @@ import {
   endRun,
   event,
   flowOfRun,
+  type GroupWho,
+  groupAgentServes,
+  groupRunContext,
   isOneToOne,
   lockConversation,
   none,
@@ -47,9 +52,19 @@ import {
 } from './bot.js';
 import { type SimInput, type SimState, simFlow } from './bot-agents.js';
 import type { Db, Tx } from './client.js';
+import { aiCallsSpent, groupContextRows, participantName, participantPhone } from './group-bots.js';
 import { NIL_UUID } from './groups.js';
 import { InboxError, type InboxTenant } from './inbox.js';
-import { aiAgents, aiConnections, aiUsage, contacts, messages, waNumbers } from './schema.js';
+import {
+  aiAgents,
+  aiConnections,
+  aiUsage,
+  botAgents,
+  contacts,
+  messages,
+  waGroups,
+  waNumbers,
+} from './schema.js';
 import { withTenant } from './tenant.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
@@ -146,9 +161,17 @@ async function endThroughAttendant(
 type AiAgentRow = typeof aiAgents.$inferSelect;
 
 /** The tools, skills and prompt extras of one AI turn (18-ai-tools criteria 4, 7, 17a, 24, 29). */
-export async function turnTools(tx: Tx, aiAgent: AiAgentRow, companyId: string, state: RunState) {
+export async function turnTools(
+  tx: Tx,
+  aiAgent: AiAgentRow,
+  companyId: string,
+  state: RunState,
+  options: { group?: boolean } = {},
+) {
   const skills = await agentSkills(tx, aiAgent.id);
-  const setup = await toolSetup(tx, companyId, aiAgent.tools, skills);
+  // a group turn never gets the CRM tools (25-group-bots criterion 26)
+  const ticked = options.group ? aiAgent.tools.filter((t) => !isCrmTool(t)) : aiAgent.tools;
+  const setup = await toolSetup(tx, companyId, ticked, skills);
   const crm = { fields: aiAgent.crm?.fields ?? [], tags: aiAgent.crm?.tags ?? [] };
   return {
     ...setup,
@@ -176,6 +199,58 @@ export const customerLinks = (context: ContextMessage[]) =>
     .filter((m) => m.direction === 'in')
     .flatMap((m) => linksIn(`${m.text ?? ''} ${m.caption ?? ''}`));
 
+/** Who a run's AI turn talks to: the 1:1 contact, or one group participant (25-group-bots). */
+type Counterpart =
+  | { kind: 'skip' }
+  | { kind: 'agent_off' }
+  | {
+      kind: 'ok';
+      agent: NonNullable<Awaited<ReturnType<typeof agentOf>>>;
+      contact: typeof contacts.$inferSelect | null;
+      group?: GroupWho;
+      ctx: RunContext;
+      privacy: { phone: string | null; values: string[] };
+    };
+
+async function counterpartOf(tx: Tx, c: Conversation, run: Run): Promise<Counterpart> {
+  if (c.groupId) {
+    const [g] = await tx.select().from(waGroups).where(eq(waGroups.id, c.groupId));
+    if (!g || !run.participant) return { kind: 'skip' };
+    const [agent] = g.botAgentId
+      ? await tx.select().from(botAgents).where(eq(botAgents.id, g.botAgentId))
+      : [];
+    if (!groupAgentServes(agent ?? null, g) || !agent || run.agentId !== agent.id) {
+      return { kind: 'agent_off' };
+    }
+    const name = await participantName(tx, g, run.participant);
+    return {
+      kind: 'ok',
+      agent,
+      contact: null,
+      group: { group: g, participant: run.participant, name },
+      ctx: groupRunContext(name),
+      privacy: { phone: await participantPhone(tx, g, run.participant), values: [] },
+    };
+  }
+  const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, c.waNumberId));
+  const [contact] = await tx
+    .select()
+    .from(contacts)
+    .where(eq(contacts.id, c.contactId ?? NIL_UUID));
+  if (!number || !contact || !isOneToOne(contact)) return { kind: 'skip' };
+  const agent = await agentOf(tx, number);
+  if (!agent || !agentServes(agent, number, contact) || run.agentId !== agent.id) {
+    return { kind: 'agent_off' };
+  }
+  return {
+    kind: 'ok',
+    agent,
+    contact,
+    ctx: await runContext(tx, contact),
+    privacy: privacyOf(contact),
+  };
+}
+
 /**
  * Reads everything an AI turn needs (criteria 6, 10, 17-21): ends the run without a call when
  * a check or limit fails, follows "Sem decisão" when the step's replies are used up.
@@ -190,17 +265,14 @@ export async function prepareAiTurn(
     if (!loaded) return { kind: 'skip' };
     const { c, run } = loaded;
     const done = (outcome: BotOutcome): Prepared => ({ kind: 'done', outcome });
-    const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, c.waNumberId));
-    const [contact] = await tx
-      .select()
-      .from(contacts)
-      .where(eq(contacts.id, c.contactId ?? NIL_UUID));
-    if (!number || !contact) return { kind: 'skip' };
-    const agent = await agentOf(tx, number);
-    if (!agent || !agentServes(agent, number, contact) || run.agentId !== agent.id) {
+    const who = await counterpartOf(tx, c, run);
+    if (who.kind === 'skip') return { kind: 'skip' };
+    if (who.kind === 'agent_off') {
       await endRun(tx, c, run, 'agent_off');
       return done({ ...none(), changed: changedOf(c) });
     }
+    const { agent, contact, group } = who;
+    const groupPart = group ? { group } : {};
     const current = await flowOfRun(tx, run, agent);
     const state = run.state as RunState;
     const step = current ? aiStepOf(current.flow, state) : null;
@@ -216,7 +288,7 @@ export async function prepareAiTurn(
       await endRun(tx, c, run, 'agent_off');
       return done({ ...none(), changed: changedOf(c) });
     }
-    const ctx = await runContext(tx, contact);
+    const ctx = who.ctx;
     if ((state.ai?.turns ?? 0) >= maxTurnsOf(step)) {
       // "Sem decisão" (criterion 9): no call
       const result = aiTurn(current.flow, state, { kind: 'no_decision' }, ctx, aiAgent.name);
@@ -232,6 +304,7 @@ export async function prepareAiTurn(
           run,
           agent,
           contact,
+          ...groupPart,
           result,
           inputId: null,
           ctx,
@@ -250,6 +323,10 @@ export async function prepareAiTurn(
     if (Number(n) >= AI_CALLS_PER_RUN) {
       await endRun(tx, c, run, 'limit');
       return done({ ...none(), changed: changedOf(c) });
+    }
+    // a group's runs share 100 model calls a day (25-group-bots criterion 24)
+    if (group && (await aiCallsSpent(tx, c, new Date()))) {
+      return done(await endThroughAttendant(tx, c, run, 'ai_budget'));
     }
     const [conn] = await tx
       .select()
@@ -272,8 +349,8 @@ export async function prepareAiTurn(
     if (budget <= 0 || (await usedThisMonth(tx, c.companyId, conn.id)) >= budget) {
       return done(await endThroughAttendant(tx, c, run, 'ai_budget'));
     }
-    const context = await contextOf(tx, c.id);
-    const t = await turnTools(tx, aiAgent, c.companyId, state);
+    const context = group ? await groupContextOf(tx, c, run) : await contextOf(tx, c.id);
+    const t = await turnTools(tx, aiAgent, c.companyId, state, { group: !!group });
     return {
       kind: 'call',
       call: {
@@ -300,8 +377,8 @@ export async function prepareAiTurn(
         timeZone: t.timeZone,
         crm: t.crm,
         links: [...customerLinks(context), ...(state.aiUrls ?? [])],
-        contactId: contact.id,
-        privacy: privacyOf(contact),
+        contactId: contact?.id ?? null,
+        privacy: who.privacy,
         settings: t.settings,
       },
     };
@@ -333,6 +410,16 @@ export async function contextOf(tx: Tx, conversationId: string): Promise<Context
     )
     .limit(30);
   return rows.reverse().map((m) => ({
+    direction: m.direction as 'in' | 'out',
+    kind: m.kind,
+    text: m.text,
+    caption: (m.payload as { caption?: string } | null)?.caption ?? null,
+  }));
+}
+
+/** A group turn's context (25-group-bots criterion 27): only what this run consumed and sent. */
+async function groupContextOf(tx: Tx, c: Conversation, run: Run): Promise<ContextMessage[]> {
+  return (await groupContextRows(tx, c, run)).map((m) => ({
     direction: m.direction as 'in' | 'out',
     kind: m.kind,
     text: m.text,
@@ -402,18 +489,13 @@ export async function applyAiTurn(
     const { c, run } = loaded;
     const state = run.state as RunState;
     if (state.stepId !== call.stepId) return none();
-    const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, c.waNumberId));
-    const [contact] = await tx
-      .select()
-      .from(contacts)
-      .where(eq(contacts.id, c.contactId ?? NIL_UUID));
-    if (!number || !contact) return none();
-    if (!isOneToOne(contact)) return none();
-    const agent = await agentOf(tx, number);
-    if (!agent || !agentServes(agent, number, contact) || run.agentId !== agent.id) {
+    const who = await counterpartOf(tx, c, run);
+    if (who.kind === 'skip') return none();
+    if (who.kind === 'agent_off') {
       await endRun(tx, c, run, 'agent_off');
       return { ...none(), changed: changedOf(c) };
     }
+    const { agent, contact, group } = who;
     const current = await flowOfRun(tx, run, agent);
     if (!current || !aiStepOf(current.flow, state)) {
       await endRun(tx, c, run, 'flow_changed');
@@ -421,7 +503,7 @@ export async function applyAiTurn(
     }
     await toolsEvent(tx, c, current.name, call.aiAgentName, result.toolsUsed ?? []);
     if ('error' in result) return endThroughAttendant(tx, c, run, 'ai_error', result.error);
-    const ctx = await runContext(tx, contact);
+    const ctx = who.ctx;
     const choice = result.choice;
     const withUrls: RunState = result.urls?.length
       ? { ...state, aiUrls: [...(state.aiUrls ?? []), ...result.urls].slice(-URLS_KEPT) }
@@ -440,6 +522,7 @@ export async function applyAiTurn(
       run,
       agent,
       contact,
+      ...(group ? { group } : {}),
       result: turn,
       inputId: null,
       ctx,

@@ -298,3 +298,67 @@ describe('bot agents through the api', () => {
     expect(n?.botAgentId).toBeNull();
   });
 });
+
+describe('the group bot through the api (25-group-bots criteria 30, 31)', () => {
+  it('admins save it, attendants 403, other companies 404, 1:1 404, no session 401', async () => {
+    const gconv = await withSystem(owner.db, async (tx) => {
+      const [g] = await tx
+        .insert(schema.waGroups)
+        .values({
+          agencyId: id.agency,
+          companyId: id.x,
+          waNumberId: id.nx,
+          jid: '120363000000009999@g.us',
+          subject: 'Clientes',
+        })
+        .returning();
+      const [c] = await tx
+        .insert(schema.conversations)
+        .values({
+          agencyId: id.agency,
+          companyId: id.x,
+          waNumberId: id.nx,
+          groupId: g?.id as string,
+        })
+        .returning();
+      return c?.id as string;
+    });
+    const flow = (
+      await (await as('bruno')).post('/bot-agents', { companyId: id.x, name: 'Grupo' })
+    ).json().id as string;
+    const body = {
+      agentId: flow,
+      keywords: ['preço'],
+      participantMode: 'except',
+      participants: ['5511999990000@s.whatsapp.net'],
+    };
+    const bruno = await as('bruno');
+    const ana = await as('ana');
+    const olga = await as('olga');
+    const url = `/conversations/${gconv}/group/bot`;
+    expect(
+      (await app.inject({ method: 'PUT', url, headers: CSRF, payload: body })).statusCode,
+    ).toBe(401);
+    expect((await ana.put(url, body)).statusCode).toBe(403);
+    expect((await olga.put(url, body)).statusCode).toBe(404);
+    expect((await bruno.put(`/conversations/${id.conv}/group/bot`, body)).statusCode).toBe(404);
+    expect((await bruno.put(url, { ...body, keywords: ['x'] })).statusCode).toBe(400);
+    expect((await bruno.put(url, { ...body, extra: 1 })).statusCode).toBe(400);
+    events.length = 0;
+    const res = await bruno.put(url, body);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().bot).toMatchObject({
+      agentId: flow,
+      agentName: 'Grupo',
+      keywords: ['preço'],
+    });
+    await waitFor(() => events.some((e) => e.conversationId === gconv));
+    expect(events.some((e) => e.kind === 'conversation' && e.conversationId === gconv)).toBe(true);
+    const panel = (await ana.get(`/conversations/${gconv}/group`)).json();
+    expect(panel).toMatchObject({
+      canManageBot: false,
+      bot: { agentName: 'Grupo', participantMode: 'except' },
+    });
+    expect((await bruno.get(`/conversations/${gconv}/group`)).json().canManageBot).toBe(true);
+  });
+});

@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, notInArray, or, sql } from 'drizzle-orm';
 import type { Db, Tx } from './client.js';
+import { type GroupBotSettings, groupBotSettings } from './group-bots.js';
 import type { Changed, InboxTenant } from './inbox.js';
 import { InboxError } from './inbox.js';
 import { contacts, conversations, messages, waGroupParticipants, waGroups } from './schema.js';
@@ -362,6 +363,7 @@ export async function nameBook(
 }
 
 export interface GroupPanel {
+  companyId: string;
   subject: string | null;
   description: string | null;
   size: number | null;
@@ -375,6 +377,8 @@ export interface GroupPanel {
     admin: GroupAdmin;
     contactId: string | null;
   }[];
+  /** The group's bot (25-group-bots criterion 31). */
+  bot: GroupBotSettings;
 }
 
 const ADMIN_ORDER: Record<GroupAdmin, number> = { superadmin: 0, admin: 0, member: 1 };
@@ -408,6 +412,7 @@ export async function groupPanel(tx: Tx, conversationId: string): Promise<GroupP
         a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }),
     );
   return {
+    companyId: g.companyId,
     subject: g.subject,
     description: g.description,
     size: g.size ?? parts.length,
@@ -415,6 +420,7 @@ export async function groupPanel(tx: Tx, conversationId: string): Promise<GroupP
     selfAdmin: g.selfAdmin,
     leftAt: g.leftAt?.toISOString() ?? null,
     participants,
+    bot: await groupBotSettings(tx, g),
   };
 }
 

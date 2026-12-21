@@ -814,7 +814,7 @@ export async function setConversationBot(
 ): Promise<Changed & { changed: boolean }> {
   const c = await lockConversation(tx, id);
   roleOf(actor, c.companyId);
-  // Bots never answer in a group (24-wa-groups criterion 14).
+  // A group's bot is set in the group panel (25-group-bots, AD-044), not by this switch.
   if (c.groupId) throw new InboxError(422, 'group_conversation');
   if (!on && c.botOff) return { ...changed(c), changed: false };
   await writeConversationBot(tx, c, actor, on);
@@ -864,7 +864,7 @@ export async function conversationBot(tx: Tx, id: string): Promise<ConversationB
     .leftJoin(botAgents, eq(botAgents.id, waNumbers.botAgentId))
     .where(eq(conversations.id, id));
   if (!r) throw new InboxError(404, 'not_found');
-  // Bots never run in groups (24-wa-groups): the switch is unavailable there.
+  // In a group the bot is chosen in the group panel (AD-044): this switch is unavailable there.
   const available = !r.groupId && !!r.agentName && r.active === true;
   return {
     available,
