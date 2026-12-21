@@ -688,7 +688,7 @@ describe('agencies and numbers (criteria 5, 9-11, 18)', () => {
       }),
     );
     expect(r.agency.limits).toEqual({ users: 5 });
-    expect(r.invitation.role).toBe('master');
+    expect(r.invitation?.role).toBe('master');
     expect(
       await err(
         withSystem(owner.db, (tx) =>
@@ -793,8 +793,18 @@ describe('first install (criteria 1, 2)', () => {
   it('creates one super-admin, never two', async () => {
     expect(await setupNeeded(app.db)).toBe(true);
     const results = await Promise.all([
-      completeSetup(owner.db, { name: 'Renato', email: 'r@x.com', password: 'longenoughpass' }),
-      completeSetup(owner.db, { name: 'Other', email: 'o@x.com', password: 'longenoughpass' }),
+      completeSetup(owner.db, {
+        name: 'Renato',
+        email: 'r@x.com',
+        password: 'longenoughpass',
+        companyName: 'Renato Ltda',
+      }),
+      completeSetup(owner.db, {
+        name: 'Other',
+        email: 'o@x.com',
+        password: 'longenoughpass',
+        companyName: 'Other Ltda',
+      }),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual(['created', 'exists']);
     expect(await setupNeeded(app.db)).toBe(false);
@@ -890,7 +900,7 @@ describe('review fixes', () => {
       }),
     );
     const done = await withSystem(owner.db, (tx) =>
-      acceptInvitation(tx, r.invitation.token, {
+      acceptInvitation(tx, r.invitation?.token ?? '', {
         sessionUser: null,
         name: 'Boss',
         password: 'a-long-password-1',

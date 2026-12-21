@@ -267,6 +267,13 @@
       "when": 1797873116108,
       "tag": "0037_bot_typing",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797876106733,
+      "tag": "0038_default_org",
+      "breakpoints": true
     }
   ]
 }
