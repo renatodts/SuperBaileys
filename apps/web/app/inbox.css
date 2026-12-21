@@ -237,7 +237,6 @@
 .actions,
 .mark-read,
 .bar,
-.note-toggle,
 .replying,
 .attachment,
 .recording,
@@ -277,18 +276,14 @@
   font-weight: 500;
 }
 .chat > header :where(.actions > button),
-.mark-read,
-.note-toggle {
+.mark-read {
   font-size: 13px;
   padding: 7px 12px;
   min-height: 34px;
 }
-.mark-read,
-.note-toggle {
+.mark-read {
   cursor: pointer;
   gap: 6px;
-}
-.mark-read {
   color: var(--muted);
   padding-left: 0;
 }
@@ -466,7 +461,7 @@
   max-height: 22dvh;
 }
 .bar {
-  margin-top: 4px;
+  margin-top: 8px; /* clear of the box's focus ring */
   gap: 4px;
 }
 .bar > .spacer {
@@ -486,21 +481,38 @@ button.link {
   padding: 3px;
   color: var(--accent);
 }
-.note-toggle {
-  border-radius: 12px;
-  position: relative;
-}
-.bubble.note .label,
-.note-mode .note-toggle {
+.bubble.note .label {
   color: var(--amber);
 }
-.note-toggle:hover,
-.note-toggle:has(:checked) {
-  background: var(--hover);
+/* A mode button: the pressed colour alone says it is on (ui-guidelines, Components 6). */
+.bar > .tip-anchor > button.note-toggle {
+  border: 1px solid transparent;
+  border-radius: 12px;
+  min-height: 34px;
+  padding: 7px 12px;
+  font-size: 13px;
 }
-.note-toggle input {
-  width: 14px;
-  height: 14px;
+.bar > .tip-anchor > button.note-toggle[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--amber) 16%, transparent);
+  border-color: color-mix(in srgb, var(--amber) 55%, transparent);
+  color: var(--amber);
+}
+@media (hover: hover) {
+  .bar > .tip-anchor > button.note-toggle[aria-pressed="false"]:hover {
+    background: var(--hover);
+  }
+}
+@media (forced-colors: active) {
+  .bar > .tip-anchor > button.note-toggle[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+@media (pointer: coarse) {
+  .bar > .tip-anchor > button.note-toggle {
+    min-height: 44px;
+  }
 }
 .attachment,
 .replying {
@@ -586,12 +598,6 @@ button.link {
   }
   .composer textarea {
     font-size: 16px;
-  }
-  .note-toggle {
-    padding-inline: 6px;
-  }
-  .note-toggle svg {
-    display: none;
   }
   .bar > .primary,
   .bar > .tip-anchor > .primary {

@@ -57,6 +57,9 @@ All of them come from `@superbaileys/ui`.
 6. `Switch`: anything a person turns on or off (a tool, "Ativo", "Mostrar para a agência").
    Added by 48-screen-layout (AD-062): no checkbox in the panel; `busy` while the api answers,
    and an optional one-line `description` under the label. Radios and selects stay as they are.
+   Exception: a mode button in a toolbar (Internal note in the message box) is a plain button with
+   `aria-pressed` and a highlight colour while on, never a switch inside or beside it; its name
+   stays the same in both states, and a second click turns it off.
 7. `ChipsInput`: a list of short values (keywords, hours, fields, select options, tags). A
    separator (comma or Enter by default, per field) turns the text into a chip; paste splits;
    Backspace on an empty box removes the last chip. `restricted` with `suggestions` picks only
