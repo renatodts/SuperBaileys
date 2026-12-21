@@ -8,9 +8,11 @@ editor's Test chat (api) run the same code, so a test here covers both.
 
 - `src/flow.ts` - flow JSON v1 and v2 (`flowSchema`, `checkFlow`)
 - `src/run.ts` - pure execution of a flow step by step; `visited` lists the steps a turn ran (AD-063)
+- `src/http.ts` - the HTTP step: its rules, the request filled with variables, reading the answer (AD-066)
 - `src/hours.ts` - business hours in the agent's time zone
 - `src/ai.ts` - prompt, one tool per route (`route_<name>`), reading the model's answer
 - `src/builder.ts` - the bot builder: prompt with aliases, its tools, merging a proposal, the preview (AD-065)
+- `src/follow-up.ts` - which answers announce an action, the notices, the text that leaves the turn (AD-071)
 - `src/tools.ts` - tool catalog, pure tools (date and time, calculator), executor
 - `src/web-tools.ts` - limits and privacy rules around the read-page and web-search tools
 - `src/mcp-tools.ts` - MCP model names, specs, labels, call keys and the texts the model reads (AD-052)

@@ -149,6 +149,14 @@ const roleWord = (r: unknown) => ROLE_LABEL[r as InviteRole] ?? String(r ?? '');
 export const rolesText = (agencies: { name: string; roles: string[] }[]) =>
   agencies.map((a) => `${a.name} (${a.roles.map(roleWord).join(', ')})`).join('; ');
 
+const CREDENTIAL_PART: Record<string, string> = {
+  name: 'nome',
+  kind: 'tipo',
+  host: 'endereço',
+  headerName: 'cabeçalho',
+  secret: 'segredo',
+};
+
 /** One Portuguese sentence per audit row (criterion 33). */
 export function auditSentence(item: AuditItem): string {
   const d = item.detail;
@@ -369,6 +377,17 @@ export function auditSentence(item: AuditItem): string {
       return `${who} alterou o servidor MCP ${s('name')}${where}`;
     case 'mcp_server.delete':
       return `${who} excluiu o servidor MCP ${s('name')}${where}`;
+    case 'http_credential.create':
+      return `${who} criou a credencial ${s('name')} (${s('host')})${where}`;
+    case 'http_credential.update': {
+      const parts = (Array.isArray(d.changed) ? d.changed : [])
+        .map((c) => CREDENTIAL_PART[String(c)])
+        .filter(Boolean)
+        .join(', ');
+      return `${who} alterou a credencial ${s('name')}${parts ? ` (${parts})` : ''}${where}`;
+    }
+    case 'http_credential.delete':
+      return `${who} excluiu a credencial ${s('name')}${where}`;
     case 'ai_global_mcp.create':
       return `${who} adicionou o servidor MCP global ${s('name')}`;
     case 'ai_global_mcp.update':

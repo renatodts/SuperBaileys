@@ -29,6 +29,7 @@ import {
   botTimeoutSchema,
   DEFAULT_MEDIA_MAX_MB,
   enqueueBotAi,
+  enqueueBotHttp,
   enqueueBotJob,
   enqueueMediaFetch,
   enqueuePresence,
@@ -232,6 +233,10 @@ export async function processWaGroupUpdate(
   return changed;
 }
 
+/** Whether an earlier attempt of this job failed or its worker died (a stalled job). */
+export const wasRetried = (job: Pick<Job, 'attemptsMade' | 'stalledCounter'>) =>
+  job.attemptsMade > 0 || (job.stalledCounter ?? 0) > 0;
+
 export interface BotDeliveryOptions {
   connection: ConnectionOptions;
   prefix?: string | undefined;
@@ -301,6 +306,13 @@ export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOption
         at,
       },
       ai.delayMs,
+      options,
+    );
+  }
+  if (outcome.schedule.http) {
+    await enqueueBotHttp(
+      options.connection,
+      { type: 'bot.http', ...outcome.schedule.http, at },
       options,
     );
   }
@@ -387,7 +399,7 @@ export async function processBotSay(
 export async function processBotJob(
   db: Db,
   data: unknown,
-  options: BotDeliveryOptions,
+  options: BotDeliveryOptions & { retried?: boolean },
 ): Promise<BotOutcome> {
   const type = (data as { type?: string } | null)?.type;
   if (type === 'bot.say') {
@@ -397,7 +409,9 @@ export async function processBotJob(
   const outcome =
     type === 'bot.idle'
       ? await botOnIdle(db, parse(botIdleSchema, data, 'bot.idle'))
-      : await botOnTimeout(db, parse(botTimeoutSchema, data, 'bot.timeout'));
+      : await botOnTimeout(db, parse(botTimeoutSchema, data, 'bot.timeout'), new Date(), {
+          retried: options.retried === true,
+        });
   await deliverBot(outcome, options);
   return outcome;
 }
@@ -600,7 +614,12 @@ export function startWaWorkers(
     new Worker(
       BOT_QUEUE,
       (job: Job) =>
-        processBotJob(db, job.data, { connection: redis, prefix: options.prefix, realtime }),
+        processBotJob(db, job.data, {
+          connection: redis,
+          prefix: options.prefix,
+          realtime,
+          retried: wasRetried(job),
+        }),
       { ...common, concurrency: 1 },
     ),
     new Worker(

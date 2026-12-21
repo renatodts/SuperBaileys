@@ -166,6 +166,53 @@ button.link {
   border-radius: 4px;
   padding: 4px 10px;
 }
+/* 51-http-integrations criterion 20: another system's answer, and the question before a change */
+.tline details {
+  margin-top: 6px;
+}
+/* a text link, not the app's button-like summary */
+.tline summary {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+/* the side panel is as narrow as a phone */
+.step-fields .mcp-header {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.step-fields .mcp-header input:nth-child(2) {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.tline details ul {
+  margin: 6px 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+.tline details pre {
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tester-ask {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.tester-ask legend {
+  display: contents;
+}
+.tester-ask .row-actions {
+  margin-top: 10px;
+}
 .tester-input {
   display: flex;
   gap: 8px;

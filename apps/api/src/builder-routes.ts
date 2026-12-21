@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { AiError, type AiErrorCode, runToolLoop, type ToolRun } from '@superbaileys/ai';
 import {
+  BUILDER_FOLLOW_UP,
   BUILDER_TOOLS,
   type BuilderDraft,
   type BuilderFocus,
@@ -10,10 +11,13 @@ import {
   builderPreview,
   builderPrompt,
   builderView,
+  claimsProposal,
   clip,
   emptyDraft,
   itemForModel,
+  keepsHeld,
   mergeProposal,
+  promisesChange,
   readQuestion,
 } from '@superbaileys/bot-engine';
 import {
@@ -164,6 +168,8 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
     let proposed = false;
     /** The last `propor` was refused: the model's own words may claim a proposal there is not. */
     let refused = false;
+    /** At the follow-up, a `propor` was already refused or waiting for its other parts. */
+    let unfinished = false;
 
     const execute = async (call: {
       function: { name: string; arguments: string };
@@ -224,6 +230,13 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       limits: BUILDER_LIMITS,
       isFinal: () => false,
       execute,
+      followUpMs: BUILDER_CALL_MS,
+      // text alone changes nothing here: ask once to propose, ask or confirm (AD-071)
+      followUp: () => {
+        if (proposed || question) return null;
+        unfinished = refused || working !== valid;
+        return BUILDER_FOLLOW_UP;
+      },
       beforeCall: async (tokens) => {
         if (tokens >= BUILDER_TOKENS_PER_TURN) return 'builder_limit';
         try {
@@ -253,7 +266,8 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       draft: valid,
       preview: previewOf(cat, valid),
     });
-    if (loop.kind === 'error') {
+    const failed = (): BuilderTurnResult | null => {
+      if (loop.kind !== 'error') return null;
       // the loop's own limits answer `ai_timeout` with no provider error behind it
       if (!loop.error) {
         return done({
@@ -262,8 +276,11 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       }
       const { ok: _ok, ...failure } = loop.error.toJSON();
       return done({ error: failure });
-    }
-    const text = loop.kind === 'answer' ? loop.answer.text.trim() : '';
+    };
+    const held = loop.kind === 'stopped' ? undefined : loop.held?.text.trim();
+    const last = loop.kind === 'answer' ? loop.answer.text.trim() : '';
+    const failure = failed();
+    if (failure && !held) return failure;
     if (working !== valid && (await trial(working)) === null) {
       // parts sent with `continua` and never closed: try them as they are (criterion 9)
       valid = working;
@@ -271,10 +288,26 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
     }
     const asked = question as { text: string; choices: string[] } | null;
     if (asked) return done({ reply: asked.text, choices: asked.choices });
-    if (!proposed && (refused || working !== valid)) return done({ reply: NO_PROPOSAL });
-    // after a refusal, only the summary of what was kept is true
-    const own = refused ? '' : text;
-    return done({ reply: clip(own || valid.summary || 'A proposta está pronta.', MESSAGE_MAX) });
+    /** The model kept its first text, or the follow-up failed. */
+    const kept = held !== undefined && (keepsHeld(last) || last === held);
+    if (proposed) {
+      // after a refusal, or from before the proposal, only the summary of what was kept is true
+      const own = refused || kept ? '' : last;
+      return done({
+        reply: clip(own || valid.summary || 'A proposta está pronta.', MESSAGE_MAX),
+      });
+    }
+    // nothing was asked of the builder: the person gets the answer as first written
+    if (held && !unfinished && !promisesChange(held)) {
+      return done({ reply: clip(held, MESSAGE_MAX) });
+    }
+    if (failure) return failure;
+    if (refused || working !== valid) return done({ reply: NO_PROPOSAL });
+    if (kept && valid.items.length === 0 && claimsProposal(held)) {
+      return done({ reply: NO_PROPOSAL });
+    }
+    const text = kept ? held : last;
+    return done({ reply: clip(text || valid.summary || 'A proposta está pronta.', MESSAGE_MAX) });
   }
 
   app.get(

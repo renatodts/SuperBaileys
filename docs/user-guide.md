@@ -78,6 +78,19 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   A first message that already asks for a person (the flow's handoff words) gets only the handoff
   reply. After a run ends, the bot waits 12 hours by default before answering again.
   You can change this delay under **Resume after**. Each conversation allows up to three runs a day.
+- **HTTP request** (a block of the flow) calls another system, such as a shop or a schedule, with
+  an `https://` address, optional headers and a JSON body. Variables, the contact's name and
+  contact fields work in the path, the query, the headers and the body. Parts of a JSON answer are
+  stored in variables for the next blocks (`order.items.0.name`), up to 500 characters each. The
+  block has one output for success and one for errors; with nothing connected to the error output a
+  person takes over. A call waits up to 15 seconds and is never repeated when it may change data.
+  "Testar" makes a GET at once and asks before any other method: send it for real or simulate the
+  answer. Admins see each call in the conversation's history (site and result only).
+- **Credentials** (`/bots/credentials`) keep the access to those systems: an API key in a header, a
+  bearer token, or a user name and password. A company admin or a master saves them once; they are
+  stored encrypted and never shown again, on screen or in logs. Each one belongs to a site and is
+  sent only there: moving it to another site asks for the secret again. One in use by a flow cannot
+  be deleted.
 - **Bot builder** (the builder button on the flows list, a flow or an AI agent) builds and changes bots by
   conversation. Say what the bot should do; the builder asks for what is missing, with answer
   buttons, and shows a preview: `+` created, `~` changed (with today's text and the new one) and `⚠`
@@ -92,7 +105,9 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   texts arrives as separate messages. The panel shows each planned reply with "Bot waiting" or
   "Bot typing…"; when a person takes, moves or answers the conversation, or the bot is switched
   off, the planned replies are not sent. It covers the flow's AI chat answers and group bots too.
-  The test chat answers at once.
+  The test chat answers at once. WhatsApp shows "typing…" only while the sender is online, so the
+  number shows as online while the bot types and goes offline 30 seconds later (at most 2 minutes
+  in a row, then at least 30 seconds offline); during that time the business phone may not get push notifications.
 - **Reports** (`/bots/reports`) show, per flow and period (last 7, 30 or 90 days or
   custom dates, in the company's time zone), how many runs each flow had, finished, handed off,
   ended without an answer or with an error, lost to an attendant or were interrupted. Group by

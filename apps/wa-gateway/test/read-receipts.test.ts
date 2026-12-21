@@ -138,14 +138,14 @@ describe('read receipts in the gateway', () => {
     await queue.close();
   });
 
-  // 43-bot-typing (AD-059) narrows this claim: chat states (`composing`, `paused`) to one chat are
-  // allowed; the number itself is never marked `available`
-  it('keeps the number offline: markOnlineOnConnect false and never an available presence (criterion 13a)', () => {
+  // AD-068 narrows this claim again: the number goes `available` only through the bot-typing
+  // keeper (src/online.ts, tested in online.test.ts); never on connect, never from session.ts.
+  it('keeps the number offline: markOnlineOnConnect false and available only via the keeper (criterion 13a)', () => {
     const socketSrc = readFileSync(new URL('../src/socket.ts', import.meta.url), 'utf8');
     const sessionSrc = readFileSync(new URL('../src/session.ts', import.meta.url), 'utf8');
     expect(socketSrc).toContain('markOnlineOnConnect: false');
-    expect(socketSrc).not.toMatch(/sendPresenceUpdate\(\s*['"](available|unavailable)/);
-    expect(sessionSrc).not.toMatch(/sendPresenceUpdate\(\s*['"](available|unavailable)/);
-    expect(socketSrc).toContain("sendPresenceUpdate(state: 'composing' | 'paused', jid: string)");
+    expect(sessionSrc).not.toMatch(/['"]available['"]/);
+    expect(sessionSrc.match(/setOnline\(/g)).toHaveLength(1);
+    expect(sessionSrc).toContain('send: (state) => sock.setOnline(state)');
   });
 });

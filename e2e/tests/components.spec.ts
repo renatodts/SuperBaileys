@@ -279,6 +279,7 @@ test('Bots sections: a side list on a wide screen, one scrolling row on a phone 
     'Skills',
     'Base de conhecimento',
     'MCPs',
+    'Credenciais',
     'Relatórios',
     'Transcrição',
     'Conexões de IA',

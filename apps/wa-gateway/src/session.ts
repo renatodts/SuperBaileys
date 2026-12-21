@@ -78,6 +78,7 @@ import {
   withTimeout,
 } from './media.js';
 import { bareJid, type SelfIds, toInbound, toReaction, toUpdates } from './normalize.js';
+import { OnlineKeeper } from './online.js';
 import { type CloseOutcome, decideOnClose } from './policy.js';
 import type { Publisher } from './publisher.js';
 import type { SocketFactory, SocketLike } from './socket.js';
@@ -99,6 +100,8 @@ export interface SessionDeps {
   logger: Logger;
   sendPerMinute: number;
   heartbeatMs?: number;
+  /** Online keeper timings for bot typing (AD-068); defaults 30 s idle, 2 min cap. */
+  online?: { idleMs?: number; capMs?: number; backoffMs?: number };
   lockTimings?: Partial<LockTimings>;
   /** S3 store, downloader and caps for inbox media (04-inbox-media); absent, no media work. */
   media?: GatewayMedia;
@@ -159,6 +162,8 @@ export class Session {
   private settleGroupsListed: (listed: boolean) => void = () => undefined;
   private heartbeat: NodeJS.Timeout | undefined;
   private open = false;
+  /** The number's online state for bot typing, one per open socket (AD-068). */
+  private online: OnlineKeeper | undefined;
   private closedByUs = false;
   private ended = false;
   private pairingRequested = false;
@@ -499,6 +504,7 @@ export class Session {
   private async onOpen(): Promise<void> {
     if (this.ended) return;
     this.open = true;
+    this.startOnlineKeeper();
     void this.fetchAllGroups();
     await this.deps.redis.del(WA_KEYS.qr(this.target.id), WA_KEYS.pairCode(this.target.id));
     const phone = phoneOf(this.auth?.state.creds.me?.id);
@@ -522,9 +528,40 @@ export class Session {
 
   private onClose(): void {
     this.open = false;
+    // The socket is gone, so WhatsApp already sees the number offline.
+    void this.online?.close(false);
+    this.online = undefined;
     if (this.sendWorkerRunning && this.sendWorker && !this.sendWorker.isPaused()) {
       void this.sendWorker.pause(true).catch(() => undefined);
     }
+  }
+
+  /**
+   * A fresh keeper per open socket. It marks the number `unavailable` first, so a crash or a
+   * restart while online never leaves it online (AD-068).
+   */
+  private startOnlineKeeper(): void {
+    void this.online?.close(false);
+    const sock = this.sock;
+    if (!sock) return;
+    const keeper = new OnlineKeeper({
+      send: (state) => sock.setOnline(state),
+      log: (msg, reason) => this.log.info({ reason }, msg),
+      ...this.deps.online,
+    });
+    this.online = keeper;
+    void keeper.offline('connect');
+  }
+
+  /** Teardown: `unavailable` while the socket still works, bounded so a stop never hangs. */
+  private async closeOnline(socketUsable: boolean): Promise<void> {
+    const keeper = this.online;
+    this.online = undefined;
+    if (!keeper) return;
+    await Promise.race([
+      keeper.close(socketUsable),
+      new Promise((r) => setTimeout(r, 1_000).unref()),
+    ]);
   }
 
   private async processSend(job: Job, token?: string): Promise<void> {
@@ -906,9 +943,10 @@ export class Session {
   }
 
   /**
-   * A chat state for one chat (43-bot-typing criterion 13): `composing` or `paused` only, never
-   * `available` (that would stop the business phone's notifications). A stale or undeliverable
-   * one is dropped: "typing" after the fact is worse than none.
+   * A chat state for one chat (43-bot-typing criterion 13). WhatsApp shows `composing` only while
+   * the number is `available`, so the online keeper marks it online first and offline again soon
+   * after (AD-068). A stale or undeliverable one is dropped: "typing" after the fact is worse
+   * than none; so is one the keeper refused (the message itself still goes).
    */
   private async processPresence(job: Job): Promise<void> {
     const parsed = waPresenceSchema.safeParse(job.data);
@@ -921,7 +959,12 @@ export class Session {
       !this.open ||
       !this.sock
     ) {
-      this.log.debug({ jobId: job.id }, 'presence dropped');
+      const reason = !jid ? 'bad_recipient' : !this.open || !this.sock ? 'not_open' : 'stale';
+      this.log.info({ jobId: job.id, reason }, 'presence dropped');
+      return;
+    }
+    if (p.state === 'composing' && !(await this.online?.touch())) {
+      this.log.info({ jobId: job.id, reason: 'offline' }, 'presence dropped');
       return;
     }
     try {
@@ -1131,6 +1174,7 @@ export class Session {
     this.handBackHistory = false;
     this.closedByUs = true;
     if (this.sock && this.open) {
+      await this.closeOnline(true);
       await this.sock.logout().catch((err) => this.log.warn({ err }, 'logout call failed'));
     }
     await this.wipeIfOwner();
@@ -1158,6 +1202,8 @@ export class Session {
     this.log.warn('session lock lost; ending socket');
     // End the socket first, before anything that can wait on I/O (criterion 13).
     const sock = this.sock;
+    // Another gateway may hold the number now; its keeper marks it offline on connect.
+    void this.closeOnline(false);
     const teardown = this.teardown();
     if (sock) void sock.destroy().catch(() => undefined);
     await this.publish('disconnected', { reason: 'lock_lost' }).catch(() => undefined);
@@ -1173,6 +1219,7 @@ export class Session {
     if (this.ended) return;
     this.ended = true;
     this.closedByUs = true;
+    await this.closeOnline(this.open);
     if (this.sock) await this.sock.destroy().catch(() => undefined);
     await this.teardown();
     if (o.park && (await this.lock.confirm())) {
