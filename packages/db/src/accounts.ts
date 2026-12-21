@@ -13,6 +13,7 @@ import {
   conversations,
   invitations,
   passwordResets,
+  queueMembers,
   userSessions,
   users,
 } from './schema.js';
@@ -1077,6 +1078,7 @@ export async function removeMember(
     await assertAnotherAdmin(tx, companyId, m.id);
   }
   await tx.delete(companyMembers).where(eq(companyMembers.id, cm.cm.id));
+  await leaveQueues(tx, m.agencyId, userId, companyId);
   const owned = await tx
     .select()
     .from(conversations)
@@ -1093,7 +1095,14 @@ export async function removeMember(
   for (const c of owned) {
     await tx
       .update(conversations)
-      .set({ status: 'waiting', ownerType: 'none', ownerUserId: null, updatedAt: new Date() })
+      .set({
+        status: 'waiting',
+        ownerType: 'none',
+        ownerUserId: null,
+        autoAssignedAt: null,
+        autoAssignedHold: null,
+        updatedAt: new Date(),
+      })
       .where(eq(conversations.id, c.id));
     await history(tx, c, actor, 'release');
   }
@@ -1112,6 +1121,21 @@ export async function removeMember(
     },
   });
   return owned.map((c) => ({ agencyId: c.agencyId, companyId: c.companyId, conversationId: c.id }));
+}
+
+/** Out of the queues of companies where the person no longer works (58-inbox-queues criterion 10). */
+async function leaveQueues(tx: Tx, agencyId: string, userId: string, companyId?: string) {
+  await tx
+    .delete(queueMembers)
+    .where(
+      and(
+        eq(queueMembers.userId, userId),
+        eq(queueMembers.agencyId, agencyId),
+        ...(companyId ? [eq(queueMembers.companyId, companyId)] : []),
+        sql`not exists (select 1 from ${companyMembers} cm where cm.company_id = ${queueMembers.companyId} and cm.user_id = ${userId})`,
+        sql`not exists (select 1 from ${agencyMembers} am where am.agency_id = ${queueMembers.agencyId} and am.user_id = ${userId})`,
+      ),
+    );
 }
 
 export async function addMaster(tx: Tx, m: Manager, userId: string) {
@@ -1139,6 +1163,7 @@ export async function removeMaster(tx: Tx, m: Manager, userId: string) {
   if (!target) throw new InboxError(404, 'not_found');
   if (rows.length <= 1) throw new InboxError(409, 'last_master');
   await tx.delete(agencyMembers).where(eq(agencyMembers.id, target.id));
+  await leaveQueues(tx, m.agencyId, userId);
   await audit(tx, m, {
     agencyId: m.agencyId,
     action: 'master.removed',
