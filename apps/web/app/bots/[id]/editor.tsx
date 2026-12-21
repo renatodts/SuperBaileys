@@ -21,6 +21,7 @@ import {
   unreachableSteps,
   WEEKDAYS,
 } from '../../../lib/bots';
+import type { Preview, PreviewItem } from '../../../lib/builder';
 import {
   type FlowLayout,
   layoutOf,
@@ -38,6 +39,7 @@ import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
 import { ConfirmButton, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
+import { BuilderButton, BuilderHost, ProposalBoard } from '../builder';
 import type { Choice } from './ai-step';
 import { FlowCanvas, type PanelKind } from './canvas';
 import { StepFields } from './step-fields';
@@ -89,6 +91,12 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [agent, setAgent] = useState<AgentDetail | null>(null);
   const [failed, setFailed] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
+  /** The draft as loaded or last saved: the builder waits for a save (50-bot-builder criterion 15). */
+  const [saved, setSaved] = useState<Draft | null>(null);
+  const [builder, setBuilder] = useState(false);
+  const [proposed, setProposed] = useState<{ item: PreviewItem; names: Preview['names'] } | null>(
+    null,
+  );
   const [tags, setTags] = useState<TagDef[]>([]);
   const [fields, setFields] = useState<FieldDef[]>([]);
   const [aiAgents, setAiAgents] = useState<Choice[]>([]);
@@ -112,6 +120,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setAgent(a);
       const d = draftOf(a);
       setDraft(d);
+      setSaved(d);
       savedLayout.current = layoutOf(d.flow, d.positions);
       savedFlow.current = JSON.stringify(cleanFlow(d.flow));
       setLinked(new Set(a.numbers.map((n) => n.id)));
@@ -249,6 +258,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       });
       savedLayout.current = layout;
       savedFlow.current = flowJson;
+      setSaved(draft);
       const a = await api<AgentDetail>(`/bot-agents/${id}`);
       setAgent(a);
     }, 'Salvo.');
@@ -293,6 +303,15 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const orphans = unreachableSteps(draft.flow);
   const canManage = agent.canManage;
   const flowProblems = problems.filter((p) => !p.stepId);
+  const dirty =
+    JSON.stringify(draft) !== JSON.stringify(saved) ||
+    linked.size !== agent.numbers.length ||
+    agent.numbers.some((n) => !linked.has(n.id));
+  /** The step panel and the builder take the same side: one at a time. */
+  const showPanel = (p: PanelKind | null) => {
+    if (p) setBuilder(false);
+    setPanel(p);
+  };
 
   return (
     <div className="app">
@@ -312,6 +331,13 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
           </div>
           {canManage && (
             <div className="row-actions">
+              <BuilderButton
+                open={builder}
+                onOpen={() => {
+                  setPanel(null);
+                  setBuilder(true);
+                }}
+              />
               <Switch
                 label="Ativo"
                 checked={agent.active}
@@ -324,297 +350,345 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
             </div>
           )}
         </div>
-        <ErrorLine error={error} />
-        {notice && (
-          <p className="notice" role="status">
-            {notice}
-          </p>
-        )}
+        <BuilderHost
+          me={me}
+          companyId={agent.companyId}
+          focus={{ kind: 'flow', id }}
+          dirty={dirty}
+          open={builder && canManage}
+          onOpenChange={setBuilder}
+          onStored={(items, undone) => {
+            setProposed(null);
+            if (undone && items.some((i) => i.id === id && i.created)) {
+              window.location.href = '/bots';
+            } else {
+              setProblems([]);
+              void load();
+            }
+          }}
+          onProposalChange={() => setProposed(null)}
+          onShowFlow={(item, names) => {
+            setPanel(null);
+            setProposed({ item, names });
+            // after the sheet closed on a phone, bring the board into view
+            setTimeout(() => {
+              document.getElementById('flow-board')?.scrollIntoView({ block: 'start' });
+            }, 50);
+          }}
+        >
+          <ErrorLine error={error} />
+          {notice && (
+            <p className="notice" role="status">
+              {notice}
+            </p>
+          )}
 
-        <section className="bot-box" aria-label="Configuração">
-          <h2>Configuração</h2>
-          <div className="bot-grid">
-            <label>
-              Nome
-              <input
-                value={draft.name}
-                maxLength={60}
-                onChange={(e) => set({ name: e.target.value })}
-              />
-            </label>
-            <label>
-              Quando entra
-              <select
-                value={draft.mode}
-                onChange={(e) => set({ mode: e.target.value as EntryMode })}
-              >
-                {(Object.keys(ENTRY_LABEL) as EntryMode[]).map((m) => (
-                  <option key={m} value={m}>
-                    {ENTRY_LABEL[m]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {draft.mode === 'after_minutes' && (
+          <section className="bot-box" aria-label="Configuração">
+            <h2>Configuração</h2>
+            <div className="bot-grid">
               <label>
-                Minutos sem resposta
+                Nome
+                <input
+                  value={draft.name}
+                  maxLength={60}
+                  onChange={(e) => set({ name: e.target.value })}
+                />
+              </label>
+              <label>
+                Quando entra
+                <select
+                  value={draft.mode}
+                  onChange={(e) => set({ mode: e.target.value as EntryMode })}
+                >
+                  {(Object.keys(ENTRY_LABEL) as EntryMode[]).map((m) => (
+                    <option key={m} value={m}>
+                      {ENTRY_LABEL[m]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {draft.mode === 'after_minutes' && (
+                <label>
+                  Minutos sem resposta
+                  <input
+                    type="number"
+                    min={1}
+                    max={1440}
+                    value={draft.minutes}
+                    onChange={(e) => set({ minutes: e.target.value })}
+                  />
+                </label>
+              )}
+              <label>
+                Limite de mensagens do bot por atendimento
                 <input
                   type="number"
                   min={1}
-                  max={1440}
-                  value={draft.minutes}
-                  onChange={(e) => set({ minutes: e.target.value })}
+                  max={100}
+                  value={draft.maxMessages}
+                  onChange={(e) => set({ maxMessages: e.target.value })}
                 />
               </label>
-            )}
-            <label>
-              Limite de mensagens do bot por atendimento
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={draft.maxMessages}
-                onChange={(e) => set({ maxMessages: e.target.value })}
-              />
-            </label>
-            <label>
-              Voltar a atender depois de (horas)
-              <input
-                type="number"
-                min={1}
-                max={168}
-                step={1}
-                value={draft.reentryHours}
-                onChange={(e) => set({ reentryHours: e.target.value })}
-                aria-describedby="reentry-help"
-              />
-              <small id="reentry-help" className="muted">
-                Depois que o bot termina um atendimento, ele só volta a atender a mesma conversa
-                após esse tempo.
-              </small>
-            </label>
-            <div className="wide simulate">
-              <Switch
-                label="Simular atendente"
-                checked={draft.simulate}
-                onChange={(next) => set({ simulate: next })}
-                describedBy="simulate-help"
-              />
-              <small id="simulate-help" className="muted">
-                Responde com uma pausa e mostra “digitando…” antes de cada mensagem, como uma
-                pessoa.
-              </small>
-              {draft.simulate && (
-                <div className="simulate-range">
-                  <label>
-                    Esperar de (segundos)
-                    <input
-                      type="number"
-                      min={1}
-                      max={120}
-                      step={1}
-                      value={draft.delayMin}
-                      onChange={(e) => set({ delayMin: e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    até (segundos)
-                    <input
-                      type="number"
-                      min={1}
-                      max={120}
-                      step={1}
-                      value={draft.delayMax}
-                      onChange={(e) => set({ delayMax: e.target.value })}
-                    />
-                  </label>
-                </div>
-              )}
-            </div>
-            <div className="wide chips-field">
-              <span className="field-label">Palavras que chamam um atendente</span>
-              <ChipsInput
-                label="Palavras que chamam um atendente"
-                items={chipsOf(draft.keywords)}
-                onChange={(items) => set({ keywords: chipLabels(items) })}
-                placeholder="atendente, humano, pessoa"
-              />
-            </div>
-          </div>
-          {draft.mode === 'off_hours' && (
-            <fieldset className="hours">
-              <legend>Horário de atendimento (o bot entra fora dele)</legend>
               <label>
-                Fuso horário
-                <input value={draft.timezone} onChange={(e) => set({ timezone: e.target.value })} />
+                Voltar a atender depois de (horas)
+                <input
+                  type="number"
+                  min={1}
+                  max={168}
+                  step={1}
+                  value={draft.reentryHours}
+                  onChange={(e) => set({ reentryHours: e.target.value })}
+                  aria-describedby="reentry-help"
+                />
+                <small id="reentry-help" className="muted">
+                  Depois que o bot termina um atendimento, ele só volta a atender a mesma conversa
+                  após esse tempo.
+                </small>
               </label>
-              {WEEKDAYS.map((d) => {
-                return (
-                  <div key={d.key} className="chips-field">
-                    <span className="field-label">{d.label}</span>
-                    <ChipsInput
-                      label={d.label}
-                      items={chipsOf(draft.hours[d.key] ?? [])}
-                      onChange={(items) =>
-                        set({ hours: { ...draft.hours, [d.key]: chipLabels(items) } })
-                      }
-                      placeholder="Fechado"
-                      validate={rangeError}
-                      max={RANGES_MAX}
-                    />
+              <div className="wide simulate">
+                <Switch
+                  label="Simular atendente"
+                  checked={draft.simulate}
+                  onChange={(next) => set({ simulate: next })}
+                  describedBy="simulate-help"
+                />
+                <small id="simulate-help" className="muted">
+                  Responde com uma pausa e mostra “digitando…” antes de cada mensagem, como uma
+                  pessoa.
+                </small>
+                {draft.simulate && (
+                  <div className="simulate-range">
+                    <label>
+                      Esperar de (segundos)
+                      <input
+                        type="number"
+                        min={1}
+                        max={120}
+                        step={1}
+                        value={draft.delayMin}
+                        onChange={(e) => set({ delayMin: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      até (segundos)
+                      <input
+                        type="number"
+                        min={1}
+                        max={120}
+                        step={1}
+                        value={draft.delayMax}
+                        onChange={(e) => set({ delayMax: e.target.value })}
+                      />
+                    </label>
                   </div>
-                );
-              })}
-              <p className="muted">
-                Ex.: 08:00-12:00 e 13:00-18:00. Um dia em branco fica fechado o dia todo.
-              </p>
-              {hoursProblem && <p className="error">Confira os horários marcados.</p>}
-            </fieldset>
-          )}
-        </section>
+                )}
+              </div>
+              <div className="wide chips-field">
+                <span className="field-label">Palavras que chamam um atendente</span>
+                <ChipsInput
+                  label="Palavras que chamam um atendente"
+                  items={chipsOf(draft.keywords)}
+                  onChange={(items) => set({ keywords: chipLabels(items) })}
+                  placeholder="atendente, humano, pessoa"
+                />
+              </div>
+            </div>
+            {draft.mode === 'off_hours' && (
+              <fieldset className="hours">
+                <legend>Horário de atendimento (o bot entra fora dele)</legend>
+                <label>
+                  Fuso horário
+                  <input
+                    value={draft.timezone}
+                    onChange={(e) => set({ timezone: e.target.value })}
+                  />
+                </label>
+                {WEEKDAYS.map((d) => {
+                  return (
+                    <div key={d.key} className="chips-field">
+                      <span className="field-label">{d.label}</span>
+                      <ChipsInput
+                        label={d.label}
+                        items={chipsOf(draft.hours[d.key] ?? [])}
+                        onChange={(items) =>
+                          set({ hours: { ...draft.hours, [d.key]: chipLabels(items) } })
+                        }
+                        placeholder="Fechado"
+                        validate={rangeError}
+                        max={RANGES_MAX}
+                      />
+                    </div>
+                  );
+                })}
+                <p className="muted">
+                  Ex.: 08:00-12:00 e 13:00-18:00. Um dia em branco fica fechado o dia todo.
+                </p>
+                {hoursProblem && <p className="error">Confira os horários marcados.</p>}
+              </fieldset>
+            )}
+          </section>
 
-        <section className="bot-box" aria-label="Números">
-          <h2>Números</h2>
-          <p className="muted">
-            Desative a saudação e a mensagem de ausência do app WhatsApp Business neste número para
-            o bot não ser interrompido.
-          </p>
-          {agent.companyNumbers.length === 0 ? (
-            <p className="empty">Esta empresa ainda não tem números.</p>
-          ) : (
-            <ul className="number-picks">
-              {agent.companyNumbers.map((n) => (
-                <li key={n.id}>
-                  <Switch
-                    label={n.label}
-                    checked={linked.has(n.id)}
-                    disabled={!canManage}
-                    onChange={(on) => {
-                      const next = new Set(linked);
-                      if (on) next.add(n.id);
-                      else next.delete(n.id);
-                      setLinked(next);
+          <section className="bot-box" aria-label="Números">
+            <h2>Números</h2>
+            <p className="muted">
+              Desative a saudação e a mensagem de ausência do app WhatsApp Business neste número
+              para o bot não ser interrompido.
+            </p>
+            {agent.companyNumbers.length === 0 ? (
+              <p className="empty">Esta empresa ainda não tem números.</p>
+            ) : (
+              <ul className="number-picks">
+                {agent.companyNumbers.map((n) => (
+                  <li key={n.id}>
+                    <Switch
+                      label={n.label}
+                      checked={linked.has(n.id)}
+                      disabled={!canManage}
+                      onChange={(on) => {
+                        const next = new Set(linked);
+                        if (on) next.add(n.id);
+                        else next.delete(n.id);
+                        setLinked(next);
+                      }}
+                    />
+                    {n.agentId && n.agentId !== agent.id && (
+                      <span className="muted"> (ligado a outro agente: será movido)</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {canManage && agent.companyNumbers.length > 0 && (
+              <button type="button" disabled={busy} onClick={() => void saveNumbers()}>
+                Salvar números
+              </button>
+            )}
+          </section>
+
+          <section className="flow" aria-label="Fluxo" id="flow-board">
+            <h2>Fluxo</h2>
+            {flowProblems.map((p) => (
+              <p key={p.code} className="error">
+                {PROBLEM_TEXT[p.code] ?? p.code}
+              </p>
+            ))}
+            {proposed && (
+              <>
+                <div className="builder-bar" role="status">
+                  <strong>Prévia do builder</strong>
+                  <button type="button" onClick={() => setProposed(null)}>
+                    Voltar ao meu fluxo
+                  </button>
+                </div>
+                <ProposalBoard
+                  key={JSON.stringify(proposed.item.flow)}
+                  item={proposed.item}
+                  names={proposed.names}
+                  layout={layoutOf(draft.flow, draft.positions)}
+                />
+              </>
+            )}
+            <div hidden={!!proposed}>
+              <FlowCanvas
+                flow={draft.flow}
+                positions={draft.positions}
+                onChange={(f, p) => setFlow(f, p)}
+                problems={problems}
+                names={names}
+                entryText={`Quando entra: ${ENTRY_LABEL[draft.mode]}`}
+                canManage={canManage}
+                highlight={light}
+                waiting={waiting}
+                panel={panel}
+                onPanel={showPanel}
+                renderStep={(stepId) => (
+                  <StepFields
+                    id={stepId}
+                    step={draft.flow.steps[stepId] as Step}
+                    isStart={draft.flow.start === stepId}
+                    unreachable={orphans.includes(stepId)}
+                    ids={ids}
+                    tags={tags}
+                    fields={fields}
+                    aiAgents={aiAgents}
+                    flows={flows}
+                    maxMessages={Number(draft.maxMessages) || 20}
+                    problems={problems.filter((p) => p.stepId === stepId)}
+                    readOnly={!canManage}
+                    onChange={(s) => setStep(stepId, s)}
+                    onStart={() => setFlow({ ...draft.flow, start: stepId })}
+                    onRemove={() => {
+                      const r = removeBlock(draft.flow, draft.positions, stepId);
+                      setPanel(null);
+                      setFlow(r.flow, r.positions);
                     }}
                   />
-                  {n.agentId && n.agentId !== agent.id && (
-                    <span className="muted"> (ligado a outro agente: será movido)</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {canManage && agent.companyNumbers.length > 0 && (
-            <button type="button" disabled={busy} onClick={() => void saveNumbers()}>
-              Salvar números
-            </button>
-          )}
-        </section>
-
-        <section className="flow" aria-label="Fluxo">
-          <h2>Fluxo</h2>
-          {flowProblems.map((p) => (
-            <p key={p.code} className="error">
-              {PROBLEM_TEXT[p.code] ?? p.code}
-            </p>
-          ))}
-          <FlowCanvas
-            flow={draft.flow}
-            positions={draft.positions}
-            onChange={(f, p) => setFlow(f, p)}
-            problems={problems}
-            names={names}
-            entryText={`Quando entra: ${ENTRY_LABEL[draft.mode]}`}
-            canManage={canManage}
-            highlight={light}
-            waiting={waiting}
-            panel={panel}
-            onPanel={setPanel}
-            renderStep={(stepId) => (
-              <StepFields
-                id={stepId}
-                step={draft.flow.steps[stepId] as Step}
-                isStart={draft.flow.start === stepId}
-                unreachable={orphans.includes(stepId)}
-                ids={ids}
-                tags={tags}
-                fields={fields}
-                aiAgents={aiAgents}
-                flows={flows}
-                maxMessages={Number(draft.maxMessages) || 20}
-                problems={problems.filter((p) => p.stepId === stepId)}
-                readOnly={!canManage}
-                onChange={(s) => setStep(stepId, s)}
-                onStart={() => setFlow({ ...draft.flow, start: stepId })}
-                onRemove={() => {
-                  const r = removeBlock(draft.flow, draft.positions, stepId);
-                  setPanel(null);
-                  setFlow(r.flow, r.positions);
-                }}
+                )}
+                trigger={
+                  <fieldset className="step-fields" disabled={!canManage}>
+                    <legend className="sr">Gatilho</legend>
+                    <label>
+                      Quando entra
+                      <select
+                        value={draft.mode}
+                        onChange={(e) => set({ mode: e.target.value as EntryMode })}
+                      >
+                        {(Object.keys(ENTRY_LABEL) as EntryMode[]).map((m) => (
+                          <option key={m} value={m}>
+                            {ENTRY_LABEL[m]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Começa em
+                      <select
+                        value={draft.flow.steps[draft.flow.start] ? draft.flow.start : ''}
+                        onChange={(e) => setFlow({ ...draft.flow, start: e.target.value })}
+                      >
+                        <option value="">Escolha um passo</option>
+                        {ids.map((i) => (
+                          <option key={i} value={i}>
+                            {i}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </fieldset>
+                }
+                tester={
+                  <Tester
+                    companyId={agent.companyId}
+                    flow={draft.flow}
+                    maxMessages={Number(draft.maxMessages) || 20}
+                    keywords={parseKeywords(draft.keywords.join(','))}
+                    onTurn={(path, state, first) => {
+                      setTestPath((t) => (first ? path : [...t, ...path]));
+                      setTestState(state);
+                    }}
+                    onProblems={setProblems}
+                    onShowFlow={() => setPanel(null)}
+                  />
+                }
               />
-            )}
-            trigger={
-              <fieldset className="step-fields" disabled={!canManage}>
-                <legend className="sr">Gatilho</legend>
-                <label>
-                  Quando entra
-                  <select
-                    value={draft.mode}
-                    onChange={(e) => set({ mode: e.target.value as EntryMode })}
-                  >
-                    {(Object.keys(ENTRY_LABEL) as EntryMode[]).map((m) => (
-                      <option key={m} value={m}>
-                        {ENTRY_LABEL[m]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Começa em
-                  <select
-                    value={draft.flow.steps[draft.flow.start] ? draft.flow.start : ''}
-                    onChange={(e) => setFlow({ ...draft.flow, start: e.target.value })}
-                  >
-                    <option value="">Escolha um passo</option>
-                    {ids.map((i) => (
-                      <option key={i} value={i}>
-                        {i}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </fieldset>
-            }
-            tester={
-              <Tester
-                companyId={agent.companyId}
-                flow={draft.flow}
-                maxMessages={Number(draft.maxMessages) || 20}
-                keywords={parseKeywords(draft.keywords.join(','))}
-                onTurn={(path, state, first) => {
-                  setTestPath((t) => (first ? path : [...t, ...path]));
-                  setTestState(state);
-                }}
-                onProblems={setProblems}
-                onShowFlow={() => setPanel(null)}
-              />
-            }
-          />
-        </section>
-
-        {canManage && (
-          <section aria-label="Excluir agente" className="danger-zone">
-            <h2>Excluir agente</h2>
-            <p className="muted">
-              Os números ficam sem bot e as conversas em andamento vão para "Aguardando".
-            </p>
-            <ConfirmButton
-              label="Excluir agente"
-              question={`Excluir o agente ${agent.name}? Isso não pode ser desfeito.`}
-              confirmLabel="Excluir"
-              onConfirm={remove}
-            />
+            </div>
           </section>
-        )}
+
+          {canManage && (
+            <section aria-label="Excluir agente" className="danger-zone">
+              <h2>Excluir agente</h2>
+              <p className="muted">
+                Os números ficam sem bot e as conversas em andamento vão para "Aguardando".
+              </p>
+              <ConfirmButton
+                label="Excluir agente"
+                question={`Excluir o agente ${agent.name}? Isso não pode ser desfeito.`}
+                confirmLabel="Excluir"
+                onConfirm={remove}
+              />
+            </section>
+          )}
+        </BuilderHost>
       </main>
     </div>
   );

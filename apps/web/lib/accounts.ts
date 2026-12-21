@@ -278,6 +278,21 @@ export function auditSentence(item: AuditItem): string {
         ? `${who} mudou os números do bot ${s('name')}: ${parts.join('; ')}`
         : `${who} mudou os números do bot ${s('name')}`;
     }
+    // 50-bot-builder
+    case 'bot_builder.apply':
+    case 'bot_builder.undo': {
+      const list = (k: string) => (Array.isArray(d[k]) ? (d[k] as unknown[]).map(String) : []);
+      const undo = item.action === 'bot_builder.undo';
+      const part = (verb: string, k: string) =>
+        list(k).length ? `${verb} ${list(k).join(', ')}` : '';
+      const parts = (
+        undo
+          ? [part('excluiu', 'deleted'), part('restaurou', 'restored')]
+          : [part('criou', 'created'), part('alterou', 'changed')]
+      ).filter(Boolean);
+      const what = undo ? 'desfez uma aplicação do builder' : 'aplicou uma proposta do builder';
+      return `${who} ${what}${parts.length ? `: ${parts.join('; ')}` : ''}`;
+    }
     // 13-ai-agents, 18-ai-tools
     case 'ai_connection.create':
       return `${who} criou a conexão de IA ${s('name')}`;

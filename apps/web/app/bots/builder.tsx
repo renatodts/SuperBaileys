@@ -1,0 +1,667 @@
+'use client';
+
+import { Modal, SIDE_PANEL_SHEET_MEDIA, SidePanel } from '@superbaileys/ui';
+import dynamic from 'next/dynamic';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import {
+  type AppliedItem,
+  type BuilderFocus,
+  type BuilderState,
+  builderErrorText,
+  choicesActive,
+  emptySession,
+  GREETING,
+  hasProposal,
+  type Line,
+  lastApplyText,
+  lost,
+  MESSAGE_MAX,
+  modelFor,
+  noModelText,
+  type Preview,
+  type PreviewItem,
+  proposalLight,
+  readSession,
+  type Session,
+  sessionKey,
+  stepTitle,
+  type TurnResult,
+  transcript,
+  UNSAVED_TEXT,
+  undoQuestion,
+  withApplied,
+  withResult,
+  withUndone,
+  writeSession,
+} from '../../lib/builder';
+import { positionsFor } from '../../lib/canvas';
+import { ApiError, api } from '../../lib/client';
+import { restoreText } from '../../lib/composer';
+import type { Me } from '../../lib/types';
+import { ConfirmButton } from '../ui';
+import { Icon } from '../visual';
+
+// The bot builder's panel, preview and "Ver no canvas" (50-bot-builder criteria 1, 5, 10-17, 21).
+// Used by the flows list, a flow's page and an AI agent's page.
+
+const FlowCanvas = dynamic(() => import('./[id]/canvas').then((m) => m.FlowCanvas), {
+  ssr: false,
+  // keeps the board's room while it loads, so a scroll to it lands
+  loading: () => <div className="builder-board-wait" />,
+});
+const POLL_MS = 1000;
+const tabStore = () => (typeof window === 'undefined' ? null : window.sessionStorage);
+
+const failText = (err: unknown) =>
+  err instanceof ApiError
+    ? builderErrorText(err.code, err.body)
+    : 'Sem conexão com o servidor. Tente de novo.';
+
+function useSheet(): boolean {
+  const [sheet, setSheet] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia(SIDE_PANEL_SHEET_MEDIA);
+    const on = () => setSheet(q.matches);
+    on();
+    q.addEventListener('change', on);
+    return () => q.removeEventListener('change', on);
+  }, []);
+  return sheet;
+}
+
+/** "✦ Usar o builder" (criterion 1): shown only to people who can manage the company's bots. */
+export function BuilderButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+  return (
+    <button type="button" className="builder-open" aria-expanded={open} onClick={onOpen}>
+      <Icon name="spark" size={16} /> Usar o builder
+    </button>
+  );
+}
+
+export interface BuilderHostProps {
+  me: Me;
+  companyId: string;
+  /** The flow or AI agent on screen; absent on the list. */
+  focus?: BuilderFocus;
+  /** The AI agent's own model: the suggested one on its page (criterion 3). */
+  model?: { connectionId: string; model: string } | null;
+  /** Unsaved edits on the page (criterion 15). */
+  dirty?: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Something was stored: the page reads its data again. */
+  onStored: (items: AppliedItem[], undone: boolean) => void;
+  /** Shows a proposal of the flow on screen on the page's own board; else a dialog opens. */
+  onShowFlow?: (item: PreviewItem, names: Preview['names']) => void;
+  /** The proposal changed or went: a board showing the old one comes down. */
+  onProposalChange?: () => void;
+  children: ReactNode;
+}
+
+/** The page's content with the builder beside it (a sheet on a phone). */
+export function BuilderHost(props: BuilderHostProps) {
+  const { me, companyId, focus, dirty = false, open, onOpenChange, onStored, onShowFlow } = props;
+  const sheet = useSheet();
+  const key = sessionKey(me.user.id, companyId);
+  // the key travels with the session, so a company switch never writes one over the other
+  const [held, setHeld] = useState<{ key: string; s: Session } | null>(null);
+  const [state, setState] = useState<BuilderState | null>(null);
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [shown, setShown] = useState<PreviewItem | null>(null);
+  const sending = useRef(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const s = held?.key === key ? held.s : null;
+
+  useEffect(() => {
+    setHeld({ key, s: readSession(tabStore(), key) });
+    setState(null);
+    setError(null);
+  }, [key]);
+  useEffect(() => {
+    if (held) writeSession(tabStore(), held.key, held.s);
+  }, [held]);
+  const update = useCallback(
+    (fn: (s: Session) => Session) => setHeld((h) => (h?.key === key ? { key, s: fn(h.s) } : h)),
+    [key],
+  );
+
+  const refresh = useCallback(async () => {
+    try {
+      setState(await api<BuilderState>(`/bot-builder?companyId=${companyId}`));
+    } catch (err) {
+      setError(failText(err));
+    }
+  }, [companyId]);
+  useEffect(() => {
+    if (open && companyId) void refresh();
+  }, [open, companyId, refresh]);
+
+  // the box is where the work goes on; never on a phone, where it opens the keyboard
+  useEffect(() => {
+    if (open && !window.matchMedia('(pointer: coarse)').matches) box.current?.focus();
+  }, [open]);
+
+  const turnId = s?.turnId ?? null;
+  useEffect(() => {
+    if (!turnId) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const r = await api<{ status: 'running' } | { status: 'done'; result: TurnResult }>(
+          `/bot-builder/turns/${turnId}`,
+        );
+        if (!live) return;
+        if (r.status === 'done') {
+          update((x) => (x.turnId === turnId ? withResult(x, r.result) : x));
+          return;
+        }
+      } catch (err) {
+        if (!live) return;
+        // gone: the api restarted (criterion 5); anything else is a hiccup of the network
+        if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+          update((x) => (x.turnId === turnId ? lost(x) : x));
+          return;
+        }
+      }
+      timer = setTimeout(() => void poll(), POLL_MS);
+    };
+    void poll();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [turnId, update]);
+
+  const changed = useRef(props.onProposalChange);
+  changed.current = props.onProposalChange;
+  const current = s?.preview ?? null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per proposal
+  useEffect(() => {
+    changed.current?.();
+  }, [current]);
+
+  const count = (s?.lines.length ?? 0) + (turnId ? 1 : 0);
+  useEffect(() => {
+    // the conversation's own scroll only: the page and the sheet stay where the person left them
+    const list = end.current?.parentElement;
+    if (open && list && count > 0) list.scrollTop = list.scrollHeight;
+  }, [open, count]);
+
+  const model = state ? modelFor(state, s?.model ?? null, props.model) : null;
+  const blocked = dirty || !model || !!turnId || busy;
+
+  async function start(lines: Line[], undo: () => void) {
+    if (!s || !model || blocked || sending.current) return;
+    sending.current = true;
+    setError(null);
+    setBusy(true);
+    try {
+      const r = await api<{ turnId: string }>('/bot-builder/messages', {
+        method: 'POST',
+        body: {
+          companyId,
+          ...(focus ? { focus } : {}),
+          model: { connectionId: model.connectionId, model: model.model },
+          messages: transcript(lines),
+          ...(s.draft ? { draft: s.draft } : {}),
+        },
+      });
+      update((x) => ({ ...x, turnId: r.turnId }));
+    } catch (err) {
+      undo();
+      setError(failText(err));
+      // the chosen pair stopped being offered: read the list again and fall back (criterion 3)
+      if (err instanceof ApiError && err.code === 'invalid_model') {
+        update((x) => ({ ...x, model: null }));
+        void refresh();
+      }
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }
+
+  function send(message: string, typed: boolean) {
+    const clean = message.trim();
+    if (!clean || !s || blocked || sending.current) return;
+    const line: Line = { who: 'user', text: clean };
+    const lines = [...s.lines, line];
+    // out of the box at the press, so a key typed meanwhile is never mixed with it
+    flushSync(() => {
+      if (typed) setText('');
+      update((x) => ({ ...x, lines: [...x.lines, line] }));
+    });
+    if (typed) box.current?.focus();
+    void start(lines, () => {
+      update((x) => ({ ...x, lines: x.lines.filter((l) => l !== line) }));
+      if (typed) setText((now) => restoreText(message, now ? `\n${now}` : now));
+    });
+  }
+
+  function retry() {
+    if (!s) return;
+    const last = s.lines.at(-1);
+    const lines = s.lines.slice(0, -1);
+    update((x) => ({ ...x, lines }));
+    void start(lines, () => update((x) => (last ? { ...x, lines: [...x.lines, last] } : x)));
+  }
+
+  async function applyNow() {
+    if (!s?.draft || blocked || sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ items: AppliedItem[] }>('/bot-builder/apply', {
+        method: 'POST',
+        body: { companyId, draft: s.draft },
+      });
+      update((x) => withApplied(x, r.items));
+      onStored(r.items, false);
+      void refresh();
+    } catch (err) {
+      setError(failText(err));
+      if (err instanceof ApiError && err.code === 'already_applied') {
+        update((x) => ({ ...x, draft: null, preview: null }));
+        onStored([], false);
+        void refresh();
+      }
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function undoNow(id: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ items: AppliedItem[]; dropped: string[] }>(
+        `/bot-builder/applies/${id}/undo`,
+        { method: 'POST' },
+      );
+      update((x) => withUndone(x, r.dropped));
+      onStored(r.items, true);
+    } catch (err) {
+      setError(failText(err));
+    } finally {
+      setBusy(false);
+      void refresh();
+    }
+  }
+
+  function show(item: PreviewItem) {
+    if (onShowFlow && focus?.kind === 'flow' && focus.id === item.id && s?.preview) {
+      // the sheet covers the board on a phone (criterion 13)
+      if (sheet) onOpenChange(false);
+      onShowFlow(item, s.preview.names);
+    } else setShown(item);
+  }
+
+  const preview = s?.preview ? (
+    <PreviewCard
+      preview={s.preview}
+      canApply={hasProposal(s) && !blocked}
+      onApply={() => void applyNow()}
+      onDiscard={() => update((x) => ({ ...x, draft: null, preview: null }))}
+      onShow={show}
+    />
+  ) : null;
+
+  return (
+    <div className={`side-panel-host builder-host${open ? ' builder-on' : ''}`}>
+      <div className="builder-main">
+        {open && !sheet && preview}
+        {props.children}
+      </div>
+      <SidePanel open={open} onClose={() => onOpenChange(false)} title="Builder">
+        <div className="builder-lines" role="log" aria-label="Conversa com o builder">
+          <p className="tline bot">{GREETING[focus?.kind ?? 'list']}</p>
+          {s?.lines.map((l, i) => (
+            <Bubble
+              // the list only grows at its end
+              key={`${i.toString()}-${l.who}`}
+              line={l}
+              active={!blocked && choicesActive(s.lines, i)}
+              canRetry={!blocked && i === s.lines.length - 1}
+              onChoice={(c) => send(c, false)}
+              onRetry={retry}
+            />
+          ))}
+          {turnId && <p className="tline system">Pensando…</p>}
+          <div ref={end} />
+        </div>
+        {open && sheet && preview}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {dirty && <p className="notice">{UNSAVED_TEXT}</p>}
+        {state && !model && (
+          <p className="notice">
+            {noModelText(me.isMaster)}{' '}
+            {me.isMaster && <a href="/bots/connections">Abrir Conexões de IA</a>}
+          </p>
+        )}
+        <form
+          className="builder-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(text, true);
+          }}
+        >
+          <textarea
+            ref={box}
+            rows={3}
+            aria-label="Mensagem para o builder"
+            placeholder="Mensagem para o builder"
+            value={text}
+            maxLength={MESSAGE_MAX}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                send(text, true);
+              }
+            }}
+          />
+          <div className="row-actions">
+            <button type="submit" className="primary" disabled={blocked || !text.trim()}>
+              Enviar
+            </button>
+            {s && s.lines.length > 0 && (
+              <NewConversation
+                ask={hasProposal(s)}
+                disabled={!!turnId || busy}
+                onNew={() => {
+                  setError(null);
+                  update((x) => ({ ...emptySession(), model: x.model }));
+                }}
+              />
+            )}
+          </div>
+        </form>
+        {state && state.models.length > 1 && model && (
+          <label className="builder-model">
+            Modelo
+            <select
+              value={`${model.connectionId} ${model.model}`}
+              onChange={(e) => {
+                const m = state.models.find(
+                  (x) => `${x.connectionId} ${x.model}` === e.target.value,
+                );
+                if (m) {
+                  update((x) => ({
+                    ...x,
+                    model: { connectionId: m.connectionId, model: m.model },
+                  }));
+                }
+              }}
+            >
+              {state.models.map((m) => (
+                <option key={`${m.connectionId} ${m.model}`} value={`${m.connectionId} ${m.model}`}>
+                  {m.model} ({m.connection})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {state?.lastApply && !hasProposal(s ?? emptySession()) && (
+          <div className="builder-undo">
+            <p className="muted">{lastApplyText(state.lastApply)}</p>
+            {!busy && !dirty && (
+              <ConfirmButton
+                label="Desfazer"
+                question={undoQuestion(state.lastApply.items)}
+                onConfirm={() => undoNow((state.lastApply as { id: string }).id)}
+              />
+            )}
+          </div>
+        )}
+      </SidePanel>
+      {shown?.flow && (
+        <Modal
+          label={`Prévia de ${shown.name}`}
+          title={`Prévia de ${shown.name}`}
+          size="wide"
+          onClose={() => setShown(null)}
+        >
+          <ProposalBoard item={shown} names={s?.preview?.names ?? {}} />
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function Bubble({
+  line,
+  active,
+  canRetry,
+  onChoice,
+  onRetry,
+}: {
+  line: Line;
+  active: boolean;
+  canRetry: boolean;
+  onChoice: (c: string) => void;
+  onRetry: () => void;
+}) {
+  const cls = line.who === 'user' ? 'customer' : line.who === 'builder' ? 'bot' : 'system';
+  return (
+    <div className={`tline ${cls}`}>
+      {line.text}
+      {line.links && line.links.length > 0 && (
+        <ul className="builder-links">
+          {line.links.map((l) => (
+            <li key={l.href}>
+              <a href={l.href}>{l.label}</a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {line.choices && (
+        <div className="builder-choices">
+          {line.choices.map((c) => (
+            <button key={c} type="button" disabled={!active} onClick={() => onChoice(c)}>
+              {c}
+            </button>
+          ))}
+        </div>
+      )}
+      {line.retry && canRetry && (
+        <div className="builder-choices">
+          <button type="button" onClick={onRetry}>
+            Tentar de novo
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NewConversation({
+  ask,
+  disabled,
+  onNew,
+}: {
+  ask: boolean;
+  disabled: boolean;
+  onNew: () => void;
+}) {
+  if (disabled || !ask) {
+    return (
+      <button type="button" disabled={disabled} onClick={onNew}>
+        Nova conversa
+      </button>
+    );
+  }
+  return (
+    <ConfirmButton
+      label="Nova conversa"
+      question="Começar outra conversa? A proposta atual será descartada."
+      confirmLabel="Começar outra"
+      onConfirm={onNew}
+    />
+  );
+}
+
+/** "Prévia das mudanças" (criterion 11): what the api computed, never the model's words alone. */
+function PreviewCard({
+  preview,
+  canApply,
+  onApply,
+  onDiscard,
+  onShow,
+}: {
+  preview: Preview;
+  canApply: boolean;
+  onApply: () => void;
+  onDiscard: () => void;
+  onShow: (item: PreviewItem) => void;
+}) {
+  return (
+    <section className="builder-preview" aria-label="Prévia das mudanças">
+      <h2>Prévia das mudanças</h2>
+      <ul className="builder-items">
+        {preview.items.map((i) => (
+          <li key={i.id}>
+            <PreviewRow item={i} onShow={onShow} />
+          </li>
+        ))}
+        {preview.warnings.map((w) => (
+          <li key={w} className="builder-warning">
+            <span aria-hidden="true">⚠</span> <span className="sr">Atenção: </span>
+            {w}
+          </li>
+        ))}
+      </ul>
+      <div className="row-actions">
+        {preview.items.length > 0 && (
+          <button type="button" className="primary" disabled={!canApply} onClick={onApply}>
+            Aplicar
+          </button>
+        )}
+        <button type="button" onClick={onDiscard}>
+          Descartar
+        </button>
+      </div>
+      <p className="muted">Nada é salvo antes de você aplicar.</p>
+    </section>
+  );
+}
+
+function PreviewRow({ item, onShow }: { item: PreviewItem; onShow: (item: PreviewItem) => void }) {
+  const kind = item.kind === 'flow' ? 'Fluxo' : 'Agente de IA';
+  return (
+    <>
+      <div className="builder-item-head">
+        <strong className={item.isNew ? 'builder-new' : 'builder-changed'}>
+          <span aria-hidden="true">{item.isNew ? '+' : '~'}</span> {kind} “{item.name}”
+          <span className="muted"> {item.isNew ? 'será criado' : 'vai mudar'}</span>
+        </strong>
+        {item.flow && (
+          <button type="button" onClick={() => onShow(item)}>
+            Ver no canvas
+          </button>
+        )}
+      </div>
+      <ul className="builder-changes">
+        {item.settings.map((x) => (
+          <li key={x.label}>
+            {x.label}: {x.before !== null && <del>{x.before || 'vazio'}</del>}{' '}
+            <ins>{x.after || 'vazio'}</ins>
+          </li>
+        ))}
+        {item.lists.map((l) => (
+          <li key={l.label}>
+            {l.label}:{' '}
+            {[...l.added.map((n) => `+ ${n}`), ...l.removed.map((n) => `− ${n}`)].join(', ')}
+          </li>
+        ))}
+        {item.instructions && (
+          <li>
+            Instruções
+            <details>
+              <summary>Ver texto</summary>
+              {item.instructions.before !== null && (
+                <>
+                  <h3>Hoje</h3>
+                  <p className="builder-text">{item.instructions.before || 'Sem instruções'}</p>
+                </>
+              )}
+              <h3>Novo</h3>
+              <p className="builder-text">{item.instructions.after || 'Sem instruções'}</p>
+            </details>
+          </li>
+        )}
+        {item.steps.map((x) => (
+          <li key={x.id}>
+            {stepTitle(x)}
+            <details>
+              <summary>Ver passo</summary>
+              {x.before !== null && (
+                <>
+                  <h3>Hoje</h3>
+                  <p className="builder-text">{x.before || 'Sem texto'}</p>
+                </>
+              )}
+              {x.after !== null && (
+                <>
+                  <h3>Novo</h3>
+                  <p className="builder-text">{x.after || 'Sem texto'}</p>
+                </>
+              )}
+            </details>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+const nothing = () => undefined;
+
+/** A proposed flow on a read-only board, its new and changed blocks highlighted (criterion 13). */
+export function ProposalBoard({
+  item,
+  names,
+  layout,
+}: {
+  item: PreviewItem;
+  names: Record<string, string>;
+  /** The positions on screen; else the stored ones. */
+  layout?: PreviewItem['layout'];
+}) {
+  const flow = item.flow;
+  const positions = useMemo(
+    () => (flow ? positionsFor(flow, layout ?? item.layout) : {}),
+    [flow, layout, item.layout],
+  );
+  const light = useMemo(() => proposalLight(item), [item]);
+  if (!flow) return null;
+  return (
+    <FlowCanvas
+      flow={flow}
+      positions={positions}
+      onChange={nothing}
+      problems={[]}
+      names={{ agents: names, flows: names, tags: names }}
+      entryText="Gatilho"
+      canManage={false}
+      highlight={null}
+      proposal={light}
+      waiting={null}
+      panel={null}
+      onPanel={nothing}
+      renderStep={() => null}
+      trigger={null}
+      tester={null}
+    />
+  );
+}

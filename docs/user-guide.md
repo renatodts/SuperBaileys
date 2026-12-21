@@ -76,6 +76,14 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   A first message that already asks for a person (the flow's handoff words) gets only the handoff
   reply. After a run ends, the bot waits 12 hours by default before answering again.
   You can change this delay under **Resume after**. Each conversation allows up to three runs a day.
+- **Bot builder** ("Usar o builder" on the flows list, a flow or an AI agent) builds and changes bots by
+  conversation. Say what the bot should do; the builder asks for what is missing, with answer
+  buttons, and shows a preview: `+` created, `~` changed (with today's text and the new one) and `⚠`
+  what the account does not have. **Ver no canvas** highlights the new and changed blocks. Nothing is
+  saved before **Aplicar**, and **Desfazer** takes back the company's last apply while nobody changed
+  or started using it. A created bot is born inactive and without a number. It uses the agency's own
+  AI connection (one with a model) and at most 30% of its monthly token limit for the company, so
+  the bots keep the rest. Save your edits on the page before asking for changes.
 - **Simulate typing** (per flow, off by default) makes the bot answer like a person:
   each reply waits a random time between the flow's **Minimum wait** and **Maximum wait** seconds (1 to 120),
   shows "typing…" on the customer's phone for a time that fits the text, and a turn with several

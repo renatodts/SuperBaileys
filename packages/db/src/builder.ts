@@ -193,6 +193,7 @@ export async function builderCatalog(
     active: r.active,
     updatedAt: r.updatedAt.toISOString(),
     numbers: nums.filter((n) => n.agentId === r.id).map((n) => n.label),
+    layout: r.layout ?? null,
     settings: flowSettings(r),
   }));
   const agents: CatalogAgent[] = [];

@@ -24,11 +24,15 @@ import {
   auditLog,
   botAgents,
   botBuilderApplies,
+  botRuns,
   companies,
+  contacts,
+  conversations,
   customFields,
   mcpServers,
   tags,
   users,
+  waGroups,
   waNumbers,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
@@ -199,7 +203,7 @@ function newBot(over: { step?: Record<string, unknown>; suffix?: string } = {}):
               ia: { type: 'ai', agentId, goal: 'Vender', routes: [] },
               ...(over.step ? { extra: over.step } : {}),
             },
-          } as Flow,
+          } as unknown as Flow,
         },
       },
       {
@@ -386,6 +390,56 @@ describe('trial and apply', () => {
 });
 
 describe('undo', () => {
+  it('waits for an open run or a group of a created flow', async () => {
+    const d = newBot();
+    const { applyId } = await apply(d);
+    const { flow } = idsOf(d);
+    const blocked = { status: 409, code: 'undo_blocked', detail: { items: ['Bot'] } };
+    const run = await inX(async (tx) => {
+      const base = { agencyId: id.agency, companyId: id.x };
+      const [ct] = await tx
+        .insert(contacts)
+        .values({ ...base, name: 'Caio' })
+        .returning();
+      const [cv] = await tx
+        .insert(conversations)
+        .values({ ...base, waNumberId: id.number, contactId: ct?.id as string })
+        .returning();
+      const [r] = await tx
+        .insert(botRuns)
+        .values({
+          ...base,
+          conversationId: cv?.id as string,
+          // started in another flow, now inside the created one (a bridge)
+          agentId: null,
+          agentName: 'Outro',
+          flowVersion: 1,
+          state: { flowId: flow },
+        })
+        .returning();
+      return r?.id as string;
+    });
+    expect(await refused(inX((tx) => undoApply(tx, actor, applyId)))).toMatchObject(blocked);
+    await inX((tx) => tx.update(botRuns).set({ endedAt: new Date() }).where(eq(botRuns.id, run)));
+
+    const [g] = await inX((tx) =>
+      tx
+        .insert(waGroups)
+        .values({
+          agencyId: id.agency,
+          companyId: id.x,
+          waNumberId: id.number,
+          jid: '120363000000000001@g.us',
+          botAgentId: flow,
+        })
+        .returning(),
+    );
+    expect(await refused(inX((tx) => undoApply(tx, actor, applyId)))).toMatchObject(blocked);
+    await inX((tx) => tx.delete(waGroups).where(eq(waGroups.id, g?.id as string)));
+    await inX((tx) => undoApply(tx, actor, applyId));
+    expect(await counts()).toMatchObject({ flows: 0, agents: 0 });
+  });
+
   it('deletes what was created', async () => {
     const d = newBot();
     const { applyId } = await apply(d);
