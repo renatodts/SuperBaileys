@@ -59,14 +59,22 @@ wait_for() {
 # fail without queueing anything (AD-040). Exits the script itself.
 still_tested_commit() {
   [ -n "${EXPECTED_SHA:-}" ] || return 0
-  local out head
-  if ! out=$(git ls-remote origin refs/heads/main 2>&1); then
-    echo "::error::cannot read main from origin, so nothing was deployed: $out"
+  local out err head
+  err=$(mktemp)
+  # stdout only: git may print warnings (a renamed repository's redirect) on stderr on success.
+  if ! out=$(git ls-remote origin refs/heads/main 2>"$err"); then
+    echo "::error::cannot read main from origin, so nothing was deployed: $(cat "$err")"
+    rm -f "$err"
     exit 1
   fi
-  head=$(awk 'NR==1 {print $1}' <<<"$out")
+  rm -f "$err"
+  head=$(awk '$2 == "refs/heads/main" {print $1; exit}' <<<"$out")
   if [ -z "$head" ]; then
     echo "::error::origin has no main branch, so nothing was deployed"
+    exit 1
+  fi
+  if ! [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "::error::origin answered no commit for main, so nothing was deployed"
     exit 1
   fi
   if [ "$head" != "$EXPECTED_SHA" ]; then
