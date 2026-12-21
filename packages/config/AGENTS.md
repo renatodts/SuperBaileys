@@ -24,5 +24,5 @@ runner and health helpers. Every process reads configuration only through this p
 ## Do not
 
 - Do not read `process.env` outside this package
-- Do not add an env var without `.env.example`, compose, the Coolify apps and the README (see
+- Do not add an env var without `.env.example`, compose, the Coolify apps and the [self-hosting guide](../../docs/self-hosting.md) (see
   [side effects](../../docs/side-effects.md#checklist))
