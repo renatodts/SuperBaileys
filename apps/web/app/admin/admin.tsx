@@ -7,6 +7,7 @@ import {
   parseLimitInput,
   RESET_NOTE,
   resetLink,
+  rolesText,
   slugify,
   usageText,
 } from '../../lib/accounts';
@@ -384,11 +385,7 @@ function People() {
             </tr>
             <tr>
               <th>Agências</th>
-              <td>
-                {found.agencies.length === 0
-                  ? 'Nenhuma'
-                  : found.agencies.map((a) => `${a.name} (${a.roles.join(', ')})`).join('; ')}
-              </td>
+              <td>{found.agencies.length === 0 ? 'Nenhuma' : rolesText(found.agencies)}</td>
             </tr>
             <tr>
               <th />

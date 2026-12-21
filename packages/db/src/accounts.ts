@@ -401,14 +401,9 @@ export async function createInvitation(
   } else {
     if (!input.companyId) throw new InboxError(400, 'invalid_request');
     if (!m.isMaster && input.role !== 'agent') throw new InboxError(403, 'forbidden');
-    if (!m.isMaster && !m.adminCompanyIds.includes(input.companyId)) {
-      // Another agency's or an invisible company answers 404, a visible one 403.
-      const [c] = await tx
-        .select({ id: companies.id })
-        .from(companies)
-        .where(eq(companies.id, input.companyId));
-      throw c ? new InboxError(403, 'forbidden') : new InboxError(404, 'not_found');
-    }
+    // A company admin naming any company they do not admin gets 403, whatever the id: existence
+    // is never probed (AD-048).
+    requireAdminOf(m, input.companyId);
     if (!m.isMaster) {
       // An agent invitation must not turn an admin of this company into an agent (PO Q6).
       const [admin] = await tx
@@ -520,6 +515,18 @@ const GONE: Record<Exclude<InvitationState, 'pending'>, string> = {
   expired: 'expired',
 };
 
+/**
+ * Nobody joins a blocked agency or an archived company (29-accounts-security criteria 4-6,
+ * AD-048): 409, and the invitation stays pending for when it is active again.
+ */
+function assertJoinable(
+  agency: { status: string } | undefined,
+  company: { status: string } | undefined,
+): void {
+  if (agency?.status === 'blocked') throw new InboxError(409, 'agency_blocked');
+  if (company?.status === 'archived') throw new InboxError(409, 'company_archived');
+}
+
 /** Owner connection: the invite page (criteria 6, 25). */
 export async function viewInvitation(
   tx: Tx,
@@ -533,6 +540,7 @@ export async function viewInvitation(
   const [c] = i.companyId
     ? await tx.select().from(companies).where(eq(companies.id, i.companyId))
     : [];
+  assertJoinable(a, c);
   const [u] = await tx
     .select({ id: users.id })
     .from(users)
@@ -563,6 +571,11 @@ export async function acceptInvitation(
   const state = invitationState(i, now);
   if (state !== 'pending') throw new InboxError(410, GONE[state]);
   const agency = await lockAgency(tx, i.agencyId);
+  // Locked like setCompanyStatus does, so an archive and an accept cannot cross (AD-048).
+  const [company] = i.companyId
+    ? await tx.select().from(companies).where(eq(companies.id, i.companyId)).for('update')
+    : [];
+  assertJoinable(agency, company);
   const [existing] = await tx.select().from(users).where(sql`lower(${users.email}) = ${i.email}`);
   let userId: string;
   let userName: string;
@@ -859,6 +872,9 @@ export async function setCompanyStatus(
   status: 'active' | 'archived',
 ) {
   requireMaster(m);
+  // Agency first, then the company: the order acceptInvitation takes, so an unarchive and an
+  // accept never deadlock (29-accounts-security review finding 2).
+  await lockAgency(tx, m.agencyId);
   const c = await companyForUpdate(tx, id);
   if (c.status === status) return c;
   if (status === 'active') await assertRoom(tx, m.agencyId, 'companies');
@@ -943,7 +959,29 @@ async function userInAgency(tx: Tx, agencyId: string, userId: string) {
   return u;
 }
 
-/** Master only (PO Q6): sets a role, or adds someone already in the agency to a company. */
+/**
+ * A company admin's own step-down or leave (AD-048): only on themselves, only downwards, and only
+ * while another admin of that company stays. The company row is locked first on every path that
+ * changes a membership, so two admins stepping down at once are serialised, never deadlocked.
+ */
+async function assertAnotherAdmin(tx: Tx, companyId: string, selfId: string): Promise<void> {
+  const [row] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(companyMembers)
+    .where(
+      and(
+        eq(companyMembers.companyId, companyId),
+        eq(companyMembers.role, 'admin'),
+        ne(companyMembers.userId, selfId),
+      ),
+    );
+  if ((row?.n ?? 0) < 1) throw new InboxError(409, 'last_admin');
+}
+
+/**
+ * Master (PO Q6): sets a role, or adds someone already in the agency to a company. A company
+ * admin may only step down to agent in a company they admin (AD-048).
+ */
 export async function setMemberRole(
   tx: Tx,
   m: Manager,
@@ -951,7 +989,34 @@ export async function setMemberRole(
   userId: string,
   role: 'admin' | 'agent',
 ) {
-  requireMaster(m);
+  if (!m.isMaster) {
+    requireAdminOf(m, companyId);
+    if (userId !== m.id || role !== 'agent') throw new InboxError(403, 'forbidden');
+    const c = await companyForUpdate(tx, companyId);
+    await assertAnotherAdmin(tx, companyId, m.id);
+    const [row] = await tx
+      .update(companyMembers)
+      .set({ role: 'agent' })
+      .where(
+        and(
+          eq(companyMembers.companyId, companyId),
+          eq(companyMembers.userId, m.id),
+          eq(companyMembers.role, 'admin'),
+        ),
+      )
+      .returning();
+    if (!row) throw new InboxError(403, 'forbidden');
+    const [u] = await tx.select().from(users).where(eq(users.id, m.id));
+    await audit(tx, m, {
+      agencyId: c.agencyId,
+      companyId,
+      action: 'member.role_changed',
+      targetType: 'user',
+      targetId: m.id,
+      detail: { name: u?.name, email: u?.email, role: 'agent', companyName: c.name, self: true },
+    });
+    return row;
+  }
   await companyForUpdate(tx, companyId);
   await userInAgency(tx, m.agencyId, userId);
   return upsertCompanyMember(tx, m, { companyId, userId, role });
@@ -973,6 +1038,9 @@ export async function removeMember(
   companyId: string,
   userId: string,
 ): Promise<Released[]> {
+  // 403 before any read, whatever the id (AD-048); then the common company lock.
+  requireAdminOf(m, companyId);
+  await companyForUpdate(tx, companyId);
   const [cm] = await tx
     .select({
       cm: companyMembers,
@@ -986,8 +1054,11 @@ export async function removeMember(
     .where(and(eq(companyMembers.companyId, companyId), eq(companyMembers.userId, userId)))
     .for('update', { of: companyMembers });
   if (!cm) throw new InboxError(404, 'not_found');
-  requireAdminOf(m, companyId);
-  if (!m.isMaster && cm.cm.role !== 'agent') throw new InboxError(403, 'forbidden');
+  const self = userId === m.id;
+  if (!m.isMaster && cm.cm.role !== 'agent') {
+    if (!self) throw new InboxError(403, 'forbidden');
+    await assertAnotherAdmin(tx, companyId, m.id);
+  }
   await tx.delete(companyMembers).where(eq(companyMembers.id, cm.cm.id));
   const owned = await tx
     .select()
@@ -1020,6 +1091,7 @@ export async function removeMember(
       email: cm.email,
       companyName: cm.companyName,
       released: owned.length,
+      ...(self ? { self: true } : {}),
     },
   });
   return owned.map((c) => ({ agencyId: c.agencyId, companyId: c.companyId, conversationId: c.id }));

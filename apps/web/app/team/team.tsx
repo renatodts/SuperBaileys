@@ -56,7 +56,7 @@ export function Team({ me }: { me: Me }) {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [link, setLink] = useState<{ url: string; note: string } | null>(null);
   const [settings, setSettings] = useState<BrandingSettings | null>(null);
-  const { error, busy, run } = useRunner();
+  const { error, setError, busy, run } = useRunner();
 
   const loadCompanies = useCallback(async () => {
     const r = await api<Company[]>('/account/companies').catch(() => null);
@@ -95,7 +95,15 @@ export function Team({ me }: { me: Me }) {
       <TopBar me={me} current="team" />
       <main className="page">
         <h1>Equipe</h1>
-        <Tabs tabs={tabs} value={tab} onChange={setTab} />
+        <Tabs
+          tabs={tabs}
+          value={tab}
+          onChange={(t) => {
+            // 29-accounts-security criterion 17: an error belongs to the tab it came from
+            setError(null);
+            setTab(t);
+          }}
+        />
         <ErrorLine error={error} />
         {link && (
           <OnceLink
@@ -301,6 +309,17 @@ function People({
     await run(() => api(path, { method, ...(body ? { body } : {}) }));
     await load();
   }
+  /** Own step-down or leave (29-accounts-security criteria 12, 13): access changes, so reload. */
+  async function selfChange(method: 'PUT' | 'DELETE', companyId: string) {
+    const ok = await run(async () => {
+      await api(`/account/companies/${companyId}/members/${me.user.id}`, {
+        method,
+        ...(method === 'PUT' ? { body: { role: 'agent' } } : {}),
+      });
+      return true;
+    });
+    if (ok) window.location.reload();
+  }
   async function reset(userId: string) {
     const r = await run(() =>
       api<{ token: string }>(`/account/members/${userId}/password-reset`, { method: 'POST' }),
@@ -407,6 +426,22 @@ function People({
                         </select>
                       ) : (
                         <span>{ROLE_LABEL[c.role]}</span>
+                      )}
+                      {!master && m.id === me.user.id && c.role === 'admin' && (
+                        <>
+                          <ConfirmButton
+                            label="Passar para atendente"
+                            question={`Passar para atendente em ${c.name}? Você deixa de gerenciar a equipe dessa empresa.`}
+                            confirmLabel="Passar para atendente"
+                            onConfirm={() => selfChange('PUT', c.id)}
+                          />
+                          <ConfirmButton
+                            label="Sair da empresa"
+                            question={`Sair de ${c.name}? Você perde o acesso a essa empresa, e as conversas que você atende lá voltam para a fila.`}
+                            confirmLabel="Sair"
+                            onConfirm={() => selfChange('DELETE', c.id)}
+                          />
+                        </>
                       )}
                       {(master || (c.role === 'agent' && adminOf.has(c.id))) && (
                         <ConfirmButton
