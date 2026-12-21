@@ -425,12 +425,31 @@ function Chat({
   const historyState = useRef<HistoryView['state'] | null>(null);
   const loadingOlder = useRef(false);
   const askedHistory = useRef(false);
+  // Every stored page is loaded: a refresh of the newest page no longer turns "older" back on
+  // (review finding 1).
+  const reachedTop = useRef(false);
+  // When the person last moved the timeline themselves; the scroll to the bottom on open is not
+  // a request (criterion 21, review finding 2).
+  const userScrollAt = useRef(0);
+  const attachTimeline = useCallback((el: HTMLDivElement | null) => {
+    timeline.current = el;
+    if (!el || el.dataset.userScroll) return;
+    el.dataset.userScroll = '1';
+    const mark = () => {
+      userScrollAt.current = Date.now();
+    };
+    for (const name of ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const) {
+      el.addEventListener(name, mark, { passive: true });
+    }
+  }, []);
   const loadOlderRef = useRef<() => Promise<void>>(async () => undefined);
   useEffect(() => {
     // another conversation: its own history state (`id` is the reason this runs)
     void id;
     historyState.current = null;
     askedHistory.current = false;
+    reachedTop.current = false;
+    userScrollAt.current = 0;
   }, [id]);
 
   const readPausedUntil = useRef(0);
@@ -458,7 +477,7 @@ function Chat({
           );
           return [...older, ...page.items];
         });
-        setHasMore((h) => h || page.hasMore);
+        setHasMore((h) => (reachedTop.current ? h : h || page.hasMore));
         if (
           (trigger || Date.now() >= readPausedUntil.current) &&
           shouldCallRead({
@@ -541,6 +560,7 @@ function Chat({
         ...(prev ?? []),
       ]);
       setHasMore(page.hasMore);
+      reachedTop.current = !page.hasMore;
       // keep the message the person was reading in place
       requestAnimationFrame(() => {
         if (el) el.scrollTop += el.scrollHeight - height;
@@ -571,6 +591,7 @@ function Chat({
   function onTimelineScroll() {
     const el = timeline.current;
     if (!el || el.scrollTop > 40 || el.scrollHeight <= el.clientHeight) return;
+    if (Date.now() - userScrollAt.current > 1500) return;
     if (hasMore) {
       void loadOlder();
       return;
@@ -1030,7 +1051,7 @@ function Chat({
           onClose={closePanel}
         />
       )}
-      <div className="timeline" ref={timeline} onScroll={onTimelineScroll}>
+      <div className="timeline" ref={attachTimeline} onScroll={onTimelineScroll}>
         {hasMore ? (
           <button type="button" onClick={() => void loadOlder()} style={{ alignSelf: 'center' }}>
             Mensagens anteriores
