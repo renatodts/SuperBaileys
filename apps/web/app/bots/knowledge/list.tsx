@@ -18,6 +18,7 @@ import {
 } from '../../../lib/knowledge';
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
+import { useCompanyChoice } from '../../company-choice';
 import { ConfirmButton, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
 import { BotTabs } from '../tabs';
@@ -39,7 +40,7 @@ export function KnowledgeList({ me }: { me: Me }) {
   const companies = me.companies
     .filter((c) => c.role === 'admin' || me.isMaster)
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const [companyId, setCompanyId] = useState(companies[0]?.id ?? '');
+  const [companyId, setCompanyId] = useCompanyChoice(me.user.id, companies);
   const [list, setList] = useState<KbList | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);

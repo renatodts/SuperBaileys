@@ -3,3 +3,17 @@
 @import "./settings.css";
 @import "./sales.css";
 @import "./bots.css";
+
+/* 48-screen-layout: a labelled ChipsInput and a group title above chips or switches. */
+.chips-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.field-label,
+.tool-group-title {
+  font-size: 14px;
+}
+.tool-group-title {
+  font-weight: 600;
+}

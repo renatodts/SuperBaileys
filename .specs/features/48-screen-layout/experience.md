@@ -35,29 +35,29 @@ findings 7-14 and the UI guideline.
 
 ## Screen by screen
 
-| Screen                            | Change                                                                                                         | Part    |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------- |
-| Inbox list                        | no layout change; "Marcar como lida" becomes a switch                                                          | 1       |
-| Conversation                      | "Nota interna" and "Bot nesta conversa" become switches; phone header: today's primary action + "Mais opções" | 1, 2    |
-| Resolve dialog                    | "Lembrar minha escolha" becomes a switch                                                                       | 1       |
-| Contacts list                     | no change                                                                                                      | -       |
-| Contact page                      | cards per area (Atendimento, Etiquetas, Campos, Negócios, Conversas, Atividade); tags as chips; switches       | 1, 2    |
-| Contacts › Tags                   | "Nova etiqueta" in a dialog; remembered company                                                                | 1, 2    |
-| Contacts › Fields                 | "Novo campo" in a dialog; select options as chips; remembered company                                          | 1, 2    |
-| Contacts › Import                 | remembered company                                                                                             | 1       |
-| Sales board                       | remembered company; "Meus negócios" switch; phone filters behind "Filtros"; manual card order                  | 1, 2, 3 |
-| Deal page                         | no change                                                                                                      | -       |
-| Numbers                           | a card per number; history in a dialog; "Novo número" in a dialog; remembered company                          | 1, 2    |
-| Bots › Flows (list, editor)       | "Ativo", "Simular atendente", linked numbers and "Resolver a conversa" switches; hand-off keywords and hours as chips | 1 |
-| Bots › AI chat step               | route fields as chips                                                                                          | 1       |
-| Bots › AI agents                  | tools, skills, MCP tools switches; CRM tags and fields as restricted chips with ids; auto-fill switch          | 1       |
-| Bots › Skills, MCPs               | "Mostrar para a agência" switch; remembered company                                                            | 1       |
-| Bots › Knowledge base, Reports    | remembered company                                                                                             | 1       |
-| Bots › Transcription              | empty state without an AI connection; "Transcrever áudios" switch; remembered company                          | 1       |
-| Bots › AI connections             | the agency's default tools as switches                                                                         | 1       |
-| Group bot                         | keywords as chips; participants with switches                                                                  | 1       |
-| Team, Admin                       | "Eu serei o master desta agência" and Admin › AI default tools as switches; layout already done by 45-default-org | 1     |
-| Profile                           | no change                                                                                                      | -       |
+| Screen                         | Change                                                                                                                | Part    |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ------- |
+| Inbox list                     | no layout change; "Marcar como lida" becomes a switch                                                                 | 1       |
+| Conversation                   | "Nota interna" and "Bot nesta conversa" become switches; phone header: today's primary action + "Mais opções"         | 1, 2    |
+| Resolve dialog                 | "Lembrar minha escolha" becomes a switch                                                                              | 1       |
+| Contacts list                  | no change                                                                                                             | -       |
+| Contact page                   | cards per area (Atendimento, Etiquetas, Campos, Negócios, Conversas, Atividade); tags as chips; switches              | 1, 2    |
+| Contacts › Tags                | "Nova etiqueta" in a dialog; remembered company                                                                       | 1, 2    |
+| Contacts › Fields              | "Novo campo" in a dialog; select options as chips; remembered company                                                 | 1, 2    |
+| Contacts › Import              | remembered company                                                                                                    | 1       |
+| Sales board                    | remembered company; "Meus negócios" switch; phone filters behind "Filtros"; manual card order                         | 1, 2, 3 |
+| Deal page                      | no change                                                                                                             | -       |
+| Numbers                        | a card per number; history in a dialog; "Novo número" in a dialog; remembered company                                 | 1, 2    |
+| Bots › Flows (list, editor)    | "Ativo", "Simular atendente", linked numbers and "Resolver a conversa" switches; hand-off keywords and hours as chips | 1       |
+| Bots › AI chat step            | route fields as chips                                                                                                 | 1       |
+| Bots › AI agents               | tools, skills, MCP tools switches; CRM tags and fields as restricted chips with ids; auto-fill switch                 | 1       |
+| Bots › Skills, MCPs            | "Mostrar para a agência" switch; remembered company                                                                   | 1       |
+| Bots › Knowledge base, Reports | remembered company                                                                                                    | 1       |
+| Bots › Transcription           | empty state without an AI connection; "Transcrever áudios" switch; remembered company                                 | 1       |
+| Bots › AI connections          | the agency's default tools as switches                                                                                | 1       |
+| Group bot                      | keywords as chips; participants with switches                                                                         | 1       |
+| Team, Admin                    | "Eu serei o master desta agência" and Admin › AI default tools as switches; layout already done by 45-default-org     | 1       |
+| Profile                        | no change                                                                                                             | -       |
 
 ## Layouts
 

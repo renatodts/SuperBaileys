@@ -10,7 +10,10 @@
     "./sortable.css": "./src/sortable.css",
     "./side-panel.css": "./src/side-panel.css",
     "./section-nav.css": "./src/section-nav.css",
-    "./card.css": "./src/card.css"
+    "./card.css": "./src/card.css",
+    "./switch.css": "./src/switch.css",
+    "./chips.css": "./src/chips.css",
+    "./menu.css": "./src/menu.css"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

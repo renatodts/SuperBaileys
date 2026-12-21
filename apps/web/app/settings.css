@@ -39,8 +39,8 @@
   height: 48px;
   border-radius: 16px;
 }
-.login label,
-.inline label {
+.login label:not(.ui-switch),
+.inline label:not(.ui-switch) {
   display: grid;
   gap: 7px;
   min-width: 0;
@@ -101,7 +101,7 @@
   margin-block: 16px 24px;
   border-radius: 18px;
 }
-.page form.inline label {
+.page form.inline label:not(.ui-switch) {
   flex: 1 1 160px;
 }
 .inline input,
@@ -280,7 +280,7 @@
 .history-sync strong {
   font-size: 19px;
 }
-.history-sync label {
+.history-sync label:not(.ui-switch) {
   display: grid;
   gap: 6px;
 }
@@ -730,7 +730,7 @@
   display: grid;
   gap: 12px;
 }
-.field-edit label {
+.field-edit label:not(.ui-switch) {
   display: grid;
   gap: 6px;
 }
@@ -755,8 +755,8 @@
   gap: 12px;
   min-width: 0;
 }
-.page .stack label:not(.check),
-.modal .stack label:not(.check) {
+.page .stack label:not(.check, .ui-switch),
+.modal .stack label:not(.check, .ui-switch) {
   display: grid;
   gap: 4px;
 }

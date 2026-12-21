@@ -1,5 +1,6 @@
 'use client';
 
+import { Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../../lib/client';
 import { setHiddenItem } from '../../../lib/mcp';
@@ -12,6 +13,7 @@ import {
 } from '../../../lib/skills';
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
+import { useCompanyChoice } from '../../company-choice';
 import { SkillForm } from '../../skill-form';
 import { ConfirmButton, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
@@ -26,7 +28,7 @@ export function SkillList({ me }: { me: Me }) {
   const companies = me.companies
     .filter((c) => c.role === 'admin' || me.isMaster)
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const [companyId, setCompanyId] = useState(companies[0]?.id ?? '');
+  const [companyId, setCompanyId] = useCompanyChoice(me.user.id, companies);
   const [lists, setLists] = useState<SkillLists | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,13 +69,19 @@ export function SkillList({ me }: { me: Me }) {
   }
 
   // 35-mcp-servers criterion 25: a master hides a global skill for the whole agency
+  // 48-screen-layout criterion 3: one save at a time; the switch shows the server's value
+  const [hiding, setHiding] = useState<string | null>(null);
   async function hide(id: string, on: boolean) {
+    if (hiding) return;
     setError(null);
+    setHiding(id);
     try {
       await setHiddenItem(api, 'skills', id, on);
       await load();
     } catch {
       setError('Não foi possível mudar a skill global.');
+    } finally {
+      setHiding(null);
     }
   }
 
@@ -95,7 +103,7 @@ export function SkillList({ me }: { me: Me }) {
         <BotTabs me={me} current="skills">
           <p className="muted">
             Skills são instruções longas que o agente de IA lê só quando precisa, por exemplo a
-            política de trocas ou a tabela de frete. Marque-as na página de cada agente.
+            política de trocas ou a tabela de frete. Ligue-as na página de cada agente.
           </p>
           {companies.length > 1 && (
             <label className="company-pick">
@@ -207,14 +215,12 @@ export function SkillList({ me }: { me: Me }) {
                         <td data-label="Tamanho">{sizeText(s.size)}</td>
                         {lists.canHide && (
                           <td data-label="Agência">
-                            <label className="check">
-                              <input
-                                type="checkbox"
-                                checked={!s.hidden}
-                                onChange={(e) => void hide(s.id, !e.target.checked)}
-                              />
-                              Mostrar para a agência
-                            </label>
+                            <Switch
+                              label="Mostrar para a agência"
+                              checked={!s.hidden}
+                              busy={hiding === s.id}
+                              onChange={(on) => void hide(s.id, !on)}
+                            />
                           </td>
                         )}
                       </tr>

@@ -1,5 +1,6 @@
 'use client';
 
+import { Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import type { McpServer } from '../../lib/mcp';
@@ -97,23 +98,15 @@ function DefaultTools({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) 
   return (
     <section className="bot-box" aria-label="Ferramentas padrão">
       <h2>Ferramentas padrão</h2>
-      <p className="muted">
-        Disponíveis para os agentes de IA de todas as agências. Desligada aqui, a ferramenta some
-        dos agentes a partir do próximo turno, mas continua marcada neles.
-      </p>
+      <p className="muted">Disponíveis para os agentes de IA de todas as agências.</p>
       {DEFAULT_TOOLS.map(([id, label]) => (
-        <label key={id} className="tool-row">
-          <input
-            type="checkbox"
-            role="switch"
-            aria-checked={!off.includes(id)}
-            checked={!off.includes(id)}
-            onChange={(e) =>
-              setOff((o) => (e.target.checked ? o.filter((x) => x !== id) : [...o, id]))
-            }
-          />
-          <span>{label}</span>
-        </label>
+        <Switch
+          key={id}
+          className="tool-row"
+          label={label}
+          checked={!off.includes(id)}
+          onChange={(on) => setOff((o) => (on ? o.filter((x) => x !== id) : [...o, id]))}
+        />
       ))}
       <ErrorLine error={error} />
       <div className="row-actions">

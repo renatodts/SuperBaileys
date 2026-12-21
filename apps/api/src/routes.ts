@@ -11,6 +11,7 @@ import {
   conversationHistory,
   createSession,
   type Db,
+  defaultCompanyIds,
   deleteSession,
   findUserByEmail,
   getBotOnResolvePreference,
@@ -153,12 +154,14 @@ const postBody = z.object({
 function meOf(
   auth: Auth,
   prefs: { markReadOnWhatsApp: boolean; botOnResolve: 'ask' | 'on' | 'off' },
+  defaults: readonly string[] = [],
 ) {
   return {
     user: auth.session.user,
     agencies: auth.access.agencies,
     activeAgencyId: auth.access.activeAgencyId,
-    companies: auth.access.companies,
+    // 48-screen-layout criterion 11: the default company is pre-selected by the pickers
+    companies: auth.access.companies.map((c) => ({ ...c, isDefault: defaults.includes(c.id) })),
     isMaster: auth.access.isMaster,
     isSuperAdmin: auth.session.isSuperAdmin,
     canManageTeam: auth.access.isMaster || auth.access.companies.some((c) => c.role === 'admin'),
@@ -172,10 +175,14 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   const dummyHash = hashPassword(crypto.randomUUID());
   const publish = (e: RealtimeEvent) => publishRealtime(redis, e).catch(() => undefined);
   const me = async (auth: Auth) =>
-    meOf(auth, {
-      markReadOnWhatsApp: await getMarkReadPreference(db, auth.session.user.id),
-      botOnResolve: await getBotOnResolvePreference(db, auth.session.user.id),
-    });
+    meOf(
+      auth,
+      {
+        markReadOnWhatsApp: await getMarkReadPreference(db, auth.session.user.id),
+        botOnResolve: await getBotOnResolvePreference(db, auth.session.user.id),
+      },
+      auth.access.ctx ? await withTenant(db, auth.access.ctx, (tx) => defaultCompanyIds(tx)) : [],
+    );
 
   // CSRF (AD-017): every non-GET route requires a header a cross-site form cannot send.
   app.addHook('onRequest', async (req, reply) => {

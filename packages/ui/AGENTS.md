@@ -12,6 +12,12 @@ Shared React components of the panel (AD-054, AD-057), consumed by `apps/web` as
 - `SectionNav` (`src/section-nav.tsx`): a side list of a page's sections above 820 px, one
   sideways-scrolling row at 820 px or less
 - `Card`, `CardSection` (`src/card.tsx`): a titled region with a description and actions
+- `Switch` (`src/switch.tsx`): an on/off control (`role="switch"`), optional description and busy
+  state; replaces every checkbox of the panel (AD-062)
+- `ChipsInput` (`src/chips-input.tsx`): a list of short values as chips, separators per field,
+  optional suggestions, restricted picks that keep DB ids, per-chip validation; rules in `src/chips.ts`
+- `Menu` (`src/menu.tsx`): a button that opens a popover menu of actions and toggles, keyboard
+  rules shared with chips (`listMove` in `src/chips.ts`)
 
 Each has a `.css` file exported as `@superbaileys/ui/<name>.css` and imported once in
 `apps/web/app/layout.tsx`. `apps/web/app/ui.tsx` re-exports `Modal` for older imports. The rest of
@@ -19,6 +25,7 @@ the panel's components still live in `apps/web/app` (`ui.tsx`, `visual.tsx`, `ke
 
 ## Rules that bind it
 
+- AD-062 - `Switch` instead of checkboxes, `ChipsInput` for lists, `Menu` for secondary actions
 - AD-054 - the shape of a component here: `.tsx`, pure rules in a `.ts` with tests, `.css` with only
   the `base.css` tokens, `react` as a peer dependency
 - AD-037 - the UI guideline [ui-guidelines](../../.specs/ui-guidelines.md) (Phone navigation, Focus)
@@ -27,13 +34,13 @@ the panel's components still live in `apps/web/app` (`ui.tsx`, `visual.tsx`, `ke
 ## How to test it
 
 - `pnpm --filter @superbaileys/ui test` - vitest on the pure rules (`test/swipe.test.ts`,
-  `test/sort.test.ts`)
+  `test/sort.test.ts`, `test/chips.test.ts`)
 - In a browser (phone and desktop): `pnpm e2e tests/drawer.spec.ts` (drawer) and
   `pnpm e2e tests/components.spec.ts` (sorting, side panel, section nav)
 
 ## Do not
 
-- Do not put a gesture threshold or rule in the component: it belongs in `swipe.ts` or `sort.ts`,
+- Do not put a gesture threshold or rule in the component: it belongs in `swipe.ts`, `sort.ts` or `chips.ts`,
   with a test
 - Do not send a reorder as a position: `SortableList` reports the sibling it now follows (`after`),
   and the api answers 409 `order_changed` when that sibling is gone (AD-057)

@@ -1,5 +1,6 @@
 'use client';
 
+import { ChipsInput, chipLabels, chipsOf, Switch } from '@superbaileys/ui';
 import { type FormEvent, useEffect, useState } from 'react';
 import type { AgentList } from '../lib/bots';
 import { ApiError, api } from '../lib/client';
@@ -31,7 +32,7 @@ export function GroupBotSection({
   const bot = group.bot;
   const [agents, setAgents] = useState<AgentList['items'] | null>(null);
   const [agentId, setAgentId] = useState(bot.agentId ?? '');
-  const [keywords, setKeywords] = useState(bot.keywords.join(', '));
+  const [keywords, setKeywords] = useState<string[]>(bot.keywords);
   const [mode, setMode] = useState(bot.participantMode);
   const [picked, setPicked] = useState<string[]>(bot.participants);
   const [busy, setBusy] = useState(false);
@@ -43,7 +44,7 @@ export function GroupBotSection({
   useEffect(() => {
     const b = JSON.parse(saved) as GroupBotSettings;
     setAgentId(b.agentId ?? '');
-    setKeywords(b.keywords.join(', '));
+    setKeywords(b.keywords);
     setMode(b.participantMode);
     setPicked(b.participants);
   }, [saved]);
@@ -79,7 +80,7 @@ export function GroupBotSection({
         method: 'PUT',
         body: {
           agentId: agentId || null,
-          keywords: parseKeywords(keywords),
+          keywords: parseKeywords(keywords.join(',')),
           participantMode: mode,
           participants: mode === 'all' ? [] : picked,
         },
@@ -118,14 +119,15 @@ export function GroupBotSection({
           Responde quando mencionarem o número no grupo ou escreverem uma palavra-chave, citando a
           mensagem de quem chamou. Em grupos, o fluxo não lê nem salva dados do CRM.
         </p>
-        <label>
-          Palavras-chave (opcional)
-          <input
-            value={keywords}
+        <div className="chips-field">
+          <span className="field-label">Palavras-chave (opcional)</span>
+          <ChipsInput
+            label="Palavras-chave (opcional)"
+            items={chipsOf(keywords)}
             placeholder="preço, horário"
-            onChange={(e) => setKeywords(e.target.value)}
+            onChange={(items) => setKeywords(chipLabels(items))}
           />
-        </label>
+        </div>
         <fieldset>
           <legend>Quem pode chamar o bot</legend>
           {(Object.keys(MODE_LABEL) as GroupBotSettings['participantMode'][]).map((m) => (
@@ -143,14 +145,11 @@ export function GroupBotSection({
             <ul className="participants">
               {group.participants.map((p) => (
                 <li key={p.jid}>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={picked.includes(p.jid)}
-                      onChange={() => toggle(p.jid)}
-                    />
-                    {p.name}
-                  </label>
+                  <Switch
+                    label={p.name}
+                    checked={picked.includes(p.jid)}
+                    onChange={() => toggle(p.jid)}
+                  />
                 </li>
               ))}
             </ul>

@@ -94,7 +94,7 @@ test('an admin ticks "Calculadora" and "Testar" shows the tool line (2, 12, 35)'
   await expect(tools.getByText('Ferramentas padrão')).toBeVisible();
   await expect(tools.getByText('Busca na web', { exact: true })).toBeVisible();
   await expect(tools).toContainText('precisa de um provedor configurado');
-  await tools.getByRole('checkbox', { name: /^Calculadora/ }).check();
+  await tools.getByRole('switch', { name: /^Calculadora/ }).check();
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByRole('status').first()).toHaveText('Salvo.');
 
