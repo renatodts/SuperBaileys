@@ -7,7 +7,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 ## Entry files
 
 - `app/<route>/page.tsx` - routes: `/` (inbox), `/contacts`, `/sales`, `/bots` (and `ai`,
-  `connections`, `skills`, `mcp`, `reports`, `transcription`), `/numbers`, `/team`, `/admin`, `/profile`, `/status`, `/setup`,
+  `connections`, `skills`, `knowledge`, `mcp`, `reports`, `transcription`), `/numbers`, `/team`, `/admin`, `/profile`, `/status`, `/setup`,
   `/login`, `/invite/[token]`, `/reset/[token]`
 - `app/api/[...path]/route.ts` - the proxy to `API_INTERNAL_URL` (AD-017)
 - `app/ui.tsx` - `Modal`, `useRunner`, `ErrorLine`, `Tabs`; `app/visual.tsx` - `Icon`;
