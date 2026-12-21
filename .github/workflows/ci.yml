@@ -120,8 +120,10 @@ jobs:
   # four apps below). Until they are set the job skips the deploy. Coolify's own auto deploy must stay
   # off, so a push that fails verify or e2e never reaches production. deploy.sh deploys only the
   # commit this run tested (EXPECTED_SHA): it skips when main has moved on before it starts, and pins
-  # each app's Git Commit SHA to that commit before queueing it (AD-049). The infra stack (Postgres,
-  # Redis, S3) is not deployed here.
+  # each app's Git Commit SHA to that commit before queueing it (AD-049). The apps stay pinned, so a
+  # Coolify Redeploy rebuilds the last tested commit. Without the write permission it warns and builds
+  # the head of main while every app is on HEAD, and fails once an app is pinned. The infra stack
+  # (Postgres, Redis, S3) is not deployed here.
   deploy:
     needs: [verify, e2e]
     if: github.ref == 'refs/heads/main'

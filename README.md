@@ -495,7 +495,7 @@ take the whole panel down on each deploy.
   panel's base URL) and secret `DEVOPS_TOKEN`. Without them the job skips with a notice.
 - The token (Coolify: Keys & Tokens, API Tokens): permissions `read`, `deploy` and `write` only, limited
   to the four resources `superbaileys-api`, `superbaileys-web`, `superbaileys-worker` and
-  `superbaileys-wa-gateway` (never the infra app `superbaileys`). Without `read` the order is not enforced.
+  `superbaileys-wa-gateway` (uuids in `ci.yml`; never the infra app `superbaileys`). Without `read` the order is not enforced.
 - Commit pinning (AD-049): before queueing an app the script sets its Git Commit SHA to the tested commit
   (the api first; the other three only after the api finished at it), so Coolify checks out exactly that
   commit and all four apps end on it, however many pushes follow. The apps stay pinned: **Redeploy in
@@ -505,6 +505,8 @@ take the whole panel down on each deploy.
 - Undo the pinning: in Coolify set Git Commit SHA back to `HEAD` on the four apps (Configuration,
   General, Git Source) before reverting the script; reverting the script alone keeps rebuilding the
   last pin.
+- Run by hand without `EXPECTED_SHA`, the script pins nothing: each app builds its current Git Commit
+  SHA (its last tested commit once pinned).
 - `/docker-compose.yml` stays the all-in-one install for a plain Docker host.
 
 </details>
