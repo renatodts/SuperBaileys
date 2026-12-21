@@ -196,6 +196,22 @@ try {
       payload: { sender: { jid: '111111111111111@lid', pushName: 'Ana do grupo' } },
       waTimestamp: new Date(Date.now() - 7_200_000),
     });
+    await tx.insert(schema.messages).values({
+      agencyId: agency.id,
+      companyId: main.id,
+      conversationId: groupConversation.id,
+      waNumberId: number.id,
+      waMessageId: 'E2E-GROUP-2',
+      direction: 'in',
+      authorType: 'contact',
+      kind: 'text',
+      text: '@222222222222222 você vem?',
+      payload: {
+        sender: { jid: '111111111111111@lid', pushName: 'Ana do grupo' },
+        mentions: ['222222222222222@lid'],
+      },
+      waTimestamp: new Date(Date.now() - 7_100_000),
+    });
     return {
       secondConversationId: conversation2.id,
       groupConversationId: groupConversation.id,
