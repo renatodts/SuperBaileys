@@ -1,6 +1,6 @@
 # Default agency and company, integrated account management
 
-**Approved**: pending
+**Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions" - conditions 1-6 (no rule-explaining helper text, discreet secondary add buttons, only the listed success strings and existing error texts, the hidden e-mail not required when self-master is checked, README first-install flow and the CLI-before-setup case in operator docs, only 41-base-components) carried by criteria 4, 8, 9, 10, 12, 16 and the Docs check - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
@@ -209,7 +209,8 @@ Each level appears only when there is more than one.
 
 12. WHEN the super-admin uses "Adicionar agência" THEN the system SHALL open a `Modal` "Nova
     agência" with name, identifier, master e-mail (empty), an unchecked "Eu serei o master desta
-    agência" option that hides the e-mail field when checked, and limits;
+    agência" option that hides the e-mail field and drops its `required` when checked, and limits;
+    no helper text explains seats or invitations;
     on success it SHALL close and show "Agência criada." (`role="status"`) and, when an invitation
     was made, the one-time link; on an error the modal SHALL stay open with the error inside it and
     the button reading "Criando…" while the call runs
@@ -259,17 +260,22 @@ Each level appears only when there is more than one.
 
 | Assumption | Chosen default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
-| One name for both defaults | setup asks "Nome da sua empresa" and uses it for the agency and the company | one question at first install; the agency can be renamed in Admin | n |
-| What the default flag does | orders first, shows "Principal", pre-selects in forms; no refusal (break C1) | the migration may mark a client's agency | n |
-| Self as master on agency creation | an unchecked option "Eu serei o master desta agência"; the master row counts as a user seat | Renato's complaint is inviting himself; a client agency still gets its own master by invitation | n |
-| Brand on the main host's public pages | unchanged: login, setup and invitation pages on the main host keep the installation brand; the default agency starts with no branding of its own, so it shows the installation brand | the request's dependency reads "a agência padrão usa a marca da instalação" | n |
-| After setup, go to the inbox | `/` instead of `/admin` | the super-admin now can work | n |
+| One name for both defaults | setup asks "Nome da sua empresa" and uses it for the agency and the company | one question at first install; the agency can be renamed in Admin | y |
+| What the default flag does | orders first, shows "Principal", pre-selects in forms; no refusal (break C1) | the migration may mark a client's agency | y |
+| Self as master on agency creation | an unchecked option "Eu serei o master desta agência"; the master row counts as a user seat | Renato's complaint is inviting himself; a client agency still gets its own master by invitation | y |
+| Brand on the main host's public pages | unchanged: login, setup and invitation pages on the main host keep the installation brand; the default agency starts with no branding of its own, so it shows the installation brand | the request's dependency reads "a agência padrão usa a marca da instalação" | y |
+| After setup, go to the inbox | `/` instead of `/admin` | the super-admin now can work | y |
 
-**Open questions:** Q1-Q5 (the five rows above) for the product-owner proxy.
+**Open questions:** none - all answered by the product-owner proxy (see Answers).
 
 ## Answers
 
-none - no question was asked yet
+- Q1 one name for both defaults: "Confirmed. Setup asks once (\"Nome da sua empresa\") and uses that name for the agency and the company." - criterion 1, Assumptions
+- Q2 what the default flag does: "Confirmed. It only puts the default first, shows the \"Principal\" badge and pre-selects it in forms. It refuses nothing." - criteria 7, 9, 10, 11, Out of scope
+- Q3 self as master: "Confirmed. It is an unchecked option, the e-mail field is never pre-filled, and the master row counts as a seat." - criteria 8, 12
+- Q4 brand on the main host's public pages: "Confirmed. They stay unchanged, and the default agency has no branding of its own, so it shows the installation brand." - Assumptions
+- Q5 after setup, go to the inbox: "Confirmed. `/setup` goes to `/`, the inbox." - criterion 4
+- Conditions: "1. No helper text or description that explains rules [...] 2. [...] secondary, low-emphasis buttons [...] 3. Success lines use only the strings listed above. Errors use the existing `accountErrorText` texts [...] 4. When \"Eu serei o master desta agência\" is checked, the hidden e-mail field is also no longer required [...] 5. The README first-install section describes the new flow [...] 6. Only the existing 41-base-components components are used" - criteria 4, 8, 9, 10, 12, 16; Docs check
 
 ## Differences from the source
 
