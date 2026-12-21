@@ -1,0 +1,306 @@
+# Self-hosting SuperBaileys
+
+Install SuperBaileys, connect a test number and manage access for yourself, a business or an agency.
+
+| Section                                                                 | What                                       |
+| ----------------------------------------------------------------------- | ------------------------------------------ |
+| [Install (self-hosted)](#install-self-hosted)                           | Docker Compose and first sign-in           |
+| [First conversation](#first-conversation)                               | Work on your own or invite a team          |
+| [Accounts and access](#accounts-and-access)                             | Roles, invitations and the accounts CLI    |
+| [Agency domain (white-label)](#agency-domain-white-label)               | Branding and custom domains                |
+| [WhatsApp numbers (Baileys gateway)](#whatsapp-numbers-baileys-gateway) | Linking, history sync and the WhatsApp CLI |
+| [Go-live check with a real phone](#go-live-check-with-a-real-phone)     | Check a test number before going live      |
+| [Continuous deployment (Coolify)](#continuous-deployment-coolify)       | Deploy and update a managed installation   |
+
+## Install (self-hosted)
+
+From the repository root, create a configuration file for a new Docker Compose installation.
+
+```sh
+cp .env.example .env
+```
+
+In **`.env`**, replace every value marked `CHANGE ME` before starting. Leave the
+[template](../.env.example) unchanged.
+Use a random `APP_SECRET` of at least 32 characters and keep a secure backup. Changing it makes
+stored WhatsApp credentials and AI provider keys unreadable. Production rejects example secrets.
+
+```sh
+docker compose up -d --build
+docker compose logs api
+```
+
+The API runs migrations and creates the restricted database role `superbaileys_app` on boot.
+Only the web service publishes a host port (`WEB_PORT`, default `3000`). It proxies `/api/*`
+to the API. For public access, terminate TLS at a reverse proxy and set `X-Forwarded-Proto: https`
+so the session cookie is `Secure`.
+
+## First conversation
+
+SuperBaileys uses **Agency** for the top-level workspace and **Company** for the space that
+holds numbers, contacts and conversations. Individuals and businesses can start with one of each.
+Agencies managing several clients can create one company per client and assign access separately.
+
+1. Open [the setup page](http://localhost:3000/setup) on the host. Enter the latest one-time
+   code from the API's `first-install` log line, your account details and a company name.
+   On a fresh installation, setup creates the default agency and company with that name, makes
+   you the agency master and company admin, and opens your inbox.
+2. Open **Numbers**, add a test number and scan the QR code from WhatsApp's **Linked devices**
+   screen. Send a message from another phone and reply from **Inbox**.
+3. If you work with others, invite them in **Team → People**. Add companies in **Team → Companies**
+   when you need to keep client conversations and contacts separate.
+
+To give another agency its own workspace, choose **Admin → Agencies → Add agency**. Invite
+its first master or select yourself as master to skip the invitation.
+
+If you set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (at least 12 characters) before first
+boot, sign in at `/login` instead. This path skips setup. Create an agency as its master, then
+create a company in **Team** before linking a number.
+
+Run the [real-phone checks](#go-live-check-with-a-real-phone) before connecting a live number.
+For managed deployments, see [Coolify](#continuous-deployment-coolify) and [custom domains](#agency-domain-white-label).
+
+## Accounts and access
+
+| Role          | Scope                                                                                                                  |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Super-admin   | Runs the installation, creates agencies manually and sets company, number and user limits. There is no billing module. |
+| Agency master | Sees every company in the agency and manages people, branding and AI connections.                                      |
+| Company admin | Manages the assigned company, its agents, WhatsApp numbers and bots.                                                   |
+| Agent         | Handles conversations for the companies they belong to.                                                                |
+
+Use **Team → Invitations** for invitations and **Audit log** for the history of account and
+configuration changes. People can change their password at `/profile` (ten wrong current
+passwords in a session lock the change for 15 minutes). A master or super-admin can generate a
+password reset link. A company admin can step down to agent or leave a company in **Team → People**
+while another admin of that company stays. An invitation into a blocked agency or an archived
+company cannot be accepted until the agency or company is active again; the link stays valid.
+
+The installation's default agency and company (made by setup, or the only ones when an older
+install upgraded) are listed first with a "main" badge. While there is only one agency or one
+company, Admin and Team show it as a single card. When setup runs on an install that already has
+a default agency (an older install upgraded with exactly one agency), it makes the super-admin its
+master instead of creating a new one; agencies created with the CLI are never marked as default.
+
+<details>
+<summary>Manage accounts from the command line</summary>
+
+The `accounts` CLI handles provisioning from a terminal, on the owner connection, calling the same rules
+(`pnpm accounts <command>` in development,
+`docker compose exec api node dist/cli/accounts.js <command>` in a compose install):
+
+| Command                                                          | What it does                                             |
+| ---------------------------------------------------------------- | -------------------------------------------------------- |
+| `agency add --name <text> --slug <slug>`                         | creates an agency, prints its id                         |
+| `company add --agency <id> --name <text>`                        | creates a company in the agency                          |
+| `user add --email <e-mail> --name <text> [--password-stdin]`     | creates a user; prints a generated password once         |
+| `user password --email <e-mail> [--password-stdin]`              | sets a new password and ends the user's sessions         |
+| `member add --company <id> --email <e-mail> --role agent\|admin` | gives access to a company (repeat to change the role)    |
+| `master add --agency <id> --email <e-mail>`                      | makes the user master of the agency (sees every company) |
+
+</details>
+
+## Agency domain (white-label)
+
+Each agency's master sets the app name, a main colour and a logo in **Team → Branding**; the panel,
+the login, the page title and the favicon follow them. The super-admin can also give an agency its
+own domain (for example `panel.agency.example.com`): the login page there shows the agency's brand,
+only that agency's people can log in there, and invite links get a second copy on that domain.
+
+<details>
+<summary>Configure a custom domain in DNS and Coolify</summary>
+
+The panel does not provision domains yet. For each agency domain, the operator:
+
+1. **Admin → Agencies → Edit → Custom domain**: enter the host only (no `https://`, no path)
+   and save. You cannot use the host you are on now; the main host never belongs to an agency.
+2. **DNS (the agency does this, in its own DNS)**: an `A` record from the domain to the server's
+   public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a
+   Cloudflare-proxied (orange cloud) host of another Cloudflare account: Cloudflare answers
+   error 1014 "CNAME Cross-User Banned".
+   Before onboarding the first domain, have the deployment owner create a DNS-only target
+   such as `clients.example.com` pointing to the server. Each agency can then use that target.
+3. **Coolify**: in the `superbaileys-web` application's **Domains**, add `https://<domain>`
+   next to the existing ones (comma separated). Let's Encrypt validates over HTTP, so the DNS of
+   step 2 must already resolve and ports 80/443 must be open.
+4. **Redeploy**: Coolify applies domains only when the web app is deployed. Run the `ci` workflow
+   by hand (Actions > ci > Run workflow on `main`) once `main` is green, so the `deploy` job
+   deploys a tested commit; do not press Coolify's own Deploy button. The panel stays up (rolling
+   update) and WhatsApp numbers move to the new gateway by themselves, without QR.
+5. Open `https://<domain>/login`: it should show the agency's logo and name.
+
+Removing the domain in Admin stops the pin at once; remove it from Coolify at the next deploy.
+
+</details>
+
+## WhatsApp numbers (Baileys gateway)
+
+`apps/wa-gateway` runs every linked number with [Baileys](https://www.npmjs.com/package/baileys)
+(pinned at 7.2.4). Credentials live encrypted in Postgres (`wa_auth_keys`); one gateway holds a
+number at a time (Redis lock); dropped connections reconnect with backoff (1, 2, 4 ... 30 s)
+without a new QR. The gateway only translates WhatsApp into queue events (`wa-inbound`,
+`wa-message-update`, `wa-session-status`) and queued sends into WhatsApp; the worker applies them.
+
+Company admins add and link numbers in **Numbers** (`/numbers`). Operators can do the same from a
+terminal with the `wa` CLI (used by the go-live check below). In development run
+`pnpm wa <command>`; in a compose install run
+`docker compose exec api node dist/cli/wa.js <command>`.
+
+| Command                                                                      | What it does                                                                     |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `seed`                                                                       | creates a dev agency and company (development only)                              |
+| `add --company <id> --label <text>`                                          | registers a number for a company, prints its id                                  |
+| `connect <numberId> [--timeout 180]`                                         | starts the session, prints the QR in the terminal, waits for `connected <phone>` |
+| `pair <numberId> --phone <digits>`                                           | links with an 8-character pairing code instead of the QR                         |
+| `send <numberId> --to <digits or jid> --text <text> [--quote <waMessageId>]` | queues a text                                                                    |
+| `stop <numberId>`                                                            | ends the session and keeps the credentials (`connect` resumes without QR)        |
+| `logout <numberId>`                                                          | unlinks the device and deletes its credentials                                   |
+| `list [--problems]`                                                          | lists numbers, or only those someone must look at                                |
+
+Exit codes: `0` ok, `1` invalid input or unknown number, `2` timed out or the link failed.
+
+> **Changing `APP_SECRET` unlinks every number.** Credentials are encrypted with a key derived from
+> it; after a change each number shows `disconnected (auth_unreadable)` and must be linked again:
+> run `logout <numberId>` (deletes the unreadable credentials), then `connect` or `pair`.
+
+> **Keep `WA_SEND_PER_MINUTE` at its default of 20.** Rate limiting cannot guarantee that
+> WhatsApp will allow an account to stay connected. There is no bulk-send command.
+
+History: the first link stores the conversations WhatsApp pushes, each with its last
+`WA_HISTORY_PER_CHAT` (30) messages. Older messages are asked on demand, when an attendant scrolls
+to the top of a conversation or an admin presses "recent history" on the number, at most one
+request every `WA_HISTORY_INTERVAL_S` (15) seconds and `WA_HISTORY_PER_HOUR` (40) an hour per
+number (the admin button at most half of it); a request waits `WA_HISTORY_TIMEOUT_S` (45) seconds
+for the phone. Keep these defaults: the full history sync stays off on purpose. The Numbers page
+shows each number's sync: whether it is running, waiting for the hourly cap (and when it
+resumes), paused while the number is disconnected, or done; the conversations and messages history
+brought; requests used in the last hour; and conversations the phone did not answer in the last 24 h.
+
+Sends happen at most once: a message interrupted mid-send is reported `failed`
+(`send_interrupted`) and never resent automatically; a message still waiting 24 hours after it was
+queued is reported `failed` (`expired`).
+
+## Go-live check with a real phone
+
+The automated tests drive the gateway with a fake socket; nothing in CI talks to WhatsApp. Before
+linking a live number, and after every Baileys upgrade, run this on a test number:
+
+1. In development, run `pnpm wa seed`, then `pnpm wa add --company <id> --label test` and
+   `pnpm wa connect <numberId>`. Scan the QR with WhatsApp → Linked devices and wait for
+   `connected <phone>`. On a Compose installation, use an existing test company and the CLI
+   prefix above in place of `pnpm wa` for this checklist. The seed command is development-only.
+2. From another phone, send a text to the number; the worker log shows a `processed` line for
+   queue `wa-inbound` with the message id, and `pnpm wa list` shows the number with a recent
+   `msg=` time.
+3. `pnpm wa send <numberId> --to <other phone> --text "test"`; the other phone receives it once.
+4. Restart the gateway (`docker compose restart wa-gateway`, or stop and start `pnpm dev`); the
+   number returns to `connected` without a new QR.
+5. Media: from the other phone send a photo, a voice note and a PDF; in the panel
+   each shows within a minute (photo inline, voice note plays, PDF downloads). Reply from the panel
+   with an image, a PDF and a recorded voice note; the other phone receives the image and the PDF,
+   and the voice note plays there as a voice note (waveform icon, not a file).
+6. Read receipts: the phone of the test number must have "Read receipts" on
+   (WhatsApp > Settings > Privacy). From the other phone send a text; in the panel take the
+   conversation, check "Mark as read" and keep it open: within a minute the other phone shows
+   the message with blue ticks. Close and open the conversation again: nothing changes there.
+   Uncheck the box, send another text from the other phone, open the conversation: its ticks stay
+   grey. Reply from the panel: they still stay grey.
+7. In **Bots**, create a bot with the starter flow, enable it, link the test number and save.
+   Send “Hi” from the other phone. Within a minute, the welcome and menu should arrive together
+   and the chat should appear in the bot queue. Reply with `1`. Confirm that the bot acknowledges
+   the handoff, moves the chat to the waiting queue and leaves a private summary. On a WhatsApp
+   Business test number, enable the greeting message under **Business tools** and write from a
+   third phone. Check the history for an unexpected agent takeover. If the automatic greeting
+   ends the flow, report it and repeat the test with greetings off. From a phone that has not
+   written yet, send one of the flow's configured handoff phrases as the first message. Check that
+   only the handoff confirmation arrives and the chat waits for a person.
+8. Groups: add the test number and the other phone to a new WhatsApp group. Within
+   a minute the group shows under **Groups** in the inbox with its name and participant count.
+   Send a text from the other phone without mentioning the business: it appears with the author's
+   name and the conversation stays resolved. Mention the business number: the group moves to the
+   waiting queue. Reply from the panel quoting that message and mentioning the other person with
+   `@`: on the phone the quote shows its author and the mention is highlighted. Send a photo from
+   the phone: it shows in the panel within a minute. Send a PDF: the panel offers a download
+   button and shows it after a click. Remove the test
+   number from the group: replies are blocked with a notice, notes still work.
+9. Group bots: in the group's panel pick an active flow under the bot section.
+   Mention the business number from the other phone: within a minute the flow's first message
+   arrives in the group quoting the mention. Answer its question without quoting: the bot goes on.
+   From a third phone, mention the number while the bot is talking: the bot does not answer it,
+   and when the flow ends the group is in the waiting queue. Take the group in the panel and
+   mention the number again: the bot stays quiet.
+10. History: link a test number whose phone already has conversations. Within a
+    few minutes the inbox lists them, resolved, each with its recent messages; a chat where the
+    other phone wrote in the last 24 hours and nobody answered is waiting. Open a long
+    conversation and scroll to its top: "Syncing…" shows and older messages appear
+    within a minute; the other phone gets no blue ticks for them and no bot answers. Keep
+    scrolling until the panel says there is nothing older, and note how many requests it took.
+    Turn the phone's internet off and scroll up another conversation: after about a minute the
+    panel offers to try again. Report how the phone answered when nothing older existed.
+11. Simulate typing: turn it on in a flow linked to the test number with a wait
+    of 10 to 15 seconds. Write from the other phone: for about 10 seconds nothing happens, then
+    the chat shows "typing…" for a few seconds and the bot's messages arrive one by
+    one. The panel shows "Bot waiting" and then "Bot typing…" under each. Write again and
+    click **Take ownership** while the bot is waiting: its planned reply never arrives. Check that the
+    business phone still gets notifications (the number never shows as online). Report whether
+    "typing…" showed on the customer's phone.
+
+## Continuous deployment (Coolify)
+
+Production runs on Coolify as five resources, because Coolify's Docker Compose build pack
+stops and removes every container of a compose app before it starts the new ones: one stack would
+take the whole panel down on each deploy.
+
+| Coolify resource                                            | What                                             | Deploy                                                          |
+| ----------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------- |
+| `superbaileys` (Docker Compose, `/infra/coolify/infra.yml`) | Postgres, Redis, S3 and their volumes            | by hand, only when that file changes (every container restarts) |
+| `superbaileys-api` (Dockerfile, target `api`)               | api, migrations on boot                          | CI, rolling update                                              |
+| `superbaileys-web` (Dockerfile, target `web`)               | panel and `/api` proxy; holds the public domains | CI, rolling update                                              |
+| `superbaileys-wa-gateway` (Dockerfile, target `wa-gateway`) | Baileys sessions                                 | CI, rolling update                                              |
+| `superbaileys-worker` (Dockerfile, target `worker`)         | queue consumers                                  | CI, stops before the new one starts                             |
+
+<details>
+<summary>Rolling updates, network, secrets and CI configuration</summary>
+
+- Rolling update: Coolify starts the new container, waits for its healthcheck (`node /healthcheck.mjs`,
+  set in each app's Health Check as a command), lets the proxy send it traffic, then sends SIGTERM to
+  the old one (30 s grace). The api first ends its live event streams, so browsers reconnect to the
+  new container and refetch. Two gateways overlap for a few seconds, but a number only runs under its
+  Redis lock, so WhatsApp never sees two sessions; the old gateway frees its locks and the new
+  one takes the numbers at once, without QR. The worker never overlaps; jobs wait in Redis.
+- Migrations run while the previous release still serves: keep them backward compatible (add first,
+  remove in a later release).
+- Network: every resource is on the Coolify destination `superbaileys` (a Docker network of its own),
+  where the apps reach `postgres`, `redis`, `s3` and `api` (the api app's network alias). Apps on it
+  need no published port; only web has domains.
+- Secrets: Coolify environment shared variables of SuperBaileys / production (`APP_SECRET`,
+  `APP_DB_PASSWORD`, `DATABASE_URL`, `DATABASE_OWNER_URL`, `REDIS_URL`, `S3_ACCESS_KEY`,
+  `S3_SECRET_KEY`), referenced by the apps as `{{environment.NAME}}`. They hold the values of the infra
+  stack's magic variables (`SERVICE_HEX_*`), which Postgres, Redis and S3 still use. Changing
+  `APP_SECRET` forces every WhatsApp number to be linked again.
+- The infra app keeps "Preserve repository during deployment" on, because the S3 service bind-mounts
+  `infra/seaweedfs-entrypoint.sh` from the repository.
+- Leave Coolify's own automatic deploy off (no GitHub App webhook), so a push never deploys before
+  CI passes.
+- CI: every push to `main` runs the `ci` workflow; after `verify` and the browser tests (`e2e`) pass,
+  the `deploy` job runs `infra/coolify/deploy.sh`, which deploys only the commit the run tested (when
+  `main` has moved on before it starts, it stops, and the newer run deploys): api first (it waits for that deployment to finish), then web, worker and
+  wa-gateway. The app uuids are in `ci.yml`. GitHub settings: variable `DEVOPS_URL` (the
+  panel's base URL) and secret `DEVOPS_TOKEN`. Without them the job skips with a notice.
+- The token (Coolify: Keys & Tokens, API Tokens): permissions `read`, `deploy` and `write` only, limited
+  to the four resources `superbaileys-api`, `superbaileys-web`, `superbaileys-worker` and
+  `superbaileys-wa-gateway` (uuids in `ci.yml`; never the infra app `superbaileys`). Without `read` the order is not enforced.
+- Commit pinning: before queueing an app the script sets its Git Commit SHA to the tested commit
+  (the api first; the other three only after the api finished at it), so Coolify checks out exactly that
+  commit and all four apps end on it, however many pushes follow. The apps stay pinned: **Redeploy in
+  Coolify rebuilds the last tested commit, not the newest `main`**; to ship newer code, merge a pull request into `main`.
+  Without `write` the job warns and builds the head of `main` while every app's Git Commit SHA
+  is `HEAD`, and fails red once an app is pinned, because a deploy would rebuild the old commit.
+- Undo the pinning: in Coolify set Git Commit SHA back to `HEAD` on the four apps (Configuration,
+  General, Git Source) before reverting the script; reverting the script alone keeps rebuilding the
+  last pin.
+- Run by hand without `EXPECTED_SHA`, the script pins nothing: each app builds its current Git Commit
+  SHA (its last tested commit once pinned).
+- `/docker-compose.yml` stays the all-in-one install for a plain Docker host.
+
+</details>

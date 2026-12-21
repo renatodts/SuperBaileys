@@ -38,8 +38,8 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 
 - `pnpm --filter @superbaileys/wa-gateway test`; needs Postgres and Redis
 - WhatsApp is unreachable from the sandbox: use the FakeSocket harness `test/harness.ts`
-- A Baileys upgrade or any change to what reaches WhatsApp needs the README real-phone check
-  ([go-live check](../../README.md#go-live-check-with-a-real-phone)), run by Renato
+- A Baileys upgrade or any change to what reaches WhatsApp requires Renato to run
+  the [real-phone check](../../docs/self-hosting.md#go-live-check-with-a-real-phone)
 
 ## Do not
 
