@@ -117,7 +117,7 @@ flowchart TD
 ```
 
 1. Every stored inbound message reaches the bot entry check.
-2. AD-032, AD-033: number has an agent, no attendant has the conversation, "Não usar bot" off, `bot_off` off.
+2. AD-032, AD-033: number has an agent, no attendant has the conversation, the contact's "no bot" switch off, `bot_off` off.
 3. Pure execution; persistence and sending belong to the caller.
 4. Timeouts and waits are delayed jobs on `bot-events`.
 5. Job id `bot-ai-<runId>-<turn>`; the only queue that calls a model (AD-036).
@@ -125,7 +125,7 @@ flowchart TD
 7. Tools and limits: AD-038.
 8. Re-checks the run under lock, so a stale or retried turn changes nothing.
 
-The editor's "Testar" (api) runs the same `bot-engine` and `ai` code without sending.
+The editor's Test chat (api) runs the same `bot-engine` and `ai` code without sending.
 
 ## Queues
 
