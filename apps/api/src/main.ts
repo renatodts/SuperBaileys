@@ -43,11 +43,8 @@ runMain(logger, async () => {
     password: config.SUPERADMIN_PASSWORD,
   });
   if (result === 'created') logger.info('super-admin created');
-  if (result === 'skipped') {
-    logger.warn(
-      'no super-admin exists: set SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD and restart to create one',
-    );
-  }
+  // 'skipped': no super-admin yet; the first-install line below says how to create one
+  // (29-accounts-security criterion 18).
 
   const runtime = createDb(config.DATABASE_URL);
   await assertRestrictedRole(runtime.sql);

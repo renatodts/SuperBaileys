@@ -62,7 +62,9 @@ import {
   clientIp,
   hostPin,
   isHttps,
+  isPasswordChangeThrottled,
   recordFailure,
+  recordPasswordChangeFailure,
   requestHost,
   sessionCookie,
 } from './session.js';
@@ -479,12 +481,16 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     '/me/password',
     authed(async (req, reply, auth) => {
       const b = body(z.object({ currentPassword: password, newPassword: password }), req);
+      if (await isPasswordChangeThrottled(redis, auth.session.id)) {
+        throw new InboxError(429, 'too_many_attempts');
+      }
       const [u] = await db
         .select()
         .from(schema.users)
         .where(eq(schema.users.id, auth.session.user.id));
       if (!u || !(await verifyPassword(b.currentPassword, u.passwordHash))) {
         await recordFailure(redis, clientIp(req), auth.session.user.email);
+        await recordPasswordChangeFailure(redis, auth.session.id);
         throw new InboxError(403, 'invalid_credentials');
       }
       await changeOwnPassword(db, u.id, auth.session.id, b.newPassword);
