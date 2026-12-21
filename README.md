@@ -1,33 +1,370 @@
-# SuperBaileys
+# ![SuperBaileys — Shared WhatsApp inbox for agencies](docs/assets/superbaileys.svg)
 
-Multi-tenant WhatsApp customer-service SaaS for agencies: one agency, many managed companies,
-shared inbox, CRM, sales pipeline, bots by flow and AI agents. WhatsApp is reached through
-[Baileys](https://github.com/WhiskeySockets/Baileys), isolated in its own gateway service.
+<p align="center">
+  <a href="https://github.com/renatodts/SuperBaileys/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI status on main" src="https://github.com/renatodts/SuperBaileys/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="package.json"><img alt="Node.js 22 or newer" src="https://img.shields.io/badge/Node.js-22%2B-166549?logo=nodedotjs&amp;logoColor=white"></a>
+  <a href="pnpm-lock.yaml"><img alt="pnpm 10" src="https://img.shields.io/badge/pnpm-10-985713?logo=pnpm&amp;logoColor=white"></a>
+  <a href="apps/wa-gateway/package.json"><img alt="Baileys 7.2.4" src="https://img.shields.io/badge/Baileys-7.2.4-225668"></a>
+  <a href="docker-compose.yml"><img alt="Self-hosted with Docker Compose" src="https://img.shields.io/badge/Docker-Compose-2366a2?logo=docker&amp;logoColor=white"></a>
+</p>
+
+**SuperBaileys** lets an agency handle WhatsApp conversations for multiple companies in one
+self-hosted inbox. Agents can pick up a chat, update a contact and open a deal without leaving
+the conversation. Each company controls who can see its customers and which numbers use bots.
+
+> [!CAUTION]
+> **SuperBaileys is an independent, unofficial project. It has no affiliation with Meta, WhatsApp,
+> or any of their subsidiaries or affiliates.** None of these organizations authorizes, sponsors
+> or endorses SuperBaileys. All trademarks belong to their respective owners.
+>
+> The gateway uses [Baileys](https://github.com/WhiskeySockets/Baileys#disclaimer), an independent
+> library for WhatsApp Web. Follow the [WhatsApp Terms of Service](https://www.whatsapp.com/legal/terms-of-service).
+> Never use SuperBaileys for spam, unsolicited bulk messaging or surveillance.
+
+[Features](#what-it-does) · [Self-host](#install-self-hosted) · [Development](#develop) · [Architecture](docs/architecture.md) · [Go-live checklist](#go-live-check-with-a-real-phone)
 
 ## What it does
 
-| Panel area                 | What people do there                                                                                                                  |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| **Conversas** (`/`)        | the shared inbox: take, reply, transfer, resolve, internal notes, media and voice notes, live updates ([Shared inbox](#shared-inbox)) |
-| **Contatos** (`/contacts`) | CRM: contacts, tags, custom fields, history, CSV import ([CRM and sales](#crm-and-sales))                                             |
-| **Vendas** (`/sales`)      | sales funnel: deals with value, owner and status on a kanban ([CRM and sales](#crm-and-sales))                                        |
-| **Bots** (`/bots`)         | flow bots, "Chat com IA" steps, AI agents, connections and skills ([Bots and AI agents](#bots-and-ai-agents))                         |
-| **Números** (`/numbers`)   | add and link WhatsApp numbers by QR, see their status ([WhatsApp numbers](#whatsapp-numbers-baileys-gateway))                         |
-| **Equipe** (`/team`)       | companies, people, invitations and roles, brand, audit log ([Accounts](#accounts-and-access))                                         |
-| **Admin** (`/admin`)       | super-admin only: agencies, people, audit, AI settings of the installation                                                            |
+![Illustrated example of a customer asking for a quote, an agent recording 40 guests and a deal moving to the proposal stage](docs/assets/workflow.svg)
 
-Roles: the super-admin runs the installation; an agency **master** sees every company of the
-agency; a company **admin** manages one company; an **agent** (atendente) works its conversations.
-There is no billing: the super-admin creates agencies by hand.
+| Workspace                                                 | What you can do                                                                                                  |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| [Inbox](#shared-inbox) · `/`                              | Claim a chat, leave a private note, send a voice message or hand the conversation to a teammate.                 |
+| [Contacts](#crm-and-sales) · `/contacts`                  | Tag customers, define company-specific fields, review changes and preview CSV imports.                           |
+| [Sales](#crm-and-sales) · `/sales`                        | Create deals from chats and track value, stage and owner on a Kanban board.                                      |
+| [Bots](#bots-and-ai-agents) · `/bots`                     | Test a flow, add an optional AI step and hand the chat to a person with a summary.                               |
+| [Numbers](#whatsapp-numbers-baileys-gateway) · `/numbers` | Link a company number by QR code and monitor its connection.                                                     |
+| [Team](#accounts-and-access) · `/team`                    | Manage companies, invite teammates, review the audit log and set the [agency brand](#agency-domain-white-label). |
+| [Admin](#accounts-and-access) · `/admin`                  | Create agencies, set limits and configure installation-wide AI tools as a super-admin.                           |
+
+## Install (self-hosted)
+
+From the repository root, create a configuration file for a new Docker Compose installation.
+
+```sh
+cp .env.example .env
+```
+
+In **`.env`**, replace every value marked `CHANGE ME` before starting. Leave the
+[template](.env.example) unchanged.
+Use a random `APP_SECRET` of at least 32 characters and keep a secure backup. Changing it makes
+stored WhatsApp credentials and AI provider keys unreadable. Production rejects example secrets.
+
+```sh
+docker compose up -d --build
+docker compose logs api
+```
+
+The API runs migrations and creates the restricted database role `superbaileys_app` on boot.
+Only the web service publishes a host port (`WEB_PORT`, default `3000`). It proxies `/api/*`
+to the API. For public access, terminate TLS at a reverse proxy and set `X-Forwarded-Proto: https`
+so the session cookie is `Secure`.
+
+### First conversation
+
+1. Open [the setup page](http://localhost:3000/setup) on the host and enter the latest one-time
+   code from the API's `first-install` log line. Alternatively, set `SUPERADMIN_EMAIL` and
+   `SUPERADMIN_PASSWORD` (at least 12 characters) before first boot and sign in at `/login`.
+2. In **Admin → Agencies**, create an agency and share the invitation link with its first master.
+   The master can create a company and invite teammates in **Team**.
+3. As a company admin, open **Numbers**, add a test number and scan the QR code from WhatsApp's
+   **Linked devices** screen. Send a message from another phone and open **Inbox** to reply.
+
+Run the [real-phone checks](#go-live-check-with-a-real-phone) before connecting a client number.
+For managed deployments, see [Coolify](#continuous-deployment-coolify) and [custom domains](#agency-domain-white-label).
+
+## Reference
+
+| Task              | Guide                                                                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Support and sales | [Inbox and media](#shared-inbox) · [Contacts and deals](#crm-and-sales)                                                                                |
+| Automation        | [Flows and handoffs](#bots-and-ai-agents) · [AI connections and LiteLLM](#ai-providers-connections-and-ai-agents)                                      |
+| Administration    | [Roles and invitations](#accounts-and-access) · [Branding and DNS](#agency-domain-white-label)                                                         |
+| Operations        | [Gateway and CLI](#whatsapp-numbers-baileys-gateway) · [Phone checks](#go-live-check-with-a-real-phone) · [Deployment](#continuous-deployment-coolify) |
+| Engineering       | [Development](#develop) · [Repository layout](#layout) · [Tenant isolation](#tenant-isolation) · [Decisions](docs/decisions.md)                        |
+
+## Shared inbox
+
+Sign in at `/login` to see live conversations across your assigned companies. Choose **Take ownership**
+or reply to take a conversation. You can transfer it, return it to the queue with **Return to queue**,
+leave a private note or resolve it. A new customer message reopens a resolved conversation.
+
+**Read receipts are opt-in for each agent.** WhatsApp shows blue ticks only while the assigned
+agent has the conversation open with **Mark as read** enabled. Replying alone leaves the
+read status unchanged.
+
+<details>
+<summary>Session limits, attachments and voice notes</summary>
+
+Sessions last 30 days. Ten failed attempts per address and email, or 30 per email, lock that
+login for 15 minutes.
+
+The gateway stores incoming images, audio, videos, documents and stickers in S3. Files above
+`WA_MEDIA_MAX_MB` (64 MB by default) and downloads still pending after 24 hours appear as
+unavailable. The API checks access to the conversation before serving media. Images display
+inline, audio and video play in the chat, and documents are available for download.
+
+Agents can attach images, documents and audio up to 16 MB, add captions to images and documents,
+or record a voice note. The API uses FFmpeg to convert voice notes to Ogg/Opus and serves MP4
+audio to browsers without Ogg support.
+
+</details>
+
+## CRM and sales
+
+**Contacts** creates a customer record for each company when the first message arrives. Agents
+can also add contacts manually or preview a CSV import before applying it. Matching records are
+updated in place. Open the contact beside a chat to edit the name, phone number, tags and custom
+fields (text, number, date or list). The history records each change.
+See [contact rules](packages/db/src/contacts.ts) and AD-028.
+
+**Sales** tracks deals on a Kanban board. The default stages are New, Qualification, Proposal
+and Negotiation. Each company can edit its stages. Create a deal from the conversation header,
+assign an owner and enter a value in BRL. Each deal keeps its contact, optional conversation,
+change history and reason for winning or losing.
+See [deal rules](packages/db/src/deals.ts) and AD-029.
+
+## Bots and AI agents
+
+Bots are optional. A bot can reply until a person takes ownership of the conversation.
+
+- **Flows** (`/bots`) combine messages, menus, questions, conditions, tags, handoffs and end steps.
+  A company admin can save answers to contact fields, test a flow, set business hours and entry
+  conditions, and assign one bot per number. A handoff leaves a private summary for the team.
+  Disable bots for a contact or just the current chat in the contact panel (AD-032, AD-033).
+- **AI chat** gives an agent a goal and a set of routes. The agent can continue the current
+  flow, switch flows, hand the chat to a person or return no decision. Only the worker calls
+  the model (AD-036).
+- **[AI agents and connections](#ai-providers-connections-and-ai-agents)** let admins configure
+  tools for selected contact fields and tags, deal creation and movement, time, calculations,
+  page retrieval and web search. Skills load company or global instructions on demand (AD-038).
+- **Admin → AI** lets the super-admin control default tools and search limits. Web search stays
+  off until a provider is configured. Choose Tavily or a self-hosted SearXNG instance and set
+  daily limits per company and monthly limits per installation.
+
+Before enabling a bot on a client number, run step 7 of the [go-live check](#go-live-check-with-a-real-phone).
+
+## AI providers (connections and AI agents)
+
+Agency masters add the agency's AI providers in **Bots › AI connections** (13-ai-agents, AD-034):
+pick a preset (OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, LiteLLM, Ollama or any
+OpenAI-compatible URL), paste the agency's key and press **Test**. The key is stored encrypted with
+`APP_SECRET` and only its last 4 characters are ever shown again. Each connection has a monthly token
+limit per company (default 2,000,000; 0 blocks), and the same page shows this month's use by company.
+Company admins then create **AI agents** (model, instructions, temperature, maximum tokens) and
+try them in the editor's **Test** chat. A flow's **AI chat** step hands a WhatsApp
+conversation to an agent ([Bots and AI agents](#bots-and-ai-agents)).
+
+Connections may only reach public addresses. To use a LiteLLM or Ollama running in this Compose stack,
+list its host name in `AI_PRIVATE_HOSTS` (e.g. `litellm,ollama`); nothing else on the internal
+network is reachable.
+
+<details>
+<summary>Configure the optional LiteLLM proxy</summary>
+
+1. In `.env` set `LITELLM_MASTER_KEY` (starts with `sk-`), the provider keys you use
+   (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`) and `AI_PRIVATE_HOSTS=litellm`.
+2. Copy `infra/litellm/config.example.yaml` to `infra/litellm/config.yaml`, list your models and set
+   `LITELLM_CONFIG=./infra/litellm/config.yaml` (without it the example file is used).
+3. `docker compose --profile ai up -d` starts `litellm` (port 4000, internal network only) next to
+   the other services; restart the api once so it reads `AI_PRIVATE_HOSTS`.
+4. In **AI connections** add a "LiteLLM" connection (its base URL comes filled in as host `litellm`,
+   port 4000, path `/v1`, over http) with `LITELLM_MASTER_KEY` as the key, and press **Test**:
+   it lists the `model_name`s of your config.
+
+When LiteLLM runs without a database, a wrong key can return HTTP 400 with
+`No connected db.` Check `LITELLM_MASTER_KEY` if you see that response.
+
+</details>
+
+## Accounts and access
+
+| Role          | Scope                                                                                                                  |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Super-admin   | Runs the installation, creates agencies manually and sets company, number and user limits. There is no billing module. |
+| Agency master | Sees every company in the agency and manages people, branding and AI connections.                                      |
+| Company admin | Manages the assigned company, its agents, WhatsApp numbers and bots.                                                   |
+| Agent         | Handles conversations for the companies they belong to.                                                                |
+
+Use **Team → Invitations** for invitations and **Audit log** for the history of account and
+configuration changes. People can change their password at `/profile`. A master or super-admin
+can generate a password reset link.
+
+<details>
+<summary>Manage accounts from the command line</summary>
+
+The `accounts` CLI handles provisioning from a terminal, on the owner connection, calling the same rules
+(`pnpm accounts <command>` in development,
+`docker compose exec api node dist/cli/accounts.js <command>` in a compose install):
+
+| Command                                                          | What it does                                             |
+| ---------------------------------------------------------------- | -------------------------------------------------------- |
+| `agency add --name <text> --slug <slug>`                         | creates an agency, prints its id                         |
+| `company add --agency <id> --name <text>`                        | creates a company in the agency                          |
+| `user add --email <e-mail> --name <text> [--password-stdin]`     | creates a user; prints a generated password once         |
+| `user password --email <e-mail> [--password-stdin]`              | sets a new password and ends the user's sessions         |
+| `member add --company <id> --email <e-mail> --role agent\|admin` | gives access to a company (repeat to change the role)    |
+| `master add --agency <id> --email <e-mail>`                      | makes the user master of the agency (sees every company) |
+
+</details>
+
+## Agency domain (white-label)
+
+Each agency's master sets the app name, a main colour and a logo in **Team → Branding**; the panel,
+the login, the page title and the favicon follow them. The super-admin can also give an agency its
+own domain (for example `panel.agency.example.com`): the login page there shows the agency's brand,
+only that agency's people can log in there, and invite links get a second copy on that domain.
+
+<details>
+<summary>Configure a custom domain in DNS and Coolify</summary>
+
+The panel does not provision domains yet. For each agency domain, the operator:
+
+1. **Admin → Agencies → Edit → Custom domain**: enter the host only (no `https://`, no path)
+   and save. You cannot use the host you are on now; the main host never belongs to an agency.
+2. **DNS (the agency does this, in its own DNS)**: an `A` record from the domain to the server's
+   public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a
+   Cloudflare-proxied (orange cloud) host of another Cloudflare account: Cloudflare answers
+   error 1014 "CNAME Cross-User Banned".
+   Before onboarding the first domain, have the deployment owner create a DNS-only target
+   such as `clients.example.com` pointing to the server. Each agency can then use that target.
+3. **Coolify**: in the `superbaileys-web` application's **Domains**, add `https://<domain>`
+   next to the existing ones (comma separated). Let's Encrypt validates over HTTP, so the DNS of
+   step 2 must already resolve and ports 80/443 must be open.
+4. **Redeploy**: Coolify applies domains only when the web app is deployed. Run the `ci` workflow
+   by hand (Actions > ci > Run workflow on `main`) once `main` is green, so the `deploy` job
+   deploys a tested commit; do not press Coolify's own Deploy button. The panel stays up (rolling
+   update) and WhatsApp numbers move to the new gateway by themselves, without QR.
+5. Open `https://<domain>/login`: it should show the agency's logo and name.
+
+Removing the domain in Admin stops the pin at once; remove it from Coolify at the next deploy.
+
+</details>
+
+## WhatsApp numbers (Baileys gateway)
+
+`apps/wa-gateway` runs every linked number with [Baileys](https://www.npmjs.com/package/baileys)
+(pinned at 7.2.4). Credentials live encrypted in Postgres (`wa_auth_keys`); one gateway holds a
+number at a time (Redis lock); dropped connections reconnect with backoff (1, 2, 4 ... 30 s)
+without a new QR. The gateway only translates WhatsApp into queue events (`wa-inbound`,
+`wa-message-update`, `wa-session-status`) and queued sends into WhatsApp; the worker applies them.
+
+Company admins add and link numbers in **Numbers** (`/numbers`). Operators can do the same from a
+terminal with the `wa` CLI (used by the go-live check below). In development run
+`pnpm wa <command>`; in a compose install run
+`docker compose exec api node dist/cli/wa.js <command>`.
+
+| Command                                                                      | What it does                                                                     |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `seed`                                                                       | creates a dev agency and company (development only)                              |
+| `add --company <id> --label <text>`                                          | registers a number for a company, prints its id                                  |
+| `connect <numberId> [--timeout 180]`                                         | starts the session, prints the QR in the terminal, waits for `connected <phone>` |
+| `pair <numberId> --phone <digits>`                                           | links with an 8-character pairing code instead of the QR                         |
+| `send <numberId> --to <digits or jid> --text <text> [--quote <waMessageId>]` | queues a text                                                                    |
+| `stop <numberId>`                                                            | ends the session and keeps the credentials (`connect` resumes without QR)        |
+| `logout <numberId>`                                                          | unlinks the device and deletes its credentials                                   |
+| `list [--problems]`                                                          | lists numbers, or only those someone must look at                                |
+
+Exit codes: `0` ok, `1` invalid input or unknown number, `2` timed out or the link failed.
+
+> **Changing `APP_SECRET` unlinks every number.** Credentials are encrypted with a key derived from
+> it; after a change each number shows `disconnected (auth_unreadable)` and must be linked again:
+> run `logout <numberId>` (deletes the unreadable credentials), then `connect` or `pair`.
+
+> **Keep `WA_SEND_PER_MINUTE` at its default of 20.** Rate limiting cannot guarantee that
+> WhatsApp will allow an account to stay connected. There is no bulk-send command.
+
+Sends happen at most once: a message interrupted mid-send is reported `failed`
+(`send_interrupted`) and never resent automatically; a message still waiting 24 hours after it was
+queued is reported `failed` (`expired`).
+
+### Go-live check with a real phone
+
+The automated tests drive the gateway with a fake socket; nothing in CI talks to WhatsApp. Before
+linking any client's number, and after every Baileys upgrade, run this on a test number:
+
+1. In development, run `pnpm wa seed`, then `pnpm wa add --company <id> --label test` and
+   `pnpm wa connect <numberId>`. Scan the QR with WhatsApp → Linked devices and wait for
+   `connected <phone>`. On a Compose installation, use an existing test company and the CLI
+   prefix above in place of `pnpm wa` for this checklist. The seed command is development-only.
+2. From another phone, send a text to the number; the worker log shows a `processed` line for
+   queue `wa-inbound` with the message id, and `pnpm wa list` shows the number with a recent
+   `msg=` time.
+3. `pnpm wa send <numberId> --to <other phone> --text "test"`; the other phone receives it once.
+4. Restart the gateway (`docker compose restart wa-gateway`, or stop and start `pnpm dev`); the
+   number returns to `connected` without a new QR.
+5. Media (04-inbox-media): from the other phone send a photo, a voice note and a PDF; in the panel
+   each shows within a minute (photo inline, voice note plays, PDF downloads). Reply from the panel
+   with an image, a PDF and a recorded voice note; the other phone receives the image and the PDF,
+   and the voice note plays there as a voice note (waveform icon, not a file).
+6. Read receipts (07-read-receipts): the phone of the test number must have "Read receipts" on
+   (WhatsApp > Settings > Privacy). From the other phone send a text; in the panel take the
+   conversation, check "Mark as read" and keep it open: within a minute the other phone shows
+   the message with blue ticks. Close and open the conversation again: nothing changes there.
+   Uncheck the box, send another text from the other phone, open the conversation: its ticks stay
+   grey. Reply from the panel: they still stay grey.
+7. In **Bots**, create a bot with the starter flow, enable it, link the test number and save.
+   Send “Hi” from the other phone. Within a minute, the welcome and menu should arrive together
+   and the chat should appear in the bot queue. Reply with `1`. Confirm that the bot acknowledges
+   the handoff, moves the chat to the waiting queue and leaves a private summary. On a WhatsApp
+   Business test number, enable the greeting message under **Business tools** and write from a
+   third phone. Check the history for an unexpected agent takeover. If the automatic greeting
+   ends the flow, report it and repeat the test with greetings off.
+
+## Develop
+
+Use Node.js 22+, pnpm 10 and Docker Compose. Install FFmpeg locally for audio conversion.
+In a fresh checkout, run the following commands.
+
+```sh
+pnpm install --frozen-lockfile
+cp .env.example .env
+pnpm infra:up
+pnpm dev
+```
+
+The development stack starts PostgreSQL 17, Redis 7 and SeaweedFS (S3) on loopback.
+Open [the panel](http://localhost:3000) and follow [first setup](#first-conversation) using the
+API output in the development terminal. Keep the infrastructure running for tests.
+
+| Command                                      | Purpose                                                                                       |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `pnpm verify`                                | Run lint, type checks, tests, builds, CI script tests and documentation checks before a push. |
+| `pnpm docs:check`                            | Check documentation links, headings, coverage and the decision index.                         |
+| `pnpm --filter @superbaileys/<package> test` | Run one package's tests. Append a test file path to narrow the run.                           |
+| `pnpm e2e`                                   | Run the browser suite at desktop and mobile sizes.                                            |
+| `pnpm infra:down`                            | Stop the development infrastructure.                                                          |
+
+<details>
+<summary>Browser test infrastructure, filtering and failure artifacts</summary>
+
+Browser end-to-end tests (Playwright, Chromium, desktop and phone sizes) run with `pnpm e2e`. They
+build the api and web, start their own Postgres, Redis and S3 in the compose project
+`superbaileys-e2e` (never the dev one, never `.env`), seed a test agency and remove everything when
+they end. `E2E_SKIP_BUILD=1 pnpm e2e` reuses the last build; extra arguments go to `playwright test`
+(for example `pnpm e2e -g "contact panel"`). CI runs them on every push to `main` in the `e2e` job;
+the deploy waits for them, and a failed run keeps the screenshots and traces as the artifact
+`e2e-results` for 7 days.
+
+</details>
 
 ## Layout
 
-```
-apps/
-  web          panel (Next.js)
-  api          REST + Server-Sent Events (Fastify); migrates the database on boot; operator CLIs
-  worker       queue consumers: inbox, bot, AI turns, expiries (BullMQ)
-  wa-gateway   Baileys sessions, sends, media download
+The [architecture guide](docs/architecture.md) traces a message through the services, queues
+and stores. Start with [AGENTS.md](AGENTS.md) for contribution instructions and
+[the decision index](docs/decisions.md) for design constraints.
+
+| Service                             | Local port | Responsibility                                                           |
+| ----------------------------------- | ---------- | ------------------------------------------------------------------------ |
+| [Web](apps/web)                     | 3000       | Next.js panel and same-origin API proxy                                  |
+| [API](apps/api)                     | 3001       | Fastify REST endpoints, Server-Sent Events, migrations and operator CLIs |
+| [Worker](apps/worker)               | 3002       | BullMQ consumers for inbox events, flows, AI turns and expirations       |
+| [WhatsApp gateway](apps/wa-gateway) | 3003       | Baileys sessions, outbound messages and media downloads                  |
+
+<details>
+<summary>Shared packages and project directories</summary>
+
+```text
 packages/
   config       env validation, logger with secret redaction, health helpers
   db           Drizzle schema, migrations, tenant isolation (RLS), every domain rule
@@ -40,47 +377,16 @@ e2e/           browser tests (Playwright)
 docs/          architecture, decisions index, patterns, side-effects checklist
 ```
 
-Coding agents start at [AGENTS.md](AGENTS.md). Specs and decisions: `.specs/STATE.md` and
-`.specs/features/<feature>/plan.md`.
+See [project state](.specs/STATE.md) and [feature plans](.specs/features) for implementation history.
 
-## Develop
+</details>
 
-Requires Node 22+, pnpm 10 and Docker.
+## Tenant isolation
 
-```sh
-pnpm install
-cp .env.example .env
-pnpm infra:up      # Postgres 17, Redis 7, SeaweedFS (S3) on 127.0.0.1
-pnpm dev           # web :3000, api :3001, worker :3002, wa-gateway :3003
-pnpm verify        # lint, typecheck, tests, build, CI script tests, docs check: run before every push
-```
-
-Tests need the dev infrastructure running (`pnpm infra:up`). One package:
-`pnpm --filter @superbaileys/<package> test [test/<file>.test.ts]`. Coding agents (and people)
-start at [AGENTS.md](AGENTS.md); architecture, patterns and the side-effects checklist are in
-[docs/](docs/architecture.md); `pnpm docs:check` fails on a broken doc link.
-
-Browser end-to-end tests (Playwright, Chromium, desktop and phone sizes) run with `pnpm e2e`. They
-build the api and web, start their own Postgres, Redis and S3 in the compose project
-`superbaileys-e2e` (never the dev one, never `.env`), seed a test agency and remove everything when
-they end. `E2E_SKIP_BUILD=1 pnpm e2e` reuses the last build; extra arguments go to `playwright test`
-(for example `pnpm e2e -g "contact panel"`). CI runs them on every push to `main` in the `e2e` job;
-the deploy waits for them, and a failed run keeps the screenshots and traces as the artifact
-`e2e-results` for 7 days.
-
-## Install (self-hosted)
-
-```sh
-cp .env.example .env   # change every CHANGE ME value
-docker compose up -d --build
-```
-
-The api applies migrations and creates the restricted database role `superbaileys_app` on boot.
-First super-admin, either way: open `/setup` and type the one-time code the api prints in its log
-(`first-install: open /setup ...`), or set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (12+
-characters) before the first boot. In production every example secret is refused. Only web is published, on host
-port `WEB_PORT` (default 3000): browsers reach the api through the web app's `/api/*` proxy. Put a TLS
-reverse proxy in front of it and let it set `X-Forwarded-Proto: https`, so the session cookie is `Secure`.
+Every table under `agencies` carries `agency_id` and has forced row level security; company-scoped
+tables also carry `company_id`. Runtime code reaches them only through
+`withTenant(db, { agencyId, companyIds }, fn)`. A test fails if a new table misses the policies
+(see AD-003 in `.specs/STATE.md`).
 
 ## Continuous deployment (Coolify)
 
@@ -95,6 +401,9 @@ take the whole panel down on each deploy.
 | `superbaileys-web` (Dockerfile, target `web`)               | panel and `/api` proxy; holds the public domains | CI, rolling update                                              |
 | `superbaileys-wa-gateway` (Dockerfile, target `wa-gateway`) | Baileys sessions                                 | CI, rolling update                                              |
 | `superbaileys-worker` (Dockerfile, target `worker`)         | queue consumers                                  | CI, stops before the new one starts                             |
+
+<details>
+<summary>Rolling updates, network, secrets and CI configuration</summary>
 
 - Rolling update: Coolify starts the new container, waits for its healthcheck (`node /healthcheck.mjs`,
   set in each app's Health Check as a command), lets the proxy send it traffic, then sends SIGTERM to
@@ -125,215 +434,6 @@ take the whole panel down on each deploy.
   notice.
 - `/docker-compose.yml` stays the all-in-one install for a plain Docker host.
 
-## Agency domain (white-label)
+</details>
 
-Each agency's master sets the app name, a main colour and a logo in **Equipe > Marca**; the panel,
-the login, the page title and the favicon follow them. The super-admin can also give an agency its
-own domain (for example `painel.agenciasol.com.br`): the login page there shows the agency's brand,
-only that agency's people can log in there, and invite links get a second copy on that domain.
-
-The panel does not provision domains yet. For each agency domain, the operator:
-
-1. **Admin > Agências > Editar > Domínio próprio**: enter the host only (no `https://`, no path)
-   and save. You cannot use the host you are on now; the main host never belongs to an agency.
-2. **DNS (the agency does this, in its own DNS)**: an `A` record from the domain to the server's
-   public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a
-   Cloudflare-proxied (orange cloud) host of another Cloudflare account: Cloudflare answers
-   error 1014 "CNAME Cross-User Banned".
-   For the production instance, the DNS-only target (an `A` record such as
-   `clientes.criadordetecnologia.com.br` to the server IP, grey cloud) lives in Renato's Cloudflare
-   account: ask Renato to create it before the first agency domain, then agencies CNAME to it.
-3. **Coolify**: in the `superbaileys-web` application's **Domains**, add `https://<domain>`
-   next to the existing ones (comma separated). Let's Encrypt validates over HTTP, so the DNS of
-   step 2 must already resolve and ports 80/443 must be open.
-4. **Redeploy**: Coolify applies domains only when the web app is deployed. Run the `ci` workflow
-   by hand (Actions > ci > Run workflow on `main`) once `main` is green, so the `deploy` job
-   deploys a tested commit; do not press Coolify's own Deploy button. The panel stays up (rolling
-   update) and WhatsApp numbers move to the new gateway by themselves, without QR.
-5. Open `https://<domain>/login`: it should show the agency's logo and name.
-
-Removing the domain in Admin stops the pin at once; remove it from Coolify at the next deploy.
-
-## Tenant isolation
-
-Every table under `agencies` carries `agency_id` and has forced row level security; company-scoped
-tables also carry `company_id`. Runtime code reaches them only through
-`withTenant(db, { agencyId, companyIds }, fn)`. A test fails if a new table misses the policies
-(see AD-003 in `.specs/STATE.md`).
-
-## WhatsApp numbers (Baileys gateway)
-
-`apps/wa-gateway` runs every linked number with [Baileys](https://www.npmjs.com/package/baileys)
-(pinned at 7.2.4). Credentials live encrypted in Postgres (`wa_auth_keys`); one gateway holds a
-number at a time (Redis lock); dropped connections reconnect with backoff (1, 2, 4 ... 30 s)
-without a new QR. The gateway only translates WhatsApp into queue events (`wa-inbound`,
-`wa-message-update`, `wa-session-status`) and queued sends into WhatsApp; the worker applies them.
-
-Company admins add and link numbers in **Números** (`/numbers`). Operators can do the same from a
-terminal with the `wa` CLI (used by the go-live check below). In development run
-`pnpm wa <command>`; in a compose install run
-`docker compose exec api node dist/cli/wa.js <command>`.
-
-| Command                                                                      | What it does                                                                     |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `seed`                                                                       | creates a dev agency and company (development only)                              |
-| `add --company <id> --label <text>`                                          | registers a number for a company, prints its id                                  |
-| `connect <numberId> [--timeout 180]`                                         | starts the session, prints the QR in the terminal, waits for `connected <phone>` |
-| `pair <numberId> --phone <digits>`                                           | links with an 8-character pairing code instead of the QR                         |
-| `send <numberId> --to <digits or jid> --text <text> [--quote <waMessageId>]` | queues a text                                                                    |
-| `stop <numberId>`                                                            | ends the session and keeps the credentials (`connect` resumes without QR)        |
-| `logout <numberId>`                                                          | unlinks the device and deletes its credentials                                   |
-| `list [--problems]`                                                          | lists numbers, or only those someone must look at                                |
-
-Exit codes: `0` ok, `1` invalid input or unknown number, `2` timed out or the link failed.
-
-> **Changing `APP_SECRET` unlinks every number.** Credentials are encrypted with a key derived from
-> it; after a change each number shows `disconnected (auth_unreadable)` and must be linked again:
-> run `logout <numberId>` (deletes the unreadable credentials), then `connect` or `pair`.
-
-> **`WA_SEND_PER_MINUTE` (default 20) protects numbers against bans.** WhatsApp bans numbers that
-> send in bulk, and Baileys is not an official API. Do not raise it. There is no bulk-send command.
-
-Sends happen at most once: a message interrupted mid-send is reported `failed`
-(`send_interrupted`) and never resent automatically; a message still waiting 24 hours after it was
-queued is reported `failed` (`expired`).
-
-### Go-live check with a real phone
-
-The automated tests drive the gateway with a fake socket; nothing in CI talks to WhatsApp. Before
-linking any client's number, and after every Baileys upgrade, run this on a test number:
-
-1. `pnpm wa seed`, `pnpm wa add --company <id> --label teste`, `pnpm wa connect <numberId>`, scan
-   the QR with WhatsApp > Linked devices; the CLI prints `connected <phone>`.
-2. From another phone, send a text to the number; the worker log shows a `processed` line for
-   queue `wa-inbound` with the message id, and `pnpm wa list` shows the number with a recent
-   `msg=` time.
-3. `pnpm wa send <numberId> --to <other phone> --text "teste"`; the other phone receives it once.
-4. Restart the gateway (`docker compose restart wa-gateway`, or stop and start `pnpm dev`); the
-   number returns to `connected` without a new QR.
-5. Media (04-inbox-media): from the other phone send a photo, a voice note and a PDF; in the panel
-   each shows within a minute (photo inline, voice note plays, PDF downloads). Reply from the panel
-   with an image, a PDF and a recorded voice note; the other phone receives the image and the PDF,
-   and the voice note plays there as a voice note (waveform icon, not a file).
-6. Read receipts (07-read-receipts): the phone of the test number must have "Read receipts" on
-   (WhatsApp > Settings > Privacy). From the other phone send a text; in the panel take the
-   conversation, check "Marcar como lida" and keep it open: within a minute the other phone shows
-   the message with blue ticks. Close and open the conversation again: nothing changes there.
-   Uncheck the box, send another text from the other phone, open the conversation: its ticks stay
-   grey. Reply from the panel: they still stay grey.
-7. Bot (11-bot): in **Bots**, create an agent, keep its starter flow, tick **Ativo**, link the
-   test number and save. From the other phone send "oi": within a minute the phone receives the
-   welcome and the menu as one message, and the conversation shows under "Bot". Answer "1": the
-   phone receives "Certo, já vou chamar um atendente." and the conversation moves to "Aguardando"
-   with a "Resumo do bot" note. Then, on a WhatsApp Business test number, turn on the app's
-   greeting message (Business tools > Greeting message), write from a third phone, and check
-   whether the greeting ends the bot's run ("Bot ... saiu: atendente assumiu" in the history). If
-   it does, the README and the number link warning are right and stay; report it so the rule can
-   ignore those auto-replies.
-
-## Shared inbox
-
-Agents log in at `/login` (e-mail and password; 10 failed attempts per address and e-mail, or 30 per
-e-mail, lock that login for 15 minutes; sessions last 30 days). `/` lists the WhatsApp conversations
-of every company the user works in, live: take a conversation ("Assumir") or reply to take it,
-transfer it, hand it back ("Devolver"), resolve it, leave internal notes. A new customer message
-reopens a resolved conversation. Customers' messages turn blue (read) on WhatsApp only while the
-person a conversation is assigned to keeps "Marcar como lida" checked and has it open on screen;
-the choice is per person and starts unchecked, and replying never marks anything read. `/numbers` shows each number's status; company admins add numbers
-and link them by QR there.
-
-Media: the gateway downloads every received image, audio, video, document and sticker into the S3
-bucket as it arrives (up to `WA_MEDIA_MAX_MB`, default 64 MB; larger files show "Mídia
-indisponível"); a file still not downloaded after 24 h is marked unavailable. Images show inline,
-audio and video play in the conversation, documents download; files are served only through the
-api to users who can see the conversation. Agents attach an image, a document or an audio file (up
-to 16 MB, with a caption for images and documents) or record a voice note with the microphone
-button; the api converts voice notes to OGG/Opus with ffmpeg (installed in the api image) and also
-serves audio as MP4 to browsers that cannot play Ogg.
-
-## CRM and sales
-
-**Contatos** keeps one record per customer of a company, created by the first WhatsApp message and
-also by hand or CSV import (dry run first, then import; existing contacts are updated, not
-duplicated). Each contact has a name, phone, tags, the company's custom fields (text, number, date,
-list) and a history of every change; the same panel opens beside a conversation in the inbox.
-Rules: AD-028, `packages/db/src/contacts.ts`.
-
-**Vendas** is the company's sales funnel: a kanban with the stages Novo, Qualificação, Proposta and
-Negociação (editable), deals with title, value in BRL, owner, contact and optional conversation,
-won or lost with a reason, and the deal's history. A deal can be created from a conversation, and
-the conversation header lists the contact's deals. Rules: AD-029, `packages/db/src/deals.ts`.
-
-## Bots and AI agents
-
-A bot is optional and answers only while no person has the conversation.
-
-- **Fluxos** (`/bots`): a company admin builds a bot from steps (messages, menus, questions saved to
-  contact fields, conditions, tags, hand-off, end), tries it in **Testar**, sets when it may answer (business
-  hours, entry modes) and links it to numbers, one bot per number. It hands the conversation to
-  people with a "Resumo do bot" note. A contact marked "Não usar bot" is never answered, and the
-  chat's contact panel has a "Bot nesta conversa" switch. Rules: AD-032, AD-033.
-- **Chat com IA** step: inside a flow, an AI agent talks to the customer toward a goal and picks one
-  of the step's routes (or "Atendente" / "Sem decisão"), which continue the flow or bridge to
-  another flow. The model is called only by the worker. Rules: AD-036.
-- **Agentes de IA** and **Conexões de IA**: see [AI providers](#ai-providers-connections-and-ai-agents).
-  Agents can be given tools: read and update the contact's picked fields and tags, create or move
-  deals, date and time, calculator, read a page, web search, and **Skills** (instructions loaded on
-  demand, per company or global). Rules: AD-038.
-- **Admin › IA** (super-admin): turns default tools on or off and sets up web search. Web search
-  stays off until a provider is set: Tavily (free plan, 1,000 searches a month) or a self-hosted
-  SearXNG, with daily per-company and monthly per-installation limits.
-
-Before a client number uses a bot, run step 7 of the [go-live check](#go-live-check-with-a-real-phone).
-
-## Accounts and access
-
-Everything is done in the panel: the super-admin creates agencies in **Admin**; masters and admins
-invite people by e-mail link in **Equipe › Convites** (roles master, admin, atendente), manage
-companies and people, set the brand (**Equipe › Marca**) and read **Auditoria**, the log of every
-account and configuration change. People change their password in `/profile`; a master or the
-super-admin can generate a "new password" link. Agency limits (companies, numbers, people) are set by
-the super-admin.
-
-The `accounts` CLI does the same from a terminal, on the owner connection, calling the same rules
-(`pnpm accounts <command>` in development,
-`docker compose exec api node dist/cli/accounts.js <command>` in a compose install):
-
-| Command                                                          | What it does                                             |
-| ---------------------------------------------------------------- | -------------------------------------------------------- |
-| `agency add --name <text> --slug <slug>`                         | creates an agency, prints its id                         |
-| `company add --agency <id> --name <text>`                        | creates a company in the agency                          |
-| `user add --email <e-mail> --name <text> [--password-stdin]`     | creates a user; prints a generated password once         |
-| `user password --email <e-mail> [--password-stdin]`              | sets a new password and ends the user's sessions         |
-| `member add --company <id> --email <e-mail> --role agent\|admin` | gives access to a company (repeat to change the role)    |
-| `master add --agency <id> --email <e-mail>`                      | makes the user master of the agency (sees every company) |
-
-## AI providers (connections and AI agents)
-
-Agency masters add the agency's AI providers in **Bots › Conexões de IA** (13-ai-agents, AD-034):
-pick a preset (OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, LiteLLM, Ollama or any
-OpenAI-compatible URL), paste the agency's key and press **Testar**. The key is stored encrypted with
-`APP_SECRET` and only its last 4 characters are ever shown again. Each connection has a monthly token
-limit per company (default 2,000,000; 0 blocks), and the same page shows this month's use by company.
-Company admins then create **Agentes de IA** (model, instructions, temperature, maximum tokens) and
-try them in the editor's **Testar** chat. A flow's **Chat com IA** step hands a WhatsApp
-conversation to an agent ([Bots and AI agents](#bots-and-ai-agents)).
-
-Connections may only reach public addresses. To use a LiteLLM or Ollama running in this compose,
-list its host name in `AI_PRIVATE_HOSTS` (e.g. `litellm,ollama`); nothing else on the internal
-network is reachable.
-
-Optional LiteLLM proxy, one key for many providers:
-
-1. In `.env` set `LITELLM_MASTER_KEY` (starts with `sk-`), the provider keys you use
-   (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`) and `AI_PRIVATE_HOSTS=litellm`.
-2. Copy `infra/litellm/config.example.yaml` to `infra/litellm/config.yaml`, list your models and set
-   `LITELLM_CONFIG=./infra/litellm/config.yaml` (without it the example file is used).
-3. `docker compose --profile ai up -d` starts `litellm` (port 4000, internal network only) next to
-   the other services; restart the api once so it reads `AI_PRIVATE_HOSTS`.
-4. In **Conexões de IA** add a "LiteLLM" connection (its base URL comes filled in as host `litellm`,
-   port 4000, path `/v1`, over http) with `LITELLM_MASTER_KEY` as the key, and press **Testar**:
-   it lists the `model_name`s of your config.
-
-Without a database LiteLLM answers a wrong key with "O provedor recusou o pedido (400). No connected
-db." rather than "A chave foi recusada": check `LITELLM_MASTER_KEY` when you see it.
+[Back to features](#what-it-does)
