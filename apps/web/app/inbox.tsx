@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Menu, type MenuItem, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { resolveChoice } from '../lib/bots';
@@ -76,6 +76,7 @@ import { NumbersBanner, type RealtimeEvent, TopBar, useNumbers, useRealtime } fr
 import { ContactPanel } from './contacts/panel';
 import { GroupPanel } from './group-panel';
 import { dialogOpen, placeOf, ShortcutsDialog, Tip } from './keys';
+import { usePhone } from './phone';
 import { ChatDeals } from './sales/chat-deals';
 import { Modal } from './ui';
 import { Avatar, Icon, QuietScene } from './visual';
@@ -404,6 +405,9 @@ function Chat({
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savingMarkRead, setSavingMarkRead] = useState(false);
+  const phone = usePhone();
+  const [dealsOpen, setDealsOpen] = useState(false);
+  const [dealsCount, setDealsCount] = useState(0);
   const [text, setText] = useState('');
   const [noteMode, setNoteMode] = useState(false);
   const [replyTo, setReplyTo] = useState<TimelineItem | null>(null);
@@ -1024,6 +1028,40 @@ function Chat({
     return list;
   })();
 
+  // 48-screen-layout criterion 21: on a phone the header keeps today's primary action and puts
+  // every other one, in today's order, and "Marcar como lida" in "Mais opções".
+  const phonePrimary =
+    actions.find((a) => a.primary) ?? actions.find((a) => a.label === 'Resolver');
+  const phoneMenu: MenuItem[] = [];
+  if (detail?.contact) {
+    phoneMenu.push({
+      id: 'deals',
+      label: dealsCount ? `Negócios: ${dealsCount} abertos` : 'Negócios',
+      onSelect: () => setDealsOpen(true),
+    });
+  }
+  if (detail) {
+    phoneMenu.push({
+      id: 'panel',
+      label: detail.group ? 'Grupo' : 'Contato',
+      onSelect: () => setPanel((v) => !v),
+    });
+  }
+  for (const a of actions) {
+    if (a !== phonePrimary) {
+      phoneMenu.push({ id: a.label, label: a.label, onSelect: a.run, disabled: busy });
+    }
+  }
+  if (detail && showMarkReadBox(detail, me.user.id)) {
+    phoneMenu.push({
+      id: 'mark-read',
+      label: MARK_READ_LABEL,
+      checked: markRead,
+      disabled: savingMarkRead,
+      onSelect: () => void toggleMarkRead(!markRead),
+    });
+  }
+
   if (!detail || !messages) {
     return (
       <section className="chat placeholder" aria-busy={!error}>
@@ -1067,45 +1105,71 @@ function Chat({
             {detail.company.name} · {detail.number.label} <span className="owner">{ownerLine}</span>
           </div>
         </div>
-        <div className="actions">
-          {showMarkReadBox(detail, me.user.id) && (
-            <Switch
-              className="mark-read"
-              label={MARK_READ_LABEL}
-              checked={markRead}
-              busy={savingMarkRead}
-              onChange={(next) => void toggleMarkRead(next)}
-            />
-          )}
-          {detail.contact && (
-            <ChatDeals
-              contact={detail.contact}
-              companyId={detail.company.id}
-              conversationId={detail.id}
-            />
-          )}
-          <button
-            type="button"
-            aria-expanded={panel}
-            onClick={() => setPanel((v) => !v)}
-            className={panel ? 'pressed' : undefined}
-          >
-            <Icon name="contacts" size={16} />
-            {detail.group ? 'Grupo' : 'Contato'}
-          </button>
-          {actions.map((a) => (
+        {phone ? (
+          <div className="actions">
+            {phonePrimary && (
+              <button
+                type="button"
+                className={phonePrimary.primary ? 'primary' : undefined}
+                disabled={busy}
+                onClick={phonePrimary.run}
+              >
+                {phonePrimary.label}
+              </button>
+            )}
+            <Menu label="Mais opções" items={phoneMenu} />
+            {detail.contact && (
+              <ChatDeals
+                contact={detail.contact}
+                companyId={detail.company.id}
+                conversationId={detail.id}
+                open={dealsOpen}
+                onOpenChange={setDealsOpen}
+                onCount={setDealsCount}
+              />
+            )}
+          </div>
+        ) : (
+          <div className="actions">
+            {showMarkReadBox(detail, me.user.id) && (
+              <Switch
+                className="mark-read"
+                label={MARK_READ_LABEL}
+                checked={markRead}
+                busy={savingMarkRead}
+                onChange={(next) => void toggleMarkRead(next)}
+              />
+            )}
+            {detail.contact && (
+              <ChatDeals
+                contact={detail.contact}
+                companyId={detail.company.id}
+                conversationId={detail.id}
+              />
+            )}
             <button
-              key={a.label}
               type="button"
-              className={a.primary ? 'primary' : undefined}
-              disabled={busy}
-              onClick={a.run}
+              aria-expanded={panel}
+              onClick={() => setPanel((v) => !v)}
+              className={panel ? 'pressed' : undefined}
             >
-              {a.label === 'Resolver' && <Icon name="tick" size={16} />}
-              {a.label}
+              <Icon name="contacts" size={16} />
+              {detail.group ? 'Grupo' : 'Contato'}
             </button>
-          ))}
-        </div>
+            {actions.map((a) => (
+              <button
+                key={a.label}
+                type="button"
+                className={a.primary ? 'primary' : undefined}
+                disabled={busy}
+                onClick={a.run}
+              >
+                {a.label === 'Resolver' && <Icon name="tick" size={16} />}
+                {a.label}
+              </button>
+            ))}
+          </div>
+        )}
       </header>
       {panel && detail.group && <GroupPanel conversationId={detail.id} onClose={closePanel} />}
       {panel && detail.contact && (

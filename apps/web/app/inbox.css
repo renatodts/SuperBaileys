@@ -549,6 +549,10 @@ button.link {
     flex: auto;
     padding-inline: 8px;
   }
+  .chat > header .actions > .ui-menu-button {
+    flex: none;
+    min-width: 44px;
+  }
   .mark-read {
     padding: 2px 4px;
     min-height: 24px;

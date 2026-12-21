@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { chatAction, E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
 // 24-wa-groups in the browser: the group in the list, its header and panel, the author of each
 // message and a mention picked from the `@` list. Runs at 1280x800 and at 390x844.
@@ -37,7 +37,7 @@ test('a group chat: author, participants and a picked mention (criteria 6, 16, 1
   await expect(chat.locator('.bubble .sender').first()).toHaveText('Ana do grupo');
   await expect(chat.getByRole('button', { name: 'Ver contato' })).toHaveCount(0);
 
-  await chat.getByRole('button', { name: 'Grupo', exact: true }).click();
+  await chatAction(page, 'Grupo');
   const panel = page.getByRole('complementary', { name: 'Grupo' });
   await expect(panel.getByText('Beto Silva')).toBeVisible();
   await expect(panel.getByText('Avisos da loja')).toBeVisible();
@@ -84,7 +84,7 @@ test('the group bot is picked and saved in the group panel (25-group-bots criter
   expect(created.status()).toBe(201);
   await page.goto(`/?c=${s.groupConversationId}`);
   const chat = page.getByRole('region', { name: 'Conversa' });
-  await chat.getByRole('button', { name: 'Grupo', exact: true }).click();
+  await chatAction(page, 'Grupo');
   const panel = page.getByRole('complementary', { name: 'Grupo' });
   const section = panel.getByRole('region', { name: 'Bot no grupo' });
   await expect(section.getByText(/o fluxo não lê nem salva dados do CRM/)).toBeVisible();
