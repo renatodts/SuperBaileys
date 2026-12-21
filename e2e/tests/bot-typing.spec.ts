@@ -80,6 +80,15 @@ test('the chat shows the bot waiting, typing and a reply it stopped (criterion 1
   const stopped = page.locator('.bubble.out', { hasText: 'Mensagem que o bot não enviou' });
   await expect(stopped).toContainText('Não enviada: o bot parou nesta conversa');
   await expect(stopped).not.toContainText('bot_cancelled');
+  // 56-bot-reevaluate criterion 14: a re-evaluated reply is struck through with its own line
+  const struck = page.locator('.bubble.out.reevaluated', {
+    hasText: 'Resposta que o bot repensou',
+  });
+  await expect(struck).toContainText('Reavaliado · cliente escreveu antes do envio');
+  await expect(struck.getByText('Resposta que o bot repensou')).toHaveCSS(
+    'text-decoration-line',
+    'line-through',
+  );
   await noSideScroll(page);
   if (process.env.E2E_SHOTS) {
     await page.screenshot({

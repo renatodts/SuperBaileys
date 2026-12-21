@@ -41,7 +41,12 @@ const draftOf = (a: AiAgentDetail): Draft => ({
     tools: a.tools,
     crm: a.crm,
     skillIds: a.skillIds,
-    mcpTools: a.mcpTools.map((t) => ({ serverId: t.serverId, global: t.global, tool: t.tool })),
+    mcpTools: a.mcpTools.map((t) => ({
+      serverId: t.serverId,
+      global: t.global,
+      tool: t.tool,
+      ...(t.runMode ? { runMode: t.runMode } : {}),
+    })),
   },
 });
 

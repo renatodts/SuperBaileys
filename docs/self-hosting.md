@@ -324,6 +324,9 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
     shows as online while the bot types and offline again about 30 seconds after (AD-068); check
     that the business phone gets notifications again after that. Report whether "typing…" showed
     on the customer's phone; if it still does not, the keeper is reverted to never online.
+    With an AI chat step: write again before its reply arrives. The planned reply shows struck
+    through as "Reavaliado" in the panel, never reaches the phone, and a new reply that takes
+    the second message into account arrives instead (AD-072).
 12. Webhooks: in the trigger block of an active flow create a webhook for the test number, with the
     phone field `telefone` and new contacts allowed. From a terminal, `POST` to its address
     `{"telefone": "<phone>"}` with a phone that has written to the number: the flow's first message

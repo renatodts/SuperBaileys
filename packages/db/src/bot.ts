@@ -17,7 +17,17 @@ import {
 } from '@superbaileys/bot-engine';
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
-import { cancelSays, latestPlannedDue, planSays } from './bot-say.js';
+import { type CrmCall, commitCrmCall, type DeferredCrm } from './ai-crm.js';
+import {
+  type DeferredMcp,
+  type McpSchedule,
+  type PendingTurn,
+  pendingOf,
+  REEVALUATE_MAX,
+  reevaluationsOf,
+  withoutPending,
+} from './bot-pending.js';
+import { cancelSays, failSays, latestPlannedDue, planSays } from './bot-say.js';
 import type { Db, Tx } from './client.js';
 import { cut, parseFieldValue } from './contacts.js';
 import {
@@ -116,6 +126,8 @@ export interface BotSchedule {
   ai?: InboxTenant & { conversationId: string; runId: string; turn: number; delayMs: number };
   /** `bot.http` for a run waiting on an `http` step (51-http-integrations criterion 10). */
   http?: InboxTenant & { conversationId: string; runId: string; turn: number };
+  /** `bot.mcp`: deferred MCP writes of a committed turn (56-bot-reevaluate criterion 12). */
+  mcp?: McpSchedule;
 }
 
 export interface BotOutcome {
@@ -274,9 +286,10 @@ export async function endRun(
   c: Conversation,
   run: Run,
   reason: BotEndReason,
-  options: { resolve?: boolean; state?: RunState } = {},
+  options: { resolve?: boolean; state?: RunState; keepPlanned?: boolean } = {},
 ): Promise<boolean> {
-  const state = options.state ?? (run.state as RunState);
+  // an ended run owes no pending actions (56-bot-reevaluate criterion 3)
+  const state = withoutPending(options.state ?? (run.state as RunState), true);
   const now = new Date();
   // only a run still active ends (33-bot-fixes-reports criterion 7): a caller holding a stale row
   // writes no second summary, `bot_end` or conversation change
@@ -286,10 +299,8 @@ export async function endRun(
     .where(and(eq(botRuns.id, run.id), isNull(botRuns.endedAt)))
     .returning({ id: botRuns.id });
   if (ended.length === 0) return false;
-  // a person or a switch stopped the bot: its planned messages never leave (43-bot-typing criterion 9)
-  if (reason === 'human' || reason === 'conversation_off' || reason === 'agent_off') {
-    await cancelSays(tx, c.id);
-  }
+  // the run is over: its planned messages never leave (43-bot-typing criterion 9; 56 break H5)
+  if (!options.keepPlanned) await cancelSays(tx, c.id);
   // In a group (25-group-bots criterion 20): resolved only when no call to the business is left
   // unanswered; the bot stays off only after a handoff or a loop.
   const inGroup = !!c.groupId;
@@ -516,7 +527,7 @@ export function groupRunContext(name: string | null): RunContext {
 }
 
 /** Applies the flow's contact writes, recorded in the contact's history as the bot (criterion 26). */
-async function applyEffects(
+export async function applyEffects(
   tx: Tx,
   contact: Contact,
   agentName: string,
@@ -676,7 +687,7 @@ export function splitTexts(texts: string[]): string[] {
  * The "Simular atendente" settings that apply to a turn (43-bot-typing criterion 3): the agent of
  * the flow the run is on after the turn (a bridged flow's own), else the run's agent; null when off.
  */
-async function simulationOf(
+export async function simulationOf(
   tx: Tx,
   agent: Agent | null,
   state: RunState,
@@ -722,11 +733,19 @@ export interface TurnInput {
   flowName?: string;
   /** Labels the turn's messages "Bot · <agente>" (criterion 24). */
   aiAgentName?: string;
+  /** The turn came from an AI step: a customer message may re-evaluate it (56 criterion 6). */
+  origin?: 'ai';
+  /** History events of the turn, written with its actions (56 criterion 1). */
+  events?: BotEvent[];
+  /** Tool writes an AI turn deferred (56 criteria 11, 12). */
+  deferred?: { crm: DeferredCrm[]; mcp: DeferredMcp[]; call: CrmCall };
 }
 
 /** Applies one turn: limit, messages, contact writes, the run's new state or its end. */
 export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   const { c, run, contact } = input;
+  // a turn never plans over another one's pending actions (56-bot-reevaluate break C2)
+  if (pendingOf(run.state) && input.forced !== 'customer_asked') return none();
   let result = input.result;
   if (input.inputId && result.state.missed) {
     // a later message of the customer that gets its answer settles the one before it (51, 32)
@@ -789,6 +808,19 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   }
   // timers and the next AI turn start once the planned messages are out (criteria 5a, 6b)
   const planned = lastDue ? Math.max(0, lastDue.getTime() - now.getTime()) : 0;
+  const turnId = out.sends[0]?.say ? out.sends[0].clientMessageId : null;
+  if (turnId && !input.forced) {
+    // the turn's actions wait for its last message (56-bot-reevaluate criterion 1); the turn
+    // number, count and idle timer move now so stale jobs never match it (break C1)
+    return planTurn(tx, input, result, out, {
+      turnId,
+      reason,
+      sent: run.messagesSent + counted,
+      counted,
+      idleMs: (group ? GROUP_IDLE_MS : BOT_IDLE_MS) + planned,
+    });
+  }
+  await commitNow(tx, input, out);
   // a group run never writes a contact (25-group-bots criterion 25)
   if (contact && !group && (await applyEffects(tx, contact, run.agentName, result.effects))) {
     out.contactId = contact.id;
@@ -798,13 +830,15 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
     await tx.update(botRuns).set({ messagesSent: sent }).where(eq(botRuns.id, run.id));
     await endRun(tx, c, run, reason, {
       resolve: reason === 'end' && result.end?.resolve === true,
-      state: result.state,
+      state: withoutPending(result.state, true),
+      // a handoff the customer asked for keeps its own planned text (56 criterion 4)
+      keepPlanned: input.forced === 'customer_asked',
     });
     return out;
   }
   const turn = run.turn + 1;
   // marks the turn whose AI answer is owed, so a retried inbound job re-queues only that one
-  const { aiQueued: _ai, httpQueued: _http, ...kept } = result.state;
+  const { aiQueued: _ai, httpQueued: _http, ...kept } = withoutPending(result.state, true);
   const state: RunState = result.awaitAi
     ? { ...kept, aiQueued: turn }
     : result.awaitHttp
@@ -832,6 +866,150 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   }
   if (result.awaitHttp) out.schedule.http = { ...turnRef(c, run), turn };
   return out;
+}
+
+/**
+ * A customer message while a planned turn's actions wait (56-bot-reevaluate criteria 6, 7, 10):
+ * an AI turn none of whose messages left yet is struck (`bot_reevaluated`) and the AI answers
+ * again under a new turn number, at most `REEVALUATE_MAX` times between two commits; otherwise
+ * the turn keeps going and its commit owes the AI an answer. Null when nothing is pending.
+ */
+async function onPendingInbound(
+  tx: Tx,
+  c: Conversation,
+  run: Run,
+  group: boolean,
+): Promise<BotOutcome | null> {
+  const p = pendingOf(run.state);
+  if (!p) return null;
+  const rows = await tx
+    .select({ id: messages.id, status: messages.status, payload: messages.payload })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, c.id),
+        eq(messages.direction, 'out'),
+        eq(messages.authorType, 'bot'),
+        sql`${messages.payload}->'botSay'->>'turnId' = ${p.turnId}`,
+      ),
+    );
+  const left = rows.some(
+    (r) => r.status !== 'pending' || (r.payload as { botSay?: { queued?: true } }).botSay?.queued,
+  );
+  const count = reevaluationsOf(run.state);
+  if (p.aiStep && !left && count < REEVALUATE_MAX) {
+    await failSays(
+      tx,
+      rows.map((r) => r.id),
+      'bot_reevaluated',
+    );
+    const turn = run.turn + 1;
+    const { aiQueued: _a, httpQueued: _h, ...rest } = withoutPending(run.state as RunState, true);
+    const state = { ...rest, reevaluations: count + 1, aiQueued: turn } as RunState;
+    // a struck reply never counts toward the message limit (review 6)
+    const messagesSent = Math.max(0, run.messagesSent - (p.counted ?? 0));
+    await tx.update(botRuns).set({ state, turn, messagesSent }).where(eq(botRuns.id, run.id));
+    const at = { ...turnRef(c, run), turn };
+    return {
+      ...none(),
+      changed: changedOf(c),
+      schedule: {
+        ai: { ...at, delayMs: AI_DEBOUNCE_MS },
+        idle: { ...at, delayMs: group ? GROUP_IDLE_MS : BOT_IDLE_MS },
+      },
+    };
+  }
+  // the AI answers it after the commit only when the turn stays on its AI step (review 7);
+  // otherwise the next step decides, as a message sent during the wait always did (AD-059 6a)
+  const now = run.state as RunState;
+  const stays = p.next.stepId === now.stepId && p.next.flowId === now.flowId && !p.end;
+  if (p.aiStep && stays && !p.awaitAi) {
+    await tx
+      .update(botRuns)
+      .set({ state: { ...(run.state as RunState), pending: { ...p, awaitAi: true } } as RunState })
+      .where(eq(botRuns.id, run.id));
+  }
+  return none();
+}
+
+/** A planned turn: messages and bookkeeping now, the rest in `state.pending` (56 criterion 1). */
+async function planTurn(
+  tx: Tx,
+  input: TurnInput,
+  result: TurnResult,
+  out: BotOutcome,
+  o: {
+    turnId: string;
+    reason: BotEndReason | undefined;
+    sent: number;
+    counted: number;
+    idleMs: number;
+  },
+): Promise<BotOutcome> {
+  const { c, run } = input;
+  const turn = run.turn + 1;
+  const { aiQueued: _ai, httpQueued: _http, ...kept } = withoutPending(result.state, true);
+  const next: RunState = result.awaitAi
+    ? { ...kept, aiQueued: turn }
+    : result.awaitHttp
+      ? { ...kept, httpQueued: turn }
+      : kept;
+  const pending: PendingTurn = {
+    turnId: o.turnId,
+    turn,
+    aiStep: input.origin === 'ai',
+    next,
+    ...(o.reason
+      ? { end: { reason: o.reason, resolve: o.reason === 'end' && result.end?.resolve === true } }
+      : {}),
+    effects: input.group ? [] : result.effects,
+    events: input.events ?? [],
+    crm: input.deferred?.crm ?? [],
+    mcp: input.deferred?.mcp ?? [],
+    ...(input.deferred ? { call: input.deferred.call } : {}),
+    group: !!input.group,
+    counted: o.counted,
+  };
+  // the run stays on its step until the commit; no job is owed meanwhile
+  const { aiQueued: _a, httpQueued: _h, ...current } = withoutPending(run.state as RunState);
+  await tx
+    .update(botRuns)
+    .set({ state: { ...current, pending } as RunState, messagesSent: o.sent, turn })
+    .where(eq(botRuns.id, run.id));
+  // always: a turn that would end the run but is dropped still ends through idle (review 3)
+  out.schedule.idle = { ...turnRef(c, run), turn, delayMs: o.idleMs };
+  return out;
+}
+
+/** A turn applied at once: its events and deferred tool writes now (56 criterion 11a). */
+async function commitNow(tx: Tx, input: TurnInput, out: BotOutcome): Promise<void> {
+  for (const e of input.events ?? []) await event(tx, input.c, e);
+  if (input.deferred) await commitDeferred(tx, input.c, input.run, input.deferred, out);
+}
+
+/** Deferred tool writes of a turn with nothing planned: CRM now, MCP through `bot.mcp`. */
+export async function commitDeferred(
+  tx: Tx,
+  c: Conversation,
+  run: Run,
+  d: { crm: DeferredCrm[]; mcp: DeferredMcp[]; call: CrmCall },
+  out: BotOutcome,
+): Promise<void> {
+  const ref = { ...turnRef(c, run), turn: run.turn };
+  for (const call of d.crm) {
+    const r = await commitCrmCall(tx, ref, d.call, call);
+    if (r.contactChanged && c.contactId) out.contactId = c.contactId;
+  }
+  if (d.mcp.length > 0) {
+    out.schedule.mcp = {
+      ...turnRef(c, run),
+      turnId: `turn-${run.id}-${run.turn}`,
+      turn: run.turn,
+      flowName: d.call.flowName,
+      aiAgentName: d.call.aiAgentName,
+      calls: d.mcp,
+    };
+  }
 }
 
 const turnRef = (c: Conversation, run: Run) => ({
@@ -893,7 +1071,7 @@ async function owedTexts(
 }
 
 /** The timer, and the AI turn or call, an active run waits on; the job ids dedupe a repeat. */
-async function owedSchedule(tx: Tx, c: Conversation, run: Run): Promise<BotSchedule> {
+export async function owedSchedule(tx: Tx, c: Conversation, run: Run): Promise<BotSchedule> {
   const state = run.state as RunState;
   const now = new Date();
   const due = await latestPlannedDue(tx, c.id, now);
@@ -1356,6 +1534,9 @@ async function groupOnInbound(
     if (httpStepOf(current.flow, state)) {
       return { ...none(), schedule: await owedSchedule(tx, c, run) };
     }
+    // a reply whose actions still wait is re-evaluated or waits (56-bot-reevaluate)
+    const waited = await onPendingInbound(tx, c, run, true);
+    if (waited) return waited;
     // a message sent while the bot's reply is still planned answers no flow step: the
     // customer has not seen the question yet (43-bot-typing criterion 6a)
     if (!aiStepOf(current.flow, state) && (await latestPlannedDue(tx, c.id, now, run.id))) {
@@ -1508,6 +1689,9 @@ export async function botOnInbound(
         await markMissed(tx, run);
         return { ...none(), schedule: await owedSchedule(tx, c, run) };
       }
+      // a reply whose actions still wait is re-evaluated or waits (56-bot-reevaluate)
+      const waited = await onPendingInbound(tx, c, run, false);
+      if (waited) return waited;
       // a message sent while the bot's reply is still planned answers no flow step: the
       // customer has not seen the question yet (43-bot-typing criterion 6a)
       if (!aiStepOf(current.flow, state) && (await latestPlannedDue(tx, c.id, now, run.id))) {

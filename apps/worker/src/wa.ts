@@ -31,6 +31,7 @@ import {
   enqueueBotAi,
   enqueueBotHttp,
   enqueueBotJob,
+  enqueueBotMcp,
   enqueueMediaFetch,
   enqueuePresence,
   enqueueSend,
@@ -309,6 +310,13 @@ export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOption
       options,
     );
   }
+  if (outcome.schedule.mcp) {
+    await enqueueBotMcp(
+      options.connection,
+      { type: 'bot.mcp', ...outcome.schedule.mcp, at },
+      prefix,
+    );
+  }
   if (outcome.schedule.http) {
     await enqueueBotHttp(
       options.connection,
@@ -386,8 +394,9 @@ export async function processBotSay(
       prefix,
     );
   } else if (outcome.kind === 'send') {
+    // claimed (and the turn committed) under the lock before this (56-bot-reevaluate criterion 2)
     await enqueueSend(options.connection, { ...outcome.send, priority: BOT_SEND_PRIORITY }, prefix);
-    await markSayQueued(db, job);
+    if (outcome.outcome) await deliverBot(outcome.outcome, options);
   }
   if ((outcome.kind === 'send' || outcome.kind === 'cancelled') && options.realtime) {
     await options.realtime(conversationEvent(outcome.changed, 'message'));

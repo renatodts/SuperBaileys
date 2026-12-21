@@ -862,10 +862,16 @@ export async function globalDiscoveryTarget(
 
 // ------------------------------------------------------------------ agent picks (S2)
 
+/** When an MCP write of a planned turn runs (56-bot-reevaluate criterion 12). */
+export const MCP_RUN_MODES = ['now', 'after_send'] as const;
+export type McpRunMode = (typeof MCP_RUN_MODES)[number];
+
 export interface McpPick {
   serverId: string;
   global: boolean;
   tool: string;
+  /** Absent on input: a kept pick keeps its mode, a new one is `after_send` (PO Q1). */
+  runMode?: McpRunMode;
 }
 
 export interface McpPickView extends McpPick {
@@ -895,6 +901,9 @@ export async function checkAgentMcp(
     }
     const k = `${p.global}:${p.serverId}:${p.tool}`;
     if (keys.has(k)) throw invalid();
+    if (p.runMode !== undefined && !MCP_RUN_MODES.includes(p.runMode)) {
+      throw new InboxError(400, 'invalid_run_mode');
+    }
     keys.add(k);
   }
   if (picks.length === 0) return [];
@@ -906,7 +915,13 @@ export async function checkAgentMcp(
     const t = s?.tools.find((x) => x.name === p.tool);
     if (!s || s.hidden || !t || !toolView(p.serverId, p.global, t).usable) throw invalid();
   }
-  return picks.map((p) => ({ serverId: p.serverId, global: p.global, tool: p.tool }));
+  const modes = new Map(keep.map((p) => [`${p.global}:${p.serverId}:${p.tool}`, p.runMode]));
+  return picks.map((p) => ({
+    serverId: p.serverId,
+    global: p.global,
+    tool: p.tool,
+    runMode: p.runMode ?? modes.get(`${p.global}:${p.serverId}:${p.tool}`) ?? 'after_send',
+  }));
 }
 
 interface ServerInfo {
@@ -980,6 +995,7 @@ export async function setAgentMcp(
       serverId: p.global ? null : p.serverId,
       globalServerId: p.global ? p.serverId : null,
       tool: p.tool,
+      runMode: p.runMode ?? 'after_send',
     })),
   );
 }
@@ -991,6 +1007,7 @@ export async function agentMcpPicks(tx: Tx, agentId: string): Promise<McpPick[]>
       serverId: aiAgentMcpTools.serverId,
       globalServerId: aiAgentMcpTools.globalServerId,
       tool: aiAgentMcpTools.tool,
+      runMode: aiAgentMcpTools.runMode,
     })
     .from(aiAgentMcpTools)
     .where(eq(aiAgentMcpTools.agentId, agentId))
@@ -999,6 +1016,7 @@ export async function agentMcpPicks(tx: Tx, agentId: string): Promise<McpPick[]>
     serverId: (r.serverId ?? r.globalServerId) as string,
     global: r.globalServerId !== null,
     tool: r.tool,
+    runMode: r.runMode === 'now' ? 'now' : 'after_send',
   }));
 }
 
@@ -1047,6 +1065,8 @@ export interface McpEntry {
   label: string;
   /** Global servers: calls per company per UTC day (criterion 24a). */
   dailyPerCompany: number | null;
+  /** A write in a planned turn: at once, or after its messages leave (56 criterion 12). */
+  runMode: McpRunMode;
 }
 
 /** The MCP tools a turn offers (criterion 13): picks still listed, usable and not hidden. */
@@ -1075,6 +1095,7 @@ export async function mcpSetup(
       readOnly: t.readOnly,
       label: mcpLabel(s.name, t),
       dailyPerCompany: s.dailyPerCompany,
+      runMode: t.readOnly ? 'now' : (p.runMode ?? 'now'),
     });
   }
   return { specs, entries };

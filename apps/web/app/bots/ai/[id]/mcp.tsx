@@ -8,8 +8,10 @@ import {
   type McpLists,
   type McpPick,
   type McpPickView,
+  type McpRunMode,
   mcpStatusText,
   pickKey,
+  setRunMode,
   togglePick,
   toolLabel,
 } from '../../../../lib/mcp';
@@ -39,6 +41,7 @@ export function AgentMcpTools({
   }, [companyId]);
 
   const ticked = new Set(value.map(pickKey));
+  const modeOf = new Map(value.map((p) => [pickKey(p), p.runMode ?? 'after_send']));
   const servers = lists
     ? [
         ...lists.items.map((s) => ({ ...s, global: false })),
@@ -59,6 +62,10 @@ export function AgentMcpTools({
         Ferramentas de servidores MCP cadastrados em <a href="/bots/mcp">Bots › MCPs</a>. Até{' '}
         {MCP_TOOLS_PER_AGENT}. O servidor recebe o que o agente enviar, inclusive dados que o
         cliente informou.
+      </p>
+      <p className="muted">
+        Com Simular atendente ligado, uma ação “Depois do envio” só acontece se a resposta do bot
+        for enviada; “Na hora” acontece mesmo se a resposta for reavaliada.
       </p>
       {failed && <p className="muted">Não foi possível carregar os servidores MCP.</p>}
       {lists && servers.length === 0 && (
@@ -81,28 +88,44 @@ export function AgentMcpTools({
               const p = { serverId: s.id, global: s.global, tool: t.name };
               const on = ticked.has(pickKey(p));
               const usable = t.usable && !s.hidden;
+              const mode = modeOf.get(pickKey(p)) ?? 'after_send';
               return (
-                <Switch
-                  key={t.name}
-                  className={`tool-row${usable ? '' : ' unavailable'}`}
-                  label={
-                    <>
-                      <b>{toolLabel(t)}</b>
-                      {t.readOnly && <span className="chip">Somente leitura</span>}
-                    </>
-                  }
-                  description={
-                    t.description || !t.usable ? (
+                <div key={t.name} className="tool-pick">
+                  <Switch
+                    className={`tool-row${usable ? '' : ' unavailable'}`}
+                    label={
                       <>
-                        {t.description}
-                        {!t.usable && <span className="tool-reason">{t.reason}</span>}
+                        <b>{toolLabel(t)}</b>
+                        {t.readOnly && <span className="chip">Somente leitura</span>}
                       </>
-                    ) : undefined
-                  }
-                  checked={on}
-                  disabled={!on && (!usable || ticked.size >= MCP_TOOLS_PER_AGENT)}
-                  onChange={(next) => onChange(togglePick(value, p, next))}
-                />
+                    }
+                    description={
+                      t.description || !t.usable ? (
+                        <>
+                          {t.description}
+                          {!t.usable && <span className="tool-reason">{t.reason}</span>}
+                        </>
+                      ) : undefined
+                    }
+                    checked={on}
+                    disabled={!on && (!usable || ticked.size >= MCP_TOOLS_PER_AGENT)}
+                    onChange={(next) => onChange(togglePick(value, p, next))}
+                  />
+                  {on && !t.readOnly && (
+                    <label className="run-mode">
+                      Executar
+                      <select
+                        value={mode}
+                        onChange={(e) =>
+                          onChange(setRunMode(value, p, e.target.value as McpRunMode))
+                        }
+                      >
+                        <option value="now">Na hora</option>
+                        <option value="after_send">Depois do envio</option>
+                      </select>
+                    </label>
+                  )}
+                </div>
               );
             })}
           </fieldset>

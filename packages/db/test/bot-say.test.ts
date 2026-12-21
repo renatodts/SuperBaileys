@@ -7,7 +7,6 @@ import { createAgent, getAgent, setNumberBot, updateAgent } from '../src/bot-age
 import {
   type BotSayPlan,
   botSayStep,
-  markSayQueued,
   planSays,
   SAY_OVERDUE_MS,
   typingMoments,
@@ -317,8 +316,12 @@ describe('S1: planned replies (criteria 1-8)', () => {
     const c = await conv();
     const { out } = await customer('tem alguém aí?');
     expect(out.sends).toHaveLength(0);
+    // 56-bot-reevaluate: the run moves to the question only when it was sent; until then the
+    // turn's step change waits in `pending`
     const run = await withSystem(owner.db, (tx) => activeRun(tx, c.id));
-    expect((run?.state as { stepId?: string } | undefined)?.stepId).toBe('nome');
+    const state = run?.state as { stepId?: string | null; pending?: { next: { stepId: string } } };
+    expect(state.stepId ?? null).toBeNull();
+    expect(state.pending?.next.stepId).toBe('nome');
     const [contact] = await withSystem(owner.db, (tx) =>
       tx
         .select()
@@ -352,9 +355,11 @@ describe('S1: planned replies (criteria 1-8)', () => {
     const send = await botSayStep(app.db, say(c, m.id, 'send'));
     expect(send).toMatchObject({ kind: 'send', send: { clientMessageId: m.clientMessageId } });
     // a retry before the mark gives the same message (deduped by its client id)
-    expect((await botSayStep(app.db, say(c, m.id, 'send'))).kind).toBe('send');
-    await markSayQueued(app.db, { agencyId: id.agency, companyId: id.x, messageId: m.id });
-    expect((await botSayStep(app.db, say(c, m.id, 'send'))).kind).toBe('none');
+    // 56-bot-reevaluate break H2: the send step claims the message under the lock; a retry
+    // re-queues the same send (deduped by its client id), with no second commit
+    const again = await botSayStep(app.db, say(c, m.id, 'send'));
+    expect(again).toMatchObject({ kind: 'send', send: { clientMessageId: m.clientMessageId } });
+    expect(again.kind === 'send' && again.outcome?.changed).toBeFalsy();
     expect((await botSayStep(app.db, say(c, m.id, 'typing'))).kind).toBe('none');
   });
 
@@ -370,12 +375,9 @@ describe('S1: planned replies (criteria 1-8)', () => {
   it('a new turn goes after the planned messages of the conversation (criterion 6)', async () => {
     const { out } = await customer('oi');
     const c = await conv();
+    // the send steps queue them and commit the turn (56-bot-reevaluate criterion 2)
     for (const s of out.sends) {
-      await markSayQueued(app.db, {
-        agencyId: id.agency,
-        companyId: id.x,
-        messageId: s.say?.messageId as string,
-      });
+      await botSayStep(app.db, say(c, s.say?.messageId as string, 'send'));
     }
     // the first two are queued now: the answer plans from the customer message
     const next = await customer('Bia');

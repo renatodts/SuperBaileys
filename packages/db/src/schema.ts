@@ -1062,6 +1062,8 @@ export const aiAgentMcpTools = pgTable(
       onDelete: 'cascade',
     }),
     tool: text('tool').notNull(),
+    /** When a write runs in a planned turn (56-bot-reevaluate): `now` or `after_send`. */
+    runMode: text('run_mode').notNull().default('after_send'),
     createdAt: createdAt(),
   },
   (t) => [

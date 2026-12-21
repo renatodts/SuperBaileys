@@ -146,6 +146,16 @@ export interface McpPick {
   serverId: string;
   global: boolean;
   tool: string;
+  /** When a write runs with "Simular atendente" (56-bot-reevaluate); new picks: after the send. */
+  runMode?: McpRunMode;
+}
+
+export type McpRunMode = 'now' | 'after_send';
+
+/** Changes when one ticked tool runs, keeping the order. */
+export function setRunMode(list: McpPick[], p: McpPick, runMode: McpRunMode): McpPick[] {
+  const k = pickKey(p);
+  return list.map((x) => (pickKey(x) === k ? { ...x, runMode } : x));
 }
 
 export interface McpPickView extends McpPick {
@@ -161,7 +171,9 @@ export const pickKey = (p: McpPick) => `${p.global ? 'g' : 'c'}:${p.serverId}:${
 export function togglePick(list: McpPick[], p: McpPick, on: boolean): McpPick[] {
   const k = pickKey(p);
   const rest = list.filter((x) => pickKey(x) !== k);
-  return on ? [...rest, { serverId: p.serverId, global: p.global, tool: p.tool }] : rest;
+  return on
+    ? [...rest, { serverId: p.serverId, global: p.global, tool: p.tool, runMode: 'after_send' }]
+    : rest;
 }
 
 /** Hides or shows one global item for the whole agency (criterion 25); masters only. */
