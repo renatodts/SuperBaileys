@@ -172,6 +172,8 @@ export function Inbox({ me }: { me: Me }) {
       }
       // a deal change never touches the conversation list (09-sales criterion 15a, break H2)
       if (e.kind === 'deal') return;
+      // sync progress is for the Numbers page only (28-history-progress criterion 8)
+      if (e.kind === 'history') return;
       if (pending.current) clearTimeout(pending.current);
       pending.current = setTimeout(() => void loadList(), 150);
       if (e.conversationId && e.conversationId === selected) chatRef.current?.refresh();

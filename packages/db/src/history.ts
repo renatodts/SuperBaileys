@@ -1,5 +1,5 @@
 import type { WaHistoryAnchor, WaHistoryBatch, WaHistoryFetch } from '@superbaileys/shared';
-import { and, asc, desc, eq, gte, isNotNull } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Db, Tx } from './client.js';
 import { type Changed, InboxError, ingestInboundTx } from './inbox.js';
 import { contacts, conversations, messages, waGroups, waNumbers } from './schema.js';
@@ -237,13 +237,19 @@ export async function ingestHistoryBatch(
     { agencyId: batch.agencyId, companyIds: [batch.companyId] },
     async (tx) => {
       const changed = new Map<string, Changed>();
+      // Rows inserted per conversation: a repeat returns null (28-history-progress criteria 1, 2).
+      const inserted = new Map<string, number>();
       for (const [i, m] of sorted.entries()) {
         const c = await ingestInboundTx(tx, m, {
           ...(options.mediaMaxBytes ? { mediaMaxBytes: options.mediaMaxBytes } : {}),
           history: { mayWake: i > lastMine, now },
         });
-        if (c) changed.set(c.conversationId, c);
+        if (c) {
+          changed.set(c.conversationId, c);
+          inserted.set(c.conversationId, (inserted.get(c.conversationId) ?? 0) + 1);
+        }
       }
+      await countHistory(tx, batch.numberId, inserted, now);
       if (batch.conversationId && batch.outcome) {
         const [c] = await tx
           .select({
@@ -288,6 +294,195 @@ export async function ingestHistoryBatch(
       return [...changed.values()];
     },
   );
+}
+
+/**
+ * Adds what one batch inserted to the number's counters (28-history-progress criteria 1, 2): every
+ * new row to `history_messages`, and 1 to `history_conversations` for a conversation whose only
+ * history rows are the ones this batch inserted. The conversation row is locked first, so two
+ * batches of one chat never both count it.
+ */
+async function countHistory(
+  tx: Tx,
+  numberId: string,
+  inserted: Map<string, number>,
+  now: Date,
+): Promise<void> {
+  if (inserted.size === 0) return;
+  let messagesAdded = 0;
+  let conversationsAdded = 0;
+  for (const [conversationId, n] of inserted) {
+    messagesAdded += n;
+    await tx
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(eq(conversations.id, conversationId))
+      .for('update');
+    const rows = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(and(eq(messages.conversationId, conversationId), sql`${messages.payload} ? 'history'`))
+      .limit(n + 1);
+    if (rows.length <= n) conversationsAdded += 1;
+  }
+  await tx
+    .update(waNumbers)
+    .set({
+      historyMessages: sql`${waNumbers.historyMessages} + ${messagesAdded}`,
+      historyConversations: sql`${waNumbers.historyConversations} + ${conversationsAdded}`,
+      historyLastAt: now,
+    })
+    .where(eq(waNumbers.id, numberId));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Progress of a number's sync (28-history-progress, AD-047).
+
+export type HistoryProgressState = 'none' | 'running' | 'waiting' | 'paused' | 'done' | 'error';
+
+/** A batch this recent means pushed history is still coming in (criterion 4). */
+export const HISTORY_RECEIVING_MS = 2 * 60 * 1000;
+/** Failures this recent make a finished sync read "with failures" (criteria 4, 5). */
+export const HISTORY_FAILED_WINDOW_MS = 24 * 3600 * 1000;
+
+/** The gateway's pacing wait of a number, as it wrote it in Redis (criterion 9). */
+export interface HistoryWait {
+  until: number;
+  capped: boolean;
+  cap: number;
+}
+
+export interface HistoryProgressInput {
+  numberStatus: string;
+  messages: number;
+  conversations: number;
+  lastBatchAt: Date | null;
+  pending: number;
+  failed: number;
+  /** Request times (ms) of the number in Redis; any age, only the last hour counts. */
+  requestTimes: number[];
+  perHour: number;
+  wait: HistoryWait | null;
+}
+
+export interface HistoryProgress {
+  state: HistoryProgressState;
+  conversations: number;
+  messages: number;
+  lastBatchAt: string | null;
+  pending: number;
+  failed: number;
+  requestsUsed: number;
+  requestsPerHour: number;
+  adminPerHour: number;
+  /** The cap the waiting request is held to; null unless `waiting`. */
+  waitCap: number | null;
+  nextWindowAt: string | null;
+}
+
+/** The state and numbers the Numbers page shows for one number (criteria 4, 11). */
+export function historyProgressOf(input: HistoryProgressInput, now: Date): HistoryProgress {
+  const t = now.getTime();
+  const requestsUsed = input.requestTimes.filter((x) => x > t - 3_600_000).length;
+  const wait = input.wait && input.wait.until > t ? input.wait : null;
+  const pending = input.pending;
+  const receiving = !!input.lastBatchAt && t - input.lastBatchAt.getTime() <= HISTORY_RECEIVING_MS;
+  let state: HistoryProgressState;
+  if (pending > 0 && input.numberStatus !== 'connected') state = 'paused';
+  else if (pending > 0 && wait?.capped) state = 'waiting';
+  else if (pending > 0 || receiving) state = 'running';
+  else if (input.failed > 0) state = 'error';
+  else if (input.messages > 0) state = 'done';
+  else state = 'none';
+  const waiting = state === 'waiting' && wait;
+  return {
+    state,
+    conversations: input.conversations,
+    messages: input.messages,
+    lastBatchAt: input.lastBatchAt?.toISOString() ?? null,
+    pending,
+    failed: input.failed,
+    requestsUsed,
+    requestsPerHour: input.perHour,
+    adminPerHour: Math.floor(input.perHour / 2),
+    waitCap: waiting ? wait.cap : null,
+    nextWindowAt: waiting ? new Date(wait.until).toISOString() : null,
+  };
+}
+
+export interface NumberHistoryRow {
+  numberId: string;
+  numberStatus: string;
+  messages: number;
+  conversations: number;
+  lastBatchAt: Date | null;
+  /** Requested under 60 min ago. */
+  pendingFresh: number;
+  /** Requested over 60 min ago: pending while its job is still queued, else failed (criterion 5). */
+  staleRequested: string[];
+  /** Stored failed in the last 24 h. */
+  failed: number;
+}
+
+/**
+ * The stored half of each visible number's progress (criteria 3, 5, 6): its counters and its
+ * conversations' request states. RLS limits it to the numbers the caller sees.
+ */
+export async function numbersHistory(tx: Tx, now = new Date()): Promise<NumberHistoryRow[]> {
+  const numbers = await tx
+    .select({
+      id: waNumbers.id,
+      status: waNumbers.status,
+      messages: waNumbers.historyMessages,
+      conversations: waNumbers.historyConversations,
+      lastAt: waNumbers.historyLastAt,
+    })
+    .from(waNumbers)
+    .orderBy(asc(waNumbers.createdAt), asc(waNumbers.id));
+  if (numbers.length === 0) return [];
+  const staleBefore = new Date(now.getTime() - HISTORY_REQUEST_STALE_MS);
+  const failedSince = new Date(now.getTime() - HISTORY_FAILED_WINDOW_MS);
+  const rows = await tx
+    .select({
+      id: conversations.id,
+      numberId: conversations.waNumberId,
+      state: conversations.historyState,
+      at: conversations.historyAt,
+    })
+    .from(conversations)
+    .where(
+      and(
+        inArray(
+          conversations.waNumberId,
+          numbers.map((n) => n.id),
+        ),
+        inArray(conversations.historyState, ['requested', 'failed']),
+        gte(conversations.historyAt, failedSince),
+      ),
+    );
+  const out = new Map<string, NumberHistoryRow>(
+    numbers.map((n) => [
+      n.id,
+      {
+        numberId: n.id,
+        numberStatus: n.status,
+        messages: n.messages,
+        conversations: n.conversations,
+        lastBatchAt: n.lastAt,
+        pendingFresh: 0,
+        staleRequested: [],
+        failed: 0,
+      },
+    ]),
+  );
+  for (const r of rows) {
+    const o = out.get(r.numberId);
+    if (!o || !r.at) continue;
+    if (r.state === 'failed') o.failed += 1;
+    else if (r.at.getTime() >= staleBefore.getTime()) o.pendingFresh += 1;
+    else o.staleRequested.push(r.id);
+  }
+  return [...out.values()];
 }
 
 /** A conversation's history view for its detail (criteria 20, 22); null when invisible. */

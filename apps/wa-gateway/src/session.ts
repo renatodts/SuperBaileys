@@ -160,6 +160,18 @@ export class Session {
     this.desiredVersion = target.desiredVersion;
     this.historyOptions = { ...DEFAULT_HISTORY_OPTIONS, ...deps.history };
     this.pacer = new HistoryPacer(deps.redis, this.historyOptions);
+    // The limits the progress block shows (28-history-progress criterion 10).
+    deps.redis
+      .set(
+        WA_HISTORY_KEYS.limits,
+        JSON.stringify({
+          perHour: this.historyOptions.perHour,
+          intervalMs: this.historyOptions.intervalMs,
+        }),
+      )
+      .catch(() => {
+        // display only: the api falls back to the defaults
+      });
     this.groupsListed = new Promise((resolve) => {
       this.settleGroupsListed = resolve;
     });
@@ -657,9 +669,16 @@ export class Session {
     // A live pending key means WhatsApp was already asked: wait out the rest, never ask again.
     const rerun = sentAt > 0;
     if (!rerun) {
-      const wait = await this.pacer.waitMs(f.numberId, f.source);
-      if (wait > 0) {
-        await job.moveToDelayed(Date.now() + wait, token);
+      const wait = await this.pacer.wait(f.numberId, f.source);
+      if (wait.ms > 0) {
+        // What the progress block shows (28-history-progress criterion 9); read only elsewhere.
+        await this.deps.redis.set(
+          WA_HISTORY_KEYS.wait(f.numberId),
+          JSON.stringify({ until: Date.now() + wait.ms, capped: wait.capped, cap: wait.cap }),
+          'PX',
+          wait.ms,
+        );
+        await job.moveToDelayed(Date.now() + wait.ms, token);
         throw new DelayedError();
       }
     }

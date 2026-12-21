@@ -454,7 +454,41 @@ export const WA_HISTORY_KEYS = {
   requests: (numberId: string) => `wa:history:${numberId}`,
   /** When one conversation's request went out (ms), for a re-run job (criterion 17). */
   pending: (conversationId: string) => `wa:history-pending:${conversationId}`,
+  /** The pacing wait of a number's next request, `{until, capped, cap}`, TTL = the wait (AD-047). */
+  wait: (numberId: string) => `wa:history-wait:${numberId}`,
+  /** The gateway's pacing limits, `{perHour, intervalMs}`, for the progress block (AD-047). */
+  limits: 'wa:history-limits',
 } as const;
+
+/** The pacing defaults (`WA_HISTORY_PER_HOUR`, `WA_HISTORY_INTERVAL_S`) when no gateway wrote its own. */
+export const WA_HISTORY_DEFAULT_LIMITS = { perHour: 40, intervalMs: 15_000 } as const;
+
+/** The job id of one conversation's on-demand request (criterion 14). */
+export const waHistoryJobId = (conversationId: string) => `hist-${conversationId}`;
+
+/**
+ * Which of these conversations still have their request job in the number's queue (waiting,
+ * delayed or running), so a request held by the pacing past 60 min is not read as failed
+ * (28-history-progress criterion 5). Read only.
+ */
+export async function historyJobsQueued(
+  connection: ConnectionOptions,
+  numberId: string,
+  conversationIds: string[],
+  options: { prefix?: string } = {},
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (conversationIds.length === 0) return out;
+  const queue = new Queue(waHistoryQueueName(numberId), { connection, prefix: options.prefix });
+  try {
+    for (const id of conversationIds) {
+      if (await queue.getJob(waHistoryJobId(id))) out.add(id);
+    }
+  } finally {
+    await queue.close();
+  }
+  return out;
+}
 
 /** Job priorities: an attendant's scroll before the admin button (criterion 13). */
 export const WA_HISTORY_PRIORITY = { attendant: 1, admin: 10 } as const;
@@ -520,7 +554,7 @@ export async function enqueueHistoryFetch(
   try {
     await queue.add(job.type, job, {
       ...WA_HISTORY_JOB_OPTIONS,
-      jobId: `hist-${job.conversationId}`,
+      jobId: waHistoryJobId(job.conversationId),
       priority: WA_HISTORY_PRIORITY[job.source],
     });
   } finally {
