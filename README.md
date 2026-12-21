@@ -52,7 +52,7 @@ pnpm install
 cp .env.example .env
 pnpm infra:up      # Postgres 17, Redis 7, SeaweedFS (S3) on 127.0.0.1
 pnpm dev           # web :3000, api :3001, worker :3002, wa-gateway :3003
-pnpm verify        # lint, typecheck, tests, build, docs check: run before every push
+pnpm verify        # lint, typecheck, tests, build, CI script tests, docs check: run before every push
 ```
 
 Tests need the dev infrastructure running (`pnpm infra:up`). One package:
@@ -64,7 +64,9 @@ Browser end-to-end tests (Playwright, Chromium, desktop and phone sizes) run wit
 build the api and web, start their own Postgres, Redis and S3 in the compose project
 `superbaileys-e2e` (never the dev one, never `.env`), seed a test agency and remove everything when
 they end. `E2E_SKIP_BUILD=1 pnpm e2e` reuses the last build; extra arguments go to `playwright test`
-(for example `pnpm e2e -g "contact panel"`).
+(for example `pnpm e2e -g "contact panel"`). CI runs them on every push to `main` in the `e2e` job;
+the deploy waits for them, and a failed run keeps the screenshots and traces as the artifact
+`e2e-results` for 7 days.
 
 ## Install (self-hosted)
 
@@ -114,8 +116,9 @@ take the whole panel down on each deploy.
   `infra/seaweedfs-entrypoint.sh` from the repository.
 - Leave Coolify's own automatic deploy off (no GitHub App webhook), so a push never deploys before
   CI passes.
-- CI: every push to `main` runs the `ci` workflow; after `verify` passes, the `deploy` job runs
-  `infra/coolify/deploy.sh`: api first (it waits for that deployment to finish), then web, worker and
+- CI: every push to `main` runs the `ci` workflow; after `verify` and the browser tests (`e2e`) pass,
+  the `deploy` job runs `infra/coolify/deploy.sh`, which deploys only the commit the run tested (when
+  `main` has moved on it stops, and the newer run deploys): api first (it waits for that deployment to finish), then web, worker and
   wa-gateway. The app uuids are in `ci.yml`. GitHub repository settings: variable `DEVOPS_URL` (the
   panel's base URL) and secret `DEVOPS_TOKEN` (Coolify: Keys & Tokens, API Tokens, with the `deploy`
   and `read` permissions; without `read` the order is not enforced). Without them the job skips with a

@@ -9,12 +9,14 @@ with `down -v` on every exit), seeds a test agency and runs the specs.
 - `run.mjs` - build, stack, seed, run, tear down; explicit environment, never `.env`
 - `compose.e2e.yml` - Postgres, Redis, S3 of the e2e project
 - `seed.ts` - agency, companies and data; `fixtures.ts` names the users (`ana@`, `mara@`, `sara@e2e.test`)
-- `playwright.config.ts` - the two projects (desktop, phone)
+- `playwright.config.ts` - the two projects (desktop, phone), CI-only retry, trace and reporters
+- `ci-summary.mjs` - CI only: flaky tests to a warning and the job summary
 - `tests/*.spec.ts` - chat, keys, ai, ai-step, ai-tools
 
 ## Rules that bind it
 
 - AD-031 - package, compose project, viewports, `@playwright/test` pinned exactly
+- AD-040 - the CI `e2e` job gates the deploy
 - AD-037 - every screen works at both sizes ([ui-guidelines](../.specs/ui-guidelines.md))
 - Index and full text: [decisions](../docs/decisions.md)
 
@@ -22,7 +24,10 @@ with `down -v` on every exit), seeds a test agency and runs the specs.
 
 - `pnpm e2e`; `E2E_SKIP_BUILD=1 pnpm e2e` reuses the build; `pnpm e2e -g "<title>"` filters
 - Needs Docker. In the cloud sandbox start the daemon first (`sudo -n dockerd &`)
-- Not in CI yet (dashboard backlog "Testes E2E no CI"): run it by hand for any screen change
+- CI runs it on every push to `main` in the `e2e` job, and the deploy waits for it (AD-040); still run
+  it by hand for any screen change before pushing
+- Under `CI` it retries once, keeps traces of failed attempts and writes `.results/report.json`;
+  `ci-summary.mjs` turns tests that passed only on the retry into a warning
 
 ## Do not
 

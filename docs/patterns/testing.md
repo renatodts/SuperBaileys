@@ -21,7 +21,8 @@ Which test layer a rule belongs in, what each layer needs running, and how to ru
 | gateway    | `apps/wa-gateway/test`                                                                         | sessions with the FakeSocket harness `test/harness.ts` (WhatsApp is unreachable from the sandbox)          |
 | web        | `apps/web/test`                                                                                | pure `lib/` logic (texts, shortcuts, formatting); SSR of a component when needed                           |
 | docs       | `scripts/docs/docs.test.ts`                                                                    | `pnpm docs:check`: links, anchors, AGENTS.md coverage, decisions index, architecture names                 |
-| browser    | `e2e/tests/*.spec.ts`                                                                          | screens end to end at 1280x800 and 390x844 (AD-031)                                                        |
+| CI scripts | `scripts/ci/ci.test.ts`                                                                        | `pnpm ci:check`: `deploy.sh` deploys only the tested commit, flaky summary (AD-040)                        |
+| browser    | `e2e/tests/*.spec.ts`                                                                          | screens end to end at 1280x800 and 390x844 (AD-031); CI job `e2e` gates the deploy (AD-040)                |
 
 ## Services for tests
 
@@ -45,8 +46,10 @@ same job twice.
 
 - One file while you fix: `pnpm --filter @superbaileys/<pkg> test test/<file>.test.ts` (no `--`: with it vitest runs every file)
 - One package: `pnpm --filter @superbaileys/<pkg> test`
-- Everything before a push: `pnpm verify` (lint, typecheck, tests, build, docs check)
-- Browser: `pnpm e2e` (`E2E_SKIP_BUILD=1` reuses the build; `-g "<title>"` filters)
+- Everything before a push: `pnpm verify` (lint, typecheck, tests, build, CI script tests, docs check)
+- Browser: `pnpm e2e` (`E2E_SKIP_BUILD=1` reuses the build; `-g "<title>"` filters); CI runs it on
+  every push to `main` and a red test stops the deploy; a failed run keeps screenshots and traces
+  in the artifact `e2e-results`
 - Database test files run one at a time (`fileParallelism: false`); `pnpm test` runs packages
   one at a time too (`--concurrency=1`).
 
