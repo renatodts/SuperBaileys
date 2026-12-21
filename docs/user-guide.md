@@ -19,6 +19,21 @@ leave a private note or resolve it. A new customer message reopens a resolved co
 agent has the conversation open with **Mark as read** enabled. Replying alone leaves the
 read status unchanged.
 
+**Quick replies** are the company's saved answers. Type `/` in an empty message box, keep typing the
+shortcut or a word of the text, and press Enter to put the answer in the box; it leaves only when you
+send it. The lightning button opens the same list, also in the middle of a message. Company admins
+write them in **Team → Quick replies**; `{{nome}}` becomes the customer's name and `{{atendente}}`
+the agent's.
+
+**Signature.** In **My profile** each agent can sign their messages: the customer reads the name in
+bold above the text and the captions of files. Internal notes and voice notes are not signed.
+
+**Who is there.** The conversation's header names the colleagues who have it open right now. On
+numbers where an admin turned on **Show when the customer is typing** (Numbers, on the number's
+card), it also shows the customer typing or recording. It is off by default: while a conversation of
+that number is open, WhatsApp sees the number online and the business phone may stop notifying new
+messages. It ends when nobody is looking, or after five minutes without using the page.
+
 **WhatsApp groups** the number is in show under **Groups**, with the author of each message and a
 side panel listing the participants. A group moves to the waiting queue only when a message
 mentions the business, mentions everyone or replies to one of your messages. Type `@` to mention a

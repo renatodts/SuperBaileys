@@ -4,8 +4,8 @@
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
-**Side effects check:** pending
-**Docs check:** pending
+**Side effects check:** all rows of `docs/side-effects.md` walked - applied: audit (4 sentences), tenant isolation (`quick_replies`), access (inbox-tools-api tests), error texts, queue or job (`wa.presence.watch`), realtime (`viewing`, `typing`), migration (additive), screen (e2e at both sizes), copy, WhatsApp behaviour (step 13), logs (codes only), decisions (AD-073) - gaps: an edit made on the phone of a signed message stored the signature line (fixed, db test)
+**Docs check:** user guide (Shared inbox), self-hosting step 13, architecture (queues), AGENTS.md of db, api, wa-gateway and e2e, decisions - updated; apps/web AGENTS.md and ui-guidelines still true
 **Break the plan:** round 1, fresh sub-agent, 2026-12-21 - 0 critical, 2 high, both fixed: a fast `/oi` + Enter sent the raw shortcut (6, 7), picking from the button wiped a draft (7)
 
 ## Problem
