@@ -136,6 +136,29 @@ describe('mentions in a message (criterion 16) and the header (criterion 19)', (
     expect(mentionSegments('sem nada', [])).toEqual([{ kind: 'text', text: 'sem nada' }]);
   });
 
+  // The same cases as `mentionsAsNames` in packages/db/test/mention-preview.test.ts, which writes
+  // the chat list preview: the chips and the preview follow one token rule (43-mention-preview).
+  it.each([
+    ['oi @111 e @222', ['111@lid'], 'oi @Participante e @222'],
+    ['@15380277915842 blz?', ['15380277915842@lid'], '@+55 43 9361-8446 blz?'],
+    ['ligue 15380277915842', ['15380277915842@lid'], 'ligue 15380277915842'],
+    ['@1538027791584299 não', ['15380277915842@lid'], '@1538027791584299 não'],
+    ['a@15380277915842', ['15380277915842@lid'], 'a@+55 43 9361-8446'],
+    ['@todos reunião', ['111111111111111@lid'], '@todos reunião'],
+  ])('renders %s as the preview does', (text, jids, expected) => {
+    const names: Record<string, string> = { '15380277915842@lid': '+55 43 9361-8446' };
+    const mentions = jids.map((jid) => ({
+      jid,
+      user: jid.split('@')[0] ?? jid,
+      name: names[jid] ?? 'Participante',
+    }));
+    expect(
+      mentionSegments(text, mentions)
+        .map((seg) => seg.text)
+        .join(''),
+    ).toBe(expected);
+  });
+
   it('counts participants', () => {
     expect(participantsLabel(null)).toBe('Grupo');
     expect(participantsLabel(1)).toBe('1 participante');
