@@ -1,4 +1,5 @@
 verified_sha: 57227822d7879e66d12ce95dcb7b3cb765f1db89
+fix_pass_sha: 0ef5084d88a8e80e6330504d957a124b64d3eb53
 
 **Verdict: not ready - two confirmed problems to fix.** Finding 1 makes registration impossible for the root name of many Brazilian domains, and may take the agency's site down without the warning the approval asked for. Finding 2 gives the wrong instruction in a rare case. The rest of the request, the quoted replies and the `## Must never` rows hold in the code and screens read.
 
