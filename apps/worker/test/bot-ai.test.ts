@@ -459,6 +459,14 @@ describe('tools in the worker', () => {
         toolCall('route_atendente', '{}'),
       );
       expect(route.r).toMatchObject({ status: 'route', calls: 2 });
+      expect(route.out).toHaveLength(1);
+
+      // a figure is an answer; a marker after a tool ran never brings the old text back
+      const calc = toolCall('calculadora', '{"expressao":"3*10"}');
+      expect((await play(said, calc, text('30,00'))).out).toEqual(['30,00']);
+      const stale = await play(said, calc, text('MANTER'));
+      expect(stale.r).toMatchObject({ status: 'error', code: 'empty_answer' });
+      expect(stale.out).not.toContain('Vou calcular, um momento.');
 
       // no announcement, no extra call (5)
       expect((await play(text('Custa R$ 10. Quer uma?'))).r.calls).toBe(1);

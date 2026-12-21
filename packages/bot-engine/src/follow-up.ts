@@ -22,6 +22,7 @@ const ACTIONS = [
   'abrir acessar acionar adicionar agendar ajustar alterar analisar anotar atualizar buscar',
   'cadastrar calcular cancelar chamar checar colocar conferir configurar confirmar consultar',
   'corrigir criar direcionar encaminhar enviar fazer gerar incluir levantar localizar mandar',
+  'deixar descobrir encontrar melhorar providenciar reescrever refazer resolver tirar',
   'marcar montar mudar olhar pedir perguntar pesquisar preparar procurar propor puxar registrar',
   'remover reservar separar simular solicitar somar transferir trocar ver verificar',
 ]
@@ -40,8 +41,12 @@ const NOW =
 /** One clause that says the action is still to come. */
 const ANNOUNCES = new RegExp(
   `^${LEAD}(?:${[
-    `(?:vou|irei|vamos) ${SOON}(?:precisar )?${INFINITIVE}\\b`,
-    `(?:vou estar|estou|to|estamos) ${SOON}${GERUND}\\b`,
+    `(?:vou|irei) ${SOON}(?:precisar )?${INFINITIVE}\\b`,
+    `(?:vou|irei) ${SOON}passar .*\\bem (?:breve|instantes|seguida)\\b`,
+    // "vamos agendar sua visita!" invites; only looking something up is a promise
+    `vamos ${SOON}(?:verificar|checar|conferir|consultar|analisar|calcular|ver)\\b`,
+    `pode deixar que (?:eu )?(?:ja )?${NOW}\\b`,
+    `(?:vou estar|estou|to) ${SOON}${GERUND}\\b`,
     `deix[ae](?: eu|-me| me) ${SOON}${INFINITIVE}\\b`,
     `ja ${SOON}${NOW}\\b`,
     `te ${NOW} (?:ja|em (?:breve|instantes|seguida))\\b`,
@@ -53,9 +58,15 @@ const ANNOUNCES = new RegExp(
 /** The customer has to act first: a condition that opens a clause, or a request. */
 const CONDITION = /^(?:e |mas |entao )?(?:se|quando|assim que|caso|depois que|logo que) /;
 const REQUEST =
-  /\b(?:me|nos) (?:passa|passe|manda|mande|envia|envie|informa|informe|diz|diga|fala|fale|confirma|confirme|conta|conte)\b|\bprecis(?:o|ar|amos) (?:de|do|da|dos|das|que|saber)\b|(?:^|[.!?\n] *)(?:informe|envie|mande|digite|escolha|responda)\b/;
+  /\b(?:me|nos) (?:passa|passe|passar|manda|mande|mandar|envia|envie|enviar|informa|informe|informar|diz|dizer|diga|fala|fale|confirma|confirme|conta|conte)\b|\bprecis(?:o|ar|amos) (?:de|do|da|dos|das|que|saber)\b|(?:^|[.!?\n] *)(?:informa|informe|envia|envie|manda|mande|passa|passe|digite|escolha|responda)\b/;
 /** Questions that only close a sentence and wait for nothing. */
-const TAG = /^(?:tudo bem|tudo certo|ok|certo|ta|ta bom|ta bem|beleza|combinado|blz)$/;
+const TAG =
+  /^(?:tudo bem|tudo bom|tudo certo|tudo joia|como vai|como vai voce|ok|certo|ta|ta bom|ta bem|beleza|combinado|blz)$/;
+
+/** "Posso ajudar em algo mais?" after a promise is a closing, not a wait. */
+const CLOSING =
+  /\b(?:ajudar|ajudo) (?:em|com) (?:algo|alguma coisa|mais)\b|\bmais alguma (?:coisa|duvida)\b/;
+const DELIVERS = /\b(?:enviar|mandar|passar)\b/;
 
 interface Clause {
   text: string;
@@ -81,8 +92,8 @@ function clausesOf(sentence: string): Clause[] {
 
 /**
  * True for a Portuguese reply that announces an action instead of doing it ("vou verificar, um
- * momento"). False when it waits for the customer: a condition, a request, or a question after
- * the announcement.
+ * momento"). False when it waits for the customer: a condition, a request, or a real question
+ * anywhere in the reply.
  */
 export function announcesAction(reply: string): boolean {
   const text = fold(reply);
@@ -102,9 +113,14 @@ export function announcesAction(reply: string): boolean {
       ),
   );
   if (at < 0) return false;
-  return !sentences
-    .slice(at)
-    .some(({ clauses, asks }) => asks && !TAG.test(clauses.at(-1)?.text ?? ''));
+  // "vou te enviar os valores. P: R$ 10" already delivers
+  const said = sentences[at]?.clauses.find((c) => ANNOUNCES.test(c.text))?.text ?? '';
+  const rest = sentences.slice(at + 1).flatMap((s) => s.clauses);
+  if (DELIVERS.test(said) && rest.some((c) => /\d/.test(c.text))) return false;
+  return !sentences.some(({ clauses, asks }) => {
+    const last = clauses.at(-1)?.text ?? '';
+    return asks && !TAG.test(last) && !CLOSING.test(last);
+  });
 }
 
 /** Tools that change nothing the customer was promised: a reply after them may still announce. */
@@ -154,26 +170,56 @@ export const BUILDER_FOLLOW_UP = [
   'Não cite este aviso.',
 ].join('\n');
 
+const ABOUT_NOTICE =
+  /\baviso interno\b|\bresposta (?:acima|anterior|mantida)\b|\bmant(?:enho|er|endo|ida) (?:a |minha |a minha )?resposta\b|\bresposta nao foi enviada\b/;
+/** The marker alone on a line, or opening the text before punctuation. */
+const MARKER = new RegExp(
+  `^[^\\p{L}\\n]*${KEEP}[^\\p{L}\\p{N}\\n]*$|^[^\\p{L}]*${KEEP}\\s*[.:–—-]`,
+  'mu',
+);
+
 /** The model kept its first answer, or its text is about the notice: never shown to anyone. */
 export function keepsHeld(text: string): boolean {
   const words = fold(text)
-    .replace(/[^a-z]+/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
     .trim();
   return (
-    words === '' ||
+    (words === '' && !/\p{Extended_Pictographic}/u.test(text)) ||
     words === 'ok' ||
     words === 'manter' ||
-    /\bMANTER\b/.test(text) ||
-    words.includes('aviso interno')
+    MARKER.test(text) ||
+    ABOUT_NOTICE.test(words)
   );
 }
 
 const HANDS_OVER = /\b(?:chama|transferi|encaminha|passa|direciona|aciona)(?:r|ndo)\b/;
 
-/** The answer a bot turn sends: the last one, or the held one when the model kept it. */
-export function settleFollowUp<T extends Answer>(answer: T, held: T | undefined): T {
-  if (!held || !keepsHeld(answer.text)) return answer;
-  if (answer.toolCalls.length === 0) return held;
+/** What a bot turn sends, out of the loop's result. */
+export function settleFollowUp<T extends Answer>(loop: {
+  answer: T;
+  held?: T;
+  heldAt?: number;
+  tools: readonly { name: string }[];
+}): T {
+  const { answer, held } = loop;
+  if (!held || answer === held || !keepsHeld(answer.text)) return answer;
   // a route taken in silence: the customer still reads that someone is coming
-  return { ...answer, text: HANDS_OVER.test(fold(held.text)) ? held.text : '' };
+  if (answer.toolCalls.length > 0) {
+    return { ...answer, text: HANDS_OVER.test(fold(held.text)) ? held.text : '' };
+  }
+  // something was done since: the held words are stale, so the turn has no answer
+  const after = loop.tools.slice(loop.heldAt ?? 0);
+  return after.every((t) => SILENT.has(t.name)) ? held : { ...answer, text: '' };
 }
+
+const CLAIMS =
+  /\b(?:montei|criei|ajustei|alterei|mudei|atualizei|preparei|refiz|fiz|adicionei|inclui|propus)\b|\bproposta (?:ja )?(?:esta |ta )?pronta\b|\bconfira a (?:previa|proposta)\b/;
+
+/** A builder text that says a proposal was made. */
+export const claimsProposal = (text: string): boolean => CLAIMS.test(fold(text));
+
+/** A builder text that says a change was or will be made: true only beside a proposal. */
+export const promisesChange = (text: string): boolean =>
+  claimsProposal(text) ||
+  announcesAction(text) ||
+  /\b(?:vou|irei|vamos) (?:[a-z]+ ){0,3}?[a-z]+r\b/.test(fold(text));

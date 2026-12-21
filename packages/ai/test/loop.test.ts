@@ -217,11 +217,11 @@ describe('the follow-up (51-ai-follow-through criteria 1, 2)', () => {
     expect((await run()).r).toMatchObject({ kind: 'error', calls: 4, held: { text: 'A' } });
   });
 
-  it('is skipped with no tools, no call left or no time left (1)', async () => {
+  it('is skipped with no tools, fewer than two calls left or too little time (1)', async () => {
     script(says('A'));
     const { tools: _t, ...bare } = request();
     expect((await run({ request: bare })).asked).toEqual([]);
-    const limits = { toolCalls: 8, modelCalls: 1, deadlineMs: 60_000 };
+    const limits = { toolCalls: 8, modelCalls: 2, deadlineMs: 60_000 };
     expect((await run({ limits })).asked).toEqual([]);
     expect((await run({ limits: { ...limits, modelCalls: 6, deadlineMs: 4_000 } })).asked).toEqual(
       [],

@@ -29,6 +29,11 @@ describe('announcesAction (criteria 4, 5)', () => {
     'Vou verificar se temos em estoque.',
     'Vou te enviar o link: um momento 🙏',
     'Vou ajustar o bot para perguntar o nome antes.',
+    'Vou verificar isso com a equipe. Posso ajudar em algo mais?',
+    'Vou providenciar isso agora.',
+    'Vou te passar o orçamento em instantes.',
+    'Pode deixar que eu verifico.',
+    'Oi, tudo bem? Vamos verificar seu pedido.',
   ])('matches: %s', (text) => expect(announcesAction(text)).toBe(true));
 
   it.each([
@@ -49,6 +54,13 @@ describe('announcesAction (criteria 4, 5)', () => {
     'Vou te enviar os valores: P sai por R$ 10 e M por R$ 12.',
     'Vou te mandar o link: https://loja.example/vou-verificar',
     'Olá! Como posso ajudar?',
+    'Qual seu CEP? Vou verificar o frete.',
+    'Pode me mandar o CEP? Vou calcular o frete.',
+    'Envia a foto da tela, vou analisar',
+    'Vou te enviar os valores. P: R$ 10, M: R$ 12.',
+    'Estamos enviando para todo o Brasil',
+    'Vamos agendar sua visita! Temos sexta às 10h ou 14h.',
+    'Seu horário está confirmado. Vamos enviar um lembrete na véspera.',
     '',
   ])('does not match: %s', (text) => expect(announcesAction(text)).toBe(false));
 
@@ -92,20 +104,43 @@ describe('the bot follow-up (criteria 4, 5)', () => {
       '',
       'MANTER\n\nVou ver',
       'O aviso interno diz',
+      'Ok, mantenho a resposta acima.',
+      'Resposta mantida.',
+      'Minha resposta não foi enviada.',
     ]) {
-      expect(settleFollowUp(says(t), held)).toBe(held);
+      expect(settleFollowUp({ answer: says(t), held, tools: [] })).toBe(held);
       expect(keepsHeld(t)).toBe(true);
     }
     const last = says('Temos 4 velas, ok? Quer que eu separe?');
-    expect(settleFollowUp(last, held)).toBe(last);
-    expect(settleFollowUp(held, undefined)).toBe(held);
+    expect(settleFollowUp({ answer: last, held, tools: [] })).toBe(last);
+    expect(settleFollowUp({ answer: held, tools: [] })).toBe(held);
+  });
+
+  it('a number, a price or an emoji is an answer', () => {
+    for (const t of ['1.250,00', '14:30', '👍', 'MANTER REFRIGERADO após abrir']) {
+      expect(keepsHeld(t)).toBe(false);
+    }
+  });
+
+  it('after a real tool ran the held text is stale and never goes out', () => {
+    const held = says('Vou criar seu pedido.');
+    const loop = { answer: says('MANTER'), held, heldAt: 1 };
+    const field = { name: 'salvar_campo' };
+    expect(settleFollowUp({ ...loop, tools: [field, { name: 'criar_negocio' }] }).text).toBe('');
+    expect(settleFollowUp({ ...loop, tools: [field, field] })).toBe(held);
   });
 
   it('a route taken in silence keeps the held transfer words, never an unrelated promise', () => {
     const route = says('', [{}]);
     const moving = says('Vou te encaminhar para vendas, um momento.');
-    expect(settleFollowUp(route, moving)).toEqual({ ...route, text: moving.text });
-    expect(settleFollowUp(says('MANTER', [{}]), says('Vou verificar.')).text).toBe('');
+    expect(settleFollowUp({ answer: route, held: moving, tools: [] })).toEqual({
+      ...route,
+      text: moving.text,
+    });
+    expect(
+      settleFollowUp({ answer: says('MANTER', [{}]), held: says('Vou verificar.'), tools: [] })
+        .text,
+    ).toBe('');
   });
 });
 

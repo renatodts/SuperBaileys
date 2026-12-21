@@ -20,6 +20,7 @@ import type { Me } from '../../lib/types';
 import { AuditList } from '../audit';
 import { TopBar } from '../chrome';
 import { ConfirmButton, ErrorLine, Modal, OnceLink, Tabs, useRunner } from '../ui';
+import { DomainCard } from './domain-card';
 
 interface Company {
   id: string;
@@ -78,6 +79,12 @@ export function Team({ me }: { me: Me }) {
       .catch(() => undefined);
   }, [master]);
 
+  const setDomain = useCallback(
+    (domain: string | null) =>
+      setSettings((s) => (s && s.domain !== domain ? { ...s, domain } : s)),
+    [],
+  );
+
   const tabs: { id: Tab; label: string }[] = master
     ? [
         { id: 'companies', label: 'Empresas' },
@@ -133,7 +140,7 @@ export function Team({ me }: { me: Me }) {
         )}
         {tab === 'invitations' && <Invitations run={run} onInvite={showInvite} />}
         {tab === 'brand' && master && settings && (
-          <BrandTab settings={settings} onChange={setSettings} />
+          <BrandTab settings={settings} onChange={setSettings} onDomain={setDomain} />
         )}
         {tab === 'audit' && master && <AuditList path="/account/audit" showAgency={false} />}
       </main>
@@ -694,9 +701,12 @@ function Invitations({ run, onInvite }: { run: Run; onInvite: (token: string) =>
 function BrandTab({
   settings,
   onChange,
+  onDomain,
 }: {
   settings: BrandingSettings;
   onChange: (s: BrandingSettings) => void;
+  /** The live domain, for the second copy of one-time links; stable between renders. */
+  onDomain: (domain: string | null) => void;
 }) {
   const [appName, setAppName] = useState(settings.appName ?? '');
   const [color, setColor] = useState(settings.color ?? DEFAULT_BRAND.color);
@@ -803,11 +813,7 @@ function BrandTab({
         )}
       </div>
       <p className="muted">PNG, JPEG ou WebP de até 512 KB.</p>
-      <p>
-        {settings.domain
-          ? `Domínio próprio: ${settings.domain}`
-          : 'Domínio próprio: nenhum. Peça ao administrador da instância para configurar.'}
-      </p>
+      <DomainCard onLive={onDomain} />
     </section>
   );
 }
