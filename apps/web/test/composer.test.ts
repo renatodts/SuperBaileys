@@ -4,6 +4,8 @@ import {
   composerAction,
   composerDisabled,
   type RecorderState,
+  restoreText,
+  takeText,
   textToSend,
 } from '../lib/composer';
 import { MIC_UNAVAILABLE, type RecorderLike, type StreamLike, VoiceSession } from '../lib/voice';
@@ -192,5 +194,43 @@ describe('textToSend (17-chat-focus-keys review finding 1)', () => {
   it('sends the box as a new message when nothing failed or the failed text was edited', () => {
     expect(textToSend('oi', null)).toEqual({ text: 'oi', retry: false });
     expect(textToSend('probe-OK', 'probe-ok')).toEqual({ text: 'probe-OK', retry: false });
+  });
+});
+
+describe('takeText / restoreText (31-enter-race criteria 1, 2)', () => {
+  it('takes the whole box at the press', () => {
+    expect(takeText('primeira', null)).toEqual({
+      posted: 'primeira',
+      retry: false,
+      taken: 'primeira',
+      rest: '',
+    });
+  });
+
+  it('a retry takes only the failed text and its separator; the rest stays', () => {
+    const t = takeText('retry-ok retry-bom-dia', 'retry-ok');
+    expect(t).toEqual({
+      posted: 'retry-ok',
+      retry: true,
+      taken: 'retry-ok ',
+      rest: 'retry-bom-dia',
+    });
+    // a second failure puts back exactly what was there, whatever was typed since
+    expect(restoreText(t.taken, t.rest)).toBe('retry-ok retry-bom-dia');
+    expect(restoreText(t.taken, `${t.rest}!`)).toBe('retry-ok retry-bom-dia!');
+  });
+
+  it('an edited failed text is a new message and leaves whole', () => {
+    expect(takeText('retry-ok editado', 'retry-OK')).toMatchObject({
+      posted: 'retry-ok editado',
+      retry: false,
+      rest: '',
+    });
+  });
+
+  it('a failure puts the taken text in front of what was typed since', () => {
+    expect(restoreText('primeira', '')).toBe('primeira');
+    expect(restoreText('primeira', 'segunda')).toBe('primeirasegunda');
+    expect(restoreText('primeira', ' segunda')).toBe('primeira segunda');
   });
 });

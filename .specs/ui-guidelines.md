@@ -26,8 +26,11 @@ The cursor is where the person's next keystroke belongs. Losing it costs a click
    after picking or removing an attachment, after toggling Internal note. On a new screen with
    one main field, that field.
 2. **Never disable the field the person is typing in while a request runs.** A disabled element
-   drops focus to the page. Keep it editable, block a second submit in the handler, and on success
-   remove only what was sent (`remainingText` in `lib/shortcuts.ts`).
+   drops focus to the page. Keep it editable and take what is sent out of the field at the press,
+   committed at once (`flushSync`), so a key typed while the request runs is never mixed with it;
+   on failure put it back in front of what was typed since (`takeText` / `restoreText` in
+   `lib/composer.ts`). A second submit while the request runs does nothing (a ref, not only
+   state), and the field is free as soon as the api answered, not after a refresh.
 3. **Async results never steal focus.** A request that settles later takes focus back only if
    focus is still in the same area or on the page body (`mayRefocus(placeOf(...))`). A live
    refresh (SSE) never moves focus.

@@ -220,14 +220,18 @@ export function remainingText(current: string, sent: string): string {
   return current;
 }
 
-/** Alt+↑/↓ never throws work away (criterion 13a). */
+/**
+ * Alt+↑/↓ never throws work away (criterion 13a), nor leaves a send whose failure must still be
+ * seen (31-enter-race criterion 4: the box is already empty while it runs).
+ */
 export function canSwitchConversation(s: {
   text: string;
   hasFile: boolean;
   replying: boolean;
   recording: boolean;
+  sending?: boolean;
 }): boolean {
-  return !s.text.trim() && !s.hasFile && !s.replying && !s.recording;
+  return !s.text.trim() && !s.hasFile && !s.replying && !s.recording && !s.sending;
 }
 
 /**

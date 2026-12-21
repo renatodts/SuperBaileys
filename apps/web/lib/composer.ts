@@ -1,4 +1,5 @@
 // The composer's single primary button (10-chat-voice-deals S1). Pure, so the rule is tested.
+import { remainingText } from './shortcuts';
 
 export type RecorderState = 'idle' | 'starting' | 'recording';
 
@@ -54,4 +55,29 @@ export function textToSend(
 ): { text: string; retry: boolean } {
   if (failed !== null && current.startsWith(failed)) return { text: failed, retry: true };
   return { text: current, retry: false };
+}
+
+/**
+ * What a press of Enter takes out of the box (31-enter-race criteria 1, 2). The posted text (the
+ * retry part after a failure, else the whole box) leaves the box at the press, before any request,
+ * so a key typed while the request runs is never mixed with it. `taken` is what left, separator
+ * included, so a failure can put it back exactly; `rest` is what stays in the box.
+ */
+export function takeText(
+  box: string,
+  failed: string | null,
+): { posted: string; retry: boolean; taken: string; rest: string } {
+  const pick = textToSend(box, failed);
+  const rest = remainingText(box, pick.text);
+  return {
+    posted: pick.text,
+    retry: pick.retry,
+    taken: box.slice(0, box.length - rest.length),
+    rest,
+  };
+}
+
+/** The box after a failed send (31-enter-race criterion 2): what was taken, then what was typed since. */
+export function restoreText(taken: string, current: string): string {
+  return taken + current;
 }
