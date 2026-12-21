@@ -162,6 +162,7 @@ Exit codes: `0` ok, `1` invalid input or unknown number, `2` timed out or the li
 > **Changing `APP_SECRET` unlinks every number.** Credentials are encrypted with a key derived from
 > it; after a change each number shows `disconnected (auth_unreadable)` and must be linked again:
 > run `logout <numberId>` (deletes the unreadable credentials), then `connect` or `pair`.
+> Saved access to other systems (AI connections, MCP headers, flow credentials) must be typed again.
 
 > **Keep `WA_SEND_PER_MINUTE` at its default of 20.** Rate limiting cannot guarantee that
 > WhatsApp will allow an account to stay connected. There is no bulk-send command.

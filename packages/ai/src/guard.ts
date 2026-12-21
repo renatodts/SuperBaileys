@@ -62,7 +62,7 @@ export function isBlockedAddress(address: string): boolean {
 }
 
 /** A host as compared with AI_PRIVATE_HOSTS: no brackets, no trailing dots (review 6). */
-const bareHost = (hostname: string) =>
+export const bareHost = (hostname: string) =>
   hostname
     .replace(/^\[|\]$/g, '')
     .replace(/\.+$/, '')

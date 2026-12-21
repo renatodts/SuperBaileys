@@ -102,6 +102,10 @@ export interface TimelineItem {
     to?: string;
     /** 18-ai-tools `bot_tools`: labels of the tools used */
     tools?: string[];
+    /** 51-http-integrations `bot_http` */
+    site?: string;
+    status?: number;
+    error?: string;
   } | null;
   /** 24-wa-groups: author of an incoming group message */
   sender: { jid: string; name: string } | null;

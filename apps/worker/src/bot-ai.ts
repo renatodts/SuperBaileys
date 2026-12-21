@@ -28,6 +28,7 @@ import {
   type Db,
   prepareAiTurn,
   recordBotUsage,
+  resumeRun,
   runCrmTool,
   searchConfigOf,
   searchKnowledge,
@@ -62,6 +63,8 @@ export interface BotAiOptions extends BotDeliveryOptions {
   tools?: TurnToolIo;
   /** MCP tools (35-mcp-servers); absent = an offered MCP tool answers "indisponível". */
   mcp?: McpTurnOptions;
+  /** An earlier attempt of the job ran: a turn it stored may still owe its jobs (51 criterion 16). */
+  retried?: boolean;
 }
 
 /** The IO of a turn's tools besides the pure ones. */
@@ -160,7 +163,16 @@ export async function processBotAi(
   let mcpTurn: McpTurn | null = null;
   try {
     const prepared = await prepareAiTurn(db, options.cipher, ref);
-    if (prepared.kind === 'skip') return { status: 'skip', calls: 0, tokens: 0 };
+    if (prepared.kind === 'skip') {
+      const owed = options.retried
+        ? await withTenant(db, { agencyId: ref.agencyId, companyIds: [ref.companyId] }, (tx) =>
+            resumeRun(tx, ref),
+          )
+        : null;
+      if (!owed) return { status: 'skip', calls: 0, tokens: 0 };
+      await deliverBot(owed, options);
+      return { status: 'done', calls: 0, tokens: 0 };
+    }
     if (prepared.kind === 'wait') return { status: 'wait', calls: 0, tokens: 0 };
     if (prepared.kind === 'done') {
       await deliverBot(prepared.outcome, options);
@@ -254,12 +266,16 @@ export async function processBotAi(
   }
 }
 
+/** Whether an earlier attempt of this job failed or its worker died (a stalled job). */
+export const wasRetried = (job: Pick<Job, 'attemptsMade' | 'stalledCounter'>) =>
+  job.attemptsMade > 0 || (job.stalledCounter ?? 0) > 0;
+
 /** The `bot-ai` consumer; a busy company's job goes back to delayed (criterion 20b). */
 export function startBotAiWorker(db: Db, options: BotAiOptions & { concurrency?: number }): Worker {
   return new Worker(
     BOT_AI_QUEUE,
     async (job: Job, token?: string) => {
-      const r = await processBotAi(db, job.data, options);
+      const r = await processBotAi(db, job.data, { ...options, retried: wasRetried(job) });
       if (r.status === 'busy') {
         await job.moveToDelayed(Date.now() + AI_BUSY_RETRY_MS, token);
         throw new DelayedError();
