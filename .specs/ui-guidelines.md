@@ -6,7 +6,7 @@ builds a screen, and its plan names any rule it departs from (with an AD row). S
 central, como guideline de desenvolvimento de UI no projeto".
 
 User-facing text (labels, tooltips, group names, dialog titles) is Portuguese. Code, comments and
-this file are English.
+this file are English (AD-041).
 
 ## Look
 

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createAiClient } from '@superbaileys/ai';
 import { type FakeProvider, startFakeProvider } from '@superbaileys/ai/testing';
+import { DISCRETION_NOTICE } from '@superbaileys/bot-engine';
 import {
   createDb,
   createSecretCipher,
@@ -471,7 +472,7 @@ describe('S3: Testar', () => {
     expect(body).toEqual({
       model: 'a-model',
       messages: [
-        { role: 'system', content: 'Seja breve.' },
+        { role: 'system', content: `Seja breve.\n\n${DISCRETION_NOTICE}` },
         { role: 'user', content: 'oi' },
       ],
       max_tokens: 50,
@@ -507,6 +508,7 @@ describe('S3: Testar', () => {
       tools: [],
     });
     expect(JSON.parse(p.requests.at(-1)?.body ?? '{}').messages).toEqual([
+      { role: 'system', content: DISCRETION_NOTICE },
       { role: 'user', content: 'oi' },
     ]);
     p.reset('/chat/completions');

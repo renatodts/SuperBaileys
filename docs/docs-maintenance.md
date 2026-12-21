@@ -54,7 +54,7 @@ Re-read only the docs whose rows match the paths in your diff.
   A rule written twice drifts.
 - Name real paths in backticks and real modules in drawings; `pnpm docs:check` checks what it can.
 - Prefer a table or a short list; one fact per line; no history unless it explains a rule.
-- English; quote Portuguese UI text as it appears on screen.
+- English (AD-041); quote Portuguese UI text as it appears on screen.
 - Biome formats markdown in `.specs` and renumbers ordered lists: a criterion numbered out of order
   needs a paragraph line before it.
 

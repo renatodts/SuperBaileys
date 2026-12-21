@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createAiClient } from '@superbaileys/ai';
 import { type FakeProvider, startFakeProvider } from '@superbaileys/ai/testing';
+import { DISCRETION_NOTICE, TOOL_DATA_NOTICE } from '@superbaileys/bot-engine';
 import {
   createDb,
   createSecretCipher,
@@ -309,6 +310,10 @@ describe('18-ai-tools S3: skills', () => {
     const first = JSON.parse(p.requests[0]?.body ?? '{}');
     expect(first.messages[0].content).toContain('- Entrega: Quando o cliente perguntar de entrega');
     expect(first.messages[0].content).toContain('chame carregar_skill');
+    // Testar ends its prompt like the worker does
+    expect(first.messages[0].content.endsWith(`${TOOL_DATA_NOTICE}\n\n${DISCRETION_NOTICE}`)).toBe(
+      true,
+    );
     expect(first.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
       'carregar_skill',
     ]);

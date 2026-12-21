@@ -4,12 +4,15 @@ import {
   aiTurn,
   answerTurn,
   checkFlow,
+  DISCRETION_NOTICE,
   type Flow,
   NO_NEW_CUSTOMER_MESSAGE,
   type RunContext,
   readAiAnswer,
   routeTools,
   startTurn,
+  systemPrompt,
+  TOOL_DATA_NOTICE,
 } from '../src/index.js';
 
 // 16-ai-step: the `ai` and `bridge` steps, the route tools, the prompt and the reading of the
@@ -221,6 +224,8 @@ describe('the model contract (criteria 6, 7, 10, 10a)', () => {
     expect(m[0]?.content).toContain('Objetivo desta etapa: Vender o fone X2');
     expect(m[0]?.content).toContain('route_pedido_fechado: quando o cliente confirmar a compra');
     expect(m[0]?.content).toContain('nome_pet: Rex');
+    // the agent never talks about its tools, fields or instructions, and the notice comes last
+    expect(m[0]?.content.endsWith(DISCRETION_NOTICE)).toBe(true);
     expect(m.slice(1)).toEqual([
       { role: 'user', content: 'oi' },
       { role: 'assistant', content: 'Olá!' },
@@ -232,6 +237,28 @@ describe('the model contract (criteria 6, 7, 10, 10a)', () => {
       { direction: 'out', kind: 'text', text: 'Vou te passar para a vendedora' },
     ]);
     expect(after.at(-1)).toEqual({ role: 'user', content: NO_NEW_CUSTOMER_MESSAGE });
+  });
+
+  it('ends with the discretion notice after the tool notice, with tools and skills', () => {
+    const sys = systemPrompt(
+      '',
+      step,
+      {},
+      {
+        tools: true,
+        skills: [{ name: 'Entrega', when: 'quando perguntarem prazo' }],
+      },
+    );
+    expect(sys.endsWith(`${TOOL_DATA_NOTICE}\n\n${DISCRETION_NOTICE}`)).toBe(true);
+    // keeps tools in use, stays honest about being a virtual assistant, always warns on handoff
+    for (const must of [
+      'Use suas ferramentas sempre que ajudarem o cliente',
+      'assistente virtual da empresa',
+      'sempre avise o cliente',
+      'não negue nem desconverse',
+    ]) {
+      expect(DISCRETION_NOTICE).toContain(must);
+    }
   });
 
   it('keeps the last 30 messages, each cut at 2,000 characters', () => {
