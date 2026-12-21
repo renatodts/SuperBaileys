@@ -5,7 +5,7 @@ import { readHidden } from './ai-mcp.js';
 import type { Tx } from './client.js';
 import { CONTROL_CHARS } from './contacts.js';
 import { InboxError } from './inbox.js';
-import { aiAgentSkills, aiGlobalSkills, aiSkills, companies } from './schema.js';
+import { agencyAiHidden, aiAgentSkills, aiGlobalSkills, aiSkills, companies } from './schema.js';
 
 // Skills of AI agents (18-ai-tools S3, criteria 20-25): a company's library, written by its admins
 // and masters, and the instance's global skills, written by the super-admin through the owner pool.
@@ -353,6 +353,10 @@ export async function updateGlobalSkill(
 export async function deleteGlobalSkill(tx: Tx, a: InstanceActor, id: string): Promise<void> {
   const row = await globalRow(tx, id, true);
   await tx.delete(aiGlobalSkills).where(eq(aiGlobalSkills.id, id));
+  // an agency's hide of it would make every later hide change invalid (35-mcp-servers review 3)
+  await tx
+    .delete(agencyAiHidden)
+    .where(and(eq(agencyAiHidden.kind, 'skill'), eq(agencyAiHidden.ref, id)));
   await audit(tx, a, {
     agencyId: null,
     action: 'ai_global_skill.delete',

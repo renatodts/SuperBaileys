@@ -1536,4 +1536,26 @@ describe('MCP tools in the worker (35-mcp-servers S2)', () => {
       );
     }
   });
+
+  it('a write refused by the daily limit records nothing (24a, review 2)', async () => {
+    await pick([{ serverId: globalId, global: true, tool: 'reservar' }]);
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(schema.aiGlobalMcpServers)
+        .set({ dailyPerCompany: 0 })
+        .where(eq(schema.aiGlobalMcpServers.id, globalId)),
+    );
+    let n = 0;
+    provider.on('/chat/completions', () =>
+      ++n === 1 ? calls([modelName(globalId, true, 'reservar'), { produto: 'K1' }]) : text('Ok.'),
+    );
+    const job = await direct(phone(), 'reserva o K1');
+    await processBotAi(app.db, job, mcpOptions());
+    expect(toolResults(1)).toEqual(['erro: limite diário deste servidor atingido']);
+    expect(toolCalls).toHaveLength(0);
+    expect(await eventsOf(job.conversationId)).toEqual([]);
+    const state = (await runOf(job.runId))?.state as { aiMcp?: unknown[]; aiActions?: string[] };
+    expect(state.aiMcp ?? []).toEqual([]);
+    expect(state.aiActions ?? []).toEqual([]);
+  });
 });

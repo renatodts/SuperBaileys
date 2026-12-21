@@ -95,6 +95,8 @@ export function createMcpTurn(db: Db, ref: AiTurnRef, call: AiCall, o: McpTurnOp
   const exec = async (name: string, args: Record<string, unknown>): Promise<ToolOutcome> => {
     const e = byName.get(name);
     if (!e) return { content: ERR_UNAVAILABLE, ok: false };
+    // the daily limit first: a refused call is not a call, so nothing is recorded (review 2)
+    if (!(await withinDaily(e))) return { content: ERR_MCP_DAILY, ok: false };
     const key = mcpCallKey(e.serverId, e.tool, args);
     const begun = await beginMcpCall(db, o.cipher, ref, e, key, names);
     if (begun.kind === 'stop') return STOP;
@@ -107,10 +109,6 @@ export function createMcpTurn(db: Db, ref: AiTurnRef, call: AiCall, o: McpTurnOp
       await fail(e, 'mcp_key_unreadable');
       await end('failed', '');
       return { content: mcpFailureText('mcp_key_unreadable', undefined, false), ok: false };
-    }
-    if (!(await withinDaily(e))) {
-      await end('failed', '');
-      return { content: ERR_MCP_DAILY, ok: false };
     }
     const target = begun.target;
     try {

@@ -344,7 +344,7 @@ export async function setHidden(tx: Tx, a: AiActor, input: HiddenLists): Promise
       action: 'agency_ai_hidden.update',
       targetType: 'agency',
       targetId: a.agencyId,
-      detail: { mcp: after.mcp.length, skills: after.skills.length, tools: after.tools },
+      detail: { mcp: after.mcp, skills: after.skills, tools: after.tools },
     });
   }
   return after;
@@ -677,7 +677,15 @@ export async function recordMcpStatus(tx: Tx, serverId: string, code: string | '
     await tx
       .update(mcpServers)
       .set({ status: 'ok', statusAt: now })
-      .where(and(eq(mcpServers.id, serverId), sql`${mcpServers.status} is distinct from 'ok'`));
+      // only a failure code turns to ok: `never` (edited) and null (not discovered) wait for a
+      // discovery (PO Q11, review 5)
+      .where(
+        and(
+          eq(mcpServers.id, serverId),
+          isNotNull(mcpServers.status),
+          sql`${mcpServers.status} not in ('ok', 'never')`,
+        ),
+      );
     return;
   }
   await tx
