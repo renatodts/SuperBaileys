@@ -1,0 +1,89 @@
+# Decisions index
+
+One line per decision of `.specs/STATE.md`, grouped by topic, so you read only the rows of your area.
+
+| Section | What |
+| --- | --- |
+| [How to use](#how-to-use) | finding and adding a decision |
+| [Process](#process) | factory, gates, feature order |
+| [Tenancy and security](#tenancy-and-security) | RLS, sessions, secrets, audit |
+| [WhatsApp](#whatsapp) | gateway, sessions, queues |
+| [Inbox and media](#inbox-and-media) | conversations, notes, realtime, media |
+| [Accounts and white-label](#accounts-and-white-label) | accounts, limits, branding |
+| [CRM and sales](#crm-and-sales) | contacts, tags, fields, funnel |
+| [Bot and AI](#bot-and-ai) | flow bots, AI agents, tools |
+| [Web and UI](#web-and-ui) | panel guideline |
+| [Infra, deploy and tests](#infra-deploy-and-tests) | storage, packaging, deploy, e2e |
+
+## How to use
+
+The full text of each decision is its row in [STATE.md](../.specs/STATE.md#decisions): search the
+file for `| AD-NNN |` with your id and read that row only. Every decision below is
+`active` unless marked. A new decision gets a row in STATE.md and a line here in the same commit;
+`pnpm docs:check` fails when the two disagree. Keep each line to a title, not the rule.
+
+## Process
+
+- AD-001 - Product-owner proxy answers product questions and approves plans for Renato
+- AD-002 - Gates (break the plan, typecheck, lint, tests, build, reviewer, fix pass), then push to `main`
+- AD-007 - One feature per thread; it updates `.specs/` and the dashboard, then stops
+- AD-022 - Feature order after inbox media (history)
+- AD-023 - White-label as its own feature 06 (history)
+- AD-035 - Phase 2 roadmap: AI connections, AI step, tools, MCP, builder, canvas, HTTP
+
+## Tenancy and security
+
+- AD-003 - Tenant isolation: `agency_id`/`company_id`, forced RLS, runtime role, `rls-coverage` test
+- AD-006 - Never log secrets: config errors name variables, `redactSecrets()`, logger redaction
+- AD-010 - Baileys credentials encrypted per value (HKDF from `APP_SECRET`, AES-256-GCM)
+- AD-017 - Browsers reach the api only via the web `/api` proxy; session cookie; CSRF header
+- AD-018 - Request tenancy through `user_access(uuid)`; invisible id 404, forbidden 403
+- AD-024 - Master manage scope, agency limits and cross-agency checks
+- AD-025 - `audit_log` append-only, one row per action, `<entity>.<verb>`, no secrets in `detail`
+
+## WhatsApp
+
+- AD-005 - No BullMQ Pro; per-conversation order on open-source BullMQ or Postgres locks
+- AD-009 - Session control by desired state and a Redis lock per number
+- AD-011 - WhatsApp queue and job contracts in `@superbaileys/shared`; at-most-once sends
+- AD-012 - `baileys` pinned and imported only in `apps/wa-gateway`; real-phone go-live check
+- AD-013 - Inbox consumers run with concurrency 1 for order
+- AD-014 - Inbound and update jobs retried 8 times; consumers idempotent
+- AD-027 - Read receipts only from `POST /conversations/:id/read` by the owner, per-person switch
+
+## Inbox and media
+
+- AD-015 - Notes and history lines are `messages` rows with `direction = 'internal'`
+- AD-016 - Realtime: ids-only events on Redis `rt:events`, SSE `GET /events`, browser refetches
+- AD-019 - Received media fetched by the gateway on `wa-media-<numberId>`
+- AD-020 - Media S3 key layout; files served only by `GET /messages/:id/media`
+- AD-021 - ffmpeg only in the api: voice notes to OGG/Opus, audio to `audio/mp4`
+
+## Accounts and white-label
+
+- AD-026 - Agency domain and branding; public brand reads through `SECURITY DEFINER` functions
+
+## CRM and sales
+
+- AD-028 - CRM: contacts, custom fields, tags, phone normalisation, CSV import
+- AD-029 - Sales funnel: pipelines, stages, deals, rules in `packages/db/src/deals.ts`
+
+## Bot and AI
+
+- AD-032 - Bot by flow: `bot_agents`, flow JSON v1, one agent per number, runs and handoff
+- AD-033 - Bot after resolve: `bot_off`, `bot_since`, per-user choice
+- AD-034 - AI connections (agency) and AI agents (company); provider client and SSRF guard
+- AD-036 - "Chat com IA" step and bridges: flow JSON v2, `bot-ai` job, routes as tools
+- AD-038 - AI agent tools (CRM, default tools) and skills; Admin › IA
+
+## Web and UI
+
+- AD-037 - UI guideline `.specs/ui-guidelines.md`; shortcuts only in `apps/web/lib/shortcuts.ts`
+
+## Infra, deploy and tests
+
+- AD-004 - Object storage is any S3-compatible store; compose ships SeaweedFS
+- AD-008 - Package, bundling, config, logging and queue conventions from the skeleton
+- AD-030 - Zero-downtime deploys: five Coolify resources, CI deploys api, web, worker, gateway
+- AD-031 - Browser e2e package `e2e/`, own compose project, two viewports
+- AD-039 - Agent docs: `AGENTS.md` per unit, `docs/`, `pnpm docs:check` in `pnpm verify`

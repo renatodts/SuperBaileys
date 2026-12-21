@@ -197,6 +197,46 @@ Root `AGENTS.md`, `docs/decisions.md` and `pnpm docs:check` in `pnpm verify`.
 | `pnpm verify` / CI | yes - verify gains docs:check | criterion 9 |
 | docs | yes - this is the feature | all |
 
+## Pattern catalog
+
+Survey of `.specs/STATE.md` (AD-001..AD-038), `.specs/ui-guidelines.md`, every `plan.md` `## Landing`
+(01-18) and every `review.md` `## Findings` (01-18), 2026-12-21 (PO condition 1). Destination
+`doc in <file>` becomes pattern text; `link only` is routed to its AD or guideline; `dropped` is
+not documented.
+
+| Pattern | Source | Destination |
+| --- | --- | --- |
+| Packages as TS source, apps bundled by tsup, workspace deps as devDependencies | AD-008, 01 door 1 | doc in `docs/patterns/backend.md` (how to add a package), rule link AD-008 |
+| Config only via `loadConfig(<schema>)`, schemas in `packages/config/src/env.ts`; never log secrets | AD-006, AD-008, 01 door 4 | doc in `docs/patterns/backend.md` (adding an env var) |
+| Tenant isolation: `agency_id`/`company_id`, forced RLS, `withTenant`/`withSystem`, `rls-coverage` | AD-003, 01 door 2 | doc in `docs/patterns/backend.md` (new table), rule link AD-003 |
+| Hand-written RLS/FK migration next to the drizzle-generated one | 05, 13, 18 migrations | doc in `docs/patterns/backend.md` |
+| Composite tenant FKs (`(id, agency_id[, company_id])`) | AD-028, 18 door 1 | doc in `docs/patterns/backend.md` |
+| Route shape: `authed` + `scoped`, zod parse to 400 `invalid_request`, `InboxError(status, code)`, 404 invisible / 403 forbidden | AD-018, AD-024, 03, 09 | doc in `docs/patterns/backend.md` |
+| CSRF header `x-sb-csrf: 1` on non-GET; browsers only via `/api` proxy | AD-017 | doc in `docs/patterns/web.md` + backend (one line each), rule link AD-017 |
+| Rules in `packages/db/src/<topic>.ts`, shared by api routes, worker and CLI | 05 (Renato), 08, 09, 13, 18 | doc in `docs/patterns/backend.md` |
+| Queue names + zod job schemas in `@superbaileys/shared`; job options; idempotent consumers; concurrency 1 for order | AD-005, AD-011, AD-013, AD-014 | doc in `docs/patterns/backend.md` |
+| Retried job must not repeat a side effect (AI reply twice, send twice) | 16 review 1-3, 02 review 4 | doc in `docs/side-effects.md` (recurring findings) |
+| Realtime: ids-only event on `rt:events`, browser refetches | AD-016, 08 door 3, 09 door 2 | doc in `docs/patterns/backend.md` + `docs/architecture.md` |
+| Audit row per configuration change, `<entity>.<verb>`, no secrets in `detail`, sentence in `auditSentence` | AD-025, 09 door 3, 11 door 4 | doc in `docs/patterns/backend.md`; guard in `docs/side-effects.md` |
+| Secrets encrypted with HKDF(`APP_SECRET`, info `<table>/v1`) AES-GCM | AD-010, AD-034, AD-038 | doc in `docs/patterns/backend.md` |
+| Outbound HTTP only through `@superbaileys/ai` guard (SSRF), `AI_PRIVATE_HOSTS` | AD-034, AD-038 | link only (AD-034) from `packages/ai/AGENTS.md` |
+| Baileys pinned and only in `apps/wa-gateway`; real-phone check | AD-012 | link only from `apps/wa-gateway/AGENTS.md`; side-effects row |
+| Session control by desired state + lock | AD-009 | link only from `apps/wa-gateway/AGENTS.md` |
+| Media through gateway, S3 key layout, served only by api | AD-019, AD-020, AD-021 | link only; drawn in `docs/architecture.md` |
+| Per-area Portuguese error map `<area>ErrorText(code)` in `apps/web/lib` | 05, 08, 09, 11, 13 | doc in `docs/patterns/web.md`; side-effects row |
+| `useRunner` / `ErrorLine`, `Modal`, `Tip`, shortcuts registry, CSS per area, glass tokens | AD-037, ui-guidelines | `useRunner`/CSS doc in `docs/patterns/web.md`; the rest link only (ui-guidelines) |
+| Screen shows done only after the api accepted; stale controls after an action | 09 review 1, 10 review, 13 review 2-3 | doc in `docs/side-effects.md` (recurring findings) |
+| Concurrent edits must not overwrite a colleague's change | 08 review 1-2 | doc in `docs/side-effects.md` (recurring findings) |
+| Archived company / blocked agency drop out of access | AD-018, 03 review 2 | doc in `docs/side-effects.md` (role and access row) |
+| Pagination by cursor with stable tie-break | 05 review F3 | doc in `docs/patterns/backend.md` (lists) |
+| Tests: real Postgres/Redis/S3 via `TEST_*`, files one at a time, FakeSocket harness, e2e compose project | AD-008, AD-031, 02 | doc in `docs/patterns/testing.md` |
+| Browser e2e at 1280x800 and 390x844 | AD-031, ui-guidelines | link only from `docs/patterns/testing.md` |
+| Zero-downtime deploy as five Coolify resources; CI deploy order | AD-030 | link only from `docs/architecture.md` (drawing) and README |
+| Factory process (PO proxy, gates, one thread per feature, status.json) | AD-001, AD-002, AD-007 | link only from `AGENTS.md` |
+| Feature order / roadmap decisions | AD-022, AD-023, AD-035 | dropped from patterns: history, listed in `docs/decisions.md` only |
+| Flow JSON versions, bot rules, AI tools | AD-032, AD-033, AD-036, AD-038 | link only from `packages/bot-engine/AGENTS.md`, `apps/worker/AGENTS.md` |
+| Biome renumbers ordered lists in `.specs` markdown | factory memory | doc in `docs/docs-maintenance.md` |
+
 ## Out of scope
 
 | Excluded | Why |
