@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { type ContactPage, contactName, phoneLabel } from '../../lib/crm';
 import {
@@ -8,6 +8,8 @@ import {
   DEAL_STATUS_LABEL,
   type DealItem,
   type DealPage,
+  hasMoreDeals,
+  mergeDealPages,
   moneyLabel,
   parseMoney,
   salesErrorText,
@@ -39,6 +41,89 @@ export function DealSummary({ deal, showStage }: { deal: DealItem; showStage?: b
 }
 
 /**
+ * Every deal of a contact, 50 at a time (32-chat-deals-ids criteria 1-3). Each load fetches pages
+ * 1..n and replaces the list, so a deal that moved, closed or was deleted shows as the server has
+ * it now; `more()` loads one page further; a realtime `deal` event reloads what is shown. An
+ * answer to an older request never replaces a newer one.
+ */
+export function useContactDeals(contactId: string) {
+  const [list, setList] = useState<ReturnType<typeof mergeDealPages> | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // pages shown; pages the latest request asked for (a reload during "Carregar mais" keeps it)
+  const pages = useRef(1);
+  const wanted = useRef(1);
+  const latest = useRef(0);
+
+  const load = useCallback(
+    async (n: number) => {
+      const ticket = ++latest.current;
+      wanted.current = n;
+      try {
+        const got = await Promise.all(
+          Array.from({ length: n }, (_, i) =>
+            api<DealPage>(`/deals?contactId=${contactId}&page=${i + 1}`),
+          ),
+        );
+        if (ticket !== latest.current) return;
+        pages.current = n;
+        setList(mergeDealPages(got));
+        setFailed(false);
+      } catch {
+        if (ticket === latest.current) setFailed(true);
+      }
+    },
+    [contactId],
+  );
+
+  const reload = useCallback(() => load(wanted.current), [load]);
+
+  useEffect(() => {
+    pages.current = 1;
+    wanted.current = 1;
+    setList(null);
+    void load(1);
+  }, [load]);
+
+  useRealtime(
+    (e) => {
+      if (e.kind === 'deal' && (!e.contactId || e.contactId === contactId)) void reload();
+    },
+    () => void reload(),
+  );
+
+  async function more() {
+    setLoadingMore(true);
+    try {
+      await load(pages.current + 1);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  return {
+    deals: list?.items ?? null,
+    openTotal: list?.openTotal ?? 0,
+    hasMore: !!list && hasMoreDeals(list),
+    failed,
+    loadingMore,
+    reload,
+    more,
+  };
+}
+
+/** "Carregar mais" under a contact's deals (32-chat-deals-ids criterion 2). */
+export function MoreDeals({ busy, onMore }: { busy: boolean; onMore: () => void }) {
+  return (
+    <p className="more-deals">
+      <button type="button" disabled={busy} aria-busy={busy} onClick={onMore}>
+        {busy ? 'Carregando…' : 'Carregar mais'}
+      </button>
+    </p>
+  );
+}
+
+/**
  * The deals of a contact (criteria 23, 24): open first, then newest change, each linked to its
  * page; with "Novo negócio" pre-filled with the contact and, from the chat, the conversation.
  */
@@ -52,29 +137,8 @@ export function ContactDeals({
   /** The contact page reloads, so "Excluir" goes away (criterion 34). */
   onCreated?: () => void;
 }) {
-  const [deals, setDeals] = useState<DealItem[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { deals, failed, hasMore, loadingMore, reload: load, more } = useContactDeals(contact.id);
   const [creating, setCreating] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      setDeals((await api<DealPage>(`/deals?contactId=${contact.id}`)).items);
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    }
-  }, [contact.id]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  useRealtime(
-    (e) => {
-      if (e.kind === 'deal' && (!e.contactId || e.contactId === contact.id)) void load();
-    },
-    () => void load(),
-  );
 
   return (
     <div className="contact-deals">
@@ -103,6 +167,7 @@ export function ContactDeals({
           ))}
         </ul>
       )}
+      {hasMore && <MoreDeals busy={loadingMore} onMore={() => void more()} />}
       <button type="button" onClick={() => setCreating(true)}>
         <Icon name="plus" size={16} /> Novo negócio
       </button>

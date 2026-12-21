@@ -164,11 +164,38 @@ describe('contact deletion refused for deals (criterion 34, review finding 1)', 
 
 // 10-chat-voice-deals criteria 10, 13.
 describe('chat deals helpers', () => {
-  it('counts only open deals', async () => {
-    const { openDealCount } = await import('../lib/sales');
-    expect(openDealCount([{ status: 'open' }, { status: 'open' }, { status: 'won' }])).toBe(2);
-    expect(openDealCount([{ status: 'lost' }])).toBe(0);
-    expect(openDealCount([])).toBe(0);
+  // 32-chat-deals-ids criteria 2, 3: the open count comes from the server (api test).
+  const deal = (id: string, status: 'open' | 'won' = 'open') =>
+    ({ id, status, title: id }) as unknown as import('../lib/sales').DealItem;
+
+  it('merges pages 1..n: each deal once, the later copy wins, counts from the last page', async () => {
+    const { mergeDealPages } = await import('../lib/sales');
+    // "b" moved from page 2 to page 1 between the two fetches, and was won meanwhile
+    const merged = mergeDealPages([
+      { items: [deal('a'), deal('b')], total: 4, openTotal: 4 },
+      { items: [deal('b', 'won'), deal('c'), deal('d')], total: 4, openTotal: 3 },
+    ]);
+    expect(merged.items.map((d) => `${d.id}:${d.status}`)).toEqual([
+      'a:open',
+      'b:won',
+      'c:open',
+      'd:open',
+    ]);
+    expect(merged).toMatchObject({ total: 4, openTotal: 3 });
+    expect(mergeDealPages([])).toEqual({ items: [], total: 0, openTotal: 0 });
+  });
+
+  it('a reload lists only what the server has now (a deleted deal is gone)', async () => {
+    const { mergeDealPages } = await import('../lib/sales');
+    const merged = mergeDealPages([{ items: [deal('a')], total: 1, openTotal: 1 }]);
+    expect(merged.items.map((d) => d.id)).toEqual(['a']);
+  });
+
+  it('shows "Carregar mais" only while fewer deals are listed than the total', async () => {
+    const { hasMoreDeals } = await import('../lib/sales');
+    expect(hasMoreDeals({ items: new Array(50), total: 55 })).toBe(true);
+    expect(hasMoreDeals({ items: new Array(55), total: 55 })).toBe(false);
+    expect(hasMoreDeals({ items: [], total: 0 })).toBe(false);
   });
 
   it('links the funnel by company and contact id', async () => {

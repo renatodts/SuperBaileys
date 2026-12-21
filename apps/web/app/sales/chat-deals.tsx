@@ -1,20 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import {
   type Board,
   DEAL_STATUS_LABEL,
   type DealItem,
-  type DealPage,
   funnelHref,
   moneyLabel,
-  openDealCount,
 } from '../../lib/sales';
-import { useRealtime } from '../chrome';
 import { ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
-import { NewDealDialog, personLabel } from './deals';
+import { MoreDeals, NewDealDialog, personLabel, useContactDeals } from './deals';
 
 interface ChatContact {
   id: string;
@@ -37,33 +34,13 @@ export function ChatDeals({
   companyId: string;
   conversationId: string;
 }) {
-  const [deals, setDeals] = useState<DealItem[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  // Criterion 10: another person's change to this contact's deals refreshes the count; the
+  // count is the server's, over every page (32-chat-deals-ids criterion 1).
+  const all = useContactDeals(contact.id);
+  const { deals, failed, reload: load } = all;
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      setDeals((await api<DealPage>(`/deals?contactId=${contact.id}`)).items);
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    }
-  }, [contact.id]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  // Criterion 10: another person's change to this contact's deals refreshes the count.
-  useRealtime(
-    (e) => {
-      if (e.kind === 'deal' && (!e.contactId || e.contactId === contact.id)) void load();
-    },
-    () => void load(),
-  );
-
-  const count = deals ? openDealCount(deals) : 0;
+  const count = all.openTotal;
 
   return (
     <>
@@ -89,6 +66,7 @@ export function ChatDeals({
           deals={deals}
           failed={failed}
           reload={load}
+          more={all.hasMore ? { busy: all.loadingMore, run: () => void all.more() } : null}
           onNew={() => setCreating(true)}
           onClose={() => setOpen(false)}
         />
@@ -115,6 +93,7 @@ function DealsDialog({
   deals,
   failed,
   reload,
+  more,
   onNew,
   onClose,
 }: {
@@ -123,6 +102,7 @@ function DealsDialog({
   deals: DealItem[] | null;
   failed: boolean;
   reload: () => Promise<void>;
+  more: { busy: boolean; run: () => void } | null;
   onNew: () => void;
   onClose: () => void;
 }) {
@@ -218,6 +198,7 @@ function DealsDialog({
             ))}
           </ul>
         )}
+        {more && <MoreDeals busy={more.busy} onMore={more.run} />}
         <div className="row-actions">
           <button type="button" className="primary" onClick={onNew}>
             <Icon name="plus" size={16} /> Novo negócio
