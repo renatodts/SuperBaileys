@@ -143,7 +143,14 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
       return reply.code(429).send({ error: 'too_many_attempts' });
     }
     const b = body(
-      z.object({ code: z.string().max(200), name: name80, email: z.string().max(320), password }),
+      z.object({
+        code: z.string().max(200),
+        name: name80,
+        email: z.string().max(320),
+        password,
+        // 45-default-org criterion 4: names the default agency and company
+        companyName: name80,
+      }),
       req,
     );
     if (!(await setupNeeded(db))) return reply.code(409).send({ error: 'already_set_up' });
@@ -157,7 +164,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     if (result.status === 'exists') return reply.code(409).send({ error: 'already_set_up' });
     if (result.status === 'email_taken') return reply.code(409).send({ error: 'email_taken' });
     await redis.del(SETUP_KEY);
-    const me = await startSession(req, reply, result.userId, null);
+    const me = await startSession(req, reply, result.userId, result.agencyId);
     return reply.code(201).send(me);
   });
 
@@ -186,7 +193,9 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
           name: name80,
           slug: z.string().regex(SLUG),
           limits: limitsBody.default({}),
-          masterEmail: z.string().max(320),
+          masterEmail: z.string().max(320).optional(),
+          // 45-default-org criterion 8: the super-admin is the first master, no invitation
+          masterSelf: z.boolean().optional(),
         }),
         req,
       );

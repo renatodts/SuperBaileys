@@ -20,13 +20,14 @@ try {
   const ids = await withSystem(owner.db, async (tx) => {
     const [agency] = await tx
       .insert(schema.agencies)
-      .values({ name: 'Agência E2E', slug: 'e2e' })
+      // a set-up install: the default agency and company (45-default-org)
+      .values({ name: 'Agência E2E', slug: 'e2e', isDefault: true })
       .returning();
     if (!agency) throw new Error('seed');
     const [main, other] = await tx
       .insert(schema.companies)
       .values([
-        { agencyId: agency.id, name: 'Romantize' },
+        { agencyId: agency.id, name: 'Romantize', isDefault: true },
         { agencyId: agency.id, name: 'Outra Empresa' },
       ])
       .returning();
