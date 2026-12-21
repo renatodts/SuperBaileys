@@ -166,6 +166,19 @@ test('"Marcar como lida" shows on a conversation of nobody and keeps the last ch
   const mine = await control('Marcar como lida');
   await expect(mine).toHaveAttribute('aria-checked', 'true');
   await expect(mine).toHaveAccessibleDescription('');
+  if (!phone) {
+    // a live refresh that changes the owner keeps the focus on the switch
+    await page.route(`**/api/conversations/${secondConversationId}`, async (route) => {
+      const response = await route.fetch();
+      const json = { ...(await response.json()), owner: { type: 'bot', id: null, name: 'Bot' } };
+      await route.fulfill({ response, json });
+    });
+    await mine.focus();
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(mine).toHaveAccessibleDescription('Vale para os seus atendimentos.');
+    await expect(mine).toBeFocused();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  }
   expect((await save(false)).status()).toBe(200);
 });
 

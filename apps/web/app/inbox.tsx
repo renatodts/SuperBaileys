@@ -1078,16 +1078,6 @@ function Chat({
     );
   }
 
-  const markReadSwitch = (
-    <Switch
-      className="mark-read"
-      label={MARK_READ_LABEL}
-      checked={markRead}
-      busy={savingMarkRead}
-      onChange={(next) => void toggleMarkRead(next)}
-      {...(markReadHere ? {} : { describedBy: 'mark-read-hint' })}
-    />
-  );
   const ownerLine =
     detail.status === 'open'
       ? `Em atendimento por ${detail.owner.id === me.user.id ? 'você' : (detail.owner.name ?? 'alguém')}`
@@ -1147,16 +1137,19 @@ function Chat({
           </div>
         ) : (
           <div className="actions">
-            {markReadHere ? (
-              markReadSwitch
-            ) : (
-              <Tip label={MARK_READ_HINT}>
-                {markReadSwitch}
-                <span id="mark-read-hint" hidden>
-                  {MARK_READ_HINT}
-                </span>
-              </Tip>
-            )}
+            <Tip label={MARK_READ_HINT} off={markReadHere}>
+              <Switch
+                className="mark-read"
+                label={MARK_READ_LABEL}
+                checked={markRead}
+                busy={savingMarkRead}
+                onChange={(next) => void toggleMarkRead(next)}
+                {...(markReadHere ? {} : { describedBy: 'mark-read-hint' })}
+              />
+              <span id="mark-read-hint" hidden>
+                {MARK_READ_HINT}
+              </span>
+            </Tip>
             {detail.contact && (
               <ChatDeals
                 contact={detail.contact}
