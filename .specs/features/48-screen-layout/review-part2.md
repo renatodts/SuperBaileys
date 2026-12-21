@@ -1,4 +1,5 @@
 verified_sha: c8cac1a430264d0528b81afa551adb3b695b07d3
+fix_pass_sha: f24457670dfa1797e03eb152edb4ddb677117ce6
 
 # Review, part 2 (S5-S8, criteria 14-22)
 
@@ -41,42 +42,42 @@ part touches money, stock, deal positions or the api. The findings are small scr
 
 ### Capture: Team › Companies, 390x844 (`mara@`, `/team`)
 
-| Thing drawn                                  | Capture                                                    | Running screen                                                                              | Result  |
-| -------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------- |
-| Top bar (hamburger, logo, "SuperBaileys", MA, exit) | as captured                                         | identical                                                                                   | same    |
-| Page title "Equipe"                          | 26 px bold, y≈99                                           | identical                                                                                   | same    |
-| Tabs Empresas / Pessoas / Convites / Marca / Auditoria | two rows, "Empresas" selected (white pill)        | identical                                                                                   | same    |
-| Card "Empresas" title                        | below the button, own row, y≈293                           | same row as the button, top-aligned at y≈261, about 8 px above the button's centre          | differs |
-| "Adicionar empresa" button                   | right, y≈269                                               | right, y≈269                                                                                 | same    |
-| Card height / bottom edge                    | bottom y≈735                                               | bottom y≈705 (30 px shorter, from the title row)                                             | differs |
-| Company card "Riviera" + "Principal" badge | label "Empresa", name, green badge with dot               | identical, 30 px higher                                                                      | same    |
-| "Pessoas" / "1"                              | label and value                                            | identical                                                                                    | same    |
-| "Renomear" / "Arquivar" buttons              | pill buttons, left                                         | identical                                                                                    | same    |
-| Company card "Outra Empresa"                 | as above, no badge                                         | identical                                                                                    | same    |
-| Spacing between company cards, row heights   | ~12 px gap                                                 | identical                                                                                    | same    |
-| Fits in the window                           | everything visible, no horizontal scroll                   | everything visible, no horizontal scroll                                                     | same    |
+| Thing drawn                                            | Capture                                     | Running screen                                                                     | Result  |
+| ------------------------------------------------------ | ------------------------------------------- | ---------------------------------------------------------------------------------- | ------- |
+| Top bar (hamburger, logo, "SuperBaileys", MA, exit)    | as captured                                 | identical                                                                          | same    |
+| Page title "Equipe"                                    | 26 px bold, y≈99                            | identical                                                                          | same    |
+| Tabs Empresas / Pessoas / Convites / Marca / Auditoria | two rows, "Empresas" selected (white pill)  | identical                                                                          | same    |
+| Card "Empresas" title                                  | below the button, own row, y≈293            | same row as the button, top-aligned at y≈261, about 8 px above the button's centre | differs |
+| "Adicionar empresa" button                             | right, y≈269                                | right, y≈269                                                                       | same    |
+| Card height / bottom edge                              | bottom y≈735                                | bottom y≈705 (30 px shorter, from the title row)                                   | differs |
+| Company card "Riviera" + "Principal" badge           | label "Empresa", name, green badge with dot | identical, 30 px higher                                                            | same    |
+| "Pessoas" / "1"                                        | label and value                             | identical                                                                          | same    |
+| "Renomear" / "Arquivar" buttons                        | pill buttons, left                          | identical                                                                          | same    |
+| Company card "Outra Empresa"                           | as above, no badge                          | identical                                                                          | same    |
+| Spacing between company cards, row heights             | ~12 px gap                                  | identical                                                                          | same    |
+| Fits in the window                                     | everything visible, no horizontal scroll    | everything visible, no horizontal scroll                                           | same    |
 
 ### Capture: Admin › Agencies, 390x844 (`sara@`, `/admin`)
 
-| Thing drawn                                                  | Capture                                  | Running screen                                                             | Result  |
-| ------------------------------------------------------------ | ---------------------------------------- | -------------------------------------------------------------------------- | ------- |
-| Top bar (SA avatar)                                          | as captured                              | identical                                                                  | same    |
-| Page title "Administração da plataforma"                     | one line                                 | identical                                                                  | same    |
-| Tabs Agências / Pessoas / IA / Auditoria                     | two rows, "Agências" selected            | identical                                                                  | same    |
-| Card title "Agência E2E"                                     | under "Editar", own row, y≈293           | same row as "Editar", top-aligned at y≈261                                 | differs |
-| "Editar" button                                              | right, y≈269                             | right, y≈269                                                               | same    |
-| Facts Status ("Ativa" green badge), Domínio "—", Empresas "2 / sem limite" | first facts row            | identical                                                                  | same    |
-| Facts Números "1 / sem limite", Usuários "2 / sem limite"    | second facts row                         | identical                                                                  | same    |
-| Card bottom / "Adicionar agência" position                   | card ends y≈447, button y≈476            | card ends y≈417, button y≈446                                              | differs |
-| "Adicionar agência" button style                             | outlined pill, left                      | identical                                                                  | same    |
-| Fits in the window                                           | yes                                      | yes                                                                        | same    |
+| Thing drawn                                                                | Capture                        | Running screen                             | Result  |
+| -------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------ | ------- |
+| Top bar (SA avatar)                                                        | as captured                    | identical                                  | same    |
+| Page title "Administração da plataforma"                                   | one line                       | identical                                  | same    |
+| Tabs Agências / Pessoas / IA / Auditoria                                   | two rows, "Agências" selected  | identical                                  | same    |
+| Card title "Agência E2E"                                                   | under "Editar", own row, y≈293 | same row as "Editar", top-aligned at y≈261 | differs |
+| "Editar" button                                                            | right, y≈269                   | right, y≈269                               | same    |
+| Facts Status ("Ativa" green badge), Domínio "—", Empresas "2 / sem limite" | first facts row                | identical                                  | same    |
+| Facts Números "1 / sem limite", Usuários "2 / sem limite"                  | second facts row               | identical                                  | same    |
+| Card bottom / "Adicionar agência" position                                 | card ends y≈447, button y≈476  | card ends y≈417, button y≈446              | differs |
+| "Adicionar agência" button style                                           | outlined pill, left            | identical                                  | same    |
+| Fits in the window                                                         | yes                            | yes                                        | same    |
 
 ## Reply Q5 and criteria, as run
 
 - Q5 / criterion 21, phone: Bia Cliente, owned by ana. The header shows "Resolver" as the
   primary action, then "Mais opções". The menu reads [Negócios, Contato, Transferir, Devolver,
-  Marcar como lida (`menuitemcheckbox`)]. On desktop the same conversation shows [Negócios,
-  Contato, Transferir, Devolver, Resolver] plus the switch, so nothing is missing and the order
+Marcar como lida (`menuitemcheckbox`)]. On desktop the same conversation shows [Negócios,
+Contato, Transferir, Devolver, Resolver] plus the switch, so nothing is missing and the order
   is kept. Group "Clientes VIP" (resolved): "Reabrir" is the primary action and the menu holds
   [Grupo]. Desktop shows [Grupo, Reabrir]. Matches.
 - Criterion 14: card titles in DOM order are Campos, Atendimento, Etiquetas, Negócios, Conversas,
