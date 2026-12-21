@@ -100,7 +100,7 @@ timestamp and the id as a tie-break, and compare the cursor in the database, not
 
 - New env var: add it to the process schema in `packages/config/src/env.ts` and read it only via
   `loadConfig` (AD-008); then `.env.example` (a config test compares them), `docker-compose.yml`,
-  the Coolify apps (AD-030) and the README. See [side effects](../side-effects.md#checklist).
+  the Coolify apps (AD-030) and the [self-hosting guide](../self-hosting.md). See [side effects](../side-effects.md#checklist).
 - Logs only through `createLogger`; log ids, codes and counts, never message text, contact data,
   keys or a failed query's parameters (AD-006).
 - A stored secret is encrypted with `createSecretCipher(APP_SECRET, '<table>/v1')`

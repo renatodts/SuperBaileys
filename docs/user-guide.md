@@ -1,0 +1,181 @@
+# Using SuperBaileys
+
+Manage WhatsApp conversations, contacts, sales and optional automation for yourself or a team.
+
+| Section                                                                             | What                                             |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------ |
+| [Shared inbox](#shared-inbox)                                                       | Direct messages, groups, files and private notes |
+| [CRM and sales](#crm-and-sales)                                                     | Contact details and deals                        |
+| [Bots and AI agents](#bots-and-ai-agents)                                           | Flows, handoffs, tools and transcription         |
+| [AI providers (connections and AI agents)](#ai-providers-connections-and-ai-agents) | Provider keys, usage limits and LiteLLM          |
+
+## Shared inbox
+
+After [linking a number](self-hosting.md#first-conversation), sign in at `/login` to see live conversations across your assigned companies. Choose **Take ownership**
+or reply to take a conversation. You can transfer it, return it to the queue with **Return to queue**,
+leave a private note or resolve it. A new customer message reopens a resolved conversation.
+
+**Read receipts are opt-in for each agent.** WhatsApp shows blue ticks only while the assigned
+agent has the conversation open with **Mark as read** enabled. Replying alone leaves the
+read status unchanged.
+
+**WhatsApp groups** the number is in show under **Groups**, with the author of each message and a
+side panel listing the participants. A group moves to the waiting queue only when a message
+mentions the business, mentions everyone or replies to one of your messages. Type `@` to mention a
+participant, or pick **Everyone** to notify the whole group. Group photos and stickers show at
+once; other group files download when an agent clicks the download button.
+
+**Bots in groups** are off until a company admin picks a flow in the group's side panel (**Bot in
+the group**), optionally with keywords and a list of who may or may not call it. The flow then
+answers whoever mentions the number (or writes a keyword), quoting their message, and follows only
+that person until the flow ends. It stays quiet while an agent has the group, for two hours after
+an agent or the phone wrote there, and past its limits (6 runs and 20 bot messages per group per
+hour). In groups a flow never reads or saves CRM data.
+
+<details>
+<summary>Session limits, attachments and voice notes</summary>
+
+Sessions last 30 days. Ten failed attempts per address and email, or 30 per email, lock that
+login for 15 minutes.
+
+The gateway stores incoming images, audio, videos, documents and stickers in S3. Files above
+`WA_MEDIA_MAX_MB` (64 MB by default) and downloads still pending after 24 hours appear as
+unavailable. The API checks access to the conversation before serving media. Images display
+inline, audio and video play in the chat, and documents are available for download.
+
+Agents can attach images, documents and audio up to 16 MB, add captions to images and documents,
+or record a voice note. The API uses FFmpeg to convert voice notes to Ogg/Opus and serves MP4
+audio to browsers without Ogg support.
+
+</details>
+
+## CRM and sales
+
+**Contacts** creates a customer record for each company when the first message arrives. Agents
+can also add contacts manually or preview a CSV import before applying it. Matching records are
+updated in place. Open the contact beside a chat to edit the name, phone number, tags and custom
+fields (text, number, date or list). The history records each change.
+
+**Sales** tracks deals on a Kanban board. The default stages are New, Qualification, Proposal
+and Negotiation. Each company can edit its stages. Create a deal from the conversation header,
+assign an owner and enter a value in BRL. Each deal keeps its contact, optional conversation,
+change history and reason for winning or losing.
+
+## Bots and AI agents
+
+Bots are optional. A bot can reply until a person takes ownership of the conversation.
+
+- **Flows** (`/bots`) combine messages, menus, questions, conditions, tags, handoffs and end steps.
+  A company admin can save answers to contact fields, test a flow, set business hours and entry
+  conditions, and assign one bot per number. A handoff leaves a private summary for the team.
+  Disable bots for a contact or just the current chat in the contact panel.
+  A first message that already asks for a person (the flow's handoff words) gets only the handoff
+  reply. After a run ends, the bot waits 12 hours by default before answering again.
+  You can change this delay under **Resume after**. Each conversation allows up to three runs a day.
+- **Simulate typing** (per flow, off by default) makes the bot answer like a person:
+  each reply waits a random time between the flow's **Minimum wait** and **Maximum wait** seconds (1 to 120),
+  shows "typing…" on the customer's phone for a time that fits the text, and a turn with several
+  texts arrives as separate messages. The panel shows each planned reply with "Bot waiting" or
+  "Bot typing…"; when a person takes, moves or answers the conversation, or the bot is switched
+  off, the planned replies are not sent. It covers the flow's AI chat answers and group bots too.
+  The test chat answers at once.
+- **Reports** (`/bots/reports`) show, per flow and period (last 7, 30 or 90 days or
+  custom dates, in the company's time zone), how many runs each flow had, finished, handed off,
+  ended without an answer or with an error, lost to an attendant or were interrupted. Group by
+  the flow a run started in or the flow it ended in after bridges; open a row for its end reasons.
+- **AI chat** gives an agent a goal and a set of routes. The agent can continue the current
+  flow, switch flows, hand the chat to a person or return no decision. Only the worker calls
+  the model.
+- **[AI agents and connections](#ai-providers-connections-and-ai-agents)** let admins configure
+  tools for selected contact fields and tags, deal creation and movement, time, calculations,
+  page retrieval and web search. Skills load company or global instructions on demand.
+  The **Internal note** tool lets an agent leave the team a note in the chat, signed with the AI
+  agent and the flow (at most one per reply and 3 per run). Contact fields and tags
+  that the AI fills on its own can be switched off for one contact in the contact panel, or for a
+  whole company on the AI agents tab; the bot keeps answering either way.
+- **MCP servers** (`/bots/mcp`) connect AI agents to the company's other systems
+  (stock, schedule, orders) through remote MCP servers (Streamable HTTP). A company admin adds
+  the server's `https://` address and optional headers (stored encrypted, shown only by their
+  last 4 characters), discovers its tools and ticks them per agent on the agent page. Tools the
+  server marks read-only run for real in the test chat; the others are only described there. In a real
+  conversation a tool that may change something is recorded before the call and never repeated
+  with the same arguments in that run. Groups never get MCP tools.
+- **Knowledge base** (`/bots/knowledge`) holds a company's documents for its AI agents:
+  pasted text (up to 200,000 characters), a PDF with selectable text (up to 10 MB; scanned PDFs
+  have no text to read) or one public web page, which **Refresh** reads again. A company admin
+  or a master manages them; each company has up to 200 documents and 2,000,000 characters. An
+  agent with the default tool **Search knowledge base** searches them (Portuguese full-text search, the 5
+  best passages) in real conversations, groups included, and in the test chat. Anything in the base can
+  be quoted to customers, so keep internal information out of it. Nothing is sent to an AI
+  provider while documents are stored or searched.
+- **Admin → AI** lets the super-admin control default tools and search limits. Web search stays
+  off until a provider is configured. Choose Tavily or a self-hosted SearXNG instance and set
+  daily limits per company and monthly limits per installation.
+  It also publishes global MCP servers (any address the guard allows, `AI_PRIVATE_HOSTS`
+  included) with a daily call limit per company (default 200, 0 blocks). Agency masters can hide
+  a global MCP server or global skill for their whole agency on its list, and a default tool on
+  Bots › AI connections.
+- **Transcription** (`/bots/transcription`) turns a company's received and sent voice
+  notes into text under the player, and AI agents read that text instead of an audio placeholder.
+  It is off until a company admin turns it on and picks one of the agency's AI connections that
+  serves transcription (OpenAI, Groq, Mistral AI, Cloudflare Workers AI, LiteLLM or an
+  OpenAI-compatible server) and a model (for example `whisper-large-v3-turbo` on Groq,
+  `voxtral-mini-latest` on Mistral AI, or `@cf/openai/whisper-large-v3-turbo` on
+  Cloudflare; the worker converts audio to MP3 for Mistral and Cloudflare). Only the selected provider receives the audio. Each connection has a monthly limit of audio minutes per company (default
+  300; 0 blocks). Synced history is transcribed only when someone presses **Transcribe** on it.
+  To clear the company's saved connection, choose **None** under **Bots → Transcription**.
+  The worker reads audios from S3, so it needs the same `S3_*` variables as the gateway; without
+  them it still boots and logs a warning, and every transcription fails as not stored.
+
+Before enabling a bot on a live number, run step 7 of the [go-live check](self-hosting.md#go-live-check-with-a-real-phone).
+
+## AI providers (connections and AI agents)
+
+Agency masters add the agency's AI providers in **Bots › AI connections**:
+pick a preset (OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, Mistral AI, Cloudflare Workers
+AI, LiteLLM, Ollama or any OpenAI-compatible URL), paste the agency's key and press **Test**. The key is stored encrypted with
+`APP_SECRET` and only its last 4 characters are ever shown again. Each connection has a monthly token
+limit per company (default 2,000,000; 0 blocks), and the same page shows this month's use by company.
+Company admins then create **AI agents** (model, instructions, temperature, maximum tokens) and
+try them in the editor's **Test** chat. A flow's **AI chat** step hands a WhatsApp
+conversation to an agent ([Bots and AI agents](#bots-and-ai-agents)).
+
+**Deleting a connection.** If an AI agent uses the connection or a company has transcription
+enabled on it, the panel lists the agents and companies that block deletion. Switch those
+agents to another connection and change or disable transcription for those companies first.
+If only companies with transcription turned off have selected the connection, deleting it
+also clears their saved selection. If an archived company still references the connection,
+restore that company first so you can review its settings.
+
+A connection's preset cannot be changed later: a Mistral connection created as a custom URL must be
+created again with the Mistral AI preset to get its transcription settings. A Cloudflare
+connection needs the account's address, `https://api.cloudflare.com/client/v4/accounts/<account
+id>/ai/v1`, and an API token with Workers AI permission. Cloudflare's free daily
+allocation (about 214 audio minutes of Whisper a day) belongs to the agency's own Cloudflare
+account and is shared by every company using that connection; SuperBaileys does not guarantee it.
+Mistral answers keys of accounts without a paid plan or credits with 402. Free provider
+plans (Groq's free tier, Cloudflare's daily allocation) have low rate limits and may use what they receive
+under their own terms; customer voice notes and messages are personal data, so choosing such a
+plan is the agency's call.
+
+Connections may only reach public addresses. To use a LiteLLM or Ollama running in this Compose stack,
+list its host name in `AI_PRIVATE_HOSTS` (e.g. `litellm,ollama`); nothing else on the internal
+network is reachable.
+
+<details>
+<summary>Configure the optional LiteLLM proxy</summary>
+
+1. In `.env` set `LITELLM_MASTER_KEY` (starts with `sk-`), the provider keys you use
+   (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`) and `AI_PRIVATE_HOSTS=litellm`.
+2. Copy `infra/litellm/config.example.yaml` to `infra/litellm/config.yaml`, list your models and set
+   `LITELLM_CONFIG=./infra/litellm/config.yaml` (without it the example file is used).
+3. `docker compose --profile ai up -d` starts `litellm` (port 4000, internal network only) next to
+   the other services; restart the api once so it reads `AI_PRIVATE_HOSTS`.
+4. In **AI connections** add a "LiteLLM" connection (its base URL comes filled in as host `litellm`,
+   port 4000, path `/v1`, over http) with `LITELLM_MASTER_KEY` as the key, and press **Test**:
+   it lists the `model_name`s of your config.
+
+When LiteLLM runs without a database, a wrong key can return HTTP 400 with
+`No connected db.` Check `LITELLM_MASTER_KEY` if you see that response.
+
+</details>
