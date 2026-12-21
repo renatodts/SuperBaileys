@@ -3,8 +3,11 @@
  * the panel only decides when the conversation counts as read: open on screen, tab visible.
  */
 
-/** The checkbox shows only to the person the open conversation is assigned to (criterion 15). */
-export function showMarkReadBox(
+/**
+ * Whether the open conversation is assigned to the viewer, so the switch acts on it (criterion
+ * 15). It shows everywhere; where this is false it carries `MARK_READ_HINT`.
+ */
+export function markReadApplies(
   detail: { status: string; owner: { type: string; id: string | null } },
   userId: string,
 ): boolean {
@@ -21,6 +24,10 @@ export function shouldCallRead(o: {
 }
 
 export const MARK_READ_LABEL = 'Marcar como lida';
+/** Beside the switch on a conversation the viewer is not handling. */
+export const MARK_READ_HINT = 'Vale para os seus atendimentos.';
+/** The same hint inside the label of the phone menu item, where a tooltip never shows. */
+export const MARK_READ_LABEL_ELSEWHERE = 'Marcar como lida nos meus atendimentos';
 export const MARK_READ_SAVE_ERROR = 'Não foi possível salvar. Tente de novo.';
 
 /**
