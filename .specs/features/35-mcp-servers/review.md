@@ -1,5 +1,5 @@
 verified_sha: c461fcb887844e954416da6faa5f4b4e02d1ac28
-fix_pass_sha: 2a9317d4a7b1f0c80c731eef5e177662048adc5c
+fix_pass_sha: 7ebf2c55f3cb553a2004f379085c5448e8c389a3
 
 # Review: 35-mcp-servers
 
