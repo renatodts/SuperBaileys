@@ -224,6 +224,8 @@ flowchart LR
 3. Needs `DEVOPS_URL` and `DEVOPS_TOKEN`; skips without them. Deploys only the run's commit: stops
    when `main` has moved on before it starts, fails when it cannot check, and pins each app's Git
    Commit SHA to the tested commit before queueing it, so Coolify checks out that commit (AD-049).
+   The apps stay pinned, so a Redeploy in Coolify rebuilds the last tested commit. A token without
+   `write` keeps the AD-040 path while every app is on `HEAD` and fails once an app is pinned.
 4. The api deploys first because it migrates; migrations stay backward compatible. The other three
    are pinned and queued only after the api finished at the tested commit.
 5. Rolling updates for web and gateway (the Redis lock makes the overlap safe); the worker stops first.
