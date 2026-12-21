@@ -48,7 +48,11 @@ How the panel's code is put together; look, focus, keyboard and tooltips are in 
 ## Components and styles
 
 - `Modal`, `Tabs`, `useRunner`, `ErrorLine` in `app/ui.tsx`; `Icon` in `app/visual.tsx`; `Tip` and
-  keycaps in `app/keys.tsx`.
+  keycaps in `app/keys.tsx`; `Drawer` (side panel with swipe gestures) from `@superbaileys/ui`.
+- A component shared across screens goes to `packages/ui` with the shape of AD-054: `.tsx`, pure
+  rules in a `.ts` with tests, and a `.css` imported once in `app/layout.tsx`.
+- Main navigation items come only from `navItems(me)` (`lib/nav.ts`), for the rail, the tablet row and
+  the phone drawer.
 - Tokens and the "Glass" look in `app/base.css`; one stylesheet per area (`inbox.css`,
   `sales.css`, `bots.css`, `settings.css`). Rules for the conversation header must be
   `.chat > header`, or they also hit headers of panels and dialogs inside the chat.

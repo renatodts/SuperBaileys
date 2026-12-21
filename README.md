@@ -467,7 +467,7 @@ packages/
   bot-engine   flow execution, AI prompt and tools (pure)
   ai           model provider client, tool loop, SSRF guard, web tools
   channel      placeholder (Baileys lives only in apps/wa-gateway)
-  ui           placeholder (panel components live in apps/web)
+  ui           shared panel components (side drawer, swipe rules; AD-054)
 e2e/           browser tests (Playwright)
 docs/          architecture, decisions index, patterns, side-effects checklist
 ```
