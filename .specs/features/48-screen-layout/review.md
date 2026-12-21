@@ -69,34 +69,34 @@ Any `ChipsInput` placed above or before its form's submit button has the same ex
 
 Running screen: `/tmp/rev48/phone-team-companies.png`.
 
-| Thing drawn | Result |
-| --- | --- |
-| Hamburger icon top left, logo, "SuperBaileys" | same |
-| Avatar "MA" (green tint), logout icon top right | same |
-| Title "Equipe", bold, left aligned | same |
-| Tabs on two rows: "Empresas" (selected, white pill), "Pessoas", "Convites" / "Marca", "Auditoria" in a grey rounded group | same |
-| White rounded card with the title "Empresas" and "Adicionar empresa" (outlined pill) at top right | same |
-| Company card 1: "Empresa" small label, "Riviera", green badge "● Principal" | same |
-| "Pessoas" label, "1" | same |
-| "Renomear" and "Arquivar" outlined pill buttons, left aligned | same |
-| Company card 2: "Empresa", "Outra Empresa" without a badge, "Pessoas" "1", "Renomear", "Arquivar" | same |
-| Spacing between cards (about 12 px) and row heights (buttons about 38 px) | same |
-| Everything fits in the window width, with no sideways scroll and empty space below the card | same |
+| Thing drawn                                                                                                               | Result |
+| ------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Hamburger icon top left, logo, "SuperBaileys"                                                                             | same   |
+| Avatar "MA" (green tint), logout icon top right                                                                           | same   |
+| Title "Equipe", bold, left aligned                                                                                        | same   |
+| Tabs on two rows: "Empresas" (selected, white pill), "Pessoas", "Convites" / "Marca", "Auditoria" in a grey rounded group | same   |
+| White rounded card with the title "Empresas" and "Adicionar empresa" (outlined pill) at top right                         | same   |
+| Company card 1: "Empresa" small label, "Riviera", green badge "● Principal"                                             | same   |
+| "Pessoas" label, "1"                                                                                                      | same   |
+| "Renomear" and "Arquivar" outlined pill buttons, left aligned                                                             | same   |
+| Company card 2: "Empresa", "Outra Empresa" without a badge, "Pessoas" "1", "Renomear", "Arquivar"                         | same   |
+| Spacing between cards (about 12 px) and row heights (buttons about 38 px)                                                 | same   |
+| Everything fits in the window width, with no sideways scroll and empty space below the card                               | same   |
 
 ### Capture inventory - Admin › Agencies at 390x844 (`evidence/admin-agencies-phone-before.png`), super-admin `sara@`
 
 Running screen: `/tmp/rev48/phone-admin-agencies.png`.
 
-| Thing drawn | Result |
-| --- | --- |
-| Hamburger, logo, "SuperBaileys", avatar "SA", logout icon | same |
-| Title "Administração da plataforma" on one line | same |
-| Tabs: "Agências" (selected), "Pessoas", "IA" / "Auditoria" | same |
-| Card "Agência E2E" with "Editar" (outlined pill) at top right | same |
-| Facts: "Status" with the green badge "● Ativa", "Domínio" "—", "Empresas" "2 / sem limite" | same |
-| "Números" "1 / sem limite", "Usuários" "2 / sem limite" on the second row | same |
-| "Adicionar agência" outlined pill under the card, left aligned | same |
-| Spacing, card radius, fits the width, no sideways scroll | same |
+| Thing drawn                                                                                | Result |
+| ------------------------------------------------------------------------------------------ | ------ |
+| Hamburger, logo, "SuperBaileys", avatar "SA", logout icon                                  | same   |
+| Title "Administração da plataforma" on one line                                            | same   |
+| Tabs: "Agências" (selected), "Pessoas", "IA" / "Auditoria"                                 | same   |
+| Card "Agência E2E" with "Editar" (outlined pill) at top right                              | same   |
+| Facts: "Status" with the green badge "● Ativa", "Domínio" "—", "Empresas" "2 / sem limite" | same   |
+| "Números" "1 / sem limite", "Usuários" "2 / sem limite" on the second row                  | same   |
+| "Adicionar agência" outlined pill under the card, left aligned                             | same   |
+| Spacing, card radius, fits the width, no sideways scroll                                   | same   |
 
 The only part 1 change on these screens is the "Eu serei o master desta agência" switch in "Nova
 agência" (`/tmp/rev48/phone-admin-new-agency.png`). It renders as a track and knob, with
