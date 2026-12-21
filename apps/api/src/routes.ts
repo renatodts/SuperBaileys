@@ -80,6 +80,8 @@ import { registerBotRoutes } from './bot-routes.js';
 import { registerBrandingRoutes } from './branding-routes.js';
 import { registerBuilderRoutes } from './builder-routes.js';
 import { registerCrmRoutes } from './crm-routes.js';
+import { createDomainNet, type DomainNet } from './domain-net.js';
+import { registerDomainRoutes } from './domain-routes.js';
 import { registerHttpRoutes } from './http-routes.js';
 import { registerKbRoutes } from './kb-routes.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
@@ -113,6 +115,8 @@ export interface InboxDeps {
   queueTimeoutMs?: number;
   /** S3 and ffmpeg for inbox media (04-inbox-media); absent in tests that do not need them. */
   media?: MediaDeps;
+  /** Agency domains (52-agency-domains): `CUSTOM_DOMAIN_TARGET`, and the network in tests. */
+  domains?: { targetHost: string; net?: DomainNet };
   /** AI connections and agents (13-ai-agents); absent in tests that do not need them. */
   /** Tests only: another PDF script or timeout (36-knowledge-base criterion 18). */
   kbPdf?: PdfOptions;
@@ -818,6 +822,13 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   }
 
   registerBrandingRoutes(app, { db, media: deps.media, authed, log: app.log });
+  registerDomainRoutes(app, {
+    db,
+    redis,
+    authed,
+    targetHost: deps.domains?.targetHost ?? '',
+    net: deps.domains?.net ?? createDomainNet(),
+  });
 
   registerCrmRoutes(app, { authed, scoped, idParam, publish });
   registerSalesRoutes(app, { authed, scoped, idParam, publish });

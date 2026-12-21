@@ -2,6 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { forward } from '../lib/proxy';
 
 describe('web -> api proxy (door 5, AD-017)', () => {
+  it('never reaches the routes for services beside the api (52-agency-domains criterion 12)', async () => {
+    let calls = 0;
+    const fake = (async () => {
+      calls++;
+      return new Response('');
+    }) as unknown as typeof fetch;
+    const req = new Request('http://panel.example/api/internal/tls-allowed?domain=a.com');
+    for (const path of [
+      ['internal', 'tls-allowed'],
+      ['.', 'internal', 'tls-allowed'],
+    ]) {
+      expect((await forward(req, path, 'http://api:3001', fake)).status).toBe(404);
+    }
+    expect(calls).toBe(0);
+  });
   it('forwards method, path, query, body and allowed headers; passes set-cookie back', async () => {
     const box: { seen?: { url: string; init: RequestInit } } = {};
     const fake = (async (url: URL, init: RequestInit) => {
