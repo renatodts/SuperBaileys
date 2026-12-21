@@ -39,6 +39,8 @@ describe('the rules of the step (criterion 8)', () => {
     'https://api.{{site}}.com/a',
     'https://api.loja.com:99999/',
     'https://api.loja.com\\@mau.com/',
+    'https://api.loja.com/a\\..\\b',
+    'https://api.loja.com/a?b=\\',
     `https://api.loja.com/${'a'.repeat(2000)}`,
     '/pedidos',
   ])('refuses the address %s', (url) => {
@@ -56,6 +58,8 @@ describe('the rules of the step (criterion 8)', () => {
       httpStepProblems(step({ method, body: b }));
     expect(body('{"a": {{numero}}, "b": "x {{busca}}"}')).toEqual([]);
     expect(body('{"a": }')).toEqual(['invalid_http_body']);
+    // valid only while the variable is a number
+    expect(body('{"n": -{{numero}}}')).toEqual(['invalid_http_body']);
     expect(body('{ {{numero}}: 1 }')).toEqual(['invalid_http_body']);
     expect(body(`"${'a'.repeat(8000)}"`)).toEqual(['invalid_http_body']);
     expect(body('{}', 'GET')).toEqual(['invalid_http_body']);
@@ -216,6 +220,43 @@ describe('the turn (criterion 10)', () => {
     const s = startTurn(f, ctx()).state;
     expect(httpTurn(f, s, { ok: false, vars: {} }, ctx()).end?.reason).toBe('http_error');
     expect(httpTurn(f, s, { ok: true, vars: {} }, ctx()).end?.reason).toBe('end');
+  });
+
+  it('a question that shows a call value reaches the summary without it (criterion 14)', () => {
+    const f: Flow = {
+      version: 2,
+      start: 'h',
+      steps: {
+        h: { ...step({ url: 'https://a.com/' }), next: 'q' },
+        q: {
+          type: 'question',
+          text: 'Seu CPF é {{cpf}}, {{nome}}?',
+          save: { to: 'var', name: 'cpf' },
+          next: 'm',
+        },
+        m: {
+          type: 'menu',
+          text: 'CPF {{cpf}} e {{segredo}}:',
+          options: [{ label: 'Ok', next: 'h' }],
+        },
+      },
+    };
+    const s = startTurn(f, ctx()).state;
+    const got = httpTurn(f, s, { ok: true, vars: { cpf: '111', segredo: 'xyz' } }, ctx());
+    expect(got.texts).toEqual(['Seu CPF é 111, Bia?']);
+    const typed = answerTurn(f, got.state, '222', ctx());
+    const end = answerTurn(f, typed.state, '1', ctx());
+    // the customer's own value under the same name is shown, the call's never
+    expect(end.state.answers).toEqual([
+      { question: 'Seu CPF é, Bia?', answer: '222' },
+      { question: 'CPF 222 e:', answer: 'Ok' },
+    ]);
+    expect(end.awaitHttp).toBe(true);
+  });
+
+  it('an answer nested too deep to write is an empty value', () => {
+    const deep = `${'['.repeat(100_000)}${']'.repeat(100_000)}`;
+    expect(readSaves(deep, [{ path: '', name: 'a' }])).toEqual({ a: '' });
   });
 
   it('a call may follow a question', () => {

@@ -818,6 +818,10 @@ export async function prepareSimHttp(
   const step = httpStepOf(await simFlow(tx, input, input.state), input.state.run);
   if (!step) throw new InboxError(409, 'not_waiting_http');
   const ctx = await simContext(tx, input.companyId, input.state);
+  // the 21st call of a run never leaves (criterion 17); the turn after it ends as a loop
+  if ((input.state.run.httpCalls ?? 0) >= HTTP_CALLS_PER_RUN) {
+    return { ok: false, code: 'http_limit', site: httpSiteOf(step.url) ?? '', method: step.method };
+  }
   const call = await buildHttpCall(tx, cipher, input.companyId, step, ctx, input.state.run.vars);
   return { ...call, method: step.method };
 }

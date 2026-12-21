@@ -72,7 +72,8 @@ const FIELD_TEXT: Record<string, string> = {
   name: 'Informe um nome de até 60 caracteres.',
   host: 'Informe o endereço do sistema, como api.loja.com.br.',
   headerName: 'Informe o nome do cabeçalho, como X-Api-Key.',
-  secret: 'Confira a chave ou senha: ela está vazia, longa demais ou tem um caractere inválido.',
+  secret:
+    'Confira a chave ou senha: ela precisa ter pelo menos 4 caracteres, sem acentos nem quebras de linha.',
 };
 
 const flowNames = (body: Record<string, unknown>) =>

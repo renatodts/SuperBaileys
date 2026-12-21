@@ -3,7 +3,7 @@ import type { Flow, RunState } from '@superbaileys/bot-engine';
 import { and, asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AiActor } from '../src/ai.js';
-import { botOnInbound, saveGroupBot } from '../src/bot.js';
+import { botOnInbound, botOnTimeout, resumeRun, saveGroupBot } from '../src/bot.js';
 import { createAgent, setAgentNumbers, updateAgent } from '../src/bot-agents.js';
 import { applyHttpTurn, type HttpTurnRef, prepareHttpTurn } from '../src/bot-http.js';
 import { createDb, type DbHandle } from '../src/client.js';
@@ -262,7 +262,10 @@ describe('what happens during a call (15)', () => {
     const ref = await waiting();
     await prepare(ref);
     const { out } = await customer('alguém aí?');
-    expect(out).toMatchObject({ sends: [], schedule: {} });
+    expect(out.sends).toEqual([]);
+    // the same call and timer: their job ids dedupe them, unless the first try never queued them
+    expect(out.schedule.http).toMatchObject({ runId: ref.runId, turn: ref.turn });
+    expect(out.schedule.idle).toMatchObject({ runId: ref.runId, turn: ref.turn });
     expect((await runOf(ref))?.turn).toBe(ref.turn);
     expect((await applyHttpTurn(app.db, ref, 'busca', good)).sends).toHaveLength(1);
   });
@@ -295,7 +298,115 @@ describe('what happens during a call (15)', () => {
   });
 });
 
+const httpEvents = async (ref: HttpTurnRef) =>
+  (
+    await system((tx) =>
+      tx
+        .select({ payload: messages.payload })
+        .from(messages)
+        .where(and(eq(messages.conversationId, ref.conversationId), eq(messages.kind, 'event'))),
+    )
+  ).filter((m) => (m.payload as { event?: string } | null)?.event === 'bot_http');
+
+describe('a call whose result is discarded still shows in the history (18)', () => {
+  it('after a handoff word, an attendant or a changed flow, once each', async () => {
+    const discard: ((ref: HttpTurnRef) => Promise<unknown>)[] = [
+      () => customer('quero um atendente'),
+      (ref) => inX((tx) => takeConversation(tx, ref.conversationId, actor)),
+      () =>
+        inX((tx) =>
+          updateAgent(tx, actor, id.flow, {
+            flow: { version: 2, start: 'a', steps: { a: { type: 'handoff' } } },
+          }),
+        ),
+    ];
+    for (const stop of discard) {
+      phone = `55119${String(20_000_000 + ++seq)}`;
+      const ref = await waiting();
+      await prepare(ref);
+      await stop(ref);
+      await applyHttpTurn(app.db, ref, 'busca', good);
+      await applyHttpTurn(app.db, ref, 'busca', good);
+      expect(await httpEvents(ref)).toEqual([
+        { payload: { event: 'bot_http', agentName: 'Pedidos', site: 'api.loja.com', status: 200 } },
+      ]);
+    }
+  });
+
+  it('nothing is written when no request left, nor twice when the call ended the run', async () => {
+    const a = await waiting();
+    await inX((tx) => takeConversation(tx, a.conversationId, actor));
+    await applyHttpTurn(app.db, a, 'busca', bad);
+    expect(await httpEvents(a)).toEqual([]);
+
+    phone = `55119${String(20_000_000 + ++seq)}`;
+    const b = await waiting();
+    await prepare(b);
+    await applyHttpTurn(app.db, b, 'busca', bad);
+    await applyHttpTurn(app.db, b, 'busca', bad);
+    expect(await httpEvents(b)).toHaveLength(1);
+  });
+});
+
 describe('retries (16, 17)', () => {
+  it('the last text of a run that ended is queued again, unless a person has the chat', async () => {
+    await inX((tx) =>
+      updateAgent(tx, actor, id.flow, {
+        flow: {
+          ...flow({ next: 'tchau' }),
+          steps: {
+            ...flow({ next: 'tchau' }).steps,
+            tchau: { type: 'end', text: 'Pedido {{status}}. Até logo!' },
+          },
+        } as Flow,
+      }),
+    );
+    const ref = await waiting();
+    await prepare(ref);
+    const lost = await applyHttpTurn(app.db, ref, 'busca', good);
+    expect((await runOf(ref))?.endReason).toBe('end');
+    const again = await prepare(ref, true);
+    if (again.kind !== 'done') throw new Error(again.kind);
+    expect(again.outcome.sends).toEqual(expect.arrayContaining(lost.sends));
+    expect(again.outcome.schedule).toEqual({});
+
+    await inX((tx) => takeConversation(tx, ref.conversationId, actor));
+    const late = await prepare(ref, true);
+    if (late.kind !== 'done') throw new Error(late.kind);
+    expect(late.outcome.sends).toEqual([]);
+    expect(await prepare(ref, true)).toEqual({ kind: 'skip' });
+  });
+
+  it('a run entered by a timeout whose job died is recovered by its retry', async () => {
+    await inX((tx) =>
+      updateAgent(tx, actor, id.flow, { entry: { mode: 'after_minutes', minutes: 5 } }),
+    );
+    try {
+      const { out } = await customer('oi');
+      const t = out.schedule.timeout;
+      if (!t) throw new Error('no timeout');
+      const lost = await botOnTimeout(app.db, t);
+      expect(lost.schedule.http).toBeDefined();
+      expect((await botOnTimeout(app.db, t)).schedule).toEqual({});
+      const again = await botOnTimeout(app.db, t, new Date(), { retried: true });
+      expect(again.sends).toEqual(lost.sends);
+      expect(again.schedule).toMatchObject({
+        http: lost.schedule.http,
+        idle: { runId: lost.schedule.http?.runId, turn: 1 },
+      });
+    } finally {
+      await inX((tx) => updateAgent(tx, actor, id.flow, { entry: { mode: 'always' } }));
+    }
+  });
+
+  it('nothing is recovered once the run went further', async () => {
+    const ref = await waiting();
+    await prepare(ref);
+    await applyHttpTurn(app.db, ref, 'busca', good);
+    await customer('sim');
+    expect(await inX((tx) => resumeRun(tx, { ...ref, turn: ref.turn - 2 }))).toBeNull();
+  });
+
   it('a call that changes data never leaves twice; a GET may', async () => {
     const ref = await waiting();
     expect((await prepare(ref)).kind).toBe('call');
@@ -327,6 +438,7 @@ describe('retries (16, 17)', () => {
     const { e, out } = await customer('oi');
     const again = await botOnInbound(app.db, e);
     expect(again.schedule.http).toEqual(out.schedule.http);
+    expect(again.schedule.idle).toMatchObject({ turn: out.schedule.idle?.turn });
   });
 
   it('ends as a loop after 20 calls', async () => {

@@ -3,8 +3,7 @@ import { type AuthCipher, applyHttpTurn, type Db, prepareHttpTurn } from '@super
 import { BOT_HTTP_QUEUE, type BotHttp, botHttpSchema, takeSlot } from '@superbaileys/shared';
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
-import { wasRetried } from './bot-ai.js';
-import { type BotDeliveryOptions, deliverBot } from './wa.js';
+import { type BotDeliveryOptions, deliverBot, wasRetried } from './wa.js';
 
 // The "Requisição HTTP" turn (51-http-integrations criteria 10, 12, 16, 17): the only place of the
 // worker that calls a system a company typed. The result is applied by `applyHttpTurn`, which

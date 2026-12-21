@@ -14,18 +14,20 @@ import {
 import { and, eq } from 'drizzle-orm';
 import {
   applyTurn,
+  type BotEvent,
   type BotOutcome,
   changedOf,
   endRun,
   event,
   flowOfRun,
+  lockConversation,
   none,
   resumeRun,
 } from './bot.js';
 import { type AiTurnRef, counterpartOf, loadTurn } from './bot-ai.js';
 import type { Db, Tx } from './client.js';
 import { type OpenCredential, openCredential } from './http-credentials.js';
-import { botRuns, httpCredentials } from './schema.js';
+import { botAgents, botRuns, httpCredentials } from './schema.js';
 import { withTenant } from './tenant.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
@@ -41,6 +43,7 @@ export const HTTP_ERROR_TEXT: Record<string, string> = {
   http_timeout: 'O sistema não respondeu a tempo.',
   http_too_large: 'A resposta é grande demais.',
   http_unreachable: 'Não foi possível conectar ao sistema.',
+  http_limit: 'O fluxo já fez requisições demais.',
   http_rate: 'Muitas requisições em pouco tempo.',
   http_unknown: 'Não foi possível confirmar se a requisição foi feita.',
   credential_missing: 'A credencial não existe mais.',
@@ -149,6 +152,7 @@ export async function prepareHttpTurn(
         ...state,
         httpSent: run.turn,
         httpCalls: (state.httpCalls ?? 0) + 1,
+        httpSite: call.site,
       };
       await tx.update(botRuns).set({ state: next }).where(eq(botRuns.id, run.id));
     }
@@ -165,6 +169,43 @@ export interface HttpResult {
 }
 
 /**
+ * The history event of a call whose result is discarded (criterion 18): the request left, so the
+ * conversation says so even when a person took over or the run ended meanwhile. Once per turn.
+ */
+async function logDiscarded(tx: Tx, ref: HttpTurnRef, result: HttpResult): Promise<BotOutcome> {
+  const c = await lockConversation(tx, ref.conversationId);
+  if (!c) return none();
+  const [run] = await tx
+    .select()
+    .from(botRuns)
+    .where(and(eq(botRuns.id, ref.runId), eq(botRuns.conversationId, c.id)))
+    .for('update');
+  const state = run?.state as RunState | undefined;
+  // not recorded: no request left; past this turn or written already: the event is there
+  if (!run || !state || run.turn !== ref.turn) return none();
+  if (state.httpSent !== ref.turn || state.httpLogged === ref.turn) return none();
+  const [flow] = state.flowId
+    ? await tx
+        .select({ name: botAgents.name })
+        .from(botAgents)
+        .where(eq(botAgents.id, state.flowId))
+    : [];
+  await event(tx, c, callEvent(flow?.name ?? run.agentName, state.httpSite ?? '', result));
+  await tx
+    .update(botRuns)
+    .set({ state: { ...state, httpLogged: ref.turn } })
+    .where(eq(botRuns.id, run.id));
+  return { ...none(), changed: changedOf(c) };
+}
+
+const callEvent = (agentName: string, site: string, r: HttpResult): BotEvent => ({
+  event: 'bot_http',
+  agentName,
+  site,
+  ...(r.code ? { error: httpFailureText(r.code, r.status) } : { status: r.status ?? 0 }),
+});
+
+/**
  * Applies a call's result in one transaction that locks the conversation and re-checks the owner,
  * the run, the turn, the step and the switches (criterion 15): anything changed discards it.
  */
@@ -176,26 +217,24 @@ export async function applyHttpTurn(
 ): Promise<BotOutcome> {
   return withTenant(appDb, ctxOf(ref), async (tx) => {
     const loaded = await loadTurn(tx, ref);
-    if (!loaded) return none();
+    if (!loaded) return logDiscarded(tx, ref, result);
     const { c, run } = loaded;
     const state = run.state as RunState;
-    if (state.stepId !== stepId) return none();
+    if (state.stepId !== stepId) return logDiscarded(tx, ref, result);
     const who = await counterpartOf(tx, c, run);
-    if (who.kind === 'skip') return none();
+    if (who.kind === 'skip') return logDiscarded(tx, ref, result);
     const current = who.kind === 'ok' ? await flowOfRun(tx, run, who.agent) : null;
     const step = current ? httpStepOf(current.flow, state) : null;
     if (who.kind === 'agent_off' || !current || !step) {
-      await endRun(tx, c, run, who.kind === 'agent_off' ? 'agent_off' : 'flow_changed');
+      await logDiscarded(tx, ref, result);
+      await endRun(tx, c, run, who.kind === 'agent_off' ? 'agent_off' : 'flow_changed', {
+        state: { ...state, httpLogged: ref.turn },
+      });
       return { ...none(), changed: changedOf(c) };
     }
-    await event(tx, c, {
-      event: 'bot_http',
-      agentName: current.name,
-      site: httpSiteOf(step.url) ?? '',
-      ...(result.code
-        ? { error: httpFailureText(result.code, result.status) }
-        : { status: result.status ?? 0 }),
-    });
+    await event(tx, c, callEvent(current.name, httpSiteOf(step.url) ?? '', result));
+    // a turn that ends the run keeps its number: a late repeat must not write the event again
+    state.httpLogged = ref.turn;
     const turn = httpTurn(
       current.flow,
       state,

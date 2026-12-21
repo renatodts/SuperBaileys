@@ -38,7 +38,7 @@ import { BOT_AI_QUEUE, type BotAi, botAiSchema, takeSlot } from '@superbaileys/s
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { createMcpTurn, type McpTurn, type McpTurnOptions } from './bot-mcp.js';
-import { type BotDeliveryOptions, conversationEvent, deliverBot } from './wa.js';
+import { type BotDeliveryOptions, conversationEvent, deliverBot, wasRetried } from './wa.js';
 
 // The "Chat com IA" turn (16-ai-step, AD-036): the only place of the worker that calls a model
 // (criterion 22). The answer is applied by `applyAiTurn`, which re-checks the run under lock.
@@ -265,10 +265,6 @@ export async function processBotAi(
     await release();
   }
 }
-
-/** Whether an earlier attempt of this job failed or its worker died (a stalled job). */
-export const wasRetried = (job: Pick<Job, 'attemptsMade' | 'stalledCounter'>) =>
-  job.attemptsMade > 0 || (job.stalledCounter ?? 0) > 0;
 
 /** The `bot-ai` consumer; a busy company's job goes back to delayed (criterion 20b). */
 export function startBotAiWorker(db: Db, options: BotAiOptions & { concurrency?: number }): Worker {

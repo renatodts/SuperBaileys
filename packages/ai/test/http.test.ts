@@ -146,4 +146,21 @@ describe('sendHttp', () => {
     expect(JSON.parse(r.text)).toEqual({ h: '•••', so: '•••', url: '•••' });
     expect(maskSecrets('{"a":"x\\"yz1"}', ['x"yz1'])).toBe('{"a":"•••"}');
   });
+
+  it('no escape carries the credential through, in values, keys or plain text', () => {
+    const mask = (s: string, m: string) => maskSecrets(s, [m]);
+    expect(mask('{"a":"ab\\/cd","ab\\/cd":1}', 'ab/cd')).toBe('{"a":"•••","•••":1}');
+    expect(mask('{"a":"\\u0073enh\\u00e3"}', 'senhã')).toBe('{"a":"•••"}');
+    // a repeated key hides the first value from the parsed answer
+    expect(mask('{"a":"\\u0073enha1","a":"x"}', 'senha1')).toBe('{"a":"x"}');
+    // JSON inside a JSON text, and a key made of digits
+    expect(mask(JSON.stringify({ a: '{"b":"ab\\/cd"}' }), 'ab/cd')).toBe(
+      '{"a":"{\\"b\\":\\"•••\\"}"}',
+    );
+    expect(mask('{"a":123456,"b":12}', '123456')).toBe('{"a":"•••","b":12}');
+    expect(mask('x ab\\/cd ab%2fcd ab%2Fcd ab&#x2F;cd ab\\u002Fcd', 'ab/cd')).toBe(
+      'x ••• ••• ••• ••• •••',
+    );
+    expect(mask('a+b.c a b.c aXb.c', 'a b.c')).toBe('••• ••• aXb.c');
+  });
 });

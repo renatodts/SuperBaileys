@@ -50,6 +50,11 @@ export interface RunState {
   httpSent?: number;
   /** HTTP calls of the run so far (51-http-integrations criterion 17). */
   httpCalls?: number;
+  /** The site of the last recorded call, and the turn whose history event was written (18). */
+  httpSite?: string;
+  httpLogged?: number;
+  /** Variables holding a call's answer: never written in the summary (51 criterion 14). */
+  httpVars?: string[];
 }
 
 export type ParsedField = { ok: true; value: string | number } | { ok: false } | 'missing';
@@ -160,6 +165,18 @@ export function render(text: string, ctx: RunContext, vars: Record<string, strin
 function menuText(step: Extract<Step, { type: 'menu' }>, ctx: RunContext, vars: RunState['vars']) {
   const lines = step.options.map((o, i) => `${i + 1}. ${o.label}`);
   return `${render(step.text, ctx, vars)}\n${lines.join('\n')}`;
+}
+
+/** A question as the summary shows it: values that came from a call are left out (51 criterion 14). */
+function summaryQuestion(text: string, ctx: RunContext, state: RunState): string {
+  const hidden = Object.fromEntries((state.httpVars ?? []).map((name) => [name, '']));
+  return render(text, ctx, { ...state.vars, ...hidden });
+}
+
+/** Stores a value the customer or the AI gave; a call's value under the same name is gone. */
+function setVar(state: RunState, name: string, value: string): void {
+  state.vars[name] = value;
+  if (state.httpVars) state.httpVars = state.httpVars.filter((v) => v !== name);
 }
 
 /** The option a customer's answer picks: its number, or its label ignoring case and accents. */
@@ -355,15 +372,15 @@ export function answerTurn(
       return out;
     }
     const option = step.options[i] as { label: string; next: string };
-    state.answers.push({ question: render(step.text, ctx, state.vars), answer: option.label });
+    state.answers.push({ question: summaryQuestion(step.text, ctx, state), answer: option.label });
     state.retries = 0;
     visit(out, previous.stepId as string, `opt:${i}`);
     runFrom(flow, option.next, state, ctx, out);
     return out;
   }
   const value = clean(answer);
-  const question = render(step.text, ctx, state.vars);
-  const again = () => retry(`${INVALID_ANSWER_PREFIX} ${question}`);
+  const question = summaryQuestion(step.text, ctx, state);
+  const again = () => retry(`${INVALID_ANSWER_PREFIX} ${render(step.text, ctx, state.vars)}`);
   if (!value) {
     again();
     return out;
@@ -386,7 +403,7 @@ export function answerTurn(
         : asTyped;
     if (parsed === 'missing') {
       // the field was deleted meanwhile: keep the answer in the run only
-      state.vars[step.save.key] = value;
+      setVar(state, step.save.key, value);
     } else if (!parsed.ok) {
       again();
       return out;
@@ -399,7 +416,7 @@ export function answerTurn(
       again();
       return out;
     }
-    state.vars[step.save.name] = value;
+    setVar(state, step.save.name, value);
   }
   state.answers.push({ question, answer: value });
   state.retries = 0;
@@ -495,7 +512,7 @@ export function aiTurn(
       for (const f of route.fields ?? []) {
         const v = choice.vars[f.name];
         if (v !== undefined) {
-          state.vars[f.name] = v;
+          setVar(state, f.name, v);
           state.answers.push({ question: f.name, answer: v });
         }
       }
@@ -536,6 +553,7 @@ export function httpTurn(
     return out;
   }
   Object.assign(state.vars, result.vars);
+  state.httpVars = [...new Set([...(state.httpVars ?? []), ...Object.keys(result.vars)])];
   const to = result.ok ? step.next : step.error;
   visit(out, previous.stepId as string, to ? (result.ok ? 'next' : 'error') : undefined);
   if (!to) {
