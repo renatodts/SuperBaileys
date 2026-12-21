@@ -210,6 +210,7 @@ test('the internal note button shows it is on by its pressed colour, with no swi
   const off = await background();
 
   await note.click();
+  await page.mouse.move(5, 5); // the hover colour is not the pressed one
   await expect(note).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(background).not.toBe(off);
   // the cursor goes to the box, now a note only the team sees (ui-guidelines, Focus 1)
@@ -228,8 +229,15 @@ test('the internal note button shows it is on by its pressed colour, with no swi
     await note.click();
   }
   await expect(note).toHaveAttribute('aria-pressed', 'false');
+  await page.mouse.move(5, 5);
   await expect.poll(background).toBe(off);
   const message = composer.getByRole('textbox', { name: 'Mensagem' });
   await expect(message).toBeFocused();
   await expect(message).toHaveValue('rascunho');
+
+  // a second click of the mouse turns it off too
+  await note.click();
+  await expect(note).toHaveAttribute('aria-pressed', 'true');
+  await note.click();
+  await expect(note).toHaveAttribute('aria-pressed', 'false');
 });
