@@ -194,6 +194,16 @@ export const lost = (s: Session): Session => ({
   lines: [...s.lines, { who: 'system', text: LOST_TEXT, retry: true }],
 });
 
+/** A stored message whose turn never got an id (the page closed while it was sent). */
+export const resumed = (s: Session): Session =>
+  !s.turnId && s.lines.at(-1)?.who === 'user' ? lost(s) : s;
+/** The turn of the last message, also when the page had given it up meanwhile. */
+export const withTurn = (s: Session, turnId: string): Session => ({
+  ...s,
+  turnId,
+  lines: s.lines.at(-1)?.retry ? s.lines.slice(0, -1) : s.lines,
+});
+
 const href = (i: { kind: BuilderKind; id: string }) =>
   i.kind === 'flow' ? `/bots/${i.id}` : `/bots/ai/${i.id}`;
 

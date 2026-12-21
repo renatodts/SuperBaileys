@@ -192,6 +192,24 @@ describe('mergeProposal (criterion 7)', () => {
     expect(d3.items.map((i) => i.alias)).toEqual(['novo:vendas']);
   });
 
+  it('keeps stored values that would change without showing', () => {
+    const d = ok(
+      merge({
+        resumo: 'x',
+        fluxos: [
+          {
+            alvo: 'F1',
+            entrada: { mode: 'always', hours: { '1': ['08:00-18:00'] } },
+            simularAtendente: { on: false, minSeconds: 9 },
+          },
+        ],
+      }),
+    );
+    const f = d.items[0];
+    expect(f?.kind === 'flow' && f.patch.entry?.hours).toEqual({});
+    expect(f?.kind === 'flow' && f.patch.simulate?.minSeconds).toBe(3);
+  });
+
   it('names an unknown alias, tool, tag and field and leaves the draft alone', () => {
     const before = ok(merge(router));
     const copy = structuredClone(before);

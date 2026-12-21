@@ -1024,9 +1024,11 @@ export function mergeProposal(
       if (mode !== 'always' && mode !== 'off_hours' && mode !== 'after_minutes') {
         errors.push(`${label}: entrada.mode inválido`);
       } else {
-        const hours = isObj(e.hours)
-          ? Object.fromEntries(Object.entries(e.hours).map(([d, xs]) => [d, texts(xs)]))
-          : now.entry.hours;
+        // hours only mean something outside them: nothing is stored that the preview does not show
+        const hours =
+          mode === 'off_hours' && isObj(e.hours)
+            ? Object.fromEntries(Object.entries(e.hours).map(([d, xs]) => [d, texts(xs)]))
+            : now.entry.hours;
         item.patch.entry = {
           mode,
           minutes: mode === 'after_minutes' ? whole(e.minutes, now.entry.minutes ?? 5) : null,
@@ -1041,10 +1043,11 @@ export function mergeProposal(
     }
     if (isObj(raw.simularAtendente)) {
       const sim = raw.simularAtendente;
+      const on = typeof sim.on === 'boolean' ? sim.on : now.simulate.on;
       item.patch.simulate = {
-        on: typeof sim.on === 'boolean' ? sim.on : now.simulate.on,
-        minSeconds: whole(sim.minSeconds, now.simulate.minSeconds),
-        maxSeconds: whole(sim.maxSeconds, now.simulate.maxSeconds),
+        on,
+        minSeconds: on ? whole(sim.minSeconds, now.simulate.minSeconds) : now.simulate.minSeconds,
+        maxSeconds: on ? whole(sim.maxSeconds, now.simulate.maxSeconds) : now.simulate.maxSeconds,
       };
     }
     if (Array.isArray(raw.palavrasAtendente)) {
@@ -1335,7 +1338,8 @@ export function stepText(step: Step, n: NameBook): string {
   }
 }
 
-const canon = (x: unknown): string =>
+/** JSON with sorted keys, to compare contents. */
+export const canon = (x: unknown): string =>
   JSON.stringify(x, (_k, val) =>
     isObj(val) ? Object.fromEntries(Object.entries(val).sort(([a], [b]) => (a < b ? -1 : 1))) : val,
   );

@@ -311,6 +311,42 @@ describe('a turn', () => {
     expect(r.draft).toEqual(draft);
   });
 
+  it('never claims a proposal that was refused before it was kept (criterion 9)', async () => {
+    script(
+      tool('propor', { resumo: 'x', fluxos: [{ alvo: 'F9', nome: 'Y' }] }),
+      says('Pronto, clique em Aplicar.'),
+    );
+    const r = await turn();
+    expect(r.reply).toContain('Não consegui montar uma proposta válida.');
+    expect(r.preview).toBeNull();
+  });
+
+  it('keeps every `propor` of one answer', async () => {
+    const two = [
+      { resumo: 'a', agentes: proposal.agentes },
+      { resumo: 'b', fluxos: proposal.fluxos },
+    ].map((args, i) => ({
+      id: `call0000${i}`,
+      type: 'function',
+      function: { name: 'propor', arguments: JSON.stringify(args) },
+    }));
+    script({
+      json: {
+        choices: [
+          {
+            index: 0,
+            message: { role: 'assistant', content: null, tool_calls: two },
+            finish_reason: 'tool_calls',
+          },
+        ],
+        usage: { prompt_tokens: 1, completion_tokens: 1 },
+      },
+    } as unknown as ReturnType<typeof tool>);
+    const r = await turn();
+    expect(r.draft.items).toHaveLength(2);
+    expect(bodies()).toHaveLength(1);
+  });
+
   it('builds in parts with `continua`', async () => {
     script(
       tool('propor', { resumo: 'x', agentes: proposal.agentes, continua: true }),

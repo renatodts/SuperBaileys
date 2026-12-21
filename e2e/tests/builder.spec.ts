@@ -303,6 +303,13 @@ test('builds a bot by conversation, changes it and undoes it', async ({ page }, 
   await page.getByRole('button', { name: 'Desfazer' }).last().click();
   await expect(panel).toContainText('Aplicação desfeita.');
   await expect(text).toHaveValue('Venda velas. Seja amigável.');
+  // "Nova conversa" clears it, also after a reload (criterion 14)
+  await panel.getByRole('button', { name: 'Nova conversa' }).click();
+  await expect(panel).not.toContainText('Aplicação desfeita.');
+  await page.reload();
+  panel = await openBuilder(page);
+  await expect(panel).toContainText('O que você quer mudar neste agente?');
+  await expect(panel).not.toContainText('deixa o tom mais formal');
   if (phone) await panel.getByRole('button', { name: 'Fechar' }).click();
   await noSideScroll(page);
 });

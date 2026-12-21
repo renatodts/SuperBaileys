@@ -162,6 +162,8 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
     const system = builderPrompt(view, t.focus, valid, notes);
     let question: { text: string; choices: string[] } | null = null;
     let proposed = false;
+    /** The last `propor` was refused: the model's own words may claim a proposal there is not. */
+    let refused = false;
 
     const execute = async (call: {
       function: { name: string; arguments: string };
@@ -182,11 +184,12 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       if (name === 'perguntar') {
         question = readQuestion(args);
         return question
-          ? { ok: true, content: 'ok', stop: true }
+          ? { ok: true, content: 'ok', stopLast: true }
           : { ok: false, content: 'erro: envie "pergunta" e de 2 a 6 "opcoes"' };
       }
       if (name !== 'propor') return { ok: false, content: 'erro: ferramenta desconhecida' };
       const merged = mergeProposal(view, working, args, { newId: randomUUID, pair });
+      refused = !merged.ok;
       if (!merged.ok) {
         return {
           ok: false,
@@ -197,6 +200,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       if (merged.more) return { ok: true, content: 'guardado; envie o restante com "propor"' };
       const refusal = await trial(working);
       if (refusal) {
+        refused = true;
         return {
           ok: false,
           content: `erro: guardei o envio, mas a proposta não pode ser aplicada assim: ${refusal}. Corrija só isso com outro "propor".`,
@@ -204,7 +208,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       }
       valid = working;
       proposed = true;
-      return { ok: true, content: 'ok', stop: true };
+      return { ok: true, content: 'ok', stopLast: true };
     };
 
     const loop = await runToolLoop({
@@ -260,14 +264,17 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       return done({ error: failure });
     }
     const text = loop.kind === 'answer' ? loop.answer.text.trim() : '';
-    if (!proposed && working !== valid) {
+    if (working !== valid && (await trial(working)) === null) {
       // parts sent with `continua` and never closed: try them as they are (criterion 9)
-      if ((await trial(working)) === null) valid = working;
-      else if (!question) return done({ reply: NO_PROPOSAL });
+      valid = working;
+      proposed = true;
     }
     const asked = question as { text: string; choices: string[] } | null;
     if (asked) return done({ reply: asked.text, choices: asked.choices });
-    return done({ reply: clip(text || valid.summary || 'A proposta está pronta.', MESSAGE_MAX) });
+    if (!proposed && (refused || working !== valid)) return done({ reply: NO_PROPOSAL });
+    // after a refusal, only the summary of what was kept is true
+    const own = refused ? '' : text;
+    return done({ reply: clip(own || valid.summary || 'A proposta está pronta.', MESSAGE_MAX) });
   }
 
   app.get(
@@ -318,7 +325,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
         redis,
         `builder:slots:${companyId}`,
         BUILDER_IN_FLIGHT,
-        BUILDER_LIMITS.deadlineMs + BUILDER_CALL_MS + 60_000,
+        BUILDER_LIMITS.deadlineMs + 60_000,
       );
       if (!release) throw new InboxError(429, 'builder_busy');
       const turnId = randomUUID();

@@ -165,7 +165,8 @@ export async function createAgent(
     .select({ id: companies.id, agencyId: companies.agencyId })
     .from(companies)
     .where(eq(companies.id, input.companyId))
-    .for('update');
+    // NO KEY: enough to count and create one at a time, and foreign key checks do not wait for it
+    .for('no key update');
   if (!co) throw new InboxError(404, 'not_found');
   const existing = await tx
     .select({ id: botAgents.id })
