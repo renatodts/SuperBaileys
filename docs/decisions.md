@@ -53,6 +53,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-014 - Inbound and update jobs retried 8 times; consumers idempotent
 - AD-027 - Read receipts only from `POST /conversations/:id/read` by the owner, per-person switch
 - AD-043 - WhatsApp groups: group conversations, participants, own inbound lane, on-demand media, no bots
+- AD-044 - Bots in WhatsApp groups: flow picked per group, mention or keyword, one run per group, limits
 
 ## Inbox and media
 
