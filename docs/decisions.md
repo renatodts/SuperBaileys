@@ -2,18 +2,18 @@
 
 One line per decision of `.specs/STATE.md`, grouped by topic, so you read only the rows of your area.
 
-| Section | What |
-| --- | --- |
-| [How to use](#how-to-use) | finding and adding a decision |
-| [Process](#process) | factory, gates, feature order |
-| [Tenancy and security](#tenancy-and-security) | RLS, sessions, secrets, audit |
-| [WhatsApp](#whatsapp) | gateway, sessions, queues |
-| [Inbox and media](#inbox-and-media) | conversations, notes, realtime, media |
-| [Accounts and white-label](#accounts-and-white-label) | accounts, limits, branding |
-| [CRM and sales](#crm-and-sales) | contacts, tags, fields, funnel |
-| [Bot and AI](#bot-and-ai) | flow bots, AI agents, tools |
-| [Web and UI](#web-and-ui) | panel guideline |
-| [Infra, deploy and tests](#infra-deploy-and-tests) | storage, packaging, deploy, e2e |
+| Section                                               | What                                  |
+| ----------------------------------------------------- | ------------------------------------- |
+| [How to use](#how-to-use)                             | finding and adding a decision         |
+| [Process](#process)                                   | factory, gates, feature order         |
+| [Tenancy and security](#tenancy-and-security)         | RLS, sessions, secrets, audit         |
+| [WhatsApp](#whatsapp)                                 | gateway, sessions, queues             |
+| [Inbox and media](#inbox-and-media)                   | conversations, notes, realtime, media |
+| [Accounts and white-label](#accounts-and-white-label) | accounts, limits, branding            |
+| [CRM and sales](#crm-and-sales)                       | contacts, tags, fields, funnel        |
+| [Bot and AI](#bot-and-ai)                             | flow bots, AI agents, tools           |
+| [Web and UI](#web-and-ui)                             | panel guideline                       |
+| [Infra, deploy and tests](#infra-deploy-and-tests)    | storage, packaging, deploy, e2e       |
 
 ## How to use
 

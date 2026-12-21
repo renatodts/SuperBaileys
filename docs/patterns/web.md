@@ -1,0 +1,64 @@
+# Web patterns
+
+How the panel's code is put together; look, focus, keyboard and tooltips are in [ui-guidelines](../../.specs/ui-guidelines.md) and are not repeated here.
+
+| Section                                         | What                             |
+| ----------------------------------------------- | -------------------------------- |
+| [Talking to the api](#talking-to-the-api)       | client, proxy, server side       |
+| [Running an action](#running-an-action)         | `useRunner`, errors, done states |
+| [Texts](#texts)                                 | Portuguese copy and error maps   |
+| [Components and styles](#components-and-styles) | what to reuse                    |
+| [Realtime on a screen](#realtime-on-a-screen)   | listen and refetch               |
+| [Logic and tests](#logic-and-tests)             | keep rules in `lib/`             |
+
+## Talking to the api
+
+- Client components call `api<T>(path, {method, body})` from `apps/web/lib/client.ts`. It goes
+  to `/api<path>` with `x-sb-csrf: 1`, throws `ApiError(status, code, body)` and sends a 401 to
+  `/login`. Files go through `uploadFile`.
+- Server components call `requireMe()` (and friends) from `apps/web/lib/server.ts`, which forwards
+  the session cookie and host to `API_INTERNAL_URL`.
+- Never call the api's port from the browser: everything passes the proxy
+  `app/api/[...path]/route.ts` (AD-017).
+
+## Running an action
+
+- Wrap each call in `run()` from `useRunner()` (`app/ui.tsx`) and show `<ErrorLine error={error} />`;
+  `busy` blocks a second submit. Pass a screen's own error map when it has one.
+- Show "Salvo" or move a card only after the api answered OK; on failure put the old state back.
+  A screen that showed success for a refused request was a review finding three times (10, 13).
+- After an action, refresh what the action changed, including controls that no longer apply
+  (09-sales review 1: "Excluir" still offered after a deal existed).
+- Keep the field being typed in editable while the request runs (ui-guidelines, Focus 2).
+
+## Texts
+
+- All user-facing text is Portuguese (Brazil): labels, tooltips, errors, empty states, audit
+  sentences. Code and comments stay English.
+- Each area has `<area>ErrorText(code, body)` in `apps/web/lib/<area>.ts` mapping every api error
+  code to a sentence; a new api code gets its line there in the same change.
+- Audit sentences live in `auditSentence` (`apps/web/lib/accounts.ts`); deal history in
+  `dealActivityText` (`apps/web/lib/sales.ts`), reused by Auditoria.
+
+## Components and styles
+
+- `Modal`, `Tabs`, `useRunner`, `ErrorLine` in `app/ui.tsx`; `Icon` in `app/visual.tsx`; `Tip` and
+  keycaps in `app/keys.tsx`.
+- Tokens and the "Glass" look in `app/base.css`; one stylesheet per area (`inbox.css`,
+  `sales.css`, `bots.css`, `settings.css`). Rules for the conversation header must be
+  `.chat > header`, or they also hit headers of panels and dialogs inside the chat.
+- Keyboard shortcuts only in `lib/shortcuts.ts` (AD-037).
+
+## Realtime on a screen
+
+Use `useRealtime(onEvent, onReconnect)` from `app/chrome.tsx` (one `EventSource` on
+`/api/events`, event name `change`, reopened with backoff after an error). Refetch by the event's
+`kind` and ids; events carry no data (AD-016). Pass `onReconnect` to refetch what may have
+changed while the stream was down.
+
+## Logic and tests
+
+Anything a test should reach (filtering, sorting, counting, permissions shown, text building,
+key matching) is a function in `apps/web/lib/*.ts` with a test in `apps/web/test/`. Components
+stay thin. Screens are used in a browser at 1280x800 and 390x844 before they count as done, and
+`pnpm e2e` covers the main gestures.

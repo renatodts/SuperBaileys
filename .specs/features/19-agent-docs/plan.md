@@ -35,25 +35,25 @@ or an audit action without a Portuguese sentence.
 
 ## Must never
 
-| Must never | Mechanism | Criterion |
-| --- | --- | --- |
-| A doc points an agent at a file, section or decision that does not exist (an agent then guesses) | `pnpm docs:check` (run by `pnpm verify`, so by CI) fails on a broken relative link or anchor in any `AGENTS.md` or `docs/**/*.md` | 6, 7, 9 |
-| A second copy of a rule drifts from the first (two truths) | docs link to `.specs/STATE.md` (AD-NNN) and `.specs/ui-guidelines.md`, never restate them; `docs/decisions.md` holds one line per AD (title only), and the check fails when an AD of STATE.md is missing from it or the index names one STATE.md lacks | 4, 5 |
-| An audit action shows raw ("Renato: deal.create") in Auditoria | web test collects every quoted `'<x>.<y>'` inside any `action:` expression (ternaries and row lists included) in `apps/*/src` and `packages/*/src` and fails when `auditSentence` returns the raw fallback for it | 22, 23 |
-| A deferred idea or open review gap in STATE.md `## Backlog` drops out of every queue when the section becomes a pointer | each item is added to the dashboard backlog as `ideia` (or recorded as already absorbed, with the dashboard id) before the pointer lands; the moved notes keep a `-> backlog/<id>` tag per item | 24 |
-| The docs change break the running app or a deploy | only `.md` files, one root script, one test file and `auditSentence` cases change; `apps/web/AGENTS.md` keeps the block `next dev` manages, so `next dev` leaves the tree clean | 3, 9 |
-| The root `AGENTS.md` becomes a second STATE.md (rules copied instead of routed) | at most 150 lines, checked by `pnpm docs:check`; content is routing and links | 26 |
-| A small change made without `plan.md` skips the side-effects and docs steps | root `AGENTS.md` rule: the commit body carries `Side effects check:` and `Docs check:` lines | 2, 29 |
-| Replacing STATE.md `## Backlog` loses or changes a Decisions or Progress row | the AD index check fails on a missing AD either way (criterion 5); only `## Backlog` and the last Progress line are edited, checked in the diff | 5, 24, 25 |
-| Next's managed block overwrites the project's own `apps/web/AGENTS.md` text | verified: `next dev` upserts only between its `<!-- BEGIN:nextjs-agent-rules -->` markers (see External behavior) | 3 |
+| Must never                                                                                                              | Mechanism                                                                                                                                                                                                                                              | Criterion |
+| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
+| A doc points an agent at a file, section or decision that does not exist (an agent then guesses)                        | `pnpm docs:check` (run by `pnpm verify`, so by CI) fails on a broken relative link or anchor in any `AGENTS.md` or `docs/**/*.md`                                                                                                                      | 6, 7, 9   |
+| A second copy of a rule drifts from the first (two truths)                                                              | docs link to `.specs/STATE.md` (AD-NNN) and `.specs/ui-guidelines.md`, never restate them; `docs/decisions.md` holds one line per AD (title only), and the check fails when an AD of STATE.md is missing from it or the index names one STATE.md lacks | 4, 5      |
+| An audit action shows raw ("Renato: deal.create") in Auditoria                                                          | web test collects every quoted `'<x>.<y>'` inside any `action:` expression (ternaries and row lists included) in `apps/*/src` and `packages/*/src` and fails when `auditSentence` returns the raw fallback for it                                      | 22, 23    |
+| A deferred idea or open review gap in STATE.md `## Backlog` drops out of every queue when the section becomes a pointer | each item is added to the dashboard backlog as `ideia` (or recorded as already absorbed, with the dashboard id) before the pointer lands; the moved notes keep a `-> backlog/<id>` tag per item                                                        | 24        |
+| The docs change break the running app or a deploy                                                                       | only `.md` files, one root script, one test file and `auditSentence` cases change; `apps/web/AGENTS.md` keeps the block `next dev` manages, so `next dev` leaves the tree clean                                                                        | 3, 9      |
+| The root `AGENTS.md` becomes a second STATE.md (rules copied instead of routed)                                         | at most 150 lines, checked by `pnpm docs:check`; content is routing and links                                                                                                                                                                          | 26        |
+| A small change made without `plan.md` skips the side-effects and docs steps                                             | root `AGENTS.md` rule: the commit body carries `Side effects check:` and `Docs check:` lines                                                                                                                                                           | 2, 29     |
+| Replacing STATE.md `## Backlog` loses or changes a Decisions or Progress row                                            | the AD index check fails on a missing AD either way (criterion 5); only `## Backlog` and the last Progress line are edited, checked in the diff                                                                                                        | 5, 24, 25 |
+| Next's managed block overwrites the project's own `apps/web/AGENTS.md` text                                             | verified: `next dev` upserts only between its `<!-- BEGIN:nextjs-agent-rules -->` markers (see External behavior)                                                                                                                                      | 3         |
 
 ## External behavior
 
-| Behavior relied on | Verified by | Evidence |
-| --- | --- | --- |
+| Behavior relied on                                                                                                                                                                                                             | Verified by   | Evidence                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `next dev` (16.5.3) creates `AGENTS.md` in the app root when missing and, when present, replaces only the text between `<!-- BEGIN:nextjs-agent-rules -->` and `<!-- END:nextjs-agent-rules -->` (appends the block if absent) | doc + sandbox | `node_modules/next/dist/server/lib/generate-agent-files.js` `writeAgentFiles` / `upsertAgentRulesBlock`, read 2026-12-21. Sandbox 2026-12-21: the first `next dev` also appended a second managed block, `<!-- BEGIN:nextjs-agent-upgrade -->` (default `experimental.agentUpgrade`); with both blocks committed a second `next dev` left the file byte-identical (criterion 3) |
-| Claude Code reads `AGENTS.md` when the directory and its parents have no `CLAUDE.md` (default "Project instructions" mode `claude-md-or-agents-md`), and loads a subfolder's `AGENTS.md` when it reads a file there | doc | [devops.com, Claude Code 2.1.277, 2026-09-18](https://devops.com/claude-code-adds-agents-md-fallback-cutting-instruction-file-sprawl/); the repo has no `CLAUDE.md` (`find`, 2026-12-21) |
-| GitHub renders mermaid in `.md` files | doc | GitHub docs "Creating diagrams" (mermaid code blocks) |
+| Claude Code reads `AGENTS.md` when the directory and its parents have no `CLAUDE.md` (default "Project instructions" mode `claude-md-or-agents-md`), and loads a subfolder's `AGENTS.md` when it reads a file there            | doc           | [devops.com, Claude Code 2.1.277, 2026-09-18](https://devops.com/claude-code-adds-agents-md-fallback-cutting-instruction-file-sprawl/); the repo has no `CLAUDE.md` (`find`, 2026-12-21)                                                                                                                                                                                        |
+| GitHub renders mermaid in `.md` files                                                                                                                                                                                          | doc           | GitHub docs "Creating diagrams" (mermaid code blocks)                                                                                                                                                                                                                                                                                                                           |
 
 ## Shape
 
@@ -83,11 +83,11 @@ flowchart LR
 
 **Changes underneath**
 
-| Front | What changes |
-| --- | --- |
-| domain | none |
-| stored data | nothing to migrate |
-| readers | Auditoria (`apps/web/app/audit.tsx`, via `auditSentence`) shows a sentence for the 26 actions that were raw |
+| Front       | What changes                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| domain      | none                                                                                                                                                                                                                                                                                                                                                                                         |
+| stored data | nothing to migrate                                                                                                                                                                                                                                                                                                                                                                           |
+| readers     | Auditoria (`apps/web/app/audit.tsx`, via `auditSentence`) shows a sentence for the 26 actions that were raw                                                                                                                                                                                                                                                                                  |
 | shared code | `package.json` `verify` gains `&& pnpm docs:check` - callers: `.github/workflows/ci.yml` (`pnpm verify`), every thread's gate run; `.gitignore` drops `apps/web/AGENTS.md` (it is committed now); README `## Layout` corrected and points at `AGENTS.md`; `.specs/STATE.md` `## Backlog` replaced by a pointer to the dashboard backlog (Ingest note), `## Decisions` gains one row (AD-039) |
 
 Data: none - no table or stored value changes.
@@ -100,12 +100,12 @@ None - nothing consumed outside. (`pnpm docs:check` is a dev command: prints vit
 
 ## Landing
 
-| One-way door | Literal shape | Alternative rejected |
-| --- | --- | --- |
-| Agent instructions live in `AGENTS.md` (root + one per app/package/e2e), no `CLAUDE.md` | root `AGENTS.md` opens with a `## Read this first` table (`Task` / `Read`) ahead of everything else | `CLAUDE.md` importing `AGENTS.md`: Claude Code reads `AGENTS.md` by default when there is no `CLAUDE.md`, other agents read only `AGENTS.md`, and a `CLAUDE.md` would load the text twice in `claude-md-and-agents-md` mode |
-| `docs/` tree for agent docs; `.specs/` stays the TLC Spec Lean store | `docs/architecture.md`, `docs/decisions.md`, `docs/patterns/{backend,testing,web}.md`, `docs/side-effects.md`, `docs/docs-maintenance.md` | moving `STATE.md` or `ui-guidelines.md` into `docs/`: the TLC Spec Lean skill reads `.specs/STATE.md`, and AD-037 names the guideline's path |
-| Doc checks are a test suite run by `pnpm verify` | root script `"docs:check": "vitest run --config scripts/docs/vitest.config.ts"`; `verify` = `pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm docs:check` | a separate CI step: threads run `pnpm verify` locally before pushing (AD-002), so a check outside it is skipped |
-| Every plan carries `## Side effects` and two lines before review | `## Side effects` table (`Item` / `Applies?` / `Where`) after `## Landing`; `**Side effects check:**` and `**Docs check:**` lines under `**Break the plan:**` | editing the TLC Spec Lean skill: it is a third-party skill fetched per thread; extra sections and lines are allowed by its `validate_plan.py` (it checks only required sections) |
+| One-way door                                                                            | Literal shape                                                                                                                                                           | Alternative rejected                                                                                                                                                                                                        |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent instructions live in `AGENTS.md` (root + one per app/package/e2e), no `CLAUDE.md` | root `AGENTS.md` opens with a `## Read this first` table (`Task` / `Read`) ahead of everything else                                                                     | `CLAUDE.md` importing `AGENTS.md`: Claude Code reads `AGENTS.md` by default when there is no `CLAUDE.md`, other agents read only `AGENTS.md`, and a `CLAUDE.md` would load the text twice in `claude-md-and-agents-md` mode |
+| `docs/` tree for agent docs; `.specs/` stays the TLC Spec Lean store                    | `docs/architecture.md`, `docs/decisions.md`, `docs/patterns/{backend,testing,web}.md`, `docs/side-effects.md`, `docs/docs-maintenance.md`                               | moving `STATE.md` or `ui-guidelines.md` into `docs/`: the TLC Spec Lean skill reads `.specs/STATE.md`, and AD-037 names the guideline's path                                                                                |
+| Doc checks are a test suite run by `pnpm verify`                                        | root script `"docs:check": "vitest run --config scripts/docs/vitest.config.ts"`; `verify` = `pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm docs:check` | a separate CI step: threads run `pnpm verify` locally before pushing (AD-002), so a check outside it is skipped                                                                                                             |
+| Every plan carries `## Side effects` and two lines before review                        | `## Side effects` table (`Item` / `Applies?` / `Where`) after `## Landing`; `**Side effects check:**` and `**Docs check:**` lines under `**Break the plan:**`           | editing the TLC Spec Lean skill: it is a third-party skill fetched per thread; extra sections and lines are allowed by its `validate_plan.py` (it checks only required sections)                                            |
 
 - Nothing else in this change is hard to reverse
 
@@ -162,9 +162,12 @@ Root `AGENTS.md`, `docs/decisions.md` and `pnpm docs:check` in `pnpm verify`.
 **Acceptance Criteria**
 
 22. WHEN Auditoria lists a row whose action is any of the 61 actions the code writes THEN it SHALL show a Portuguese sentence, never `<name>: <action>`; `deal.*` rows SHALL reuse `dealActivityText` from `apps/web/lib/sales.ts` (one set of deal sentences)
-   - `deal.create` -> "Renato criou o negócio em Novo"; `ai_connection.delete` -> a sentence naming the connection when `detail` holds its name
+
+- `deal.create` -> "Renato criou o negócio em Novo"; `ai_connection.delete` -> a sentence naming the connection when `detail` holds its name
+
 23. IF a quoted `'<entity>.<verb>'` appears inside an `action:` expression anywhere in `apps/*/src` or `packages/*/src` without a sentence in `auditSentence` THEN `apps/web/test/audit-sentences.test.ts` SHALL fail naming the action (the test reads the source files, so no list is kept by hand)
-   - `action: on ? 'contact.bot_on' : 'contact.bot_off'` with no case -> fails naming both; `rows.push({ action: 'deal.move' })` -> collected
+
+- `action: on ? 'contact.bot_on' : 'contact.bot_off'` with no case -> fails naming both; `rows.push({ action: 'deal.move' })` -> collected
 
 ### S6: the backlog has one home (P2)
 
@@ -186,16 +189,16 @@ Root `AGENTS.md`, `docs/decisions.md` and `pnpm docs:check` in `pnpm verify`.
 
 ## Side effects
 
-| Item | Applies? | Where |
-| --- | --- | --- |
-| audit action -> sentence | yes - 26 missing today | S5, criteria 22-23 |
-| new table / RLS | no | - |
-| queue / job / realtime | no | - |
-| env var / compose / Coolify | no | - |
-| screen or control | no new screen; Auditoria shows new sentences | S5, criteria 22-23 |
-| dependency | no (vitest already a root devDependency) | - |
-| `pnpm verify` / CI | yes - verify gains docs:check | criterion 9 |
-| docs | yes - this is the feature | all |
+| Item                        | Applies?                                     | Where              |
+| --------------------------- | -------------------------------------------- | ------------------ |
+| audit action -> sentence    | yes - 26 missing today                       | S5, criteria 22-23 |
+| new table / RLS             | no                                           | -                  |
+| queue / job / realtime      | no                                           | -                  |
+| env var / compose / Coolify | no                                           | -                  |
+| screen or control           | no new screen; Auditoria shows new sentences | S5, criteria 22-23 |
+| dependency                  | no (vitest already a root devDependency)     | -                  |
+| `pnpm verify` / CI          | yes - verify gains docs:check                | criterion 9        |
+| docs                        | yes - this is the feature                    | all                |
 
 ## Pattern catalog
 
@@ -204,57 +207,57 @@ Survey of `.specs/STATE.md` (AD-001..AD-038), `.specs/ui-guidelines.md`, every `
 `doc in <file>` becomes pattern text; `link only` is routed to its AD or guideline; `dropped` is
 not documented.
 
-| Pattern | Source | Destination |
-| --- | --- | --- |
-| Packages as TS source, apps bundled by tsup, workspace deps as devDependencies | AD-008, 01 door 1 | doc in `docs/patterns/backend.md` (how to add a package), rule link AD-008 |
-| Config only via `loadConfig(<schema>)`, schemas in `packages/config/src/env.ts`; never log secrets | AD-006, AD-008, 01 door 4 | doc in `docs/patterns/backend.md` (adding an env var) |
-| Tenant isolation: `agency_id`/`company_id`, forced RLS, `withTenant`/`withSystem`, `rls-coverage` | AD-003, 01 door 2 | doc in `docs/patterns/backend.md` (new table), rule link AD-003 |
-| Hand-written RLS/FK migration next to the drizzle-generated one | 05, 13, 18 migrations | doc in `docs/patterns/backend.md` |
-| Composite tenant FKs (`(id, agency_id[, company_id])`) | AD-028, 18 door 1 | doc in `docs/patterns/backend.md` |
-| Route shape: `authed` + `scoped`, zod parse to 400 `invalid_request`, `InboxError(status, code)`, 404 invisible / 403 forbidden | AD-018, AD-024, 03, 09 | doc in `docs/patterns/backend.md` |
-| CSRF header `x-sb-csrf: 1` on non-GET; browsers only via `/api` proxy | AD-017 | doc in `docs/patterns/web.md` + backend (one line each), rule link AD-017 |
-| Rules in `packages/db/src/<topic>.ts`, shared by api routes, worker and CLI | 05 (Renato), 08, 09, 13, 18 | doc in `docs/patterns/backend.md` |
-| Queue names + zod job schemas in `@superbaileys/shared`; job options; idempotent consumers; concurrency 1 for order | AD-005, AD-011, AD-013, AD-014 | doc in `docs/patterns/backend.md` |
-| Retried job must not repeat a side effect (AI reply twice, send twice) | 16 review 1-3, 02 review 4 | doc in `docs/side-effects.md` (recurring findings) |
-| Realtime: ids-only event on `rt:events`, browser refetches | AD-016, 08 door 3, 09 door 2 | doc in `docs/patterns/backend.md` + `docs/architecture.md` |
-| Audit row per configuration change, `<entity>.<verb>`, no secrets in `detail`, sentence in `auditSentence` | AD-025, 09 door 3, 11 door 4 | doc in `docs/patterns/backend.md`; guard in `docs/side-effects.md` |
-| Secrets encrypted with HKDF(`APP_SECRET`, info `<table>/v1`) AES-GCM | AD-010, AD-034, AD-038 | doc in `docs/patterns/backend.md` |
-| Outbound HTTP only through `@superbaileys/ai` guard (SSRF), `AI_PRIVATE_HOSTS` | AD-034, AD-038 | link only (AD-034) from `packages/ai/AGENTS.md` |
-| Baileys pinned and only in `apps/wa-gateway`; real-phone check | AD-012 | link only from `apps/wa-gateway/AGENTS.md`; side-effects row |
-| Session control by desired state + lock | AD-009 | link only from `apps/wa-gateway/AGENTS.md` |
-| Media through gateway, S3 key layout, served only by api | AD-019, AD-020, AD-021 | link only; drawn in `docs/architecture.md` |
-| Per-area Portuguese error map `<area>ErrorText(code)` in `apps/web/lib` | 05, 08, 09, 11, 13 | doc in `docs/patterns/web.md`; side-effects row |
-| `useRunner` / `ErrorLine`, `Modal`, `Tip`, shortcuts registry, CSS per area, glass tokens | AD-037, ui-guidelines | `useRunner`/CSS doc in `docs/patterns/web.md`; the rest link only (ui-guidelines) |
-| Screen shows done only after the api accepted; stale controls after an action | 09 review 1, 10 review, 13 review 2-3 | doc in `docs/side-effects.md` (recurring findings) |
-| Concurrent edits must not overwrite a colleague's change | 08 review 1-2 | doc in `docs/side-effects.md` (recurring findings) |
-| Archived company / blocked agency drop out of access | AD-018, 03 review 2 | doc in `docs/side-effects.md` (role and access row) |
-| Pagination by cursor with stable tie-break | 05 review F3 | doc in `docs/patterns/backend.md` (lists) |
-| Tests: real Postgres/Redis/S3 via `TEST_*`, files one at a time, FakeSocket harness, e2e compose project | AD-008, AD-031, 02 | doc in `docs/patterns/testing.md` |
-| Browser e2e at 1280x800 and 390x844 | AD-031, ui-guidelines | link only from `docs/patterns/testing.md` |
-| Zero-downtime deploy as five Coolify resources; CI deploy order | AD-030 | link only from `docs/architecture.md` (drawing) and README |
-| Factory process (PO proxy, gates, one thread per feature, status.json) | AD-001, AD-002, AD-007 | link only from `AGENTS.md` |
-| Feature order / roadmap decisions | AD-022, AD-023, AD-035 | dropped from patterns: history, listed in `docs/decisions.md` only |
-| Flow JSON versions, bot rules, AI tools | AD-032, AD-033, AD-036, AD-038 | link only from `packages/bot-engine/AGENTS.md`, `apps/worker/AGENTS.md` |
-| Biome renumbers ordered lists in `.specs` markdown | factory memory | doc in `docs/docs-maintenance.md` |
+| Pattern                                                                                                                         | Source                                | Destination                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | --------------------------------------------------------------------------------- |
+| Packages as TS source, apps bundled by tsup, workspace deps as devDependencies                                                  | AD-008, 01 door 1                     | doc in `docs/patterns/backend.md` (how to add a package), rule link AD-008        |
+| Config only via `loadConfig(<schema>)`, schemas in `packages/config/src/env.ts`; never log secrets                              | AD-006, AD-008, 01 door 4             | doc in `docs/patterns/backend.md` (adding an env var)                             |
+| Tenant isolation: `agency_id`/`company_id`, forced RLS, `withTenant`/`withSystem`, `rls-coverage`                               | AD-003, 01 door 2                     | doc in `docs/patterns/backend.md` (new table), rule link AD-003                   |
+| Hand-written RLS/FK migration next to the drizzle-generated one                                                                 | 05, 13, 18 migrations                 | doc in `docs/patterns/backend.md`                                                 |
+| Composite tenant FKs (`(id, agency_id[, company_id])`)                                                                          | AD-028, 18 door 1                     | doc in `docs/patterns/backend.md`                                                 |
+| Route shape: `authed` + `scoped`, zod parse to 400 `invalid_request`, `InboxError(status, code)`, 404 invisible / 403 forbidden | AD-018, AD-024, 03, 09                | doc in `docs/patterns/backend.md`                                                 |
+| CSRF header `x-sb-csrf: 1` on non-GET; browsers only via `/api` proxy                                                           | AD-017                                | doc in `docs/patterns/web.md` + backend (one line each), rule link AD-017         |
+| Rules in `packages/db/src/<topic>.ts`, shared by api routes, worker and CLI                                                     | 05 (Renato), 08, 09, 13, 18           | doc in `docs/patterns/backend.md`                                                 |
+| Queue names + zod job schemas in `@superbaileys/shared`; job options; idempotent consumers; concurrency 1 for order             | AD-005, AD-011, AD-013, AD-014        | doc in `docs/patterns/backend.md`                                                 |
+| Retried job must not repeat a side effect (AI reply twice, send twice)                                                          | 16 review 1-3, 02 review 4            | doc in `docs/side-effects.md` (recurring findings)                                |
+| Realtime: ids-only event on `rt:events`, browser refetches                                                                      | AD-016, 08 door 3, 09 door 2          | doc in `docs/patterns/backend.md` + `docs/architecture.md`                        |
+| Audit row per configuration change, `<entity>.<verb>`, no secrets in `detail`, sentence in `auditSentence`                      | AD-025, 09 door 3, 11 door 4          | doc in `docs/patterns/backend.md`; guard in `docs/side-effects.md`                |
+| Secrets encrypted with HKDF(`APP_SECRET`, info `<table>/v1`) AES-GCM                                                            | AD-010, AD-034, AD-038                | doc in `docs/patterns/backend.md`                                                 |
+| Outbound HTTP only through `@superbaileys/ai` guard (SSRF), `AI_PRIVATE_HOSTS`                                                  | AD-034, AD-038                        | link only (AD-034) from `packages/ai/AGENTS.md`                                   |
+| Baileys pinned and only in `apps/wa-gateway`; real-phone check                                                                  | AD-012                                | link only from `apps/wa-gateway/AGENTS.md`; side-effects row                      |
+| Session control by desired state + lock                                                                                         | AD-009                                | link only from `apps/wa-gateway/AGENTS.md`                                        |
+| Media through gateway, S3 key layout, served only by api                                                                        | AD-019, AD-020, AD-021                | link only; drawn in `docs/architecture.md`                                        |
+| Per-area Portuguese error map `<area>ErrorText(code)` in `apps/web/lib`                                                         | 05, 08, 09, 11, 13                    | doc in `docs/patterns/web.md`; side-effects row                                   |
+| `useRunner` / `ErrorLine`, `Modal`, `Tip`, shortcuts registry, CSS per area, glass tokens                                       | AD-037, ui-guidelines                 | `useRunner`/CSS doc in `docs/patterns/web.md`; the rest link only (ui-guidelines) |
+| Screen shows done only after the api accepted; stale controls after an action                                                   | 09 review 1, 10 review, 13 review 2-3 | doc in `docs/side-effects.md` (recurring findings)                                |
+| Concurrent edits must not overwrite a colleague's change                                                                        | 08 review 1-2                         | doc in `docs/side-effects.md` (recurring findings)                                |
+| Archived company / blocked agency drop out of access                                                                            | AD-018, 03 review 2                   | doc in `docs/side-effects.md` (role and access row)                               |
+| Pagination by cursor with stable tie-break                                                                                      | 05 review F3                          | doc in `docs/patterns/backend.md` (lists)                                         |
+| Tests: real Postgres/Redis/S3 via `TEST_*`, files one at a time, FakeSocket harness, e2e compose project                        | AD-008, AD-031, 02                    | doc in `docs/patterns/testing.md`                                                 |
+| Browser e2e at 1280x800 and 390x844                                                                                             | AD-031, ui-guidelines                 | link only from `docs/patterns/testing.md`                                         |
+| Zero-downtime deploy as five Coolify resources; CI deploy order                                                                 | AD-030                                | link only from `docs/architecture.md` (drawing) and README                        |
+| Factory process (PO proxy, gates, one thread per feature, status.json)                                                          | AD-001, AD-002, AD-007                | link only from `AGENTS.md`                                                        |
+| Feature order / roadmap decisions                                                                                               | AD-022, AD-023, AD-035                | dropped from patterns: history, listed in `docs/decisions.md` only                |
+| Flow JSON versions, bot rules, AI tools                                                                                         | AD-032, AD-033, AD-036, AD-038        | link only from `packages/bot-engine/AGENTS.md`, `apps/worker/AGENTS.md`           |
+| Biome renumbers ordered lists in `.specs` markdown                                                                              | factory memory                        | doc in `docs/docs-maintenance.md`                                                 |
 
 ## Out of scope
 
-| Excluded | Why |
-| --- | --- |
-| Rewriting or splitting `.specs/STATE.md` | the TLC Spec Lean skill reads it; `docs/decisions.md` gives the progressive-disclosure index instead |
-| Copying UI rules into `docs/` | `.specs/ui-guidelines.md` is the UI guide (AD-037); `docs/patterns/web.md` links it |
-| Moving README runbooks (deploy, real-phone check, white-label domain) | they are for the operator (Renato); AGENTS.md and docs link their anchors |
-| Guards for other side effects (error-code texts, realtime kinds) beyond audit | each needs its own registry design; listed in the checklist as manual rows; a later backlog idea |
-| Running `pnpm e2e` in CI | next queue item ("Testes E2E no CI") |
-| Changing the TLC Spec Lean skill itself | third-party skill; project rules live in AGENTS.md |
+| Excluded                                                                      | Why                                                                                                  |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Rewriting or splitting `.specs/STATE.md`                                      | the TLC Spec Lean skill reads it; `docs/decisions.md` gives the progressive-disclosure index instead |
+| Copying UI rules into `docs/`                                                 | `.specs/ui-guidelines.md` is the UI guide (AD-037); `docs/patterns/web.md` links it                  |
+| Moving README runbooks (deploy, real-phone check, white-label domain)         | they are for the operator (Renato); AGENTS.md and docs link their anchors                            |
+| Guards for other side effects (error-code texts, realtime kinds) beyond audit | each needs its own registry design; listed in the checklist as manual rows; a later backlog idea     |
+| Running `pnpm e2e` in CI                                                      | next queue item ("Testes E2E no CI")                                                                 |
+| Changing the TLC Spec Lean skill itself                                       | third-party skill; project rules live in AGENTS.md                                                   |
 
 ## Assumptions
 
-| Assumption | Chosen default | Rationale | Confirmed? |
-| --- | --- | --- | --- |
-| Name of the side-effects document | `docs/side-effects.md`, titled "Side effects checklist", first line says what a change owes other parts of the project | Renato: "se quiser dar outro nome, nao precisa ser side-effects" - the plain name is clearest to agents; PO Q1 | y |
-| Fix the 26 untranslated audit actions in this feature | yes, with the guard test; `deal.*` reuse `dealActivityText` | it is the backlog's own example and the guard proves the checklist works; PO Q2 | y |
-| Docs language | English (project instruction: code, docs and commits in English) | Renato's standing rule 2026-12-20; PO Q3; Portuguese UI sentences appear quoted as UI literals | y |
+| Assumption                                            | Chosen default                                                                                                         | Rationale                                                                                                      | Confirmed? |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------- |
+| Name of the side-effects document                     | `docs/side-effects.md`, titled "Side effects checklist", first line says what a change owes other parts of the project | Renato: "se quiser dar outro nome, nao precisa ser side-effects" - the plain name is clearest to agents; PO Q1 | y          |
+| Fix the 26 untranslated audit actions in this feature | yes, with the guard test; `deal.*` reuse `dealActivityText`                                                            | it is the backlog's own example and the guard proves the checklist works; PO Q2                                | y          |
+| Docs language                                         | English (project instruction: code, docs and commits in English)                                                       | Renato's standing rule 2026-12-20; PO Q3; Portuguese UI sentences appear quoted as UI literals                 | y          |
 
 **Open questions:** none - all resolved or logged above.
 
