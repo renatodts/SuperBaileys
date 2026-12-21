@@ -1029,7 +1029,7 @@ export const kbDocuments = pgTable(
 
 /**
  * What an "Aplicar" of the bot builder stored (50-bot-builder door 1): enough to undo it. RLS and
- * the composite FK live in the hand-written end of `0040_bot_builder.sql`.
+ * the composite FK live in the hand-written end of `0041_bot_builder.sql`.
  */
 export const botBuilderApplies = pgTable(
   'bot_builder_applies',
