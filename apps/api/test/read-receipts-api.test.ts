@@ -270,7 +270,7 @@ describe('who marks (criteria 1, 3-9, 17)', () => {
     await ana.patch('/me/preferences', { markReadOnWhatsApp: false });
   });
 
-  it('nobody but the owner marks: a colleague, a master viewing, a waiting conversation; whatsappUnread is 0 for them (criteria 4, 17)', async () => {
+  it('nobody but the owner marks: a colleague, a master viewing, a waiting conversation, one the bot holds; whatsappUnread is 0 for them (criteria 4, 17)', async () => {
     await clearJobs();
     const ana = api(await login('ana'));
     const bruno = api(await login('bruno'));
@@ -292,6 +292,19 @@ describe('who marks (criteria 1, 3-9, 17)', () => {
     expect(await readJobs()).toHaveLength(0);
     expect(await stampedCount(waiting)).toBe(0);
     expect(await stampedCount(owned)).toBe(0);
+
+    // held by the bot: nothing either
+    const byBot = (await conversationWith(2)).conversationId;
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(schema.conversations)
+        .set({ status: 'open', ownerType: 'bot', ownerUserId: null })
+        .where(eq(schema.conversations.id, byBot)),
+    );
+    expect((await ana.get(`/conversations/${byBot}`)).json().whatsappUnread).toBe(0);
+    expect((await ana.post(`/conversations/${byBot}/read`)).statusCode).toBe(204);
+    expect(await readJobs()).toHaveLength(0);
+    expect(await stampedCount(byBot)).toBe(0);
 
     // resolved: nothing either
     await ana.post(`/conversations/${owned}/resolve`);

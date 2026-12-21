@@ -53,11 +53,13 @@ import {
   slashSend,
 } from '../lib/quick-replies';
 import {
+  MARK_READ_HINT,
   MARK_READ_LABEL,
+  MARK_READ_LABEL_ELSEWHERE,
   MARK_READ_SAVE_ERROR,
+  markReadApplies,
   READ_RETRY_PAUSE_MS,
   shouldCallRead,
-  showMarkReadBox,
 } from '../lib/read-receipts';
 import {
   ariaKeys,
@@ -1120,10 +1122,11 @@ function Chat({
       phoneMenu.push({ id: a.label, label: a.label, onSelect: a.run, disabled: busy });
     }
   }
-  if (detail && showMarkReadBox(detail, me.user.id)) {
+  const markReadHere = !!detail && markReadApplies(detail, me.user.id);
+  if (detail) {
     phoneMenu.push({
       id: 'mark-read',
-      label: MARK_READ_LABEL,
+      label: markReadHere ? MARK_READ_LABEL : MARK_READ_LABEL_ELSEWHERE,
       checked: markRead,
       disabled: savingMarkRead,
       onSelect: () => void toggleMarkRead(!markRead),
@@ -1208,15 +1211,19 @@ function Chat({
           </div>
         ) : (
           <div className="actions">
-            {showMarkReadBox(detail, me.user.id) && (
+            <Tip label={MARK_READ_HINT} off={markReadHere}>
               <Switch
                 className="mark-read"
                 label={MARK_READ_LABEL}
                 checked={markRead}
                 busy={savingMarkRead}
                 onChange={(next) => void toggleMarkRead(next)}
+                {...(markReadHere ? {} : { describedBy: 'mark-read-hint' })}
               />
-            )}
+              <span id="mark-read-hint" hidden>
+                {MARK_READ_HINT}
+              </span>
+            </Tip>
             {detail.contact && (
               <ChatDeals
                 contact={detail.contact}

@@ -1,0 +1,93 @@
+// The "Negócio" step (57-flow-deal-step) in words: the canvas block, "Testar" and the history.
+
+import type { DealFill, DealStep } from './bots';
+import { moneyLabel } from './sales';
+
+/** A deal "Testar" would create. */
+export interface SimDeal {
+  title: string;
+  stage: string | null;
+  valueCents: number | null;
+  notes: string[];
+}
+
+const NOTE_TEXT: Record<string, string> = {
+  title: 'sem título, foi usado um padrão',
+  value: 'valor não reconhecido',
+  stage: 'etapa não encontrada, foi usada a primeira',
+  ai_empty: 'a IA não encontrou os dados',
+  ai_limit: 'limite de uso da IA neste atendimento',
+  message_limit: 'limite de mensagens do atendimento',
+  ai_budget: 'limite de tokens da IA',
+  missing_agent: 'agente de IA não encontrado',
+  no_model: 'o agente de IA não tem modelo',
+};
+/** What was left out of a deal; any other code is a failure of the AI call. */
+const notesText = (notes: readonly string[] | undefined): string =>
+  notes?.length
+    ? ` (${[...new Set(notes.map((n) => NOTE_TEXT[n] ?? 'a IA não respondeu'))].join('; ')})`
+    : '';
+
+const SKIP_TEXT: Record<string, string> = {
+  duplicate: 'o cliente já tem um negócio aberto com este título',
+  limit: 'limite de negócios deste atendimento',
+  no_stage: 'o funil não tem etapas',
+  failed: 'não foi possível salvar',
+};
+
+const place = (stage: string | null | undefined, valueCents: number | null | undefined) =>
+  `${stage ? ` na etapa ${stage}` : ''}${
+    valueCents === null || valueCents === undefined ? '' : `, ${moneyLabel(valueCents)}`
+  }`;
+
+/** "Criaria o negócio Fone X2 na etapa Novo, R$ 349,90" (criterion 13). */
+export const simDealText = (d: SimDeal): string =>
+  `Criaria o negócio ${d.title}${place(d.stage, d.valueCents)}${notesText(d.notes)}`;
+
+/** The history line of a deal step (criterion 12), after the bot's name. */
+export function dealEventText(e: {
+  title?: string;
+  stage?: string;
+  valueCents?: number;
+  skipped?: string;
+  notes?: string[];
+}): string {
+  if (e.skipped) {
+    return `não criou o negócio ${e.title ?? ''}: ${SKIP_TEXT[e.skipped] ?? SKIP_TEXT.failed}${notesText(e.notes)}`;
+  }
+  return `criou o negócio ${e.title ?? ''}${place(e.stage, e.valueCents)}${notesText(e.notes)}`;
+}
+
+const isAi = (f: { from: string } | undefined) => f?.from === 'ai';
+/** Whether a field is left to the AI: only then the step needs an agent (criterion 2). */
+export const dealUsesAi = (s: DealStep): boolean => isAi(s.title) || isAi(s.value) || isAi(s.stage);
+
+/** The step as it is sent: blank optional fields and an agent nobody uses leave (criterion 2). */
+export function cleanDeal(s: DealStep): DealStep {
+  const fill = (f: DealFill): DealFill =>
+    f.from === 'text'
+      ? { from: 'text', text: f.text.trim() }
+      : { from: 'ai', ...(f.about?.trim() ? { about: f.about.trim() } : {}) };
+  const blank = (f: { from: string; text?: string } | undefined) =>
+    !f || (f.from === 'text' && !(f.text ?? '').trim());
+  const { value, stage, agentId, next, ...rest } = s;
+  return {
+    ...rest,
+    title: fill(s.title),
+    ...(value && !blank(value) ? { value: fill(value) } : {}),
+    ...(stage && !blank(stage) ? { stage: stage.from === 'stage' ? stage : fill(stage) } : {}),
+    ...(agentId && dealUsesAi(s) ? { agentId } : {}),
+    ...(next ? { next } : {}),
+  };
+}
+
+/** The block's line: title and stage (criterion 1). */
+export function dealPreview(s: DealStep, stages: Record<string, string>): string {
+  const show = (f: DealFill, what: string) => (f.from === 'ai' ? `${what} pela IA` : f.text.trim());
+  const stage = !s.stage
+    ? ''
+    : s.stage.from === 'stage'
+      ? (stages[s.stage.id] ?? 'Etapa não encontrada')
+      : show(s.stage, 'etapa');
+  return [show(s.title, 'Título'), stage].filter(Boolean).join(' · ');
+}
