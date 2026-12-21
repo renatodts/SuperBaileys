@@ -1,4 +1,4 @@
-# One image per app: docker build --target <api|worker|wa-gateway|web> .
+# One image per app: docker build --target <api|worker|wa-gateway|web|web-coolify> .
 FROM node:24-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH NEXT_TELEMETRY_DISABLED=1
 RUN corepack enable
@@ -62,3 +62,23 @@ COPY --from=build --chown=node /repo/apps/web/.next/static ./apps/web/.next/stat
 ENV PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1 HEALTH_PATH=/status
 EXPOSE 3000
 CMD ["node", "apps/web/server.js"]
+
+# web on Coolify (AD-070): the address of a flow's webhook carries its secret in the path, so these
+# Traefik routes keep `/api/hooks/` out of the proxy's access log, on every host. Coolify's own
+# labels, one route per domain, serve everything else. Only Coolify builds this target: in a plain
+# `web` image the extra Traefik service would break a setup whose routes name no service.
+FROM web AS web-coolify
+LABEL traefik.http.services.superbaileys-hooks.loadbalancer.server.port="3000" \
+  traefik.http.routers.superbaileys-hooks.rule="PathRegexp(`^/api/hooks/[0-9a-fA-F-]{36}/`)" \
+  traefik.http.routers.superbaileys-hooks.priority="100000" \
+  traefik.http.routers.superbaileys-hooks.entrypoints="https" \
+  traefik.http.routers.superbaileys-hooks.tls="true" \
+  traefik.http.routers.superbaileys-hooks.service="superbaileys-hooks" \
+  traefik.http.routers.superbaileys-hooks.observability.accesslogs="false" \
+  traefik.http.middlewares.superbaileys-hooks-https.redirectscheme.scheme="https" \
+  traefik.http.routers.superbaileys-hooks-http.rule="PathRegexp(`^/api/hooks/[0-9a-fA-F-]{36}/`)" \
+  traefik.http.routers.superbaileys-hooks-http.priority="100000" \
+  traefik.http.routers.superbaileys-hooks-http.entrypoints="http" \
+  traefik.http.routers.superbaileys-hooks-http.middlewares="superbaileys-hooks-https" \
+  traefik.http.routers.superbaileys-hooks-http.service="superbaileys-hooks" \
+  traefik.http.routers.superbaileys-hooks-http.observability.accesslogs="false"

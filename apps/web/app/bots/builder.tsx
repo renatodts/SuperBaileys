@@ -684,7 +684,7 @@ export function ProposalBoard({
       positions={positions}
       onChange={nothing}
       problems={[]}
-      names={{ agents: names, flows: names, tags: names }}
+      names={{ agents: names, flows: names, tags: names, stages: names }}
       entryText="Gatilho"
       canManage={false}
       highlight={null}

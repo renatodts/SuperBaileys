@@ -1,3 +1,4 @@
+import { DEAL_TITLE_MAX, DEAL_VALUE_MAX } from '@superbaileys/bot-engine';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { Tx } from './client.js';
@@ -30,9 +31,7 @@ export const DEFAULT_PIPELINE_NAME = 'Funil de vendas';
 export const DEFAULT_STAGES = ['Novo', 'Qualificação', 'Proposta', 'Negociação'] as const;
 export const STAGE_LIMIT = 20;
 export const STAGE_NAME_MAX = 40;
-export const DEAL_TITLE_MAX = 120;
 export const LOST_REASON_MAX = 200;
-export const DEAL_VALUE_MAX = 99_999_999_999;
 export const DEAL_PAGE = 50;
 
 export type DealStatus = 'open' | 'won' | 'lost';
@@ -136,6 +135,23 @@ export async function ensurePipeline(tx: Tx, companyId: string) {
     })),
   );
   return created;
+}
+
+/** The funnel's stages, in order: where a bot's deal may start (57-flow-deal-step). */
+export async function funnelStages(tx: Tx, companyId: string) {
+  const p = await ensurePipeline(tx, companyId);
+  return (await stagesOf(tx, p.id)).map((s) => ({ id: s.id, name: s.name }));
+}
+
+/** `GET /companies/:id/stages`: the same list, for the flow editor (57 criterion 2). */
+export async function listStages(tx: Tx, actor: Actor, companyId: string) {
+  assertMember(actor, companyId);
+  const [co] = await tx
+    .select({ id: companies.id })
+    .from(companies)
+    .where(eq(companies.id, companyId));
+  if (!co) throw new InboxError(404, 'not_found');
+  return { stages: await funnelStages(tx, companyId) };
 }
 
 async function lockPipeline(tx: Tx, pipelineId: string) {
@@ -461,6 +477,16 @@ export async function createDeal(tx: Tx, actor: Actor, input: NewDeal): Promise<
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, input.contactId));
   if (!c) throw new InboxError(404, 'not_found');
   assertMember(actor, c.companyId);
+  // the insert's references take these locks anyway: taken before the stage's, in the order the
+  // bot takes them, so the two never deadlock (57-flow-deal-step criterion 10a)
+  if (input.conversationId) {
+    await tx
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(eq(conversations.id, input.conversationId))
+      .for('key share');
+  }
+  await tx.select({ id: contacts.id }).from(contacts).where(eq(contacts.id, c.id)).for('key share');
   const title = cleanText(input.title, DEAL_TITLE_MAX);
   const valueCents = checkValue(input.valueCents ?? null);
   const p = await ensurePipeline(tx, c.companyId);

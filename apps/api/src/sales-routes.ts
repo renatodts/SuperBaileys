@@ -10,6 +10,7 @@ import {
   getDeal,
   InboxError,
   listDeals,
+  listStages,
   updateDeal,
   updateStage,
 } from '@superbaileys/db';
@@ -98,6 +99,14 @@ export function registerSalesRoutes(app: FastifyInstance, c: CrmRouteContext): v
           ...(ch.contactId ? { contactId: ch.contactId } : {}),
         })
       : Promise.resolve();
+
+  // the stages alone, for the flow editor (57-flow-deal-step criterion 2)
+  app.get(
+    '/companies/:id/stages',
+    authed(async (req, _reply, auth) =>
+      scoped(auth, (tx) => listStages(tx, auth.actor, idParam(req))),
+    ),
+  );
 
   app.get(
     '/board',
