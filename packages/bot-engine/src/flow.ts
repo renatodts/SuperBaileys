@@ -10,6 +10,8 @@ export const TEXT_MAX = 4096;
 export const OPTIONS_MAX = 10;
 export const OPTION_LABEL_MAX = 60;
 export const STEP_ID = /^[a-z0-9_-]{1,40}$/;
+/** Ids that name an Object.prototype member (`constructor`, `__proto__`) break plain lookups. */
+const RESERVED_IDS = new Set(Object.getOwnPropertyNames(Object.prototype));
 export const VAR_NAME = /^[a-z][a-z0-9_]{0,39}$/;
 /** A route's name; the model sees it as tool `route_<name>` (16-ai-step criterion 4). */
 export const ROUTE_NAME = /^[a-z][a-z0-9_]{0,29}$/;
@@ -220,7 +222,9 @@ export function checkFlow(raw: unknown): CheckResult {
   if (!flow.steps[flow.start]) problems.push({ code: 'missing_start' });
   for (const id of ids) {
     const step = flow.steps[id] as Step;
-    if (!STEP_ID.test(id)) problems.push({ stepId: id, code: 'invalid_step_id' });
+    if (!STEP_ID.test(id) || RESERVED_IDS.has(id)) {
+      problems.push({ stepId: id, code: 'invalid_step_id' });
+    }
     for (const t of targetsOf(step)) {
       if (!flow.steps[t]) problems.push({ stepId: id, code: 'missing_step' });
     }

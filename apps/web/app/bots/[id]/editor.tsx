@@ -100,6 +100,8 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [testState, setTestState] = useState<SimState | null>(null);
   /** The layout as loaded or last saved: "Salvar" sends `layout` only when it differs. */
   const savedLayout = useRef<FlowLayout | null>(null);
+  /** The flow as loaded or last saved (JSON): a move-only save leaves `flow_version` alone. */
+  const savedFlow = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -108,6 +110,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       const d = draftOf(a);
       setDraft(d);
       savedLayout.current = layoutOf(d.flow, d.positions);
+      savedFlow.current = JSON.stringify(cleanFlow(d.flow));
       setLinked(new Set(a.numbers.map((n) => n.id)));
       setFailed(false);
       const [t, f] = await Promise.all([
@@ -209,13 +212,15 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     const flow = cleanFlow(draft.flow);
     const layout = layoutOf(flow, draft.positions);
     const layoutChanged = !savedLayout.current || !sameLayout(layout, savedLayout.current);
+    const flowJson = JSON.stringify(flow);
+    const flowChanged = savedFlow.current !== flowJson;
     await run(async () => {
       setProblems([]);
       await api(`/bot-agents/${id}`, {
         method: 'PATCH',
         body: {
           name: draft.name,
-          flow,
+          ...(flowChanged ? { flow } : {}),
           ...(layoutChanged ? { layout } : {}),
           entry: {
             mode: draft.mode,
@@ -237,6 +242,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
         },
       });
       savedLayout.current = layout;
+      savedFlow.current = flowJson;
       const a = await api<AgentDetail>(`/bot-agents/${id}`);
       setAgent(a);
     }, 'Salvo.');

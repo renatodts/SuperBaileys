@@ -1,11 +1,11 @@
 # Flow canvas: blocks and arrows for the bot flow editor
 
 **Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions: HTTP and Negócio as disabled 'Em breve' tiles plus a backlog idea for the deal step; closing the tester keeps the light; the phone 'Adicionar bloco' list uses Modal or Drawer; the Q7 copy; a highlight input for the Builder; the trigger as a fixed block with the entry-rule field; Answers and Differences filled; 'Em breve' checks in canvas.spec.ts." (Approved by proxy under Renato's standing authorization of 2026-12-20)
-**Settled mid-build:** none
-**Review:** pending
-**Fix pass:** pending
-**Side effects check:** pending
-**Docs check:** pending
+**Settled mid-build:** a Save sends `flow` only when it changed, so moving blocks never bumps `flow_version` (review 7); step ids naming an Object.prototype member (`constructor`, `__proto__`) are refused as `invalid_step_id` (review 8)
+**Review:** done 2026-12-21 by a fresh reviewer sub-agent, approve with fixes, see review.md (3 medium, 7 low, no high)
+**Fix pass:** done 2026-12-21: all 10 findings answered (see review.md, Fix pass)
+**Side effects check:** done: Bots editor (list replaced by the board; StepFields kept), AI agent editor `.flow-layout` CSS kept, `ai-step.spec` updated, simulate/simulate-ai answer `path`, PATCH accepts `layout`; worker runs ignore `visited`
+**Docs check:** done: AD-063 in docs/decisions.md and STATE.md (AD-035 item 6 points to it), architecture, README, AGENTS files, ui-guidelines shortcut note; `pnpm docs:check` green
 **Break the plan:** round 1 - critical: 2 - high: 5 - C1 `path` leaked the bridged flow's ids (taken from the turn before the bridge loop, criterion 11); C2 "Aguardando" on another flow's step or after `customer_asked`/`limit` (criterion 11); H3 the old api's strict `agentPatch` refuses `layout` (api first, web sends `layout` only when changed, missing `path` = `[]`); H4 stale ids filled the layout cap (pruned on both sides, door 1); H5 xyflow's Backspace/Ctrl keys (all off, one registered shortcut, blocks removed only by "Remover", criterion 8); H6 the tester lost its test and the phone sheet hid the board (kept mounted, "Ver no fluxo", criterion 11); H7 required outputs with no arrow ("Escolha para onde vai", criteria 1-2); M8 shared targets (`via` per entry, door 3); M9 `visited` edge cases (Shape 5); M10 drag re-renders (commit on drag stop); M11 overlap needs sizes (`blockSize`); M12 wheel zoom trapped the page (criterion 5); M13 labels from `STEP_LABEL`; M14 accessible names, arrows not focusable; M15 e2e selectors and one "Salvar"; M16 read-only viewers (criterion 10); M17 flow-level problems (criterion 17); L18 audit only when the layout changed; L19 base.css before globals.css; L20 migration renumbering by regeneration; L21 self-loops drawn; L22 start removal keeps today's rule; L23 panel edits go to the draft; L24 docked panel resizes the board: accepted, no refit on select; L25 missing names
 
 ## Problem

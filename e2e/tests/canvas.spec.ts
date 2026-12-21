@@ -135,6 +135,14 @@ test('the flow opens as a board, is edited on it and "Testar" lights the path', 
   await page.reload();
   await expect(edge(page, 'pergunta:next')).toHaveCount(1);
   await expect(node(page, 'passo-1')).toBeVisible();
+  // each block is drawn at its stored position (review 6)
+  for (const [nid, at] of Object.entries(stored.layout?.nodes ?? {})) {
+    if (nid === '$trigger') continue;
+    await expect(node(page, nid)).toHaveAttribute(
+      'style',
+      new RegExp(`translate\\(${at.x}px, ${at.y}px\\)`),
+    );
+  }
 
   // "Testar" lights the blocks and arrows the conversation passed (criterion 11)
   await page

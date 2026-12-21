@@ -121,14 +121,31 @@ export function blockSize(step: Step): { w: number; h: number } {
   };
 }
 
+const LINE_H = 22;
+
+/**
+ * A block's size with the warning lines it shows ("Nenhum bloco leva a este.", "Escolha para
+ * onde vai"); `orphans` comes from unreachableSteps (review 3).
+ */
+export function stepSize(flow: Flow, id: string, orphans: Set<string>): { w: number; h: number } {
+  const step = flow.steps[id] as Step;
+  const size = blockSize(step);
+  const lines = (orphans.has(id) ? 1 : 0) + (missingOutputs(step) ? 1 : 0);
+  return { w: size.w, h: size.h + lines * LINE_H };
+}
+
+/** Measured heights by block id, from the board, so "Organizar" spaces what is really drawn. */
+export type Heights = Record<string, number | undefined>;
+
 const COL_GAP = 90;
-const ROW_GAP = 36;
+const ROW_GAP = 44;
 
 /**
  * Columns by distance from the start, left to right; steps no path reaches in a last column;
  * the trigger left of the start (criterion 4).
  */
-export function autoLayout(flow: Flow): Positions {
+export function autoLayout(flow: Flow, heights: Heights = {}): Positions {
+  const orphans = new Set(unreachableSteps(flow));
   const depth = new Map<string, number>();
   const order: string[] = [];
   if (flow.steps[flow.start]) {
@@ -166,9 +183,9 @@ export function autoLayout(flow: Flow): Positions {
     let y = 0;
     let width = 0;
     for (const id of col) {
-      const size = blockSize(flow.steps[id] as Step);
+      const size = stepSize(flow, id, orphans);
       out[id] = { x, y };
-      y += size.h + ROW_GAP;
+      y += Math.max(size.h, heights[id] ?? 0) + ROW_GAP;
       width = Math.max(width, size.w);
     }
     x += width + COL_GAP;
@@ -178,8 +195,8 @@ export function autoLayout(flow: Flow): Positions {
   return out;
 }
 
-const sizeOf = (flow: Flow, id: string) =>
-  id === TRIGGER_ID ? TRIGGER_SIZE : blockSize(flow.steps[id] as Step);
+const sizeOf = (flow: Flow, id: string, orphans: Set<string>) =>
+  id === TRIGGER_ID ? TRIGGER_SIZE : stepSize(flow, id, orphans);
 
 function overlaps(a: Point, as: { w: number; h: number }, b: Point, bs: { w: number; h: number }) {
   return a.x < b.x + bs.w && b.x < a.x + as.w && a.y < b.y + bs.h && b.y < a.y + as.h;
@@ -187,15 +204,16 @@ function overlaps(a: Point, as: { w: number; h: number }, b: Point, bs: { w: num
 
 /** The nearest place at or below `at` where a block of `id` overlaps no other (criterion 6). */
 export function freeSpot(flow: Flow, positions: Positions, id: string, at: Point): Point {
-  const size = sizeOf(flow, id);
+  const orphans = new Set(unreachableSteps(flow));
+  const size = sizeOf(flow, id, orphans);
   const others = Object.entries(positions).filter(
     ([k]) => k !== id && (k === TRIGGER_ID || flow.steps[k]),
   );
   const p = { x: Math.round(at.x), y: Math.round(at.y) };
   for (let i = 0; i < 400; i++) {
-    const hit = others.find(([k, q]) => overlaps(p, size, q, sizeOf(flow, k)));
+    const hit = others.find(([k, q]) => overlaps(p, size, q, sizeOf(flow, k, orphans)));
     if (!hit) return p;
-    p.y = hit[1].y + sizeOf(flow, hit[0]).h + ROW_GAP;
+    p.y = hit[1].y + sizeOf(flow, hit[0], orphans).h + ROW_GAP;
   }
   return p;
 }
@@ -211,7 +229,7 @@ export function positionsFor(flow: Flow, layout: FlowLayout | null | undefined):
   if (keep.length === 0) return auto;
   const out: Positions = Object.fromEntries(keep.map(([k, p]) => [k, { x: p.x, y: p.y }]));
   for (const id of [TRIGGER_ID, ...Object.keys(flow.steps)]) {
-    if (!out[id]) out[id] = freeSpot(flow, out, id, auto[id] as Point);
+    if (!Object.hasOwn(out, id)) out[id] = freeSpot(flow, out, id, auto[id] as Point);
   }
   return out;
 }
@@ -233,7 +251,7 @@ export function sameLayout(a: FlowLayout, b: FlowLayout): boolean {
   if (ka.length !== Object.keys(b.nodes).length) return false;
   return ka.every((k) => {
     const p = a.nodes[k] as Point;
-    const q = b.nodes[k];
+    const q = Object.hasOwn(b.nodes, k) ? b.nodes[k] : undefined;
     return q !== undefined && p.x === q.x && p.y === q.y;
   });
 }
