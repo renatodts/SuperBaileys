@@ -2,6 +2,7 @@ import { lookup as dnsLookup } from 'node:dns';
 import { isIP } from 'node:net';
 import { Agent, fetch } from 'undici';
 import { guardedLookup, isBlockedAddress, normalizeBaseUrl } from './guard.js';
+import { clip } from './text.js';
 
 // "Ler página" and "Busca na web" (18-ai-tools S4, criteria 26-27, 31, 33): the only tools that
 // reach the internet. Pages go through a guard with an EMPTY private list, so no internal host is
@@ -129,7 +130,7 @@ export function htmlToText(html: string): { title: string; text: string } {
   return { title, text };
 }
 
-const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+const cut = clip;
 
 /** `ler_pagina` (criteria 26, 27): GET, 3 redirects each checked again, 10 s, 1 MB. */
 export async function readPage(raw: string, o: WebOptions): Promise<PageResult> {

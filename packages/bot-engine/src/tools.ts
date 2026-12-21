@@ -1,4 +1,5 @@
 import type { AiToolSpec } from './ai.js';
+import { clip } from './text.js';
 
 // Tools of an AI agent (18-ai-tools door 2, AD-038): the catalog the model sees, the pure tools
 // (date and time, calculator) and the executor every caller builds with its own IO, so the
@@ -161,7 +162,7 @@ export const SKILL_TOOL_LABEL = 'Carregar skill';
 export function toolLabel(name: string): string {
   if (name === SKILL_TOOL) return SKILL_TOOL_LABEL;
   // a name the model made up is shown cut, never as a long text it controls (review 3)
-  return isToolId(name) ? TOOLS[name].label : name.slice(0, 40);
+  return isToolId(name) ? TOOLS[name].label : clip(name, 40);
 }
 
 export function toolSpec(id: ToolId): AiToolSpec {
@@ -369,7 +370,7 @@ export function toolArgs(name: string, raw: string): Record<string, string> | nu
   return out;
 }
 
-const cutResult = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+const cutResult = clip;
 
 /** Runs one tool call with the caller's IO (criteria 5-9, 24). */
 export function createToolExecutor(deps: ExecutorDeps) {
@@ -404,7 +405,7 @@ export function createToolExecutor(deps: ExecutorDeps) {
 /** A short line of a tool's result for the testers (criterion 12). */
 export function resultPreview(content: string): string {
   const line = content.replace(/\s+/g, ' ').trim();
-  return line.length > 120 ? `${line.slice(0, 119)}…` : line;
+  return clip(line, 120);
 }
 
 // ------------------------------------------------------------------ URLs (criterion 26a)

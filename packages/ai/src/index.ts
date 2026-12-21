@@ -4,4 +4,5 @@ export * from './errors.js';
 export * from './guard.js';
 export * from './loop.js';
 export * from './presets.js';
+export * from './text.js';
 export * from './web.js';

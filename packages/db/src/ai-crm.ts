@@ -1,6 +1,7 @@
 import {
   ACTIONS_KEPT,
   type CrmTool,
+  clip,
   foldName,
   type RunState,
   type ToolOutcome,
@@ -40,8 +41,7 @@ export function parseReais(raw: string): number | null {
   return Number.isSafeInteger(cents) && cents <= DEAL_VALUE_MAX ? cents : null;
 }
 
-const cutAudit = (v: unknown) =>
-  typeof v === 'string' && v.length > AUDIT_VALUE_MAX ? `${v.slice(0, AUDIT_VALUE_MAX)}…` : v;
+const cutAudit = (v: unknown) => (typeof v === 'string' ? clip(v, AUDIT_VALUE_MAX + 1) : v);
 
 const ctxOf = (r: AiTurnRef) => ({ agencyId: r.agencyId, companyIds: [r.companyId] });
 
