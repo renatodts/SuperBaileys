@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { AiError, type AiErrorCode, runToolLoop, type ToolRun } from '@superbaileys/ai';
 import {
+  announcesAction,
+  BUILDER_FOLLOW_UP,
   BUILDER_TOOLS,
   type BuilderDraft,
   type BuilderFocus,
@@ -13,6 +15,7 @@ import {
   clip,
   emptyDraft,
   itemForModel,
+  keepsHeld,
   mergeProposal,
   readQuestion,
 } from '@superbaileys/bot-engine';
@@ -164,6 +167,8 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
     let proposed = false;
     /** The last `propor` was refused: the model's own words may claim a proposal there is not. */
     let refused = false;
+    /** At the follow-up, a `propor` was already refused or waiting for its other parts. */
+    let unfinished = false;
 
     const execute = async (call: {
       function: { name: string; arguments: string };
@@ -224,6 +229,13 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       limits: BUILDER_LIMITS,
       isFinal: () => false,
       execute,
+      followUpMs: BUILDER_CALL_MS,
+      // text alone changes nothing here: ask once to propose, ask or confirm (AD-066)
+      followUp: () => {
+        if (proposed || question) return null;
+        unfinished = refused || working !== valid;
+        return BUILDER_FOLLOW_UP;
+      },
       beforeCall: async (tokens) => {
         if (tokens >= BUILDER_TOKENS_PER_TURN) return 'builder_limit';
         try {
@@ -253,7 +265,13 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       draft: valid,
       preview: previewOf(cat, valid),
     });
-    if (loop.kind === 'error') {
+    const held = loop.kind === 'stopped' ? undefined : loop.held?.text.trim();
+    // nothing was asked of the builder: the person gets the answer as first written
+    if (held && !proposed && !question && !unfinished && !announcesAction(held)) {
+      return done({ reply: clip(held, MESSAGE_MAX) });
+    }
+    // a proposal or question made after the follow-up stands even if a later call failed
+    if (loop.kind === 'error' && !(held && (proposed || question))) {
       // the loop's own limits answer `ai_timeout` with no provider error behind it
       if (!loop.error) {
         return done({
@@ -263,7 +281,8 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       const { ok: _ok, ...failure } = loop.error.toJSON();
       return done({ error: failure });
     }
-    const text = loop.kind === 'answer' ? loop.answer.text.trim() : '';
+    const last = loop.kind === 'answer' ? loop.answer.text.trim() : '';
+    const text = held && keepsHeld(last) ? held : last;
     if (working !== valid && (await trial(working)) === null) {
       // parts sent with `continua` and never closed: try them as they are (criterion 9)
       valid = working;
