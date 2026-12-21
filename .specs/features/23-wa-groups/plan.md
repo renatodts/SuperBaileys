@@ -334,17 +334,23 @@ The group's name, description and participants stay current, and the panel shows
     `PATCH /conversations/:id/bot` SHALL answer 422 `group_conversation`.
 15. The AI agent and flow test routes are not reachable from a group (no bot runs exist there);
     a test SHALL show a group message with a number whose flow agent is linked starts no run.
-16. For a group conversation the chat SHALL hide the contact link, the deals button and the bot
+
+Inbox view, realtime and isolation:
+
+22. For a group conversation the chat SHALL hide the contact link, the deals button and the bot
     switch; the inbox view filter SHALL offer "Grupos" (view `groups`: every group conversation of
     any status, newest first, same paging as the other views).
-17. The realtime `conversation` event (AD-016) SHALL fire for group conversations as for 1:1 and
+23. The realtime `conversation` event (AD-016) SHALL fire for group conversations as for 1:1 and
     a `wa.group.update` that changes a group SHALL publish `conversation` for its conversation, so
     an open panel refetches.
-18. An api test with two companies SHALL show company B gets 404 on company A's group
+24. An api test with two companies SHALL show company B gets 404 on company A's group
     conversation and its `/group`.
-19. Gateway and worker log lines for groups SHALL carry ids and counts only, never subjects,
+
+Logs and the real-phone check:
+
+26. Gateway and worker log lines for groups SHALL carry ids and counts only, never subjects,
     descriptions, names, texts or full phone numbers.
-20. The README go-live check SHALL gain a group step: receive a group message with sender name,
+27. The README go-live check SHALL gain a group step: receive a group message with sender name,
     reply, mention one participant, `@todos`, quote a participant, confirm the phone shows the
     mention and quote correctly (Renato).
 
