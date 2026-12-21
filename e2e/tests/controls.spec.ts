@@ -196,3 +196,48 @@ test('on a phone the chat header has the primary action and "Mais opções" (21,
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: /Negócios/ })).toBeVisible();
 });
+
+test('the internal note button shows it is on by its pressed colour, with no switch in it', async ({
+  page,
+}, info) => {
+  await login(page);
+  await page.goto(`/?c=${seeded().conversationId}`);
+  const composer = page.locator('.composer');
+  const note = composer.getByRole('button', { name: 'Nota interna', exact: true });
+  await expect(note).toHaveAttribute('aria-pressed', 'false');
+  await expect(composer.getByRole('switch')).toHaveCount(0);
+  const background = () => note.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const off = await background();
+
+  await note.click();
+  await page.mouse.move(5, 5); // the hover colour is not the pressed one
+  await expect(note).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(background).not.toBe(off);
+  // the cursor goes to the box, now a note only the team sees (ui-guidelines, Focus 1)
+  const box = composer.getByRole('textbox', { name: 'Nota interna' });
+  await expect(box).toBeFocused();
+  await expect(composer.locator('button.primary')).toHaveText(/Salvar nota/);
+  await box.fill('rascunho');
+  // every control of the row stays inside the message box at this width
+  expect(await composer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+  // the same button turns it off and keeps the text; Space works like a click
+  if (info.project.name === 'desktop') {
+    await note.focus();
+    await page.keyboard.press('Space');
+  } else {
+    await note.click();
+  }
+  await expect(note).toHaveAttribute('aria-pressed', 'false');
+  await page.mouse.move(5, 5);
+  await expect.poll(background).toBe(off);
+  const message = composer.getByRole('textbox', { name: 'Mensagem' });
+  await expect(message).toBeFocused();
+  await expect(message).toHaveValue('rascunho');
+
+  // a second click of the mouse turns it off too
+  await note.click();
+  await expect(note).toHaveAttribute('aria-pressed', 'true');
+  await note.click();
+  await expect(note).toHaveAttribute('aria-pressed', 'false');
+});

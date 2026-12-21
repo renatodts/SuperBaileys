@@ -102,7 +102,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-066 - HTTP step of flows: credential vault bound to a site, `bot-http` queue, guarded call without redirects, a call that may change data never sent twice
 - AD-069 - A number's one flow is chosen on the Numbers page (`PUT /numbers/:id/bot`); the flow's page only shows where it is in use
 - AD-061 - Deleting an AI connection: only agents and switched-on transcription settings hold it (409 names them); switched-off settings are cleared; lock order connection then settings
-- AD-062 - Panel controls: `Switch` instead of checkboxes, `ChipsInput` for lists (separators per field, restricted picks keep ids), `Menu`; company pickers remember the last company per user
+- AD-062 - Panel controls: `Switch` instead of checkboxes (toolbar mode buttons use `aria-pressed`), `ChipsInput` for lists (separators per field, restricted picks keep ids), `Menu`; company pickers remember the last company per user
 - AD-064 - Manual deal order: `deals.position` double, midpoint moves, renumber under 1e-9, new deals on top, `PATCH {after}` 409 `order_changed`, no audit inside a stage
 
 ## Web and UI
