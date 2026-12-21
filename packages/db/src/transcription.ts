@@ -196,11 +196,9 @@ export async function audioSecondsThisMonth(
   return Number(r?.n ?? 0);
 }
 
-async function settingRow(tx: Tx, companyId: string) {
-  const [row] = await tx
-    .select()
-    .from(aiTranscription)
-    .where(eq(aiTranscription.companyId, companyId));
+async function settingRow(tx: Tx, companyId: string, lock = false) {
+  const q = tx.select().from(aiTranscription).where(eq(aiTranscription.companyId, companyId));
+  const [row] = lock ? await q.for('update') : await q;
   return row ?? null;
 }
 
@@ -251,23 +249,29 @@ export async function putTranscriptionSetting(
   if (model.length > 200) throw new InboxError(400, 'invalid_model');
   if (!input.connectionId) {
     if (input.enabled) throw new InboxError(400, 'connection_required');
-    const existing = await settingRow(tx, companyId);
-    if (existing?.enabled) {
-      await tx
-        .update(aiTranscription)
-        .set({ enabled: false, updatedAt: new Date() })
-        .where(eq(aiTranscription.id, existing.id));
-      await auditSetting(tx, a, companyId, { enabled: false, connection: null });
+    // "Nenhuma" (45-aiconn-delete criterion 7): the company's choice is cleared, so it no longer
+    // holds the connection; a delete of that connection may have cleared it already
+    const existing = await settingRow(tx, companyId, true);
+    if (existing) {
+      await tx.delete(aiTranscription).where(eq(aiTranscription.id, existing.id));
+      await auditSetting(tx, a, companyId, {
+        enabled: false,
+        connection: null,
+        cleared: true,
+        ...(existing.enabled ? { wasEnabled: true } : {}),
+      });
     }
     return viewOf(tx, companyId);
   }
   if (input.enabled && !model) throw new InboxError(400, 'model_required');
+  // lock order: the connection, then the setting row, as `deleteConnection` (criterion 11)
   const [conn] = await tx
     .select({ id: aiConnections.id, name: aiConnections.name })
     .from(aiConnections)
-    .where(and(eq(aiConnections.id, input.connectionId), eq(aiConnections.agencyId, a.agencyId)));
+    .where(and(eq(aiConnections.id, input.connectionId), eq(aiConnections.agencyId, a.agencyId)))
+    .for('share');
   if (!conn) throw new InboxError(404, 'connection_not_found');
-  const existing = await settingRow(tx, companyId);
+  const existing = await settingRow(tx, companyId, true);
   // a disabled row keeps its model; an empty model is stored only while off, as the last one
   const nextModel = model || existing?.model || '-';
   if (
@@ -305,7 +309,7 @@ async function auditSetting(
   tx: Tx,
   a: AiActor,
   companyId: string,
-  detail: { enabled: boolean; connection: string | null },
+  detail: { enabled: boolean; connection: string | null; cleared?: true; wasEnabled?: true },
 ): Promise<void> {
   await audit(tx, a, {
     agencyId: a.agencyId,

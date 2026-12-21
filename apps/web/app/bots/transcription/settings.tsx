@@ -57,7 +57,8 @@ export function TranscriptionSettings({ me }: { me: Me }) {
       ]);
       setConnections(list);
       setSetting(s);
-      const connectionId = s.connectionId ?? list[0]?.id ?? '';
+      // no saved choice shows "Nenhuma" (45-aiconn-delete criterion 7)
+      const connectionId = s.connectionId ?? '';
       const preset = list.find((c) => c.id === connectionId)?.preset ?? '';
       setDraft({
         enabled: s.enabled,
@@ -140,7 +141,20 @@ export function TranscriptionSettings({ me }: { me: Me }) {
                     type="checkbox"
                     checked={draft.enabled}
                     disabled={none}
-                    onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })}
+                    onChange={(e) => {
+                      if (!e.target.checked || draft.connectionId) {
+                        setDraft({ ...draft, enabled: e.target.checked });
+                        return;
+                      }
+                      // ticked with "Nenhuma": the first connection that transcribes (criterion 8)
+                      const pick = connections.find((c) => servesTranscription(c.preset));
+                      if (!pick) return;
+                      setDraft({
+                        enabled: true,
+                        connectionId: pick.id,
+                        model: draft.model || suggestedModel(pick.preset),
+                      });
+                    }}
                   />
                   Transcrever áudios
                 </label>
@@ -150,6 +164,10 @@ export function TranscriptionSettings({ me }: { me: Me }) {
                     value={draft.connectionId}
                     disabled={none}
                     onChange={(e) => {
+                      if (!e.target.value) {
+                        setDraft({ ...draft, enabled: false, connectionId: '' });
+                        return;
+                      }
                       const preset = connections.find((c) => c.id === e.target.value)?.preset ?? '';
                       setDraft({
                         ...draft,
@@ -158,6 +176,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
                       });
                     }}
                   >
+                    <option value="">Nenhuma</option>
                     {connections.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
