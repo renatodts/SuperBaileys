@@ -42,7 +42,29 @@ export type Step =
       maxTurns?: number;
       noDecision?: string;
     }
-  | { type: 'bridge'; flowId: string };
+  | { type: 'bridge'; flowId: string }
+  | {
+      type: 'http';
+      method: HttpMethod;
+      url: string;
+      credentialId?: string;
+      headers?: { name: string; value: string }[];
+      body?: string;
+      save?: { path: string; name: string }[];
+      next?: string;
+      error?: string;
+    };
+
+/** "Requisição HTTP" (51-http-integrations criterion 7). */
+export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
+export type HttpMethod = (typeof HTTP_METHODS)[number];
+export const HTTP_HEADERS_MAX = 10;
+export const HTTP_SAVES_MAX = 20;
+export type HttpStep = Extract<Step, { type: 'http' }>;
+
+/** The site of an address being typed, for the block's text; '' while there is none. */
+export const siteOf = (address: string): string =>
+  /^https:\/\/([^/?#\s{}@]+)/i.exec(address.trim())?.[1]?.toLowerCase() ?? '';
 
 /** A route of a "Chat com IA" step (16-ai-step door 1). */
 export interface AiRoute {
@@ -126,6 +148,8 @@ export interface SimResult {
   state: SimState;
   ended?: { reason: string };
   awaitingAi?: boolean;
+  /** The run waits on a call (51-http-integrations criterion 20). */
+  awaitingHttp?: { method: HttpMethod; site: string };
   bridges?: string[];
   route?: string;
   /** Steps of the edited flow this turn ran (49-flow-canvas door 3); absent from an old api. */
@@ -146,6 +170,30 @@ export type SimAiResult =
     })
   | { ok: false; code: string; status?: number; message?: string; tools?: ToolLine[] };
 
+/** `POST /bot-agents/simulate-http` (51-http-integrations criterion 20). */
+export interface SimHttpCall {
+  method: HttpMethod;
+  site: string;
+  /** False when the answer was simulated. */
+  sent: boolean;
+  ok: boolean;
+  status?: number;
+  message?: string;
+  durationMs: number;
+  saved: Record<string, string>;
+  /** The start of the answer, credential masked. */
+  preview: string;
+}
+export type SimHttpResult = SimResult & { call: SimHttpCall };
+
+/** "GET api.loja.com: 200 em 120 ms" */
+export function httpCallText(c: SimHttpCall): string {
+  const what = `${c.method} ${c.site}`;
+  if (c.ok && !c.sent) return `${what}: resposta simulada`;
+  if (c.message) return `${what}: ${c.message}`;
+  return `${what}: ${c.status ?? 'ok'} em ${c.durationMs} ms`;
+}
+
 export const ENTRY_LABEL: Record<EntryMode, string> = {
   always: 'Sempre',
   off_hours: 'Só fora do horário de atendimento',
@@ -162,6 +210,7 @@ export const STEP_LABEL: Record<StepType, string> = {
   end: 'Encerrar',
   ai: 'Chat com IA',
   bridge: 'Ir para outro bot',
+  http: 'Requisição HTTP',
 };
 
 /** Words of the end reasons (criterion 31); the api writes the codes. */
@@ -179,6 +228,7 @@ export const END_REASON: Record<string, string> = {
   conversation_off: 'bot desligado na conversa',
   ai_error: 'a IA não respondeu',
   ai_budget: 'limite de tokens da IA',
+  http_error: 'a requisição HTTP falhou',
 };
 
 /** A row of "Bots > Relatórios" (33-bot-fixes-reports S3); `GET /bot-reports` computes it. */
@@ -251,6 +301,15 @@ export const PROBLEM_TEXT: Record<string, string> = {
   missing_flow: 'Escolha outro fluxo desta empresa.',
   missing_tag: 'Escolha uma etiqueta que exista.',
   missing_field: 'Escolha um campo que exista.',
+  invalid_http_url:
+    'Use um endereço que comece com https:// e o site do sistema, sem usuário e senha, com até 2.000 caracteres. Variáveis só valem depois do site.',
+  invalid_http_body: 'O corpo precisa ser um JSON válido com até 8.000 caracteres.',
+  invalid_http_header:
+    'Confira os cabeçalhos: algum nome é inválido, repetido ou reservado. Para chaves e senhas, use uma credencial.',
+  invalid_http_save:
+    'Confira "Salvar da resposta": use campos como pedido.status e variáveis com letras minúsculas, números e _, sem repetir.',
+  missing_credential: 'Escolha uma credencial que exista.',
+  credential_host: 'A credencial é de outro sistema. Escolha a do site do endereço.',
 };
 
 /** Route names as the model sees them (`route_<name>`): lower case, digits and `_`. */
@@ -346,6 +405,8 @@ export function blankStep(type: StepType, keep?: Step): Step {
       return { type, agentId: '', goal: '', routes: [] };
     case 'bridge':
       return { type, flowId: '' };
+    case 'http':
+      return { type, method: 'GET', url: '' };
   }
 }
 
@@ -365,6 +426,13 @@ export function removeStep(flow: Flow, id: string): Flow {
         ...rest,
         routes: s.routes.map((r) => ({ ...r, next: clear(r.next) ?? '' })),
         ...(noDecision && noDecision !== id ? { noDecision } : {}),
+      };
+    } else if (s.type === 'http') {
+      const { next, error, ...rest } = s;
+      steps[k] = {
+        ...rest,
+        ...(next && next !== id ? { next } : {}),
+        ...(error && error !== id ? { error } : {}),
       };
     } else if ('next' in s && s.next === id) {
       const { next: _drop, ...rest } = s;
@@ -397,6 +465,23 @@ export function cleanFlow(flow: Flow): Flow {
         return out;
       });
     }
+    if (s.type === 'http') {
+      c.url = s.url.trim();
+      if (!s.error) delete c.error;
+      if (!s.credentialId) delete c.credentialId;
+      if (s.method === 'GET' || !(s.body ?? '').trim()) delete c.body;
+      // rows left blank are not part of the request
+      const headers = (s.headers ?? [])
+        .map((h) => ({ name: h.name.trim(), value: h.value }))
+        .filter((h) => h.name || h.value.trim());
+      const save = (s.save ?? [])
+        .map((v) => ({ path: v.path.trim(), name: v.name.trim() }))
+        .filter((v) => v.path || v.name);
+      if (headers.length > 0) c.headers = headers;
+      else delete c.headers;
+      if (save.length > 0) c.save = save;
+      else delete c.save;
+    }
     if (s.type === 'condition') {
       const w = { ...s.when } as Record<string, unknown>;
       if (!w.key) delete w.key;
@@ -420,6 +505,8 @@ export function unreachableSteps(flow: Flow): string[] {
         return step.options.map((o) => o.next);
       case 'condition':
         return [step.yes, step.no];
+      case 'http':
+        return [step.next, step.error].filter((t): t is string => !!t);
       case 'ai':
         return [...step.routes.map((r) => r.next), ...(step.noDecision ? [step.noDecision] : [])];
       default:

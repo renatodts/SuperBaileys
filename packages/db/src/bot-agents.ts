@@ -10,10 +10,15 @@ import {
   emptyState,
   FLOW_VERSION,
   type Flow,
+  HTTP_CALLS_PER_RUN,
+  httpSiteOf,
+  httpStepOf,
+  httpTurn,
   isValidTimeZone,
   type Problem,
   type RunContext,
   type RunState,
+  readSaves,
   starterFlow,
   startTurn,
   type TurnResult,
@@ -23,6 +28,7 @@ import {
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { BRIDGES_MAX, capTurn, endRunsWhere, joinTexts } from './bot.js';
+import { buildHttpCall, type PreparedCall } from './bot-http.js';
 import { validReplyDelay } from './bot-say.js';
 import type { Tx } from './client.js';
 import {
@@ -33,6 +39,7 @@ import {
   parseFieldValue,
 } from './contacts.js';
 import { checkLayout, type FlowLayout, sameLayout } from './flow-layout.js';
+import { credentialHosts } from './http-credentials.js';
 import { type Actor, type Changed, InboxError } from './inbox.js';
 import {
   aiAgents,
@@ -44,6 +51,7 @@ import {
   waGroups,
   waNumbers,
 } from './schema.js';
+import type { AuthCipher } from './wa-crypto.js';
 
 // Bot agents as the panel configures them (11-bot S1-S4, AD-032). Routes call these inside
 // `withTenant`; only company admins and agency masters write (criterion 37).
@@ -281,6 +289,11 @@ export async function flowRefProblems(
         .from(botAgents)
         .where(and(eq(botAgents.companyId, companyId), inArray(botAgents.id, flowIds)))
     : [];
+  const hosts = await credentialHosts(
+    tx,
+    companyId,
+    steps.flatMap(([, s]) => (s.type === 'http' && s.credentialId ? [s.credentialId] : [])),
+  );
   const okAgents = new Set(agents.map((a) => a.id));
   const okFlows = new Set(flows.map((f) => f.id).filter((f) => f !== selfId));
   for (const [stepId, s] of steps) {
@@ -288,6 +301,12 @@ export async function flowRefProblems(
       problems.push({ stepId, code: 'missing_agent' });
     if (s.type === 'bridge' && !okFlows.has(s.flowId))
       problems.push({ stepId, code: 'missing_flow' });
+    // 51-http-integrations criterion 9
+    if (s.type === 'http' && s.credentialId) {
+      const host = hosts.get(s.credentialId);
+      if (host === undefined) problems.push({ stepId, code: 'missing_credential' });
+      else if (host !== httpSiteOf(s.url)) problems.push({ stepId, code: 'credential_host' });
+    }
   }
   return problems;
 }
@@ -604,6 +623,8 @@ export interface SimResult {
   ended?: { reason: string };
   /** The run waits on an `ai` step: the tester calls `simulate-ai` (16-ai-step criterion 32). */
   awaitingAi?: boolean;
+  /** The run waits on an `http` step: the tester calls `simulate-http` (51 criterion 20). */
+  awaitingHttp?: { method: string; site: string };
   /** Flows the turn passed into by a bridge, in order (criterion 34). */
   bridges?: string[];
   /** The route the AI took in this turn (criterion 32). */
@@ -666,6 +687,13 @@ export async function simFlow(tx: Tx, input: SimInput, prev: SimState): Promise<
   return saved.flow;
 }
 
+/** The call the simulated run waits on; its flow may be one a bridge just moved it to. */
+async function waitingHttp(tx: Tx, input: SimInput, run: RunState) {
+  const flow = await simFlow(tx, input, { ...emptySim(), run });
+  const step = httpStepOf(flow, run);
+  return step ? { awaitingHttp: { method: step.method, site: httpSiteOf(step.url) ?? '' } } : {};
+}
+
 /** Follows bridges in saved flows and builds the answer, as the real run does. */
 async function finishSim(
   tx: Tx,
@@ -724,6 +752,7 @@ async function finishSim(
     },
     ...(end ? { ended: { reason: end } } : {}),
     ...(!end && result.awaitAi ? { awaitingAi: true } : {}),
+    ...(!end && result.awaitHttp ? await waitingHttp(tx, input, result.state) : {}),
     ...(bridges.length ? { bridges } : {}),
     ...(route ? { route } : {}),
     path,
@@ -751,7 +780,10 @@ export async function simulate(tx: Tx, actor: Actor, input: SimInput): Promise<S
         }
       : first
         ? startTurn(flow, ctx)
-        : answerTurn(flow, prev.run, input.text ?? '', ctx);
+        : httpStepOf(flow, prev.run)
+          ? // nothing answers while a call is pending (51-http-integrations criterion 15)
+            { texts: [], effects: [], state: prev.run, awaitHttp: true }
+          : answerTurn(flow, prev.run, input.text ?? '', ctx);
   return finishSim(tx, input, prev, ctx, result);
 }
 
@@ -782,6 +814,51 @@ export async function simulateAiChoice(
   const route =
     choice.kind === 'route' ? choice.name : choice.kind === 'atendente' ? 'atendente' : undefined;
   return finishSim(tx, input, prev, ctx, turn, route);
+}
+
+/**
+ * The call of a simulated `http` step (51-http-integrations criterion 20): the draft flow, the
+ * tester's variables, the company's own credential, the same refusals as a real run.
+ */
+export async function prepareSimHttp(
+  tx: Tx,
+  actor: Actor,
+  cipher: AuthCipher,
+  input: SimInput & { state: SimState },
+): Promise<PreparedCall & { method: string }> {
+  assertCanManage(actor, input.companyId);
+  const step = httpStepOf(await simFlow(tx, input, input.state), input.state.run);
+  if (!step) throw new InboxError(409, 'not_waiting_http');
+  const ctx = await simContext(tx, input.companyId, input.state);
+  // the 21st call of a run never leaves (criterion 17); the turn after it ends as a loop
+  if ((input.state.run.httpCalls ?? 0) >= HTTP_CALLS_PER_RUN) {
+    return { ok: false, code: 'http_limit', site: httpSiteOf(step.url) ?? '', method: step.method };
+  }
+  const call = await buildHttpCall(tx, cipher, input.companyId, step, ctx, input.state.run.vars);
+  return { ...call, method: step.method };
+}
+
+/** The turn after a simulated call: its values become variables and the flow goes on. */
+export async function simulateHttpResult(
+  tx: Tx,
+  actor: Actor,
+  input: SimInput & { state: SimState },
+  answer: { ok: boolean; text: string },
+): Promise<SimResult & { saved: Record<string, string> }> {
+  assertCanManage(actor, input.companyId);
+  const flow = await simFlow(tx, input, input.state);
+  const step = httpStepOf(flow, input.state.run);
+  if (!step) throw new InboxError(409, 'not_waiting_http');
+  const calls = (input.state.run.httpCalls ?? 0) + 1;
+  const run: RunState = { ...input.state.run, httpCalls: calls };
+  const ctx = await simContext(tx, input.companyId, input.state);
+  const saved = readSaves(answer.text, step.save);
+  // the real run's own brake (criterion 17)
+  const turn: TurnResult =
+    calls > HTTP_CALLS_PER_RUN
+      ? { texts: [], effects: [], state: run, end: { reason: 'loop', resolve: false } }
+      : httpTurn(flow, run, { ok: answer.ok, vars: saved }, ctx);
+  return { ...(await finishSim(tx, input, { ...input.state, run }, ctx, turn)), saved };
 }
 
 /** For the numbers page (criterion 6): the flow of each visible number. */

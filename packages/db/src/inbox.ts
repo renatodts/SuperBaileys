@@ -1682,6 +1682,8 @@ export async function listMessages(
   tx: Tx,
   conversationId: string,
   before?: string,
+  /** Who may see the calls a flow made to other systems (51-http-integrations criterion 18). */
+  isAdminOf: (companyId: string) => boolean = () => false,
 ): Promise<{ items: TimelineItem[]; hasMore: boolean }> {
   const [c] = await tx
     .select({
@@ -1694,6 +1696,9 @@ export async function listMessages(
   if (!c) throw new InboxError(404, 'not_found');
   const transcribing = await transcriptionEnabled(tx, c.companyId);
   const conds = [eq(messages.conversationId, conversationId)];
+  if (!isAdminOf(c.companyId)) {
+    conds.push(sql`${messages.payload}->>'event' is distinct from 'bot_http'`);
+  }
   if (before) {
     const [b] = await tx
       .select({ createdAt: messages.createdAt, id: messages.id })

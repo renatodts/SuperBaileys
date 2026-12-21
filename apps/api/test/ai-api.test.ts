@@ -753,6 +753,33 @@ describe('16-ai-step: the flow "Testar" at an AI step and the agent in use', () 
       .from(schema.aiUsage)
       .where(eq(schema.aiUsage.agentId, ai));
     expect(usage.map((u) => u.source)).toEqual(['test', 'test']);
+    // an announced action gets one more call and only the last text shows (55: 4, 6)
+    let n = 0;
+    p.on('/chat/completions', () => ({
+      json: {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: ++n === 1 ? 'Vou verificar o preço, um momento.' : 'Custa R$ 10.',
+            },
+            finish_reason: 'stop',
+          },
+        ],
+        usage: { prompt_tokens: 5, completion_tokens: 2 },
+      },
+    }));
+    const followed = (
+      await yuri.post('/bot-agents/simulate-ai', {
+        companyId: id.y,
+        flow,
+        state: reply.json().state,
+        transcript: [{ role: 'customer', text: 'quanto custa?' }],
+      })
+    ).json();
+    p.reset('/chat/completions');
+    expect(n).toBe(2);
+    expect(followed).toMatchObject({ ok: true, replies: ['Custa R$ 10.'] });
     // the agent is used by a flow: deleting it is refused (31)
     const del = await yuri.del(`/ai-agents/${ai}`);
     expect(del.statusCode).toBe(409);

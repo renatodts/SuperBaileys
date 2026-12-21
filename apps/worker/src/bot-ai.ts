@@ -11,11 +11,13 @@ import {
   type WebOptions,
 } from '@superbaileys/ai';
 import {
+  botFollowUp,
   createToolExecutor,
   isRouteCall,
   limitedSearch,
   readAiAnswer,
   readLinkedPage,
+  settleFollowUp,
   type ToolOutcome,
 } from '@superbaileys/bot-engine';
 import {
@@ -28,6 +30,7 @@ import {
   type Db,
   prepareAiTurn,
   recordBotUsage,
+  resumeRun,
   runCrmTool,
   searchConfigOf,
   searchKnowledge,
@@ -37,7 +40,7 @@ import { BOT_AI_QUEUE, type BotAi, botAiSchema, takeSlot } from '@superbaileys/s
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { createMcpTurn, type McpTurn, type McpTurnOptions } from './bot-mcp.js';
-import { type BotDeliveryOptions, conversationEvent, deliverBot } from './wa.js';
+import { type BotDeliveryOptions, conversationEvent, deliverBot, wasRetried } from './wa.js';
 
 // The "Chat com IA" turn (16-ai-step, AD-036): the only place of the worker that calls a model
 // (criterion 22). The answer is applied by `applyAiTurn`, which re-checks the run under lock.
@@ -62,6 +65,8 @@ export interface BotAiOptions extends BotDeliveryOptions {
   tools?: TurnToolIo;
   /** MCP tools (35-mcp-servers); absent = an offered MCP tool answers "indisponível". */
   mcp?: McpTurnOptions;
+  /** An earlier attempt of the job ran: a turn it stored may still owe its jobs (51 criterion 16). */
+  retried?: boolean;
 }
 
 /** The IO of a turn's tools besides the pure ones. */
@@ -160,7 +165,16 @@ export async function processBotAi(
   let mcpTurn: McpTurn | null = null;
   try {
     const prepared = await prepareAiTurn(db, options.cipher, ref);
-    if (prepared.kind === 'skip') return { status: 'skip', calls: 0, tokens: 0 };
+    if (prepared.kind === 'skip') {
+      const owed = options.retried
+        ? await withTenant(db, { agencyId: ref.agencyId, companyIds: [ref.companyId] }, (tx) =>
+            resumeRun(tx, ref),
+          )
+        : null;
+      if (!owed) return { status: 'skip', calls: 0, tokens: 0 };
+      await deliverBot(owed, options);
+      return { status: 'done', calls: 0, tokens: 0 };
+    }
     if (prepared.kind === 'wait') return { status: 'wait', calls: 0, tokens: 0 };
     if (prepared.kind === 'done') {
       await deliverBot(prepared.outcome, options);
@@ -224,6 +238,7 @@ export async function processBotAi(
       execute,
       onCall: (u) => recordBotUsage(db, { ...usage, ...u }),
       retryDelayMs: options.retryDelayMs ?? AI_RETRY_DELAY_MS,
+      followUp: botFollowUp(call.tools.map((t) => t.name)),
     });
     const { calls, tokens } = loop;
     // a write tool found the conversation changed: nothing is applied (criterion 14)
@@ -235,7 +250,7 @@ export async function processBotAi(
     let final: AiResult;
     if (loop.kind === 'error') final = { error: loop.code, ...extras };
     else {
-      const choice = readAiAnswer(call.step, loop.answer);
+      const choice = readAiAnswer(call.step, settleFollowUp(loop));
       final = choice ? { choice, ...extras } : { error: 'empty_answer', ...extras };
     }
     const applied: BotOutcome = await applyAiTurn(db, ref, call, final);
@@ -259,7 +274,7 @@ export function startBotAiWorker(db: Db, options: BotAiOptions & { concurrency?:
   return new Worker(
     BOT_AI_QUEUE,
     async (job: Job, token?: string) => {
-      const r = await processBotAi(db, job.data, options);
+      const r = await processBotAi(db, job.data, { ...options, retried: wasRetried(job) });
       if (r.status === 'busy') {
         await job.moveToDelayed(Date.now() + AI_BUSY_RETRY_MS, token);
         throw new DelayedError();

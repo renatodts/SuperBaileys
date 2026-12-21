@@ -37,6 +37,7 @@ import { agentSkillIds, NAME_FIELD, readAiSettings, toolCatalog } from './ai-too
 import { type AgentPatch, createAgent, deleteAgent, updateAgent } from './bot-agents.js';
 import type { Tx } from './client.js';
 import type { FlowLayout } from './flow-layout.js';
+import { type HttpCredentialKind, listHttpCredentials } from './http-credentials.js';
 import { InboxError } from './inbox.js';
 import {
   aiAgents,
@@ -160,7 +161,13 @@ export async function builderModels(
   return [...out.values()];
 }
 
-/** Everything the company has that a proposal may use (criterion 6): no key, URL or contact. */
+const CREDENTIAL_KIND: Record<HttpCredentialKind, string> = {
+  header: 'chave de API',
+  bearer: 'token Bearer',
+  basic: 'usuário e senha',
+};
+
+/** Everything the company has that a proposal may use (criterion 6): no key, secret, URL or contact. */
 export async function builderCatalog(
   tx: Tx,
   a: AiActor,
@@ -290,6 +297,12 @@ export async function builderCatalog(
     stages: stageRows.map((s) => s.name),
     documents: docs.map((d) => d.title),
     numbers: nums.map((n) => n.label),
+    credentials: (await listHttpCredentials(tx, a, companyId)).map((c) => ({
+      id: c.id,
+      name: c.name,
+      kind: CREDENTIAL_KIND[c.kind],
+      host: c.host,
+    })),
     hiddenNames: pickNames,
   };
 }
