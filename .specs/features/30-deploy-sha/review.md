@@ -1,4 +1,5 @@
 verified_sha: d89d64481541cd344a298129308dd3994d894236
+fix_pass_sha: 99a33602350782416dd92c603dd47de8ace86b46
 
 # Review: 30-deploy-sha (`2189d66..d89d644` plus the uncommitted `plan.md` line)
 
