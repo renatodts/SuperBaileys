@@ -73,6 +73,8 @@ sequenceDiagram
 7. AD-019: the gateway holding the number downloads; a delayed `wa-media-expiry` job marks it unavailable after 24 h.
 8. Status changes (sent, delivered, read, media ready) all come back as `wa-message-update`.
 
+History (AD-045) takes a lane of its own: the gateway turns every `messaging-history.set` into per-chat batches on `wa-history-inbound`, and an attendant's scroll to the top (or the number's "recent history" button) queues `wa-history-<numberId>`, which the lock holder answers one request at a time, paced in Redis. Synced messages carry `payload.history`: they never run the bot or send a read receipt, and wake a conversation only when a customer message is newer than what is stored and under 24 h old.
+
 Session status flows the same way on `wa-session-status`. Group metadata and participants flow
 as `wa.group.update` on `wa-group-update` (on session open, on group events and on the first
 message of an unknown group) into `packages/db/src/groups.ts`; group images and stickers download at
@@ -134,21 +136,23 @@ The editor's Test chat (api) runs the same `bot-engine` and `ai` code without se
 
 All names and payload schemas live in `packages/shared/src` (AD-008).
 
-| Queue                 | Producer                               | Consumer                      |
-| --------------------- | -------------------------------------- | ----------------------------- |
-| `system`              | apps/api (health ping)                 | apps/worker                   |
-| `wa-session-status`   | apps/wa-gateway                        | apps/worker                   |
-| `wa-inbound`          | apps/wa-gateway                        | apps/worker (concurrency 1)   |
-| `wa-message-update`   | apps/wa-gateway                        | apps/worker (concurrency 1)   |
-| `wa-group-inbound`    | apps/wa-gateway                        | apps/worker (concurrency 1)   |
-| `wa-group-update`     | apps/wa-gateway                        | apps/worker (concurrency 1)   |
-| `wa-send-<numberId>`  | apps/api, apps/worker (bot), `pnpm wa` | apps/wa-gateway (lock holder) |
-| `wa-send-expiry`      | with every send                        | apps/worker                   |
-| `wa-read-<numberId>`  | apps/api                               | apps/wa-gateway (lock holder) |
-| `wa-media-<numberId>` | apps/worker                            | apps/wa-gateway (lock holder) |
-| `wa-media-expiry`     | apps/worker                            | apps/worker                   |
-| `bot-events`          | apps/worker                            | apps/worker                   |
-| `bot-ai`              | apps/worker                            | apps/worker                   |
+| Queue                   | Producer                               | Consumer                      |
+| ----------------------- | -------------------------------------- | ----------------------------- |
+| `system`                | apps/api (health ping)                 | apps/worker                   |
+| `wa-session-status`     | apps/wa-gateway                        | apps/worker                   |
+| `wa-inbound`            | apps/wa-gateway                        | apps/worker (concurrency 1)   |
+| `wa-message-update`     | apps/wa-gateway                        | apps/worker (concurrency 1)   |
+| `wa-group-inbound`      | apps/wa-gateway                        | apps/worker (concurrency 1)   |
+| `wa-group-update`       | apps/wa-gateway                        | apps/worker (concurrency 1)   |
+| `wa-send-<numberId>`    | apps/api, apps/worker (bot), `pnpm wa` | apps/wa-gateway (lock holder) |
+| `wa-send-expiry`        | with every send                        | apps/worker                   |
+| `wa-read-<numberId>`    | apps/api                               | apps/wa-gateway (lock holder) |
+| `wa-media-<numberId>`   | apps/worker                            | apps/wa-gateway (lock holder) |
+| `wa-media-expiry`       | apps/worker                            | apps/worker                   |
+| `wa-history-<numberId>` | apps/api                               | apps/wa-gateway (lock holder) |
+| `wa-history-inbound`    | apps/wa-gateway                        | apps/worker (concurrency 1)   |
+| `bot-events`            | apps/worker                            | apps/worker                   |
+| `bot-ai`                | apps/worker                            | apps/worker                   |
 
 ## Data model
 

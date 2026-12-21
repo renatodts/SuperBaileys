@@ -114,6 +114,10 @@ services:
     environment:
       <<: *app-env
       WA_SEND_PER_MINUTE: ${WA_SEND_PER_MINUTE:-20}
+      WA_HISTORY_PER_CHAT: ${WA_HISTORY_PER_CHAT:-30}
+      WA_HISTORY_INTERVAL_S: ${WA_HISTORY_INTERVAL_S:-15}
+      WA_HISTORY_PER_HOUR: ${WA_HISTORY_PER_HOUR:-40}
+      WA_HISTORY_TIMEOUT_S: ${WA_HISTORY_TIMEOUT_S:-45}
       WA_RECONCILE_MS: ${WA_RECONCILE_MS:-10000}
       # received media are downloaded by the gateway and stored in S3 (AD-019)
       S3_ENDPOINT: http://s3:8333

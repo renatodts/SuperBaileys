@@ -289,3 +289,16 @@ export async function ingestHistoryBatch(
     },
   );
 }
+
+/** A conversation's history view for its detail (criteria 20, 22); null when invisible. */
+export async function conversationHistory(
+  tx: Tx,
+  conversationId: string,
+  now = new Date(),
+): Promise<HistoryView | null> {
+  const [c] = await tx
+    .select({ historyState: conversations.historyState, historyAt: conversations.historyAt })
+    .from(conversations)
+    .where(eq(conversations.id, conversationId));
+  return c ? historyView(c, now) : null;
+}

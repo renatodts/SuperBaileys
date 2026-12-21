@@ -279,6 +279,26 @@
   width: 100%;
   height: auto;
 }
+.history-sync {
+  display: grid;
+  gap: 14px;
+  max-width: 420px;
+}
+.history-sync strong {
+  font-size: 19px;
+}
+.history-sync label {
+  display: grid;
+  gap: 6px;
+}
+.history-sync .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.numbers td button + button {
+  margin-left: 8px;
+}
 .profile {
   padding-inline: max(4vw, calc((100% - 860px) / 2));
 }
