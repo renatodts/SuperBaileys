@@ -1,5 +1,6 @@
 'use client';
 
+import { Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { api } from '../../../lib/client';
 
@@ -53,19 +54,14 @@ export function CompanyAutofill({ companyId }: { companyId: string }) {
   if (failed) return <p className="error">Não foi possível carregar o preenchimento automático.</p>;
   return (
     <section className="ai-autofill" aria-label="Preenchimento automático pela IA">
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={enabled ?? false}
-          disabled={busy || enabled === null}
-          onChange={(e) => void toggle(e.target.checked)}
-        />
-        Preenchimento automático pela IA
-      </label>
-      <span className="muted">
-        Desligado, nenhum agente de IA salva campos nem mexe em etiquetas dos contatos desta
-        empresa.
-      </span>
+      <Switch
+        label="Preenchimento automático pela IA"
+        description="Desligado, nenhum agente de IA salva campos nem mexe em etiquetas dos contatos desta empresa."
+        checked={enabled ?? false}
+        busy={busy}
+        disabled={enabled === null}
+        onChange={(next) => void toggle(next)}
+      />
       {notice && (
         <span className="notice" role="status">
           {notice}

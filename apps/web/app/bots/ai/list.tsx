@@ -5,6 +5,7 @@ import { type AiAgentItem, aiErrorText, type ConnectionChoice } from '../../../l
 import { ApiError, api } from '../../../lib/client';
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
+import { useCompanyChoice } from '../../company-choice';
 import { ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
 import { BotTabs } from '../tabs';
@@ -15,7 +16,7 @@ export function AiAgentList({ me }: { me: Me }) {
   const companies = me.companies
     .filter((c) => c.role === 'admin' || me.isMaster)
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const [companyId, setCompanyId] = useState(companies[0]?.id ?? '');
+  const [companyId, setCompanyId] = useCompanyChoice(me.user.id, companies);
   const [list, setList] = useState<AiAgentItem[] | null>(null);
   const [connections, setConnections] = useState<ConnectionChoice[] | null>(null);
   const [failed, setFailed] = useState(false);

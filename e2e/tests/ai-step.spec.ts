@@ -141,10 +141,11 @@ test('a "Chat com IA" step answers in "Testar" and calls a route', async ({ page
   await second.getByLabel('Quando usar').fill('quando o cliente escolher a cor');
   await second.getByLabel('Campos que a rota pede').fill('produto');
   await second.getByLabel('Campos que a rota pede').blur();
-  await old.getByRole('button', { name: 'Remover' }).click();
+  await old.getByRole('button', { name: 'Remover', exact: true }).click();
   const route = step.getByRole('group', { name: 'Rota 1' });
   await expect(route.getByLabel('Nome')).toHaveValue('pedido');
-  await expect(route.getByLabel('Campos que a rota pede')).toHaveValue('produto');
+  await expect(route.getByRole('button', { name: 'Remover produto' })).toBeVisible();
+  await expect(route.getByRole('button', { name: 'Remover campo_a' })).toHaveCount(0);
   await expect(step.getByRole('group', { name: 'Rota 2' })).toHaveCount(0);
   await route.getByRole('combobox', { name: 'Vai para' }).selectOption('fim');
   await step.getByRole('button', { name: 'Fechar' }).click();

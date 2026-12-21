@@ -113,7 +113,7 @@ test('an admin adds a text, an agent searches it in "Testar", then it is deleted
 
   await page.goto(`/bots/ai/${id}`);
   const tools = page.getByRole('region', { name: 'Ferramentas', exact: true });
-  await tools.getByRole('checkbox', { name: /^Buscar na base/ }).check();
+  await tools.getByRole('switch', { name: /^Buscar na base/ }).check();
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByRole('status').first()).toHaveText('Salvo.');
   const tester = page.getByRole('complementary', { name: 'Testar' });

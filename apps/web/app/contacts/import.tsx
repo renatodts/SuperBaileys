@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ApiError, api, uploadFile } from '../../lib/client';
 import { crmErrorText, type ImportReport } from '../../lib/crm';
 import type { Me } from '../../lib/types';
+import { useCompanyChoice } from '../company-choice';
 import { ErrorLine, Modal } from '../ui';
 import { errorOf } from './tags';
 
@@ -79,9 +80,15 @@ function ReportView({ report, done }: { report: ImportReport; done: boolean }) {
 }
 
 /** "Importar CSV" (criteria 32-42): a dry run first, then the same file for real. */
-export function ImportButton({ companies }: { companies: Me['companies'] }) {
+export function ImportButton({
+  companies,
+  userId,
+}: {
+  companies: Me['companies'];
+  userId: string;
+}) {
   const [open, setOpen] = useState(false);
-  const [companyId, setCompanyId] = useState(companies[0]?.id ?? '');
+  const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportReport | null>(null);
   const [result, setResult] = useState<ImportReport | null>(null);
@@ -223,9 +230,15 @@ export function ImportButton({ companies }: { companies: Me['companies'] }) {
 }
 
 /** "Novo contato" (criteria 43, 43a): any member; a known phone offers the existing contact. */
-export function NewContactButton({ companies }: { companies: Me['companies'] }) {
+export function NewContactButton({
+  companies,
+  userId,
+}: {
+  companies: Me['companies'];
+  userId: string;
+}) {
   const [open, setOpen] = useState(false);
-  const [companyId, setCompanyId] = useState(companies[0]?.id ?? '');
+  const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | null>(null);

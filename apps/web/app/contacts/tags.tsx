@@ -1,10 +1,12 @@
 'use client';
 
+import { ChipsInput } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { crmErrorText, TAG_COLORS, type TagDef, type TagView } from '../../lib/crm';
 import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
+import { useCompanyChoice } from '../company-choice';
 import { ConfirmButton, ErrorLine } from '../ui';
 
 type CompanyTag = TagDef & { companyId: string };
@@ -13,6 +15,8 @@ type CompanyTag = TagDef & { companyId: string };
 export function useTags(companyId: string | null) {
   const [tags, setTags] = useState<CompanyTag[] | null>(null);
   const load = useCallback(async () => {
+    // '' = the page's company is not chosen yet (48-screen-layout criterion 11); null = every company
+    if (companyId === '') return;
     try {
       setTags(
         await api<CompanyTag[]>(
@@ -54,7 +58,6 @@ export function TagEditor({
   const { tags: all } = useTags(companyId);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const available = (all ?? []).filter((t) => !tags.some((x) => x.id === t.id));
 
   async function set(tagId: string, on: boolean) {
     setBusy(true);
@@ -69,52 +72,36 @@ export function TagEditor({
     }
   }
 
+  const chip = (t: TagView) => ({ id: t.id, label: t.name, className: `tag-${t.color}` });
   return (
     <div className="tag-editor">
-      <span className="chips">
-        {tags.length === 0 && <span className="muted">Sem etiquetas.</span>}
-        {tags.map((t) => (
-          <span key={t.id} className={`chip tag-${t.color}`}>
-            {t.name}
-            <button
-              type="button"
-              aria-label={`Remover etiqueta ${t.name}`}
-              title="Remover"
-              disabled={busy}
-              onClick={() => void set(t.id, false)}
-            >
-              ×
-            </button>
-          </span>
-        ))}
-      </span>
-      {available.length > 0 && (
-        <select
-          className="tag-picker"
-          aria-label="Adicionar etiqueta"
-          value=""
-          disabled={busy}
-          onChange={(e) => {
-            if (e.target.value) void set(e.target.value, true);
+      {all && all.length === 0 && tags.length === 0 ? (
+        <span className="muted">A empresa ainda não tem etiquetas.</span>
+      ) : (
+        // 48-screen-layout criterion 10: restricted chips with the tags' ids; each change saves
+        <ChipsInput
+          label="Etiquetas do contato"
+          placeholder="Adicionar etiqueta"
+          restricted
+          suggestions={(all ?? []).map(chip)}
+          items={tags.map(chip)}
+          onChange={(items) => {
+            if (busy) return;
+            const added = items.find((c) => c.id && !tags.some((t) => t.id === c.id));
+            const removed = tags.find((t) => !items.some((c) => c.id === t.id));
+            if (added?.id) void set(added.id, true);
+            else if (removed) void set(removed.id, false);
           }}
-        >
-          <option value="">+ Adicionar etiqueta</option>
-          {available.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
+        />
       )}
-      {all && all.length === 0 && <span className="muted">A empresa ainda não tem etiquetas.</span>}
       <ErrorLine error={error} />
     </div>
   );
 }
 
 /** The "Etiquetas" tab (criteria 14-17): company admins and masters only. */
-export function TagsAdmin({ companies }: { companies: Me['companies'] }) {
-  const [companyId, setCompanyId] = useState(companies[0]?.id ?? '');
+export function TagsAdmin({ companies, userId }: { companies: Me['companies']; userId: string }) {
+  const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const { tags, reload } = useTags(companyId);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);

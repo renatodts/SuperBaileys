@@ -159,7 +159,7 @@
   display: grid;
   gap: 12px;
 }
-.deal-form label {
+.deal-form label:not(.ui-switch) {
   display: grid;
   gap: 4px;
 }
