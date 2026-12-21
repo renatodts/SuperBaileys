@@ -141,3 +141,106 @@ describe('runToolLoop', () => {
     ]);
   });
 });
+
+describe('the follow-up (51-ai-follow-through criteria 1, 2)', () => {
+  const NOTICE = 'aviso';
+  const says = (content: string) => answer([], content);
+  const run = (over: Partial<Parameters<typeof runToolLoop>[0]> = {}) => {
+    const asked: string[] = [];
+    const outcomes: string[] = [];
+    return runToolLoop({
+      client: client(),
+      conn: conn(),
+      request: request(),
+      isFinal: (n) => n.startsWith('route_'),
+      execute: async () => ({ content: '4', ok: true }),
+      onCall: async (u) => void outcomes.push(u.outcome),
+      retryDelayMs: 1,
+      followUp: (a) => {
+        asked.push(a.text);
+        return NOTICE;
+      },
+      ...over,
+    }).then((r) => ({ r, asked, outcomes }));
+  };
+  const script = (...replies: object[]) => {
+    let i = 0;
+    provider.on('/chat/completions', () => replies[Math.min(i++, replies.length - 1)] as never);
+  };
+  const sent = (i: number) => JSON.parse(provider.requests[i]?.body ?? '{}');
+
+  it('calls once more with the held answer and the notice, then runs the tool (1)', async () => {
+    script(says('Vou ver'), answer([{ name: 'calculadora', id: 'k' }]), says('São 4'));
+    const { r, asked, outcomes } = await run();
+    expect(r).toMatchObject({ kind: 'answer', calls: 3 });
+    expect(r.kind === 'answer' && [r.answer.text, r.held?.text]).toEqual(['São 4', 'Vou ver']);
+    expect(sent(1).messages.slice(-2)).toEqual([
+      { role: 'assistant', content: 'Vou ver' },
+      { role: 'user', content: NOTICE },
+    ]);
+    expect(asked).toEqual(['Vou ver']);
+    expect(outcomes).toEqual(['ok', 'ok', 'ok']);
+  });
+
+  it('never asks twice, and not at all without a notice (1)', async () => {
+    script(says('A'), says('B'));
+    expect((await run()).r).toMatchObject({ calls: 2, answer: { text: 'B' } });
+    script(says('A'));
+    const { r } = await run({ followUp: () => null });
+    expect(r).toMatchObject({ calls: 1, answer: { text: 'A' } });
+    expect(r).not.toHaveProperty('held');
+  });
+
+  it.each([true, false])(
+    'a failed or empty follow-up returns the held answer, no retry (2, testing %s)',
+    async (testing) => {
+      for (const bad of [{ status: 500, json: {} }, says('')]) {
+        script(says('A'), bad);
+        expect((await run({ testing })).r).toMatchObject({
+          kind: 'answer',
+          calls: 2,
+          answer: { text: 'A' },
+        });
+      }
+    },
+  );
+
+  it('a refusal before the follow-up returns the held answer (2)', async () => {
+    script(says('A'));
+    let n = 0;
+    const { r } = await run({ beforeCall: async () => (++n > 1 ? 'budget' : null) });
+    expect(r).toMatchObject({ kind: 'answer', calls: 1, answer: { text: 'A' } });
+  });
+
+  it('after a tool ran, a failure is an error, never the older answer (2)', async () => {
+    script(says('A'), answer([{ name: 'calculadora', id: 'k' }]), { status: 500, json: {} });
+    expect((await run()).r).toMatchObject({ kind: 'error', calls: 4, held: { text: 'A' } });
+  });
+
+  it('is skipped with no tools, no call left or no time left (1)', async () => {
+    script(says('A'));
+    const { tools: _t, ...bare } = request();
+    expect((await run({ request: bare })).asked).toEqual([]);
+    const limits = { toolCalls: 8, modelCalls: 1, deadlineMs: 60_000 };
+    expect((await run({ limits })).asked).toEqual([]);
+    expect((await run({ limits: { ...limits, modelCalls: 6, deadlineMs: 4_000 } })).asked).toEqual(
+      [],
+    );
+  });
+
+  it('only the follow-up call itself has the shorter time limit (2)', async () => {
+    const seen: (number | undefined)[] = [];
+    const real = client();
+    script(says('A'), answer([{ name: 'calculadora', id: 'k' }]), says('B'));
+    await run({
+      client: {
+        ...real,
+        chat: (c, q) => {
+          seen.push(q.timeoutMs);
+          return real.chat(c, q);
+        },
+      },
+    });
+    expect(seen).toEqual([undefined, 15_000, undefined]);
+  });
+});

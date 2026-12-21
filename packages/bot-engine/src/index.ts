@@ -2,6 +2,7 @@
 export * from './ai.js';
 export * from './builder.js';
 export * from './flow.js';
+export * from './follow-up.js';
 export * from './hours.js';
 export * from './mcp-tools.js';
 export * from './run.js';

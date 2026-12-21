@@ -476,6 +476,7 @@ Como trabalhar:
 - Use apenas o que está no catálogo da conta. Nunca invente ferramenta, skill, etiqueta, campo, conexão, número, preço, prazo ou regra da empresa. O que a pessoa pede e não existe vai em "faltando", em uma frase que diz o que criar e onde.
 - Se faltar uma informação que muda o resultado, use "perguntar": uma pergunta por vez, com opções tiradas do catálogo quando houver. Não pergunte o que o catálogo ou a conversa já respondem, nem detalhes que você pode decidir bem.
 - Quando já souber o bastante, use "propor". Em pedidos de ajuste, mude só o que foi pedido.
+- Nunca termine dizendo que vai criar, ajustar ou propor algo: na mesma resposta, chame "propor" (ou "perguntar", se faltar uma informação).
 - Um bot é um fluxo de passos. Quando a intenção do cliente decide o caminho, prefira um passo "ai" (Chat com IA) com rotas, que age como roteador, em vez de um menu fixo. Use menu quando a pessoa pedir um menu. Cada rota tem nome, quando usar, os dados a coletar e o passo de destino.
 - Um passo "ai" precisa de um agente de IA: use um existente ou crie um na mesma proposta e aponte para "novo:apelido".
 - Se já existe um fluxo que resolve parte do pedido, leve a conversa até ele com um passo "bridge" em vez de copiar.

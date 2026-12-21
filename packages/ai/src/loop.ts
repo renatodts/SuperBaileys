@@ -21,6 +21,10 @@ export const TURN_LIMITS: LoopLimits = { toolCalls: 8, modelCalls: 6, deadlineMs
 /** A failed call is retried once; an empty answer once (16-ai-step criterion 18). */
 export const LOOP_FAILURES = 2;
 export const LOOP_EMPTIES = 2;
+/** The longest a follow-up call may take unless the caller says otherwise (AD-066). */
+export const FOLLOW_UP_MS = 15_000;
+/** With less than this left in the turn there is no time for a follow-up. */
+const FOLLOW_UP_MIN_MS = 5_000;
 export const TOOL_LIMIT_TEXT = 'erro: limite de ferramentas neste turno';
 
 export interface ToolRun {
@@ -63,15 +67,32 @@ export interface LoopInput {
   now?: () => number;
   /** "Testar" of an agent (13-ai-agents): one try per call, an empty text is an answer. */
   testing?: boolean;
+  /**
+   * Asked once per turn, for an answer with text and no tool call (AD-066): a string holds that
+   * answer back and calls the model again with the string as a notice; null ends the turn.
+   */
+  followUp?: (answer: ChatResult, tools: readonly ToolTrace[]) => string | null;
+  /** The longest the follow-up call itself may take; `FOLLOW_UP_MS` when absent. */
+  followUpMs?: number;
 }
 
 export type LoopResult =
-  | { kind: 'answer'; answer: ChatResult; tools: ToolTrace[]; calls: number; tokens: number }
+  | {
+      kind: 'answer';
+      answer: ChatResult;
+      /** The answer a follow-up held back; it is `answer` itself when the follow-up failed. */
+      held?: ChatResult;
+      tools: ToolTrace[];
+      calls: number;
+      tokens: number;
+    }
   | {
       kind: 'error';
       code: string;
       /** The provider failure that ended the turn, when it was one. */
       error?: AiError;
+      /** The answer a follow-up held back, older than a tool that ran after it. */
+      held?: ChatResult;
       tools: ToolTrace[];
       calls: number;
       tokens: number;
@@ -94,27 +115,42 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
   let idSeq = 0;
   let offerAll = true;
   const finalTools = (input.request.tools ?? []).filter((t) => input.isFinal(t.name));
-  const done = <T extends object>(r: T) => ({ ...r, tools, calls, tokens });
+  let held: ChatResult | null = null;
+  let heldAt = 0;
+  const done = <T extends object>(r: T) => ({
+    ...r,
+    ...(held ? { held } : {}),
+    tools,
+    calls,
+    tokens,
+  });
+  /** A follow-up that failed before any tool ran: the held answer stands, with no retry. */
+  const kept = () =>
+    held && toolCount === heldAt ? done({ kind: 'answer' as const, answer: held }) : null;
 
   for (;;) {
     if (calls >= limits.modelCalls || now() - started > limits.deadlineMs) {
-      return done({ kind: 'error' as const, code: 'ai_timeout' });
+      return kept() ?? done({ kind: 'error' as const, code: 'ai_timeout' });
     }
     const refused = await input.beforeCall?.(tokens);
-    if (refused) return done({ kind: 'error' as const, code: refused });
+    if (refused) return kept() ?? done({ kind: 'error' as const, code: refused });
     calls += 1;
     const t0 = now();
     let answer: ChatResult;
+    const ceilings = [
+      input.request.timeoutMs,
+      held && toolCount === heldAt ? (input.followUpMs ?? FOLLOW_UP_MS) : undefined,
+    ].filter((ms) => ms !== undefined);
     try {
       answer = await input.client.chat(input.conn, {
         ...input.request,
         messages,
         // a long call never runs past the turn's own limit (50-bot-builder criterion 4)
-        ...(input.request.timeoutMs
+        ...(ceilings.length > 0
           ? {
               timeoutMs: Math.max(
                 1_000,
-                Math.min(input.request.timeoutMs, limits.deadlineMs - (now() - started)),
+                Math.min(...ceilings, limits.deadlineMs - (now() - started)),
               ),
             }
           : {}),
@@ -128,6 +164,8 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
         durationMs: now() - t0,
         outcome: err.code,
       });
+      const stands = kept();
+      if (stands) return stands;
       failures += 1;
       if (failures >= (input.testing ? 1 : LOOP_FAILURES)) {
         return done({ kind: 'error' as const, code: err.code, error: err });
@@ -147,6 +185,29 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
       return done({ kind: 'answer' as const, answer });
     }
     if (answer.toolCalls.length === 0) {
+      if (!answer.text.trim()) {
+        const stands = kept();
+        if (stands) return stands;
+      }
+      if (
+        !held &&
+        answer.text.trim() &&
+        offerAll &&
+        input.request.tools?.length &&
+        calls < limits.modelCalls &&
+        limits.deadlineMs - (now() - started) >= FOLLOW_UP_MIN_MS
+      ) {
+        const notice = input.followUp?.(answer, tools);
+        if (notice) {
+          held = answer;
+          heldAt = toolCount;
+          messages.push(
+            { role: 'assistant', content: answer.text },
+            { role: 'user', content: notice },
+          );
+          continue;
+        }
+      }
       if (answer.text.trim() || input.testing) return done({ kind: 'answer' as const, answer });
       empties += 1;
       if (empties >= LOOP_EMPTIES) return done({ kind: 'error' as const, code: 'empty_answer' });

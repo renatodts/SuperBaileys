@@ -323,6 +323,38 @@ describe('18-ai-tools S3: skills', () => {
     expect(results[1].content).toBe('erro: skill não existe. Skills: Entrega, Tom de voz');
   });
 
+  it('"Testar" follows up an announced action, and keeps the text the model confirms (51: 6)', async () => {
+    const bruno = await as('bruno');
+    const run = async (...replies: string[]) => {
+      let n = 0;
+      p.on('/chat/completions', () => ({
+        json: {
+          choices: [{ message: { role: 'assistant', content: replies[n++] } }],
+          usage: { prompt_tokens: 4, completion_tokens: 1 },
+        },
+      }));
+      const res = await bruno.post('/ai-agents/test', {
+        companyId: id.x,
+        agent: {
+          connectionId: id.conn,
+          model: 'm',
+          instructions: 'Você atende.',
+          temperature: null,
+          maxTokens: 200,
+          tools: ['calculadora'],
+          skillIds: [],
+        },
+        messages: [{ role: 'user', content: 'quanto dá?' }],
+      });
+      p.reset('/chat/completions');
+      return { n, reply: res.json().reply };
+    };
+    const said = 'Vou calcular, um momento.';
+    expect(await run(said, 'Dá R$ 30.')).toEqual({ n: 2, reply: 'Dá R$ 30.' });
+    expect(await run(said, 'MANTER')).toEqual({ n: 2, reply: said });
+    expect(await run('Dá R$ 30.')).toEqual({ n: 1, reply: 'Dá R$ 30.' });
+  });
+
   it('deleting a skill takes it off every agent (22, 25)', async () => {
     const bruno = await as('bruno');
     const sara = await as('sara');
