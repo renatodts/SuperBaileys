@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_PASSWORD, FIELD_LABELS, seeded } from '../fixtures.js';
+import { chatAction, E2E_EMAIL, E2E_PASSWORD, FIELD_LABELS, seeded } from '../fixtures.js';
 
 // 10-chat-voice-deals in the browser: the one send button (S1), the deals dialog (S2) and the
 // contact panel with many fields (S3). Runs at 1280x800 and at 390x844 (playwright.config.ts).
@@ -93,15 +93,12 @@ test.describe('S2: deals in the conversation', () => {
       expect(r.status()).toBeLessThan(300);
     }
 
-    const header = page.getByRole('region', { name: 'Conversa' }).locator('header').first();
-    const button = header.getByRole('button', { name: /^Negócios/ });
-    await expect(button).toBeVisible();
     const deals = await page.request.get(`/api/deals?contactId=${s.contactId}`);
     const open = ((await deals.json()) as { items: { status: string }[] }).items.filter(
       (d) => d.status === 'open',
     ).length;
 
-    await button.click();
+    await chatAction(page, /^Negócios/);
     const dialog = page.getByRole('dialog', { name: 'Negócios de Renato Cliente' });
     await expect(dialog).toBeVisible();
     if (open === 0) await expect(dialog.getByText('Nenhum negócio ainda.')).toBeVisible();
@@ -125,9 +122,12 @@ test.describe('S2: deals in the conversation', () => {
     ).toHaveCount(0);
     await form.getByRole('button', { name: 'Criar negócio' }).click();
     await expect(form).toHaveCount(0);
-    await expect(
-      header.getByRole('button', { name: `Negócios: ${open + 1} abertos` }),
-    ).toBeVisible();
+    if ((page.viewportSize()?.width ?? 1280) > 820) {
+      const header = page.getByRole('region', { name: 'Conversa' }).locator('header').first();
+      await expect(
+        header.getByRole('button', { name: `Negócios: ${open + 1} abertos` }),
+      ).toBeVisible();
+    }
 
     const created = await page.request.get(`/api/deals?contactId=${s.contactId}`);
     const mine = (
@@ -204,11 +204,13 @@ test.describe('S2b: every deal of the contact', () => {
     await page.goto(`/?c=${s.manyDealsConversationId}`);
     const chat = page.getByRole('region', { name: 'Conversa' });
     const header = chat.locator('header').first();
-    const button = header.getByRole('button', { name: 'Negócios: 52 abertos' });
-    await expect(button).toBeVisible();
-    await expect(button.locator('.count-badge')).toHaveText('52');
-
-    await button.click();
+    if ((page.viewportSize()?.width ?? 1280) > 820) {
+      const button = header.getByRole('button', { name: 'Negócios: 52 abertos' });
+      await expect(button).toBeVisible();
+      await expect(button.locator('.count-badge')).toHaveText('52');
+    }
+    // on a phone the count is in the "Mais opções" item's name (48-screen-layout criterion 21)
+    await chatAction(page, 'Negócios: 52 abertos');
     const dialog = page.getByRole('dialog', { name: 'Negócios de Eva Atacado' });
     const rows = dialog.locator('.chat-deal-list > li');
     await expect(rows).toHaveCount(50);
@@ -239,7 +241,7 @@ test.describe('S2b: every deal of the contact', () => {
     await dialog.getByRole('button', { name: 'Fechar' }).click();
 
     // the contact panel lists them all the same way (Q2)
-    await chat.getByRole('button', { name: 'Contato', exact: true }).click();
+    await chatAction(page, 'Contato');
     const panel = page.getByRole('complementary', { name: 'Contato' });
     const deals = panel.getByRole('region', { name: 'Negócios do contato' });
     await expect(deals.locator('.deal-list > li')).toHaveCount(50);
@@ -254,10 +256,7 @@ test.describe('S3: the contact panel with many fields', () => {
     page,
   }) => {
     await openChat(page);
-    await page
-      .getByRole('region', { name: 'Conversa' })
-      .getByRole('button', { name: 'Contato', exact: true })
-      .click();
+    await chatAction(page, 'Contato');
     const panel = page.getByRole('complementary', { name: 'Contato' });
     await expect(panel.getByText(FIELD_LABELS.at(-1) as string)).toBeAttached();
     const header = panel.locator(':scope > header');

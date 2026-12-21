@@ -7,7 +7,8 @@ import { crmErrorText, TAG_COLORS, type TagDef, type TagView } from '../../lib/c
 import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
-import { ConfirmButton, ErrorLine } from '../ui';
+import { ConfirmButton, ErrorLine, Modal } from '../ui';
+import { Icon } from '../visual';
 
 type CompanyTag = TagDef & { companyId: string };
 
@@ -105,6 +106,14 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
   const { tags, reload } = useTags(companyId);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  // "Nova etiqueta" in a dialog (48-screen-layout criterion 19)
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  function closeCreate() {
+    setCreating(false);
+    setError(null);
+  }
 
   async function run(fn: () => Promise<unknown>) {
     setError(null);
@@ -120,8 +129,9 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
 
   async function create(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = e.currentTarget;
-    const data = new FormData(form);
+    if (busy) return;
+    const data = new FormData(e.currentTarget);
+    setBusy(true);
     const ok = await run(() =>
       api('/tags', {
         method: 'POST',
@@ -132,7 +142,8 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
         },
       }),
     );
-    if (ok) form.reset();
+    setBusy(false);
+    if (ok) closeCreate();
   }
 
   async function save(e: React.FormEvent<HTMLFormElement>, id: string) {
@@ -149,8 +160,8 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
 
   return (
     <section aria-label="Etiquetas da empresa">
-      {companies.length > 1 && (
-        <div className="contact-filters">
+      <div className="contact-filters">
+        {companies.length > 1 && (
           <select
             aria-label="Empresa"
             value={companyId}
@@ -162,19 +173,39 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
               </option>
             ))}
           </select>
-        </div>
-      )}
-      <form className="inline" onSubmit={create} aria-label="Nova etiqueta">
-        <label>
-          Nome da etiqueta
-          <input name="name" required maxLength={40} placeholder="Ex.: VIP" />
-        </label>
-        <ColorSelect name="color" defaultValue="gray" />
-        <button className="primary" type="submit">
-          Criar etiqueta
+        )}
+        <button className="primary" type="button" onClick={() => setCreating(true)}>
+          <Icon name="plus" />
+          Nova etiqueta
         </button>
-      </form>
-      <ErrorLine error={error} />
+      </div>
+      {creating && (
+        <Modal
+          label="Nova etiqueta"
+          title="Nova etiqueta"
+          onClose={closeCreate}
+          footer={
+            <>
+              <button className="primary" type="submit" form="tag-create" disabled={busy}>
+                Criar etiqueta
+              </button>
+              <button type="button" onClick={closeCreate}>
+                Cancelar
+              </button>
+            </>
+          }
+        >
+          <form id="tag-create" className="stack" onSubmit={create} aria-label="Nova etiqueta">
+            <label>
+              Nome da etiqueta
+              <input name="name" required maxLength={40} placeholder="Ex.: VIP" />
+            </label>
+            <ColorSelect name="color" defaultValue="gray" />
+            <ErrorLine error={error} />
+          </form>
+        </Modal>
+      )}
+      {!creating && <ErrorLine error={error} />}
       {!tags && <p className="muted">Carregando etiquetas…</p>}
       {tags && tags.length === 0 && <p className="empty">Nenhuma etiqueta ainda.</p>}
       {tags && tags.length > 0 && (

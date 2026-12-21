@@ -7,7 +7,7 @@ export { Drawer, type DrawerProps } from './drawer';
 export { Menu, type MenuItem, type MenuProps } from './menu';
 export { Modal, type ModalProps } from './modal';
 export { SectionNav, type SectionNavItem, type SectionNavProps } from './section-nav';
-export { SidePanel, type SidePanelProps } from './side-panel';
+export { SIDE_PANEL_SHEET_MEDIA, SidePanel, type SidePanelProps } from './side-panel';
 export * from './sort';
 export { SortableList, type SortableListProps, type SortableRow } from './sortable';
 export * from './swipe';

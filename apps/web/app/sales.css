@@ -12,6 +12,18 @@
 .sales-filters .tabs {
   margin: 0;
 }
+/* 48-screen-layout criterion 20: the search box and "Filtros" share one row on a phone. */
+@media (max-width: 820px) {
+  .contact-filters.sales-filters input[type="search"] {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+.sales-filter-panel {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
 .check {
   display: inline-flex;
   align-items: center;
