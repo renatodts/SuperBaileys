@@ -743,7 +743,7 @@ describe('S3: custom fields', () => {
     ).toEqual(['cpf', 'plano', 'valor', 'data_de_nascimento']);
   });
 
-  it('places a field after another by id; stale, invalid and forbidden moves change nothing (40-base-components 10)', async () => {
+  it('places a field after another by id; stale, invalid and forbidden moves change nothing (41-base-components 10)', async () => {
     const bruno = await as('bruno');
     const keys = async () =>
       (await bruno.get(`/custom-fields?companyId=${id.x}`))

@@ -11,7 +11,7 @@ import {
   moveItem,
 } from '../src/sort';
 
-// 40-base-components criteria 2, 3, 16 (AD-056).
+// 41-base-components criteria 2, 3, 16 (AD-057).
 
 describe('dragStarted', () => {
   it('needs more than DRAG_START_PX of movement, so a click never drags', () => {

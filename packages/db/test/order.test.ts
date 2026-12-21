@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { placeAfter } from '../src/order.js';
 
-// 40-base-components criterion 5: the reorder contract, without a database.
+// 41-base-components criterion 5: the reorder contract, without a database.
 const ABCD = ['A', 'B', 'C', 'D'];
 
 describe('placeAfter', () => {

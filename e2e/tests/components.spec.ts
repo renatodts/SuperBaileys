@@ -1,7 +1,7 @@
 import { type CDPSession, expect, type Locator, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_MASTER_EMAIL, E2E_PASSWORD } from '../fixtures.js';
 
-// 40-base-components: drag to reorder (mouse, finger, keyboard), the field side panel and the
+// 41-base-components: drag to reorder (mouse, finger, keyboard), the field side panel and the
 // Bots section list, at 1280x800 and 390x844 (criterion 16).
 
 const CSRF = { 'x-sb-csrf': '1' };

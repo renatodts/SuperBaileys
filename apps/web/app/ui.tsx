@@ -78,7 +78,7 @@ export function OnceLink({
   );
 }
 
-/** `Modal` lives in `@superbaileys/ui` since 40-base-components (AD-056); re-exported for the screens. */
+/** `Modal` lives in `@superbaileys/ui` since 41-base-components (AD-057); re-exported for the screens. */
 export { Modal };
 
 /** A button that asks before a destructive action (criteria 10, 18, 24). */

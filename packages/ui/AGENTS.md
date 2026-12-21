@@ -1,6 +1,6 @@
 # packages/ui
 
-Shared React components of the panel (AD-054, AD-056), consumed by `apps/web` as TS source:
+Shared React components of the panel (AD-054, AD-057), consumed by `apps/web` as TS source:
 
 - `Drawer` (`src/drawer.tsx`): the phone navigation drawer from the left, gestures in `src/swipe.ts`
 - `Modal` (`src/modal.tsx`): the dialog of every screen (native modal `<dialog>`, optional title
@@ -36,6 +36,6 @@ the panel's components still live in `apps/web/app` (`ui.tsx`, `visual.tsx`, `ke
 - Do not put a gesture threshold or rule in the component: it belongs in `swipe.ts` or `sort.ts`,
   with a test
 - Do not send a reorder as a position: `SortableList` reports the sibling it now follows (`after`),
-  and the api answers 409 `order_changed` when that sibling is gone (AD-056)
+  and the api answers 409 `order_changed` when that sibling is gone (AD-057)
 - Do not use a raw colour: tokens come from `apps/web/app/base.css`
 - Do not import app code (`apps/web/lib`, the api client) here

@@ -180,7 +180,7 @@ export function FieldsAdmin({ companies }: { companies: Me['companies'] }) {
   const [keyTouched, setKeyTouched] = useState(false);
   const [type, setType] = useState<FieldDef['type']>('text');
   const [options, setOptions] = useState('');
-  // the field open in the side panel and its form (40-base-components criterion 9)
+  // the field open in the side panel and its form (41-base-components criterion 9)
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState({ label: '', options: '' });
   const [askDiscard, setAskDiscard] = useState<string | null>(null);
@@ -350,7 +350,7 @@ export function FieldsAdmin({ companies }: { companies: Me['companies'] }) {
                   </th>
                 </tr>
               </thead>
-              {/* 40-base-components criterion 9: drag a handle (mouse, finger or keyboard) */}
+              {/* 41-base-components criterion 9: drag a handle (mouse, finger or keyboard) */}
               <SortableList
                 as="tbody"
                 label="Campos da empresa"

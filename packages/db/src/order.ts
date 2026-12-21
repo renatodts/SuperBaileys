@@ -1,7 +1,7 @@
 import { InboxError } from './inbox.js';
 
 /**
- * The reorder contract (40-base-components, AD-056): move one item right after a sibling
+ * The reorder contract (41-base-components, AD-057): move one item right after a sibling
  * (`null` = first) in the server's current order. Returns the new order of ids, or null when the
  * item already sits there. Throws 400 `invalid_request` when `after` is the item itself and 409
  * `order_changed` when `after` is not a sibling any more (deleted meanwhile, another list).
