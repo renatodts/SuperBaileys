@@ -18,6 +18,7 @@ import {
   markSayQueued,
   mediaMaxBytes,
   mediaStateOf,
+  type ReadReceipts,
   touchLastMessage,
   typingMoments,
 } from '@superbaileys/db';
@@ -34,6 +35,7 @@ import {
   enqueueBotMcp,
   enqueueMediaFetch,
   enqueuePresence,
+  enqueueRead,
   enqueueSend,
   enqueueTranscription,
   MEDIA_QUEUES,
@@ -251,6 +253,7 @@ export interface BotDeliveryOptions {
 export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOptions): Promise<void> {
   const prefix = options.prefix ? { prefix: options.prefix } : {};
   const at = new Date().toISOString();
+  await queueBotRead(outcome.read, options);
   for (const s of outcome.sends) {
     if (s.say) {
       await scheduleSay(s, s.say, options);
@@ -381,6 +384,31 @@ async function scheduleSay(
 }
 
 /**
+ * The bot's read receipts (AD-074), queued before its typing or message. Already stamped, so a
+ * failure costs only the blue ticks, never the reply: it is swallowed here.
+ */
+async function queueBotRead(
+  read: ReadReceipts | null | undefined,
+  options: BotDeliveryOptions,
+): Promise<void> {
+  if (!read) return;
+  try {
+    await enqueueRead(
+      options.connection,
+      {
+        numberId: read.numberId,
+        agencyId: read.agencyId,
+        companyId: read.companyId,
+        keys: read.keys,
+      },
+      options.prefix ? { prefix: options.prefix } : {},
+    );
+  } catch {
+    // the reply goes on without the ticks; the rows stay stamped (AD-074)
+  }
+}
+
+/**
  * `bot.say` (43-bot-typing criteria 7, 8, 10-12): the guard runs under the conversation lock; a
  * send is queued with the message's `clientMessageId` first and marked after, so a crash between
  * the two re-queues the same id (AD-011) instead of losing the message.
@@ -392,6 +420,9 @@ export async function processBotSay(
 ): Promise<string> {
   const outcome = await botSayStep(db, job);
   const prefix = options.prefix ? { prefix: options.prefix } : {};
+  if (outcome.kind === 'presence' || outcome.kind === 'send') {
+    await queueBotRead(outcome.read, options);
+  }
   if (outcome.kind === 'presence') {
     await enqueuePresence(
       options.connection,
