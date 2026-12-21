@@ -60,10 +60,6 @@
   scroll-snap-align: start;
   transition: background 0.15s;
 }
-.column.drop {
-  background: var(--tint);
-  outline: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent);
-}
 .column header {
   display: flex;
   align-items: baseline;
@@ -106,16 +102,46 @@
   font-size: 13px;
 }
 .card {
+  display: flex;
+  align-items: stretch;
   background: var(--solid);
   border: 1px solid var(--rim);
   border-radius: 14px;
   box-shadow:
     var(--shine),
     0 2px 6px #1828310a;
-  cursor: grab;
 }
-.card:active {
-  cursor: grabbing;
+.card > a {
+  flex: 1;
+  min-width: 0;
+}
+/* 48-screen-layout criteria 34-37: the handle drags the card; the card itself shows where it lands */
+.card-handle {
+  flex: none;
+  align-self: center;
+  min-width: 32px;
+  min-height: 44px;
+  padding: 0;
+  margin-left: 2px;
+  border-color: transparent;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.card-handle:hover,
+.card-handle:focus-visible {
+  background: var(--hover);
+  color: var(--ink);
+}
+.card.dragging {
+  opacity: 0.6;
+  border-style: dashed;
+  border-color: var(--accent);
+  box-shadow: none;
 }
 .card a,
 .deal-list a {

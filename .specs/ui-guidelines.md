@@ -70,6 +70,9 @@ All of them come from `@superbaileys/ui`.
     on a phone a header with more than two actions keeps the primary one and puts the rest in a
     `Menu` "Mais opções", and a filter row longer than the search box moves into a `SidePanel`
     "Filtros" (with " · n" for the filters that differ from the default).
+11. A board of cards (Sales) moves a card by a handle button, never by the whole card: mouse and
+    finger drag with a placeholder and edge auto-scroll, and Space/Enter, arrows, Esc on the
+    handle with a live announcement; the move sends `PATCH {stageId?, after}` (AD-064).
 
 ## Focus
 

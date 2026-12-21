@@ -153,8 +153,8 @@ States: none - a deal's status transitions are unchanged; position is an order k
 | Copy              | yes      | only the strings of `experience.md` and the existing ones                                       |
 | Dependency        | no       | none added                                                                                      |
 | Contact data      | no       | no new contact data                                                                             |
-| Docs              | yes      | ui-guidelines Components, packages/ui AGENTS.md, README Sales, STATE/decisions (AD-062, AD-063) |
-| Decisions         | yes      | AD-062 (switch, chips, menu, company memory), AD-063 (deal order)                               |
+| Docs              | yes      | ui-guidelines Components, packages/ui AGENTS.md, README Sales, STATE/decisions (AD-062, AD-064) |
+| Decisions         | yes      | AD-062 (switch, chips, menu, company memory), AD-064 (deal order)                               |
 | Deploy            | yes      | after each merge                                                                                |
 
 **Side effects check (part 1, S1-S4 and the S10 rows for AD-062):** Tenant isolation - `GET /me` reads `is_default` inside `withTenant`, no new table; Access - no new route; Screen or control - every converted screen e2e green at both sizes (104 passed), screenshots checked; Copy - "Marque" became "Ligue" on Skills and MCPs (switches), new strings from `experience.md` only; Docs and Decisions - AD-062 written; Deploy - after the merge. Migration, Realtime, Audit: none in part 1.
@@ -164,6 +164,10 @@ States: none - a deal's status transitions are unchanged; position is an order k
 **Side effects check (part 2, S5-S8):** Tenant isolation and Access - no api change; Screen or control - contact page, Numbers, Contacts › Fields and Tags, Sales filters and the phone chat header, e2e green at both sizes (117 passed, phone header actions through `chatAction` in `e2e/fixtures.ts`), screenshots checked; Copy - "Pedidos na última hora: n de m" without the button cap, the card line "Histórico: <state> · <n conversas>", "Filtros · n", "Mais opções", "Novo número", "Novo campo", "Nova etiqueta" from `experience.md`; Realtime, Migration, Audit: none.
 
 **Docs check (part 2):** re-read `.specs/ui-guidelines.md` Components (item 10 added: create in a dialog, cards, phone header menu and filters panel), `docs/self-hosting.md` history paragraph (the Numbers card line and "Detalhes"), `docs/architecture.md` (still true), `e2e/AGENTS.md` (spec list).
+
+**Side effects check (part 3, S9):** Tenant isolation - the sibling and stage reads run inside `withTenant`, another company's deal answers 409 like a missing one (api test); Access - `PATCH /deals/:id` keeps its sales permission check; Migration - 0040 adds `deals.position` with a backfill that keeps today's order and an index, no lock beyond the column add; Realtime - a same-stage move publishes `deal`, the board defers its refetch while a card is held; Audit - `deal.move` only on a stage change; Screen - Sales board with handles, e2e `board.spec.ts` at both sizes (mouse, finger, keys, refused move); Copy - "Mover <título>", the pick and move announcements, "Movimento cancelado.", the two error strings from `experience.md`; Deploy - after the merge.
+
+**Docs check (part 3):** `.specs/ui-guidelines.md` Components item 11 (board drag), `docs/decisions.md` and `.specs/STATE.md` (AD-064; AD-063 was taken by 49-flow-canvas), README and `docs/user-guide.md` Sales (cards ordered by hand), `docs/architecture.md` (data model unchanged in shape), `e2e/AGENTS.md` (spec list).
 
 ## Criteria
 

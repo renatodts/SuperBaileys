@@ -17,7 +17,7 @@ import { activeRun, isOneToOne, lockConversation } from './bot.js';
 import type { AiCall, AiTurnRef } from './bot-ai.js';
 import type { Db, Tx } from './client.js';
 import { AUDIT_VALUE_MAX, CONTROL_CHARS, NAME_MAX, parseFieldValue } from './contacts.js';
-import { DEAL_TITLE_MAX, DEAL_VALUE_MAX, ensurePipeline } from './deals.js';
+import { DEAL_TITLE_MAX, DEAL_VALUE_MAX, ensurePipeline, topPosition } from './deals.js';
 import { NIL_UUID } from './groups.js';
 import {
   botRuns,
@@ -355,6 +355,8 @@ async function createDeal(w: WriteCtx, args: Record<string, string>): Promise<Cr
       ownerUserId: null,
       createdBy: null,
       createdByRunId: w.runId,
+      // 48-screen-layout criterion 25: a new deal goes to the top of its stage
+      position: await topPosition(tx, stage.id),
     })
     .returning({ id: deals.id });
   if (!d) throw new Error('deal insert returned nothing');
@@ -393,7 +395,12 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
   if (to.id !== deal.stageId) {
     await tx
       .update(deals)
-      .set({ stageId: to.id, updatedAt: new Date() })
+      // 48-screen-layout criterion 27: a move by the AI lands on top of the new stage
+      .set({
+        stageId: to.id,
+        position: await topPosition(tx, to.id, deal.id),
+        updatedAt: new Date(),
+      })
       .where(eq(deals.id, deal.id));
     await audit(tx, w.actor, {
       agencyId: c.agencyId,
