@@ -312,7 +312,8 @@ so reviewers see only the changes in that layer.
 
 Every PR must pass `pr-checks` for its target branch. The job runs lint, type checks, unit tests,
 CI script tests and documentation checks. After a merge into `main`, the full test suite, build
-and browser tests must pass before deployment.
+and browser tests must pass before deployment. The full workflow, stacked pull requests and the
+branch protection rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Develop
 
