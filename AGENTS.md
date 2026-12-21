@@ -52,17 +52,17 @@ Read the rows that match your change, in order, and nothing else until you need 
 
 ## Commands
 
-| Command                                  | What it does                                                                       |
-| ---------------------------------------- | ---------------------------------------------------------------------------------- |
-| `pnpm install`                           | install (pnpm 10, Node 22+; CI uses Node 24)                                       |
-| `pnpm infra:up`                          | Postgres 17, Redis 7, SeaweedFS on 127.0.0.1 (needed by most tests)                |
-| `pnpm dev`                               | web :3000, api :3001, worker :3002, wa-gateway :3003 (reads `.env`)                |
-| `pnpm verify`                            | lint, typecheck, tests, build, docs check: the gate before every push              |
-| `pnpm docs:check`                        | doc checks alone: links, anchors, AGENTS.md coverage, AD index, architecture names |
-| `pnpm e2e`                               | Playwright, desktop and phone; own compose project (see `e2e/AGENTS.md`)           |
-| `pnpm --filter @superbaileys/<pkg> test` | one package's tests; `-- <file>` to run one file                                   |
-| `pnpm db:generate`                       | drizzle migration from `packages/db/src/schema.ts`                                 |
-| `pnpm accounts`, `pnpm wa`               | operator CLIs (README)                                                             |
+| Command                                           | What it does                                                                       |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `pnpm install`                                    | install (pnpm 10, Node 22+; CI uses Node 24)                                       |
+| `pnpm infra:up`                                   | Postgres 17, Redis 7, SeaweedFS on 127.0.0.1 (needed by most tests)                |
+| `pnpm dev`                                        | web :3000, api :3001, worker :3002, wa-gateway :3003 (reads `.env`)                |
+| `pnpm verify`                                     | lint, typecheck, tests, build, docs check: the gate before every push              |
+| `pnpm docs:check`                                 | doc checks alone: links, anchors, AGENTS.md coverage, AD index, architecture names |
+| `pnpm e2e`                                        | Playwright, desktop and phone; own compose project (see `e2e/AGENTS.md`)           |
+| `pnpm --filter @superbaileys/<pkg> test [<file>]` | one package's tests, or one file (no `--`: it runs every file)                     |
+| `pnpm db:generate`                                | drizzle migration from `packages/db/src/schema.ts`                                 |
+| `pnpm accounts`, `pnpm wa`                        | operator CLIs (README)                                                             |
 
 ## Delivery
 

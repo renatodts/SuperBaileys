@@ -1,3 +1,4 @@
+import { dealActivityText } from './sales';
 // Wording and small rules of the account screens (05-accounts). Pure, so the tests reach them.
 
 export type InviteRole = 'master' | 'admin' | 'agent';
@@ -203,6 +204,76 @@ export function auditSentence(item: AuditItem): string {
       return `${who} alterou o campo ${s('key')}`;
     case 'custom_field.delete':
       return `${who} excluiu o campo ${s('label')}`;
+    case 'contact.bot':
+      return d.to
+        ? `${who} marcou "Não usar bot" em um contato`
+        : `${who} desmarcou "Não usar bot" em um contato`;
+    // 09-sales: the deal's history sentences, one set for both screens (19-agent-docs criterion 22)
+    case 'deal.create':
+    case 'deal.move':
+    case 'deal.status':
+    case 'deal.update':
+    case 'deal.delete':
+      return dealActivityText({
+        id: item.id,
+        action: item.action,
+        actorName: who,
+        detail: d,
+        createdAt: item.at,
+      });
+    case 'stage.create':
+      return `${who} criou a etapa ${s('name')} no funil`;
+    case 'stage.update':
+      if (d.move) return `${who} moveu a etapa ${s('name')} no funil`;
+      return `${who} renomeou a etapa ${s('from')} para ${s('to')}`;
+    case 'stage.delete':
+      return `${who} excluiu a etapa ${s('name')} do funil`;
+    // 11-bot
+    case 'bot_agent.create':
+      return `${who} criou o bot ${s('name')}`;
+    case 'bot_agent.update':
+      return `${who} alterou o bot ${s('name')}`;
+    case 'bot_agent.delete':
+      return `${who} excluiu o bot ${s('name')}`;
+    case 'bot_agent.numbers': {
+      const list = (k: string) => (Array.isArray(d[k]) ? (d[k] as unknown[]).map(String) : []);
+      const parts = [
+        list('linked').length ? `ligou ${list('linked').join(', ')}` : '',
+        list('unlinked').length ? `desligou ${list('unlinked').join(', ')}` : '',
+      ].filter(Boolean);
+      return parts.length
+        ? `${who} mudou os números do bot ${s('name')}: ${parts.join('; ')}`
+        : `${who} mudou os números do bot ${s('name')}`;
+    }
+    // 13-ai-agents, 18-ai-tools
+    case 'ai_connection.create':
+      return `${who} criou a conexão de IA ${s('name')}`;
+    case 'ai_connection.update':
+      return `${who} alterou uma conexão de IA`;
+    case 'ai_connection.delete':
+      return `${who} excluiu a conexão de IA ${s('name')}`;
+    case 'ai_agent.create':
+      return d.duplicateOf
+        ? `${who} duplicou um agente de IA como ${s('name')}`
+        : `${who} criou o agente de IA ${s('name')}`;
+    case 'ai_agent.update':
+      return `${who} alterou o agente de IA ${s('name')}`;
+    case 'ai_agent.delete':
+      return `${who} excluiu o agente de IA ${s('name')}`;
+    case 'ai_skill.create':
+      return `${who} criou a skill ${s('name')}`;
+    case 'ai_skill.update':
+      return `${who} alterou a skill ${s('name')}`;
+    case 'ai_skill.delete':
+      return `${who} excluiu a skill ${s('name')}`;
+    case 'ai_global_skill.create':
+      return `${who} criou a skill global ${s('name')}`;
+    case 'ai_global_skill.update':
+      return `${who} alterou a skill global ${s('name')}`;
+    case 'ai_global_skill.delete':
+      return `${who} excluiu a skill global ${s('name')}`;
+    case 'ai_settings.update':
+      return `${who} alterou as configurações de IA da instalação`;
     default:
       return `${who}: ${item.action}`;
   }
