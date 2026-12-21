@@ -33,9 +33,9 @@ tablet and desktop layouts stay as they are.
 | The phone keyboard pops up when the drawer opens                                                                                      | focus goes to the dialog element, never to a field (ui-guidelines Focus 4)                                                                                                                                                                                         | 5         |
 | A swipe meant to open the drawer is taken by the browser (Safari Back) and the guideline told the user to make it                     | ui-guidelines names the top-bar swipe and the button as the ways to open; the edge is not documented as a gesture to rely on                                                                                                                                       | 16        |
 | A drawer stays frozen half-open, or open over an inert page, after a cancelled gesture or a page restored from the back-forward cache | every drag ends on `touchend`, `touchcancel`, `pagehide`, `visibilitychange` (hidden) or a `touchstart` with a different finger, settling fully open or closed; `pageshow` with `persisted` closes the drawer; unit tests of the reset and an e2e of `touchcancel` | 13        |
-| The page behind an open drawer scrolls (iOS Safari ignores `inert` for touch scrolling) | the document's scroll is locked while the drawer is open; e2e scroll attempt | 17 |
-| Drawer content sits under the notch or the home indicator | safe-area padding on the drawer | 18 |
-| A drawer item is under 44 px tall or its label is cut | CSS min-height and no ellipsis; e2e measures the boxes | 19 |
+| The page behind an open drawer scrolls (iOS Safari ignores `inert` for touch scrolling)                                               | the document's scroll is locked while the drawer is open; e2e scroll attempt                                                                                                                                                                                       | 17        |
+| Drawer content sits under the notch or the home indicator                                                                             | safe-area padding on the drawer                                                                                                                                                                                                                                    | 18        |
+| A drawer item is under 44 px tall or its label is cut                                                                                 | CSS min-height and no ellipsis; e2e measures the boxes                                                                                                                                                                                                             | 19        |
 | A chat open on the phone loses room or gets a drawer over it by a stray swipe                                                         | the top bar stays hidden in an open chat (as today); the gesture listener ignores touches while the menu button is not rendered visible                                                                                                                            | 11        |
 
 ## External behavior
@@ -166,10 +166,10 @@ On a phone, the bottom bar is gone and the drawer holds the navigation.
 
 | Assumption                 | Chosen default                               | Rationale                                                                          | Confirmed? |
 | -------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------- | ---------- |
-| Side the drawer opens from | left, menu button at the left of the top bar | the usual place of a hamburger; matches the desktop rail on the left               | y (Q1) |
-| Opening swipe zone         | the left 24 px edge and the whole top bar    | Safari and Android may take the edge for Back; the top bar always reaches the page | y (Q2) |
-| Agency switcher            | moves from the phone top bar into the drawer | it took 36% of the phone top bar                                                   | y (Q3) |
-| Thresholds                 | 40% of the drawer width or 0.4 px/ms         | common values for side drawers                                                     | y (Q4) |
+| Side the drawer opens from | left, menu button at the left of the top bar | the usual place of a hamburger; matches the desktop rail on the left               | y (Q1)     |
+| Opening swipe zone         | the left 24 px edge and the whole top bar    | Safari and Android may take the edge for Back; the top bar always reaches the page | y (Q2)     |
+| Agency switcher            | moves from the phone top bar into the drawer | it took 36% of the phone top bar                                                   | y (Q3)     |
+| Thresholds                 | 40% of the drawer width or 0.4 px/ms         | common values for side drawers                                                     | y (Q4)     |
 
 **Open questions:** none - all resolved or logged above.
 

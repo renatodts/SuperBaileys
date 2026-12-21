@@ -1,8 +1,9 @@
 'use client';
 
+import { Drawer } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { canWork } from '../lib/brand';
 import { api } from '../lib/client';
+import { activeAgencyName, navItems } from '../lib/nav';
 import type { Me, NumberItem } from '../lib/types';
 import { BrandMark, useBrand } from './brand';
 import { Avatar, Icon } from './visual';
@@ -61,6 +62,9 @@ export function useRealtime(onEvent: (e: RealtimeEvent) => void, onReconnect?: (
   }, []);
 }
 
+/** The phone layout of the top bar: the drawer replaces the bottom bar (AD-054). */
+const PHONE = '(max-width: 820px)';
+
 export function TopBar({
   me,
   current,
@@ -69,6 +73,12 @@ export function TopBar({
   current: 'inbox' | 'contacts' | 'sales' | 'numbers' | 'bots' | 'team' | 'admin' | 'profile';
 }) {
   const brand = useBrand();
+  const items = navItems(me);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const bar = useRef<HTMLElement>(null);
+  const agencyName = activeAgencyName(me);
+  const showAgencies = me.agencies.length > 1 && !brand.pinned;
   async function logout() {
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
     window.location.href = '/login';
@@ -77,62 +87,55 @@ export function TopBar({
     await api('/me/agency', { method: 'POST', body: { agencyId } });
     window.location.reload();
   }
+  const links = (inDrawer: boolean) =>
+    items.map((item) => (
+      <a
+        key={item.id}
+        href={item.href}
+        aria-current={current === item.id ? 'page' : undefined}
+        onClick={(e) => {
+          // The current page's item only closes the drawer (criterion 3).
+          if (inDrawer && current === item.id) {
+            e.preventDefault();
+            setMenuOpen(false);
+          }
+        }}
+      >
+        <Icon name={item.icon} />
+        {item.label}
+      </a>
+    ));
+  const agencySelect = (
+    <select
+      aria-label="Agência"
+      value={me.activeAgencyId ?? ''}
+      onChange={(e) => void switchAgency(e.target.value)}
+    >
+      {me.agencies.map((a) => (
+        <option key={a.id} value={a.id}>
+          {a.name}
+        </option>
+      ))}
+    </select>
+  );
   return (
-    <header className="topbar">
-      <BrandMark />
-      <nav aria-label="Principal">
-        {canWork(me) && (
-          <>
-            <a href="/" aria-current={current === 'inbox' ? 'page' : undefined}>
-              <Icon name="chat" />
-              Conversas
-            </a>
-            <a href="/contacts" aria-current={current === 'contacts' ? 'page' : undefined}>
-              <Icon name="contacts" />
-              Contatos
-            </a>
-            <a href="/sales" aria-current={current === 'sales' ? 'page' : undefined}>
-              <Icon name="sales" />
-              Vendas
-            </a>
-            <a href="/numbers" aria-current={current === 'numbers' ? 'page' : undefined}>
-              <Icon name="phone" />
-              Números
-            </a>
-          </>
-        )}
-        {me.canManageTeam && canWork(me) && (
-          <a href="/bots" aria-current={current === 'bots' ? 'page' : undefined}>
-            <Icon name="bot" />
-            Bots
-          </a>
-        )}
-        {me.canManageTeam && (
-          <a href="/team" aria-current={current === 'team' ? 'page' : undefined}>
-            <Icon name="team" />
-            Equipe
-          </a>
-        )}
-        {me.isSuperAdmin && (
-          <a href="/admin" aria-current={current === 'admin' ? 'page' : undefined}>
-            <Icon name="admin" />
-            Admin
-          </a>
-        )}
-      </nav>
-      {me.agencies.length > 1 && !brand.pinned && (
-        <select
-          aria-label="Agência"
-          value={me.activeAgencyId ?? ''}
-          onChange={(e) => void switchAgency(e.target.value)}
+    <header className="topbar" ref={bar}>
+      {items.length > 0 && (
+        <button
+          type="button"
+          className="menu-button"
+          ref={menuButton}
+          aria-label="Abrir menu"
+          aria-expanded={menuOpen}
+          aria-controls="main-menu"
+          onClick={() => setMenuOpen(true)}
         >
-          {me.agencies.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
+          <Icon name="menu" />
+        </button>
       )}
+      <BrandMark />
+      <nav aria-label="Principal">{links(false)}</nav>
+      {showAgencies && agencySelect}
       <div className="account">
         <a
           className="who"
@@ -147,6 +150,33 @@ export function TopBar({
           <Icon name="logout" />
         </button>
       </div>
+      {items.length > 0 && (
+        <Drawer
+          id="main-menu"
+          label="Menu"
+          open={menuOpen}
+          onOpenChange={setMenuOpen}
+          returnFocus={menuButton}
+          openZone={bar}
+          media={PHONE}
+          canSwipe={() =>
+            window.matchMedia(PHONE).matches &&
+            !!menuButton.current?.checkVisibility() &&
+            !document.querySelector('dialog[open]')
+          }
+        >
+          <div className="menu-head">
+            {agencyName ? <strong>{agencyName}</strong> : <span />}
+            <button type="button" aria-label="Fechar menu" onClick={() => setMenuOpen(false)}>
+              <Icon name="close" />
+            </button>
+          </div>
+          {showAgencies && agencySelect}
+          <nav aria-label="Principal" className="menu-nav">
+            {links(true)}
+          </nav>
+        </Drawer>
+      )}
     </header>
   );
 }
