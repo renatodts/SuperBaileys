@@ -210,6 +210,34 @@ describe('S1: connections', () => {
     expect(await bad({ baseUrl: 'https://api.example.com/v1', monthlyTokensPerCompany: -1 })).toBe(
       'invalid_budget',
     );
+    // 42-cloudflare-preset criterion 1: only an account's AI base URL
+    const cf = (baseUrl: string) =>
+      bad({ preset: 'cloudflare', name: `CF ${baseUrl.length}`, baseUrl });
+    expect(await cf('https://api.cloudflare.com/client/v4/accounts/<ID>/ai/v1')).toBe(
+      'cloudflare_account_url',
+    );
+    expect(await cf('https://api.cloudflare.com/client/v4/accounts/abc/ai/v1')).toBe(
+      'cloudflare_account_url',
+    );
+    expect(await cf('https://api.example.com/v1')).toBe('cloudflare_account_url');
+    const okCf = await mara.post('/ai-connections', {
+      name: 'Cloudflare',
+      preset: 'cloudflare',
+      baseUrl:
+        'https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/ai/v1',
+    });
+    expect(okCf.statusCode).toBeLessThan(300);
+    const cfId = okCf.json().id ?? okCf.json().item?.id;
+    const patched = await mara.patch(`/ai-connections/${cfId}`, {
+      baseUrl: 'https://api.cloudflare.com/client/v4/accounts/zz/ai/v1',
+    });
+    expect(patched.json().error).toBe('cloudflare_account_url');
+    await mara.del(`/ai-connections/${cfId}`);
+    const presets = (await mara.get('/ai-presets')).json() as {
+      id: string;
+      baseUrlHint?: string;
+    }[];
+    expect(presets.find((x) => x.id === 'cloudflare')?.baseUrlHint).toContain('/accounts/');
     const dup = await mara.post('/ai-connections', { name: 'Fake', preset: 'openai' });
     expect([dup.statusCode, dup.json().error]).toEqual([409, 'name_taken']);
     const bruno = await as('bruno');
