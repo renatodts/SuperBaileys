@@ -182,7 +182,7 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   It is off until a company admin turns it on and picks one of the agency's AI connections that
   serves OpenAI-compatible `/audio/transcriptions` (OpenAI, Groq, Mistral AI, LiteLLM or a
   compatible server) and a model (for example `whisper-large-v3-turbo` on Groq or
-  `voxtral-mini-latest` on Mistral AI, AD-055). Audios go to that provider; nothing
+  `voxtral-mini-latest` on Mistral AI, AD-055; the worker converts audio to MP3 for Mistral, AD-056). Audios go to that provider; nothing
   else is contacted. Each connection has a monthly limit of audio minutes per company (default
   300; 0 blocks). Synced history is transcribed only when someone presses **Transcribe** on it.
   The worker reads audios from S3, so it needs the same `S3_*` variables as the gateway; without

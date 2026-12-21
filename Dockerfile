@@ -23,7 +23,7 @@ HEALTHCHECK --interval=5s --timeout=4s --start-period=5s --retries=30 CMD ["node
 USER node
 
 FROM node-app AS api
-# ffmpeg converts voice notes to OGG/Opus and audio to MP4 for Safari (AD-021); api image only
+# ffmpeg converts voice notes to OGG/Opus and audio to MP4 for Safari (AD-021)
 USER root
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg \
@@ -37,6 +37,12 @@ EXPOSE 3001
 CMD ["node", "dist/main.js"]
 
 FROM node-app AS worker
+# ffmpeg converts audio to MP3 for providers that refuse Ogg/Opus transcriptions (AD-056)
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg \
+ && rm -rf /var/lib/apt/lists/*
+USER node
 COPY --from=build --chown=node /out/worker/node_modules ./node_modules
 COPY --from=build --chown=node /repo/apps/worker/dist ./dist
 COPY --from=build --chown=node /repo/apps/worker/package.json ./

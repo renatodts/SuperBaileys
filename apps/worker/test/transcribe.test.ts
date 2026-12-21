@@ -21,7 +21,12 @@ import { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { processTranscribe, retryable, type TranscribeOptions } from '../src/transcribe.js';
+import {
+  processTranscribe,
+  retryable,
+  type TranscribeOptions,
+  TranscribeRetry,
+} from '../src/transcribe.js';
 import { processWaInbound, processWaUpdate } from '../src/wa.js';
 
 // 27-audio-transcription in the worker: a stored audio queues a job; the job reads the file,
@@ -308,5 +313,85 @@ describe('failures and retries (criteria 12, 15)', () => {
     const { job } = await storedVoiceNote();
     expect((await processTranscribe(app.db, job?.data, options())).status).toBe('busy');
     await redis.del(key);
+  });
+});
+
+describe('a Mistral connection (AD-056)', () => {
+  const setPreset = (preset: string) =>
+    withSystem(owner.db, (tx) => tx.update(schema.aiConnections).set({ preset }));
+
+  it('sends the audio converted to MP3, without response_format', async () => {
+    await setPreset('mistral');
+    try {
+      provider.on('/audio/transcriptions', { json: { text: 'bom dia', segments: [] } });
+      const { m, job } = await storedVoiceNote();
+      const seen: Buffer[] = [];
+      const r = await processTranscribe(app.db, job?.data, {
+        ...options(),
+        toMp3: async (b) => {
+          seen.push(b);
+          return Buffer.from('ID3-fake-mp3');
+        },
+      });
+      expect(r).toMatchObject({ status: 'done' });
+      expect(seen[0]?.toString()).toBe(`OggS-${m.waMessageId}`);
+      const sent = provider.requests.at(-1);
+      expect(sent?.body).toContain('filename="audio.mp3"');
+      expect(sent?.body).toContain('Content-Type: audio/mpeg');
+      expect(sent?.body).toContain('ID3-fake-mp3');
+      expect(sent?.body).not.toContain('name="response_format"');
+      expect(await transcriptOf(m.id)).toMatchObject({ status: 'done', text: 'bom dia' });
+    } finally {
+      await setPreset('custom');
+    }
+  });
+
+  it('a failed conversion fails as unsupported format without a call', async () => {
+    await setPreset('mistral');
+    try {
+      const { m, job } = await storedVoiceNote();
+      const before = provider.requests.length;
+      expect(
+        await processTranscribe(app.db, job?.data, {
+          ...options(),
+          toMp3: async () => {
+            throw new Error('ffmpeg failed');
+          },
+        }),
+      ).toMatchObject({ status: 'failed', code: 'unsupported_format' });
+      expect(provider.requests.length).toBe(before);
+      expect(await transcriptOf(m.id)).toMatchObject({
+        status: 'failed',
+        reason: 'unsupported_format',
+      });
+    } finally {
+      await setPreset('custom');
+    }
+  });
+});
+
+describe('a provider refusal is logged with its status and message (AD-056)', () => {
+  it('returns httpStatus and the redacted provider message, never the key', async () => {
+    provider.on('/audio/transcriptions', {
+      status: 422,
+      json: { detail: [{ msg: 'Unsupported audio sk-audio-secret-7777', loc: ['body', 'file'] }] },
+    });
+    const { job } = await storedVoiceNote();
+    const r = await processTranscribe(app.db, job?.data, options());
+    expect(r).toMatchObject({ status: 'failed', code: 'ai_provider_error', httpStatus: 422 });
+    expect(r.providerMessage).toContain('Unsupported audio');
+    expect(r.providerMessage).not.toContain('sk-audio-secret-7777');
+  });
+
+  it('a retried 5xx keeps the status and message for the failed log line', async () => {
+    provider.on('/audio/transcriptions', {
+      status: 503,
+      json: { error: { message: 'overloaded' } },
+    });
+    const { job } = await storedVoiceNote();
+    const r = await processTranscribe(app.db, job?.data, options(), { made: 0, max: 3 });
+    expect(r).toMatchObject({ status: 'retry', httpStatus: 503, providerMessage: 'overloaded' });
+    const e = new TranscribeRetry(r.code ?? '', r.httpStatus, r.providerMessage);
+    expect(e).toMatchObject({ httpStatus: 503, providerMessage: 'overloaded' });
   });
 });

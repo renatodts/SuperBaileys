@@ -33,7 +33,7 @@ flowchart LR
 ```
 
 1. Only `apps/web` is published; it renders pages and proxies `/api/*` (AD-017).
-2. `apps/api` serves REST and Server-Sent Events (`GET /events`), migrates on boot, runs ffmpeg.
+2. `apps/api` serves REST and Server-Sent Events (`GET /events`), migrates on boot, runs ffmpeg (the worker also has ffmpeg, to convert audio for transcription, AD-056).
 3. Postgres holds everything; request paths use the runtime role `superbaileys_app` under RLS (AD-003).
 4. Redis carries BullMQ queues, the realtime channel `rt:events`, locks `wa:lock:<numberId>` and nudges `wa:control`.
 5. S3 (SeaweedFS in compose) holds media and logos, private (AD-004, AD-020).
