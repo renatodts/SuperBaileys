@@ -123,3 +123,11 @@ The labels shown on screen are the Portuguese ones in `apps/web/lib/shortcuts.ts
   Buttons with visible text need one only to show a shortcut.
 - `Tip` wraps with `display: contents`: a CSS rule written as `.parent > button` must also match
   `.parent > .tip-anchor > button`.
+
+## Copy
+
+- Descriptions (a tool's or a setting's one-line text, helper lines under a title, empty states)
+  are for the person using the panel: say what the item is for and guide them in general terms.
+  Do not explain the product's internal rules, limits or prerequisites there (for example "needs
+  at least one document"); when a prerequisite blocks an action, show it where it blocks, as the
+  disabled reason or an error. Renato asked for this on 2026-12-21.
