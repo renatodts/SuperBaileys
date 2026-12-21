@@ -65,7 +65,7 @@ const stagePatch = z
   .object({
     name: z.string().max(1000).optional(),
     move: z.enum(['left', 'right']).optional(),
-    // 38-base-components criterion 6 (AD-055): the stage it lands after, null = first
+    // 40-base-components criterion 6 (AD-056): the stage it lands after, null = first
     after: uuid.nullable().optional(),
   })
   .strict();

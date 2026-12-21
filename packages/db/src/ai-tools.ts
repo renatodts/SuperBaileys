@@ -19,6 +19,7 @@ import {
 } from '@superbaileys/bot-engine';
 import { and, eq, inArray } from 'drizzle-orm';
 import { type AuditActor, audit } from './accounts.js';
+import type { AiActor } from './ai.js';
 import { readHidden } from './ai-mcp.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
@@ -93,6 +94,35 @@ export const UNAVAILABLE_TEXT: Record<Unavailable, string> = {
   hidden: 'Escondida pela agência',
   no_search_provider: 'A busca na web precisa de um provedor configurado pelo administrador',
 };
+
+export interface AgencyToolItem {
+  id: string;
+  label: string;
+  about: string;
+  hidden: boolean;
+  /** Why no agent can use it whatever the agency picks (installation settings), if so. */
+  reason?: string;
+}
+
+/**
+ * `GET /agency-ai-hidden/tools`: the default tools with the agency's hide flag, for the
+ * agency-wide panel on "Bots › AI connections" (masters only; no company needed).
+ */
+export async function getHiddenTools(tx: Tx, a: AiActor): Promise<AgencyToolItem[]> {
+  if (!a.isMaster) throw new InboxError(403, 'forbidden');
+  const h = await readHidden(tx, a.agencyId);
+  const settings = await readAiSettings(tx);
+  return DEFAULT_TOOLS.map((id) => {
+    const r = unavailableReason(id, settings);
+    return {
+      id,
+      label: TOOLS[id].label,
+      about: TOOLS[id].about,
+      hidden: h.tool.has(id),
+      ...(r ? { reason: UNAVAILABLE_TEXT[r] } : {}),
+    };
+  });
+}
 
 export interface ToolItem {
   id: ToolId;

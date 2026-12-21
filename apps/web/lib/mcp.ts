@@ -41,6 +41,15 @@ export interface HiddenLists {
   tools: string[];
 }
 
+/** A default tool on the agency panel (`GET /agency-ai-hidden/tools`). */
+export interface AgencyToolItem {
+  id: string;
+  label: string;
+  about: string;
+  hidden: boolean;
+  reason?: string;
+}
+
 /** One header row of the form; `keep` = a stored value the admin did not retype. */
 export interface HeaderDraft {
   name: string;

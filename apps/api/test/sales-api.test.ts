@@ -794,7 +794,7 @@ describe('S4: stages', () => {
     expect((await board('mara', `?companyId=${fresh}`)).stages).toHaveLength(20);
   });
 
-  it('places a stage after another by id, refusing stale and invalid targets (38-base-components 5-7)', async () => {
+  it('places a stage after another by id, refusing stale and invalid targets (40-base-components 5-7)', async () => {
     const fresh = await withSystem(owner.db, async (tx) => {
       const [co] = await tx
         .insert(schema.companies)

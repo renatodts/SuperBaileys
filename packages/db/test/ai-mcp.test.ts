@@ -28,7 +28,7 @@ import {
   updateMcpServer,
 } from '../src/ai-mcp.js';
 import { deleteGlobalSkill, listSkills } from '../src/ai-skills.js';
-import { readAiSettings, toolCatalog, toolSetup } from '../src/ai-tools.js';
+import { getHiddenTools, readAiSettings, toolCatalog, toolSetup } from '../src/ai-tools.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import {
   agencies,
@@ -446,6 +446,11 @@ describe('global servers and hiding (criteria 23-29)', () => {
     );
     expect(hidden).toEqual({ mcp: [g.id], skills: [id.globalSkill], tools: ['buscar_na_web'] });
     expect(await inAgency((tx) => getHidden(tx, master()))).toEqual(hidden);
+    const tools = await inAgency((tx) => getHiddenTools(tx, master()));
+    expect(tools.find((t) => t.id === 'buscar_na_web')?.hidden).toBe(true);
+    expect(tools.find((t) => t.id === 'calculadora')).toMatchObject({ hidden: false });
+    expect(tools.find((t) => t.id === 'calculadora')?.reason).toBeUndefined();
+    expect(tools.some((t) => t.id === 'ler_contato')).toBe(false);
     list = await inX((tx) => listMcpServers(tx, adminX(), id.x));
     expect(list.globals.find((x) => x.id === g.id)).toBeUndefined();
     const mList = await inAgency((tx) => listMcpServers(tx, master(), id.x));

@@ -540,11 +540,6 @@ button.link {
     grid-row: 2;
   }
 }
-.tool-hide {
-  display: block;
-  font-size: 0.85em;
-  margin-top: 2px;
-}
 
 /* 36-knowledge-base: Bots › Base de conhecimento */
 .kb-warning {

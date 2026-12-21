@@ -97,7 +97,7 @@ describe('Auditoria sentences', () => {
     expect(s('stage.update', { from: 'Novo', to: 'Entrada' })).toBe(
       'Renato renomeou a etapa Novo para Entrada',
     );
-    // 38-base-components criterion 12: a move by `after` (null = first)
+    // 40-base-components criterion 12: a move by `after` (null = first)
     expect(s('stage.update', { name: 'Proposta', after: null })).toBe(
       'Renato moveu a etapa Proposta no funil',
     );

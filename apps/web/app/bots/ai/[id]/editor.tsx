@@ -313,6 +313,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
             </Card>
             <AgentTools
               companyId={agent.companyId}
+              isMaster={me.isMaster}
               value={draft.choice}
               onChange={(choice) => set({ choice })}
             />

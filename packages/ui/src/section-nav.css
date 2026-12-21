@@ -1,4 +1,4 @@
-/* Section menu of an area (38-base-components, AD-055). Tokens come from apps/web/app/base.css. */
+/* Section menu of an area (40-base-components, AD-056). Tokens come from apps/web/app/base.css. */
 .section-layout {
   display: grid;
   grid-template-columns: minmax(170px, 210px) minmax(0, 1fr);

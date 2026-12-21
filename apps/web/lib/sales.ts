@@ -173,7 +173,7 @@ export function salesErrorText(code: string | undefined, body?: Record<string, u
     }
     case 'last_stage':
       return 'O funil precisa de pelo menos uma etapa.';
-    // 38-base-components criterion 4 (AD-055)
+    // 40-base-components criterion 4 (AD-056)
     case 'order_changed':
       return 'A lista mudou enquanto você movia o item. Confira a ordem e tente de novo.';
     case 'limit_reached':
