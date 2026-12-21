@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   customType,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -621,11 +622,17 @@ export const deals = pgTable(
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     /** The bot run whose AI created it (18-ai-tools criterion 17): at most 3 per run. */
     createdByRunId: uuid('created_by_run_id'),
+    /**
+     * Manual order in its stage (48-screen-layout door 1, AD-064): ascending, new deals get the
+     * lowest minus one, a move takes the midpoint of its neighbours (`positionBetween`).
+     */
+    position: doublePrecision('position').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index('deals_board_idx').on(t.stageId, t.status, t.updatedAt),
+    index('deals_order_idx').on(t.stageId, t.status, t.position),
     index('deals_contact_idx').on(t.contactId),
     index('deals_created_by_run_idx').on(t.createdByRunId),
   ],

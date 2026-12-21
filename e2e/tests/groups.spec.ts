@@ -83,7 +83,6 @@ test('the group bot is picked and saved in the group panel (25-group-bots criter
   });
   expect(created.status()).toBe(201);
   await page.goto(`/?c=${s.groupConversationId}`);
-  const chat = page.getByRole('region', { name: 'Conversa' });
   await chatAction(page, 'Grupo');
   const panel = page.getByRole('complementary', { name: 'Grupo' });
   const section = panel.getByRole('region', { name: 'Bot no grupo' });

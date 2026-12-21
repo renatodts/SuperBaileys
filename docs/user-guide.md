@@ -58,8 +58,10 @@ fields (text, number, date or list). The history records each change.
 
 **Sales** tracks deals on a Kanban board. The default stages are New, Qualification, Proposal
 and Negotiation. Each company can edit its stages. Create a deal from the conversation header,
-assign an owner and enter a value in BRL. Each deal keeps its contact, optional conversation,
-change history and reason for winning or losing.
+assign an owner and enter a value in BRL. Drag a card by its handle to change its place or
+stage (or focus the handle, press Space and use the arrow keys); new deals start at the top.
+Each deal keeps its contact, optional conversation, change history and reason for winning or
+losing.
 
 ## Bots and AI agents
 

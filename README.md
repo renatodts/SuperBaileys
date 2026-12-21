@@ -31,7 +31,7 @@ A new direct message reopens a resolved chat.
 ### Track contacts and deals
 
 Ava asks for a quote for 40 guests. Save the guest count on her contact, create a deal from the chat
-and follow the proposal on your sales board. You can customize the fields and stages to fit your work.
+and follow the proposal on your sales board, where you drag cards to set their order. You can customize the fields and stages to fit your work.
 
 ![Ava Lee's quote request becomes a contact record with 40 guests and a proposal for BRL 3,200](docs/assets/workflow.svg)
 
