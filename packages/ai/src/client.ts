@@ -190,17 +190,23 @@ export function createAiClient(opts: AiClientOptions): AiClient {
     async listModels(conn) {
       if (presetOf(conn.preset).transcribeWire === 'workers-ai') {
         // Cloudflare lists an account's models outside the OpenAI-compatible base (AD-058)
-        const json = await call(
-          { ...conn, baseUrl: accountBase(conn.baseUrl) },
-          '/ai/models/search?per_page=100',
-          { method: 'GET' },
-          () => null,
-        );
-        const result = (json as { result?: unknown }).result;
-        if (!Array.isArray(result)) throw new AiError('ai_bad_response');
-        const names = result
-          .map((m) => (m && typeof m === 'object' ? (m as { name?: unknown }).name : undefined))
-          .filter((n): n is string => typeof n === 'string' && n.length > 0);
+        const names: string[] = [];
+        // pages of 100 until a short page, at most 5 (the catalog has fewer than 500 models)
+        for (let page = 1; page <= 5; page++) {
+          const json = await call(
+            { ...conn, baseUrl: accountBase(conn.baseUrl) },
+            `/ai/models/search?per_page=100&page=${page}`,
+            { method: 'GET' },
+            () => null,
+          );
+          const result = (json as { result?: unknown }).result;
+          if (!Array.isArray(result)) throw new AiError('ai_bad_response');
+          for (const m of result) {
+            const n = m && typeof m === 'object' ? (m as { name?: unknown }).name : undefined;
+            if (typeof n === 'string' && n.length > 0) names.push(n);
+          }
+          if (result.length < 100) break;
+        }
         return [...new Set(names)].sort((a, b) => a.localeCompare(b));
       }
       const json = await call(conn, '/models', { method: 'GET' }, (status) =>

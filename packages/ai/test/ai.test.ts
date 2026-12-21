@@ -635,7 +635,7 @@ describe('Cloudflare Workers AI preset (42-cloudflare-preset criteria 1-6)', () 
   });
 
   it('lists models from the account search route', async () => {
-    p.on('/ai/models/search?per_page=100', {
+    p.on('/ai/models/search?per_page=100&page=1', {
       json: {
         success: true,
         result: [
