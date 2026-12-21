@@ -13,6 +13,7 @@ import {
   type SimResult,
   type SimState,
 } from '../../../lib/bots';
+import type { Visit } from '../../../lib/canvas';
 import { ApiError, api } from '../../../lib/client';
 
 interface Line {
@@ -26,11 +27,19 @@ export function Tester({
   flow,
   maxMessages,
   keywords,
+  onTurn,
+  onProblems,
+  onShowFlow,
 }: {
   companyId: string;
   flow: Flow;
   maxMessages: number;
   keywords: string[];
+  /** Each turn's path on the board (49-flow-canvas criterion 11); `first` starts a new test. */
+  onTurn?: (path: Visit[], state: SimState, first: boolean) => void;
+  onProblems?: (problems: Problem[]) => void;
+  /** At 820 px or less: close the sheet to see the lit path. */
+  onShowFlow?: () => void;
 }) {
   const [lines, setLines] = useState<Line[]>([]);
   const [state, setState] = useState<SimState | null>(null);
@@ -38,6 +47,7 @@ export function Tester({
   const [problems, setProblems] = useState<Problem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [trail, setTrail] = useState<string[]>([]);
   const ended = state?.ended === true;
 
   const endLine = (r: SimResult): Line[] =>
@@ -84,8 +94,19 @@ export function Tester({
       ];
       setLines(lines);
       setState(r.state);
+      follow(r.path ?? [], r.state, false);
       current = r;
     }
+  }
+
+  /** Adds a turn's path to the trail and the board (an old api answers no path). */
+  function follow(path: Visit[], s: SimState, first: boolean) {
+    setTrail((t) => {
+      const next = first ? [] : [...t];
+      for (const v of path) if (next[next.length - 1] !== v.id) next.push(v.id);
+      return next;
+    });
+    onTurn?.(path, s, first);
   }
 
   async function step(input?: string) {
@@ -112,10 +133,13 @@ export function Tester({
       const all = input === undefined ? next : [...lines, ...next];
       setLines(all);
       setState(r.state);
+      follow(r.path ?? [], r.state, input === undefined);
       if (r.awaitingAi) await aiTurns(all, r);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_flow') {
-        setProblems((err.body.problems as Problem[] | undefined) ?? []);
+        const found = (err.body.problems as Problem[] | undefined) ?? [];
+        setProblems(found);
+        onProblems?.(found);
       } else if (err instanceof ApiError && err.status === 429) {
         setError(aiErrorText(err.code));
       } else setError(botErrorText(err instanceof ApiError ? err.code : undefined));
@@ -157,6 +181,16 @@ export function Tester({
       {error && (
         <p className="error" role="alert">
           {error}
+        </p>
+      )}
+      {trail.length > 0 && (
+        <p className="tester-trail">
+          Caminho: {trail.join(' → ')}
+          {onShowFlow && (
+            <button type="button" className="link show-flow" onClick={onShowFlow}>
+              Ver no fluxo
+            </button>
+          )}
         </p>
       )}
       <div className="tester-lines" aria-live="polite">

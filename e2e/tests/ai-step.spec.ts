@@ -121,9 +121,10 @@ test('a "Chat com IA" step answers in "Testar" and calls a route', async ({ page
     'PATCH',
   );
 
-  // the editor shows the step's fields; the route is added on screen
+  // the canvas shows the AI step as a block; its fields open in the side panel (49-flow-canvas)
   await page.goto(`/bots/${bot.id}`);
-  const step = page.getByRole('listitem', { name: 'Passo ia' });
+  await page.getByRole('button', { name: /^Chat com IA · ia/ }).click();
+  const step = page.getByRole('dialog', { name: 'Chat com IA · ia' });
   await expect(step.getByRole('combobox', { name: 'Tipo do passo' })).toHaveValue('ai');
   await expect(step.getByRole('combobox', { name: 'Agente de IA' })).toHaveValue(ai.id);
   await expect(step.getByLabel('Objetivo desta etapa')).toHaveValue('Descobrir a cor da camiseta');
@@ -146,11 +147,18 @@ test('a "Chat com IA" step answers in "Testar" and calls a route', async ({ page
   await expect(route.getByLabel('Campos que a rota pede')).toHaveValue('produto');
   await expect(step.getByRole('group', { name: 'Rota 2' })).toHaveCount(0);
   await route.getByRole('combobox', { name: 'Vai para' }).selectOption('fim');
+  await step.getByRole('button', { name: 'Fechar' }).click();
+  // the route is now an arrow from the router block
+  await expect(page.locator('.react-flow__edge[data-id="ia:route:0"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect(page.getByRole('status').first()).toHaveText('Salvo.');
   await noSideScroll(page);
 
   // "Testar": the agent speaks first, then picks the route when the customer decides
+  await page
+    .getByRole('toolbar', { name: 'Quadro do fluxo' })
+    .getByRole('button', { name: 'Testar' })
+    .click();
   const tester = page.getByRole('complementary', { name: 'Testar' });
   await tester.getByRole('button', { name: 'Começar teste' }).click();
   await expect(tester.locator('.tline.bot')).toContainText('Olá! Qual cor você prefere?');

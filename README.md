@@ -139,7 +139,10 @@ See [deal rules](packages/db/src/deals.ts) and AD-029.
 Bots are optional. A bot can reply until a person takes ownership of the conversation.
 
 - **Flows** (`/bots`) combine messages, menus, questions, conditions, tags, handoffs and end steps.
-  A company admin can save answers to contact fields, test a flow, set business hours and entry
+  Each flow opens as a board of blocks and arrows (AD-063): drag a block from the palette (or click
+  it), drag an output's handle to the next block, select a block to edit it in the side panel, and
+  "Organizar" lays the board out again. Block positions are saved with the flow. "Testar" lights
+  the blocks and arrows the test conversation passed. A company admin can save answers to contact fields, test a flow, set business hours and entry
   conditions, and assign one bot per number. A handoff leaves a private summary for the team.
   Disable bots for a contact or just the current chat in the contact panel (AD-032, AD-033).
   A first message that already asks for a person (the flow's handoff words) gets only the handoff
