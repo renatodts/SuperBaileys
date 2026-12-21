@@ -230,6 +230,10 @@ export function auditSentence(item: AuditItem): string {
     case 'stage.delete':
       return `${who} excluiu a etapa ${s('name')} do funil`;
     // 11-bot
+    case 'group.bot':
+      return d.agent
+        ? `${who} escolheu o bot ${s('agent')} para um grupo`
+        : `${who} tirou o bot de um grupo`;
     case 'bot_agent.create':
       return `${who} criou o bot ${s('name')}`;
     case 'bot_agent.update':

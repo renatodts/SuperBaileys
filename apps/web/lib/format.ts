@@ -127,7 +127,11 @@ export function errorText(code: string | undefined, ownerName?: string | null): 
     case 'invalid_mentions':
       return 'Alguém mencionado não está no grupo. Escolha de novo pela lista do @.';
     case 'group_conversation':
-      return 'O bot não atende em grupos.';
+      return 'Em grupos, o bot é escolhido no painel do grupo.';
+    case 'invalid_group_bot':
+      return 'Revise o bot do grupo: até 10 palavras-chave, de 2 a 40 letras cada.';
+    case 'invalid_agent':
+      return 'Esse fluxo não existe mais. Escolha outro.';
     case 'not_on_demand':
       return 'Este arquivo já está sendo baixado.';
     case 'invalid_request':

@@ -212,10 +212,15 @@ function msg(text: string, over: Partial<InboundMessage> = {}): InboundMessage {
 
 const bruno = { sender: { jid: BRUNO, pushName: 'Bruno' } };
 
-async function say(text: string, over: Partial<InboundMessage> = {}, now?: Date) {
-  const e = msg(text, over);
+async function say(
+  text: string,
+  over: Partial<InboundMessage> & { offline?: boolean } = {},
+  now?: Date,
+) {
+  const { offline, ...rest } = over;
+  const e = msg(text, rest);
   await ingestInbound(app.db, e);
-  const out = await botOnInbound(app.db, { ...e }, now);
+  const out = await botOnInbound(app.db, { ...e, offline }, now);
   return { e, out };
 }
 
@@ -325,7 +330,7 @@ describe('S1: a mention gets a quoted reply', () => {
     const [run] = await runs(c.id);
     expect(run?.participant).toBe(ANA);
     const bot = (await timeline(c.id)).find((m) => m.authorType === 'bot' && m.direction === 'out');
-    expect((bot?.payload as { quotedId?: string }).quotedId).toBe(e.waMessageId);
+    expect((bot?.payload as { quotedId?: string } | undefined)?.quotedId).toBe(e.waMessageId);
     // the tag step wrote nothing: group members are never contacts (criterion 19)
     const n = await withSystem(owner.db, (tx) => tx.select().from(contacts));
     expect(n).toHaveLength(0);
@@ -459,7 +464,10 @@ describe('S3: limits and human priority', () => {
     );
     expect((await say('@loja', { mentionsMe: true })).out.sends).toHaveLength(0);
     await withSystem(owner.db, (tx) =>
-      tx.update(botRuns).set({ startedAt: past(90), endedAt: past(80) }).where(eq(botRuns.conversationId, c.id)),
+      tx
+        .update(botRuns)
+        .set({ startedAt: past(90), endedAt: past(80) })
+        .where(eq(botRuns.conversationId, c.id)),
     );
     await withSystem(owner.db, (tx) =>
       tx.insert(botRuns).values(
