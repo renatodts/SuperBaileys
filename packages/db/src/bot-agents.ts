@@ -17,6 +17,7 @@ import {
   starterFlow,
   startTurn,
   type TurnResult,
+  type Visit,
   wantsHuman,
 } from '@superbaileys/bot-engine';
 import { and, asc, eq, inArray } from 'drizzle-orm';
@@ -31,6 +32,7 @@ import {
   cleanName,
   parseFieldValue,
 } from './contacts.js';
+import { checkLayout, type FlowLayout, sameLayout } from './flow-layout.js';
 import { type Actor, type Changed, InboxError } from './inbox.js';
 import { aiAgents, botAgents, companies, contacts, customFields, waNumbers } from './schema.js';
 
@@ -72,6 +74,8 @@ export interface AgentDetail extends AgentItem {
   /** "Simular atendente" (43-bot-typing criterion 2). */
   simulate: { on: boolean; minSeconds: number; maxSeconds: number };
   handoffKeywords: string[];
+  /** Block positions of the flow canvas (49-flow-canvas criterion 13); null = auto layout. */
+  layout: FlowLayout | null;
   /** Every number of the company, for the link checklist (criterion 6). */
   companyNumbers: { id: string; label: string; agentId: string | null }[];
   canManage: boolean;
@@ -198,6 +202,7 @@ export async function getAgent(tx: Tx, actor: Actor, id: string): Promise<AgentD
     reentryHours: a.reentryHours,
     simulate: { on: a.simulateTyping, minSeconds: a.replyDelayMinS, maxSeconds: a.replyDelayMaxS },
     handoffKeywords: a.handoffKeywords,
+    layout: (a.layout as FlowLayout | null) ?? null,
     numbers: nums.filter((n) => n.agentId === a.id).map((n) => ({ id: n.id, label: n.label })),
     companyNumbers: nums,
     updatedAt: a.updatedAt.toISOString(),
@@ -219,6 +224,8 @@ export interface AgentPatch {
   simulate?: { on: boolean; minSeconds: number; maxSeconds: number };
   handoffKeywords?: string[];
   active?: boolean;
+  /** Canvas positions (49-flow-canvas door 1); null clears them. */
+  layout?: unknown;
 }
 
 function invalidFlow(problems: Problem[]): never {
@@ -362,6 +369,15 @@ export async function updateAgent(
   if (patch.handoffKeywords !== undefined) {
     set.handoffKeywords = cleanKeywords(patch.handoffKeywords);
     changed.push('handoffKeywords');
+  }
+  if (patch.layout !== undefined) {
+    const steps = Object.keys(((set.flow ?? a.flow) as Flow).steps);
+    const layout = patch.layout === null ? null : checkLayout(patch.layout, steps);
+    if (patch.layout !== null && layout === null) throw new InboxError(400, 'invalid_request');
+    if (!sameLayout(layout, (a.layout as FlowLayout | null) ?? null)) {
+      set.layout = layout;
+      changed.push('layout');
+    }
   }
   if (patch.active !== undefined && patch.active !== a.active) {
     if (patch.active) {
@@ -572,6 +588,8 @@ export interface SimResult {
   bridges?: string[];
   /** The route the AI took in this turn (criterion 32). */
   route?: string;
+  /** Steps of the edited flow this turn ran, with the output each left by (49-flow-canvas door 3). */
+  path: Visit[];
 }
 
 export interface SimInput {
@@ -637,6 +655,8 @@ async function finishSim(
   first: TurnResult,
   route?: string,
 ): Promise<SimResult> {
+  // only steps of the edited flow, before any bridge is followed (49-flow-canvas criterion 11)
+  const path = prev.run.flowId === undefined ? (first.visited ?? []) : [];
   let result = first;
   const bridges: string[] = [];
   while (result.bridge) {
@@ -686,6 +706,7 @@ async function finishSim(
     ...(!end && result.awaitAi ? { awaitingAi: true } : {}),
     ...(bridges.length ? { bridges } : {}),
     ...(route ? { route } : {}),
+    path,
   };
 }
 

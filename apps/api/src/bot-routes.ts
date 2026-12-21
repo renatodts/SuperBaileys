@@ -45,6 +45,8 @@ const agentPatch = z
       .optional(),
     handoffKeywords: z.array(z.string().max(200)).max(50).optional(),
     active: z.boolean().optional(),
+    // the shape and bounds are `checkLayout`'s (49-flow-canvas criterion 13)
+    layout: z.unknown().optional(),
   })
   .strict();
 // 33-bot-fixes-reports criteria 14-17: `from` + `to`, or `days` (default 7) ending today
