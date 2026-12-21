@@ -1,4 +1,4 @@
-import { type AiClient, AiError, PRESETS, runToolLoop } from '@superbaileys/ai';
+import { type AiClient, AiError, PRESETS, runToolLoop, TURN_LIMITS } from '@superbaileys/ai';
 import { extrasParts, isRouteCall, linksIn, readAiAnswer } from '@superbaileys/bot-engine';
 import {
   type AiActor,
@@ -36,6 +36,7 @@ import {
   usageReport,
   useConnection,
 } from '@superbaileys/db';
+import { takeSlot } from '@superbaileys/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
@@ -56,6 +57,8 @@ export interface AiRouteContext {
   redis: Redis;
   cfg: AiConfig;
   client: AiClient;
+  /** The client's `AI_TIMEOUT_MS`: an in-flight slot outlives the longest test call. */
+  timeoutMs: number;
   /** "Ler página" and "Busca na web" of "Testar" (18-ai-tools S4); absent = unavailable. */
   testToolIo?: (companyId: string, links: string[], settings: AiSettingsRow) => TestToolIo;
 }
@@ -189,22 +192,9 @@ async function withinRate(redis: Redis, key: string, limit: number): Promise<boo
   return n <= limit;
 }
 
-/** Holds one of the company's in-flight slots; null when all are taken (criterion 35). */
-async function takeSlot(
-  redis: Redis,
-  key: string,
-  limit: number,
-): Promise<(() => Promise<void>) | null> {
-  const n = await redis.incr(key);
-  await redis.expire(key, 90);
-  if (n > limit) {
-    await redis.decr(key);
-    return null;
-  }
-  return async () => {
-    await redis.decr(key).catch(() => undefined);
-  };
-}
+/** How long a test call's slot can live: the loop's deadline, one last call, a margin (21 criterion 3). */
+export const testSlotLifetimeMs = (timeoutMs: number) =>
+  TURN_LIMITS.deadlineMs + timeoutMs + 60_000;
 
 const aiFailure = (err: unknown) => {
   if (err instanceof AiError) return err.toJSON();
@@ -416,7 +406,12 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       if (!(await withinRate(redis, `ai:test:${body.companyId}`, TEST_PER_MINUTE))) {
         throw new InboxError(429, 'test_rate_limited');
       }
-      const release = await takeSlot(redis, `ai:test:busy:${body.companyId}`, TEST_IN_FLIGHT);
+      const release = await takeSlot(
+        redis,
+        `ai:test:slots:${body.companyId}`,
+        TEST_IN_FLIGHT,
+        testSlotLifetimeMs(c.timeoutMs),
+      );
       if (!release) throw new InboxError(429, 'test_busy');
       const started = Date.now();
       const { agent } = body;
@@ -524,7 +519,12 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       if (!(await withinRate(redis, `ai:test:${body.companyId}`, TEST_PER_MINUTE))) {
         throw new InboxError(429, 'test_rate_limited');
       }
-      const release = await takeSlot(redis, `ai:test:busy:${body.companyId}`, TEST_IN_FLIGHT);
+      const release = await takeSlot(
+        redis,
+        `ai:test:slots:${body.companyId}`,
+        TEST_IN_FLIGHT,
+        testSlotLifetimeMs(c.timeoutMs),
+      );
       if (!release) throw new InboxError(429, 'test_busy');
       const started = Date.now();
       const usage = { promptTokens: 0, completionTokens: 0 };

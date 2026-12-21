@@ -94,6 +94,7 @@ runMain(logger, async () => {
           privateHosts: parsePrivateHosts(config.AI_PRIVATE_HOSTS),
           timeoutMs: config.AI_TIMEOUT_MS,
         }),
+        timeoutMs: config.AI_TIMEOUT_MS,
         settingsCipher: createSecretCipher(config.APP_SECRET, SETTINGS_CIPHER_INFO),
       },
       media: {
