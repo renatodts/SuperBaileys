@@ -27,7 +27,7 @@ describe('connection_in_use text', () => {
     expect(
       inUseText({ agents: 12, agentNames: names, transcriptions: 1, companies: ['Loja Y'] }),
     ).toBe(
-      `Em uso pelos agentes ${names.map((n) => `${n.name} (X)`).join(', ')} e mais 2 e pela transcrição de áudio de Loja Y. Troque a conexão antes de excluir.`,
+      `Em uso pelos agentes ${names.map((n) => `${n.name} (X)`).join(', ')} e mais 2; e pela transcrição de áudio de Loja Y. Troque a conexão antes de excluir.`,
     );
   });
   it('an older api body with counts only', () => {
@@ -40,7 +40,7 @@ describe('connection_in_use text', () => {
   });
   it('an archived company says what to do', () => {
     expect(aiErrorText('connection_in_use', { agents: 1, hidden: true }, 'connection')).toBe(
-      'Ainda em uso numa empresa arquivada. Reative a empresa, troque a conexão dela e tente de novo.',
+      'Ainda em uso numa empresa arquivada. Desarquive a empresa, troque a conexão dela e tente de novo.',
     );
   });
 });

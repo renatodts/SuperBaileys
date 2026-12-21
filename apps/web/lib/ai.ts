@@ -163,7 +163,6 @@ export function aiFailureText(f: AiFailure): string {
   }
 }
 
-/** The text of an api error code on these screens. */
 /** "a, b e c" (Portuguese list). */
 function joinNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? '';
@@ -179,7 +178,7 @@ function listed(names: string[], total: number): string {
 /** What still holds a connection the master tried to delete (45-aiconn-delete criteria 2-5, 9). */
 export function inUseText(body: Record<string, unknown>): string {
   if (body.hidden) {
-    return 'Ainda em uso numa empresa arquivada. Reative a empresa, troque a conexão dela e tente de novo.';
+    return 'Ainda em uso numa empresa arquivada. Desarquive a empresa, troque a conexão dela e tente de novo.';
   }
   const agents = Number(body.agents ?? 0);
   const transcriptions = Number(body.transcriptions ?? 0);
@@ -205,9 +204,12 @@ export function inUseText(body: Record<string, unknown>): string {
     );
   }
   if (parts.length === 0) return 'Esta conexão ainda está em uso. Recarregue a página.';
-  return `Em uso ${parts.join(' e ')}. Troque a conexão antes de excluir.`;
+  // after an "e mais N" a second "e" would run on: a semicolon separates the two holders
+  const sep = agents > agentNames.length && agentNames.length > 0 ? '; e ' : ' e ';
+  return `Em uso ${parts.join(sep)}. Troque a conexão antes de excluir.`;
 }
 
+/** The text of an api error code on these screens. */
 export function aiErrorText(
   code: string | undefined,
   body: Record<string, unknown> = {},

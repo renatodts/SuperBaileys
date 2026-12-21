@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gte } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AiActor } from '../src/ai.js';
 import { deleteConnection } from '../src/ai.js';
@@ -118,10 +118,14 @@ describe('deleting a connection (45-aiconn-delete)', () => {
   it('clears switched-off transcription settings and deletes (criteria 1, 10)', async () => {
     await setting(id.x, false);
     await setting(id.y, false);
+    const start = new Date(Date.now() - 1000);
     await del();
     expect(await state()).toEqual({ connection: 0, settings: 0 });
     const rows = await withSystem(owner.db, (tx) =>
-      tx.select().from(auditLog).where(eq(auditLog.actorUserId, master.id)),
+      tx
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.actorUserId, master.id), gte(auditLog.createdAt, start))),
     );
     const cleared = rows.filter(
       (r) =>
@@ -129,7 +133,7 @@ describe('deleting a connection (45-aiconn-delete)', () => {
         (r.detail as { cleared?: boolean }).cleared === true &&
         (r.companyId === id.x || r.companyId === id.y),
     );
-    expect(cleared.length).toBeGreaterThanOrEqual(2);
+    expect(cleared.map((r) => r.companyId).sort()).toEqual([id.x, id.y].sort());
     expect(rows.some((r) => r.action === 'ai_connection.delete' && r.targetId === id.conn)).toBe(
       true,
     );
@@ -256,6 +260,61 @@ describe('deleting a connection (45-aiconn-delete)', () => {
     await save;
     expect(await deleting).toMatchObject({ transcriptions: 1, companies: ['Loja X'] });
     expect(await state()).toEqual({ connection: 1, settings: 1 });
+  });
+});
+
+describe('a delete that runs first (45-aiconn-delete criterion 11)', () => {
+  beforeEach(clean);
+
+  it('a save waiting on the delete answers 404 and writes no audit row', async () => {
+    await setting(id.x, false);
+    const admin: AiActor = {
+      ...master,
+      isMaster: false,
+      roleIn: (c) => (c === id.x ? 'admin' : null),
+    };
+    let release: () => void = () => {};
+    const hold = new Promise<void>((r) => {
+      release = r;
+    });
+    let deleted: () => void = () => {};
+    const deletedP = new Promise<void>((r) => {
+      deleted = r;
+    });
+    const deleting = asMaster(async (tx) => {
+      await deleteConnection(tx, master, id.conn);
+      deleted();
+      await hold;
+    });
+    await deletedP;
+    const start = new Date();
+    const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
+      withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+    const saving = inX((tx) =>
+      putTranscriptionSetting(tx, admin, id.x, {
+        enabled: true,
+        connectionId: id.conn,
+        model: 'voxtral-mini-latest',
+      }),
+    ).then(
+      () => 'saved',
+      (e: { code: string }) => e.code,
+    );
+    const clearing = inX((tx) =>
+      putTranscriptionSetting(tx, admin, id.x, { enabled: false, connectionId: null, model: '' }),
+    );
+    await new Promise((r) => setTimeout(r, 150));
+    release();
+    await deleting;
+    expect(await saving).toBe('connection_not_found');
+    expect(await clearing).toMatchObject({ enabled: false, connectionId: null });
+    const rows = await withSystem(owner.db, (tx) =>
+      tx
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.companyId, id.x), gte(auditLog.createdAt, start))),
+    );
+    expect(rows).toEqual([]);
   });
 });
 

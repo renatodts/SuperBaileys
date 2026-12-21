@@ -196,7 +196,8 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   The worker reads audios from S3, so it needs the same `S3_*` variables as the gateway; without
   them it still boots and logs a warning, and every transcription fails as not stored.
   Choosing **None** as the connection clears the company's choice; a connection that only
-  switched-off companies picked can be deleted, and their choice is cleared with it (AD-060).
+  switched-off companies picked can be deleted, and their choice is cleared with it; an archived
+  company that picked it must be unarchived first (AD-060).
 
 Before enabling a bot on a client number, run step 7 of the [go-live check](#go-live-check-with-a-real-phone).
 
