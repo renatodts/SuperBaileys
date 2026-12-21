@@ -258,6 +258,10 @@ describe('the model contract (criteria 6, 7, 10, 10a)', () => {
       'assistente virtual da empresa',
       'sempre avise o cliente',
       'não negue nem desconverse',
+      // Renato's test 23:47: no recap of questions about the agent, no field list, no canned reply
+      'nem quando recapitular a conversa',
+      'nunca liste ao cliente quais são',
+      'não use a mesma frase',
     ]) {
       expect(DISCRETION_NOTICE).toContain(must);
     }
@@ -276,6 +280,7 @@ describe('the model contract (criteria 6, 7, 10, 10a)', () => {
     expect(named).toContain('salve na mesma resposta, sem esperar pedido');
     expect(named).toContain('Campos que você preenche com salvar_campo: Nome, Stack.');
     expect(named).toContain('Etiquetas que você põe com adicionar_etiqueta: Full-stack.');
+    expect(named).toContain('Tudo nesta seção é interno');
     // unknown names (the agent's "Testar"): generic wording, never a tool that is not offered
     const unnamed = memoryPart(crmMemoryOf(['salvar_campo']));
     expect(unnamed).not.toContain('ler_contato');
