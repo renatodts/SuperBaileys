@@ -1,6 +1,6 @@
 'use client';
 
-import { SortableList } from '@superbaileys/ui';
+import { SortableList, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import {
@@ -8,7 +8,6 @@ import {
   type BoardStage,
   type DealPage,
   type DealStatus,
-  initialCompany,
   moneyLabel,
   moveCard,
   STATUS_FILTERS,
@@ -16,6 +15,7 @@ import {
 } from '../../lib/sales';
 import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
+import { useCompanyChoice } from '../company-choice';
 import { ConfirmButton, ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
 import { DealSummary, NewDealDialog, personLabel } from './deals';
@@ -35,7 +35,8 @@ export function SalesBoard({
   const companies = [...me.companies].sort(
     (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
   );
-  const [companyId, setCompanyId] = useState(() => initialCompany(companies, wantedCompany));
+  // 48-screen-layout criterion 11: the link's company, else the remembered one, the default, the first
+  const [companyId, setCompanyId] = useCompanyChoice(me.user.id, companies, wantedCompany);
   // 10-chat-voice-deals criterion 13: only this contact's deals, by id, until "Limpar"
   const [contact, setContact] = useState<{ id: string; label: string | null } | null>(
     wantedContact && UUID.test(wantedContact) ? { id: wantedContact, label: null } : null,
@@ -203,10 +204,7 @@ export function SalesBoard({
               </button>
             ))}
           </fieldset>
-          <label className="check">
-            <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
-            Meus negócios
-          </label>
+          <Switch label="Meus negócios" checked={mine} onChange={setMine} />
           {contact && (
             <span className="chip contact-filter">
               Contato: {contact.label ?? '…'}

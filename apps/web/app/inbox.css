@@ -844,7 +844,7 @@ button.link {
   flex-direction: column;
   gap: 10px;
 }
-.contact-panel .group-bot label:not(.check) {
+.contact-panel .group-bot label:not(.check, .ui-switch) {
   display: flex;
   flex-direction: column;
   gap: 4px;
