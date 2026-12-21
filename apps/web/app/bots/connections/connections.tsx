@@ -302,7 +302,7 @@ export function Connections({ me }: { me: Me }) {
                   />
                   {form.preset === 'cloudflare' && (
                     <span className="muted">
-                      O ID da conta aparece no painel da Cloudflare, em Workers AI. A chave é um
+                      O ID da conta aparece na página inicial da sua conta Cloudflare. A chave é um
                       token de API com permissão de Workers AI.
                     </span>
                   )}

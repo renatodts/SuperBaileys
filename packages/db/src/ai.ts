@@ -267,6 +267,10 @@ export async function createConnection(
   requireMaster(a);
   const name = cleanName(input.name);
   const preset = cleanPreset(input.preset);
+  // an empty Cloudflare address gets the hint of the account address, not the generic error
+  if (preset === 'cloudflare' && !input.baseUrl?.trim()) {
+    throw new InboxError(400, 'cloudflare_account_url');
+  }
   const baseUrl = cleanUrl(input.baseUrl ?? presetOf(preset).baseUrl, cfg);
   if (!presetBaseUrlOk(preset, baseUrl)) throw new InboxError(400, 'cloudflare_account_url');
   const key = input.apiKey ? cleanKey(input.apiKey) : null;
