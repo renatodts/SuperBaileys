@@ -127,7 +127,8 @@ export function createBotAiClient(privateHostsEnv: string, timeoutMs: number): A
 }
 
 const slotsKey = (companyId: string) => `bot-ai:slots:${companyId}`;
-// above the worst turn: 60 s of calls plus a last model call and its tools (18 review 4)
+// above the worst turn: 60 s of calls plus a last model call (capped at AI_BOT_TIMEOUT_MS, 30 s,
+// whatever AI_TIMEOUT_MS says) and its tools (18 review 4, 21 review 1)
 const AI_SLOT_LIFETIME_MS = 240_000;
 
 /** One `bot.ai` job. Logs and returns codes only, never prompt or reply text (criterion 22). */

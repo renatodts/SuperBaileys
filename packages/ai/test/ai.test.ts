@@ -301,8 +301,11 @@ describe('redactProviderMessage (criterion 13)', () => {
     'meta-llama/Llama-3.3-70B-Instruct',
     'mistralai/Mixtral-8x7B-Instruct-v0.1',
     'anthropic.claude-3-5-sonnet-20240620-v1:0',
+    'gemini-2.5-flash',
     'gemini-2.5-flash-preview',
+    'deepseek-ai/DeepSeek-R1',
     'deepseek-ai/DeepSeek-R1-Distill',
+    'invalid_request_error',
     'invalid_request_error_happened',
   ])('keeps the model id %s readable', (id) => {
     expect(redactProviderMessage(`The model \`${id}\` does not exist`)).toBe(

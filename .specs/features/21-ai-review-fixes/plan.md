@@ -5,7 +5,7 @@
 **Side effects check:** all 18 rows walked against `a2c447e..HEAD` - applied: access (limit after the 404/403 checks, api test with a second agency), error texts (`models_rate_limited` in `aiErrorText`), screen and copy (one line under the model field, no new control), docs, deploy; no table, migration, queue, realtime, env var (`AI_TIMEOUT_MS` read only), audit, contact data, log line, dependency, WhatsApp behaviour or paid service - gap found and fixed: the api `timeoutMs` reaches the routes through `InboxDeps.ai.timeoutMs` (absent in tests = the 300 s maximum)
 **Docs check:** re-read `packages/shared/AGENTS.md` (entry `src/slots.ts` added), `packages/ai/AGENTS.md` (errors line), `apps/api/AGENTS.md`, `apps/worker/AGENTS.md`, `apps/web/AGENTS.md`, `docs/patterns/backend.md` (route step 8: `withinRate`, `takeSlot`), `docs/architecture.md` (no queue change) - `pnpm docs:check` green
 **Review:** sent at c4baec4 - fresh reviewer sub-agent on `a2c447e..c4baec4`
-**Fix pass:** pending
+**Fix pass:** done - finding 1 not a bug: bot-turn calls are capped at `AI_BOT_TIMEOUT_MS` (30 s) whatever `AI_TIMEOUT_MS` says, so 240 s covers the worst turn (comment added); findings 2-4: the models test asserts the agency counter is 30 after the refusals and that a limited user still gets 404 for an unknown id, the redaction test lists the plan's exact strings; 5-7 recorded under Assumptions; 8 noted in `packages/shared/AGENTS.md`
 **Break the plan:** round 1 - critical: 0 - high: 2 - H1 add-then-count lets a burst refuse every call: one Lua script prunes, counts, then adds (criterion 1); H2 `ZADD` on the old string counters answers WRONGTYPE during the deploy: new key names (criterion 5); medium: Redis `TIME` instead of each instance's clock, the worker test that seeds the counter, user limit checked before the agency counter is touched, the editor reads `ApiError.code`; low: exact redaction rule with test rows (UUID and grouped keys replaced, all-letter mixed-case keys too), key expiry = largest score, `::ffff:0:0/96` added (criteria 1, 5-10)
 
 ## Problem
@@ -119,4 +119,9 @@ is rate-limited per user and per agency. Request ids such as UUIDs and `req_...`
   clock for the bucket; accepted (same as the existing test limits).
 - Accepted residual: an all-lowercase grouped key with no digits, or a key split into short
   single-case segments, is kept unless it is the connection's own key.
+- A fine-tuned model id (`ft:gpt-4o-mini-...:org::A1b2C3d4`) is replaced whole, since its
+  suffix mixes letters and digits; nearby `.` or `:` can join a replaced run. Accepted (review 5, 6).
+- During the deploy, old and new instances count different keys (old string counter, new sorted
+  set), so for up to the old 90 s / 240 s expiry a company can have up to 3+3 test calls and 2+2
+  bot turns in flight. Short and self-healing; accepted (review 7).
 - The 16-ai-step review notes (budget checked once per turn, etc.) are not in this item.
