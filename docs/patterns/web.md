@@ -30,6 +30,11 @@ How the panel's code is put together; look, focus, keyboard and tooltips are in 
 - After an action, refresh what the action changed, including controls that no longer apply
   (09-sales review 1: Delete still offered after a deal existed).
 - Keep the field being typed in editable while the request runs (ui-guidelines, Focus 2).
+- A count shown on a badge comes from the api over every page, never from the loaded page. A paged
+  list that realtime refreshes reloads pages 1..n and replaces itself, dropping answers older than
+  the latest request (`useContactDeals` in `app/sales/deals.tsx`, 32-chat-deals-ids).
+- Each send route keeps its own `clientMessageId`; only a retry of the same text or the same
+  attachment after a 5xx or a network error reuses one (`SendIds` in `lib/composer.ts`).
 
 ## Texts
 
