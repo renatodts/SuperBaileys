@@ -69,12 +69,13 @@ Read the rows that match your change, in order, and nothing else until you need 
 
 ## Delivery
 
-- Every change requires a pull request to `main` (AD-002), including docs and automation.
-  Start a topic branch from the latest `main`. Never push directly to `main`.
+- Every change requires a pull request (AD-002), including docs and automation.
+  Branch from the intended base, usually `main`. Never push directly to `main`.
+  In a stack, target the preceding branch and keep each PR up to date with its own base.
 - Use Conventional Commits. Name the slice and the criteria it closes. Run `pnpm verify`,
   push the topic branch and open a PR with a summary and test results.
 - Wait for `pr-checks`, address review comments and leave the merge to a maintainer.
-  After merge, check `verify`, `e2e` and `deploy` in the `ci` run for the merged commit.
+  After a merge into `main`, check `verify`, `e2e` and `deploy` in the `ci` run for the merged commit.
 - Factory threads also keep the progress dashboard file `factory/status.json` and the dashboard
   Backlog item current (rules in the project's factory README, outside this repository).
 - Ideas and deferred work go to the dashboard Backlog, not to a list in this repository
