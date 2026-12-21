@@ -181,6 +181,7 @@ describe('the stored request states of each number (criteria 5, 6)', () => {
     await mk('failed', new Date(NOW.getTime() - 2 * HOUR));
     await mk('failed', new Date(NOW.getTime() - 25 * HOUR));
     await mk('exhausted', new Date(NOW.getTime() - MIN));
+    const old = await mk('requested', new Date(NOW.getTime() - 25 * HOUR));
 
     const onlyX = await withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, (tx) =>
       numbersHistory(tx, NOW),
@@ -189,6 +190,8 @@ describe('the stored request states of each number (criteria 5, 6)', () => {
     const r = onlyX[0];
     expect(r?.pendingFresh).toBe(1);
     expect(r?.staleRequested).toEqual([stale]);
+    // a request held over 24 h is still read, so its queued job keeps it pending (review F1)
+    expect(r?.oldRequested).toEqual([old]);
     expect(r?.failed).toBe(1);
     expect(r?.numberStatus).toBe('connected');
 

@@ -1,5 +1,5 @@
 import type { WaHistoryAnchor, WaHistoryBatch, WaHistoryFetch } from '@superbaileys/shared';
-import { and, asc, desc, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type { Db, Tx } from './client.js';
 import { type Changed, InboxError, ingestInboundTx } from './inbox.js';
 import { contacts, conversations, messages, waGroups, waNumbers } from './schema.js';
@@ -418,8 +418,10 @@ export interface NumberHistoryRow {
   lastBatchAt: Date | null;
   /** Requested under 60 min ago. */
   pendingFresh: number;
-  /** Requested over 60 min ago: pending while its job is still queued, else failed (criterion 5). */
+  /** Requested 60 min to 24 h ago: pending while its job is still queued, else failed (criterion 5). */
   staleRequested: string[];
+  /** Requested over 24 h ago: pending while its job is still queued, else neither (review F1). */
+  oldRequested: string[];
   /** Stored failed in the last 24 h. */
   failed: number;
 }
@@ -456,8 +458,10 @@ export async function numbersHistory(tx: Tx, now = new Date()): Promise<NumberHi
           conversations.waNumberId,
           numbers.map((n) => n.id),
         ),
-        inArray(conversations.historyState, ['requested', 'failed']),
-        gte(conversations.historyAt, failedSince),
+        or(
+          eq(conversations.historyState, 'requested'),
+          and(eq(conversations.historyState, 'failed'), gte(conversations.historyAt, failedSince)),
+        ),
       ),
     );
   const out = new Map<string, NumberHistoryRow>(
@@ -471,6 +475,7 @@ export async function numbersHistory(tx: Tx, now = new Date()): Promise<NumberHi
         lastBatchAt: n.lastAt,
         pendingFresh: 0,
         staleRequested: [],
+        oldRequested: [],
         failed: 0,
       },
     ]),
@@ -480,7 +485,8 @@ export async function numbersHistory(tx: Tx, now = new Date()): Promise<NumberHi
     if (!o || !r.at) continue;
     if (r.state === 'failed') o.failed += 1;
     else if (r.at.getTime() >= staleBefore.getTime()) o.pendingFresh += 1;
-    else o.staleRequested.push(r.id);
+    else if (r.at.getTime() >= failedSince.getTime()) o.staleRequested.push(r.id);
+    else o.oldRequested.push(r.id);
   }
   return [...out.values()];
 }
