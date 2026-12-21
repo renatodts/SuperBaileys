@@ -262,7 +262,7 @@ describe('toUpdates and toReaction (criterion 23)', () => {
     ).toMatchObject([{ change: 'deleted' }]);
   });
 
-  it('reaction added and removed; nothing for groups', () => {
+  it('reaction added and removed; groups too (23-wa-groups)', () => {
     expect(
       toReaction(ctx, { key, reaction: { text: '❤️', key: { remoteJid: jid } } }, now),
     ).toMatchObject({ change: 'reaction', emoji: '❤️' });
@@ -272,9 +272,9 @@ describe('toUpdates and toReaction (criterion 23)', () => {
     });
     expect(
       toReaction(ctx, { key: { id: 'X', remoteJid: '1203@g.us' }, reaction: { text: '❤️' } }, now),
-    ).toBeNull();
+    ).toMatchObject({ change: 'reaction' });
     expect(
       toUpdates(ctx, { key: { id: 'X', remoteJid: '1203@g.us' }, update: { status: 4 } }, now),
-    ).toEqual([]);
+    ).toMatchObject([{ change: 'read' }]);
   });
 });

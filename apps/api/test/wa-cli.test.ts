@@ -167,7 +167,7 @@ describe('wa CLI', () => {
 
   it('send queues a text on the number queue; an invalid recipient exits 1', async () => {
     const id = await addNumber();
-    expect(await run(['send', id, '--to', '120363000000000000@g.us', '--text', 'x'])).toEqual({
+    expect(await run(['send', id, '--to', 'status@broadcast', '--text', 'x'])).toEqual({
       code: 1,
       out: 'invalid recipient',
     });

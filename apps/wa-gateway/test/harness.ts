@@ -14,9 +14,11 @@ import {
 } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import {
+  type WaGroupUpdate,
   type WaInbound,
   type WaMessageUpdate,
   type WaSessionStatus,
+  waGroupUpdateSchema,
   waInboundSchema,
   waMessageUpdateSchema,
   waSessionStatusSchema,
@@ -218,6 +220,7 @@ export class RecordingPublisher {
   statuses: WaSessionStatus[] = [];
   inbound: WaInbound[] = [];
   updates: WaMessageUpdate[] = [];
+  groups: WaGroupUpdate[] = [];
 
   async status(e: WaSessionStatus) {
     this.statuses.push(waSessionStatusSchema.parse(e));
@@ -228,6 +231,9 @@ export class RecordingPublisher {
   async update(e: WaMessageUpdate) {
     this.updates.push(waMessageUpdateSchema.parse(e));
   }
+  async group(e: WaGroupUpdate) {
+    this.groups.push(waGroupUpdateSchema.parse(e));
+  }
   async close() {}
 
   asPublisher(): Publisher {
@@ -235,6 +241,7 @@ export class RecordingPublisher {
       status: (e: WaSessionStatus) => this.status(e),
       inbound: (e: WaInbound) => this.inbound_(e),
       update: (e: WaMessageUpdate) => this.update(e),
+      group: (e: WaGroupUpdate) => this.group(e),
       close: () => this.close(),
     } as unknown as Publisher;
   }
