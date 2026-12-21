@@ -1,11 +1,13 @@
 import { type AiClient, AiError, PRESETS, runToolLoop, TURN_LIMITS } from '@superbaileys/ai';
 import {
+  botFollowUp,
   crmMemoryOf,
   DISCRETION_NOTICE,
   extrasParts,
   isRouteCall,
   linksIn,
   readAiAnswer,
+  settleFollowUp,
 } from '@superbaileys/bot-engine';
 import {
   type AiActor,
@@ -555,6 +557,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         },
         retryDelayMs: 0,
         testing: true,
+        followUp: botFollowUp(setup.specs.map((t) => t.name)),
       }).finally(async () => {
         await testMcp.close();
         await release();
@@ -568,10 +571,11 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           tools,
         };
       }
+      const answer = settleFollowUp(loop);
       return {
         ok: true,
-        reply: loop.answer.text,
-        finishReason: loop.answer.finishReason,
+        reply: answer.text,
+        finishReason: answer.finishReason,
         ...usage,
         durationMs,
         tools,
@@ -667,6 +671,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         },
         retryDelayMs: 0,
         testing: true,
+        followUp: botFollowUp(call.tools.map((t) => t.name)),
       }).finally(async () => {
         await testMcp.close();
         await release();
@@ -680,7 +685,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           tools,
         };
       }
-      const choice = readAiAnswer(call.step, loop.answer);
+      const choice = readAiAnswer(call.step, settleFollowUp(loop));
       if (!choice) return { ok: false, code: 'empty_answer', tools };
       const sim = await scoped(auth, (tx) =>
         simulateAiChoice(tx, auth.actor, body, choice, call.aiAgentName, urls),

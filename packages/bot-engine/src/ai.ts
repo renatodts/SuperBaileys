@@ -200,6 +200,7 @@ export const DISCRETION_NOTICE = [
   '- Ao guardar algo que o cliente contou, não diga que guardou nem onde: só responda ao que ele disse, como numa conversa normal.',
   '- Ao usar algo que você já sabe do cliente, use com naturalidade, sem dizer de onde veio nem soar como se já soubesse tudo sobre ele.',
   '- Se não souber algo sobre o cliente, pergunte com naturalidade, sem dizer que não há registro.',
+  '- Nunca diga que vai fazer algo (verificar, consultar, calcular, buscar) para depois: faça na mesma resposta, chamando a ferramenta, e responda já com o resultado. Se não houver como fazer, responda com o que você sabe ou passe a conversa para alguém da equipe, sem prometer.',
   '- Quando for passar a conversa para alguém da equipe, sempre avise o cliente na mesma resposta (por exemplo "Vou chamar alguém da equipe para te ajudar com isso, só um instante.").',
   '- Se o cliente perguntar quais dados a empresa tem sobre ele ou pedir para corrigir ou apagar seus dados, não negue nem desconverse: diga que vai encaminhar o pedido para a equipe e passe a conversa para um atendente.',
 ].join('\n');

@@ -170,7 +170,9 @@ const says = (content: string) => ({
   },
 });
 /** The provider answers these in order, the last one again and again. */
-const script = (...replies: ReturnType<typeof says | typeof tool>[]) => {
+const script = (
+  ...replies: (ReturnType<typeof says | typeof tool> | { json: unknown; status: number })[]
+) => {
   let i = 0;
   p.requests.length = 0;
   p.on('/chat/completions', () => replies[Math.min(i++, replies.length - 1)] as { json: unknown });
@@ -365,6 +367,64 @@ describe('a turn', () => {
     expect((await turn()).error).toMatchObject({ code: 'ai_auth', status: 401 });
   }, 20_000);
 
+  it('proposes in the same turn after only announcing it (55: 3)', async () => {
+    script(says('Vou montar o bot.'), tool('propor', proposal));
+    const r = await turn();
+    expect(r).toMatchObject({ reply: proposal.resumo });
+    expect(r.preview).not.toBeNull();
+    expect(bodies()).toHaveLength(2);
+    expect(bodies()[1]?.messages.at(-1)?.content).toContain('"propor"');
+    script(says('Vou montar o bot.'), tool('perguntar', { pergunta: 'Qual?', opcoes: ['A', 'B'] }));
+    expect(await turn()).toMatchObject({ reply: 'Qual?', choices: ['A', 'B'] });
+  });
+
+  it('a plain answer reaches the person as first written (55: 3)', async () => {
+    const hi = 'Oi! O que o bot precisa fazer?';
+    for (const next of [
+      [says('OK')],
+      [says('Outra resposta')],
+      [{ json: {}, status: 500 }],
+      [tool('ver_item', { alvo: 'F9' }), says('OK')],
+      [tool('ver_item', { alvo: 'F9' }), { json: {}, status: 500 }],
+      [tool('propor', { resumo: 'x', fluxos: [{ alvo: 'F9' }] }), says('OK')],
+    ]) {
+      await redis.del(`builder:rate:${id.x}`);
+      script(says(hi), ...next);
+      const r = await turn();
+      expect(r).toMatchObject({ reply: hi, preview: null });
+      expect(r.error).toBeUndefined();
+    }
+  });
+
+  it('an announcement the follow-up cannot fulfil never claims a proposal (55: 3)', async () => {
+    script(says('Vou montar o bot.'), says('Ainda falta saber o horário.'));
+    expect((await turn()).reply).toBe('Ainda falta saber o horário.');
+    script(
+      says('Vou montar o bot.'),
+      tool('propor', { fluxos: [{ alvo: 'F9' }] }),
+      says('Pronto!'),
+    );
+    expect((await turn()).reply).toContain('Não consegui montar uma proposta válida.');
+  });
+
+  it('a claim gives way to the correction, and never stands with nothing behind it (55: 3)', async () => {
+    const claim = says('Pronto! Montei a proposta, confira a prévia.');
+    script(claim, says('Ainda preciso do horário.'));
+    expect((await turn()).reply).toBe('Ainda preciso do horário.');
+    script(claim, says('OK'));
+    expect((await turn()).reply).toContain('Não consegui montar uma proposta válida.');
+    script(says('Vou deixar o bot mais simpático.'), says('Qual tom você prefere?'));
+    expect((await turn()).reply).toBe('Qual tom você prefere?');
+  });
+
+  it('keeps the parts sent after the follow-up and never closed (55: 3)', async () => {
+    await redis.del(`builder:rate:${id.x}`);
+    script(says('Oi!'), tool('propor', { ...proposal, continua: true }), says('OK'));
+    const r = await turn();
+    expect(r.draft.items).toHaveLength(2);
+    expect(r.reply).toBe(proposal.resumo);
+  });
+
   it('is only for the person who started it, and is lost when nobody renews it (5)', async () => {
     script(says('Oi'));
     const r = await send();
@@ -384,8 +444,15 @@ describe('limits (criterion 4)', () => {
     expect(await send()).toMatchObject({ status: 429, body: { error: 'builder_busy' } });
     await Promise.all([finish(a.body.turnId), finish(b.body.turnId)]);
     p.on('/chat/completions', says('Oi'));
-    for (let i = 0; i < 7; i++) expect((await send()).status).not.toBe(400);
+    const more: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      const r = await send();
+      expect(r.status).not.toBe(400);
+      if (r.status === 202) more.push(r.body.turnId);
+    }
     expect(await send()).toMatchObject({ status: 429, body: { error: 'builder_rate_limited' } });
+    // the budget test below counts the usage of every turn
+    await Promise.all(more.map((t) => finish(t)));
   });
 
   it('stops at its share of the budget, before the turn and inside it', async () => {
@@ -399,8 +466,6 @@ describe('limits (criterion 4)', () => {
       });
       expect(res.statusCode).toBe(200);
     };
-    // the turns of the test before this one write their usage first
-    await new Promise((r) => setTimeout(r, 300));
     const used = await withSystem(owner.db, async (tx) =>
       (await tx.select().from(schema.aiUsage)).reduce(
         (n, u) => n + u.promptTokens + u.completionTokens,
