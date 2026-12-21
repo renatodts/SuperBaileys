@@ -123,6 +123,7 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   `voxtral-mini-latest` on Mistral AI, or `@cf/openai/whisper-large-v3-turbo` on
   Cloudflare; the worker converts audio to MP3 for Mistral and Cloudflare). Only the selected provider receives the audio. Each connection has a monthly limit of audio minutes per company (default
   300; 0 blocks). Synced history is transcribed only when someone presses **Transcribe** on it.
+  To clear the company's saved connection, choose **None** under **Bots → Transcription**.
   The worker reads audios from S3, so it needs the same `S3_*` variables as the gateway; without
   them it still boots and logs a warning, and every transcription fails as not stored.
 
@@ -138,6 +139,14 @@ limit per company (default 2,000,000; 0 blocks), and the same page shows this mo
 Company admins then create **AI agents** (model, instructions, temperature, maximum tokens) and
 try them in the editor's **Test** chat. A flow's **AI chat** step hands a WhatsApp
 conversation to an agent ([Bots and AI agents](#bots-and-ai-agents)).
+
+**Deleting a connection.** If an AI agent uses the connection or a company has transcription
+enabled on it, the panel lists the agents and companies that block deletion. Switch those
+agents to another connection and change or disable transcription for those companies first.
+If only companies with transcription turned off have selected the connection, deleting it
+also clears their saved selection. If an archived company still references the connection,
+restore that company first so you can review its settings.
+
 A connection's preset cannot be changed later: a Mistral connection created as a custom URL must be
 created again with the Mistral AI preset to get its transcription settings. A Cloudflare
 connection needs the account's address, `https://api.cloudflare.com/client/v4/accounts/<account
