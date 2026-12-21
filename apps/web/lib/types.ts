@@ -28,7 +28,16 @@ export interface ConversationItem {
   id: string;
   company: { id: string; name: string };
   number: { id: string; label: string };
-  contact: { id: string; name: string | null; phone: string | null };
+  /** Null for a group conversation (23-wa-groups). */
+  contact: { id: string; name: string | null; phone: string | null } | null;
+  group: {
+    id: string;
+    subject: string | null;
+    size: number | null;
+    leftAt: string | null;
+    announce: boolean;
+    selfAdmin: boolean;
+  } | null;
   status: ConversationStatus;
   owner: { type: 'none' | 'user' | 'bot'; id: string | null; name: string | null };
   lastMessageAt: string;
@@ -52,7 +61,7 @@ export interface TimelineItem {
   text: string | null;
   caption: string | null;
   media: {
-    status: 'pending' | 'stored' | 'failed' | 'too_large' | 'unavailable';
+    status: 'pending' | 'stored' | 'failed' | 'too_large' | 'unavailable' | 'on_demand';
     mimetype?: string;
     fileName?: string;
     seconds?: number;
@@ -82,7 +91,28 @@ export interface TimelineItem {
     /** 18-ai-tools `bot_tools`: labels of the tools used */
     tools?: string[];
   } | null;
+  /** 23-wa-groups: author of an incoming group message */
+  sender: { jid: string; name: string } | null;
+  mentions: { jid: string; user: string; name: string }[];
+  callsBusiness: boolean;
   createdAt: string;
+}
+
+/** 23-wa-groups criterion 13 */
+export interface GroupPanel {
+  subject: string | null;
+  description: string | null;
+  size: number | null;
+  announce: boolean;
+  selfAdmin: boolean;
+  leftAt: string | null;
+  participants: {
+    jid: string;
+    name: string;
+    phone: string | null;
+    admin: 'member' | 'admin' | 'superadmin';
+    contactId: string | null;
+  }[];
 }
 
 export interface NumberItem {
@@ -100,4 +130,4 @@ export interface NumberItem {
   botAgent?: { id: string; name: string } | null;
 }
 
-export type InboxView = 'mine' | 'waiting' | 'all' | 'resolved';
+export type InboxView = 'mine' | 'waiting' | 'all' | 'resolved' | 'groups';
