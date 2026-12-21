@@ -1,6 +1,6 @@
 # Architecture
 
-How the processes, stores and queues fit together, drawn for agents; keep every drawing true in the commit that changes it.
+How the services, stores and queues support a self-hosted WhatsApp inbox for individuals, businesses and agencies.
 
 | Section                                               | What                               |
 | ----------------------------------------------------- | ---------------------------------- |
@@ -160,6 +160,9 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 
 ## Data model
 
+An agency groups one or more companies. A solo user or a business can use one company, while an
+agency can keep each client in a separate company. See [first setup](self-hosting.md#first-conversation).
+
 Three tenancy levels (AD-003): instance rows have no tenant; agency rows carry `agency_id`;
 company rows carry `agency_id` and `company_id`, with composite foreign keys so a row names only
 rows of its own company. Source of truth: `packages/db/src/schema.ts`.
@@ -241,4 +244,4 @@ flowchart LR
 5. Rolling updates for web and gateway (the Redis lock makes the overlap safe); the worker stops first.
 
 Details and runbook: [AD-030](decisions.md#infra-deploy-and-tests) and
-[README](../README.md#continuous-deployment-coolify).
+[Coolify deployment](self-hosting.md#continuous-deployment-coolify).

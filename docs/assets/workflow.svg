@@ -3,51 +3,51 @@
   <desc id="desc">Illustrated example. Ava asks for a quote for 40 guests. The agent records her event details in Contacts and creates a deal worth BRL 3,200 in the Proposal stage.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2=".7">
-      <stop stop-color="#f7f6ef"/><stop offset=".5" stop-color="#e6eff0"/><stop offset="1" stop-color="#cdeae0"/>
+      <stop stop-color="#25343c"/><stop offset=".5" stop-color="#1c252c"/><stop offset="1" stop-color="#193a37"/>
     </linearGradient>
-    <g id="next" fill="none" stroke="#29745d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <g id="next" fill="none" stroke="#94e7c0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
       <path d="M-12 0h23m-9-9 9 9-9 9"/>
     </g>
   </defs>
   <rect width="1200" height="330" rx="24" fill="url(#bg)"/>
-  <g fill="#fff" stroke="#d3e2df">
+  <g fill="#2a363f" stroke="#435864">
     <rect x="26" y="26" width="352" height="278" rx="20"/>
     <rect x="424" y="26" width="352" height="278" rx="20"/>
     <rect x="822" y="26" width="352" height="278" rx="20"/>
   </g>
   <use href="#next" x="401" y="165"/><use href="#next" x="799" y="165"/>
-  <g fill="none" stroke="#147451" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+  <g fill="none" stroke="#94e7c0" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
     <path d="M59 51h14a6 6 0 0 1 6 6v9a6 6 0 0 1-6 6H62l-9 6V57a6 6 0 0 1 6-6Z"/>
     <circle cx="464" cy="57" r="7"/><path d="M451 76a13 10 0 0 1 26 0"/>
     <path d="M849 75V52h26v23zM858 52v23m8-23v23"/>
   </g>
-  <path d="M50 96H354M448 96H752M846 96H1150" stroke="#dbe5e5"/>
-  <g font-family="Arial, Helvetica, sans-serif" fill="#202e35" font-size="20">
+  <path d="M50 96H354M448 96H752M846 96H1150" stroke="#43545f"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f2f6f8" font-size="20">
     <g font-size="24" font-weight="bold">
       <text x="94" y="72">Inbox</text>
       <text x="492" y="72">Contacts</text>
       <text x="890" y="72">Sales</text>
     </g>
     <text x="52" y="134" font-weight="bold">Ava Lee</text>
-    <text x="352" y="134" text-anchor="end" font-size="17" fill="#50606c">10:24</text>
-    <path d="M50 149h254q14 0 14 14v46q0 14-14 14H64q-14 0-14-14Z" fill="#eef2f4"/>
+    <text x="352" y="134" text-anchor="end" font-size="17" fill="#b4c3ce">10:24</text>
+    <path d="M50 149h254q14 0 14 14v46q0 14-14 14H64q-14 0-14-14Z" fill="#394a58"/>
     <text x="66" y="178">Can I get a quote for<tspan x="66" dy="26">a buffet for 40 guests?</tspan></text>
-    <rect x="126" y="236" width="228" height="46" rx="15" fill="#d6f2e5"/>
-    <text x="142" y="266" fill="#174b38">I'll send a quote now.</text>
-    <circle cx="476" cy="145" r="28" fill="#e0eee9"/>
-    <text x="476" y="152" fill="#19583f" font-weight="bold" text-anchor="middle">AL</text>
+    <rect x="118" y="236" width="236" height="46" rx="15" fill="#185849"/>
+    <text x="134" y="266" fill="#e2fff2">I'll send a quote now.</text>
+    <circle cx="476" cy="145" r="28" fill="#194d45"/>
+    <text x="476" y="152" fill="#94e7c0" font-weight="bold" text-anchor="middle">AL</text>
     <text x="519" y="152" font-size="22" font-weight="bold">Ava Lee</text>
-    <rect x="448" y="189" width="98" height="34" rx="17" fill="#eee9fa"/>
-    <text x="497" y="212" text-anchor="middle" fill="#584989" font-size="18">Events</text>
-    <text x="448" y="265" fill="#50606c">Guests</text>
+    <rect x="448" y="189" width="98" height="34" rx="17" fill="#304a61"/>
+    <text x="497" y="212" text-anchor="middle" fill="#a8d9ff" font-size="18">Events</text>
+    <text x="448" y="265" fill="#b4c3ce">Guests</text>
     <text x="750" y="265" text-anchor="end" font-weight="bold">40</text>
-    <circle cx="855" cy="132" r="7" fill="#158462"/>
-    <text x="873" y="139" font-weight="bold" fill="#186349">Proposal</text>
-    <g stroke-width="6" stroke-linecap="round" stroke="#148461">
-      <path d="M850 162h65m12 0h65m12 0h65"/><path d="M1081 162h65" stroke="#dfe8e7"/>
+    <circle cx="855" cy="132" r="7" fill="#94e7c0"/>
+    <text x="873" y="139" font-weight="bold" fill="#94e7c0">Proposal</text>
+    <g stroke-width="6" stroke-linecap="round" stroke="#94e7c0">
+      <path d="M850 162h65m12 0h65m12 0h65"/><path d="M1081 162h65" stroke="#465961"/>
     </g>
     <text x="847" y="205" font-weight="bold">Buffet for 40 guests</text>
-    <text x="847" y="237" fill="#50606c">Ava Lee</text>
-    <text x="847" y="278" font-size="28" font-weight="bold" fill="#146345">BRL 3,200.00</text>
+    <text x="847" y="237" fill="#b4c3ce">Ava Lee</text>
+    <text x="847" y="278" font-size="28" font-weight="bold" fill="#94e7c0">BRL 3,200.00</text>
   </g>
 </svg>
