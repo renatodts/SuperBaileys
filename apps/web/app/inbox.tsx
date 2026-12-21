@@ -1114,6 +1114,7 @@ function Chat({
                 disabled={busy}
                 onClick={phonePrimary.run}
               >
+                {phonePrimary.label === 'Resolver' && <Icon name="tick" size={16} />}
                 {phonePrimary.label}
               </button>
             )}
