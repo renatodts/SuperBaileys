@@ -9,7 +9,8 @@ import {
   composerAction,
   composerDisabled,
   type RecorderState,
-  textToSend,
+  restoreText,
+  takeText,
 } from '../lib/composer';
 import {
   conversationLabel,
@@ -51,7 +52,6 @@ import {
   matchShortcut,
   mayRefocus,
   neighbourConversation,
-  remainingText,
   shortcutAllowed,
 } from '../lib/shortcuts';
 import { transcriptionErrorText, transcriptReasonText } from '../lib/transcription';
@@ -652,6 +652,9 @@ function Chat({
   }
 
   const clientId = useRef<string | null>(null);
+  // a send's request is running: Enter starts nothing and Alt+↑/↓ stays (31-enter-race 3, 4).
+  // A ref, so a key handled before the next render already sees it.
+  const sending = useRef(false);
   // the text of a send that failed with a 5xx or a network error, retried as it was
   const failedText = useRef<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -678,8 +681,10 @@ function Chat({
     conversationId = id,
   ): Promise<boolean> {
     clientId.current ??= crypto.randomUUID();
+    sending.current = true;
     setBusy(true);
     setError(null);
+    let ok = false;
     try {
       await uploadFile(`/conversations/${conversationId}/media`, blob, {
         kind,
@@ -693,18 +698,20 @@ function Chat({
       clientId.current = null;
       setReplyTo(null);
       onChanged();
-      await refresh();
-      return true;
+      ok = true;
     } catch (err) {
       if (err instanceof ApiError) {
         setError(errorText(err.code, err.body.ownerName as string | undefined));
         if (err.status < 500) clientId.current = null;
       } else setError(errorText(undefined));
-      return false;
     } finally {
-      setBusy(false);
+      // the composer is free once the api answered, not after the refresh (31-enter-race 3)
+      sending.current = false;
+      flushSync(() => setBusy(false));
       focusBox('if-allowed');
     }
+    if (ok) await refresh();
+    return ok;
   }
 
   // The voice note behind the primary button (10-chat-voice-deals S1): recorded for this
@@ -809,41 +816,52 @@ function Chat({
   }
 
   async function send() {
-    // the box stays editable while sending: a second Enter waits for the first (criterion 2)
-    if (recorder !== 'idle' || busy) return;
-    const sent = text;
+    // the box stays editable while sending: Enter during a send starts nothing (criterion 2 of
+    // 17, 31-enter-race criterion 3)
+    if (recorder !== 'idle' || busy || sending.current) return;
     if (file && !noteMode) {
       const kind = uploadKindOf(file.type);
       const raw = kind === 'audio' ? '' : text.trim();
       const enc = isGroup ? encodeMentions(raw, picked.current) : null;
+      // the caption leaves the box at the press, like a text (31-enter-race criterion 1)
+      const taken = kind === 'audio' ? '' : text;
+      if (taken) flushSync(() => setText(''));
       const ok = await sendFile(file, kind, {
         fileName: file.name,
         caption: enc ? enc.text : raw,
         ...(enc?.mentions.length ? { mentions: enc.mentions.join(',') } : {}),
         ...(enc?.mentionAll ? { mentionAll: '1' } : {}),
       });
-      if (!ok) return;
-      setFile(null);
-      if (kind !== 'audio') {
-        setText((cur) => remainingText(cur, sent));
+      if (!ok) {
+        if (taken) flushSync(() => setText((cur) => restoreText(taken, cur)));
         return;
       }
+      setFile(null);
+      if (kind !== 'audio') return;
       // an audio file has no caption: what was typed goes as its own message
       if (!text.trim()) return;
     }
     if (!text.trim()) return;
-    // a retry posts only what failed; what was typed after it stays (review finding 1)
-    const pick = textToSend(text, failedText.current);
+    // a retry posts only what failed; what was typed after it stays (review finding 1 of 17).
+    // The posted text leaves the box now, before the request: a key typed meanwhile is never
+    // mixed with it, and a failure puts it back in front (31-enter-race criteria 1, 2).
+    const pick = takeText(text, failedText.current);
     if (!pick.retry) clientId.current = null;
     failedText.current = null;
-    const posted = pick.text;
+    const posted = pick.posted;
+    const sentPicks = picked.current;
     const encoded =
       isGroup && !noteMode
-        ? encodeMentions(posted, picked.current)
+        ? encodeMentions(posted, sentPicks)
         : { text: posted, mentions: [], mentionAll: false };
     clientId.current ??= crypto.randomUUID();
-    setBusy(true);
-    setError(null);
+    sending.current = true;
+    flushSync(() => {
+      setText(pick.rest);
+      setBusy(true);
+      setError(null);
+    });
+    let ok = false;
     try {
       await api(`/conversations/${id}/messages`, {
         method: 'POST',
@@ -856,14 +874,15 @@ function Chat({
           ...(encoded.mentionAll ? { mentionAll: true } : {}),
         },
       });
-      picked.current = [];
-      setText((cur) => remainingText(cur, posted));
+      // mentions picked while the request ran belong to the next message
+      picked.current = picked.current.filter((m) => !sentPicks.includes(m));
       setReplyTo(null);
       clientId.current = null;
       onChanged();
-      await refresh();
+      ok = true;
     } catch (err) {
-      // the text stays; a retry reuses the same clientMessageId (criterion 19)
+      // the text comes back; a retry reuses the same clientMessageId (criterion 19)
+      flushSync(() => setText((cur) => restoreText(pick.taken, cur)));
       if (err instanceof ApiError) {
         setError(errorText(err.code, err.body.ownerName as string | undefined));
         if (err.status < 500) clientId.current = null;
@@ -873,9 +892,12 @@ function Chat({
         failedText.current = posted;
       }
     } finally {
-      setBusy(false);
+      // the composer is free once the api answered, not after the refresh (31-enter-race 3)
+      sending.current = false;
+      flushSync(() => setBusy(false));
       focusBox('if-allowed');
     }
+    if (ok) await refresh();
   }
 
   const can = detail?.canAct;
@@ -902,6 +924,7 @@ function Chat({
       hasFile: !!file,
       replying: !!replyTo && !noteMode,
       recording: recorder !== 'idle',
+      sending: sending.current,
     });
 
   // opening the conversation on a desktop puts the cursor in the box (criterion 4)

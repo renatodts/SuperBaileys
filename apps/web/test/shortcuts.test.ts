@@ -189,6 +189,8 @@ describe('focus rules (criteria 2, 4, 5a, 8, 9, 13a, 13b)', () => {
     expect(canSwitchConversation({ ...idle, hasFile: true })).toBe(false);
     expect(canSwitchConversation({ ...idle, replying: true })).toBe(false);
     expect(canSwitchConversation({ ...idle, recording: true })).toBe(false);
+    // a send still running: its failure must be seen here (31-enter-race criterion 4)
+    expect(canSwitchConversation({ ...idle, sending: true })).toBe(false);
   });
 
   it('computes the neighbour from the list as it is at the key press', () => {
