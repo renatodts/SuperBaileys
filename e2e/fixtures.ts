@@ -33,6 +33,9 @@ export interface Seeded {
   historyConversationId: string;
   /** 27-audio-transcription */
   audioConversationId: string;
+  /** 32-chat-deals-ids: a contact the test gives 55 deals (52 open) */
+  manyDealsContactId: string;
+  manyDealsConversationId: string;
 }
 
 /** What run.mjs seeded, handed to the tests in `E2E_SEED`. */

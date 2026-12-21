@@ -316,6 +316,12 @@ fieldset.status-filter {
   justify-self: end;
   max-width: 180px;
 }
+/* "Carregar mais" under a contact's deals (32-chat-deals-ids criterion 2) */
+.more-deals {
+  margin: 0;
+  display: flex;
+  justify-content: center;
+}
 .chat-deals .row-actions {
   flex-direction: row;
   flex-wrap: wrap;

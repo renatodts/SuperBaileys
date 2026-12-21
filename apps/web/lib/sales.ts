@@ -35,6 +35,8 @@ export interface Board {
 export interface DealPage {
   items: DealItem[];
   total: number;
+  /** Open deals over every page; the chat's "Negócios" number (32-chat-deals-ids 1). */
+  openTotal: number;
   page: number;
   pageSize: number;
 }
@@ -227,9 +229,31 @@ export function moveCard(board: Board, dealId: string, toStageId: string): Board
   };
 }
 
-/** The number on the chat's "Negócios" button: the contact's open deals (10: criterion 10). */
-export function openDealCount(items: Pick<DealItem, 'status'>[]): number {
-  return items.filter((d) => d.status === 'open').length;
+/**
+ * A contact's deal list from pages 1..n fetched together (32-chat-deals-ids criteria 2, 3): each
+ * deal once, the copy from the later page winning, at that later place, so a deal that moved
+ * between pages while they were fetched is neither lost nor listed twice. The counts are the last
+ * page's. The caller replaces its list with this, so a deleted deal is gone.
+ */
+export function mergeDealPages(pages: Pick<DealPage, 'items' | 'total' | 'openTotal'>[]): {
+  items: DealItem[];
+  total: number;
+  openTotal: number;
+} {
+  const byId = new Map<string, DealItem>();
+  for (const p of pages) {
+    for (const d of p.items) {
+      byId.delete(d.id);
+      byId.set(d.id, d);
+    }
+  }
+  const last = pages[pages.length - 1];
+  return { items: [...byId.values()], total: last?.total ?? 0, openTotal: last?.openTotal ?? 0 };
+}
+
+/** Whether "Carregar mais" shows under a contact's deals (32-chat-deals-ids criterion 2). */
+export function hasMoreDeals(list: { items: unknown[]; total: number }): boolean {
+  return list.items.length < list.total;
 }
 
 /** "Ver todos no funil": Vendas on the conversation's company, filtered by the contact's id (13). */
