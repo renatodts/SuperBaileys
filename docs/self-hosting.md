@@ -232,6 +232,7 @@ Exit codes: `0` ok, `1` invalid input or unknown number, `2` timed out or the li
 > **Changing `APP_SECRET` unlinks every number.** Credentials are encrypted with a key derived from
 > it; after a change each number shows `disconnected (auth_unreadable)` and must be linked again:
 > run `logout <numberId>` (deletes the unreadable credentials), then `connect` or `pair`.
+> Saved access to other systems (AI connections, MCP headers, flow credentials) must be typed again.
 
 > **Keep `WA_SEND_PER_MINUTE` at its default of 20.** Rate limiting cannot guarantee that
 > WhatsApp will allow an account to stay connected. There is no bulk-send command.
@@ -311,9 +312,10 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
     of 10 to 15 seconds. Write from the other phone: for about 10 seconds nothing happens, then
     the chat shows "typing…" for a few seconds and the bot's messages arrive one by
     one. The panel shows "Bot waiting" and then "Bot typing…" under each. Write again and
-    click **Take ownership** while the bot is waiting: its planned reply never arrives. Check that the
-    business phone still gets notifications (the number never shows as online). Report whether
-    "typing…" showed on the customer's phone.
+    click **Take ownership** while the bot is waiting: its planned reply never arrives. The number
+    shows as online while the bot types and offline again about 30 seconds after (AD-068); check
+    that the business phone gets notifications again after that. Report whether "typing…" showed
+    on the customer's phone; if it still does not, the keeper is reverted to never online.
 
 ## Continuous deployment (Coolify)
 

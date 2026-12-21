@@ -231,7 +231,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       isFinal: () => false,
       execute,
       followUpMs: BUILDER_CALL_MS,
-      // text alone changes nothing here: ask once to propose, ask or confirm (AD-066)
+      // text alone changes nothing here: ask once to propose, ask or confirm (AD-071)
       followUp: () => {
         if (proposed || question) return null;
         unfinished = refused || working !== valid;

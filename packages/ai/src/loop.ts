@@ -21,7 +21,7 @@ export const TURN_LIMITS: LoopLimits = { toolCalls: 8, modelCalls: 6, deadlineMs
 /** A failed call is retried once; an empty answer once (16-ai-step criterion 18). */
 export const LOOP_FAILURES = 2;
 export const LOOP_EMPTIES = 2;
-/** The longest a follow-up call may take unless the caller says otherwise (AD-066). */
+/** The longest a follow-up call may take unless the caller says otherwise (AD-071). */
 export const FOLLOW_UP_MS = 15_000;
 /** With less than this left in the turn there is no time to act on a follow-up and report it. */
 const FOLLOW_UP_MIN_MS = 10_000;
@@ -68,7 +68,7 @@ export interface LoopInput {
   /** "Testar" of an agent (13-ai-agents): one try per call, an empty text is an answer. */
   testing?: boolean;
   /**
-   * Asked once per turn, for an answer with text and no tool call (AD-066): a string holds that
+   * Asked once per turn, for an answer with text and no tool call (AD-071): a string holds that
    * answer back and calls the model again with the string as a notice; null ends the turn.
    */
   followUp?: (answer: ChatResult, tools: readonly ToolTrace[]) => string | null;

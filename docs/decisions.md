@@ -71,6 +71,8 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 
 - AD-026 - Agency domain and branding; public brand reads through `SECURITY DEFINER` functions
 - AD-067 - Agency domains from the panel: claim with TXT proof, optional Caddy TLS edge that asks the api
+- AD-068 - Bot typing marks the number `available` only around bot "typing" (offline after 30 s idle, 2 min cap, on connect and stop); fixes "Simular atendente" typing
+- AD-071 - An AI answer that announces an action without doing it gets one follow-up call in the same turn; the first answer stands if that fails
 - AD-060 - Default agency and company: `is_default` flags, created or joined by `/setup`, marked by migration 0038, order and label only; `masterSelf` on agency creation; one card for one item
 
 ## CRM and sales
@@ -94,10 +96,10 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-056 - Transcription audio converted to MP3 for Mistral (ffmpeg in the worker image); refusals log HTTP status and the redacted provider message
 - AD-057 - Base components in `packages/ui` (`SortableList`, `SidePanel`, `SectionNav`, `Modal`, `Card`); reorder contract `PATCH {after}` with 409 `order_changed`
 - AD-058 - Cloudflare Workers AI preset: account base URL check, `/ai/run/<model>` base64 transcription, account model search, `ai_quota_exhausted`
-- AD-059 - "Simular atendente": planned bot messages (`payload.botSay`) sent by delayed `bot.say` jobs with a guard; "typing" through `wa-presence-<numberId>`, never `available`
+- AD-059 - "Simular atendente": planned bot messages (`payload.botSay`) sent by delayed `bot.say` jobs with a guard; "typing" through `wa-presence-<numberId>` (number online only around it)
 - AD-063 - Flow canvas: block positions in `bot_agents.layout` (never in the flow JSON), `@xyflow/react` pinned, simulate `path` for the lit test path
 - AD-065 - Bot builder: three-tool model turn detached in the api, draft held by the browser, preview computed by the api, apply in one transaction, undo of the newest apply, 30% of the monthly budget
-- AD-066 - An AI answer that announces an action without doing it gets one follow-up call in the same turn; the first answer stands if that fails
+- AD-066 - HTTP step of flows: credential vault bound to a site, `bot-http` queue, guarded call without redirects, a call that may change data never sent twice
 - AD-061 - Deleting an AI connection: only agents and switched-on transcription settings hold it (409 names them); switched-off settings are cleared; lock order connection then settings
 - AD-062 - Panel controls: `Switch` instead of checkboxes, `ChipsInput` for lists (separators per field, restricted picks keep ids), `Menu`; company pickers remember the last company per user
 - AD-064 - Manual deal order: `deals.position` double, midpoint moves, renumber under 1e-9, new deals on top, `PATCH {after}` 409 `order_changed`, no audit inside a stage

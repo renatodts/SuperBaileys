@@ -142,7 +142,7 @@ describe('runToolLoop', () => {
   });
 });
 
-describe('the follow-up (51-ai-follow-through criteria 1, 2)', () => {
+describe('the follow-up (55-ai-follow-through criteria 1, 2)', () => {
   const NOTICE = 'aviso';
   const says = (content: string) => answer([], content);
   const run = (over: Partial<Parameters<typeof runToolLoop>[0]> = {}) => {

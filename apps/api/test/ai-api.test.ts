@@ -753,7 +753,7 @@ describe('16-ai-step: the flow "Testar" at an AI step and the agent in use', () 
       .from(schema.aiUsage)
       .where(eq(schema.aiUsage.agentId, ai));
     expect(usage.map((u) => u.source)).toEqual(['test', 'test']);
-    // an announced action gets one more call and only the last text shows (51: 4, 6)
+    // an announced action gets one more call and only the last text shows (55: 4, 6)
     let n = 0;
     p.on('/chat/completions', () => ({
       json: {

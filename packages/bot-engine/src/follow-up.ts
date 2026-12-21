@@ -1,7 +1,7 @@
 import { ATTENDANT_TOOL } from './ai.js';
 import { SKILL_TOOL } from './tools.js';
 
-// The follow-up of an AI turn (51-ai-follow-through, AD-066): an answer that announces an action
+// The follow-up of an AI turn (55-ai-follow-through, AD-071): an answer that announces an action
 // and does nothing gets one notice in the same turn. Pure: the tool loop decides
 // when to ask, this module what to say and which answer leaves the turn.
 

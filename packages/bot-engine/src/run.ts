@@ -1,4 +1,5 @@
 import { AI_TURNS_DEFAULT, type AiStep, type Flow, type Step } from './flow.js';
+import type { HttpStep } from './http.js';
 
 // Pure execution of a flow (11-bot criteria 7-9, 20, 22, 24-29). The caller (the worker through
 // `packages/db/src/bot.ts`, or the editor's "Testar") owns persistence, ownership and sending.
@@ -43,6 +44,17 @@ export interface RunState {
     status: 'started' | 'ok' | 'failed';
     result?: string;
   }[];
+  /** The run's turn whose `bot-http` job is owed (set and cleared by the db layer). */
+  httpQueued?: number;
+  /** The turn whose call may have left already: a retry never repeats it (51 criterion 16). */
+  httpSent?: number;
+  /** HTTP calls of the run so far (51-http-integrations criterion 17). */
+  httpCalls?: number;
+  /** The site of the last recorded call, and the turn whose history event was written (18). */
+  httpSite?: string;
+  httpLogged?: number;
+  /** Variables holding a call's answer: never written in the summary (51 criterion 14). */
+  httpVars?: string[];
 }
 
 export type ParsedField = { ok: true; value: string | number } | { ok: false } | 'missing';
@@ -60,11 +72,12 @@ export type Effect =
   | { type: 'setField'; key: string; value: string | number }
   | { type: 'addTag'; tagId: string };
 
-export type EndReason = 'handoff' | 'end' | 'invalid_answer' | 'loop' | 'flow_changed';
+export type EndReason =
+  'handoff' | 'end' | 'invalid_answer' | 'loop' | 'flow_changed' | 'http_error';
 
 /**
  * A step a turn ran (49-flow-canvas door 3): `via` is the output it left by (`next`, `opt:<i>`,
- * `yes`, `no`, `route:<i>`, `nodecision`); absent when the turn stopped there. Output only: the
+ * `yes`, `no`, `route:<i>`, `nodecision`, `error`); absent when the turn stopped there. Output only: the
  * editor's "Testar" lights the path, the worker ignores it.
  */
 export interface Visit {
@@ -79,6 +92,8 @@ export interface TurnResult {
   end?: { reason: EndReason; resolve: boolean };
   /** The run waits on an `ai` step and the AI should speak now (criteria 5, 12). */
   awaitAi?: boolean;
+  /** The run waits on an `http` step and its call is due now (51-http-integrations criterion 10). */
+  awaitHttp?: boolean;
   /** The run reached a bridge: the caller continues in that flow (criterion 28). */
   bridge?: { flowId: string };
   /** Steps run in this turn, in order (49-flow-canvas criterion 11). */
@@ -150,6 +165,18 @@ export function render(text: string, ctx: RunContext, vars: Record<string, strin
 function menuText(step: Extract<Step, { type: 'menu' }>, ctx: RunContext, vars: RunState['vars']) {
   const lines = step.options.map((o, i) => `${i + 1}. ${o.label}`);
   return `${render(step.text, ctx, vars)}\n${lines.join('\n')}`;
+}
+
+/** A question as the summary shows it: values that came from a call are left out (51 criterion 14). */
+function summaryQuestion(text: string, ctx: RunContext, state: RunState): string {
+  const hidden = Object.fromEntries((state.httpVars ?? []).map((name) => [name, '']));
+  return render(text, ctx, { ...state.vars, ...hidden });
+}
+
+/** Stores a value the customer or the AI gave; a call's value under the same name is gone. */
+function setVar(state: RunState, name: string, value: string): void {
+  state.vars[name] = value;
+  if (state.httpVars) state.httpVars = state.httpVars.filter((v) => v !== name);
 }
 
 /** The option a customer's answer picks: its number, or its label ignoring case and accents. */
@@ -273,6 +300,11 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
         if (step.opening?.trim()) out.texts.push(render(step.opening, ctx, state.vars));
         else out.awaitAi = true;
         return;
+      case 'http':
+        state.stepId = id;
+        state.retries = 0;
+        out.awaitHttp = true;
+        return;
       case 'bridge':
         state.stepId = null;
         out.bridge = { flowId: step.flowId };
@@ -340,15 +372,15 @@ export function answerTurn(
       return out;
     }
     const option = step.options[i] as { label: string; next: string };
-    state.answers.push({ question: render(step.text, ctx, state.vars), answer: option.label });
+    state.answers.push({ question: summaryQuestion(step.text, ctx, state), answer: option.label });
     state.retries = 0;
     visit(out, previous.stepId as string, `opt:${i}`);
     runFrom(flow, option.next, state, ctx, out);
     return out;
   }
   const value = clean(answer);
-  const question = render(step.text, ctx, state.vars);
-  const again = () => retry(`${INVALID_ANSWER_PREFIX} ${question}`);
+  const question = summaryQuestion(step.text, ctx, state);
+  const again = () => retry(`${INVALID_ANSWER_PREFIX} ${render(step.text, ctx, state.vars)}`);
   if (!value) {
     again();
     return out;
@@ -371,7 +403,7 @@ export function answerTurn(
         : asTyped;
     if (parsed === 'missing') {
       // the field was deleted meanwhile: keep the answer in the run only
-      state.vars[step.save.key] = value;
+      setVar(state, step.save.key, value);
     } else if (!parsed.ok) {
       again();
       return out;
@@ -384,7 +416,7 @@ export function answerTurn(
       again();
       return out;
     }
-    state.vars[step.save.name] = value;
+    setVar(state, step.save.name, value);
   }
   state.answers.push({ question, answer: value });
   state.retries = 0;
@@ -480,7 +512,7 @@ export function aiTurn(
       for (const f of route.fields ?? []) {
         const v = choice.vars[f.name];
         if (v !== undefined) {
-          state.vars[f.name] = v;
+          setVar(state, f.name, v);
           state.answers.push({ question: f.name, answer: v });
         }
       }
@@ -490,8 +522,47 @@ export function aiTurn(
       state.ai = { turns: 0, chain };
       visit(out, previous.stepId as string, `route:${index}`);
       runFrom(flow, route.next, state, ctx, out);
-      if (!aiStepOf(flow, state)) delete state.ai;
+      if (!aiStepOf(flow, state) && !out.awaitHttp) delete state.ai;
       return out;
     }
   }
+}
+
+/** The `http` step the run waits on, or null (51-http-integrations criteria 10, 15). */
+export function httpStepOf(flow: Flow, state: RunState): HttpStep | null {
+  const step = state.stepId ? flow.steps[state.stepId] : undefined;
+  return step?.type === 'http' ? step : null;
+}
+
+/**
+ * Goes on after a call (51-http-integrations criteria 10, 14): its values become variables, never
+ * answers of the summary; a failure follows "Deu erro", or hands off when the step has none.
+ */
+export function httpTurn(
+  flow: Flow,
+  previous: RunState,
+  result: { ok: boolean; vars: Record<string, string> },
+  ctx: RunContext,
+): TurnResult {
+  const state = copy(previous);
+  const out: TurnResult = { texts: [], effects: [], state };
+  const step = httpStepOf(flow, state);
+  if (!step) {
+    out.end = { reason: 'flow_changed', resolve: false };
+    state.stepId = null;
+    return out;
+  }
+  Object.assign(state.vars, result.vars);
+  state.httpVars = [...new Set([...(state.httpVars ?? []), ...Object.keys(result.vars)])];
+  const to = result.ok ? step.next : step.error;
+  visit(out, previous.stepId as string, to ? (result.ok ? 'next' : 'error') : undefined);
+  if (!to) {
+    out.end = { reason: result.ok ? 'end' : 'http_error', resolve: false };
+    state.stepId = null;
+    return out;
+  }
+  runFrom(flow, to, state, ctx, out);
+  // the AI chain survives a call, so AI and HTTP steps in a circle stay bounded
+  if (!aiStepOf(flow, state) && !out.awaitHttp) delete state.ai;
+  return out;
 }

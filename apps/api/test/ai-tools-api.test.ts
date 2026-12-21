@@ -323,7 +323,7 @@ describe('18-ai-tools S3: skills', () => {
     expect(results[1].content).toBe('erro: skill não existe. Skills: Entrega, Tom de voz');
   });
 
-  it('"Testar" follows up an announced action, and keeps the text the model confirms (51: 6)', async () => {
+  it('"Testar" follows up an announced action, and keeps the text the model confirms (55: 6)', async () => {
     const bruno = await as('bruno');
     const run = async (...replies: string[]) => {
       let n = 0;

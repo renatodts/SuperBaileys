@@ -7,7 +7,7 @@ import {
   settleFollowUp,
 } from '../src/index.js';
 
-// 51-ai-follow-through: what counts as an announcement and which answer leaves the turn.
+// 55-ai-follow-through: what counts as an announcement and which answer leaves the turn.
 
 describe('announcesAction (criteria 4, 5)', () => {
   it.each([

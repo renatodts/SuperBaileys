@@ -413,7 +413,7 @@ describe('tools in the worker', () => {
     }
   });
 
-  it('an announced action is done in the same turn, one message out (51: 4)', async () => {
+  it('an announced action is done in the same turn, one message out (55: 4)', async () => {
     await setTools(['calculadora']);
     try {
       const outOf = async (conversationId: string) =>

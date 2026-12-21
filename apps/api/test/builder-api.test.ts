@@ -367,7 +367,7 @@ describe('a turn', () => {
     expect((await turn()).error).toMatchObject({ code: 'ai_auth', status: 401 });
   }, 20_000);
 
-  it('proposes in the same turn after only announcing it (51: 3)', async () => {
+  it('proposes in the same turn after only announcing it (55: 3)', async () => {
     script(says('Vou montar o bot.'), tool('propor', proposal));
     const r = await turn();
     expect(r).toMatchObject({ reply: proposal.resumo });
@@ -378,7 +378,7 @@ describe('a turn', () => {
     expect(await turn()).toMatchObject({ reply: 'Qual?', choices: ['A', 'B'] });
   });
 
-  it('a plain answer reaches the person as first written (51: 3)', async () => {
+  it('a plain answer reaches the person as first written (55: 3)', async () => {
     const hi = 'Oi! O que o bot precisa fazer?';
     for (const next of [
       [says('OK')],
@@ -396,7 +396,7 @@ describe('a turn', () => {
     }
   });
 
-  it('an announcement the follow-up cannot fulfil never claims a proposal (51: 3)', async () => {
+  it('an announcement the follow-up cannot fulfil never claims a proposal (55: 3)', async () => {
     script(says('Vou montar o bot.'), says('Ainda falta saber o horário.'));
     expect((await turn()).reply).toBe('Ainda falta saber o horário.');
     script(
@@ -407,7 +407,7 @@ describe('a turn', () => {
     expect((await turn()).reply).toContain('Não consegui montar uma proposta válida.');
   });
 
-  it('a claim gives way to the correction, and never stands with nothing behind it (51: 3)', async () => {
+  it('a claim gives way to the correction, and never stands with nothing behind it (55: 3)', async () => {
     const claim = says('Pronto! Montei a proposta, confira a prévia.');
     script(claim, says('Ainda preciso do horário.'));
     expect((await turn()).reply).toBe('Ainda preciso do horário.');
@@ -417,7 +417,7 @@ describe('a turn', () => {
     expect((await turn()).reply).toBe('Qual tom você prefere?');
   });
 
-  it('keeps the parts sent after the follow-up and never closed (51: 3)', async () => {
+  it('keeps the parts sent after the follow-up and never closed (55: 3)', async () => {
     await redis.del(`builder:rate:${id.x}`);
     script(says('Oi!'), tool('propor', { ...proposal, continua: true }), says('OK'));
     const r = await turn();
