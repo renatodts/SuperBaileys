@@ -219,4 +219,22 @@ describe('the chat list preview (criteria 1, 2, 4, 6)', () => {
     );
     expect(row?.text).toBe('@10000000000001 oi, corrigido');
   });
+
+  it('leaves group lines without mentions and one-to-one chats as before (criterion 5)', async () => {
+    await ingestInbound(app.db, groupMsg({ text: 'ligue 10000000000001' }));
+    expect(await previewOf(cid)).toBe('Ana do grupo: ligue 10000000000001');
+    const one = groupMsg({ chatJid: BIA_PN, sender: undefined, text: '@10000000000001 oi' });
+    const r = await ingestInbound(app.db, one);
+    const oneCid = r?.conversationId ?? '';
+    expect(await previewOf(oneCid)).toBe('@10000000000001 oi');
+    await applyMessageUpdate(app.db, {
+      agencyId: id.agency,
+      companyId: id.x,
+      numberId: id.nx,
+      waMessageId: one.waMessageId,
+      change: 'edited',
+      text: 'editado',
+    });
+    expect(await previewOf(oneCid)).toBe('editado');
+  });
 });
