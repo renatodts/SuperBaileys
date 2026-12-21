@@ -8,8 +8,10 @@ import {
   COMPOSER_LABEL,
   composerAction,
   composerDisabled,
+  keepIdAfter,
   type RecorderState,
   restoreText,
+  SendIds,
   takeText,
 } from '../lib/composer';
 import {
@@ -651,7 +653,8 @@ function Chat({
     setTransferring(await api<{ id: string; name: string }[]>(`/conversations/${id}/assignees`));
   }
 
-  const clientId = useRef<string | null>(null);
+  // each route keeps its own clientMessageId (32-chat-deals-ids criteria 4-7)
+  const sendIds = useRef(new SendIds());
   // a send's request is running: Enter starts nothing and Alt+↑/↓ stays (31-enter-race 3, 4).
   // A ref, so a key handled before the next render already sees it.
   const sending = useRef(false);
@@ -662,7 +665,7 @@ function Chat({
 
   function pickFile(f: File | null) {
     // a new attachment is a new message: never reuse the id of what was there (break H4)
-    clientId.current = null;
+    sendIds.current.dropFile();
     setError(null);
     if (f && f.size > UPLOAD_MAX_BYTES) {
       setError('Arquivo acima de 16 MB');
@@ -681,7 +684,8 @@ function Chat({
     opts: { to?: string; onAccepted?: () => void; refresh?: boolean } = {},
   ): Promise<boolean> {
     const conversationId = opts.to ?? id;
-    clientId.current ??= crypto.randomUUID();
+    // its own id, never a failed text's; the same attachment after a 5xx keeps it (32: 5, 6)
+    const clientMessageId = sendIds.current.file(blob);
     sending.current = true;
     setBusy(true);
     setError(null);
@@ -689,23 +693,23 @@ function Chat({
     try {
       await uploadFile(`/conversations/${conversationId}/media`, blob, {
         kind,
-        clientMessageId: clientId.current,
+        clientMessageId,
         ...(extra.fileName ? { fileName: extra.fileName.slice(0, 200) } : {}),
         ...(extra.caption ? { caption: extra.caption.slice(0, 1024) } : {}),
         ...(extra.mentions ? { mentions: extra.mentions } : {}),
         ...(extra.mentionAll ? { mentionAll: extra.mentionAll } : {}),
         ...(replyTo ? { quotedMessageId: replyTo.id } : {}),
       });
-      clientId.current = null;
+      sendIds.current.fileDone(blob, false);
       setReplyTo(null);
       // the attachment leaves before the composer is free, or a press would send it again
       opts.onAccepted?.();
       onChanged();
       ok = true;
     } catch (err) {
+      sendIds.current.fileDone(blob, keepIdAfter(err));
       if (err instanceof ApiError) {
         setError(errorText(err.code, err.body.ownerName as string | undefined));
-        if (err.status < 500) clientId.current = null;
       } else setError(errorText(undefined));
     } finally {
       // the composer is free once the api answered, not after the refresh (31-enter-race 3)
@@ -874,7 +878,7 @@ function Chat({
 
   /** Posts a text already taken out of the box; a failure puts it back (31-enter-race 2). */
   async function postText(pick: ReturnType<typeof takeText>) {
-    if (!pick.retry) clientId.current = null;
+    const clientMessageId = sendIds.current.text(pick.retry);
     failedText.current = null;
     const posted = pick.posted;
     const sentPicks = picked.current;
@@ -882,7 +886,6 @@ function Chat({
       isGroup && !noteMode
         ? encodeMentions(posted, sentPicks)
         : { text: posted, mentions: [], mentionAll: false };
-    clientId.current ??= crypto.randomUUID();
     sending.current = true;
     flushSync(() => {
       setBusy(true);
@@ -894,7 +897,7 @@ function Chat({
         method: 'POST',
         body: {
           text: encoded.text,
-          clientMessageId: clientId.current,
+          clientMessageId,
           ...(noteMode ? { note: true } : {}),
           ...(replyTo && !noteMode ? { quotedMessageId: replyTo.id } : {}),
           ...(encoded.mentions.length ? { mentions: encoded.mentions } : {}),
@@ -904,20 +907,20 @@ function Chat({
       // mentions picked while the request ran belong to the next message
       picked.current = picked.current.filter((m) => !sentPicks.includes(m));
       setReplyTo(null);
-      clientId.current = null;
+      sendIds.current.textDone(false);
       onChanged();
       ok = true;
     } catch (err) {
       // the text comes back; a retry reuses the same clientMessageId (criterion 19)
       flushSync(() => setText((cur) => restoreText(pick.taken, cur)));
-      if (err instanceof ApiError) {
-        setError(errorText(err.code, err.body.ownerName as string | undefined));
-        if (err.status < 500) clientId.current = null;
-        else failedText.current = posted;
-      } else {
-        setError(errorText(undefined));
-        failedText.current = posted;
-      }
+      const keep = keepIdAfter(err);
+      sendIds.current.textDone(keep);
+      if (keep) failedText.current = posted;
+      setError(
+        err instanceof ApiError
+          ? errorText(err.code, err.body.ownerName as string | undefined)
+          : errorText(undefined),
+      );
     } finally {
       // the composer is free once the api answered, not after the refresh (31-enter-race 3)
       sending.current = false;

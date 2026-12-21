@@ -3,8 +3,10 @@ import {
   COMPOSER_LABEL,
   composerAction,
   composerDisabled,
+  keepIdAfter,
   type RecorderState,
   restoreText,
+  SendIds,
   takeText,
   textToSend,
 } from '../lib/composer';
@@ -232,5 +234,66 @@ describe('takeText / restoreText (31-enter-race criteria 1, 2)', () => {
     expect(restoreText('primeira', '')).toBe('primeira');
     expect(restoreText('primeira', 'segunda')).toBe('primeirasegunda');
     expect(restoreText('primeira', ' segunda')).toBe('primeira segunda');
+  });
+});
+
+// 32-chat-deals-ids S2: each route of the composer keeps its own clientMessageId.
+describe('SendIds (criteria 4-7)', () => {
+  const ids = () => {
+    let n = 0;
+    return new SendIds(() => `id-${++n}`);
+  };
+
+  it('a text retry after a 5xx reuses its id (4)', () => {
+    const s = ids();
+    const first = s.text(false);
+    s.textDone(true);
+    expect(s.text(true)).toBe(first);
+  });
+
+  it('an upload after a failed text never carries the text id, and the retry keeps it (5)', () => {
+    const s = ids();
+    const text = s.text(false);
+    s.textDone(true); // 5xx
+    const voice = new Blob(['ogg']);
+    const up = s.file(voice);
+    expect(up).not.toBe(text);
+    s.fileDone(voice, false);
+    expect(s.text(true)).toBe(text);
+    // a second voice note is another message
+    expect(s.file(new Blob(['ogg']))).not.toBe(up);
+  });
+
+  it('the same attachment after a 5xx or network error keeps its id; another draws a new one (6)', () => {
+    const s = ids();
+    const a = new Blob(['a']);
+    const first = s.file(a);
+    s.fileDone(a, true);
+    expect(s.file(a)).toBe(first);
+    s.fileDone(a, true);
+    const b = new Blob(['a']); // same bytes, another attachment
+    const other = s.file(b);
+    expect(other).not.toBe(first);
+    s.fileDone(b, true);
+    s.dropFile(); // a new pick
+    expect(s.file(b)).not.toBe(other);
+  });
+
+  it('a 4xx or a success draws a new id next time (7)', () => {
+    const s = ids();
+    const t = s.text(false);
+    s.textDone(false);
+    expect(s.text(true)).not.toBe(t);
+    const a = new Blob(['a']);
+    const f = s.file(a);
+    s.fileDone(a, false);
+    expect(s.file(a)).not.toBe(f);
+  });
+
+  it('keeps the id after a 5xx or no answer, not after a 4xx', () => {
+    expect(keepIdAfter({ status: 503 })).toBe(true);
+    expect(keepIdAfter(new TypeError('Failed to fetch'))).toBe(true);
+    expect(keepIdAfter({ status: 409 })).toBe(false);
+    expect(keepIdAfter({ status: 422 })).toBe(false);
   });
 });
