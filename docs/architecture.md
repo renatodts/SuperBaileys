@@ -1,0 +1,207 @@
+# Architecture
+
+How the processes, stores and queues fit together, drawn for agents; keep every drawing true in the commit that changes it.
+
+| Section                                               | What                               |
+| ----------------------------------------------------- | ---------------------------------- |
+| [Services and stores](#services-and-stores)           | who talks to whom                  |
+| [Inbound message](#inbound-message)                   | WhatsApp to the browser            |
+| [Outbound send](#outbound-send)                       | the panel to WhatsApp              |
+| [Bot turn with an AI step](#bot-turn-with-an-ai-step) | flow bot and "Chat com IA"         |
+| [Queues](#queues)                                     | every queue, producer and consumer |
+| [Data model](#data-model)                             | main tables by tenancy level       |
+| [Production deploy](#production-deploy)               | CI and the five Coolify resources  |
+
+## Services and stores
+
+```mermaid
+flowchart LR
+  B[Browser] -->|1. HTTPS| W[apps/web]
+  W -->|2. /api proxy| A[apps/api]
+  A -->|3| PG[(Postgres)]
+  A -->|4| R[(Redis)]
+  A -->|5| S3[(S3)]
+  K[apps/worker] --> PG
+  K --> R
+  K --> S3
+  G[apps/wa-gateway] --> PG
+  G --> R
+  G --> S3
+  G -->|6. Baileys| WA[WhatsApp]
+  A -->|7. guard| AI[LiteLLM / AI providers / web]
+  K -->|7. guard| AI
+```
+
+1. Only `apps/web` is published; it renders pages and proxies `/api/*` (AD-017).
+2. `apps/api` serves REST and Server-Sent Events (`GET /events`), migrates on boot, runs ffmpeg.
+3. Postgres holds everything; request paths use the runtime role `superbaileys_app` under RLS (AD-003).
+4. Redis carries BullMQ queues, the realtime channel `rt:events`, locks `wa:lock:<numberId>` and nudges `wa:control`.
+5. S3 (SeaweedFS in compose) holds media and logos, private (AD-004, AD-020).
+6. `apps/wa-gateway` is the only process that talks to WhatsApp (AD-012).
+7. Model and web calls go only through `packages/ai` and its SSRF guard (AD-034, AD-038).
+
+Shared code: `packages/db` (schema and rules), `packages/shared` (queues, schemas), `packages/config`,
+`packages/bot-engine` (pure bot logic), `packages/ai`. `packages/channel` and `packages/ui` are placeholders.
+Browser tests: `e2e` runs the built api and web against its own compose project (AD-031).
+
+## Inbound message
+
+```mermaid
+sequenceDiagram
+  participant WA as WhatsApp
+  participant G as apps/wa-gateway
+  participant K as apps/worker
+  participant PG as Postgres
+  participant A as apps/api
+  participant W as apps/web
+  WA->>G: 1. message (Baileys socket)
+  G->>K: 2. wa-inbound job (wa.message.inbound)
+  K->>PG: 3. contact, conversation, message (packages/db wa.ts)
+  K->>A: 4. rt:events {kind: message, ids}
+  A->>W: 5. SSE event
+  W->>A: 6. refetch the conversation
+  K->>G: 7. wa-media-<numberId> fetch (media only)
+  G->>K: 8. wa-message-update (media stored in S3)
+```
+
+1. `src/normalize.ts` keeps one-to-one chats only and builds the event.
+2. Published with `WA_EVENT_JOB_OPTIONS` (8 attempts, AD-014); the consumer runs with concurrency 1 (AD-013).
+3. Idempotent on the WhatsApp message id; the bot entry rule runs here too (see below).
+4. Ids only, never content (AD-016).
+5. The api filters by the session's agency and companies.
+6. The browser reads the data through normal routes.
+7. AD-019: the gateway holding the number downloads; a delayed `wa-media-expiry` job marks it unavailable after 24 h.
+8. Status changes (sent, delivered, read, media ready) all come back as `wa-message-update`.
+
+Session status flows the same way on `wa-session-status`.
+
+## Outbound send
+
+```mermaid
+sequenceDiagram
+  participant W as apps/web
+  participant A as apps/api
+  participant PG as Postgres
+  participant G as apps/wa-gateway
+  participant K as apps/worker
+  W->>A: 1. POST /conversations/:id/messages (clientMessageId)
+  A->>PG: 2. message row (pending)
+  A->>G: 3. wa-send-<numberId> job (+ wa-send-expiry)
+  G->>G: 4. send through Baileys, at most once
+  G->>K: 5. wa-message-update sent / failed
+  K->>PG: 6. status, rt:events
+```
+
+1. Media go to `POST /conversations/:id/media` (ffmpeg in the api, AD-021); read receipts to `POST /conversations/:id/read`, which queues `wa-read-<numberId>` (AD-027).
+2. Notes are internal rows and are never queued (AD-015).
+3. Per-number queue, consumed only by the lock holder (AD-009, AD-011).
+4. `wa:sent:<clientMessageId>` keeps a repeat from sending twice.
+5. The worker's `wa-send-expiry` consumer fails a send that waited too long.
+6. The browser refetches on the event.
+
+## Bot turn with an AI step
+
+```mermaid
+flowchart TD
+  I[1. wa-inbound in apps/worker] --> E{2. bot entry rule, packages/db bot.ts}
+  E -->|no bot or attendant owns it| X[stop]
+  E --> F[3. flow step, packages/bot-engine run.ts]
+  F -->|send step| S[wa-send-numberId]
+  F -->|wait or timeout| T[4. bot-events delayed job]
+  F -->|ai step| Q[5. bot-ai job]
+  Q --> L[6. apps/worker bot-ai.ts: packages/ai loop.ts with tools]
+  L --> C[7. CRM tools packages/db ai-crm.ts, web tools packages/ai web.ts]
+  L --> P[8. applyAiTurn, packages/db bot-ai.ts]
+  P -->|text| S
+  P -->|route or handoff| F
+```
+
+1. Every stored inbound message reaches the bot entry check.
+2. AD-032, AD-033: number has an agent, no attendant has the conversation, "Não usar bot" off, `bot_off` off.
+3. Pure execution; persistence and sending belong to the caller.
+4. Timeouts and waits are delayed jobs on `bot-events`.
+5. Job id `bot-ai-<runId>-<turn>`; the only queue that calls a model (AD-036).
+6. Loop: model call, tools, call again until text or a route call; budget per company (AD-034).
+7. Tools and limits: AD-038.
+8. Re-checks the run under lock, so a stale or retried turn changes nothing.
+
+The editor's "Testar" (api) runs the same `bot-engine` and `ai` code without sending.
+
+## Queues
+
+All names and payload schemas live in `packages/shared/src` (AD-008).
+
+| Queue                 | Producer                               | Consumer                      |
+| --------------------- | -------------------------------------- | ----------------------------- |
+| `system`              | apps/api (health ping)                 | apps/worker                   |
+| `wa-session-status`   | apps/wa-gateway                        | apps/worker                   |
+| `wa-inbound`          | apps/wa-gateway                        | apps/worker (concurrency 1)   |
+| `wa-message-update`   | apps/wa-gateway                        | apps/worker (concurrency 1)   |
+| `wa-send-<numberId>`  | apps/api, apps/worker (bot), `pnpm wa` | apps/wa-gateway (lock holder) |
+| `wa-send-expiry`      | with every send                        | apps/worker                   |
+| `wa-read-<numberId>`  | apps/api                               | apps/wa-gateway (lock holder) |
+| `wa-media-<numberId>` | apps/worker                            | apps/wa-gateway (lock holder) |
+| `wa-media-expiry`     | apps/worker                            | apps/worker                   |
+| `bot-events`          | apps/worker                            | apps/worker                   |
+| `bot-ai`              | apps/worker                            | apps/worker                   |
+
+## Data model
+
+Three tenancy levels (AD-003): instance rows have no tenant; agency rows carry `agency_id`;
+company rows carry `agency_id` and `company_id`, with composite foreign keys so a row names only
+rows of its own company. Source of truth: `packages/db/src/schema.ts`.
+
+```mermaid
+erDiagram
+  agencies ||--o{ companies : has
+  agencies ||--o{ agency_members : "masters"
+  users ||--o{ agency_members : is
+  users ||--o{ company_members : is
+  companies ||--o{ company_members : has
+  companies ||--o{ wa_numbers : owns
+  wa_numbers ||--o{ wa_auth_keys : creds
+  companies ||--o{ contacts : has
+  contacts ||--o{ conversations : in
+  conversations ||--o{ messages : holds
+  contacts ||--o{ contact_tags : tagged
+  tags ||--o{ contact_tags : on
+  companies ||--o{ custom_fields : defines
+  companies ||--o{ pipelines : has
+  pipelines ||--o{ stages : has
+  stages ||--o{ deals : holds
+  contacts ||--o{ deals : for
+  companies ||--o{ bot_agents : has
+  bot_agents ||--o{ bot_runs : runs
+  agencies ||--o{ ai_connections : has
+  ai_connections ||--o{ ai_agents : serves
+  ai_agents ||--o{ ai_agent_skills : uses
+  ai_skills ||--o{ ai_agent_skills : linked
+  ai_global_skills ||--o{ ai_agent_skills : linked
+  ai_agents ||--o{ ai_usage : meters
+  agencies ||--o{ audit_log : records
+  agencies ||--o{ invitations : sends
+```
+
+- Instance: `users`, `user_sessions`, `password_resets`, `ai_settings`, `ai_global_skills` (read only to the runtime role).
+- Agency: `agencies`, `agency_members`, `companies`, `ai_connections`; `audit_log` and `invitations` may also carry `company_id`.
+- Company: everything else above.
+
+## Production deploy
+
+```mermaid
+flowchart LR
+  P[1. push to main] --> V[2. CI verify: pnpm verify]
+  V --> D[3. infra/coolify/deploy.sh]
+  D --> A[4. superbaileys-api]
+  A --> R[5. superbaileys-web, superbaileys-worker, superbaileys-wa-gateway]
+  I[(superbaileys infra: Postgres, Redis, S3)] -.never by CI.- D
+```
+
+1. `.github/workflows/ci.yml` on `main`.
+2. Postgres, Redis and SeaweedFS as CI services; the deploy job needs it green.
+3. Needs `DEVOPS_URL` and `DEVOPS_TOKEN`; skips without them.
+4. The api deploys first because it migrates; migrations stay backward compatible.
+5. Rolling updates for web and gateway (the Redis lock makes the overlap safe); the worker stops first.
+
+Details and runbook: [AD-030](decisions.md#infra-deploy-and-tests) and
+[README](../README.md#continuous-deployment-coolify).

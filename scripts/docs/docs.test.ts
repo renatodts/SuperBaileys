@@ -89,7 +89,8 @@ describe('checkAgentsCoverage (criterion 8)', () => {
 describe('checkRootAgents (criteria 1, 11, 26)', () => {
   const repo = fakeRepo({ 'docs/a.md': '# A\n## Shape\n' }, ['apps/api']);
   const glob = (p: string) => (p === 'apps/*/AGENTS.md' ? ['apps/api/AGENTS.md'] : []);
-  const good = '# P\n\nSummary.\n\n## Read this first\n\n| Task | Read |\n| --- | --- |\n| any | `docs/a.md`, `apps/*/AGENTS.md`, `pnpm verify` |\n';
+  const good =
+    '# P\n\nSummary.\n\n## Read this first\n\n| Task | Read |\n| --- | --- |\n| any | `docs/a.md`, `apps/*/AGENTS.md`, `pnpm verify` |\n';
   it('passes a first section table whose paths exist', () => {
     expect(checkRootAgents(good, repo, glob)).toEqual([]);
   });
@@ -108,7 +109,8 @@ describe('checkRootAgents (criteria 1, 11, 26)', () => {
 
 describe('checkDocTable (criterion 27)', () => {
   it('passes a purpose line and a table linking every section', () => {
-    const md = '# T\n\nWhy.\n\n| Section | What |\n| --- | --- |\n| [Shape](#shape) | x |\n\n## Shape\n';
+    const md =
+      '# T\n\nWhy.\n\n| Section | What |\n| --- | --- |\n| [Shape](#shape) | x |\n\n## Shape\n';
     expect(checkDocTable('docs/t.md', md)).toEqual([]);
   });
   it('fails no table, a dead anchor and an unlinked section', () => {
