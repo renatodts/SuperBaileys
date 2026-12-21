@@ -17,7 +17,7 @@ import { withSystem, withTenant } from '../src/tenant.js';
 import { getTranscriptionSetting, putTranscriptionSetting } from '../src/transcription.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
-// 45-aiconn-delete: a connection held only by switched-off transcription settings can be deleted;
+// 46-aiconn-delete: a connection held only by switched-off transcription settings can be deleted;
 // live holders refuse with their names. The scope is built like `auth.ts` builds a master's:
 // the explicit list of active companies, never '*' (break-the-plan H4).
 
@@ -112,7 +112,7 @@ const clean = () =>
 
 const del = () => asMaster((tx) => deleteConnection(tx, master, id.conn));
 
-describe('deleting a connection (45-aiconn-delete)', () => {
+describe('deleting a connection (46-aiconn-delete)', () => {
   beforeEach(clean);
 
   it('clears switched-off transcription settings and deletes (criteria 1, 10)', async () => {
@@ -263,7 +263,7 @@ describe('deleting a connection (45-aiconn-delete)', () => {
   });
 });
 
-describe('a delete that runs first (45-aiconn-delete criterion 11)', () => {
+describe('a delete that runs first (46-aiconn-delete criterion 11)', () => {
   beforeEach(clean);
 
   it('a save waiting on the delete answers 404 and writes no audit row', async () => {
@@ -318,7 +318,7 @@ describe('a delete that runs first (45-aiconn-delete criterion 11)', () => {
   });
 });
 
-describe('clearing the transcription connection (45-aiconn-delete criterion 7)', () => {
+describe('clearing the transcription connection (46-aiconn-delete criterion 7)', () => {
   beforeEach(clean);
   const admin = (): AiActor => ({
     ...master,

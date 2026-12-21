@@ -359,3 +359,33 @@ export function auditTime(iso: string): string {
 export function safeNext(next: string | null): string {
   return next && /^\/invite\/[A-Za-z0-9_-]{1,128}$/.test(next) ? next : '/';
 }
+
+// ------------------------------------------------------------------ progressive display (45-default-org)
+
+/** How a level (agencies, companies) is shown: nothing yet, one card, or a list (criteria 9, 10). */
+export type LevelLayout = 'empty' | 'single' | 'list';
+
+export const levelLayout = (count: number): LevelLayout =>
+  count <= 0 ? 'empty' : count === 1 ? 'single' : 'list';
+
+/** The layout of the account screens from the counts they read (criteria 9-11). */
+export function accountsLayout(counts: { agencies?: number; companies?: number }) {
+  return {
+    agencies: levelLayout(counts.agencies ?? 0),
+    companies: levelLayout(counts.companies ?? 0),
+  };
+}
+
+/** The only company to invite into, so the form hides its select; null when there is a choice (criterion 11). */
+export function soleCompany<T extends { id: string }>(list: T[]): T | null {
+  return list.length === 1 ? (list[0] ?? null) : null;
+}
+
+/** Active companies a person is not in yet; empty hides "Adicionar a empresa" (criterion 11). */
+export function companiesToAdd<T extends { id: string }>(
+  active: T[],
+  person: { companies: { id: string }[] },
+): T[] {
+  const mine = new Set(person.companies.map((c) => c.id));
+  return active.filter((c) => !mine.has(c.id));
+}

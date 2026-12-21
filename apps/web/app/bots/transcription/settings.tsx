@@ -57,7 +57,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
       ]);
       setConnections(list);
       setSetting(s);
-      // no saved choice shows "Nenhuma" (45-aiconn-delete criterion 7)
+      // no saved choice shows "Nenhuma" (46-aiconn-delete criterion 7)
       const connectionId = s.connectionId ?? '';
       const preset = list.find((c) => c.id === connectionId)?.preset ?? '';
       setDraft({

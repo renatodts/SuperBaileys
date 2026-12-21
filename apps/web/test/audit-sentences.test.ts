@@ -134,7 +134,7 @@ describe('Auditoria sentences', () => {
   });
 });
 
-// 45-aiconn-delete: a cleared transcription connection reads as cleared, not as switched off
+// 46-aiconn-delete: a cleared transcription connection reads as cleared, not as switched off
 describe('transcription.update with cleared', () => {
   const s = (detail: Record<string, unknown>) =>
     auditSentence({ ...item('transcription.update'), detail });

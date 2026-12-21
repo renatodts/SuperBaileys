@@ -169,13 +169,13 @@ function joinNames(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
 }
 
-/** Names first, then "e mais N" for the rest (45-aiconn-delete criterion 9). */
+/** Names first, then "e mais N" for the rest (46-aiconn-delete criterion 9). */
 function listed(names: string[], total: number): string {
   const rest = total - names.length;
   return rest > 0 ? `${names.join(', ')} e mais ${rest}` : joinNames(names);
 }
 
-/** What still holds a connection the master tried to delete (45-aiconn-delete criteria 2-5, 9). */
+/** What still holds a connection the master tried to delete (46-aiconn-delete criteria 2-5, 9). */
 export function inUseText(body: Record<string, unknown>): string {
   if (body.hidden) {
     return 'Ainda em uso numa empresa arquivada. Desarquive a empresa, troque a conexão dela e tente de novo.';

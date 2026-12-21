@@ -132,7 +132,7 @@ column `ai_connections.monthly_audio_minutes_per_company` (default 300, 0 blocks
 `ai_usage.audio_seconds` (default 0), and `messages.payload.transcript` (jsonb key, no column).
 One-way constraints: `ai_transcription.company_id` unique; composite FK
 `(connection_id, agency_id)` to `ai_connections` `ON DELETE RESTRICT` (door 1).
-Since 45-aiconn-delete (AD-060) a switched-off row no longer holds its connection: deleting the
+Since 46-aiconn-delete (AD-061) a switched-off row no longer holds its connection: deleting the
 connection clears it, and the tab can clear the choice.
 
 ```mermaid

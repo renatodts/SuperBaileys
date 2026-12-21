@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { aiErrorText, inUseText } from '../lib/ai';
 
-// 45-aiconn-delete criterion 9 and PO condition 1: the 409 reads right in every case.
+// 46-aiconn-delete criterion 9 and PO condition 1: the 409 reads right in every case.
 describe('connection_in_use text', () => {
   const a = (name: string, company: string) => ({ name, company });
   it('one agent', () => {

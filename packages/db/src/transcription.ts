@@ -249,7 +249,7 @@ export async function putTranscriptionSetting(
   if (model.length > 200) throw new InboxError(400, 'invalid_model');
   if (!input.connectionId) {
     if (input.enabled) throw new InboxError(400, 'connection_required');
-    // "Nenhuma" (45-aiconn-delete criterion 7): the company's choice is cleared, so it no longer
+    // "Nenhuma" (46-aiconn-delete criterion 7): the company's choice is cleared, so it no longer
     // holds the connection; a delete of that connection may have cleared it already
     const existing = await settingRow(tx, companyId, true);
     if (existing) {

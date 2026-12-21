@@ -5,7 +5,10 @@ import { api } from '../../lib/client';
 import { BrandMark } from '../brand';
 import { ErrorLine, useRunner } from '../ui';
 
-/** First install (05-accounts criteria 1, 2, 8): creates the super-admin with the log's code. */
+/**
+ * First install (05-accounts criteria 1, 2, 8): creates the super-admin with the log's code, and
+ * with it the installation's agency and company (45-default-org criteria 1, 4).
+ */
 export default function SetupPage() {
   const [needed, setNeeded] = useState<boolean | null>(null);
   const { error, busy, run } = useRunner();
@@ -30,10 +33,12 @@ export default function SetupPage() {
           name: String(f.get('name') ?? ''),
           email: String(f.get('email') ?? ''),
           password: String(f.get('password') ?? ''),
+          companyName: String(f.get('companyName') ?? ''),
         },
       }),
     );
-    if (ok) window.location.href = '/admin';
+    // 45-default-org criterion 4: the super-admin can work right away
+    if (ok) window.location.href = '/';
   }
 
   if (!needed) return null;
@@ -53,6 +58,10 @@ export default function SetupPage() {
         <label>
           Seu nome
           <input name="name" required maxLength={80} />
+        </label>
+        <label>
+          Nome da sua empresa
+          <input name="companyName" required maxLength={80} autoComplete="organization" />
         </label>
         <label>
           E-mail

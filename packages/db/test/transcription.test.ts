@@ -486,7 +486,7 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
       kind: 'failed',
       reason: 'transcription_off',
     });
-    // a cleared setting (no row, 45-aiconn-delete criterion 6) fails the same way
+    // a cleared setting (no row, 46-aiconn-delete criterion 6) fails the same way
     const cleared = await queued();
     await inX((tx) =>
       putTranscriptionSetting(tx, admin, id.x, { enabled: false, connectionId: null, model: '' }),
