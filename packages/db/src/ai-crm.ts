@@ -17,7 +17,7 @@ import { activeRun, isOneToOne, lockConversation } from './bot.js';
 import type { AiCall, AiTurnRef } from './bot-ai.js';
 import type { Db, Tx } from './client.js';
 import { AUDIT_VALUE_MAX, CONTROL_CHARS, NAME_MAX, parseFieldValue } from './contacts.js';
-import { DEAL_TITLE_MAX, DEAL_VALUE_MAX, ensurePipeline, topPosition } from './deals.js';
+import { DEAL_TITLE_MAX, DEAL_VALUE_MAX, ensurePipeline, lockStage, topPosition } from './deals.js';
 import { NIL_UUID } from './groups.js';
 import {
   botRuns,
@@ -341,6 +341,7 @@ async function createDeal(w: WriteCtx, args: Record<string, string>): Promise<Cr
     .orderBy(asc(stages.position), asc(stages.id))
     .limit(1);
   if (!stage) return err('erro: o funil não tem etapas');
+  await lockStage(tx, stage.id);
   const [d] = await tx
     .insert(deals)
     .values({
@@ -393,6 +394,7 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
   const to = all.find((s) => foldName(s.name) === foldName(args.etapa ?? ''));
   if (!to) return err(`erro: etapa não existe. Etapas: ${all.map((s) => s.name).join(', ')}`);
   if (to.id !== deal.stageId) {
+    await lockStage(tx, to.id);
     await tx
       .update(deals)
       // 48-screen-layout criterion 27: a move by the AI lands on top of the new stage
