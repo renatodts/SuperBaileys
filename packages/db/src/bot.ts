@@ -256,6 +256,8 @@ export type BotEvent =
       stage?: string;
       valueCents?: number;
       skipped?: 'limit' | 'duplicate' | 'no_stage' | 'failed';
+      /** The database's error code of a `failed` one, for an operator; never shown. */
+      code?: string;
       /** What was left out or replaced, and why the AI filled nothing. */
       notes?: string[];
     };
@@ -758,6 +760,10 @@ export interface TurnInput {
   deferred?: { crm: DeferredCrm[]; mcp: DeferredMcp[]; call: CrmCall };
 }
 
+/** A run that ends before the AI fills its deal step creates the deal without it (57 criterion 7). */
+export const withOwedDeal = (r: TurnResult): TurnResult =>
+  r.owedDeal ? { ...r, effects: [...r.effects, r.owedDeal] } : r;
+
 /** Applies one turn: limit, messages, contact writes, the run's new state or its end. */
 export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   const { c, run, contact } = input;
@@ -783,7 +789,10 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   let reason: BotEndReason | undefined = input.forced ?? result.end?.reason;
   const capped = capTurn(run.messagesSent, texts, maxMessages, reason);
   texts = capped.texts;
-  if (capped.limit) reason = 'limit';
+  if (capped.limit) {
+    reason = 'limit';
+    result = withOwedDeal(result);
+  }
   if (group && texts.length > 0) {
     // the group may not get more than its hourly bot messages (25-group-bots criterion 15)
     const left = await messagesLeft(tx, c, new Date());
@@ -1801,11 +1810,15 @@ async function markMissed(tx: Tx, run: Run): Promise<void> {
  * as after a planned message expired; a planned turn keeps its own course.
  */
 async function owedFill(tx: Tx, c: Conversation, run: Run): Promise<BotSchedule> {
-  const state = run.state as RunState;
-  if (pendingOf(state) || state.aiQueued === run.turn) return owedSchedule(tx, c, run);
+  // an overdue planned message expires here and takes its pending turn along
+  await latestPlannedDue(tx, c.id, new Date());
   const [now] = await tx.select().from(botRuns).where(eq(botRuns.id, run.id));
+  const state = (now?.state ?? run.state) as RunState;
+  if (pendingOf(state) || state.aiQueued === run.turn) {
+    return owedSchedule(tx, c, { ...run, state });
+  }
   const turn = run.turn + 1;
-  const next = { ...((now?.state ?? state) as RunState), aiQueued: turn };
+  const next = { ...state, aiQueued: turn };
   await tx.update(botRuns).set({ state: next, turn }).where(eq(botRuns.id, run.id));
   return owedSchedule(tx, c, { ...run, state: next, turn });
 }

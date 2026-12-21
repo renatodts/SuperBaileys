@@ -107,6 +107,8 @@ export interface TurnResult {
   end?: { reason: EndReason; resolve: boolean };
   /** The run waits on an `ai` step, or on a `deal` step the AI fills: its turn is due now. */
   awaitAi?: boolean;
+  /** The deal of that `deal` step without the AI, when the run ends before it (57 criterion 7). */
+  owedDeal?: DealEffect;
   /** The run waits on an `http` step and its call is due now (51-http-integrations criterion 10). */
   awaitHttp?: boolean;
   /** The run reached a bridge: the caller continues in that flow (criterion 28). */
@@ -326,6 +328,7 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
           state.stepId = id;
           state.retries = 0;
           out.awaitAi = true;
+          out.owedDeal = dealEffect(step, ctx, state.vars, {}, ['message_limit']);
           return;
         }
         if (!ctx.group) {

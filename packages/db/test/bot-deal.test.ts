@@ -3,7 +3,13 @@ import type { Flow, RunState } from '@superbaileys/bot-engine';
 import { asc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { botOnInbound } from '../src/bot.js';
-import { createAgent, flowsUsingAiAgent, setNumberBot, updateAgent } from '../src/bot-agents.js';
+import {
+  createAgent,
+  flowsUsingAiAgent,
+  setNumberBot,
+  simulate as simulateFlow,
+  updateAgent,
+} from '../src/bot-agents.js';
 import { type AiTurnRef, applyAiTurn, prepareAiTurn } from '../src/bot-ai.js';
 import { insertBotDeal } from '../src/bot-deal.js';
 import { applyDealFill } from '../src/bot-deal-ai.js';
@@ -135,12 +141,12 @@ beforeEach(() => {
 });
 
 /** The number's bot with these steps; `simulate` = "Simular atendente" of one second. */
-async function setFlow(flow: Flow, simulate = false) {
+async function setFlow(flow: Flow, simulate = false, maxMessages = 20) {
   await inX((tx) =>
     updateAgent(tx, actor, mainId, {
       flow,
       active: true,
-      maxMessages: 20,
+      maxMessages,
       handoffKeywords: ['atendente'],
       simulate: { on: simulate, minSeconds: 1, maxSeconds: 1 },
     }),
@@ -374,7 +380,7 @@ describe('a deal of written fields (5, 6, 8, 10, 12)', () => {
     }
     const c = await conv();
     expect(await dealsOf(c.id)).toEqual([]);
-    expect((await linesOf(c.id))[0]?.skipped).toBe('failed');
+    expect((await linesOf(c.id))[0]).toMatchObject({ skipped: 'failed', code: '23514' });
   });
 });
 
@@ -448,6 +454,64 @@ describe('a deal the AI fills (7, 7a, 7b)', () => {
     const c = await conv();
     expect((await dealsOf(c.id)).map((r) => r.d.title)).toEqual(['Negócio de Bia']);
     expect((await linesOf(c.id))[0]?.notes).toEqual([note, 'title']);
+  });
+
+  it.each([false, true])(
+    'the message limit before the fill still creates it (simulate %s)',
+    async (sim) => {
+      const flow = flowOf(
+        { m: { type: 'message', text: 'Anotei', next: 'neg' }, neg: aiDeal({ next: 'q' }), q: ask },
+        'm',
+      );
+      await setFlow(flow, sim, 1);
+      const { out } = await customer('quero o X2');
+      expect(out.schedule.ai).toBeUndefined();
+      const c = await conv();
+      await sendAll(c.id);
+      expect((await dealsOf(c.id)).map((r) => r.d.title)).toEqual(['Negócio de Bia']);
+      expect((await linesOf(c.id))[0]?.notes).toEqual(['message_limit', 'title']);
+      expect((await runOf(c.id))?.endReason).toBe('limit');
+      const tested = await inX((tx) =>
+        simulateFlow(tx, actor, { companyId: id.x, flow, maxMessages: 1 } as never),
+      );
+      expect(tested.ended?.reason).toBe('limit');
+      expect(tested.deals?.[0]?.notes).toContain('message_limit');
+    },
+  );
+
+  it('a deal not created keeps why the AI filled nothing', async () => {
+    await setFlow(flowOf({ neg: aiDeal({ next: 'b' }), b: aiDeal() }));
+    const { ref } = await start();
+    const out = await applyDealFill(app.db, ref, 'neg', null, 'ai_timeout');
+    await applyDealFill(app.db, refOf(out?.schedule.ai as never), 'b', null, 'ai_timeout');
+    const c = await conv();
+    expect((await linesOf(c.id))[1]).toMatchObject({
+      skipped: 'duplicate',
+      notes: ['ai_timeout', 'title'],
+    });
+  });
+
+  it("a message after a fill's planned reply expired asks for a new fill at once", async () => {
+    await setFlow(flowOf({ neg: aiDeal({ next: 'q' }), q: ask }), true);
+    const { ref } = await start();
+    await applyDealFill(app.db, ref, 'neg', { title: 'Fone' });
+    const c = await conv();
+    const late = new Date(Date.now() - 11 * 60_000).toISOString();
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(messages)
+        .set({
+          payload: sql`jsonb_set(${messages.payload}, '{botSay,dueAt}', to_jsonb(${late}::text))`,
+        })
+        .where(sql`${messages.conversationId} = ${c.id} and ${messages.status} = 'pending'`),
+    );
+    const { out } = await customer('alô?');
+    expect(out.schedule.ai).toMatchObject({ runId: ref.runId });
+    // the reply never left: neither did its deal
+    expect(await dealsOf(c.id)).toEqual([]);
+    await applyDealFill(app.db, refOf(out.schedule.ai as never), 'neg', { title: 'Fone' });
+    await sendAll(c.id);
+    expect((await dealsOf(c.id)).map((r) => r.d.title)).toEqual(['Fone']);
   });
 
   it('a customer message meanwhile moves nothing and asks for the same fill again', async () => {
