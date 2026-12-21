@@ -1,6 +1,6 @@
 # Gradual WhatsApp history sync
 
-**Approved**: pending
+**Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions: 1. Store every chat in the pushed history set, newest first, as a resolved conversation with up to `WA_HISTORY_PER_CHAT` messages. `WA_HISTORY_DAYS` and `WA_HISTORY_CHATS` may only set the order or priority of the lane, never drop data. Update criterion 1, its examples and the Assumptions row to match. 2. Remove or narrow the "bootstrap skipped" out-of-scope row, and add the Must never row above. 3. Reword AD-045 so it states the 24 h wake exception. 4. Keep README step 10 as a go-live blocker owned by Renato." - conditions carried by criterion 1, the Must never row "History WhatsApp pushed is discarded by our own caps", the narrowed Out of scope row, AD-045 and README step 10 - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
@@ -46,6 +46,7 @@ paced so that WhatsApp is asked at most a fixed number of times an hour.
 | Synced messages trigger a bot or an AI agent | the history lane never calls `botOnInbound` | 7 |
 | Old messages reopen resolved conversations, put them in "waiting" or count as unread | only an inbound message newer than the conversation's last message and at most 24 h old wakes it; a conversation created by older messages starts `resolved` with no unread | 5, 6 |
 | A customer who wrote while the number was unlinked is never answered | the 24 h wake rule | 6 |
+| History WhatsApp pushed is discarded by our own caps | every pushed chat is published, newest first; only messages past the newest 30 of a chat wait for scroll-up | 1 |
 | The first link's history is thrown away for good (Baileys never sends it again) | no history set is dropped by `syncType`; each chat is classified on its own | 1 |
 | The same person becomes two contacts and two conversations (LID vs phone number) | the history chat's `pnJid` / `lidJid` reach `findOrCreateContact` as the alternate form | 4 |
 | A conversation is marked "nothing older" while WhatsApp has older messages | emptiness counts raw WhatsApp items; the anchor moves past unstorable items; `exhausted` expires after 24 h | 18, 20 |
@@ -82,9 +83,8 @@ the request state machine, the pacing) lives in `packages/db/src/history.ts` (ne
 
 1. WhatsApp pushes history -> `session.ts` (exists) `messaging-history.set` listener -> `history.ts`
    (new, gateway) groups the set's messages by chat, whatever its `syncType`: a chat with a
-   pending on-demand request keeps everything and answers it; any other chat is kept when its
-   newest message is in the last `WA_HISTORY_DAYS` (30) days, newest chats first, at most
-   `WA_HISTORY_CHATS` (300) chats per session and its last `WA_HISTORY_PER_CHAT` (30) messages
+   pending on-demand request keeps everything and answers it; every other chat keeps its last
+   `WA_HISTORY_PER_CHAT` (30) messages, chats newest first (no chat is dropped)
    -> one `wa.history.batch` job per chat on `wa-history-inbound` (door 2)
 2. Attendant scrolls to the top -> web `inbox.tsx` (exists) -> `POST /conversations/:id/history`
    (new) -> `requestHistory` in `packages/db/src/history.ts` (new) sets the conversation's
@@ -163,7 +163,7 @@ stateDiagram-v2
 | --- | --- | --- |
 | 1. conversation history state | migration adds `conversations.history_state text not null default 'idle' check (history_state in ('idle','requested','failed','exhausted'))` `history_at timestamptz` and `history_anchor jsonb` | a Redis key per conversation: lost on restart and invisible to the timeline query; a separate table: one row per conversation anyway, more joins |
 | 2. queue contracts | `wa-history-<numberId>` job `wa.history.fetch { tenant, numberId, conversationId, chatJid, chatJidAlt?, anchor: { waMessageId, fromMe, timestampMs }, count: 50, source: 'attendant' \| 'admin' }`, job id `hist-<conversationId>`, priority 1 (attendant) or 10 (admin), removed on completion and on failure; `wa-history-inbound` job `wa.history.batch { tenant, numberId, chatJid, conversationId?, outcome?: 'received' \| 'empty' \| 'timeout' \| 'failed', oldest?: anchor, messages: WaInbound[] (<= 50) }` | history on `wa-inbound` with a flag: the bootstrap's thousands of messages would queue in front of live customer messages |
-| 3. AD-045 | history is stored only from what WhatsApp pushes or a paced on-demand request; never the full sync; synced messages are `payload.history` and never wake, notify, mark read or trigger bots | - |
+| 3. AD-045 | history is stored only from what WhatsApp pushes (every pushed chat, its last 30 messages) or a paced on-demand request; never the full sync; synced messages are `payload.history`, never mark read and never trigger bots, and wake a conversation only when a customer message is newer than what is stored and at most 24 h old | - |
 
 - Nothing else in this change is hard to reverse
 
@@ -175,8 +175,8 @@ A number's history push lands as recent conversations and their last messages, q
 
 **Acceptance Criteria**
 
-1. WHEN the gateway receives `messaging-history.set`, whatever its `syncType`, THEN for each chat with no pending on-demand request it SHALL publish one `wa.history.batch` with that chat's newest `WA_HISTORY_PER_CHAT` (default 30) messages that `toInbound` accepts, only when the chat's newest message is at most `WA_HISTORY_DAYS` (default 30) days old, chats newest first, stopping after `WA_HISTORY_CHATS` (default 300) chats per session
-   - a chat last active 29 days ago -> published; 31 days ago -> skipped; a chat with 80 messages -> its newest 30; the 301st chat of a session -> skipped; a merged set whose `syncType` is `PUSH_NAME` but holds bootstrap messages -> published
+1. WHEN the gateway receives `messaging-history.set`, whatever its `syncType`, THEN for every chat with no pending on-demand request it SHALL publish one `wa.history.batch` with that chat's newest `WA_HISTORY_PER_CHAT` (default 30) messages that `toInbound` accepts, chats ordered by their newest message, newest first; no chat is dropped for its age or count
+   - a chat last active 2 years ago -> published after the recent ones; a chat with 80 messages -> its newest 30; the 400th chat -> published; a merged set whose `syncType` is `PUSH_NAME` but holds bootstrap messages -> published
 2. The gateway SHALL publish history batches only to `wa-history-inbound`, and the worker SHALL consume that lane with concurrency 1, separate from `wa-inbound` and `wa-group-inbound`
 3. IF a history chat is a group the number is not in today (absent from the session's group list once the first group fetch finished) THEN the gateway SHALL skip it; history SHALL never call `groupMetadata`
 4. WHEN a history message's key has no `remoteJidAlt` and its chat carries `pnJid` or `lidJid` THEN the gateway SHALL send the other form as `chatJidAlt`, and history ingest SHALL use it to find or fill the contact also for the business's own messages
@@ -224,7 +224,7 @@ A number's history push lands as recent conversations and their last messages, q
 | --- | --- |
 | The full history sync (`syncFullHistory: true`) | Renato's anti-ban concern; on-demand covers older messages |
 | Paging the admin button until the period is filled | one page per conversation per press keeps the hourly budget predictable; pressing again continues |
-| History of conversations the bootstrap skipped (older than 30 days or past 300 chats) | they appear when the customer writes again, then scroll-up fetches their past |
+| Chats WhatsApp never pushed in the first link's history | nothing on our side can name them; they appear when someone writes again, then scroll-up fetches their past |
 | Edits, deletions and reactions inside history | history carries messages as they are now; `toInbound` already skips protocol messages |
 | Contact names from the phone's address book in history | contacts keep the push-name rule of 03-inbox |
 | A progress bar for the first sync | the inbox fills as batches land; no product ask for it |
@@ -233,18 +233,24 @@ A number's history push lands as recent conversations and their last messages, q
 
 | Assumption | Chosen default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
-| Bootstrap window | 30 days, 300 chats, 30 messages per chat (env-configurable) | "only the most recent and their last messages" | n |
-| Pacing | 15 s between requests, 40 per hour per number (admin at most half), 50 messages per request (env-configurable) | slower than a person scrolling, enough for an attendant's day | n |
-| History-created conversations | `resolved`, no unread, except a customer message under 24 h newer than what is stored wakes it | the backlog must not flood "waiting" | n |
-| Scroll trigger | the user's scroll to the top, plus a button; never on open | opening many short chats must not spend the hourly budget | n |
-| Admin button | 7/30/90 days (default 30), 1-20 conversations (default 10), one page each, company admin only, number connected | "limit of period and quantity" | n |
-| Old media | `on_demand`, "Baixar" in one-to-one chats too | ingest note | n |
+| Bootstrap window | every pushed chat, newest first, its last 30 messages (`WA_HISTORY_PER_CHAT`) | PO: storing a push costs no request, and a dropped chat is lost for good | y |
+| Pacing | 15 s between requests, 40 per hour per number (admin at most half), 50 messages per request (env-configurable) | slower than a person scrolling, enough for an attendant's day | ny |
+| History-created conversations | `resolved`, no unread, except a customer message under 24 h newer than what is stored wakes it | the backlog must not flood "waiting" | ny |
+| Scroll trigger | the user's scroll to the top, plus a button; never on open | opening many short chats must not spend the hourly budget | ny |
+| Admin button | 7/30/90 days (default 30), 1-20 conversations (default 10), one page each, company admin only, number connected | "limit of period and quantity" | ny |
+| Old media | `on_demand`, "Baixar" in one-to-one chats too | ingest note | ny |
 
-**Open questions:** all Assumptions rows above (open), asked to the product-owner proxy; the two `assumed` External behavior rows are `blocks go-live` (README real-phone step 10, Renato).
+**Open questions:** none - all resolved or logged above; the two `assumed` External behavior rows are `blocks go-live` (README real-phone step 10, run by Renato).
 
 ## Answers
 
-none yet
+- Q1 bootstrap window: "Partly approved. Keep 30 messages per chat and the env vars. Do not throw away chats Baileys has already pushed, whether they are past 300 or older than 30 days. Store every pushed chat, newest first, as a resolved conversation with its last messages." - criterion 1, Must never, Assumptions
+- Q2 pacing: "Approved." - criteria 12, 13
+- Q3 history-created conversations: "Approved. [...] the AD-045 text says synced messages "never wake, notify". It must name this 24 h exception" - criteria 5, 6, AD-045
+- Q4 scroll trigger: "Approved." - criterion 21
+- Q5 admin button: "Approved." - criteria 23-25
+- Q6 old media: "Approved. [...] Optional: show the thumbnail WhatsApp includes with the message, if there is one" - criterion 10 (thumbnail left to the existing media rendering)
+- Q7 must never / out of scope: "Remove that row, or reduce it to "chats WhatsApp never pushed". Add a "Must never" row: "History WhatsApp pushed is discarded by our own caps". README real-phone step 10 stays a go-live blocker that Renato must run himself." - Out of scope, Must never, External behavior
 
 ## Side effects
 
