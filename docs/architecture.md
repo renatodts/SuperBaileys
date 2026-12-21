@@ -75,8 +75,8 @@ sequenceDiagram
 
 Session status flows the same way on `wa-session-status`. Group metadata and participants flow
 as `wa.group.update` on `wa-group-update` (on session open, on group events and on the first
-message of an unknown group) into `packages/db/src/groups.ts`; group media is fetched only when
-an agent asks for it (AD-043).
+message of an unknown group) into `packages/db/src/groups.ts`; group images and stickers download at
+once, other group files only when an agent asks for them (AD-043).
 
 ## Outbound send
 

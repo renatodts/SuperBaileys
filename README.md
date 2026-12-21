@@ -88,8 +88,8 @@ read status unchanged.
 **WhatsApp groups** the number is in show under **Groups**, with the author of each message and a
 side panel listing the participants. A group moves to the waiting queue only when a message
 mentions the business, mentions everyone or replies to one of your messages. Type `@` to mention a
-participant, or pick **Everyone** to notify the whole group. Group photos and files download only
-when an agent clicks the download button. Bots never answer in groups.
+participant, or pick **Everyone** to notify the whole group. Group photos and stickers show at
+once; other group files download when an agent clicks the download button. Bots never answer in groups.
 
 <details>
 <summary>Session limits, attachments and voice notes</summary>
@@ -314,7 +314,8 @@ linking any client's number, and after every Baileys upgrade, run this on a test
    name and the conversation stays resolved. Mention the business number: the group moves to the
    waiting queue. Reply from the panel quoting that message and mentioning the other person with
    `@`: on the phone the quote shows its author and the mention is highlighted. Send a photo from
-   the phone: the panel offers a download button and shows it after a click. Remove the test
+   the phone: it shows in the panel within a minute. Send a PDF: the panel offers a download
+   button and shows it after a click. Remove the test
    number from the group: replies are blocked with a notice, notes still work.
 
 ## Contributing

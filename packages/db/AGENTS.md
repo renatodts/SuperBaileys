@@ -11,7 +11,7 @@ all call these functions, so a rule is written once and tested here.
 - `src/roles.ts`, `src/migrate.ts`, `src/rls-coverage.ts` - runtime role, migrations, RLS gap finder
 - `src/accounts.ts` - agencies, companies, members, invitations, `audit()` rows
 - `src/inbox.ts` - conversations, messages, `InboxError`; `src/wa.ts` - numbers and WhatsApp events
-- `src/groups.ts` - WhatsApp groups, participants, sender names, on-demand media (AD-043)
+- `src/groups.ts` - WhatsApp groups, participants, sender names, which group media waits for a click (AD-043)
 - `src/contacts.ts`, `contacts-csv.ts`, `phone.ts` - CRM; `src/deals.ts` - sales funnel
 - `src/bot.ts`, `bot-agents.ts`, `bot-ai.ts` - bots; `src/ai.ts`, `ai-crm.ts`, `ai-skills.ts`, `ai-tools.ts` - AI
 - `test/helpers.ts` - exported as `@superbaileys/db/testing`: a fresh database per test file
