@@ -139,3 +139,37 @@ export function assertHostAllowed(url: URL, privateHosts: readonly string[]): vo
   if (host === 'localhost' || host.endsWith('.localhost')) throw new AiError('blocked_url');
   if (isIP(host) && isBlockedAddress(host)) throw new AiError('blocked_url');
 }
+
+export const MCP_URL_MAX = 500;
+
+/**
+ * An MCP server URL (35-mcp-servers criteria 3, 24): `https:` (`http:` only for a host of
+ * `privateHosts`), no user info or fragment, at most 500 characters, a port and a query allowed;
+ * `localhost`, a blocked IP literal and any name of `refuseHosts` (`AI_PRIVATE_HOSTS` for a
+ * company server) are `blocked_url`. Returns the URL as parsed.
+ */
+export function normalizeMcpUrl(
+  raw: string,
+  o: { privateHosts: readonly string[]; refuseHosts?: readonly string[] },
+): string {
+  const text = raw.trim();
+  if (!text || text.length > MCP_URL_MAX || /\s/.test(text)) throw new AiError('invalid_url');
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    throw new AiError('invalid_url');
+  }
+  const host = bareHost(url.hostname);
+  const isPrivate = o.privateHosts.includes(host);
+  const okScheme = url.protocol === 'https:' || (isPrivate && url.protocol === 'http:');
+  if (!okScheme || url.username || url.password || url.hash || !host || text.includes('#')) {
+    throw new AiError('invalid_url');
+  }
+  if (!isPrivate) {
+    if ((o.refuseHosts ?? []).includes(host)) throw new AiError('blocked_url');
+    if (host === 'localhost' || host.endsWith('.localhost')) throw new AiError('blocked_url');
+    if (isIP(host) && isBlockedAddress(host)) throw new AiError('blocked_url');
+  }
+  return url.toString();
+}

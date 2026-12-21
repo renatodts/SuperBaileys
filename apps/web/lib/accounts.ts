@@ -307,6 +307,20 @@ export function auditSentence(item: AuditItem): string {
       return `${who} alterou a skill global ${s('name')}`;
     case 'ai_global_skill.delete':
       return `${who} excluiu a skill global ${s('name')}`;
+    case 'mcp_server.create':
+      return `${who} adicionou o servidor MCP ${s('name')}${where}`;
+    case 'mcp_server.update':
+      return `${who} alterou o servidor MCP ${s('name')}${where}`;
+    case 'mcp_server.delete':
+      return `${who} excluiu o servidor MCP ${s('name')}${where}`;
+    case 'ai_global_mcp.create':
+      return `${who} adicionou o servidor MCP global ${s('name')}`;
+    case 'ai_global_mcp.update':
+      return `${who} alterou o servidor MCP global ${s('name')}`;
+    case 'ai_global_mcp.delete':
+      return `${who} excluiu o servidor MCP global ${s('name')}`;
+    case 'agency_ai_hidden.update':
+      return `${who} alterou o que a agência esconde dos agentes de IA`;
     case 'ai_settings.update':
       return `${who} alterou as configurações de IA da instalação`;
     default:

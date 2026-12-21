@@ -45,7 +45,7 @@ export async function ensureAppRole(ownerUrl: string, password: string): Promise
       // Instance AI settings and global skills: written by the super-admin through the owner pool
       // only (18-ai-tools door 1); every runtime reads them.
       await tx.unsafe(
-        `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ai_settings, ai_global_skills FROM ${APP_ROLE}`,
+        `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ai_settings, ai_global_skills, ai_global_mcp_servers FROM ${APP_ROLE}`,
       );
       await tx.unsafe(
         `ALTER DEFAULT PRIVILEGES FOR ROLE "${owner}" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${APP_ROLE}`,

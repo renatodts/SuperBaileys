@@ -85,6 +85,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-038 - AI agent tools (CRM, default tools) and skills; Admin › IA
 - AD-050 - Bot fixes and reports: per-agent re-entry hours, 3 runs a day brake, first-message handoff, bot reports buckets
 - AD-051 - AI extra tools: signed internal notes (`nota_interna`), auto-fill switches per contact and company
+- AD-052 - Remote MCP servers: hand-written client, company and global servers, write-call ledger, hidden global items
 
 ## Web and UI
 

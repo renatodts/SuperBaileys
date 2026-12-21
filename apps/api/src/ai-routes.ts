@@ -11,8 +11,10 @@ import {
   type AiActor,
   type AiConfig,
   type AiSettingsRow,
+  type AuthCipher,
   assertWithinBudget,
   checkAgentDraft,
+  checkAgentMcp,
   checkAgentTools,
   checkTranscript,
   createAiAgent,
@@ -29,10 +31,13 @@ import {
   listAiAgents,
   listConnections,
   listSkills,
+  type McpEntry,
   MODELS_SHOWN,
+  mcpSetup,
   prepareSimAi,
   putAiAutofill,
   readAiSettings,
+  readHidden,
   recordUsage,
   simulateAiChoice,
   skillsByIds,
@@ -49,6 +54,7 @@ import { takeSlot } from '@superbaileys/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import { createTestMcp, type McpOpen } from './ai-mcp-test.js';
 import { type TestToolIo, testExecutor, toolLines } from './ai-tools-exec.js';
 import { simulateBody } from './bot-routes.js';
 import type { Auth } from './session.js';
@@ -70,6 +76,10 @@ export interface AiRouteContext {
   timeoutMs: number;
   /** "Ler página" and "Busca na web" of "Testar" (18-ai-tools S4); absent = unavailable. */
   testToolIo?: (companyId: string, links: string[], settings: AiSettingsRow) => TestToolIo;
+  /** 35-mcp-servers: the header key of MCP servers; absent = MCP tools are only simulated. */
+  mcpCipher?: AuthCipher;
+  /** Tests only: an MCP session against a local server. */
+  mcpOpen?: McpOpen;
 }
 
 const UNAVAILABLE_IO: TestToolIo = {
@@ -112,6 +122,9 @@ const connectionPatch = z
 const usageQuery = z.object({ month: z.string().max(7).optional() });
 const listQuery = z.object({ companyId: uuid.optional() });
 const newAgent = z.object({ companyId: uuid, name: z.string().max(1000) }).strict();
+const mcpPick = z
+  .object({ serverId: z.string().max(100), global: z.boolean(), tool: z.string().max(200) })
+  .strict();
 const agentPatch = z
   .object({
     name: z.string().max(1000).optional(),
@@ -129,6 +142,7 @@ const agentPatch = z
       .strict()
       .optional(),
     skillIds: z.array(z.string().max(100)).max(100).optional(),
+    mcpTools: z.array(mcpPick).max(200).optional(),
   })
   .strict();
 const testBody = z
@@ -144,6 +158,7 @@ const testBody = z
         maxTokens: z.number(),
         tools: z.array(z.string().max(100)).max(100).default([]),
         skillIds: z.array(z.string().max(100)).max(100).default([]),
+        mcpTools: z.array(mcpPick).max(200).default([]),
       })
       .strict(),
     messages: z
@@ -199,7 +214,7 @@ export function actorOf(auth: Auth): AiActor {
 const companyIdsOf = (auth: Auth) => auth.access.companies.map((c) => c.id);
 
 /** A fixed window counter; true when the call is within `limit` for the current minute. */
-async function withinRate(redis: Redis, key: string, limit: number): Promise<boolean> {
+export async function withinRate(redis: Redis, key: string, limit: number): Promise<boolean> {
   const minute = Math.floor(Date.now() / 60_000);
   const k = `${key}:${minute}`;
   const n = await redis.incr(k);
@@ -363,7 +378,9 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       const role = a.roleIn(companyId);
       if (!role) throw new InboxError(404, 'not_found');
       if (role !== 'admin') throw new InboxError(403, 'forbidden');
-      return scoped(auth, async (tx) => toolCatalog(await readAiSettings(tx)));
+      return scoped(auth, async (tx) =>
+        toolCatalog(await readAiSettings(tx), (await readHidden(tx, a.agencyId)).tool),
+      );
     }),
   );
 
@@ -421,6 +438,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         agentId: string | null;
         model: string;
         setup: Awaited<ReturnType<typeof toolSetup>>;
+        mcp: McpEntry[];
       };
       try {
         prepared = await scoped(auth, async (tx) => {
@@ -442,7 +460,13 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           });
           const skills = await skillsByIds(tx, body.companyId, ids);
           const setup = await toolSetup(tx, body.companyId, body.agent.tools, skills);
-          return { used, agentId, model: draft.model, setup };
+          // the draft's ticks as they are on screen; hidden or gone ones drop out (criterion 20)
+          const owner = { agencyId: a.agencyId, companyId: body.companyId };
+          const picks = await checkAgentMcp(tx, owner, body.agent.mcpTools, body.agent.mcpTools);
+          const mcp = await mcpSetup(tx, owner, picks);
+          setup.specs.push(...mcp.specs);
+          setup.offered.push(...mcp.entries.map((e) => e.modelName));
+          return { used, agentId, model: draft.model, setup, mcp: mcp.entries };
         });
       } catch (err) {
         return aiFailure(err);
@@ -460,6 +484,12 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       const started = Date.now();
       const { agent } = body;
       const { setup } = prepared;
+      const testMcp = createTestMcp({
+        entries: prepared.mcp,
+        cipher: c.mcpCipher,
+        read: (fn) => scoped(auth, fn),
+        ...(c.mcpOpen ? { open: c.mcpOpen } : {}),
+      });
       const system = [
         agent.instructions.trim(),
         ...extrasParts({
@@ -494,6 +524,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           skills: setup.skills,
           timeZone: setup.timeZone,
           io: withLinks(toolIo(body.companyId, links, setup.settings), links),
+          mcp: testMcp.exec,
         }),
         onCall: async (u) => {
           usage.promptTokens += u.promptTokens;
@@ -512,9 +543,12 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         },
         retryDelayMs: 0,
         testing: true,
-      }).finally(release);
+      }).finally(async () => {
+        await testMcp.close();
+        await release();
+      });
       const durationMs = Date.now() - started;
-      const tools = toolLines(loop.tools);
+      const tools = toolLines(loop.tools, testMcp.labels);
       if (loop.kind !== 'answer') {
         const code = loop.kind === 'error' ? loop.code : 'empty_answer';
         return {
@@ -576,6 +610,12 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       const usage = { promptTokens: 0, completionTokens: 0 };
       const urls: string[] = [];
       const io = withLinks(toolIo(body.companyId, call.links, call.settings), call.links, urls);
+      const testMcp = createTestMcp({
+        entries: call.mcp,
+        cipher: c.mcpCipher,
+        read: (fn) => scoped(auth, fn),
+        ...(c.mcpOpen ? { open: c.mcpOpen } : {}),
+      });
       const loop = await runToolLoop({
         client,
         conn: call.conn,
@@ -592,6 +632,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           skills: call.skills,
           timeZone: call.timeZone,
           io,
+          mcp: testMcp.exec,
         }),
         onCall: async (u) => {
           usage.promptTokens += u.promptTokens;
@@ -610,9 +651,12 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         },
         retryDelayMs: 0,
         testing: true,
-      }).finally(release);
+      }).finally(async () => {
+        await testMcp.close();
+        await release();
+      });
       const durationMs = Date.now() - started;
-      const tools = toolLines(loop.tools);
+      const tools = toolLines(loop.tools, testMcp.labels);
       if (loop.kind !== 'answer') {
         const code = loop.kind === 'error' ? loop.code : 'empty_answer';
         return {

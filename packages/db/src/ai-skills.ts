@@ -1,10 +1,11 @@
 import { and, asc, count, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { type AuditActor, audit } from './accounts.js';
 import type { AiActor } from './ai.js';
+import { readHidden } from './ai-mcp.js';
 import type { Tx } from './client.js';
 import { CONTROL_CHARS } from './contacts.js';
 import { InboxError } from './inbox.js';
-import { aiAgentSkills, aiGlobalSkills, aiSkills, companies } from './schema.js';
+import { agencyAiHidden, aiAgentSkills, aiGlobalSkills, aiSkills, companies } from './schema.js';
 
 // Skills of AI agents (18-ai-tools S3, criteria 20-25): a company's library, written by its admins
 // and masters, and the instance's global skills, written by the super-admin through the owner pool.
@@ -120,7 +121,11 @@ export async function listSkills(
   tx: Tx,
   a: AiActor,
   companyId: string,
-): Promise<{ skills: SkillItem[]; global: Omit<SkillItem, 'agents'>[] }> {
+): Promise<{
+  skills: SkillItem[];
+  global: (Omit<SkillItem, 'agents'> & { hidden?: boolean })[];
+  canHide: boolean;
+}> {
   requireAdminOf(a, companyId);
   const rows = await tx
     .select()
@@ -135,9 +140,20 @@ export async function listSkills(
     .select()
     .from(aiGlobalSkills)
     .orderBy(asc(aiGlobalSkills.name), asc(aiGlobalSkills.id));
+  // 35-mcp-servers criteria 25, 27: masters see what the agency hid, others do not see it
+  const hidden = (await readHidden(tx, a.agencyId)).skill;
   return {
     skills: rows.map((r) => itemOf(r, counts.get(r.id) ?? 0)),
-    global: glob.map((r) => ({ id: r.id, name: r.name, when: r.when, size: r.content.length })),
+    global: glob
+      .filter((r) => a.isMaster || !hidden.has(r.id))
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        when: r.when,
+        size: r.content.length,
+        ...(a.isMaster ? { hidden: hidden.has(r.id) } : {}),
+      })),
+    canHide: a.isMaster,
   };
 }
 
@@ -337,6 +353,10 @@ export async function updateGlobalSkill(
 export async function deleteGlobalSkill(tx: Tx, a: InstanceActor, id: string): Promise<void> {
   const row = await globalRow(tx, id, true);
   await tx.delete(aiGlobalSkills).where(eq(aiGlobalSkills.id, id));
+  // an agency's hide of it would make every later hide change invalid (35-mcp-servers review 3)
+  await tx
+    .delete(agencyAiHidden)
+    .where(and(eq(agencyAiHidden.kind, 'skill'), eq(agencyAiHidden.ref, id)));
   await audit(tx, a, {
     agencyId: null,
     action: 'ai_global_skill.delete',

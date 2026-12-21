@@ -30,6 +30,7 @@ import {
   usedThisMonth,
 } from './ai.js';
 import { pickedNames } from './ai-crm.js';
+import { agentMcpPicks, type McpEntry, mcpSetup } from './ai-mcp.js';
 import { type AiSettingsRow, agentSkills, type LoadedSkill, toolSetup } from './ai-tools.js';
 import {
   activeRun,
@@ -127,6 +128,8 @@ export interface AiCall {
   /** The contact's phone and field values a web search must not carry (criterion 39). */
   privacy: { phone: string | null; values: string[] } | null;
   settings: AiSettingsRow;
+  /** 35-mcp-servers: the MCP tools offered, by model name (criterion 13). */
+  mcp: McpEntry[];
 }
 
 export type Prepared =
@@ -181,13 +184,20 @@ export async function turnTools(
   const setup = await toolSetup(tx, companyId, ticked, skills, {
     contactAutofillOff: options.contactAutofillOff === true,
   });
+  // a group turn never gets MCP tools either (35-mcp-servers criterion 18)
+  const mcp = options.group
+    ? { specs: [], entries: [] }
+    : await mcpSetup(tx, aiAgent, await agentMcpPicks(tx, aiAgent.id));
+  setup.specs.push(...mcp.specs);
+  setup.offered.push(...mcp.entries.map((e) => e.modelName));
   const crm = { fields: aiAgent.crm?.fields ?? [], tags: aiAgent.crm?.tags ?? [] };
   return {
     ...setup,
+    mcp: mcp.entries,
     crm,
     extras: {
       memory: crmMemoryOf(setup.offered, await pickedNames(tx, companyId, crm)),
-      skills: skills.map((sk) => ({ name: sk.name, when: sk.when })),
+      skills: setup.skills.map((sk) => ({ name: sk.name, when: sk.when })),
       actions: state.aiActions ?? [],
       tools: setup.offered.length > 0,
     },
@@ -395,6 +405,7 @@ export async function prepareAiTurn(
         contactId: contact?.id ?? null,
         privacy: who.privacy,
         settings: t.settings,
+        mcp: t.mcp,
       },
     };
   });
@@ -498,7 +509,7 @@ export type AiResult = ({ choice: AiChoice } | { error: string }) & AiTurnExtras
 export async function applyAiTurn(
   appDb: Db,
   ref: AiTurnRef,
-  call: Pick<AiCall, 'aiAgentName' | 'stepId'>,
+  call: Pick<AiCall, 'aiAgentName' | 'stepId'> & { mcp?: McpEntry[] },
   result: AiResult,
 ): Promise<BotOutcome> {
   return withTenant(appDb, ctxOf(ref), async (tx) => {
@@ -519,7 +530,7 @@ export async function applyAiTurn(
       await endRun(tx, c, run, 'flow_changed');
       return { ...none(), changed: changedOf(c) };
     }
-    await toolsEvent(tx, c, current.name, call.aiAgentName, result.toolsUsed ?? []);
+    await toolsEvent(tx, c, current.name, call.aiAgentName, result.toolsUsed ?? [], call.mcp ?? []);
     if ('error' in result) return endThroughAttendant(tx, c, run, 'ai_error', result.error);
     const ctx = who.ctx;
     const choice = result.choice;
@@ -557,8 +568,20 @@ async function toolsEvent(
   flowName: string,
   aiAgentName: string,
   used: string[],
+  mcp: McpEntry[],
 ): Promise<void> {
-  const labels = [...new Set(used.map(toolLabel))];
+  // MCP tools by "MCP <server>: <tool>"; a write call was already listed before its request
+  // (35-mcp-servers criteria 16a, 19)
+  const byName = new Map(mcp.map((e) => [e.modelName, e]));
+  const labels = [
+    ...new Set(
+      used.flatMap((name) => {
+        const e = byName.get(name);
+        if (!e) return [toolLabel(name)];
+        return e.readOnly ? [e.label] : [];
+      }),
+    ),
+  ];
   if (labels.length === 0) return;
   await event(tx, c, { event: 'bot_tools', agentName: flowName, aiAgentName, tools: labels });
 }
@@ -639,5 +662,6 @@ export async function prepareSimAi(
     contactId: null,
     privacy: null,
     settings: t.settings,
+    mcp: t.mcp,
   };
 }

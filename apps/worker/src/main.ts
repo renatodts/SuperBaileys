@@ -9,12 +9,14 @@ import {
   assertRestrictedRole,
   createDb,
   createSecretCipher,
+  MCP_CIPHER_INFO,
   SETTINGS_CIPHER_INFO,
   waitForDatabase,
 } from '@superbaileys/db';
 import { createS3, type MediaStore, s3MediaStore } from '@superbaileys/shared';
 import { Redis } from 'ioredis';
 import { createBotAiClient, startBotAiWorker, webOptions, webTools } from './bot-ai.js';
+import { mcpTurnOptions } from './bot-mcp.js';
 import { startSystemWorker } from './system.js';
 import { createTranscribeClient, startTranscribeWorker } from './transcribe.js';
 import { redisRealtime, startWaWorkers } from './wa.js';
@@ -75,6 +77,15 @@ runMain(logger, async () => {
       settingsCipher: createSecretCipher(config.APP_SECRET, SETTINGS_CIPHER_INFO),
       web: webOptions(config.AI_PRIVATE_HOSTS),
     }),
+    // 35-mcp-servers criterion 22: server id, tool and code only
+    mcp: {
+      ...mcpTurnOptions({
+        redis,
+        cipher: createSecretCipher(config.APP_SECRET, MCP_CIPHER_INFO),
+        privateHostsEnv: config.AI_PRIVATE_HOSTS,
+      }),
+      log: (f) => logger.warn(f, 'mcp call failed'),
+    },
   });
   aiWorker.on('failed', (job, err) =>
     logger.warn({ queue: aiWorker.name, jobId: job?.id, err: err?.name }, 'job failed'),

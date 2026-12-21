@@ -155,9 +155,19 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   agent and the flow (at most one per reply and 3 per run). Contact fields and tags
   that the AI fills on its own can be switched off for one contact in the contact panel, or for a
   whole company on the AI agents tab; the bot keeps answering either way (AD-051).
+- **MCP servers** (`/bots/mcp`, AD-052) connect AI agents to the company's other systems
+  (stock, schedule, orders) through remote MCP servers (Streamable HTTP). A company admin adds
+  the server's `https://` address and optional headers (stored encrypted, shown only by their
+  last 4 characters), discovers its tools and ticks them per agent on the agent page. Tools the
+  server marks read-only run for real in Testar; the others are only described there. In a real
+  conversation a tool that may change something is recorded before the call and never repeated
+  with the same arguments in that run. Groups never get MCP tools.
 - **Admin → AI** lets the super-admin control default tools and search limits. Web search stays
   off until a provider is configured. Choose Tavily or a self-hosted SearXNG instance and set
   daily limits per company and monthly limits per installation.
+  It also publishes global MCP servers (any address the guard allows, `AI_PRIVATE_HOSTS`
+  included) with a daily call limit per company (default 200, 0 blocks). Agency masters can hide
+  a global MCP server, global skill or default tool for their whole agency.
 - **Transcription** (`/bots/transcription`, AD-046) turns a company's received and sent voice
   notes into text under the player, and AI agents read that text instead of an audio placeholder.
   It is off until a company admin turns it on and picks one of the agency's AI connections that

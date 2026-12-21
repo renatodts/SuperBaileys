@@ -71,6 +71,8 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import { auditLogin, registerAccountRoutes } from './accounts-routes.js';
 import { registerAiAdminRoutes } from './ai-admin-routes.js';
+import { type McpDiscover, registerMcpRoutes } from './ai-mcp-routes.js';
+import type { McpOpen } from './ai-mcp-test.js';
 import { registerAiRoutes } from './ai-routes.js';
 import { createTestToolIo } from './ai-web-io.js';
 import { registerBotRoutes } from './bot-routes.js';
@@ -116,6 +118,11 @@ export interface InboxDeps {
     settingsCipher: AuthCipher;
     /** "Ler página" and "Busca na web"; tests point them at local servers. */
     web?: WebOptions;
+    /** MCP server headers (35-mcp-servers door 2, HKDF info `mcp_servers/v1`). */
+    mcpCipher?: AuthCipher;
+    /** Tests only: discovery and "Testar" calls against a local server. */
+    mcpDiscover?: McpDiscover;
+    mcpOpen?: McpOpen;
   };
 }
 
@@ -812,6 +819,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       client,
       testToolIo,
       timeoutMs: deps.ai.timeoutMs ?? 300_000,
+      ...(deps.ai.mcpCipher ? { mcpCipher: deps.ai.mcpCipher } : {}),
+      ...(deps.ai.mcpOpen ? { mcpOpen: deps.ai.mcpOpen } : {}),
     });
     if (deps.ownerDb) {
       registerAiAdminRoutes(app, {
@@ -821,6 +830,18 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         redis,
         settingsCipher,
         web,
+      });
+    }
+    if (deps.ai.mcpCipher) {
+      registerMcpRoutes(app, {
+        authed,
+        scoped,
+        idParam,
+        redis,
+        cipher: deps.ai.mcpCipher,
+        privateHosts: cfg.privateHosts,
+        ownerDb: deps.ownerDb,
+        discover: deps.ai.mcpDiscover,
       });
     }
   }

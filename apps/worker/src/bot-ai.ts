@@ -34,6 +34,7 @@ import {
 import { BOT_AI_QUEUE, type BotAi, botAiSchema, takeSlot } from '@superbaileys/shared';
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
+import { createMcpTurn, type McpTurn, type McpTurnOptions } from './bot-mcp.js';
 import { type BotDeliveryOptions, conversationEvent, deliverBot } from './wa.js';
 
 // The "Chat com IA" turn (16-ai-step, AD-036): the only place of the worker that calls a model
@@ -57,6 +58,8 @@ export interface BotAiOptions extends BotDeliveryOptions {
   retryDelayMs?: number;
   /** Tools that reach outside (18-ai-tools S2, S4); tests replace them. */
   tools?: TurnToolIo;
+  /** MCP tools (35-mcp-servers); absent = an offered MCP tool answers "indisponível". */
+  mcp?: McpTurnOptions;
 }
 
 /** The IO of a turn's tools besides the pure ones. */
@@ -152,6 +155,7 @@ export async function processBotAi(
   // a committed AI note is shown even when the turn stops, is stale or throws (34 break H1)
   let noteAdded = false;
   let published = false;
+  let mcpTurn: McpTurn | null = null;
   try {
     const prepared = await prepareAiTurn(db, options.cipher, ref);
     if (prepared.kind === 'skip') return { status: 'skip', calls: 0, tokens: 0 };
@@ -172,6 +176,8 @@ export async function processBotAi(
     const io = options.tools ?? {};
     const urls: string[] = [];
     let contactChanged = false;
+    if (options.mcp && call.mcp.length > 0) mcpTurn = createMcpTurn(db, ref, call, options.mcp);
+    const turnMcp = mcpTurn;
     const execute = createToolExecutor({
       offered: new Set(call.offered),
       skills: call.skills,
@@ -191,6 +197,7 @@ export async function processBotAi(
         call.links.push(...(r.urls ?? []));
         return r;
       },
+      ...(turnMcp ? { mcp: turnMcp.exec } : {}),
     });
     const loop = await runToolLoop({
       client: options.client,
@@ -228,6 +235,7 @@ export async function processBotAi(
     if ('error' in final) return { status: 'error', calls, tokens, code: final.error };
     return { status: final.choice.kind === 'reply' ? 'reply' : 'route', calls, tokens };
   } finally {
+    await mcpTurn?.close();
     if (noteAdded && !published && options.realtime) {
       await options.realtime(conversationEvent(ref, 'message')).catch(() => undefined);
     }
