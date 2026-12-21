@@ -84,6 +84,8 @@ export const simState = z
       aiUrls: z.array(z.string().max(2000)).max(50).optional(),
       // 51-http-integrations criterion 17
       httpCalls: z.number().int().min(0).max(100).optional(),
+      // criterion 14: which variables the summary leaves out
+      httpVars: z.array(z.string().max(40)).max(500).optional(),
     }),
     name: z.string().max(120).nullable(),
     fields: z.record(z.string().max(40), z.union([z.string().max(500), z.number()])),

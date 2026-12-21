@@ -838,22 +838,62 @@ function pendingSend(c: Conversation, p: Message, to: string): BotSend {
   };
 }
 
+/** The unsent texts of a turn go back to the queue, or are dropped once a person has the chat. */
+async function owedTexts(
+  tx: Tx,
+  c: Conversation,
+  pending: Message[],
+  to: string | null,
+): Promise<BotSend[]> {
+  if (c.ownerType === 'user' || c.botOff) {
+    await tx
+      .update(messages)
+      .set({ status: 'failed', failureReason: 'bot_cancelled' })
+      .where(
+        inArray(
+          messages.id,
+          pending.map((p) => p.id),
+        ),
+      );
+    return [];
+  }
+  return to ? pending.map((p) => pendingSend(c, p, to)) : [];
+}
+
+/** The timer, and the AI turn or call, an active run waits on; the job ids dedupe a repeat. */
+async function owedSchedule(tx: Tx, c: Conversation, run: Run): Promise<BotSchedule> {
+  const state = run.state as RunState;
+  const now = new Date();
+  const due = await latestPlannedDue(tx, c.id, now);
+  const planned = due ? Math.max(0, due.getTime() - now.getTime()) : 0;
+  const at = { ...turnRef(c, run), turn: run.turn };
+  return {
+    idle: { ...at, delayMs: (c.groupId ? GROUP_IDLE_MS : BOT_IDLE_MS) + planned },
+    ...(state.aiQueued === run.turn ? { ai: { ...at, delayMs: planned } } : {}),
+    ...(state.httpQueued === run.turn ? { http: at } : {}),
+  };
+}
+
 /**
  * What the turn after `ref.turn` owes, when the job that stored it died before queueing it
  * (51-http-integrations criterion 16): its unsent texts, the inactivity timer and the next AI
- * turn or call. Every job id repeats, so nothing still queued is doubled. Null when there is
- * nothing to recover: the run went further, ended, or left the bot.
+ * turn or call. Every job id repeats, so nothing still queued is doubled. A run that ended at that
+ * turn (which keeps its number) owes its last texts only. Null when there is nothing to recover.
  */
 export async function resumeRun(
   tx: Tx,
   ref: InboxTenant & { conversationId: string; runId: string; turn: number },
 ): Promise<BotOutcome | null> {
   const c = await lockConversation(tx, ref.conversationId);
-  if (!c || c.ownerType !== 'bot' || c.botOff) return null;
-  const run = await activeRun(tx, c.id);
-  if (!run || run.id !== ref.runId || run.turn !== ref.turn + 1) return null;
-  const to = await recipientIn(tx, c);
-  if (!to) return null;
+  if (!c) return null;
+  const [run] = await tx
+    .select()
+    .from(botRuns)
+    .where(and(eq(botRuns.id, ref.runId), eq(botRuns.conversationId, c.id)))
+    .for('update');
+  const next = run?.turn === ref.turn + 1;
+  if (!run || !(next || (run.endedAt && run.turn === ref.turn))) return null;
+  const active = !run.endedAt && c.ownerType === 'bot' && !c.botOff;
   const pending = await tx
     .select()
     .from(messages)
@@ -866,20 +906,12 @@ export async function resumeRun(
       ),
     )
     .orderBy(messages.createdAt);
-  const state = run.state as RunState;
-  const now = new Date();
-  const due = await latestPlannedDue(tx, c.id, now);
-  const planned = due ? Math.max(0, due.getTime() - now.getTime()) : 0;
-  const at = { ...turnRef(c, run), turn: run.turn };
+  if (!active && pending.length === 0) return null;
   return {
     ...none(),
-    sends: pending.map((p) => pendingSend(c, p, to)),
+    sends: pending.length ? await owedTexts(tx, c, pending, await recipientIn(tx, c)) : [],
     changed: changedOf(c),
-    schedule: {
-      idle: { ...at, delayMs: (c.groupId ? GROUP_IDLE_MS : BOT_IDLE_MS) + planned },
-      ...(state.aiQueued === run.turn ? { ai: { ...at, delayMs: planned } } : {}),
-      ...(state.httpQueued === run.turn ? { http: at } : {}),
-    },
+    schedule: active ? await owedSchedule(tx, c, run) : {},
   };
 }
 
@@ -1068,12 +1100,12 @@ async function requeueAi(
 ): Promise<BotOutcome> {
   if (offline || c.ownerType !== 'bot' || c.botOff) return none();
   const run = await activeRun(tx, c.id);
-  // an owed call is queued again whatever came after: its job id dedupes it
-  if (run && (run.state as RunState).httpQueued === run.turn) {
-    return { ...none(), schedule: { http: { ...turnRef(c, run), turn: run.turn } } };
-  }
+  if (!run) return none();
+  // the timer and an owed call are queued again whatever came after: their job ids dedupe them
+  const { ai: _, ...owed } = await owedSchedule(tx, c, run);
+  const rest: BotOutcome = { ...none(), schedule: owed };
   // only a turn still waiting on the AI: never after its reply, an opening or a skipped message
-  if (!run || (run.state as RunState).aiQueued !== run.turn) return none();
+  if ((run.state as RunState).aiQueued !== run.turn) return rest;
   // in a group, the latest message a run consumed (others' chatter is never an input)
   const [latest] = await tx
     .select({ id: messages.id })
@@ -1091,16 +1123,17 @@ async function requeueAi(
       desc(messages.id),
     )
     .limit(1);
-  if (latest?.id !== messageId) return none();
+  if (latest?.id !== messageId) return rest;
   const [agent] = run.agentId
     ? await tx.select().from(botAgents).where(eq(botAgents.id, run.agentId))
     : [];
-  if (!agent) return none();
+  if (!agent) return rest;
   const current = await flowOfRun(tx, run, agent);
-  if (!current || !aiStepOf(current.flow, run.state as RunState)) return none();
+  if (!current || !aiStepOf(current.flow, run.state as RunState)) return rest;
   return {
     ...none(),
     schedule: {
+      ...owed,
       ai: {
         agencyId: c.agencyId,
         companyId: c.companyId,
@@ -1139,26 +1172,12 @@ async function retryConsumed(
       ),
     );
   if (pending.length === 0) return requeueAi(tx, c, msg.id, ref.offline === true);
-  if (c.ownerType === 'user' || c.botOff) {
-    await tx
-      .update(messages)
-      .set({ status: 'failed', failureReason: 'bot_cancelled' })
-      .where(
-        inArray(
-          messages.id,
-          pending.map((p) => p.id),
-        ),
-      );
-    return { ...none(), changed: changedOf(c) };
-  }
+  const sends = await owedTexts(tx, c, pending, to);
+  if (c.ownerType === 'user' || c.botOff) return { ...none(), changed: changedOf(c) };
   if (!to) return none();
   // texts sent before a call or an AI turn: the turn owes both (51-http-integrations criterion 16)
   const owed = await requeueAi(tx, c, msg.id, ref.offline === true);
-  return {
-    ...none(),
-    sends: pending.map((p) => pendingSend(c, p, to)),
-    schedule: owed.schedule,
-  };
+  return { ...none(), sends, schedule: owed.schedule };
 }
 
 /** The group agent may answer here (25-group-bots criteria 1, 3, 19): picked, active, valid. */
@@ -1267,8 +1286,11 @@ async function groupOnInbound(
         result: { texts: [CUSTOMER_ASKED_TEXT], effects: [], state },
       });
     }
-    // a call is pending: the message waits in the conversation and moves nothing (51 criterion 15)
-    if (httpStepOf(current.flow, state)) return none();
+    // a call is pending: the message moves nothing (51 criterion 15); a call whose job was lost in a
+    // crash is queued again
+    if (httpStepOf(current.flow, state)) {
+      return { ...none(), schedule: await owedSchedule(tx, c, run) };
+    }
     // a message sent while the bot's reply is still planned answers no flow step: the
     // customer has not seen the question yet (43-bot-typing criterion 6a)
     if (!aiStepOf(current.flow, state) && (await latestPlannedDue(tx, c.id, now, run.id))) {
@@ -1413,8 +1435,11 @@ export async function botOnInbound(
           result: { texts: [CUSTOMER_ASKED_TEXT], effects: [], state },
         });
       }
-      // a call is pending: the message waits in the conversation and moves nothing (51 criterion 15)
-      if (httpStepOf(current.flow, state)) return none();
+      // a call is pending: the message moves nothing (51 criterion 15); a call whose job was lost in a
+      // crash is queued again
+      if (httpStepOf(current.flow, state)) {
+        return { ...none(), schedule: await owedSchedule(tx, c, run) };
+      }
       // a message sent while the bot's reply is still planned answers no flow step: the
       // customer has not seen the question yet (43-bot-typing criterion 6a)
       if (!aiStepOf(current.flow, state) && (await latestPlannedDue(tx, c.id, now, run.id))) {
@@ -1463,6 +1488,22 @@ export interface TimeoutRef extends InboxTenant {
   messageId: string;
 }
 
+/** The first turn an earlier try of a `bot.timeout` stored without queueing it, if there is one. */
+async function resumeTimeout(tx: Tx, c: Conversation, ref: TimeoutRef): Promise<BotOutcome | null> {
+  const [trigger] = await tx
+    .select({ createdAt: messages.createdAt })
+    .from(messages)
+    .where(and(eq(messages.id, ref.messageId), eq(messages.conversationId, c.id)));
+  if (!trigger) return null;
+  const [run] = await tx
+    .select({ id: botRuns.id })
+    .from(botRuns)
+    .where(and(eq(botRuns.conversationId, c.id), gte(botRuns.startedAt, trigger.createdAt)))
+    .orderBy(desc(botRuns.startedAt))
+    .limit(1);
+  return run ? resumeRun(tx, { ...ref, runId: run.id, turn: 0 }) : null;
+}
+
 /**
  * `bot.timeout` (criterion 32; PO condition 3): enters only if, at firing, the conversation is
  * still waiting with no owner and not held, no attendant or phone message came after the trigger,
@@ -1473,9 +1514,14 @@ export async function botOnTimeout(
   appDb: Db,
   ref: TimeoutRef,
   now: Date = new Date(),
+  options: { retried?: boolean } = {},
 ): Promise<BotOutcome> {
   return withTenant(appDb, tenantCtx(ref), async (tx) => {
     const c = await lockConversation(tx, ref.conversationId);
+    if (c && options.retried) {
+      const owed = await resumeTimeout(tx, c, ref);
+      if (owed) return owed;
+    }
     if (!c || c.status !== 'waiting' || c.ownerType !== 'none' || c.botHold || c.botOff) {
       return none();
     }

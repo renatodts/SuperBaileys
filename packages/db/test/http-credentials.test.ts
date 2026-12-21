@@ -163,11 +163,23 @@ describe('the vault', () => {
     await expect(create(bearer('Q', { secret: { value: 'a\nb' } }))).rejects.toMatchObject({
       detail: { field: 'secret' },
     });
+    // an answer could not be masked of a shorter one
+    await expect(create(bearer('C', { secret: { value: 'abc' } }))).rejects.toMatchObject({
+      detail: { field: 'secret' },
+    });
     await expect(create(bearer('S', { secret: undefined }))).rejects.toMatchObject({
       code: 'secret_required',
     });
     const r = await Promise.allSettled([create(bearer('Dupla')), create(bearer('DUPLA'))]);
     expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+    // two renames to one name, and a rename against a create
+    const [a, b] = [await create(bearer('Um')), await create(bearer('Dois'))];
+    const rename = (c: { id: string }) => update(c.id, bearer('Mesmo', { secret: undefined }));
+    const both = await Promise.allSettled([rename(a), rename(b), create(bearer('mesmo'))]);
+    expect(both.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    for (const x of both) {
+      if (x.status === 'rejected') expect(x.reason).toMatchObject({ code: 'name_taken' });
+    }
     // the same name is free in another company
     await create(bearer('Dupla'), id.y);
   });

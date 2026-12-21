@@ -48,7 +48,7 @@ export function isFreeHeaderName(name: string): boolean {
 
 const TOKEN = /\{\{\s*([a-z][a-z0-9_]{0,39})\s*\}\}/gi;
 /** `https://host[:port]`, then the part that takes variables. */
-const ADDRESS = /^(https:\/\/[^/?#{}\s@\\]+)((?:[/?][^#\s]*)?)$/i;
+const ADDRESS = /^(https:\/\/[^/?#{}\s@\\]+)((?:[/?][^#\s\\]*)?)$/i;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters never enter a request
 const CONTROL = /[\u0000-\u001f\u007f]/g;
 
@@ -132,7 +132,9 @@ export function httpStepProblems(step: HttpStep): ProblemCode[] {
   const body = step.body?.trim() ?? '';
   if (body) {
     const ok =
-      step.method !== 'GET' && body.length <= HTTP_BODY_MAX && isJson(fillJson(body, () => '0'));
+      step.method !== 'GET' &&
+      body.length <= HTTP_BODY_MAX &&
+      ['0', 'a'].every((v) => isJson(fillJson(body, () => v)));
     if (!ok) out.push('invalid_http_body');
   }
   const headers = step.headers ?? [];
@@ -218,7 +220,13 @@ export function buildRequest(step: HttpStep, value: (key: string) => string): Ht
 
 function textOf(v: unknown): string {
   if (v === null || v === undefined) return '';
-  const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  let s: string;
+  try {
+    s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  } catch {
+    // nested deeper than the runtime can write
+    return '';
+  }
   return wellFormed(s.replace(CONTROL, ' ').slice(0, HTTP_VALUE_MAX)).trim();
 }
 

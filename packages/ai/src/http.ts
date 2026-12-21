@@ -61,16 +61,59 @@ function agentFor(o: HttpOptions): Agent {
   return a;
 }
 
-/** Replaces every form of the credential an answer may echo (criterion 14). */
+/** Shorter texts are not masked, they would hide half the answer; the vault refuses such keys. */
+export const HTTP_SECRET_MIN = 4;
+const MASKED = '•••';
+
+/** One character of a credential as an answer may write it: itself, or escaped any usual way. */
+function charForms(ch: string): string {
+  const literal = (s: string) => s.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+  const anyCase = (hex: string) => hex.replace(/[a-f]/g, (h) => `[${h}${h.toUpperCase()}]`);
+  const units = [...Array(ch.length).keys()].map((i) => ch.charCodeAt(i));
+  const forms = [
+    literal(ch),
+    // JSON: "\/", "\"" and "\u00e3"
+    ...(/["\\/]/.test(ch) ? [`\\\\${literal(ch)}`] : []),
+    units.map((u) => `\\\\u${anyCase(u.toString(16).padStart(4, '0'))}`).join(''),
+    // an address or a form
+    [...Buffer.from(ch, 'utf8')]
+      .map((b) => `%${anyCase(b.toString(16).padStart(2, '0'))}`)
+      .join(''),
+    ...(ch === ' ' ? ['\\+'] : []),
+    // HTML
+    `&#0*${ch.codePointAt(0)};`,
+    `&#[xX]0*${anyCase((ch.codePointAt(0) ?? 0).toString(16))};`,
+    ...({ '&': ['&amp;'], '<': ['&lt;'], '>': ['&gt;'], '"': ['&quot;'], "'": ['&apos;'] }[ch] ??
+      []),
+  ];
+  return `(?:${forms.join('|')})`;
+}
+
+/**
+ * Replaces every form of the credential an answer may echo (criterion 14). A JSON answer is masked
+ * in its decoded texts and written again, so no escape of the raw text can carry the value through.
+ */
 export function maskSecrets(text: string, mask: readonly string[]): string {
-  const forms = new Set(
-    mask
-      .filter((m) => m.length >= 4)
-      .flatMap((m) => [m, encodeURIComponent(m), JSON.stringify(m).slice(1, -1)]),
-  );
-  let out = text;
-  for (const f of [...forms].sort((a, b) => b.length - a.length)) out = out.split(f).join('•••');
-  return out;
+  const forms = [...new Set(mask)]
+    .filter((m) => m.length >= HTTP_SECRET_MIN)
+    .sort((a, b) => b.length - a.length)
+    .map((m) => new RegExp([...m].map(charForms).join(''), 'g'));
+  if (forms.length === 0) return text;
+  const hide = (s: string) => forms.reduce((out, f) => out.replace(f, MASKED), s);
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return hide(v);
+    if (typeof v === 'number') return hide(String(v)) === String(v) ? v : MASKED;
+    if (Array.isArray(v)) return v.map(walk);
+    if (typeof v !== 'object' || v === null) return v;
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [hide(k), walk(x)]));
+  };
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return hide(text);
+  }
+  return JSON.stringify(walk(json));
 }
 
 function failureOf(err: unknown): HttpFailure {

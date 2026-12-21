@@ -305,6 +305,15 @@ describe('"Testar" of a call (20)', () => {
     expect(blocked.call.message).toBe('O endereço não é permitido.');
   });
 
+  it('the 21st call of one test never leaves (17)', async () => {
+    const { state } = await start(flow());
+    const spent = { ...state, run: { ...state.run, httpCalls: 20 } };
+    const r = (await test(flow(), spent)).json();
+    expect(r.ended).toMatchObject({ reason: 'loop' });
+    expect(r.call).toMatchObject({ sent: false, ok: false });
+    expect(seen).toEqual([]);
+  });
+
   it('refuses agents, other companies and a run that waits on nothing', async () => {
     const first = await start(flow());
     expect((await test(flow(), first.state, true, 'Ana')).statusCode).toBe(403);

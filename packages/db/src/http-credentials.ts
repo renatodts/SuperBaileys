@@ -18,6 +18,8 @@ export const HTTP_CREDENTIAL_KINDS = ['header', 'bearer', 'basic'] as const;
 export type HttpCredentialKind = (typeof HTTP_CREDENTIAL_KINDS)[number];
 const NAME_MAX = 60;
 const HOST_MAX = 260;
+/** Below this an answer could not be masked of it (`HTTP_SECRET_MIN` of packages/ai). */
+export const HTTP_SECRET_MIN = 4;
 const VALUE_MAX = 4000;
 const USER_MAX = 500;
 
@@ -82,11 +84,13 @@ function cleanSecret(kind: HttpCredentialKind, s: HttpSecret): HttpSecret {
     if (!('username' in s)) throw bad('secret');
     const ok = (v: string) => v.length >= 1 && v.length <= USER_MAX && !/\p{Cc}/u.test(v);
     if (!ok(s.username) || s.username.includes(':') || !ok(s.password)) throw bad('secret');
+    if (s.password.length < HTTP_SECRET_MIN) throw bad('secret');
     return { username: s.username, password: s.password };
   }
   if (!('value' in s)) throw bad('secret');
   const value = kind === 'bearer' ? s.value.trim().replace(/^bearer\s+/i, '') : s.value.trim();
-  if (!/^[\x20-\x7e]+$/.test(value) || value.length > VALUE_MAX) throw bad('secret');
+  if (!/^[\x20-\x7e]+$/.test(value)) throw bad('secret');
+  if (value.length < HTTP_SECRET_MIN || value.length > VALUE_MAX) throw bad('secret');
   return { value };
 }
 
@@ -176,6 +180,17 @@ async function rowOf(tx: Tx, a: AiActor, id: string): Promise<Row> {
   return row;
 }
 
+/** Serialises the limit and the names among the saves of a company. */
+async function lockCompany(tx: Tx, companyId: string): Promise<{ agencyId: string }> {
+  const [co] = await tx
+    .select({ agencyId: companies.agencyId })
+    .from(companies)
+    .where(eq(companies.id, companyId))
+    .for('no key update');
+  if (!co) throw new InboxError(404, 'not_found');
+  return co;
+}
+
 async function refuseTaken(tx: Tx, companyId: string, name: string, except?: string) {
   const rows = await tx
     .select({ id: httpCredentials.id })
@@ -203,13 +218,7 @@ export async function createHttpCredential(
   const headerName = cleanHeaderName(input.kind, input.headerName);
   if (!input.secret) throw new InboxError(400, 'secret_required');
   const secret = cleanSecret(input.kind, input.secret);
-  // serialises the limit and the name among creates of the company
-  const [co] = await tx
-    .select({ agencyId: companies.agencyId })
-    .from(companies)
-    .where(eq(companies.id, companyId))
-    .for('no key update');
-  if (!co) throw new InboxError(404, 'not_found');
+  const co = await lockCompany(tx, companyId);
   const [{ n } = { n: 0 }] = await tx
     .select({ n: count() })
     .from(httpCredentials)
@@ -261,7 +270,10 @@ export async function updateHttpCredential(
     throw new InboxError(400, 'secret_required');
   }
   const secret = input.secret ? cleanSecret(input.kind, input.secret) : null;
-  if (name !== row.name) await refuseTaken(tx, row.companyId, name, id);
+  if (name !== row.name) {
+    await lockCompany(tx, row.companyId);
+    await refuseTaken(tx, row.companyId, name, id);
+  }
   const changed = [
     ...(name !== row.name ? ['name'] : []),
     ...(input.kind !== row.kind ? ['kind'] : []),
