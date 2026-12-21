@@ -49,7 +49,8 @@ describe('checkFlow (criterion 4)', () => {
   });
 
   it('refuses step ids that name an Object.prototype member (49-flow-canvas review 8)', () => {
-    const r = checkFlow(flow({ constructor: { type: 'handoff' } }));
+    const steps: Flow['steps'] = Object.fromEntries([['constructor', { type: 'handoff' }]]);
+    const r = checkFlow(flow(steps));
     expect(r.ok === false && r.problems).toContainEqual({
       stepId: 'constructor',
       code: 'invalid_step_id',
