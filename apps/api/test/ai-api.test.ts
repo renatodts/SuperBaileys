@@ -478,7 +478,12 @@ describe('S2: AI agents', () => {
     expect(res.statusCode).toBe(409);
     // 45-aiconn-delete: the agents are named, with their company
     expect(res.json()).toMatchObject({ error: 'connection_in_use', agents: 2, transcriptions: 0 });
-    expect(res.json().agentNames).toHaveLength(2);
+    const names = res.json().agentNames as { name: unknown; company: unknown }[];
+    expect(names).toHaveLength(2);
+    expect(names.every((n) => typeof n.name === 'string' && typeof n.company === 'string')).toBe(
+      true,
+    );
+    expect(res.json().companies).toEqual([]);
     expect((await mara.get('/ai-connections')).json()[0].agents).toBe(2);
   });
 });

@@ -146,8 +146,10 @@ export function TranscriptionSettings({ me }: { me: Me }) {
                         setDraft({ ...draft, enabled: e.target.checked });
                         return;
                       }
-                      // ticked with "Nenhuma": the first connection that transcribes (criterion 8)
-                      const pick = connections.find((c) => servesTranscription(c.preset));
+                      // ticked with "Nenhuma": the first connection that transcribes, else the
+                      // first one, whose "não oferece transcrição" note then shows (criterion 8)
+                      const pick =
+                        connections.find((c) => servesTranscription(c.preset)) ?? connections[0];
                       if (!pick) return;
                       setDraft({
                         enabled: true,
