@@ -9,8 +9,8 @@ import { InboxError } from '@superbaileys/db';
 
 export const PDF_MAX_BYTES = 10 * 1024 * 1024;
 export const PDF_TIMEOUT_MS = 20_000;
-/** RLIMIT_DATA in KB (512 MB): verified to stop an 800 MB deflate stream (plan External behavior). */
-export const PDF_DATA_LIMIT_KB = 524_288;
+/** RLIMIT_DATA in KB (1 GB): Node 24 needs about 600 MB of it just to start; still stops an 800 MB deflate stream (plan External behavior). */
+export const PDF_DATA_LIMIT_KB = 1_048_576;
 export const PDF_HEAP_MB = 192;
 export const PDF_STDOUT_MAX = 4 * 1024 * 1024;
 
