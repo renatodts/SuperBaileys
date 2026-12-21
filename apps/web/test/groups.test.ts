@@ -137,7 +137,7 @@ describe('mentions in a message (criterion 16) and the header (criterion 19)', (
   });
 
   // The same cases as `mentionsAsNames` in packages/db/test/mention-preview.test.ts, which writes
-  // the chat list preview: the chips and the preview follow one token rule (43-mention-preview).
+  // the chat list preview: the chips and the preview follow one token rule (44-mention-preview).
   it.each([
     ['oi @111 e @222', ['111@lid'], 'oi @Participante e @222'],
     ['@15380277915842 blz?', ['15380277915842@lid'], '@+55 43 9361-8446 blz?'],
