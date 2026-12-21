@@ -43,20 +43,20 @@ No capture exists for this feature (`captures/` is empty), so there are no captu
 and no `differs` rows. The table below records the screen check that approval condition 4 asked
 for. All rows are `same` except focus after the press.
 
-| Thing checked (1280x800 and 390x844)                     | Result                                                                                                                         |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Badge text for 52 open + 3 won                           | same: "52" (aria-label "Negócios: 52 abertos", asserted by the repo e2e)                                                       |
-| "Carregar mais" in the dialog, 50 of 55 listed           | same: shown, centered under the list, 14px below the last row, 22px above "Novo negócio" / "Ver todos no funil"                 |
-| Button look                                              | same: the default pill button (36px high, 7px 15px padding, radius 99px, `--rim` border), like "Ver todos no funil"             |
-| Focus ring when tabbed to                                | same: 3px solid `#3274a0`, offset 2px (`:focus-visible` from base.css)                                                           |
-| State while the request runs                             | same: disabled, `aria-busy="true"`, text "Carregando…", greyed                                                                  |
-| Focus after the press                                    | differs: moves to `<body>` (Finding 1)                                                                                          |
-| After all 55 listed                                      | same: button gone, 55 rows, last row "Ganho"                                                                                     |
-| Contact panel                                            | same: shown, left-aligned under the list, 10px gaps, above "Novo negócio"; the phone panel (390 wide) fits with no overflow      |
+| Thing checked (1280x800 and 390x844)           | Result                                                                                                                      |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Badge text for 52 open + 3 won                 | same: "52" (aria-label "Negócios: 52 abertos", asserted by the repo e2e)                                                    |
+| "Carregar mais" in the dialog, 50 of 55 listed | same: shown, centered under the list, 14px below the last row, 22px above "Novo negócio" / "Ver todos no funil"             |
+| Button look                                    | same: the default pill button (36px high, 7px 15px padding, radius 99px, `--rim` border), like "Ver todos no funil"         |
+| Focus ring when tabbed to                      | same: 3px solid `#3274a0`, offset 2px (`:focus-visible` from base.css)                                                      |
+| State while the request runs                   | same: disabled, `aria-busy="true"`, text "Carregando…", greyed                                                              |
+| Focus after the press                          | differs: moves to `<body>` (Finding 1)                                                                                      |
+| After all 55 listed                            | same: button gone, 55 rows, last row "Ganho"                                                                                |
+| Contact panel                                  | same: shown, left-aligned under the list, 10px gaps, above "Novo negócio"; the phone panel (390 wide) fits with no overflow |
 
 ## Notes
 
-- `mergeDealPages` keeps a duplicated deal at its *later* place. If a deal shows on page 1 and on page 2 within one load (it moved while the n requests were in flight), it is listed at its page-2 position, not in server order (criterion 3 says "in the server order").
+- `mergeDealPages` keeps a duplicated deal at its _later_ place. If a deal shows on page 1 and on page 2 within one load (it moved while the n requests were in flight), it is listed at its page-2 position, not in server order (criterion 3 says "in the server order").
 - Parallel offset fetches inside one load can, in theory, skip a deal that moved from page 1 to page 2 between the two requests. The realtime `deal` event the change emits starts a newer load, which replaces that answer, so I did not probe it.
 - "Carregar mais" is centered in the dialog (`.more-deals` flex, full width) but left-aligned in the contact panel (`.contact-deals` uses `justify-items: start`, so the `<p>` shrinks to fit the button). The two screens differ, and neither is wrong under ui-guidelines.
 - The other "Carregar mais" buttons (history, board, audit, deal page, inbox) are never disabled while loading. The new one is, as approval condition 4 asked, so it is the only one that loses focus.
