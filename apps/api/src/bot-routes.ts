@@ -1,5 +1,6 @@
 import {
   type AgentChanged,
+  botReport,
   createAgent,
   deleteAgent,
   getAgent,
@@ -39,6 +40,16 @@ const agentPatch = z
     reentryHours: z.number().optional(),
     handoffKeywords: z.array(z.string().max(200)).max(50).optional(),
     active: z.boolean().optional(),
+  })
+  .strict();
+// 33-bot-fixes-reports criteria 14-17: `from` + `to`, or `days` (default 7) ending today
+const reportQuery = z
+  .object({
+    companyId: uuid,
+    from: z.string().max(10).optional(),
+    to: z.string().max(10).optional(),
+    days: z.coerce.number().int().optional(),
+    by: z.enum(['start', 'end']).optional(),
   })
   .strict();
 const numbersBody = z.object({ numberIds: z.array(uuid).max(200) }).strict();
@@ -120,6 +131,27 @@ export function registerBotRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       const body = parse(newAgent, req.body);
       const created = await scoped(auth, (tx) => createAgent(tx, auth.actor, body));
       return reply.code(201).send(created);
+    }),
+  );
+
+  app.get(
+    '/bot-reports',
+    authed(async (req, _reply, auth) => {
+      const q = parse(reportQuery, req.query);
+      if ((q.from === undefined) !== (q.to === undefined)) {
+        throw new InboxError(400, 'invalid_request');
+      }
+      const period =
+        q.from !== undefined && q.to !== undefined
+          ? { from: q.from, to: q.to }
+          : { days: q.days ?? 7 };
+      return scoped(auth, (tx) =>
+        botReport(tx, auth.actor, {
+          companyId: q.companyId,
+          ...period,
+          ...(q.by ? { by: q.by } : {}),
+        }),
+      );
     }),
   );
 

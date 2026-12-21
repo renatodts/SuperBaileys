@@ -299,6 +299,41 @@ describe('bot agents through the api', () => {
   });
 });
 
+describe('33-bot-fixes-reports through the api', () => {
+  it('saves the re-entry hours and refuses a bad value with 422 (criterion 12)', async () => {
+    const bruno = await as('bruno');
+    agentId = (await bruno.post('/bot-agents', { companyId: id.x, name: 'Janela' })).json().id;
+    const bad = await bruno.patch(`/bot-agents/${agentId}`, { reentryHours: 0 });
+    expect(bad.statusCode).toBe(422);
+    expect(bad.json()).toMatchObject({ error: 'invalid_reentry' });
+    expect((await bruno.patch(`/bot-agents/${agentId}`, { reentryHours: 6 })).statusCode).toBe(200);
+    expect((await bruno.get(`/bot-agents/${agentId}`)).json().reentryHours).toBe(6);
+  });
+
+  it('reports to admins only, per company, and refuses bad periods (criteria 14-17)', async () => {
+    const bruno = await as('bruno');
+    const ok = await bruno.get(`/bot-reports?companyId=${id.x}`);
+    expect(ok.statusCode).toBe(200);
+    const body = ok.json();
+    expect(body).toMatchObject({ company: { id: id.x, name: 'Padaria' }, by: 'start' });
+    expect(body.totals.runs).toBe(
+      body.agents.reduce((n: number, a: { runs: number }) => n + a.runs, 0),
+    );
+    const custom = await bruno.get(
+      `/bot-reports?companyId=${id.x}&from=2026-12-01&to=2026-12-07&by=end`,
+    );
+    expect(custom.json()).toMatchObject({ from: '2026-12-01', to: '2026-12-07', by: 'end' });
+    for (const q of ['from=2026-12-07&to=2026-12-01', 'from=2026-12-01', 'days=367', 'by=x']) {
+      expect((await bruno.get(`/bot-reports?companyId=${id.x}&${q}`)).statusCode).toBe(400);
+    }
+    expect((await (await as('ana')).get(`/bot-reports?companyId=${id.x}`)).statusCode).toBe(403);
+    expect((await (await as('olga')).get(`/bot-reports?companyId=${id.x}`)).statusCode).toBe(404);
+    expect(
+      (await app.inject({ method: 'GET', url: `/bot-reports?companyId=${id.x}` })).statusCode,
+    ).toBe(401);
+  });
+});
+
 describe('the group bot through the api (25-group-bots criteria 30, 31)', () => {
   it('admins save it, attendants 403, other companies 404, 1:1 404, no session 401', async () => {
     const gconv = await withSystem(owner.db, async (tx) => {
