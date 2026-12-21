@@ -72,15 +72,15 @@ import { z } from 'zod';
 import { auditLogin, registerAccountRoutes } from './accounts-routes.js';
 import { registerAiAdminRoutes } from './ai-admin-routes.js';
 import { type McpDiscover, registerMcpRoutes } from './ai-mcp-routes.js';
-import { registerKbRoutes } from './kb-routes.js';
-import type { PdfOptions } from './pdf-text.js';
 import type { McpOpen } from './ai-mcp-test.js';
 import { registerAiRoutes } from './ai-routes.js';
 import { createTestToolIo } from './ai-web-io.js';
 import { registerBotRoutes } from './bot-routes.js';
 import { registerBrandingRoutes } from './branding-routes.js';
 import { registerCrmRoutes } from './crm-routes.js';
+import { registerKbRoutes } from './kb-routes.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
+import type { PdfOptions } from './pdf-text.js';
 import type { RealtimeHub } from './realtime.js';
 import { registerSalesRoutes } from './sales-routes.js';
 import {

@@ -1,5 +1,6 @@
 import { ERR_PAGE_BLOCKED, ERR_PAGE_TYPE, readPage, type WebOptions } from '@superbaileys/ai';
 import {
+  CONTROL_CHARS,
   cleanExtracted,
   createDocument,
   deleteDocument,
@@ -45,6 +46,8 @@ const parse = <T extends z.ZodTypeAny>(schema: T, v: unknown): z.infer<T> => {
   if (!r.success) throw new InboxError(400, 'invalid_request');
   return r.data;
 };
+
+const CONTROL_ALL = new RegExp(CONTROL_CHARS.source, 'g');
 
 const companyQuery = z.object({ companyId: z.string().uuid() });
 const textBody = z
@@ -229,7 +232,7 @@ export function registerKbRoutes(app: FastifyInstance, c: KbRouteContext): void 
             fallbackTitle: derivedTitle(base, 'Documento PDF'),
             content: text.content,
             truncated: text.truncated,
-            fileName: q.fileName.replace(/[\u0000-\u001f\u007f]/g, '').trim() || 'documento.pdf',
+            fileName: q.fileName.replace(CONTROL_ALL, '').trim() || 'documento.pdf',
           }),
         );
         return reply.code(201).send(created);
