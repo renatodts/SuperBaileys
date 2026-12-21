@@ -219,6 +219,18 @@ export class HistoryPacer {
     source: WaHistoryFetch['source'],
     now = Date.now(),
   ): Promise<number> {
+    return (await this.wait(numberId, source, now)).ms;
+  }
+
+  /**
+   * The same wait as `waitMs`, and why (28-history-progress criterion 9): `capped` when the hourly
+   * cap of `source` set it, with that `cap`; otherwise the interval between requests.
+   */
+  async wait(
+    numberId: string,
+    source: WaHistoryFetch['source'],
+    now = Date.now(),
+  ): Promise<{ ms: number; capped: boolean; cap: number }> {
     const key = WA_HISTORY_KEYS.requests(numberId);
     const hour = 3_600_000;
     await this.redis.zremrangebyscore(key, 0, now - hour);
@@ -228,14 +240,15 @@ export class HistoryPacer {
       .sort((a, b) => a - b);
     // The admin button may spend at most half the hourly budget (criterion 13).
     const cap = source === 'admin' ? Math.floor(this.options.perHour / 2) : this.options.perHour;
-    let wait = 0;
+    let capWait = 0;
     if (times.length >= cap) {
       const freeing = times[times.length - cap];
-      wait = Math.max(wait, (freeing ?? now) + hour - now);
+      capWait = Math.max(0, (freeing ?? now) + hour - now);
     }
     const last = times[times.length - 1];
-    if (last !== undefined) wait = Math.max(wait, last + this.options.intervalMs - now);
-    return Math.max(0, wait);
+    const intervalWait = last !== undefined ? Math.max(0, last + this.options.intervalMs - now) : 0;
+    const ms = Math.max(capWait, intervalWait);
+    return { ms, capped: capWait > 0 && capWait >= intervalWait, cap };
   }
 
   async record(numberId: string, now = Date.now()): Promise<void> {

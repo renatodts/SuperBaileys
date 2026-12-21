@@ -73,7 +73,7 @@ sequenceDiagram
 7. AD-019: the gateway holding the number downloads; a delayed `wa-media-expiry` job marks it unavailable after 24 h.
 8. Status changes (sent, delivered, read, media ready) all come back as `wa-message-update`.
 
-History (AD-045) takes a lane of its own: the gateway turns every `messaging-history.set` into per-chat batches on `wa-history-inbound`, and an attendant's scroll to the top (or the number's "recent history" button) queues `wa-history-<numberId>`, which the lock holder answers one request at a time, paced in Redis. Synced messages carry `payload.history`: they never run the bot or send a read receipt, and wake a conversation only when a customer message is newer than what is stored and under 24 h old.
+History (AD-045) takes a lane of its own: the gateway turns every `messaging-history.set` into per-chat batches on `wa-history-inbound`, and an attendant's scroll to the top (or the number's "recent history" button) queues `wa-history-<numberId>`, which the lock holder answers one request at a time, paced in Redis. Its progress (AD-047) is read, never steered: the worker counts what each batch inserted on `wa_numbers`, the gateway writes why a request waits to `wa:history-wait:<numberId>` and its limits to `wa:history-limits`, and `GET /numbers/history-progress` feeds the Numbers page, which refetches on the realtime kind `history`. Synced messages carry `payload.history`: they never run the bot or send a read receipt, and wake a conversation only when a customer message is newer than what is stored and under 24 h old.
 
 Session status flows the same way on `wa-session-status`. Group metadata and participants flow
 as `wa.group.update` on `wa-group-update` (on session open, on group events and on the first

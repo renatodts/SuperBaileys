@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import {
+  type HistoryProgress,
+  historyBroughtText,
+  historyFailedHint,
+  historyFailedText,
+  historyLive,
+  historyPendingText,
+  historyRequestsText,
+  historyStateText,
+} from '../lib/history';
+
+// 28-history-progress criteria 12-15, 18: the words of the history sync block.
+
+const base: HistoryProgress = {
+  numberId: 'n',
+  state: 'none',
+  conversations: 0,
+  messages: 0,
+  lastBatchAt: null,
+  pending: 0,
+  failed: 0,
+  requestsUsed: 12,
+  requestsPerHour: 40,
+  adminPerHour: 20,
+  waitCap: null,
+  nextWindowAt: null,
+};
+
+describe('history sync texts', () => {
+  it('names each state, with the cap the wait is held to', () => {
+    expect(historyStateText({ ...base, state: 'running' })).toBe('Sincronizando…');
+    expect(historyStateText({ ...base, state: 'waiting', requestsUsed: 20, waitCap: 20 })).toBe(
+      'Em espera: limite por hora atingido (20 de 20 pedidos)',
+    );
+    expect(historyStateText({ ...base, state: 'paused' })).toBe('Pausada: número desconectado');
+    expect(historyStateText({ ...base, state: 'done' })).toBe('Concluída');
+    expect(historyStateText({ ...base, state: 'error' })).toBe('Concluída com falhas');
+    expect(historyStateText(base)).toBe('Nenhum histórico sincronizado ainda');
+  });
+
+  it('uses the singular for 1 (criterion 18)', () => {
+    expect(historyBroughtText({ conversations: 1, messages: 1 })).toBe(
+      '1 conversa · 1 mensagem trazida',
+    );
+    expect(historyBroughtText({ conversations: 12, messages: 340 })).toBe(
+      '12 conversas · 340 mensagens trazidas',
+    );
+    expect(historyBroughtText({ conversations: 0, messages: 0 })).toBe(
+      '0 conversas · 0 mensagens trazidas',
+    );
+    expect(historyPendingText(1)).toBe('1 conversa na fila');
+    expect(historyPendingText(3)).toBe('3 conversas na fila');
+    expect(historyFailedText(1)).toBe('1 conversa sem resposta do celular nas últimas 24 h');
+    expect(historyFailedText(5)).toBe('5 conversas sem resposta do celular nas últimas 24 h');
+  });
+
+  it('shows the hour budget and the button cap, and the retry hint only to managers', () => {
+    expect(historyRequestsText(base)).toBe(
+      'Pedidos na última hora: 12 de 40 (o botão Sincronizar histórico recente usa até 20)',
+    );
+    expect(historyFailedHint(false)).toBe('Confira se o celular está ligado e com internet');
+    expect(historyFailedHint(true)).toContain('peça de novo em Sincronizar histórico recente.');
+  });
+
+  it('keeps refetching only while running or waiting (criterion 15)', () => {
+    expect(historyLive({ state: 'running' })).toBe(true);
+    expect(historyLive({ state: 'waiting' })).toBe(true);
+    expect(historyLive({ state: 'done' })).toBe(false);
+    expect(historyLive({ state: 'paused' })).toBe(false);
+  });
+});

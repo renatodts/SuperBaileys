@@ -145,3 +145,78 @@ test('only the person scrolling to the top asks WhatsApp, never opening (criteri
   await expect.poll(() => posts).toBe(1);
   await expect(chat.getByText('Sincronizando…')).toBeVisible();
 });
+
+// 28-history-progress: the number's history sync block on the Numbers page.
+test('each number shows its history sync block (criteria 12, 14, 17)', async ({ page }) => {
+  await login(page);
+  await page.goto('/numbers');
+  const block = page.getByRole('region', { name: 'Sincronização do histórico' }).first();
+  await expect(block.getByText('1 conversa · 1 mensagem trazida')).toBeVisible();
+  // earlier tests may have left requests waiting (no gateway runs here)
+  await expect(block.getByText(/^(Sincronizando…|Concluída)$/)).toBeVisible();
+  await expect(
+    block.getByText(
+      /^Pedidos na última hora: \d+ de 40 \(o botão Sincronizar histórico recente usa até 20\)$/,
+    ),
+  ).toBeVisible();
+});
+
+test('a waiting sync says when it resumes; a member who cannot manage sees no button (criteria 13, 14, 18)', async ({
+  page,
+}) => {
+  await login(page);
+  const until = new Date(Date.now() + 20 * 60_000);
+  await page.route(/\/api\/numbers$/, async (route) => {
+    const res = await route.fetch();
+    const list = (await res.json()) as { canManage: boolean }[];
+    await route.fulfill({ response: res, json: list.map((n) => ({ ...n, canManage: false })) });
+  });
+  await page.route(/\/api\/numbers\/history-progress$/, async (route) => {
+    const res = await route.fetch();
+    const list = (await res.json()) as Record<string, unknown>[];
+    await route.fulfill({
+      response: res,
+      json: list.map((p) => ({
+        ...p,
+        state: 'waiting',
+        pending: 1,
+        failed: 1,
+        requestsUsed: 20,
+        waitCap: 20,
+        nextWindowAt: until.toISOString(),
+      })),
+    });
+  });
+  await page.goto('/numbers');
+  const block = page.getByRole('region', { name: 'Sincronização do histórico' }).first();
+  await expect(
+    block.getByText('Em espera: limite por hora atingido (20 de 20 pedidos)'),
+  ).toBeVisible();
+  const hhmm = await page.evaluate(
+    (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+    until.toISOString(),
+  );
+  await expect(block.getByText(`Retoma às ${hhmm}`)).toBeVisible();
+  await expect(block.getByText('1 conversa na fila')).toBeVisible();
+  await expect(
+    block.getByText('1 conversa sem resposta do celular nas últimas 24 h'),
+  ).toBeVisible();
+  await expect(
+    block.getByText('Confira se o celular está ligado e com internet', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sincronizar histórico recente' })).toHaveCount(0);
+});
+
+test('a failed progress request leaves the rest of the page working (criterion 16)', async ({
+  page,
+}) => {
+  await login(page);
+  await page.route(/\/api\/numbers\/history-progress$/, (route) =>
+    route.fulfill({ status: 500, json: { error: 'internal' } }),
+  );
+  await page.goto('/numbers');
+  await expect(
+    page.getByText('Não foi possível carregar o progresso do histórico.').first(),
+  ).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Loja' }).first()).toBeVisible();
+});
