@@ -125,8 +125,23 @@ export class FakeSocket implements SocketLike {
 
   /** Chat states sent (43-bot-typing). */
   presences: { state: string; jid: string }[] = [];
+  /** Every presence in order, chat states and number-wide ones (AD-068). */
+  wire: string[] = [];
   async sendPresenceUpdate(state: 'composing' | 'paused', jid: string): Promise<void> {
     this.presences.push({ state, jid });
+    this.wire.push(state);
+  }
+
+  /** Number-wide presences sent (AD-068); `failNextOnline` makes the next one throw. */
+  online: string[] = [];
+  failNextOnline = false;
+  async setOnline(state: 'available' | 'unavailable'): Promise<void> {
+    if (this.failNextOnline) {
+      this.failNextOnline = false;
+      throw new Error('online boom');
+    }
+    this.online.push(state);
+    this.wire.push(state);
   }
 
   async readMessages(keys: WAMessageKey[]): Promise<void> {

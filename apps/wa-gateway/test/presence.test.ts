@@ -3,8 +3,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { Session } from '../src/session.js';
 import { createHarness, FakeSocket, type Harness, targetOf, waitFor } from './harness.js';
 
-// 43-bot-typing criterion 13: the lock holder turns `wa.presence` into one chat state, never
-// `available`, and drops a stale one.
+// 43-bot-typing criterion 13: the lock holder turns `wa.presence` into one chat state and drops
+// a stale one. AD-068: the number is marked `available` just before, `unavailable` on connect
+// and on stop.
 
 let h: Harness;
 const live: Session[] = [];
@@ -39,6 +40,28 @@ const presence = (n: N, to: string, now?: Date) =>
   );
 
 describe('presence in the gateway', () => {
+  it('marks the number offline on connect, online before composing, offline on stop (AD-068)', async () => {
+    const { n, sock } = await connected();
+    await waitFor(() => sock.online.length === 1);
+    expect(sock.online).toEqual(['unavailable']);
+    await presence(n, '5511888887777');
+    await waitFor(() => sock.presences.length === 1);
+    expect(sock.wire).toEqual(['unavailable', 'available', 'composing']);
+    await live.splice(0).at(0)?.stop('shutdown');
+    expect(sock.wire).toEqual(['unavailable', 'available', 'composing', 'unavailable']);
+  });
+
+  it('skips the typing when available fails, without retrying (AD-068)', async () => {
+    const { n, sock } = await connected();
+    await waitFor(() => sock.online.length === 1);
+    sock.failNextOnline = true;
+    await presence(n, '5511888887777');
+    await presence(n, '5511888886666');
+    await new Promise((r) => setTimeout(r, 400));
+    expect(sock.presences).toEqual([]);
+    expect(sock.online).toEqual(['unavailable']);
+  });
+
   it('sends composing to the chat and nothing else (criterion 13)', async () => {
     const { n, sock } = await connected();
     await presence(n, '5511888887777');
@@ -50,7 +73,7 @@ describe('presence in the gateway', () => {
         { state: 'composing', jid: '120363000000000000@g.us' },
       ]),
     );
-    expect(sock.presences.some((p) => p.state === 'available')).toBe(false);
+    expect(sock.online.filter((s) => s === 'available')).toHaveLength(1);
     expect(sock.sent).toHaveLength(0);
   });
 
