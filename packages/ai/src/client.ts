@@ -274,12 +274,18 @@ export function modelNotFound(status: number, text: string): AiError | null {
   if (status === 404) return new AiError('ai_model_not_found');
   if (status !== 400) return null;
   try {
-    const j = JSON.parse(text) as { type?: unknown; code?: unknown; error?: unknown };
+    const j = JSON.parse(text) as {
+      object?: unknown;
+      type?: unknown;
+      code?: unknown;
+      error?: unknown;
+    };
     const e = (j.error && typeof j.error === 'object' ? j.error : j) as {
       type?: unknown;
       code?: unknown;
     };
-    if (e.type === 'invalid_model' || String(e.code) === '1500') {
+    // code 1500 alone only on Mistral's error shape: another provider's 1500 means something else
+    if (e.type === 'invalid_model' || (j.object === 'error' && String(e.code) === '1500')) {
       return new AiError('ai_model_not_found');
     }
   } catch {
