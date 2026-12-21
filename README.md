@@ -279,6 +279,13 @@ Exit codes: `0` ok, `1` invalid input or unknown number, `2` timed out or the li
 > **Keep `WA_SEND_PER_MINUTE` at its default of 20.** Rate limiting cannot guarantee that
 > WhatsApp will allow an account to stay connected. There is no bulk-send command.
 
+History (AD-045): the first link stores the conversations WhatsApp pushes, each with its last
+`WA_HISTORY_PER_CHAT` (30) messages. Older messages are asked on demand, when an attendant scrolls
+to the top of a conversation or an admin presses "recent history" on the number, at most one
+request every `WA_HISTORY_INTERVAL_S` (15) seconds and `WA_HISTORY_PER_HOUR` (40) an hour per
+number (the admin button at most half of it); a request waits `WA_HISTORY_TIMEOUT_S` (45) seconds
+for the phone. Keep these defaults: the full history sync stays off on purpose.
+
 Sends happen at most once: a message interrupted mid-send is reported `failed`
 (`send_interrupted`) and never resent automatically; a message still waiting 24 hours after it was
 queued is reported `failed` (`expired`).
@@ -330,6 +337,14 @@ linking any client's number, and after every Baileys upgrade, run this on a test
    From a third phone, mention the number while the bot is talking: the bot does not answer it,
    and when the flow ends the group is in the waiting queue. Take the group in the panel and
    mention the number again: the bot stays quiet.
+10. History (26-history-sync): link a test number whose phone already has conversations. Within a
+    few minutes the inbox lists them, resolved, each with its recent messages; a chat where the
+    other phone wrote in the last 24 hours and nobody answered is waiting. Open a long
+    conversation and scroll to its top: "Sincronizando…" shows and older messages appear
+    within a minute; the other phone gets no blue ticks for them and no bot answers. Keep
+    scrolling until the panel says there is nothing older, and note how many requests it took.
+    Turn the phone's internet off and scroll up another conversation: after about a minute the
+    panel offers to try again. Report how the phone answered when nothing older existed.
 
 ## Contributing
 

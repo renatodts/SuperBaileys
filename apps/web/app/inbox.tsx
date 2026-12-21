@@ -60,6 +60,7 @@ import type {
   ConversationBot,
   ConversationItem,
   GroupPanel as GroupPanelData,
+  HistoryView,
   InboxView,
   Me,
   TimelineItem,
@@ -88,6 +89,8 @@ type Detail = ConversationItem & {
   canAct: CanAct;
   whatsappUnread?: number;
   bot?: ConversationBot;
+  /** Older WhatsApp history of this chat (26-history-sync criterion 22). */
+  history?: HistoryView | null;
 };
 
 export function Inbox({ me }: { me: Me }) {
@@ -417,6 +420,37 @@ function Chat({
     );
   }, [id, isGroup]);
   const bottom = useRef<HTMLDivElement | null>(null);
+  const timeline = useRef<HTMLDivElement | null>(null);
+  // Older history (26-history-sync criteria 21, 22): the last state seen, and loads in flight.
+  const historyState = useRef<HistoryView['state'] | null>(null);
+  const loadingOlder = useRef(false);
+  const askedHistory = useRef(false);
+  // Every stored page is loaded: a refresh of the newest page no longer turns "older" back on
+  // (review finding 1).
+  const reachedTop = useRef(false);
+  // When the person last moved the timeline themselves; the scroll to the bottom on open is not
+  // a request (criterion 21, review finding 2).
+  const userScrollAt = useRef(0);
+  const attachTimeline = useCallback((el: HTMLDivElement | null) => {
+    timeline.current = el;
+    if (!el || el.dataset.userScroll) return;
+    el.dataset.userScroll = '1';
+    const mark = () => {
+      userScrollAt.current = Date.now();
+    };
+    for (const name of ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const) {
+      el.addEventListener(name, mark, { passive: true });
+    }
+  }, []);
+  const loadOlderRef = useRef<() => Promise<void>>(async () => undefined);
+  useEffect(() => {
+    // another conversation: its own history state (`id` is the reason this runs)
+    void id;
+    historyState.current = null;
+    askedHistory.current = false;
+    reachedTop.current = false;
+    userScrollAt.current = 0;
+  }, [id]);
 
   const readPausedUntil = useRef(0);
   const refresh = useCallback(
@@ -427,6 +461,13 @@ function Chat({
           api<{ items: TimelineItem[]; hasMore: boolean }>(`/conversations/${id}/messages`),
         ]);
         setDetail(d);
+        // An answer from WhatsApp landed above what is shown: bring it in (criterion 22).
+        const before = historyState.current;
+        historyState.current = d.history?.state ?? null;
+        if (before === 'requested' && historyState.current !== 'requested') {
+          askedHistory.current = false;
+          setTimeout(() => void loadOlderRef.current(), 0);
+        }
         setMessages((prev) => {
           // keep older pages already loaded
           const older = (prev ?? []).filter(
@@ -436,7 +477,7 @@ function Chat({
           );
           return [...older, ...page.items];
         });
-        setHasMore((h) => h || page.hasMore);
+        setHasMore((h) => (reachedTop.current ? h : h || page.hasMore));
         if (
           (trigger || Date.now() >= readPausedUntil.current) &&
           shouldCallRead({
@@ -506,12 +547,60 @@ function Chat({
 
   async function loadOlder() {
     const first = messages?.[0];
-    if (!first) return;
-    const page = await api<{ items: TimelineItem[]; hasMore: boolean }>(
-      `/conversations/${id}/messages?before=${first.id}`,
-    );
-    setMessages((prev) => [...page.items, ...(prev ?? [])]);
-    setHasMore(page.hasMore);
+    if (!first || loadingOlder.current) return;
+    loadingOlder.current = true;
+    const el = timeline.current;
+    const height = el?.scrollHeight ?? 0;
+    try {
+      const page = await api<{ items: TimelineItem[]; hasMore: boolean }>(
+        `/conversations/${id}/messages?before=${first.id}`,
+      );
+      setMessages((prev) => [
+        ...page.items.filter((m) => !(prev ?? []).some((p) => p.id === m.id)),
+        ...(prev ?? []),
+      ]);
+      setHasMore(page.hasMore);
+      reachedTop.current = !page.hasMore;
+      // keep the message the person was reading in place
+      requestAnimationFrame(() => {
+        if (el) el.scrollTop += el.scrollHeight - height;
+      });
+    } catch (err) {
+      setError(err instanceof ApiError ? errorText(err.code) : errorText(undefined));
+    } finally {
+      loadingOlder.current = false;
+    }
+  }
+  loadOlderRef.current = loadOlder;
+
+  /** Asks WhatsApp for older messages of this chat (26-history-sync criteria 21, 22). */
+  async function requestHistory() {
+    setError(null);
+    try {
+      const r = await api<{ history: HistoryView }>(`/conversations/${id}/history`, {
+        method: 'POST',
+      });
+      historyState.current = r.history.state;
+      setDetail((d) => (d ? { ...d, history: r.history } : d));
+    } catch (err) {
+      setError(err instanceof ApiError ? errorText(err.code) : errorText(undefined));
+    }
+  }
+
+  /** Scrolling to the top loads the next page, then asks WhatsApp once (criterion 21). */
+  function onTimelineScroll() {
+    const el = timeline.current;
+    if (!el || el.scrollTop > 40 || el.scrollHeight <= el.clientHeight) return;
+    if (Date.now() - userScrollAt.current > 1500) return;
+    if (hasMore) {
+      void loadOlder();
+      return;
+    }
+    const state = detail?.history?.state;
+    if ((state === 'idle' || state === 'failed') && !askedHistory.current) {
+      askedHistory.current = true;
+      void requestHistory();
+    }
   }
 
   async function act(path: string, body?: unknown): Promise<boolean> {
@@ -962,11 +1051,15 @@ function Chat({
           onClose={closePanel}
         />
       )}
-      <div className="timeline">
-        {hasMore && (
+      <div className="timeline" ref={attachTimeline} onScroll={onTimelineScroll}>
+        {hasMore ? (
           <button type="button" onClick={() => void loadOlder()} style={{ alignSelf: 'center' }}>
             Mensagens anteriores
           </button>
+        ) : (
+          detail.history && (
+            <HistoryTop state={detail.history.state} onRequest={() => void requestHistory()} />
+          )
         )}
         {messages.map((m, i) => (
           <Bubble
@@ -1449,5 +1542,33 @@ function ResolveBotDialog({
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** The top of the timeline once no stored page is left (26-history-sync criterion 22). */
+function HistoryTop({ state, onRequest }: { state: HistoryView['state']; onRequest: () => void }) {
+  if (state === 'requested')
+    return (
+      <p className="history-top" role="status">
+        Sincronizando…
+      </p>
+    );
+  if (state === 'exhausted')
+    return <p className="history-top muted">Não há mensagens mais antigas no WhatsApp.</p>;
+  if (state === 'failed')
+    return (
+      <div className="history-top">
+        <p className="muted">Não foi possível buscar mensagens anteriores agora.</p>
+        <button type="button" onClick={onRequest}>
+          Tentar de novo
+        </button>
+      </div>
+    );
+  return (
+    <div className="history-top">
+      <button type="button" onClick={onRequest}>
+        Buscar mensagens anteriores
+      </button>
+    </div>
   );
 }

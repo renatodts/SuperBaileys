@@ -206,10 +206,12 @@ async function phoneOnlyContact(tx: Tx, companyId: string, ...forms: (Form | nul
  * the company holds it, so a split person never makes a message fail (criterion 9, break C2).
  * On `fromMe` the alternate is the business's own id and is ignored (criterion 22, break H3).
  */
-async function findOrCreateContact(tx: Tx, e: InboundMessage) {
+async function findOrCreateContact(tx: Tx, e: InboundMessage, history = false) {
   const primary = formOf(e.chatJid);
   if (!primary) return null;
-  const altCandidate = e.fromMe ? null : formOf(e.chatJidAlt);
+  // A history chat's alternate comes from WhatsApp's chat record, not from the message, so it is
+  // the counterpart's own id even on the business's messages (26-history-sync criterion 4).
+  const altCandidate = e.fromMe && !history ? null : formOf(e.chatJidAlt);
   const alt = altCandidate && altCandidate.col !== primary.col ? altCandidate : null;
   const name = !e.fromMe && e.pushName ? e.pushName : null;
 
@@ -261,159 +263,192 @@ async function findOrCreateContact(tx: Tx, e: InboundMessage) {
   return contact;
 }
 
+/** How a message synced from WhatsApp's history is stored (26-history-sync criteria 5, 6, AD-045). */
+export interface HistoryMode {
+  /** The batch allows this message to wake the conversation: a customer message after the business's last one. */
+  mayWake: boolean;
+  now: Date;
+}
+
+/** A synced customer message wakes a conversation only when this recent (criterion 6). */
+export const HISTORY_WAKE_MS = 24 * 3600 * 1000;
+
 /**
  * Stores one `wa.message.inbound` (criteria 9-11, 22). Idempotent on `(number, waMessageId)`.
  * Returns what changed, or null when the number no longer exists or the chat is not 1:1.
+ * With `history`, the message comes from WhatsApp's history (26-history-sync): marked
+ * `payload.history`, its media waits for "Baixar", and it changes the conversation's status,
+ * owner and unread count only when it is a recent customer message newer than what is stored.
  */
 export async function ingestInbound(
   appDb: Db,
   e: InboundMessage,
-  options: { mediaMaxBytes?: number } = {},
+  options: { mediaMaxBytes?: number; history?: HistoryMode } = {},
 ): Promise<Changed | null> {
-  return withTenant(appDb, tenantCtx(e), async (tx) => {
-    const [number] = await tx
-      .select({ id: waNumbers.id })
-      .from(waNumbers)
-      .where(eq(waNumbers.id, e.numberId));
-    if (!number) return null;
-    const isGroup = isGroupJid(e.chatJid);
-    // A group is its own counterpart: never a CRM contact (24-wa-groups criteria 3, 4, 35).
-    const group = isGroup
-      ? await ensureGroup(
-          tx,
-          { agencyId: e.agencyId, companyId: e.companyId, numberId: e.numberId },
-          e.chatJid,
-        )
-      : null;
-    if (isGroup && !e.fromMe && !e.sender) return null;
-    const contact = group ? null : await findOrCreateContact(tx, e);
-    if (!group && !contact) return null;
-    if (group && e.sender) {
-      await touchParticipant(tx, group, {
-        jid: e.sender.jid,
-        altJid: e.sender.altJid,
-        name: e.fromMe ? null : e.sender.pushName,
-      });
-    }
-    const wakes = group ? groupWakes(e) : !e.fromMe;
-    const at = new Date(e.timestamp * 1000);
-    const basePreview = previewOf({
-      kind: e.kind,
-      text: e.text,
-      caption: e.caption,
-      media: e.media as MessageContent['media'],
+  return withTenant(appDb, tenantCtx(e), (tx) => ingestInboundTx(tx, e, options));
+}
+
+export async function ingestInboundTx(
+  tx: Tx,
+  e: InboundMessage,
+  options: { mediaMaxBytes?: number; history?: HistoryMode },
+): Promise<Changed | null> {
+  const history = options.history;
+  const [number] = await tx
+    .select({ id: waNumbers.id })
+    .from(waNumbers)
+    .where(eq(waNumbers.id, e.numberId));
+  if (!number) return null;
+  const isGroup = isGroupJid(e.chatJid);
+  // A group is its own counterpart: never a CRM contact (24-wa-groups criteria 3, 4, 35).
+  const group = isGroup
+    ? await ensureGroup(
+        tx,
+        { agencyId: e.agencyId, companyId: e.companyId, numberId: e.numberId },
+        e.chatJid,
+      )
+    : null;
+  if (isGroup && !e.fromMe && !e.sender) return null;
+  const contact = group ? null : await findOrCreateContact(tx, e, !!history);
+  if (!group && !contact) return null;
+  if (group && e.sender) {
+    await touchParticipant(tx, group, {
+      jid: e.sender.jid,
+      altJid: e.sender.altJid,
+      name: e.fromMe ? null : e.sender.pushName,
     });
-    const who = group && !e.fromMe ? await senderLabel(tx, e.companyId, group, e) : null;
-    const preview = (who ? `${who}: ${basePreview}` : basePreview).slice(0, 120);
-
-    await tx
-      .insert(conversations)
-      .values({
-        agencyId: e.agencyId,
-        companyId: e.companyId,
-        waNumberId: e.numberId,
-        ...(group ? { groupId: group.id } : { contactId: contact?.id }),
-        // A chat the business opened from the phone waits for the customer to answer; group
-        // chatter starts resolved unless it calls for the business (criterion 7).
-        status: wakes ? 'waiting' : 'resolved',
-        lastMessageAt: at,
-        lastMessagePreview: preview,
-      })
-      .onConflictDoNothing();
-    const [conversation] = await tx
-      .select({ id: conversations.id })
+  }
+  const at = new Date(e.timestamp * 1000);
+  const liveWakes = group ? groupWakes(e) : !e.fromMe;
+  const counterpart = group
+    ? eq(conversations.groupId, group.id)
+    : eq(conversations.contactId, contact?.id ?? '');
+  let wakes = liveWakes;
+  if (history) {
+    // Only a recent customer message newer than everything stored is news (criteria 5, 6).
+    const [prev] = await tx
+      .select({ lastMessageAt: conversations.lastMessageAt })
       .from(conversations)
-      .where(
-        and(
-          eq(conversations.waNumberId, e.numberId),
-          group
-            ? eq(conversations.groupId, group.id)
-            : eq(conversations.contactId, contact?.id ?? ''),
-        ),
-      );
-    if (!conversation) throw new Error('conversation vanished during upsert');
-
-    const payload: Record<string, unknown> = {};
-    // The chat WhatsApp delivered it on: a read receipt goes back there (07-read-receipts door 1).
-    if (!e.fromMe) payload.chatJid = e.chatJid;
-    if (e.caption) payload.caption = e.caption;
-    if (e.media) {
-      // A fetchable file starts `pending` (or `too_large`); 04-inbox-media criteria 1, 4. In a
-      // group, images and stickers download as in a one-to-one chat; other files wait for an
-      // attendant's "Baixar" (24-wa-groups criterion 29, Renato 2026-12-21; AD-043).
-      const status = initialMediaStatus(
-        e.kind,
-        e.media as InboundMedia,
-        options.mediaMaxBytes ?? 64 * 1024 * 1024,
-      );
-      const groupStatus =
-        group && status === 'pending' && !groupAutoFetch(e.kind) ? 'on_demand' : status;
-      payload.media = groupStatus ? { ...e.media, status: groupStatus } : e.media;
-    }
-    if (group) {
-      if (e.sender) {
-        payload.sender = {
-          jid: e.sender.jid,
-          ...(e.sender.altJid ? { altJid: e.sender.altJid } : {}),
-          ...(!e.fromMe && e.sender.pushName ? { name: e.sender.pushName.slice(0, 100) } : {}),
-        };
-      }
-      if (e.mentions?.length) payload.mentions = e.mentions;
-      if (e.mentionsMe) payload.mentionsMe = true;
-      if (e.mentionAll) payload.mentionAll = true;
-      if (e.repliesToMe) payload.repliesToMe = true;
-      if (e.quotedParticipant) payload.quotedParticipant = e.quotedParticipant;
-    }
-    if (e.location) payload.location = e.location;
-    if (e.quotedId) payload.quotedId = e.quotedId;
-    if (e.forwardingScore && e.forwardingScore > 0)
-      payload.forwarded = { score: e.forwardingScore };
-    const inserted = await tx
-      .insert(messages)
-      .values({
-        agencyId: e.agencyId,
-        companyId: e.companyId,
-        conversationId: conversation.id,
-        waNumberId: e.numberId,
-        waMessageId: e.waMessageId,
-        direction: e.fromMe ? 'out' : 'in',
-        authorType: e.fromMe ? 'phone' : 'contact',
-        kind: e.kind,
-        text: e.text ?? null,
-        payload,
-        status: e.fromMe ? 'sent' : null,
-        waTimestamp: at,
-        createdAt: at,
-      })
-      .onConflictDoNothing()
-      .returning({ id: messages.id });
-    if (inserted.length === 0) return null; // a repeat: nothing changed
-
-    await tx
-      .update(conversations)
-      .set({
-        lastMessageAt: sql`greatest(${conversations.lastMessageAt}, ${at.toISOString()}::timestamptz)`,
-        lastMessagePreview: sql`case when ${conversations.lastMessageAt} <= ${at.toISOString()}::timestamptz then ${preview} else ${conversations.lastMessagePreview} end`,
-        updatedAt: new Date(),
-        ...(e.fromMe
-          ? {}
-          : !wakes
-            ? // Group chatter: counted, but a resolved group stays resolved (criteria 8, 37).
-              { unreadCount: sql`${conversations.unreadCount} + 1` }
-            : {
-                unreadCount: sql`${conversations.unreadCount} + 1`,
-                // A new customer message reopens a resolved conversation (criterion 11).
-                status: sql`case when ${conversations.status} = 'resolved' then 'waiting'::conversation_status else ${conversations.status} end`,
-                ownerType: sql`case when ${conversations.status} = 'resolved' then 'none'::owner_type else ${conversations.ownerType} end`,
-                ownerUserId: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.ownerUserId} end`,
-                resolvedAt: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.resolvedAt} end`,
-                // A reopened conversation lets the bot answer again (11-bot criterion 14).
-                botHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.botHold} end`,
-              }),
-      })
-      .where(eq(conversations.id, conversation.id));
-    return { agencyId: e.agencyId, companyId: e.companyId, conversationId: conversation.id };
+      .where(and(eq(conversations.waNumberId, e.numberId), counterpart));
+    wakes =
+      liveWakes &&
+      history.mayWake &&
+      at.getTime() >= history.now.getTime() - HISTORY_WAKE_MS &&
+      (!prev || at > prev.lastMessageAt);
+  }
+  const basePreview = previewOf({
+    kind: e.kind,
+    text: e.text,
+    caption: e.caption,
+    media: e.media as MessageContent['media'],
   });
+  const who = group && !e.fromMe ? await senderLabel(tx, e.companyId, group, e) : null;
+  const preview = (who ? `${who}: ${basePreview}` : basePreview).slice(0, 120);
+
+  await tx
+    .insert(conversations)
+    .values({
+      agencyId: e.agencyId,
+      companyId: e.companyId,
+      waNumberId: e.numberId,
+      ...(group ? { groupId: group.id } : { contactId: contact?.id }),
+      // A chat the business opened from the phone waits for the customer to answer; group
+      // chatter starts resolved unless it calls for the business (criterion 7).
+      status: wakes ? 'waiting' : 'resolved',
+      lastMessageAt: at,
+      lastMessagePreview: preview,
+    })
+    .onConflictDoNothing();
+  const [conversation] = await tx
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(and(eq(conversations.waNumberId, e.numberId), counterpart));
+  if (!conversation) throw new Error('conversation vanished during upsert');
+
+  const payload: Record<string, unknown> = {};
+  // Never a read receipt for it (26-history-sync criterion 8, `unmarkedInbound`).
+  if (history) payload.history = true;
+  // The chat WhatsApp delivered it on: a read receipt goes back there (07-read-receipts door 1).
+  if (!e.fromMe) payload.chatJid = e.chatJid;
+  if (e.caption) payload.caption = e.caption;
+  if (e.media) {
+    // A fetchable file starts `pending` (or `too_large`); 04-inbox-media criteria 1, 4. In a
+    // group, images and stickers download as in a one-to-one chat; other files wait for an
+    // attendant's "Baixar" (24-wa-groups criterion 29, Renato 2026-12-21; AD-043).
+    const status = initialMediaStatus(
+      e.kind,
+      e.media as InboundMedia,
+      options.mediaMaxBytes ?? 64 * 1024 * 1024,
+    );
+    // A synced file waits for "Baixar" in every chat (26-history-sync criterion 10).
+    const groupStatus =
+      status === 'pending' && (history || (group && !groupAutoFetch(e.kind)))
+        ? 'on_demand'
+        : status;
+    payload.media = groupStatus ? { ...e.media, status: groupStatus } : e.media;
+  }
+  if (group) {
+    if (e.sender) {
+      payload.sender = {
+        jid: e.sender.jid,
+        ...(e.sender.altJid ? { altJid: e.sender.altJid } : {}),
+        ...(!e.fromMe && e.sender.pushName ? { name: e.sender.pushName.slice(0, 100) } : {}),
+      };
+    }
+    if (e.mentions?.length) payload.mentions = e.mentions;
+    if (e.mentionsMe) payload.mentionsMe = true;
+    if (e.mentionAll) payload.mentionAll = true;
+    if (e.repliesToMe) payload.repliesToMe = true;
+    if (e.quotedParticipant) payload.quotedParticipant = e.quotedParticipant;
+  }
+  if (e.location) payload.location = e.location;
+  if (e.quotedId) payload.quotedId = e.quotedId;
+  if (e.forwardingScore && e.forwardingScore > 0) payload.forwarded = { score: e.forwardingScore };
+  const inserted = await tx
+    .insert(messages)
+    .values({
+      agencyId: e.agencyId,
+      companyId: e.companyId,
+      conversationId: conversation.id,
+      waNumberId: e.numberId,
+      waMessageId: e.waMessageId,
+      direction: e.fromMe ? 'out' : 'in',
+      authorType: e.fromMe ? 'phone' : 'contact',
+      kind: e.kind,
+      text: e.text ?? null,
+      payload,
+      status: e.fromMe ? 'sent' : null,
+      waTimestamp: at,
+      createdAt: at,
+    })
+    .onConflictDoNothing()
+    .returning({ id: messages.id });
+  if (inserted.length === 0) return null; // a repeat: nothing changed
+
+  await tx
+    .update(conversations)
+    .set({
+      lastMessageAt: sql`greatest(${conversations.lastMessageAt}, ${at.toISOString()}::timestamptz)`,
+      lastMessagePreview: sql`case when ${conversations.lastMessageAt} <= ${at.toISOString()}::timestamptz then ${preview} else ${conversations.lastMessagePreview} end`,
+      updatedAt: new Date(),
+      ...(e.fromMe || (history && !wakes)
+        ? {}
+        : !wakes
+          ? // Group chatter: counted, but a resolved group stays resolved (criteria 8, 37).
+            { unreadCount: sql`${conversations.unreadCount} + 1` }
+          : {
+              unreadCount: sql`${conversations.unreadCount} + 1`,
+              // A new customer message reopens a resolved conversation (criterion 11).
+              status: sql`case when ${conversations.status} = 'resolved' then 'waiting'::conversation_status else ${conversations.status} end`,
+              ownerType: sql`case when ${conversations.status} = 'resolved' then 'none'::owner_type else ${conversations.ownerType} end`,
+              ownerUserId: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.ownerUserId} end`,
+              resolvedAt: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.resolvedAt} end`,
+              // A reopened conversation lets the bot answer again (11-bot criterion 14).
+              botHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.botHold} end`,
+            }),
+    })
+    .where(eq(conversations.id, conversation.id));
+  return { agencyId: e.agencyId, companyId: e.companyId, conversationId: conversation.id };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -938,6 +973,8 @@ const unmarkedInbound = (conversationId: string) =>
     isNull(messages.waReadSentAt),
     isNotNull(messages.waMessageId),
     sql`${messages.payload} ? 'chatJid'`,
+    // Synced history never sends a read receipt (26-history-sync criterion 8, AD-045).
+    sql`not (${messages.payload} ? 'history')`,
   );
 
 /** The newest unmarked customer messages the caller may mark now, or null (criteria 3-8). */
