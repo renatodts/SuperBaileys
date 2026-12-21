@@ -280,3 +280,12 @@ None - the request has no capture.
 ## Sources
 
 - Dashboard Backlog `zpa48cjbfwtligjv06d3`, Renato, with its 2026-12-21 ingest note - binding - scope (a)-(d), media, must-nots
+
+## Fixes after merge
+
+- 2026-12-21, first production test: 5 of 6 on-demand requests got no answer from the phone
+  (only `history request timed out` in the gateway log). Fix: an unanswered one-to-one request
+  asks once more under the chat's other form (phone number or LID), only when the pacing allows
+  it at once and counted in it, so a request costs WhatsApp at most two asks; every ask logs its
+  jid form, whether an alt exists, the anchor's direction and age (no jid, AD-006); the failed
+  state tells the attendant to keep WhatsApp open on the phone.

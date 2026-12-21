@@ -1558,7 +1558,10 @@ function HistoryTop({ state, onRequest }: { state: HistoryView['state']; onReque
   if (state === 'failed')
     return (
       <div className="history-top">
-        <p className="muted">Não foi possível buscar mensagens anteriores agora.</p>
+        <p className="muted">
+          O celular não respondeu. Deixe o WhatsApp aberto no celular, com internet, e tente de
+          novo.
+        </p>
         <button type="button" onClick={onRequest}>
           Tentar de novo
         </button>

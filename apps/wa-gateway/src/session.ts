@@ -17,6 +17,7 @@ import {
   WA_QR_TTL_S,
   WA_READ_MAX_AGE_MS,
   WA_SENT_TTL_S,
+  type WaHistoryFetch,
   type WaMediaFetch,
   type WaSend,
   type WaSessionStatus,
@@ -60,6 +61,7 @@ import {
   DEFAULT_HISTORY_OPTIONS,
   type HistoryOptions,
   HistoryPacer,
+  historyRequestLog,
   PendingAnswers,
   requestJids,
 } from './history.js';
@@ -109,6 +111,8 @@ export interface NumberTarget {
 }
 
 export const HEARTBEAT_MS = 30_000;
+/** Extra life of a history pending key, so a re-run between two asks never asks a third time. */
+const PENDING_GRACE_MS = 10_000;
 
 /** Phone digits from a creds `me.id` such as `5511999998888:12@s.whatsapp.net`. */
 export const phoneOf = (jid: string | undefined): string | undefined => {
@@ -637,7 +641,7 @@ export class Session {
 
   /**
    * One `wa.history.fetch` (criteria 11-18): waits for the number's pacing, asks WhatsApp once
-   * (never again for a re-run within the timeout), then publishes the answer, `timeout` or `failed`.
+   * (once more under the chat's other form when unanswered; never again for a re-run), then publishes the answer, `timeout` or `failed`.
    */
   private async processHistory(job: Job, token?: string): Promise<void> {
     const parsed = waHistoryFetchSchema.safeParse(job.data);
@@ -650,7 +654,8 @@ export class Session {
     const { timeoutMs } = this.historyOptions;
     const pendingKey = WA_HISTORY_KEYS.pending(f.conversationId);
     const sentAt = Number(await this.deps.redis.get(pendingKey)) || 0;
-    const rerun = sentAt > 0 && Date.now() - sentAt < timeoutMs;
+    // A live pending key means WhatsApp was already asked: wait out the rest, never ask again.
+    const rerun = sentAt > 0;
     if (!rerun) {
       const wait = await this.pacer.waitMs(f.numberId, f.source);
       if (wait > 0) {
@@ -663,11 +668,13 @@ export class Session {
     const jids = requestJids(f);
     const answer = this.pendingHistory.wait(
       jids,
-      rerun ? timeoutMs - (Date.now() - sentAt) : timeoutMs,
+      rerun ? Math.max(0, timeoutMs - (Date.now() - sentAt)) : timeoutMs,
     );
     if (!rerun) {
       await this.pacer.record(f.numberId);
-      await this.deps.redis.set(pendingKey, String(Date.now()), 'PX', timeoutMs);
+      // The grace covers the moment between the first wait's end and the other form's ask.
+      await this.deps.redis.set(pendingKey, String(Date.now()), 'PX', timeoutMs + PENDING_GRACE_MS);
+      this.log.info(historyRequestLog(f, f.chatJid), 'history requested');
       try {
         await this.sock.fetchMessageHistory(
           f.count,
@@ -685,8 +692,18 @@ export class Session {
         return;
       }
     }
-    const chat: ChatHistory | null = await answer;
+    let chat: ChatHistory | null | 'failed' = await answer;
+    // The phone may keep a one-to-one chat under its other form (phone number or LID) and then
+    // ignores the request: ask once more under that form, inside the same pacing (AD-045).
+    if (!chat && !rerun && f.chatJidAlt) chat = await this.askAlt(f, jids, timeoutMs);
     await this.deps.redis.del(pendingKey);
+    if (chat === 'failed') {
+      await this.publishAnswer(ctx, f.chatJid, [], now(), {
+        conversationId: f.conversationId,
+        outcome: 'failed',
+      });
+      return;
+    }
     if (!chat) {
       this.log.info({ conversationId: f.conversationId }, 'history request timed out');
       await this.publishAnswer(ctx, f.chatJid, [], now(), {
@@ -705,6 +722,46 @@ export class Session {
       outcome: a.outcome,
       ...(a.oldest ? { oldest: a.oldest } : {}),
     });
+  }
+
+  /**
+   * The second and last ask of a request, under the chat's other form, once the pacing allows it
+   * now (never a wait: the job is already holding its turn). Null when it is not sent or not
+   * answered, `failed` when the ask throws. The wait starts first, so a late answer to the first
+   * ask is still matched.
+   */
+  private async askAlt(
+    f: WaHistoryFetch,
+    jids: string[],
+    timeoutMs: number,
+  ): Promise<ChatHistory | null | 'failed'> {
+    const alt = f.chatJidAlt;
+    if (!alt || !this.open || !this.sock) return null;
+    const answer = this.pendingHistory.wait(jids, timeoutMs);
+    if ((await this.pacer.waitMs(f.numberId, f.source)) > 0) {
+      this.pendingHistory.cancel(jids);
+      return null;
+    }
+    await this.pacer.record(f.numberId);
+    await this.deps.redis.set(
+      WA_HISTORY_KEYS.pending(f.conversationId),
+      String(Date.now()),
+      'PX',
+      timeoutMs,
+    );
+    this.log.info(historyRequestLog(f, alt), 'history requested under the other form');
+    try {
+      await this.sock.fetchMessageHistory(
+        f.count,
+        { remoteJid: alt, id: f.anchor.waMessageId, fromMe: f.anchor.fromMe },
+        f.anchor.timestampMs,
+      );
+    } catch (err) {
+      this.pendingHistory.cancel(jids);
+      this.log.warn({ err: { message: (err as Error).message } }, 'history request failed');
+      return 'failed';
+    }
+    return answer;
   }
 
   private async publishAnswer(
