@@ -95,6 +95,7 @@ Before planning or building a screen, read `.specs/ui-guidelines.md` (AD-037).
 - 39-mistral-preset (Mistral AI connection preset: Voxtral audio transcription and chat models; AD-055): delivered through a pull request (2026-12-21); `plan.md` and `review.md` record its gates.
 - 40-mistral-mp3 (Mistral transcription audio converted to MP3 in the worker, provider refusals logged with status and message; AD-056): delivered through a pull request (2026-12-21); `plan.md` and `review.md` record its gates.
 - 42-cloudflare-preset (Cloudflare Workers AI connection preset: free Whisper transcription and chat models; AD-058): delivered through a pull request (2026-12-21); `plan.md` and `review.md` record its gates.
+- 44-mention-preview (the chat list preview of a group message names each mention as the conversation does, instead of the raw LID or phone digits; follows AD-043): delivered through a pull request (2026-12-21); `plan.md` and `review.md` record its gates.
 
 ## Backlog
 
