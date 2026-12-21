@@ -579,10 +579,10 @@ describe('S1: the AI step on a real conversation', () => {
     expect(again.schedule.ai).toBeUndefined();
   });
 
-  it('the AI messages count in the agent message limit (40)', async () => {
+  it('the AI messages count in the agent message limit (40; 33-bot-fixes-reports criterion 5)', async () => {
     await inX((tx) => updateAgent(tx, actor, mainId, { maxMessages: 1 }));
     const ref = await aiTurnFor('oi');
-    await applyAiTurn(
+    const out = await applyAiTurn(
       app.db,
       ref,
       { aiAgentName: 'V', stepId: 'vendas' },
@@ -590,17 +590,10 @@ describe('S1: the AI step on a real conversation', () => {
         choice: { kind: 'reply', text: 'um' },
       },
     );
-    const next = await aiTurnFor('dois?');
-    const out = await applyAiTurn(
-      app.db,
-      next,
-      { aiAgentName: 'V', stepId: 'vendas' },
-      {
-        choice: { kind: 'reply', text: 'dois' },
-      },
-    );
-    expect(out.sends).toEqual([]);
+    // the reply that uses the last allowed message ends the run at once
+    expect(out.sends.map((s) => s.text)).toEqual(['um']);
     expect((await runOf((await conv()).id))?.endReason).toBe('limit');
+    expect((await customer('dois?')).out.schedule.ai).toBeUndefined();
   });
 
   it('usage rows past 90 days are deleted on write (23)', async () => {
