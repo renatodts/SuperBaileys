@@ -1,6 +1,6 @@
 # Audio transcription
 
-**Approved**: pending
+**Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions: 1. Apply Q4 option A everywhere ... 2. Make criterion 3 match door 2: the job id is `transcribe-<messageId>-<attempt>` ... 3. Add the Q8 rows (a) to (d) to the \"Must never\" table ... 4. For LGPD transparency, the \"Transcrição\" tab shows a line saying the company's audios are sent to the provider of the chosen AI connection. The usage table (criterion 25) shows minutes alongside tokens. 5. Record Q1 to Q8 in `## Answers`, set every Assumptions row to confirmed (y), and set `**Approved**:` with today's date" - conditions carried by criteria 1, 3, 10, 25, 28, the Must never rows and AD-046 - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
@@ -33,7 +33,11 @@ audio minutes each company may transcribe per month on the connection, as they c
 | Must never | Mechanism | Criterion |
 | --- | --- | --- |
 | Audio of a company that did not turn transcription on reaches a provider | `queueTranscription` reads the company's `ai_transcription` row in the same transaction that marks the message `pending`; the job re-reads it before calling | 3, 9 |
-| Audio of a contact marked "no bot / no AI" (`contacts.bot_disabled`) reaches a provider (AD-035: those contacts never reach a model) | `queueTranscription` and the job both refuse with `contact_no_ai` | 10 |
+| The transcript of a contact marked "no bot" (`contacts.bot_disabled`) is read by a bot or AI agent turn | the existing AD-035/AD-036 entry checks stop every bot and AI turn for those contacts before any context is built; transcription itself is governed by the company switch (AD-046) | 10 |
+| History-synced audio is transcribed automatically | `queueTranscription` runs only from a live `stored` media result or a send; history media is `on_demand` and reaches it only after "Baixar" + "Transcrever" or a live store | 3 |
+| A transcript reaches WhatsApp or the customer, or a flow bot matches on it | it lives only in `payload.transcript`; nothing in the send path or `bot-engine` flow matching reads it; only the timeline and `contextText` do | 17, 28 |
+| A company's audio goes to another agency's connection or another model | the job loads the connection and model only through the company's `ai_transcription` row (composite FK `(connection_id, agency_id)`), never from the job payload | 9 |
+| A deleted message or contact leaves a copy of its transcript | the transcript lives only in `messages.payload`; logs, caches and `ai_usage` hold no text | 6, 22 |
 | A company spends past the audio minutes its agency allowed | the job checks the company's month of `ai_usage.audio_seconds` against `monthly_audio_minutes_per_company` before every call; 0 blocks | 13, 14 |
 | A repeated request or a duplicate job pays the provider twice for one audio | each request has its own `attempt`; the job calls only while the stored transcript is `pending` with its `attempt`, and writes once (`where status = pending and attempt = <its attempt>`); a timeout is retried at most once and counts against the cap (a crash during a call can still repeat that one call) | 11, 12, 14 |
 | A slow or hung provider holds the inbox or the bot | its own `transcribe` queue; one call per company in flight per process slot set (`takeSlot`, 2 per company); 60 s timeout; the bot waits at most 30 s | 12, 20 |
@@ -146,7 +150,7 @@ timeline after 10 minutes, so "Tentar de novo" appears (criterion 16).
 | --- | --- | --- | --- | --- |
 | `GET /companies/:id/transcription` | - | `{ enabled, connectionId, model, usedSeconds, limitMinutes }` | 200; 401; 403 `forbidden` (not admin); 404 | admins of the company, masters |
 | `PUT /companies/:id/transcription` | `{ enabled, connectionId, model }` | same as GET | 200; 400 `invalid_body`, `model_required`, `connection_required`; 404 `connection_not_found`; 401; 403; 404 | admins of the company, masters |
-| `POST /messages/:id/transcription` | - | `{ transcript: { status: 'pending' } }` | 202; 401; 404 (invisible or missing); 409 `transcription_off`, `transcript_busy` (pending), `transcript_done`; 422 `not_audio`, `media_not_stored`, `contact_no_ai`, `audio_too_long`; 429 `audio_budget_exhausted` | anyone who can see the conversation |
+| `POST /messages/:id/transcription` | - | `{ transcript: { status: 'pending' } }` | 202; 401; 404 (invisible or missing); 409 `transcription_off`, `transcript_busy` (pending), `transcript_done`; 422 `not_audio`, `media_not_stored`, `audio_too_long`; 429 `audio_budget_exhausted` | anyone who can see the conversation |
 | `PATCH /ai/connections/:id` (exists) | gains `monthlyAudioMinutesPerCompany` (integer 0-100000) | gains it | 200; 400 `invalid_body`; 401; 403; 404 | masters |
 | `GET /ai/usage` (exists) | - | rows gain `audioSeconds`, `audioLimitMinutes` | 200; 401; 403 | masters |
 
@@ -170,11 +174,11 @@ A company admin turns transcription on; a customer's voice note shows its text u
 
 **Acceptance Criteria**
 
-1. WHEN a company admin opens Bots THEN the system SHALL show a tab "Transcrição" (after "Skills", before "Conexões de IA") with a switch "Transcrever áudios", a select of the agency's AI connections, a model field filled with the connection's default model and a "Salvar" button; WHEN they save THEN the api SHALL store the row and the page SHALL show "Salvo." only after a 200
+1. WHEN a company admin opens Bots THEN the system SHALL show a tab "Transcrição" (after "Skills", before "Conexões de IA") with a switch "Transcrever áudios", a select of the agency's AI connections, a model field filled with the connection's default model, the line "Os áudios da empresa são enviados ao provedor da conexão escolhida para virar texto." and a "Salvar" button; WHEN they save THEN the api SHALL store the row, write audit `transcription.update`, and the page SHALL show "Salvo." only after a 200
    - no connection in the agency -> the tab says "Peça a um master para criar uma conexão de IA." and the switch is disabled; an attendant (not admin) -> no tab
 2. IF `PUT /companies/:id/transcription` has `enabled: true` with an empty model THEN the api SHALL answer 400 `model_required`; with a connection of another agency THEN 404 `connection_not_found`
-3. WHEN a received `audio` message's file becomes `stored` AND the company's transcription is enabled THEN the system SHALL set `payload.transcript.status = 'pending'` and queue one `transcribe` job `transcribe-<messageId>`
-   - enabled -> pending + job; disabled -> no transcript key, no job; no `ai_transcription` row -> nothing; a second `stored` report for the same message -> still one job
+3. WHEN a received `audio` message's file becomes `stored` live (not a history message) AND the company's transcription is enabled AND the message has no transcript yet THEN the system SHALL set `payload.transcript = { status: 'pending', attempt }` and queue one `transcribe` job `transcribe-<messageId>-<attempt>`; only "Transcrever" or "Tentar de novo" creates another attempt
+   - enabled -> pending + job; disabled -> no transcript key, no job; no `ai_transcription` row -> nothing; a second `stored` report for the same message -> no new attempt, still one job; a history message stored after "Baixar" -> nothing until "Transcrever"
 4. WHEN the job runs THEN the worker SHALL read the file from S3 and POST it to `<baseUrl>/audio/transcriptions` as multipart `file` (file name `audio.<ext>` from the mimetype) and `model`, `response_format: json`, no `language`; WHEN the answer has a non-empty `text` THEN it SHALL store `{ status: 'done', text, model, at }` and publish realtime `message`
    - `audio/ogg; codecs=opus` -> `audio.ogg`; `audio/mpeg` -> `audio.mp3`; `audio/mp4` -> `audio.m4a`; `audio/wav` -> `audio.wav`; `audio/webm` -> `audio.webm`
 5. WHEN the timeline lists an audio message with a transcript THEN it SHALL return `transcript { status, text? , reason? }` and the bubble SHALL show: `pending` -> "Transcrevendo…"; `done` -> the text under the player (at most 6 lines with "Ver mais" when longer); `failed` -> "Não foi possível transcrever." with the reason text
@@ -185,7 +189,8 @@ A company admin turns transcription on; a customer's voice note shows its text u
 8. IF the audio is longer than 600 s (WhatsApp `seconds`) or the file larger than 25 MB THEN `queueTranscription` SHALL store `failed` `audio_too_long` and queue nothing
    - 600 s -> queued; 601 s -> failed; no `seconds` and 24 MB -> queued
 9. WHEN the job starts THEN it SHALL re-read the setting and IF transcription was turned off since THEN store `failed` `transcription_off` without calling; the call SHALL go through the guarded client (`assertHostAllowed`, no redirects, AD-034)
-10. IF the conversation's contact has `bot_disabled` THEN `queueTranscription` SHALL queue nothing and store nothing for an automatic request, and SHALL refuse a manual one with 422 `contact_no_ai`; the job SHALL re-check it and store `failed` `contact_no_ai`
+10. WHEN the conversation's contact has `bot_disabled` THEN its audio SHALL be transcribed like any other contact's, and no bot or AI turn SHALL run for it (the existing entry checks, unchanged)
+    - `bot_disabled` contact, transcription on -> transcript done, no `bot-ai` job
 11. WHEN a job runs THEN it SHALL call only if the stored transcript is `pending` with the job's `attempt`, and SHALL write with `where status = 'pending' and attempt = <its attempt>`, recording the `ai_usage` row in the same transaction as the write; a run that finds `done`, `failed` or another attempt SHALL not call
     - same job twice after the write -> one call, one row; an old attempt's job after "Tentar de novo" -> no call
 12. IF the provider fails with a network error, a timeout (60 s) or 5xx/429 THEN the job SHALL retry (3 attempts, backoff from 10 s; a timeout is retried at most once) and after the last store `failed` with the mapped code (`ai_unreachable`, `ai_timeout`, `ai_rate_limited`, `ai_provider_error`); a 4xx other than 429 SHALL fail at once (`ai_model_not_found` for 404, `ai_auth_failed` for 401/403, `ai_bad_request` otherwise); an answer with empty `text` SHALL store `failed` `empty_transcript`
@@ -219,6 +224,8 @@ A company admin turns transcription on; a customer's voice note shows its text u
     - "abc" -> 400 `invalid_body`; empty -> keeps the value; 0 -> saved, transcription blocked
 26. WHEN the transcript of a visible message changes THEN every open timeline of that conversation SHALL refetch (realtime `message`, ids only)
 27. The "Transcrição" tab, the bubble states and the buttons SHALL work at 1280x800 and 390x844 (e2e)
+28. The system SHALL never send a transcript to WhatsApp nor use it to match a flow step: flow keyword and menu matching read only `messages.text` of text messages, as today
+    - a flow waiting for "1" and an audio whose transcript is "1" -> the flow does not advance
 
 ## Side effects
 
@@ -260,19 +267,29 @@ A company admin turns transcription on; a customer's voice note shows its text u
 
 | Assumption | Chosen default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
-| Who configures | company admins (and masters), per company, in Bots › "Transcrição" | same people who configure AI agents (AD-034); companies of one agency differ | n |
-| Budget unit | minutes per company per month on the connection, default 300, set by masters | providers bill audio by time; no token usage comes back | n |
-| What is transcribed automatically | every stored audio (voice note or audio file), received and sent, 1:1 and groups, when enabled; history audio only on "Transcrever" | the ingest note says received and sent | n |
-| Contacts with "no bot" (`bot_disabled`) | recommended: transcribed like any contact (option B: never, as criterion 10 is now written) | the switch says only "the bot never answers this contact"; transcription serves the attendant and the bot never runs for them, so no agent reads it; option B honours AD-035's "never reach a model" literally but withholds transcripts from the contacts humans handle | n |
-| How long the bot waits | 30 s from the audio's arrival | a voice note of up to a minute is usually transcribed in a few seconds; past that the agent answers as today | n |
-| Longest audio | 600 s | longer audios are rare in support chats and cost more; they fail with a clear reason | n |
-| Language | not sent: the provider detects it | `gpt-transcribe` refuses `language`; customers may speak other languages | n |
+| Who configures | company admins (and masters), per company, in Bots › "Transcrição" | same people who configure AI agents (AD-034); companies of one agency differ | y |
+| Budget unit | minutes per company per month on the connection, default 300, set by masters | providers bill audio by time; no token usage comes back | y |
+| What is transcribed automatically | every stored audio (voice note or audio file), received and sent, 1:1 and groups, when enabled; history audio only on "Transcrever" | the ingest note says received and sent | y |
+| Contacts with "no bot" (`bot_disabled`) | transcribed like any contact (option A) | the switch says only "the bot never answers this contact"; transcription serves the attendant and the bot never runs for them, so no agent reads it; option B honours AD-035's "never reach a model" literally but withholds transcripts from the contacts humans handle | y |
+| How long the bot waits | 30 s from the audio's arrival | a voice note of up to a minute is usually transcribed in a few seconds; past that the agent answers as today | y |
+| Longest audio | 600 s | longer audios are rare in support chats and cost more; they fail with a clear reason | y |
+| Language | not sent: the provider detects it | `gpt-transcribe` refuses `language`; customers may speak other languages | y |
 
-**Open questions:** Assumptions rows 1-7.
+**Open questions:** none - all resolved or logged above.
 
 ## Answers
 
-none yet
+Answers by the product-owner proxy for Renato (2026-12-21), verbatim:
+
+- Q1 Who configures: "Accept: company admins and masters, per company, Bots > \"Transcrição\" tab with a switch, a connection and a model. Reason: AD-034 already has masters own connections and company admins pick one, and transcription also serves companies that have no AI agent." - criterion 1, Assumptions row 1
+- Q2 Budget unit: "Accept: minutes per company per month on the AI connection, set by masters, default 300, 0 blocks, metered as `audio_seconds` in `ai_usage`." - criteria 13, 14, 25, door 3
+- Q3 What is transcribed automatically: "Accept: every stored audio (voice note or audio file), received and sent, 1:1 and groups, while transcription is on. History-synced audio is transcribed only by \"Transcrever\"." - criteria 3, 21, 23
+- Q4 Contacts with `bot_disabled`: "Option A: transcribe them like any contact. ... AD-035's \"never reach a model\" was written for the AI step's context and should be read that way. The company switch is the opt-out control." - criterion 10, Must never, AD-046
+- Q5 Wait: "Accept: 30 s from the audio's arrival, then the turn goes ahead with the bare \"[áudio]\" label." - criteria 19, 20
+- Q6 Longest audio: "Accept: 600 s and 25 MB; anything longer fails visibly with `audio_too_long`." - criterion 8
+- Q7 Language: "Accept: do not send it; the provider detects it." - criterion 4
+- Q8 Must never: "(a) History-synced (`on_demand`) audio is never transcribed automatically. (b) A transcript never reaches WhatsApp or the customer, and flow bots never match on it. (c) A company's audio goes only to a connection of its own agency, with the configured model. (d) Deleting a message or contact (LGPD erasure) leaves no copy of the transcript anywhere." - Must never rows, criteria 3, 9, 22, 28
+- Escalation check: "Paid service: none added. ... Vision: nothing contradicts it. ... Irreversible: nothing. ... Nothing needs to go to Renato." - Assumptions (no paid service), AD-046
 
 ## Differences from the source
 
