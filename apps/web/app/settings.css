@@ -111,13 +111,6 @@
 .page :where(form.inline) button {
   min-height: 41px;
 }
-.page form[aria-label="Nova agência"] {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.page :where(form[aria-label="Nova agência"]) button {
-  justify-self: start;
-}
 .creation summary {
   list-style: none;
   min-height: 40px;
@@ -454,13 +447,9 @@
   }
 }
 @media (max-width: 660px) {
-  .page form.inline,
-  .page form[aria-label="Nova agência"] {
+  .page form.inline {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-  }
-  .page :where(form[aria-label="Nova agência"]) button {
-    justify-self: stretch;
   }
   .page .tabs {
     width: 100%;
@@ -758,4 +747,50 @@
     grid-row: 1 / span 5;
     padding: 0;
   }
+}
+
+/* Admin › Agências and Equipe › Empresas (45-default-org): one card for one item, dialogs */
+.page .stack {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.page .stack label:not(.check),
+.modal .stack label:not(.check) {
+  display: grid;
+  gap: 4px;
+}
+.modal .stack {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.modal .stack input:not([type="checkbox"]),
+.modal .stack select {
+  width: 100%;
+  box-sizing: border-box;
+}
+.stack .limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.stack .limits label {
+  flex: 1 1 100px;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin: 0;
+}
+.facts dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.facts dd {
+  margin: 2px 0 0;
+}
+.add-level {
+  margin: 12px 0 0;
 }
