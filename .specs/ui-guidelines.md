@@ -112,6 +112,8 @@ To add a shortcut:
      with them: ⌥N is the tilde dead key).
    - Nothing matches with Ctrl or ⌘ held (AltGr on Windows ABNT2 is Ctrl+Alt), on a dead key, or
      on auto-repeat (holding a key never runs an action many times).
+   - The flow canvas's Delete (Backspace too, for a Mac) removes the selected arrow only, with
+     focus on the board (49-flow-canvas); blocks go only through the panel's "Remover".
    - The unit tests in `apps/web/test/shortcuts.test.ts` walk the registry and fail on a
      forbidden key or two live shortcuts with the same keys.
 3. Scope: dispatch through `shortcutAllowed(id, placeOf(document.activeElement), dialogOpen())`.

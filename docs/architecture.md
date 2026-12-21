@@ -212,6 +212,7 @@ erDiagram
 
 - Instance: `users`, `user_sessions`, `password_resets`, `ai_settings`, `ai_global_skills`, `ai_global_mcp_servers` (read only to the runtime role).
 - Agency: `agencies`, `agency_members`, `companies`, `ai_connections`; `audit_log` and `invitations` may also carry `company_id`.
+- `bot_agents.flow` holds the flow JSON the engine runs; `bot_agents.layout` holds only where the canvas draws each block (AD-063).
 - Company: everything else above. A conversation has exactly one counterpart: a contact or a
   WhatsApp group (AD-043).
 

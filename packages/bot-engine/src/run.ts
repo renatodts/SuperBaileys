@@ -62,6 +62,16 @@ export type Effect =
 
 export type EndReason = 'handoff' | 'end' | 'invalid_answer' | 'loop' | 'flow_changed';
 
+/**
+ * A step a turn ran (49-flow-canvas door 3): `via` is the output it left by (`next`, `opt:<i>`,
+ * `yes`, `no`, `route:<i>`, `nodecision`); absent when the turn stopped there. Output only: the
+ * editor's "Testar" lights the path, the worker ignores it.
+ */
+export interface Visit {
+  id: string;
+  via?: string;
+}
+
 export interface TurnResult {
   texts: string[];
   effects: Effect[];
@@ -71,6 +81,15 @@ export interface TurnResult {
   awaitAi?: boolean;
   /** The run reached a bridge: the caller continues in that flow (criterion 28). */
   bridge?: { flowId: string };
+  /** Steps run in this turn, in order (49-flow-canvas criterion 11). */
+  visited?: Visit[];
+}
+
+function visit(out: TurnResult, id: string, via?: string): Visit {
+  const v: Visit = via === undefined ? { id } : { id, via };
+  if (out.visited) out.visited.push(v);
+  else out.visited = [v];
+  return v;
 }
 
 export const emptyState = (): RunState => ({ stepId: null, vars: {}, answers: [], retries: 0 });
@@ -206,9 +225,11 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
       state.stepId = null;
       return;
     }
+    const v = visit(out, id);
     switch (step.type) {
       case 'message':
         out.texts.push(render(step.text, ctx, state.vars));
+        if (step.next) v.via = 'next';
         id = step.next;
         break;
       case 'menu':
@@ -221,14 +242,18 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
         state.stepId = id;
         state.retries = 0;
         return;
-      case 'condition':
-        id = conditionHolds(step.when, ctx, state.vars) ? step.yes : step.no;
+      case 'condition': {
+        const holds = conditionHolds(step.when, ctx, state.vars);
+        v.via = holds ? 'yes' : 'no';
+        id = holds ? step.yes : step.no;
         break;
+      }
       case 'tag':
         if (!ctx.tagIds.has(step.tagId)) {
           out.effects.push({ type: 'addTag', tagId: step.tagId });
           ctx.tagIds.add(step.tagId);
         }
+        if (step.next) v.via = 'next';
         id = step.next;
         break;
       case 'handoff':
@@ -317,6 +342,7 @@ export function answerTurn(
     const option = step.options[i] as { label: string; next: string };
     state.answers.push({ question: render(step.text, ctx, state.vars), answer: option.label });
     state.retries = 0;
+    visit(out, previous.stepId as string, `opt:${i}`);
     runFrom(flow, option.next, state, ctx, out);
     return out;
   }
@@ -362,6 +388,7 @@ export function answerTurn(
   }
   state.answers.push({ question, answer: value });
   state.retries = 0;
+  visit(out, previous.stepId as string, step.next ? 'next' : undefined);
   if (!step.next) {
     out.end = { reason: 'end', resolve: false };
     state.stepId = null;
@@ -437,10 +464,12 @@ export function aiTurn(
         state.stepId = null;
         return out;
       }
+      visit(out, previous.stepId as string, 'nodecision');
       runFrom(flow, step.noDecision, state, ctx, out);
       return out;
     case 'route': {
-      const route = step.routes.find((r) => r.name === choice.name);
+      const index = step.routes.findIndex((r) => r.name === choice.name);
+      const route = step.routes[index];
       if (!route) {
         out.end = { reason: 'flow_changed', resolve: false };
         state.stepId = null;
@@ -459,6 +488,7 @@ export function aiTurn(
       delete state.ai;
       // keep the chain across steps so AI-to-AI routes stay bounded (criterion 20)
       state.ai = { turns: 0, chain };
+      visit(out, previous.stepId as string, `route:${index}`);
       runFrom(flow, route.next, state, ctx, out);
       if (!aiStepOf(flow, state)) delete state.ai;
       return out;
