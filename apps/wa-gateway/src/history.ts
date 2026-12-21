@@ -244,3 +244,22 @@ export class HistoryPacer {
     await this.redis.pexpire(key, 3_600_000 + this.options.intervalMs);
   }
 }
+
+/**
+ * What a history request log line may say (AD-006): ids, the jid form and the anchor's age,
+ * never a phone number or a jid.
+ */
+export function historyRequestLog(
+  f: Pick<WaHistoryFetch, 'conversationId' | 'source' | 'chatJidAlt' | 'anchor'>,
+  jid: string,
+  now = Date.now(),
+): Record<string, unknown> {
+  return {
+    conversationId: f.conversationId,
+    source: f.source,
+    form: jid.endsWith('@g.us') ? 'group' : jid.endsWith('@lid') ? 'lid' : 'pn',
+    hasAlt: !!f.chatJidAlt,
+    anchorFromMe: f.anchor.fromMe,
+    anchorAgeDays: Math.floor((now - f.anchor.timestampMs) / 86_400_000),
+  };
+}
