@@ -163,7 +163,7 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
   },
   calculadora: {
     label: 'Calculadora',
-    about: 'Faz contas (+ - * / % ^ e parênteses).',
+    about: 'Faz contas, como totais, descontos e parcelas.',
     group: 'default',
     description:
       'Calcula uma expressão numérica com + - * / % ^ e parênteses, ex.: "3*34,90". Use sempre que precisar de uma conta.',
@@ -171,7 +171,7 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
   },
   ler_pagina: {
     label: 'Ler página',
-    about: 'Lê uma página pública que o cliente enviou ou que a busca encontrou.',
+    about: 'Lê o conteúdo de uma página da internet.',
     group: 'default',
     description:
       'Lê o texto de uma página pública. Só funciona com links que o cliente enviou nesta conversa (um site citado, como loja.com, vale como https://loja.com) ou que a busca na web encontrou. Para um site que o cliente citou, prefira ler a página a buscar.',
@@ -179,8 +179,7 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
   },
   buscar_na_base: {
     label: 'Buscar na base',
-    about:
-      'Procura nos documentos da Base de conhecimento da empresa (precisa de pelo menos um documento).',
+    about: 'Procura nos documentos da Base de conhecimento da empresa.',
     group: 'default',
     description:
       'Procura nos documentos da empresa (políticas, preços, catálogo, perguntas frequentes) e devolve os trechos mais relevantes. Use antes de responder perguntas sobre a empresa, os produtos ou as regras, e responda só com o que os trechos dizem.',
@@ -190,7 +189,7 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
   },
   buscar_na_web: {
     label: 'Busca na web',
-    about: 'Pesquisa na internet e traz os 5 primeiros resultados.',
+    about: 'Pesquisa na internet para responder o cliente.',
     group: 'default',
     description:
       'Pesquisa na internet e devolve título, endereço e trecho dos 5 primeiros resultados. Nunca inclua dados pessoais do cliente na busca.',
