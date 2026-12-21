@@ -55,10 +55,15 @@ so the session cookie is `Secure`.
 ### First conversation
 
 1. Open [the setup page](http://localhost:3000/setup) on the host and enter the latest one-time
-   code from the API's `first-install` log line. Alternatively, set `SUPERADMIN_EMAIL` and
-   `SUPERADMIN_PASSWORD` (at least 12 characters) before first boot and sign in at `/login`.
-2. In **Admin → Agencies**, create an agency and share the invitation link with its first master.
-   The master can create a company and invite teammates in **Team**.
+   code from the API's `first-install` log line and your company's name. Setup creates the
+   installation's default agency and company with that name and makes you their master and
+   company admin, then opens the inbox. Invite teammates in **Team → People**; add more companies
+   in **Team → Companies**.
+2. To serve a client agency, use **Admin → Agencies → Add agency** and share the invitation link
+   with its first master, or choose to be its master yourself (no invitation).
+   Alternatively to step 1, set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (at least 12
+   characters) before first boot and sign in at `/login`: that path creates no agency, so create
+   one this way as its master.
 3. As a company admin, open **Numbers**, add a test number and scan the QR code from WhatsApp's
    **Linked devices** screen. Send a message from another phone and open **Inbox** to reply.
 
@@ -197,7 +202,7 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   them it still boots and logs a warning, and every transcription fails as not stored.
   Choosing **None** as the connection clears the company's choice; a connection that only
   switched-off companies picked can be deleted, and their choice is cleared with it; an archived
-  company that picked it must be unarchived first (AD-060).
+  company that picked it must be unarchived first (AD-061).
 
 Before enabling a bot on a client number, run step 7 of the [go-live check](#go-live-check-with-a-real-phone).
 
@@ -212,7 +217,7 @@ Company admins then create **AI agents** (model, instructions, temperature, maxi
 try them in the editor's **Test** chat. A flow's **AI chat** step hands a WhatsApp
 conversation to an agent ([Bots and AI agents](#bots-and-ai-agents)).
 A connection that an AI agent or a company's switched-on transcription still uses cannot be
-deleted: the panel names them, so the master knows what to change first (AD-060).
+deleted: the panel names them, so the master knows what to change first (AD-061).
 A connection's preset cannot be changed later: a Mistral connection created as a custom URL must be
 created again with the Mistral AI preset to get its transcription settings (AD-055). A Cloudflare
 connection needs the account's address, `https://api.cloudflare.com/client/v4/accounts/<account
@@ -261,6 +266,11 @@ passwords in a session lock the change for 15 minutes). A master or super-admin 
 password reset link. A company admin can step down to agent or leave a company in **Team → People**
 while another admin of that company stays. An invitation into a blocked agency or an archived
 company cannot be accepted until the agency or company is active again; the link stays valid.
+The installation's default agency and company (made by setup, or the only ones when an older
+install upgraded) are listed first with a "main" badge. While there is only one agency or one
+company, Admin and Team show it as a single card. When setup runs on an install that already has
+a default agency (an older install upgraded with exactly one agency), it makes the super-admin its
+master instead of creating a new one; agencies created with the CLI are never marked as default.
 
 <details>
 <summary>Manage accounts from the command line</summary>

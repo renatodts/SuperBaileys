@@ -24,7 +24,7 @@ all call these functions, so a rule is written once and tested here.
   check `app_company_visible`; `findRlsGaps` must stay empty
 - AD-018, AD-024 - tenant context and manage scope
 - AD-025 - `audit_log` append-only, actions `<entity>.<verb>`
-- AD-028, AD-029, AD-032..AD-038, AD-043..AD-047, AD-050..AD-053, AD-059, AD-060 - the rules of each area
+- AD-028, AD-029, AD-032..AD-038, AD-043..AD-047, AD-050..AD-053, AD-059..AD-061 - the rules of each area
 - Imports only `@superbaileys/ai/rules` from the AI package, never its client (no undici in the worker or gateway bundle)
 - Index and full text: [decisions](../../docs/decisions.md)
 

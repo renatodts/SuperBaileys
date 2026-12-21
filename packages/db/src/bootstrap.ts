@@ -1,7 +1,16 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
+import {
+  freeSlug,
+  insertAgency,
+  insertAgencyMaster,
+  insertCompany,
+  slugOf,
+  upsertCompanyMember,
+} from './accounts.js';
 import type { Db } from './client.js';
+import { InboxError } from './inbox.js';
 import { hashPassword } from './password.js';
-import { auditLog, users } from './schema.js';
+import { agencies, auditLog, companies, users } from './schema.js';
 
 export const MIN_SUPERADMIN_PASSWORD = 12;
 
@@ -41,17 +50,24 @@ export async function bootstrapSuperAdmin(
 }
 
 export type SetupResult =
-  { status: 'created'; userId: string } | { status: 'exists' } | { status: 'email_taken' };
+  | { status: 'created'; userId: string; agencyId: string }
+  | { status: 'exists' }
+  | { status: 'email_taken' };
 
 /**
  * The first-install page (05-accounts criterion 2): creates the super-admin with a name, under the
  * same advisory lock as `bootstrapSuperAdmin`, and records `setup.completed`. Once any super-admin
- * exists it never creates another.
+ * exists it never creates another. In the same transaction (45-default-org criteria 1, 5) it makes
+ * the super-admin master of the installation's default agency and admin of its default company:
+ * both are created, named `companyName`, unless a default agency already exists (an install whose
+ * agencies the CLI made before any super-admin), which is joined instead.
  */
 export async function completeSetup(
   ownerDb: Db,
-  input: { name: string; email: string; password: string },
+  input: { name: string; email: string; password: string; companyName: string },
 ): Promise<SetupResult> {
+  const companyName = input.companyName.trim();
+  if (!companyName || companyName.length > 80) throw new InboxError(400, 'invalid_request');
   return ownerDb.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(7302118003)`);
     const existing = await tx
@@ -81,7 +97,26 @@ export async function completeSetup(
       targetId: u.id,
       detail: { email: u.email },
     });
-    return { status: 'created', userId: u.id } as const;
+    const actor = { id: u.id, name: u.name };
+    const [found] = await tx.select().from(agencies).where(eq(agencies.isDefault, true));
+    let agencyId: string;
+    let companyId: string | null;
+    if (found) {
+      agencyId = found.id;
+      const [c] = await tx
+        .select({ id: companies.id })
+        .from(companies)
+        .where(and(eq(companies.agencyId, found.id), eq(companies.isDefault, true)));
+      companyId = c?.id ?? null;
+    } else {
+      const slug = await freeSlug(tx, slugOf(companyName));
+      const a = await insertAgency(tx, actor, { name: companyName, slug, isDefault: true });
+      agencyId = a.id;
+      companyId = (await insertCompany(tx, actor, a.id, companyName, { isDefault: true })).id;
+    }
+    await insertAgencyMaster(tx, actor, agencyId, u.id);
+    if (companyId) await upsertCompanyMember(tx, actor, { companyId, userId: u.id, role: 'admin' });
+    return { status: 'created', userId: u.id, agencyId } as const;
   });
 }
 

@@ -418,11 +418,11 @@ export async function updateConnection(
   return { item: itemOf(cfg, stored, counts.get(id) ?? 0), keyDropped };
 }
 
-/** How many names a `connection_in_use` refusal lists (45-aiconn-delete criteria 2, 3). */
+/** How many names a `connection_in_use` refusal lists (46-aiconn-delete criteria 2, 3). */
 export const IN_USE_NAMES = 10;
 
 /**
- * Deletes a connection (45-aiconn-delete). Live holders refuse with their names: AI agents and
+ * Deletes a connection (46-aiconn-delete). Live holders refuse with their names: AI agents and
  * companies whose transcription is on. Switched-off transcription settings do not hold it: they
  * are cleared in the same transaction, one audit row per company. Lock order is the connection,
  * then its setting rows, the same as `putTranscriptionSetting` (criterion 11).

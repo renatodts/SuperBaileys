@@ -476,7 +476,7 @@ describe('S2: AI agents', () => {
     const mara = await as('mara');
     const res = await mara.del(`/ai-connections/${connId}`);
     expect(res.statusCode).toBe(409);
-    // 45-aiconn-delete: the agents are named, with their company
+    // 46-aiconn-delete: the agents are named, with their company
     expect(res.json()).toMatchObject({ error: 'connection_in_use', agents: 2, transcriptions: 0 });
     const names = res.json().agentNames as { name: unknown; company: unknown }[];
     expect(names).toHaveLength(2);

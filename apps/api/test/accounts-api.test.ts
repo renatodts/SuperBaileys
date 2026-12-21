@@ -70,6 +70,7 @@ const tokenOf = (link: { token: string }) => link.token;
 
 let superCookie = '';
 let agencyId = '';
+let defaultAgencyId = '';
 let masterCookie = '';
 
 describe('S1: first install to the first master', () => {
@@ -82,7 +83,13 @@ describe('S1: first install to the first master', () => {
         method: 'POST',
         url: '/setup',
         headers,
-        payload: { code: 'bad', name: 'R', email: email('y'), password: PASSWORD },
+        payload: {
+          code: 'bad',
+          name: 'R',
+          email: email('y'),
+          password: PASSWORD,
+          companyName: 'C',
+        },
       });
       last = r.statusCode;
     }
@@ -100,6 +107,7 @@ describe('S1: first install to the first master', () => {
       name: 'R',
       email: email('root'),
       password: PASSWORD,
+      companyName: 'C',
     });
     expect(bad.statusCode).toBe(403);
     expect(bad.json()).toEqual({ error: 'invalid_code' });
@@ -108,16 +116,37 @@ describe('S1: first install to the first master', () => {
       name: 'R',
       email: email('root'),
       password: 'short',
+      companyName: 'C',
     });
     expect(weak.json()).toEqual({ error: 'weak_password' });
+    // 45-default-org criterion 4: a company name is required
+    const noName = await as().send('POST', '/setup', {
+      code,
+      name: 'Renato',
+      email: email('root'),
+      password: PASSWORD,
+      companyName: '  ',
+    });
+    expect(noName.json()).toEqual({ error: 'invalid_request' });
     const ok = await as().send('POST', '/setup', {
       code,
       name: 'Renato',
       email: email('root'),
       password: PASSWORD,
+      companyName: `Casa ${run}`,
     });
     expect(ok.statusCode).toBe(201);
-    expect(ok.json()).toMatchObject({ isSuperAdmin: true, agencies: [], canManageTeam: false });
+    // 45-default-org criteria 1, 4: master of the default agency, admin of its default company
+    const setupMe = ok.json();
+    expect(setupMe).toMatchObject({
+      isSuperAdmin: true,
+      isMaster: true,
+      canManageTeam: true,
+      agencies: [{ name: `Casa ${run}` }],
+      companies: [{ name: `Casa ${run}`, role: 'admin' }],
+    });
+    expect(setupMe.activeAgencyId).toBe(setupMe.agencies[0].id);
+    defaultAgencyId = setupMe.activeAgencyId;
     superCookie = cookieOf(ok);
     expect(await redis.get(SETUP_KEY)).toBeNull();
     const again = await as().send('POST', '/setup', {
@@ -125,25 +154,28 @@ describe('S1: first install to the first master', () => {
       name: 'X',
       email: email('x'),
       password: PASSWORD,
+      companyName: 'C',
     });
     expect(again.json()).toEqual({ error: 'already_set_up' });
     expect(await prepareSetup(appDb.db, redis)).toBeNull();
   });
 
-  it('the super-admin logs in with no agency and the login is audited (criteria 7, 32)', async () => {
+  it('the super-admin logs in to the default agency and the login is audited (criteria 7, 32)', async () => {
     const c = await login('root');
     const me = (await as(c).get('/me')).json();
-    expect(me).toMatchObject({ isSuperAdmin: true, activeAgencyId: null });
+    // 45-default-org criterion 4 changed this claim: setup made them master of the default agency
+    expect(me).toMatchObject({ isSuperAdmin: true, activeAgencyId: defaultAgencyId });
     const rows = await owner.db
       .select()
       .from(schema.auditLog)
       .where(eq(schema.auditLog.action, 'user.login'));
-    expect(rows.some((r) => r.agencyId === null)).toBe(true);
+    expect(rows.some((r) => r.agencyId === defaultAgencyId)).toBe(true);
   });
 
   it('creates an agency with a master link, and the master joins (criteria 4-6)', async () => {
-    const empty = await as(superCookie).get('/admin/agencies');
-    expect(empty.json()).toEqual([]);
+    const before = await as(superCookie).get('/admin/agencies');
+    // 45-default-org criterion 7: only the default agency so far
+    expect(before.json()).toMatchObject([{ id: defaultAgencyId, isDefault: true }]);
     const res = await as(superCookie).send('POST', '/admin/agencies', {
       name: 'Agência Sol',
       slug: `sol-${run}`,
@@ -187,6 +219,27 @@ describe('S1: first install to the first master', () => {
     expect(used.statusCode).toBe(410);
     expect(used.json()).toEqual({ error: 'used' });
     expect((await as().get('/invitations/unknown-token')).statusCode).toBe(404);
+  });
+
+  it('masterSelf makes the super-admin master with no invitation (45-default-org criterion 8)', async () => {
+    const res = await as(superCookie).send('POST', '/admin/agencies', {
+      name: 'Agência Própria',
+      slug: `propria-${run}`,
+      limits: {},
+      masterSelf: true,
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ invitation: null, master: true });
+    const me = (await as(superCookie).get('/me')).json();
+    expect(me.agencies.map((a: { name: string }) => a.name)).toContain('Agência Própria');
+    const noEmail = await as(superCookie).send('POST', '/admin/agencies', {
+      name: 'Sem master',
+      slug: `semmaster-${run}`,
+      limits: {},
+    });
+    expect(noEmail.json()).toEqual({ error: 'invalid_request' });
+    const list = (await as(superCookie).get('/admin/agencies')).json();
+    expect(list[0]).toMatchObject({ id: defaultAgencyId, isDefault: true });
   });
 
   it('a non super-admin gets 403 on /admin (criterion 3)', async () => {
