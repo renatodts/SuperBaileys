@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import {
+  applyGroupUpdate,
   applyMediaResult,
   createDb,
   type DbHandle,
@@ -20,6 +21,7 @@ import {
   receivedMediaKey,
   sentMediaKey,
   UPLOAD_MAX_BYTES,
+  waMediaQueueName,
   waSendQueueName,
 } from '@superbaileys/shared';
 import { Queue } from 'bullmq';
@@ -744,3 +746,136 @@ function oggPages(b: Buffer): { granule: number; packets: number; eos: boolean }
   }
   return pages;
 }
+
+describe('23-wa-groups: group routes (criteria 13, 17, 20, 25, 30)', () => {
+  const GROUP = '120363000000000055@g.us';
+  const ANA_LID = '111111111111111@lid';
+  const BIA_LID = '222222222222222@lid';
+  const tenant = () => ({ agencyId: id.agency, companyId: id.x, numberId: id.nx });
+  let gseq = 0;
+  const groupIn = async (over: Record<string, unknown> = {}) => {
+    gseq++;
+    const waMessageId = `GRP-${run}-${gseq}`;
+    const r = await ingestInbound(appDb.db, {
+      ...tenant(),
+      waMessageId,
+      chatJid: GROUP,
+      fromMe: false,
+      timestamp: Math.floor(Date.now() / 1000),
+      kind: 'text',
+      text: `oi ${gseq}`,
+      sender: { jid: ANA_LID, pushName: 'Ana do grupo' },
+      mentionsMe: true,
+      ...over,
+    });
+    const [m] = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.messages).where(eq(schema.messages.waMessageId, waMessageId)),
+    );
+    return { conversationId: r?.conversationId as string, messageId: m?.id as string };
+  };
+  const post = async (who: string, url: string, payload: Record<string, unknown> = {}) =>
+    app.inject({ method: 'POST', url, headers: { cookie: await login(who), ...CSRF }, payload });
+
+  it('the group panel: subject and participants; another company is 404', async () => {
+    const { conversationId } = await groupIn();
+    await applyGroupUpdate(appDb.db, {
+      ...tenant(),
+      at: new Date().toISOString(),
+      kind: 'snapshot',
+      groupJid: GROUP,
+      subject: 'Clientes VIP',
+      size: 2,
+      selfAdmin: false,
+      participants: [
+        { jid: ANA_LID, admin: 'admin' },
+        { jid: BIA_LID, admin: 'member' },
+      ],
+    });
+    const res = await get('ana', `/conversations/${conversationId}/group`);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ subject: 'Clientes VIP' });
+    expect(JSON.stringify(res.json())).toContain('Ana do grupo');
+    expect((await get('davi', `/conversations/${conversationId}/group`)).statusCode).toBe(404);
+    const one = await receivedFile({ store: false });
+    expect((await get('ana', `/conversations/${one.conversationId}/group`)).statusCode).toBe(404);
+  });
+
+  it('a reply with mentions and with everyone; mentions on a one-to-one chat are 400', async () => {
+    const { conversationId } = await groupIn();
+    const clientMessageId = randomUUID();
+    const res = await post('ana', `/conversations/${conversationId}/messages`, {
+      text: '@Ana olá',
+      clientMessageId,
+      mentions: [ANA_LID],
+    });
+    expect(res.statusCode).toBe(202);
+    const job = (await sendJobs()).find((j) => j.data.clientMessageId === clientMessageId);
+    expect(job?.data).toMatchObject({ to: GROUP, mentions: [ANA_LID] });
+    const allId = randomUUID();
+    expect(
+      (
+        await post('ana', `/conversations/${conversationId}/messages`, {
+          text: '@todos aviso',
+          clientMessageId: allId,
+          mentionAll: true,
+        })
+      ).statusCode,
+    ).toBe(202);
+    const all = (await sendJobs()).find((j) => j.data.clientMessageId === allId);
+    expect([...(all?.data.mentions ?? [])].sort()).toEqual([ANA_LID, BIA_LID]);
+    const one = await receivedFile({ store: false });
+    const bad = await post('ana', `/conversations/${one.conversationId}/messages`, {
+      text: 'x',
+      clientMessageId: randomUUID(),
+      mentions: [ANA_LID],
+    });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json()).toMatchObject({ error: 'invalid_mentions' });
+  });
+
+  it('a file caption keeps its mentions (criterion 30)', async () => {
+    const { conversationId } = await groupIn();
+    const clientMessageId = randomUUID();
+    const res = await upload(
+      'ana',
+      conversationId,
+      {
+        kind: 'image',
+        clientMessageId,
+        fileName: 'a.jpg',
+        caption: '@Bia veja',
+        mentions: BIA_LID,
+      },
+      Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]),
+      'image/jpeg',
+    );
+    expect(res.statusCode).toBe(202);
+    const job = (await sendJobs()).find((j) => j.data.clientMessageId === clientMessageId);
+    expect(job?.data).toMatchObject({ to: GROUP, mentions: [BIA_LID] });
+  });
+
+  it('group media waits for Baixar: the fetch queues a job with the author, once (criterion 13)', async () => {
+    const { messageId } = await groupIn({
+      kind: 'image',
+      text: undefined,
+      media: { mimetype: 'image/jpeg', directPath: '/g/p', mediaKey: 'a2V5', fileLength: 10 },
+    });
+    const q = new Queue(waMediaQueueName(id.nx), { connection: redis, prefix });
+    const before = (await q.getJobs(['waiting', 'delayed', 'prioritized'])).length;
+    expect((await post('davi', `/messages/${messageId}/media/fetch`)).statusCode).toBe(404);
+    const res = await post('ana', `/messages/${messageId}/media/fetch`);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ status: 'pending' });
+    const jobs = await q.getJobs(['waiting', 'delayed', 'prioritized']);
+    expect(jobs.length).toBe(before + 1);
+    expect(jobs.find((j) => j.data.participant === ANA_LID)?.data).toMatchObject({
+      chatJid: GROUP,
+      directPath: '/g/p',
+    });
+    const again = await post('ana', `/messages/${messageId}/media/fetch`);
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toMatchObject({ error: 'not_on_demand' });
+    await q.obliterate({ force: true });
+    await q.close();
+  });
+});
