@@ -16,6 +16,7 @@ tables. The behaviour was checked in the running app through Playwright (the e2e
 its own throwaway database), with routes slowed or stubbed in the browser as said per probe.
 
 Runs:
+
 - `E2E_SKIP_BUILD=1 pnpm e2e tests/keys.spec.ts --repeat-each 3` (local, no retry): 54 passed,
   42 skipped (phone skips the keyboard flows), 0 failed.
 - `pnpm --filter @superbaileys/web test`: 17 files, 135 tests passed.

@@ -171,7 +171,9 @@ keyboard, and opens one list of every shortcut.
 What Alt+↑/↓ does with work in progress is criterion 13a.
 
 13a. IF the open conversation has text in the box, an attached file, a pending reply or a recording THEN Alt+↓ / Alt+↑ SHALL do nothing and the key keeps its normal effect in the box (on a Mac, ⌥↑/⌥↓ move the caret)
-   - refined by [31-enter-race](../31-enter-race/plan.md) criterion 4: also while a send runs, even with an empty box
+
+Criterion 13a is refined by [31-enter-race](../31-enter-race/plan.md) criterion 4: also while a send runs, even with an empty box.
+
 13b. The next / previous conversation SHALL be computed from the open conversation's position in the list as it is at the key press; a live refresh SHALL never change which conversation is open - list [A, B, C], B open, Alt+↓ → C; a new message moves C to the top ([C, A, B]), Alt+↓ → nothing (B is last); open conversation not in the list (other tab) → Alt+↓ opens the first
 
 14. WHEN the person presses Alt+A while the "Anexar arquivo" button is enabled THEN the system SHALL open the file picker as the button does; WHEN they press Alt+M THEN the system SHALL put the cursor in the message box
