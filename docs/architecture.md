@@ -64,7 +64,7 @@ sequenceDiagram
   G->>K: 8. wa-message-update (media stored in S3)
 ```
 
-1. `src/normalize.ts` keeps one-to-one chats and groups and builds the event; a group message carries its author (`sender`) and its mentions (AD-042) and goes to `wa-group-inbound` instead, so busy groups never delay one-to-one chats.
+1. `src/normalize.ts` keeps one-to-one chats and groups and builds the event; a group message carries its author (`sender`) and its mentions (AD-043) and goes to `wa-group-inbound` instead, so busy groups never delay one-to-one chats.
 2. Published with `WA_EVENT_JOB_OPTIONS` (8 attempts, AD-014); the consumer runs with concurrency 1 (AD-013).
 3. Idempotent on the WhatsApp message id; the bot entry rule runs here too (see below).
 4. Ids only, never content (AD-016).
@@ -76,7 +76,7 @@ sequenceDiagram
 Session status flows the same way on `wa-session-status`. Group metadata and participants flow
 as `wa.group.update` on `wa-group-update` (on session open, on group events and on the first
 message of an unknown group) into `packages/db/src/groups.ts`; group media is fetched only when
-an agent asks for it (AD-042).
+an agent asks for it (AD-043).
 
 ## Outbound send
 
@@ -193,12 +193,12 @@ erDiagram
 - Instance: `users`, `user_sessions`, `password_resets`, `ai_settings`, `ai_global_skills` (read only to the runtime role).
 - Agency: `agencies`, `agency_members`, `companies`, `ai_connections`; `audit_log` and `invitations` may also carry `company_id`.
 - Company: everything else above. A conversation has exactly one counterpart: a contact or a
-  WhatsApp group (AD-042).
+  WhatsApp group (AD-043).
 
 ## Production deploy
 
-Pull requests to `main` run [lightweight checks](patterns/testing.md#running-tests).
-The production workflow starts after merge and can also be dispatched manually on `main`.
+Pull requests to any branch run [lightweight checks](patterns/testing.md#running-tests).
+The production workflow starts after a merge into `main` and can also be dispatched manually on `main`.
 
 ```mermaid
 flowchart LR

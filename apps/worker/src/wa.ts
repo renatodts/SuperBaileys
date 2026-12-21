@@ -174,7 +174,7 @@ export async function processWaInbound(
 }
 
 /**
- * `wa.group.update` -> group metadata and participants (23-wa-groups criteria 12, 31-33), then a
+ * `wa.group.update` -> group metadata and participants (24-wa-groups criteria 12, 31-33), then a
  * realtime `conversation` event for each group conversation it changed (criterion 23). Idempotent.
  */
 export async function processWaGroupUpdate(
@@ -432,7 +432,7 @@ export function startWaWorkers(
       ...common,
       concurrency: 1,
     }),
-    // Group messages: same consumer, own lane, so chatter never delays one-to-one (AD-042).
+    // Group messages: same consumer, own lane, so chatter never delays one-to-one (AD-043).
     new Worker(
       WA_QUEUES.groupInbound,
       (job: Job) => processWaInbound(db, job.data, realtime, media),

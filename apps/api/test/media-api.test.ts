@@ -747,7 +747,7 @@ function oggPages(b: Buffer): { granule: number; packets: number; eos: boolean }
   return pages;
 }
 
-describe('23-wa-groups: group routes (criteria 13, 17, 20, 25, 30)', () => {
+describe('24-wa-groups: group routes (criteria 13, 17, 20, 25, 30)', () => {
   const GROUP = '120363000000000055@g.us';
   const ANA_LID = '111111111111111@lid';
   const BIA_LID = '222222222222222@lid';

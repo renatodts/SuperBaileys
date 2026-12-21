@@ -12,9 +12,9 @@ export const WA_QUEUES = {
   inbound: 'wa-inbound',
   messageUpdate: 'wa-message-update',
   sendExpiry: 'wa-send-expiry',
-  /** Group messages: same contract as `wa-inbound`, own lane so chatter never delays 1:1 (AD-042). */
+  /** Group messages: same contract as `wa-inbound`, own lane so chatter never delays 1:1 (AD-043). */
   groupInbound: 'wa-group-inbound',
-  /** Group metadata and participant changes (23-wa-groups door 3, AD-042). */
+  /** Group metadata and participant changes (24-wa-groups door 3, AD-043). */
   groupUpdate: 'wa-group-update',
 } as const;
 
@@ -142,7 +142,7 @@ export const waInboundSchema = z.object({
   forwardingScore: z.number().int().positive().optional().catch(undefined),
   /** True when WhatsApp delivered it in the offline batch (upsert type `append`). */
   offline: z.boolean(),
-  /** Group messages only (23-wa-groups): who wrote it, as WhatsApp addresses them. */
+  /** Group messages only (24-wa-groups): who wrote it, as WhatsApp addresses them. */
   sender: z
     .object({
       jid: z.string().min(1),
@@ -220,11 +220,11 @@ export const waSendSchema = z
         id: z.string().min(1),
         fromMe: z.boolean(),
         text: z.string().max(4096),
-        /** In a group: the quoted message's author (23-wa-groups criterion 18). */
+        /** In a group: the quoted message's author (24-wa-groups criterion 18). */
         participant: z.string().min(1).optional(),
       })
       .optional(),
-    /** In a group: the JIDs the text mentions (23-wa-groups door 4). */
+    /** In a group: the JIDs the text mentions (24-wa-groups door 4). */
     mentions: z.array(z.string().min(1)).max(MAX_MENTIONS).optional(),
     /** A file in S3 to send (04-inbox-media door 3). */
     media: z
@@ -359,7 +359,7 @@ export const waReadSchema = z.object({
         .object({
           chatJid: z.string().regex(/^(\d+@s\.whatsapp\.net|\d+@lid|\d+(-\d+)?@g\.us)$/),
           waMessageId: z.string().min(1),
-          /** The author, required in a group (23-wa-groups criterion 21). */
+          /** The author, required in a group (24-wa-groups criterion 21). */
           participant: z.string().min(1).optional(),
         })
         .refine((k) => !isGroupJid(k.chatJid) || !!k.participant, {
@@ -402,7 +402,7 @@ export async function enqueueRead(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Group metadata (23-wa-groups door 3, AD-042).
+// Group metadata (24-wa-groups door 3, AD-043).
 
 export const waGroupParticipantSchema = z.object({
   jid: z.string().min(1),

@@ -40,7 +40,7 @@ export class Publisher {
 
   async inbound(e: WaInbound): Promise<void> {
     const event = waInboundSchema.parse(e);
-    // Group chatter has its own lane, so it never delays one-to-one customers (AD-042).
+    // Group chatter has its own lane, so it never delays one-to-one customers (AD-043).
     const queue = isGroupJid(event.chatJid) ? this.groupInboundQ : this.inboundQ;
     await queue.add(event.type, event, WA_EVENT_JOB_OPTIONS);
   }

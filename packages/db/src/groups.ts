@@ -5,7 +5,7 @@ import { InboxError } from './inbox.js';
 import { contacts, conversations, messages, waGroupParticipants, waGroups } from './schema.js';
 import { withTenant } from './tenant.js';
 
-// WhatsApp groups (23-wa-groups, AD-042). A group is a conversation counterpart of its own,
+// WhatsApp groups (24-wa-groups, AD-043). A group is a conversation counterpart of its own,
 // never a CRM contact: its participants live in `wa_group_participants`, and nothing here ever
 // inserts or updates a `contacts` row (criteria 4, 35).
 

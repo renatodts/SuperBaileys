@@ -43,7 +43,7 @@ import {
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
-// 23-wa-groups: groups in the inbox (AD-042).
+// 24-wa-groups: groups in the inbox (AD-043).
 
 let tdb: TestDatabase;
 let owner: DbHandle;

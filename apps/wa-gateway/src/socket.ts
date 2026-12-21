@@ -34,9 +34,9 @@ export interface SocketLike {
   updateMediaMessage(message: WAMessage): Promise<WAMessage>;
   /** Sends read receipts (07-read-receipts criterion 11); never changes presence. */
   readMessages(keys: WAMessageKey[]): Promise<void>;
-  /** Every group the number is in (23-wa-groups criterion 10). */
+  /** Every group the number is in (24-wa-groups criterion 10). */
   groupFetchAllParticipating(): Promise<Record<string, GroupMetadata>>;
-  /** One group's metadata (23-wa-groups criterion 11). */
+  /** One group's metadata (24-wa-groups criterion 11). */
   groupMetadata(jid: string): Promise<GroupMetadata>;
 }
 

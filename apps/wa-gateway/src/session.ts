@@ -107,7 +107,7 @@ export class Session {
   readonly token = randomUUID();
   private lock: SessionLock;
   private sock: SocketLike | undefined;
-  /** Group metadata of this session (23-wa-groups criteria 10, 11); never stored. */
+  /** Group metadata of this session (24-wa-groups criteria 10, 11); never stored. */
   private readonly groups = new GroupCache();
   private auth: PostgresAuthState | undefined;
   private sendWorker: Worker | undefined;
@@ -505,7 +505,7 @@ export class Session {
       content = { text: m.text ?? '' };
     }
     if (m.mentions?.length) {
-      // Mentions of a group message (23-wa-groups criterion 17); Baileys puts them in contextInfo.
+      // Mentions of a group message (24-wa-groups criterion 17); Baileys puts them in contextInfo.
       (content as { mentions?: string[] }).mentions = m.mentions;
     }
     let waMessageId: string | undefined;

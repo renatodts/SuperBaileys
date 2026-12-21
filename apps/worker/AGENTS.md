@@ -18,7 +18,7 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 - AD-014 - inbound and update jobs are retried: every consumer is idempotent
 - AD-005 - no BullMQ Pro features
 - AD-019 - received media: the worker queues `wa.media.fetch`, the gateway downloads
-- AD-042 - groups on their own lane; group media is queued only when an agent asks
+- AD-043 - groups on their own lane; group media is queued only when an agent asks
 - AD-032, AD-033, AD-036, AD-038 - bot entry, runs, AI turns and tools
 - Index and full text: [decisions](../../docs/decisions.md)
 

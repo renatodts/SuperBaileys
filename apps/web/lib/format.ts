@@ -168,7 +168,7 @@ export function timeLabel(iso: string, now = new Date()): string {
 export const contactLabel = (c: { name: string | null; phone: string | null }) =>
   c.name || (c.phone ? `+${c.phone}` : 'Contato sem nome');
 
-/** A conversation's title: the contact, or the group's name (23-wa-groups criterion 5). */
+/** A conversation's title: the contact, or the group's name (24-wa-groups criterion 5). */
 export const conversationLabel = (c: {
   contact: { name: string | null; phone: string | null } | null;
   group: { subject: string | null } | null;

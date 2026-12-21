@@ -399,7 +399,7 @@ function Chat({
   const [askBot, setAskBot] = useState(false);
   const [panel, setPanel] = useState(false);
   const closePanel = useCallback(() => setPanel(false), []);
-  // Group mentions (23-wa-groups criterion 17): participants for the `@` list, what was picked.
+  // Group mentions (24-wa-groups criterion 17): participants for the `@` list, what was picked.
   const [people, setPeople] = useState<GroupPanelData['participants']>([]);
   const picked = useRef<PickedMention[]>([]);
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
@@ -693,7 +693,7 @@ function Chat({
     else void send();
   }
 
-  /** "Baixar" of a group file (23-wa-groups criterion 29): the timeline shows it once stored. */
+  /** "Baixar" of a group file (24-wa-groups criterion 29): the timeline shows it once stored. */
   async function fetchMedia(messageId: string) {
     setError(null);
     try {
@@ -1241,7 +1241,7 @@ export function Bubble({
 }: {
   m: TimelineItem;
   onReply?: (() => void) | undefined;
-  /** 23-wa-groups criterion 6: the sender's name above the first of their bubbles in a row. */
+  /** 24-wa-groups criterion 6: the sender's name above the first of their bubbles in a row. */
   showSender?: boolean;
   onDownload?: (() => void) | undefined;
 }) {
@@ -1319,7 +1319,7 @@ export function Bubble({
   );
 }
 
-/** A text with each mention of a group shown as a chip (23-wa-groups criterion 16). */
+/** A text with each mention of a group shown as a chip (24-wa-groups criterion 16). */
 function MentionText({ text, m }: { text: string; m: TimelineItem }) {
   if (!m.mentions.length) return <div>{text}</div>;
   return (
@@ -1349,7 +1349,7 @@ function MediaContent({
 }) {
   const media = m.media;
   if (!media) return null;
-  // A group file waits for an attendant (23-wa-groups criteria 29, 38).
+  // A group file waits for an attendant (24-wa-groups criteria 29, 38).
   if (media.status === 'on_demand' || (media.status === 'failed' && onDownload && m.sender)) {
     return (
       <div className="doc">

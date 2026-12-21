@@ -129,7 +129,7 @@ try {
       })
       .returning();
     if (!conversation2) throw new Error('seed');
-    // 23-wa-groups: a resolved group with three participants and one message from Ana.
+    // 24-wa-groups: a resolved group with three participants and one message from Ana.
     const [group] = await tx
       .insert(schema.waGroups)
       .values({

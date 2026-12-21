@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
-// 23-wa-groups in the browser: the group in the list, its header and panel, the author of each
+// 24-wa-groups in the browser: the group in the list, its header and panel, the author of each
 // message and a mention picked from the `@` list. Runs at 1280x800 and at 390x844.
 
 const CSRF = { 'x-sb-csrf': '1' };

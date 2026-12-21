@@ -27,6 +27,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-001 - Product-owner proxy answers product questions and approves plans for Renato
 - AD-002 - Required pull requests, review and fast checks before merge
 - AD-007 - One feature per thread; it updates `.specs/` and the dashboard, then stops
+- AD-042 - Repository governance: rulesets, branch rules, forks, production only from `main`
 - AD-041 - Repository artifacts (code, docs, markdown, commits, sub-agent output) in English; product text in Portuguese
 - AD-022 - Feature order after inbox media (history)
 - AD-023 - White-label as its own feature 06 (history)
@@ -51,7 +52,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-013 - Inbox consumers run with concurrency 1 for order
 - AD-014 - Inbound and update jobs retried 8 times; consumers idempotent
 - AD-027 - Read receipts only from `POST /conversations/:id/read` by the owner, per-person switch
-- AD-042 - WhatsApp groups: group conversations, participants, own inbound lane, on-demand media, no bots
+- AD-043 - WhatsApp groups: group conversations, participants, own inbound lane, on-demand media, no bots
 
 ## Inbox and media
 

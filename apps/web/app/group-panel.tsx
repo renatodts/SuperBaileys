@@ -14,7 +14,7 @@ const ADMIN_LABEL: Record<GroupPanelData['participants'][number]['admin'], strin
 };
 
 /**
- * The group beside a conversation (23-wa-groups criterion 19): name, description and
+ * The group beside a conversation (24-wa-groups criterion 19): name, description and
  * participants, admins first; a participant who is a CRM contact links to the contact.
  */
 export function GroupPanel({
