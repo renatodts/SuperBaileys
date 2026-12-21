@@ -45,10 +45,13 @@ export function Keycaps({ id, mac }: { id: ShortcutId; mac: boolean }) {
 export function Tip({
   label,
   shortcut,
+  off = false,
   children,
 }: {
   label: string;
   shortcut?: ShortcutId | undefined;
+  /** Shows no tooltip; kept around the control so it is not remounted (focus stays). */
+  off?: boolean;
   children: ReactNode;
 }) {
   const mac = useMac();
@@ -74,7 +77,7 @@ export function Tip({
 
   function show() {
     const el = tip.current;
-    if (!el?.isConnected) return;
+    if (off || !el?.isConnected) return;
     try {
       if (!el.matches(':popover-open')) el.showPopover();
     } catch {

@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { MARK_READ_LABEL, shouldCallRead, showMarkReadBox } from '../lib/read-receipts';
+import { MARK_READ_LABEL, markReadApplies, shouldCallRead } from '../lib/read-receipts';
 
 describe('"Marcar como lida" in the panel (07-read-receipts)', () => {
   const me = 'u1';
-  it('shows the box only to the owner of an open conversation (criteria 14, 15)', () => {
-    expect(showMarkReadBox({ status: 'open', owner: { type: 'user', id: me } }, me)).toBe(true);
-    expect(showMarkReadBox({ status: 'open', owner: { type: 'user', id: 'u2' } }, me)).toBe(false);
-    expect(showMarkReadBox({ status: 'waiting', owner: { type: 'none', id: null } }, me)).toBe(
+  it('applies only to the owner of an open conversation; elsewhere the switch carries the hint (criteria 14, 15)', () => {
+    expect(markReadApplies({ status: 'open', owner: { type: 'user', id: me } }, me)).toBe(true);
+    expect(markReadApplies({ status: 'open', owner: { type: 'user', id: 'u2' } }, me)).toBe(false);
+    expect(markReadApplies({ status: 'waiting', owner: { type: 'none', id: null } }, me)).toBe(
       false,
     );
-    expect(showMarkReadBox({ status: 'open', owner: { type: 'bot', id: null } }, me)).toBe(false);
-    expect(showMarkReadBox({ status: 'resolved', owner: { type: 'none', id: null } }, me)).toBe(
+    expect(markReadApplies({ status: 'open', owner: { type: 'bot', id: null } }, me)).toBe(false);
+    expect(markReadApplies({ status: 'resolved', owner: { type: 'none', id: null } }, me)).toBe(
       false,
     );
     expect(MARK_READ_LABEL).toBe('Marcar como lida');
