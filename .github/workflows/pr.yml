@@ -1,7 +1,8 @@
 name: Pull request
 on:
   pull_request:
-    branches: [main]
+    # Stacked PRs target their parent branch. Retargeting a PR emits edited.
+    types: [opened, synchronize, reopened, edited, ready_for_review]
 
 permissions:
   contents: read
