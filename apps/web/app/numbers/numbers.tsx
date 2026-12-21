@@ -12,6 +12,7 @@ import { Icon } from '../visual';
 export function Numbers({ me }: { me: Me }) {
   const { numbers, failed, reload } = useNumbers();
   const [connecting, setConnecting] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState<{ id: string; label: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useRealtime(
     (e) => {
@@ -154,6 +155,14 @@ export function Numbers({ me }: { me: Me }) {
                           Parar
                         </button>
                       ))}
+                    {n.canManage && n.status === 'connected' && (
+                      <button
+                        type="button"
+                        onClick={() => setSyncing({ id: n.id, label: n.label })}
+                      >
+                        Sincronizar histórico recente
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -161,6 +170,7 @@ export function Numbers({ me }: { me: Me }) {
           </table>
         )}
         {connecting && <QrPanel id={connecting} onDone={() => setConnecting(null)} />}
+        {syncing && <HistorySyncDialog number={syncing} onDone={() => setSyncing(null)} />}
       </main>
     </div>
   );
@@ -204,6 +214,83 @@ function QrPanel({ id, onDone }: { id: string; onDone: () => void }) {
           Fechar
         </button>
       </section>
+    </Modal>
+  );
+}
+
+/**
+ * "Sincronizar histórico recente" (26-history-sync criterion 23): the period and how many
+ * conversations; WhatsApp is then asked one conversation at a time, paced (AD-045).
+ */
+function HistorySyncDialog({
+  number,
+  onDone,
+}: {
+  number: { id: string; label: string };
+  onDone: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const data = new FormData(e.currentTarget);
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ queued: number }>(`/numbers/${number.id}/history-sync`, {
+        method: 'POST',
+        body: { days: Number(data.get('days')), conversations: Number(data.get('conversations')) },
+      });
+      setResult(
+        r.queued === 0
+          ? 'Nenhuma conversa para sincronizar.'
+          : `${r.queued} ${r.queued === 1 ? 'conversa' : 'conversas'} na fila de sincronização.`,
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? errorText(err.code) : errorText(undefined));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal label="Sincronizar histórico recente" onClose={onDone}>
+      <form className="history-sync" onSubmit={submit} aria-label="Sincronizar histórico recente">
+        <strong>Sincronizar histórico recente: {number.label}</strong>
+        <p className="muted">
+          Busca mensagens mais antigas das conversas recentes. Para o número não parecer automação,
+          o WhatsApp é consultado aos poucos, uma conversa por vez.
+        </p>
+        <label>
+          Período
+          <select name="days" defaultValue="30">
+            <option value="7">Últimos 7 dias</option>
+            <option value="30">Últimos 30 dias</option>
+            <option value="90">Últimos 90 dias</option>
+          </select>
+        </label>
+        <label>
+          Conversas
+          <input name="conversations" type="number" min={1} max={20} defaultValue={10} required />
+        </label>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {result && <p role="status">{result}</p>}
+        <div className="actions">
+          <button type="button" onClick={onDone}>
+            Fechar
+          </button>
+          <button className="primary" type="submit" disabled={busy || !!result}>
+            Sincronizar
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }

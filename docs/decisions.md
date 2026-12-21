@@ -54,6 +54,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-027 - Read receipts only from `POST /conversations/:id/read` by the owner, per-person switch
 - AD-043 - WhatsApp groups: group conversations, participants, own inbound lane, images and stickers at once and other files on demand, bots only where a group picks a flow
 - AD-044 - Bots in WhatsApp groups: flow picked per group, mention or keyword, one run per group, limits
+- AD-045 - WhatsApp history: pushed history stored quietly, older messages on demand, paced per number
 
 ## Inbox and media
 

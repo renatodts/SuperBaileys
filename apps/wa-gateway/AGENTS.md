@@ -9,14 +9,15 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 - `src/main.ts` - boot, health server on `PORT` (3003)
 - `src/manager.ts` - reconciles `wa_numbers.desired_state` with held sessions (AD-009)
 - `src/session.ts` - one number: lock, socket, credentials, consumers of `wa-send-<numberId>`,
-  `wa-media-<numberId>`, `wa-read-<numberId>`
+  `wa-media-<numberId>`, `wa-read-<numberId>`, `wa-history-<numberId>`
+- `src/history.ts` - history sets to per-chat batches, on-demand answers, Redis pacing (AD-045)
 - `src/lock.ts` - Redis lock `wa:lock:<numberId>` and its renewal
 - `src/socket.ts` - the only `baileys` import; tests swap in a fake
 - `src/normalize.ts` - WhatsApp message to inbound event (one-to-one chats and groups, with the
   group author and mentions)
 - `src/groups.ts` - group events to `wa.group.update`, the in-memory group cache (AD-043)
 - `src/publisher.ts` - publishes `wa-session-status`, `wa-inbound`, `wa-group-inbound`,
-  `wa-message-update`, `wa-group-update`
+  `wa-message-update`, `wa-group-update`, `wa-history-inbound`
 - `src/auth-store.ts` - encrypted credentials in `wa_auth_keys` (AD-010)
 - `src/media.ts`, `src/policy.ts` - media download to S3; reconnect policy
 
@@ -28,6 +29,7 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 - AD-011 - event contracts, at-most-once sends, `emitOwnEvents: false`
 - AD-019, AD-020 - media fetched here, stored at the AD-020 key layout
 - AD-043 - groups: author in `sender`, metadata never stored here, one fetch per group an hour
+- AD-045 - history: never the full sync; on-demand requests paced per number in Redis
 - Index and full text: [decisions](../../docs/decisions.md)
 
 ## How to test it
@@ -40,5 +42,6 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 ## Do not
 
 - Do not import `baileys` anywhere else or bump it without the real-phone check
+- Do not loosen the history pacing or turn on `syncFullHistory` (AD-045)
 - Do not write conversation or message rows here
 - Do not log message content, phone numbers in full, or credentials

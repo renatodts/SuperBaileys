@@ -178,6 +178,9 @@ export function auditSentence(item: AuditItem): string {
       return `${who} entrou no painel`;
     case 'number.created':
       return `${who} adicionou o número ${s('label')}`;
+    // 26-history-sync
+    case 'number.history_sync':
+      return `${who} pediu o histórico recente de ${s('queued')} conversas (últimos ${s('days')} dias)`;
     // 08-crm
     case 'contacts.import':
       return `${who} importou ${s('fileName') || 'um CSV'}: ${s('created')} novos, ${s('updated')} atualizados, ${s('skipped')} ignorados`;
