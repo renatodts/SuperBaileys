@@ -58,6 +58,7 @@ import {
 import { allOf, GroupCache, participantsEventOf, patchOf, snapshotOf } from './groups.js';
 import {
   answerOf,
+  askedOf,
   batchesOf,
   type ChatHistory,
   chatsOf,
@@ -142,6 +143,15 @@ export class Session {
   private historyWorker: Worker | undefined;
   /** On-demand requests waiting for their answer (26-history-sync criterion 18). */
   private readonly pendingHistory = new PendingAnswers();
+  /**
+   * Bumped by every teardown. A history job compares it with the value it started under, so a
+   * request cut by a teardown is handed back to the queue instead of being reported as unanswered.
+   */
+  private historyEpoch = 0;
+  /** False once an operator stop or a logout began: cut requests then end as `timeout`. */
+  private handBackHistory = true;
+  /** The history job running now, so a teardown can let it settle before closing its worker. */
+  private historyInFlight: Promise<void> | undefined;
   private readonly historyOptions: HistoryOptions;
   private readonly pacer: HistoryPacer;
   /** Settles once the session-open group fetch ended; true when it listed the groups. */
@@ -377,7 +387,14 @@ export class Session {
     // On-demand history (26-history-sync): one request at a time, paced by `HistoryPacer`.
     this.historyWorker = new Worker(
       waHistoryQueueName(this.target.id),
-      (job, token) => this.processHistory(job, token),
+      (job, token) => {
+        const run = this.processHistory(job, token);
+        this.historyInFlight = run.then(
+          () => undefined,
+          () => undefined,
+        );
+        return run;
+      },
       { connection: this.deps.queueConnection, prefix: this.deps.queuePrefix, concurrency: 1 },
     );
     this.historyWorker.on('error', (err) => this.log.warn({ err }, 'history worker error'));
@@ -666,6 +683,9 @@ export class Session {
   /**
    * One `wa.history.fetch` (criteria 11-18): waits for the number's pacing, asks WhatsApp once
    * (once more under the chat's other form when unanswered; never again for a re-run), then publishes the answer, `timeout` or `failed`.
+   * A request cut by a teardown or a socket drop is handed back to the queue, unpublished, with
+   * the number of forms already asked on the job (47-history-teardown), so its next run never asks
+   * a form twice.
    */
   private async processHistory(job: Job, token?: string): Promise<void> {
     const parsed = waHistoryFetchSchema.safeParse(job.data);
@@ -676,11 +696,27 @@ export class Session {
       throw new DelayedError();
     }
     const { timeoutMs } = this.historyOptions;
+    const epoch = this.historyEpoch;
+    const cut = () => this.historyCut(epoch);
+    const asked = askedOf(job.data);
     const pendingKey = WA_HISTORY_KEYS.pending(f.conversationId);
     const sentAt = Number(await this.deps.redis.get(pendingKey)) || 0;
     // A live pending key means WhatsApp was already asked: wait out the rest, never ask again.
     const rerun = sentAt > 0;
-    if (!rerun) {
+    const ctx = this.groupCtx();
+    const now = () => new Date();
+    const jids = requestJids(f);
+    const timedOut = async () => {
+      await this.deps.redis.del(pendingKey);
+      this.log.info({ conversationId: f.conversationId }, 'history request timed out');
+      await this.publishAnswer(ctx, f.chatJid, [], now(), {
+        conversationId: f.conversationId,
+        outcome: 'timeout',
+      });
+    };
+    // Both forms were asked before a cut and their time is out: nothing is left to ask.
+    if (asked >= 2 && !rerun) return timedOut();
+    if (!rerun && asked === 0) {
       const wait = await this.pacer.wait(f.numberId, f.source);
       if (wait.ms > 0) {
         // What the progress block shows (28-history-progress criterion 9); read only elsewhere.
@@ -697,56 +733,73 @@ export class Session {
         await job.moveToDelayed(Date.now() + wait.ms, token);
         throw new DelayedError();
       }
+      // A cut while the pacing was read: nothing was asked, so the job just runs again.
+      if (cut()) return this.handBack(job, token, 0);
     }
-    const ctx = this.groupCtx();
-    const now = () => new Date();
-    const jids = requestJids(f);
-    const answer = this.pendingHistory.wait(
-      jids,
-      rerun ? Math.max(0, timeoutMs - (Date.now() - sentAt)) : timeoutMs,
-    );
-    if (!rerun) {
-      await this.pacer.record(f.numberId);
-      // The grace covers the moment between the first wait's end and the other form's ask.
-      await this.deps.redis.set(pendingKey, String(Date.now()), 'PX', timeoutMs + PENDING_GRACE_MS);
-      this.log.info(historyRequestLog(f, f.chatJid), 'history requested');
-      try {
-        await this.sock.fetchMessageHistory(
-          f.count,
-          { remoteJid: f.chatJid, id: f.anchor.waMessageId, fromMe: f.anchor.fromMe },
-          f.anchor.timestampMs,
+    let chat: ChatHistory | null | 'failed' = null;
+    if (rerun || asked === 0) {
+      const answer = this.pendingHistory.wait(
+        jids,
+        rerun ? Math.max(0, timeoutMs - (Date.now() - sentAt)) : timeoutMs,
+      );
+      if (!rerun) {
+        await this.pacer.record(f.numberId);
+        // Cut meanwhile: not asked yet, so no pending key (the next run must still ask).
+        if (cut()) {
+          this.pendingHistory.cancel(jids);
+          return this.handBack(job, token, 0);
+        }
+        // The grace covers the moment between the first wait's end and the other form's ask.
+        await this.deps.redis.set(
+          pendingKey,
+          String(Date.now()),
+          'PX',
+          timeoutMs + PENDING_GRACE_MS,
         );
-      } catch (err) {
-        this.pendingHistory.cancel(jids);
-        await this.deps.redis.del(pendingKey);
-        this.log.warn({ err: { message: (err as Error).message } }, 'history request failed');
-        await this.publishAnswer(ctx, f.chatJid, [], now(), {
-          conversationId: f.conversationId,
-          outcome: 'failed',
-        });
-        return;
+        this.log.info(historyRequestLog(f, f.chatJid), 'history requested');
+        try {
+          await this.sock.fetchMessageHistory(
+            f.count,
+            { remoteJid: f.chatJid, id: f.anchor.waMessageId, fromMe: f.anchor.fromMe },
+            f.anchor.timestampMs,
+          );
+        } catch (err) {
+          this.pendingHistory.cancel(jids);
+          await this.deps.redis.del(pendingKey);
+          // A socket cut under the ask is not a failed request: run it again.
+          if (cut()) return this.handBack(job, token, 0);
+          this.log.warn({ err: { message: (err as Error).message } }, 'history request failed');
+          await this.publishAnswer(ctx, f.chatJid, [], now(), {
+            conversationId: f.conversationId,
+            outcome: 'failed',
+          });
+          return;
+        }
       }
+      chat = await answer;
     }
-    let chat: ChatHistory | null | 'failed' = await answer;
+    // Forms asked so far: a plain re-run (crash, stall) counts as both, as before this feature.
+    const sent = asked > 0 ? asked : rerun ? 2 : 1;
+    // A cut ended the wait, not WhatsApp: keep the pending key, so the next run waits out the
+    // rest of the timeout and never asks a form again (criterion 17). A real answer still counts.
+    if (!chat && cut()) return this.handBack(job, token, sent);
     // The phone may keep a one-to-one chat under its other form (phone number or LID) and then
     // ignores the request: ask once more under that form, inside the same pacing (AD-045).
-    if (!chat && !rerun && f.chatJidAlt) chat = await this.askAlt(f, jids, timeoutMs);
-    await this.deps.redis.del(pendingKey);
+    if (!chat && sent === 1 && f.chatJidAlt) {
+      const alt = await this.askAlt(f, jids, timeoutMs, epoch);
+      chat = alt.chat;
+      if (!chat && cut()) return this.handBack(job, token, alt.sent ? 2 : 1);
+    }
     if (chat === 'failed') {
+      await this.deps.redis.del(pendingKey);
       await this.publishAnswer(ctx, f.chatJid, [], now(), {
         conversationId: f.conversationId,
         outcome: 'failed',
       });
       return;
     }
-    if (!chat) {
-      this.log.info({ conversationId: f.conversationId }, 'history request timed out');
-      await this.publishAnswer(ctx, f.chatJid, [], now(), {
-        conversationId: f.conversationId,
-        outcome: 'timeout',
-      });
-      return;
-    }
+    if (!chat) return timedOut();
+    await this.deps.redis.del(pendingKey);
     const a = answerOf(chat, f.anchor);
     this.log.info(
       { conversationId: f.conversationId, items: chat.raw.length, stored: a.events.length },
@@ -762,22 +815,27 @@ export class Session {
   /**
    * The second and last ask of a request, under the chat's other form, once the pacing allows it
    * now (never a wait: the job is already holding its turn). Null when it is not sent or not
-   * answered, `failed` when the ask throws. The wait starts first, so a late answer to the first
-   * ask is still matched.
+   * answered, `failed` when the ask throws; `sent` says whether the ask went out. The wait starts first, so a late answer to the first
+   * ask is still matched, also when the pacing refuses the ask.
    */
   private async askAlt(
     f: WaHistoryFetch,
     jids: string[],
     timeoutMs: number,
-  ): Promise<ChatHistory | null | 'failed'> {
+    epoch: number,
+  ): Promise<{ chat: ChatHistory | null | 'failed'; sent: boolean }> {
     const alt = f.chatJidAlt;
-    if (!alt || !this.open || !this.sock) return null;
+    if (!alt || !this.sock || this.historyCut(epoch)) return { chat: null, sent: false };
     const answer = this.pendingHistory.wait(jids, timeoutMs);
-    if ((await this.pacer.waitMs(f.numberId, f.source)) > 0) {
+    if ((await this.pacer.waitMs(f.numberId, f.source)) > 0 || this.historyCut(epoch)) {
       this.pendingHistory.cancel(jids);
-      return null;
+      return { chat: await answer, sent: false };
     }
     await this.pacer.record(f.numberId);
+    if (this.historyCut(epoch) || !this.sock) {
+      this.pendingHistory.cancel(jids);
+      return { chat: await answer, sent: false };
+    }
     await this.deps.redis.set(
       WA_HISTORY_KEYS.pending(f.conversationId),
       String(Date.now()),
@@ -793,10 +851,35 @@ export class Session {
       );
     } catch (err) {
       this.pendingHistory.cancel(jids);
+      if (this.historyCut(epoch)) return { chat: null, sent: true };
       this.log.warn({ err: { message: (err as Error).message } }, 'history request failed');
-      return 'failed';
+      return { chat: 'failed', sent: true };
     }
-    return answer;
+    return { chat: await answer, sent: true };
+  }
+
+  /**
+   * True when a history job started under `epoch` was cut: a teardown ran since (gateway
+   * shutdown, lock lost, dead socket) or the socket dropped and reconnects. An operator stop or a
+   * logout keeps the old behaviour: the request ends as `timeout`.
+   */
+  private historyCut(epoch: number): boolean {
+    if (!this.handBackHistory) return false;
+    return epoch !== this.historyEpoch || !this.open;
+  }
+
+  /**
+   * Gives a cut history job back to the queue, unpublished, with the forms already asked: the
+   * next open of this number (or the gateway that takes the lock) runs it again. When the queue
+   * cannot be reached the job stays active and BullMQ's stalled check brings it back.
+   */
+  private async handBack(job: Job, token: string | undefined, asked: number): Promise<never> {
+    this.log.info({ jobId: job.id, asked }, 'history request handed back after a cut');
+    await job
+      .updateData({ ...(job.data as object), asked })
+      .then(() => job.moveToDelayed(Date.now() + 5_000, token))
+      .catch(() => undefined);
+    throw new DelayedError();
   }
 
   private async publishAnswer(
@@ -1025,6 +1108,8 @@ export class Session {
   /** Operator stop or gateway shutdown: end the socket without logout and keep the keys. */
   async stop(reason: 'stopped' | 'shutdown' | 'closed'): Promise<void> {
     if (this.ended) return;
+    // An operator stop ends a request in flight as `timeout`, as before 47-history-teardown.
+    if (reason === 'stopped') this.handBackHistory = false;
     this.closedByUs = true;
     await this.finish({ status: 'disconnected', reason, park: false });
   }
@@ -1032,6 +1117,7 @@ export class Session {
   /** `wa logout`: logout() when open, wipe keys, park the number (criterion 16). */
   async logout(): Promise<void> {
     if (this.ended) return;
+    this.handBackHistory = false;
     this.closedByUs = true;
     if (this.sock && this.open) {
       await this.sock.logout().catch((err) => this.log.warn({ err }, 'logout call failed'));
@@ -1105,7 +1191,12 @@ export class Session {
     this.presenceWorker = undefined;
     const historyWorker = this.historyWorker;
     this.historyWorker = undefined;
+    this.historyEpoch += 1;
     this.pendingHistory.clear();
+    // Let a cut history job hand itself back while its worker and Redis are still there (bounded).
+    const inFlight = this.historyInFlight;
+    this.historyInFlight = undefined;
+    if (inFlight) await Promise.race([inFlight, new Promise((r) => setTimeout(r, 1_000).unref())]);
     await Promise.all([
       historyWorker?.close(true).catch(() => undefined),
       worker?.close(true).catch(() => undefined),
