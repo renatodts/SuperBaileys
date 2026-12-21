@@ -1,4 +1,5 @@
 verified_sha: a3d5b4dd71a730dd438f81106467cd3a17ad9d2b
+fix_pass_sha: 70f3858ab2787966feec723010e4cff8976f7a31
 
 # Review of 32-chat-deals-ids (`abbc847..a3d5b4d`, plus the uncommitted `**Review:**` line of plan.md)
 
