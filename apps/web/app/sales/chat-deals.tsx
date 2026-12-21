@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/client';
 import {
   type Board,
@@ -66,7 +66,7 @@ export function ChatDeals({
           deals={deals}
           failed={failed}
           reload={load}
-          more={all.hasMore ? { busy: all.loadingMore, run: () => void all.more() } : null}
+          more={all.hasMore ? { busy: all.loadingMore, run: all.more } : null}
           onNew={() => setCreating(true)}
           onClose={() => setOpen(false)}
         />
@@ -102,13 +102,14 @@ function DealsDialog({
   deals: DealItem[] | null;
   failed: boolean;
   reload: () => Promise<void>;
-  more: { busy: boolean; run: () => void } | null;
+  more: { busy: boolean; run: () => Promise<void> } | null;
   onNew: () => void;
   onClose: () => void;
 }) {
   const [stages, setStages] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState<Record<string, string>>({});
+  const listRef = useRef<HTMLUListElement | null>(null);
 
   // The funnel of the conversation's company, never another one of the attendant's (11a).
   useEffect(() => {
@@ -162,7 +163,7 @@ function DealsDialog({
         )}
         {deals && deals.length === 0 && <p className="empty">Nenhum negócio ainda.</p>}
         {deals && deals.length > 0 && (
-          <ul className="chat-deal-list">
+          <ul className="chat-deal-list" ref={listRef}>
             {deals.map((d) => (
               <li key={d.id}>
                 <a href={`/sales/${d.id}`} target="_blank" rel="noopener" className="deal-title">
@@ -198,7 +199,7 @@ function DealsDialog({
             ))}
           </ul>
         )}
-        {more && <MoreDeals busy={more.busy} onMore={more.run} />}
+        {more && <MoreDeals busy={more.busy} onMore={more.run} list={listRef} />}
         <div className="row-actions">
           <button type="button" className="primary" onClick={onNew}>
             <Icon name="plus" size={16} /> Novo negócio

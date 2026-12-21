@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { type ContactPage, contactName, phoneLabel } from '../../lib/crm';
 import {
@@ -112,11 +112,32 @@ export function useContactDeals(contactId: string) {
   };
 }
 
-/** "Carregar mais" under a contact's deals (32-chat-deals-ids criterion 2). */
-export function MoreDeals({ busy, onMore }: { busy: boolean; onMore: () => void }) {
+/**
+ * "Carregar mais" under a contact's deals (32-chat-deals-ids criterion 2). It stays focusable while
+ * loading (a disabled button drops the focus to the page), and once the page arrives the focus goes
+ * to the first deal it added, so a keyboard user carries on from there (review finding 1).
+ */
+export function MoreDeals({
+  busy,
+  onMore,
+  list,
+}: {
+  busy: boolean;
+  onMore: () => Promise<void>;
+  list: RefObject<HTMLUListElement | null>;
+}) {
+  async function press() {
+    if (busy) return;
+    const before = list.current?.children.length ?? 0;
+    await onMore();
+    requestAnimationFrame(() => {
+      const row = list.current?.children[before];
+      row?.querySelector<HTMLElement>('a, select, button')?.focus();
+    });
+  }
   return (
     <p className="more-deals">
-      <button type="button" disabled={busy} aria-busy={busy} onClick={onMore}>
+      <button type="button" aria-disabled={busy} aria-busy={busy} onClick={() => void press()}>
         {busy ? 'Carregando…' : 'Carregar mais'}
       </button>
     </p>
@@ -139,6 +160,7 @@ export function ContactDeals({
 }) {
   const { deals, failed, hasMore, loadingMore, reload: load, more } = useContactDeals(contact.id);
   const [creating, setCreating] = useState(false);
+  const listRef = useRef<HTMLUListElement | null>(null);
 
   return (
     <div className="contact-deals">
@@ -157,7 +179,7 @@ export function ContactDeals({
       )}
       {deals && deals.length === 0 && <p className="empty">Nenhum negócio</p>}
       {deals && deals.length > 0 && (
-        <ul className="deal-list">
+        <ul className="deal-list" ref={listRef}>
           {deals.map((d) => (
             <li key={d.id}>
               <a href={`/sales/${d.id}`}>
@@ -167,7 +189,7 @@ export function ContactDeals({
           ))}
         </ul>
       )}
-      {hasMore && <MoreDeals busy={loadingMore} onMore={() => void more()} />}
+      {hasMore && <MoreDeals busy={loadingMore} onMore={more} list={listRef} />}
       <button type="button" onClick={() => setCreating(true)}>
         <Icon name="plus" size={16} /> Novo negócio
       </button>
