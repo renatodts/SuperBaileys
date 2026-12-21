@@ -10,7 +10,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
   `connections`, `skills`, `knowledge`, `mcp`, `reports`, `transcription`), `/numbers`, `/team`, `/admin`, `/profile`, `/status`, `/setup`,
   `/login`, `/invite/[token]`, `/reset/[token]`
 - `app/api/[...path]/route.ts` - the proxy to `API_INTERNAL_URL` (AD-017)
-- `app/ui.tsx` - `Modal`, `useRunner`, `ErrorLine`, `Tabs`; `app/visual.tsx` - `Icon`;
+- `app/ui.tsx` - `useRunner`, `ErrorLine`, `Tabs`; `app/visual.tsx` - `Icon`;
   `app/keys.tsx` - `Tip` and keycaps; `app/chrome.tsx` - the shell (`TopBar`: side rail, tablet row,
   phone drawer from `@superbaileys/ui`); `app/audit.tsx` - the audit log
 - `app/base.css` (tokens, the "Glass" look) plus one CSS file per area
@@ -39,7 +39,8 @@ through the api (`lib/server.ts`); client components call the api through the `/
 
 - Do not put an outcome rule (filter, sort, count, permission) only in a component
 - Do not show "Salvo" or a done state before the api answered OK
-- Do not use a raw colour, a new icon set or a dialog other than `Modal` (or `Drawer` for a side panel)
+- Do not use a raw colour, a new icon set or a dialog other than `Modal`, `SidePanel` or `Drawer`
+  from `@superbaileys/ui`; reorder with `SortableList`, never with arrow buttons
 - Do not register a key outside `lib/shortcuts.ts`
 - Do not remove the two blocks below: `next dev` writes them (committing them keeps the tree clean)
 - Do not act on a Next.js upgrade reminder inside a feature: note it as a dashboard Backlog idea

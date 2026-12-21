@@ -368,7 +368,9 @@ function StageEditor({
         items={board.stages}
         getId={(s) => s.id}
         getLabel={(s) => s.name}
-        onMove={(id, after) => run(() => api(`/stages/${id}`, { method: 'PATCH', body: { after } }))}
+        onMove={(id, after) =>
+          run(() => api(`/stages/${id}`, { method: 'PATCH', body: { after } }))
+        }
         renderItem={(s, { handle }) => (
           <>
             {handle}

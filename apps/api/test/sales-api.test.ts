@@ -805,7 +805,8 @@ describe('S4: stages', () => {
     const b = await board('mara', `?companyId=${fresh}`);
     const mara = await as('mara');
     const [a, bb, cc, d] = b.stages.map((s) => s.id);
-    const names = async () => (await board('mara', `?companyId=${fresh}`)).stages.map((s) => s.name);
+    const names = async () =>
+      (await board('mara', `?companyId=${fresh}`)).stages.map((s) => s.name);
     // D first
     expect((await mara.patch(`/stages/${d}`, { after: null })).statusCode).toBe(200);
     expect(await names()).toEqual(['Negociação', 'Novo', 'Qualificação', 'Proposta']);

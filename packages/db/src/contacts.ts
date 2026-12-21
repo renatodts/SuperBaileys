@@ -826,7 +826,8 @@ export async function updateField(
         if (siblings.find((s) => s.id === fid)?.position !== pos)
           await tx.update(customFields).set({ position: pos }).where(eq(customFields.id, fid));
       }
-      afterKey = patch.after === null ? null : (siblings.find((s) => s.id === patch.after)?.key ?? null);
+      afterKey =
+        patch.after === null ? null : (siblings.find((s) => s.id === patch.after)?.key ?? null);
       moved = true;
     }
   }

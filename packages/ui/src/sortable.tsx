@@ -2,8 +2,8 @@
 
 import {
   type CSSProperties,
-  type KeyboardEvent,
   type FocusEvent,
+  type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
   useCallback,
@@ -135,7 +135,6 @@ export function SortableList<T>({
 
   // A reload of the list ends what was shown for a pending move and cancels a keyboard pick
   // (criterion 3: "A lista mudou. Movimento cancelado.").
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the item ids change
   useEffect(() => {
     // the reload of our own move shows what was already on screen: nothing changed for the user
     const ours = pendingRef.current?.join('\n') === idsKey;
@@ -171,10 +170,10 @@ export function SortableList<T>({
     }
   }, []);
 
-  const stopFrame = () => {
+  const stopFrame = useCallback(() => {
     cancelAnimationFrame(frame.current);
     frame.current = 0;
-  };
+  }, []);
 
   /** Recomputes the landing index from the pointer and the scroller's offset since the start. */
   const update = useCallback((d: PointerDrag) => {
@@ -196,7 +195,7 @@ export function SortableList<T>({
       update(d);
     }
     frame.current = requestAnimationFrame(tick);
-  }, [update]);
+  }, [update, stopFrame]);
 
   const endDrag = useCallback(
     (commit: boolean) => {
@@ -207,10 +206,10 @@ export function SortableList<T>({
       document.documentElement.classList.remove('sortable-dragging');
       if (d?.started && commit) void save(d.id, d.from, d.to);
     },
-    [save],
+    [save, stopFrame],
   );
 
-  useEffect(() => () => stopFrame(), []);
+  useEffect(() => () => stopFrame(), [stopFrame]);
 
   // A finger on a handle never reaches the navigation drawer's `document` listener; React also
   // listens on `document`, so only a native listener on the element can stop it (break H4).
@@ -310,7 +309,9 @@ export function SortableList<T>({
       if (from < 0) return;
       refocus.current = id;
       setPick({ id, from, to: from });
-      setLive(`Movendo ${name}. Use as setas para mover e Espaço ou Enter para soltar. Esc cancela.`);
+      setLive(
+        `Movendo ${name}. Use as setas para mover e Espaço ou Enter para soltar. Esc cancela.`,
+      );
       return;
     }
     if (e.key === 'Escape') {
