@@ -93,7 +93,7 @@ function catalog(over: Partial<BuilderCatalog> = {}): BuilderCatalog {
     mcp: [],
     fields: [{ key: 'cidade', label: 'Cidade', type: 'text', options: [] }],
     tags: [{ id: u(21), name: 'VIP' }],
-    stages: ['Novo'],
+    stages: [{ id: u(81), name: 'Novo' }],
     documents: [],
     numbers: [],
     hiddenNames: { [u(39)]: 'Skill escondida' },
@@ -455,5 +455,61 @@ describe('the draft schema (door 3)', () => {
     expect(builderDraftSchema.safeParse(withPatch({ active: true })).success).toBe(false);
     expect(builderDraftSchema.safeParse(withPatch({ numbers: [] })).success).toBe(false);
     expect(builderDraftSchema.safeParse({ ...d, items: [flow, flow] }).success).toBe(false);
+  });
+});
+
+describe('the "Negócio" step (57-flow-deal-step criterion 14)', () => {
+  const bot = (deal: Record<string, unknown>) => ({
+    fluxos: [
+      {
+        alvo: 'novo:bot',
+        nome: 'Bot do funil',
+        inicio: 'neg',
+        passos: [
+          { id: 'neg', type: 'deal', next: 'fim', ...deal },
+          { id: 'fim', type: 'end' },
+        ],
+      },
+    ],
+  });
+  it('is proposed with aliases, shown to the model as aliases and to the person in full', () => {
+    const cat = catalog();
+    const draft = ok(
+      merge(
+        bot({
+          title: 'Pedido {{produto}}',
+          value: { from: 'ai', about: 'o total' },
+          stage: { from: 'stage', id: 'e1' },
+          agentId: 'A1',
+        }),
+      ),
+    );
+    const item = draft.items[0];
+    const step = item?.kind === 'flow' ? item.patch.flow?.steps.neg : undefined;
+    expect(step).toEqual({
+      type: 'deal',
+      title: { from: 'text', text: 'Pedido {{produto}}' },
+      value: { from: 'ai', about: 'o total' },
+      stage: { from: 'stage', id: u(81) },
+      agentId: u(11),
+      next: 'fim',
+    });
+    const seen = itemForModel(builderView(cat, null, draft), draft, 'novo:bot') ?? '';
+    expect(seen).toContain('"id":"E1"');
+    expect(seen).toContain('"agentId":"A1"');
+    expect(seen).not.toContain(u(81));
+    const preview = builderPreview(cat, draft);
+    const text = preview.items[0]?.steps.find((s) => s.id === 'neg')?.after ?? '';
+    for (const part of ['Pedido {{produto}}', 'o total', 'Etapa: Novo', 'Agente: Lia', '→ fim']) {
+      expect(text).toContain(part);
+    }
+    expect(preview.names).toMatchObject({ [u(81)]: 'Novo', [u(11)]: 'Lia' });
+  });
+
+  it('refuses a stage or an agent that does not exist', () => {
+    expect(bad(merge(bot({ title: 'a', stage: { from: 'stage', id: 'E9' } })))).toContain(
+      'etapa "E9" não existe. Existentes: E1',
+    );
+    expect(bad(merge(bot({ title: { from: 'ai' }, agentId: 'A9' })))).toContain('"A9" não existe');
   });
 });

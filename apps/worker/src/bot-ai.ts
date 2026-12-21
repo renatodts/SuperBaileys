@@ -26,6 +26,7 @@ import {
   type AiResult,
   type AuthCipher,
   applyAiTurn,
+  applyDealFill,
   type BotOutcome,
   type CrmCall,
   type CrmOutcome,
@@ -33,7 +34,9 @@ import {
   type DeferredCrm,
   type DeferredMcp,
   dryRunCrmTool,
+  fillLoop,
   prepareAiTurn,
+  readFill,
   recordBotUsage,
   resumeRun,
   runCrmTool,
@@ -78,6 +81,8 @@ export interface BotAiOptions extends BotDeliveryOptions {
   mcp?: McpTurnOptions;
   /** An earlier attempt of the job ran: a turn it stored may still owe its jobs (51 criterion 16). */
   retried?: boolean;
+  /** No attempt comes after this one: a deal's fill that fails now goes on without the AI. */
+  lastAttempt?: boolean;
 }
 
 /** The IO of a turn's tools besides the pure ones. */
@@ -191,15 +196,30 @@ export async function processBotAi(
       await deliverBot(prepared.outcome, options);
       return { status: 'done', calls: 0, tokens: 0 };
     }
-    const call = prepared.call;
     const usage = {
       agencyId: ref.agencyId,
       companyId: ref.companyId,
-      aiAgentId: call.aiAgentId,
-      connectionId: call.connectionId,
+      aiAgentId: prepared.call.aiAgentId,
+      connectionId: prepared.call.connectionId,
       runId: ref.runId,
-      model: call.model,
+      model: prepared.call.model,
     };
+    // the AI fills a deal's fields and says nothing (57-flow-deal-step criterion 7)
+    if (prepared.kind === 'fill') {
+      const loop = await runToolLoop({
+        client: options.client,
+        ...fillLoop(prepared.call),
+        onCall: (u) => recordBotUsage(db, { ...usage, ...u }),
+        retryDelayMs: options.retryDelayMs ?? AI_RETRY_DELAY_MS,
+      });
+      const { filled, note } = readFill(loop);
+      const { calls, tokens } = loop;
+      const applied = await applyDealFill(db, ref, prepared.call.stepId, filled, note);
+      if (!applied) return { status: 'skip', calls, tokens };
+      await deliverBot(applied, options);
+      return { status: 'done', calls, tokens, ...(note ? { code: note } : {}) };
+    }
+    const call = prepared.call;
     const io = options.tools ?? {};
     const urls: string[] = [];
     let contactChanged = false;
@@ -303,6 +323,14 @@ export async function processBotAi(
     if (outcome.changed) published = true;
     if ('error' in final) return { status: 'error', calls, tokens, code: final.error };
     return { status: final.choice.kind === 'reply' ? 'reply' : 'route', calls, tokens };
+  } catch (err) {
+    // the last attempt of a fill failed: the flow goes on with the written fields (57 criterion 7b)
+    const applied = options.lastAttempt
+      ? await applyDealFill(db, ref, undefined, null, 'ai_failed')
+      : null;
+    if (!applied) throw err;
+    await deliverBot(applied, options);
+    return { status: 'done', calls: 0, tokens: 0, code: 'ai_failed' };
   } finally {
     await mcpTurn?.close();
     if (noteAdded && !published && options.realtime) {
@@ -365,7 +393,11 @@ export function startBotAiWorker(db: Db, options: BotAiOptions & { concurrency?:
       if ((job.data as { type?: string } | null)?.type === 'bot.mcp') {
         return processBotMcp(db, job.data, options);
       }
-      const r = await processBotAi(db, job.data, { ...options, retried: wasRetried(job) });
+      const r = await processBotAi(db, job.data, {
+        ...options,
+        retried: wasRetried(job),
+        lastAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+      });
       if (r.status === 'busy') {
         await job.moveToDelayed(Date.now() + AI_BUSY_RETRY_MS, token);
         throw new DelayedError();
