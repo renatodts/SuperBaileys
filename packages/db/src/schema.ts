@@ -41,8 +41,13 @@ export const agencies = pgTable(
     status: agencyStatus('status').notNull().default('active'),
     limits: jsonb('limits').notNull().default(sql`'{}'::jsonb`),
     branding: jsonb('branding').notNull().default(sql`'{}'::jsonb`),
-    /** The agency's own host (06-white-label door 1): lower-case, set only by the super-admin. */
+    /**
+     * The agency's own host (06-white-label door 1): lower-case, set by the super-admin or by a
+     * verified claim of a master (AD-067).
+     */
     domain: text('domain'),
+    /** A domain being set up and the last check of the live one (52-agency-domains door 1). */
+    domainSetup: jsonb('domain_setup'),
     /** The installation's own agency (45-default-org door 1): at most one, made by `/setup`. */
     isDefault: boolean('is_default').notNull().default(false),
     createdAt: createdAt(),

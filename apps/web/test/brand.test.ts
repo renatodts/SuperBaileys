@@ -57,7 +57,9 @@ describe('brand helpers (06-white-label)', () => {
   });
 
   it('has wording for the new error codes and audit rows (criteria 4, 10, 16)', () => {
-    expect(accountErrorText('domain_taken')).toBe('Este domínio já é de outra agência.');
+    expect(accountErrorText('domain_taken')).toBe(
+      'Este domínio já é de outra agência. Peça ao administrador da instância para liberar.',
+    );
     expect(accountErrorText('domain_in_use')).toBe('Você está usando este domínio agora.');
     expect(accountErrorText('invalid_domain')).toBe('Domínio inválido.');
     expect(accountErrorText('low_contrast')).toBe(

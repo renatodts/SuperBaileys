@@ -84,6 +84,7 @@ runMain(logger, async () => {
       ownerDb: owner.db,
       redis,
       hub,
+      domains: { targetHost: config.CUSTOM_DOMAIN_TARGET },
       ai: {
         cfg: {
           cipher: createSecretCipher(config.APP_SECRET, 'ai_connections/v1'),
