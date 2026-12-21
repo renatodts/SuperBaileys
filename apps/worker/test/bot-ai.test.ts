@@ -413,6 +413,68 @@ describe('tools in the worker', () => {
     }
   });
 
+  it('an announced action is done in the same turn, one message out (55: 4)', async () => {
+    await setTools(['calculadora']);
+    try {
+      const outOf = async (conversationId: string) =>
+        (
+          await withSystem(owner.db, (tx) =>
+            tx
+              .select()
+              .from(schema.messages)
+              .where(eq(schema.messages.conversationId, conversationId)),
+          )
+        )
+          .filter((m) => m.direction === 'out')
+          .map((m) => m.text);
+      const play = async (...replies: object[]) => {
+        let n = 0;
+        provider.requests.length = 0;
+        provider.on('/chat/completions', () => replies[n++] as never);
+        const job = await direct(phone(), 'quanto dá 3 velas?');
+        const r = await processBotAi(app.db, job, options());
+        return { r, out: await outOf(job.conversationId), job };
+      };
+      const said = text('Vou calcular, um momento.');
+      const done = await play(
+        said,
+        toolCall('calculadora', '{"expressao":"3*10"}'),
+        text('R$ 30.'),
+      );
+      expect(done.r).toMatchObject({ status: 'reply', calls: 3 });
+      expect(done.out).toEqual(['R$ 30.']);
+      expect(await usageOf(done.job.runId)).toHaveLength(3);
+      const second = JSON.parse(provider.requests[1]?.body ?? '{}');
+      expect(second.messages.at(-1)).toMatchObject({ role: 'user' });
+      expect(second.messages.at(-1).content).toContain('route_atendente');
+
+      // the model keeps its reply, or the follow-up fails: the first text goes out
+      const first = ['Vou calcular, um momento.'];
+      expect((await play(said, text('MANTER'))).out).toEqual(first);
+      expect((await play(said, { status: 500, json: {} })).out).toEqual(first);
+
+      // a route taken after the follow-up is taken
+      const route = await play(
+        text('Vou chamar alguém da equipe, só um instante.'),
+        toolCall('route_atendente', '{}'),
+      );
+      expect(route.r).toMatchObject({ status: 'route', calls: 2 });
+      expect(route.out).toHaveLength(1);
+
+      // a figure is an answer; a marker after a tool ran never brings the old text back
+      const calc = toolCall('calculadora', '{"expressao":"3*10"}');
+      expect((await play(said, calc, text('30,00'))).out).toEqual(['30,00']);
+      const stale = await play(said, calc, text('MANTER'));
+      expect(stale.r).toMatchObject({ status: 'error', code: 'empty_answer' });
+      expect(stale.out).not.toContain('Vou calcular, um momento.');
+
+      // no announcement, no extra call (5)
+      expect((await play(text('Custa R$ 10. Quer uma?'))).r.calls).toBe(1);
+    } finally {
+      await setTools([]);
+    }
+  });
+
   it('refuses a tool that is not ticked and goes on (7)', async () => {
     let n = 0;
     provider.on('/chat/completions', () =>
