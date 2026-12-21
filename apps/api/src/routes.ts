@@ -7,6 +7,7 @@ import {
   assertRoom,
   audit,
   canManageCrm,
+  cleanSignature,
   collectReadReceipts,
   conversationHistory,
   createSession,
@@ -326,6 +327,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         .safeParse(req.body);
       if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
       const userId = auth.session.user.id;
+      // refused before anything is saved
+      if (body.data.signature !== undefined) cleanSignature(body.data.signature);
       if (body.data.markReadOnWhatsApp !== undefined) {
         await setMarkReadPreference(db, userId, body.data.markReadOnWhatsApp);
       }

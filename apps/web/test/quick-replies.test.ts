@@ -5,7 +5,7 @@ import {
   type QuickReply,
   quickOptions,
   quickQuery,
-  slashEnter,
+  slashSend,
 } from '../lib/quick-replies';
 import { inUse, typingText, viewersText } from '../lib/viewing';
 
@@ -54,13 +54,14 @@ describe('quick replies (criteria 6-8)', () => {
     expect(insertReply('Bom dia', 7, 'Olá!')).toEqual({ text: 'Bom dia Olá!', caret: 12 });
     expect(insertReply('um dois', 2, 'X')).toEqual({ text: 'um X dois', caret: 4 });
     expect(insertReply('a'.repeat(4000), 4000, 'b'.repeat(200))).toBeNull();
+    expect(insertReply('/oi', null, 'b'.repeat(4097))).toBeNull();
   });
 
   it('never sends a slash word while the list is not loaded', () => {
-    expect(slashEnter({ query: 'oi', loaded: false, options: 0 })).toBe('wait');
-    expect(slashEnter({ query: 'oi', loaded: true, options: 1 })).toBe('pick');
-    expect(slashEnter({ query: 'oi', loaded: true, options: 0 })).toBe('send');
-    expect(slashEnter({ query: null, loaded: false, options: 0 })).toBe('send');
+    expect(slashSend({ query: 'oi', loaded: false, options: 0 })).toBe('wait');
+    expect(slashSend({ query: 'oi', loaded: true, options: 1 })).toBe('pick');
+    expect(slashSend({ query: 'oi', loaded: true, options: 0 })).toBe('send');
+    expect(slashSend({ query: null, loaded: false, options: 0 })).toBe('send');
   });
 });
 

@@ -9,6 +9,11 @@ let lastUsedAt = Date.now();
 let listening = false;
 const onUse = new Set<() => void>();
 
+/** Something the person did that no listener saw, such as opening a conversation. */
+export function noteUse() {
+  lastUsedAt = Date.now();
+}
+
 function mark() {
   lastUsedAt = Date.now();
   for (const f of onUse) f();
@@ -17,7 +22,6 @@ function mark() {
 function listen() {
   if (listening) return;
   listening = true;
-  lastUsedAt = Date.now();
   for (const name of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const) {
     document.addEventListener(name, mark, { passive: true, capture: true });
   }

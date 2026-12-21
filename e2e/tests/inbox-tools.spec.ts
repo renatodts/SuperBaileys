@@ -87,6 +87,12 @@ test('/ lists, Enter inserts without sending, Esc closes (6, 7, 8, 9)', async ({
   await page.keyboard.press('Enter');
   await expect(page.locator('.composer')).toContainText('Carregando respostas rápidas');
   await expect(box(page)).toHaveValue(`/${shortcut}`);
+  // neither does the button, nor Enter after Esc
+  await page.locator('.composer .bar button.primary').click();
+  await box(page).click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await expect(box(page)).toHaveValue(`/${shortcut}`);
   release();
 
   const list = page.getByRole('listbox', { name: 'Respostas rápidas' });
@@ -107,6 +113,20 @@ test('/ lists, Enter inserts without sending, Esc closes (6, 7, 8, 9)', async ({
   await pick.getByRole('searchbox').fill(shortcut);
   await pick.getByRole('option').click();
   await expect(box(page)).toHaveValue('Bom dia! Aqui é Ana, tudo bem?');
+
+  // typed while the picker is open: kept, and the reply goes where the caret is now
+  await box(page).fill('/zoi');
+  await page.getByRole('button', { name: 'Respostas rápidas' }).click();
+  await box(page).fill('Pedido enviado.');
+  await pick.getByRole('searchbox').fill(shortcut);
+  await pick.getByRole('option').click();
+  await expect(box(page)).toHaveValue('Pedido enviado. Aqui é Ana, tudo bem?');
+
+  // the send button picks the match too, and never sends the shortcut
+  await box(page).fill(`/${shortcut}`);
+  await expect(list).toBeVisible();
+  await page.locator('.composer .bar button.primary').click();
+  await expect(box(page)).toHaveValue('Aqui é Ana, tudo bem?');
 
   // over a lone slash the button's pick takes its place
   await box(page).fill('/');

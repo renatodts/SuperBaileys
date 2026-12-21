@@ -50,7 +50,7 @@ import {
   type QuickReply,
   quickOptions,
   quickQuery,
-  slashEnter,
+  slashSend,
 } from '../lib/quick-replies';
 import {
   MARK_READ_LABEL,
@@ -864,6 +864,7 @@ function Chat({
     // the box stays editable while sending: Enter during a send starts nothing (criterion 2 of
     // 17, 31-enter-race criterion 3)
     if (recorder !== 'idle' || busy || sending.current) return;
+    if (heldBySlash()) return;
     const hasText = !!text.trim();
     if (file && !noteMode) {
       const kind = uploadKindOf(file.type);
@@ -976,13 +977,15 @@ function Chat({
   const quick = useQuickReplies(detail?.company.id);
   const [quickIndex, setQuickIndex] = useState(0);
   const [quickClosed, setQuickClosed] = useState<string | null>(null);
-  const [picker, setPicker] = useState<{ caret: number | null } | null>(null);
+  const [picker, setPicker] = useState(false);
   const quickState = quick.list ? 'ready' : quick.failed ? 'failed' : 'loading';
   const slash = noteMode || boxDisabled || quickClosed === text ? null : quickQuery(text);
   const slashOptions = slash !== null && !picker ? quickOptions(quick.list ?? [], slash) : [];
   const slashOpen =
     slash !== null && !picker && (slashOptions.length > 0 || quickState !== 'ready');
-  function pickReply(r: QuickReply, caret: number | null) {
+  /** Puts a reply over the `/word`, or at the caret as it is now, keeping what was typed. */
+  function pickReply(r: QuickReply) {
+    const caret = quickQuery(text) === null ? (box.current?.selectionEnd ?? text.length) : null;
     const filled = fillReply(r.text, {
       contact: detail?.contact?.name ?? null,
       attendant: me.user.name,
@@ -994,11 +997,23 @@ function Chat({
     }
     flushSync(() => {
       setText(next.text);
-      setPicker(null);
+      setPicker(false);
       setQuickClosed(next.text);
     });
     box.current?.focus();
     box.current?.setSelectionRange(next.caret, next.caret);
+  }
+  /** Whether the box holds a `/word` that must not go to the customer as it is (criterion 7). */
+  function heldBySlash(): boolean {
+    const query = noteMode ? null : quickQuery(text);
+    const found =
+      query === null || quickClosed === text ? [] : quickOptions(quick.list ?? [], query);
+    const what = slashSend({ query, loaded: quickState === 'ready', options: found.length });
+    if (what === 'send') return false;
+    const r = found[quickIndex] ?? found[0];
+    if (what === 'pick' && r) pickReply(r);
+    else setQuickClosed(null);
+    return true;
   }
   function pickMention(o: MentionOption) {
     if (!mention) return;
@@ -1342,7 +1357,7 @@ function Chat({
             options={slashOptions}
             index={quickIndex}
             state={quickState}
-            onPick={(r) => pickReply(r, null)}
+            onPick={pickReply}
             onRetry={() => void quick.load()}
           />
         )}
@@ -1351,10 +1366,10 @@ function Chat({
             list={quick.list ?? []}
             state={quickState}
             canManage={me.companies.some((c) => c.id === detail.company.id && c.role === 'admin')}
-            onPick={(r) => pickReply(r, picker.caret)}
+            onPick={pickReply}
             onRetry={() => void quick.load()}
             onClose={() => {
-              setPicker(null);
+              setPicker(false);
               focusBox();
             }}
           />
@@ -1404,18 +1419,9 @@ function Chat({
                 setQuickIndex((i) => (i + step + slashOptions.length) % slashOptions.length);
                 return;
               }
-              if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && !e.shiftKey)) {
-                const what = slashEnter({
-                  query: slash,
-                  loaded: quickState === 'ready',
-                  options: slashOptions.length,
-                });
-                if (what !== 'send') {
-                  e.preventDefault();
-                  const r = slashOptions[quickIndex] ?? slashOptions[0];
-                  if (what === 'pick' && r) pickReply(r, null);
-                  return;
-                }
+              if (e.key === 'Tab' && !e.shiftKey && heldBySlash()) {
+                e.preventDefault();
+                return;
               }
             }
             // The `@` list (criterion 17): arrows move, Enter or Tab picks, Escape closes.
@@ -1491,18 +1497,16 @@ function Chat({
                 <button
                   type="button"
                   aria-label="Respostas rápidas"
-                  aria-expanded={!!picker}
+                  aria-expanded={picker}
                   disabled={boxDisabled}
                   onClick={() => {
                     if (picker) {
-                      setPicker(null);
+                      setPicker(false);
                       focusBox();
                       return;
                     }
                     void quick.load();
-                    // over a `/word` it replaces it, like the typed list
-                    const at = box.current?.selectionEnd ?? text.length;
-                    setPicker({ caret: quickQuery(text) === null ? at : null });
+                    setPicker(true);
                   }}
                 >
                   <Icon name="bolt" />
