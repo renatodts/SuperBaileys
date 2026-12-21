@@ -250,7 +250,7 @@ export function domainView(
       domain: c.domain,
       status: !c.verifiedAt ? 'pending' : late || c.check?.taken ? 'error' : 'verified',
       // HTTPS is expected to fail for a while after the domain is verified
-      problems: late ? [...blocking, ...httpsProblem(c.check)] : blocking,
+      problems: late && !c.check?.taken ? [...blocking, ...httpsProblem(c.check)] : blocking,
       found: c.check?.found ?? [],
       records: claimRecords(c, target),
       root: c.zone === c.domain,
@@ -413,6 +413,9 @@ export async function recordClaimHttps(
       });
       return;
     }
+    claim.check.taken = true;
+  } else if (https === 'other_site' && (await brandForHost(tx, claim.domain))) {
+    // the panel answers there, with the brand of the agency that went live first
     claim.check.taken = true;
   }
   await store(tx, m.agencyId, setup);

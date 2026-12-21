@@ -23,7 +23,7 @@ describe('own domain texts (52-agency-domains S3)', () => {
     expect(domainProblemText('address_elsewhere', ['198.51.100.1'])).toContain('(198.51.100.1)');
   });
   it('warns on the address of the site, not on a subdomain (criterion 14)', () => {
-    for (const d of ['agencia.com', 'Agencia.com.br ', 'agencia.adv.br']) {
+    for (const d of ['agencia.com', 'Agencia.com.br ', 'agencia.adv.br', 'agencia.pro.br']) {
       expect(looksLikeRoot(d)).toBe(true);
     }
     for (const d of ['painel.agencia.com', 'painel.agencia.com.br', 'agencia', '']) {

@@ -78,9 +78,9 @@ export function domainNextStep(status: DomainStatus): string | null {
 }
 
 const ROOT =
-  /^[^.\s]+\.((com|co|net|org|gov|edu|ind|adv|eng|med|art|blog|app|dev|tur|eco|agr|srv|imb|log)\.[a-z]{2}|[a-z]{2,})$/;
+  /^[^.\s]+\.([a-z0-9-]+\.br|(com|co|net|org|gov|edu|gob|nom|ltd|plc|or|ne|ac)\.[a-z]{2}|[a-z]{2,})$/;
 
-/** `agencia.com.br`, `agencia.com`: the address of the agency's site, most likely (criterion 14). */
+/** `agencia.com.br`, `agencia.com`, any name right under a `.br` category: the address of the agency's site, most likely (criterion 14). */
 export const looksLikeRoot = (domain: string) => ROOT.test(domain.trim().toLowerCase());
 
 /** The card keeps checking while something is not settled (criterion 15). */

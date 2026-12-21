@@ -2,8 +2,8 @@
 
 **Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions" - conditions 1-6 carried by criteria 2, 14-20, condition 7 by Out of scope - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
-**Review:** sent at 5cdd73e
-**Fix pass:** pending
+**Review:** done 2026-12-21 by a fresh reviewer sub-agent (sent at 5722782), 2 findings, see review.md
+**Fix pass:** done - a root under any suffix, or a delegated subdomain, is found as its own zone and checked at its own servers; every name right under a `.br` category gets the site warning; a domain another agency holds says so when its panel answers there
 **Side effects check:** done: audit sentences, master-only access, RLS on `agencies`, error texts, env variables in `.env.example` and compose, additive migration; nothing changes while `CUSTOM_DOMAIN_TARGET` is empty
 **Docs check:** done: AD-067 in STATE.md and docs/decisions.md, self-hosting guide, architecture, AGENTS files; `pnpm docs:check` green
 **Break the plan:** round 1 - critical: 2 - C1 a replacement went live on DNS alone and could leave the agency with no HTTPS domain: a verified claim may now get its certificate while the old domain stays live, and goes live only when HTTPS answers (criteria 3, 7, 10, 11); C2 a slow lookup could verify a claim swapped meanwhile: a result applies only to the same domain and token, read under the lock (Must never, criterion 3); H1 the first check could make resolvers cache a missing record: lookups go to the zone's own name servers (criterion 9); H2 a domain held by an agency that left cannot be claimed by its next owner: kept as a refusal that says whom to ask, since a transfer writes across tenants (criterion 5, question for the product owner)

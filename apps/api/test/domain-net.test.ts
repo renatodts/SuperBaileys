@@ -14,15 +14,17 @@ type Zone = Record<string, Record<string, unknown[]>>;
 const fail = (code: string) => Object.assign(new Error(code), { code });
 
 /** `system` answers a resolver with no servers set; `auth` one pointed at the zone's servers. */
-function fakeDns(system: Zone, auth: Zone | 'down') {
+function fakeDns(system: Zone, auth: Zone | 'down', own?: Zone) {
   const asked: string[] = [];
   const make = (): DnsResolver => {
     let servers: string[] = [];
     const get = (type: string) => async (name: string) => {
       const at = servers.length ? 'auth' : 'system';
       asked.push(`${at} ${type} ${name}`);
-      if (at === 'auth' && (auth === 'down' || servers.join() !== NS_IP)) throw fail('ETIMEOUT');
-      const zone = at === 'auth' ? (auth as Zone) : system;
+      if (at === 'auth' && (auth === 'down' || (servers.join() !== NS_IP && !own)))
+        throw fail('ETIMEOUT');
+      const zone =
+        at === 'system' ? system : own && servers.join() !== NS_IP ? own : (auth as Zone);
       if (zone[name]?.fail) throw fail('ESERVFAIL');
       const r = zone[name]?.[type];
       if (!r) throw fail(zone[name] ? 'ENODATA' : 'ENOTFOUND');
@@ -61,9 +63,37 @@ describe('dns (criterion 9)', () => {
       txt: ['superbaileys-verify=abc'],
       addresses: ['203.0.113.7'],
     });
-    expect(asked.filter((a) => a.startsWith('system') && a.endsWith(D))).toEqual([]);
+    // its own servers said the name exists, so asking whether it is a zone cannot cache it as missing
+    const shared = (list: string[]) => list.filter((a) => a.startsWith('system') && a.endsWith(D));
+    expect(shared(asked)).toEqual([`system NS ${D}`]);
+    const early = fakeDns(PARENT, {});
+    await early.net.lookup(D, TXT);
+    expect(shared(early.asked)).toEqual([]);
     expect(await net.zoneOf(D)).toBe('sol.com.br');
     expect(await net.zoneOf('sol.com.br')).toBe('sol.com.br');
+  });
+  it('finds a zone of its own under any suffix or parent (review finding 1)', async () => {
+    const own = '198.51.100.54';
+    for (const d of ['agencia.sfx.zz', 'painel.sol.com.br']) {
+      const up = d.slice(d.indexOf('.') + 1);
+      const system: Zone = {
+        [up]: { NS: ['ns1.dns.com'] },
+        [d]: { NS: ['ns2.dns.com'] },
+        'ns1.dns.com': { A: [NS_IP] },
+        'ns2.dns.com': { A: [own] },
+      };
+      // the parent's servers only refer to the others: the name exists, with no answer
+      const { net } = fakeDns(
+        system,
+        { [d]: {} },
+        { [d]: { A: ['203.0.113.7'] }, [`_superbaileys.${d}`]: { TXT: [['x']] } },
+      );
+      expect(await net.zoneOf(d)).toBe(d);
+      expect(await net.lookup(d, `_superbaileys.${d}`)).toEqual({
+        txt: ['x'],
+        addresses: ['203.0.113.7'],
+      });
+    }
   });
   it('missing records are an answer; a failed lookup is not', async () => {
     expect(await fakeDns(PARENT, {}).net.lookup(D, TXT)).toEqual({ txt: [], addresses: [] });
