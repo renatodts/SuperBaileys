@@ -1,4 +1,4 @@
-# Review: 38-mistral-preset
+# Review: 39-mistral-preset
 
 Fresh reviewer sub-agent on `da5777c..a7ad9ce`. Verdict: FAIL on docs only; code correct for
 criteria 1-9, no key leak, other presets unchanged; `pnpm --filter @superbaileys/ai test` green.

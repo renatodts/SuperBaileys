@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { servesTranscription, suggestedModel } from '../lib/transcription';
 
-// 38-mistral-preset criterion 6: the transcription form's suggestion for a Mistral connection.
+// 39-mistral-preset criterion 6: the transcription form's suggestion for a Mistral connection.
 
 describe('transcription settings per preset', () => {
   it('suggests Voxtral for Mistral and keeps the existing suggestions', () => {

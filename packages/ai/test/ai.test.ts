@@ -395,7 +395,7 @@ describe('transcribe (27-audio-transcription criteria 4, 9, 12)', () => {
   });
 });
 
-describe('Mistral preset (38-mistral-preset criteria 1-5)', () => {
+describe('Mistral preset (39-mistral-preset criteria 1-5)', () => {
   const conn = {
     preset: 'mistral',
     baseUrl: 'https://api.mistral.ai/v1',
@@ -478,7 +478,7 @@ describe('Mistral preset (38-mistral-preset criteria 1-5)', () => {
   });
 });
 
-describe('Mistral transcription over the wire (38-mistral-preset criterion 3)', () => {
+describe('Mistral transcription over the wire (39-mistral-preset criterion 3)', () => {
   let p: FakeProvider;
   beforeAll(async () => {
     p = await startFakeProvider();
