@@ -1,8 +1,18 @@
+import { isGroupJid, MAX_MENTIONS } from '@superbaileys/shared';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { CompanyRole } from './auth.js';
 import { endRunForConversationOff, endRunForHuman } from './bot.js';
 import type { Db, Tx } from './client.js';
+import {
+  ensureGroup,
+  type Group,
+  type NameBook,
+  nameBook,
+  participantJids,
+  phoneLabel,
+  touchParticipant,
+} from './groups.js';
 import { type InboundMedia, initialMediaStatus, type MediaView, mediaView } from './media.js';
 import { phoneVariants } from './phone.js';
 import {
@@ -14,6 +24,8 @@ import {
   conversations,
   messages,
   users,
+  waGroupParticipants,
+  waGroups,
   waNumbers,
 } from './schema.js';
 import { withTenant } from './tenant.js';
@@ -95,6 +107,48 @@ export interface InboundMessage extends InboxTenant {
   quotedId?: string | undefined;
   /** 14-forwarded: WhatsApp's forwarding score, stored as `payload.forwarded`. */
   forwardingScore?: number | undefined;
+  /** 24-wa-groups: the author of a group message. */
+  sender?: { jid: string; altJid?: string | undefined; pushName?: string | undefined } | undefined;
+  mentions?: string[] | undefined;
+  mentionsMe?: boolean | undefined;
+  mentionAll?: boolean | undefined;
+  repliesToMe?: boolean | undefined;
+  quotedParticipant?: string | undefined;
+}
+
+/**
+ * A group message that calls for the business (24-wa-groups criteria 7, 8): it mentions the
+ * number, mentions everyone, or replies to a business message. The number's own messages never do.
+ */
+export function groupWakes(
+  e: Pick<InboundMessage, 'fromMe' | 'mentionsMe' | 'mentionAll' | 'repliesToMe'>,
+): boolean {
+  if (e.fromMe) return false;
+  return !!(e.mentionsMe || e.mentionAll || e.repliesToMe);
+}
+
+/** The name shown before a group message's preview (criterion 5), never written to contacts. */
+async function senderLabel(tx: Tx, companyId: string, g: Group, e: InboundMessage) {
+  const s = e.sender;
+  if (!s) return null;
+  const ids = [s.jid, ...(s.altJid ? [s.altJid] : [])];
+  const [c] = await tx
+    .select({ name: contacts.name })
+    .from(contacts)
+    .where(
+      and(
+        eq(contacts.companyId, companyId),
+        or(inArray(contacts.jid, ids), inArray(contacts.lid, ids)),
+      ),
+    )
+    .limit(1);
+  if (c?.name) return c.name;
+  if (s.pushName) return s.pushName;
+  const [p] = await tx
+    .select({ name: waGroupParticipants.name })
+    .from(waGroupParticipants)
+    .where(and(eq(waGroupParticipants.groupId, g.id), eq(waGroupParticipants.jid, s.jid)));
+  return p?.name ?? phoneLabel(s.jid) ?? phoneLabel(s.altJid) ?? 'Participante';
 }
 
 /** From this score WhatsApp says "Forwarded many times" (14-forwarded criterion 5). */
@@ -221,15 +275,35 @@ export async function ingestInbound(
       .from(waNumbers)
       .where(eq(waNumbers.id, e.numberId));
     if (!number) return null;
-    const contact = await findOrCreateContact(tx, e);
-    if (!contact) return null;
+    const isGroup = isGroupJid(e.chatJid);
+    // A group is its own counterpart: never a CRM contact (24-wa-groups criteria 3, 4, 35).
+    const group = isGroup
+      ? await ensureGroup(
+          tx,
+          { agencyId: e.agencyId, companyId: e.companyId, numberId: e.numberId },
+          e.chatJid,
+        )
+      : null;
+    if (isGroup && !e.fromMe && !e.sender) return null;
+    const contact = group ? null : await findOrCreateContact(tx, e);
+    if (!group && !contact) return null;
+    if (group && e.sender) {
+      await touchParticipant(tx, group, {
+        jid: e.sender.jid,
+        altJid: e.sender.altJid,
+        name: e.fromMe ? null : e.sender.pushName,
+      });
+    }
+    const wakes = group ? groupWakes(e) : !e.fromMe;
     const at = new Date(e.timestamp * 1000);
-    const preview = previewOf({
+    const basePreview = previewOf({
       kind: e.kind,
       text: e.text,
       caption: e.caption,
       media: e.media as MessageContent['media'],
     });
+    const who = group && !e.fromMe ? await senderLabel(tx, e.companyId, group, e) : null;
+    const preview = (who ? `${who}: ${basePreview}` : basePreview).slice(0, 120);
 
     await tx
       .insert(conversations)
@@ -237,9 +311,10 @@ export async function ingestInbound(
         agencyId: e.agencyId,
         companyId: e.companyId,
         waNumberId: e.numberId,
-        contactId: contact.id,
-        // A chat the business opened from the phone waits for the customer to answer.
-        status: e.fromMe ? 'resolved' : 'waiting',
+        ...(group ? { groupId: group.id } : { contactId: contact?.id }),
+        // A chat the business opened from the phone waits for the customer to answer; group
+        // chatter starts resolved unless it calls for the business (criterion 7).
+        status: wakes ? 'waiting' : 'resolved',
         lastMessageAt: at,
         lastMessagePreview: preview,
       })
@@ -248,7 +323,12 @@ export async function ingestInbound(
       .select({ id: conversations.id })
       .from(conversations)
       .where(
-        and(eq(conversations.waNumberId, e.numberId), eq(conversations.contactId, contact.id)),
+        and(
+          eq(conversations.waNumberId, e.numberId),
+          group
+            ? eq(conversations.groupId, group.id)
+            : eq(conversations.contactId, contact?.id ?? ''),
+        ),
       );
     if (!conversation) throw new Error('conversation vanished during upsert');
 
@@ -257,13 +337,29 @@ export async function ingestInbound(
     if (!e.fromMe) payload.chatJid = e.chatJid;
     if (e.caption) payload.caption = e.caption;
     if (e.media) {
-      // A fetchable file starts `pending` (or `too_large`); 04-inbox-media criteria 1, 4.
+      // A fetchable file starts `pending` (or `too_large`); 04-inbox-media criteria 1, 4. In a
+      // group it waits for an attendant's "Baixar" instead (24-wa-groups criterion 29).
       const status = initialMediaStatus(
         e.kind,
         e.media as InboundMedia,
         options.mediaMaxBytes ?? 64 * 1024 * 1024,
       );
-      payload.media = status ? { ...e.media, status } : e.media;
+      const groupStatus = group && status === 'pending' ? 'on_demand' : status;
+      payload.media = groupStatus ? { ...e.media, status: groupStatus } : e.media;
+    }
+    if (group) {
+      if (e.sender) {
+        payload.sender = {
+          jid: e.sender.jid,
+          ...(e.sender.altJid ? { altJid: e.sender.altJid } : {}),
+          ...(!e.fromMe && e.sender.pushName ? { name: e.sender.pushName.slice(0, 100) } : {}),
+        };
+      }
+      if (e.mentions?.length) payload.mentions = e.mentions;
+      if (e.mentionsMe) payload.mentionsMe = true;
+      if (e.mentionAll) payload.mentionAll = true;
+      if (e.repliesToMe) payload.repliesToMe = true;
+      if (e.quotedParticipant) payload.quotedParticipant = e.quotedParticipant;
     }
     if (e.location) payload.location = e.location;
     if (e.quotedId) payload.quotedId = e.quotedId;
@@ -298,16 +394,19 @@ export async function ingestInbound(
         updatedAt: new Date(),
         ...(e.fromMe
           ? {}
-          : {
-              unreadCount: sql`${conversations.unreadCount} + 1`,
-              // A new customer message reopens a resolved conversation (criterion 11).
-              status: sql`case when ${conversations.status} = 'resolved' then 'waiting'::conversation_status else ${conversations.status} end`,
-              ownerType: sql`case when ${conversations.status} = 'resolved' then 'none'::owner_type else ${conversations.ownerType} end`,
-              ownerUserId: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.ownerUserId} end`,
-              resolvedAt: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.resolvedAt} end`,
-              // A reopened conversation lets the bot answer again (11-bot criterion 14).
-              botHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.botHold} end`,
-            }),
+          : !wakes
+            ? // Group chatter: counted, but a resolved group stays resolved (criteria 8, 37).
+              { unreadCount: sql`${conversations.unreadCount} + 1` }
+            : {
+                unreadCount: sql`${conversations.unreadCount} + 1`,
+                // A new customer message reopens a resolved conversation (criterion 11).
+                status: sql`case when ${conversations.status} = 'resolved' then 'waiting'::conversation_status else ${conversations.status} end`,
+                ownerType: sql`case when ${conversations.status} = 'resolved' then 'none'::owner_type else ${conversations.ownerType} end`,
+                ownerUserId: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.ownerUserId} end`,
+                resolvedAt: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.resolvedAt} end`,
+                // A reopened conversation lets the bot answer again (11-bot criterion 14).
+                botHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.botHold} end`,
+              }),
       })
       .where(eq(conversations.id, conversation.id));
     return { agencyId: e.agencyId, companyId: e.companyId, conversationId: conversation.id };
@@ -712,6 +811,8 @@ export async function setConversationBot(
 ): Promise<Changed & { changed: boolean }> {
   const c = await lockConversation(tx, id);
   roleOf(actor, c.companyId);
+  // Bots never answer in a group (24-wa-groups criterion 14).
+  if (c.groupId) throw new InboxError(422, 'group_conversation');
   if (!on && c.botOff) return { ...changed(c), changed: false };
   await writeConversationBot(tx, c, actor, on);
   return { ...changed(c), changed: true };
@@ -749,22 +850,24 @@ export async function conversationBot(tx: Tx, id: string): Promise<ConversationB
   const [r] = await tx
     .select({
       off: conversations.botOff,
+      groupId: conversations.groupId,
       contactDisabled: contacts.botDisabled,
       agentName: botAgents.name,
       active: botAgents.active,
     })
     .from(conversations)
     .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
-    .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+    .leftJoin(contacts, eq(contacts.id, conversations.contactId))
     .leftJoin(botAgents, eq(botAgents.id, waNumbers.botAgentId))
     .where(eq(conversations.id, id));
   if (!r) throw new InboxError(404, 'not_found');
-  const available = !!r.agentName && r.active === true;
+  // Bots never run in groups (24-wa-groups): the switch is unavailable there.
+  const available = !r.groupId && !!r.agentName && r.active === true;
   return {
     available,
     off: r.off,
     agentName: available ? r.agentName : null,
-    contactDisabled: r.contactDisabled,
+    contactDisabled: r.contactDisabled ?? false,
   };
 }
 
@@ -797,7 +900,7 @@ export interface ReadReceipts {
   companyId: string;
   /** Message row ids, to stamp once the job is queued. */
   ids: string[];
-  keys: { chatJid: string; waMessageId: string }[];
+  keys: { chatJid: string; waMessageId: string; participant?: string }[];
 }
 
 /**
@@ -847,6 +950,7 @@ export async function collectReadReceipts(
       id: messages.id,
       waMessageId: messages.waMessageId,
       chatJid: sql<string>`${messages.payload}->>'chatJid'`,
+      participant: sql<string | null>`${messages.payload}->'sender'->>'jid'`,
     })
     .from(messages)
     .where(unmarkedInbound(conversationId))
@@ -858,7 +962,12 @@ export async function collectReadReceipts(
     agencyId: c.agencyId,
     companyId: c.companyId,
     ids: rows.map((r) => r.id),
-    keys: rows.map((r) => ({ chatJid: r.chatJid, waMessageId: r.waMessageId as string })),
+    keys: rows.map((r) => ({
+      chatJid: r.chatJid,
+      waMessageId: r.waMessageId as string,
+      // In a group, the author of each message (24-wa-groups criterion 21).
+      ...(r.participant ? { participant: r.participant } : {}),
+    })),
   };
 }
 
@@ -930,6 +1039,10 @@ export interface PostInput {
   note?: boolean | undefined;
   /** A file already put in S3 (04-inbox-media criterion 16). */
   media?: OutgoingMedia | undefined;
+  /** Group only: participant JIDs the text mentions (24-wa-groups criterion 17). */
+  mentions?: string[] | undefined;
+  /** Group only: the attendant picked "Todos" (criterion 17). */
+  mentionAll?: boolean | undefined;
 }
 
 export interface OutgoingMedia {
@@ -950,7 +1063,9 @@ export interface SendRequest {
   /** The text, or a file's caption (absent when the file has none). */
   text?: string;
   clientMessageId: string;
-  quoted?: { id: string; fromMe: boolean; text: string };
+  quoted?: { id: string; fromMe: boolean; text: string; participant?: string };
+  /** Group only (24-wa-groups criterion 17). */
+  mentions?: string[];
   media?: {
     key: string;
     kind: OutgoingMedia['kind'];
@@ -1003,8 +1118,10 @@ export async function postMessage(
   }
   const c = await lockConversation(tx, id);
   const role = roleOf(actor, c.companyId);
-  const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
-  const to = contact?.jid ?? contact?.lid ?? null;
+  const { to, group } = await recipientOf(tx, c);
+  if ((input.mentions?.length || input.mentionAll) && (!group || input.note)) {
+    throw new InboxError(400, 'invalid_mentions');
+  }
 
   const [existing] = await tx
     .select()
@@ -1016,6 +1133,7 @@ export async function postMessage(
       quoted?: SendRequest['quoted'];
       caption?: string;
       media?: OutgoingMedia & { status?: string };
+      mentions?: string[];
     };
     // One id is one message: a text and a file never share it (break H4).
     if (!!stored.media !== !!media || existing.direction === 'internal') {
@@ -1025,11 +1143,14 @@ export async function postMessage(
     }
     const quoted = stored;
     const caption = stored.media ? stored.caption : (existing.text ?? '');
+    const requeue = existing.direction === 'out' && existing.status === 'pending' && !!to;
+    // No send to a group the number left or where only admins write, also on a repeat (34).
+    if (requeue && group) assertGroupSendable(group);
     return {
       messageId: existing.id,
       changed: changed(c),
       send:
-        existing.direction === 'out' && existing.status === 'pending' && to
+        requeue && to
           ? {
               numberId: c.waNumberId,
               agencyId: c.agencyId,
@@ -1038,6 +1159,7 @@ export async function postMessage(
               ...(caption ? { text: caption } : {}),
               clientMessageId: input.clientMessageId,
               ...(quoted.quoted ? { quoted: quoted.quoted } : {}),
+              ...(stored.mentions?.length ? { mentions: stored.mentions } : {}),
               ...(stored.media
                 ? {
                     media: sendMediaOf({
@@ -1075,6 +1197,8 @@ export async function postMessage(
   if (!can.reply)
     throw new InboxError(409, 'not_owner', { ownerName: await ownerName(tx, c.ownerUserId) });
   if (!to) throw new InboxError(422, 'no_recipient');
+  if (group) assertGroupSendable(group);
+  const mentions = group ? await groupMentions(tx, group, input) : [];
   const mine = c.status === 'open' && c.ownerType === 'user' && c.ownerUserId === actor.id;
   if (!mine) {
     await setOwner(tx, id, {
@@ -1101,17 +1225,22 @@ export async function postMessage(
     if (q?.waMessageId) {
       const p = q.payload as { caption?: string; media?: MessageContent['media'] };
       const full = q.kind === 'text' ? (q.text ?? '') : previewOf({ ...q, ...p });
+      const sender = (q.payload as { sender?: { jid?: string } }).sender?.jid;
       quoted = {
         id: q.waMessageId,
         fromMe: q.direction === 'out',
         // WhatsApp shows only the start of a quote; the send contract caps it (review finding 1).
         text: full.length > QUOTE_MAX ? `${full.slice(0, QUOTE_MAX - 1)}…` : full,
+        // In a group, who wrote the quoted message (24-wa-groups criterion 18).
+        ...(group && q.direction === 'in' && sender ? { participant: sender } : {}),
       };
     }
   }
 
   const now = new Date();
   const payload: Record<string, unknown> = quoted ? { quotedId: quoted.id, quoted } : {};
+  if (mentions.length) payload.mentions = mentions;
+  if (group && input.mentionAll) payload.mentionAll = true;
   if (media) {
     payload.media = {
       status: 'stored',
@@ -1171,9 +1300,44 @@ export async function postMessage(
       ...(text ? { text } : {}),
       clientMessageId: input.clientMessageId,
       ...(quoted ? { quoted } : {}),
+      ...(mentions.length ? { mentions } : {}),
       ...(media ? { media: sendMediaOf(media) } : {}),
     },
   };
+}
+
+/** Where a conversation's replies go: the contact's JID, or the group's (24-wa-groups criterion 9). */
+async function recipientOf(
+  tx: Tx,
+  c: { contactId: string | null; groupId: string | null },
+): Promise<{ to: string | null; group: Group | null }> {
+  if (c.groupId) {
+    const [g] = await tx.select().from(waGroups).where(eq(waGroups.id, c.groupId));
+    return { to: g?.jid ?? null, group: g ?? null };
+  }
+  if (!c.contactId) return { to: null, group: null };
+  const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
+  return { to: contact?.jid ?? contact?.lid ?? null, group: null };
+}
+
+/** Replies to a group need the number in it and, when only admins write, an admin (20, 34). */
+function assertGroupSendable(g: Group): void {
+  if (g.leftAt) throw new InboxError(422, 'not_in_group');
+  if (g.announce && !g.selfAdmin) throw new InboxError(422, 'admins_only');
+}
+
+/**
+ * The mentions a group reply sends (criteria 17, 18): the picked participants, or every
+ * participant when "Todos" was picked. A JID that is not a participant is refused.
+ */
+async function groupMentions(tx: Tx, g: Group, input: PostInput): Promise<string[]> {
+  const all = await participantJids(tx, g.id);
+  if (input.mentionAll) return all.slice(0, MAX_MENTIONS);
+  const picked = [...new Set(input.mentions ?? [])];
+  if (picked.length > MAX_MENTIONS) throw new InboxError(400, 'invalid_mentions');
+  const known = new Set(all);
+  if (picked.some((j) => !known.has(j))) throw new InboxError(400, 'invalid_mentions');
+  return picked;
 }
 
 /**
@@ -1203,21 +1367,32 @@ export async function checkMediaPost(
   const can = canAct(c, actor.id, roleOf(actor, c.companyId));
   if (!can.reply)
     throw new InboxError(409, 'not_owner', { ownerName: await ownerName(tx, c.ownerUserId) });
-  const [contact] = await tx.select().from(contacts).where(eq(contacts.id, c.contactId));
-  if (!(contact?.jid ?? contact?.lid)) throw new InboxError(422, 'no_recipient');
+  const { to, group } = await recipientOf(tx, c);
+  if (!to) throw new InboxError(422, 'no_recipient');
+  if (group) assertGroupSendable(group);
   return { existingId: null };
 }
 
 // ---------------------------------------------------------------------------------------------
 // Api: reading (criteria 12, 15, 21, 29).
 
-export type InboxView = 'mine' | 'waiting' | 'all' | 'resolved';
+export type InboxView = 'mine' | 'waiting' | 'all' | 'resolved' | 'groups';
 
 export interface ConversationItem {
   id: string;
   company: { id: string; name: string };
   number: { id: string; label: string };
-  contact: { id: string; name: string | null; phone: string | null };
+  /** Null for a group conversation (24-wa-groups). */
+  contact: { id: string; name: string | null; phone: string | null } | null;
+  /** Set for a group conversation; `subject` null until WhatsApp sent it (criterion 5). */
+  group: {
+    id: string;
+    subject: string | null;
+    size: number | null;
+    leftAt: string | null;
+    announce: boolean;
+    selfAdmin: boolean;
+  } | null;
   status: ConversationStatus;
   owner: { type: 'none' | 'user' | 'bot'; id: string | null; name: string | null };
   lastMessageAt: string;
@@ -1239,6 +1414,12 @@ function conversationSelect(tx: Tx) {
       contactName: contacts.name,
       contactPhone: contacts.phone,
       contactLid: contacts.lid,
+      groupId: waGroups.id,
+      groupSubject: waGroups.subject,
+      groupSize: waGroups.size,
+      groupLeftAt: waGroups.leftAt,
+      groupAnnounce: waGroups.announce,
+      groupSelfAdmin: waGroups.selfAdmin,
       status: conversations.status,
       ownerType: conversations.ownerType,
       ownerUserId: conversations.ownerUserId,
@@ -1250,7 +1431,8 @@ function conversationSelect(tx: Tx) {
     .from(conversations)
     .innerJoin(companies, eq(companies.id, conversations.companyId))
     .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
-    .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+    .leftJoin(contacts, eq(contacts.id, conversations.contactId))
+    .leftJoin(waGroups, eq(waGroups.id, conversations.groupId))
     .leftJoin(owners, eq(owners.id, conversations.ownerUserId));
 }
 
@@ -1260,7 +1442,17 @@ const toItem = (r: Row): ConversationItem => ({
   id: r.id,
   company: { id: r.companyId, name: r.companyName },
   number: { id: r.numberId, label: r.numberLabel },
-  contact: { id: r.contactId, name: r.contactName, phone: r.contactPhone },
+  contact: r.contactId ? { id: r.contactId, name: r.contactName, phone: r.contactPhone } : null,
+  group: r.groupId
+    ? {
+        id: r.groupId,
+        subject: r.groupSubject,
+        size: r.groupSize,
+        leftAt: r.groupLeftAt?.toISOString() ?? null,
+        announce: r.groupAnnounce ?? false,
+        selfAdmin: r.groupSelfAdmin ?? false,
+      }
+    : null,
   status: r.status,
   owner: {
     type: r.ownerType,
@@ -1298,6 +1490,8 @@ export async function listConversations(
     );
   } else if (input.view === 'waiting') conds.push(eq(conversations.status, 'waiting'));
   else if (input.view === 'resolved') conds.push(eq(conversations.status, 'resolved'));
+  // Every group conversation, of any status (24-wa-groups criterion 22).
+  else if (input.view === 'groups') conds.push(isNotNull(conversations.groupId));
   else conds.push(inArray(conversations.status, ['waiting', 'open']));
   if (input.companyId) conds.push(eq(conversations.companyId, input.companyId));
   if (input.cursor) {
@@ -1354,7 +1548,38 @@ export interface TimelineItem {
   deletedAt: string | null;
   reactions: { emoji: string; count: number }[];
   event: Record<string, unknown> | null;
+  /** Group only: who wrote an incoming message, named by criterion 6. */
+  sender: { jid: string; name: string } | null;
+  /** Group only: mentioned JIDs with their names, to render `@<user>` as a chip (criterion 16). */
+  mentions: { jid: string; user: string; name: string }[];
+  /** Group only: the message mentions the business, everyone, or replies to it. */
+  callsBusiness: boolean;
   createdAt: string;
+}
+
+/** Sender, mentions and highlight of a group message (24-wa-groups criteria 6, 16). */
+function groupView(
+  book: NameBook | null,
+  direction: string,
+  p: {
+    sender?: { jid: string; altJid?: string; name?: string };
+    mentions?: string[];
+    mentionsMe?: boolean;
+    mentionAll?: boolean;
+    repliesToMe?: boolean;
+  },
+): Pick<TimelineItem, 'sender' | 'mentions' | 'callsBusiness'> {
+  if (!book) return { sender: null, mentions: [], callsBusiness: false };
+  return {
+    sender:
+      direction === 'in' && p.sender ? { jid: p.sender.jid, name: book.nameOf(p.sender) } : null,
+    mentions: (p.mentions ?? []).map((jid) => ({
+      jid,
+      user: jid.split('@')[0]?.split(':')[0] ?? jid,
+      name: book.nameOf({ jid }),
+    })),
+    callsBusiness: direction === 'in' && !!(p.mentionsMe || p.mentionAll || p.repliesToMe),
+  };
 }
 
 /** The timeline (criteria 15, 21): 50 per page, oldest first; deleted text is never returned. */
@@ -1364,7 +1589,7 @@ export async function listMessages(
   before?: string,
 ): Promise<{ items: TimelineItem[]; hasMore: boolean }> {
   const [c] = await tx
-    .select({ id: conversations.id })
+    .select({ id: conversations.id, groupId: conversations.groupId })
     .from(conversations)
     .where(eq(conversations.id, conversationId));
   if (!c) throw new InboxError(404, 'not_found');
@@ -1416,6 +1641,23 @@ export async function listMessages(
         )
     : [];
   const quotedBy = new Map(quotedRows.map((q) => [q.waMessageId, q]));
+  type GroupPayload = {
+    sender?: { jid: string; altJid?: string; name?: string };
+    mentions?: string[];
+    mentionsMe?: boolean;
+    mentionAll?: boolean;
+    repliesToMe?: boolean;
+  };
+  const book = c.groupId
+    ? await nameBook(
+        tx,
+        c.groupId,
+        page.flatMap((r) => {
+          const p = r.m.payload as GroupPayload;
+          return [...(p.sender ? [p.sender] : []), ...(p.mentions ?? []).map((jid) => ({ jid }))];
+        }),
+      )
+    : null;
   const items = page.map(({ m, authorName }): TimelineItem => {
     const p = m.payload as {
       caption?: string;
@@ -1467,6 +1709,7 @@ export async function listMessages(
       deletedAt: m.deletedAt?.toISOString() ?? null,
       reactions: [...counts].map(([emoji, count]) => ({ emoji, count })),
       event: m.kind === 'event' ? (m.payload as Record<string, unknown>) : null,
+      ...groupView(book, m.direction, m.payload as GroupPayload),
       createdAt: m.createdAt.toISOString(),
     };
   });

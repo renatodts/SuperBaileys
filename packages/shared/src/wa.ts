@@ -12,7 +12,18 @@ export const WA_QUEUES = {
   inbound: 'wa-inbound',
   messageUpdate: 'wa-message-update',
   sendExpiry: 'wa-send-expiry',
+  /** Group messages: same contract as `wa-inbound`, own lane so chatter never delays 1:1 (AD-043). */
+  groupInbound: 'wa-group-inbound',
+  /** Group metadata and participant changes (24-wa-groups door 3, AD-043). */
+  groupUpdate: 'wa-group-update',
 } as const;
+
+/** `<digits>@g.us` or the older `<digits>-<digits>@g.us`. */
+export const GROUP_JID_RE = /^\d+(-\d+)?@g\.us$/;
+export const isGroupJid = (jid: string | null | undefined): jid is string =>
+  !!jid && GROUP_JID_RE.test(jid);
+/** Most mentions one message may carry: WhatsApp's group size limit. */
+export const MAX_MENTIONS = 1024;
 
 /** One send queue per number, consumed only by the gateway holding the number's lock. */
 export const waSendQueueName = (numberId: string) => `wa-send-${numberId}`;
@@ -131,6 +142,24 @@ export const waInboundSchema = z.object({
   forwardingScore: z.number().int().positive().optional().catch(undefined),
   /** True when WhatsApp delivered it in the offline batch (upsert type `append`). */
   offline: z.boolean(),
+  /** Group messages only (24-wa-groups): who wrote it, as WhatsApp addresses them. */
+  sender: z
+    .object({
+      jid: z.string().min(1),
+      altJid: z.string().optional(),
+      pushName: z.string().optional(),
+    })
+    .optional(),
+  /** JIDs the message mentions (`contextInfo.mentionedJid`). */
+  mentions: z.array(z.string().min(1)).max(MAX_MENTIONS).optional(),
+  /** The message mentions the business number. */
+  mentionsMe: z.boolean().optional(),
+  /** The message mentions everyone. */
+  mentionAll: z.boolean().optional(),
+  /** The message quotes a message of the business number. */
+  repliesToMe: z.boolean().optional(),
+  /** Author of the quoted message (`contextInfo.participant`). */
+  quotedParticipant: z.string().optional(),
 });
 export type WaInbound = z.infer<typeof waInboundSchema>;
 
@@ -171,10 +200,10 @@ export const waMessageUpdateSchema = z.object({
 });
 export type WaMessageUpdate = z.infer<typeof waMessageUpdateSchema>;
 
-/** Digits of a phone number, or a user JID (phone or LID). Groups and broadcasts are refused. */
+/** Digits of a phone number, a user JID (phone or LID) or a group JID. Broadcasts are refused. */
 export const waRecipientSchema = z
   .string()
-  .regex(/^(\d{8,15}|\d{8,15}@s\.whatsapp\.net|\d+@lid)$/, 'invalid_recipient');
+  .regex(/^(\d{8,15}|\d{8,15}@s\.whatsapp\.net|\d+@lid|\d+(-\d+)?@g\.us)$/, 'invalid_recipient');
 
 export const waSendSchema = z
   .object({
@@ -187,8 +216,16 @@ export const waSendSchema = z
     quotedId: z.string().optional(),
     /** The quoted message as WhatsApp must show it (03-inbox door 7); wins over `quotedId`. */
     quoted: z
-      .object({ id: z.string().min(1), fromMe: z.boolean(), text: z.string().max(4096) })
+      .object({
+        id: z.string().min(1),
+        fromMe: z.boolean(),
+        text: z.string().max(4096),
+        /** In a group: the quoted message's author (24-wa-groups criterion 18). */
+        participant: z.string().min(1).optional(),
+      })
       .optional(),
+    /** In a group: the JIDs the text mentions (24-wa-groups door 4). */
+    mentions: z.array(z.string().min(1)).max(MAX_MENTIONS).optional(),
     /** A file in S3 to send (04-inbox-media door 3). */
     media: z
       .object({
@@ -230,7 +267,8 @@ export interface EnqueueSendInput {
   text?: string;
   media?: WaSend['media'];
   quotedId?: string;
-  quoted?: { id: string; fromMe: boolean; text: string };
+  quoted?: { id: string; fromMe: boolean; text: string; participant?: string };
+  mentions?: string[];
   clientMessageId?: string;
   /** Defaults to 24 hours from now (criterion 21). */
   expiresAt?: Date;
@@ -266,6 +304,7 @@ export async function enqueueSend(
     media: input.media,
     quotedId: input.quotedId ?? input.quoted?.id,
     quoted: input.quoted,
+    ...(input.mentions?.length ? { mentions: input.mentions } : {}),
     expiresAt: expiresAt.toISOString(),
   });
   const send = new Queue(waSendQueueName(job.numberId), { connection, prefix });
@@ -316,10 +355,16 @@ export const waReadSchema = z.object({
   ...tenant,
   keys: z
     .array(
-      z.object({
-        chatJid: z.string().regex(/^(\d+@s\.whatsapp\.net|\d+@lid)$/),
-        waMessageId: z.string().min(1),
-      }),
+      z
+        .object({
+          chatJid: z.string().regex(/^(\d+@s\.whatsapp\.net|\d+@lid|\d+(-\d+)?@g\.us)$/),
+          waMessageId: z.string().min(1),
+          /** The author, required in a group (24-wa-groups criterion 21). */
+          participant: z.string().min(1).optional(),
+        })
+        .refine((k) => !isGroupJid(k.chatJid) || !!k.participant, {
+          message: 'participant_required',
+        }),
     )
     .min(1)
     .max(100),
@@ -355,3 +400,38 @@ export async function enqueueRead(
   }
   return job;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Group metadata (24-wa-groups door 3, AD-043).
+
+export const waGroupParticipantSchema = z.object({
+  jid: z.string().min(1),
+  altJid: z.string().optional(),
+  admin: z.enum(['member', 'admin', 'superadmin']).optional(),
+});
+
+export const WA_GROUP_UPDATE_KINDS = ['snapshot', 'patch', 'participants', 'all'] as const;
+
+export const waGroupUpdateSchema = z.object({
+  type: z.literal('wa.group.update'),
+  ...tenant,
+  kind: z.enum(WA_GROUP_UPDATE_KINDS),
+  /** Every kind but `all`. */
+  groupJid: z.string().regex(GROUP_JID_RE).optional(),
+  /** `all`: every group the number is in, from the session-open fetch (criterion 32). */
+  groupJids: z.array(z.string().regex(GROUP_JID_RE)).max(10_000).optional(),
+  subject: z.string().max(200).optional(),
+  description: z.string().max(4096).optional(),
+  announce: z.boolean().optional(),
+  restrict: z.boolean().optional(),
+  size: z.number().int().nonnegative().optional(),
+  selfAdmin: z.boolean().optional(),
+  participants: z
+    .array(waGroupParticipantSchema)
+    .max(MAX_MENTIONS * 2)
+    .optional(),
+  action: z.enum(['add', 'remove', 'promote', 'demote', 'modify']).optional(),
+  /** The business number itself was added, removed, promoted or demoted (criterion 31). */
+  self: z.enum(['added', 'removed', 'promoted', 'demoted']).optional(),
+});
+export type WaGroupUpdate = z.infer<typeof waGroupUpdateSchema>;

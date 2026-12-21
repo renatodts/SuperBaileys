@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import {
   GetObjectCommand,
@@ -13,11 +14,14 @@ import {
   mediaResponseType,
   type OutgoingMedia,
   postMessage,
+  requestMediaFetch,
   schema,
   type Tx,
 } from '@superbaileys/db';
 import {
+  enqueueMediaFetch,
   enqueueSend,
+  MAX_MENTIONS,
   type RealtimeEvent,
   sentMediaKey,
   UPLOAD_MAX_BYTES,
@@ -60,6 +64,16 @@ const uploadQuery = z.object({
   fileName: z.string().trim().min(1).max(200).optional(),
   caption: z.string().max(1024).optional(),
   quotedMessageId: uuid.optional(),
+  /** Group only: comma-separated participant JIDs the caption mentions (24-wa-groups criterion 30). */
+  mentions: z
+    .string()
+    .max(80 * MAX_MENTIONS)
+    .optional()
+    .transform((v) => (v ? v.split(',').filter(Boolean) : undefined)),
+  mentionAll: z
+    .enum(['1', 'true'])
+    .optional()
+    .transform((v) => (v ? true : undefined)),
 });
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -87,6 +101,30 @@ function conversionError(err: unknown): never {
 
 export function registerMediaRoutes(app: FastifyInstance, ctx: MediaRouteContext): void {
   const { media, authed, scoped, idParam } = ctx;
+
+  // ------------------------------------- group files on demand (24-wa-groups criteria 29, 38)
+
+  app.post(
+    '/messages/:id/media/fetch',
+    authed(async (req, reply, auth) => {
+      const id = idParam(req);
+      const f = await scoped(auth, (tx) => requestMediaFetch(tx, id));
+      // After the commit; a lost enqueue leaves it pending until the 24 h expiry fails it.
+      const { conversationId, ...job } = f;
+      await enqueueMediaFetch(
+        ctx.redis,
+        { type: 'wa.media.fetch', ...job, at: new Date().toISOString() },
+        { attempt: randomUUID(), ...(ctx.queuePrefix ? { prefix: ctx.queuePrefix } : {}) },
+      );
+      await ctx.publish({
+        agencyId: f.agencyId,
+        companyId: f.companyId,
+        conversationId,
+        kind: 'message',
+      });
+      return reply.code(200).send({ status: 'pending' });
+    }),
+  );
 
   // --------------------------------------------------------- download (criteria 9-13, 25)
 
@@ -248,6 +286,8 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: MediaRouteContext
               clientMessageId,
               quotedMessageId: q.data.quotedMessageId,
               media: outgoing,
+              mentions: q.data.mentions,
+              mentionAll: q.data.mentionAll,
             });
           }
           // a repeat: the stored row decides, re-queued only while pending (criterion 18)
@@ -275,6 +315,7 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: MediaRouteContext
               ...(result.send.text ? { text: result.send.text } : {}),
               ...(result.send.media ? { media: result.send.media } : {}),
               ...(result.send.quoted ? { quoted: result.send.quoted } : {}),
+              ...(result.send.mentions ? { mentions: result.send.mentions } : {}),
             },
             ctx.queuePrefix ? { prefix: ctx.queuePrefix } : {},
           );

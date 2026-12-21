@@ -80,6 +80,8 @@ export const waMediaFetchSchema = z.object({
   waMessageId: z.string().min(1),
   chatJid: z.string().min(1),
   fromMe: z.boolean(),
+  /** In a group: the author, needed to ask WhatsApp to re-upload (24-wa-groups criterion 29). */
+  participant: z.string().min(1).optional(),
   kind: z.enum(FETCHED_KINDS),
   mimetype: z.string().optional(),
   fileName: z.string().optional(),
@@ -103,9 +105,15 @@ export type WaMediaExpiry = z.infer<typeof waMediaExpirySchema>;
 export async function enqueueMediaFetch(
   connection: ConnectionOptions,
   job: WaMediaFetch,
-  options: { prefix?: string; now?: Date } = {},
+  options: {
+    prefix?: string;
+    now?: Date;
+    /** A new attempt asked by an attendant ("Baixar", "Tentar de novo"): its own job ids (24-wa-groups 29, 38). */
+    attempt?: string;
+  } = {},
 ): Promise<void> {
   const fetch = waMediaFetchSchema.parse(job);
+  const suffix = options.attempt ? `-${options.attempt}` : '';
   const queue = new Queue(waMediaQueueName(fetch.numberId), {
     connection,
     prefix: options.prefix,
@@ -114,7 +122,7 @@ export async function enqueueMediaFetch(
   try {
     await queue.add(fetch.type, fetch, {
       ...WA_MEDIA_JOB_OPTIONS,
-      jobId: mediaJobId(fetch.numberId, fetch.waMessageId),
+      jobId: `${mediaJobId(fetch.numberId, fetch.waMessageId)}${suffix}`,
     });
     const expire: WaMediaExpiry = {
       type: 'wa.media.expire',
@@ -129,7 +137,7 @@ export async function enqueueMediaFetch(
       removeOnFail: { age: 86_400 },
       attempts: 3,
       backoff: { type: 'exponential', delay: 5_000 },
-      jobId: mediaExpiryJobId(fetch.numberId, fetch.waMessageId),
+      jobId: `${mediaExpiryJobId(fetch.numberId, fetch.waMessageId)}${suffix}`,
       delay: MEDIA_EXPIRY_MS,
     });
   } finally {

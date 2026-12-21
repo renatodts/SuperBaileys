@@ -8,6 +8,7 @@ export const VIEWS: { id: InboxView; label: string }[] = [
   { id: 'waiting', label: 'Aguardando' },
   { id: 'all', label: 'Todas' },
   { id: 'resolved', label: 'Resolvidas' },
+  { id: 'groups', label: 'Grupos' },
 ];
 
 export const STATUS_LABEL: Record<string, string> = {
@@ -119,6 +120,16 @@ export function errorText(code: string | undefined, ownerName?: string | null): 
       return `${ownerName ?? 'Outra pessoa'} já está atendendo esta conversa.`;
     case 'no_recipient':
       return 'Este contato não tem um número do WhatsApp para responder.';
+    case 'not_in_group':
+      return 'Este número não está mais no grupo.';
+    case 'admins_only':
+      return 'Só administradores podem enviar mensagens neste grupo.';
+    case 'invalid_mentions':
+      return 'Alguém mencionado não está no grupo. Escolha de novo pela lista do @.';
+    case 'group_conversation':
+      return 'O bot não atende em grupos.';
+    case 'not_on_demand':
+      return 'Este arquivo já está sendo baixado.';
     case 'invalid_request':
       return 'A mensagem precisa ter entre 1 e 4096 caracteres.';
     case 'forbidden':
@@ -157,6 +168,12 @@ export function timeLabel(iso: string, now = new Date()): string {
 export const contactLabel = (c: { name: string | null; phone: string | null }) =>
   c.name || (c.phone ? `+${c.phone}` : 'Contato sem nome');
 
+/** A conversation's title: the contact, or the group's name (24-wa-groups criterion 5). */
+export const conversationLabel = (c: {
+  contact: { name: string | null; phone: string | null } | null;
+  group: { subject: string | null } | null;
+}) => (c.group ? c.group.subject || 'Grupo' : c.contact ? contactLabel(c.contact) : 'Conversa');
+
 /** Upload cap shown and enforced in the composer (04-inbox-media criteria 15, 21). */
 export const UPLOAD_MAX_BYTES = 16 * 1024 * 1024;
 
@@ -178,6 +195,8 @@ export function mediaStateText(media: TimelineItem['media']): string | null {
       return 'Baixando mídia…';
     case 'too_large':
       return 'Mídia indisponível – arquivo grande demais, veja no celular';
+    case 'on_demand':
+      return null;
     default:
       return 'Mídia indisponível';
   }

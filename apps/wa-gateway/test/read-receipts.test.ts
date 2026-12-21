@@ -60,6 +60,24 @@ describe('read receipts in the gateway', () => {
     expect(sock.sent).toHaveLength(0);
   });
 
+  it('a group key carries its author (24-wa-groups criterion 21)', async () => {
+    const { n, sock } = await connected();
+    await enqueueRead(
+      h.redis,
+      {
+        numberId: n.id,
+        agencyId: n.agencyId,
+        companyId: n.companyId,
+        keys: [{ chatJid: '120363000000000001@g.us', waMessageId: 'G1', participant: '111@lid' }],
+      },
+      { prefix: h.prefix },
+    );
+    await waitFor(() => sock.reads.length === 1);
+    expect(sock.reads[0]).toEqual([
+      { remoteJid: '120363000000000001@g.us', id: 'G1', fromMe: false, participant: '111@lid' },
+    ]);
+  });
+
   it('waits while the socket is closed and sends once it opens (criterion 13)', async () => {
     const { n, sock } = await connected();
     sock.close(408);

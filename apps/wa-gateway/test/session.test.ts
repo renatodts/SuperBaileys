@@ -400,7 +400,7 @@ describe('S3: sending (criteria 19-21)', () => {
         companyId: n.companyId,
         at: new Date().toISOString(),
         clientMessageId: bad,
-        to: '120363000000000000@g.us',
+        to: 'status@broadcast',
         text: 'x',
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
       },
@@ -450,7 +450,7 @@ describe('S3: sending (criteria 19-21)', () => {
 });
 
 describe('S3: events from WhatsApp (criteria 22, 23)', () => {
-  it('publishes inbound one-to-one messages and updates, and nothing for groups', async () => {
+  it('publishes inbound one-to-one and group messages and updates (24-wa-groups criterion 1)', async () => {
     const { n, sock } = await startSession();
     sock.open();
     sock.emit('messages.upsert', {
@@ -487,9 +487,13 @@ describe('S3: events from WhatsApp (criteria 22, 23)', () => {
         h.publisher.inbound.some((e) => e.numberId === n.id) &&
         h.publisher.updates.some((u) => u.numberId === n.id),
     );
+    await waitFor(() => h.publisher.inbound.filter((e) => e.numberId === n.id).length === 2);
     const inbound = h.publisher.inbound.filter((e) => e.numberId === n.id);
-    expect(inbound).toHaveLength(1);
-    expect(inbound[0]).toMatchObject({
+    expect(inbound.find((e) => e.waMessageId === 'G1')).toMatchObject({
+      chatJid: '120363000000000000@g.us',
+      sender: { jid: '551177@s.whatsapp.net' },
+    });
+    expect(inbound.find((e) => e.waMessageId === 'D1')).toMatchObject({
       waMessageId: 'D1',
       kind: 'text',
       text: 'oi',
@@ -602,5 +606,143 @@ describe('review fixes', () => {
     await waitFor(() => mine().length === 2);
     expect(mine().map((u) => u.change)).toEqual(['sent', 'sent']);
     expect(sock.sent).toHaveLength(1);
+  });
+});
+
+describe('24-wa-groups: groups in the session', () => {
+  const GROUP = '120363000000000009@g.us';
+  const ANA = '111111111111111@lid';
+  const BIA = '222222222222222@lid';
+  const metaOf = (participants: { id: string; admin?: 'admin' | null }[], id = GROUP) => ({
+    id,
+    subject: 'Clientes',
+    desc: '',
+    announce: false,
+    restrict: false,
+    size: participants.length,
+    participants,
+  });
+  const groupsOf = (numberId: string) => h.publisher.groups.filter((g) => g.numberId === numberId);
+
+  async function connectedWithGroup() {
+    const n = await h.addNumber('running');
+    const s = new Session(targetOf(n), h.deps(), () => undefined);
+    live.push(s);
+    expect(await s.start()).toBe(true);
+    const sock = FakeSocket.instances.at(-1) as FakeSocket;
+    sock.groups = {
+      [GROUP]: metaOf([
+        { id: ANA },
+        { id: BIA },
+        { id: '5511999998888@s.whatsapp.net', admin: 'admin' },
+      ]) as never,
+    };
+    sock.open();
+    await waitFor(() => groupsOf(n.id).some((g) => g.kind === 'all'));
+    return { n, s, sock };
+  }
+
+  it('fetches every group on open: a snapshot each, then the full list (criteria 10, 32)', async () => {
+    const { n, sock } = await connectedWithGroup();
+    expect(sock.groupFetches).toBe(1);
+    const events = groupsOf(n.id);
+    expect(events.map((e) => e.kind)).toEqual(['snapshot', 'all']);
+    expect(events[0]).toMatchObject({ groupJid: GROUP, subject: 'Clientes', selfAdmin: true });
+    expect(events[1]).toMatchObject({ groupJids: [GROUP] });
+  });
+
+  it('a failed fetch publishes no list, so nothing is marked as left (criterion 32)', async () => {
+    const n = await h.addNumber('running');
+    const s = new Session(targetOf(n), h.deps(), () => undefined);
+    live.push(s);
+    await s.start();
+    const sock = FakeSocket.instances.at(-1) as FakeSocket;
+    sock.failGroupFetch = true;
+    sock.open();
+    await waitFor(() => sock.groupFetches === 1);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(groupsOf(n.id)).toEqual([]);
+  });
+
+  it('an unknown group is fetched once; mentions of everyone else count as everyone (criteria 11, 16)', async () => {
+    const { n, sock } = await connectedWithGroup();
+    const OTHER = '120363000000000010@g.us';
+    sock.groups[OTHER] = metaOf([{ id: ANA }], OTHER) as never;
+    const upsert = (id: string, remoteJid: string, mentionedJid: string[] = []) =>
+      sock.emit('messages.upsert', {
+        type: 'notify',
+        messages: [
+          {
+            key: { id, remoteJid, participant: ANA },
+            message: { extendedTextMessage: { text: 'oi', contextInfo: { mentionedJid } } },
+            messageTimestamp: 1_800_000_000,
+          },
+        ],
+      });
+    upsert('U1', OTHER);
+    upsert('U2', OTHER);
+    await waitFor(() => groupsOf(n.id).some((g) => g.groupJid === OTHER));
+    expect(sock.groupMetadataCalls).toEqual([OTHER]);
+    upsert('U3', GROUP, [BIA, '5511999998888@s.whatsapp.net']);
+    await waitFor(() => h.publisher.inbound.some((e) => e.waMessageId === 'U3'));
+    expect(h.publisher.inbound.find((e) => e.waMessageId === 'U3')).toMatchObject({
+      mentionAll: true,
+      mentionsMe: true,
+    });
+  });
+
+  it('participant and group changes become events; the number removed drops its cache (criteria 10, 12, 31)', async () => {
+    const { n, sock } = await connectedWithGroup();
+    sock.emit('groups.update', [{ id: GROUP, subject: 'Novo nome' }]);
+    sock.emit('group-participants.update', {
+      id: GROUP,
+      author: ANA,
+      participants: [{ id: BIA }],
+      action: 'remove',
+    });
+    sock.emit('group-participants.update', {
+      id: GROUP,
+      author: ANA,
+      participants: [{ id: '5511999998888@s.whatsapp.net' }],
+      action: 'remove',
+    });
+    await waitFor(() => groupsOf(n.id).length === 5);
+    expect(groupsOf(n.id).slice(2)).toMatchObject([
+      { kind: 'patch', subject: 'Novo nome' },
+      { kind: 'participants', action: 'remove', participants: [{ jid: BIA }] },
+      { kind: 'participants', action: 'remove', self: 'removed' },
+    ]);
+    // Added back: the whole group is fetched again, outside the hourly limit.
+    sock.emit('group-participants.update', {
+      id: GROUP,
+      author: ANA,
+      participants: [{ id: '5511999998888@s.whatsapp.net' }],
+      action: 'add',
+    });
+    await waitFor(() => groupsOf(n.id).some((g) => g.self === 'added'));
+  });
+
+  it('sends to a group with mentions and the quoted author; reads carry the participant (criteria 17, 18, 21)', async () => {
+    const { n, sock } = await connectedWithGroup();
+    const job = await enqueueSend(
+      h.redis,
+      {
+        numberId: n.id,
+        agencyId: n.agencyId,
+        companyId: n.companyId,
+        to: GROUP,
+        text: '@Ana olá',
+        mentions: [ANA],
+        quoted: { id: 'Q1', fromMe: false, text: 'pergunta', participant: ANA },
+      },
+      { prefix: h.prefix },
+    );
+    await waitFor(() => h.publisher.updates.some((u) => u.clientMessageId === job.clientMessageId));
+    expect(sock.sent.at(-1)).toMatchObject({
+      jid: GROUP,
+      content: { text: '@Ana olá', mentions: [ANA] },
+      quotedId: 'Q1',
+      quotedParticipant: ANA,
+    });
   });
 });

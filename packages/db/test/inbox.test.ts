@@ -266,7 +266,10 @@ describe('inbound (criteria 9-11, 22)', () => {
     expect(c.lastMessagePreview).toBe(e.text);
     expect(await msgs(c.id)).toHaveLength(1);
     const [contact] = await withSystem(owner.db, (tx) =>
-      tx.select().from(contacts).where(eq(contacts.id, c.contactId)),
+      tx
+        .select()
+        .from(contacts)
+        .where(eq(contacts.id, c.contactId as string)),
     );
     expect(contact).toMatchObject({ name: 'Cliente', phone: '5511900000001', lid: null });
   });
@@ -278,7 +281,10 @@ describe('inbound (criteria 9-11, 22)', () => {
     expect(b?.conversationId).toBe(a?.conversationId);
     const c = await conv(a?.conversationId ?? '');
     const [contact] = await withSystem(owner.db, (tx) =>
-      tx.select().from(contacts).where(eq(contacts.id, c.contactId)),
+      tx
+        .select()
+        .from(contacts)
+        .where(eq(contacts.id, c.contactId as string)),
     );
     expect(contact?.lid).toBe('900002@lid');
   });
@@ -293,7 +299,10 @@ describe('inbound (criteria 9-11, 22)', () => {
     expect(z?.conversationId).toBe(y?.conversationId);
     const cx = await conv(x?.conversationId ?? '');
     const [contactX] = await withSystem(owner.db, (tx) =>
-      tx.select().from(contacts).where(eq(contacts.id, cx.contactId)),
+      tx
+        .select()
+        .from(contacts)
+        .where(eq(contacts.id, cx.contactId as string)),
     );
     expect(contactX?.lid).toBeNull();
   });
@@ -348,7 +357,10 @@ describe('inbound (criteria 9-11, 22)', () => {
     const c = await conv(cid);
     expect(c.unreadCount).toBe(0);
     const [contact] = await withSystem(owner.db, (tx) =>
-      tx.select().from(contacts).where(eq(contacts.id, c.contactId)),
+      tx
+        .select()
+        .from(contacts)
+        .where(eq(contacts.id, c.contactId as string)),
     );
     expect(contact?.jid).toBeNull();
     const out = (await msgs(cid)).find((m) => m.direction === 'out');
@@ -535,7 +547,10 @@ describe('replies and notes (criteria 16-19, 23, 31)', () => {
     }
     const c = await conv(cid);
     await withSystem(owner.db, (tx) =>
-      tx.update(contacts).set({ jid: null, lid: null }).where(eq(contacts.id, c.contactId)),
+      tx
+        .update(contacts)
+        .set({ jid: null, lid: null })
+        .where(eq(contacts.id, c.contactId as string)),
     );
     await expect(
       asUser(id.ana, (tx) =>
@@ -832,7 +847,10 @@ describe('phone-only contacts from the CRM (08-crm criteria 45, 45a, 46)', () =>
   async function contactOf(conversationId: string | undefined) {
     const c = await conv(conversationId ?? '');
     const [row] = await withSystem(owner.db, (tx) =>
-      tx.select().from(contacts).where(eq(contacts.id, c.contactId)),
+      tx
+        .select()
+        .from(contacts)
+        .where(eq(contacts.id, c.contactId as string)),
     );
     return row;
   }

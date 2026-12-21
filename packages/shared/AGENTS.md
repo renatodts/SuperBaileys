@@ -7,8 +7,8 @@ from here, so a payload is defined once.
 ## Entry files
 
 - `src/queues.ts` - `QUEUES.system` and the ping job
-- `src/wa.ts` - `WA_QUEUES` (`wa-session-status`, `wa-inbound`, `wa-message-update`,
-  `wa-send-expiry`), `waSendQueueName`, `waReadQueueName`, job options `WA_JOB_OPTIONS`,
+- `src/wa.ts` - `WA_QUEUES` (`wa-session-status`, `wa-inbound`, `wa-group-inbound`,
+  `wa-message-update`, `wa-group-update`, `wa-send-expiry`), `waGroupUpdateSchema`, `isGroupJid`, `waSendQueueName`, `waReadQueueName`, job options `WA_JOB_OPTIONS`,
   `WA_EVENT_JOB_OPTIONS`
 - `src/media.ts` - `MEDIA_QUEUES` (`wa-media-expiry`), `waMediaQueueName`
 - `src/bot.ts` - `BOT_QUEUE` (`bot-events`), `BOT_AI_QUEUE` (`bot-ai`)

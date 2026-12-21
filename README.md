@@ -21,7 +21,7 @@ the conversation. Each company controls who can see its customers and which numb
 
 | Workspace                                                 | What you can do                                                                                                  |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| [Inbox](#shared-inbox) · `/`                              | Claim a chat, leave a private note, send a voice message or hand the conversation to a teammate.                 |
+| [Inbox](#shared-inbox) · `/`                              | Claim a chat, leave a private note, send a voice message, answer WhatsApp groups with @mentions or hand off.     |
 | [Contacts](#crm-and-sales) · `/contacts`                  | Tag customers, define company-specific fields, review changes and preview CSV imports.                           |
 | [Sales](#crm-and-sales) · `/sales`                        | Create deals from chats and track value, stage and owner on a Kanban board.                                      |
 | [Bots](#bots-and-ai-agents) · `/bots`                     | Test a flow, add an optional AI step and hand the chat to a person with a summary.                               |
@@ -84,6 +84,12 @@ leave a private note or resolve it. A new customer message reopens a resolved co
 **Read receipts are opt-in for each agent.** WhatsApp shows blue ticks only while the assigned
 agent has the conversation open with **Mark as read** enabled. Replying alone leaves the
 read status unchanged.
+
+**WhatsApp groups** the number is in show under **Groups**, with the author of each message and a
+side panel listing the participants. A group moves to the waiting queue only when a message
+mentions the business, mentions everyone or replies to one of your messages. Type `@` to mention a
+participant, or pick **Everyone** to notify the whole group. Group photos and files download only
+when an agent clicks the download button. Bots never answer in groups.
 
 <details>
 <summary>Session limits, attachments and voice notes</summary>
@@ -302,6 +308,14 @@ linking any client's number, and after every Baileys upgrade, run this on a test
    Business test number, enable the greeting message under **Business tools** and write from a
    third phone. Check the history for an unexpected agent takeover. If the automatic greeting
    ends the flow, report it and repeat the test with greetings off.
+8. Groups (24-wa-groups): add the test number and the other phone to a new WhatsApp group. Within
+   a minute the group shows under **Groups** in the inbox with its name and participant count.
+   Send a text from the other phone without mentioning the business: it appears with the author's
+   name and the conversation stays resolved. Mention the business number: the group moves to the
+   waiting queue. Reply from the panel quoting that message and mentioning the other person with
+   `@`: on the phone the quote shows its author and the mention is highlighted. Send a photo from
+   the phone: the panel offers a download button and shows it after a click. Remove the test
+   number from the group: replies are blocked with a notice, notes still work.
 
 ## Contributing
 

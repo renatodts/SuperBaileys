@@ -75,6 +75,8 @@ describe('runMigrations (criterion 8)', () => {
       'user_sessions',
       'users',
       'wa_auth_keys',
+      'wa_group_participants',
+      'wa_groups',
       'wa_numbers',
     ]);
   });

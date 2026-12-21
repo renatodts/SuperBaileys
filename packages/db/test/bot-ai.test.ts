@@ -507,7 +507,10 @@ describe('S1: the AI step on a real conversation', () => {
     const ref = await aiTurnFor('oi');
     const c = await conv();
     await withSystem(owner.db, (tx) =>
-      tx.update(contacts).set({ botDisabled: true }).where(eq(contacts.id, c.contactId)),
+      tx
+        .update(contacts)
+        .set({ botDisabled: true })
+        .where(eq(contacts.id, c.contactId as string)),
     );
     expect((await prepareAiTurn(app.db, cipher, ref)).kind).toBe('done');
     expect((await runOf(c.id))?.endReason).toBe('agent_off');

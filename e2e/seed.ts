@@ -129,8 +129,76 @@ try {
       })
       .returning();
     if (!conversation2) throw new Error('seed');
+    // 24-wa-groups: a resolved group with three participants and one message from Ana.
+    const [group] = await tx
+      .insert(schema.waGroups)
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        waNumberId: number.id,
+        jid: '120363000000000001@g.us',
+        subject: 'Clientes VIP',
+        description: 'Avisos da loja',
+        size: 3,
+        metadataAt: new Date(),
+      })
+      .returning();
+    if (!group) throw new Error('seed');
+    await tx.insert(schema.waGroupParticipants).values([
+      {
+        agencyId: agency.id,
+        companyId: main.id,
+        groupId: group.id,
+        jid: '111111111111111@lid',
+        name: 'Ana do grupo',
+        admin: 'admin' as const,
+      },
+      {
+        agencyId: agency.id,
+        companyId: main.id,
+        groupId: group.id,
+        jid: '222222222222222@lid',
+        name: 'Beto Silva',
+        admin: 'member' as const,
+      },
+      {
+        agencyId: agency.id,
+        companyId: main.id,
+        groupId: group.id,
+        jid: '5548999990000@s.whatsapp.net',
+        admin: 'admin' as const,
+      },
+    ]);
+    const [groupConversation] = await tx
+      .insert(schema.conversations)
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        waNumberId: number.id,
+        groupId: group.id,
+        status: 'resolved',
+        ownerType: 'none',
+        lastMessagePreview: 'Ana do grupo: Alguém sabe o horário?',
+        lastMessageAt: new Date(Date.now() - 7_200_000),
+      })
+      .returning();
+    if (!groupConversation) throw new Error('seed');
+    await tx.insert(schema.messages).values({
+      agencyId: agency.id,
+      companyId: main.id,
+      conversationId: groupConversation.id,
+      waNumberId: number.id,
+      waMessageId: 'E2E-GROUP-1',
+      direction: 'in',
+      authorType: 'contact',
+      kind: 'text',
+      text: 'Alguém sabe o horário?',
+      payload: { sender: { jid: '111111111111111@lid', pushName: 'Ana do grupo' } },
+      waTimestamp: new Date(Date.now() - 7_200_000),
+    });
     return {
       secondConversationId: conversation2.id,
+      groupConversationId: groupConversation.id,
       companyId: main.id,
       otherCompanyId: other.id,
       contactId: contact.id,

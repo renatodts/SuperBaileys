@@ -7,8 +7,8 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 ## Entry files
 
 - `src/main.ts` - boot, workers, logging of ids only, health server on `PORT` (3002)
-- `src/wa.ts` - consumers of `wa-session-status`, `wa-inbound`, `wa-message-update`,
-  `wa-send-expiry`, `bot-events`, `wa-media-expiry`
+- `src/wa.ts` - consumers of `wa-session-status`, `wa-inbound`, `wa-group-inbound`,
+  `wa-message-update`, `wa-group-update`, `wa-send-expiry`, `bot-events`, `wa-media-expiry`
 - `src/bot-ai.ts` - consumer of `bot-ai`: the only place of the worker that calls a model
 - `src/system.ts` - consumer of `system` (health ping from the api)
 
@@ -18,6 +18,7 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 - AD-014 - inbound and update jobs are retried: every consumer is idempotent
 - AD-005 - no BullMQ Pro features
 - AD-019 - received media: the worker queues `wa.media.fetch`, the gateway downloads
+- AD-043 - groups on their own lane; group media is queued only when an agent asks
 - AD-032, AD-033, AD-036, AD-038 - bot entry, runs, AI turns and tools
 - Index and full text: [decisions](../../docs/decisions.md)
 
