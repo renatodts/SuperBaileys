@@ -4,7 +4,7 @@
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
-**Break the plan:** pending
+**Break the plan:** round 1 - critical: 1 - high: 6 - C1 Baileys merges every history notification of the first link into one buffered set carrying the last chunk's `syncType` (so a `PUSH_NAME` tail would drop the bootstrap for good): the gateway no longer filters on `syncType`, it classifies each chat (pending on-demand answer or recency window), criterion 1 and the External behavior row; H1 history keys carry no LID/phone alternate: the gateway passes the history chat's `pnJid`/`lidJid` as `chatJidAlt` and history mode accepts it on the business's own messages too (criterion 4), on-demand answers match either form (criterion 18); H2 a page of only stubs or reactions marked `exhausted` or never moved the anchor: emptiness counts raw WhatsApp items, the oldest raw key is kept as `history_anchor` (door 1) and used when older than the oldest stored message, `exhausted` reads as `idle` after 24 h (criteria 18-20); H3 customer messages missed while a number was unlinked landed resolved and unread 0: a synced inbound message newer than the conversation's last message and at most 24 h old wakes it like a live one (criterion 6), still never a bot or a read receipt; H4 the admin button could eat the attendant's budget: attendant requests run at a higher priority, the button takes at most 20 conversations and never more than half the hourly cap, a waiting request reads as failed only after 60 min (criteria 13, 20, 24); H5 a kept failed job blocked its id for a day: the history queue removes failed jobs, a thrown fetch publishes `outcome: failed` (criterion 16); H6 the hourly count lived in memory: it is a Redis sorted set per number, and a re-run job does not ask again within the timeout (criteria 12, 13, 17); also `whatsappUnreadFor` now skips history through the shared `unmarkedInbound` filter (criterion 8), and one-to-one "Baixar" uses the contact's jid (criterion 10)
 
 ## Problem
 
@@ -38,29 +38,37 @@ paced so that WhatsApp is asked at most a fixed number of times an hour.
 
 | Must never | Mechanism | Criterion |
 | --- | --- | --- |
-| The number gets flagged for hammering WhatsApp with history requests | every on-demand request goes through the number's `wa-history-<numberId>` queue: one request in flight, at least `WA_HISTORY_INTERVAL_S` (15) seconds apart and at most `WA_HISTORY_PER_HOUR` (40) per rolling hour per number; the full history sync stays off (`syncFullHistory: false`, Baileys' default refusal of `FULL`) | 9, 10, 11 |
-| A conversation is asked twice in a row (repeat scrolls, two attendants, the admin button on top) | the job id is the conversation id, so a second request while one waits is the same job; the API answers 202 without queuing while the conversation is `requested` | 12 |
-| Synced messages send read receipts (customer sees blue ticks for old messages) | ingest marks every synced message `payload.history = true`; `collectReadReceipts` skips them | 6 |
-| Synced messages trigger a bot or an AI agent | the history lane never calls `botOnInbound` | 5 |
-| Old messages reopen resolved conversations, put them in "waiting" or count as unread | history ingest never touches `status`, owner, `unread_count` or `bot_hold`; a conversation it creates starts `resolved` with no unread | 4 |
-| A message is stored twice | the existing `(wa_number_id, wa_message_id)` unique index and `onConflictDoNothing` | 7 |
-| Old media downloads in bulk (bandwidth, storage, WhatsApp media requests) | a synced message's media starts `on_demand`; it downloads only when an attendant presses "Baixar" | 8 |
-| The live inbox slows down while a big first sync is stored | history goes to its own `wa-history-inbound` lane, never `wa-inbound` / `wa-group-inbound` | 2 |
-| History asks WhatsApp for one group's metadata per synced group | history events never call `fetchGroup`; groups the number is not in today are skipped | 3 |
-| A synced message overwrites the preview or order of a newer one | `last_message_at = greatest(...)` and the preview `case` already in `ingestInbound` | 4 |
-| Someone without the right syncs a number's history or another company's conversation | admin route requires `canManage` on the number (company admin); conversation route requires seeing the conversation (404 otherwise) | 15, 21 |
-| Message text or phone numbers reach the logs | new log lines carry ids and counts only (AD-006) | 22 |
+| The number gets flagged for hammering WhatsApp with history requests | every on-demand request goes through the number's `wa-history-<numberId>` queue: one in flight, at least `WA_HISTORY_INTERVAL_S` (15) s apart, at most `WA_HISTORY_PER_HOUR` (40) per rolling hour per number, counted in Redis so a restart keeps the count; a re-run job never asks twice; the full sync stays off (`syncFullHistory: false`, Baileys' default refusal of `FULL`) | 11, 12, 13, 17 |
+| A conversation is asked twice in a row (repeat scrolls, two attendants, the admin button on top) | job id = conversation id; the API answers 202 without queuing while `requested` | 14 |
+| The admin button starves the attendant's scroll | attendant jobs have priority; the button takes at most 20 conversations and half the hourly cap | 13, 24 |
+| A failed request blocks a conversation for a day | history jobs are removed on failure; a thrown fetch publishes `outcome: failed` | 16 |
+| Synced messages send read receipts (blue ticks for old messages) | `payload.history = true`; the shared `unmarkedInbound` filter skips it | 8 |
+| Synced messages trigger a bot or an AI agent | the history lane never calls `botOnInbound` | 7 |
+| Old messages reopen resolved conversations, put them in "waiting" or count as unread | only an inbound message newer than the conversation's last message and at most 24 h old wakes it; a conversation created by older messages starts `resolved` with no unread | 5, 6 |
+| A customer who wrote while the number was unlinked is never answered | the 24 h wake rule | 6 |
+| The first link's history is thrown away for good (Baileys never sends it again) | no history set is dropped by `syncType`; each chat is classified on its own | 1 |
+| The same person becomes two contacts and two conversations (LID vs phone number) | the history chat's `pnJid` / `lidJid` reach `findOrCreateContact` as the alternate form | 4 |
+| A conversation is marked "nothing older" while WhatsApp has older messages | emptiness counts raw WhatsApp items; the anchor moves past unstorable items; `exhausted` expires after 24 h | 18, 20 |
+| A message is stored twice | the `(wa_number_id, wa_message_id)` unique index and `onConflictDoNothing` | 9 |
+| Old media downloads in bulk | synced media starts `on_demand`; it downloads only on "Baixar" | 10 |
+| The live inbox slows down while a big first sync is stored | its own `wa-history-inbound` lane | 2 |
+| History asks WhatsApp for one group's metadata per synced group | history never calls `fetchGroup`; groups the number is not in today are skipped | 3 |
+| A synced message overwrites the preview or order of a newer one | `greatest(...)` and the preview `case` already in `ingestInbound` | 5 |
+| Someone without the right syncs a number's history or another company's conversation | admin route requires a company admin of the number; conversation route 404s an invisible conversation | 19, 25 |
+| Message text or phone numbers reach the logs | ids and counts only (AD-006) | 26 |
 
 ## External behavior
 
 | Behavior relied on | Verified by | Evidence |
 | --- | --- | --- |
-| With `syncFullHistory: false` and the default `shouldSyncHistoryMessage`, Baileys processes the `INITIAL_BOOTSTRAP`, `RECENT`, `PUSH_NAME`, `NON_BLOCKING_DATA` and `ON_DEMAND` notifications and refuses `FULL`; each processed notification is emitted once as `messaging-history.set { chats, contacts, messages, syncType, progress, chunkOrder, peerDataRequestSessionId }` | doc | baileys 7.2.4 `lib/Defaults/index.js` lines 65-69, `lib/Socket/chats.js` lines 1220-1224, `lib/Utils/process-message.js` lines 415-443, `lib/Types/Events.d.ts` lines 23-34, read 2026-12-21 |
+| With `syncFullHistory: false` and the default `shouldSyncHistoryMessage`, Baileys processes the `INITIAL_BOOTSTRAP`, `INITIAL_STATUS_V3`, `RECENT`, `PUSH_NAME`, `NON_BLOCKING_DATA` and `ON_DEMAND` notifications and refuses `FULL`, emitting `messaging-history.set { chats, contacts, messages, syncType, ... }` | doc | baileys 7.2.4 `lib/Defaults/index.js` lines 35-43 and 65-69, `lib/Socket/chats.js` lines 1220-1224, `lib/Utils/process-message.js` lines 415-443, read 2026-12-21 |
+| On a first link Baileys buffers events until the app-state sync ends and merges every history notification into one set whose `syncType` is the last chunk's; a live upsert whose key is already in that set is absorbed into it | doc | `lib/Socket/chats.js` ~1375 and 1283-1295, `lib/Utils/event-buffer.js` 276-347, 313-316, 466-495 (break round 1, C1) - so `syncType` is never used to drop a set |
+| History message keys carry no `remoteJidAlt`; the LID/phone link of a history chat is on the chat object (`pnJid`, `lidJid`) | doc | `lib/Utils/decode-wa-message.js` 209, `lib/Utils/history.js` 60-77 (break round 1, H1) |
 | A processed non-`ON_DEMAND` notification is recorded in `creds.processedHistoryMessages`, so a reconnect or restart does not replay the bootstrap | doc | `lib/Utils/process-message.js` lines 421-428 |
 | History messages are `WAMessage`s with the same `key` / `message` / `messageTimestamp` / `pushName` shape as `messages.upsert`, so `toInbound` normalizes them (group messages carry `key.participant`) | doc | `lib/Utils/history.js` `processHistoryMessage` (`chat.messages[].message` pushed as is), read 2026-12-21 |
 | `fetchMessageHistory(count, oldestMsgKey, oldestMsgTimestamp)` sends a `HISTORY_SYNC_ON_DEMAND` peer-data request to the business's phone (chat jid, oldest id, fromMe, timestamp in ms, count) and returns the request id; the messages arrive later as `messaging-history.set` with `syncType ON_DEMAND` | doc | `lib/Socket/messages-recv.js` lines 258-273, `lib/Utils/history.js` line 54 |
-| The phone answers an on-demand request only while it is online; WhatsApp caps how much one request returns (we ask 50) | assumed | blocks go-live: README real-phone check step 10 (new), run by Renato; until then the timeout path (criterion 13) covers a phone that never answers |
-| Whether the phone answers "nothing older" with an empty `ON_DEMAND` notification or not at all | assumed | blocks go-live: same step 10; both paths are built (criteria 13, 14) so neither answer breaks the screen |
+| The phone answers an on-demand request only while it is online; WhatsApp caps how much one request returns (we ask 50) | assumed | blocks go-live: README real-phone check step 10 (new), run by Renato; until then the timeout path (criterion 15) covers a phone that never answers |
+| Whether the phone answers "nothing older" with an empty `ON_DEMAND` notification or not at all | assumed | blocks go-live: same step 10; both paths are built (criteria 15, 18) so neither answer breaks the screen |
 | Messages the business sends from the panel come back in history with the same message id | doc | Baileys sends with the id it generated (`generateMessageIDV2`), and history carries the original key; dedupe on `wa_message_id` covers it |
 
 ## Shape
@@ -73,9 +81,10 @@ the request state machine, the pacing) lives in `packages/db/src/history.ts` (ne
 `packages/shared` and `apps/wa-gateway/src/history.ts` (new), all reached by their package tests.
 
 1. WhatsApp pushes history -> `session.ts` (exists) `messaging-history.set` listener -> `history.ts`
-   (new, gateway) keeps `INITIAL_BOOTSTRAP` / `RECENT` chats with a message in the last
-   `WA_HISTORY_DAYS` (30) days, newest chats first, at most `WA_HISTORY_CHATS` (300) chats per
-   session and the last `WA_HISTORY_PER_CHAT` (30) messages of each; `ON_DEMAND` keeps everything
+   (new, gateway) groups the set's messages by chat, whatever its `syncType`: a chat with a
+   pending on-demand request keeps everything and answers it; any other chat is kept when its
+   newest message is in the last `WA_HISTORY_DAYS` (30) days, newest chats first, at most
+   `WA_HISTORY_CHATS` (300) chats per session and its last `WA_HISTORY_PER_CHAT` (30) messages
    -> one `wa.history.batch` job per chat on `wa-history-inbound` (door 2)
 2. Attendant scrolls to the top -> web `inbox.tsx` (exists) -> `POST /conversations/:id/history`
    (new) -> `requestHistory` in `packages/db/src/history.ts` (new) sets the conversation's
@@ -124,8 +133,10 @@ erDiagram
     wa_groups ||--o{ conversations : "counterpart"
 ```
 
-New: `conversations.history_state` (`idle | requested | failed | exhausted`, default `idle`) and
-`conversations.history_at` (when the state last changed, nullable) (door 1).
+New: `conversations.history_state` (`idle | requested | failed | exhausted`, default `idle`),
+`conversations.history_at` (when the state last changed, nullable) and
+`conversations.history_anchor` (jsonb `{ waMessageId, fromMe, timestampMs }`, the oldest raw item
+WhatsApp returned, nullable) (door 1).
 
 ```mermaid
 stateDiagram-v2
@@ -134,8 +145,8 @@ stateDiagram-v2
     failed --> requested : "Tentar de novo" / scroll / admin button
     requested --> idle : batch received (older messages stored)
     requested --> exhausted : ON_DEMAND answer with nothing older
-    requested --> failed : gateway timeout, or requested for more than 15 min (read as failed)
-    exhausted --> [*]
+    requested --> failed : timeout or fetch error, or requested for more than 60 min (read as failed)
+    exhausted --> idle : 24 h later (read as idle)
 ```
 
 ## Surface
@@ -143,15 +154,15 @@ stateDiagram-v2
 | Route | In | Out | Status | Who |
 | --- | --- | --- | --- | --- |
 | `POST /conversations/:id/history` | `{}` | `{ history: { state, at } }` | `202`, `409 history_exhausted`, `409 history_unavailable` (no stored WhatsApp message to anchor on, or the number is not connected), `401`, `404` | anyone who can see the conversation |
-| `POST /numbers/:id/history-sync` | `{ days, conversations }` (days 7, 30 or 90; conversations 1 to 50) | `{ queued: n }` | `202`, `400 invalid_request`, `409 not_connected`, `401`, `403` (not a company admin), `404` | company admin of the number's company |
+| `POST /numbers/:id/history-sync` | `{ days, conversations }` (days 7, 30 or 90; conversations 1 to 20) | `{ queued: n }` | `202`, `400 invalid_request`, `409 not_connected`, `401`, `403` (not a company admin), `404` | company admin of the number's company |
 | `GET /conversations/:id` (changed) | - | adds `history: { state, at }` | `200`, `401`, `404` | as today |
 
 ## Landing
 
 | One-way door | Literal shape | Alternative rejected |
 | --- | --- | --- |
-| 1. conversation history state | migration adds `conversations.history_state text not null default 'idle' check (history_state in ('idle','requested','failed','exhausted'))` and `history_at timestamptz` | a Redis key per conversation: lost on restart and invisible to the timeline query; a separate table: one row per conversation anyway, more joins |
-| 2. queue contracts | `wa-history-<numberId>` job `wa.history.fetch { tenant, numberId, conversationId, chatJid, anchor: { waMessageId, fromMe, timestampMs }, count: 50 }`, job id `hist-<conversationId>`; `wa-history-inbound` job `wa.history.batch { tenant, numberId, chatJid, syncType, conversationId?, outcome?: 'received' \| 'empty' \| 'timeout', messages: WaInbound[] (<= 50) }` | history on `wa-inbound` with a flag: the bootstrap's thousands of messages would queue in front of live customer messages |
+| 1. conversation history state | migration adds `conversations.history_state text not null default 'idle' check (history_state in ('idle','requested','failed','exhausted'))` `history_at timestamptz` and `history_anchor jsonb` | a Redis key per conversation: lost on restart and invisible to the timeline query; a separate table: one row per conversation anyway, more joins |
+| 2. queue contracts | `wa-history-<numberId>` job `wa.history.fetch { tenant, numberId, conversationId, chatJid, chatJidAlt?, anchor: { waMessageId, fromMe, timestampMs }, count: 50, source: 'attendant' \| 'admin' }`, job id `hist-<conversationId>`, priority 1 (attendant) or 10 (admin), removed on completion and on failure; `wa-history-inbound` job `wa.history.batch { tenant, numberId, chatJid, conversationId?, outcome?: 'received' \| 'empty' \| 'timeout' \| 'failed', oldest?: anchor, messages: WaInbound[] (<= 50) }` | history on `wa-inbound` with a flag: the bootstrap's thousands of messages would queue in front of live customer messages |
 | 3. AD-045 | history is stored only from what WhatsApp pushes or a paced on-demand request; never the full sync; synced messages are `payload.history` and never wake, notify, mark read or trigger bots | - |
 
 - Nothing else in this change is hard to reverse
@@ -164,42 +175,48 @@ A number's history push lands as recent conversations and their last messages, q
 
 **Acceptance Criteria**
 
-1. WHEN the gateway receives `messaging-history.set` with `syncType` `INITIAL_BOOTSTRAP` or `RECENT` THEN it SHALL publish, for each chat whose newest message is at most `WA_HISTORY_DAYS` (default 30) days old, one `wa.history.batch` with that chat's newest `WA_HISTORY_PER_CHAT` (default 30) messages that `toInbound` accepts, chats newest first, stopping after `WA_HISTORY_CHATS` (default 300) chats per session
-   - a chat last active 29 days ago -> published; 31 days ago -> skipped; a chat with 80 messages -> its newest 30; the 301st chat of a session -> skipped
+1. WHEN the gateway receives `messaging-history.set`, whatever its `syncType`, THEN for each chat with no pending on-demand request it SHALL publish one `wa.history.batch` with that chat's newest `WA_HISTORY_PER_CHAT` (default 30) messages that `toInbound` accepts, only when the chat's newest message is at most `WA_HISTORY_DAYS` (default 30) days old, chats newest first, stopping after `WA_HISTORY_CHATS` (default 300) chats per session
+   - a chat last active 29 days ago -> published; 31 days ago -> skipped; a chat with 80 messages -> its newest 30; the 301st chat of a session -> skipped; a merged set whose `syncType` is `PUSH_NAME` but holds bootstrap messages -> published
 2. The gateway SHALL publish history batches only to `wa-history-inbound`, and the worker SHALL consume that lane with concurrency 1, separate from `wa-inbound` and `wa-group-inbound`
 3. IF a history chat is a group the number is not in today (absent from the session's group list once the first group fetch finished) THEN the gateway SHALL skip it; history SHALL never call `groupMetadata`
-4. WHEN the worker stores a history batch THEN each new message SHALL be stored with `payload.history = true`, SHALL NOT change the conversation's `status`, owner, `unread_count` or `bot_hold`, and a conversation the batch creates SHALL start `resolved` with `unread_count` 0; `last_message_at` and the preview move only forward
-   - history message newer than the stored last message -> preview updated, status unchanged; older -> nothing on the conversation changes
-5. The history lane SHALL NOT call the bot (`botOnInbound`) for any message
-6. `collectReadReceipts` SHALL NOT return a message with `payload.history = true`
-7. IF a history message's WhatsApp id is already stored for the number THEN the system SHALL store nothing for it and count it as a repeat
-8. WHEN a history message carries a fetchable file THEN its media SHALL start `on_demand` (also in one-to-one conversations), and "Baixar" SHALL queue the existing media fetch for it
+4. WHEN a history message's key has no `remoteJidAlt` and its chat carries `pnJid` or `lidJid` THEN the gateway SHALL send the other form as `chatJidAlt`, and history ingest SHALL use it to find or fill the contact also for the business's own messages
+   - a CSV contact with only a phone jid and a history chat `@lid` with `pnJid` -> the same contact gains the lid, one conversation
+5. WHEN the worker stores a history batch THEN each new message SHALL be stored with `payload.history = true`; a message older than the conversation's last message or more than 24 hours old SHALL NOT change the conversation's `status`, owner, `unread_count` or `bot_hold`; a conversation created only by such messages SHALL start `resolved` with `unread_count` 0; `last_message_at` and the preview move only forward
+6. WHEN a history batch holds a customer message newer than the conversation's last message and at most 24 hours old THEN the conversation SHALL count it as unread and wake as a live customer message does (resolved -> waiting)
+   - unlinked for two days, the customer wrote 3 hours ago -> waiting, unread 1; wrote 30 hours ago -> stays resolved, unread 0
+7. The history lane SHALL NOT call the bot (`botOnInbound`) for any message
+8. The read-receipt filter `unmarkedInbound` (used by `collectReadReceipts` and `whatsappUnreadFor`) SHALL NOT select a message with `payload.history = true`
+9. IF a history message's WhatsApp id is already stored for the number THEN the system SHALL store nothing for it
+10. WHEN a history message carries a fetchable file THEN its media SHALL start `on_demand` (also in one-to-one conversations), and "Baixar" SHALL queue the existing media fetch for it, addressed to the contact's jid in a one-to-one conversation
 
 ### S2: Scrolling up fetches older messages, paced (P1)
 
 **Acceptance Criteria**
 
-9. WHEN a `wa.history.fetch` job runs THEN the gateway holding the number's lock SHALL call `fetchMessageHistory(50, { remoteJid: chatJid, id, fromMe }, timestampMs)` once, with at most one request in flight per number
-10. The gateway SHALL start a number's history requests at least `WA_HISTORY_INTERVAL_S` (default 15) seconds apart
-11. IF a number already made `WA_HISTORY_PER_HOUR` (default 40) requests in the last 60 minutes THEN its next job SHALL wait until the oldest of them is an hour old, without calling WhatsApp
-    - 40 requests in 50 min -> the 41st waits ~10 min; 39 -> runs after the interval
-12. WHILE a conversation's job is waiting or running, a new request for it SHALL NOT queue a second job (job id `hist-<conversationId>`), and `POST /conversations/:id/history` SHALL answer 202 with the current state
-13. IF no `ON_DEMAND` answer for the chat arrives within `WA_HISTORY_TIMEOUT_S` (default 45) THEN the gateway SHALL publish a batch with `outcome: timeout`, and the worker SHALL set `history_state = failed`; a late answer is still stored
-14. WHEN the `ON_DEMAND` answer for the chat arrives THEN the gateway SHALL publish it with the job's conversation id and `outcome: received`, or `outcome: empty` when it holds no message older than the anchor; the worker SHALL set `history_state` to `idle` for `received` and `exhausted` for `empty`
-15. `POST /conversations/:id/history` SHALL set `history_state = requested` and queue the job with the oldest stored message that has a WhatsApp id as anchor; 404 for a conversation the caller cannot see; `409 history_exhausted` when exhausted; `409 history_unavailable` when no stored message has a WhatsApp id or the number is not `connected`
-16. A conversation `requested` for more than 15 minutes SHALL be reported as `failed` by `GET /conversations/:id` and SHALL accept a new request
-17. WHEN an attendant scrolls the timeline to its top THEN the panel SHALL load the next stored page if there is one; when there is none and the state is `idle` or `failed`, it SHALL call `POST /conversations/:id/history` once and show "Sincronizando…" at the top while the state is `requested`; opening a conversation never requests by itself
-18. The top of the timeline SHALL show, when no stored page is left: `idle` -> a "Buscar mensagens anteriores" button; `requested` -> "Sincronizando…"; `failed` -> "Não foi possível buscar mensagens anteriores agora." and a "Tentar de novo" button; `exhausted` -> "Não há mensagens mais antigas no WhatsApp."; a realtime `conversation` event refetches the older page and the state
+11. WHEN a `wa.history.fetch` job runs THEN the gateway holding the number's lock SHALL call `fetchMessageHistory(50, { remoteJid: chatJid, id, fromMe }, timestampMs)` once, with at most one request in flight per number
+12. The gateway SHALL start a number's history requests at least `WA_HISTORY_INTERVAL_S` (default 15) seconds apart, measured from a Redis record per number that survives a restart
+13. IF a number already made `WA_HISTORY_PER_HOUR` (default 40) requests in the last 60 minutes (Redis sorted set `wa:history:<numberId>`) THEN its next job SHALL wait until the oldest of them is an hour old without calling WhatsApp; attendant jobs SHALL run before admin jobs (priority 1 vs 10), and an admin job SHALL wait while the number made half the cap or more in the last hour
+    - 40 requests in 50 min -> the 41st waits ~10 min; 20 in the last hour and an admin job -> it waits; an attendant job -> runs
+14. WHILE a conversation's job is waiting or running, a new request for it SHALL NOT queue a second job (job id `hist-<conversationId>`), and `POST /conversations/:id/history` SHALL answer 202 with the current state
+15. IF no answer for the chat arrives within `WA_HISTORY_TIMEOUT_S` (default 45) THEN the gateway SHALL publish a batch with `outcome: timeout`, and the worker SHALL set `history_state = failed`; a late answer is still stored
+16. IF `fetchMessageHistory` throws THEN the gateway SHALL publish `outcome: failed` (worker: `history_state = failed`), and the job SHALL be removed so a new request can queue it again
+17. IF a job runs again (stalled after a restart) while its request is less than `WA_HISTORY_TIMEOUT_S` old THEN the gateway SHALL NOT call WhatsApp again and SHALL wait for that answer or time out
+18. WHEN an answer for the chat (matched by the job's `chatJid` or `chatJidAlt`) arrives THEN the gateway SHALL publish it with the job's conversation id, `oldest` (the oldest raw item WhatsApp returned) and `outcome: received`, or `outcome: empty` when it holds no raw item older than the anchor; the worker SHALL store `history_anchor = oldest` and set `history_state` to `idle` for `received` and `exhausted` for `empty`
+    - 50 raw items, all call stubs -> `received`, nothing stored, `history_anchor` moves back; 0 raw items -> `empty`
+19. `POST /conversations/:id/history` SHALL set `history_state = requested` and queue the job with the older of the oldest stored message with a WhatsApp id and `history_anchor` as anchor; 404 for a conversation the caller cannot see; `409 history_exhausted` when exhausted; `409 history_unavailable` when there is no anchor or the number is not `connected`
+20. `GET /conversations/:id` SHALL report a conversation `requested` for more than 60 minutes as `failed`, and one `exhausted` for more than 24 hours as `idle`; both accept a new request
+21. WHEN an attendant scrolls the timeline to its top THEN the panel SHALL load the next stored page if there is one; when there is none and the state is `idle` or `failed`, it SHALL call `POST /conversations/:id/history` once and show "Sincronizando…" at the top while the state is `requested`; opening a conversation never requests by itself
+22. The top of the timeline SHALL show, when no stored page is left: `idle` -> a "Buscar mensagens anteriores" button; `requested` -> "Sincronizando…"; `failed` -> "Não foi possível buscar mensagens anteriores agora." and a "Tentar de novo" button; `exhausted` -> "Não há mensagens mais antigas no WhatsApp."; a realtime `conversation` event refetches the older page and the state
 
 ### S3: "Sincronizar histórico recente" on the number (P2)
 
 **Acceptance Criteria**
 
-19. WHEN a company admin presses "Sincronizar histórico recente" on a connected number THEN the panel SHALL ask the period (7, 30 or 90 days, default 30) and how many conversations (1-50, default 20), and on "Sincronizar" call `POST /numbers/:id/history-sync` and show "<n> conversas na fila de sincronização." (or "Nenhuma conversa para sincronizar." for 0)
-20. `pickHistoryConversations` SHALL pick the number's conversations with `last_message_at` within the period, newest first, up to the quantity, skipping `exhausted`, `requested` (not stale), those with no stored WhatsApp message, and those whose oldest stored message is already older than the period start; each picked conversation gets criterion 15's request
+23. WHEN a company admin presses "Sincronizar histórico recente" on a connected number THEN the panel SHALL ask the period (7, 30 or 90 days, default 30) and how many conversations (1-20, default 10), and on "Sincronizar" call `POST /numbers/:id/history-sync` and show "<n> conversas na fila de sincronização." (or "Nenhuma conversa para sincronizar." for 0)
+24. `pickHistoryConversations` SHALL pick the number's conversations with `last_message_at` within the period, newest first, up to the quantity, skipping `exhausted` (fresh), `requested` (fresh), those with no anchor, and those whose anchor is already older than the period start; each picked conversation gets criterion 19's request as an admin job
     - 3 conversations, one exhausted, one with history older than the period -> queued 1
-21. `POST /numbers/:id/history-sync` SHALL answer 403 for a non-admin, 404 for an invisible number, 409 `not_connected` unless the number is `connected`, 400 for days outside 7/30/90 or conversations outside 1-50, and write the audit row `number.history_sync` with `{ days, conversations, queued }`
-22. New log lines in the gateway and worker SHALL carry ids and counts only (no text, no phone numbers)
+25. `POST /numbers/:id/history-sync` SHALL answer 403 for a non-admin, 404 for an invisible number, 409 `not_connected` unless the number is `connected`, 400 for days outside 7/30/90 or conversations outside 1-20, and write the audit row `number.history_sync` with `{ days, conversations, queued }`
+26. New log lines in the gateway and worker SHALL carry ids and counts only (no text, no phone numbers)
 
 ## Out of scope
 
@@ -217,10 +234,10 @@ A number's history push lands as recent conversations and their last messages, q
 | Assumption | Chosen default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
 | Bootstrap window | 30 days, 300 chats, 30 messages per chat (env-configurable) | "only the most recent and their last messages" | n |
-| Pacing | 15 s between requests, 40 per hour per number, 50 messages per request (env-configurable) | slower than a person scrolling, enough for an attendant's day | n |
-| History-created conversations | `resolved`, no unread | the backlog must not flood "waiting" | n |
+| Pacing | 15 s between requests, 40 per hour per number (admin at most half), 50 messages per request (env-configurable) | slower than a person scrolling, enough for an attendant's day | n |
+| History-created conversations | `resolved`, no unread, except a customer message under 24 h newer than what is stored wakes it | the backlog must not flood "waiting" | n |
 | Scroll trigger | the user's scroll to the top, plus a button; never on open | opening many short chats must not spend the hourly budget | n |
-| Admin button | 7/30/90 days (default 30), 1-50 conversations (default 20), one page each, company admin only, number connected | "limit of period and quantity" | n |
+| Admin button | 7/30/90 days (default 30), 1-20 conversations (default 10), one page each, company admin only, number connected | "limit of period and quantity" | n |
 | Old media | `on_demand`, "Baixar" in one-to-one chats too | ingest note | n |
 
 **Open questions:** all Assumptions rows above (open), asked to the product-owner proxy; the two `assumed` External behavior rows are `blocks go-live` (README real-phone step 10, Renato).
@@ -233,19 +250,19 @@ none yet
 
 | Item | Applies? | Where |
 | --- | --- | --- |
-| Audit sentence | yes | `number.history_sync`, criterion 21 |
+| Audit sentence | yes | `number.history_sync`, criterion 25 |
 | Tenant isolation | yes, columns on `conversations` (forced RLS already) | door 1 |
-| Access | yes | criteria 15, 21 |
+| Access | yes | criteria 19, 25 |
 | Error texts | yes | `history_exhausted`, `history_unavailable`, `not_connected` |
-| Queue or job | yes | door 2, criteria 2, 9-14; `docs/architecture.md#queues` |
-| Realtime | yes | criterion 18 (existing `conversation` kind) |
+| Queue or job | yes | door 2, criteria 2, 11-18; `docs/architecture.md#queues` |
+| Realtime | yes | criterion 22 (existing `conversation` kind) |
 | Env var | yes | `WA_HISTORY_*` in config, `.env.example`, compose, README |
 | Migration | yes, additive | door 1 |
-| Screen or control | yes | criteria 17-19, e2e at both sizes |
-| Copy | yes | criteria 18, 19 |
+| Screen or control | yes | criteria 21-23, e2e at both sizes |
+| Copy | yes | criteria 22, 23 |
 | WhatsApp behaviour | yes | README real-phone step 10 |
 | Contact data | yes, more messages and contacts stored | already covered by backlog `lgpd` (ingest note) |
-| Logs | yes | criterion 22 |
+| Logs | yes | criterion 26 |
 | Deploy, Docs, Decisions | yes | AD-045 |
 
 ## Differences from the source
