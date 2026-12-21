@@ -284,8 +284,6 @@
 .mark-read {
   cursor: pointer;
   gap: 6px;
-}
-.mark-read {
   color: var(--muted);
   padding-left: 0;
 }
@@ -463,7 +461,7 @@
   max-height: 22dvh;
 }
 .bar {
-  margin-top: 4px;
+  margin-top: 8px; /* clear of the box's focus ring */
   gap: 4px;
 }
 .bar > .spacer {
@@ -499,13 +497,21 @@ button.link {
   border-color: color-mix(in srgb, var(--amber) 55%, transparent);
   color: var(--amber);
 }
+@media (hover: hover) {
+  .bar > .tip-anchor > button.note-toggle[aria-pressed="false"]:hover {
+    background: var(--hover);
+  }
+}
+@media (forced-colors: active) {
+  .bar > .tip-anchor > button.note-toggle[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
 @media (pointer: coarse) {
   .bar > .tip-anchor > button.note-toggle {
     min-height: 44px;
-  }
-  /* keeps the taller, coloured button clear of the box's focus ring */
-  .bar {
-    margin-top: 8px;
   }
 }
 .attachment,
