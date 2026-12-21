@@ -12,7 +12,9 @@ import {
   endRun,
   event,
   none,
+  withActions,
 } from './bot.js';
+import { applyDeals } from './bot-deal.js';
 import type { Tx } from './client.js';
 import { botRuns, contacts, type conversations, messages } from './schema.js';
 
@@ -160,13 +162,14 @@ export async function commitPending(
       out.contactId = contact.id;
     }
   }
+  const made = p.group ? null : await applyDeals(tx, c, run, p.effects);
+  if (made && made.created.length > 0) out.deals = made.created;
   // CRM writes and `now` MCP calls recorded their actions on the row meanwhile (break M2)
   const [fresh] = await tx.select().from(botRuns).where(eq(botRuns.id, run.id));
   const cur = (fresh?.state ?? run.state) as RunState;
   const next: RunState = withoutPending(
     {
-      ...p.next,
-      ...(cur.aiActions ? { aiActions: cur.aiActions } : {}),
+      ...(await withActions(tx, run, p.next, made?.actions ?? [])),
       ...(cur.aiMcp ? { aiMcp: cur.aiMcp } : {}),
     },
     true,

@@ -1,4 +1,5 @@
 import { END_REASON } from './bots';
+import { dealEventText } from './deal-step';
 import type { InboxView, TimelineItem } from './types';
 
 // Panel wording in Portuguese (03-inbox). Pure functions, covered by test/format.test.ts.
@@ -73,6 +74,9 @@ export function eventText(e: TimelineItem['event']): string {
     // 51-http-integrations criterion 18
     case 'bot_http':
       return `Requisição HTTP a ${e.site ?? ''}: ${e.error ?? e.status ?? ''}`;
+    // 57-flow-deal-step criterion 12
+    case 'bot_deal':
+      return `${botName(e.agentName)} ${dealEventText(e)}`;
     default:
       return 'Atualização da conversa';
   }

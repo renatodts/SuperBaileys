@@ -6,6 +6,10 @@ import {
   checkFlow,
   checkHours,
   DEFAULT_HANDOFF_KEYWORDS,
+  type DealEffect,
+  type DealFilled,
+  dealStepOf,
+  dealTurn,
   type EndReason,
   emptyState,
   FLOW_VERSION,
@@ -16,6 +20,7 @@ import {
   httpTurn,
   isValidTimeZone,
   type Problem,
+  pickStage,
   type RunContext,
   type RunState,
   readSaves,
@@ -38,6 +43,7 @@ import {
   cleanName,
   parseFieldValue,
 } from './contacts.js';
+import { funnelStages } from './deals.js';
 import { checkLayout, type FlowLayout, sameLayout } from './flow-layout.js';
 import { credentialHosts } from './http-credentials.js';
 import { type Actor, type Changed, InboxError } from './inbox.js';
@@ -49,6 +55,7 @@ import {
   contacts,
   conversations,
   customFields,
+  stages,
   waGroups,
   waNumbers,
 } from './schema.js';
@@ -276,7 +283,11 @@ export async function flowRefProblems(
 ): Promise<Problem[]> {
   const problems: Problem[] = [];
   const steps = Object.entries(flow.steps);
-  const agentIds = [...new Set(steps.flatMap(([, s]) => (s.type === 'ai' ? [s.agentId] : [])))];
+  const agentIds = [
+    ...new Set(
+      steps.flatMap(([, s]) => (s.type === 'ai' || s.type === 'deal' ? (s.agentId ?? []) : [])),
+    ),
+  ];
   const flowIds = [...new Set(steps.flatMap(([, s]) => (s.type === 'bridge' ? [s.flowId] : [])))];
   const agents = agentIds.length
     ? await tx
@@ -295,6 +306,19 @@ export async function flowRefProblems(
     companyId,
     steps.flatMap(([, s]) => (s.type === 'http' && s.credentialId ? [s.credentialId] : [])),
   );
+  const stageIds = steps.flatMap(([, s]) =>
+    s.type === 'deal' && s.stage?.from === 'stage' ? [s.stage.id] : [],
+  );
+  const okStages = new Set(
+    stageIds.length
+      ? (
+          await tx
+            .select({ id: stages.id })
+            .from(stages)
+            .where(and(eq(stages.companyId, companyId), inArray(stages.id, stageIds)))
+        ).map((s) => s.id)
+      : [],
+  );
   const okAgents = new Set(agents.map((a) => a.id));
   const okFlows = new Set(flows.map((f) => f.id).filter((f) => f !== selfId));
   for (const [stepId, s] of steps) {
@@ -302,6 +326,12 @@ export async function flowRefProblems(
       problems.push({ stepId, code: 'missing_agent' });
     if (s.type === 'bridge' && !okFlows.has(s.flowId))
       problems.push({ stepId, code: 'missing_flow' });
+    // 57-flow-deal-step criterion 4
+    if (s.type === 'deal') {
+      if (s.agentId && !okAgents.has(s.agentId)) problems.push({ stepId, code: 'missing_agent' });
+      if (s.stage?.from === 'stage' && !okStages.has(s.stage.id))
+        problems.push({ stepId, code: 'missing_stage' });
+    }
     // 51-http-integrations criterion 9
     if (s.type === 'http' && s.credentialId) {
       const host = hosts.get(s.credentialId);
@@ -312,7 +342,7 @@ export async function flowRefProblems(
   return problems;
 }
 
-/** How many flows of a company name an AI agent in an `ai` step (criterion 31). */
+/** How many flows of a company name an AI agent in an `ai` or `deal` step (criterion 31). */
 export async function flowsUsingAiAgent(tx: Tx, companyId: string, aiAgentId: string) {
   const rows = await tx
     .select({ flow: botAgents.flow })
@@ -321,7 +351,7 @@ export async function flowsUsingAiAgent(tx: Tx, companyId: string, aiAgentId: st
   return rows.filter((r) =>
     Object.values(
       ((r.flow as Flow).steps ?? {}) as Record<string, { type?: string; agentId?: string }>,
-    ).some((s) => s.type === 'ai' && s.agentId === aiAgentId),
+    ).some((s) => (s.type === 'ai' || s.type === 'deal') && s.agentId === aiAgentId),
   ).length;
 }
 
@@ -623,6 +653,14 @@ export interface SimState {
   ended: boolean;
 }
 
+/** A deal "Testar" would create: no write, the stage by name (57-flow-deal-step criterion 13). */
+export interface SimDeal {
+  title: string;
+  stage: string | null;
+  valueCents: number | null;
+  notes: string[];
+}
+
 export interface SimResult {
   replies: string[];
   state: SimState;
@@ -635,6 +673,8 @@ export interface SimResult {
   bridges?: string[];
   /** The route the AI took in this turn (criterion 32). */
   route?: string;
+  /** Deals the turn would create (57-flow-deal-step criterion 13). */
+  deals?: SimDeal[];
   /** Steps of the edited flow this turn ran, with the output each left by (49-flow-canvas door 3). */
   path: Visit[];
 }
@@ -700,6 +740,38 @@ async function waitingHttp(tx: Tx, input: SimInput, run: RunState) {
   return step ? { awaitingHttp: { method: step.method, site: httpSiteOf(step.url) ?? '' } } : {};
 }
 
+/** The deals a real run would create, with the stage each would land in (57 criterion 13). */
+async function simDeals(tx: Tx, companyId: string, result: TurnResult) {
+  const made = result.effects.filter((e): e is DealEffect => e.type === 'createDeal');
+  if (made.length === 0) return {};
+  const list = await funnelStages(tx, companyId);
+  return {
+    deals: made.map((e): SimDeal => {
+      const { stage, missed } = pickStage(list, e.stage);
+      return {
+        title: e.title,
+        stage: stage?.name ?? null,
+        valueCents: e.valueCents,
+        notes: missed ? [...e.notes, 'stage'] : e.notes,
+      };
+    }),
+  };
+}
+
+/** The fill of a "Negócio" step in "Testar" (57 criterion 13), or the reason there was none. */
+export async function simulateDealFill(
+  tx: Tx,
+  actor: Actor,
+  input: SimInput & { state: SimState },
+  filled: DealFilled | null,
+  note?: string,
+): Promise<SimResult> {
+  assertCanManage(actor, input.companyId);
+  const flow = await simFlow(tx, input, input.state);
+  const ctx = await simContext(tx, input.companyId, input.state);
+  return finishSim(tx, input, input.state, ctx, dealTurn(flow, input.state.run, filled, ctx, note));
+}
+
 /** Follows bridges in saved flows and builds the answer, as the real run does. */
 async function finishSim(
   tx: Tx,
@@ -761,6 +833,7 @@ async function finishSim(
     ...(!end && result.awaitHttp ? await waitingHttp(tx, input, result.state) : {}),
     ...(bridges.length ? { bridges } : {}),
     ...(route ? { route } : {}),
+    ...(await simDeals(tx, input.companyId, result)),
     path,
   };
 }
@@ -789,7 +862,10 @@ export async function simulate(tx: Tx, actor: Actor, input: SimInput): Promise<S
         : httpStepOf(flow, prev.run)
           ? // nothing answers while a call is pending (51-http-integrations criterion 15)
             { texts: [], effects: [], state: prev.run, awaitHttp: true }
-          : answerTurn(flow, prev.run, input.text ?? '', ctx);
+          : dealStepOf(flow, prev.run)
+            ? // nor while the AI fills a deal (57-flow-deal-step criterion 7a)
+              { texts: [], effects: [], state: prev.run, awaitAi: true }
+            : answerTurn(flow, prev.run, input.text ?? '', ctx);
   return finishSim(tx, input, prev, ctx, result);
 }
 
