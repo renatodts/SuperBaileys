@@ -36,13 +36,15 @@ export interface SocketLike {
   readMessages(keys: WAMessageKey[]): Promise<void>;
   /** A chat state in one chat (43-bot-typing criterion 13). */
   sendPresenceUpdate(state: 'composing' | 'paused', jid: string): Promise<void>;
+  /** Asks for one person's presence (57-inbox-replies): their chat states need the number online. */
+  presenceSubscribe(jid: string): Promise<void>;
   /**
    * WhatsApp's own ids of a phone (51-http-integrations door 6): null when it has no account.
    * Throws when WhatsApp did not answer.
    */
   lookupPhone(phone: string): Promise<{ jid: string; lid: string | null } | null>;
   /**
-   * The number-wide presence, used only by the bot-typing keeper (AD-068, src/online.ts).
+   * The number-wide presence, used only by the online keeper (AD-068, src/online.ts).
    * Throws when Baileys would ignore it (no push name yet), so the keeper fails closed.
    */
   setOnline(state: 'available' | 'unavailable'): Promise<void>;
@@ -122,6 +124,7 @@ export const baileysSocketFactory: SocketFactory = ({
     updateMediaMessage: (message) => sock.updateMediaMessage(message),
     readMessages: (keys) => sock.readMessages(keys),
     sendPresenceUpdate: (state, jid) => sock.sendPresenceUpdate(state, jid),
+    presenceSubscribe: (jid) => sock.presenceSubscribe(jid),
     lookupPhone: (phone) => lookupPhone(sock, phone),
     setOnline: async (state) => {
       // Baileys only logs and returns without a push name: report it instead.

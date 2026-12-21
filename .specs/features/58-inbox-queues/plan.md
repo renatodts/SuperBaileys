@@ -1,6 +1,6 @@
 # Queues with round-robin in the shared inbox
 
-**Approved**: 2026-12-21 - product-owner proxy sub-agent: "APPROVE with conditions" - 1 carried by criterion 20, 2 by 23, 3 by Out of scope, 4 by building after 57; Q6 escalated to Renato, the filter keeps today's access meanwhile - Approved by proxy under Renato's standing authorization of 2026-12-20
+**Approved**: 2026-12-21 - product-owner proxy sub-agent: "APPROVE with conditions" - 1 carried by criterion 20, 2 by 23, 3 by Out of scope, 4 by building after 57; Q6 decided by Renato (filter only) - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
@@ -21,19 +21,19 @@ conversations land in the queue and, where round-robin is on, go to an available
 
 ## Must never
 
-| Must never | Mechanism | Criterion |
-| --- | --- | --- |
-| A conversation is given to two people, or taken from the person who has it | each assignment locks the conversation row (`FOR UPDATE SKIP LOCKED`) and re-checks `waiting` with no owner in the same transaction | 12 |
-| Round-robin takes a customer the bot is about to answer | only conversations whose last customer message the bot already consumed, or on a number with no bot, or stored 15 s ago (`conversations.updated_at`, not the time WhatsApp gives the message); a bot-owned conversation is `open`, never a candidate | 13 |
-| The bot's last text ("I will call someone") is cancelled by the assignment | a conversation with a planned bot message is not a candidate until it leaves | 13 |
-| A customer is locked to someone who is not there, with the bot held | online comes from the person using a visible page, not from an open socket; a conversation given by round-robin and not opened in 5 min goes back to the queue, with the bot held only if it was before | 10, 20 |
-| A chat answered on the business phone is handed out | the last customer-visible message must not come from the phone | 21 |
-| The first person in gets the whole night's backlog | one conversation per person per sweep, none while they hold 3 they have not opened | 22 |
-| Turning it on hands out an old backlog at once | existing conversations get no queue; each person's open conversations are capped by the queue's limit | 9, 14 |
-| A conversation goes to someone who cannot see the company, or is away | the pick joins `company_members` or `agency_members`, the availability switch and the online set | 10 |
-| A conversation bounces back to who gave it back | `conversations.queue_skip_user_id` | 15 |
-| Deleting a queue loses conversations | `ON DELETE SET NULL` of the queue column only | 4 |
-| A queue hides conversations from someone who saw them | a queue is a filter, never a permission | 17 |
+| Must never                                                                 | Mechanism                                                                                                                                                                                                                                            | Criterion |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| A conversation is given to two people, or taken from the person who has it | each assignment locks the conversation row (`FOR UPDATE SKIP LOCKED`) and re-checks `waiting` with no owner in the same transaction                                                                                                                  | 12        |
+| Round-robin takes a customer the bot is about to answer                    | only conversations whose last customer message the bot already consumed, or on a number with no bot, or stored 15 s ago (`conversations.updated_at`, not the time WhatsApp gives the message); a bot-owned conversation is `open`, never a candidate | 13        |
+| The bot's last text ("I will call someone") is cancelled by the assignment | a conversation with a planned bot message is not a candidate until it leaves                                                                                                                                                                         | 13        |
+| A customer is locked to someone who is not there, with the bot held        | online comes from the person using a visible page, not from an open socket; a conversation given by round-robin and not opened in 5 min goes back to the queue, with the bot held only if it was before                                              | 10, 20    |
+| A chat answered on the business phone is handed out                        | the last customer-visible message must not come from the phone                                                                                                                                                                                       | 21        |
+| The first person in gets the whole night's backlog                         | one conversation per person per sweep, none while they hold 3 they have not opened                                                                                                                                                                   | 22        |
+| Turning it on hands out an old backlog at once                             | existing conversations get no queue; each person's open conversations are capped by the queue's limit                                                                                                                                                | 9, 14     |
+| A conversation goes to someone who cannot see the company, or is away      | the pick joins `company_members` or `agency_members`, the availability switch and the online set                                                                                                                                                     | 10        |
+| A conversation bounces back to who gave it back                            | `conversations.queue_skip_user_id`                                                                                                                                                                                                                   | 15        |
+| Deleting a queue loses conversations                                       | `ON DELETE SET NULL` of the queue column only                                                                                                                                                                                                        | 4         |
+| A queue hides conversations from someone who saw them                      | a queue is a filter, never a permission                                                                                                                                                                                                              | 17        |
 
 ## External behavior
 
@@ -66,32 +66,32 @@ flowchart TD
 
 **Changes underneath**
 
-| Front | What changes |
-| --- | --- |
-| domain | "waiting" gains a queue; `release` keeps it |
-| stored data | additive; existing conversations have no queue |
-| readers | inbox list and item, header, transfer dialog, contact history (unchanged) |
+| Front       | What changes                                                                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| domain      | "waiting" gains a queue; `release` keeps it                                                                                                 |
+| stored data | additive; existing conversations have no queue                                                                                              |
+| readers     | inbox list and item, header, transfer dialog, contact history (unchanged)                                                                   |
 | shared code | `ingestInboundTx`, `transferConversation`, `releaseConversation`, `canAct`, webhook conversation insert (`bot-webhooks.ts`), `removeMember` |
 
 ## Surface
 
-| Route | In | Out | Status | Who |
-| --- | --- | --- | --- | --- |
-| `GET /queues?companyId` | | `[{id, companyId, name, autoAssign, maxOpen, members, numbers}]` | 200, 404 | member |
-| `GET /queues/assignees?companyId` | | `[{id, name}]` | 200, 403, 404 | company admin |
-| `POST /queues`, `PATCH /queues/:id`, `DELETE` | `companyId, name, autoAssign, maxOpen, memberIds` | the queue, 204 | 201, 200, 400 `invalid_queue`, 403, 404, 409 `name_taken`, `limit_reached`, 422 `invalid_assignee` | company admin, master |
-| `PATCH /numbers/:id` | `queueId` or null | | 200, 403, 404, 422 `invalid_queue` | company admin, master |
-| `POST /conversations/:id/queue` | `queueId` | the conversation | 200, 403, 404, 409 `already_resolved`, 422 `invalid_queue` | `canAct.queue` |
-| `GET /conversations?queue=` | id, `mine` or `none` | | 200 | member |
-| `POST /me/presence` | | | 204 | self |
-| `PATCH /me/preferences` | `receiving` | `/me` | 200 | self |
+| Route                                         | In                                                | Out                                                              | Status                                                                                             | Who                   |
+| --------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | --------------------- |
+| `GET /queues?companyId`                       |                                                   | `[{id, companyId, name, autoAssign, maxOpen, members, numbers}]` | 200, 404                                                                                           | member                |
+| `GET /queues/assignees?companyId`             |                                                   | `[{id, name}]`                                                   | 200, 403, 404                                                                                      | company admin         |
+| `POST /queues`, `PATCH /queues/:id`, `DELETE` | `companyId, name, autoAssign, maxOpen, memberIds` | the queue, 204                                                   | 201, 200, 400 `invalid_queue`, 403, 404, 409 `name_taken`, `limit_reached`, 422 `invalid_assignee` | company admin, master |
+| `PATCH /numbers/:id`                          | `queueId` or null                                 |                                                                  | 200, 403, 404, 422 `invalid_queue`                                                                 | company admin, master |
+| `POST /conversations/:id/queue`               | `queueId`                                         | the conversation                                                 | 200, 403, 404, 409 `already_resolved`, 422 `invalid_queue`                                         | `canAct.queue`        |
+| `GET /conversations?queue=`                   | id, `mine` or `none`                              |                                                                  | 200                                                                                                | member                |
+| `POST /me/presence`                           |                                                   |                                                                  | 204                                                                                                | self                  |
+| `PATCH /me/preferences`                       | `receiving`                                       | `/me`                                                            | 200                                                                                                | self                  |
 
 ## Landing
 
-| One-way door | Literal shape | Alternative rejected |
-| --- | --- | --- |
-| 1. tables | `queues(id, agency_id, company_id, name, auto_assign, max_open, created_at, updated_at)`; `queue_members(queue_id, user_id, agency_id, company_id, last_assigned_at)`; `wa_numbers.queue_id`; `conversations.queue_id`, `queue_skip_user_id`, `auto_assigned_at`, `auto_assigned_hold`; `users.receiving boolean default true` | queue as a tag: no members, no order |
-| 2. job | queue `inbox-distribute`, one job scheduler every 10 s; `queues_to_distribute()` `SECURITY DEFINER` returning only agency and company ids | a trigger at each place that frees a conversation: more than ten places, one forgotten loses a customer; the sweep recovers by itself |
+| One-way door | Literal shape                                                                                                                                                                                                                                                                                                                  | Alternative rejected                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. tables    | `queues(id, agency_id, company_id, name, auto_assign, max_open, created_at, updated_at)`; `queue_members(queue_id, user_id, agency_id, company_id, last_assigned_at)`; `wa_numbers.queue_id`; `conversations.queue_id`, `queue_skip_user_id`, `auto_assigned_at`, `auto_assigned_hold`; `users.receiving boolean default true` | queue as a tag: no members, no order                                                                                                  |
+| 2. job       | queue `inbox-distribute`, one job scheduler every 10 s; `queues_to_distribute()` `SECURITY DEFINER` returning only agency and company ids                                                                                                                                                                                      | a trigger at each place that frees a conversation: more than ten places, one forgotten loses a customer; the sweep recovers by itself |
 
 ## Criteria
 
@@ -127,25 +127,25 @@ flowchart TD
 
 ## Out of scope
 
-| Excluded | Why |
-| --- | --- |
-| a flow step or AI route that picks a queue | flow JSON is being changed by the "create deal" step now; backlog idea, as is a bot linked to a queue |
-| taking back a conversation the person opened and did not answer, schedules per queue, reports | not asked; backlog ideas |
-| browser notifications | not asked |
+| Excluded                                                                                      | Why                                                                                                   |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| a flow step or AI route that picks a queue                                                    | flow JSON is being changed by the "create deal" step now; backlog idea, as is a bot linked to a queue |
+| taking back a conversation the person opened and did not answer, schedules per queue, reports | not asked; backlog ideas                                                                              |
+| browser notifications                                                                         | not asked                                                                                             |
 
 ## Side effects
 
-| Item | Applies? | Where |
-| --- | --- | --- |
-| Audit sentence | yes | 2 |
-| Tenant isolation | yes | door 1; composite keys |
-| Access | yes | S1 surface, 10, 19 |
-| Error texts | yes | `invalid_queue` |
-| Queue or job | yes | door 2, `docs/architecture.md#queues` |
-| Realtime | yes | 16; kind `conversation` |
-| Migration | yes | additive |
-| Screen or control | yes | Team tab, Numbers card, inbox, both sizes, e2e |
-| Decisions | yes | one AD |
+| Item              | Applies? | Where                                          |
+| ----------------- | -------- | ---------------------------------------------- |
+| Audit sentence    | yes      | 2                                              |
+| Tenant isolation  | yes      | door 1; composite keys                         |
+| Access            | yes      | S1 surface, 10, 19                             |
+| Error texts       | yes      | `invalid_queue`                                |
+| Queue or job      | yes      | door 2, `docs/architecture.md#queues`          |
+| Realtime          | yes      | 16; kind `conversation`                        |
+| Migration         | yes      | additive                                       |
+| Screen or control | yes      | Team tab, Numbers card, inbox, both sizes, e2e |
+| Decisions         | yes      | one AD                                         |
 
 ## Assumptions
 
@@ -160,4 +160,4 @@ By the product-owner proxy, 2026-12-21:
 - Q3 a reopened conversation goes to the number's queue.
 - Q4 an available person comes before a bot that enters after some minutes.
 - Q5 limit 20, editable per queue.
-- Q6 filter or permission: asked to Renato on 2026-12-21; built as a filter, which changes no access.
+- Q6 filter or permission: Renato chose on 2026-12-21, on the decision card: a queue is only a filter; everyone keeps the access they have.

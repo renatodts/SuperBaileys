@@ -826,6 +826,46 @@ button.link {
 .mention-list [role="option"]:hover {
   background: var(--hover);
 }
+/* 57-inbox-replies: the `/` list, its button's picker, who is viewing and the customer typing */
+.quick-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quick-state {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.quick-picker {
+  margin-bottom: 6px;
+}
+.quick-search {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.quick-search input {
+  flex: 1;
+  min-width: 0;
+}
+.quick-cell {
+  max-width: 480px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat .viewers {
+  font-size: 12px;
+  color: var(--muted);
+}
+.chat .viewers:empty {
+  display: none;
+}
+.chat .sub .typing {
+  color: var(--ink);
+}
 .contact-panel .group-description {
   white-space: pre-wrap;
   font-size: 13px;

@@ -18,6 +18,7 @@ import {
   getConversation,
   getMarkReadPreference,
   getNumber,
+  getSignaturePreference,
   groupPanel,
   HISTORY_SYNC_DAYS,
   HISTORY_SYNC_MAX_CONVERSATIONS,
@@ -45,7 +46,9 @@ import {
   setConversationBot,
   setMarkReadPreference,
   setNumberDesiredState,
+  setNumberTyping,
   setSessionAgency,
+  setSignaturePreference,
   stampReadReceipts,
   type Tx,
   takeConversation,
@@ -84,6 +87,7 @@ import { createDomainNet, type DomainNet } from './domain-net.js';
 import { registerDomainRoutes } from './domain-routes.js';
 import { registerHookRoutes } from './hook-routes.js';
 import { registerHttpRoutes } from './http-routes.js';
+import { registerInboxToolsRoutes } from './inbox-tools-routes.js';
 import { registerKbRoutes } from './kb-routes.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
 import type { PdfOptions } from './pdf-text.js';
@@ -166,7 +170,12 @@ const postBody = z.object({
 
 function meOf(
   auth: Auth,
-  prefs: { markReadOnWhatsApp: boolean; botOnResolve: 'ask' | 'on' | 'off' },
+  prefs: {
+    markReadOnWhatsApp: boolean;
+    botOnResolve: 'ask' | 'on' | 'off';
+    signMessages: boolean;
+    signature: string | null;
+  },
   defaults: readonly string[] = [],
 ) {
   return {
@@ -193,6 +202,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       {
         markReadOnWhatsApp: await getMarkReadPreference(db, auth.session.user.id),
         botOnResolve: await getBotOnResolvePreference(db, auth.session.user.id),
+        ...(await getSignaturePreference(db, auth.session.user.id)),
       },
       auth.access.ctx ? await withTenant(db, auth.access.ctx, (tx) => defaultCompanyIds(tx)) : [],
     );
@@ -307,9 +317,12 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         .object({
           markReadOnWhatsApp: z.boolean().optional(),
           botOnResolve: z.enum(['ask', 'on', 'off']).optional(),
+          // 57-inbox-replies criterion 10; null goes back to the person's name
+          signMessages: z.boolean().optional(),
+          signature: z.string().max(200).nullable().optional(),
         })
         .strict()
-        .refine((b) => b.markReadOnWhatsApp !== undefined || b.botOnResolve !== undefined)
+        .refine((b) => Object.values(b).some((v) => v !== undefined))
         .safeParse(req.body);
       if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
       const userId = auth.session.user.id;
@@ -318,6 +331,9 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       }
       if (body.data.botOnResolve !== undefined) {
         await setBotOnResolvePreference(db, userId, body.data.botOnResolve);
+      }
+      if (body.data.signMessages !== undefined || body.data.signature !== undefined) {
+        await setSignaturePreference(db, userId, body.data);
       }
       return me(auth);
     }),
@@ -626,6 +642,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         lastSeenAt: n.lastSeenAt?.toISOString() ?? null,
         problem: isProblemNumber(n, now),
         canManage: canManage(auth, n.companyId),
+        /** 57-inbox-replies criterion 20 */
+        showTyping: n.showTyping,
       }));
     }),
   );
@@ -657,6 +675,22 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       });
       await publish({ agencyId, companyId: row.companyId, kind: 'number', numberId: row.id });
       return reply.code(201).send({ id: row.id, label: row.label, status: row.status });
+    }),
+  );
+
+  // Settings of a number (57-inbox-replies criterion 20)
+  app.patch(
+    '/numbers/:id',
+    authed(async (req, reply, auth) => {
+      const id = idParam(req);
+      const body = z.object({ showTyping: z.boolean() }).strict().safeParse(req.body);
+      if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+      const { showTyping } = body.data;
+      const { changed, ...n } = await scoped(auth, (tx) =>
+        setNumberTyping(tx, auth.actor, id, showTyping),
+      );
+      if (changed) await publish({ ...n, kind: 'number', numberId: id });
+      return { id, showTyping };
     }),
   );
 
@@ -836,6 +870,15 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   });
 
   registerCrmRoutes(app, { authed, scoped, idParam, publish });
+  registerInboxToolsRoutes(app, {
+    authed,
+    scoped,
+    idParam,
+    publish,
+    redis,
+    queuePrefix: deps.queuePrefix,
+    log: app.log,
+  });
   registerSalesRoutes(app, { authed, scoped, idParam, publish });
   registerBotRoutes(app, { authed, scoped, idParam, publish });
   registerTranscriptionRoutes(app, {

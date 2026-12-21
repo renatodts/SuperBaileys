@@ -1,0 +1,437 @@
+// 57-inbox-replies through the api: quick replies, signature, who is viewing, customer typing.
+
+import { randomBytes, randomUUID } from 'node:crypto';
+import {
+  createDb,
+  type DbHandle,
+  hashPassword,
+  ingestInbound,
+  schema,
+  withSystem,
+} from '@superbaileys/db';
+import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import {
+  REALTIME_CHANNEL,
+  type RealtimeEvent,
+  waPresenceQueueName,
+  waSendQueueName,
+} from '@superbaileys/shared';
+import { Queue } from 'bullmq';
+import { eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { Redis } from 'ioredis';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app.js';
+import { RealtimeHub } from '../src/realtime.js';
+
+const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
+const prefix = `test-${randomBytes(4).toString('hex')}`;
+const run = randomBytes(3).toString('hex');
+const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+const subscriber = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+const hub = new RealtimeHub(subscriber);
+let tdb: TestDatabase;
+let owner: DbHandle;
+let appDb: DbHandle;
+let app: FastifyInstance;
+const PASSWORD = 'correct horse battery';
+const id = {
+  agency: '',
+  agency2: '',
+  x: '',
+  y: '',
+  w: '',
+  nx: '',
+  nx2: '',
+  ny: '',
+  ana: '',
+  bruno: '',
+  carla: '',
+};
+const email = (n: string) => `${n}-${run}@x.com`;
+
+beforeAll(async () => {
+  tdb = await createTestDatabase();
+  owner = createDb(tdb.ownerUrl, { max: 2 });
+  appDb = createDb(tdb.appUrl, { max: 4 });
+  const hash = await hashPassword(PASSWORD);
+  await withSystem(owner.db, async (tx) => {
+    const [a, a2] = await tx
+      .insert(schema.agencies)
+      .values([
+        { name: 'Agência A', slug: `a-${run}` },
+        { name: 'Agência B', slug: `b-${run}` },
+      ])
+      .returning();
+    if (!a || !a2) throw new Error('seed');
+    const [x, y, w] = await tx
+      .insert(schema.companies)
+      .values([
+        { agencyId: a.id, name: 'Padaria' },
+        { agencyId: a.id, name: 'Oficina' },
+        { agencyId: a2.id, name: 'Loja' },
+      ])
+      .returning();
+    if (!x || !y || !w) throw new Error('seed');
+    const [ana, bruno, carla] = await tx
+      .insert(schema.users)
+      .values(
+        ['Ana', 'Bruno', 'Carla'].map((name) => ({
+          name,
+          email: email(name.toLowerCase()),
+          passwordHash: hash,
+        })),
+      )
+      .returning();
+    if (!ana || !bruno || !carla) throw new Error('seed');
+    await tx.insert(schema.companyMembers).values([
+      { agencyId: a.id, companyId: x.id, userId: ana.id, role: 'agent' },
+      { agencyId: a.id, companyId: x.id, userId: bruno.id, role: 'agent' },
+      { agencyId: a.id, companyId: y.id, userId: bruno.id, role: 'agent' },
+      { agencyId: a.id, companyId: x.id, userId: carla.id, role: 'admin' },
+      { agencyId: a2.id, companyId: w.id, userId: ana.id, role: 'agent' },
+    ]);
+    const nums = await tx
+      .insert(schema.waNumbers)
+      .values([
+        { agencyId: a.id, companyId: x.id, label: 'Balcão' },
+        { agencyId: a.id, companyId: x.id, label: 'Entregas' },
+        { agencyId: a.id, companyId: y.id, label: 'Oficina' },
+      ])
+      .returning();
+    Object.assign(id, {
+      agency: a.id,
+      agency2: a2.id,
+      x: x.id,
+      y: y.id,
+      w: w.id,
+      nx: nums[0]?.id,
+      nx2: nums[1]?.id,
+      ny: nums[2]?.id,
+      ana: ana.id,
+      bruno: bruno.id,
+      carla: carla.id,
+    });
+  });
+  await hub.start();
+  app = buildApp({
+    checks: {},
+    inbox: {
+      db: appDb.db,
+      redis,
+      hub,
+      queuePrefix: prefix,
+      recheckMs: 200,
+      pingMs: 60_000,
+    },
+  });
+  await app.listen({ port: 0, host: '127.0.0.1' });
+});
+
+afterAll(async () => {
+  await app.close();
+  for (const n of [id.nx, id.nx2, id.ny]) {
+    for (const name of [waSendQueueName(n), waPresenceQueueName(n)]) {
+      const q = new Queue(name, { connection: redis, prefix });
+      await q.obliterate({ force: true }).catch(() => undefined);
+      await q.close();
+    }
+  }
+  const keys = await redis.keys(`auth:fail:*${run}*`);
+  if (keys.length) await redis.del(...keys);
+  subscriber.disconnect();
+  redis.disconnect();
+  await appDb.close();
+  await owner.close();
+  await tdb.drop();
+});
+
+const CSRF = { 'x-sb-csrf': '1' };
+
+async function login(name: string, ip = '10.0.0.1') {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/auth/login',
+    headers: { ...CSRF, 'x-forwarded-for': ip },
+    payload: { email: email(name).toUpperCase(), password: PASSWORD },
+  });
+  expect(res.statusCode).toBe(200);
+  const cookie = String(res.headers['set-cookie']).split(';')[0] as string;
+  return cookie;
+}
+
+function api(cookie: string) {
+  return {
+    get: (url: string) => app.inject({ method: 'GET', url, headers: { cookie } }),
+    post: (url: string, payload?: unknown) =>
+      app.inject({ method: 'POST', url, headers: { cookie, ...CSRF }, payload: payload ?? {} }),
+    put: (url: string, payload: object) =>
+      app.inject({ method: 'PUT', url, headers: { cookie, ...CSRF }, payload }),
+    patch: (url: string, payload: object) =>
+      app.inject({ method: 'PATCH', url, headers: { cookie, ...CSRF }, payload }),
+    del: (url: string) => app.inject({ method: 'DELETE', url, headers: { cookie, ...CSRF } }),
+  };
+}
+
+let seq = 0;
+async function newConversation(numberId = id.nx, companyId = id.x) {
+  seq += 1;
+  const r = await ingestInbound(appDb.db, {
+    agencyId: id.agency,
+    companyId,
+    numberId,
+    waMessageId: `API-${run}-${seq}`,
+    chatJid: `55119${String(seq).padStart(8, '0')}@s.whatsapp.net`,
+    fromMe: false,
+    pushName: `Cliente ${seq}`,
+    timestamp: Math.floor(Date.now() / 1000),
+    kind: 'text',
+    text: `mensagem ${seq}`,
+  });
+  return r?.conversationId as string;
+}
+
+async function events<T>(fn: () => Promise<T>): Promise<{ result: T; seen: RealtimeEvent[] }> {
+  const seen: RealtimeEvent[] = [];
+  const sub = redis.duplicate();
+  await sub.subscribe(REALTIME_CHANNEL);
+  sub.on('message', (_c, m: string) => {
+    const e = JSON.parse(m) as RealtimeEvent;
+    if (e.companyId === id.x) seen.push(e);
+  });
+  const result = await fn();
+  await new Promise((r) => setTimeout(r, 100));
+  sub.disconnect();
+  return { result, seen };
+}
+
+async function sentText(numberId: string, clientMessageId: string) {
+  const q = new Queue(waSendQueueName(numberId), { connection: redis, prefix });
+  const job = await q.getJob(clientMessageId);
+  await q.close();
+  return job?.data.text as string | undefined;
+}
+
+const auditOf = (action: string) =>
+  withSystem(owner.db, (tx) =>
+    tx.select().from(schema.auditLog).where(eq(schema.auditLog.action, action)),
+  );
+
+describe('quick replies (criteria 1-4)', () => {
+  it('an admin writes them, everyone lists them, and the audit never has the text', async () => {
+    const carla = api(await login('carla'));
+    const ana = api(await login('ana'));
+    const made = await carla.post('/quick-replies', {
+      companyId: id.x,
+      shortcut: '/Oi',
+      text: ' Olá, {{nome}}! ',
+    });
+    expect(made.statusCode).toBe(201);
+    expect(made.json()).toMatchObject({ shortcut: 'oi', text: 'Olá, {{nome}}!' });
+    const rid = made.json().id as string;
+    expect((await ana.get(`/quick-replies?companyId=${id.x}`)).json()).toHaveLength(1);
+
+    const again = await carla.post('/quick-replies', {
+      companyId: id.x,
+      shortcut: 'OI',
+      text: 'x',
+    });
+    expect([again.statusCode, again.json().error]).toEqual([409, 'name_taken']);
+    for (const [shortcut, text] of [
+      ['bom dia', 'x'],
+      ['', 'x'],
+      ['a'.repeat(31), 'x'],
+      ['ok', '  '],
+      ['ok', 'x'.repeat(4097)],
+    ]) {
+      const r = await carla.post('/quick-replies', { companyId: id.x, shortcut, text });
+      expect([r.statusCode, r.json().error]).toEqual([400, 'invalid_quick_reply']);
+    }
+
+    const edited = await carla.patch(`/quick-replies/${rid}`, { shortcut: 'saudação' });
+    expect(edited.json()).toMatchObject({ shortcut: 'saudação', text: 'Olá, {{nome}}!' });
+    expect((await carla.del(`/quick-replies/${rid}`)).statusCode).toBe(204);
+    expect((await carla.del(`/quick-replies/${rid}`)).statusCode).toBe(404);
+    const rows = [
+      ...(await auditOf('quick_reply.created')),
+      ...(await auditOf('quick_reply.updated')),
+      ...(await auditOf('quick_reply.deleted')),
+    ];
+    expect(rows.map((r) => r.detail)).toEqual([
+      { shortcut: 'oi' },
+      { shortcut: 'saudação' },
+      { shortcut: 'saudação' },
+    ]);
+  });
+
+  it('refuses a member, and hides a company the caller cannot see', async () => {
+    const carla = api(await login('carla'));
+    const ana = api(await login('ana'));
+    const made = await carla.post('/quick-replies', {
+      companyId: id.x,
+      shortcut: 'fim',
+      text: 'x',
+    });
+    const rid = made.json().id as string;
+    const body = { companyId: id.x, shortcut: 'b', text: 'b' };
+    expect((await ana.post('/quick-replies', body)).statusCode).toBe(403);
+    expect((await ana.patch(`/quick-replies/${rid}`, { text: 'b' })).statusCode).toBe(403);
+    expect((await ana.del(`/quick-replies/${rid}`)).statusCode).toBe(403);
+    expect((await carla.get(`/quick-replies?companyId=${id.y}`)).statusCode).toBe(404);
+    expect((await carla.post('/quick-replies', { ...body, companyId: id.y })).statusCode).toBe(404);
+  });
+
+  it('stops at 200 per company', async () => {
+    await withSystem(owner.db, (tx) =>
+      tx.insert(schema.quickReplies).values(
+        Array.from({ length: 199 }, (_, i) => ({
+          agencyId: id.agency,
+          companyId: id.x,
+          shortcut: `cheio-${i}`,
+          text: 'x',
+        })),
+      ),
+    );
+    const carla = api(await login('carla'));
+    const r = await carla.post('/quick-replies', { companyId: id.x, shortcut: 'mais', text: 'x' });
+    expect([r.statusCode, r.json().error]).toEqual([409, 'limit_reached']);
+  });
+});
+
+describe('signature (criteria 10-14)', () => {
+  it('goes only to the customer, stays the same on a repeat, and never on a note', async () => {
+    const ana = api(await login('ana'));
+    const c = await newConversation();
+    const send = (clientMessageId: string, extra: object = {}) =>
+      ana.post(`/conversations/${c}/messages`, { text: 'Tudo certo', clientMessageId, ...extra });
+
+    const plain = randomUUID();
+    expect((await send(plain)).json().signed).toBe(false);
+    expect(await sentText(id.nx, plain)).toBe('Tudo certo');
+
+    const on = await ana.patch('/me/preferences', { signMessages: true });
+    expect(on.json().preferences).toMatchObject({ signMessages: true, signature: null });
+    const first = randomUUID();
+    expect((await send(first)).json()).toMatchObject({ text: 'Tudo certo', signed: true });
+    expect(await sentText(id.nx, first)).toBe('*Ana:*\nTudo certo');
+
+    await ana.patch('/me/preferences', { signature: ' Ana da Padaria ' });
+    const q = new Queue(waSendQueueName(id.nx), { connection: redis, prefix });
+    await (await q.getJob(first))?.remove();
+    await q.close();
+    expect((await send(first)).statusCode).toBe(202);
+    expect(await sentText(id.nx, first)).toBe('*Ana:*\nTudo certo');
+    const second = randomUUID();
+    await send(second);
+    expect(await sentText(id.nx, second)).toBe('*Ana da Padaria:*\nTudo certo');
+
+    const note = await send(randomUUID(), { note: true });
+    expect(note.json()).toMatchObject({ kind: 'note', signed: false });
+    const [row] = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.conversations).where(eq(schema.conversations.id, c)),
+    );
+    expect(row?.lastMessagePreview).toBe('Tudo certo');
+  });
+
+  it('takes the longest text with the longest signature, and refuses formatting', async () => {
+    const ana = api(await login('ana'));
+    await ana.patch('/me/preferences', { signMessages: true, signature: 'A'.repeat(40) });
+    const c = await newConversation();
+    const long = randomUUID();
+    const r = await ana.post(`/conversations/${c}/messages`, {
+      text: 'x'.repeat(4096),
+      clientMessageId: long,
+    });
+    expect(r.statusCode).toBe(202);
+    expect((await sentText(id.nx, long))?.length).toBe(4096 + 44);
+    for (const signature of ['*Ana*', 'a_b', 'a\nb', 'x'.repeat(41)]) {
+      const bad = await ana.patch('/me/preferences', { signature });
+      expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_signature']);
+    }
+    await ana.patch('/me/preferences', { signMessages: false, signature: null });
+  });
+});
+
+describe('who is viewing (criteria 15-18)', () => {
+  it('names the others, once per person, and tells only when somebody else is there', async () => {
+    const ana = api(await login('ana'));
+    const bruno = api(await login('bruno'));
+    const c = await newConversation();
+    const url = `/conversations/${c}/viewing`;
+    const [t1, t2, t3] = [randomUUID(), randomUUID(), randomUUID()];
+
+    const alone = await events(async () => {
+      await ana.post(url, { tab: t1 });
+      return ana.post(url, { tab: t2 });
+    });
+    expect(alone.result.json()).toEqual({ viewers: [] });
+    expect(alone.seen).toEqual([]);
+
+    const joined = await events(() => bruno.post(url, { tab: t3 }));
+    expect(joined.result.json().viewers).toEqual([{ id: id.ana, name: 'Ana' }]);
+    expect(joined.seen).toEqual([
+      { agencyId: id.agency, companyId: id.x, conversationId: c, kind: 'viewing' },
+    ]);
+    const beat = await events(() => ana.post(url, { tab: t1 }));
+    expect(beat.result.json().viewers).toEqual([{ id: id.bruno, name: 'Bruno' }]);
+    expect(beat.seen).toEqual([]);
+
+    // one of two tabs closed: still there
+    expect((await events(() => ana.del(`${url}?tab=${t1}`))).seen).toEqual([]);
+    const left = await events(() => ana.del(`${url}?tab=${t2}`));
+    expect(left.result.statusCode).toBe(204);
+    expect(left.seen.map((e) => e.kind)).toEqual(['viewing']);
+    expect((await bruno.post(url, { tab: t3 })).json().viewers).toEqual([]);
+  });
+
+  it('answers 404 and stores nothing for a conversation of another company', async () => {
+    const ana = api(await login('ana'));
+    const c = await newConversation(id.ny, id.y);
+    const tab = randomUUID();
+    expect((await ana.post(`/conversations/${c}/viewing`, { tab })).statusCode).toBe(404);
+    expect((await ana.del(`/conversations/${c}/viewing?tab=${tab}`)).statusCode).toBe(404);
+    expect(await redis.exists(`inbox:viewing:${c}`)).toBe(0);
+  });
+});
+
+describe('customer typing (criteria 20, 21)', () => {
+  it('queues a watch only for a connected number an admin switched on', async () => {
+    const ana = api(await login('ana'));
+    const carla = api(await login('carla'));
+    const c = await newConversation(id.nx2);
+    const look = () => ana.post(`/conversations/${c}/viewing`, { tab: randomUUID() });
+    const q = new Queue(waPresenceQueueName(id.nx2), { connection: redis, prefix });
+    await look();
+    expect(await q.count()).toBe(0);
+
+    expect((await ana.patch(`/numbers/${id.nx2}`, { showTyping: true })).statusCode).toBe(403);
+    expect((await carla.patch(`/numbers/${id.ny}`, { showTyping: true })).statusCode).toBe(404);
+    expect((await carla.patch(`/numbers/${id.nx2}`, { showTyping: true })).json()).toEqual({
+      id: id.nx2,
+      showTyping: true,
+    });
+    expect((await auditOf('number.typing')).map((r) => r.detail)).toEqual([
+      { label: 'Entregas', on: true },
+    ]);
+    await look();
+    expect(await q.count()).toBe(0);
+
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(schema.waNumbers)
+        .set({ status: 'connected' })
+        .where(eq(schema.waNumbers.id, id.nx2)),
+    );
+    await look();
+    const jobs = await q.getJobs();
+    await q.close();
+    expect(jobs.map((j) => j.data)).toEqual([
+      expect.objectContaining({
+        type: 'wa.presence.watch',
+        numberId: id.nx2,
+        conversationId: c,
+        jids: [expect.stringMatching(/@s\.whatsapp\.net$/)],
+      }),
+    ]);
+  });
+});
