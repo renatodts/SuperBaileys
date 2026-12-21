@@ -63,6 +63,7 @@ Before planning or building a screen, read `.specs/ui-guidelines.md` (AD-037).
 - 15-voice-ogg (bug fix, Renato's report: a voice note recorded in Chrome sometimes did not open on iPhone): `toVoiceNote` renumbers timestamps from the samples, so every Ogg granule matches its samples (RFC 7845); merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates.
 - 16-ai-step ("Chat com IA" flow step: routes as tools, "Atendente" and "Sem decisão", bridges to other flows, the worker's `bot-ai` job, "Testar" against the real model; AD-036): merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 5 findings, all fixed in the fix pass).
 - 18-ai-tools (CRM and sales tools for AI agents, default tools Data e hora, Calculadora, Ler página and Busca na web, skills per agent and global, Admin › IA; AD-038): merged to `main` (2026-12-20); `plan.md` and `review.md` record its gates (review: 0 critical, 1 high, 9 fixed, 2 recorded).
+- 19-agent-docs (agent docs: root `AGENTS.md` with a "Read this first" table, one `AGENTS.md` per app and package, `docs/` with architecture drawings, decisions index, backend/testing/web patterns, side-effects checklist and docs maintenance, `pnpm docs:check` in `pnpm verify`, 26 missing audit sentences with a guard test, README brought up to date, backlog moved to the dashboard; AD-039): merged to `main` (2026-12-21); `plan.md` and `review.md` record its gates (review: 1 finding, fixed in the fix pass).
 
 ## Backlog
 
