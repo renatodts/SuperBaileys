@@ -17,6 +17,7 @@ import {
 } from '@superbaileys/bot-engine';
 import { and, eq, inArray } from 'drizzle-orm';
 import { type AuditActor, audit } from './accounts.js';
+import { readHidden } from './ai-mcp.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
 import {
@@ -71,7 +72,7 @@ export async function readAiSettings(tx: Tx): Promise<AiSettingsRow> {
   };
 }
 
-export type Unavailable = 'disabled' | 'no_search_provider';
+export type Unavailable = 'disabled' | 'no_search_provider' | 'hidden';
 
 /** Why a tool is not offered right now, or null (criteria 1, 29, 31). */
 export function unavailableReason(id: ToolId, s: AiSettingsRow): Unavailable | null {
@@ -86,6 +87,7 @@ export function unavailableReason(id: ToolId, s: AiSettingsRow): Unavailable | n
 
 export const UNAVAILABLE_TEXT: Record<Unavailable, string> = {
   disabled: 'Desligada pelo administrador da instalação',
+  hidden: 'Escondida pela agência',
   no_search_provider: 'A busca na web precisa de um provedor configurado pelo administrador',
 };
 
@@ -96,12 +98,17 @@ export interface ToolItem {
   group: 'crm' | 'default';
   available: boolean;
   reason?: string;
+  /** A default tool the agency hid (35-mcp-servers criterion 27). */
+  hidden?: boolean;
 }
 
-/** `GET /ai-tools` (criterion 1): every tool, CRM first, with what is available. */
-export function toolCatalog(s: AiSettingsRow): ToolItem[] {
+/**
+ * `GET /ai-tools` (criterion 1): every tool, CRM first, with what is available; `hidden` = the
+ * default tools the agency hid (35-mcp-servers criteria 25, 27).
+ */
+export function toolCatalog(s: AiSettingsRow, hidden: ReadonlySet<string> = new Set()): ToolItem[] {
   return [...CRM_TOOLS, ...DEFAULT_TOOLS].map((id) => {
-    const r = unavailableReason(id, s);
+    const r = unavailableReason(id, s) ?? (hidden.has(id) ? 'hidden' : null);
     return {
       id,
       label: TOOLS[id].label,
@@ -109,13 +116,20 @@ export function toolCatalog(s: AiSettingsRow): ToolItem[] {
       group: TOOLS[id].group,
       available: r === null,
       ...(r ? { reason: UNAVAILABLE_TEXT[r] } : {}),
+      ...(hidden.has(id) ? { hidden: true } : {}),
     };
   });
 }
 
-/** The ticked tools offered in a turn (criteria 4, 7, 29). */
-export function offeredTools(ticked: readonly string[], s: AiSettingsRow): ToolId[] {
-  return TOOL_IDS.filter((id) => ticked.includes(id) && unavailableReason(id, s) === null);
+/** The ticked tools offered in a turn (criteria 4, 7, 29), without those the agency hid. */
+export function offeredTools(
+  ticked: readonly string[],
+  s: AiSettingsRow,
+  hidden: ReadonlySet<string> = new Set(),
+): ToolId[] {
+  return TOOL_IDS.filter(
+    (id) => ticked.includes(id) && unavailableReason(id, s) === null && !hidden.has(id),
+  );
 }
 
 export interface AgentCrm {
@@ -260,6 +274,8 @@ export interface LoadedSkill {
   name: string;
   when: string;
   content: string;
+  /** A global skill's id: an agency may hide it (35-mcp-servers criterion 25). */
+  globalId?: string;
 }
 
 /** The skills an AI turn may load (criterion 24): only those the agent ticked. */
@@ -274,6 +290,7 @@ export async function agentSkills(tx: Tx, agentId: string): Promise<LoadedSkill[
       name: aiGlobalSkills.name,
       when: aiGlobalSkills.when,
       content: aiGlobalSkills.content,
+      globalId: aiGlobalSkills.id,
     })
     .from(aiAgentSkills)
     .innerJoin(aiGlobalSkills, eq(aiGlobalSkills.id, aiAgentSkills.globalSkillId))
@@ -301,6 +318,7 @@ export async function skillsByIds(
             name: aiGlobalSkills.name,
             when: aiGlobalSkills.when,
             content: aiGlobalSkills.content,
+            globalId: aiGlobalSkills.id,
           })
           .from(aiGlobalSkills)
           .where(inArray(aiGlobalSkills.id, ids.global))
@@ -317,18 +335,25 @@ export async function toolSetup(
   tx: Tx,
   companyId: string,
   ticked: readonly string[],
-  skills: LoadedSkill[],
+  ticks: LoadedSkill[],
   options: { contactAutofillOff?: boolean } = {},
 ) {
   const settings = await readAiSettings(tx);
   const [co] = await tx
-    .select({ timezone: companies.timezone, aiAutofill: companies.aiAutofill })
+    .select({
+      timezone: companies.timezone,
+      aiAutofill: companies.aiAutofill,
+      agencyId: companies.agencyId,
+    })
     .from(companies)
     .where(eq(companies.id, companyId));
+  const hidden = co ? await readHidden(tx, co.agencyId) : null;
   const autofill = (co?.aiAutofill ?? true) && !options.contactAutofillOff;
-  const offered: string[] = offeredTools(ticked, settings).filter(
+  const offered: string[] = offeredTools(ticked, settings, hidden?.tool).filter(
     (t) => autofill || !AUTOFILL_TOOLS.includes(t as CrmTool),
   );
+  // a global skill the agency hid is not offered; its tick stays (35-mcp-servers criterion 25)
+  const skills = ticks.filter((sk) => !sk.globalId || !hidden?.skill.has(sk.globalId));
   if (skills.length > 0) offered.push(SKILL_TOOL);
   const specs: AiToolSpec[] = offered.map((t) =>
     t === SKILL_TOOL ? skillToolSpec(skills.map((sk) => sk.name)) : toolSpec(t as ToolId),

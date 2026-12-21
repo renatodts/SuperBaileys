@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
-import { type HiddenLists, type McpLists, mcpErrorText } from '../../../lib/mcp';
+import { type McpLists, mcpErrorText, setHiddenItem } from '../../../lib/mcp';
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
 import { McpServerPanel, McpStatus, McpToolList } from '../../mcp-servers';
@@ -38,9 +38,7 @@ export function McpPage({ me }: { me: Me }) {
   async function setHiddenServer(id: string, hide: boolean) {
     setError(null);
     try {
-      const h = await api<HiddenLists>('/agency-ai-hidden');
-      const mcp = hide ? [...new Set([...h.mcp, id])] : h.mcp.filter((x) => x !== id);
-      await api('/agency-ai-hidden', { method: 'PUT', body: { ...h, mcp } });
+      await setHiddenItem(api, 'mcp', id, hide);
       await load();
     } catch (err) {
       setError(mcpErrorText(err instanceof ApiError ? err.code : undefined));

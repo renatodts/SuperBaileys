@@ -197,7 +197,7 @@ export async function turnTools(
     crm,
     extras: {
       memory: crmMemoryOf(setup.offered, await pickedNames(tx, companyId, crm)),
-      skills: skills.map((sk) => ({ name: sk.name, when: sk.when })),
+      skills: setup.skills.map((sk) => ({ name: sk.name, when: sk.when })),
       actions: state.aiActions ?? [],
       tools: setup.offered.length > 0,
     },

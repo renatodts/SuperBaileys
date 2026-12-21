@@ -37,6 +37,7 @@ import {
   prepareSimAi,
   putAiAutofill,
   readAiSettings,
+  readHidden,
   recordUsage,
   simulateAiChoice,
   skillsByIds,
@@ -377,7 +378,9 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       const role = a.roleIn(companyId);
       if (!role) throw new InboxError(404, 'not_found');
       if (role !== 'admin') throw new InboxError(403, 'forbidden');
-      return scoped(auth, async (tx) => toolCatalog(await readAiSettings(tx)));
+      return scoped(auth, async (tx) =>
+        toolCatalog(await readAiSettings(tx), (await readHidden(tx, a.agencyId)).tool),
+      );
     }),
   );
 

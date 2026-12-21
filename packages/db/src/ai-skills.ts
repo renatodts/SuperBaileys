@@ -1,6 +1,7 @@
 import { and, asc, count, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { type AuditActor, audit } from './accounts.js';
 import type { AiActor } from './ai.js';
+import { readHidden } from './ai-mcp.js';
 import type { Tx } from './client.js';
 import { CONTROL_CHARS } from './contacts.js';
 import { InboxError } from './inbox.js';
@@ -120,7 +121,11 @@ export async function listSkills(
   tx: Tx,
   a: AiActor,
   companyId: string,
-): Promise<{ skills: SkillItem[]; global: Omit<SkillItem, 'agents'>[] }> {
+): Promise<{
+  skills: SkillItem[];
+  global: (Omit<SkillItem, 'agents'> & { hidden?: boolean })[];
+  canHide: boolean;
+}> {
   requireAdminOf(a, companyId);
   const rows = await tx
     .select()
@@ -135,9 +140,20 @@ export async function listSkills(
     .select()
     .from(aiGlobalSkills)
     .orderBy(asc(aiGlobalSkills.name), asc(aiGlobalSkills.id));
+  // 35-mcp-servers criteria 25, 27: masters see what the agency hid, others do not see it
+  const hidden = (await readHidden(tx, a.agencyId)).skill;
   return {
     skills: rows.map((r) => itemOf(r, counts.get(r.id) ?? 0)),
-    global: glob.map((r) => ({ id: r.id, name: r.name, when: r.when, size: r.content.length })),
+    global: glob
+      .filter((r) => a.isMaster || !hidden.has(r.id))
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        when: r.when,
+        size: r.content.length,
+        ...(a.isMaster ? { hidden: hidden.has(r.id) } : {}),
+      })),
+    canHide: a.isMaster,
   };
 }
 

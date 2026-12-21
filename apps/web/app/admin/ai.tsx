@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
+import type { McpServer } from '../../lib/mcp';
 import {
   deleteQuestion,
   type SkillDetail,
@@ -9,6 +10,7 @@ import {
   type SkillItem,
   sizeText,
 } from '../../lib/skills';
+import { McpServerPanel } from '../mcp-servers';
 import { SkillForm } from '../skill-form';
 import { ConfirmButton, ErrorLine } from '../ui';
 import { Icon } from '../visual';
@@ -72,6 +74,7 @@ export function AdminAiTab() {
       <DefaultTools data={data} onSaved={setData} />
       <WebSearch data={data} onSaved={setData} />
       <GlobalSkills skills={data.skills} reload={load} />
+      <GlobalMcp />
     </div>
   );
 }
@@ -379,6 +382,39 @@ function GlobalSkills({ skills, reload }: { skills: SkillItem[]; reload: () => P
             ))}
           </tbody>
         </table>
+      )}
+    </section>
+  );
+}
+
+/** "Servidores MCP globais" (35-mcp-servers criteria 23, 24, 24a): offered to every agency. */
+function GlobalMcp() {
+  const [items, setItems] = useState<McpServer[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      setItems((await api<{ items: McpServer[] }>('/admin/ai/mcp')).items);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  return (
+    <section className="bot-box mcp-page" aria-label="Servidores MCP globais">
+      <h2>Servidores MCP globais</h2>
+      <p className="muted">
+        Toda agência vê estes servidores e suas ferramentas, sem o endereço nem os cabeçalhos, e
+        pode escondê-los. No "Testar" dos agentes as ferramentas globais só são simuladas.
+      </p>
+      {failed ? (
+        <p className="muted">Não foi possível carregar os servidores MCP globais.</p>
+      ) : items === null ? (
+        <p className="muted">Carregando…</p>
+      ) : (
+        <McpServerPanel items={items} base="/admin/ai/mcp" global onChanged={load} />
       )}
     </section>
   );

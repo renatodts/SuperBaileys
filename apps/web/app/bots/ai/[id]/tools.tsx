@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { CRM_TOOL_IDS, type ToolItem } from '../../../../lib/ai';
 import { api } from '../../../../lib/client';
 import type { FieldDef, TagDef } from '../../../../lib/crm';
-import type { McpPick } from '../../../../lib/mcp';
+import { type HiddenLists, type McpPick, setHiddenItem } from '../../../../lib/mcp';
+import { ErrorLine } from '../../../ui';
 
 // The agent's "Ferramentas", "Campos que a IA pode ler e salvar", "Etiquetas que a IA pode usar"
 // and "Skills" (18-ai-tools criteria 1, 2, 13a, 23). Rules stay in the api; this only picks.
@@ -49,6 +50,25 @@ export function AgentTools({
   const [tags, setTags] = useState<TagDef[]>([]);
   const [skills, setSkills] = useState<SkillList>({ skills: [], global: [] });
   const [failed, setFailed] = useState(false);
+  // masters may hide a default tool for the whole agency (35-mcp-servers criterion 25)
+  const [hidden, setHidden] = useState<HiddenLists | null>(null);
+  const [hideError, setHideError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<HiddenLists>('/agency-ai-hidden')
+      .then(setHidden)
+      .catch(() => setHidden(null));
+  }, []);
+
+  async function hideTool(id: string, hide: boolean) {
+    setHideError(null);
+    try {
+      setHidden(await setHiddenItem(api, 'tools', id, hide));
+      setCatalog(await api<ToolItem[]>(`/ai-tools?companyId=${companyId}`));
+    } catch {
+      setHideError('Não foi possível mudar a ferramenta para a agência.');
+    }
+  }
 
   useEffect(() => {
     Promise.all([
@@ -115,12 +135,27 @@ export function AgentTools({
                       <b>{t.label}</b>
                       <span className="muted"> · {t.about}</span>
                       {!t.available && <span className="tool-reason">{t.reason}</span>}
+                      {hidden && g.id === 'default' && (
+                        <button
+                          type="button"
+                          className="link tool-hide"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            void hideTool(t.id, !hidden.tools.includes(t.id));
+                          }}
+                        >
+                          {hidden.tools.includes(t.id)
+                            ? 'Mostrar para a agência'
+                            : 'Esconder da agência'}
+                        </button>
+                      )}
                     </span>
                   </label>
                 );
               })}
           </fieldset>
         ))}
+        <ErrorLine error={hideError} />
         {usesFields && (
           <fieldset className="tool-group">
             <legend>Campos que a IA pode ler e salvar</legend>
