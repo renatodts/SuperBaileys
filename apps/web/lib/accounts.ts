@@ -294,6 +294,11 @@ export function auditSentence(item: AuditItem): string {
     case 'ai_agent.delete':
       return `${who} excluiu o agente de IA ${s('name')}`;
     case 'transcription.update':
+      if (d.cleared) {
+        return d.wasEnabled
+          ? `${who} desligou a transcrição de áudio e limpou a conexão`
+          : `${who} limpou a conexão da transcrição de áudio`;
+      }
       return d.enabled
         ? `${who} ligou a transcrição de áudio com a conexão ${s('connection')}`
         : `${who} desligou a transcrição de áudio`;

@@ -133,3 +133,18 @@ describe('Auditoria sentences', () => {
     );
   });
 });
+
+// 46-aiconn-delete: a cleared transcription connection reads as cleared, not as switched off
+describe('transcription.update with cleared', () => {
+  const s = (detail: Record<string, unknown>) =>
+    auditSentence({ ...item('transcription.update'), detail });
+  it('names the clear first', () => {
+    expect(s({ enabled: false, connection: null, cleared: true })).toBe(
+      'Renato limpou a conexão da transcrição de áudio',
+    );
+    expect(s({ enabled: false, connection: null, cleared: true, wasEnabled: true })).toBe(
+      'Renato desligou a transcrição de áudio e limpou a conexão',
+    );
+    expect(s({ enabled: false, connection: null })).toBe('Renato desligou a transcrição de áudio');
+  });
+});
