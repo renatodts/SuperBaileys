@@ -169,7 +169,7 @@ export interface FlowCanvasProps {
   positions: Positions;
   onChange: (flow: Flow, positions: Positions) => void;
   problems: Problem[];
-  names: { agents: Names; flows: Names; tags: Names };
+  names: { agents: Names; flows: Names; tags: Names; stages: Names };
   entryText: string;
   canManage: boolean;
   /** "Testar" lit path, or a Builder proposal later (criteria 11, 12). */
@@ -490,32 +490,22 @@ function Board({
   const empty = Object.keys(flow.steps).length === 0;
   const tiles = (onPick: (t: StepType) => void, draggable: boolean) => (
     <ul className="cv-tiles">
-      {PALETTE.map((t) =>
-        t.soon ? (
-          <li key={t.type}>
-            <Tip label="Em breve">
-              <button type="button" className="cv-tile soon" aria-disabled="true">
-                {t.label} <span className="chip">Em breve</span>
-              </button>
-            </Tip>
-          </li>
-        ) : (
-          <li key={t.type}>
-            <button
-              type="button"
-              className="cv-tile"
-              draggable={draggable}
-              onDragStart={(e) => {
-                e.dataTransfer.setData(DRAG_TYPE, t.type);
-                e.dataTransfer.effectAllowed = 'copy';
-              }}
-              onClick={() => onPick(t.type as StepType)}
-            >
-              {t.label}
-            </button>
-          </li>
-        ),
-      )}
+      {PALETTE.map((t) => (
+        <li key={t.type}>
+          <button
+            type="button"
+            className="cv-tile"
+            draggable={draggable}
+            onDragStart={(e) => {
+              e.dataTransfer.setData(DRAG_TYPE, t.type);
+              e.dataTransfer.effectAllowed = 'copy';
+            }}
+            onClick={() => onPick(t.type)}
+          >
+            {t.label}
+          </button>
+        </li>
+      ))}
     </ul>
   );
 

@@ -72,7 +72,7 @@ test('the flow opens as a board, is edited on it and "Testar" lights the path', 
   await expect(edge(page, 'menu:opt:1')).toHaveCount(1);
   await noSideScroll(page);
 
-  // the palette: an "Em breve" tile adds nothing; a click adds a block and opens its panel (criterion 6)
+  // the palette: a click adds a block and opens its panel (criterion 6)
   const blocks = page.locator('.react-flow__node');
   await expect(blocks).toHaveCount(5);
   let tiles = page.getByRole('navigation', { name: 'Blocos' });
@@ -80,12 +80,6 @@ test('the flow opens as a board, is edited on it and "Testar" lights the path', 
     await page.getByRole('button', { name: 'Adicionar bloco' }).click();
     tiles = page.getByRole('dialog', { name: 'Adicionar bloco' });
   }
-  await expect(tiles.getByRole('button', { name: /^Negócio/ })).toHaveAttribute(
-    'aria-disabled',
-    'true',
-  );
-  await tiles.getByRole('button', { name: /^Negócio/ }).click({ force: true });
-  await expect(blocks).toHaveCount(5);
   await tiles.getByRole('button', { name: 'Mensagem', exact: true }).click();
   await expect(blocks).toHaveCount(6);
   const panel = page.getByRole('dialog', { name: 'Mensagem · passo-1' });
@@ -175,4 +169,75 @@ test('the flow opens as a board, is edited on it and "Testar" lights the path', 
     await expect(edge(page, 'pergunta:next')).toHaveCount(0);
     await expect(node(page, 'pergunta')).toContainText('Fim do fluxo (atendente assume)');
   }
+});
+
+// 57-flow-deal-step (criteria 1, 2, 13): the "Negócio" block, its panel and what "Testar" says.
+test('a "Negócio" block is filled in its panel, saved and tested without creating a deal', async ({
+  page,
+}, info) => {
+  const phone = info.project.name === 'phone';
+  const { companyId } = seeded();
+  await login(page);
+  const created = await page.request.post('/api/bot-agents', {
+    headers: CSRF,
+    data: { companyId, name: `Negócio ${info.project.name}` },
+  });
+  const { id } = (await created.json()) as { id: string };
+  await page.request.patch(`/api/bot-agents/${id}`, {
+    headers: CSRF,
+    data: { flow: { version: 2, start: 'oi', steps: { oi: { type: 'message', text: 'Oi!' } } } },
+  });
+  const totalOf = async () =>
+    JSON.stringify(
+      (
+        (await (await page.request.get(`/api/board?companyId=${companyId}`)).json()) as {
+          stages: { count: number }[];
+        }
+      ).stages.map((s) => s.count),
+    );
+  const before = await totalOf();
+
+  await page.goto(`/bots/${id}`);
+  let tiles = page.getByRole('navigation', { name: 'Blocos' });
+  if (phone) {
+    await page.getByRole('button', { name: 'Adicionar bloco' }).click();
+    tiles = page.getByRole('dialog', { name: 'Adicionar bloco' });
+  }
+  await tiles.getByRole('button', { name: 'Negócio', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Negócio · passo-1' });
+  await panel.getByLabel('Título', { exact: true }).fill('Pedido da loja');
+  await panel.getByLabel('Como preencher o valor').selectOption('text');
+  await panel.getByLabel('Valor em reais').fill('1.234,56');
+  await panel.getByLabel('Etapa do funil').selectOption({ label: 'Proposta' });
+  await expect(node(page, 'passo-1')).toContainText('Pedido da loja · Proposta');
+  // the agent is asked for only while the AI fills a field
+  await expect(panel.getByText('Agente de IA', { exact: true })).toHaveCount(0);
+  await panel.getByLabel('Como preencher o título').selectOption('ai');
+  await expect(panel.getByText(/agente de IA/i).first()).toBeVisible();
+  await noSideScroll(page);
+  if (process.env.E2E_SHOTS) {
+    await page.screenshot({ path: `${process.env.E2E_SHOTS}/deal-${info.project.name}.png` });
+  }
+  await panel.getByLabel('Como preencher o título').selectOption('text');
+  await panel.getByLabel('Título', { exact: true }).fill('Pedido da loja');
+  await panel.getByRole('button', { name: 'Começar aqui' }).click();
+  await panel.getByLabel('Vai para').selectOption('oi');
+  await panel.getByRole('button', { name: 'Fechar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(page.getByText('Salvo.', { exact: true })).toBeVisible();
+
+  await page
+    .getByRole('toolbar', { name: 'Quadro do fluxo' })
+    .getByRole('button', { name: 'Testar' })
+    .click();
+  const tester = page.getByRole('complementary', { name: 'Testar' });
+  await tester.getByRole('button', { name: 'Começar teste' }).click();
+  await expect(tester).toContainText(
+    'Criaria o negócio Pedido da loja na etapa Proposta, R$ 1.234,56',
+  );
+  await expect(tester).toContainText('Caminho: passo-1 → oi');
+  if (process.env.E2E_SHOTS) {
+    await page.screenshot({ path: `${process.env.E2E_SHOTS}/deal-test-${info.project.name}.png` });
+  }
+  expect(await totalOf()).toBe(before);
 });

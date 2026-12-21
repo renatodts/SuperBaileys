@@ -104,6 +104,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [fields, setFields] = useState<FieldDef[]>([]);
   const [aiAgents, setAiAgents] = useState<Choice[]>([]);
   const [flows, setFlows] = useState<Choice[]>([]);
+  const [stages, setStages] = useState<Choice[]>([]);
   const [credentials, setCredentials] = useState<Credential[]>([]);
   const [webhooks, setWebhooks] = useState<Webhook[] | null | 'failed'>(null);
   const [problems, setProblems] = useState<Problem[]>([]);
@@ -143,7 +144,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setTags(t);
       setFields(f);
       // "Chat com IA" and "Ir para outro bot" pick from these (16-ai-step criteria 1, 26)
-      const [ais, list, vault] = await Promise.all([
+      const [ais, list, vault, funnel] = await Promise.all([
         api<Choice[]>(`/ai-agents?companyId=${a.companyId}`).catch(() => [] as Choice[]),
         api<{ items: Choice[] }>(`/bot-agents?companyId=${a.companyId}`).catch(() => ({
           items: [] as Choice[],
@@ -151,8 +152,12 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
         api<{ items: Credential[] }>(`/http-credentials?companyId=${a.companyId}`).catch(() => ({
           items: [] as Credential[],
         })),
+        api<{ stages: Choice[] }>(`/companies/${a.companyId}/stages`).catch(() => ({
+          stages: [] as Choice[],
+        })),
       ]);
       setCredentials(vault.items);
+      setStages(funnel.stages);
       setAiAgents(ais.map((x) => ({ id: x.id, name: x.name })));
       setFlows(list.items.filter((x) => x.id !== a.id).map((x) => ({ id: x.id, name: x.name })));
     } catch {
@@ -308,6 +313,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     agents: nameOf(aiAgents),
     flows: nameOf(flows),
     tags: nameOf(tags),
+    stages: nameOf(stages),
   };
   const light = testPath.length ? pathLight(draft.flow, testPath) : null;
   const waiting = waitingStep(draft.flow, testState);
@@ -611,6 +617,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                     aiAgents={aiAgents}
                     flows={flows}
                     credentials={credentials}
+                    stages={stages}
                     maxMessages={Number(draft.maxMessages) || 20}
                     problems={problems.filter((p) => p.stepId === stepId)}
                     readOnly={!canManage}
