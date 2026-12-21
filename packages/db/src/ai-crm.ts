@@ -482,7 +482,8 @@ export async function dryRunCrmTool(
         sp.rollback();
       });
     } catch (e) {
-      if (!(e instanceof TransactionRollbackError)) throw e;
+      // a failed statement rolled the savepoint back: answer it as an error (review 5)
+      if (!(e instanceof TransactionRollbackError)) return err('erro: não foi possível concluir');
     }
     return out;
   });
@@ -506,7 +507,8 @@ export async function commitCrmCall(
       if (!out.ok) sp.rollback();
     });
   } catch (e) {
-    if (!(e instanceof TransactionRollbackError)) throw e;
+    // a failed statement rolled the savepoint back; the send step goes on (review 5)
+    if (!(e instanceof TransactionRollbackError)) return err('erro: não foi possível concluir');
   }
   return out;
 }

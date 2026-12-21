@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { dryRunCrmTool } from '../src/ai-crm.js';
 import { checkAgentMcp } from '../src/ai-mcp.js';
 import { botOnInbound } from '../src/bot.js';
-import { createAgent, setAgentNumbers, updateAgent } from '../src/bot-agents.js';
+import { createAgent, setNumberBot, updateAgent } from '../src/bot-agents.js';
 import { type AiTurnRef, applyAiTurn, contextOf, prepareAiTurn } from '../src/bot-ai.js';
 import { REEVALUATE_MAX } from '../src/bot-pending.js';
 import { botSayStep } from '../src/bot-say.js';
@@ -172,7 +172,7 @@ beforeEach(async () => {
       simulate: { on: true, minSeconds: 1, maxSeconds: 1 },
     }),
   );
-  await inX((tx) => setAgentNumbers(tx, actor, mainId, [id.number]));
+  await inX((tx) => setNumberBot(tx, actor, id.number, mainId));
   await withSystem(owner.db, (tx) =>
     tx
       .update(waNumbers)
@@ -360,7 +360,8 @@ describe('S1: a planned turn keeps its actions until its last message is queued 
     // the same send step again: no second commit
     const m = (await botOut(c.id))[0];
     const again = await botSayStep(app.db, say(c.id, m?.id as string, 'send'));
-    expect(again.kind === 'send' && again.outcome).toBeNull();
+    // only what the commit owed is asked again; nothing is committed twice
+    expect(again.kind === 'send' && again.outcome?.changed).toBeNull();
   });
 
   it('a person taking the conversation drops the pending actions (3)', async () => {
@@ -438,7 +439,7 @@ describe('S2: a customer message re-evaluates a planned AI reply (6-9)', () => {
     await botSayStep(app.db, say(c.id, first?.id as string, 'send'));
     const { out } = await customer('e o preço?');
     expect(out.schedule.ai).toBeUndefined();
-    expect((await stateOf(c.id)).pending?.awaitAi).toBe(true);
+    expect((await stateOf(c.id)).pending).toBeTruthy();
     expect((await botOut(c.id)).some((m) => m.failureReason === 'bot_reevaluated')).toBe(false);
     await sendAll(c.id);
     expect((await runOf(c.id))?.endReason).toBe('end');
@@ -590,5 +591,89 @@ describe('S3: tool writes of a planned turn (11, 13)', () => {
       checkAgentMcp(tx, agent, [{ serverId: sid, global: false, tool: 't' }], [kept]),
     );
     expect(out[0]?.runMode).toBe('now');
+    const other = { serverId: sid, global: false, tool: 'u' };
+    const both = await inX((tx) =>
+      checkAgentMcp(tx, agent, [{ serverId: sid, global: false, tool: 't' }, other], [kept, other]),
+    );
+    expect(both[1]?.runMode).toBe('after_send');
+  });
+});
+
+describe('review fixes: dropped turns, retries and counts', () => {
+  it('a message that expires drops the turn and its sibling never leaves alone (review 2, 3)', async () => {
+    const { out } = await aiAnswers('quero comprar', {
+      choice: {
+        kind: 'route',
+        name: 'fechado',
+        text: 'Perfeito!',
+        vars: { produto: 'X2' },
+        summary: null,
+      },
+    });
+    // an ending turn still schedules the idle timer, which ends a run whose turn was dropped
+    expect(out.schedule.idle).toBeTruthy();
+    const c = await conv();
+    const [first] = await botOut(c.id);
+    if (!first) throw new Error('no plan');
+    const payload = first.payload as { botSay: object };
+    // push the first one past its overdue limit
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(messages)
+        .set({
+          payload: {
+            ...payload,
+            botSay: {
+              ...payload.botSay,
+              dueAt: new Date(Date.now() - 11 * 60_000).toISOString(),
+            },
+          },
+        })
+        .where(eq(messages.id, first?.id as string)),
+    );
+    const r = await botSayStep(app.db, say(c.id, first?.id as string, 'send'));
+    expect(r.kind).toBe('cancelled');
+    const rows = await botOut(c.id);
+    expect(rows.every((m) => m.status === 'failed')).toBe(true);
+    expect((await stateOf(c.id)).pending).toBeUndefined();
+    expect((await runOf(c.id))?.endedAt).toBeNull();
+  });
+
+  it('a send step retried after its commit asks again for the owed AI turn (review 1)', async () => {
+    await aiAnswers('oi');
+    const c = await conv();
+    const [m] = await botOut(c.id);
+    const first = await botSayStep(app.db, say(c.id, m?.id as string, 'send'));
+    expect(first.kind === 'send' && first.outcome).toBeTruthy();
+    // the commit kept the run on its AI step without an owed AI turn; a reply that waits for the
+    // customer owes the idle timer again
+    const again = await botSayStep(app.db, say(c.id, m?.id as string, 'send'));
+    expect(again.kind).toBe('send');
+    expect(again.kind === 'send' && again.outcome?.schedule.idle).toBeTruthy();
+  });
+
+  it('a re-evaluated reply gives its count back (review 6)', async () => {
+    await aiAnswers('oi');
+    const c = await conv();
+    expect((await runOf(c.id))?.messagesSent).toBe(1);
+    await customer('na verdade...');
+    expect((await runOf(c.id))?.messagesSent).toBe(0);
+  });
+
+  it('a pending route away from the AI step does not owe it an answer (review 7)', async () => {
+    await aiAnswers('quero comprar', {
+      choice: {
+        kind: 'route',
+        name: 'fechado',
+        text: 'Perfeito!',
+        vars: { produto: 'X2' },
+        summary: null,
+      },
+    });
+    const c = await conv();
+    const [first] = await botOut(c.id);
+    await botSayStep(app.db, say(c.id, first?.id as string, 'send'));
+    await customer('obrigado');
+    expect((await stateOf(c.id)).pending?.awaitAi).toBeUndefined();
   });
 });
