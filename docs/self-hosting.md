@@ -109,10 +109,10 @@ agency's people can log in there, and invite links get a second copy on that dom
 
 There are two ways to give an agency its domain:
 
-| Way | Who does the work | Needs |
-| --- | --- | --- |
+| Way                                       | Who does the work                           | Needs                                                |
+| ----------------------------------------- | ------------------------------------------- | ---------------------------------------------------- |
 | [From the panel](#domains-from-the-panel) | the agency's master, in **Team → Branding** | the TLS edge and `CUSTOM_DOMAIN_TARGET`, set up once |
-| [By hand](#domains-by-hand) | the operator, for each domain | access to the proxy |
+| [By hand](#domains-by-hand)               | the operator, for each domain               | access to the proxy                                  |
 
 ### Domains from the panel
 

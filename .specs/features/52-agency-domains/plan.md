@@ -21,26 +21,26 @@ domain on an installation whose operator turned agency domains on once.
 
 ## Must never
 
-| Must never | Mechanism | Criterion |
-| --- | --- | --- |
-| An agency takes over a host it does not control (the panel's main host, another agency's domain, a domain left pointing here) | a claim changes nothing public; `agencies.domain` (what pins a host, AD-026) is written only after the TXT record with the claim's random token is seen; a lookup result applies only when the claim read under the agency lock has the domain and token that were looked up | 3, 5, 6 |
-| A certificate for a domain that is not verified, was removed, or belongs to a blocked agency | the TLS edge asks the api before it issues or renews; `tls_allowed_for_host` answers true only for the live domain or the verified claim of an active agency | 11, 12 |
-| One agency burning the installation's certificate quota | 5 verified domains per agency in 7 days, counted from `audit_log` | 8 |
-| A working domain going down while its replacement is being set up | claim and live domain are stored apart; the live one changes only when the new one is verified and answers over HTTPS | 7 |
-| The check being used to reach internal addresses | the HTTPS probe connects only to public addresses (`guardedLookup`), follows no redirect, reads at most 64 KiB and shows only a fixed code | 10 |
-| Production routing changing because this was merged | with `CUSTOM_DOMAIN_TARGET` unset the panel offers no registration, the api refuses it, and no edge runs; compose profile `domains` is off by default | 2, 13 |
+| Must never                                                                                                                    | Mechanism                                                                                                                                                                                                                                                                    | Criterion |
+| ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| An agency takes over a host it does not control (the panel's main host, another agency's domain, a domain left pointing here) | a claim changes nothing public; `agencies.domain` (what pins a host, AD-026) is written only after the TXT record with the claim's random token is seen; a lookup result applies only when the claim read under the agency lock has the domain and token that were looked up | 3, 5, 6   |
+| A certificate for a domain that is not verified, was removed, or belongs to a blocked agency                                  | the TLS edge asks the api before it issues or renews; `tls_allowed_for_host` answers true only for the live domain or the verified claim of an active agency                                                                                                                 | 11, 12    |
+| One agency burning the installation's certificate quota                                                                       | 5 verified domains per agency in 7 days, counted from `audit_log`                                                                                                                                                                                                            | 8         |
+| A working domain going down while its replacement is being set up                                                             | claim and live domain are stored apart; the live one changes only when the new one is verified and answers over HTTPS                                                                                                                                                        | 7         |
+| The check being used to reach internal addresses                                                                              | the HTTPS probe connects only to public addresses (`guardedLookup`), follows no redirect, reads at most 64 KiB and shows only a fixed code                                                                                                                                   | 10        |
+| Production routing changing because this was merged                                                                           | with `CUSTOM_DOMAIN_TARGET` unset the panel offers no registration, the api refuses it, and no edge runs; compose profile `domains` is off by default                                                                                                                        | 2, 13     |
 
 ## External behavior
 
-| Behavior relied on | Verified by | Evidence |
-| --- | --- | --- |
-| Caddy `on_demand_tls` calls `ask` with `?domain=` before issuing, and again before loading a stored certificate after a restart; a refusal fails the handshake | sandbox | 2026-12-21, Caddy 2.11.9 + Pebble 2.10.3: allowed host got a certificate, refused host got a TLS alert and no order |
-| Traefik 3.8 sends a TLS name it has no router for to a `HostSNI(*)` passthrough router, TLS-ALPN-01 included, and keeps serving its own hosts | sandbox | 2026-12-21, Traefik 3.8.3 with Coolify 4.7.13's flags: own host stayed on Traefik, other host got its certificate from Caddy through it |
-| Coolify's default catch-all (`default_redirect_503`) wins over that router, so it must be off | sandbox | 2026-12-21: with the file 503, without it Caddy answers |
-| Traefik with an HTTP-01 resolver answers `/.well-known/acme-challenge/` itself (404), so Caddy must use TLS-ALPN-01 | sandbox | 2026-12-21, same lab |
-| PROXY protocol v2 from Traefik gives Caddy the browser's address, and Caddy drops a client-sent `X-Forwarded-For` | sandbox | 2026-12-21: `X-Forwarded-For: 6.6.6.6` from 127.0.0.2 reached the backend as 127.0.0.2 |
-| Let's Encrypt limits (50 certificates per registered domain a week, 5 failed validations per host an hour, 300 orders per account in 3 h) | doc | https://letsencrypt.org/docs/rate-limits/ |
-| A new DNS record may take minutes to hours to show, because resolvers cache a missing name | doc | RFC 2308 |
+| Behavior relied on                                                                                                                                             | Verified by | Evidence                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Caddy `on_demand_tls` calls `ask` with `?domain=` before issuing, and again before loading a stored certificate after a restart; a refusal fails the handshake | sandbox     | 2026-12-21, Caddy 2.11.9 + Pebble 2.10.3: allowed host got a certificate, refused host got a TLS alert and no order                     |
+| Traefik 3.8 sends a TLS name it has no router for to a `HostSNI(*)` passthrough router, TLS-ALPN-01 included, and keeps serving its own hosts                  | sandbox     | 2026-12-21, Traefik 3.8.3 with Coolify 4.7.13's flags: own host stayed on Traefik, other host got its certificate from Caddy through it |
+| Coolify's default catch-all (`default_redirect_503`) wins over that router, so it must be off                                                                  | sandbox     | 2026-12-21: with the file 503, without it Caddy answers                                                                                 |
+| Traefik with an HTTP-01 resolver answers `/.well-known/acme-challenge/` itself (404), so Caddy must use TLS-ALPN-01                                            | sandbox     | 2026-12-21, same lab                                                                                                                    |
+| PROXY protocol v2 from Traefik gives Caddy the browser's address, and Caddy drops a client-sent `X-Forwarded-For`                                              | sandbox     | 2026-12-21: `X-Forwarded-For: 6.6.6.6` from 127.0.0.2 reached the backend as 127.0.0.2                                                  |
+| Let's Encrypt limits (50 certificates per registered domain a week, 5 failed validations per host an hour, 300 orders per account in 3 h)                      | doc         | https://letsencrypt.org/docs/rate-limits/                                                                                               |
+| A new DNS record may take minutes to hours to show, because resolvers cache a missing name                                                                     | doc         | RFC 2308                                                                                                                                |
 
 ## Shape
 
@@ -78,11 +78,11 @@ sequenceDiagram
 
 **Changes underneath**
 
-| Front | What changes |
-| --- | --- |
-| domain | `agencies.domain` keeps its meaning (the host that pins the agency); it is now also written by a master through a verified claim. AD-026's "set only by the super-admin" is superseded in part by the new AD |
-| stored data | `agencies.domain_setup` jsonb, null for every existing row; an agency with a domain and no setup counts as verified by the operator |
-| readers | Team > Branding (card instead of the last line), Admin agency list and invite links (unchanged, read `domain`) |
+| Front       | What changes                                                                                                                                                                                                                                                                              |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| domain      | `agencies.domain` keeps its meaning (the host that pins the agency); it is now also written by a master through a verified claim. AD-026's "set only by the super-admin" is superseded in part by the new AD                                                                              |
+| stored data | `agencies.domain_setup` jsonb, null for every existing row; an agency with a domain and no setup counts as verified by the operator                                                                                                                                                       |
+| readers     | Team > Branding (card instead of the last line), Admin agency list and invite links (unchanged, read `domain`)                                                                                                                                                                            |
 | shared code | `setAgencyDomain` shares its write with the claim and drops a claim for the same domain - callers: `apps/api/src/accounts-routes.ts`, `packages/db/test/branding.test.ts`; `forward` in `apps/web/lib/proxy.ts` refuses `/api/internal/*` - caller: `apps/web/app/api/[...path]/route.ts` |
 
 ```mermaid
@@ -109,22 +109,22 @@ stateDiagram-v2
 
 ## Surface
 
-| Route | In | Out | Status | Who |
-| --- | --- | --- | --- | --- |
-| `GET /account/domain` | - | `{enabled, live, claim}` | 200; 401; 403 | master of the active agency |
-| `PUT /account/domain` | `{domain}` | same | 200; 400 `invalid_domain`; 409 `domain_taken`, `domains_disabled`; 422 `domain_in_use`; 429 `domain_limit`; 401; 403 | master |
-| `POST /account/domain/check` | - | same | 200; 401; 403 | master |
-| `DELETE /account/domain/:domain` | - | same | 200; 404; 409 `domains_disabled`; 422 `domain_in_use`; 401; 403 | master |
-| `GET /internal/tls-allowed` | `?domain=` | empty | 200 allowed, 403 not | the edge, on the internal network; the web proxy answers 404 for `/api/internal/*` |
+| Route                            | In         | Out                      | Status                                                                                                               | Who                                                                                |
+| -------------------------------- | ---------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `GET /account/domain`            | -          | `{enabled, live, claim}` | 200; 401; 403                                                                                                        | master of the active agency                                                        |
+| `PUT /account/domain`            | `{domain}` | same                     | 200; 400 `invalid_domain`; 409 `domain_taken`, `domains_disabled`; 422 `domain_in_use`; 429 `domain_limit`; 401; 403 | master                                                                             |
+| `POST /account/domain/check`     | -          | same                     | 200; 401; 403                                                                                                        | master                                                                             |
+| `DELETE /account/domain/:domain` | -          | same                     | 200; 404; 409 `domains_disabled`; 422 `domain_in_use`; 401; 403                                                      | master                                                                             |
+| `GET /internal/tls-allowed`      | `?domain=` | empty                    | 200 allowed, 403 not                                                                                                 | the edge, on the internal network; the web proxy answers 404 for `/api/internal/*` |
 
 ## Landing
 
-| One-way door | Literal shape | Alternative rejected |
-| --- | --- | --- |
-| 1. Stored claim | `agencies.domain_setup jsonb` = `{claim?: {domain, token, zone, at, verifiedAt?, check?}, live?: {domain, at, check?}}`, read tolerantly like `branding`; the token is 32 hex characters | writing the claim to `agencies.domain` with a flag: the release still serving would pin the host at once |
-| 2. TLS edge | optional Caddy (`infra/edge`): on-demand TLS with `ask`; in front of web on a plain Docker host (`--profile domains`), behind an existing Traefik as a passthrough target (`infra/coolify/edge.yml`) | calling the Coolify API per domain: ties the product to one orchestrator |
-| 3. Permission to issue | `tls_allowed_for_host(text) returns boolean`, `SECURITY DEFINER` | reading through the owner pool on a request path (AD-018) |
-| 4. DNS records | `TXT _superbaileys.<domain>` = `superbaileys-verify=<token>`; `CNAME <domain>` to `CUSTOM_DOMAIN_TARGET`, or `A` to its address | address alone: whoever registers first owns any domain that points here, the main host included |
+| One-way door           | Literal shape                                                                                                                                                                                        | Alternative rejected                                                                                     |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 1. Stored claim        | `agencies.domain_setup jsonb` = `{claim?: {domain, token, zone, at, verifiedAt?, check?}, live?: {domain, at, check?}}`, read tolerantly like `branding`; the token is 32 hex characters             | writing the claim to `agencies.domain` with a flag: the release still serving would pin the host at once |
+| 2. TLS edge            | optional Caddy (`infra/edge`): on-demand TLS with `ask`; in front of web on a plain Docker host (`--profile domains`), behind an existing Traefik as a passthrough target (`infra/coolify/edge.yml`) | calling the Coolify API per domain: ties the product to one orchestrator                                 |
+| 3. Permission to issue | `tls_allowed_for_host(text) returns boolean`, `SECURITY DEFINER`                                                                                                                                     | reading through the owner pool on a request path (AD-018)                                                |
+| 4. DNS records         | `TXT _superbaileys.<domain>` = `superbaileys-verify=<token>`; `CNAME <domain>` to `CUSTOM_DOMAIN_TARGET`, or `A` to its address                                                                      | address alone: whoever registers first owns any domain that points here, the main host included          |
 
 - Nothing else in this change is hard to reverse
 
@@ -204,39 +204,39 @@ A master registers a domain, sees the records and sees it verified.
 
 ## Side effects
 
-| Item | Applies? | Where |
-| --- | --- | --- |
-| Audit sentence | yes - `agency.domain_requested`, `agency.domain_verified`, `agency.domain_cancelled` | 1, 18 |
-| Tenant isolation | yes - a column on `agencies`, no new table | 1 |
-| Access | yes - master only; company admin 403 | S1 routes |
-| Error texts | yes - `domains_disabled`, `domain_limit` | 2, 8 |
-| Env var | yes - `CUSTOM_DOMAIN_TARGET` (api), `PANEL_DOMAIN` (edge) | 2, 13 |
-| Migration | yes - additive column and function | door 1, 3 |
-| Screen or control, Copy | yes | S3 |
-| Logs | ids and codes only | 10 |
-| Deploy, Docs, Decisions | yes - self-hosting guide, architecture, new AD | docs check |
-| Queue, Realtime, Dependency, WhatsApp, Contact data, Paid service | no | - |
+| Item                                                              | Applies?                                                                             | Where      |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------- |
+| Audit sentence                                                    | yes - `agency.domain_requested`, `agency.domain_verified`, `agency.domain_cancelled` | 1, 18      |
+| Tenant isolation                                                  | yes - a column on `agencies`, no new table                                           | 1          |
+| Access                                                            | yes - master only; company admin 403                                                 | S1 routes  |
+| Error texts                                                       | yes - `domains_disabled`, `domain_limit`                                             | 2, 8       |
+| Env var                                                           | yes - `CUSTOM_DOMAIN_TARGET` (api), `PANEL_DOMAIN` (edge)                            | 2, 13      |
+| Migration                                                         | yes - additive column and function                                                   | door 1, 3  |
+| Screen or control, Copy                                           | yes                                                                                  | S3         |
+| Logs                                                              | ids and codes only                                                                   | 10         |
+| Deploy, Docs, Decisions                                           | yes - self-hosting guide, architecture, new AD                                       | docs check |
+| Queue, Realtime, Dependency, WhatsApp, Contact data, Paid service | no                                                                                   | -          |
 
 ## Out of scope
 
-| Excluded | Why |
-| --- | --- |
-| Turning this on in production (edge app, DNS target, proxy setting, env) | needs Renato's explicit OK; asked with the exact change after the merge |
-| Checking domains while nobody has the card open | the check runs when the card opens; no notification exists to deliver the result |
-| Several domains per agency, wildcard domains | not requested; `agencies.domain` is one |
-| Moving the existing hand-made domain to the edge | it keeps its certificate in the current proxy |
+| Excluded                                                                 | Why                                                                              |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Turning this on in production (edge app, DNS target, proxy setting, env) | needs Renato's explicit OK; asked with the exact change after the merge          |
+| Checking domains while nobody has the card open                          | the check runs when the card opens; no notification exists to deliver the result |
+| Several domains per agency, wildcard domains                             | not requested; `agencies.domain` is one                                          |
+| Moving the existing hand-made domain to the edge                         | it keeps its certificate in the current proxy                                    |
 
 ## Assumptions
 
-| Assumption | Chosen default | Rationale | Confirmed? |
-| --- | --- | --- | --- |
-| Who registers | the agency's master; the super-admin keeps the field in Admin, without DNS proof | the backlog asks for it in the agency's panel; the operator already vouches today | y |
-| Proof of control | a TXT record besides the CNAME / A | without it any master could take the main host | y |
-| Automatic checks | only while the card is open | no job and no notification needed | y |
-| Domain held by another agency | refused, the super-admin frees it in Admin | a transfer needs a write across tenants; rare | y |
-| Going live | by itself once HTTPS answers, replacing the old domain, as the replace dialog says | the master asked for the replacement; no gap | y |
-| Limit | 5 verified domains in 7 days per agency | far above real use, far below the certificate quota | y |
-| Merge before production is ready | yes, the feature stays hidden until the operator sets the variable | merging is safe and reversible | y |
+| Assumption                       | Chosen default                                                                     | Rationale                                                                         | Confirmed? |
+| -------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------- |
+| Who registers                    | the agency's master; the super-admin keeps the field in Admin, without DNS proof   | the backlog asks for it in the agency's panel; the operator already vouches today | y          |
+| Proof of control                 | a TXT record besides the CNAME / A                                                 | without it any master could take the main host                                    | y          |
+| Automatic checks                 | only while the card is open                                                        | no job and no notification needed                                                 | y          |
+| Domain held by another agency    | refused, the super-admin frees it in Admin                                         | a transfer needs a write across tenants; rare                                     | y          |
+| Going live                       | by itself once HTTPS answers, replacing the old domain, as the replace dialog says | the master asked for the replacement; no gap                                      | y          |
+| Limit                            | 5 verified domains in 7 days per agency                                            | far above real use, far below the certificate quota                               | y          |
+| Merge before production is ready | yes, the feature stays hidden until the operator sets the variable                 | merging is safe and reversible                                                    | y          |
 
 **Open questions:** none - all resolved by the product-owner proxy (see Answers).
 
