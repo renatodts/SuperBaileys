@@ -77,3 +77,72 @@ export function autoScrollStep(y: number, top: number, bottom: number): number {
   }
   return 0;
 }
+
+/** One column of a board while a card is dragged: its horizontal span and its cards' midpoints. */
+export interface BoardColumnBox {
+  left: number;
+  right: number;
+  mids: readonly number[];
+}
+
+/** A card's place on a board: column index and index in that column. */
+export interface BoardSpot {
+  col: number;
+  index: number;
+}
+
+/**
+ * Where a dragged card lands on a board (48-screen-layout criterion 34): the column under `x`
+ * (the nearest one when between columns), at the count of its other cards whose midpoint is
+ * above `y`. `from` is where the card is drawn now, so its own row is skipped.
+ */
+export function boardDrop(
+  x: number,
+  y: number,
+  columns: readonly BoardColumnBox[],
+  from: BoardSpot,
+): BoardSpot | null {
+  if (columns.length === 0) return null;
+  let col = 0;
+  let best = Number.POSITIVE_INFINITY;
+  for (const [i, c] of columns.entries()) {
+    const d = x < c.left ? c.left - x : x > c.right ? x - c.right : 0;
+    if (d < best) {
+      best = d;
+      col = i;
+    }
+  }
+  const mids = columns[col]?.mids ?? [];
+  return { col, index: dropIndex(y, mids, col === from.col ? from.index : -1) };
+}
+
+/**
+ * A key pressed on a picked card (criterion 35): ↑/↓ in its column, ←/→ to the same index of the
+ * previous or next column (clamped), Home and End; null when the key is not a move. `lengths`
+ * are the columns' card counts without the picked card.
+ */
+export function boardKeyMove(
+  at: BoardSpot,
+  key: string,
+  lengths: readonly number[],
+): BoardSpot | null {
+  const len = (c: number) => lengths[c] ?? 0;
+  switch (key) {
+    case 'ArrowUp':
+      return { col: at.col, index: Math.max(0, at.index - 1) };
+    case 'ArrowDown':
+      return { col: at.col, index: Math.min(len(at.col), at.index + 1) };
+    case 'ArrowLeft':
+      if (at.col === 0) return at;
+      return { col: at.col - 1, index: Math.min(at.index, len(at.col - 1)) };
+    case 'ArrowRight':
+      if (at.col >= lengths.length - 1) return at;
+      return { col: at.col + 1, index: Math.min(at.index, len(at.col + 1)) };
+    case 'Home':
+      return { col: at.col, index: 0 };
+    case 'End':
+      return { col: at.col, index: len(at.col) };
+    default:
+      return null;
+  }
+}

@@ -4,7 +4,7 @@
 **Settled mid-build:** the builder's 30% share of the monthly budget, 200,000 tokens and 300 s per turn (criterion 4) - the feature thread's own choice, not reviewed by the proxy
 **Break the plan:** round 1 - critical: 2 - high: 6 - C1 a bridge from an active bot makes a new "inactive" bot live, and a shared AI agent changes live bots (criterion 11: live by reachability); C2 the builder could use up the budget the live bots run on (criterion 4); H1 undo under open runs and groups (criterion 23); H2 the router agent had no criterion and new flows began from the static-menu starter (criteria 6, 8); H3 tags and fields of flow steps were not checked (criterion 18); H4 undo against things deleted since (criteria 21, 23); H5 full lists would drop hidden picks (criterion 7); H6 60 s per call (criterion 4, `continua` in criterion 7)
 **Side effects check:** done: audit sentences, access, tenant isolation (RLS), error texts and the add-only migration are in place; turns run in the api process, so no queue, env or realtime change
-**Docs check:** done: AD-064 in STATE.md and docs/decisions.md, architecture, user guide, AGENTS files; `pnpm docs:check`
+**Docs check:** done: AD-065 in STATE.md and docs/decisions.md, architecture, user guide, AGENTS files; `pnpm docs:check`
 
 ## Problem
 
@@ -232,7 +232,7 @@ From the product-owner proxy, 2026-12-21, summarized:
 
 | Source shows                        | Product shows                               | Confirmed  |
 | ----------------------------------- | ------------------------------------------- | ---------- |
-| the preview beside the conversation | beside it above 820 px, under it on a phone | y - AD-064 |
+| the preview beside the conversation | beside it above 820 px, under it on a phone | y - AD-065 |
 
 ## Sources
 

@@ -57,7 +57,7 @@ import {
   waNumbers,
 } from './schema.js';
 
-// The bot builder's storage side (50-bot-builder, AD-064): the catalog the model reads, the trial
+// The bot builder's storage side (50-bot-builder, AD-065): the catalog the model reads, the trial
 // of a proposal (always rolled back), "Aplicar" and its undo. Everything goes through the editors'
 // own functions, so a proposal can never store what a person could not save.
 

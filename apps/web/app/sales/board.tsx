@@ -9,7 +9,6 @@ import {
   type DealPage,
   type DealStatus,
   moneyLabel,
-  moveCard,
   STATUS_FILTERS,
   salesErrorText,
   salesFilterCount,
@@ -21,6 +20,7 @@ import { useCompanyChoice } from '../company-choice';
 import { usePhone } from '../phone';
 import { ConfirmButton, ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
+import { useCardDrag } from './board-drag';
 import { DealSummary, NewDealDialog, personLabel } from './deals';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -76,18 +76,27 @@ export function SalesBoard({
     return p;
   }, [status, mine, query, contactId]);
 
+  const cardBusy = useRef(false);
+  const loadRef = useRef<() => Promise<void>>(async () => {});
   const load = useCallback(async () => {
     if (!companyId) return;
     const p = filterParams();
     p.set('companyId', companyId);
     try {
-      setBoard(await api<Board>(`/board?${p}`));
+      const next = await api<Board>(`/board?${p}`);
+      // a card being dragged or saved keeps its board until the move ends (criterion 33)
+      if (cardBusy.current) {
+        setTimeout(() => void loadRef.current(), 200);
+        return;
+      }
+      setBoard(next);
       setFailed(false);
     } catch {
       setFailed(true);
     }
   }, [companyId, filterParams]);
 
+  loadRef.current = load;
   useEffect(() => {
     void load();
   }, [load]);
@@ -98,33 +107,26 @@ export function SalesBoard({
     (e) => {
       if (e.kind !== 'deal' || e.companyId !== companyId) return;
       if (pending.current) clearTimeout(pending.current);
-      pending.current = setTimeout(() => void load(), 200);
+      // a card being dragged or saved keeps its place until the move ends (48-screen-layout 33)
+      const later = () => {
+        pending.current = setTimeout(() => {
+          if (cardBusy.current) later();
+          else void load();
+        }, 200);
+      };
+      later();
     },
     () => void load(),
   );
 
-  async function move(dealId: string, toStageId: string) {
-    if (!board) return;
-    const before = board;
-    const next = moveCard(board, dealId, toStageId);
-    if (next === board) return;
-    setBoard(next);
-    setError(null);
-    try {
-      await api(`/deals/${dealId}`, { method: 'PATCH', body: { stageId: toStageId } });
-    } catch {
-      // Criterion 13: the card goes back when the api refuses.
-      setBoard(before);
-      setError('Não foi possível mover o negócio.');
-    }
-  }
-
   async function more(stage: BoardStage) {
+    if (cardBusy.current) return;
     const p = filterParams();
     p.set('stageId', stage.id);
     p.set('page', String(Math.floor(stage.items.length / 50) + 1));
     try {
       const page = await api<DealPage>(`/deals?${p}`);
+      if (cardBusy.current) return;
       setBoard((b) =>
         b
           ? {
@@ -148,6 +150,17 @@ export function SalesBoard({
       setError('Não foi possível carregar mais negócios.');
     }
   }
+
+  // 48-screen-layout criteria 34-37: cards dragged by a handle (pointer, finger, keys)
+  const kanban = useRef<HTMLElement | null>(null);
+  const cards = useCardDrag({
+    board,
+    setBoard,
+    kanban,
+    onError: setError,
+    reload: () => void load(),
+    active: cardBusy,
+  });
 
   // 48-screen-layout criterion 20: on a phone the filters live in a side panel, applied at once
   const phone = usePhone();
@@ -260,12 +273,21 @@ export function SalesBoard({
           </p>
         )}
         {board && (
-          <section className="kanban" aria-label={board.pipeline.name}>
+          <section className="kanban" aria-label={board.pipeline.name} ref={kanban}>
+            <p id="card-move-help" className="sr">
+              Arraste pela alça ou use Espaço e as setas para mover o negócio.
+            </p>
+            <p className="sr" aria-live="assertive">
+              {cards.announce}
+            </p>
             {board.stages.map((s) => (
               <Column
                 key={s.id}
                 stage={s}
-                onDrop={(dealId) => void move(dealId, s.id)}
+                dragging={cards.drag?.started ? cards.drag.id : null}
+                onPointerDown={cards.onPointerDown}
+                onKeyDown={cards.onKeyDown}
+                onBlur={cards.onBlur}
                 onMore={() => void more(s)}
               />
             ))}
@@ -296,31 +318,21 @@ export function SalesBoard({
 
 function Column({
   stage,
-  onDrop,
+  dragging,
+  onPointerDown,
+  onKeyDown,
+  onBlur,
   onMore,
 }: {
   stage: BoardStage;
-  onDrop: (dealId: string) => void;
+  dragging: string | null;
+  onPointerDown: (id: string, title: string, e: React.PointerEvent<HTMLButtonElement>) => void;
+  onKeyDown: (id: string, title: string, e: React.KeyboardEvent<HTMLButtonElement>) => void;
+  onBlur: (id: string, e: React.FocusEvent<HTMLButtonElement>) => void;
   onMore: () => void;
 }) {
-  const [over, setOver] = useState(false);
   return (
-    <section
-      className={over ? 'column drop' : 'column'}
-      aria-label={stage.name}
-      onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes('application/x-deal')) return;
-        e.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setOver(false);
-        const id = e.dataTransfer.getData('application/x-deal');
-        if (id) onDrop(id);
-      }}
-    >
+    <section className="column" aria-label={stage.name}>
       <header>
         <h2>{stage.name}</h2>
         <span className="column-count">{stage.count}</span>
@@ -329,15 +341,20 @@ function Column({
       <ol className="cards">
         {stage.items.length === 0 && <li className="empty">Nenhum negócio</li>}
         {stage.items.map((d) => (
-          <li
-            key={d.id}
-            className="card"
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer.setData('application/x-deal', d.id);
-              e.dataTransfer.effectAllowed = 'move';
-            }}
-          >
+          <li key={d.id} data-deal={d.id} className={dragging === d.id ? 'card dragging' : 'card'}>
+            <button
+              type="button"
+              className="card-handle"
+              aria-label={`Mover ${d.title}`}
+              aria-describedby="card-move-help"
+              data-card-handle={d.id}
+              ref={stopTouch}
+              onPointerDown={(e) => onPointerDown(d.id, d.title, e)}
+              onKeyDown={(e) => onKeyDown(d.id, d.title, e)}
+              onBlur={(e) => onBlur(d.id, e)}
+            >
+              <Icon name="grip" size={16} />
+            </button>
             <a href={`/sales/${d.id}`} draggable={false}>
               <DealSummary deal={d} />
             </a>
@@ -351,6 +368,11 @@ function Column({
       )}
     </section>
   );
+}
+
+/** A finger on a handle must not reach the navigation drawer's swipe listener on `document`. */
+function stopTouch(el: HTMLButtonElement | null) {
+  el?.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
 }
 
 /** "Editar etapas" (criteria 27-29): admins and masters only; the api checks the role too. */
