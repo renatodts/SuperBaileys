@@ -89,6 +89,8 @@ export interface AgentDetail extends AgentItem {
   flow: Flow;
   maxMessages: number;
   reentryHours: number;
+  /** "Simular atendente" (42-bot-typing criterion 15). */
+  simulate: { on: boolean; minSeconds: number; maxSeconds: number };
   handoffKeywords: string[];
   companyNumbers: { id: string; label: string; agentId: string | null }[];
   canManage: boolean;
@@ -458,6 +460,8 @@ export function botErrorText(code: string | undefined): string {
       return 'O fluxo tem problemas: veja os passos marcados.';
     case 'invalid_reentry':
       return 'Informe de 1 a 168 horas, em número inteiro.';
+    case 'invalid_reply_delay':
+      return 'Informe a espera de 1 a 120 segundos, em número inteiro, com o início menor ou igual ao fim.';
     case 'limit_reached':
       return 'A empresa já tem 20 agentes.';
     case 'invalid_number':

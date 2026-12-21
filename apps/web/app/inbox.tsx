@@ -15,6 +15,8 @@ import {
   takeText,
 } from '../lib/composer';
 import {
+  BOT_STOPPED_REASONS,
+  botSayLabel,
   conversationLabel,
   DELIVERY_LABEL,
   errorText,
@@ -1482,10 +1484,15 @@ export function Bubble({
       <div className="foot">
         {m.editedAt && !m.deletedAt && <span>editada</span>}
         <span>{timeLabel(m.createdAt)}</span>
-        {m.status && m.direction === 'out' && (
+        {m.botSay && m.status === 'pending' && <BotSayLine say={m.botSay} />}
+        {m.status && m.direction === 'out' && !(m.botSay && m.status === 'pending') && (
           <span className={m.status === 'failed' ? 'failed' : undefined}>
-            {DELIVERY_LABEL[m.status]}
-            {m.status === 'failed' && m.failureReason ? ` (${m.failureReason})` : ''}
+            {m.status === 'failed' && m.failureReason && BOT_STOPPED_REASONS.has(m.failureReason)
+              ? 'Não enviada: o bot parou nesta conversa'
+              : DELIVERY_LABEL[m.status]}
+            {m.status === 'failed' && m.failureReason && !BOT_STOPPED_REASONS.has(m.failureReason)
+              ? ` (${m.failureReason})`
+              : ''}
           </span>
         )}
         {onReply && m.kind !== 'note' && !m.deletedAt && (
@@ -1498,6 +1505,20 @@ export function Bubble({
       </div>
     </div>
   );
+}
+
+/**
+ * "Bot aguardando · responde em m:ss" / "Bot digitando…" under a planned bot message
+ * (42-bot-typing criterion 14), ticking each second; once due, the usual pending label.
+ */
+function BotSayLine({ say }: { say: { typingAt: string; dueAt: string } }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const label = botSayLabel(say, now);
+  return <span className="bot-say">{label ?? DELIVERY_LABEL.pending}</span>;
 }
 
 /** Lines of a transcript shown before "Ver mais" (criterion 5). */
