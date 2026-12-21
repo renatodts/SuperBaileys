@@ -148,7 +148,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
         name: name80,
         email: z.string().max(320),
         password,
-        // 43-default-org criterion 4: names the default agency and company
+        // 45-default-org criterion 4: names the default agency and company
         companyName: name80,
       }),
       req,
@@ -194,7 +194,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
           slug: z.string().regex(SLUG),
           limits: limitsBody.default({}),
           masterEmail: z.string().max(320).optional(),
-          // 43-default-org criterion 8: the super-admin is the first master, no invitation
+          // 45-default-org criterion 8: the super-admin is the first master, no invitation
           masterSelf: z.boolean().optional(),
         }),
         req,

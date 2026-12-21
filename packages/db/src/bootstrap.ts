@@ -57,7 +57,7 @@ export type SetupResult =
 /**
  * The first-install page (05-accounts criterion 2): creates the super-admin with a name, under the
  * same advisory lock as `bootstrapSuperAdmin`, and records `setup.completed`. Once any super-admin
- * exists it never creates another. In the same transaction (43-default-org criteria 1, 5) it makes
+ * exists it never creates another. In the same transaction (45-default-org criteria 1, 5) it makes
  * the super-admin master of the installation's default agency and admin of its default company:
  * both are created, named `companyName`, unless a default agency already exists (an install whose
  * agencies the CLI made before any super-admin), which is joined instead.

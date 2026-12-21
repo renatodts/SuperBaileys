@@ -1,27 +1,32 @@
 'use client';
 
+import { Card } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
+  companiesToAdd,
   type InviteRole,
   invitableRoles,
   inviteLink,
+  levelLayout,
   ONCE_NOTE,
   RESET_NOTE,
   ROLE_LABEL,
   resetLink,
+  soleCompany,
 } from '../../lib/accounts';
 import { DEFAULT_BRAND, domainLink } from '../../lib/brand';
 import { api, uploadFile } from '../../lib/client';
 import type { Me } from '../../lib/types';
 import { AuditList } from '../audit';
 import { TopBar } from '../chrome';
-import { ConfirmButton, ErrorLine, OnceLink, Tabs, useRunner } from '../ui';
+import { ConfirmButton, ErrorLine, Modal, OnceLink, Tabs, useRunner } from '../ui';
 
 interface Company {
   id: string;
   name: string;
   status: 'active' | 'archived';
   members: number;
+  isDefault: boolean;
 }
 interface Member {
   id: string;
@@ -53,7 +58,7 @@ interface BrandingSettings {
 export function Team({ me }: { me: Me }) {
   const master = me.isMaster;
   const [tab, setTab] = useState<Tab>(master ? 'companies' : 'people');
-  const [companies, setCompanies] = useState<Company[]>([]);
+  const [companies, setCompanies] = useState<Company[] | null>(null);
   const [link, setLink] = useState<{ url: string; note: string } | null>(null);
   const [settings, setSettings] = useState<BrandingSettings | null>(null);
   const { error, setError, busy, run } = useRunner();
@@ -114,12 +119,12 @@ export function Team({ me }: { me: Me }) {
           />
         )}
         {tab === 'companies' && master && (
-          <Companies list={companies} reload={loadCompanies} run={run} busy={busy} />
+          <Companies list={companies} reload={loadCompanies} run={run} />
         )}
         {tab === 'people' && (
           <People
             me={me}
-            companies={companies}
+            companies={companies ?? []}
             run={run}
             busy={busy}
             onInvite={showInvite}
@@ -142,117 +147,185 @@ function Companies({
   list,
   reload,
   run,
-  busy,
 }: {
-  list: Company[];
+  list: Company[] | null;
   reload: () => Promise<void>;
   run: Run;
-  busy: boolean;
 }) {
-  const [renaming, setRenaming] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<
+    { kind: 'new' } | { kind: 'rename'; company: Company } | null
+  >(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  async function create(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const name = String(new FormData(form).get('name') ?? '');
-    const r = await run(() => api('/account/companies', { method: 'POST', body: { name } }));
-    if (r) {
-      form.reset();
-      await reload();
-    }
-  }
-  async function rename(e: React.FormEvent<HTMLFormElement>, id: string) {
-    e.preventDefault();
-    const name = String(new FormData(e.currentTarget).get('name') ?? '');
-    const r = await run(() => api(`/account/companies/${id}`, { method: 'PATCH', body: { name } }));
-    if (r) {
-      setRenaming(null);
-      await reload();
-    }
-  }
-  async function act(path: string) {
-    await run(() => api(path, { method: 'POST' }));
+  async function act(path: string, text: string) {
+    const r = await run(() => api(path, { method: 'POST' }));
+    if (r) setNotice(text);
     await reload();
   }
 
+  const layout = levelLayout(list?.length ?? 0);
+  const addButton = (
+    <button
+      type="button"
+      onClick={() => {
+        setNotice(null);
+        setDialog({ kind: 'new' });
+      }}
+    >
+      Adicionar empresa
+    </button>
+  );
+  const actions = (c: Company) => (
+    <div className="actions">
+      <button
+        type="button"
+        aria-label={`Renomear ${c.name}`}
+        onClick={() => {
+          setNotice(null);
+          setDialog({ kind: 'rename', company: c });
+        }}
+      >
+        Renomear
+      </button>
+      {c.status === 'active' ? (
+        <ConfirmButton
+          label="Arquivar"
+          question={`Arquivar ${c.name}? Os atendentes perdem o acesso a ela e os números ficam pausados.`}
+          onConfirm={() => act(`/account/companies/${c.id}/archive`, 'Empresa arquivada.')}
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => void act(`/account/companies/${c.id}/unarchive`, 'Empresa desarquivada.')}
+        >
+          Desarquivar
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <section>
-      <form className="inline" onSubmit={create} aria-label="Nova empresa">
-        <label>
-          Nome da empresa
-          <input name="name" required maxLength={80} />
-        </label>
-        <button type="submit" className="primary" disabled={busy}>
-          Nova empresa
-        </button>
-      </form>
-      {list.length === 0 ? (
-        <p className="empty">Nenhuma empresa ainda. Crie a primeira acima.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Empresa</th>
-              <th>Pessoas</th>
-              <th>Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((c) => (
-              <tr key={c.id} className={c.status === 'archived' ? 'archived' : undefined}>
-                <td data-label="Empresa">
-                  {c.name}{' '}
-                  {c.status === 'archived' && <span className="badge warn">Arquivada</span>}
-                  {renaming === c.id && (
-                    <form
-                      className="inline"
-                      onSubmit={(e) => void rename(e, c.id)}
-                      aria-label="Renomear empresa"
-                    >
-                      <input
-                        name="name"
-                        defaultValue={c.name}
-                        required
-                        maxLength={80}
-                        aria-label="Novo nome"
-                      />
-                      <button type="submit" className="primary" disabled={busy}>
-                        Salvar
-                      </button>
-                    </form>
-                  )}
-                </td>
-                <td data-label="Pessoas">{c.members}</td>
-                <td data-label="Ações">
-                  <div className="actions">
-                    <button
-                      type="button"
-                      onClick={() => setRenaming(renaming === c.id ? null : c.id)}
-                    >
-                      Renomear
-                    </button>
-                    {c.status === 'active' ? (
-                      <ConfirmButton
-                        label="Arquivar"
-                        question={`Arquivar ${c.name}? Os atendentes perdem o acesso a ela e os números ficam pausados.`}
-                        onConfirm={() => act(`/account/companies/${c.id}/archive`)}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => void act(`/account/companies/${c.id}/unarchive`)}
-                      >
-                        Desarquivar
-                      </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {notice && (
+        <p className="ok" role="status">
+          {notice}
+        </p>
+      )}
+      {!list && <p className="muted">Carregando empresas…</p>}
+      {list && layout === 'single' && list[0] && (
+        // 45-default-org criterion 10: one company is a card, not a table
+        <>
+          <Card title={list[0].name} label={`Empresa ${list[0].name}`} actions={actions(list[0])}>
+            <dl className="facts">
+              <div>
+                <dt>Pessoas</dt>
+                <dd>{list[0].members}</dd>
+              </div>
+              {list[0].status === 'archived' && (
+                <div>
+                  <dt>Status</dt>
+                  <dd>
+                    <span className="badge warn">Arquivada</span>
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </Card>
+          <p className="add-level">{addButton}</p>
+        </>
+      )}
+      {list && layout !== 'single' && (
+        <Card title="Empresas" actions={addButton}>
+          {layout === 'empty' ? (
+            <p className="empty">Nenhuma empresa ainda.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Empresa</th>
+                  <th>Pessoas</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((c) => (
+                  <tr key={c.id} className={c.status === 'archived' ? 'archived' : undefined}>
+                    <td data-label="Empresa">
+                      {c.name} {c.isDefault && <span className="badge">Principal</span>}{' '}
+                      {c.status === 'archived' && <span className="badge warn">Arquivada</span>}
+                    </td>
+                    <td data-label="Pessoas">{c.members}</td>
+                    <td data-label="Ações">{actions(c)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
+      {dialog && (
+        <CompanyDialog
+          company={dialog.kind === 'rename' ? dialog.company : null}
+          onClose={() => setDialog(null)}
+          onDone={async (text) => {
+            setDialog(null);
+            setNotice(text);
+            await reload();
+          }}
+        />
       )}
     </section>
+  );
+}
+
+/** "Nova empresa" and "Renomear empresa" (05-accounts criteria 13, 17; 45-default-org 14-16). */
+function CompanyDialog({
+  company,
+  onClose,
+  onDone,
+}: {
+  company: Company | null;
+  onClose: () => void;
+  onDone: (text: string) => Promise<void>;
+}) {
+  const { error, busy, run } = useRunner();
+  const title = company ? 'Renomear empresa' : 'Nova empresa';
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const name = String(new FormData(e.currentTarget).get('name') ?? '');
+    const r = await run(() =>
+      company
+        ? api(`/account/companies/${company.id}`, { method: 'PATCH', body: { name } })
+        : api('/account/companies', { method: 'POST', body: { name } }),
+    );
+    if (r) await onDone(company ? 'Empresa renomeada.' : 'Empresa criada.');
+  }
+
+  return (
+    <Modal
+      label={title}
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="primary" type="submit" form="company-form" disabled={busy}>
+            {busy ? 'Salvando…' : company ? 'Salvar' : 'Criar empresa'}
+          </button>
+          <button type="button" onClick={onClose}>
+            Cancelar
+          </button>
+        </>
+      }
+    >
+      <form id="company-form" className="stack" onSubmit={submit} aria-label={title}>
+        <label>
+          Nome da empresa
+          <input name="name" required maxLength={80} defaultValue={company?.name ?? ''} />
+        </label>
+        <ErrorLine error={error} />
+      </form>
+    </Modal>
   );
 }
 
@@ -275,6 +348,8 @@ function People({
   const [list, setList] = useState<Member[] | null>(null);
   const [role, setRole] = useState<InviteRole>(master ? 'agent' : 'agent');
   const [adding, setAdding] = useState<string | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const { error: inviteError, busy: inviteBusy, run: inviteRun } = useRunner();
   const active = companies.filter((c) => c.status === 'active');
   const adminOf = new Set(me.companies.filter((c) => c.role === 'admin').map((c) => c.id));
 
@@ -288,21 +363,22 @@ function People({
 
   async function invite(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = e.currentTarget;
-    const f = new FormData(form);
-    const r = await run(() =>
+    const f = new FormData(e.currentTarget);
+    const r = await inviteRun(() =>
       api<{ token: string }>('/account/invitations', {
         method: 'POST',
         body: {
           email: String(f.get('email') ?? ''),
           role,
-          ...(role === 'master' ? {} : { companyId: String(f.get('companyId') ?? '') }),
+          ...(role === 'master'
+            ? {}
+            : { companyId: sole ? sole.id : String(f.get('companyId') ?? '') }),
         },
       }),
     );
     if (r) {
+      setInviting(false);
       onInvite(r.token);
-      form.reset();
     }
   }
   async function call(method: 'PUT' | 'DELETE' | 'POST', path: string, body?: unknown) {
@@ -336,51 +412,74 @@ function People({
   }
 
   const inviteCompanies = master ? active : active.filter((c) => adminOf.has(c.id));
+  const sole = soleCompany(inviteCompanies);
+  // 45-default-org criterion 11: with one active company the company name says nothing
+  const oneCompany = active.length === 1;
 
   return (
     <section>
-      <details className="creation">
-        <summary>Convidar pessoa</summary>
-        <form className="inline" onSubmit={invite} aria-label="Convidar">
-          <label>
-            E-mail
-            <input name="email" type="email" required />
-          </label>
-          <label>
-            Papel
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as InviteRole)}
-              name="role"
-            >
-              {invitableRoles(master).map((r) => (
-                <option key={r} value={r}>
-                  {ROLE_LABEL[r]}
-                </option>
-              ))}
-            </select>
-          </label>
-          {role !== 'master' && (
+      <p className="add-level top">
+        <button type="button" className="primary" onClick={() => setInviting(true)}>
+          Convidar pessoa
+        </button>
+      </p>
+      {inviting && (
+        <Modal
+          label="Convidar pessoa"
+          title="Convidar pessoa"
+          onClose={() => setInviting(false)}
+          footer={
+            <>
+              <button
+                type="submit"
+                form="invite-form"
+                className="primary"
+                disabled={inviteBusy || (role !== 'master' && inviteCompanies.length === 0)}
+              >
+                {inviteBusy ? 'Convidando…' : 'Convidar'}
+              </button>
+              <button type="button" onClick={() => setInviting(false)}>
+                Cancelar
+              </button>
+            </>
+          }
+        >
+          <form id="invite-form" className="stack" onSubmit={invite} aria-label="Convidar">
             <label>
-              Empresa
-              <select name="companyId" required>
-                {inviteCompanies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
+              E-mail
+              <input name="email" type="email" required />
+            </label>
+            <label>
+              Papel
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value as InviteRole)}
+                name="role"
+              >
+                {invitableRoles(master).map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_LABEL[r]}
                   </option>
                 ))}
               </select>
             </label>
-          )}
-          <button
-            type="submit"
-            className="primary"
-            disabled={busy || (role !== 'master' && inviteCompanies.length === 0)}
-          >
-            Convidar
-          </button>
-        </form>
-      </details>
+            {/* 45-default-org criterion 11: one company to choose from needs no select */}
+            {role !== 'master' && !sole && (
+              <label>
+                Empresa
+                <select name="companyId" required>
+                  {inviteCompanies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <ErrorLine error={inviteError} />
+          </form>
+        </Modal>
+      )}
       <h2>Pessoas</h2>
       {list && list.length === 0 && (
         <p className="empty">Ninguém na equipe ainda. Use “Convidar pessoa” para começar.</p>
@@ -410,7 +509,7 @@ function People({
                   {m.master && <span className="badge">Master</span>}
                   {m.companies.map((c) => (
                     <div key={c.id} className="row-actions">
-                      <span>{c.name}:</span>
+                      {!oneCompany && <span>{c.name}:</span>}
                       {master ? (
                         <select
                           aria-label={`Papel de ${m.name} em ${c.name}`}
@@ -459,12 +558,14 @@ function People({
                 {master && (
                   <td data-label="Ações">
                     <div className="actions">
-                      <button
-                        type="button"
-                        onClick={() => setAdding(adding === m.id ? null : m.id)}
-                      >
-                        Adicionar a empresa
-                      </button>
+                      {companiesToAdd(active, m).length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setAdding(adding === m.id ? null : m.id)}
+                        >
+                          Adicionar a empresa
+                        </button>
+                      )}
                       {m.master ? (
                         <ConfirmButton
                           label="Remover de master"
@@ -491,7 +592,7 @@ function People({
                         aria-label="Adicionar a empresa"
                       >
                         <select name="companyId" aria-label="Empresa" required>
-                          {active.map((c) => (
+                          {companiesToAdd(active, m).map((c) => (
                             <option key={c.id} value={c.id}>
                               {c.name}
                             </option>
