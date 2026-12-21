@@ -1,6 +1,6 @@
 # WhatsApp groups in the inbox
 
-**Approved**: pending
+**Approved**: 2026-12-21 - product-owner proxy: "APPROVE. Conditions: 1. `mentionAll` is set only by picking \"Todos\" in the `@` list; a hand-typed \"@todos\" sends plain text; `mentionAll` or `mentions` on a 1:1 conversation -> 400 `invalid_mentions`. 2. Internal notes can still be written in a group with `left_at` set or announce on and `self_admin` false; only WhatsApp sends get 422 `not_in_group` / `admins_only`, including the repeat path of `postMessage`. 3. Group ingest never inserts or updates `contacts` rows. 4. A `fromMe` group message on a resolved group leaves it resolved. 5. Chatter on a resolved group does not change the waiting-queue count, badge or notification. 6. A \"Baixar\" fetch that fails ends `failed` with a retry, never stuck on `pending`; `on_demand` media is never touched by `wa.media.expire`. 7. Add Must-never rows (a)-(f). 8. Add a Backlog item for group management after `groupbots`. 9. Fill Assumptions and record AD-042." - conditions carried by criteria 7, 17, 18, 20, 29, 34-37 - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
@@ -40,6 +40,12 @@ not. Bots never answer in groups.
 | Group chatter delays 1:1 customers and bots (one inbound lane, concurrency 1)                       | group inbound events go to their own queue `wa-group-inbound` with its own consumer; 1:1 stays on `wa-inbound`; worker test             | 28        |
 | Group media fills the server's storage (every photo of every group downloaded and kept)            | group media is not fetched on arrival: status `on_demand`, fetched only when an attendant asks; db test                                  | 29        |
 | A mention is lost on a caption or a re-queued repeat                                               | `mentions` stored on the message and read back by every send path (`postMessage` repeat, media route); test                              | 30        |
+| An internal note is sent to a group                                                                 | notes never queue a send (existing `postMessage` note branch), re-tested on a group                                                     | 36        |
+| `@todos` goes out without the attendant picking "Todos"                                              | `mentionAll` only from the picker (web rule `encodeMentions`, tested); refused on 1:1                                                    | 17, 18    |
+| Group data writes to CRM contacts                                                                  | group ingest never touches `contacts`; test with a differing `pushName`                                                                   | 4, 35     |
+| A send to a group the number left or where only admins may send, also on a repeat                   | `postMessage` checks `left_at` / announce + `self_admin` before queuing, on the first and the repeat path; notes still allowed           | 20, 34    |
+| Resolved-group chatter raises the waiting count, badge or notification                              | reopen rule; waiting counts read status only                                                                                              | 8, 37     |
+| A `fromMe` group message reopens a group                                                            | reopen rule ignores `fromMe`                                                                                                              | 7, 8      |
 | A mention or message text is logged                                                                | log lines carry ids and counts only (AD-006)                                                                                            | 26        |
 | A send to a group goes out with a quote attributed to the wrong person                             | quoted key carries the sender's `participant`; gateway test                                                                             | 18        |
 
@@ -304,6 +310,21 @@ The group's name, description and participants stay current, and the panel shows
     older than the group's `self_state_at`, which they then set; a retried older job SHALL leave
     the newer state.
 
+### Product-owner conditions
+
+34. WHILE `left_at` is set, or announce is on and `self_admin` is false, THEN internal notes SHALL
+    still be stored, and only replies SHALL get 422 `not_in_group` / `admins_only`, on the first
+    post and on the repeat path of `postMessage`; the composer keeps the note mode available.
+35. IF a group participant's `pushName` differs from the name of the CRM contact that matches them
+    THEN the contact row SHALL stay unchanged (no insert or update of `contacts` by group ingest).
+36. WHEN an attendant writes an internal note in a group THEN no send SHALL be queued.
+37. WHEN chatter arrives on a resolved group THEN the waiting view count and the browser
+    notification for new waiting conversations SHALL not change; only the group's unread count
+    grows.
+38. IF an on-demand fetch fails or the file expired on WhatsApp THEN the media status SHALL end
+    `failed` and the bubble SHALL show "Não foi possível baixar" with "Tentar de novo", which
+    queues the fetch again; `on_demand` media SHALL never be failed by the media expiry job.
+
 ### Across slices
 
 14. WHEN `botOnInbound` runs for a group conversation THEN it SHALL return no outcome, start no
@@ -363,18 +384,29 @@ The group's name, description and participants stay current, and the panel shows
 
 | Assumption | Chosen default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
-| Group members and CRM | never auto-created as contacts; participants table; panel links matching contacts | CRM is per person; groups would flood it | n |
-| Which group messages enter the waiting queue | only mentions of the business, `@todos` and replies to the business; other messages keep a resolved group resolved | groups are noisy | n |
-| A "Grupos" view in the inbox | yes, all group conversations of any status | resolved groups must be findable | n |
-| Mention everyone | composer "Todos" -> `@todos` text, every participant JID in `mentions` | works on every WhatsApp client | n |
-| Read receipts in groups | same rule as 1:1 (AD-027), with participant | consistency | n |
-| Announce-only group where the number is not admin | composer disabled with a notice | WhatsApp refuses the send anyway | n |
+| Group members and CRM | never auto-created as contacts; participants table; panel links matching contacts | CRM is per person; groups would flood it | y |
+| Which group messages enter the waiting queue | only mentions of the business, `@todos` and replies to the business; other messages keep a resolved group resolved; `fromMe` never reopens | groups are noisy | y |
+| A "Grupos" view in the inbox | yes, all group conversations of any status | resolved groups must be findable | y |
+| Mention everyone | only by picking "Todos" -> `@todos` text, every participant JID in `mentions`; typed "@todos" is plain text | works on every WhatsApp client; notifying 1024 people must be deliberate | y |
+| Read receipts in groups | same rule as 1:1 (AD-027), with participant | consistency | y |
+| Announce-only group where the number is not admin | replies disabled with a notice, internal notes allowed | WhatsApp refuses the send anyway | y |
+| Group media | on demand ("Baixar"), no auto-download | storage growth | y |
 
-**Open questions:** all six rows above, asked to the product-owner proxy.
+**Open questions:** none - all resolved or logged above.
 
 ## Answers
 
-none yet
+Answered by the product-owner proxy for Renato (AD-001), 2026-12-21:
+
+- Q1 Members and CRM: "ACCEPT. Groups never auto-create CRM contacts ... Addition: a group `pushName` must never overwrite an existing CRM contact's name or any other contact field." - criteria 4, 35
+- Q2 Waiting-queue rule: "ACCEPT ... Addition: a `fromMe` message sent from the phone in a group never reopens the group." - criteria 7, 8, 37
+- Q3 Groups view: "ACCEPT. It lists every group conversation of any status, newest first." - criterion 22
+- Q4 Mention everyone: "ACCEPT, with a tightening ... `mentionAll` is set only when \"Todos\" is picked from the list; typing \"@todos\" by hand stays plain text" - criteria 17, 18
+- Q5 Read receipts: "ACCEPT. Same rule as 1:1 (AD-027) ... with `participant` in each key." - criterion 21
+- Q6 Admins-only group: "ACCEPT, with a change ... Internal notes must stay available. The same applies to \"Este número não está mais no grupo\"." - criteria 20, 34
+- Q7 Group media: "ACCEPT on-demand, no auto-download in this version ... a failed or expired \"Baixar\" must show a clear failed state" - criteria 29, 38
+- Q8 Must never: "Add these rows: (a) internal note never sent to a group; (b) `@todos` only when picked; (c) group data never writes to `contacts`; (d) no send to a left or admins-only group, including the repeat path; (e) resolved-group chatter never raises the waiting count; (f) a `fromMe` group message never reopens a group." - Must never rows, criteria 34-37
+- Q9 Out of scope: "AGREE ... group management ... should get its own Backlog item after `groupbots`" - Out of scope; Backlog idea `groupadmin`
 
 ## Differences from the source
 
