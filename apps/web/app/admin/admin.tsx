@@ -111,7 +111,6 @@ function Agencies() {
   const [notice, setNotice] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
-  const { error, run } = useRunner();
 
   const load = useCallback(async () => {
     try {
@@ -129,12 +128,6 @@ function Agencies() {
   function done(text: string) {
     setNotice(text);
     setLink(null);
-  }
-
-  async function act(path: string, text: string) {
-    const r = await run(() => api(path, { method: 'POST' }));
-    if (r) done(text);
-    await load();
   }
 
   const layout = levelLayout(list?.length ?? 0);
@@ -158,7 +151,6 @@ function Agencies() {
           {notice}
         </p>
       )}
-      <ErrorLine error={error} />
       {link && (
         <OnceLink url={link.url} altUrl={link.alt} note={ONCE_NOTE} onClose={() => setLink(null)} />
       )}
@@ -248,7 +240,10 @@ function Agencies() {
                 setNotice(null);
                 setLink({ url, alt });
               }}
-              onStatus={(path, text) => act(path, text)}
+              onStatus={async () => {
+                setNotice(null);
+                await load();
+              }}
             />
           )}
         </SidePanel>
@@ -427,9 +422,15 @@ function EditAgency({
   agency: Agency;
   onSaved: () => Promise<void>;
   onLink: (url: string, alt: string | null) => void;
-  onStatus: (path: string, text: string) => Promise<void>;
+  /** After block or unblock the page reloads the list; feedback stays in the panel (review F3). */
+  onStatus: () => Promise<void>;
 }) {
   const { error, setError, busy, run } = useRunner();
+
+  async function setStatus(path: string) {
+    const r = await run(() => api(path, { method: 'POST' }));
+    if (r) await onStatus();
+  }
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -507,19 +508,15 @@ function EditAgency({
         </div>
       </form>
       <div className="row-actions danger-zone">
+        <StatusBadge status={a.status} />
         {a.status === 'active' ? (
           <ConfirmButton
             label="Bloquear"
             question={`Bloquear ${a.name}? As pessoas da agência perdem o acesso e os números de WhatsApp ficam pausados até o desbloqueio.`}
-            onConfirm={() => onStatus(`/admin/agencies/${a.id}/block`, 'Agência bloqueada.')}
+            onConfirm={() => setStatus(`/admin/agencies/${a.id}/block`)}
           />
         ) : (
-          <button
-            type="button"
-            onClick={() =>
-              void onStatus(`/admin/agencies/${a.id}/unblock`, 'Agência desbloqueada.')
-            }
-          >
+          <button type="button" onClick={() => void setStatus(`/admin/agencies/${a.id}/unblock`)}>
             Desbloquear
           </button>
         )}

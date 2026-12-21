@@ -84,3 +84,29 @@ test('"Convidar pessoa" opens a dialog (criterion 17)', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
   await expect(dialog).toHaveCount(0);
 });
+
+test('a refused block shows its error inside the agency panel (review F3, criterion 16)', async ({
+  page,
+}) => {
+  await login(page, E2E_SUPER_EMAIL);
+  await page.route('**/api/admin/agencies/*/block', (route) =>
+    route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"forbidden"}' }),
+  );
+  await page.goto('/admin');
+  await page
+    .getByRole('region', { name: 'Agência Agência E2E' })
+    .getByRole('button', {
+      name: 'Editar',
+    })
+    .click();
+  const panel = page.getByRole('dialog', { name: 'Editar Agência E2E' });
+  await panel.getByRole('button', { name: 'Bloquear' }).click();
+  await page
+    .getByRole('dialog', { name: 'Bloquear' })
+    .getByRole('button', { name: 'Bloquear' })
+    .click();
+  await expect(panel.locator('p.error[role="alert"]')).toHaveText(
+    'Você não tem permissão para isso.',
+  );
+  await expect(panel.getByText('Ativa', { exact: true })).toBeVisible();
+});

@@ -157,9 +157,9 @@ function Companies({
   >(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  async function act(path: string, text: string) {
-    const r = await run(() => api(path, { method: 'POST' }));
-    if (r) setNotice(text);
+  async function act(path: string) {
+    // the badge shows the result; success lines are only the ones the plan lists (review F1)
+    await run(() => api(path, { method: 'POST' }));
     await reload();
   }
 
@@ -191,13 +191,10 @@ function Companies({
         <ConfirmButton
           label="Arquivar"
           question={`Arquivar ${c.name}? Os atendentes perdem o acesso a ela e os números ficam pausados.`}
-          onConfirm={() => act(`/account/companies/${c.id}/archive`, 'Empresa arquivada.')}
+          onConfirm={() => act(`/account/companies/${c.id}/archive`)}
         />
       ) : (
-        <button
-          type="button"
-          onClick={() => void act(`/account/companies/${c.id}/unarchive`, 'Empresa desarquivada.')}
-        >
+        <button type="button" onClick={() => void act(`/account/companies/${c.id}/unarchive`)}>
           Desarquivar
         </button>
       )}
