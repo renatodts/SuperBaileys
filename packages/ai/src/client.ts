@@ -3,6 +3,7 @@ import { Agent, type Dispatcher, fetch } from 'undici';
 import { AiError, redactProviderMessage } from './errors.js';
 import { assertHostAllowed, guardedLookup } from './guard.js';
 import { type Connection, presetOf } from './presets.js';
+import { wellFormedDeep } from './text.js';
 
 // OpenAI Chat Completions over guarded `fetch` (13-ai-agents door 3, AD-034). No vendor SDK:
 // LiteLLM, OpenRouter, OpenAI and the native compatibility layers all accept this wire format.
@@ -64,7 +65,8 @@ export function chatBody(conn: Connection, req: ChatRequest): Record<string, unk
   const preset = presetOf(conn.preset);
   const body: Record<string, unknown> = {
     model: req.model,
-    messages: req.messages,
+    // no lone surrogate ever reaches a provider, whatever produced the text
+    messages: wellFormedDeep(req.messages),
     [preset.maxTokensParam]: req.maxTokens,
   };
   if (req.temperature !== undefined && req.temperature !== null) {

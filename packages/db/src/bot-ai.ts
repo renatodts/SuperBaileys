@@ -8,6 +8,7 @@ import {
   aiStepOf,
   aiTurn,
   type ContextMessage,
+  clip,
   linksIn,
   maxTurnsOf,
   type RunState,
@@ -494,7 +495,7 @@ export async function prepareSimAi(
   const context: ContextMessage[] = input.transcript.map((l) => ({
     direction: l.role === 'customer' ? 'in' : 'out',
     kind: 'text',
-    text: l.text.slice(0, MESSAGE_MAX),
+    text: clip(l.text, MESSAGE_MAX),
   }));
   const t = await turnTools(tx, aiAgent, input.companyId, input.state.run);
   return {

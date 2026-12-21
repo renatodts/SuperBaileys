@@ -1,5 +1,6 @@
 import type { AiStep } from './flow.js';
 import type { AiChoice } from './run.js';
+import { clip } from './text.js';
 
 // The "Chat com IA" contract with the model (16-ai-step door 4): the prompt, one tool per route
 // and the reading of the answer. Pure, so the worker and the flow "Testar" build the same request.
@@ -55,7 +56,7 @@ const MEDIA_LABEL: Record<string, string> = {
   sticker: '[figurinha]',
 };
 
-const cutText = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+const cutText = clip;
 
 /** One message as the model reads it: its text, or the media label and caption (criterion 10). */
 export function contextText(m: ContextMessage): string {

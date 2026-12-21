@@ -3,5 +3,6 @@ export * from './ai.js';
 export * from './flow.js';
 export * from './hours.js';
 export * from './run.js';
+export * from './text.js';
 export * from './tools.js';
 export * from './web-tools.js';
