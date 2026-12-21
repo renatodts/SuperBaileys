@@ -47,6 +47,7 @@ import {
   usePostgresAuthState,
   wipeAuthKeys,
 } from './auth-store.js';
+import { allOf, GroupCache, participantsEventOf, patchOf, snapshotOf } from './groups.js';
 import { type LockTimings, SessionLock } from './lock.js';
 import {
   type GatewayMedia,
@@ -55,7 +56,7 @@ import {
   REUPLOAD_TIMEOUT_MS,
   withTimeout,
 } from './media.js';
-import { toInbound, toReaction, toUpdates } from './normalize.js';
+import { bareJid, type SelfIds, toInbound, toReaction, toUpdates } from './normalize.js';
 import { type CloseOutcome, decideOnClose } from './policy.js';
 import type { Publisher } from './publisher.js';
 import type { SocketFactory, SocketLike } from './socket.js';
@@ -106,6 +107,8 @@ export class Session {
   readonly token = randomUUID();
   private lock: SessionLock;
   private sock: SocketLike | undefined;
+  /** Group metadata of this session (23-wa-groups criteria 10, 11); never stored. */
+  private readonly groups = new GroupCache();
   private auth: PostgresAuthState | undefined;
   private sendWorker: Worker | undefined;
   private sendWorkerRunning = false;
@@ -191,7 +194,12 @@ export class Session {
       setImmediate(() => void this.onFinalClose(outcome));
       return false;
     };
-    const sock = this.deps.socketFactory({ auth: auth.state, reconnect, logger: this.deps.logger });
+    const sock = this.deps.socketFactory({
+      auth: auth.state,
+      reconnect,
+      logger: this.deps.logger,
+      cachedGroupMetadata: async (jid) => this.groups.get(jid),
+    });
     this.sock = sock;
     const ctx = {
       numberId: this.target.id,
@@ -209,12 +217,45 @@ export class Session {
     });
     sock.ev.on('messages.upsert', ({ messages, type }) => {
       for (const m of messages) {
-        const event = toInbound(ctx, m, type);
-        if (event)
-          this.deps.publisher
-            .inbound(event)
-            .catch((err) => this.log.error({ err }, 'publish inbound failed'));
+        const event = toInbound(ctx, m, type, new Date(), this.self());
+        if (!event) continue;
+        if (event.sender) {
+          // Mentions that cover every other participant are "everyone" too (criterion 16).
+          const others = this.groups
+            .participantIds(event.chatJid)
+            .filter((j) => j !== event.sender?.jid && j !== event.sender?.altJid);
+          const mentioned = new Set(event.mentions ?? []);
+          if (!event.mentionAll && others.length > 1 && others.every((j) => mentioned.has(j))) {
+            event.mentionAll = true;
+          }
+          if (!this.groups.has(event.chatJid)) void this.fetchGroup(event.chatJid);
+        }
+        this.deps.publisher
+          .inbound(event)
+          .catch((err) => this.log.error({ err }, 'publish inbound failed'));
       }
+    });
+    sock.ev.on('groups.upsert', (list) => {
+      for (const meta of list) {
+        this.groups.set(meta);
+        this.publishGroup(snapshotOf(ctx, meta, this.self()));
+      }
+    });
+    sock.ev.on('groups.update', (list) => {
+      for (const u of list) {
+        this.groups.patch(u);
+        const event = patchOf(ctx, u);
+        if (event) this.publishGroup(event);
+      }
+    });
+    sock.ev.on('group-participants.update', (ev) => {
+      const event = participantsEventOf(ctx, ev, this.self());
+      if (!event) return;
+      if (event.self === 'removed') this.groups.delete(ev.id);
+      else this.groups.participants(ev);
+      this.publishGroup(event);
+      // Added back, or promoted/demoted: refresh the whole group (criterion 31).
+      if (event.self === 'added') void this.fetchGroup(ev.id);
     });
     sock.ev.on('messages.update', (updates) => {
       for (const u of updates) {
@@ -308,9 +349,67 @@ export class Session {
     return true;
   }
 
+  /** The business number's own ids (criterion 16). */
+  private self(): SelfIds | undefined {
+    const me = this.auth?.state.creds.me;
+    if (!me) return undefined;
+    return { jid: bareJid(me.id), lid: bareJid(me.lid ?? undefined) };
+  }
+
+  private publishGroup(event: Parameters<Publisher['group']>[0]): void {
+    this.deps.publisher
+      .group(event)
+      .catch((err) => this.log.error({ err, kind: event.kind }, 'publish group update failed'));
+  }
+
+  private groupCtx() {
+    return {
+      numberId: this.target.id,
+      agencyId: this.target.agencyId,
+      companyId: this.target.companyId,
+    };
+  }
+
+  /** One group's metadata, at most once an hour per group (criteria 11, 31). */
+  private async fetchGroup(jid: string): Promise<void> {
+    if (!this.open || !this.sock || !this.groups.mayFetch(jid)) return;
+    try {
+      const meta = await this.sock.groupMetadata(jid);
+      this.groups.set(meta);
+      this.publishGroup(snapshotOf(this.groupCtx(), meta, this.self()));
+    } catch (err) {
+      this.log.warn({ err: { message: (err as Error).message } }, 'group metadata fetch failed');
+    }
+  }
+
+  /** Every group once per session open (criteria 10, 32). */
+  private async fetchAllGroups(): Promise<void> {
+    if (!this.sock) return;
+    try {
+      const all = await this.sock.groupFetchAllParticipating();
+      const ctx = this.groupCtx();
+      const metas = Object.values(all);
+      for (const meta of metas) {
+        this.groups.set(meta);
+        this.groups.mayFetch(meta.id);
+        this.publishGroup(snapshotOf(ctx, meta, this.self()));
+      }
+      this.publishGroup(
+        allOf(
+          ctx,
+          metas.map((m) => m.id),
+        ),
+      );
+      this.log.info({ groups: metas.length }, 'groups fetched');
+    } catch (err) {
+      this.log.warn({ err: { message: (err as Error).message } }, 'groups fetch failed');
+    }
+  }
+
   private async onOpen(): Promise<void> {
     if (this.ended) return;
     this.open = true;
+    void this.fetchAllGroups();
     await this.deps.redis.del(WA_KEYS.qr(this.target.id), WA_KEYS.pairCode(this.target.id));
     const phone = phoneOf(this.auth?.state.creds.me?.id);
     await this.publish('connected', phone ? { phone } : {});
@@ -405,6 +504,10 @@ export class Session {
     } else {
       content = { text: m.text ?? '' };
     }
+    if (m.mentions?.length) {
+      // Mentions of a group message (23-wa-groups criterion 17); Baileys puts them in contextInfo.
+      (content as { mentions?: string[] }).mentions = m.mentions;
+    }
     let waMessageId: string | undefined;
     try {
       const sent = await this.sock.sendMessage(
@@ -414,7 +517,13 @@ export class Session {
           ? {
               // WhatsApp shows the quote from this content and attributes it by `fromMe` (03-inbox door 7).
               quoted: {
-                key: { remoteJid: jid, id: m.quoted.id, fromMe: m.quoted.fromMe },
+                key: {
+                  remoteJid: jid,
+                  id: m.quoted.id,
+                  fromMe: m.quoted.fromMe,
+                  // In a group, the quoted message's author (criterion 18).
+                  ...(m.quoted.participant ? { participant: m.quoted.participant } : {}),
+                },
                 message: { conversation: m.quoted.text },
               },
             }
@@ -462,7 +571,12 @@ export class Session {
       throw new DelayedError();
     }
     await this.sock.readMessages(
-      r.keys.map((k) => ({ remoteJid: k.chatJid, id: k.waMessageId, fromMe: false })),
+      r.keys.map((k) => ({
+        remoteJid: k.chatJid,
+        id: k.waMessageId,
+        fromMe: false,
+        ...(k.participant ? { participant: k.participant } : {}),
+      })),
     );
   }
 
@@ -548,7 +662,12 @@ export class Session {
       // The file left WhatsApp's servers: ask the business's phone once, with a deadline (break H1).
       const field = `${f.kind}Message`;
       const request = {
-        key: { remoteJid: f.chatJid, id: f.waMessageId, fromMe: f.fromMe },
+        key: {
+          remoteJid: f.chatJid,
+          id: f.waMessageId,
+          fromMe: f.fromMe,
+          ...(f.participant ? { participant: f.participant } : {}),
+        },
         message: {
           [field]: {
             mediaKey: Buffer.from(f.mediaKey, 'base64'),
