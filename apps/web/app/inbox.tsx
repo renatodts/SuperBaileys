@@ -11,7 +11,7 @@ import {
   textToSend,
 } from '../lib/composer';
 import {
-  contactLabel,
+  conversationLabel,
   DELIVERY_LABEL,
   errorText,
   eventText,
@@ -24,6 +24,17 @@ import {
   uploadKindOf,
   VIEWS,
 } from '../lib/format';
+import {
+  encodeMentions,
+  groupBlock,
+  insertMention,
+  type MentionOption,
+  mentionOptions,
+  mentionQuery,
+  mentionSegments,
+  type PickedMention,
+  participantsLabel,
+} from '../lib/groups';
 import {
   MARK_READ_LABEL,
   MARK_READ_SAVE_ERROR,
@@ -47,6 +58,7 @@ import type {
   CanAct,
   ConversationBot,
   ConversationItem,
+  GroupPanel as GroupPanelData,
   InboxView,
   Me,
   TimelineItem,
@@ -54,6 +66,7 @@ import type {
 import { browserVoiceDeps, VoiceSession } from '../lib/voice';
 import { NumbersBanner, type RealtimeEvent, TopBar, useNumbers, useRealtime } from './chrome';
 import { ContactPanel } from './contacts/panel';
+import { GroupPanel } from './group-panel';
 import { dialogOpen, placeOf, ShortcutsDialog, Tip } from './keys';
 import { ChatDeals } from './sales/chat-deals';
 import { Modal } from './ui';
@@ -254,6 +267,7 @@ export function Inbox({ me }: { me: Me }) {
                     waiting: 'Ninguém aguardando',
                     all: 'Nenhuma conversa por aqui',
                     resolved: 'Nenhuma conversa resolvida',
+                    groups: 'Nenhum grupo por aqui',
                   }[view]
                 }
               </strong>
@@ -285,9 +299,12 @@ export function Inbox({ me }: { me: Me }) {
                     aria-current={c.id === selected}
                     onClick={() => setSelected(c.id)}
                   >
-                    <Avatar name={contactLabel(c.contact)} />
+                    <Avatar name={conversationLabel(c)} />
                     <span className="row1">
-                      <span className="name">{contactLabel(c.contact)}</span>
+                      <span className="name">
+                        {conversationLabel(c)}
+                        {c.group && <span className="group-badge">Grupo</span>}
+                      </span>
                       <span className="time">{timeLabel(c.lastMessageAt)}</span>
                     </span>
                     <span className="preview">{c.preview ?? ''}</span>
@@ -382,6 +399,22 @@ function Chat({
   const [askBot, setAskBot] = useState(false);
   const [panel, setPanel] = useState(false);
   const closePanel = useCallback(() => setPanel(false), []);
+  // Group mentions (23-wa-groups criterion 17): participants for the `@` list, what was picked.
+  const [people, setPeople] = useState<GroupPanelData['participants']>([]);
+  const picked = useRef<PickedMention[]>([]);
+  const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const isGroup = !!detail?.group;
+  useEffect(() => {
+    if (!isGroup) {
+      setPeople([]);
+      return;
+    }
+    api<GroupPanelData>(`/conversations/${id}/group`).then(
+      (g) => setPeople(g.participants),
+      () => setPeople([]),
+    );
+  }, [id, isGroup]);
   const bottom = useRef<HTMLDivElement | null>(null);
 
   const readPausedUntil = useRef(0);
@@ -548,7 +581,7 @@ function Chat({
   async function sendFile(
     blob: Blob,
     kind: 'image' | 'audio' | 'document' | 'voice',
-    extra: { fileName?: string; caption?: string },
+    extra: { fileName?: string; caption?: string; mentions?: string; mentionAll?: string },
     conversationId = id,
   ): Promise<boolean> {
     clientId.current ??= crypto.randomUUID();
@@ -560,6 +593,8 @@ function Chat({
         clientMessageId: clientId.current,
         ...(extra.fileName ? { fileName: extra.fileName.slice(0, 200) } : {}),
         ...(extra.caption ? { caption: extra.caption.slice(0, 1024) } : {}),
+        ...(extra.mentions ? { mentions: extra.mentions } : {}),
+        ...(extra.mentionAll ? { mentionAll: extra.mentionAll } : {}),
         ...(replyTo ? { quotedMessageId: replyTo.id } : {}),
       });
       clientId.current = null;
@@ -606,10 +641,12 @@ function Chat({
   }, [recorder]);
 
   const action = composerAction({ noteMode, text, hasFile: !!file, recorder });
+  // Replies blocked in a group the number left or where only admins write; notes stay (20, 34).
+  const blocked = groupBlock(detail?.group ?? null);
   const primaryDisabled = composerDisabled({
     action,
     busy,
-    canReply: !!detail?.canAct.reply,
+    canReply: !!detail?.canAct.reply && !blocked,
     text,
     recorder,
   });
@@ -656,14 +693,31 @@ function Chat({
     else void send();
   }
 
+  /** "Baixar" of a group file (23-wa-groups criterion 29): the timeline shows it once stored. */
+  async function fetchMedia(messageId: string) {
+    setError(null);
+    try {
+      await api(`/messages/${messageId}/media/fetch`, { method: 'POST' });
+      await refresh();
+    } catch (err) {
+      setError(errorText(err instanceof ApiError ? err.code : undefined));
+    }
+  }
+
   async function send() {
     // the box stays editable while sending: a second Enter waits for the first (criterion 2)
     if (recorder !== 'idle' || busy) return;
     const sent = text;
     if (file && !noteMode) {
       const kind = uploadKindOf(file.type);
-      const caption = kind === 'audio' ? '' : text.trim();
-      const ok = await sendFile(file, kind, { fileName: file.name, caption });
+      const raw = kind === 'audio' ? '' : text.trim();
+      const enc = isGroup ? encodeMentions(raw, picked.current) : null;
+      const ok = await sendFile(file, kind, {
+        fileName: file.name,
+        caption: enc ? enc.text : raw,
+        ...(enc?.mentions.length ? { mentions: enc.mentions.join(',') } : {}),
+        ...(enc?.mentionAll ? { mentionAll: '1' } : {}),
+      });
       if (!ok) return;
       setFile(null);
       if (kind !== 'audio') {
@@ -679,6 +733,10 @@ function Chat({
     if (!pick.retry) clientId.current = null;
     failedText.current = null;
     const posted = pick.text;
+    const encoded =
+      isGroup && !noteMode
+        ? encodeMentions(posted, picked.current)
+        : { text: posted, mentions: [], mentionAll: false };
     clientId.current ??= crypto.randomUUID();
     setBusy(true);
     setError(null);
@@ -686,12 +744,15 @@ function Chat({
       await api(`/conversations/${id}/messages`, {
         method: 'POST',
         body: {
-          text: posted,
+          text: encoded.text,
           clientMessageId: clientId.current,
           ...(noteMode ? { note: true } : {}),
           ...(replyTo && !noteMode ? { quotedMessageId: replyTo.id } : {}),
+          ...(encoded.mentions.length ? { mentions: encoded.mentions } : {}),
+          ...(encoded.mentionAll ? { mentionAll: true } : {}),
         },
       });
+      picked.current = [];
       setText((cur) => remainingText(cur, posted));
       setReplyTo(null);
       clientId.current = null;
@@ -714,7 +775,23 @@ function Chat({
   }
 
   const can = detail?.canAct;
-  const boxDisabled = recorder !== 'idle' || (!noteMode && !can?.reply);
+  const boxDisabled = recorder !== 'idle' || (!noteMode && (!can?.reply || !!blocked));
+  const options: MentionOption[] =
+    mention && isGroup && !noteMode ? mentionOptions(people, mention.query) : [];
+  function pickMention(o: MentionOption) {
+    if (!mention) return;
+    const r = insertMention(text, mention, o);
+    picked.current = [
+      ...picked.current.filter((p) => p.token !== r.token),
+      { token: r.token, jid: o.kind === 'all' ? null : o.jid },
+    ];
+    setText(r.text);
+    setMention(null);
+    requestAnimationFrame(() => {
+      box.current?.focus();
+      box.current?.setSelectionRange(r.caret, r.caret);
+    });
+  }
   workRef.current = () =>
     canSwitchConversation({
       text,
@@ -804,16 +881,23 @@ function Chat({
           <Icon name="back" />
           <span className="sr">Conversas</span>
         </button>
-        <Avatar name={contactLabel(detail.contact)} />
+        <Avatar name={conversationLabel(detail)} />
         <div className="contact">
           <h2>
-            {contactLabel(detail.contact)}{' '}
-            <a className="contact-link" href={`/contacts/${detail.contact.id}`}>
-              Ver contato
-            </a>
+            {conversationLabel(detail)}{' '}
+            {detail.group ? (
+              <span className="group-badge">Grupo</span>
+            ) : (
+              detail.contact && (
+                <a className="contact-link" href={`/contacts/${detail.contact.id}`}>
+                  Ver contato
+                </a>
+              )
+            )}
           </h2>
           <div className="sub">
-            {detail.contact.phone ? `+${detail.contact.phone} · ` : ''}
+            {detail.group ? `${participantsLabel(detail.group.size)} · ` : ''}
+            {detail.contact?.phone ? `+${detail.contact.phone} · ` : ''}
             {detail.company.name} · {detail.number.label} <span className="owner">{ownerLine}</span>
           </div>
         </div>
@@ -828,11 +912,13 @@ function Chat({
               {MARK_READ_LABEL}
             </label>
           )}
-          <ChatDeals
-            contact={detail.contact}
-            companyId={detail.company.id}
-            conversationId={detail.id}
-          />
+          {detail.contact && (
+            <ChatDeals
+              contact={detail.contact}
+              companyId={detail.company.id}
+              conversationId={detail.id}
+            />
+          )}
           <button
             type="button"
             aria-expanded={panel}
@@ -840,7 +926,7 @@ function Chat({
             className={panel ? 'pressed' : undefined}
           >
             <Icon name="contacts" size={16} />
-            Contato
+            {detail.group ? 'Grupo' : 'Contato'}
           </button>
           {actions.map((a) => (
             <button
@@ -856,7 +942,8 @@ function Chat({
           ))}
         </div>
       </header>
-      {panel && (
+      {panel && detail.group && <GroupPanel conversationId={detail.id} onClose={closePanel} />}
+      {panel && detail.contact && (
         <ContactPanel
           contactId={detail.contact.id}
           conversationId={detail.id}
@@ -880,10 +967,15 @@ function Chat({
             Mensagens anteriores
           </button>
         )}
-        {messages.map((m) => (
+        {messages.map((m, i) => (
           <Bubble
             key={m.id}
             m={m}
+            showSender={
+              !!m.sender &&
+              (messages[i - 1]?.sender?.jid !== m.sender.jid || messages[i - 1]?.kind === 'event')
+            }
+            onDownload={() => void fetchMedia(m.id)}
             onReply={
               !noteMode && can?.reply
                 ? () => {
@@ -920,6 +1012,34 @@ function Chat({
             </Tip>
           </div>
         )}
+        {blocked && !noteMode && (
+          <p className="group-blocked" role="status">
+            {blocked}
+          </p>
+        )}
+        {options.length > 0 && (
+          <div id="mention-list" className="mention-list" role="listbox" aria-label="Mencionar">
+            {options.map((o, i) => (
+              <div
+                key={o.kind === 'all' ? 'all' : o.jid}
+                role="option"
+                tabIndex={-1}
+                aria-selected={i === mentionIndex}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pickMention(o);
+                }}
+              >
+                <strong>{o.label}</strong>
+                {o.kind === 'all' ? (
+                  <span className="muted"> mencionar todos do grupo</span>
+                ) : (
+                  o.phone && <span className="muted"> {o.phone}</span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
         <textarea
           ref={box}
           title="Enter para enviar, Shift + Enter para uma nova linha"
@@ -927,14 +1047,45 @@ function Chat({
           placeholder={
             noteMode
               ? 'Nota interna: só a equipe vê'
-              : can?.reply
-                ? 'Escreva uma mensagem…'
-                : 'Outra pessoa está atendendo. Você pode deixar uma nota interna.'
+              : blocked
+                ? `${blocked}. Você pode deixar uma nota interna.`
+                : can?.reply
+                  ? 'Escreva uma mensagem…'
+                  : 'Outra pessoa está atendendo. Você pode deixar uma nota interna.'
           }
           value={text}
           maxLength={4096}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (isGroup && !noteMode) {
+              setMention(mentionQuery(e.target.value, e.target.selectionStart ?? 0));
+              setMentionIndex(0);
+            }
+          }}
+          aria-autocomplete={isGroup ? 'list' : undefined}
+          aria-controls={options.length ? 'mention-list' : undefined}
           onKeyDown={(e) => {
+            // The `@` list (criterion 17): arrows move, Enter or Tab picks, Escape closes.
+            if (options.length) {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                const step = e.key === 'ArrowDown' ? 1 : -1;
+                setMentionIndex((i) => (i + step + options.length) % options.length);
+                return;
+              }
+              if (e.key === 'Enter' || e.key === 'Tab') {
+                e.preventDefault();
+                const o = options[mentionIndex] ?? options[0];
+                if (o) pickMention(o);
+                return;
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setMention(null);
+                return;
+              }
+            }
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
               void send();
@@ -977,7 +1128,7 @@ function Chat({
                   type="button"
                   aria-label="Anexar arquivo"
                   aria-keyshortcuts={ariaKeys('attach')}
-                  disabled={busy || !can?.reply}
+                  disabled={busy || !can?.reply || !!blocked}
                   onClick={() => fileInput.current?.click()}
                 >
                   <Icon name="attach" />
@@ -1082,12 +1233,24 @@ function Chat({
   );
 }
 
-export function Bubble({ m, onReply }: { m: TimelineItem; onReply?: (() => void) | undefined }) {
+export function Bubble({
+  m,
+  onReply,
+  showSender = false,
+  onDownload,
+}: {
+  m: TimelineItem;
+  onReply?: (() => void) | undefined;
+  /** 23-wa-groups criterion 6: the sender's name above the first of their bubbles in a row. */
+  showSender?: boolean;
+  onDownload?: (() => void) | undefined;
+}) {
   if (m.kind === 'event') return <div className="event">{eventText(m.event)}</div>;
   const cls = m.kind === 'note' ? 'bubble note' : m.direction === 'out' ? 'bubble out' : 'bubble';
   const label = kindLabel(m);
   return (
-    <div className={cls}>
+    <div className={`${cls}${m.callsBusiness ? ' calls-business' : ''}`}>
+      {showSender && m.sender && <div className="sender">{m.sender.name}</div>}
       {m.kind === 'note' && (
         <div className="label">
           Nota interna · {m.author.type === 'bot' ? 'Bot' : m.author.name}
@@ -1116,7 +1279,7 @@ export function Bubble({ m, onReply }: { m: TimelineItem; onReply?: (() => void)
           {label && !(m.media?.status === 'stored' && m.media.url && m.kind !== 'audio') && (
             <div className="label">{label}</div>
           )}
-          {m.media && <MediaContent m={m} />}
+          {m.media && <MediaContent m={m} onDownload={onDownload} />}
           {m.kind === 'location' && m.location && (
             <a
               href={`https://www.google.com/maps?q=${m.location.latitude},${m.location.longitude}`}
@@ -1126,8 +1289,8 @@ export function Bubble({ m, onReply }: { m: TimelineItem; onReply?: (() => void)
               {m.location.latitude.toFixed(5)}, {m.location.longitude.toFixed(5)}
             </a>
           )}
-          {m.text && m.kind !== 'contact' && <div>{m.text}</div>}
-          {m.caption && <div>{m.caption}</div>}
+          {m.text && m.kind !== 'contact' && <MentionText text={m.text} m={m} />}
+          {m.caption && <MentionText text={m.caption} m={m} />}
         </>
       )}
       {m.reactions.length > 0 && (
@@ -1156,10 +1319,53 @@ export function Bubble({ m, onReply }: { m: TimelineItem; onReply?: (() => void)
   );
 }
 
+/** A text with each mention of a group shown as a chip (23-wa-groups criterion 16). */
+function MentionText({ text, m }: { text: string; m: TimelineItem }) {
+  if (!m.mentions.length) return <div>{text}</div>;
+  return (
+    <div>
+      {mentionSegments(text, m.mentions).map((seg, i) =>
+        seg.kind === 'mention' ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: segments of one immutable text
+          <span key={i} className="mention">
+            {seg.text}
+          </span>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: segments of one immutable text
+          <span key={i}>{seg.text}</span>
+        ),
+      )}
+    </div>
+  );
+}
+
 /** A received or sent file in the timeline (criteria 7, 8, 14, 25). */
-function MediaContent({ m }: { m: TimelineItem }) {
+function MediaContent({
+  m,
+  onDownload,
+}: {
+  m: TimelineItem;
+  onDownload?: (() => void) | undefined;
+}) {
   const media = m.media;
   if (!media) return null;
+  // A group file waits for an attendant (23-wa-groups criteria 29, 38).
+  if (media.status === 'on_demand' || (media.status === 'failed' && onDownload && m.sender)) {
+    return (
+      <div className="doc">
+        <span className="name">
+          <Icon name="file" /> {media.fileName ?? kindLabel(m) ?? 'Arquivo'}
+        </span>
+        {media.size !== undefined && <span className="size">{fileSize(media.size)}</span>}
+        {media.status === 'failed' && <span className="muted">Não foi possível baixar</span>}
+        {onDownload && (
+          <button type="button" className="link" onClick={onDownload}>
+            {media.status === 'failed' ? 'Tentar de novo' : 'Baixar'}
+          </button>
+        )}
+      </div>
+    );
+  }
   const state = mediaStateText(media);
   if (state || !media.url)
     return <div className="media-state">{state ?? 'Mídia indisponível'}</div>;

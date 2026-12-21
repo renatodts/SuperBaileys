@@ -15,6 +15,7 @@ import {
   getConversation,
   getMarkReadPreference,
   getNumber,
+  groupPanel,
   hashPassword,
   InboxError,
   isProblemNumber,
@@ -44,6 +45,7 @@ import {
 import {
   enqueueRead,
   enqueueSend,
+  MAX_MENTIONS,
   publishRealtime,
   type RealtimeEvent,
   WA_KEYS,
@@ -107,7 +109,7 @@ const loginBody = z.object({
   password: z.string().min(1).max(1024),
 });
 const listQuery = z.object({
-  view: z.enum(['mine', 'waiting', 'all', 'resolved']).default('all'),
+  view: z.enum(['mine', 'waiting', 'all', 'resolved', 'groups']).default('all'),
   companyId: uuid.optional(),
   cursor: z.string().max(200).optional(),
 });
@@ -116,6 +118,9 @@ const postBody = z.object({
   clientMessageId: uuid,
   quotedMessageId: uuid.optional(),
   note: z.boolean().optional(),
+  /** Group only (23-wa-groups criteria 17, 18). */
+  mentions: z.array(z.string().min(1).max(80)).max(MAX_MENTIONS).optional(),
+  mentionAll: z.boolean().optional(),
 });
 
 function meOf(
@@ -305,6 +310,18 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     }),
   );
 
+  // The group beside a conversation (23-wa-groups criterion 13); 404 for a 1:1 conversation.
+  app.get(
+    '/conversations/:id/group',
+    authed(async (req, _reply, auth) =>
+      scoped(auth, async (tx) => {
+        const g = await groupPanel(tx, idParam(req));
+        if (!g) throw new InboxError(404, 'not_found');
+        return g;
+      }),
+    ),
+  );
+
   app.get(
     '/conversations/:id',
     authed(async (req, _reply, auth) =>
@@ -351,6 +368,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
             text: result.send.text,
             clientMessageId: result.send.clientMessageId,
             ...(result.send.quoted ? { quoted: result.send.quoted } : {}),
+            ...(result.send.mentions ? { mentions: result.send.mentions } : {}),
           },
           deps.queuePrefix ? { prefix: deps.queuePrefix } : {},
         );
