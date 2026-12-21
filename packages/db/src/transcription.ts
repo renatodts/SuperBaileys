@@ -487,9 +487,15 @@ export async function prepareTranscription(
         .where(eq(aiConnections.id, setting.connectionId));
       if (!conn) return fail('ai_unreachable');
       const limit = conn.monthlyAudioMinutesPerCompany;
-      if (limit <= 0 || (await audioSecondsThisMonth(tx, job.companyId, conn.id)) >= limit * 60) {
-        return fail('audio_budget_exhausted');
-      }
+      const seconds = audioSeconds(m.payload);
+      // one company's budget check at a time, counting the calls in flight (review finding 3)
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`transcribe:${job.companyId}`}))`,
+      );
+      const used =
+        (await audioSecondsThisMonth(tx, job.companyId, conn.id)) +
+        (await audioSecondsInFlight(tx, job.companyId, m.id));
+      if (limit <= 0 || used >= limit * 60) return fail('audio_budget_exhausted');
       let apiKey: string | null = null;
       if (conn.apiKey) {
         try {
@@ -501,6 +507,13 @@ export async function prepareTranscription(
           return fail('ai_key_unreadable');
         }
       }
+      // reserved until the result is written (writeTranscript replaces the whole transcript)
+      await tx
+        .update(messages)
+        .set({
+          payload: sql`jsonb_set(${messages.payload}, '{transcript,calling}', ${JSON.stringify({ at: new Date().toISOString(), seconds })}::jsonb)`,
+        })
+        .where(eq(messages.id, m.id));
       return {
         kind: 'call',
         conn: { preset: conn.preset, baseUrl: conn.baseUrl, apiKey },
@@ -509,11 +522,26 @@ export async function prepareTranscription(
         key: media.key,
         fileName,
         mimetype: (media.mimetype ?? '').split(';')[0]?.trim() ?? '',
-        seconds: audioSeconds(m.payload),
+        seconds,
         conversationId: m.conversationId,
       };
     },
   );
+}
+
+/** How long a reservation of a call in flight counts against the budget (the call times out at 60 s). */
+const IN_FLIGHT_MS = 3 * 60_000;
+
+/** Seconds of the company's other audios whose provider call is in flight (review finding 3). */
+async function audioSecondsInFlight(tx: Tx, companyId: string, exceptId: string): Promise<number> {
+  const since = new Date(Date.now() - IN_FLIGHT_MS).toISOString();
+  const rows = await tx.execute<{ s: number }>(sql`
+    select coalesce(sum((m.payload->'transcript'->'calling'->>'seconds')::int), 0)::int as s
+    from messages m
+    where m.company_id = ${companyId} and m.id <> ${exceptId}
+      and m.payload->'transcript'->>'status' = 'pending'
+      and (m.payload->'transcript'->'calling'->>'at')::timestamptz > ${since}::timestamptz`);
+  return Number(rows[0]?.s ?? 0);
 }
 
 async function writeTranscript(
@@ -544,6 +572,8 @@ export type TranscriptionResult =
   | {
       error: string /** a timeout may have been billed: count the seconds (criterion 14) */;
       billed?: boolean;
+      /** the provider was never called (file missing): no usage row (review finding 4) */
+      noCall?: boolean;
     };
 
 export interface TranscriptionMeta {
@@ -597,6 +627,9 @@ export async function applyTranscription(
       });
     }
     if (!wrote) return null;
+    if ('error' in result && result.noCall) {
+      return { agencyId: job.agencyId, companyId: job.companyId, conversationId: m.conversationId };
+    }
     await tx.insert(aiUsage).values({
       agencyId: job.agencyId,
       companyId: job.companyId,

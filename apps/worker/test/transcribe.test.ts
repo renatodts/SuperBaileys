@@ -234,6 +234,29 @@ describe('a received voice note (criteria 3, 4, 11, 22)', () => {
   });
 });
 
+describe('a file missing from storage (review finding 4)', () => {
+  it('fails without a call and without a usage row', async () => {
+    const { m, job } = await storedVoiceNote();
+    files.clear();
+    const before = provider.requests.length;
+    const usage = () =>
+      withSystem(owner.db, (tx) =>
+        tx.select().from(schema.aiUsage).where(eq(schema.aiUsage.source, 'transcribe')),
+      );
+    const rows = (await usage()).length;
+    expect(await processTranscribe(app.db, job?.data, options())).toMatchObject({
+      status: 'failed',
+      code: 'media_not_stored',
+    });
+    expect(provider.requests.length).toBe(before);
+    expect(await usage()).toHaveLength(rows);
+    expect(await transcriptOf(m.id)).toMatchObject({
+      status: 'failed',
+      reason: 'media_not_stored',
+    });
+  });
+});
+
 describe('failures and retries (criteria 12, 15)', () => {
   it('a 5xx stays pending for a retry, then fails on the last attempt; a 404 fails at once', async () => {
     provider.on('/audio/transcriptions', { status: 503, json: {} });

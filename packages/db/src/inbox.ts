@@ -566,7 +566,12 @@ export async function applyMessageUpdate(
           .returning(ret);
         break;
       case 'deleted':
-        rows = await tx.update(messages).set({ deletedAt: new Date() }).where(byWa).returning(ret);
+        // deleted for everyone leaves no copy of its transcript (27-audio-transcription Must never)
+        rows = await tx
+          .update(messages)
+          .set({ deletedAt: new Date(), payload: sql`${messages.payload} - 'transcript'` })
+          .where(byWa)
+          .returning(ret);
         break;
       case 'reaction': {
         const reactor = e.reactorJid ?? (e.fromMe ? 'me' : (e.chatJid ?? 'unknown'));
