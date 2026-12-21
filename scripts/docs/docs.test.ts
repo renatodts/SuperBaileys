@@ -134,10 +134,21 @@ describe('queueNames and checkArchitecture (criterion 28)', () => {
     expect(queueNames(src)).toEqual(['bot-events', 'wa-inbound', 'wa-send-<numberId>']);
   });
   it('names a queue or unit the drawing lacks', () => {
-    const arch = 'apps/api reads bot-events and wa-send-<numberId>';
+    const arch = 'apps/api reads `bot-events` and `wa-send-<numberId>`';
     expect(checkArchitecture(arch, queueNames(src), ['apps/api', 'packages/db'])).toEqual([
       'docs/architecture.md does not name queue wa-inbound',
       'docs/architecture.md does not name packages/db',
+    ]);
+  });
+  it('does not take a longer name or a file name for a queue (review F1)', () => {
+    const arch =
+      '`wa-send-expiry`, `wa-media-expiry`, apps/worker/src/bot-ai.ts, `bot-ai-<runId>-<turn>`, packages/aix';
+    const qs = ['bot-ai', 'wa-media-<numberId>', 'wa-send-<numberId>'];
+    expect(checkArchitecture(arch, qs, ['packages/ai'])).toEqual([
+      'docs/architecture.md does not name queue bot-ai',
+      'docs/architecture.md does not name queue wa-media-<numberId>',
+      'docs/architecture.md does not name queue wa-send-<numberId>',
+      'docs/architecture.md does not name packages/ai',
     ]);
   });
 });

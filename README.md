@@ -1,8 +1,24 @@
 # SuperBaileys
 
 Multi-tenant WhatsApp customer-service SaaS for agencies: one agency, many managed companies,
-shared inbox, CRM, sales pipeline and an optional bot. WhatsApp is reached through
+shared inbox, CRM, sales pipeline, bots by flow and AI agents. WhatsApp is reached through
 [Baileys](https://github.com/WhiskeySockets/Baileys), isolated in its own gateway service.
+
+## What it does
+
+| Panel area                 | What people do there                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **Conversas** (`/`)        | the shared inbox: take, reply, transfer, resolve, internal notes, media and voice notes, live updates ([Shared inbox](#shared-inbox)) |
+| **Contatos** (`/contacts`) | CRM: contacts, tags, custom fields, history, CSV import ([CRM and sales](#crm-and-sales))                                             |
+| **Vendas** (`/sales`)      | sales funnel: deals with value, owner and status on a kanban ([CRM and sales](#crm-and-sales))                                        |
+| **Bots** (`/bots`)         | flow bots, "Chat com IA" steps, AI agents, connections and skills ([Bots and AI agents](#bots-and-ai-agents))                         |
+| **Números** (`/numbers`)   | add and link WhatsApp numbers by QR, see their status ([WhatsApp numbers](#whatsapp-numbers-baileys-gateway))                         |
+| **Equipe** (`/team`)       | companies, people, invitations and roles, brand, audit log ([Accounts](#accounts-and-access))                                         |
+| **Admin** (`/admin`)       | super-admin only: agencies, people, audit, AI settings of the installation                                                            |
+
+Roles: the super-admin runs the installation; an agency **master** sees every company of the
+agency; a company **admin** manages one company; an **agent** (atendente) works its conversations.
+There is no billing: the super-admin creates agencies by hand.
 
 ## Layout
 
@@ -36,10 +52,13 @@ pnpm install
 cp .env.example .env
 pnpm infra:up      # Postgres 17, Redis 7, SeaweedFS (S3) on 127.0.0.1
 pnpm dev           # web :3000, api :3001, worker :3002, wa-gateway :3003
-pnpm verify        # lint, typecheck, tests, build: run before every push
+pnpm verify        # lint, typecheck, tests, build, docs check: run before every push
 ```
 
-Tests need the dev infrastructure running (`pnpm infra:up`).
+Tests need the dev infrastructure running (`pnpm infra:up`). One package:
+`pnpm --filter @superbaileys/<package> test [test/<file>.test.ts]`. Coding agents (and people)
+start at [AGENTS.md](AGENTS.md); architecture, patterns and the side-effects checklist are in
+[docs/](docs/architecture.md); `pnpm docs:check` fails on a broken doc link.
 
 Browser end-to-end tests (Playwright, Chromium, desktop and phone sizes) run with `pnpm e2e`. They
 build the api and web, start their own Postgres, Redis and S3 in the compose project
@@ -50,12 +69,14 @@ they end. `E2E_SKIP_BUILD=1 pnpm e2e` reuses the last build; extra arguments go 
 ## Install (self-hosted)
 
 ```sh
-cp .env.example .env   # change every CHANGE ME value; set SUPERADMIN_EMAIL/PASSWORD
+cp .env.example .env   # change every CHANGE ME value
 docker compose up -d --build
 ```
 
-The api applies migrations, creates the restricted database role `superbaileys_app` and the first
-super-admin on boot. In production every example secret is refused. Only web is published, on host
+The api applies migrations and creates the restricted database role `superbaileys_app` on boot.
+First super-admin, either way: open `/setup` and type the one-time code the api prints in its log
+(`first-install: open /setup ...`), or set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (12+
+characters) before the first boot. In production every example secret is refused. Only web is published, on host
 port `WEB_PORT` (default 3000): browsers reach the api through the web app's `/api/*` proxy. Put a TLS
 reverse proxy in front of it and let it set `X-Forwarded-Proto: https`, so the session cookie is `Secure`.
 
@@ -145,7 +166,8 @@ number at a time (Redis lock); dropped connections reconnect with backoff (1, 2,
 without a new QR. The gateway only translates WhatsApp into queue events (`wa-inbound`,
 `wa-message-update`, `wa-session-status`) and queued sends into WhatsApp; the worker applies them.
 
-Until the panel has these screens, operators link numbers with the `wa` CLI. In development run
+Company admins add and link numbers in **Números** (`/numbers`). Operators can do the same from a
+terminal with the `wa` CLI (used by the go-live check below). In development run
 `pnpm wa <command>`; in a compose install run
 `docker compose exec api node dist/cli/wa.js <command>`.
 
@@ -226,8 +248,52 @@ to 16 MB, with a caption for images and documents) or record a voice note with t
 button; the api converts voice notes to OGG/Opus with ffmpeg (installed in the api image) and also
 serves audio as MP4 to browsers that cannot play Ogg.
 
-Until the panel has account screens, operators create agencies, companies and users with the
-`accounts` CLI (`pnpm accounts <command>` in development,
+## CRM and sales
+
+**Contatos** keeps one record per customer of a company, created by the first WhatsApp message and
+also by hand or CSV import (dry run first, then import; existing contacts are updated, not
+duplicated). Each contact has a name, phone, tags, the company's custom fields (text, number, date,
+list) and a history of every change; the same panel opens beside a conversation in the inbox.
+Rules: AD-028, `packages/db/src/contacts.ts`.
+
+**Vendas** is the company's sales funnel: a kanban with the stages Novo, Qualificação, Proposta and
+Negociação (editable), deals with title, value in BRL, owner, contact and optional conversation,
+won or lost with a reason, and the deal's history. A deal can be created from a conversation, and
+the conversation header lists the contact's deals. Rules: AD-029, `packages/db/src/deals.ts`.
+
+## Bots and AI agents
+
+A bot is optional and answers only while no person has the conversation.
+
+- **Fluxos** (`/bots`): a company admin builds a bot from steps (messages, menus, questions saved to
+  contact fields, conditions, tags, hand-off, end), tries it in **Testar**, sets when it may answer (business
+  hours, entry modes) and links it to numbers, one bot per number. It hands the conversation to
+  people with a "Resumo do bot" note. A contact marked "Não usar bot" is never answered, and the
+  chat's contact panel has a "Bot nesta conversa" switch. Rules: AD-032, AD-033.
+- **Chat com IA** step: inside a flow, an AI agent talks to the customer toward a goal and picks one
+  of the step's routes (or "Atendente" / "Sem decisão"), which continue the flow or bridge to
+  another flow. The model is called only by the worker. Rules: AD-036.
+- **Agentes de IA** and **Conexões de IA**: see [AI providers](#ai-providers-connections-and-ai-agents).
+  Agents can be given tools: read and update the contact's picked fields and tags, create or move
+  deals, date and time, calculator, read a page, web search, and **Skills** (instructions loaded on
+  demand, per company or global). Rules: AD-038.
+- **Admin › IA** (super-admin): turns default tools on or off and sets up web search. Web search
+  stays off until a provider is set: Tavily (free plan, 1,000 searches a month) or a self-hosted
+  SearXNG, with daily per-company and monthly per-installation limits.
+
+Before a client number uses a bot, run step 7 of the [go-live check](#go-live-check-with-a-real-phone).
+
+## Accounts and access
+
+Everything is done in the panel: the super-admin creates agencies in **Admin**; masters and admins
+invite people by e-mail link in **Equipe › Convites** (roles master, admin, atendente), manage
+companies and people, set the brand (**Equipe › Marca**) and read **Auditoria**, the log of every
+account and configuration change. People change their password in `/profile`; a master or the
+super-admin can generate a "new password" link. Agency limits (companies, numbers, people) are set by
+the super-admin.
+
+The `accounts` CLI does the same from a terminal, on the owner connection, calling the same rules
+(`pnpm accounts <command>` in development,
 `docker compose exec api node dist/cli/accounts.js <command>` in a compose install):
 
 | Command                                                          | What it does                                             |
@@ -247,8 +313,8 @@ OpenAI-compatible URL), paste the agency's key and press **Testar**. The key is 
 `APP_SECRET` and only its last 4 characters are ever shown again. Each connection has a monthly token
 limit per company (default 2,000,000; 0 blocks), and the same page shows this month's use by company.
 Company admins then create **Agentes de IA** (model, instructions, temperature, maximum tokens) and
-try them in the editor's **Testar** chat. In this version agents answer only there: the flow step
-that hands a WhatsApp conversation to an agent is the next phase-2 feature.
+try them in the editor's **Testar** chat. A flow's **Chat com IA** step hands a WhatsApp
+conversation to an agent ([Bots and AI agents](#bots-and-ai-agents)).
 
 Connections may only reach public addresses. To use a LiteLLM or Ollama running in this compose,
 list its host name in `AI_PRIVATE_HOSTS` (e.g. `litellm,ollama`); nothing else on the internal

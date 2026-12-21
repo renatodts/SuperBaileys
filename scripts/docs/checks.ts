@@ -238,12 +238,16 @@ export function queueNames(sources: string[]): string[] {
 /** Queues and unit directories that docs/architecture.md does not name (criterion 28). */
 export function checkArchitecture(arch: string, queues: string[], units: string[]): string[] {
   const errors: string[] = [];
+  const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // A queue counts only as a whole code span (`wa-send-<numberId>`), so `wa-send-expiry` or a
+  // file name `bot-ai.ts` does not stand in for it (review F1).
   for (const q of queues) {
-    const needle = q.replace('<numberId>', '');
-    if (!arch.includes(needle)) errors.push(`docs/architecture.md does not name queue ${q}`);
+    if (!arch.includes(`\`${q}\``)) errors.push(`docs/architecture.md does not name queue ${q}`);
   }
   for (const u of units) {
-    if (!arch.includes(u)) errors.push(`docs/architecture.md does not name ${u}`);
+    if (!new RegExp(`(?<![\\w/-])${esc(u)}(?![\\w-])`).test(arch)) {
+      errors.push(`docs/architecture.md does not name ${u}`);
+    }
   }
   return errors;
 }
