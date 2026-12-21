@@ -1,5 +1,6 @@
 import { type AiClient, AiError, PRESETS, runToolLoop, TURN_LIMITS } from '@superbaileys/ai';
 import {
+  crmMemoryOf,
   DISCRETION_NOTICE,
   extrasParts,
   isRouteCall,
@@ -441,6 +442,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         ...extrasParts({
           skills: setup.skills.map((sk) => ({ name: sk.name, when: sk.when })),
           tools: setup.offered.length > 0,
+          memory: crmMemoryOf(setup.offered),
         }),
         DISCRETION_NOTICE,
       ].filter(Boolean);

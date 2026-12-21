@@ -9,6 +9,7 @@ import {
   aiTurn,
   type ContextMessage,
   clip,
+  crmMemoryOf,
   linksIn,
   maxTurnsOf,
   type RunState,
@@ -26,6 +27,7 @@ import {
   useConnection,
   usedThisMonth,
 } from './ai.js';
+import { pickedNames } from './ai-crm.js';
 import { type AiSettingsRow, agentSkills, type LoadedSkill, toolSetup } from './ai-tools.js';
 import {
   activeRun,
@@ -146,10 +148,12 @@ type AiAgentRow = typeof aiAgents.$inferSelect;
 export async function turnTools(tx: Tx, aiAgent: AiAgentRow, companyId: string, state: RunState) {
   const skills = await agentSkills(tx, aiAgent.id);
   const setup = await toolSetup(tx, companyId, aiAgent.tools, skills);
+  const crm = { fields: aiAgent.crm?.fields ?? [], tags: aiAgent.crm?.tags ?? [] };
   return {
     ...setup,
-    crm: { fields: aiAgent.crm?.fields ?? [], tags: aiAgent.crm?.tags ?? [] },
+    crm,
     extras: {
+      memory: crmMemoryOf(setup.offered, await pickedNames(tx, companyId, crm)),
       skills: skills.map((sk) => ({ name: sk.name, when: sk.when })),
       actions: state.aiActions ?? [],
       tools: setup.offered.length > 0,
