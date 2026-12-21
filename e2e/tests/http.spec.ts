@@ -152,7 +152,13 @@ test('a webhook of a flow, from its form to a call from another system', async (
   await page.goto(`/bots/${id}`);
   // by the keyboard: on a phone the block may be out of the canvas's view
   const trigger = page.locator('.react-flow__node[data-id="$trigger"] button.cv-head');
-  await trigger.press('Enter');
+  const openTrigger = async () => {
+    // a block stays hidden, and cannot take the focus, until the canvas has measured it
+    await expect(trigger).toBeVisible();
+    await trigger.press('Enter');
+    await expect(page.getByRole('dialog', { name: 'Gatilho' })).toBeVisible();
+  };
+  await openTrigger();
   const hooks = page.getByRole('region', { name: 'Webhooks' });
   await hooks.getByRole('button', { name: 'Novo webhook' }).click();
 
@@ -196,7 +202,7 @@ test('a webhook of a flow, from its form to a call from another system', async (
   expect((await system.post(`${address}x`, { data: {} })).status()).toBe(404);
 
   await page.reload();
-  await trigger.press('Enter');
+  await openTrigger();
   await hooks.getByText('Últimas chamadas').click();
   await expect(hooks).toContainText('Em andamento');
   await expect(hooks).toContainText('Recusado: telefone não encontrado ou inválido');
