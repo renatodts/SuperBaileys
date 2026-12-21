@@ -169,7 +169,7 @@ export async function turnTools(
   options: { group?: boolean } = {},
 ) {
   const skills = await agentSkills(tx, aiAgent.id);
-  // a group turn never gets the CRM tools (25-group-bots criterion 20)
+  // a group turn never gets the CRM tools (25-group-bots criterion 26)
   const ticked = options.group ? aiAgent.tools.filter((t) => !isCrmTool(t)) : aiAgent.tools;
   const setup = await toolSetup(tx, companyId, ticked, skills);
   const crm = { fields: aiAgent.crm?.fields ?? [], tags: aiAgent.crm?.tags ?? [] };
@@ -324,7 +324,7 @@ export async function prepareAiTurn(
       await endRun(tx, c, run, 'limit');
       return done({ ...none(), changed: changedOf(c) });
     }
-    // a group's runs share 100 model calls a day (25-group-bots criterion 32)
+    // a group's runs share 100 model calls a day (25-group-bots criterion 24)
     if (group && (await aiCallsSpent(tx, c, new Date()))) {
       return done(await endThroughAttendant(tx, c, run, 'ai_budget'));
     }
@@ -417,7 +417,7 @@ export async function contextOf(tx: Tx, conversationId: string): Promise<Context
   }));
 }
 
-/** A group turn's context (25-group-bots criterion 21): only what this run consumed and sent. */
+/** A group turn's context (25-group-bots criterion 27): only what this run consumed and sent. */
 async function groupContextOf(tx: Tx, c: Conversation, run: Run): Promise<ContextMessage[]> {
   return (await groupContextRows(tx, c, run)).map((m) => ({
     direction: m.direction as 'in' | 'out',

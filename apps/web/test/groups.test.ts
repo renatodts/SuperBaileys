@@ -143,7 +143,7 @@ describe('mentions in a message (criterion 16) and the header (criterion 19)', (
   });
 });
 
-describe('group bot form (25-group-bots criterion 27)', () => {
+describe('group bot form (25-group-bots criterion 31)', () => {
   it('parses keywords and names the flow for members without the right', async () => {
     const { parseKeywords, groupBotLine } = await import('../lib/groups');
     expect(parseKeywords(' preço,  horário  de hoje ,, ')).toEqual(['preço', 'horário de hoje']);

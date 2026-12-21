@@ -324,7 +324,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     ),
   );
 
-  // The group's bot (25-group-bots criteria 2, 25, 27): who manages the CRM picks the flow.
+  // The group's bot (25-group-bots criteria 2, 30, 31): who manages the CRM picks the flow.
   app.put(
     '/conversations/:id/group/bot',
     authed(async (req, _reply, auth) => {

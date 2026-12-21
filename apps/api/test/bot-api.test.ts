@@ -299,7 +299,7 @@ describe('bot agents through the api', () => {
   });
 });
 
-describe('the group bot through the api (25-group-bots criteria 25, 27)', () => {
+describe('the group bot through the api (25-group-bots criteria 30, 31)', () => {
   it('admins save it, attendants 403, other companies 404, 1:1 404, no session 401', async () => {
     const gconv = await withSystem(owner.db, async (tx) => {
       const [g] = await tx

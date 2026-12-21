@@ -17,33 +17,33 @@ import {
 
 // Bots in WhatsApp groups (25-group-bots, AD-044): the per-group settings and the rules a group
 // run follows besides the 1:1 run machinery of `bot.ts` (who may call, limits, the quote, the
-// end status, the AI context). Nothing here reads or writes a CRM contact (criterion 19).
+// end status, the AI context). Nothing here reads or writes a CRM contact (criterion 25).
 
 type Conversation = typeof conversations.$inferSelect;
 type Run = typeof botRuns.$inferSelect;
 type Message = typeof messages.$inferSelect;
 
-/** At most this many runs start in one group per rolling hour (criterion 13). */
+/** At most this many runs start in one group per rolling hour (criterion 14). */
 export const GROUP_RUNS_PER_HOUR = 6;
-/** At most this many bot messages go to one group per rolling hour (criterion 14). */
+/** At most this many bot messages go to one group per rolling hour (criterion 15). */
 export const GROUP_MESSAGES_PER_HOUR = 20;
-/** At most this many model calls for one group's runs per rolling 24 h (criterion 32). */
+/** At most this many model calls for one group's runs per rolling 24 h (criterion 24). */
 export const GROUP_AI_CALLS_PER_DAY = 100;
-/** A participant's next run waits this long after their previous one ended (criterion 15). */
+/** A participant's next run waits this long after their previous one ended (criterion 16). */
 export const PARTICIPANT_COOLDOWN_MS = 5 * 60_000;
-/** At most this many runs per participant and group per rolling 24 h (criterion 15). */
+/** At most this many runs per participant and group per rolling 24 h (criterion 16). */
 export const PARTICIPANT_RUNS_PER_DAY = 3;
-/** A group run with no message from its participant for this long ends (criterion 30). */
+/** A group run with no message from its participant for this long ends (criterion 22). */
 export const GROUP_IDLE_MS = 10 * 60_000;
-/** An answer this soon after the bot's message counts as a fast reply (criterion 31). */
+/** An answer this soon after the bot's message counts as a fast reply (criterion 23). */
 export const LOOP_FAST_MS = 3_000;
-/** This many fast replies in one run end it as `loop` (criterion 31). */
+/** This many fast replies in one run end it as `loop` (criterion 23). */
 export const LOOP_FAST_MAX = 3;
 export const GROUP_KEYWORDS_MAX = 10;
 export const GROUP_KEYWORD_MIN = 2;
 export const GROUP_KEYWORD_MAX = 40;
 export const BOT_PARTICIPANTS_MAX = 256;
-/** End reasons that keep the bot off in the group until a person acts (criterion 23). */
+/** End reasons that keep the bot off in the group until a person acts (criterion 20). */
 export const GROUP_HOLD_REASONS = new Set(['handoff', 'customer_asked', 'loop']);
 
 export type ParticipantMode = 'all' | 'only' | 'except';
@@ -60,7 +60,7 @@ export interface GroupPayload {
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 
-/** Lower case, no accents: how keywords are compared (criterion 7). */
+/** Lower case, no accents: how keywords are compared (criterion 8). */
 export function foldText(s: string): string {
   return s
     .normalize('NFD')
@@ -70,7 +70,7 @@ export function foldText(s: string): string {
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Whether `text` holds one of the keywords as a whole word or phrase (criterion 7). */
+/** Whether `text` holds one of the keywords as a whole word or phrase (criterion 8). */
 export function hasKeyword(text: string, keywords: readonly string[]): boolean {
   if (!text || keywords.length === 0) return false;
   const folded = foldText(text);
@@ -99,7 +99,7 @@ export function participantAllowed(
   return true;
 }
 
-/** Replies may go to the group: still in it, and an admin where only admins write (criterion 18). */
+/** Replies may go to the group: still in it, and an admin where only admins write (criterion 19). */
 export const groupSendable = (g: Pick<Group, 'leftAt' | 'announce' | 'selfAdmin'>) =>
   !g.leftAt && (!g.announce || g.selfAdmin);
 
@@ -108,7 +108,7 @@ const digitsOf = (jid: string | null | undefined) => {
   return m?.[1] ?? null;
 };
 
-/** The sender is one of the company's own WhatsApp numbers (criterion 10). */
+/** The sender is one of the company's own WhatsApp numbers (criterion 12). */
 export async function isOwnNumber(tx: Tx, g: Group, ids: readonly string[]): Promise<boolean> {
   const rows = await tx
     .select({ altJid: waGroupParticipants.altJid, jid: waGroupParticipants.jid })
@@ -125,7 +125,7 @@ export async function isOwnNumber(tx: Tx, g: Group, ids: readonly string[]): Pro
   return numbers.some((n) => phones.has((n.phone ?? '').replace(/\D/g, '')));
 }
 
-/** The person's WhatsApp name for `{nome}` (criterion 19): the message's, else the participant's. */
+/** The person's WhatsApp name for `{nome}` (criterion 25): the message's, else the participant's. */
 export async function participantName(
   tx: Tx,
   g: Group,
@@ -140,7 +140,7 @@ export async function participantName(
   return p?.name ?? null;
 }
 
-/** The phone a web search must not carry (criterion 20). */
+/** The phone a web search must not carry (criterion 26). */
 export async function participantPhone(
   tx: Tx,
   g: Group,
@@ -154,7 +154,7 @@ export async function participantPhone(
 }
 
 /**
- * Why the entry rule refuses a run for this participant now, or null (criteria 13, 15).
+ * Why the entry rule refuses a run for this participant now, or null (criteria 14, 16).
  */
 export async function entryLimit(
   tx: Tx,
@@ -184,7 +184,7 @@ export async function entryLimit(
   return null;
 }
 
-/** Bot messages the group may still get this hour (criterion 14). */
+/** Bot messages the group may still get this hour (criterion 15). */
 export async function messagesLeft(tx: Tx, c: Conversation, now: Date): Promise<number> {
   const [{ n } = { n: 0 }] = await tx
     .select({ n: count() })
@@ -194,13 +194,14 @@ export async function messagesLeft(tx: Tx, c: Conversation, now: Date): Promise<
         eq(messages.conversationId, c.id),
         eq(messages.direction, 'out'),
         eq(messages.authorType, 'bot'),
+        sql`${messages.status} is distinct from 'failed'`,
         gt(messages.createdAt, new Date(now.getTime() - HOUR)),
       ),
     );
   return Math.max(0, GROUP_MESSAGES_PER_HOUR - Number(n));
 }
 
-/** Model calls of this group's runs in the last 24 h reached the cap (criterion 32). */
+/** Model calls of this group's runs in the last 24 h reached the cap (criterion 24). */
 export async function aiCallsSpent(tx: Tx, c: Conversation, now: Date): Promise<boolean> {
   const [{ n } = { n: 0 }] = await tx
     .select({ n: count() })
@@ -216,7 +217,7 @@ const timeOf = (m: Pick<Message, 'waTimestamp' | 'createdAt'>) =>
   (m.waTimestamp ?? m.createdAt).getTime();
 
 /**
- * Fast replies in a run (criterion 31): the participant's consumed messages that came less than
+ * Fast replies in a run (criterion 23): the participant's consumed messages that came less than
  * `LOOP_FAST_MS` after the bot's previous message of the run.
  */
 export async function fastReplies(tx: Tx, c: Conversation, run: Run): Promise<number> {
@@ -254,7 +255,7 @@ export async function fastReplies(tx: Tx, c: Conversation, run: Run): Promise<nu
   return fast;
 }
 
-/** The quote of a group message (criterion 8), as `postMessage` builds it. */
+/** The quote of a group message (criterion 7), as `postMessage` builds it. */
 export function quoteOf(m: Message) {
   if (!m.waMessageId) return null;
   const p = m.payload as GroupPayload & Record<string, unknown>;
@@ -269,7 +270,7 @@ export function quoteOf(m: Message) {
 }
 
 /**
- * What a group turn quotes (criterion 8): the input message, else the latest message of the run's
+ * What a group turn quotes (criterion 7): the input message, else the latest message of the run's
  * participant that a run consumed.
  */
 export async function quoteFor(
@@ -300,11 +301,14 @@ export async function quoteFor(
 }
 
 /**
- * A call to the business no bot run consumed (criterion 23): a non-`fromMe` message mentioning the
- * number or everyone, or replying to the business, after the business last spoke or resolved the
- * group before the run (at most 24 h back).
+ * The group must wait for a person at the run's end (criterion 20): a call to the business no bot
+ * run consumed (a non-`fromMe` message mentioning the number or everyone, or replying to the
+ * business) since an attendant or the phone last wrote or an attendant resolved, before the run
+ * (at most 24 h back; the bot's own messages answer nobody else, review F1), or the run's
+ * participant wrote after the bot's last message of the run (review F2).
  */
 export async function pendingCall(tx: Tx, c: Conversation, run: Run): Promise<boolean> {
+  if (await participantWroteLast(tx, c, run)) return true;
   const floor = new Date(run.startedAt.getTime() - DAY);
   const [lastOut] = await tx
     .select({ at: messages.createdAt })
@@ -314,7 +318,11 @@ export async function pendingCall(tx: Tx, c: Conversation, run: Run): Promise<bo
         eq(messages.conversationId, c.id),
         lt(messages.createdAt, run.startedAt),
         or(
-          and(eq(messages.direction, 'out'), sql`${messages.status} is distinct from 'failed'`),
+          and(
+            eq(messages.direction, 'out'),
+            inArray(messages.authorType, ['user', 'phone']),
+            sql`${messages.status} is distinct from 'failed'`,
+          ),
           and(
             eq(messages.direction, 'internal'),
             eq(messages.kind, 'event'),
@@ -342,7 +350,38 @@ export async function pendingCall(tx: Tx, c: Conversation, run: Run): Promise<bo
   return !!call;
 }
 
-/** The context of a group AI turn (criterion 21): only what this run consumed and sent. */
+/** The run's participant wrote after the bot's last message of the run (criterion 20). */
+async function participantWroteLast(tx: Tx, c: Conversation, run: Run): Promise<boolean> {
+  if (!run.participant) return false;
+  const [lastBot] = await tx
+    .select({ at: messages.createdAt })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, c.id),
+        eq(messages.direction, 'out'),
+        eq(messages.authorType, 'bot'),
+        sql`${messages.payload}->>'botRunId' = ${run.id}`,
+      ),
+    )
+    .orderBy(desc(messages.createdAt))
+    .limit(1);
+  const since = lastBot?.at ?? run.startedAt;
+  const later = await tx
+    .select({ payload: messages.payload })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, c.id),
+        eq(messages.direction, 'in'),
+        gt(messages.createdAt, since),
+      ),
+    )
+    .limit(200);
+  return later.some((m) => senderIds(m.payload as GroupPayload).includes(run.participant ?? ''));
+}
+
+/** The context of a group AI turn (criterion 27): only what this run consumed and sent. */
 export async function groupContextRows(tx: Tx, c: Conversation, run: Run): Promise<Message[]> {
   const rows = await tx
     .select()
@@ -377,7 +416,7 @@ export async function groupContextRows(tx: Tx, c: Conversation, run: Run): Promi
     .reverse();
 }
 
-// ------------------------------------------------------------------ settings (criteria 2, 25, 27)
+// ------------------------------------------------------------------ settings (criteria 2, 30, 31)
 
 export interface GroupBotSettings {
   agentId: string | null;
@@ -429,7 +468,7 @@ export function cleanKeywords(raw: readonly string[]): string[] | null {
 const JID_RE = /^\d+(?::\d+)?@(s\.whatsapp\.net|lid)$/;
 
 /**
- * Saves a group's bot (criteria 2, 25): only who manages the company's CRM; the flow must be one of
+ * Saves a group's bot (criteria 2, 30): only who manages the company's CRM; the flow must be one of
  * the company's; picking or changing it moves `bot_since` so older messages never call it.
  */
 export async function setGroupBot(

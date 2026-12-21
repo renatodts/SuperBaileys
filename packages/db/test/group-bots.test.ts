@@ -198,7 +198,7 @@ function msg(text: string, over: Partial<InboundMessage> = {}): InboundMessage {
     agencyId: id.agency,
     companyId: id.x,
     numberId: id.number,
-    waMessageId: `G${seq}-${randomUUID().slice(0, 8)}`,
+    waMessageId: `G${seq}-${randomUUID().slice(0, 7)}`,
     chatJid: jid,
     fromMe: false,
     pushName: 'Ana do grupo',
@@ -278,7 +278,7 @@ async function runs(conversationId: string) {
 }
 
 describe('pure rules', () => {
-  it('keywords match whole words without case or accents (criterion 7)', () => {
+  it('keywords match whole words without case or accents (criterion 8)', () => {
     expect(hasKeyword('qual o PRECO?', ['preço'])).toBe(true);
     expect(hasKeyword('precos', ['preço'])).toBe(false);
     expect(hasKeyword('apreço', ['preço'])).toBe(false);
@@ -286,7 +286,7 @@ describe('pure rules', () => {
     expect(hasKeyword('qualquer coisa', [])).toBe(false);
   });
 
-  it('cleans keywords and refuses bad ones (criterion 25)', () => {
+  it('cleans keywords and refuses bad ones (criterion 30)', () => {
     expect(cleanKeywords([' Preço ', 'preco', 'frete'])).toEqual(['Preço', 'frete']);
     expect(cleanKeywords(['a'])).toBeNull();
     expect(cleanKeywords(['x'.repeat(41)])).toBeNull();
@@ -312,7 +312,7 @@ describe('S1: a mention gets a quoted reply', () => {
     expect(await runs(c.id)).toHaveLength(0);
   });
 
-  it('a mention starts a run that quotes the person and serves them (criteria 4, 8, 19)', async () => {
+  it('a mention starts a run that quotes the person and serves them (criteria 4, 7, 25)', async () => {
     const c0 = await setup();
     const { e, out } = await say('@loja oi', { mentionsMe: true });
     expect(out.sends).toHaveLength(1);
@@ -331,7 +331,7 @@ describe('S1: a mention gets a quoted reply', () => {
     expect(run?.participant).toBe(ANA);
     const bot = (await timeline(c.id)).find((m) => m.authorType === 'bot' && m.direction === 'out');
     expect((bot?.payload as { quotedId?: string } | undefined)?.quotedId).toBe(e.waMessageId);
-    // the tag step wrote nothing: group members are never contacts (criterion 19)
+    // the tag step wrote nothing: group members are never contacts (criterion 25)
     const n = await withSystem(owner.db, (tx) => tx.select().from(contacts));
     expect(n).toHaveLength(0);
   });
@@ -344,7 +344,7 @@ describe('S1: a mention gets a quoted reply', () => {
     await inX((tx) => setAgentNumbers(tx, actor, flowId, []));
   });
 
-  it('a retry resends the pending reply with its quote (criterion 8)', async () => {
+  it('a retry resends the pending reply with its quote (criterion 7)', async () => {
     await setup();
     const { e, out } = await say('@loja oi', { mentionsMe: true });
     const again = await botOnInbound(app.db, { ...e });
@@ -353,7 +353,7 @@ describe('S1: a mention gets a quoted reply', () => {
     expect(again.sends[0]?.quoted?.participant).toBe(ANA);
   });
 
-  it('mention of everyone and a plain reply do not start a run; a keyword does (6, 7)', async () => {
+  it('mention of everyone and a plain reply do not start a run; a keyword does (6, 8)', async () => {
     await setup(flowId, { keywords: ['preço'] });
     expect((await say('@todos', { mentionAll: true })).out.sends).toHaveLength(0);
     expect((await say('ok', { repliesToMe: true })).out.sends).toHaveLength(0);
@@ -369,7 +369,7 @@ describe('S2: who may call, and follow-ups', () => {
     expect((await say('@loja', { mentionsMe: true, ...bruno })).out.sends).toHaveLength(1);
   });
 
-  it('never the company own numbers (criterion 10)', async () => {
+  it('never the company own numbers (criterion 12)', async () => {
     await setup();
     const own = { sender: { jid: '333@lid', altJid: OWN_PN, pushName: 'Loja 2' } };
     expect((await say('@loja', { mentionsMe: true, ...own })).out.sends).toHaveLength(0);
@@ -382,7 +382,7 @@ describe('S2: who may call, and follow-ups', () => {
     expect((await say('@loja', { mentionsMe: true, timestamp: old })).out.sends).toHaveLength(0);
   });
 
-  it('feeds only the run participant; another call keeps the group waiting (12, 19, 23)', async () => {
+  it('feeds only the run participant; another call keeps the group waiting (10, 20, 25)', async () => {
     await setup();
     await say('@loja', { mentionsMe: true });
     const other = await say('@loja e eu?', { mentionsMe: true, ...bruno });
@@ -395,18 +395,18 @@ describe('S2: who may call, and follow-ups', () => {
     const t = await timeline(c.id);
     expect(t.find((m) => m.waMessageId === other.e.waMessageId)?.botTurnAt).toBeNull();
     expect(t.find((m) => m.waMessageId === answer.e.waMessageId)?.botTurnAt).not.toBeNull();
-    // the field step kept the answer in the run only, no contact written (criterion 19)
+    // the field step kept the answer in the run only, no contact written (criterion 25)
     expect(await withSystem(owner.db, (tx) => tx.select().from(contacts))).toHaveLength(0);
   });
 
-  it('ends resolved when nobody else called (criterion 23)', async () => {
+  it('ends resolved when nobody else called (criterion 20)', async () => {
     await setup();
     await say('@loja', { mentionsMe: true });
     await say('12345');
     expect((await conv()).c).toMatchObject({ status: 'resolved', ownerType: 'none' });
   });
 
-  it('a call from before the run keeps the group waiting at the end (criterion 23, C1)', async () => {
+  it('a call from before the run keeps the group waiting at the end (criterion 20, C1)', async () => {
     await setup(flowId, { participantMode: 'only', participants: [ANA] });
     await say('@loja socorro', { mentionsMe: true, ...bruno });
     expect((await conv()).c.status).toBe('waiting');
@@ -415,7 +415,40 @@ describe('S2: who may call, and follow-ups', () => {
     expect((await conv()).c.status).toBe('waiting');
   });
 
-  it('handoff keywords hand the group to a person and hold the bot (criteria 22, 23)', async () => {
+  it('a call left waiting by one run stays waiting after the next run (criterion 20, F1)', async () => {
+    await setup(flowId, { keywords: ['preço'] });
+    await say('@loja', { mentionsMe: true });
+    await say('@loja e eu?', { mentionsMe: true, ...bruno });
+    await say('12345');
+    expect((await conv()).c.status).toBe('waiting');
+    const carla = { sender: { jid: '444444444444444@lid', pushName: 'Carla' } };
+    expect((await say('qual o preço?', carla)).out.sends).toHaveLength(1);
+    await say('999', carla);
+    expect((await conv()).c.status).toBe('waiting');
+  });
+
+  it('the participant answering last keeps the group waiting (criterion 20, F2)', async () => {
+    await inX((tx) =>
+      updateAgent(tx, actor, flowId, {
+        flow: {
+          version: 1,
+          start: 'q',
+          steps: {
+            q: { type: 'question', text: 'Pedido?', save: { to: 'var', name: 'p' }, next: 'fim' },
+            fim: { type: 'end', resolve: true },
+          },
+        },
+      }),
+    );
+    await setup();
+    await say('@loja', { mentionsMe: true });
+    const later = Math.floor(Date.now() / 1000) + 2;
+    const { out } = await say('12345', { timestamp: later });
+    expect(out.sends).toHaveLength(0);
+    expect((await conv()).c.status).toBe('waiting');
+  });
+
+  it('handoff keywords hand the group to a person and hold the bot (criteria 13, 20)', async () => {
     await setup();
     await say('@loja', { mentionsMe: true });
     await say('quero um atendente');
@@ -426,7 +459,7 @@ describe('S2: who may call, and follow-ups', () => {
 });
 
 describe('S3: limits and human priority', () => {
-  it('six runs an hour per group (criterion 13)', async () => {
+  it('six runs an hour per group (criterion 14)', async () => {
     const c = await setup();
     await withSystem(owner.db, (tx) =>
       tx.insert(botRuns).values(
@@ -446,7 +479,7 @@ describe('S3: limits and human priority', () => {
     expect((await say('@loja', { mentionsMe: true })).out.sends).toHaveLength(0);
   });
 
-  it('cooldown and three runs a day per participant (criterion 15)', async () => {
+  it('cooldown and three runs a day per participant (criterion 16)', async () => {
     const c = await setup();
     const past = (mins: number) => new Date(Date.now() - mins * 60_000);
     await withSystem(owner.db, (tx) =>
@@ -488,7 +521,7 @@ describe('S3: limits and human priority', () => {
     expect((await say('@loja', { mentionsMe: true, ...bruno })).out.sends).toHaveLength(1);
   });
 
-  it('twenty bot messages an hour per group end the run as limit (criterion 14)', async () => {
+  it('twenty bot messages an hour per group end the run as limit (criterion 15)', async () => {
     const c = await setup();
     await withSystem(owner.db, (tx) =>
       tx.insert(messages).values(
@@ -514,7 +547,7 @@ describe('S3: limits and human priority', () => {
     expect((await runs(c.id))[0]?.endReason).toBe('limit');
   });
 
-  it('an attendant takes the group: the run ends and no new one starts (criteria 16, 17)', async () => {
+  it('an attendant takes the group: the run ends and no new one starts (criteria 17, 18)', async () => {
     const c = await setup();
     await say('@loja', { mentionsMe: true });
     await inX((tx) => takeConversation(tx, c.id, actor));
@@ -522,7 +555,7 @@ describe('S3: limits and human priority', () => {
     expect((await say('@loja', { mentionsMe: true, ...bruno })).out.sends).toHaveLength(0);
   });
 
-  it('two hours after an attendant or phone message no run starts (criterion 16)', async () => {
+  it('two hours after an attendant or phone message no run starts (criterion 17)', async () => {
     const c = await setup();
     await say('ok', { fromMe: true, sender: { jid: OWN_PN } });
     const { c: after } = await conv();
@@ -531,7 +564,23 @@ describe('S3: limits and human priority', () => {
     expect(c.id).toBe(after.id);
   });
 
-  it('a phone message ends the active run without holding the bot (criterion 16)', async () => {
+  it('the human window counts from the group bot_since (criterion 17, F3)', async () => {
+    await setup();
+    await say('ok', {
+      fromMe: true,
+      sender: { jid: OWN_PN },
+      timestamp: Math.floor((Date.now() - 30 * 60_000) / 1000),
+    });
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(waGroups)
+        .set({ botSince: new Date(Date.now() - 10 * 60_000) })
+        .where(eq(waGroups.jid, jid)),
+    );
+    expect((await say('@loja', { mentionsMe: true })).out.sends).toHaveLength(1);
+  });
+
+  it('a phone message ends the active run without holding the bot (criterion 17)', async () => {
     const c = await setup();
     await say('@loja', { mentionsMe: true });
     await say('deixa comigo', { fromMe: true, sender: { jid: OWN_PN } });
@@ -540,7 +589,7 @@ describe('S3: limits and human priority', () => {
     expect((await runs(c.id))[0]?.endReason).toBe('human');
   });
 
-  it('left the group or only admins write: no run (criterion 18)', async () => {
+  it('left the group or only admins write: no run (criterion 19)', async () => {
     await setup();
     await withSystem(owner.db, (tx) =>
       tx.update(waGroups).set({ announce: true, selfAdmin: false }).where(eq(waGroups.jid, jid)),
@@ -548,7 +597,7 @@ describe('S3: limits and human priority', () => {
     expect((await say('@loja', { mentionsMe: true })).out.sends).toHaveLength(0);
   });
 
-  it('unlinking a number 1:1 bot keeps group runs; switching the flow off ends them (24)', async () => {
+  it('unlinking a number 1:1 bot keeps group runs; switching the flow off ends them (21)', async () => {
     const c = await setup();
     await say('@loja', { mentionsMe: true });
     await inX((tx) => setAgentNumbers(tx, actor, flowId, [id.number]));
@@ -558,7 +607,7 @@ describe('S3: limits and human priority', () => {
     expect((await runs(c.id))[0]?.endReason).toBe('agent_off');
   });
 
-  it('idle ends the run and resolves a quiet group (criteria 23, 30)', async () => {
+  it('idle ends the run and resolves a quiet group (criteria 20, 22)', async () => {
     const c = await setup();
     const { out } = await say('@loja', { mentionsMe: true });
     const idle = out.schedule.idle;
@@ -568,7 +617,7 @@ describe('S3: limits and human priority', () => {
     expect((await conv()).c.status).toBe('resolved');
   });
 
-  it('fast replies three times end the run as loop with the hold (criterion 31)', async () => {
+  it('fast replies three times end the run as loop with the hold (criterion 23)', async () => {
     await inX((tx) =>
       updateAgent(tx, actor, flowId, {
         flow: {
@@ -595,7 +644,7 @@ describe('S3: limits and human priority', () => {
 });
 
 describe('S4: AI turns in a group', () => {
-  it('context holds only the run, no CRM tools, the participant phone (criteria 20, 21)', async () => {
+  it('context holds only the run, no CRM tools, the participant phone (criteria 26, 27)', async () => {
     const c = await setup(aiFlowId);
     // Ana also has a 1:1 chat with a CRM contact: none of it reaches the group (Must never)
     await ingestInbound(app.db, {
@@ -624,7 +673,7 @@ describe('S4: AI turns in a group', () => {
     expect(c.id).toBe((await conv()).c.id);
   });
 
-  it('100 model calls a day per group end the run as ai_budget (criterion 32)', async () => {
+  it('100 model calls a day per group end the run as ai_budget (criterion 24)', async () => {
     const c = await setup(aiFlowId);
     await withSystem(owner.db, async (tx) => {
       const [old] = await tx
@@ -668,7 +717,7 @@ describe('S4: AI turns in a group', () => {
 });
 
 describe('S5: settings', () => {
-  it('validates, audits and clears on delete (criteria 2, 25)', async () => {
+  it('validates, audits and clears on delete (criteria 2, 30)', async () => {
     const c = await setup();
     await expect(
       inX((tx) =>

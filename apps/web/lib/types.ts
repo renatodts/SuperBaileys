@@ -99,7 +99,7 @@ export interface TimelineItem {
 }
 
 /** 24-wa-groups criterion 13 */
-/** The bot of a group (25-group-bots criterion 27). */
+/** The bot of a group (25-group-bots criterion 31). */
 export interface GroupBotSettings {
   agentId: string | null;
   agentName: string | null;

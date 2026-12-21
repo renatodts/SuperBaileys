@@ -91,7 +91,7 @@ export interface BotSend {
   to: string;
   text: string;
   clientMessageId: string;
-  /** In a group: the message the reply quotes (25-group-bots criterion 8). */
+  /** In a group: the message the reply quotes (25-group-bots criterion 7). */
   quoted?: { id: string; fromMe: boolean; text: string; participant?: string };
 }
 
@@ -234,7 +234,7 @@ export async function endRun(
     .update(botRuns)
     .set({ endedAt: now, endReason: reason, state })
     .where(eq(botRuns.id, run.id));
-  // In a group (25-group-bots criterion 23): resolved only when no call to the business is left
+  // In a group (25-group-bots criterion 20): resolved only when no call to the business is left
   // unanswered; the bot stays off only after a handoff or a loop.
   const inGroup = !!c.groupId;
   const resolve = inGroup
@@ -325,7 +325,7 @@ export async function endRunsWhere(
         ...conds,
         filter.numberIds ? inArray(conversations.waNumberId, filter.numberIds) : undefined,
         filter.contactId ? eq(conversations.contactId, filter.contactId) : undefined,
-        // a number's 1:1 bot never reaches its group runs (25-group-bots criterion 24)
+        // a number's 1:1 bot never reaches its group runs (25-group-bots criterion 21)
         filter.numberIds ? isNotNull(conversations.contactId) : undefined,
       ),
     );
@@ -440,7 +440,7 @@ export async function runContext(tx: Tx, contact: Contact): Promise<RunContext> 
 }
 
 /**
- * A group run's context (25-group-bots criterion 19): the participant's WhatsApp name, no CRM
+ * A group run's context (25-group-bots criterion 25): the participant's WhatsApp name, no CRM
  * field or tag; a step that saves a field finds it missing and saves nothing.
  */
 export function groupRunContext(name: string | null): RunContext {
@@ -611,7 +611,7 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
     reason = 'limit';
   }
   if (group && texts.length > 0) {
-    // the group may not get more than its hourly bot messages (25-group-bots criterion 14)
+    // the group may not get more than its hourly bot messages (25-group-bots criterion 15)
     const left = await messagesLeft(tx, c, new Date());
     if (texts.length > left) {
       texts = texts.slice(0, left);
@@ -622,7 +622,7 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
     const quoted = group ? await quoteFor(tx, c, run, input.inputId) : null;
     out.sends = await storeTexts(tx, c, run, texts, input.inputId, to, input.aiAgentName, quoted);
   }
-  // a group run never writes a contact (25-group-bots criterion 19)
+  // a group run never writes a contact (25-group-bots criterion 25)
   if (contact && !group && (await applyEffects(tx, contact, run.agentName, result.effects))) {
     out.contactId = contact.id;
   }
@@ -758,12 +758,13 @@ async function windowOpen(tx: Tx, c: Conversation, at: Date): Promise<boolean> {
 }
 
 /**
- * Only the human part of the re-entry window (25-group-bots criterion 16): no attendant's or
+ * Only the human part of the re-entry window (25-group-bots criterion 17): no attendant's or
  * phone message in the group within 2 h, counted after `bot_since`.
  */
-async function humanWindowOpen(tx: Tx, c: Conversation, at: Date): Promise<boolean> {
+async function humanWindowOpen(tx: Tx, c: Conversation, g: Group, at: Date): Promise<boolean> {
   const from = new Date(at.getTime() - BOT_HUMAN_REENTRY_MS);
-  const since = c.botSince && c.botSince > from ? c.botSince : from;
+  // the group's own `bot_since`: picking the flow opens the window (review F3)
+  const since = g.botSince && g.botSince > from ? g.botSince : from;
   const [recentHuman] = await tx
     .select({ id: messages.id })
     .from(messages)
@@ -852,7 +853,7 @@ type Message = typeof messages.$inferSelect;
 
 /**
  * A retry of a customer message the bot already consumed (11-bot criterion 19): re-queues that
- * turn's still-pending bot messages (with their quote, 25-group-bots criterion 8) unless a human
+ * turn's still-pending bot messages (with their quote, 25-group-bots criterion 7) unless a human
  * took over or the bot was switched off, or re-queues the AI turn it owes.
  */
 async function retryConsumed(
@@ -904,7 +905,7 @@ async function retryConsumed(
   };
 }
 
-/** The group agent may answer here (25-group-bots criteria 1, 3, 18): picked, active, valid. */
+/** The group agent may answer here (25-group-bots criteria 1, 3, 19): picked, active, valid. */
 export function groupAgentServes(agent: Agent | null, g: Group): agent is Agent {
   return (
     !!agent &&
@@ -932,7 +933,7 @@ async function groupOnInbound(
     .from(waGroups)
     .where(eq(waGroups.id, c.groupId ?? NIL_UUID));
   if (!g) return none();
-  // A message from the business's phone ends the run, with no hold (criterion 16).
+  // A message from the business's phone ends the run, with no hold (criterion 17).
   if (msg.direction === 'out' && msg.authorType === 'phone') {
     const run = await activeRun(tx, c.id);
     if (!run || c.ownerType !== 'bot') return none();
@@ -963,7 +964,7 @@ async function groupOnInbound(
   const run = await activeRun(tx, c.id);
 
   if (run) {
-    // only the run's participant feeds it; everyone else is chatter (criterion 12)
+    // only the run's participant feeds it; everyone else is chatter (criterion 10)
     if (!run.participant || !ids.includes(run.participant)) return none();
     if (!fresh) return none();
     await tx.update(messages).set({ botTurnAt: now }).where(eq(messages.id, msg.id));
@@ -980,7 +981,7 @@ async function groupOnInbound(
       await endRun(tx, c, run, 'agent_off');
       return changed;
     }
-    // another bot answering at once, again and again (criterion 31)
+    // another bot answering at once, again and again (criterion 23)
     if ((await fastReplies(tx, c, run)) >= LOOP_FAST_MAX) {
       await endRun(tx, c, run, 'loop');
       return changed;
@@ -1022,13 +1023,13 @@ async function groupOnInbound(
     });
   }
 
-  // The group entry rule (criteria 1-7, 9-11, 13, 15, 16, 18).
+  // The group entry rule (criteria 1-6, 8, 9, 11, 12, 14, 16, 17, 19).
   if (!groupAgentServes(agent, g) || !fresh) return none();
   if (c.ownerType !== 'none' || c.status === 'open' || c.botHold || c.botOff) return none();
   if (!payload.mentionsMe && !hasKeyword(input, g.botKeywords)) return none();
   if (!participantAllowed(g.botParticipantMode, g.botParticipants, ids)) return none();
   if (await isOwnNumber(tx, g, ids)) return none();
-  if (!(await humanWindowOpen(tx, c, now))) return none();
+  if (!(await humanWindowOpen(tx, c, g, now))) return none();
   const participant = ids[0] as string;
   if (await entryLimit(tx, c, participant, now)) return none();
   await tx.update(messages).set({ botTurnAt: now }).where(eq(messages.id, msg.id));
@@ -1264,7 +1265,7 @@ export async function botOnIdle(appDb: Db, ref: IdleRef): Promise<BotOutcome> {
 export type { Flow };
 
 /**
- * Saves a group's bot settings (25-group-bots criteria 2, 25); a different flow, or none, ends
+ * Saves a group's bot settings (25-group-bots criteria 2, 30); a different flow, or none, ends
  * the group's active run as `agent_off` in the same transaction.
  */
 export async function saveGroupBot(
