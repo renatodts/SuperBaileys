@@ -72,6 +72,8 @@ import { z } from 'zod';
 import { auditLogin, registerAccountRoutes } from './accounts-routes.js';
 import { registerAiAdminRoutes } from './ai-admin-routes.js';
 import { type McpDiscover, registerMcpRoutes } from './ai-mcp-routes.js';
+import { registerKbRoutes } from './kb-routes.js';
+import type { PdfOptions } from './pdf-text.js';
 import type { McpOpen } from './ai-mcp-test.js';
 import { registerAiRoutes } from './ai-routes.js';
 import { createTestToolIo } from './ai-web-io.js';
@@ -109,6 +111,8 @@ export interface InboxDeps {
   /** S3 and ffmpeg for inbox media (04-inbox-media); absent in tests that do not need them. */
   media?: MediaDeps;
   /** AI connections and agents (13-ai-agents); absent in tests that do not need them. */
+  /** Tests only: another PDF script or timeout (36-knowledge-base criterion 18). */
+  kbPdf?: PdfOptions;
   ai?: {
     cfg: AiConfig;
     client: AiClient;
@@ -805,6 +809,15 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     redis,
     queuePrefix: deps.queuePrefix,
     publish,
+  });
+  // 36-knowledge-base: pages through the same guard as "Ler página" (AI_PRIVATE_HOSTS refused)
+  registerKbRoutes(app, {
+    authed,
+    scoped,
+    idParam,
+    web: deps.ai?.web ?? { privateHosts: deps.ai?.cfg.privateHosts ?? [] },
+    log: app.log,
+    ...(deps.kbPdf ? { pdf: deps.kbPdf } : {}),
   });
   if (deps.ai) {
     const { cfg, client, settingsCipher } = deps.ai;

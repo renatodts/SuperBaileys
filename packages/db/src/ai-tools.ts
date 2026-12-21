@@ -6,6 +6,8 @@ import {
   type CrmTool,
   DEFAULT_TOOLS,
   isDefaultTool,
+  KNOWLEDGE_TOOL,
+  knowledgeToolSpec,
   SKILL_TOOL,
   SKILLS_PER_AGENT,
   skillToolSpec,
@@ -20,6 +22,7 @@ import { type AuditActor, audit } from './accounts.js';
 import { readHidden } from './ai-mcp.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
+import { knowledgeTitles } from './knowledge.js';
 import {
   aiAgentSkills,
   aiGlobalSkills,
@@ -352,11 +355,21 @@ export async function toolSetup(
   const offered: string[] = offeredTools(ticked, settings, hidden?.tool).filter(
     (t) => autofill || !AUTOFILL_TOOLS.includes(t as CrmTool),
   );
+  // 36-knowledge-base criterion 8: no document, no search tool in this turn
+  const titles = offered.includes(KNOWLEDGE_TOOL) ? await knowledgeTitles(tx, companyId) : [];
+  if (titles.length === 0) {
+    const at = offered.indexOf(KNOWLEDGE_TOOL);
+    if (at >= 0) offered.splice(at, 1);
+  }
   // a global skill the agency hid is not offered; its tick stays (35-mcp-servers criterion 25)
   const skills = ticks.filter((sk) => !sk.globalId || !hidden?.skill.has(sk.globalId));
   if (skills.length > 0) offered.push(SKILL_TOOL);
   const specs: AiToolSpec[] = offered.map((t) =>
-    t === SKILL_TOOL ? skillToolSpec(skills.map((sk) => sk.name)) : toolSpec(t as ToolId),
+    t === SKILL_TOOL
+      ? skillToolSpec(skills.map((sk) => sk.name))
+      : t === KNOWLEDGE_TOOL
+        ? knowledgeToolSpec(titles)
+        : toolSpec(t as ToolId),
   );
   return { settings, offered, skills, specs, timeZone: co?.timezone ?? 'America/Sao_Paulo' };
 }

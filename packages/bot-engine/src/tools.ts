@@ -15,7 +15,15 @@ export const CRM_TOOLS = [
   'mover_negocio',
   'nota_interna',
 ] as const;
-export const DEFAULT_TOOLS = ['data_hora', 'calculadora', 'ler_pagina', 'buscar_na_web'] as const;
+export const DEFAULT_TOOLS = [
+  'data_hora',
+  'calculadora',
+  'ler_pagina',
+  'buscar_na_web',
+  'buscar_na_base',
+] as const;
+/** The knowledge base search (36-knowledge-base door 2, AD-053): id and argument are stable. */
+export const KNOWLEDGE_TOOL = 'buscar_na_base';
 export const TOOL_IDS = [...CRM_TOOLS, ...DEFAULT_TOOLS] as const;
 export type CrmTool = (typeof CRM_TOOLS)[number];
 export type DefaultTool = (typeof DEFAULT_TOOLS)[number];
@@ -169,6 +177,17 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
       'Lê o texto de uma página pública. Só funciona com links que o cliente enviou nesta conversa (um site citado, como loja.com, vale como https://loja.com) ou que a busca na web encontrou. Para um site que o cliente citou, prefira ler a página a buscar.',
     parameters: obj({ url: str('O endereço completo, com https://.') }, ['url']),
   },
+  buscar_na_base: {
+    label: 'Buscar na base',
+    about:
+      'Procura nos documentos da Base de conhecimento da empresa (precisa de pelo menos um documento).',
+    group: 'default',
+    description:
+      'Procura nos documentos da empresa (políticas, preços, catálogo, perguntas frequentes) e devolve os trechos mais relevantes. Use antes de responder perguntas sobre a empresa, os produtos ou as regras, e responda só com o que os trechos dizem.',
+    parameters: obj({ consulta: str('O que procurar, com as palavras principais da pergunta.') }, [
+      'consulta',
+    ]),
+  },
   buscar_na_web: {
     label: 'Busca na web',
     about: 'Pesquisa na internet e traz os 5 primeiros resultados.',
@@ -191,6 +210,16 @@ export function toolLabel(name: string): string {
 export function toolSpec(id: ToolId): AiToolSpec {
   const t = TOOLS[id];
   return { name: id, description: t.description, parameters: t.parameters };
+}
+
+/** `buscar_na_base` with the company's document titles (36-knowledge-base criterion 8). */
+export function knowledgeToolSpec(titles: readonly string[]): AiToolSpec {
+  const t = TOOLS.buscar_na_base;
+  return {
+    name: KNOWLEDGE_TOOL,
+    description: `${t.description} Documentos: ${titles.join(', ')}.`,
+    parameters: t.parameters,
+  };
 }
 
 export function skillToolSpec(names: string[]): AiToolSpec {
@@ -351,6 +380,8 @@ export interface ExecutorDeps {
   crm: (tool: CrmTool, args: Record<string, string>) => Promise<ToolOutcome>;
   readPage: (url: string) => Promise<ToolOutcome>;
   search: (query: string) => Promise<ToolOutcome>;
+  /** `buscar_na_base`: the company's passages for the query (36-knowledge-base criterion 9). */
+  knowledge?: (query: string) => Promise<ToolOutcome>;
   /** An offered `mcp_` tool with its JSON arguments (35-mcp-servers criterion 15). */
   mcp?: (name: string, args: Record<string, unknown>) => Promise<ToolOutcome>;
 }
@@ -429,6 +460,10 @@ export function createToolExecutor(deps: ExecutorDeps) {
       out = { content: r, ok: !r.startsWith('erro:') };
     } else if (name === 'ler_pagina') out = await deps.readPage((args.url ?? '').trim());
     else if (name === 'buscar_na_web') out = await deps.search((args.consulta ?? '').trim());
+    else if (name === KNOWLEDGE_TOOL) {
+      if (!deps.knowledge) return { content: ERR_UNAVAILABLE, ok: false };
+      out = await deps.knowledge((args.consulta ?? '').trim());
+    }
     else if (isCrmTool(name)) out = await deps.crm(name, args);
     else return { content: ERR_UNAVAILABLE, ok: false };
     return { ...out, content: cutResult(out.content, TOOL_RESULT_MAX) };

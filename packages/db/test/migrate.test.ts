@@ -71,6 +71,8 @@ describe('runMigrations (criterion 8)', () => {
       'custom_fields',
       'deals',
       'invitations',
+      'kb_chunks',
+      'kb_documents',
       'mcp_servers',
       'messages',
       'password_resets',

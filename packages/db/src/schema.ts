@@ -970,3 +970,56 @@ export const aiSettings = pgTable('ai_settings', {
   searchMonthlyInstance: integer('search_monthly_instance').notNull().default(1000),
   updatedAt: updatedAt(),
 });
+
+// Knowledge base of AI agents (36-knowledge-base door 1, AD-053). RLS, composite FKs and CHECKs
+// live in the hand-written migration `0036_knowledge_base_rls.sql`.
+
+const tsvector = customType<{ data: string; driverData: string }>({ dataType: () => 'tsvector' });
+
+/** A company's document: pasted text, a PDF's text or a public page's text (criteria 2, 16, 19). */
+export const kbDocuments = pgTable(
+  'kb_documents',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    title: text('title').notNull(),
+    /** `text`, `pdf` or `page`. */
+    source: text('source').notNull(),
+    fileName: text('file_name'),
+    url: text('url'),
+    content: text('content').notNull(),
+    chars: integer('chars').notNull(),
+    chunks: integer('chunks').notNull(),
+    /** The content was cut at the per-document limit (criterion 18). */
+    truncated: boolean('truncated').notNull().default(false),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('kb_documents_title_key').on(t.companyId, sql`lower(${t.title})`),
+    uniqueIndex('kb_documents_id_tenant_key').on(t.id, t.agencyId, t.companyId),
+    index('kb_documents_company_idx').on(t.companyId),
+  ],
+);
+
+/** A searchable passage of a document (criterion 5); `tsv` from `searchForm` (criterion 9). */
+export const kbChunks = pgTable(
+  'kb_chunks',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    position: integer('position').notNull(),
+    text: text('text').notNull(),
+    tsv: tsvector('tsv').notNull(),
+  },
+  (t) => [
+    uniqueIndex('kb_chunks_position_key').on(t.documentId, t.position),
+    index('kb_chunks_company_idx').on(t.companyId),
+    index('kb_chunks_tsv_idx').using('gin', t.tsv),
+  ],
+);
