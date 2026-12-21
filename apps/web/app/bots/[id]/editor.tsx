@@ -1,5 +1,6 @@
 'use client';
 
+import { ChipsInput, chipLabels, chipsOf, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   type AgentDetail,
@@ -9,12 +10,14 @@ import {
   ENTRY_LABEL,
   type EntryMode,
   type Flow,
+  HOURS_FORMAT_TEXT,
   newStepId,
   PROBLEM_TEXT,
   type Problem,
   parseKeywords,
   parseRanges,
-  rangesText,
+  RANGES_MAX,
+  rangeError,
   removeStep,
   STEP_LABEL,
   type Step,
@@ -37,13 +40,13 @@ interface Draft {
   mode: EntryMode;
   minutes: string;
   timezone: string;
-  hours: Record<string, string>;
+  hours: Record<string, string[]>;
   maxMessages: string;
   reentryHours: string;
   simulate: boolean;
   delayMin: string;
   delayMax: string;
-  keywords: string;
+  keywords: string[];
 }
 
 function draftOf(a: AgentDetail): Draft {
@@ -53,13 +56,13 @@ function draftOf(a: AgentDetail): Draft {
     mode: a.entry.mode,
     minutes: String(a.entry.minutes ?? 5),
     timezone: a.entry.timezone,
-    hours: Object.fromEntries(WEEKDAYS.map((d) => [d.key, rangesText(a.entry.hours[d.key])])),
+    hours: Object.fromEntries(WEEKDAYS.map((d) => [d.key, a.entry.hours[d.key] ?? []])),
     maxMessages: String(a.maxMessages),
     reentryHours: String(a.reentryHours),
     simulate: a.simulate.on,
     delayMin: String(a.simulate.minSeconds),
     delayMax: String(a.simulate.maxSeconds),
-    keywords: a.handoffKeywords.join(', '),
+    keywords: a.handoffKeywords,
   };
 }
 
@@ -116,7 +119,10 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   }, [load]);
 
   const hoursProblem = useMemo(
-    () => (draft ? WEEKDAYS.some((d) => parseRanges(draft.hours[d.key] ?? '') === null) : false),
+    () =>
+      draft
+        ? WEEKDAYS.some((d) => parseRanges((draft.hours[d.key] ?? []).join(',')) === null)
+        : false,
     [draft],
   );
 
@@ -170,9 +176,9 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     if (!draft) return;
     const hours: Record<string, string[]> = {};
     for (const d of WEEKDAYS) {
-      const r = parseRanges(draft.hours[d.key] ?? '');
+      const r = parseRanges((draft.hours[d.key] ?? []).join(','));
       if (r === null) {
-        setError('Horário inválido: use o formato 08:00-18:00, separado por vírgulas.');
+        setError(HOURS_FORMAT_TEXT);
         return;
       }
       if (r.length > 0) hours[d.key] = r;
@@ -200,7 +206,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 maxSeconds: Number(draft.delayMax),
               }
             : { ...(agent as AgentDetail).simulate, on: false },
-          handoffKeywords: parseKeywords(draft.keywords),
+          handoffKeywords: parseKeywords(draft.keywords.join(',')),
         },
       });
       const a = await api<AgentDetail>(`/bot-agents/${id}`);
@@ -267,15 +273,12 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
           </div>
           {canManage && (
             <div className="row-actions">
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={agent.active}
-                  disabled={busy}
-                  onChange={(e) => void setActive(e.target.checked)}
-                />
-                Ativo
-              </label>
+              <Switch
+                label="Ativo"
+                checked={agent.active}
+                busy={busy}
+                onChange={(next) => void setActive(next)}
+              />
               <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
                 Salvar
               </button>
@@ -352,17 +355,12 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
               </small>
             </label>
             <div className="wide simulate">
-              <label className="check">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  aria-checked={draft.simulate}
-                  checked={draft.simulate}
-                  onChange={(e) => set({ simulate: e.target.checked })}
-                  aria-describedby="simulate-help"
-                />
-                Simular atendente
-              </label>
+              <Switch
+                label="Simular atendente"
+                checked={draft.simulate}
+                onChange={(next) => set({ simulate: next })}
+                describedBy="simulate-help"
+              />
               <small id="simulate-help" className="muted">
                 Responde com uma pausa e mostra “digitando…” antes de cada mensagem, como uma
                 pessoa.
@@ -394,14 +392,15 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 </div>
               )}
             </div>
-            <label className="wide">
-              Palavras que chamam um atendente
-              <input
-                value={draft.keywords}
-                onChange={(e) => set({ keywords: e.target.value })}
+            <div className="wide chips-field">
+              <span className="field-label">Palavras que chamam um atendente</span>
+              <ChipsInput
+                label="Palavras que chamam um atendente"
+                items={chipsOf(draft.keywords)}
+                onChange={(items) => set({ keywords: chipLabels(items) })}
                 placeholder="atendente, humano, pessoa"
               />
-            </label>
+            </div>
           </div>
           {draft.mode === 'off_hours' && (
             <fieldset className="hours">
@@ -411,21 +410,24 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 <input value={draft.timezone} onChange={(e) => set({ timezone: e.target.value })} />
               </label>
               {WEEKDAYS.map((d) => {
-                const bad = parseRanges(draft.hours[d.key] ?? '') === null;
                 return (
-                  <label key={d.key}>
-                    {d.label}
-                    <input
-                      value={draft.hours[d.key] ?? ''}
+                  <div key={d.key} className="chips-field">
+                    <span className="field-label">{d.label}</span>
+                    <ChipsInput
+                      label={d.label}
+                      items={chipsOf(draft.hours[d.key] ?? [])}
+                      onChange={(items) =>
+                        set({ hours: { ...draft.hours, [d.key]: chipLabels(items) } })
+                      }
                       placeholder="Fechado"
-                      aria-invalid={bad}
-                      onChange={(e) => set({ hours: { ...draft.hours, [d.key]: e.target.value } })}
+                      validate={rangeError}
+                      max={RANGES_MAX}
                     />
-                  </label>
+                  </div>
                 );
               })}
               <p className="muted">
-                Ex.: 08:00-12:00, 13:00-18:00. Um dia em branco fica fechado o dia todo.
+                Ex.: 08:00-12:00 e 13:00-18:00. Um dia em branco fica fechado o dia todo.
               </p>
               {hoursProblem && <p className="error">Confira os horários marcados.</p>}
             </fieldset>
@@ -444,20 +446,17 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
             <ul className="number-picks">
               {agent.companyNumbers.map((n) => (
                 <li key={n.id}>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={linked.has(n.id)}
-                      disabled={!canManage}
-                      onChange={(e) => {
-                        const next = new Set(linked);
-                        if (e.target.checked) next.add(n.id);
-                        else next.delete(n.id);
-                        setLinked(next);
-                      }}
-                    />
-                    {n.label}
-                  </label>
+                  <Switch
+                    label={n.label}
+                    checked={linked.has(n.id)}
+                    disabled={!canManage}
+                    onChange={(on) => {
+                      const next = new Set(linked);
+                      if (on) next.add(n.id);
+                      else next.delete(n.id);
+                      setLinked(next);
+                    }}
+                  />
                   {n.agentId && n.agentId !== agent.id && (
                     <span className="muted"> (ligado a outro agente: será movido)</span>
                   )}
@@ -512,7 +511,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
             companyId={agent.companyId}
             flow={draft.flow}
             maxMessages={Number(draft.maxMessages) || 20}
-            keywords={parseKeywords(draft.keywords)}
+            keywords={parseKeywords(draft.keywords.join(','))}
           />
         </div>
 
@@ -957,14 +956,11 @@ function StepCard({
             {text('Mensagem de despedida (opcional)', step.text, false, (v) =>
               onChange({ ...step, text: v }),
             )}
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={step.resolve === true}
-                onChange={(e) => onChange({ ...step, resolve: e.target.checked })}
-              />
-              Resolver a conversa
-            </label>
+            <Switch
+              label="Resolver a conversa"
+              checked={step.resolve === true}
+              onChange={(next) => onChange({ ...step, resolve: next })}
+            />
           </>
         )}
       </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { SidePanel, SortableList } from '@superbaileys/ui';
+import { ChipsInput, chipLabels, chipsOf, SidePanel, SortableList } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import {
@@ -12,6 +12,7 @@ import {
 } from '../../lib/crm';
 import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
+import { useCompanyChoice } from '../company-choice';
 import { ConfirmButton, ErrorLine, Modal } from '../ui';
 import { errorOf } from './tags';
 
@@ -21,6 +22,7 @@ function useFields(companyId: string) {
   const [fields, setFields] = useState<CompanyField[] | null>(null);
   const load = useCallback(async () => {
     try {
+      if (!companyId) return;
       setFields(await api<CompanyField[]>(`/custom-fields?companyId=${companyId}`));
     } catch {
       setFields([]);
@@ -171,27 +173,34 @@ export function FieldsEditor({
 }
 
 /** The "Campos" tab (criteria 22-25): company admins and masters only. */
-export function FieldsAdmin({ companies }: { companies: Me['companies'] }) {
-  const [companyId, setCompanyId] = useState(companies[0]?.id ?? '');
+/** A select field's options may hold commas ("Campinas, SP"): only a line break splits them (break H4). */
+const OPTION_SEPARATORS = ['\n'];
+
+export function FieldsAdmin({ companies, userId }: { companies: Me['companies']; userId: string }) {
+  const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const { fields, reload } = useFields(companyId);
   const [error, setError] = useState<string | null>(null);
   const [label, setLabel] = useState('');
   const [key, setKey] = useState('');
   const [keyTouched, setKeyTouched] = useState(false);
   const [type, setType] = useState<FieldDef['type']>('text');
-  const [options, setOptions] = useState('');
+  const [options, setOptions] = useState<string[]>([]);
   // the field open in the side panel and its form (41-base-components criterion 9)
   const [editing, setEditing] = useState<string | null>(null);
-  const [draft, setDraft] = useState({ label: '', options: '' });
+  const [draft, setDraft] = useState<{ label: string; options: string[] }>({
+    label: '',
+    options: [],
+  });
   const [askDiscard, setAskDiscard] = useState<string | null>(null);
   const editingField = fields?.find((f) => f.id === editing) ?? null;
   const dirty =
     !!editingField &&
     (draft.label !== editingField.label ||
-      (editingField.type === 'select' && draft.options !== editingField.options.join('\n')));
+      (editingField.type === 'select' &&
+        draft.options.join('\n') !== editingField.options.join('\n')));
 
   function openEditor(f: CompanyField) {
-    setDraft({ label: f.label, options: f.options.join('\n') });
+    setDraft({ label: f.label, options: f.options });
     setEditing(f.id);
   }
 
@@ -214,12 +223,6 @@ export function FieldsAdmin({ companies }: { companies: Me['companies'] }) {
     }
   }
 
-  const optionList = (text: string) =>
-    text
-      .split('\n')
-      .map((o) => o.trim())
-      .filter(Boolean);
-
   async function create(e: React.FormEvent) {
     e.preventDefault();
     const ok = await run(() =>
@@ -230,7 +233,7 @@ export function FieldsAdmin({ companies }: { companies: Me['companies'] }) {
           key,
           label,
           type,
-          ...(type === 'select' ? { options: optionList(options) } : {}),
+          ...(type === 'select' ? { options } : {}),
         },
       }),
     );
@@ -238,7 +241,7 @@ export function FieldsAdmin({ companies }: { companies: Me['companies'] }) {
       setLabel('');
       setKey('');
       setKeyTouched(false);
-      setOptions('');
+      setOptions([]);
       setType('text');
     }
   }
@@ -252,7 +255,7 @@ export function FieldsAdmin({ companies }: { companies: Me['companies'] }) {
         method: 'PATCH',
         body: {
           label: draft.label,
-          ...(f.type === 'select' ? { options: optionList(draft.options) } : {}),
+          ...(f.type === 'select' ? { options: draft.options } : {}),
         },
       }),
     );
@@ -315,15 +318,16 @@ export function FieldsAdmin({ companies }: { companies: Me['companies'] }) {
           </select>
         </label>
         {type === 'select' && (
-          <label>
-            Opções (uma por linha)
-            <textarea
-              required
-              rows={3}
-              value={options}
-              onChange={(e) => setOptions(e.target.value)}
+          <div className="chips-field">
+            <span className="field-label">Opções</span>
+            <ChipsInput
+              label="Opções"
+              items={chipsOf(options)}
+              separators={OPTION_SEPARATORS}
+              placeholder="Digite uma opção e tecle Enter"
+              onChange={(items) => setOptions(chipLabels(items))}
             />
-          </label>
+          </div>
         )}
         <button className="primary" type="submit">
           Criar campo
@@ -433,15 +437,16 @@ export function FieldsAdmin({ companies }: { companies: Me['companies'] }) {
                   {FIELD_TYPES.find((t) => t.value === editingField.type)?.label}
                 </p>
                 {editingField.type === 'select' && (
-                  <label>
-                    Opções (uma por linha)
-                    <textarea
-                      required
-                      rows={6}
-                      value={draft.options}
-                      onChange={(e) => setDraft((d) => ({ ...d, options: e.target.value }))}
+                  <div className="chips-field">
+                    <span className="field-label">Opções</span>
+                    <ChipsInput
+                      label="Opções"
+                      items={chipsOf(draft.options)}
+                      separators={OPTION_SEPARATORS}
+                      placeholder="Digite uma opção e tecle Enter"
+                      onChange={(items) => setDraft((d) => ({ ...d, options: chipLabels(items) }))}
                     />
-                  </label>
+                  </div>
                 )}
               </form>
             )}

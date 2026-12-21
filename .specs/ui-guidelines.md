@@ -54,6 +54,17 @@ All of them come from `@superbaileys/ui`.
    scrolls sideways at 820 px or less; only that row scrolls sideways, never the page.
 5. `Card`: a titled region of a settings or editor page, with an optional one-line description
    and actions in the header. Use it instead of a bare `section` with an `h2`.
+6. `Switch`: anything a person turns on or off (a tool, "Ativo", "Mostrar para a agência").
+   Added by 48-screen-layout (AD-062): no checkbox in the panel; `busy` while the api answers,
+   and an optional one-line `description` under the label. Radios and selects stay as they are.
+7. `ChipsInput`: a list of short values (keywords, hours, fields, select options, tags). A
+   separator (comma or Enter by default, per field) turns the text into a chip; paste splits;
+   Backspace on an empty box removes the last chip. `restricted` with `suggestions` picks only
+   existing items and keeps their DB ids (tags, CRM fields). `validate` marks a bad chip in red.
+8. `Menu`: secondary actions behind one button (the phone chat header's "Mais opções"). Arrows,
+   Home and End move, Esc closes and returns focus; a toggle is a `menuitemcheckbox`.
+9. Company pickers open on the company the person used last (stored per user in the browser),
+   unless a link names one; then the default company; then the first.
 
 ## Focus
 

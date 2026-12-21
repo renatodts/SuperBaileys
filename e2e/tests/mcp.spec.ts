@@ -199,7 +199,7 @@ test('an agent ticks a global MCP tool and "Testar" simulates it (12, 20, 31)', 
     await page.goto(`/bots/ai/${id}`);
     const section = page.getByRole('region', { name: 'Ferramentas MCP' });
     await expect(section).toContainText('O servidor recebe o que o agente enviar');
-    await section.getByRole('checkbox', { name: /^Consultar estoque/ }).check();
+    await section.getByRole('switch', { name: /^Consultar estoque/ }).check();
     await page.getByRole('button', { name: 'Salvar' }).click();
     await expect(page.getByRole('status').first()).toHaveText('Salvo.');
 
@@ -224,7 +224,7 @@ test('a master hides a default tool for the agency on Bots › AI connections (3
   try {
     await page.goto('/bots/connections');
     const panel = page.getByRole('region', { name: 'Ferramentas padrão da agência' });
-    const calc = panel.getByRole('checkbox', { name: /^Calculadora/ });
+    const calc = panel.getByRole('switch', { name: /^Calculadora/ });
     await expect(calc).toBeChecked();
     // the box changes only once the api answered, so click and wait instead of uncheck()
     await calc.click();

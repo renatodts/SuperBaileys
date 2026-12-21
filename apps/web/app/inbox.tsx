@@ -1,5 +1,6 @@
 'use client';
 
+import { Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { resolveChoice } from '../lib/bots';
@@ -1062,14 +1063,12 @@ function Chat({
         </div>
         <div className="actions">
           {showMarkReadBox(detail, me.user.id) && (
-            <label className="mark-read">
-              <input
-                type="checkbox"
-                checked={markRead}
-                onChange={(e) => void toggleMarkRead(e.target.checked)}
-              />{' '}
-              {MARK_READ_LABEL}
-            </label>
+            <Switch
+              className="mark-read"
+              label={MARK_READ_LABEL}
+              checked={markRead}
+              onChange={(next) => void toggleMarkRead(next)}
+            />
           )}
           {detail.contact && (
             <ChatDeals
@@ -1318,18 +1317,20 @@ function Chat({
             </span>
           ) : (
             <Tip label="Nota interna: só a equipe vê">
-              <label className="note-toggle">
-                <input
-                  type="checkbox"
-                  checked={noteMode}
-                  onChange={(e) => {
-                    setNoteMode(e.target.checked);
-                    focusBox();
-                  }}
-                />{' '}
-                <Icon name="note" size={16} />
-                Nota interna
-              </label>
+              <Switch
+                className="note-toggle"
+                label={
+                  <>
+                    <Icon name="note" size={16} />
+                    Nota interna
+                  </>
+                }
+                checked={noteMode}
+                onChange={(next) => {
+                  setNoteMode(next);
+                  focusBox();
+                }}
+              />
             </Tip>
           )}
           <span className="spacer" />
@@ -1709,14 +1710,7 @@ function ResolveBotDialog({
       <div className="resolve-bot">
         <strong>Deixar o bot atender quando o cliente voltar?</strong>
         {off && <p className="muted">O bot está desligado nesta conversa.</p>}
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={remember}
-            onChange={(e) => setRemember(e.target.checked)}
-          />
-          Lembrar minha escolha
-        </label>
+        <Switch label="Lembrar minha escolha" checked={remember} onChange={setRemember} />
         <div className="row-actions">
           <button type="button" onClick={onCancel}>
             Cancelar

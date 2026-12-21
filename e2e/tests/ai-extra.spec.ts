@@ -35,14 +35,14 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
     .getByRole('button', { name: 'Contato', exact: true })
     .click();
   const panel = page.getByRole('complementary', { name: 'Contato' });
-  const contactSwitch = panel.getByRole('checkbox', { name: 'IA não altera este contato' });
+  const contactSwitch = panel.getByRole('switch', { name: 'IA não altera este contato' });
   await expect(contactSwitch).not.toBeChecked();
   await contactSwitch.click();
   await expect(contactSwitch).toBeChecked();
 
   // the company switch turns it off for everyone; the contact's own choice is kept
   await page.goto('/bots/ai');
-  const companySwitch = page.getByRole('checkbox', { name: 'Preenchimento automático pela IA' });
+  const companySwitch = page.getByRole('switch', { name: 'Preenchimento automático pela IA' });
   if ((await page.getByLabel('Empresa').count()) > 0) {
     await page.getByLabel('Empresa').selectOption({ label: 'Riviera' });
   }
@@ -58,7 +58,7 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
     .click();
   const again = page
     .getByRole('complementary', { name: 'Contato' })
-    .getByRole('checkbox', { name: 'IA não altera este contato' });
+    .getByRole('switch', { name: 'IA não altera este contato' });
   await expect(again).toBeDisabled();
   await expect(
     page.getByText('Desligado para toda a empresa em Bots › Agentes de IA.'),
@@ -78,7 +78,7 @@ test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
     .click();
   const last = page
     .getByRole('complementary', { name: 'Contato' })
-    .getByRole('checkbox', { name: 'IA não altera este contato' });
+    .getByRole('switch', { name: 'IA não altera este contato' });
   await expect(last).toBeChecked();
   await last.click();
   await expect(last).not.toBeChecked();

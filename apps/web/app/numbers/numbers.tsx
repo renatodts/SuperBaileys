@@ -18,6 +18,7 @@ import {
 } from '../../lib/history';
 import type { Me } from '../../lib/types';
 import { NumbersBanner, TopBar, useNumbers, useRealtime } from '../chrome';
+import { useCompanyChoice } from '../company-choice';
 import { Modal } from '../ui';
 import { Icon } from '../visual';
 
@@ -42,6 +43,8 @@ export function Numbers({ me }: { me: Me }) {
   );
 
   const adminCompanies = me.companies.filter((c) => c.role === 'admin');
+  // 48-screen-layout criterion 11: the remembered company is pre-selected
+  const [addCompany, setAddCompany] = useCompanyChoice(me.user.id, adminCompanies);
 
   async function run(fn: () => Promise<unknown>) {
     setError(null);
@@ -86,7 +89,13 @@ export function Numbers({ me }: { me: Me }) {
           <form className="inline" onSubmit={add} aria-label="Adicionar número">
             <label>
               Empresa
-              <select name="companyId" aria-label="Empresa" required>
+              <select
+                name="companyId"
+                aria-label="Empresa"
+                required
+                value={addCompany}
+                onChange={(e) => setAddCompany(e.target.value)}
+              >
                 {adminCompanies.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}

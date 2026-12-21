@@ -1,5 +1,6 @@
 'use client';
 
+import { Switch } from '@superbaileys/ui';
 import { useState } from 'react';
 import { api } from '../../lib/client';
 
@@ -29,16 +30,13 @@ export function BotSwitch({
   }
   return (
     <div className="bot-switch">
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={disabled}
-          disabled={busy}
-          onChange={(e) => void toggle(e.target.checked)}
-        />
-        Não usar bot
-      </label>
-      <span className="muted">O bot nunca responde a este contato.</span>
+      <Switch
+        label="Não usar bot"
+        description="O bot nunca responde a este contato."
+        checked={disabled}
+        busy={busy}
+        onChange={(next) => void toggle(next)}
+      />
       {error && (
         <span className="error" role="alert">
           {error}
@@ -79,20 +77,18 @@ export function AiAutofillSwitch({
   }
   return (
     <div className="bot-switch">
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={off || !companyOn}
-          disabled={busy || !companyOn}
-          onChange={(e) => void toggle(e.target.checked)}
-        />
-        IA não altera este contato
-      </label>
-      <span className="muted">
-        {companyOn
-          ? 'O bot continua respondendo, mas a IA não salva campos nem mexe em etiquetas.'
-          : 'Desligado para toda a empresa em Bots › Agentes de IA.'}
-      </span>
+      <Switch
+        label="IA não altera este contato"
+        description={
+          companyOn
+            ? 'O bot continua respondendo, mas a IA não salva campos nem mexe em etiquetas.'
+            : 'Desligado para toda a empresa em Bots › Agentes de IA.'
+        }
+        checked={off || !companyOn}
+        busy={busy}
+        disabled={!companyOn}
+        onChange={(next) => void toggle(next)}
+      />
       {error && (
         <span className="error" role="alert">
           {error}

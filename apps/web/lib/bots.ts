@@ -288,6 +288,17 @@ export function parseRanges(input: string): string[] | null {
 
 export const rangesText = (r: string[] | undefined) => (r ?? []).join(', ');
 
+/** The one opening-hours error (48-screen-layout PO condition 2). */
+export const HOURS_FORMAT_TEXT = 'Use o formato 08:00-18:00.';
+
+/** At most four ranges a day (the limit of `parseRanges`). */
+export const RANGES_MAX = 4;
+
+/** The error of one opening-hours chip, or null when it is a valid range (criterion 8). */
+export function rangeError(label: string): string | null {
+  return parseRanges(label)?.length === 1 ? null : HOURS_FORMAT_TEXT;
+}
+
 /** "atendente, humano" -> trimmed, deduplicated keywords. */
 export function parseKeywords(input: string): string[] {
   const out: string[] = [];
