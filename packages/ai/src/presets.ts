@@ -29,6 +29,11 @@ export interface Preset {
    * document the field, so its preset leaves it out (39-mistral-preset, AD-055).
    */
   transcribeResponseFormat?: boolean;
+  /**
+   * Audio is converted to this format before `/audio/transcriptions` (AD-056): Mistral refused a
+   * real WhatsApp voice note (Ogg/Opus) and documents only MP3 and WAV by name.
+   */
+  transcribeAs?: 'mp3';
 }
 
 export const PRESETS: readonly Preset[] = [
@@ -76,6 +81,7 @@ export const PRESETS: readonly Preset[] = [
     // Mistral recommends 0 to 0.7 and documents no maximum: cap conservatively
     temperatureMax: 1,
     transcribeResponseFormat: false,
+    transcribeAs: 'mp3',
   },
   {
     id: 'litellm',

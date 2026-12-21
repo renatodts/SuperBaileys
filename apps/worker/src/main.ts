@@ -17,8 +17,9 @@ import { createS3, type MediaStore, s3MediaStore } from '@superbaileys/shared';
 import { Redis } from 'ioredis';
 import { createBotAiClient, startBotAiWorker, webOptions, webTools } from './bot-ai.js';
 import { mcpTurnOptions } from './bot-mcp.js';
+import { createAudioToMp3 } from './ffmpeg.js';
 import { startSystemWorker } from './system.js';
-import { createTranscribeClient, startTranscribeWorker } from './transcribe.js';
+import { createTranscribeClient, startTranscribeWorker, TranscribeRetry } from './transcribe.js';
 import { redisRealtime, startWaWorkers } from './wa.js';
 
 const logger = createLogger('worker');
@@ -117,11 +118,19 @@ runMain(logger, async () => {
     realtime: redisRealtime(redis),
     cipher: createSecretCipher(config.APP_SECRET, 'ai_connections/v1'),
     client: createTranscribeClient(config.AI_PRIVATE_HOSTS, config.AI_TIMEOUT_MS),
+    toMp3: createAudioToMp3({ timeoutMs: 30_000 }),
     store,
   });
-  transcribeWorker.on('failed', (job, err) =>
-    logger.warn({ queue: transcribeWorker.name, jobId: job?.id, err: err?.name }, 'job failed'),
-  );
+  transcribeWorker.on('failed', (job, err) => {
+    const retry =
+      err instanceof TranscribeRetry
+        ? { code: err.code, httpStatus: err.httpStatus, providerMessage: err.providerMessage }
+        : {};
+    logger.warn(
+      { queue: transcribeWorker.name, jobId: job?.id, err: err?.name, ...retry },
+      'job failed',
+    );
+  });
   transcribeWorker.on('completed', (job, r) => {
     const d = job.data as { messageId?: string; companyId?: string };
     logger.info(
