@@ -270,6 +270,8 @@ The group's name, description and participants stay current, and the panel shows
     own JID or LID; `quotedParticipant` = `contextInfo.participant`. The timeline SHALL render each
     `@<digits>` of the text whose JID is in `mentions` as a mention chip with the resolved name
     (criterion 6 order), and a message that mentions the business SHALL be highlighted.
+
+    Refined by 44-mention-preview: the chat list preview names each mention with the same rule.
 17. WHEN an attendant types `@` in the composer of a group conversation THEN a list SHALL show
     "Todos" first and then the participants (filtered by what follows `@`, by name or digits); Up,
     Down, Enter or Tab and Escape SHALL work, and clicking an item works too. Picking a participant

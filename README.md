@@ -141,6 +141,13 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   reply. After a run ends, the bot waits the agent's **Voltar a atender depois de** hours (default
   12) before it answers that conversation again, and never starts more than 3 runs a day in one
   conversation (AD-050).
+- **Simular atendente** (per flow, off by default, AD-059) makes the bot answer like a person:
+  each reply waits a random time between the flow's **Esperar de** and **até** seconds (1 to 120),
+  shows "typing…" on the customer's phone for a time that fits the text, and a turn with several
+  texts arrives as separate messages. The panel shows each planned reply with "Bot aguardando" or
+  "Bot digitando…"; when a person takes, moves or answers the conversation, or the bot is switched
+  off, the planned replies are not sent. It covers the flow's AI chat answers and group bots too;
+  Testar answers at once.
 - **Reports** (`/bots/reports`, AD-050) show, per flow and period (last 7, 30 or 90 days or
   custom dates, in the company's time zone), how many runs each flow had, finished, handed off,
   ended without an answer or with an error, lost to an attendant or were interrupted. Group by
@@ -405,6 +412,13 @@ linking any client's number, and after every Baileys upgrade, run this on a test
     scrolling until the panel says there is nothing older, and note how many requests it took.
     Turn the phone's internet off and scroll up another conversation: after about a minute the
     panel offers to try again. Report how the phone answered when nothing older existed.
+11. Simular atendente (43-bot-typing): turn it on in a flow linked to the test number with a wait
+    of 10 to 15 seconds. Write from the other phone: for about 10 seconds nothing happens, then
+    the chat shows "digitando…" (typing) for a few seconds and the bot's messages arrive one by
+    one. The panel shows "Bot aguardando" and then "Bot digitando…" under each. Write again and
+    click **Assumir** while the bot is waiting: its planned reply never arrives. Check that the
+    business phone still gets notifications (the number never shows as online). Report whether
+    "digitando…" showed on the customer's phone.
 
 ## Contributing
 

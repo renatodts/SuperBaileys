@@ -40,6 +40,9 @@ interface Draft {
   hours: Record<string, string>;
   maxMessages: string;
   reentryHours: string;
+  simulate: boolean;
+  delayMin: string;
+  delayMax: string;
   keywords: string;
 }
 
@@ -53,6 +56,9 @@ function draftOf(a: AgentDetail): Draft {
     hours: Object.fromEntries(WEEKDAYS.map((d) => [d.key, rangesText(a.entry.hours[d.key])])),
     maxMessages: String(a.maxMessages),
     reentryHours: String(a.reentryHours),
+    simulate: a.simulate.on,
+    delayMin: String(a.simulate.minSeconds),
+    delayMax: String(a.simulate.maxSeconds),
     keywords: a.handoffKeywords.join(', '),
   };
 }
@@ -186,6 +192,14 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
           },
           maxMessages: Number(draft.maxMessages),
           reentryHours: Number(draft.reentryHours),
+          // switched off, the hidden range fields keep the saved values (review note)
+          simulate: draft.simulate
+            ? {
+                on: true,
+                minSeconds: Number(draft.delayMin),
+                maxSeconds: Number(draft.delayMax),
+              }
+            : { ...(agent as AgentDetail).simulate, on: false },
           handoffKeywords: parseKeywords(draft.keywords),
         },
       });
@@ -337,6 +351,49 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 após esse tempo.
               </small>
             </label>
+            <div className="wide simulate">
+              <label className="check">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-checked={draft.simulate}
+                  checked={draft.simulate}
+                  onChange={(e) => set({ simulate: e.target.checked })}
+                  aria-describedby="simulate-help"
+                />
+                Simular atendente
+              </label>
+              <small id="simulate-help" className="muted">
+                Responde com uma pausa e mostra “digitando…” antes de cada mensagem, como uma
+                pessoa.
+              </small>
+              {draft.simulate && (
+                <div className="simulate-range">
+                  <label>
+                    Esperar de (segundos)
+                    <input
+                      type="number"
+                      min={1}
+                      max={120}
+                      step={1}
+                      value={draft.delayMin}
+                      onChange={(e) => set({ delayMin: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    até (segundos)
+                    <input
+                      type="number"
+                      min={1}
+                      max={120}
+                      step={1}
+                      value={draft.delayMax}
+                      onChange={(e) => set({ delayMax: e.target.value })}
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
             <label className="wide">
               Palavras que chamam um atendente
               <input

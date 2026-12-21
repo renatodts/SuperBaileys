@@ -1,5 +1,5 @@
 {
-  "id": "f15add06-de58-439e-b63d-6bf18c1d9233",
+  "id": "02eaa0a7-3996-46bc-99f4-9d41ed36023a",
   "prevId": "64df5d40-5387-4e7d-8a1d-29b4b84497fe",
   "version": "7",
   "dialect": "postgresql",
@@ -55,13 +55,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "is_default": {
-          "name": "is_default",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -104,22 +97,6 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "agencies_default_key": {
-          "name": "agencies_default_key",
-          "columns": [
-            {
-              "expression": "(true)",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"agencies\".\"is_default\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1743,6 +1720,27 @@
           "notNull": true,
           "default": 12
         },
+        "simulate_typing": {
+          "name": "simulate_typing",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "reply_delay_min_s": {
+          "name": "reply_delay_min_s",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 3
+        },
+        "reply_delay_max_s": {
+          "name": "reply_delay_max_s",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 12
+        },
         "handoff_keywords": {
           "name": "handoff_keywords",
           "type": "text[]",
@@ -2028,13 +2026,6 @@
           "notNull": true,
           "default": true
         },
-        "is_default": {
-          "name": "is_default",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2062,22 +2053,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "companies_default_key": {
-          "name": "companies_default_key",
-          "columns": [
-            {
-              "expression": "agency_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"companies\".\"is_default\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
