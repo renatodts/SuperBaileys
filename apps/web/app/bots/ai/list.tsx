@@ -8,6 +8,7 @@ import { TopBar } from '../../chrome';
 import { ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
 import { BotTabs } from '../tabs';
+import { CompanyAutofill } from './autofill';
 
 /** "Bots › Agentes de IA" (13-ai-agents criteria 16, 17): the company's AI agents. */
 export function AiAgentList({ me }: { me: Me }) {
@@ -84,6 +85,7 @@ export function AiAgentList({ me }: { me: Me }) {
             </select>
           </label>
         )}
+        {companyId && <CompanyAutofill companyId={companyId} />}
         {noConnection ? (
           <p className="notice">
             {me.isMaster ? (

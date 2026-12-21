@@ -27,6 +27,7 @@ export function simulatedCrm(tool: CrmTool, args: Record<string, string>): ToolO
     remover_etiqueta: `removeria a etiqueta ${args.etiqueta ?? ''}`,
     criar_negocio: `criaria o negócio ${args.titulo ?? ''}${args.valor ? ` (R$ ${args.valor})` : ''}`,
     mover_negocio: `moveria o negócio${args.negocio ? ` ${args.negocio}` : ''} para a etapa ${args.etapa ?? ''}`,
+    nota_interna: `escreveria a nota interna "${args.texto ?? ''}"`,
   };
   return {
     content: `teste: nada foi salvo (numa conversa real: ${would[tool]})`,

@@ -11,6 +11,7 @@ import {
   createWaNumber,
   type DbHandle,
   ingestInbound,
+  listMessages,
   runCrmTool,
   schema,
   setAgentNumbers,
@@ -689,6 +690,371 @@ describe('CRM tools in the worker (18-ai-tools S2)', () => {
         ['B', 1000],
         ['C', 150],
       ]);
+    } finally {
+      await setAgent([], { fields: [], tags: [] });
+    }
+  });
+});
+
+describe('extra tools in the worker (34-ai-extra-tools)', () => {
+  const setAgent = (
+    tools: string[],
+    crm: { fields: string[]; tags: string[]; newTags?: boolean },
+  ) =>
+    withSystem(owner.db, (tx) =>
+      tx.update(schema.aiAgents).set({ tools, crm }).where(eq(schema.aiAgents.id, aiAgentId)),
+    );
+  const calls = (...list: [string, Record<string, string>][]) => ({
+    json: {
+      choices: [
+        {
+          message: {
+            role: 'assistant',
+            content: null,
+            tool_calls: list.map(([name, args], i) => ({
+              id: `c${i}`,
+              type: 'function',
+              function: { name, arguments: JSON.stringify(args) },
+            })),
+          },
+          finish_reason: 'tool_calls',
+        },
+      ],
+      usage: { prompt_tokens: 10, completion_tokens: 2 },
+    },
+  });
+  const text = (content: string) => ({
+    json: {
+      choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 12, completion_tokens: 3 },
+    },
+  });
+  const toolResults = (i: number) =>
+    (JSON.parse(provider.requests[i]?.body ?? '{}').messages as { role: string; content: string }[])
+      .filter((m) => m.role === 'tool')
+      .map((m) => m.content);
+  const requestOf = (i: number) =>
+    JSON.parse(provider.requests[i]?.body ?? '{}') as {
+      messages: { role: string; content: string }[];
+      tools?: { function: { name: string; description: string } }[];
+    };
+  const notesOf = (conversationId: string) =>
+    withSystem(owner.db, (tx) =>
+      tx.select().from(schema.messages).where(eq(schema.messages.conversationId, conversationId)),
+    ).then((rows) => rows.filter((m) => m.kind === 'note' && m.direction === 'internal'));
+  const conversationOf = async (id: string) =>
+    (
+      await withSystem(owner.db, (tx) =>
+        tx.select().from(schema.conversations).where(eq(schema.conversations.id, id)),
+      )
+    )[0] as typeof schema.conversations.$inferSelect;
+  const contactIdOf = async (conversationId: string) =>
+    (await conversationOf(conversationId)).contactId as string;
+  let picked = '';
+
+  beforeAll(async () => {
+    const base = { agencyId: number.agencyId, companyId: number.companyId };
+    const [t] = await withSystem(owner.db, (tx) =>
+      tx
+        .insert(schema.tags)
+        .values({ ...base, name: 'Prioridade', color: 'red' })
+        .returning(),
+    );
+    picked = t?.id as string;
+  });
+
+  it('writes one signed note per turn, never touching the conversation (2, 3, 3a, 3b, 4)', async () => {
+    await setAgent(['nota_interna'], { fields: [], tags: [] });
+    const events: { kind: string; conversationId?: string }[] = [];
+    try {
+      let n = 0;
+      provider.on('/chat/completions', () =>
+        ++n === 1
+          ? calls(
+              ['nota_interna', { texto: '  Cliente quer\ntroca do pedido 12.  ' }],
+              ['nota_interna', { texto: 'outra nota' }],
+            )
+          : text('Já te ajudo.'),
+      );
+      const job = await direct(phone(), 'quero trocar meu pedido');
+      const before = await conversationOf(job.conversationId);
+      const r = await processBotAi(app.db, job, {
+        ...options(),
+        realtime: async (e) => {
+          events.push(e as { kind: string; conversationId?: string });
+        },
+      });
+      expect(r.status).toBe('reply');
+      expect(toolResults(1)).toEqual([
+        'feito: Nota interna registrada',
+        'feito: nota já registrada neste turno',
+      ]);
+      const notes = await notesOf(job.conversationId);
+      expect(notes).toHaveLength(1);
+      expect(notes[0]).toMatchObject({
+        authorType: 'bot',
+        text: 'Cliente quer\ntroca do pedido 12.',
+        payload: {
+          botRunId: job.runId,
+          turn: job.turn,
+          aiNote: true,
+          aiAgentName: 'Vendas',
+          flowName: 'Principal',
+        },
+      });
+      // the timeline signs it with the agent and the flow; the end summary stays "Bot" (5)
+      const timeline = await withTenant(
+        app.db,
+        { agencyId: number.agencyId, companyIds: [number.companyId] },
+        (tx) => listMessages(tx, job.conversationId),
+      );
+      const shown = timeline.items.find((m) => m.kind === 'note');
+      expect(shown?.author).toEqual({ type: 'bot', id: null, name: 'Vendas', flow: 'Principal' });
+      expect(
+        timeline.items.filter((m) => m.kind !== 'note').every((m) => m.author.flow === null),
+      ).toBe(true);
+      // the note is not the conversation's last message, preview or unread count
+      const after = await conversationOf(job.conversationId);
+      expect(after.lastMessagePreview).not.toContain('troca do pedido');
+      expect(after.unreadCount).toBe(before.unreadCount);
+      // the note never returns to the model, not even through the action list (only the
+      // model's own call of this turn carries it)
+      expect(
+        JSON.stringify(requestOf(1).messages.filter((m) => m.role !== 'assistant')),
+      ).not.toContain('pedido 12');
+      expect((await runOf(job.runId))?.state).toMatchObject({
+        aiActions: ['Nota interna registrada'],
+      });
+      expect(
+        events.some((e) => e.kind === 'message' && e.conversationId === job.conversationId),
+      ).toBe(true);
+      // a retried job of the same turn writes no second note (break C1)
+      const conv = await conversationOf(job.conversationId);
+      const retry = await runCrmTool(
+        app.db,
+        { ...job, conversationId: conv.id } as never,
+        { aiAgentName: 'Vendas', crm: { fields: [], tags: [], newTags: false } } as never,
+        'nota_interna',
+        { texto: 'de novo' },
+      );
+      expect(retry.content).not.toBe('feito: Nota interna registrada');
+      expect(await notesOf(job.conversationId)).toHaveLength(1);
+    } finally {
+      await setAgent([], { fields: [], tags: [] });
+    }
+  });
+
+  it('refuses bad note text and a 4th note of the run (3)', async () => {
+    await setAgent(['nota_interna'], { fields: [], tags: [] });
+    try {
+      let n = 0;
+      provider.on('/chat/completions', () =>
+        ++n === 1
+          ? calls(['nota_interna', { texto: 'x'.repeat(1001) }], ['nota_interna', { texto: '  ' }])
+          : n === 2
+            ? calls(['nota_interna', { texto: 'ok' }])
+            : text('Ok.'),
+      );
+      const job = await direct(phone(), 'oi');
+      await withSystem(owner.db, (tx) =>
+        tx.insert(schema.messages).values(
+          [90, 91, 92].map((turn) => ({
+            agencyId: number.agencyId,
+            companyId: number.companyId,
+            conversationId: job.conversationId,
+            waNumberId: number.id,
+            direction: 'internal' as const,
+            authorType: 'bot' as const,
+            kind: 'note',
+            text: `antiga ${turn}`,
+            payload: { botRunId: job.runId, turn, aiNote: true },
+          })),
+        ),
+      );
+      await processBotAi(app.db, job, options());
+      expect(toolResults(1)).toEqual([
+        'erro: texto inválido (até 1000 caracteres)',
+        'erro: argumentos inválidos',
+      ]);
+      expect(toolResults(2).slice(2)).toEqual(['erro: limite de notas desta conversa atingido']);
+      expect(await notesOf(job.conversationId)).toHaveLength(3);
+    } finally {
+      await setAgent([], { fields: [], tags: [] });
+    }
+  });
+
+  it('publishes the note when a later write stops the turn (4, break H1)', async () => {
+    await setAgent(['nota_interna', 'adicionar_etiqueta'], { fields: [], tags: [picked] });
+    const events: { kind: string; conversationId?: string }[] = [];
+    try {
+      provider.on('/chat/completions', () =>
+        calls(
+          ['nota_interna', { texto: 'Pediu desconto' }],
+          ['adicionar_etiqueta', { etiqueta: 'Prioridade' }],
+        ),
+      );
+      const job = await direct(phone(), 'tem desconto?');
+      const r = await processBotAi(app.db, job, {
+        ...options(),
+        realtime: async (e) => {
+          events.push(e as { kind: string; conversationId?: string });
+        },
+        tools: {
+          crm: async (db, ref, call, tool, args) => {
+            if (tool === 'adicionar_etiqueta') {
+              await withSystem(owner.db, (tx) =>
+                tx
+                  .update(schema.conversations)
+                  .set({ ownerType: 'user', ownerUserId: actor.id })
+                  .where(eq(schema.conversations.id, ref.conversationId)),
+              );
+            }
+            return runCrmTool(db, ref, call, tool as CrmTool, args);
+          },
+        },
+      });
+      expect(r.status).toBe('skip');
+      expect(await notesOf(job.conversationId)).toHaveLength(1);
+      expect(events).toContainEqual(
+        expect.objectContaining({ kind: 'message', conversationId: job.conversationId }),
+      );
+    } finally {
+      await setAgent([], { fields: [], tags: [] });
+    }
+  });
+
+  it('a contact or company with auto-fill off gets no fill tools; a late switch refuses (7, 10)', async () => {
+    await setAgent(['ler_contato', 'salvar_campo', 'adicionar_etiqueta', 'nota_interna'], {
+      fields: ['nome'],
+      tags: [picked],
+    });
+    const offeredOf = (i: number) => (requestOf(i).tools ?? []).map((t) => t.function.name);
+    try {
+      provider.on('/chat/completions', () => text('Oi!'));
+      // contact switch
+      const job1 = await direct(phone(), 'oi');
+      const contact1 = await contactIdOf(job1.conversationId);
+      await withSystem(owner.db, (tx) =>
+        tx
+          .update(schema.contacts)
+          .set({ aiAutofillOff: true })
+          .where(eq(schema.contacts.id, contact1)),
+      );
+      await processBotAi(app.db, job1, options());
+      expect(offeredOf(0)).toEqual(expect.arrayContaining(['ler_contato', 'nota_interna']));
+      expect(offeredOf(0)).not.toContain('salvar_campo');
+      expect(offeredOf(0)).not.toContain('adicionar_etiqueta');
+      expect(requestOf(0).messages[0]?.content).not.toContain('salvar_campo');
+      // company switch
+      provider.requests.length = 0;
+      await withSystem(owner.db, (tx) =>
+        tx
+          .update(schema.companies)
+          .set({ aiAutofill: false })
+          .where(eq(schema.companies.id, number.companyId)),
+      );
+      const job2 = await direct(phone(), 'oi');
+      await processBotAi(app.db, job2, options());
+      expect(offeredOf(0)).not.toContain('salvar_campo');
+      await withSystem(owner.db, (tx) =>
+        tx
+          .update(schema.companies)
+          .set({ aiAutofill: true })
+          .where(eq(schema.companies.id, number.companyId)),
+      );
+      // switched off after the turn was prepared
+      provider.requests.length = 0;
+      let n = 0;
+      provider.on('/chat/completions', () =>
+        ++n === 1 ? calls(['salvar_campo', { campo: 'nome', valor: 'Bia Souza' }]) : text('Ok.'),
+      );
+      const job3 = await direct(phone(), 'sou a Bia Souza');
+      const contact3 = await contactIdOf(job3.conversationId);
+      await processBotAi(app.db, job3, {
+        ...options(),
+        tools: {
+          crm: async (db, ref, call, tool, args) => {
+            await withSystem(owner.db, (tx) =>
+              tx
+                .update(schema.contacts)
+                .set({ aiAutofillOff: true })
+                .where(eq(schema.contacts.id, contact3)),
+            );
+            return runCrmTool(db, ref, call, tool as CrmTool, args);
+          },
+        },
+      });
+      expect(offeredOf(0)).toContain('salvar_campo');
+      expect(toolResults(1)).toEqual([
+        'erro: preenchimento automático desligado para este contato',
+      ]);
+      const [c3] = await withSystem(owner.db, (tx) =>
+        tx.select().from(schema.contacts).where(eq(schema.contacts.id, contact3)),
+      );
+      expect(c3?.name).not.toBe('Bia Souza');
+    } finally {
+      await setAgent([], { fields: [], tags: [] });
+      await withSystem(owner.db, (tx) =>
+        tx
+          .update(schema.companies)
+          .set({ aiAutofill: true })
+          .where(eq(schema.companies.id, number.companyId)),
+      );
+    }
+  });
+
+  it('creates new tags only with newTags, reusing a same-name tag, 3 per run (S4, 13, 14)', async () => {
+    try {
+      let n = 0;
+      provider.on('/chat/completions', () =>
+        ++n === 1
+          ? calls(
+              ['adicionar_etiqueta', { etiqueta: 'PRIORIDADE' }],
+              ['adicionar_etiqueta', { etiqueta: 'Lead quente' }],
+              ['adicionar_etiqueta', { etiqueta: 'Retorno' }],
+              ['adicionar_etiqueta', { etiqueta: 'Troca' }],
+              ['adicionar_etiqueta', { etiqueta: 'Reclamação' }],
+              ['adicionar_etiqueta', { etiqueta: 'Quarta nova' }],
+              ['adicionar_etiqueta', { etiqueta: 'x'.repeat(41) }],
+            )
+          : text('Ok.'),
+      );
+      // without newTags nothing is created
+      await setAgent(['adicionar_etiqueta'], { fields: [], tags: [picked] });
+      const job0 = await direct(phone(), 'oi');
+      await processBotAi(app.db, job0, options());
+      expect(toolResults(1)[2]).toBe('erro: etiqueta não disponível. Etiquetas: Prioridade');
+      const tagTool = (i: number) =>
+        requestOf(i).tools?.find((t) => t.function.name === 'adicionar_etiqueta')?.function
+          .description;
+      expect(tagTool(0)).not.toContain('criar uma nova');
+      provider.requests.length = 0;
+      n = 0;
+      await setAgent(['adicionar_etiqueta'], { fields: [], tags: [picked], newTags: true });
+      const job = await direct(phone(), 'oi');
+      await processBotAi(app.db, job, options());
+      expect(tagTool(0)).toContain('criar uma nova');
+      expect(toolResults(1)).toEqual([
+        'feito: Etiqueta adicionada: Prioridade',
+        'feito: Etiqueta adicionada: Lead quente',
+        'feito: Etiqueta criada e adicionada: Retorno',
+        'feito: Etiqueta criada e adicionada: Troca',
+        'feito: Etiqueta criada e adicionada: Reclamação',
+        'erro: limite de etiquetas novas desta conversa atingido',
+        'erro: nome de etiqueta inválido (até 40 caracteres)',
+      ]);
+      const all = await withSystem(owner.db, (tx) =>
+        tx.select().from(schema.tags).where(eq(schema.tags.companyId, number.companyId)),
+      );
+      expect(all.map((t) => t.name)).toEqual(
+        expect.arrayContaining(['Retorno', 'Troca', 'Reclamação']),
+      );
+      expect(all.map((t) => t.name)).not.toContain('Quarta nova');
+      const audits = await withSystem(owner.db, (tx) =>
+        tx.select().from(schema.auditLog).where(eq(schema.auditLog.action, 'tag.create')),
+      );
+      expect(audits.filter((a) => a.actorName === 'Bot Vendas')).toHaveLength(3);
+      expect((await runOf(job.runId))?.state).toMatchObject({ aiNewTags: 3 });
     } finally {
       await setAgent([], { fields: [], tags: [] });
     }

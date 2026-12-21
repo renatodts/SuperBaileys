@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import { type ContactDetail, contactName, phoneLabel } from '../../lib/crm';
 import { ConversationBot } from '../bots/conversation-bot';
-import { BotSwitch } from '../bots/switch';
+import { AiAutofillSwitch, BotSwitch } from '../bots/switch';
 import { useRealtime } from '../chrome';
 import { ContactDeals } from '../sales/deals';
 import { Icon } from '../visual';
@@ -96,6 +96,12 @@ export function ContactPanel({
               void load();
               conversationBot?.onChanged();
             }}
+          />
+          <AiAutofillSwitch
+            contactId={contact.id}
+            off={contact.aiAutofillOff}
+            companyOn={contact.companyAiAutofill}
+            onChanged={() => void load()}
           />
           {conversationId && conversationBot && (
             <ConversationBot conversationId={conversationId} {...conversationBot} />

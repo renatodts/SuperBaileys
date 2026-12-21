@@ -118,7 +118,7 @@ export interface AiCall {
   offered: string[];
   skills: LoadedSkill[];
   timeZone: string;
-  crm: { fields: string[]; tags: string[] };
+  crm: { fields: string[]; tags: string[]; newTags: boolean };
   /** Links the customer sent in the context plus the run's search results (criterion 26a). */
   links: string[];
   contactId: string | null;
@@ -171,13 +171,17 @@ export async function turnTools(
   aiAgent: AiAgentRow,
   companyId: string,
   state: RunState,
-  options: { group?: boolean } = {},
+  options: { group?: boolean; contactAutofillOff?: boolean } = {},
 ) {
   const skills = await agentSkills(tx, aiAgent.id);
   // a group turn never gets the CRM tools (25-group-bots criterion 26)
   const ticked = options.group ? aiAgent.tools.filter((t) => !isCrmTool(t)) : aiAgent.tools;
-  const setup = await toolSetup(tx, companyId, ticked, skills);
-  const crm = { fields: aiAgent.crm?.fields ?? [], tags: aiAgent.crm?.tags ?? [] };
+  const newTags = aiAgent.crm?.newTags === true;
+  const setup = await toolSetup(tx, companyId, ticked, skills, {
+    newTags,
+    contactAutofillOff: options.contactAutofillOff === true,
+  });
+  const crm = { fields: aiAgent.crm?.fields ?? [], tags: aiAgent.crm?.tags ?? [], newTags };
   return {
     ...setup,
     crm,
@@ -357,7 +361,10 @@ export async function prepareAiTurn(
       return done(await endThroughAttendant(tx, c, run, 'ai_budget'));
     }
     const context = group ? await groupContextOf(tx, c, run) : await contextOf(tx, c.id);
-    const t = await turnTools(tx, aiAgent, c.companyId, state, { group: !!group });
+    const t = await turnTools(tx, aiAgent, c.companyId, state, {
+      group: !!group,
+      contactAutofillOff: contact?.aiAutofillOff === true,
+    });
     return {
       kind: 'call',
       call: {

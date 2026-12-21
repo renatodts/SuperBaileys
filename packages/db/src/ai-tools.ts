@@ -1,7 +1,9 @@
 import { normalizeBaseUrl } from '@superbaileys/ai/rules';
 import {
   type AiToolSpec,
+  AUTOFILL_TOOLS,
   CRM_TOOLS,
+  type CrmTool,
   DEFAULT_TOOLS,
   isDefaultTool,
   SKILL_TOOL,
@@ -306,22 +308,32 @@ export async function skillsByIds(
   return [...own, ...glob].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
-/** Offered tools (skill tool included), their specs and the company timezone of one turn. */
+/**
+ * Offered tools (skill tool included), their specs and the company timezone of one turn. The
+ * company's auto-fill switch applies to every caller, the contact's only when a real turn passes
+ * it (34-ai-extra-tools criteria 7, 7a).
+ */
 export async function toolSetup(
   tx: Tx,
   companyId: string,
   ticked: readonly string[],
   skills: LoadedSkill[],
+  options: { newTags?: boolean; contactAutofillOff?: boolean } = {},
 ) {
   const settings = await readAiSettings(tx);
-  const offered: string[] = offeredTools(ticked, settings);
-  if (skills.length > 0) offered.push(SKILL_TOOL);
   const [co] = await tx
-    .select({ timezone: companies.timezone })
+    .select({ timezone: companies.timezone, aiAutofill: companies.aiAutofill })
     .from(companies)
     .where(eq(companies.id, companyId));
+  const autofill = (co?.aiAutofill ?? true) && !options.contactAutofillOff;
+  const offered: string[] = offeredTools(ticked, settings).filter(
+    (t) => autofill || !AUTOFILL_TOOLS.includes(t as CrmTool),
+  );
+  if (skills.length > 0) offered.push(SKILL_TOOL);
   const specs: AiToolSpec[] = offered.map((t) =>
-    t === SKILL_TOOL ? skillToolSpec(skills.map((sk) => sk.name)) : toolSpec(t as ToolId),
+    t === SKILL_TOOL
+      ? skillToolSpec(skills.map((sk) => sk.name))
+      : toolSpec(t as ToolId, { newTags: options.newTags === true }),
   );
   return { settings, offered, skills, specs, timeZone: co?.timezone ?? 'America/Sao_Paulo' };
 }

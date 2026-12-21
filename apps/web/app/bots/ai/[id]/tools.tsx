@@ -10,7 +10,7 @@ import type { FieldDef, TagDef } from '../../../../lib/crm';
 
 export interface ToolChoice {
   tools: string[];
-  crm: { fields: string[]; tags: string[] };
+  crm: { fields: string[]; tags: string[]; newTags?: boolean };
   skillIds: string[];
 }
 
@@ -87,6 +87,10 @@ export function AgentTools({
         <p className="muted">
           O agente só usa o que estiver marcado. As de CRM agem apenas no contato da conversa.
         </p>
+        <p className="muted">
+          Áudios: quando a Transcrição estiver ligada em Bots › Transcrição, o agente lê o que o
+          cliente disse nos áudios.
+        </p>
         {groups.map((g) => (
           <fieldset key={g.id} className="tool-group">
             <legend>{g.title}</legend>
@@ -156,6 +160,24 @@ export function AgentTools({
                 <span>{t.name}</span>
               </label>
             ))}
+            {ticks.has('adicionar_etiqueta') && (
+              <label className="tool-row">
+                <input
+                  type="checkbox"
+                  checked={value.crm.newTags === true}
+                  onChange={(e) =>
+                    onChange({ ...value, crm: { ...value.crm, newTags: e.target.checked } })
+                  }
+                />
+                <span>
+                  <b>Pode criar etiquetas novas</b>
+                  <span className="muted">
+                    {' '}
+                    · quando nenhuma etiqueta existente servir (até 3 por conversa).
+                  </span>
+                </span>
+              </label>
+            )}
           </fieldset>
         )}
         {crmOn && (

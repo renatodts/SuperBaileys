@@ -64,7 +64,8 @@ export interface AiAgentDetail {
   maxTokens: number;
   /** 18-ai-tools: ticked tools, the CRM fields and tags they may use, ticked skills. */
   tools: string[];
-  crm: { fields: string[]; tags: string[] };
+  /** `newTags`: 34-ai-extra-tools S4. */
+  crm: { fields: string[]; tags: string[]; newTags?: boolean };
   skillIds: string[];
   updatedAt: string;
 }
@@ -99,6 +100,7 @@ export const CRM_TOOL_IDS = [
   'remover_etiqueta',
   'criar_negocio',
   'mover_negocio',
+  'nota_interna',
 ];
 
 export interface AiFailure {

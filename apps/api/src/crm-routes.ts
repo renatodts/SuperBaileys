@@ -14,6 +14,7 @@ import {
   listContacts,
   listFields,
   listTags,
+  setContactAiAutofillOff,
   setContactBotDisabled,
   setContactTag,
   type Tx,
@@ -55,6 +56,8 @@ const patchBody = z
       .optional(),
     /** "Não usar bot" (11-bot criterion 30). */
     botDisabled: z.boolean().optional(),
+    /** "IA não altera este contato" (34-ai-extra-tools criterion 8). */
+    aiAutofillOff: z.boolean().optional(),
   })
   .strict();
 
@@ -210,7 +213,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     authed(async (req, _reply, auth) => {
       const id = idParam(req);
       const body = parse(patchBody, req.body);
-      const { changed, bot } = await scoped(auth, async (tx) => ({
+      const { changed, bot, autofill } = await scoped(auth, async (tx) => ({
         changed:
           body.name !== undefined || body.fields !== undefined
             ? await updateContact(tx, id, auth.actor, {
@@ -222,8 +225,13 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
           body.botDisabled !== undefined
             ? await setContactBotDisabled(tx, auth.actor, id, body.botDisabled)
             : null,
+        autofill:
+          body.aiAutofillOff !== undefined
+            ? await setContactAiAutofillOff(tx, auth.actor, id, body.aiAutofillOff)
+            : null,
       }));
       await changedContact(changed);
+      if (autofill) await changedContact(autofill);
       if (bot) {
         await changedContact({ agencyId: bot.agencyId, companyId: bot.companyId, contactId: id });
         for (const conv of bot.conversations) await c.publish({ ...conv, kind: 'message' });
