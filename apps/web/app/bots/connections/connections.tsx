@@ -20,6 +20,7 @@ import { TopBar } from '../../chrome';
 import { ConfirmButton, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
 import { BotTabs } from '../tabs';
+import { AgencyTools } from './agency-tools';
 
 interface Form {
   id: string | null;
@@ -400,6 +401,8 @@ export function Connections({ me }: { me: Me }) {
             ))}
           </ul>
         )}
+
+        <AgencyTools />
 
         {usage && (
           <section className="bot-box" aria-label="Uso">

@@ -81,6 +81,8 @@ export interface ToolItem {
   group: 'crm' | 'default';
   available: boolean;
   reason?: string;
+  /** Hidden by the agency (35-mcp-servers criterion 25). */
+  hidden?: boolean;
 }
 
 /** One tool call of a test turn (criterion 12). */
