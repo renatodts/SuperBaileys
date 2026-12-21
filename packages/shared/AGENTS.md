@@ -1,0 +1,34 @@
+# packages/shared
+
+The contracts between processes: queue names, job payloads (each a zod schema), job options and
+the small `enqueue*` helpers, plus the realtime event schema. Every producer and consumer imports
+from here, so a payload is defined once.
+
+## Entry files
+
+- `src/queues.ts` - `QUEUES.system` and the ping job
+- `src/wa.ts` - `WA_QUEUES` (`wa-session-status`, `wa-inbound`, `wa-message-update`,
+  `wa-send-expiry`), `waSendQueueName`, `waReadQueueName`, job options `WA_JOB_OPTIONS`,
+  `WA_EVENT_JOB_OPTIONS`
+- `src/media.ts` - `MEDIA_QUEUES` (`wa-media-expiry`), `waMediaQueueName`
+- `src/bot.ts` - `BOT_QUEUE` (`bot-events`), `BOT_AI_QUEUE` (`bot-ai`)
+- `src/realtime.ts` - event schema and `publishRealtime` on Redis `rt:events`
+
+## Rules that bind it
+
+- AD-008 - every new queue name and job payload lives here with a zod schema
+- AD-011, AD-014 - job options and which jobs are retried
+- AD-016 - realtime events carry ids only, never content
+- AD-005 - open-source BullMQ only
+- Index and full text: [decisions](../../docs/decisions.md)
+
+## How to test it
+
+- `pnpm --filter @superbaileys/shared test`
+- A new queue also appears in `docs/architecture.md` (`pnpm docs:check` fails otherwise)
+
+## Do not
+
+- Do not put a rule about stored data here: it is contracts only
+- Do not add a realtime field with text, names or phones
+- Do not rename a queue or a job type without draining it first: jobs in Redis keep the old name

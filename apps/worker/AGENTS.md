@@ -1,0 +1,36 @@
+# apps/worker
+
+BullMQ consumers. It turns the gateway's WhatsApp events into stored conversations and messages,
+runs bots (flow steps, timeouts) and "Chat com IA" turns, queues media fetches and sends, and
+expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues to them.
+
+## Entry files
+
+- `src/main.ts` - boot, workers, logging of ids only, health server on `PORT` (3002)
+- `src/wa.ts` - consumers of `wa-session-status`, `wa-inbound`, `wa-message-update`,
+  `wa-send-expiry`, `bot-events`, `wa-media-expiry`
+- `src/bot-ai.ts` - consumer of `bot-ai`: the only place of the worker that calls a model
+- `src/system.ts` - consumer of `system` (health ping from the api)
+
+## Rules that bind it
+
+- AD-013 - inbox consumers run with concurrency 1 (order inside a conversation)
+- AD-014 - inbound and update jobs are retried: every consumer is idempotent
+- AD-005 - no BullMQ Pro features
+- AD-019 - received media: the worker queues `wa.media.fetch`, the gateway downloads
+- AD-032, AD-033, AD-036, AD-038 - bot entry, runs, AI turns and tools
+- Index and full text: [decisions](../../docs/decisions.md)
+
+## How to test it
+
+- `pnpm --filter @superbaileys/worker test`; needs Postgres and Redis (`pnpm infra:up`)
+- Tests call the `process*` functions with a test database (`@superbaileys/db/testing`) and a
+  realtime recorder; AI tests point the client at a local fake server
+- A retry is a test case: process the same job twice and assert one side effect
+
+## Do not
+
+- Do not log message text, contact data or model output (AD-006)
+- Do not raise concurrency of an inbox consumer without per-conversation locks (AD-013)
+- Do not call a model from any queue but `bot-ai`
+- Do not enqueue an internal row (note or history line) to WhatsApp (AD-015)

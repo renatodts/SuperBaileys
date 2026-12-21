@@ -1,0 +1,31 @@
+# packages/bot-engine
+
+Pure bot logic with no IO: the flow JSON contract and its validation, flow execution, business
+hours, the "Chat com IA" prompt and answer reading, and the AI tool catalog. The worker and the
+editor's "Testar" (api) run the same code, so a test here covers both.
+
+## Entry files
+
+- `src/flow.ts` - flow JSON v1 and v2 (`flowSchema`, `checkFlow`)
+- `src/run.ts` - pure execution of a flow step by step
+- `src/hours.ts` - business hours in the agent's time zone
+- `src/ai.ts` - prompt, one tool per route (`route_<name>`), reading the model's answer
+- `src/tools.ts` - tool catalog, pure tools (date and time, calculator), executor
+- `src/web-tools.ts` - limits and privacy rules around "Ler página" and "Busca na web"
+
+## Rules that bind it
+
+- AD-032 - flow JSON v1, condition branches `yes`/`no`
+- AD-036 - flow JSON v2 (`ai`, `bridge`), routes as tools, limits per turn
+- AD-038 - tool ids and limits
+- Index and full text: [decisions](../../docs/decisions.md)
+
+## How to test it
+
+- `pnpm --filter @superbaileys/bot-engine test` (no services needed)
+
+## Do not
+
+- Do not import a database, Redis or network client here: callers pass IO in
+- Do not change a stored flow JSON shape without a new version that still reads the old one
+- Do not rename a tool id: agents store them

@@ -1,0 +1,47 @@
+# apps/api
+
+Fastify REST api plus Server-Sent Events for the panel, the only process that migrates the
+database (on boot), runs ffmpeg and serves media. Also home of the operator CLIs `pnpm accounts`
+and `pnpm wa`. Browsers never reach it directly: the web app proxies `/api/*` (AD-017).
+
+## Entry files
+
+- `src/main.ts` - boot: config, migrations, runtime role, connections, `buildApp`
+- `src/app.ts` - `GET /health` and route registration
+- `src/routes.ts` - auth, CSRF hook, error handler, inbox routes, `InboxDeps`
+- `src/session.ts` - cookie, `authenticate`, login throttle, host pin (white-label)
+- `src/<area>-routes.ts` - one file per area: accounts, ai, ai-admin, bot, branding, crm, media, sales
+- `src/realtime.ts` - `GET /events` SSE hub fed by Redis `rt:events`
+- `src/ai-tools-exec.ts`, `src/ai-web-io.ts` - "Testar" runs the same AI tools as the worker
+- `src/ffmpeg.ts` - voice note and audio conversion
+- `src/cli/` - `accounts.ts`, `wa.ts` (owner connection, same `@superbaileys/db` functions as routes)
+
+## Rules that bind it
+
+- AD-017 - browsers only via the web proxy; non-GET needs `x-sb-csrf: 1`
+- AD-018, AD-024 - every route resolves `TenantContext` and reads through `withTenant`; 404 invisible, 403 forbidden
+- AD-016 - publish ids-only realtime events after the commit
+- AD-021 - ffmpeg only here, bounded by `FFMPEG_TIMEOUT_MS` / `FFMPEG_CONCURRENCY`
+- AD-025 - audit row in the same transaction as the change
+- AD-034, AD-038 - outbound AI calls only through `@superbaileys/ai`
+- Index and full text: [decisions](../../docs/decisions.md)
+
+## How a route looks
+
+Parse with zod (`invalid_request` 400), wrap with `authed`, run the rule from `@superbaileys/db`
+inside `scoped(auth, tx => ...)`, throw `InboxError(status, code)` for refusals, publish realtime
+after the commit. Copy `src/sales-routes.ts`. Details: [backend patterns](../../docs/patterns/backend.md#a-new-api-route).
+
+## How to test it
+
+- `pnpm --filter @superbaileys/api test` (or `-- test/<file>.test.ts`); needs `pnpm infra:up`
+  (Postgres, Redis, S3; CI sets `TEST_DATABASE_OWNER_URL`, `TEST_REDIS_URL`, `TEST_S3_ENDPOINT`)
+- Tests build the app with `buildApp` and call it with `app.inject`; one file per area in `test/`
+- ffmpeg must be on the PATH for media tests
+
+## Do not
+
+- Do not put an outcome rule in a route: it belongs in `packages/db/src/<topic>.ts`
+- Do not log request bodies, message text or a failed query's parameters (AD-006)
+- Do not publish the api port in compose or Coolify (AD-017)
+- Do not add an audit action without its sentence in `apps/web/lib/accounts.ts` `auditSentence`
