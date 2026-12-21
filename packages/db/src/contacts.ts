@@ -4,6 +4,7 @@ import { audit } from './accounts.js';
 import type { Tx } from './client.js';
 import { decodeCsv, IMPORT_MAX_BYTES, mapColumns, parseCsv, splitTags } from './contacts-csv.js';
 import { type Actor, InboxError } from './inbox.js';
+import { placeAfter } from './order.js';
 import { jidDigits, normalizePhone, phoneVariants } from './phone.js';
 import {
   auditLog,
@@ -790,8 +791,10 @@ export async function updateField(
   tx: Tx,
   id: string,
   actor: Actor,
-  patch: { label?: string; options?: string[]; move?: 'up' | 'down' },
+  patch: { label?: string; options?: string[]; move?: 'up' | 'down'; after?: string | null },
 ): Promise<{ agencyId: string; companyId: string } | null> {
+  if (patch.move !== undefined && patch.after !== undefined)
+    throw new InboxError(400, 'invalid_request');
   const f = await loadField(tx, id);
   assertCanManage(actor, f.companyId);
   const set: Partial<typeof customFields.$inferInsert> = {};
@@ -804,6 +807,29 @@ export async function updateField(
     if (JSON.stringify(options) !== JSON.stringify(f.options)) set.options = options;
   }
   let moved = false;
+  let afterKey: string | null | undefined;
+  if (patch.after !== undefined) {
+    // 38-base-components criterion 10 (AD-055): place right after a sibling, in the locked order
+    const siblings = await tx
+      .select()
+      .from(customFields)
+      .where(eq(customFields.companyId, f.companyId))
+      .orderBy(asc(customFields.position), asc(customFields.id))
+      .for('update');
+    const order = placeAfter(
+      siblings.map((s) => s.id),
+      id,
+      patch.after,
+    );
+    if (order) {
+      for (const [pos, fid] of order.entries()) {
+        if (siblings.find((s) => s.id === fid)?.position !== pos)
+          await tx.update(customFields).set({ position: pos }).where(eq(customFields.id, fid));
+      }
+      afterKey = patch.after === null ? null : (siblings.find((s) => s.id === patch.after)?.key ?? null);
+      moved = true;
+    }
+  }
   if (patch.move) {
     const siblings = await tx
       .select()
@@ -834,7 +860,12 @@ export async function updateField(
     action: 'custom_field.update',
     targetType: 'custom_field',
     targetId: id,
-    detail: { key: f.key, ...set, ...(moved ? { move: patch.move } : {}) },
+    detail: {
+      key: f.key,
+      ...set,
+      ...(moved && patch.move ? { move: patch.move } : {}),
+      ...(afterKey !== undefined ? { after: afterKey } : {}),
+    },
   });
   return { agencyId: f.agencyId, companyId: f.companyId };
 }
