@@ -26,7 +26,7 @@ import {
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
-// 43-default-org: the installation's default agency and company. Each test gets a fresh database.
+// 45-default-org: the installation's default agency and company. Each test gets a fresh database.
 
 let tdb: TestDatabase | undefined;
 let owner: DbHandle;
@@ -67,9 +67,9 @@ async function err(p: Promise<unknown>): Promise<string> {
   return 'ok';
 }
 
-/** The data-only statements of migration 0037, run again on the current data. */
+/** The data-only statements of migration 0038, run again on the current data. */
 async function markDefaults() {
-  const file = readFileSync(new URL('../migrations/0037_default_org.sql', import.meta.url), 'utf8');
+  const file = readFileSync(new URL('../migrations/0038_default_org.sql', import.meta.url), 'utf8');
   const updates = file
     .split('--> statement-breakpoint')
     .map((s) =>
@@ -195,9 +195,7 @@ describe('setup on an install whose agencies came first (criterion 5)', () => {
     expect(await owner.db.select().from(companies)).toHaveLength(1);
     const members = await owner.db.select().from(companyMembers);
     expect(members.map((m) => [m.userId, m.role])).toEqual([[r.userId, 'admin']]);
-    expect((await owner.db.select().from(agencyMembers)).map((m) => m.userId)).toEqual([
-      r.userId,
-    ]);
+    expect((await owner.db.select().from(agencyMembers)).map((m) => m.userId)).toEqual([r.userId]);
   });
 
   it('joins a default agency with no default company as master only', async () => {
@@ -219,7 +217,7 @@ describe('setup on an install whose agencies came first (criterion 5)', () => {
   });
 });
 
-describe('migration 0037 marks existing defaults only (criterion 6)', () => {
+describe('migration 0038 marks existing defaults only (criterion 6)', () => {
   it('one agency with one company: both marked', async () => {
     const [a] = await owner.db.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
     if (!a) throw new Error('seed');

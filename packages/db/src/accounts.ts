@@ -818,7 +818,7 @@ export interface CompanyItem {
   status: 'active' | 'archived';
   timezone: string;
   members: number;
-  /** The agency's first company (43-default-org criterion 7). */
+  /** The agency's first company (45-default-org criterion 7). */
   isDefault: boolean;
 }
 
@@ -827,7 +827,12 @@ export async function listCompanies(tx: Tx): Promise<CompanyItem[]> {
   const rows = await tx
     .select({ c: companies, members })
     .from(companies)
-    .orderBy(desc(companies.isDefault), asc(companies.status), asc(companies.name), asc(companies.id));
+    .orderBy(
+      desc(companies.isDefault),
+      asc(companies.status),
+      asc(companies.name),
+      asc(companies.id),
+    );
   return rows.map(({ c, members: n }) => ({
     id: c.id,
     name: c.name,
@@ -1245,7 +1250,7 @@ export interface AgencyItem {
   usage: { companies: number; numbers: number; users: number };
   /** The agency's own host (06-white-label), or null. */
   domain: string | null;
-  /** The installation's own agency (43-default-org criterion 7). */
+  /** The installation's own agency (45-default-org criterion 7). */
   isDefault: boolean;
   createdAt: string;
 }
@@ -1282,7 +1287,7 @@ export async function listAgencies(tx: Tx): Promise<AgencyItem[]> {
 
 export const SLUG = /^[a-z0-9-]{2,60}$/;
 
-/** An agency slug from a name (43-default-org criterion 1): `principal` when too short. */
+/** An agency slug from a name (45-default-org criterion 1): `principal` when too short. */
 export function slugOf(name: string): string {
   const s = name
     .normalize('NFD')
@@ -1310,7 +1315,7 @@ export async function freeSlug(tx: Tx | Db, base: string): Promise<string> {
 
 /**
  * Creates an agency with its first master (05-accounts criterion 4). With `masterSelf` the
- * super-admin becomes that master at once and no invitation is made (43-default-org criterion 8);
+ * super-admin becomes that master at once and no invitation is made (45-default-org criterion 8);
  * their master row counts against `limits.users` like any member.
  */
 export async function createAgency(

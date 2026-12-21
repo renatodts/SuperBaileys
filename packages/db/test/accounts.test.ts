@@ -900,7 +900,7 @@ describe('review fixes', () => {
       }),
     );
     const done = await withSystem(owner.db, (tx) =>
-      acceptInvitation(tx, r.invitation?.token ?? "", {
+      acceptInvitation(tx, r.invitation?.token ?? '', {
         sessionUser: null,
         name: 'Boss',
         password: 'a-long-password-1',

@@ -42,7 +42,7 @@ export const agencies = pgTable(
     branding: jsonb('branding').notNull().default(sql`'{}'::jsonb`),
     /** The agency's own host (06-white-label door 1): lower-case, set only by the super-admin. */
     domain: text('domain'),
-    /** The installation's own agency (43-default-org door 1): at most one, made by `/setup`. */
+    /** The installation's own agency (45-default-org door 1): at most one, made by `/setup`. */
     isDefault: boolean('is_default').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -50,9 +50,7 @@ export const agencies = pgTable(
   (t) => [
     uniqueIndex('agencies_slug_key').on(t.slug),
     uniqueIndex('agencies_domain_key').on(sql`lower(${t.domain})`),
-    uniqueIndex('agencies_default_key')
-      .on(sql`(true)`)
-      .where(sql`${t.isDefault}`),
+    uniqueIndex('agencies_default_key').on(sql`(true)`).where(sql`${t.isDefault}`),
   ],
 );
 
@@ -106,16 +104,14 @@ export const companies = pgTable(
     businessHours: jsonb('business_hours').notNull().default(sql`'{}'::jsonb`),
     /** "Preenchimento automático pela IA" (34-ai-extra-tools criterion 9, AD-051). */
     aiAutofill: boolean('ai_autofill').notNull().default(true),
-    /** The agency's first company (43-default-org door 1): at most one per agency. */
+    /** The agency's first company (45-default-org door 1): at most one per agency. */
     isDefault: boolean('is_default').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index('companies_agency_idx').on(t.agencyId),
-    uniqueIndex('companies_default_key')
-      .on(t.agencyId)
-      .where(sql`${t.isDefault}`),
+    uniqueIndex('companies_default_key').on(t.agencyId).where(sql`${t.isDefault}`),
   ],
 );
 
