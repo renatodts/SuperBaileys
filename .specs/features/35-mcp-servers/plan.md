@@ -4,7 +4,7 @@
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
-**Break the plan:** pending
+**Break the plan:** round 1 - critical: 2 - high: 2 - C1 a write MCP call could run twice (retried job, discarded turn, retried timeout) with no trace: write calls are recorded in `state.aiMcp` / `aiActions` with their own `bot_tools` event before the request, a same-key call in the run is not repeated, a timeout tells the model not to repeat (criteria 16a-16c, Must never row); C2 a URL change kept the stored headers and sent them to the new host: values dropped on a scheme/host/port change unless resent (criterion 10a); H1 the runtime role cannot write global server rows and a status write inside `applyAiTurn` would abort the turn: status is stamped in its own transaction after the call, for company servers only (Shape step 6); H2 one company could spend a global server's shared key: per-company daily limit per global server (criterion 24a), and global servers' tools are always simulated in Testar (criterion 20)
 
 ## Problem
 
@@ -41,11 +41,14 @@ may hide a global server, a global skill or a default tool for the whole agency.
 | A server's header values (API keys) reach a log, a prompt, a tool result, an api response, the audit log or the browser | AES-256-GCM like AD-034 (HKDF info `mcp_servers/v1`, AAD per row and table); responses carry header names and the last 4 characters only; error text from the server is redacted of every header value before anything stores or shows it; the worker logs server id, tool name and code only | 5, 6, 22 |
 | An agent calls an MCP tool nobody ticked for it, or a tool of another company's server | the turn offers only `ai_agent_mcp_tools` rows of that agent whose server is the agent's company's or a global server not hidden by the agency; the executor refuses a name not offered in that turn; a server row is read under the conversation's tenant (forced RLS) | 12, 13, 14 |
 | An MCP tool runs after an attendant took the conversation, the bot was switched off, or the customer sent a newer message | before each MCP call the executor re-reads the turn (`turnIsCurrent`: owner `bot`, same run and turn, `bot_off = false`, contact not "Não usar bot"); when it fails the call is not made and the turn stops and is discarded | 16 |
-| "Testar" triggers a side effect on the company's real system | in "Testar" an MCP tool runs for real only when the server marked it `readOnlyHint: true`; every other MCP tool answers a simulated result and the test lists it as simulated | 20 |
+| "Testar" triggers a side effect on the company's real system | in "Testar" a company server's tool runs for real only when the server marked it `readOnlyHint: true`; every other MCP tool, and every global server's tool (its hint comes from a third party), answers a simulated result and the test lists it as simulated | 20 |
 | A slow or huge MCP server stalls the worker or fills the context | 15 s per call (initialize included), at most 1 MB read per response, at most 8,000 characters of tool result given to the model (`TOOL_RESULT_MAX`), MCP calls count in the 8 tool calls and 60 s of a turn (AD-038) | 15, 17 |
 | A hidden or deleted global item still reaches an agency's agents | hiding is read per turn (`agency_ai_hidden`); a deleted server or tool drops its agent picks (cascade); a ticked tool that the server no longer lists stays ticked, is not offered and the agent page says why | 10, 25, 27 |
 | MCP tools run in a group conversation | group turns get no MCP tools, like the CRM tools (AD-044) | 18 |
 | A company admin's server is shown to another company, or its URL to another agency | company servers are RLS rows of the company; global servers show their URL only to the super-admin | 7, 26 |
+| An MCP call that may change the company's system runs twice (a retried job, a restarted worker, a discarded turn followed by a new one, a timeout the model retries), or runs with no trace | a tool not marked `readOnlyHint` is a write call: before it, one transaction with the turn checks appends `{turn, key, label, status: started}` to `bot_runs.state.aiMcp` (key = sha256 of server, tool and arguments) and writes a `bot_tools` history event at once; a second call with the same key in the same run answers the saved result (or "pode já ter sido feita") without a request; after it, the entry gets `ok` or `failed`; every write call is also appended to `state.aiActions`, so later turns' prompt lists it (AD-038 criterion 17a); a timeout of a write call tells the model not to repeat it | 16a, 16b, 16c |
+| Changing a server's URL sends its stored secret headers to the new host | when the scheme, host or port of the URL changes, every stored header value is dropped unless the same request sends a new value for it (as AD-034 criterion 34 does for AI keys) | 10a |
+| One company spends a global server's shared key or rate limit for every agency | calls to a global server count per company per UTC day (`daily_per_company`, default 200, 0 blocks, set per server by the super-admin), Redis counter checked before the request; past it the tool answers `erro: limite diário deste servidor atingido` | 24a |
 | A tool description or result takes over the agent | tool results enter as `tool` messages; the system prompt already says tool results are data (AD-038); the tool's description is prefixed with the server name and cut to 1,000 characters | 11 |
 
 ## External behavior
@@ -76,7 +79,7 @@ in `packages/db` (`ai-mcp.ts`, new) against the test database; routes in `apps/a
 3. agent page -> `PATCH /ai-agents/:id` (exists) with `mcpTools` -> `ai_agent_mcp_tools` (door 1); agency master hides a global item -> `agency_ai_hidden` (door 1)
 4. customer message -> `bot-ai` job -> `prepareAiTurn` (exists) -> `turnTools` / `toolSetup` (exists) now add the agent's MCP picks whose server is usable and not hidden and whose tool is in the cached list, as specs `mcp_<key>_<tool>` (door 3)
 5. worker `processBotAi` (exists) -> `runToolLoop` (exists) -> executor (exists) dispatches an `mcp_` name to the MCP IO: `turnIsCurrent` (new, db) then `mcp.ts` `callTool` with the server's decrypted headers; result text back to the model
-6. `applyAiTurn` (exists) writes `bot_tools` with "MCP <server>: <tool>" labels; a call failure stamps the server's `status` (`recordMcpStatus`)
+6. a write call (no `readOnlyHint`) is recorded before and after it in `bot_runs.state.aiMcp` / `aiActions` with its own `bot_tools` event (`recordMcpCall`, new, db, own transaction); `applyAiTurn` (exists) writes `bot_tools` with the other tools' labels; a failed call of a company server stamps its `status` in its own transaction after the call (`recordMcpStatus`, errors ignored); global servers' status changes only on discovery
 7. "Testar" (agent page and flow) -> api (exists) -> same loop; MCP tools with `readOnlyHint: true` run for real, others simulated
 
 ```mermaid
@@ -103,7 +106,7 @@ flowchart LR
 | Front | What changes |
 | --- | --- |
 | domain | a tool name of a turn can now be `mcp_<key>_<tool>` besides `TOOL_IDS`, `carregar_skill` and `route_*` - who branches on names: `createToolExecutor`, `toolLabel` (history and Testar labels), `toolArgs` (MCP args are not coerced to strings), `isRouteCall` (unchanged, `route_` prefix), the worker's `used` filter (offered names) |
-| stored data | new tables and one migration (`0033_mcp_servers.sql` + RLS); nothing existing is migrated |
+| stored data | new tables and one migration (`0033_mcp_servers.sql` + RLS); `bot_runs.state` gains `aiMcp` (list, absent on old runs = empty); nothing existing is migrated |
 | readers | `bot_tools` history line (labels, exists) shows "MCP <server>: <tool>"; Testar tool lines; agent page; Bots tabs; Admin › IA; README Bots section |
 | shared code | `toolSetup(tx, companyId, ticked, skills, options)` gains MCP specs - callers (`grep -rn "toolSetup("`): `packages/db/src/bot-ai.ts` `turnTools`, `apps/api/src/ai-routes.ts` agent Testar and flow simulate-ai; `createToolExecutor(deps)` gains an `mcp` dep - callers: `apps/worker/src/bot-ai.ts`, `apps/api/src/ai-tools-exec.ts`; `checkAgentTools` / `updateAiAgent` / `getAiAgent` / `duplicateAiAgent` carry `mcpTools` - callers: `ai-routes.ts` agent routes; `offeredTools` and `agentSkills` / `skillsByIds` drop agency-hidden default tools and global skills - callers: `toolSetup`, `turnTools`, agent Testar |
 
@@ -131,7 +134,7 @@ stateDiagram-v2
     [*] --> never : created
     never --> ok : discover answered tools
     never --> failed : discover failed (code)
-    ok --> failed : discover or a turn's call failed
+    ok --> failed : discover failed, or a turn's call failed (company servers only)
     failed --> ok : discover answered tools
     ok --> never : URL or headers changed (tools kept, marked stale)
     failed --> never : URL or headers changed
@@ -155,7 +158,7 @@ stateDiagram-v2
 
 | One-way door | Literal shape | Alternative rejected |
 | --- | --- | --- |
-| 1. tables | `mcp_servers(id, agency_id, company_id, name, url, headers bytea null, header_names text[], header_hints text[], tools jsonb '[]', tools_at, status text null, status_at, created_at, updated_at)` unique `(company_id, name)`, forced RLS by tenant; `ai_global_mcp_servers(id, name, url, headers, header_names, header_hints, tools, tools_at, status, status_at, ...)` unique `(name)`, no tenant, runtime role SELECT only (like `ai_global_skills`); `ai_agent_mcp_tools(id, agency_id, company_id, agent_id, server_id null, global_server_id null, tool text, created_at)` CHECK exactly one server, unique `(agent_id, server_id, tool)` and `(agent_id, global_server_id, tool)`, FKs cascade; `agency_ai_hidden(agency_id, kind text CHECK in ('mcp','skill','tool'), ref text, created_at)` PK `(agency_id, kind, ref)`, forced RLS by agency | picks as a jsonb column on `ai_agents`: no cascade when a server is deleted, so stale picks would linger and need a sweep |
+| 1. tables | `mcp_servers(id, agency_id, company_id, name, url, headers bytea null, header_names text[], header_hints text[], tools jsonb '[]', tools_at, status text null, status_at, created_at, updated_at)` unique `(company_id, name)`, forced RLS by tenant; `ai_global_mcp_servers(id, name, url, headers, header_names, header_hints, tools, tools_at, status, status_at, daily_per_company integer default 200, ...)` unique `(name)`, no tenant, runtime role SELECT only (like `ai_global_skills`); `ai_agent_mcp_tools(id, agency_id, company_id, agent_id, server_id null, global_server_id null, tool text, created_at)` CHECK exactly one server, unique `(agent_id, server_id, tool)` and `(agent_id, global_server_id, tool)`, FKs cascade; `agency_ai_hidden(agency_id, kind text CHECK in ('mcp','skill','tool'), ref text, created_at)` PK `(agency_id, kind, ref)`, forced RLS by agency | picks as a jsonb column on `ai_agents`: no cascade when a server is deleted, so stale picks would linger and need a sweep |
 | 2. header cipher | AES-256-GCM from `APP_SECRET`, HKDF info `mcp_servers/v1`, AAD `mcp_servers:<id>:headers` or `ai_global_mcp_servers:<id>:headers`, plaintext = JSON `[{name, value}]` | the AI connections key (`ai_connections/v1`): one leaked derivation would open both |
 | 3. model tool names | `mcp_<key>_<tool>`: `<key>` = first 6 hex of the server id, `g` prefix for a global server (`mcp_g1a2b3c_<tool>`), `<tool>` = the server's tool name with characters outside `[A-Za-z0-9_-]` turned to `_`; a name over 64 characters is not offered (the agent page says why) | the bare server tool name: two servers may both have `search`, and a name could shadow a native tool |
 | 4. protocol | protocol version `2025-11-25` sent in `initialize`; answers `2025-11-25`, `2025-06-18`, `2025-03-26` accepted, anything else `mcp_version`; no dependency: a hand-written client over undici and the guard (`@modelcontextprotocol/server` only as a dev dependency for the contract test) | `@modelcontextprotocol/client` 2.6.0 as a runtime dependency: it pulls zod, jose, cross-spawn and eventsource into the worker bundle and calls `fetch` itself, so the guard would hang on its custom-fetch option staying honoured in every code path |
@@ -210,6 +213,8 @@ tools, read from the real server through the guard.
    - HTTP 401/403 → `mcp_unauthorized`; other 4xx/5xx → `mcp_http_<n>` shown as "O servidor respondeu <n>"; `initialize` answered with an error or a protocol version not in `2025-11-25`, `2025-06-18`, `2025-03-26` → `mcp_version`; a body that is not JSON-RPC → `mcp_bad_response`; more than 1 MB → `mcp_too_large`
 9. THE web SHALL show every new error code as a Portuguese sentence (`aiErrorText` area), including `invalid_mcp`, `mcp_limit`, `name_taken`, `discover_rate_limited` and the status codes of criterion 8
 10. WHEN the admin edits a server THEN a header sent without a value SHALL keep its stored value, a header left out SHALL be removed, and a changed URL or header SHALL set `status` to `never` (tools kept, shown "ferramentas da versão anterior; descubra de novo") and run a discovery; WHEN the admin deletes a server THEN the confirmation SHALL say how many agents use it and the delete SHALL remove their picks
+10a. WHEN a PATCH changes the URL's scheme, host or port THEN every stored header value SHALL be dropped unless the same request sends a value for that header, and the response SHALL say which headers lost their value (`headersDropped`); the same holds for global servers
+    - URL `https://mcp.loja.com/a` to `https://mcp.loja.com/b` with no values → kept; to `https://outro.com/mcp` with no values → dropped, no request carries them
 11. THE tool list SHALL show, per tool, its title or name, its description and "Somente leitura" when `readOnlyHint` is true; a tool whose model name would pass 64 characters or whose schema is unusable SHALL be listed with the reason and SHALL NOT be tickable
 
 ### S2: an agent uses the ticked MCP tools in a real conversation and in "Testar" (P1)
@@ -220,11 +225,16 @@ tools, read from the real server through the guard.
 13. WHEN an AI turn is prepared THEN the system SHALL offer each ticked tool whose server exists, is not hidden for the agency, and still lists the tool with a usable schema, as a function `mcp_<key>_<tool>` (door 3) whose description is `[MCP <server name>] <description>` and whose parameters are the stored `inputSchema` without a top-level `$schema`
 14. IF the model calls an `mcp_` name that this turn did not offer THEN the executor SHALL answer `erro: ferramenta indisponível` without any request
 15. WHEN the model calls an offered MCP tool THEN the executor SHALL send `tools/call` with the tool's original name and the model's arguments as parsed JSON (an object; anything else answers `erro: argumentos inválidos`), opening one session per server per turn on its first call (reused by later calls of the same turn, re-opened once on a 404), and SHALL give the model the result text: the `text` items joined by blank lines, `[imagem]` for an image, a resource's text or `[arquivo]`, `structuredContent` as JSON when there is no text, `erro: ` before it when `isError` is true; a JSON-RPC error answers `erro: o servidor MCP respondeu: <message cut to 300>`; a transport failure answers `erro: não consegui falar com o servidor MCP` and stamps the server's status with the code
+16a. WHEN the model calls an offered tool that is not `readOnlyHint: true` in a real turn THEN before the request the system SHALL, in one transaction with the turn checks of criterion 16, append `{turn, key, label, status: "started"}` to `bot_runs.state.aiMcp` (at most 20, key = sha256 of server id, tool name and the arguments' canonical JSON), append `MCP <server>: <tool>` to `state.aiActions` and write one `bot_tools` history event with that label; after the request it SHALL set the entry to `ok` with the first 300 characters of the result or `failed`
+    - the turn is discarded after the call → the history still shows the call and the next turn's prompt lists it
+16b. IF a write call has the same key as an entry of the same run THEN the system SHALL make no request and answer `erro: esta chamada já foi feita nesta conversa; resultado: <saved text>` (or `...; não sei se terminou` for a `started` entry)
+    - a `bot-ai` job retried after the worker died mid-call → no second request; the same tool with other arguments → a request
+16c. IF a write call times out or the connection drops after the request was sent THEN the answer SHALL be `erro: o servidor MCP não respondeu a tempo; a ação pode ter sido feita, não repita`
 16. IF, before an MCP call of a real turn, the conversation's owner is no longer the bot, the run or turn changed, the bot was switched off in the conversation or the contact is "Não usar bot" THEN the executor SHALL make no request and the turn SHALL stop and be discarded (`stop: true`, AD-038 criterion 14)
 17. THE MCP calls SHALL count in the turn's 8 tool calls and 60 s (`runToolLoop`), each call bounded by 15 s, its response by 1 MB, its result by 8,000 characters
 18. WHILE a turn is a group conversation's THEN the system SHALL offer no MCP tool
 19. WHEN a turn used MCP tools THEN the `bot_tools` history event SHALL list each as `MCP <server name>: <tool title or name>` (labels cut to 60), and the agent page SHALL say "O servidor recebe o que o agente enviar, inclusive dados que o cliente informou"
-20. WHEN "Testar" (agent page or flow) calls an MCP tool THEN a tool with `readOnlyHint: true` SHALL run for real and other tools SHALL answer `teste: nada foi executado (numa conversa real: chamaria <tool> no servidor <server>)` marked simulated; the agent Testar SHALL use the draft's ticks (`agent.mcpTools`)
+20. WHEN "Testar" (agent page or flow) calls an MCP tool THEN a company server's tool with `readOnlyHint: true` SHALL run for real, and other tools and every global server's tool SHALL answer `teste: nada foi executado (numa conversa real: chamaria <tool> no servidor <server>)` marked simulated; the agent Testar SHALL use the draft's ticks (`agent.mcpTools`)
 21. WHEN an agent is duplicated THEN its MCP picks SHALL be copied
 22. THE worker SHALL log an MCP failure with the server id, the tool's original name and the code only
 
@@ -234,6 +244,7 @@ tools, read from the real server through the guard.
 
 23. WHEN the super-admin opens Admin › IA THEN the page SHALL show a section "Servidores MCP globais" with the same list, form, discovery and delete as Bots › MCPs (limit 20 servers, delete confirmation counts agents across every agency), and any other user SHALL get 403 from `/admin/ai/mcp*`
 24. WHEN the super-admin saves a global server THEN its URL SHALL pass the guard with `AI_PRIVATE_HOSTS` as the private list (`http:` allowed only for such a host), and the audit SHALL record `ai_global_mcp.create/update/delete` with name and header names only
+24a. THE super-admin SHALL set per global server a daily call limit per company (`dailyPerCompany`, 0..100,000, default 200, 0 blocks); WHEN a company's calls to that server this UTC day reach it (real turns and real Testar calls together) THEN the tool SHALL answer `erro: limite diário deste servidor atingido` without a request
 25. WHEN an agency master hides a global MCP server, a global skill or a default tool on Bots › MCPs (globals), Bots › Skills (globals) or the agent page's default tools THEN no agent of that agency SHALL be offered it from the next turn on, and its picks SHALL stay stored (unhiding restores them)
 26. THE company admins SHALL see a global server's name, tools and discovery status, never its URL or header names
 27. WHILE a global item is hidden THEN the agent page SHALL show it unticked-and-disabled with "Escondido pela agência"; WHILE it is shown again THEN previous ticks SHALL come back
@@ -254,7 +265,7 @@ tools, read from the real server through the guard.
 | OAuth sign-in to an MCP server | static headers cover API-key servers; OAuth needs a redirect flow and token refresh per company; backlog idea |
 | MCP resources, prompts, sampling, elicitation, list-changed subscriptions | agents use tools only; a server's request during a call is ignored |
 | Automatic rediscovery on a schedule | discovery runs on save and on the button; a stale list fails visibly in a call |
-| Per-company daily MCP call quota | turn limits (8 tools, 60 calls a run) bound usage; the company's own server pays its own load |
+| Per-company daily quota on a company's own server | turn limits (8 tools, 60 model calls a run) bound usage and the company's own server carries its own load; global servers have a quota (criterion 24a) |
 | The AI bot builder reading MCPs | feature 5 (`builder`) |
 
 ## Assumptions
@@ -265,7 +276,9 @@ tools, read from the real server through the guard.
 | 2. protocol and transport | Streamable HTTP, protocol 2025-11-25 with `initialize`; 2025-06-18 and 2025-03-26 answers accepted; no 2026-07-28, no HTTP+SSE | the latest official SDK (2.6.0) still speaks 2025-11-25 | n |
 | 3. authentication | up to 5 static headers, encrypted; no OAuth | most remote MCP servers for business systems use API keys | n |
 | 4. URL rule | company: https, public hosts only, never `AI_PRIVATE_HOSTS`; global: `AI_PRIVATE_HOSTS` allowed (http too); no redirects | a company admin is not the instance operator | n |
-| 5. Testar | real call only for `readOnlyHint: true`, else simulated | a test must not book or charge on the company's system | n |
+| 5. Testar | real call only for a company server's `readOnlyHint: true` tool, else simulated (always for global servers) | a test must not book or charge on the company's system; a global server's hint is a third party's | n |
+| 12. write calls | a tool without `readOnlyHint` is treated as a write: recorded before and after, never repeated with the same arguments in a run | a booking or order must not happen twice (break C1) | n |
+| 13. global server quota | 200 calls per company per day per global server by default, set by the super-admin | one company must not spend a shared key (break H2) | n |
 | 6. groups | no MCP tools in group turns | same as CRM tools (AD-044) | n |
 | 7. hiding | agency masters hide global MCP servers, global skills and default tools; picks kept | AD-038 deferred hiding to this feature; the design says agencies may hide globals | n |
 | 8. limits | 20 servers per company and 20 global, 5 headers, 100 tools kept per server, 30 MCP tools per agent, 15 s per call, 1 MB per response, discovery 10 per minute per company | bounded like skills (100) and tools (8 per turn) | n |
@@ -273,7 +286,7 @@ tools, read from the real server through the guard.
 | 10. privacy | no filter on what the model sends to an MCP server; the agent page warns | the purpose of the server is to look up the customer's order or slot | n |
 | 11. status | `status` updated by discovery and by a failed call of a real turn | design asks "status da última chamada" without a write per successful call | n |
 
-**Open questions:** Assumptions 1-11 (open) go to the product-owner proxy with the defaults as recommendations.
+**Open questions:** Assumptions 1-13 (open) go to the product-owner proxy with the defaults as recommendations.
 
 ## Answers
 
