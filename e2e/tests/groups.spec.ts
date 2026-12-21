@@ -54,13 +54,20 @@ test('a group chat: author, participants and a picked mention (criteria 6, 16, 1
   await expect(box).toHaveValue('Oi @Beto Silva ');
   await box.pressSequentially('tudo certo?');
 
-  const sent = page.waitForRequest(
-    (r) => r.method() === 'POST' && /\/api\/conversations\/[^/]+\/messages$/.test(r.url()),
-  );
+  // Capture what the composer sends and stop it there: a stored reply would make the seeded group
+  // Ana's latest conversation and change the list order other specs rely on.
+  let body: { text: string; mentions?: string[] } | null = null;
+  await page.route(/\/api\/conversations\/[^/]+\/messages$/, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    body = route.request().postDataJSON();
+    await route.abort();
+  });
   await box.press('Enter');
-  const body = (await sent).postDataJSON() as { text: string; mentions?: string[] };
-  expect(body.text).toBe('Oi @222222222222222 tudo certo?');
-  expect(body.mentions).toEqual(['222222222222222@lid']);
-  // The sent text shows the name back as a mention chip.
-  await expect(chat.locator('.mention', { hasText: '@Beto Silva' }).last()).toBeVisible();
+  await expect.poll(() => body).not.toBeNull();
+  expect(body).toMatchObject({
+    text: 'Oi @222222222222222 tudo certo?',
+    mentions: ['222222222222222@lid'],
+  });
+  // A stored message that mentions someone shows the name as a chip (criterion 16).
+  await expect(chat.locator('.mention', { hasText: '@Beto Silva' })).toBeVisible();
 });
