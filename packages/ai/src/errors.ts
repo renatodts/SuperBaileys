@@ -12,7 +12,9 @@ export type AiErrorCode =
   | 'ai_provider_error'
   | 'ai_bad_response'
   | 'ai_key_unreadable'
-  | 'ai_models_unavailable';
+  | 'ai_models_unavailable'
+  /** The provider's free allowance for the day or month is used up (AD-058): not retried. */
+  | 'ai_quota_exhausted';
 
 export class AiError extends Error {
   constructor(
