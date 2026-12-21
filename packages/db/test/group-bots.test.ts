@@ -448,6 +448,16 @@ describe('S2: who may call, and follow-ups', () => {
     expect((await conv()).c.status).toBe('waiting');
   });
 
+  it('a first mention that asks for a person gets the handoff answer, quoted (33 criterion 3)', async () => {
+    await setup();
+    const { e, out } = await say('@loja quero um atendente', { mentionsMe: true });
+    expect(out.sends.map((x) => x.text)).toEqual(['Certo, vou chamar um atendente.']);
+    expect(out.sends[0]?.quoted?.id).toBe(e.waMessageId);
+    const { c } = await conv();
+    expect((await runs(c.id))[0]?.endReason).toBe('customer_asked');
+    expect(c).toMatchObject({ status: 'waiting', botHold: true, ownerType: 'none' });
+  });
+
   it('handoff keywords hand the group to a person and hold the bot (criteria 13, 20)', async () => {
     await setup();
     await say('@loja', { mentionsMe: true });
