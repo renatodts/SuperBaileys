@@ -126,7 +126,13 @@ const usageQuery = z.object({ month: z.string().max(7).optional() });
 const listQuery = z.object({ companyId: uuid.optional() });
 const newAgent = z.object({ companyId: uuid, name: z.string().max(1000) }).strict();
 const mcpPick = z
-  .object({ serverId: z.string().max(100), global: z.boolean(), tool: z.string().max(200) })
+  .object({
+    serverId: z.string().max(100),
+    global: z.boolean(),
+    tool: z.string().max(200),
+    // 56-bot-reevaluate: when a write runs in a planned turn
+    runMode: z.enum(['now', 'after_send']).optional(),
+  })
   .strict();
 const agentPatch = z
   .object({

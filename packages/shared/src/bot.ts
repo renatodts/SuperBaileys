@@ -174,3 +174,61 @@ export async function enqueueBotAi(
     await queue.close();
   }
 }
+
+/**
+ * Deferred MCP writes of a committed planned turn (56-bot-reevaluate criterion 12), on the
+ * `bot-ai` queue whose consumer holds the MCP options. The run's write ledger keeps a retry from
+ * repeating a call. `entry` is the offered tool as the turn saw it (ids and names, no secrets).
+ */
+export const botMcpSchema = z
+  .object({
+    type: z.literal('bot.mcp'),
+    agencyId: uuid,
+    companyId: uuid,
+    conversationId: uuid,
+    runId: uuid,
+    turn: z.number().int().min(0),
+    turnId: z.string().min(1).max(200),
+    flowName: z.string().max(200),
+    aiAgentName: z.string().max(200),
+    calls: z
+      .array(
+        z.object({
+          entry: z.object({
+            modelName: z.string(),
+            serverId: uuid,
+            global: z.boolean(),
+            serverName: z.string(),
+            tool: z.string(),
+            readOnly: z.boolean(),
+            label: z.string(),
+            dailyPerCompany: z.number().int().nullable(),
+            runMode: z.enum(['now', 'after_send']),
+          }),
+          args: z.record(z.string(), z.unknown()),
+        }),
+      )
+      .min(1)
+      .max(20),
+    at: iso,
+  })
+  .strict();
+export type BotMcp = z.infer<typeof botMcpSchema>;
+
+export const botMcpJobId = (job: Pick<BotMcp, 'runId' | 'turnId'>) =>
+  `bot-mcp-${job.runId}-${job.turnId}`;
+
+/** Adds the deferred MCP writes of one turn; the job id dedupes a retried commit. */
+export async function enqueueBotMcp(
+  connection: ConnectionOptions,
+  job: BotMcp,
+  options: { prefix?: string | undefined } = {},
+): Promise<void> {
+  const parsed = botMcpSchema.parse(job);
+  const queue = new Queue(BOT_AI_QUEUE, { connection, prefix: options.prefix });
+  try {
+    await queue.add(parsed.type, parsed, { ...BOT_JOB_OPTIONS, jobId: botMcpJobId(parsed) });
+  } finally {
+    await queue.close();
+  }
+}

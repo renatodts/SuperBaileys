@@ -353,6 +353,23 @@ button.link {
   margin-inline-start: 6px;
 }
 
+/* 56-bot-reevaluate: when a ticked MCP write runs */
+.tool-pick {
+  display: grid;
+  gap: 4px;
+}
+.tool-pick .run-mode {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-inline-start: 46px;
+  font-size: 0.9em;
+  color: var(--muted);
+}
+.tool-pick .run-mode select {
+  width: auto;
+}
+
 /* 18-ai-tools S3: the skill editor (Bots › Skills, Admin › IA) */
 .skill-form {
   display: grid;

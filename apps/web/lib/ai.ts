@@ -246,6 +246,8 @@ export function aiErrorText(
       return 'Um campo ou etiqueta escolhido não existe mais. Recarregue a página.';
     case 'invalid_skills':
       return 'Escolha até 20 skills que existam.';
+    case 'invalid_run_mode':
+      return 'Escolha quando cada ferramenta MCP executa: na hora ou depois do envio.';
     case 'invalid_mcp_tools':
       return 'Escolha até 30 ferramentas MCP de servidores que existam. Recarregue a página e tente de novo.';
     case 'name_taken':

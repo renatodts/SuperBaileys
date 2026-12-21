@@ -10,7 +10,8 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 - `src/wa.ts` - consumers of `wa-session-status`, `wa-inbound`, `wa-group-inbound`,
   `wa-message-update`, `wa-group-update`, `wa-history-inbound`, `wa-send-expiry`, `bot-events`
   (incl. `bot.say` of planned bot messages, AD-059), `wa-media-expiry`
-- `src/bot-ai.ts` - consumer of `bot-ai`: calls a model for AI turns
+- `src/bot-ai.ts` - consumer of `bot-ai`: calls a model for AI turns; also `bot.mcp`, the deferred
+  MCP writes of a committed planned turn (AD-072)
 - `src/bot-mcp.ts` - MCP tools of an AI turn: one session per server, write ledger, global daily limit (AD-052)
 - `src/bot-http.ts` - consumer of `bot-http`: the call of an HTTP step, per-company limits (AD-066)
 - `src/transcribe.ts` - consumer of `transcribe`: sends a stored audio to the company's AI connection (AD-046)

@@ -132,6 +132,9 @@ flowchart TD
    turn's texts are stored planned and leave through delayed `bot.say` jobs on the same queue:
    "typing" on `wa-presence-<numberId>`, then the send, each re-checked under the conversation lock.
    The gateway marks the number online just before "typing" and offline 30 s later (AD-068).
+   The turn's actions wait in `bot_runs.state.pending` and are committed by the send step of its
+   last message; a customer message re-evaluates a planned AI reply (AD-072). Deferred MCP writes
+   run as a `bot.mcp` job on `bot-ai`.
 5. Job id `bot-ai-<runId>-<turn>`; with `transcribe` (AD-046), the only queues that call a model (AD-036). A turn waits up to 30 s while the newest audio is still being stored or transcribed, and the agent reads a transcribed audio as its text behind an audio marker.
 6. Loop: model call, tools, call again until text or a route call; budget per company (AD-034).
 7. Tools and limits: AD-038.

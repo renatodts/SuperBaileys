@@ -29,7 +29,7 @@ import {
   useConnection,
   usedThisMonth,
 } from './ai.js';
-import { pickedNames } from './ai-crm.js';
+import { type CrmCall, type DeferredCrm, pickedNames } from './ai-crm.js';
 import { agentMcpPicks, type McpEntry, mcpSetup } from './ai-mcp.js';
 import { type AiSettingsRow, agentSkills, type LoadedSkill, toolSetup } from './ai-tools.js';
 import {
@@ -38,8 +38,10 @@ import {
   agentServes,
   applyTurn,
   type BotEndReason,
+  type BotEvent,
   type BotOutcome,
   changedOf,
+  commitDeferred,
   endRun,
   event,
   flowOfRun,
@@ -50,8 +52,11 @@ import {
   lockConversation,
   none,
   runContext,
+  simulationOf,
 } from './bot.js';
 import { type SimInput, type SimState, simFlow } from './bot-agents.js';
+import type { DeferredMcp } from './bot-pending.js';
+import { notStruck } from './bot-say.js';
 import type { Db, Tx } from './client.js';
 import { aiCallsSpent, groupContextRows, participantName, participantPhone } from './group-bots.js';
 import { NIL_UUID } from './groups.js';
@@ -131,6 +136,8 @@ export interface AiCall {
   settings: AiSettingsRow;
   /** 35-mcp-servers: the MCP tools offered, by model name (criterion 13). */
   mcp: McpEntry[];
+  /** "Simular atendente" is on: tool writes wait for the reply (56-bot-reevaluate S3). */
+  simulate?: boolean;
 }
 
 export type Prepared =
@@ -408,6 +415,7 @@ export async function prepareAiTurn(
         privacy: who.privacy,
         settings: t.settings,
         mcp: t.mcp,
+        simulate: (await simulationOf(tx, agent, state)) !== null,
       },
     };
   });
@@ -428,7 +436,11 @@ export async function contextOf(tx: Tx, conversationId: string): Promise<Context
     })
     .from(messages)
     .where(
-      and(eq(messages.conversationId, conversationId), inArray(messages.direction, ['in', 'out'])),
+      and(
+        eq(messages.conversationId, conversationId),
+        inArray(messages.direction, ['in', 'out']),
+        notStruck(),
+      ),
     )
     // customer messages carry WhatsApp's whole second: the time the bot consumed each one keeps
     // the order of messages sent within the same second
@@ -513,6 +525,7 @@ export async function applyAiTurn(
   ref: AiTurnRef,
   call: Pick<AiCall, 'aiAgentName' | 'stepId'> & { mcp?: McpEntry[] },
   result: AiResult,
+  deferred?: { crm: DeferredCrm[]; mcp: DeferredMcp[]; call: CrmCall },
 ): Promise<BotOutcome> {
   return withTenant(appDb, ctxOf(ref), async (tx) => {
     const loaded = await loadTurn(tx, ref);
@@ -532,16 +545,34 @@ export async function applyAiTurn(
       await endRun(tx, c, run, 'flow_changed');
       return { ...none(), changed: changedOf(c) };
     }
-    await toolsEvent(tx, c, current.name, call.aiAgentName, result.toolsUsed ?? [], call.mcp ?? []);
-    if ('error' in result) return endThroughAttendant(tx, c, run, 'ai_error', result.error);
+    const tools = toolsEvent(
+      current.name,
+      call.aiAgentName,
+      result.toolsUsed ?? [],
+      call.mcp ?? [],
+    );
+    if ('error' in result) {
+      // nothing is planned: the turn's writes apply now (56-bot-reevaluate criterion 11a)
+      if (tools) await event(tx, c, tools);
+      const early = none();
+      if (deferred) await commitDeferred(tx, c, run, deferred, early);
+      const ended = await endThroughAttendant(tx, c, run, 'ai_error', result.error);
+      return {
+        ...ended,
+        contactId: ended.contactId ?? early.contactId,
+        schedule: { ...ended.schedule, ...early.schedule },
+      };
+    }
     const ctx = who.ctx;
     const choice = result.choice;
     const withUrls: RunState = result.urls?.length
       ? { ...state, aiUrls: [...(state.aiUrls ?? []), ...result.urls].slice(-URLS_KEPT) }
       : state;
     const turn = aiTurn(current.flow, withUrls, choice, ctx, call.aiAgentName);
+    // history of the turn: written with its actions, when its messages leave (56 criterion 1)
+    const events: BotEvent[] = tools ? [tools] : [];
     if (choice.kind !== 'reply') {
-      await event(tx, c, {
+      events.push({
         event: 'bot_route',
         agentName: current.name,
         aiAgentName: call.aiAgentName,
@@ -559,19 +590,20 @@ export async function applyAiTurn(
       ctx,
       flowName: current.name,
       ...(choice.kind === 'reply' ? { aiAgentName: call.aiAgentName } : {}),
+      origin: 'ai',
+      events,
+      ...(deferred && (deferred.crm.length > 0 || deferred.mcp.length > 0) ? { deferred } : {}),
     });
   });
 }
 
 /** One `bot_tools` history event with the labels of the tools a turn used (criterion 11). */
-async function toolsEvent(
-  tx: Tx,
-  c: Conversation,
+function toolsEvent(
   flowName: string,
   aiAgentName: string,
   used: string[],
   mcp: McpEntry[],
-): Promise<void> {
+): BotEvent | null {
   // MCP tools by "MCP <server>: <tool>"; a write call was already listed before its request
   // (35-mcp-servers criteria 16a, 19)
   const byName = new Map(mcp.map((e) => [e.modelName, e]));
@@ -584,8 +616,8 @@ async function toolsEvent(
       }),
     ),
   ];
-  if (labels.length === 0) return;
-  await event(tx, c, { event: 'bot_tools', agentName: flowName, aiAgentName, tools: labels });
+  if (labels.length === 0) return null;
+  return { event: 'bot_tools', agentName: flowName, aiAgentName, tools: labels };
 }
 
 // ------------------------------------------------------------------ flow "Testar" (criterion 32)
