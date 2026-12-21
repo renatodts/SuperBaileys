@@ -17,12 +17,15 @@ function files(dir: string): string[] {
 }
 
 describe('who may call a model', () => {
-  it('in the worker only bot-ai.ts imports @superbaileys/ai; the gateway and the bot rules never', () => {
+  it('in the worker only bot-ai.ts and transcribe.ts (AD-046) import @superbaileys/ai; the gateway and the bot rules never', () => {
     const workerFiles = files(join(root, 'apps', 'worker', 'src'));
     const importers = workerFiles.filter((p) =>
       readFileSync(p, 'utf8').includes("from '@superbaileys/ai"),
     );
-    expect(importers.map((p) => p.slice(root.length))).toEqual(['/apps/worker/src/bot-ai.ts']);
+    expect(importers.map((p) => p.slice(root.length)).sort()).toEqual([
+      '/apps/worker/src/bot-ai.ts',
+      '/apps/worker/src/transcribe.ts',
+    ]);
     const paths = [
       ...files(join(root, 'apps', 'wa-gateway', 'src')),
       ...files(join(root, 'packages', 'bot-engine', 'src')),
