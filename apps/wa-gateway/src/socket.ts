@@ -34,8 +34,13 @@ export interface SocketLike {
   updateMediaMessage(message: WAMessage): Promise<WAMessage>;
   /** Sends read receipts (07-read-receipts criterion 11); never changes presence. */
   readMessages(keys: WAMessageKey[]): Promise<void>;
-  /** A chat state in one chat (43-bot-typing criterion 13); never `available`. */
+  /** A chat state in one chat (43-bot-typing criterion 13). */
   sendPresenceUpdate(state: 'composing' | 'paused', jid: string): Promise<void>;
+  /**
+   * The number-wide presence, used only by the bot-typing keeper (AD-068, src/online.ts).
+   * Throws when Baileys would ignore it (no push name yet), so the keeper fails closed.
+   */
+  setOnline(state: 'available' | 'unavailable'): Promise<void>;
   /** Every group the number is in (24-wa-groups criterion 10). */
   groupFetchAllParticipating(): Promise<Record<string, GroupMetadata>>;
   /** One group's metadata (24-wa-groups criterion 11). */
@@ -93,6 +98,11 @@ export const baileysSocketFactory: SocketFactory = ({
     updateMediaMessage: (message) => sock.updateMediaMessage(message),
     readMessages: (keys) => sock.readMessages(keys),
     sendPresenceUpdate: (state, jid) => sock.sendPresenceUpdate(state, jid),
+    setOnline: async (state) => {
+      // Baileys only logs and returns without a push name: report it instead.
+      if (!auth.creds.me?.name) throw new Error('no push name');
+      await sock.sendPresenceUpdate(state);
+    },
     groupFetchAllParticipating: () => sock.groupFetchAllParticipating(),
     groupMetadata: (jid) => sock.groupMetadata(jid),
     fetchMessageHistory: (count, key, ts) => sock.fetchMessageHistory(count, key, ts),
