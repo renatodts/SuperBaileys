@@ -490,11 +490,23 @@ take the whole panel down on each deploy.
   CI passes.
 - CI: every push to `main` runs the `ci` workflow; after `verify` and the browser tests (`e2e`) pass,
   the `deploy` job runs `infra/coolify/deploy.sh`, which deploys only the commit the run tested (when
-  `main` has moved on it stops, and the newer run deploys): api first (it waits for that deployment to finish), then web, worker and
-  wa-gateway. The app uuids are in `ci.yml`. GitHub repository settings: variable `DEVOPS_URL` (the
-  panel's base URL) and secret `DEVOPS_TOKEN` (Coolify: Keys & Tokens, API Tokens, with the `deploy`
-  and `read` permissions; without `read` the order is not enforced). Without them the job skips with a
-  notice.
+  `main` has moved on before it starts, it stops, and the newer run deploys): api first (it waits for that deployment to finish), then web, worker and
+  wa-gateway. The app uuids are in `ci.yml`. GitHub settings: variable `DEVOPS_URL` (the
+  panel's base URL) and secret `DEVOPS_TOKEN`. Without them the job skips with a notice.
+- The token (Coolify: Keys & Tokens, API Tokens): permissions `read`, `deploy` and `write` only, limited
+  to the four resources `superbaileys-api`, `superbaileys-web`, `superbaileys-worker` and
+  `superbaileys-wa-gateway` (uuids in `ci.yml`; never the infra app `superbaileys`). Without `read` the order is not enforced.
+- Commit pinning (AD-049): before queueing an app the script sets its Git Commit SHA to the tested commit
+  (the api first; the other three only after the api finished at it), so Coolify checks out exactly that
+  commit and all four apps end on it, however many pushes follow. The apps stay pinned: **Redeploy in
+  Coolify rebuilds the last tested commit, not the newest `main`**; to ship newer code, push to `main`.
+  Without `write` the job warns and builds the head of `main` (AD-040) while every app's Git Commit SHA
+  is `HEAD`, and fails red once an app is pinned, because a deploy would rebuild the old commit.
+- Undo the pinning: in Coolify set Git Commit SHA back to `HEAD` on the four apps (Configuration,
+  General, Git Source) before reverting the script; reverting the script alone keeps rebuilding the
+  last pin.
+- Run by hand without `EXPECTED_SHA`, the script pins nothing: each app builds its current Git Commit
+  SHA (its last tested commit once pinned).
 - `/docker-compose.yml` stays the all-in-one install for a plain Docker host.
 
 </details>

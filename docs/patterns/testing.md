@@ -21,7 +21,7 @@ Which test layer a rule belongs in, what each layer needs running, and how to ru
 | gateway    | `apps/wa-gateway/test`                                                                         | sessions with the FakeSocket harness `test/harness.ts` (WhatsApp is unreachable from the sandbox)          |
 | web        | `apps/web/test`                                                                                | pure `lib/` logic (texts, shortcuts, formatting); SSR of a component when needed                           |
 | docs       | `scripts/docs/docs.test.ts`                                                                    | `pnpm docs:check`: links, anchors, AGENTS.md coverage, decisions index, architecture names                 |
-| CI scripts | `scripts/ci/ci.test.ts`                                                                        | `pnpm ci:check`: `deploy.sh` deploys only the tested commit, flaky summary (AD-040)                        |
+| CI scripts | `scripts/ci/ci.test.ts`, fake Coolify `scripts/ci/fake-curl.sh`                                | `pnpm ci:check`: `deploy.sh` pins and deploys only the tested commit, flaky summary (AD-040, AD-049)       |
 | browser    | `e2e/tests/*.spec.ts`                                                                          | screens end to end at 1280x800 and 390x844 (AD-031); CI job `e2e` gates the deploy (AD-040)                |
 
 ## Services for tests
