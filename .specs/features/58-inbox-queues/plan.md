@@ -1,12 +1,12 @@
 # Queues with round-robin in the shared inbox
 
-**Approved**: pending
+**Approved**: 2026-12-21 - product-owner proxy sub-agent: "APPROVE with conditions" - 1 carried by criterion 20, 2 by 23, 3 by Out of scope, 4 by building after 57; Q6 escalated to Renato, the filter keeps today's access meanwhile - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
 **Side effects check:** pending
 **Docs check:** pending
-**Break the plan:** pending
+**Break the plan:** round 1, fresh sub-agent, 2026-12-21 - 1 critical, 4 high, all fixed: an open tab counted as a person (10, 20), a planned bot goodbye was cancelled (13), chats answered on the phone were handed out (21), the first person in got the whole backlog (22), a late message beat the bot (13)
 
 ## Problem
 
@@ -24,7 +24,11 @@ conversations land in the queue and, where round-robin is on, go to an available
 | Must never | Mechanism | Criterion |
 | --- | --- | --- |
 | A conversation is given to two people, or taken from the person who has it | each assignment locks the conversation row (`FOR UPDATE SKIP LOCKED`) and re-checks `waiting` with no owner in the same transaction | 12 |
-| Round-robin takes a customer the bot is about to answer | only conversations whose last customer message the bot already consumed, or on a number with no bot, or 15 s old; a bot-owned conversation is `open`, never a candidate | 13 |
+| Round-robin takes a customer the bot is about to answer | only conversations whose last customer message the bot already consumed, or on a number with no bot, or stored 15 s ago (`conversations.updated_at`, not the time WhatsApp gives the message); a bot-owned conversation is `open`, never a candidate | 13 |
+| The bot's last text ("I will call someone") is cancelled by the assignment | a conversation with a planned bot message is not a candidate until it leaves | 13 |
+| A customer is locked to someone who is not there, with the bot held | online comes from the person using a visible page, not from an open socket; a conversation given by round-robin and not opened in 5 min goes back to the queue, with the bot held only if it was before | 10, 20 |
+| A chat answered on the business phone is handed out | the last customer-visible message must not come from the phone | 21 |
+| The first person in gets the whole night's backlog | one conversation per person per sweep, none while they hold 3 they have not opened | 22 |
 | Turning it on hands out an old backlog at once | existing conversations get no queue; each person's open conversations are capped by the queue's limit | 9, 14 |
 | A conversation goes to someone who cannot see the company, or is away | the pick joins `company_members` or `agency_members`, the availability switch and the online set | 10 |
 | A conversation bounces back to who gave it back | `conversations.queue_skip_user_id` | 15 |
@@ -44,7 +48,10 @@ Rules in `packages/db/src/queues.ts` (new) and `inbox.ts`.
 2. Bot rules (exist) run as today; a run that ends leaves the conversation waiting in its queue.
 3. Every 10 s one scheduled job on `inbox-distribute` (door 2, concurrency 1) in `apps/worker` asks `queues_to_distribute()` which companies have work, reads who is online from Redis, and calls `distributeCompany` per company, one transaction per conversation.
 4. `distributeCompany` - oldest first, picks the available member whose last assignment is the oldest, sets the owner, writes the event `assign`; realtime `conversation` after the commit.
-5. Online: each open event stream (`GET /events`, every page of the panel that listens) refreshes the person in the Redis sorted set `inbox:online` on connect and with each ping (25 s); online = seen in the last 60 s.
+5. Online: the panel sends `POST /me/presence` every 25 s only while the tab is visible and the person used it (pointer, key, scroll, touch) in the last 5 min; the api refreshes them in the Redis sorted set `inbox:online`; online = seen in the last 60 s.
+6. `distributeCompany` stamps `conversations.auto_assigned_at`. The owner opening it (the viewing heartbeat of 57) or any owner change clears it. The same sweep first returns to the queue what kept the stamp for 5 min: waiting, no owner, `bot_hold` as it was before the assignment (`auto_assigned_hold`), `queue_skip_user_id` = that person, event `unattended`.
+
+`bot_hold` after a transfer to a queue is written after `setOwner`, which would clear it.
 
 ```mermaid
 flowchart TD
@@ -76,13 +83,14 @@ flowchart TD
 | `PATCH /numbers/:id` | `queueId` or null | | 200, 403, 404, 422 `invalid_queue` | company admin, master |
 | `POST /conversations/:id/queue` | `queueId` | the conversation | 200, 403, 404, 409 `already_resolved`, 422 `invalid_queue` | `canAct.queue` |
 | `GET /conversations?queue=` | id, `mine` or `none` | | 200 | member |
+| `POST /me/presence` | | | 204 | self |
 | `PATCH /me/preferences` | `receiving` | `/me` | 200 | self |
 
 ## Landing
 
 | One-way door | Literal shape | Alternative rejected |
 | --- | --- | --- |
-| 1. tables | `queues(id, agency_id, company_id, name, auto_assign, max_open, created_at, updated_at)`; `queue_members(queue_id, user_id, agency_id, company_id, last_assigned_at)`; `wa_numbers.queue_id`; `conversations.queue_id`, `queue_skip_user_id`; `users.receiving boolean default true` | queue as a tag: no members, no order |
+| 1. tables | `queues(id, agency_id, company_id, name, auto_assign, max_open, created_at, updated_at)`; `queue_members(queue_id, user_id, agency_id, company_id, last_assigned_at)`; `wa_numbers.queue_id`; `conversations.queue_id`, `queue_skip_user_id`, `auto_assigned_at`, `auto_assigned_hold`; `users.receiving boolean default true` | queue as a tag: no members, no order |
 | 2. job | queue `inbox-distribute`, one job scheduler every 10 s; `queues_to_distribute()` `SECURITY DEFINER` returning only agency and company ids | a trigger at each place that frees a conversation: more than ten places, one forgotten loses a customer; the sweep recovers by itself |
 
 ## Criteria
@@ -101,24 +109,28 @@ flowchart TD
 ### S2: Round-robin
 
 9. WHERE round-robin is on in a queue (off by default) THEN within 10 s of being free a one-to-one conversation waiting there SHALL be given to an available member, oldest last message first.
-10. Available SHALL mean: member of the queue, still working in the company, "Receive conversations" on, panel open in the last 60 s, and fewer open conversations in the company than the queue's limit (1 to 200, default 20).
+10. Available SHALL mean: member of the queue, still working in the company, "Receive conversations" on, panel in use in the last 60 s as in Shape 5, and fewer open conversations in the company than the queue's limit (1 to 200, default 20).
 11. Among them the one assigned longest ago SHALL get it, never assigned first, ties by id.
-    - A, B, C online, 4 conversations -> A, B, C, A; B offline -> A, C, A, C
+    - A, B, C online, 4 conversations -> A, B, C, then A in the next sweep; B offline -> A, C, A, C
 12. IF a person takes it at the same moment THEN exactly one of them SHALL own it.
-13. IF the number has a bot and it has not looked at the last customer message yet THEN it SHALL wait, up to 15 s. A bot set to enter after some minutes enters only if nobody was available.
+13. IF the number has a bot and it has not looked at the last customer message yet THEN it SHALL wait, up to 15 s from being stored; and it SHALL wait for a planned bot message to leave. A bot set to enter after some minutes enters only if nobody was available.
 14. IF nobody is available THEN it SHALL stay waiting and be given out when someone is.
 15. WHEN a person gives it back, or moves it, or an admin does THEN the previous owner SHALL not receive it by round-robin until somebody else has it or it is resolved.
 16. The timeline SHALL say who received it and from which queue; the owner's list updates at once.
 17. A queue SHALL not change who sees or takes a conversation.
 18. WHEN someone belongs to a queue with round-robin THEN the inbox SHALL show a "Receive conversations" switch; off keeps what they have.
 19. Archived companies and blocked agencies SHALL not be distributed.
+20. IF the person round-robin chose has not opened the conversation in 5 min THEN it SHALL return to its queue, free for anyone and for the next available member but not that one, with a line in the timeline; the bot is held only if it was held before the assignment.
+21. IF the last customer-visible message came from the business phone THEN it SHALL not be distributed until the customer writes again.
+22. One sweep SHALL give at most one conversation per person, and none to who holds 3 given by round-robin and not opened yet.
+23. WHEN a person is at the open limit of a round-robin queue of theirs THEN the inbox SHALL say, beside "Receive conversations", that new ones stop until they resolve some.
 
 ## Out of scope
 
 | Excluded | Why |
 | --- | --- |
-| a flow step or AI route that picks a queue | flow JSON is being changed by the "create deal" step now; backlog idea |
-| taking back a conversation nobody answered, schedules per queue, reports | not asked; backlog ideas |
+| a flow step or AI route that picks a queue | flow JSON is being changed by the "create deal" step now; backlog idea, as is a bot linked to a queue |
+| taking back a conversation the person opened and did not answer, schedules per queue, reports | not asked; backlog ideas |
 | browser notifications | not asked |
 
 ## Side effects
@@ -135,4 +147,17 @@ flowchart TD
 | Screen or control | yes | Team tab, Numbers card, inbox, both sizes, e2e |
 | Decisions | yes | one AD |
 
-**Open questions:** for the product owner - Q1 available = switch on and panel open (recommended); Q2 groups never distributed (recommended); Q3 a reopened conversation returns to the number's queue and not its last one (recommended); Q4 with a bot that enters after N minutes, an available person comes first (recommended); Q5 limit of open conversations, default 20 (recommended); Q6 a queue is a filter, not a permission (recommended).
+## Assumptions
+
+- Teams resolve conversations often enough for a limit of 20 open ones; criterion 23 tells who does not.
+
+## Answers
+
+By the product-owner proxy, 2026-12-21:
+
+- Q1 available: switch on and panel in use; an open tab is not a person.
+- Q2 groups: never distributed; queues and filters still cover them.
+- Q3 a reopened conversation goes to the number's queue.
+- Q4 an available person comes before a bot that enters after some minutes.
+- Q5 limit 20, editable per queue.
+- Q6 filter or permission: asked to Renato on 2026-12-21; built as a filter, which changes no access.

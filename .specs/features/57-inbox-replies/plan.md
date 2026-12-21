@@ -1,12 +1,12 @@
 # Quick replies, attendant signature, who is viewing and customer typing
 
-**Approved**: pending
+**Approved**: 2026-12-21 - product-owner proxy sub-agent: "APPROVE with conditions" - 1 (an idle page stops the typing watch) and 2 (an idle person is not shown as viewing) carried by criterion 25 - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
 **Side effects check:** pending
 **Docs check:** pending
-**Break the plan:** pending
+**Break the plan:** round 1, fresh sub-agent, 2026-12-21 - 0 critical, 2 high, both fixed: a fast `/oi` + Enter sent the raw shortcut (6, 7), picking from the button wiped a draft (7)
 
 ## Problem
 
@@ -25,7 +25,10 @@ sees "typing" while the customer writes.
 | --- | --- | --- |
 | A number is kept online (which can silence the business phone's notifications) without an admin choosing it | `wa_numbers.show_typing` default false; the api queues a watch only when it is true; the gateway goes online only for a watch or for bot typing (AD-068) | 20, 21 |
 | A number stays online after nobody is looking | a watch holds 45 s and is renewed only by a visible, open conversation; the keeper goes offline when it ends; offline on connect and stop | 22, 24 |
+| An abandoned desktop silences the business phone all night | the heartbeat stops after 5 min without pointer, key, scroll or touch | 25 |
 | A quick reply leaves before the attendant read it | picking only inserts text in the box; Enter in the list picks and never sends | 7 |
+| The raw `/shortcut` reaches the customer because the list had not loaded | the list is loaded when the conversation opens and kept; while it is loading or failed, Enter on `/word` does not send | 7 |
+| Picking a reply erases what was typed | a pick replaces only the `/query` token; from the button it inserts at the caret | 7 |
 | A retry sends a second or a different message | the signature used is stored in `payload.signature` with the message; a repeat of the `clientMessageId` composes from the stored row | 13 |
 | A note, or a bot message, is signed | the signature is applied only in the customer branch of `postMessage` | 12 |
 | Viewing or typing leaks to another company | both routes check the conversation through RLS first; events are filtered by company (AD-016) | 17 |
@@ -47,9 +50,9 @@ Reuses the preferences of `/me`, the `@` list of the composer, the presence queu
 keeper. Rules run in `packages/db/src/quick-replies.ts` (new), `inbox.ts`, `apps/web/lib/quick-replies.ts`
 (new) and `apps/wa-gateway/src/online.ts`, all reached by tests.
 
-1. Quick replies: `apps/api/src/inbox-tools-routes.ts` (new) -> `quick-replies.ts`, table `quick_replies` (door 1), audit, realtime kind `conversation`-free: the composer fetches the list each time `/` opens it.
+1. Quick replies: `apps/api/src/inbox-tools-routes.ts` (new) -> `quick-replies.ts`, table `quick_replies` (door 1), audit, no realtime: the composer loads the list when the conversation opens, keeps it per company, and refreshes it in the background each time the list opens.
 2. Signature: `PATCH /me/preferences` -> `users.sign_messages`, `users.signature` (door 2) -> `postMessage` stores `payload.signature` and puts `*Name:*` and a line break before the text of the send job only. `messages.text` stays what was typed, so search, previews and the AI context are unchanged.
-3. Viewing: the open, visible chat posts `POST /conversations/:id/viewing` every 20 s -> Redis sorted set `inbox:viewing:<conversationId>` (45 s) -> answer with the other viewers; joining or leaving publishes `viewing` when somebody else is there.
+3. Viewing: the open chat, visible and used in the last 5 min, posts `POST /conversations/:id/viewing` every 20 s -> Redis sorted set `inbox:viewing:<conversationId>` (45 s) -> answer with the other viewers; joining or leaving publishes `viewing` when somebody else is there.
 4. Customer typing: the same heartbeat, when the number has `show_typing`, queues `wa.presence.watch` on `wa-presence-<numberId>` (door 3) -> `session.ts` -> `OnlineKeeper.hold(45 s)`, `presenceSubscribe` once -> `presence.update` of a watched one-to-one chat -> `publishRealtime` `{kind: 'typing', conversationId, typing}` -> the chat header.
 
 ```mermaid
@@ -108,7 +111,7 @@ sequenceDiagram
 4. Each write SHALL add one audit row `quick_reply.created`, `.updated` or `.deleted` with the shortcut and never the text.
 5. WHEN an admin opens Team, tab "Quick replies" THEN the screen SHALL list them by shortcut and offer create, edit and delete with a confirmation.
 6. WHEN the message box starts with `/` and has no space yet THEN the composer SHALL list the company's quick replies whose shortcut starts with what follows, then those whose shortcut or text contains it, 8 at most, ignoring case and accents; Esc closes it until the text changes. A "Quick replies" button in the composer SHALL open the same list, also on a phone.
-7. WHEN the attendant presses Enter, Tab or clicks an item THEN the box SHALL hold its text, focused, caret at the end, and nothing SHALL be sent. With no match, `/x` is an ordinary text and Enter sends it.
+7. WHEN the attendant presses Enter, Tab or clicks an item THEN its text SHALL replace the `/query`, or, opened from the button, enter at the caret keeping what was typed; the box is focused with the caret after it and nothing SHALL be sent. With the list loaded and no match, `/x` is an ordinary text and Enter sends it; while the list is loading or failed to load, Enter on `/x` SHALL not send and the list says so with a retry.
 8. `{{nome}}` SHALL become the contact's name and `{{atendente}}` the attendant's; with no name, the comma or space before it goes too, as in the bot's texts. In a group `{{nome}}` is empty.
 9. WHILE Internal note is on the list SHALL not open.
 
@@ -135,6 +138,7 @@ sequenceDiagram
 22. The gateway SHALL be online during a hold and offline when it ends, unless bot typing keeps it for its idle time; a hold is not cut by the 2 min cap.
 23. Only chat states of a chat under watch SHALL be published, repeated at most every 3 s.
 24. IF going online fails THEN the watch SHALL be dropped, with no retry loop.
+25. IF the page had no pointer, key, scroll or touch for 5 min THEN the chat SHALL stop its heartbeat: the person is no longer shown as viewing and the number goes offline when the hold ends; using the page again SHALL resume both.
 
 ## Out of scope
 
@@ -160,4 +164,15 @@ sequenceDiagram
 | WhatsApp behaviour | yes | self-hosting: signature and typing steps |
 | Decisions | yes | one AD, narrows AD-068 |
 
-**Open questions:** for the product owner - Q1 who writes quick replies (recommended: admins, everyone uses); Q2 typing as an opt-in per number with the notification warning (recommended) or left out; Q3 signature per person in the profile, off by default (recommended); Q4 `/` only at the start of the box (recommended) or anywhere.
+## Assumptions
+
+- WhatsApp delivers chat states after one `presenceSubscribe` per watch; only the real-phone check can prove it.
+
+## Answers
+
+By the product-owner proxy, 2026-12-21:
+
+- Q1 who writes quick replies: admins; everyone uses them. They are company texts sent to customers.
+- Q2 customer typing: opt-in per number, off by default, with the notification warning.
+- Q3 signature: per person, in the profile, off by default.
+- Q4 `/`: only at the start of the box, so dates and links never open it; the button covers the middle of a text.
