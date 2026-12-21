@@ -318,6 +318,13 @@ try {
         at: hourAgo.toISOString(),
       }),
       audio(3),
+      // short lines that pass the 6-line clamp (review finding 1)
+      audio(4, {
+        status: 'done',
+        text: 'Lista:\nbolo\ndocinhos\nsalgados\nrefrigerante\nvelas\nbalões\nfim da lista',
+        attempt: '00000000-0000-4000-8000-000000000004',
+        at: hourAgo.toISOString(),
+      }),
     ]);
     return {
       audioConversationId: conversation4.id,

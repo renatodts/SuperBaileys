@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { resolveChoice } from '../lib/bots';
 import { ApiError, api, uploadFile } from '../lib/client';
@@ -1446,7 +1446,24 @@ function Transcript({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // "Ver mais" whenever the clamp hides text, at any width (review finding 1)
+  const [cut, setCut] = useState(false);
+  const textRef = useRef<HTMLDivElement>(null);
   const t = m.transcript;
+  const shown = t?.status === 'done' ? (t.text ?? '') : '';
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el || open || !shown) {
+      setCut(false);
+      return;
+    }
+    const measure = () => setCut(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [open, shown]);
   const button =
     m.canTranscribe && onTranscribe ? (
       <button
@@ -1471,12 +1488,13 @@ function Transcript({
       {t?.status === 'done' && (
         <>
           <div
+            ref={textRef}
             className={open ? 'text' : 'text clamp'}
             style={open ? undefined : { WebkitLineClamp: TRANSCRIPT_LINES }}
           >
             {t.text}
           </div>
-          {!open && (t.text ?? '').length > 280 && (
+          {!open && cut && (
             <button type="button" className="link" onClick={() => setOpen(true)}>
               Ver mais
             </button>

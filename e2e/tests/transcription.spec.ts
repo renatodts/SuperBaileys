@@ -68,6 +68,16 @@ test('an admin turns transcription on and the audio bubbles show it (criteria 5,
   await page.goto(`/?c=${s.audioConversationId}`);
   const chat = page.getByRole('region', { name: 'Conversa' });
   await expect(chat.getByText('entregam no sábado de manhã')).toBeVisible();
+  // a transcript the clamp cuts shows "Ver mais", whatever its length (review finding 1)
+  const long = chat.locator('.transcript[data-status="done"]', { hasText: 'Lista:' });
+  const hidden = () => long.locator('.text').evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(await hidden()).toBeGreaterThan(1);
+  await long.getByRole('button', { name: 'Ver mais' }).click();
+  await expect(long.getByRole('button', { name: 'Ver mais' })).toHaveCount(0);
+  expect(await hidden()).toBeLessThanOrEqual(1);
+  await expect(
+    chat.locator('.transcript[data-status="done"]', { hasText: 'sábado' }).getByRole('button'),
+  ).toHaveCount(0);
   const failed = chat.locator('.transcript[data-status="failed"]');
   await expect(failed).toContainText(
     'Não foi possível transcrever. Formato de áudio não suportado.',

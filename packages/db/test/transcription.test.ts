@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AiActor } from '../src/ai.js';
 import { deleteConnection, updateConnection, usageReport } from '../src/ai.js';
 import { createDb, type DbHandle } from '../src/client.js';
-import { ingestInbound, listMessages } from '../src/inbox.js';
+import { applyMessageUpdate, ingestInbound, listMessages } from '../src/inbox.js';
 import { applyMediaResult } from '../src/media.js';
 import {
   agencies,
@@ -564,6 +564,76 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
     await withTenant(app.db, { agencyId: id.agency, companyIds: '*' }, (tx) =>
       updateConnection(tx, master, cfgCfg, id.conn, { monthlyAudioMinutesPerCompany: 100_000 }),
     );
+  });
+
+  it('a call in flight counts against the cap, so two jobs never spend past it (review finding 3)', async () => {
+    const master: AiActor = { ...admin, isMaster: true, roleIn: () => 'admin' };
+    const setCap = (minutes: number) =>
+      withTenant(app.db, { agencyId: id.agency, companyIds: '*' }, (tx) =>
+        updateConnection(tx, master, cfgCfg, id.conn, { monthlyAudioMinutesPerCompany: minutes }),
+      );
+    // a clean month: no usage and no earlier call in flight
+    await withSystem(owner.db, async (tx) => {
+      await tx.delete(aiUsage).where(eq(aiUsage.source, 'transcribe'));
+      await tx.update(messages).set({ payload: {} }).where(eq(messages.companyId, id.x));
+      await tx.insert(aiUsage).values({
+        agencyId: id.agency,
+        companyId: id.x,
+        connectionId: id.conn,
+        source: 'transcribe',
+        model: 'm',
+        outcome: 'ok',
+        audioSeconds: 51,
+      });
+    });
+    await setCap(1);
+    const a = await queued();
+    const b = await queued();
+    expect(await prepareTranscription(app.db, cipher, a.job)).toMatchObject({ kind: 'call' });
+    // 51 s used + 12 s in flight reach the 60 s cap
+    expect(await prepareTranscription(app.db, cipher, b.job)).toMatchObject({
+      kind: 'failed',
+      reason: 'audio_budget_exhausted',
+    });
+    // the written result ends the reservation; a retry of the same job is not counted twice
+    expect(await prepareTranscription(app.db, cipher, a.job)).toMatchObject({ kind: 'call' });
+    await applyTranscription(app.db, a.job, { text: 'ok' }, { ...meta, connectionId: id.conn });
+    expect(Object.keys((await transcriptOf(a.m.id)) ?? {})).not.toContain('calling');
+    await setCap(100_000);
+  });
+
+  it('a file missing from storage fails without a usage row (review finding 4)', async () => {
+    const { m, job } = await queued();
+    const before = await withSystem(owner.db, (tx) => tx.select().from(aiUsage));
+    await applyTranscription(
+      app.db,
+      job,
+      { error: 'media_not_stored', noCall: true },
+      { ...meta, connectionId: id.conn },
+    );
+    expect(await transcriptOf(m.id)).toMatchObject({
+      status: 'failed',
+      reason: 'media_not_stored',
+    });
+    expect(await withSystem(owner.db, (tx) => tx.select().from(aiUsage))).toHaveLength(
+      before.length,
+    );
+  });
+
+  it('a message deleted for everyone on WhatsApp drops its transcript (review finding 2)', async () => {
+    const { m, job } = await queued();
+    await applyTranscription(app.db, job, { text: 'segredo' }, { ...meta, connectionId: id.conn });
+    expect(await transcriptOf(m.id)).toMatchObject({ status: 'done' });
+    await applyMessageUpdate(app.db, {
+      agencyId: id.agency,
+      companyId: id.x,
+      numberId: id.number,
+      change: 'deleted',
+      waMessageId: m.waMessageId as string,
+    } as never);
+    const after = await reload(m.id);
+    expect(after?.deletedAt).not.toBeNull();
+    expect(JSON.stringify(after?.payload)).not.toContain('segredo');
   });
 });
 

@@ -97,7 +97,12 @@ export async function processTranscribe(
     };
     const file = await options.store.get(prepared.key);
     if (!file) {
-      const changed = await applyTranscription(db, job, { error: 'media_not_stored' }, meta);
+      const changed = await applyTranscription(
+        db,
+        job,
+        { error: 'media_not_stored', noCall: true },
+        meta,
+      );
       if (changed) await publish(options, changed);
       return { status: 'failed', code: 'media_not_stored' };
     }
