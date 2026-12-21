@@ -185,6 +185,12 @@ test('on a phone the chat header has the primary action and "Mais opções" (21,
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
   await expect(more).toBeFocused();
+  // a click outside closes it and gives focus back too (review part 2, finding 1)
+  await more.click();
+  await expect(menu).toBeVisible();
+  await page.mouse.click(200, 600);
+  await expect(menu).toBeHidden();
+  await expect(more).toBeFocused();
   // Enter runs an item: "Negócios" opens the contact's deals
   await more.click();
   await page.keyboard.press('Enter');
