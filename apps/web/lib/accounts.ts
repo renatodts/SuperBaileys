@@ -1,5 +1,6 @@
-import { dealActivityText } from './sales';
 // Wording and small rules of the account screens (05-accounts). Pure, so the tests reach them.
+
+import { dealActivityText } from './sales';
 
 export type InviteRole = 'master' | 'admin' | 'agent';
 export type LimitKind = 'companies' | 'numbers' | 'users';
