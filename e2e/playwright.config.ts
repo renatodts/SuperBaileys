@@ -1,16 +1,22 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // Started by run.mjs, which provides E2E_BASE_URL and E2E_SEED (10-chat-voice-deals S3).
+// Under CI (the `e2e` job of ci.yml, AD-040): one retry, traces of failed attempts, GitHub
+// annotations and a JSON report that ci-summary.mjs reads for flaky tests. Locally nothing changes.
+const ci = !!process.env.CI;
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: false,
   workers: 1,
-  retries: 0,
-  reporter: [['list']],
+  retries: ci ? 1 : 0,
+  reporter: ci
+    ? [['list'], ['github'], ['json', { outputFile: './.results/report.json' }]]
+    : [['list']],
   outputDir: './.results',
   use: {
     baseURL: process.env.E2E_BASE_URL,
-    trace: 'off',
+    trace: ci ? 'retain-on-failure' : 'off',
     screenshot: 'only-on-failure',
     permissions: ['microphone'],
     launchOptions: {

@@ -6,7 +6,8 @@
 # stops); the worker stops first instead, so its inbox jobs never run twice in parallel (AD-013).
 # The infra stack (Postgres, Redis, S3) is never deployed from here.
 # Env: DEVOPS_URL, DEVOPS_TOKEN (Coolify API token: deploy, plus read to follow the deployments),
-# API_APP (uuid), OTHER_APPS (comma-separated uuids).
+# API_APP (uuid), OTHER_APPS (comma-separated uuids), EXPECTED_SHA (optional, the commit the CI run
+# tested; AD-040).
 set -euo pipefail
 
 base="${DEVOPS_URL%/}/api/v1"
@@ -52,6 +53,29 @@ wait_for() {
   return 1
 }
 
+# Coolify builds whatever `main` points at when it clones, not a given commit. With EXPECTED_SHA
+# set, deploy only while `main` is still the commit this run tested: when it has moved on, stop
+# (the newer run deploys its own commit, gated on its own tests); when the check itself fails,
+# fail without queueing anything (AD-040). Exits the script itself.
+still_tested_commit() {
+  [ -n "${EXPECTED_SHA:-}" ] || return 0
+  local out head
+  if ! out=$(git ls-remote origin refs/heads/main 2>&1); then
+    echo "::error::cannot read main from origin, so nothing was deployed: $out"
+    exit 1
+  fi
+  head=$(awk 'NR==1 {print $1}' <<<"$out")
+  if [ -z "$head" ]; then
+    echo "::error::origin has no main branch, so nothing was deployed"
+    exit 1
+  fi
+  if [ "$head" != "$EXPECTED_SHA" ]; then
+    echo "::notice::main moved past $EXPECTED_SHA (now $head); the newer run deploys it"
+    exit 0
+  fi
+}
+
+still_tested_commit
 api_ids=$(queue "$API_APP")
 for id in $api_ids; do
   rc=0
@@ -63,6 +87,7 @@ for id in $api_ids; do
   [ "$rc" = 0 ] || exit 1
 done
 
+still_tested_commit
 other_ids=$(queue "$OTHER_APPS")
 failed=0
 for id in $other_ids; do

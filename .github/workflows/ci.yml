@@ -54,15 +54,70 @@ jobs:
         if: failure()
         run: docker logs s3 2>&1 | tail -n 80
 
-  # Continuous deployment: after verify passes on main, deploy the four Coolify applications
+  # Browser tests (AD-040): `pnpm e2e` builds api and web, starts its own compose project
+  # (superbaileys-e2e), seeds fake data and runs Playwright at 1280x800 and 390x844. No secret,
+  # no environment, no worker or wa-gateway (AD-031). The deploy waits for this job.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: ffmpeg (voice notes and audio conversion, AD-021)
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('./e2e/package.json').devDependencies['@playwright/test']")" >> "$GITHUB_OUTPUT"
+      - name: Playwright browser cache
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: pnpm --filter @superbaileys/e2e exec playwright install --with-deps chromium
+      - name: Chromium system libraries
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: pnpm --filter @superbaileys/e2e exec playwright install-deps chromium
+      - name: Next.js build cache
+        uses: actions/cache@v4
+        with:
+          path: apps/web/.next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**/*.ts', 'apps/web/**/*.tsx', 'apps/web/**/*.css', 'packages/*/src/**') }}
+          restore-keys: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      - run: pnpm e2e
+      - name: Flaky tests
+        if: always()
+        run: node e2e/ci-summary.mjs
+      - name: Upload screenshots and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: e2e/.results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Continuous deployment: after verify and e2e pass on main (AD-040), deploy the four Coolify applications
   # (AD-030): api first (migrations), then web, worker and wa-gateway, each with its own rolling
   # update, so a deploy does not take the panel down. Production secrets live in Coolify, never
   # here. Repository settings: variable DEVOPS_URL (for example https://devops.example.com) and
   # secret DEVOPS_TOKEN (Coolify API token with the deploy and read permissions). Until they are
   # set the job skips the deploy. Coolify's own auto deploy must stay off, so a push that fails
-  # verify never reaches production. The infra stack (Postgres, Redis, S3) is not deployed here.
+  # verify or e2e never reaches production. deploy.sh deploys only the commit this run tested:
+  # it skips when main has moved on, and the newer run deploys (EXPECTED_SHA). The infra stack (Postgres, Redis, S3) is not deployed here.
   deploy:
-    needs: verify
+    needs: [verify, e2e]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -76,6 +131,7 @@ jobs:
         env:
           DEVOPS_URL: ${{ vars.DEVOPS_URL }}
           DEVOPS_TOKEN: ${{ secrets.DEVOPS_TOKEN }}
+          EXPECTED_SHA: ${{ github.sha }}
           # Coolify application uuids (not secrets: they are useless without the token).
           API_APP: zm8n6umblcrh2fwc63kovgsy
           # web, worker, wa-gateway
