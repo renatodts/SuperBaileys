@@ -55,7 +55,7 @@ const rules = { privateHosts: ['litellm'] };
 const id = { agency: '', other: '', x: '', y: '', z: '', agentX: '', agentY: '', globalSkill: '' };
 
 const actor = (
-  over: Partial<AiActor> & { roles?: Record<string, 'admin' | 'attendant'> },
+  over: Partial<AiActor> & { roles?: Record<string, 'admin' | 'agent'> },
 ): AiActor => ({
   id: null as unknown as string,
   name: 'Ana',
@@ -215,7 +215,7 @@ describe('company servers (criteria 1-3, 6, 7, 10, 10a)', () => {
   });
 
   it('only admins of the company and masters manage it; others get 403 or 404', async () => {
-    const att = actor({ roles: { [id.x]: 'attendant' } });
+    const att = actor({ roles: { [id.x]: 'agent' } });
     await expect(inX((tx) => listMcpServers(tx, att, id.x))).rejects.toMatchObject({ status: 403 });
     const item = await inX((tx) =>
       createMcpServer(tx, adminX(), cipher, rules, input({ name: 'Iso' })),

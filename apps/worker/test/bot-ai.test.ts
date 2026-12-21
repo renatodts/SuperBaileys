@@ -1,5 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { createAiClient } from '@superbaileys/ai';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { createAiClient, openSession } from '@superbaileys/ai';
 import { type FakeProvider, startFakeProvider } from '@superbaileys/ai/testing';
 import type { CrmTool } from '@superbaileys/bot-engine';
 import {
@@ -12,6 +14,7 @@ import {
   type DbHandle,
   ingestInbound,
   listMessages,
+  MCP_CIPHER_INFO,
   runCrmTool,
   schema,
   setAgentNumbers,
@@ -1169,6 +1172,368 @@ describe('web tools in the worker (18-ai-tools S4)', () => {
           .set({ tools: [] })
           .where(eq(schema.aiAgents.id, aiAgentId));
       });
+    }
+  });
+});
+
+describe('MCP tools in the worker (35-mcp-servers S2)', () => {
+  const mcpCipher = createSecretCipher('y'.repeat(40), MCP_CIPHER_INFO);
+  const TOKEN = 'Bearer mcp-worker-secret-7777';
+  let mcpServer: Server;
+  let mcpBase = '';
+  let serverId = '';
+  let globalId = '';
+  const toolCalls: { tool: string; args: unknown; auth?: string }[] = [];
+  let hang = false;
+  const logs: { serverId: string; tool: string; code: string }[] = [];
+
+  const mcpOptions = (extra: Partial<BotAiOptions> = {}): BotAiOptions => ({
+    ...options(),
+    mcp: {
+      redis,
+      cipher: mcpCipher,
+      privateHosts: [],
+      open: (t) =>
+        openSession(
+          { ...t, url: `${mcpBase}${new URL(t.url).pathname}`, privateHosts: ['127.0.0.1'] },
+          { timeoutMs: 500 },
+        ),
+      log: (f) => logs.push(f),
+    },
+    ...extra,
+  });
+  const calls = (...list: [string, Record<string, unknown>][]) => ({
+    json: {
+      choices: [
+        {
+          message: {
+            role: 'assistant',
+            content: null,
+            tool_calls: list.map(([name, args], i) => ({
+              id: `c${i}`,
+              type: 'function',
+              function: { name, arguments: JSON.stringify(args) },
+            })),
+          },
+          finish_reason: 'tool_calls',
+        },
+      ],
+      usage: { prompt_tokens: 10, completion_tokens: 2 },
+    },
+  });
+  const text = (content: string) => ({
+    json: {
+      choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 12, completion_tokens: 3 },
+    },
+  });
+  const toolResults = (i: number) =>
+    (JSON.parse(provider.requests[i]?.body ?? '{}').messages as { role: string; content: string }[])
+      .filter((m) => m.role === 'tool')
+      .map((m) => m.content);
+  const offeredNames = (i: number) =>
+    (
+      (JSON.parse(provider.requests[i]?.body ?? '{}').tools ?? []) as {
+        function: { name: string; description: string };
+      }[]
+    ).map((t) => t.function);
+  const pick = (tools: { serverId: string; global: boolean; tool: string }[]) =>
+    withSystem(owner.db, async (tx) => {
+      await tx.delete(schema.aiAgentMcpTools).where(eq(schema.aiAgentMcpTools.agentId, aiAgentId));
+      if (tools.length === 0) return;
+      await tx.insert(schema.aiAgentMcpTools).values(
+        tools.map((t, i) => ({
+          agencyId: number.agencyId,
+          companyId: number.companyId,
+          agentId: aiAgentId,
+          serverId: t.global ? null : t.serverId,
+          globalServerId: t.global ? t.serverId : null,
+          tool: t.tool,
+          createdAt: new Date(Date.now() + i),
+        })),
+      );
+    });
+  const eventsOf = (conversationId: string) =>
+    withSystem(owner.db, (tx) =>
+      tx.select().from(schema.messages).where(eq(schema.messages.conversationId, conversationId)),
+    ).then((rows) =>
+      rows
+        .map((m) => m.payload as { event?: string; tools?: string[] } | null)
+        .filter((p) => p?.event === 'bot_tools')
+        .map((p) => p?.tools),
+    );
+  const TOOLS = [
+    {
+      name: 'consultar_estoque',
+      title: 'Consultar estoque',
+      description: 'Quantidade em estoque.',
+      inputSchema: { type: 'object', properties: { produto: { type: 'string' } } },
+      readOnly: true,
+    },
+    {
+      name: 'reservar',
+      title: null,
+      description: 'Reserva um produto.',
+      inputSchema: { type: 'object', properties: { produto: { type: 'string' } } },
+      readOnly: false,
+    },
+  ];
+  const modelName = (id: string, global: boolean, tool: string) =>
+    `mcp_${global ? 'g' : ''}${id.replace(/-/g, '').slice(0, 6)}_${tool}`;
+
+  beforeAll(async () => {
+    mcpServer = createServer((req, res) => {
+      let raw = '';
+      req.on('data', (c) => {
+        raw += c;
+      });
+      req.on('end', () => {
+        if (req.method === 'DELETE') {
+          res.statusCode = 204;
+          res.end();
+          return;
+        }
+        const body = JSON.parse(raw || '{}') as {
+          id?: number;
+          method?: string;
+          params?: { name: string; arguments: unknown };
+        };
+        if (body.id === undefined) {
+          res.statusCode = 202;
+          res.end();
+          return;
+        }
+        if (body.method === 'tools/call') {
+          toolCalls.push({
+            tool: body.params?.name ?? '',
+            args: body.params?.arguments,
+            auth: req.headers.authorization,
+          });
+          if (hang) return; // never answers: the client times out
+        }
+        const result =
+          body.method === 'initialize'
+            ? { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'f' } }
+            : { content: [{ type: 'text', text: `ok ${body.params?.name}` }] };
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, result }));
+      });
+    });
+    await new Promise<void>((r) => mcpServer.listen(0, '127.0.0.1', r));
+    mcpBase = `http://127.0.0.1:${(mcpServer.address() as AddressInfo).port}`;
+    serverId = randomUUID();
+    globalId = randomUUID();
+    await withSystem(owner.db, async (tx) => {
+      await tx.insert(schema.mcpServers).values({
+        id: serverId,
+        agencyId: number.agencyId,
+        companyId: number.companyId,
+        name: 'Estoque',
+        url: 'https://mcp.loja.com/mcp',
+        headers: mcpCipher.encrypt(
+          Buffer.from(JSON.stringify([{ name: 'Authorization', value: TOKEN }])),
+          `mcp_servers:${serverId}:headers`,
+        ),
+        headerNames: ['Authorization'],
+        headerHints: ['7777'],
+        tools: TOOLS,
+        status: 'mcp_timeout',
+      });
+      await tx.insert(schema.aiGlobalMcpServers).values({
+        id: globalId,
+        name: 'Catálogo',
+        url: 'https://catalogo.example.com/mcp',
+        tools: TOOLS,
+        status: 'ok',
+        dailyPerCompany: 1,
+      });
+    });
+  });
+
+  afterAll(async () => {
+    await pick([]);
+    await new Promise((r) => mcpServer.close(r));
+  });
+
+  beforeEach(() => {
+    toolCalls.length = 0;
+    logs.length = 0;
+    hang = false;
+  });
+
+  it('offers the ticked tools, calls them with the headers and lists them in the history (13, 15, 19, 11a)', async () => {
+    await pick([
+      { serverId, global: false, tool: 'consultar_estoque' },
+      { serverId, global: false, tool: 'reservar' },
+    ]);
+    let n = 0;
+    provider.on('/chat/completions', () =>
+      ++n === 1
+        ? calls(
+            [modelName(serverId, false, 'consultar_estoque'), { produto: 'X2' }],
+            [modelName(serverId, false, 'reservar'), { produto: 'X2' }],
+          )
+        : text('Reservei o X2.'),
+    );
+    const job = await direct(phone(), 'tem X2?');
+    const r = await processBotAi(app.db, job, mcpOptions());
+    expect(r.status).toBe('reply');
+    const offered = offeredNames(0);
+    expect(offered.map((f) => f.name)).toContain(modelName(serverId, false, 'reservar'));
+    expect(offered.find((f) => f.name.endsWith('consultar_estoque'))?.description).toBe(
+      '[MCP Estoque] Quantidade em estoque.',
+    );
+    expect(toolResults(1)).toEqual(['ok consultar_estoque', 'ok reservar']);
+    expect(toolCalls).toEqual([
+      { tool: 'consultar_estoque', args: { produto: 'X2' }, auth: TOKEN },
+      { tool: 'reservar', args: { produto: 'X2' }, auth: TOKEN },
+    ]);
+    // the write was listed before its request, the read-only one at the end (16a, 19)
+    expect((await eventsOf(job.conversationId)).flat()).toEqual([
+      'MCP Estoque: reservar',
+      'MCP Estoque: Consultar estoque',
+    ]);
+    const state = (await runOf(job.runId))?.state as { aiMcp?: unknown[]; aiActions?: string[] };
+    expect(state.aiMcp).toMatchObject([
+      { turn: job.turn, label: 'MCP Estoque: reservar', status: 'ok', result: 'ok reservar' },
+    ]);
+    expect(state.aiActions).toContain('MCP Estoque: reservar');
+    const [srv] = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.mcpServers).where(eq(schema.mcpServers.id, serverId)),
+    );
+    expect(srv?.status).toBe('ok');
+  });
+
+  it('a job retried after a crash mid-call sends no second write (16b, PO condition 5)', async () => {
+    await pick([{ serverId, global: false, tool: 'reservar' }]);
+    let n = 0;
+    provider.on('/chat/completions', () =>
+      n++ % 2 === 0
+        ? calls([modelName(serverId, false, 'reservar'), { produto: 'X2' }])
+        : text('Feito.'),
+    );
+    const job = await direct(phone(), 'reserva o X2');
+    // the first attempt sends the call and the worker dies before the answer comes back
+    hang = true;
+    await expect(
+      processBotAi(app.db, job, {
+        ...mcpOptions(),
+        mcp: {
+          ...(mcpOptions().mcp as NonNullable<BotAiOptions['mcp']>),
+          open: async (t) => {
+            const s = await openSession(
+              { ...t, url: `${mcpBase}/mcp`, privateHosts: ['127.0.0.1'] },
+              { timeoutMs: 2000 },
+            );
+            return {
+              request: async (method, params) => {
+                if (method === 'tools/call') {
+                  void s.request(method, params).catch(() => undefined);
+                  await waitFor(async () => toolCalls.length > 0);
+                  throw new Error('worker died');
+                }
+                return s.request(method, params);
+              },
+              close: () => s.close(),
+            };
+          },
+        },
+      }),
+    ).rejects.toThrow('worker died');
+    expect(toolCalls).toHaveLength(1);
+    hang = false;
+    provider.requests.length = 0;
+    n = 0;
+    const r = await processBotAi(app.db, job, mcpOptions());
+    expect(r.status).toBe('reply');
+    expect(toolResults(1)).toEqual([
+      'erro: esta chamada já foi feita nesta conversa; não sei se terminou',
+    ]);
+    expect(toolCalls).toHaveLength(1);
+    // other arguments are another call
+    provider.requests.length = 0;
+    provider.on('/chat/completions', () =>
+      provider.requests.length === 1
+        ? calls([modelName(serverId, false, 'reservar'), { produto: 'Y3' }])
+        : text('Feito.'),
+    );
+    const next = await direct(phone(), 'reserva o Y3');
+    await processBotAi(app.db, next, mcpOptions());
+    expect(toolCalls.map((c) => c.args)).toEqual([{ produto: 'X2' }, { produto: 'Y3' }]);
+  });
+
+  it('a write that times out says it may have run; failures log codes only (16c, 22)', async () => {
+    await pick([{ serverId, global: false, tool: 'reservar' }]);
+    hang = true;
+    let n = 0;
+    provider.on('/chat/completions', () =>
+      ++n === 1
+        ? calls([modelName(serverId, false, 'reservar'), { produto: 'Z9' }])
+        : text('Vou verificar.'),
+    );
+    const job = await direct(phone(), 'reserva o Z9');
+    await processBotAi(app.db, job, mcpOptions());
+    expect(toolResults(1)).toEqual([
+      'erro: o servidor MCP não respondeu a tempo; a ação pode ter sido feita, não repita',
+    ]);
+    expect(logs).toEqual([{ serverId, tool: 'reservar', code: 'mcp_timeout' }]);
+    expect(JSON.stringify(logs)).not.toContain('Z9');
+    const state = (await runOf(job.runId))?.state as { aiMcp?: { status: string }[] };
+    expect(state.aiMcp?.[0]?.status).toBe('started');
+  });
+
+  it('an attendant taking over before the call stops the turn with no request (16)', async () => {
+    await pick([{ serverId, global: false, tool: 'consultar_estoque' }]);
+    const job = await direct(phone(), 'tem estoque?');
+    provider.on('/chat/completions', () => {
+      void withSystem(owner.db, (tx) =>
+        tx
+          .update(schema.conversations)
+          .set({ ownerType: 'none' })
+          .where(eq(schema.conversations.id, job.conversationId)),
+      );
+      // the answer leaves after the takeover is committed
+      return {
+        ...calls([modelName(serverId, false, 'consultar_estoque'), { produto: 'X2' }]),
+        delayMs: 300,
+      };
+    });
+    const r = await processBotAi(app.db, job, mcpOptions());
+    expect(r.status).toBe('skip');
+    expect(toolCalls).toHaveLength(0);
+  });
+
+  it('a global server counts calls per company per day; a hidden one is not offered (24a, 25)', async () => {
+    await pick([{ serverId: globalId, global: true, tool: 'consultar_estoque' }]);
+    const keys = await redis.keys('mcp:daily:*');
+    if (keys.length > 0) await redis.del(...keys);
+    const name = modelName(globalId, true, 'consultar_estoque');
+    let n = 0;
+    provider.on('/chat/completions', () =>
+      ++n === 1 ? calls([name, {}], [name, {}]) : text('Pronto.'),
+    );
+    const job = await direct(phone(), 'catálogo?');
+    await processBotAi(app.db, job, mcpOptions());
+    expect(toolResults(1)).toEqual([
+      'ok consultar_estoque',
+      'erro: limite diário deste servidor atingido',
+    ]);
+    expect(toolCalls).toHaveLength(1);
+    await withSystem(owner.db, (tx) =>
+      tx
+        .insert(schema.agencyAiHidden)
+        .values({ agencyId: number.agencyId, kind: 'mcp', ref: globalId }),
+    );
+    try {
+      provider.requests.length = 0;
+      provider.on('/chat/completions', () => text('Oi.'));
+      const next = await direct(phone(), 'oi');
+      await processBotAi(app.db, next, mcpOptions());
+      expect(offeredNames(0).map((f) => f.name)).not.toContain(name);
+    } finally {
+      await withSystem(owner.db, (tx) =>
+        tx.delete(schema.agencyAiHidden).where(eq(schema.agencyAiHidden.ref, globalId)),
+      );
     }
   });
 });

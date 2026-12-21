@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { aiErrorText, aiFailureText, type ChatResult, toolLineText } from '../../../../lib/ai';
 import { ApiError, api } from '../../../../lib/client';
+import type { McpPick } from '../../../../lib/mcp';
 
 interface Line {
   who: 'bot' | 'customer' | 'system' | 'tool';
@@ -23,6 +24,7 @@ export interface AgentDraft {
   maxTokens: number;
   tools: string[];
   skillIds: string[];
+  mcpTools: McpPick[];
 }
 
 const LENGTH_TEXT =

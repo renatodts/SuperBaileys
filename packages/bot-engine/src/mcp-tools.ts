@@ -104,3 +104,13 @@ export const mcpResultText = (r: { text: string; isError: boolean }) =>
 /** A JSON-RPC error of the server (criterion 15). */
 export const mcpRpcText = (message: string | undefined) =>
   `erro: o servidor MCP respondeu: ${clip(message ?? '', 300)}`;
+
+/**
+ * The model's text for a failed call (criteria 15, 16c): the server's JSON-RPC error, "may have
+ * run" for a write that timed out or lost its connection, else "could not reach".
+ */
+export function mcpFailureText(code: string, serverMessage: string | undefined, write: boolean) {
+  if (code === 'mcp_rpc') return mcpRpcText(serverMessage);
+  if (write && (code === 'mcp_timeout' || code === 'mcp_unreachable')) return ERR_MCP_MAYBE_DONE;
+  return ERR_MCP_UNREACHABLE;
+}

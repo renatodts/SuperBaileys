@@ -2,6 +2,7 @@ export * from './accounts.js';
 export * from './ai.js';
 export * from './ai-crm.js';
 export * from './ai-mcp.js';
+export * from './ai-mcp-turn.js';
 export * from './ai-skills.js';
 export * from './ai-tools.js';
 export * from './auth.js';
