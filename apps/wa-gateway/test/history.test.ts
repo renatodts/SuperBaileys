@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { enqueueHistoryFetch, WA_HISTORY_KEYS, type WaHistoryFetch } from '@superbaileys/shared';
+import {
+  enqueueHistoryFetch,
+  WA_HISTORY_KEYS,
+  type WaHistoryFetch,
+  waHistoryQueueName,
+} from '@superbaileys/shared';
 import type { GroupMetadata, WAMessage } from 'baileys';
+import { Queue } from 'bullmq';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { answerOf, chatsOf, HistoryPacer, PendingAnswers } from '../src/history.js';
 import { Session } from '../src/session.js';
@@ -310,6 +316,127 @@ describe('on-demand requests (criteria 11, 14-18)', () => {
     expect(h.publisher.history[0]?.outcome).toBe('timeout');
     await h.redis.del(WA_HISTORY_KEYS.requests(n.id));
   });
+
+  const nextSession = async (n: Parameters<typeof targetOf>[0], history = {}) => {
+    const s = new Session(targetOf(n), h.deps({ history }), () => {});
+    live.push(s);
+    expect(await s.start()).toBe(true);
+    const sock = FakeSocket.instances.at(-1) as FakeSocket;
+    sock.open();
+    return sock;
+  };
+  const stopOf = async (s: Session, reason: 'shutdown' | 'stopped') => {
+    await s.stop(reason);
+    live.splice(live.indexOf(s), 1);
+  };
+
+  it('a request cut by a teardown publishes nothing; the next holder asks only the other form (47 criteria 1, 2)', async () => {
+    const opts = { timeoutMs: 1000, intervalMs: 0, handBackMs: 300 };
+    const { n, s, sock } = await connected({ history: opts });
+    const f = fetchOf(n);
+    await enqueueHistoryFetch(h.redis, f, { prefix: h.prefix });
+    await waitFor(() => sock.historyRequests.length === 1);
+    await stopOf(s, 'shutdown');
+    await new Promise((r) => setTimeout(r, 300));
+    // before 47 the cut wait was published as `timeout` (and leaked into the next test)
+    expect(h.publisher.history).toHaveLength(0);
+    expect(await h.redis.exists(WA_HISTORY_KEYS.pending(f.conversationId))).toBe(1);
+    const sock2 = await nextSession(n, opts);
+    // back after the hand-back delay: the first form is never asked again
+    await waitFor(() => sock2.historyRequests.length === 1);
+    expect(sock2.historyRequests[0]?.key.remoteJid).toBe(LID);
+    await waitFor(() => h.publisher.history.length === 1, 5000);
+    expect(h.publisher.history[0]?.outcome).toBe('timeout');
+    expect(h.publisher.history[0]?.conversationId).toBe(f.conversationId);
+    expect(sock2.historyRequests).toHaveLength(1);
+    await h.redis.del(WA_HISTORY_KEYS.requests(n.id));
+  }, 20_000);
+
+  it('a socket drop during the wait hands the job back; after the reconnect only the other form is asked (47 criterion 2)', async () => {
+    const { n, sock } = await connected({
+      history: { timeoutMs: 1000, intervalMs: 0, handBackMs: 300 },
+    });
+    const f = fetchOf(n);
+    await enqueueHistoryFetch(h.redis, f, { prefix: h.prefix });
+    await waitFor(() => sock.historyRequests.length === 1);
+    sock.close(408, 'server');
+    await new Promise((r) => setTimeout(r, 1300));
+    expect(h.publisher.history).toHaveLength(0);
+    sock.open();
+    await waitFor(() => sock.historyRequests.length === 2, 10_000);
+    expect(sock.historyRequests.map((r) => r.key.remoteJid)).toEqual([A, LID]);
+    sock.emit('messaging-history.set', {
+      messages: [msg(LID, 'P1', NOW_S - 300)],
+      chats: [],
+      contacts: [],
+      syncType: 6,
+    });
+    await waitFor(() => h.publisher.history.length === 1);
+    expect(h.publisher.history[0]?.outcome).toBe('received');
+    await h.redis.del(WA_HISTORY_KEYS.requests(n.id));
+  }, 20_000);
+
+  it('an ask cut by a socket drop leaves no pending key; after the reconnect it is asked as a fresh request (47 criterion 3)', async () => {
+    const { n, sock } = await connected({
+      history: { timeoutMs: 300, intervalMs: 0, handBackMs: 300 },
+    });
+    const f = fetchOf(n);
+    const real = sock.fetchMessageHistory.bind(sock);
+    sock.fetchMessageHistory = async () => {
+      sock.fetchMessageHistory = real;
+      sock.close(408, 'server');
+      throw new Error('connection closed');
+    };
+    await enqueueHistoryFetch(h.redis, f, { prefix: h.prefix });
+    await waitFor(() => sock.status === 'reconnecting');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(h.publisher.history).toHaveLength(0);
+    expect(await h.redis.exists(WA_HISTORY_KEYS.pending(f.conversationId))).toBe(0);
+    sock.open();
+    await waitFor(() => sock.historyRequests.length === 2, 10_000);
+    expect(sock.historyRequests.map((r) => r.key.remoteJid)).toEqual([A, LID]);
+    await waitFor(() => h.publisher.history.length === 1);
+    expect(h.publisher.history[0]?.outcome).toBe('timeout');
+    await h.redis.del(WA_HISTORY_KEYS.requests(n.id));
+  }, 20_000);
+
+  it('a cut request whose two forms were asked and whose time is out ends as timeout, unasked (47 criterion 2)', async () => {
+    const { n, s } = await connected({ history: { timeoutMs: 200, intervalMs: 0 } });
+    await stopOf(s, 'shutdown');
+    const f = fetchOf(n);
+    const queue = new Queue(waHistoryQueueName(n.id), { connection: h.redis, prefix: h.prefix });
+    await queue.add('fetch', {
+      ...f,
+      type: 'wa.history.fetch',
+      at: new Date().toISOString(),
+      count: 50,
+      asked: 2,
+    });
+    await queue.close();
+    const sock2 = await nextSession(n, { timeoutMs: 200, intervalMs: 0 });
+    await waitFor(() => h.publisher.history.length === 1);
+    expect(h.publisher.history[0]?.outcome).toBe('timeout');
+    expect(sock2.historyRequests).toHaveLength(0);
+  });
+
+  it.each(['stopped', 'logout'] as const)(
+    'an operator %s ends a waiting request as timeout at once, never asking the other form (47 criterion 5)',
+    async (how) => {
+      // a timeout far longer than the test: the batch must come from the stop, not from waiting
+      const { n, s, sock } = await connected({ history: { timeoutMs: 60_000, intervalMs: 0 } });
+      await enqueueHistoryFetch(h.redis, fetchOf(n), { prefix: h.prefix });
+      await waitFor(() => sock.historyRequests.length === 1);
+      if (how === 'stopped') await stopOf(s, 'stopped');
+      else {
+        await s.logout();
+        live.splice(live.indexOf(s), 1);
+      }
+      await waitFor(() => h.publisher.history.length === 1);
+      expect(h.publisher.history[0]?.outcome).toBe('timeout');
+      expect(sock.historyRequests).toHaveLength(1);
+      await h.redis.del(WA_HISTORY_KEYS.requests(n.id));
+    },
+  );
 
   it('skips the other form, without waiting, when the pacing is not free', async () => {
     const { n, sock } = await connected({ history: { timeoutMs: 200, intervalMs: 60_000 } });
