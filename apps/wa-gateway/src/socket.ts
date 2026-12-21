@@ -3,6 +3,7 @@ import makeWASocket, {
   type AuthenticationState,
   type BaileysEventMap,
   Browsers,
+  type GroupMetadata,
   type MiscMessageGenerationOptions,
   makeCacheableSignalKeyStore,
   type ReconnectPolicy,
@@ -33,18 +34,29 @@ export interface SocketLike {
   updateMediaMessage(message: WAMessage): Promise<WAMessage>;
   /** Sends read receipts (07-read-receipts criterion 11); never changes presence. */
   readMessages(keys: WAMessageKey[]): Promise<void>;
+  /** Every group the number is in (23-wa-groups criterion 10). */
+  groupFetchAllParticipating(): Promise<Record<string, GroupMetadata>>;
+  /** One group's metadata (23-wa-groups criterion 11). */
+  groupMetadata(jid: string): Promise<GroupMetadata>;
 }
 
 export interface SocketOptions {
   auth: AuthenticationState;
   reconnect: ReconnectPolicy;
   logger: Logger;
+  /** The session's group cache, so a group send does not query WhatsApp each time (criterion 10). */
+  cachedGroupMetadata?: (jid: string) => Promise<GroupMetadata | undefined>;
 }
 
 export type SocketFactory = (options: SocketOptions) => SocketLike;
 
 /** The real Baileys socket (AD-012: Baileys is imported only inside apps/wa-gateway). */
-export const baileysSocketFactory: SocketFactory = ({ auth, reconnect, logger }) => {
+export const baileysSocketFactory: SocketFactory = ({
+  auth,
+  reconnect,
+  logger,
+  cachedGroupMetadata,
+}) => {
   const baileysLogger = logger.child({ lib: 'baileys' });
   baileysLogger.level = 'warn';
   const sock = makeWASocket({
@@ -57,6 +69,7 @@ export const baileysSocketFactory: SocketFactory = ({ auth, reconnect, logger })
     syncFullHistory: false,
     markOnlineOnConnect: false,
     browser: Browsers.ubuntu('Chrome'),
+    ...(cachedGroupMetadata ? { cachedGroupMetadata } : {}),
   });
   return {
     ev: sock.ev,
@@ -70,5 +83,7 @@ export const baileysSocketFactory: SocketFactory = ({ auth, reconnect, logger })
     sendMessage: (jid, content, options) => sock.sendMessage(jid, content, options),
     updateMediaMessage: (message) => sock.updateMediaMessage(message),
     readMessages: (keys) => sock.readMessages(keys),
+    groupFetchAllParticipating: () => sock.groupFetchAllParticipating(),
+    groupMetadata: (jid) => sock.groupMetadata(jid),
   };
 };

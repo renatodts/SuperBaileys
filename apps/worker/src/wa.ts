@@ -1,4 +1,5 @@
 import {
+  applyGroupUpdate,
   applyMediaResult,
   applyMessageUpdate,
   applyWaStatus,
@@ -31,6 +32,7 @@ import {
   WA_JOB_OPTIONS,
   WA_QUEUES,
   type WaMessageUpdate,
+  waGroupUpdateSchema,
   waInboundSchema,
   waMediaExpirySchema,
   waMediaQueueName,
@@ -168,6 +170,21 @@ export async function processWaInbound(
     });
     await deliverBot(outcome, { connection: media.connection, prefix: media.prefix, realtime });
   }
+  return changed;
+}
+
+/**
+ * `wa.group.update` -> group metadata and participants (23-wa-groups criteria 12, 31-33), then a
+ * realtime `conversation` event for each group conversation it changed (criterion 23). Idempotent.
+ */
+export async function processWaGroupUpdate(
+  db: Db,
+  data: unknown,
+  realtime?: RealtimeSink,
+): Promise<Changed[]> {
+  const e = parse(waGroupUpdateSchema, data, 'wa.group.update');
+  const changed = await applyGroupUpdate(db, e);
+  if (realtime) for (const c of changed) await realtime(conversationEvent(c, 'conversation'));
   return changed;
 }
 
@@ -412,6 +429,16 @@ export function startWaWorkers(
     // Inbox consumers run one job at a time: order inside a conversation without BullMQ groups
     // (AD-013, AD-005).
     new Worker(WA_QUEUES.inbound, (job: Job) => processWaInbound(db, job.data, realtime, media), {
+      ...common,
+      concurrency: 1,
+    }),
+    // Group messages: same consumer, own lane, so chatter never delays one-to-one (AD-042).
+    new Worker(
+      WA_QUEUES.groupInbound,
+      (job: Job) => processWaInbound(db, job.data, realtime, media),
+      { ...common, concurrency: 1 },
+    ),
+    new Worker(WA_QUEUES.groupUpdate, (job: Job) => processWaGroupUpdate(db, job.data, realtime), {
       ...common,
       concurrency: 1,
     }),

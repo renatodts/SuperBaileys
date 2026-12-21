@@ -21,7 +21,13 @@ import {
   waMessageUpdateSchema,
   waSessionStatusSchema,
 } from '@superbaileys/shared';
-import type { AnyMessageContent, ReconnectPolicy, WAMessage, WAMessageKey } from 'baileys';
+import type {
+  AnyMessageContent,
+  GroupMetadata,
+  ReconnectPolicy,
+  WAMessage,
+  WAMessageKey,
+} from 'baileys';
 import { Redis } from 'ioredis';
 import { redisReady } from '../src/lock.js';
 import type { Publisher } from '../src/publisher.js';
@@ -46,6 +52,7 @@ export class FakeSocket implements SocketLike {
     content: AnyMessageContent;
     quotedId?: string;
     quoted?: { fromMe: boolean; text: string };
+    quotedParticipant?: string;
   }[] = [];
   failNextSend = false;
   /** Read receipts sent (07-read-receipts); `failNextRead` makes the next one throw. */
@@ -96,6 +103,9 @@ export class FakeSocket implements SocketLike {
       jid,
       content,
       quotedId: options?.quoted?.key.id ?? undefined,
+      ...(options?.quoted?.key.participant
+        ? { quotedParticipant: options.quoted.key.participant }
+        : {}),
       ...(options?.quoted?.message?.conversation
         ? {
             quoted: {
@@ -115,6 +125,28 @@ export class FakeSocket implements SocketLike {
       throw new Error('read boom');
     }
     this.reads.push(keys);
+  }
+
+  /** Groups the fake number is in (23-wa-groups); `failGroupFetch` makes the next fetch throw. */
+  groups: Record<string, GroupMetadata> = {};
+  groupFetches = 0;
+  groupMetadataCalls: string[] = [];
+  failGroupFetch = false;
+
+  async groupFetchAllParticipating(): Promise<Record<string, GroupMetadata>> {
+    this.groupFetches++;
+    if (this.failGroupFetch) {
+      this.failGroupFetch = false;
+      throw new Error('fetch boom');
+    }
+    return this.groups;
+  }
+
+  async groupMetadata(jid: string): Promise<GroupMetadata> {
+    this.groupMetadataCalls.push(jid);
+    const g = this.groups[jid];
+    if (!g) throw new Error('item-not-found');
+    return g;
   }
 
   /** What a re-upload request answers: a new directPath, `hang` (never answers) or `fail`. */
