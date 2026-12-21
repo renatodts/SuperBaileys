@@ -1,0 +1,72 @@
+/* Drag to reorder (38-base-components, AD-055). Tokens come from apps/web/app/base.css. */
+.sortable {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+ol.sortable {
+  display: grid;
+  gap: 8px;
+}
+.sortable-row {
+  position: relative;
+  transition: transform 0.18s ease;
+}
+.sortable-row.is-moving {
+  z-index: 2;
+  transition: none;
+}
+li.sortable-row.is-moving,
+tr.sortable-row.is-moving > td {
+  background: var(--solid);
+  box-shadow: var(--shadow);
+}
+li.sortable-row.is-moving {
+  border-radius: 14px;
+}
+.sort-handle {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 12px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.sort-handle:hover,
+.sort-handle[aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.sort-handle[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.45;
+}
+.sortable-row.is-moving .sort-handle {
+  cursor: grabbing;
+}
+html.sortable-dragging,
+html.sortable-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sortable-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sortable-row {
+    transition: none;
+  }
+}

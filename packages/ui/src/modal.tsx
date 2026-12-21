@@ -1,0 +1,61 @@
+'use client';
+
+import { type ReactNode, useEffect, useId, useRef } from 'react';
+
+export interface ModalProps {
+  /** Accessible name of the dialog (the title's text when there is one). */
+  label: string;
+  onClose: () => void;
+  /** A title bar with this title and a "Fechar" button that closes like Esc (38-base-components). */
+  title?: ReactNode;
+  /** Actions at the bottom of the dialog. */
+  footer?: ReactNode;
+  /** `wide` for a dialog with a list or a form of several columns. */
+  size?: 'normal' | 'wide';
+  children: ReactNode;
+}
+
+/**
+ * A modal dialog: native `<dialog>` with `showModal()` (inert page, Esc closes, focus returns to
+ * what had it when it closes). Moved from `apps/web/app/ui.tsx` (05) to `@superbaileys/ui`
+ * (38-base-components, AD-055); without `title` and `footer` it looks and behaves as before.
+ * Styles: `@superbaileys/ui/modal.css`.
+ */
+export function Modal({ label, onClose, title, footer, size = 'normal', children }: ModalProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const dialog = ref.current;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialog?.showModal();
+    // Avoid focusing a destructive action or the first transfer target on open.
+    dialog?.focus();
+    return () => {
+      dialog?.close();
+      // ui-guidelines Focus 5: back to what opened it (React may have removed the dialog already)
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
+  return (
+    <dialog
+      className={`modal${size === 'wide' ? ' modal-wide' : ''}`}
+      ref={ref}
+      aria-label={title ? undefined : label}
+      aria-labelledby={title ? titleId : undefined}
+      onCancel={onClose}
+    >
+      {title !== undefined && (
+        <header className="modal-head">
+          <h2 id={titleId}>{title}</h2>
+          <button type="button" className="modal-close" aria-label="Fechar" title="Fechar" onClick={onClose}>
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </button>
+        </header>
+      )}
+      {children}
+      {footer !== undefined && <footer className="modal-foot">{footer}</footer>}
+    </dialog>
+  );
+}

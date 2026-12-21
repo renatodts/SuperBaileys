@@ -1,0 +1,120 @@
+'use client';
+
+import { type ReactNode, useEffect, useId, useRef } from 'react';
+
+/** At or below this width the panel is a modal sheet; above it, docked beside the content. */
+export const SIDE_PANEL_SHEET_MEDIA = '(max-width: 820px)';
+
+export interface SidePanelProps {
+  open: boolean;
+  /** Called for "Fechar", Esc and, on a phone, a tap on the backdrop. */
+  onClose: () => void;
+  title: ReactNode;
+  /** Accessible name when the title is not plain text. */
+  label?: string;
+  /** Actions at the bottom (Salvar, Cancelar). */
+  footer?: ReactNode;
+  children: ReactNode;
+}
+
+/**
+ * A panel beside the content (38-base-components, AD-055): docked and non-modal above 820 px,
+ * so the page next to it stays usable, and a modal sheet from the right at 820 px or less. One
+ * `<dialog>` switches between `show()` and `showModal()` without remounting its content, so what
+ * was typed survives a rotation or a resize. Focus goes to the panel when it opens and back to
+ * what had it when it closes. Place it as the last child of a `.side-panel-host`.
+ * Styles: `@superbaileys/ui/side-panel.css`.
+ */
+export function SidePanel({ open, onClose, title, label, footer, children }: SidePanelProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const opener = useRef<HTMLElement | null>(null);
+  const latest = useRef(onClose);
+  latest.current = onClose;
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    const query = window.matchMedia(SIDE_PANEL_SHEET_MEDIA);
+    const place = () => {
+      if (!open) return;
+      const sheet = query.matches;
+      const isModal = dialog.matches(':modal');
+      if (dialog.open && isModal === sheet) return;
+      const inside = dialog.contains(document.activeElement);
+      if (dialog.open) dialog.close();
+      if (sheet) dialog.showModal();
+      else dialog.show();
+      // a switch keeps focus inside; a first open focuses the panel, never a field (no phone keyboard)
+      if (!inside) dialog.focus();
+    };
+    if (open) {
+      const active = document.activeElement;
+      if (!dialog.open && active instanceof HTMLElement && !dialog.contains(active))
+        opener.current = active;
+      place();
+      query.addEventListener('change', place);
+      return () => query.removeEventListener('change', place);
+    }
+    if (dialog.open) {
+      const hadFocus =
+        !document.activeElement ||
+        document.activeElement === document.body ||
+        dialog.contains(document.activeElement);
+      dialog.close();
+      const back = opener.current;
+      opener.current = null;
+      if (hadFocus && back?.isConnected) back.focus();
+    }
+    return undefined;
+  }, [open]);
+
+  return (
+    <dialog
+      ref={ref}
+      className="side-panel"
+      aria-labelledby={label ? undefined : titleId}
+      aria-label={label}
+      tabIndex={-1}
+      onCancel={(e) => {
+        e.preventDefault();
+        latest.current();
+      }}
+      onKeyDown={(e) => {
+        // a non-modal dialog gets no `cancel` from Esc
+        if (e.key === 'Escape' && !e.defaultPrevented) {
+          e.preventDefault();
+          latest.current();
+        }
+      }}
+      onClick={(e) => {
+        // the backdrop of the sheet: a click on the dialog box itself, outside its content
+        if (e.target === e.currentTarget && ref.current?.matches(':modal')) latest.current();
+      }}
+    >
+      <div className="side-panel-box">
+        <header className="side-panel-head">
+          <h2 id={titleId}>{title}</h2>
+          <button
+            type="button"
+            className="side-panel-close"
+            aria-label="Fechar"
+            title="Fechar"
+            onClick={() => latest.current()}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path
+                d="M6 6l12 12M18 6L6 18"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
+        </header>
+        <div className="side-panel-body">{children}</div>
+        {footer !== undefined && <footer className="side-panel-foot">{footer}</footer>}
+      </div>
+    </dialog>
+  );
+}

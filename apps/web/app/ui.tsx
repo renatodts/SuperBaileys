@@ -1,6 +1,7 @@
 'use client';
 
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { Modal } from '@superbaileys/ui';
 import { accountErrorText } from '../lib/accounts';
 import { DOMAIN_LINK_LABEL } from '../lib/brand';
 import { ApiError, api } from '../lib/client';
@@ -77,29 +78,8 @@ export function OnceLink({
   );
 }
 
-export function Modal({
-  label,
-  onClose,
-  children,
-}: {
-  label: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    // Avoid focusing a destructive action or the first transfer target on open.
-    dialog?.focus();
-    return () => dialog?.close();
-  }, []);
-  return (
-    <dialog className="modal" ref={ref} aria-label={label} onCancel={onClose}>
-      {children}
-    </dialog>
-  );
-}
+/** `Modal` lives in `@superbaileys/ui` since 38-base-components (AD-055); re-exported for the screens. */
+export { Modal };
 
 /** A button that asks before a destructive action (criteria 10, 18, 24). */
 export function ConfirmButton({
