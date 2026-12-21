@@ -14,6 +14,7 @@ import {
   WA_HISTORY_KEYS,
   WA_KEYS,
   WA_PAIR_TTL_S,
+  WA_PRESENCE_MAX_AGE_MS,
   WA_QR_TTL_S,
   WA_READ_MAX_AGE_MS,
   WA_SENT_TTL_S,
@@ -25,6 +26,8 @@ import {
   waHistoryQueueName,
   waMediaFetchSchema,
   waMediaQueueName,
+  waPresenceQueueName,
+  waPresenceSchema,
   waReadQueueName,
   waReadSchema,
   waSendQueueName,
@@ -135,6 +138,7 @@ export class Session {
   private sendWorkerRunning = false;
   private mediaWorker: Worker | undefined;
   private readWorker: Worker | undefined;
+  private presenceWorker: Worker | undefined;
   private historyWorker: Worker | undefined;
   /** On-demand requests waiting for their answer (26-history-sync criterion 18). */
   private readonly pendingHistory = new PendingAnswers();
@@ -361,6 +365,14 @@ export class Session {
       { connection: this.deps.queueConnection, prefix: this.deps.queuePrefix, concurrency: 1 },
     );
     this.readWorker.on('error', (err) => this.log.warn({ err }, 'read worker error'));
+
+    // "typing…" of a planned bot message (43-bot-typing criterion 13): own queue, no limiter.
+    this.presenceWorker = new Worker(
+      waPresenceQueueName(this.target.id),
+      (job) => this.processPresence(job),
+      { connection: this.deps.queueConnection, prefix: this.deps.queuePrefix, concurrency: 2 },
+    );
+    this.presenceWorker.on('error', (err) => this.log.warn({ err }, 'presence worker error'));
 
     // On-demand history (26-history-sync): one request at a time, paced by `HistoryPacer`.
     this.historyWorker = new Worker(
@@ -799,6 +811,32 @@ export class Session {
     }
   }
 
+  /**
+   * A chat state for one chat (43-bot-typing criterion 13): `composing` or `paused` only, never
+   * `available` (that would stop the business phone's notifications). A stale or undeliverable
+   * one is dropped: "typing" after the fact is worse than none.
+   */
+  private async processPresence(job: Job): Promise<void> {
+    const parsed = waPresenceSchema.safeParse(job.data);
+    if (!parsed.success) throw new UnrecoverableError('invalid wa.presence payload');
+    const p = parsed.data;
+    const jid = toRecipientJid(p.to);
+    if (
+      !jid ||
+      Date.now() - Date.parse(p.at) > WA_PRESENCE_MAX_AGE_MS ||
+      !this.open ||
+      !this.sock
+    ) {
+      this.log.debug({ jobId: job.id }, 'presence dropped');
+      return;
+    }
+    try {
+      await this.sock.sendPresenceUpdate(p.state, jid);
+    } catch (err) {
+      this.log.info({ err: { message: (err as Error).message } }, 'presence failed');
+    }
+  }
+
   private async processRead(job: Job, token?: string): Promise<void> {
     const parsed = waReadSchema.safeParse(job.data);
     if (!parsed.success) throw new UnrecoverableError('invalid wa.message.read payload');
@@ -1063,6 +1101,8 @@ export class Session {
     this.mediaWorker = undefined;
     const readWorker = this.readWorker;
     this.readWorker = undefined;
+    const presenceWorker = this.presenceWorker;
+    this.presenceWorker = undefined;
     const historyWorker = this.historyWorker;
     this.historyWorker = undefined;
     this.pendingHistory.clear();
@@ -1071,6 +1111,7 @@ export class Session {
       worker?.close(true).catch(() => undefined),
       mediaWorker?.close(true).catch(() => undefined),
       readWorker?.close(true).catch(() => undefined),
+      presenceWorker?.close(true).catch(() => undefined),
     ]);
   }
 

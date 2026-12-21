@@ -662,6 +662,11 @@ export const botAgents = pgTable(
     maxMessages: integer('max_messages').notNull().default(20),
     /** Hours after a run's end before a new 1:1 run (33-bot-fixes-reports door 1, AD-050); 1..168. */
     reentryHours: integer('reentry_hours').notNull().default(12),
+    /** "Simular atendente" (43-bot-typing door 1, AD-059): plan each message with a wait and typing. */
+    simulateTyping: boolean('simulate_typing').notNull().default(false),
+    /** Wait before a reply, whole seconds 1..120 (CHECK in migration 0037). */
+    replyDelayMinS: integer('reply_delay_min_s').notNull().default(3),
+    replyDelayMaxS: integer('reply_delay_max_s').notNull().default(12),
     handoffKeywords: text('handoff_keywords')
       .array()
       .notNull()

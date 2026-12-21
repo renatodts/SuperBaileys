@@ -33,6 +33,8 @@ export interface Seeded {
   historyConversationId: string;
   /** 27-audio-transcription */
   audioConversationId: string;
+  /** 43-bot-typing: planned bot replies (waiting, typing) and one the bot stopped */
+  simulatedConversationId: string;
   /** 32-chat-deals-ids: a contact the test gives 55 deals (52 open) */
   manyDealsContactId: string;
   manyDealsConversationId: string;

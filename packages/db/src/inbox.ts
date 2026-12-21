@@ -3,15 +3,19 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'dri
 import { alias } from 'drizzle-orm/pg-core';
 import type { CompanyRole } from './auth.js';
 import { endRunForConversationOff, endRunForHuman } from './bot.js';
+import { cancelSays } from './bot-say.js';
 import type { Db, Tx } from './client.js';
 import {
   ensureGroup,
   type Group,
   groupAutoFetch,
+  jidUser,
   type NameBook,
   nameBook,
   participantJids,
   phoneLabel,
+  previewMentions,
+  type SenderRef,
   touchParticipant,
 } from './groups.js';
 import { type InboundMedia, initialMediaStatus, type MediaView, mediaView } from './media.js';
@@ -132,6 +136,29 @@ export function groupWakes(
 ): boolean {
   if (e.fromMe) return false;
   return !!(e.mentionsMe || e.mentionAll || e.repliesToMe);
+}
+
+/**
+ * The preview of an edited message: in a group, the sender's name first and the mentions by name,
+ * as when it arrived (24-wa-groups criterion 5, 44-mention-preview criterion 1).
+ */
+async function editedPreview(
+  tx: Tx,
+  m: { conversationId: string; direction: string; payload: unknown },
+  text: string,
+): Promise<string> {
+  const [c] = await tx
+    .select({ groupId: conversations.groupId })
+    .from(conversations)
+    .where(eq(conversations.id, m.conversationId));
+  if (!c?.groupId) return previewOf({ kind: 'text', text });
+  const p = m.payload as { sender?: SenderRef; mentions?: string[] };
+  const named = (await previewMentions(tx, c.groupId, text, p.mentions)) ?? text;
+  const who =
+    m.direction === 'in' && p.sender
+      ? (await nameBook(tx, c.groupId, [p.sender], { onlyExtra: true })).nameOf(p.sender)
+      : null;
+  return (who ? `${who}: ${named}` : previewOf({ kind: 'text', text: named })).slice(0, 120);
 }
 
 /** The name shown before a group message's preview (criterion 5), never written to contacts. */
@@ -342,10 +369,11 @@ export async function ingestInboundTx(
       at.getTime() >= history.now.getTime() - HISTORY_WAKE_MS &&
       (!prev || at > prev.lastMessageAt);
   }
+  // Mentions read as the conversation shows them, not as raw LID or phone digits (44-mention-preview).
   const basePreview = previewOf({
     kind: e.kind,
-    text: e.text,
-    caption: e.caption,
+    text: group ? await previewMentions(tx, group.id, e.text, e.mentions) : e.text,
+    caption: group ? await previewMentions(tx, group.id, e.caption, e.mentions) : e.caption,
     media: e.media as MessageContent['media'],
   });
   const who = group && !e.fromMe ? await senderLabel(tx, e.companyId, group, e) : null;
@@ -588,14 +616,17 @@ export async function applyMessageUpdate(
     if (e.change === 'edited' || e.change === 'deleted') {
       // The list preview must not keep the old or deleted text when it was the latest message.
       const [m] = await tx
-        .select({ conversationId: messages.conversationId, createdAt: messages.createdAt })
+        .select({
+          conversationId: messages.conversationId,
+          createdAt: messages.createdAt,
+          direction: messages.direction,
+          payload: messages.payload,
+        })
         .from(messages)
         .where(byWa);
       if (m) {
         const preview =
-          e.change === 'deleted'
-            ? 'Mensagem apagada'
-            : previewOf({ kind: 'text', text: e.text ?? '' });
+          e.change === 'deleted' ? 'Mensagem apagada' : await editedPreview(tx, m, e.text ?? '');
         await tx
           .update(conversations)
           .set({ lastMessagePreview: preview })
@@ -721,6 +752,9 @@ async function setOwner(
   id: string,
   set: Partial<typeof conversations.$inferInsert>,
 ): Promise<void> {
+  // a person moved the conversation: the bot's planned messages never leave, even after its run
+  // ended (a handoff farewell; 43-bot-typing criterion 9)
+  await cancelSays(tx, id);
   if (set.ownerType === 'user' || set.ownerType === 'none') {
     await endRunForHuman(tx, id);
     set.botHold = set.ownerType === 'user';
@@ -1330,13 +1364,16 @@ export async function postMessage(
       lastMessagePreview: media
         ? previewOf({
             kind: media.kind,
-            caption: text || null,
+            caption: (group ? await previewMentions(tx, group.id, text, mentions) : text) || null,
             media: {
               ...(media.fileName ? { fileName: media.fileName } : {}),
               ...(media.seconds !== undefined ? { seconds: media.seconds } : {}),
             },
           })
-        : previewOf({ kind: 'text', text }),
+        : previewOf({
+            kind: 'text',
+            text: group ? await previewMentions(tx, group.id, text, mentions) : text,
+          }),
       updatedAt: now,
     })
     .where(eq(conversations.id, id));
@@ -1610,6 +1647,8 @@ export interface TimelineItem {
   mentions: { jid: string; user: string; name: string }[];
   /** Group only: the message mentions the business, everyone, or replies to it. */
   callsBusiness: boolean;
+  /** 43-bot-typing criterion 14: a planned bot message's typing and send times, while planned. */
+  botSay: { typingAt: string; dueAt: string } | null;
   createdAt: string;
 }
 
@@ -1631,7 +1670,7 @@ function groupView(
       direction === 'in' && p.sender ? { jid: p.sender.jid, name: book.nameOf(p.sender) } : null,
     mentions: (p.mentions ?? []).map((jid) => ({
       jid,
-      user: jid.split('@')[0]?.split(':')[0] ?? jid,
+      user: jidUser(jid),
       name: book.nameOf({ jid }),
     })),
     callsBusiness: direction === 'in' && !!(p.mentionsMe || p.mentionAll || p.repliesToMe),
@@ -1734,6 +1773,7 @@ export async function listMessages(
       /** 34-ai-extra-tools criterion 5: an AI agent's note, signed when it was written */
       aiNote?: boolean;
       flowName?: string;
+      botSay?: { typingAt?: string; dueAt?: string; queued?: true };
     };
     const aiNote = m.authorType === 'bot' && m.kind === 'note' && p.aiNote === true;
     const counts = new Map<string, number>();
@@ -1756,6 +1796,10 @@ export async function listMessages(
       caption: deleted ? null : (p.caption ?? null),
       media: mediaView(m.id, m.kind, p.media, deleted),
       transcript: transcriptView(m.kind, m.payload, deleted),
+      botSay:
+        m.status === 'pending' && p.botSay?.typingAt && p.botSay.dueAt && !p.botSay.queued
+          ? { typingAt: p.botSay.typingAt, dueAt: p.botSay.dueAt }
+          : null,
       canTranscribe: transcribing && canTranscribe(m.kind, m.payload, deleted),
       location: p.location ?? null,
       quoted: p.quotedId
