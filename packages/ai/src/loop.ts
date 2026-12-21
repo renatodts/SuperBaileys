@@ -23,8 +23,8 @@ export const LOOP_FAILURES = 2;
 export const LOOP_EMPTIES = 2;
 /** The longest a follow-up call may take unless the caller says otherwise (AD-066). */
 export const FOLLOW_UP_MS = 15_000;
-/** With less than this left in the turn there is no time for a follow-up. */
-const FOLLOW_UP_MIN_MS = 5_000;
+/** With less than this left in the turn there is no time to act on a follow-up and report it. */
+const FOLLOW_UP_MIN_MS = 10_000;
 export const TOOL_LIMIT_TEXT = 'erro: limite de ferramentas neste turno';
 
 export interface ToolRun {
@@ -82,6 +82,8 @@ export type LoopResult =
       answer: ChatResult;
       /** The answer a follow-up held back; it is `answer` itself when the follow-up failed. */
       held?: ChatResult;
+      /** How many of `tools` ran before the hold: the rest ran after it. */
+      heldAt?: number;
       tools: ToolTrace[];
       calls: number;
       tokens: number;
@@ -119,14 +121,14 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
   let heldAt = 0;
   const done = <T extends object>(r: T) => ({
     ...r,
-    ...(held ? { held } : {}),
+    ...(held ? { held, heldAt } : {}),
     tools,
     calls,
     tokens,
   });
   /** A follow-up that failed before any tool ran: the held answer stands, with no retry. */
   const kept = () =>
-    held && toolCount === heldAt ? done({ kind: 'answer' as const, answer: held }) : null;
+    held && tools.length === heldAt ? done({ kind: 'answer' as const, answer: held }) : null;
 
   for (;;) {
     if (calls >= limits.modelCalls || now() - started > limits.deadlineMs) {
@@ -139,7 +141,7 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
     let answer: ChatResult;
     const ceilings = [
       input.request.timeoutMs,
-      held && toolCount === heldAt ? (input.followUpMs ?? FOLLOW_UP_MS) : undefined,
+      held && tools.length === heldAt ? (input.followUpMs ?? FOLLOW_UP_MS) : undefined,
     ].filter((ms) => ms !== undefined);
     try {
       answer = await input.client.chat(input.conn, {
@@ -194,13 +196,14 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
         answer.text.trim() &&
         offerAll &&
         input.request.tools?.length &&
-        calls < limits.modelCalls &&
+        // one call to act, one to answer with the result
+        limits.modelCalls - calls >= 2 &&
         limits.deadlineMs - (now() - started) >= FOLLOW_UP_MIN_MS
       ) {
         const notice = input.followUp?.(answer, tools);
         if (notice) {
           held = answer;
-          heldAt = toolCount;
+          heldAt = tools.length;
           messages.push(
             { role: 'assistant', content: answer.text },
             { role: 'user', content: notice },

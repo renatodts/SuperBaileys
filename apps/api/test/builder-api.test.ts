@@ -170,7 +170,9 @@ const says = (content: string) => ({
   },
 });
 /** The provider answers these in order, the last one again and again. */
-const script = (...replies: ReturnType<typeof says | typeof tool>[]) => {
+const script = (
+  ...replies: (ReturnType<typeof says | typeof tool> | { json: unknown; status: number })[]
+) => {
   let i = 0;
   p.requests.length = 0;
   p.on('/chat/completions', () => replies[Math.min(i++, replies.length - 1)] as { json: unknown });
@@ -402,7 +404,25 @@ describe('a turn', () => {
       tool('propor', { fluxos: [{ alvo: 'F9' }] }),
       says('Pronto!'),
     );
-    expect((await turn()).reply).not.toBe('Pronto!');
+    expect((await turn()).reply).toContain('Não consegui montar uma proposta válida.');
+  });
+
+  it('a claim gives way to the correction, and never stands with nothing behind it (51: 3)', async () => {
+    const claim = says('Pronto! Montei a proposta, confira a prévia.');
+    script(claim, says('Ainda preciso do horário.'));
+    expect((await turn()).reply).toBe('Ainda preciso do horário.');
+    script(claim, says('OK'));
+    expect((await turn()).reply).toContain('Não consegui montar uma proposta válida.');
+    script(says('Vou deixar o bot mais simpático.'), says('Qual tom você prefere?'));
+    expect((await turn()).reply).toBe('Qual tom você prefere?');
+  });
+
+  it('keeps the parts sent after the follow-up and never closed (51: 3)', async () => {
+    await redis.del(`builder:rate:${id.x}`);
+    script(says('Oi!'), tool('propor', { ...proposal, continua: true }), says('OK'));
+    const r = await turn();
+    expect(r.draft.items).toHaveLength(2);
+    expect(r.reply).toBe(proposal.resumo);
   });
 
   it('is only for the person who started it, and is lost when nobody renews it (5)', async () => {

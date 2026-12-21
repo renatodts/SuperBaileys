@@ -57,6 +57,14 @@ export const INVITE_GONE =
   'Este convite expirou, já foi usado ou foi cancelado. Peça um novo a quem convidou você.';
 
 /** Messages of the account routes' error codes. */
+/** "28/12 às 14:30" in the reader's time zone. */
+const dayText = (iso: unknown) => {
+  const d = new Date(String(iso ?? ''));
+  if (Number.isNaN(d.getTime())) return 'alguns dias';
+  const time = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${time}`;
+};
+
 export function accountErrorText(code: string | undefined, body: Record<string, unknown> = {}) {
   switch (code) {
     case 'limit_reached':
@@ -102,7 +110,12 @@ export function accountErrorText(code: string | undefined, body: Record<string, 
       return 'Confira os campos e tente de novo.';
     // 06-white-label criteria 8, 14, 20
     case 'domain_taken':
-      return 'Este domínio já é de outra agência.';
+      return 'Este domínio já é de outra agência. Peça ao administrador da instância para liberar.';
+    // 52-agency-domains
+    case 'domains_disabled':
+      return 'O cadastro de domínios está desligado. Peça ao administrador da instância.';
+    case 'domain_limit':
+      return `Sua agência trocou de domínio muitas vezes. Tente de novo a partir de ${dayText(body.retryAt)}.`;
     case 'domain_in_use':
       return 'Você está usando este domínio agora.';
     case 'invalid_domain':
@@ -155,6 +168,12 @@ export function auditSentence(item: AuditItem): string {
       const to = d.to ? String(d.to) : null;
       return to ? `${who} definiu o domínio próprio ${to}` : `${who} removeu o domínio próprio`;
     }
+    case 'agency.domain_requested':
+      return `${who} cadastrou o domínio ${s('domain')}`;
+    case 'agency.domain_verified':
+      return `${who} verificou o domínio ${s('domain')}`;
+    case 'agency.domain_cancelled':
+      return `${who} cancelou o cadastro do domínio ${s('domain')}`;
     case 'agency.blocked':
       return `${who} bloqueou a agência ${s('name')}`;
     case 'agency.unblocked':

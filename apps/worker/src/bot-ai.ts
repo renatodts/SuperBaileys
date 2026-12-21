@@ -238,7 +238,7 @@ export async function processBotAi(
     let final: AiResult;
     if (loop.kind === 'error') final = { error: loop.code, ...extras };
     else {
-      const choice = readAiAnswer(call.step, settleFollowUp(loop.answer, loop.held));
+      const choice = readAiAnswer(call.step, settleFollowUp(loop));
       final = choice ? { choice, ...extras } : { error: 'empty_answer', ...extras };
     }
     const applied: BotOutcome = await applyAiTurn(db, ref, call, final);

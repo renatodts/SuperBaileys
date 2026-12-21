@@ -423,6 +423,12 @@ function EditAgency({
   onStatus: () => Promise<void>;
 }) {
   const { error, setError, busy, run } = useRunner();
+  const [domainsOn, setDomainsOn] = useState(false);
+  useEffect(() => {
+    api<{ enabled: boolean }>('/admin/domains')
+      .then((r) => setDomainsOn(r.enabled))
+      .catch(() => undefined);
+  }, []);
 
   async function setStatus(path: string) {
     const r = await run(() => api(path, { method: 'POST' }));
@@ -478,8 +484,9 @@ function EditAgency({
           Domínio próprio
           <input name="domain" defaultValue={a.domain ?? ''} maxLength={253} />
           <span className="muted">
-            Ex.: painel.suaagencia.com.br. Depois de salvar, siga o passo a passo do README para
-            apontar o DNS e ativar o HTTPS.
+            {domainsOn
+              ? 'Ex.: painel.suaagencia.com.br. O master da agência também pode cadastrar o domínio e acompanhar o DNS em Equipe › Marca.'
+              : 'Ex.: painel.suaagencia.com.br. Depois de salvar, siga o guia de instalação para apontar o DNS e ativar o HTTPS.'}
           </span>
         </label>
         <div className="row-actions">

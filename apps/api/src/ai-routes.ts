@@ -571,7 +571,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           tools,
         };
       }
-      const answer = settleFollowUp(loop.answer, loop.held);
+      const answer = settleFollowUp(loop);
       return {
         ok: true,
         reply: answer.text,
@@ -685,7 +685,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           tools,
         };
       }
-      const choice = readAiAnswer(call.step, settleFollowUp(loop.answer, loop.held));
+      const choice = readAiAnswer(call.step, settleFollowUp(loop));
       if (!choice) return { ok: false, code: 'empty_answer', tools };
       const sim = await scoped(auth, (tx) =>
         simulateAiChoice(tx, auth.actor, body, choice, call.aiAgentName, urls),

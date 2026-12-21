@@ -49,15 +49,16 @@ Changes `packages/ai/src/loop.ts`, `packages/bot-engine/src/ai.ts`, `packages/bo
 1. `LoopInput.followUp?: (answer, tools) => string | null` - asked when an answer has text and no
    tool call, once per turn; a string is the notice: the loop holds the answer, appends it and the
    notice (role `user`) to the turn's messages and calls again. Not asked when no tool is offered,
-   after the tool limit, with no model call left or with less than 5 s left
+   after the tool limit, with fewer than two model calls left or less than 10 s left
 2. The result gains `held?: ChatResult` (the answer the follow-up replaced). A follow-up that fails,
    is refused, comes back empty or hits a limit before any tool ran returns the held answer, with no
    retry; after a tool ran, the normal retry and error path applies
 3. The follow-up call's timeout is the smallest of the request's, the time left in the turn and
    `followUpMs` (15 s; the builder passes its own 150 s)
 4. Builder: the notice asks to propose, to ask, or to answer only `OK`. With no proposal and no
-   question, a held text that announced nothing is the reply; one that did gives way to the last
-   text, unless that is only `OK`
+   question, a held text that neither announced nor claimed a change is the reply; one that did
+   gives way to the last text, unless that is only `OK`; a claim with no proposal behind it is
+   replaced by the fixed "no valid proposal" text
 5. Bots and both test chats, `packages/bot-engine/src/follow-up.ts`: `botFollowUp(offered)` gives the
    notice when `announcesAction(text)` and only silent tools ran (skill, contact read, field, tags,
    note, date); `settleFollowUp(answer, held)` picks the text that leaves. The model keeps its reply
@@ -79,10 +80,11 @@ flowchart TD
 
 Data: none - no stored data changes; the notice lives only in the turn's messages.
 
-**Changes underneath:** `runToolLoop` is shared code with four callers, and all four now pass
-`followUp`: the bot turn (`apps/worker/src/bot-ai.ts`), the agent and flow test chats
-(`apps/api/src/ai-routes.ts`) and the builder (`apps/api/src/builder-routes.ts`). Without it the loop
-behaves as before.
+**Changes underneath:**
+
+| What        | Effect                                                                                                                                                                                                                                                        |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| shared code | `runToolLoop` has four callers and all now pass `followUp`: the bot turn (`apps/worker/src/bot-ai.ts`), the agent and flow test chats (`apps/api/src/ai-routes.ts`) and the builder (`apps/api/src/builder-routes.ts`); without it the loop behaves as before |
 
 ## Surface
 
@@ -102,7 +104,7 @@ None - no route, table, env var, queue or screen changes.
 
 ### S2: the builder proposes in the same turn (P1)
 
-3. WHEN the builder's model answers only with text THEN the turn SHALL ask it once to propose or ask; a proposal or a question made then SHALL reach the person in that same turn, also when a later call fails; with neither, an answer that announced nothing SHALL reach the person as first written
+3. WHEN the builder's model answers only with text THEN the turn SHALL ask it once to propose or ask; a proposal or a question made then SHALL reach the person in that same turn, also when a later call fails; with neither, an answer that neither announced nor claimed a change SHALL reach the person as first written
    - announcement then `propor` → preview in the same turn; greeting then `OK`, other text, a failure or a refused `propor` → the greeting
 
 ### S3: the bots finish what they announce (P1)
@@ -134,7 +136,7 @@ None - no route, table, env var, queue or screen changes.
 ## Answers
 
 - Renato, 2026-12-21 21:40 UTC: "Pode sim, com o TLC Spec Lean" to the proposal of fixing the builder (one follow-up per message) and the bots (prompt rule plus a check before sending), and putting it live (criteria 1-7)
-- PO proxy, 2026-12-21: silent tools do not block the follow-up (4); only a question after the announcement exempts it (5); team promises go to the attendant (5); a handoff may be announced together with its route (4, 7); the final text reads as the only message (5); the builder proposes only when asked and keeps a plain answer (3); a promise may still go out when the follow-up fails (4); after the deploy, Renato repeats his builder case and one bot case with a real model
+- PO proxy, 2026-12-21: "APPROVE with conditions" (criteria 3-7): silent tools do not block the follow-up (4); only a question after the announcement exempts it (5; the review pass widened it to a real question anywhere, greetings and closings aside); team promises go to the attendant (5); a handoff may be announced together with its route (4, 7); the final text reads as the only message (5); the builder proposes only when asked and keeps a plain answer (3); a promise may still go out when the follow-up fails (4); after the deploy, Renato repeats his builder case and one bot case with a real model
 
 ## Differences from the source
 

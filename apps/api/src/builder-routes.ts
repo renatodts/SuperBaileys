@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { AiError, type AiErrorCode, runToolLoop, type ToolRun } from '@superbaileys/ai';
 import {
-  announcesAction,
   BUILDER_FOLLOW_UP,
   BUILDER_TOOLS,
   type BuilderDraft,
@@ -12,11 +11,13 @@ import {
   builderPreview,
   builderPrompt,
   builderView,
+  claimsProposal,
   clip,
   emptyDraft,
   itemForModel,
   keepsHeld,
   mergeProposal,
+  promisesChange,
   readQuestion,
 } from '@superbaileys/bot-engine';
 import {
@@ -265,13 +266,8 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       draft: valid,
       preview: previewOf(cat, valid),
     });
-    const held = loop.kind === 'stopped' ? undefined : loop.held?.text.trim();
-    // nothing was asked of the builder: the person gets the answer as first written
-    if (held && !proposed && !question && !unfinished && !announcesAction(held)) {
-      return done({ reply: clip(held, MESSAGE_MAX) });
-    }
-    // a proposal or question made after the follow-up stands even if a later call failed
-    if (loop.kind === 'error' && !(held && (proposed || question))) {
+    const failed = (): BuilderTurnResult | null => {
+      if (loop.kind !== 'error') return null;
       // the loop's own limits answer `ai_timeout` with no provider error behind it
       if (!loop.error) {
         return done({
@@ -280,9 +276,11 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
       }
       const { ok: _ok, ...failure } = loop.error.toJSON();
       return done({ error: failure });
-    }
+    };
+    const held = loop.kind === 'stopped' ? undefined : loop.held?.text.trim();
     const last = loop.kind === 'answer' ? loop.answer.text.trim() : '';
-    const text = held && keepsHeld(last) ? held : last;
+    const failure = failed();
+    if (failure && !held) return failure;
     if (working !== valid && (await trial(working)) === null) {
       // parts sent with `continua` and never closed: try them as they are (criterion 9)
       valid = working;
@@ -290,10 +288,26 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
     }
     const asked = question as { text: string; choices: string[] } | null;
     if (asked) return done({ reply: asked.text, choices: asked.choices });
-    if (!proposed && (refused || working !== valid)) return done({ reply: NO_PROPOSAL });
-    // after a refusal, only the summary of what was kept is true
-    const own = refused ? '' : text;
-    return done({ reply: clip(own || valid.summary || 'A proposta está pronta.', MESSAGE_MAX) });
+    /** The model kept its first text, or the follow-up failed. */
+    const kept = held !== undefined && (keepsHeld(last) || last === held);
+    if (proposed) {
+      // after a refusal, or from before the proposal, only the summary of what was kept is true
+      const own = refused || kept ? '' : last;
+      return done({
+        reply: clip(own || valid.summary || 'A proposta está pronta.', MESSAGE_MAX),
+      });
+    }
+    // nothing was asked of the builder: the person gets the answer as first written
+    if (held && !unfinished && !promisesChange(held)) {
+      return done({ reply: clip(held, MESSAGE_MAX) });
+    }
+    if (failure) return failure;
+    if (refused || working !== valid) return done({ reply: NO_PROPOSAL });
+    if (kept && valid.items.length === 0 && claimsProposal(held)) {
+      return done({ reply: NO_PROPOSAL });
+    }
+    const text = kept ? held : last;
+    return done({ reply: clip(text || valid.summary || 'A proposta está pronta.', MESSAGE_MAX) });
   }
 
   app.get(
