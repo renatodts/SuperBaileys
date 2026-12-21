@@ -968,6 +968,24 @@ describe('33-bot-fixes-reports S1: review fixes in the engine', () => {
     expect(await runs(c.id)).toHaveLength(1);
   });
 
+  it('after_minutes: a request for a person followed by another message is still a handoff (review F1)', async () => {
+    await inX((tx) =>
+      updateAgent(tx, actor, agentId, { entry: { mode: 'after_minutes', minutes: 5 } }),
+    );
+    const first = await customer('quero falar com um atendente');
+    await customer('oi');
+    const c = await conv();
+    const fired = await botOnTimeout(app.db, {
+      agencyId: id.agency,
+      companyId: id.x,
+      conversationId: c.id,
+      messageId: first.out.schedule.timeout?.messageId ?? '',
+    });
+    expect(fired.sends.map((s) => s.text)).toEqual(['Certo, vou chamar um atendente.']);
+    expect((await runs(c.id))[0]?.endReason).toBe('customer_asked');
+    expect(await conv()).toMatchObject({ status: 'waiting', botHold: true });
+  });
+
   it('a turn that uses the last allowed message ends the run as limit at once (criterion 5)', async () => {
     await inX((tx) => updateAgent(tx, actor, agentId, { maxMessages: 2 }));
     await customer('oi');

@@ -72,10 +72,11 @@ export function BotReports({ me }: { me: Me }) {
     [companyId],
   );
 
-  // a new company, period preset or grouping reloads at once; a custom period on "Aplicar"
+  // a new company, period preset or grouping reloads at once, a custom period too (with the dates
+  // shown); typing a date waits for "Aplicar" (criterion 19, review F2)
   // biome-ignore lint/correctness/useExhaustiveDependencies: from/to only apply on "Aplicar"
   useEffect(() => {
-    if (preset !== 'custom') void load({ preset, from, to, by });
+    void load({ preset, from, to, by });
   }, [load, preset, by]);
 
   const reload = () => void load({ preset, from, to, by });
@@ -194,7 +195,9 @@ export function BotReports({ me }: { me: Me }) {
             {report.company.timezone})
           </p>
         )}
-        {report === null ? (
+        {!companyId ? (
+          <p className="empty">Nenhuma empresa para mostrar.</p>
+        ) : report === null ? (
           loading ? (
             <p className="empty">Carregando…</p>
           ) : (
@@ -220,7 +223,7 @@ export function BotReports({ me }: { me: Me }) {
                 </tr>
               </thead>
               <tbody>
-                {report.agents.map((a) => row(a, a.agentId ?? `name:${a.name}`))}
+                {report.agents.map((a, i) => row(a, `${i}:${a.agentId ?? a.name}`))}
                 {row(report.totals, 'total', true)}
               </tbody>
             </table>
