@@ -701,6 +701,7 @@ export class Session {
     const asked = askedOf(job.data);
     const pendingKey = WA_HISTORY_KEYS.pending(f.conversationId);
     const sentAt = Number(await this.deps.redis.get(pendingKey)) || 0;
+    if (cut()) return this.handBack(job, token, asked);
     // A live pending key means WhatsApp was already asked: wait out the rest, never ask again.
     const rerun = sentAt > 0;
     const ctx = this.groupCtx();
@@ -742,6 +743,11 @@ export class Session {
         jids,
         rerun ? Math.max(0, timeoutMs - (Date.now() - sentAt)) : timeoutMs,
       );
+      // A cut before the wait was registered would not end it: check once it is.
+      if (cut()) {
+        this.pendingHistory.cancel(jids);
+        return this.handBack(job, token, rerun ? asked || 2 : 0);
+      }
       if (!rerun) {
         await this.pacer.record(f.numberId);
         // Cut meanwhile: not asked yet, so no pending key (the next run must still ask).
@@ -825,14 +831,16 @@ export class Session {
     epoch: number,
   ): Promise<{ chat: ChatHistory | null | 'failed'; sent: boolean }> {
     const alt = f.chatJidAlt;
-    if (!alt || !this.sock || this.historyCut(epoch)) return { chat: null, sent: false };
+    // `!this.open` also covers an operator stop or a logout, where nothing is handed back.
+    const gone = () => this.historyCut(epoch) || !this.open || !this.sock;
+    if (!alt || gone()) return { chat: null, sent: false };
     const answer = this.pendingHistory.wait(jids, timeoutMs);
-    if ((await this.pacer.waitMs(f.numberId, f.source)) > 0 || this.historyCut(epoch)) {
+    if ((await this.pacer.waitMs(f.numberId, f.source)) > 0 || gone()) {
       this.pendingHistory.cancel(jids);
       return { chat: await answer, sent: false };
     }
     await this.pacer.record(f.numberId);
-    if (this.historyCut(epoch) || !this.sock) {
+    if (gone() || !this.sock) {
       this.pendingHistory.cancel(jids);
       return { chat: await answer, sent: false };
     }
@@ -877,8 +885,11 @@ export class Session {
     this.log.info({ jobId: job.id, asked }, 'history request handed back after a cut');
     await job
       .updateData({ ...(job.data as object), asked })
-      .then(() => job.moveToDelayed(Date.now() + 5_000, token))
-      .catch(() => undefined);
+      .then(() => job.moveToDelayed(Date.now() + this.historyOptions.handBackMs, token))
+      .catch((err: Error) =>
+        // The job stays active; BullMQ's stalled check brings it back.
+        this.log.warn({ jobId: job.id, err: { message: err.message } }, 'history hand-back failed'),
+      );
     throw new DelayedError();
   }
 

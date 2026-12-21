@@ -331,7 +331,7 @@ describe('on-demand requests (criteria 11, 14-18)', () => {
   };
 
   it('a request cut by a teardown publishes nothing; the next holder asks only the other form (47 criteria 1, 2)', async () => {
-    const opts = { timeoutMs: 1000, intervalMs: 0 };
+    const opts = { timeoutMs: 1000, intervalMs: 0, handBackMs: 300 };
     const { n, s, sock } = await connected({ history: opts });
     const f = fetchOf(n);
     await enqueueHistoryFetch(h.redis, f, { prefix: h.prefix });
@@ -342,8 +342,8 @@ describe('on-demand requests (criteria 11, 14-18)', () => {
     expect(h.publisher.history).toHaveLength(0);
     expect(await h.redis.exists(WA_HISTORY_KEYS.pending(f.conversationId))).toBe(1);
     const sock2 = await nextSession(n, opts);
-    // back after the 5 s hand-back delay: the first form is never asked again
-    await waitFor(() => sock2.historyRequests.length === 1, 10_000);
+    // back after the hand-back delay: the first form is never asked again
+    await waitFor(() => sock2.historyRequests.length === 1);
     expect(sock2.historyRequests[0]?.key.remoteJid).toBe(LID);
     await waitFor(() => h.publisher.history.length === 1, 5000);
     expect(h.publisher.history[0]?.outcome).toBe('timeout');
@@ -353,7 +353,9 @@ describe('on-demand requests (criteria 11, 14-18)', () => {
   }, 20_000);
 
   it('a socket drop during the wait hands the job back; after the reconnect only the other form is asked (47 criterion 2)', async () => {
-    const { n, sock } = await connected({ history: { timeoutMs: 1000, intervalMs: 0 } });
+    const { n, sock } = await connected({
+      history: { timeoutMs: 1000, intervalMs: 0, handBackMs: 300 },
+    });
     const f = fetchOf(n);
     await enqueueHistoryFetch(h.redis, f, { prefix: h.prefix });
     await waitFor(() => sock.historyRequests.length === 1);
@@ -375,7 +377,9 @@ describe('on-demand requests (criteria 11, 14-18)', () => {
   }, 20_000);
 
   it('an ask cut by a socket drop leaves no pending key; after the reconnect it is asked as a fresh request (47 criterion 3)', async () => {
-    const { n, sock } = await connected({ history: { timeoutMs: 300, intervalMs: 0 } });
+    const { n, sock } = await connected({
+      history: { timeoutMs: 300, intervalMs: 0, handBackMs: 300 },
+    });
     const f = fetchOf(n);
     const real = sock.fetchMessageHistory.bind(sock);
     sock.fetchMessageHistory = async () => {
@@ -415,15 +419,24 @@ describe('on-demand requests (criteria 11, 14-18)', () => {
     expect(sock2.historyRequests).toHaveLength(0);
   });
 
-  it('an operator stop ends a waiting request as timeout, as before (47)', async () => {
-    const { n, s, sock } = await connected({ history: { timeoutMs: 5000, intervalMs: 0 } });
-    await enqueueHistoryFetch(h.redis, fetchOf(n), { prefix: h.prefix });
-    await waitFor(() => sock.historyRequests.length === 1);
-    await stopOf(s, 'stopped');
-    await waitFor(() => h.publisher.history.length === 1);
-    expect(h.publisher.history[0]?.outcome).toBe('timeout');
-    await h.redis.del(WA_HISTORY_KEYS.requests(n.id));
-  });
+  it.each(['stopped', 'logout'] as const)(
+    'an operator %s ends a waiting request as timeout at once, never asking the other form (47 criterion 5)',
+    async (how) => {
+      // a timeout far longer than the test: the batch must come from the stop, not from waiting
+      const { n, s, sock } = await connected({ history: { timeoutMs: 60_000, intervalMs: 0 } });
+      await enqueueHistoryFetch(h.redis, fetchOf(n), { prefix: h.prefix });
+      await waitFor(() => sock.historyRequests.length === 1);
+      if (how === 'stopped') await stopOf(s, 'stopped');
+      else {
+        await s.logout();
+        live.splice(live.indexOf(s), 1);
+      }
+      await waitFor(() => h.publisher.history.length === 1);
+      expect(h.publisher.history[0]?.outcome).toBe('timeout');
+      expect(sock.historyRequests).toHaveLength(1);
+      await h.redis.del(WA_HISTORY_KEYS.requests(n.id));
+    },
+  );
 
   it('skips the other form, without waiting, when the pacing is not free', async () => {
     const { n, sock } = await connected({ history: { timeoutMs: 200, intervalMs: 60_000 } });
