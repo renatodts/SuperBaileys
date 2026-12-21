@@ -14,8 +14,27 @@ this file are English (AD-041): screens and controls are named here by their Eng
   `--solid`, `--line`, `--rim`, `--shadow`, `--accent`, `--action`, `--radius`. Use them; never a
   raw colour outside `base.css`. Light and dark come from `light-dark()`.
 - Icons only from `Icon` in `apps/web/app/visual.tsx` (one stroke path each, 24 px grid).
-- Dialogs use `Modal` from `apps/web/app/ui.tsx` (native `<dialog>`, Esc closes, focus inside).
+- Dialogs use `Modal` from `apps/web/app/ui.tsx` (native `<dialog>`, Esc closes, focus inside); a
+  side panel uses `Drawer` from `@superbaileys/ui` (native modal `<dialog>` from the left, AD-054).
 - Every screen works at 1280x800 and at 390x844 (the two `pnpm e2e` projects).
+
+## Phone navigation
+
+Added by 37-mobile-drawer (AD-054), at Renato's request: the bottom bar had too many items.
+
+1. At 820 px wide or less there is no bottom bar. The top bar shows a menu button ("Abrir menu")
+   before the brand; it opens the drawer with every item of `navItems(me)` (`lib/nav.ts`), the
+   active agency's name and the agency switcher. 821-1060 px keeps the top row, wider the side rail.
+2. Ways to open: the menu button, or a horizontal drag that starts on the top bar. A drag from the
+   left edge also opens it, but only as best effort: Safari and Android may take the edge for Back,
+   so never tell users to rely on it. Ways to close: a drag left on the drawer or the backdrop, a
+   tap on the backdrop, Esc, "Fechar menu", or an item. Focus goes back to the menu button.
+3. Gesture rules and thresholds live only in `packages/ui/src/swipe.ts` (tested): 10 px axis lock,
+   a mostly vertical move never moves the drawer, 40% of its width or 0.4 px/ms settles it, an
+   interrupted drag goes back to where it began. A screen with a sideways scroller keeps it: an
+   edge touch inside a box scrolled away from its start does not open the drawer.
+4. Items are at least 44 px tall and show their full label. The page behind does not scroll.
+5. A new main area is a new `navItems` entry, never a second menu.
 
 ## Focus
 

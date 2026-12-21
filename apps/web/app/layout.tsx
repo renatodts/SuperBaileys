@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { brandVars } from '../lib/brand';
 import { loadBrand } from '../lib/server';
 import { BrandProvider } from './brand';
+import '@superbaileys/ui/drawer.css';
 import './globals.css';
 
 export const dynamic = 'force-dynamic';

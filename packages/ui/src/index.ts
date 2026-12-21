@@ -1,2 +1,3 @@
-/** Shared panel components land with the inbox milestone. */
-export const UI_PACKAGE = 'ui';
+/** Shared panel components (AD-054). Styles: import `@superbaileys/ui/<name>.css` once in the app layout. */
+export { Drawer, type DrawerProps } from './drawer';
+export * from './swipe';
