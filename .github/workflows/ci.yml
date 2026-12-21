@@ -106,7 +106,9 @@ jobs:
           name: e2e-results
           path: e2e/.results
           retention-days: 7
-          if-no-files-found: ignore
+          # `.results` is a dot folder, which upload-artifact skips unless told otherwise.
+          include-hidden-files: true
+          if-no-files-found: warn
 
   # Continuous deployment: after verify and e2e pass on main (AD-040), deploy the four Coolify applications
   # (AD-030): api first (migrations), then web, worker and wa-gateway, each with its own rolling
