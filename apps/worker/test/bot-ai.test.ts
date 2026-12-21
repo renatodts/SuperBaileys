@@ -697,10 +697,7 @@ describe('CRM tools in the worker (18-ai-tools S2)', () => {
 });
 
 describe('extra tools in the worker (34-ai-extra-tools)', () => {
-  const setAgent = (
-    tools: string[],
-    crm: { fields: string[]; tags: string[]; newTags?: boolean },
-  ) =>
+  const setAgent = (tools: string[], crm: { fields: string[]; tags: string[] }) =>
     withSystem(owner.db, (tx) =>
       tx.update(schema.aiAgents).set({ tools, crm }).where(eq(schema.aiAgents.id, aiAgentId)),
     );
@@ -817,6 +814,9 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
       const after = await conversationOf(job.conversationId);
       expect(after.lastMessagePreview).not.toContain('troca do pedido');
       expect(after.unreadCount).toBe(before.unreadCount);
+      expect(after.ownerType).toBe('bot');
+      expect(after.botHold).toBe(before.botHold);
+      expect(after.botOff).toBe(before.botOff);
       // the note never returns to the model, not even through the action list (only the
       // model's own call of this turn carries it)
       expect(
@@ -828,17 +828,78 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
       expect(
         events.some((e) => e.kind === 'message' && e.conversationId === job.conversationId),
       ).toBe(true);
-      // a retried job of the same turn writes no second note (break C1)
-      const conv = await conversationOf(job.conversationId);
-      const retry = await runCrmTool(
-        app.db,
-        { ...job, conversationId: conv.id } as never,
-        { aiAgentName: 'Vendas', crm: { fields: [], tags: [], newTags: false } } as never,
-        'nota_interna',
-        { texto: 'de novo' },
+    } finally {
+      await setAgent([], { fields: [], tags: [] });
+    }
+  });
+
+  it('a job retried after a crash writes no second note (3a, break C1)', async () => {
+    await setAgent(['nota_interna'], { fields: [], tags: [] });
+    try {
+      let n = 0;
+      provider.on('/chat/completions', () =>
+        n++ % 2 === 0 ? calls(['nota_interna', { texto: 'Quer trocar' }]) : text('Certo.'),
       );
-      expect(retry.content).not.toBe('feito: Nota interna registrada');
+      const job = await direct(phone(), 'quero trocar');
+      // the first attempt commits the note, then the process dies before the answer is applied
+      await expect(
+        processBotAi(app.db, job, {
+          ...options(),
+          tools: {
+            crm: async (db, ref, call, tool, args) => {
+              await runCrmTool(db, ref, call, tool as CrmTool, args);
+              throw new Error('crash after the note');
+            },
+          },
+        }),
+      ).rejects.toThrow('crash after the note');
       expect(await notesOf(job.conversationId)).toHaveLength(1);
+      provider.requests.length = 0;
+      n = 0;
+      const r = await processBotAi(app.db, job, options());
+      expect(r.status).toBe('reply');
+      expect(toolResults(1)).toEqual(['feito: nota já registrada neste turno']);
+      expect(await notesOf(job.conversationId)).toHaveLength(1);
+    } finally {
+      await setAgent([], { fields: [], tags: [] });
+    }
+  });
+
+  it('signs the note with the flow the run is in after a bridge (2, review 2)', async () => {
+    await setAgent(['nota_interna'], { fields: [], tags: [] });
+    const scope = { agencyId: number.agencyId, companyIds: [number.companyId] };
+    const support = (
+      await withTenant(app.db, scope, (tx) =>
+        createAgent(tx, actor, { companyId: number.companyId, name: 'Suporte' }),
+      )
+    ).id;
+    await withTenant(app.db, scope, (tx) =>
+      updateAgent(tx, actor, support, {
+        flow: {
+          version: 2,
+          start: 'vendas',
+          steps: {
+            vendas: { type: 'ai', agentId: aiAgentId, goal: 'Ajudar', routes: [] },
+          },
+        },
+      }),
+    );
+    try {
+      let n = 0;
+      provider.on('/chat/completions', () =>
+        ++n === 1 ? calls(['nota_interna', { texto: 'Veio do suporte' }]) : text('Ok.'),
+      );
+      const job = await direct(phone(), 'oi');
+      const run = await runOf(job.runId);
+      await withSystem(owner.db, (tx) =>
+        tx
+          .update(schema.botRuns)
+          .set({ state: { ...(run?.state as object), flowId: support } })
+          .where(eq(schema.botRuns.id, job.runId)),
+      );
+      await processBotAi(app.db, job, options());
+      const notes = await notesOf(job.conversationId);
+      expect(notes[0]?.payload).toMatchObject({ aiAgentName: 'Vendas', flowName: 'Suporte' });
     } finally {
       await setAgent([], { fields: [], tags: [] });
     }
@@ -1000,63 +1061,6 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
           .set({ aiAutofill: true })
           .where(eq(schema.companies.id, number.companyId)),
       );
-    }
-  });
-
-  it('creates new tags only with newTags, reusing a same-name tag, 3 per run (S4, 13, 14)', async () => {
-    try {
-      let n = 0;
-      provider.on('/chat/completions', () =>
-        ++n === 1
-          ? calls(
-              ['adicionar_etiqueta', { etiqueta: 'PRIORIDADE' }],
-              ['adicionar_etiqueta', { etiqueta: 'Lead quente' }],
-              ['adicionar_etiqueta', { etiqueta: 'Retorno' }],
-              ['adicionar_etiqueta', { etiqueta: 'Troca' }],
-              ['adicionar_etiqueta', { etiqueta: 'Reclamação' }],
-              ['adicionar_etiqueta', { etiqueta: 'Quarta nova' }],
-              ['adicionar_etiqueta', { etiqueta: 'x'.repeat(41) }],
-            )
-          : text('Ok.'),
-      );
-      // without newTags nothing is created
-      await setAgent(['adicionar_etiqueta'], { fields: [], tags: [picked] });
-      const job0 = await direct(phone(), 'oi');
-      await processBotAi(app.db, job0, options());
-      expect(toolResults(1)[2]).toBe('erro: etiqueta não disponível. Etiquetas: Prioridade');
-      const tagTool = (i: number) =>
-        requestOf(i).tools?.find((t) => t.function.name === 'adicionar_etiqueta')?.function
-          .description;
-      expect(tagTool(0)).not.toContain('criar uma nova');
-      provider.requests.length = 0;
-      n = 0;
-      await setAgent(['adicionar_etiqueta'], { fields: [], tags: [picked], newTags: true });
-      const job = await direct(phone(), 'oi');
-      await processBotAi(app.db, job, options());
-      expect(tagTool(0)).toContain('criar uma nova');
-      expect(toolResults(1)).toEqual([
-        'feito: Etiqueta adicionada: Prioridade',
-        'feito: Etiqueta adicionada: Lead quente',
-        'feito: Etiqueta criada e adicionada: Retorno',
-        'feito: Etiqueta criada e adicionada: Troca',
-        'feito: Etiqueta criada e adicionada: Reclamação',
-        'erro: limite de etiquetas novas desta conversa atingido',
-        'erro: nome de etiqueta inválido (até 40 caracteres)',
-      ]);
-      const all = await withSystem(owner.db, (tx) =>
-        tx.select().from(schema.tags).where(eq(schema.tags.companyId, number.companyId)),
-      );
-      expect(all.map((t) => t.name)).toEqual(
-        expect.arrayContaining(['Retorno', 'Troca', 'Reclamação']),
-      );
-      expect(all.map((t) => t.name)).not.toContain('Quarta nova');
-      const audits = await withSystem(owner.db, (tx) =>
-        tx.select().from(schema.auditLog).where(eq(schema.auditLog.action, 'tag.create')),
-      );
-      expect(audits.filter((a) => a.actorName === 'Bot Vendas')).toHaveLength(3);
-      expect((await runOf(job.runId))?.state).toMatchObject({ aiNewTags: 3 });
-    } finally {
-      await setAgent([], { fields: [], tags: [] });
     }
   });
 });

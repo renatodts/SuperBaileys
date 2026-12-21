@@ -152,8 +152,7 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   tools for selected contact fields and tags, deal creation and movement, time, calculations,
   page retrieval and web search. Skills load company or global instructions on demand (AD-038).
   The **Internal note** tool lets an agent leave the team a note in the chat, signed with the AI
-  agent and the flow (at most one per reply and 3 per run); an agent can also be allowed to
-  create new tags when no existing one fits (off by default, 3 per run). Contact fields and tags
+  agent and the flow (at most one per reply and 3 per run). Contact fields and tags
   that the AI fills on its own can be switched off for one contact in the contact panel, or for a
   whole company on the AI agents tab; the bot keeps answering either way (AD-051).
 - **Admin → AI** lets the super-admin control default tools and search limits. Web search stays

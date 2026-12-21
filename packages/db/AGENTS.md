@@ -15,7 +15,7 @@ all call these functions, so a rule is written once and tested here.
 - `src/history.ts` - synced history batches, the older-history request state and anchor (AD-045), the number's history counters and `historyProgressOf` (AD-047)
 - `src/transcription.ts` - per-company transcription setting, `payload.transcript` states, queueing, audio budget, the AI turn's audio wait (AD-046)
 - `src/contacts.ts`, `contacts-csv.ts`, `phone.ts` - CRM; `src/deals.ts` - sales funnel
-- `src/bot.ts`, `bot-agents.ts`, `bot-ai.ts` - bots; `src/bot-reports.ts` - bot reports (AD-050); `src/group-bots.ts` - bots in groups (AD-044); `src/ai.ts`, `ai-crm.ts`, `ai-skills.ts`, `ai-tools.ts` - AI (`ai-crm.ts` also AI notes and new tags, AD-051)
+- `src/bot.ts`, `bot-agents.ts`, `bot-ai.ts` - bots; `src/bot-reports.ts` - bot reports (AD-050); `src/group-bots.ts` - bots in groups (AD-044); `src/ai.ts`, `ai-crm.ts`, `ai-skills.ts`, `ai-tools.ts` - AI (`ai-crm.ts` also AI notes, AD-051)
 - `test/helpers.ts` - exported as `@superbaileys/db/testing`: a fresh database per test file
 
 ## Rules that bind it

@@ -64,8 +64,7 @@ export interface AiAgentDetail {
   maxTokens: number;
   /** 18-ai-tools: ticked tools, the CRM fields and tags they may use, ticked skills. */
   tools: string[];
-  /** `newTags`: 34-ai-extra-tools S4. */
-  crm: { fields: string[]; tags: string[]; newTags?: boolean };
+  crm: { fields: string[]; tags: string[] };
   skillIds: string[];
   updatedAt: string;
 }

@@ -921,7 +921,7 @@ describe('18-ai-tools S2: CRM choices and "Testar" never writes', () => {
       crm: { fields: ['email', 'nome'], tags: [ids.tag] },
     });
     expect(ok.statusCode).toBe(200);
-    expect(ok.json().crm).toEqual({ fields: ['email', 'nome'], tags: [ids.tag], newTags: false });
+    expect(ok.json().crm).toEqual({ fields: ['email', 'nome'], tags: [ids.tag] });
     for (const crm of [
       { fields: ['nao_existe'], tags: [] },
       { fields: [], tags: [ids.otherTag] },
@@ -1060,7 +1060,7 @@ describe('21-ai-review-fixes: the model list is rate-limited (criteria 8, 9)', (
   });
 });
 
-describe('34-ai-extra-tools: auto-fill switches, new tags, the note in "Testar"', () => {
+describe('34-ai-extra-tools: auto-fill switches and the note in "Testar"', () => {
   it('the company switch: admins and masters, 404 elsewhere, audited once (9)', async () => {
     const bruno = await as('bruno');
     const ana = await as('ana');
@@ -1130,24 +1130,6 @@ describe('34-ai-extra-tools: auto-fill switches, new tags, the note in "Testar"'
       tx.select().from(schema.auditLog).where(eq(schema.auditLog.action, 'contact.ai_autofill')),
     );
     expect(rows.map((r) => r.detail)).toEqual([{ from: false, to: true }]);
-  });
-
-  it('newTags survives a save that leaves it out (13, break C2)', async () => {
-    const bruno = await as('bruno');
-    const on = await bruno.patch(`/ai-agents/${agentId}`, {
-      tools: ['adicionar_etiqueta'],
-      crm: { fields: [], tags: [], newTags: true },
-    });
-    expect(on.statusCode).toBe(200);
-    expect(on.json().crm.newTags).toBe(true);
-    const renamed = await bruno.patch(`/ai-agents/${agentId}`, { name: 'Vendas IA' });
-    expect(renamed.json().crm.newTags).toBe(true);
-    const picks = await bruno.patch(`/ai-agents/${agentId}`, { crm: { fields: [], tags: [] } });
-    expect(picks.json().crm.newTags).toBe(true);
-    const off = await bruno.patch(`/ai-agents/${agentId}`, {
-      crm: { fields: [], tags: [], newTags: false },
-    });
-    expect(off.json().crm.newTags).toBe(false);
   });
 
   it('"Testar" simulates the note and hides fill tools while the company switch is off (6, 7a)', async () => {

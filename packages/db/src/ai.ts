@@ -644,8 +644,7 @@ export interface AiAgentDetail {
   maxTokens: number;
   /** 18-ai-tools: ticked tools, CRM fields and tags, ticked skills (company or global). */
   tools: string[];
-  /** `newTags`: 34-ai-extra-tools S4. */
-  crm: { fields: string[]; tags: string[]; newTags: boolean };
+  crm: { fields: string[]; tags: string[] };
   skillIds: string[];
   updatedAt: string;
 }
@@ -660,7 +659,7 @@ const detailOf = (r: typeof aiAgents.$inferSelect, skillIds: string[]): AiAgentD
   temperature: r.temperature === null ? null : Number(r.temperature),
   maxTokens: r.maxTokens,
   tools: r.tools,
-  crm: { fields: r.crm?.fields ?? [], tags: r.crm?.tags ?? [], newTags: r.crm?.newTags === true },
+  crm: { fields: r.crm?.fields ?? [], tags: r.crm?.tags ?? [] },
   skillIds,
   updatedAt: r.updatedAt.toISOString(),
 });
@@ -805,7 +804,7 @@ export interface AiAgentPatch {
   temperature?: number | null;
   maxTokens?: number;
   tools?: string[];
-  crm?: { fields: string[]; tags: string[]; newTags?: boolean | undefined };
+  crm?: { fields: string[]; tags: string[] };
   skillIds?: string[];
 }
 
@@ -835,20 +834,15 @@ export async function updateAiAgent(
   const fields = Object.keys(patch).filter(
     (k) => (patch as Record<string, unknown>)[k] !== undefined,
   );
-  // a save that leaves `newTags` out keeps the stored choice (34-ai-extra-tools break C2)
-  const newTags = patch.crm?.newTags ?? row.crm?.newTags === true;
   const toolsIn = {
     tools: patch.tools ?? row.tools,
     // picks that still exist; a request may only add ones that do (review 1)
-    crm: {
-      ...(await livePicks(
-        tx,
-        row.companyId,
-        patch.crm ?? { fields: row.crm?.fields ?? [], tags: row.crm?.tags ?? [] },
-        { fields: row.crm?.fields ?? [], tags: row.crm?.tags ?? [] },
-      )),
-      ...(newTags ? { newTags: true } : {}),
-    },
+    crm: await livePicks(
+      tx,
+      row.companyId,
+      patch.crm ?? { fields: row.crm?.fields ?? [], tags: row.crm?.tags ?? [] },
+      { fields: row.crm?.fields ?? [], tags: row.crm?.tags ?? [] },
+    ),
     skillIds: patch.skillIds ?? (await agentSkillIds(tx, id)),
   };
   const skills = await checkAgentTools(tx, row.companyId, toolsIn);

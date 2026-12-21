@@ -318,7 +318,7 @@ export async function toolSetup(
   companyId: string,
   ticked: readonly string[],
   skills: LoadedSkill[],
-  options: { newTags?: boolean; contactAutofillOff?: boolean } = {},
+  options: { contactAutofillOff?: boolean } = {},
 ) {
   const settings = await readAiSettings(tx);
   const [co] = await tx
@@ -331,9 +331,7 @@ export async function toolSetup(
   );
   if (skills.length > 0) offered.push(SKILL_TOOL);
   const specs: AiToolSpec[] = offered.map((t) =>
-    t === SKILL_TOOL
-      ? skillToolSpec(skills.map((sk) => sk.name))
-      : toolSpec(t as ToolId, { newTags: options.newTags === true }),
+    t === SKILL_TOOL ? skillToolSpec(skills.map((sk) => sk.name)) : toolSpec(t as ToolId),
   );
   return { settings, offered, skills, specs, timeZone: co?.timezone ?? 'America/Sao_Paulo' };
 }
