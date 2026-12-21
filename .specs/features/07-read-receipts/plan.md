@@ -20,6 +20,7 @@ ficam como lidas? somente quando está atribuída a alguém, e caso a pessoa dei
 \"Marque como lida\". Claro, se responder, também marca - pq mostra que leu" and then "na vdd,
 ignora a parte de responder marcar... melhor deixar um checkbox".
 
+(Since 2026-12-21 the switch shows in every conversation: criterion 15.)
 When this ships, the attendant who has a conversation assigned to them sees a "Marcar como lida"
 checkbox in the conversation. While it is checked and they have the conversation open on screen,
 the customer's messages in it turn blue on the customer's phone. Nobody else's viewing marks
@@ -60,7 +61,7 @@ gateway only turns a job into `readMessages`, tested with the FakeSocket harness
 only when the conversation counts as on screen (a pure function with a unit test).
 
 1. worker `ingestInbound` (exists, changes) - stores the chat id WhatsApp delivered the message on as `messages.payload.chatJid` (door 1)
-2. attendant -> `apps/web` conversation (exists, changes) - shows the "Marcar como lida" checkbox when the conversation is assigned to them; toggling it calls `PATCH /me/preferences` (new), which writes `users.mark_read_on_whatsapp` (door 1)
+2. attendant -> `apps/web` conversation (exists, changes) - shows the "Marcar como lida" switch (criteria 14, 15); toggling it calls `PATCH /me/preferences` (new), which writes `users.mark_read_on_whatsapp` (door 1)
 3. `apps/web` conversation (exists, changes) - while the conversation is on screen (tab visible) it calls `POST /conversations/:id/read` when the panel count or the WhatsApp count (`whatsappUnread`, new on `GET /conversations/:id`) is above 0, on open, on each refresh and when the box is checked
 4. `apps/api` `POST /conversations/:id/read` (exists, changes) - zeroes the panel count as today; then `collectReadReceipts` (new) returns the newest 100 inbound messages of the conversation with a WhatsApp id and a `chatJid` and no `wa_read_sent_at`, only when the caller owns the open conversation and has the preference on
 5. `apps/api` (changes) - queues one `wa.message.read` on `wa-read-<numberId>` (door 2) with those keys, then `stampReadReceipts` sets `wa_read_sent_at` (door 1)
@@ -158,7 +159,7 @@ for the customer's messages in it.
 13a. WHEN the gateway processes a `wa.message.read` job THEN it SHALL call only `readMessages` on the socket (no presence update, no other call), and the socket SHALL keep `markOnlineOnConnect: false`
 
 14. WHEN the owner opens the conversation in `/` THEN the screen SHALL show, in the conversation header, a checkbox labelled "Marcar como lida" reflecting `preferences.markReadOnWhatsApp`; WHEN they check it THEN the panel SHALL save it (`PATCH /me/preferences`) and call `POST /conversations/:id/read` at once; WHEN they uncheck it THEN no further receipts SHALL go out (messages already marked stay read on WhatsApp)
-15. IF the conversation is not assigned to the viewer THEN the screen SHALL NOT show the checkbox
+15. IF the conversation is not assigned to the viewer THEN the screen SHALL still show the switch, with a hint that it applies to the conversations they handle; turning it on there SHALL send no receipt (changed 2026-12-21: Renato could not find the switch on a conversation the bot held; option chosen and approved by proxy under Renato's standing authorization of 2026-12-20)
 16. WHILE the conversation is open on screen and the browser tab is visible, the panel SHALL call `POST /conversations/:id/read` when the panel count or `whatsappUnread` is above 0 (on open, on each live refresh, and when the tab becomes visible again); WHILE the tab is hidden it SHALL NOT call it
     - tab hidden, a customer message arrives → no call; tab shown again → one call
 17. WHEN a user reads `GET /conversations/:id` THEN the api SHALL return `whatsappUnread` = the number of inbound messages with a WhatsApp id and a `chatJid` and no `wa_read_sent_at` only when that user could mark them (owner of the `open` conversation with `markReadOnWhatsApp` on), and `0` for everyone else
