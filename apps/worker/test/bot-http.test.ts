@@ -12,7 +12,7 @@ import {
   type DbHandle,
   HTTP_CIPHER_INFO,
   schema,
-  setAgentNumbers,
+  setNumberBot,
   updateAgent,
   type WaNumber,
   withSystem,
@@ -151,7 +151,7 @@ beforeAll(async () => {
     },
   };
   await inCompany((tx) => updateAgent(tx, actor(), flowId, { active: true, flow }));
-  await inCompany((tx) => setAgentNumbers(tx, actor(), flowId, [number.id]));
+  await inCompany((tx) => setNumberBot(tx, actor(), number.id, flowId));
   await withSystem(owner.db, (tx) =>
     tx.update(schema.waNumbers).set({ botLinkedAt: new Date(Date.now() - 60_000) }),
   );

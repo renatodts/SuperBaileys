@@ -4,7 +4,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AiActor } from '../src/ai.js';
 import { botOnInbound, botOnTimeout, resumeRun, saveGroupBot } from '../src/bot.js';
-import { createAgent, setAgentNumbers, updateAgent } from '../src/bot-agents.js';
+import { createAgent, setNumberBot, updateAgent } from '../src/bot-agents.js';
 import { applyHttpTurn, type HttpTurnRef, prepareHttpTurn } from '../src/bot-http.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import { createHttpCredential, HTTP_CIPHER_INFO } from '../src/http-credentials.js';
@@ -131,7 +131,7 @@ beforeEach(async () => {
     )
   ).id;
   await setFlow();
-  await inX((tx) => setAgentNumbers(tx, actor, id.flow, [id.number]));
+  await inX((tx) => setNumberBot(tx, actor, id.number, id.flow));
   await withSystem(owner.db, (tx) =>
     tx
       .update(waNumbers)

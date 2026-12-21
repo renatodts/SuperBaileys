@@ -6,7 +6,7 @@ import {
   getAgent,
   InboxError,
   listAgents,
-  setAgentNumbers,
+  setNumberBot,
   simulate,
   updateAgent,
 } from '@superbaileys/db';
@@ -59,7 +59,7 @@ const reportQuery = z
     by: z.enum(['start', 'end']).optional(),
   })
   .strict();
-const numbersBody = z.object({ numberIds: z.array(uuid).max(200) }).strict();
+const numberBotBody = z.object({ agentId: uuid.nullable() }).strict();
 export const simState = z
   .object({
     run: z.object({
@@ -206,17 +206,14 @@ export function registerBotRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     }),
   );
 
+  // 54-number-bot (AD-069): the one flow that answers on a number
   app.put(
-    '/bot-agents/:id/numbers',
-    authed(async (req, _reply, auth) => {
+    '/numbers/:id/bot',
+    authed(async (req, reply, auth) => {
       const id = idParam(req);
-      const body = parse(numbersBody, req.body);
-      const changed = await scoped(auth, (tx) =>
-        setAgentNumbers(tx, auth.actor, id, body.numberIds),
-      );
-      await publish(changed);
-      const agent = await scoped(auth, (tx) => getAgent(tx, auth.actor, id));
-      return { numbers: agent.numbers };
+      const { agentId } = parse(numberBotBody, req.body);
+      await publish(await scoped(auth, (tx) => setNumberBot(tx, auth.actor, id, agentId)));
+      return reply.code(204).send();
     }),
   );
 }

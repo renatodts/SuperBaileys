@@ -4,7 +4,7 @@ import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { deleteAiAgent } from '../src/ai.js';
 import { botOnInbound } from '../src/bot.js';
-import { createAgent, setAgentNumbers, updateAgent } from '../src/bot-agents.js';
+import { createAgent, setNumberBot, updateAgent } from '../src/bot-agents.js';
 import {
   AI_CALLS_PER_RUN,
   type AiTurnRef,
@@ -174,7 +174,7 @@ beforeEach(async () => {
       handoffKeywords: ['atendente'],
     }),
   );
-  await inX((tx) => setAgentNumbers(tx, actor, mainId, [id.number]));
+  await inX((tx) => setNumberBot(tx, actor, id.number, mainId));
   await withSystem(owner.db, (tx) =>
     tx
       .update(waNumbers)

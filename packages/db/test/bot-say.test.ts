@@ -3,7 +3,7 @@ import type { Flow } from '@superbaileys/bot-engine';
 import { and, asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { activeRun, BOT_IDLE_MS, botOnInbound, endRunsWhere } from '../src/bot.js';
-import { createAgent, getAgent, setAgentNumbers, updateAgent } from '../src/bot-agents.js';
+import { createAgent, getAgent, setNumberBot, updateAgent } from '../src/bot-agents.js';
 import {
   type BotSayPlan,
   botSayStep,
@@ -187,7 +187,7 @@ beforeEach(async () => {
       simulate: { on: true, minSeconds: 5, maxSeconds: 5 },
     }),
   );
-  await inX((tx) => setAgentNumbers(tx, actor, agentId, [id.number]));
+  await inX((tx) => setNumberBot(tx, actor, id.number, agentId));
   await withSystem(owner.db, (tx) =>
     tx
       .update(waNumbers)

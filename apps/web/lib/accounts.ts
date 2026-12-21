@@ -295,6 +295,13 @@ export function auditSentence(item: AuditItem): string {
       return `${who} alterou o bot ${s('name')}`;
     case 'bot_agent.delete':
       return `${who} excluiu o bot ${s('name')}`;
+    // 54-number-bot
+    case 'number.bot':
+      if (!d.agent) return `${who} tirou o bot ${s('from')} do número ${s('label')}`;
+      return d.from
+        ? `${who} trocou o bot do número ${s('label')}: de ${s('from')} para ${s('agent')}`
+        : `${who} escolheu o bot ${s('agent')} para o número ${s('label')}`;
+    // until 54-number-bot; old rows stay readable
     case 'bot_agent.numbers': {
       const list = (k: string) => (Array.isArray(d[k]) ? (d[k] as unknown[]).map(String) : []);
       const parts = [
