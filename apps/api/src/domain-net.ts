@@ -37,9 +37,12 @@ const none = (err: unknown) => {
   throw err;
 };
 
-/** `agencia.com`, `agencia.com.br`: probably a zone of its own, not a name inside one. */
+/**
+ * `agencia.com`, `agencia.com.br`: probably a zone of its own, not a name inside one. Names are
+ * registered under a category in `.br`, whichever it is. A hint only: `ownZone` finds the others.
+ */
 const ROOT =
-  /^[^.]+\.((com|co|net|org|gov|edu|ind|adv|eng|med|art|blog|app|dev|tur|eco|agr|srv|imb|log)\.[a-z]{2}|[a-z]{2,})$/;
+  /^[^.]+\.([a-z0-9-]+\.br|(com|co|net|org|gov|edu|gob|nom|ltd|plc|or|ne|ac)\.[a-z]{2}|[a-z]{2,})$/;
 
 const TIMEOUT_MS = 15_000;
 const MAX_BODY = 64 * 1024;
@@ -62,6 +65,34 @@ export function createDomainNet(o: DomainNetOptions = {}): DomainNet {
     return [...v4, ...v6];
   }
 
+  async function addressesOfServers(system: DnsResolver, hosts: string[]): Promise<string[]> {
+    const ips = await Promise.all(
+      hosts.slice(0, 4).map((h) => system.resolve4(h).catch(() => [] as string[])),
+    );
+    return ips.flat().filter((ip) => !blocked(ip));
+  }
+
+  /**
+   * The domain as a zone of its own below `servers`' zone: a root under a suffix `ROOT` does not
+   * know, or a delegated subdomain. Those servers only refer to the domain's own ones, which reads
+   * as "no records", so they are asked first whether the name exists at all; only then is the
+   * shared resolver asked.
+   */
+  async function ownZone(system: DnsResolver, domain: string, servers: string[]) {
+    if (servers.length === 0) return null;
+    const parent = resolver();
+    parent.setServers(servers);
+    const exists = await parent.resolveNs(domain).then(
+      () => true,
+      (err: { code?: string }) => err.code === 'ENODATA',
+    );
+    if (!exists) return null;
+    const hosts = await system.resolveNs(domain).catch(() => [] as string[]);
+    return hosts.length > 0
+      ? { zone: domain, servers: await addressesOfServers(system, hosts) }
+      : null;
+  }
+
   /** Walks up from the parent, never asking a shared resolver for a name that may not exist yet. */
   async function findZone(domain: string): Promise<{ zone: string; servers: string[] } | null> {
     const system = resolver();
@@ -69,10 +100,8 @@ export function createDomainNet(o: DomainNetOptions = {}): DomainNet {
     while (name.includes('.')) {
       const hosts = await system.resolveNs(name).catch(none);
       if (hosts.length > 0) {
-        const ips = await Promise.all(
-          hosts.slice(0, 4).map((h) => system.resolve4(h).catch(() => [] as string[])),
-        );
-        return { zone: name, servers: ips.flat().filter((ip) => !blocked(ip)) };
+        const found = { zone: name, servers: await addressesOfServers(system, hosts) };
+        return name === domain ? found : ((await ownZone(system, domain, found.servers)) ?? found);
       }
       name = name.slice(name.indexOf('.') + 1);
     }

@@ -237,6 +237,14 @@ describe('refusals (criteria 5, 6, 8, 18)', () => {
       live: null,
       claim: { status: 'error', problems: ['taken'] },
     });
+    // the real probe sees the other agency's brand there (review finding 2)
+    const later = new Date(Date.now() + 11 * 60_000);
+    await as(mA, (tx) => recordClaimHttps(tx, mA, of, 'other_site', later));
+    const row = await as(mA, (tx) => getAgencyDomain(tx, mA));
+    expect(domainView(row, TARGET, later).claim).toMatchObject({
+      status: 'error',
+      problems: ['taken'],
+    });
     expect(await pinnedAgency(app.db, of.domain)).toBe(mB.agencyId);
   });
   it('the host in use, the target and a non-master', async () => {
