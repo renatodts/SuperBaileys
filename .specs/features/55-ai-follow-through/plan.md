@@ -3,7 +3,7 @@
 **Approved**: 2026-12-21 - product-owner proxy sub-agent: "APPROVE with conditions" (Approved by proxy under Renato's standing authorization of 2026-12-20). The nine conditions are written into the criteria and Shape; the ones that change behavior are listed in Answers
 **Settled mid-build:** the short time limit covers only the follow-up call itself, not the calls after a tool ran in it (a slow model would otherwise lose an answer it could give today)
 **Side effects check:** done: usage and budget per call, reply latency, both test chats; no queue, table, screen, env or realtime change
-**Docs check:** done: AD-066 in STATE.md and docs/decisions.md, AGENTS files; `pnpm docs:check`
+**Docs check:** done: AD-071 in STATE.md and docs/decisions.md, AGENTS files; `pnpm docs:check`
 **Break the plan:** round 1 - critical: 2 - high: 5 - C1 the model could send text about the notice to the customer (criterion 5: keep marker and leak check); C2 the held answer could go out after a write had run (criterion 2); H1 a request timeout overrides the client's 30 s (Shape 3); H2 the builder lost a plain answer (criterion 3); H3 "last text wins" sent a builder's "OK" (Shape 4); H4 a silent tool, such as saving a field, blocked the follow-up (criterion 4); H5 the phrase list matched requests and conditions (criterion 5)
 
 ## Problem
@@ -130,7 +130,7 @@ None - no route, table, env var, queue or screen changes.
 | ----------------------------------------- | -------- | ---------------------------------------------------------------------------- |
 | Budget and usage                          | yes      | one more `ai_usage` row in those turns                                       |
 | Bot reply latency                         | yes      | one more call, only when the reply announces an action, inside the 60 s turn |
-| Docs, decisions                           | yes      | AD-066, bot-engine AGENTS                                                    |
+| Docs, decisions                           | yes      | AD-071, bot-engine AGENTS                                                    |
 | Queue, table, screen, env, copy, realtime | no       | none changes                                                                 |
 
 ## Answers

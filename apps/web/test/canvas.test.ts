@@ -259,20 +259,20 @@ describe('Testar light (criteria 11, 12)', () => {
 });
 
 describe('palette (criterion 6)', () => {
-  it('lists the approved blocks in order, HTTP and Negócio coming soon', () => {
+  it('lists the approved blocks in order, Negócio coming soon', () => {
     expect(PALETTE.map((t) => t.label)).toEqual([
       'Mensagem',
       'Pergunta',
       'Menu',
       'Chat com IA',
       'Condição',
-      'HTTP',
+      'Requisição HTTP',
       'Etiqueta',
       'Negócio',
       'Transferir para atendente',
       'Encerrar',
       'Ir para outro bot',
     ]);
-    expect(PALETTE.filter((t) => t.soon).map((t) => t.type)).toEqual(['http', 'deal']);
+    expect(PALETTE.filter((t) => t.soon).map((t) => t.type)).toEqual(['deal']);
   });
 });

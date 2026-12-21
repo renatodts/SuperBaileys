@@ -72,7 +72,7 @@ test('the flow opens as a board, is edited on it and "Testar" lights the path', 
   await expect(edge(page, 'menu:opt:1')).toHaveCount(1);
   await noSideScroll(page);
 
-  // the palette: "Em breve" tiles add nothing; a click adds a block and opens its panel (criterion 6)
+  // the palette: an "Em breve" tile adds nothing; a click adds a block and opens its panel (criterion 6)
   const blocks = page.locator('.react-flow__node');
   await expect(blocks).toHaveCount(5);
   let tiles = page.getByRole('navigation', { name: 'Blocos' });
@@ -80,11 +80,10 @@ test('the flow opens as a board, is edited on it and "Testar" lights the path', 
     await page.getByRole('button', { name: 'Adicionar bloco' }).click();
     tiles = page.getByRole('dialog', { name: 'Adicionar bloco' });
   }
-  await expect(tiles.getByRole('button', { name: /^HTTP/ })).toHaveAttribute(
+  await expect(tiles.getByRole('button', { name: /^Negócio/ })).toHaveAttribute(
     'aria-disabled',
     'true',
   );
-  await tiles.getByRole('button', { name: /^HTTP/ }).click({ force: true });
   await tiles.getByRole('button', { name: /^Negócio/ }).click({ force: true });
   await expect(blocks).toHaveCount(5);
   await tiles.getByRole('button', { name: 'Mensagem', exact: true }).click();

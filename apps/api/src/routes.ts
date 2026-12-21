@@ -1,4 +1,4 @@
-import type { AiClient, WebOptions } from '@superbaileys/ai';
+import type { AiClient, sendHttp, WebOptions } from '@superbaileys/ai';
 import {
   type AiConfig,
   type AuthCipher,
@@ -82,6 +82,7 @@ import { registerBuilderRoutes } from './builder-routes.js';
 import { registerCrmRoutes } from './crm-routes.js';
 import { createDomainNet, type DomainNet } from './domain-net.js';
 import { registerDomainRoutes } from './domain-routes.js';
+import { registerHttpRoutes } from './http-routes.js';
 import { registerKbRoutes } from './kb-routes.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
 import type { PdfOptions } from './pdf-text.js';
@@ -133,6 +134,10 @@ export interface InboxDeps {
     /** Tests only: discovery and "Testar" calls against a local server. */
     mcpDiscover?: McpDiscover;
     mcpOpen?: McpOpen;
+    /** The credential vault (51-http-integrations door 1, HKDF info `http_credentials/v1`). */
+    httpCipher?: AuthCipher;
+    /** Tests only: "Testar" calls against a local server. */
+    sendHttp?: typeof sendHttp;
   };
 }
 
@@ -404,7 +409,14 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       if (before !== undefined && !uuid.safeParse(before).success) {
         throw new InboxError(400, 'invalid_request');
       }
-      return scoped(auth, (tx) => listMessages(tx, idParam(req), before));
+      return scoped(auth, (tx) =>
+        listMessages(
+          tx,
+          idParam(req),
+          before,
+          (companyId) => auth.actor.roleIn(companyId) === 'admin',
+        ),
+      );
     }),
   );
 
@@ -864,6 +876,17 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         redis,
         settingsCipher,
         web,
+      });
+    }
+    if (deps.ai.httpCipher) {
+      registerHttpRoutes(app, {
+        authed,
+        scoped,
+        idParam,
+        redis,
+        cipher: deps.ai.httpCipher,
+        privateHosts: cfg.privateHosts,
+        ...(deps.ai.sendHttp ? { send: deps.ai.sendHttp } : {}),
       });
     }
     if (deps.ai.mcpCipher) {

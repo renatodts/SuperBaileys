@@ -25,6 +25,7 @@ const BUCKETS: Record<BotEndReason, ReportBucket> = {
   idle: 'failed',
   ai_error: 'failed',
   ai_budget: 'failed',
+  http_error: 'failed',
   human: 'human',
   agent_off: 'stopped',
   conversation_off: 'stopped',

@@ -1,5 +1,7 @@
 # Bot "simulate an attendant": typing indicator and reply delay
 
+> Superseded in part by AD-068 (2026-12-21): "typing…" showed on no phone without `available`, so the gateway now marks the number online around bot typing only. Rows 45 and criterion 13 below describe the first version.
+
 **Approved**: 2026-12-21 - product-owner proxy: "VERDICT: APPROVE with conditions 1. Change the cancelled-bubble copy to \"Não enviada: o bot parou nesta conversa\", and handle the overdue countdown (no negative or stuck \"responde em 0:00\"). 2. Add the three Must never rows from Q6, each with a criterion and a db or worker test. 3. Fix the \"Changes underneath\" domain row to match criterion 3a. 4. Record Q1 to Q5 under Answers as confirmed by the PO proxy, and mark the Assumptions (3..12 s, 50 ms per character, 1..2 s gap) as confirmed. The real-phone check of the indicator (README step 11) stays blocks-go-live, for Renato to run." (Approved by proxy under Renato's standing authorization of 2026-12-20)
 **Settled mid-build:** none (renumbered from 42-bot-typing / AD-058 at merge time: 42-cloudflare-preset and its AD-058 landed meanwhile)
 **Review:** sent at ab6eaaa - fresh reviewer sub-agent on `de6b95b..ab6eaaa`; verdict: changes requested, 2 findings (the docs commit cut the plan's body; no `paused` presence after a cancel although Answers said taken), no behaviour bug

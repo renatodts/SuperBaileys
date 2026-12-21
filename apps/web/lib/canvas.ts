@@ -10,6 +10,7 @@ import {
   STEP_LABEL,
   type Step,
   type StepType,
+  siteOf,
   unreachableSteps,
 } from './bots';
 
@@ -96,6 +97,23 @@ export function outputsOf(step: Step): Output[] {
           label: 'Sem decisão',
           emptyLabel: 'Sem decisão → atendente',
           target: to(step.noDecision),
+          required: false,
+        },
+      ];
+    case 'http':
+      return [
+        {
+          handle: 'next',
+          label: 'Deu certo',
+          emptyLabel: 'Fim do fluxo (atendente assume)',
+          target: to(step.next),
+          required: false,
+        },
+        {
+          handle: 'error',
+          label: 'Deu erro',
+          emptyLabel: 'Atendente assume',
+          target: to(step.error),
           required: false,
         },
       ];
@@ -306,6 +324,12 @@ function setOutput(step: Step, handle: string, target: string): Step {
         routes: step.routes.map((r, j) => (j === i ? { ...r, next: target } : r)),
       };
     }
+    case 'http': {
+      if (handle !== 'next' && handle !== 'error') return step;
+      if (target) return { ...step, [handle]: target };
+      const { [handle]: _drop, ...rest } = step;
+      return rest as Step;
+    }
     default:
       return step;
   }
@@ -387,6 +411,8 @@ export function previewOf(step: Step, names: { agents: Names; flows: Names; tags
       return cut(step.goal);
     case 'bridge':
       return step.flowId ? (names.flows[step.flowId] ?? 'Fluxo não encontrado') : '';
+    case 'http':
+      return siteOf(step.url) ? cut(`${step.method} ${siteOf(step.url)}`) : '';
   }
 }
 
@@ -424,13 +450,13 @@ export function blockDescription(flow: Flow, id: string): string {
 }
 
 /** The palette, in the order the approved prototype lists it (criterion 6). */
-export const PALETTE: { type: StepType | 'http' | 'deal'; label: string; soon?: boolean }[] = [
+export const PALETTE: { type: StepType | 'deal'; label: string; soon?: boolean }[] = [
   { type: 'message', label: STEP_LABEL.message },
   { type: 'question', label: STEP_LABEL.question },
   { type: 'menu', label: STEP_LABEL.menu },
   { type: 'ai', label: STEP_LABEL.ai },
   { type: 'condition', label: STEP_LABEL.condition },
-  { type: 'http', label: 'HTTP', soon: true },
+  { type: 'http', label: STEP_LABEL.http },
   { type: 'tag', label: STEP_LABEL.tag },
   { type: 'deal', label: 'Negócio', soon: true },
   { type: 'handoff', label: STEP_LABEL.handoff },
