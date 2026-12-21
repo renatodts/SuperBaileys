@@ -4,6 +4,7 @@ import { Modal } from '@superbaileys/ui';
 import { useState } from 'react';
 import { accountErrorText } from '../lib/accounts';
 import { DOMAIN_LINK_LABEL } from '../lib/brand';
+import { clearSessions } from '../lib/builder';
 import { ApiError, api } from '../lib/client';
 import type { Me } from '../lib/types';
 
@@ -11,6 +12,7 @@ import type { Me } from '../lib/types';
 export function NoAccess({ me }: { me: Me }) {
   async function logout() {
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
+    clearSessions(window.sessionStorage);
     window.location.href = '/login';
   }
   return (

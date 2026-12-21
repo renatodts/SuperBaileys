@@ -78,6 +78,7 @@ import { registerAiRoutes } from './ai-routes.js';
 import { createTestToolIo } from './ai-web-io.js';
 import { registerBotRoutes } from './bot-routes.js';
 import { registerBrandingRoutes } from './branding-routes.js';
+import { registerBuilderRoutes } from './builder-routes.js';
 import { registerCrmRoutes } from './crm-routes.js';
 import { registerKbRoutes } from './kb-routes.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
@@ -830,7 +831,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     const { cfg, client, settingsCipher } = deps.ai;
     const web = deps.ai.web ?? { privateHosts: cfg.privateHosts };
     const testToolIo = createTestToolIo({ redis, settingsCipher, web });
-    registerAiRoutes(app, {
+    const aiContext = {
       authed,
       scoped,
       idParam,
@@ -841,7 +842,9 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       timeoutMs: deps.ai.timeoutMs ?? 300_000,
       ...(deps.ai.mcpCipher ? { mcpCipher: deps.ai.mcpCipher } : {}),
       ...(deps.ai.mcpOpen ? { mcpOpen: deps.ai.mcpOpen } : {}),
-    });
+    };
+    registerAiRoutes(app, aiContext);
+    registerBuilderRoutes(app, aiContext);
     if (deps.ownerDb) {
       registerAiAdminRoutes(app, {
         authed,

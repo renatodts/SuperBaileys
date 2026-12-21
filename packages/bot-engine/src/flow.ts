@@ -127,7 +127,9 @@ export type ProblemCode =
   | 'invalid_ai_step'
   | 'invalid_route'
   | 'missing_agent'
-  | 'missing_flow';
+  | 'missing_flow'
+  | 'missing_tag'
+  | 'missing_field';
 
 export interface Problem {
   stepId?: string;

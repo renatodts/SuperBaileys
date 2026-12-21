@@ -288,6 +288,13 @@
       "when": 1797884121116,
       "tag": "0040_deal_position",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797886486007,
+      "tag": "0041_bot_builder",
+      "breakpoints": true
     }
   ]
 }

@@ -156,7 +156,8 @@ export async function listAgents(
 export async function createAgent(
   tx: Tx,
   actor: Actor,
-  input: { companyId: string; name: string },
+  /** `id`: drawn beforehand by the bot builder, so a flow can name another (50-bot-builder). */
+  input: { companyId: string; name: string; id?: string },
 ): Promise<{ id: string }> {
   assertCanManage(actor, input.companyId);
   const name = cleanAgentName(input.name);
@@ -164,7 +165,8 @@ export async function createAgent(
     .select({ id: companies.id, agencyId: companies.agencyId })
     .from(companies)
     .where(eq(companies.id, input.companyId))
-    .for('update');
+    // NO KEY: enough to count and create one at a time, and foreign key checks do not wait for it
+    .for('no key update');
   if (!co) throw new InboxError(404, 'not_found');
   const existing = await tx
     .select({ id: botAgents.id })
@@ -173,7 +175,13 @@ export async function createAgent(
   if (existing.length >= AGENT_LIMIT) throw new InboxError(422, 'limit_reached');
   const [row] = await tx
     .insert(botAgents)
-    .values({ agencyId: co.agencyId, companyId: co.id, name, flow: starterFlow() })
+    .values({
+      ...(input.id ? { id: input.id } : {}),
+      agencyId: co.agencyId,
+      companyId: co.id,
+      name,
+      flow: starterFlow(),
+    })
     .returning({ id: botAgents.id });
   if (!row) throw new Error('agent not stored');
   await audit(tx, actor, {

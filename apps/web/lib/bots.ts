@@ -248,6 +248,8 @@ export const PROBLEM_TEXT: Record<string, string> = {
     'Cada rota precisa de um nome com letras minúsculas, números e _ (não "atendente" nem "sem_decisao"), único, com "Quando usar" de até 300 caracteres e até 5 campos; no máximo 10 rotas.',
   missing_agent: 'Escolha um agente de IA desta empresa.',
   missing_flow: 'Escolha outro fluxo desta empresa.',
+  missing_tag: 'Escolha uma etiqueta que exista.',
+  missing_field: 'Escolha um campo que exista.',
 };
 
 /** Route names as the model sees them (`route_<name>`): lower case, digits and `_`. */

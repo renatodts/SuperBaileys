@@ -3,6 +3,7 @@
 import { use, useEffect, useState } from 'react';
 import { accountErrorText, INVITE_GONE, type InviteRole, ROLE_LABEL } from '../../../lib/accounts';
 import { type Brand, brandOrDefault, brandVars } from '../../../lib/brand';
+import { clearSessions } from '../../../lib/builder';
 import { ApiError, api } from '../../../lib/client';
 import { BrandMark } from '../../brand';
 import { ErrorLine, useRunner } from '../../ui';
@@ -54,6 +55,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
 
   async function logout() {
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
+    clearSessions(window.sessionStorage);
     window.location.reload();
   }
 
