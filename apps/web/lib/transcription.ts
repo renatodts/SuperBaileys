@@ -83,6 +83,8 @@ export function suggestedModel(preset: string): string {
       return 'gpt-transcribe';
     case 'groq':
       return 'whisper-large-v3-turbo';
+    case 'mistral':
+      return 'voxtral-mini-latest';
     default:
       return '';
   }
