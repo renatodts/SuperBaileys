@@ -116,7 +116,8 @@ export interface AgentDetail extends AgentItem {
   handoffKeywords: string[];
   /** Canvas positions (49-flow-canvas door 1); null = automatic. */
   layout: { v: 1; nodes: Record<string, { x: number; y: number }> } | null;
-  companyNumbers: { id: string; label: string; agentId: string | null }[];
+  /** Groups this flow answers (54-number-bot criterion 8). */
+  groups: { conversationId: string; name: string | null }[];
   canManage: boolean;
 }
 
@@ -568,8 +569,6 @@ export function botErrorText(code: string | undefined): string {
       return 'Informe a espera de 1 a 120 segundos, em número inteiro, com o início menor ou igual ao fim.';
     case 'limit_reached':
       return 'A empresa já tem 20 agentes.';
-    case 'invalid_number':
-      return 'Escolha números desta empresa.';
     case 'forbidden':
       return 'Só administradores da empresa podem alterar bots.';
     case 'not_found':

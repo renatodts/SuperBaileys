@@ -42,7 +42,7 @@
 .hours input[aria-invalid="true"] {
   outline: 2px solid var(--alert);
 }
-.number-picks {
+.bot-uses {
   list-style: none;
   display: flex;
   flex-wrap: wrap;

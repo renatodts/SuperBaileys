@@ -36,10 +36,17 @@ test('the top of a chat asks for older messages and shows Sincronizando… (crit
   ).toBeVisible();
 });
 
+/** Opens the seeded number's details: other specs add numbers of their own. */
+const details = (page: Page) =>
+  page
+    .getByRole('region', { name: 'Loja', exact: true })
+    .getByRole('button', { name: 'Detalhes' })
+    .click();
+
 test('a company admin syncs a number’s recent history (criterion 23)', async ({ page }) => {
   await login(page);
   await page.goto('/numbers');
-  await page.getByRole('button', { name: 'Detalhes' }).first().click();
+  await details(page);
   await page.getByRole('button', { name: 'Sincronizar histórico recente' }).click();
   const dialog = page.getByRole('dialog', { name: 'Sincronizar histórico recente' });
   await expect(dialog.getByLabel('Período')).toHaveValue('30');
@@ -153,7 +160,7 @@ test('each number shows its history sync block (criteria 12, 14, 17)', async ({ 
   await page.goto('/numbers');
   // 48-screen-layout criteria 15, 16: one line on the card, the block in "Detalhes"
   await expect(page.getByText(/^Histórico: .+ · \d+ conversas?$/).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Detalhes' }).first().click();
+  await details(page);
   const block = page.getByRole('region', { name: 'Sincronização do histórico' }).first();
   await expect(block.getByText('1 conversa · 1 mensagem trazida')).toBeVisible();
   // earlier tests may have left requests waiting (no gateway runs here)
@@ -190,7 +197,7 @@ test('a waiting sync says when it resumes; a member who cannot manage sees no bu
   await page.goto('/numbers');
   // 48-screen-layout criteria 15, 16: one line on the card, the block in "Detalhes"
   await expect(page.getByText(/^Histórico: .+ · \d+ conversas?$/).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Detalhes' }).first().click();
+  await details(page);
   const block = page.getByRole('region', { name: 'Sincronização do histórico' }).first();
   await expect(
     block.getByText('Em espera: limite por hora atingido (20 de 20 pedidos)'),

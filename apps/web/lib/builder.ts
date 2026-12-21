@@ -210,7 +210,7 @@ const href = (i: { kind: BuilderKind; id: string }) =>
 /** After "Aplicar": the proposal is gone, the links stay (criteria 16, 17). */
 export function withApplied(s: Session, items: AppliedItem[]): Session {
   const hint = items.some((i) => i.created && i.kind === 'flow')
-    ? ' Ligue um número e ative o bot quando estiver pronto.'
+    ? ' Escolha este bot na página Números e ative-o quando estiver pronto.'
     : '';
   return {
     ...s,
