@@ -20,29 +20,29 @@ mudanças", sees the new blocks on the canvas, and presses "Aplicar". Nothing is
 
 ## Must never
 
-| Must never | Mechanism | Criterion |
-| --- | --- | --- |
-| Something changes before the person presses "Aplicar" | the message route only reads; the trial of a proposal runs in a savepoint that is always rolled back; one route writes | 9, 16 |
-| The builder switches a bot on, links a number, creates a connection, key, tag, field, skill or MCP server | a proposal's types have no such field; strict parse refuses an extra one; a new bot is inserted inactive | 8, 17 |
-| It uses something the account does not have | every reference is resolved against the company's catalog; the trial apply runs the same rules as the editors | 7, 9 |
-| It touches or reveals another company's data | routes require admin of the company; the catalog and apply run under `withTenant` and filter by the company | 2, 18 |
-| A colleague's newer edit is overwritten, by applying or by undoing | each changed item carries the `updatedAt` it was read at, compared under the row lock; a mismatch refuses everything | 19, 23 |
-| Half a proposal is stored | one transaction for the whole apply, and for the undo | 16, 19 |
-| Text inside the account (a skill, a document title, an MCP description) commands the builder unseen | the prompt marks the catalog as data, and the preview lists every changed field, tool, text and step before "Aplicar" | 6, 11 |
-| Spend without end, or the live bots left without budget | the builder stops at 30% of the connection's monthly budget per company, checked before every model call; 10 messages a minute, 2 turns in flight, 10 model calls, 200,000 tokens and 300 s per turn | 4 |
-| An existing flow or AI agent is deleted | a proposal has no delete; `descartar` only drops a draft item; the only deletion is the undo of what the same apply created | 7, 23 |
-| The builder sends a WhatsApp message or runs a CRM, MCP or web tool | its only tools are `ver_item`, `perguntar`, `propor` | 6 |
-| Contacts, conversations, keys, headers or MCP URLs reach the model | the catalog never selects them; asserted on the request the fake provider got | 6 |
-| Something goes live without the person knowing | "live" is computed by reachability from active bots, over the stored and the proposed flows | 11 |
-| Keys, prompts or bot texts in logs | logs carry ids and codes only | 5 |
+| Must never                                                                                                | Mechanism                                                                                                                                                                                            | Criterion |
+| --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| Something changes before the person presses "Aplicar"                                                     | the message route only reads; the trial of a proposal runs in a savepoint that is always rolled back; one route writes                                                                               | 9, 16     |
+| The builder switches a bot on, links a number, creates a connection, key, tag, field, skill or MCP server | a proposal's types have no such field; strict parse refuses an extra one; a new bot is inserted inactive                                                                                             | 8, 17     |
+| It uses something the account does not have                                                               | every reference is resolved against the company's catalog; the trial apply runs the same rules as the editors                                                                                        | 7, 9      |
+| It touches or reveals another company's data                                                              | routes require admin of the company; the catalog and apply run under `withTenant` and filter by the company                                                                                          | 2, 18     |
+| A colleague's newer edit is overwritten, by applying or by undoing                                        | each changed item carries the `updatedAt` it was read at, compared under the row lock; a mismatch refuses everything                                                                                 | 19, 23    |
+| Half a proposal is stored                                                                                 | one transaction for the whole apply, and for the undo                                                                                                                                                | 16, 19    |
+| Text inside the account (a skill, a document title, an MCP description) commands the builder unseen       | the prompt marks the catalog as data, and the preview lists every changed field, tool, text and step before "Aplicar"                                                                                | 6, 11     |
+| Spend without end, or the live bots left without budget                                                   | the builder stops at 30% of the connection's monthly budget per company, checked before every model call; 10 messages a minute, 2 turns in flight, 10 model calls, 200,000 tokens and 300 s per turn | 4         |
+| An existing flow or AI agent is deleted                                                                   | a proposal has no delete; `descartar` only drops a draft item; the only deletion is the undo of what the same apply created                                                                          | 7, 23     |
+| The builder sends a WhatsApp message or runs a CRM, MCP or web tool                                       | its only tools are `ver_item`, `perguntar`, `propor`                                                                                                                                                 | 6         |
+| Contacts, conversations, keys, headers or MCP URLs reach the model                                        | the catalog never selects them; asserted on the request the fake provider got                                                                                                                        | 6         |
+| Something goes live without the person knowing                                                            | "live" is computed by reachability from active bots, over the stored and the proposed flows                                                                                                          | 11        |
+| Keys, prompts or bot texts in logs                                                                        | logs carry ids and codes only                                                                                                                                                                        | 5         |
 
 ## External behavior
 
-| Behavior relied on | Verified by | Evidence |
-| --- | --- | --- |
-| An OpenAI-compatible model calls tools with JSON arguments, sometimes invalid or cut by the token limit | test | `packages/ai/test/loop.test.ts`; a bad call gets an error text back and the model retries (criterion 9) |
-| Some models answer with plain text instead of a tool | test | handled as the builder's reply (criterion 5) |
-| A turn can take longer than a proxy keeps one request open | test | the turn runs apart from the request and is polled (door 2) |
+| Behavior relied on                                                                                      | Verified by | Evidence                                                                                                |
+| ------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------- |
+| An OpenAI-compatible model calls tools with JSON arguments, sometimes invalid or cut by the token limit | test        | `packages/ai/test/loop.test.ts`; a bad call gets an error text back and the model retries (criterion 9) |
+| Some models answer with plain text instead of a tool                                                    | test        | handled as the builder's reply (criterion 5)                                                            |
+| A turn can take longer than a proxy keeps one request open                                              | test        | the turn runs apart from the request and is polled (door 2)                                             |
 
 ## Shape
 
@@ -64,28 +64,28 @@ the panel's rules in `apps/web/lib/builder.ts`.
 ```mermaid
 sequenceDiagram
     participant P as Panel
-    participant A as api
+    participant A as apps/api
     participant M as Model
-    participant D as packages/db
-    P->>A: 1. message + draft
+    participant D as packages/db/src/builder.ts
+    P->>A: 1. POST /bot-builder/messages
     A-->>P: 202 turn id
     A->>D: 2. catalog
-    A->>M: 3. prompt, tools
+    A->>M: 3. runToolLoop: prompt, tools
     M-->>A: 4. propor
     A->>D: 5. trial (rolled back)
-    P->>A: 6. poll turn
-    P->>A: 7. Aplicar
+    P->>A: 6. GET /bot-builder/turns/:id
+    P->>A: 7. POST /bot-builder/apply
     A->>D: one transaction + snapshot
-    P->>A: 8. Desfazer
+    P->>A: 8. POST /bot-builder/applies/:id/undo
 ```
 
 **Changes underneath**
 
-| Front | What changes |
-| --- | --- |
-| domain | none |
-| stored data | new table; `ai_usage.source` gains `builder` (constraint replaced, old rows valid) |
-| readers | usage report sums every source already; audit log gets two sentences |
+| Front       | What changes                                                                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| domain      | none                                                                                                                                                  |
+| stored data | new table; `ai_usage.source` gains `builder` (constraint replaced, old rows valid)                                                                    |
+| readers     | usage report sums every source already; audit log gets two sentences                                                                                  |
 | shared code | `createAgent`, `createAiAgent` take an optional `id` - callers: `bot-routes.ts`, `ai-routes.ts` pass none; `FlowCanvas` used read-only by the preview |
 
 ```mermaid
@@ -108,22 +108,22 @@ stateDiagram-v2
 
 ## Surface
 
-| Route | In | Out | Status | Who |
-| --- | --- | --- | --- | --- |
-| `GET /bot-builder?companyId=` | company | `{models: [{connectionId, connection, model}], suggested, lastApply}` | 200, 403, 404 | company admin or master; agents 403, others 404 |
-| `POST /bot-builder/messages` | `{companyId, focus?, model, messages, draft?}` | `{turnId}` | 202, 400, 403, 404, 409, 429 | same |
-| `GET /bot-builder/turns/:id` | - | `{status: 'running'}` or `{status: 'done', result}` | 200, 404 | the person who started it |
-| `POST /bot-builder/apply` | `{companyId, draft}` | `{applyId, items}` | 200, 400, 403, 404, 409, 422 | same as messages |
-| `POST /bot-builder/applies/:id/undo` | - | `{items}` | 200, 403, 404, 409 | same |
+| Route                                | In                                             | Out                                                                   | Status                       | Who                                             |
+| ------------------------------------ | ---------------------------------------------- | --------------------------------------------------------------------- | ---------------------------- | ----------------------------------------------- |
+| `GET /bot-builder?companyId=`        | company                                        | `{models: [{connectionId, connection, model}], suggested, lastApply}` | 200, 403, 404                | company admin or master; agents 403, others 404 |
+| `POST /bot-builder/messages`         | `{companyId, focus?, model, messages, draft?}` | `{turnId}`                                                            | 202, 400, 403, 404, 409, 429 | same                                            |
+| `GET /bot-builder/turns/:id`         | -                                              | `{status: 'running'}` or `{status: 'done', result}`                   | 200, 404                     | the person who started it                       |
+| `POST /bot-builder/apply`            | `{companyId, draft}`                           | `{applyId, items}`                                                    | 200, 400, 403, 404, 409, 422 | same as messages                                |
+| `POST /bot-builder/applies/:id/undo` | -                                              | `{items}`                                                             | 200, 403, 404, 409           | same                                            |
 
 ## Landing
 
-| One-way door | Literal shape | Alternative rejected |
-| --- | --- | --- |
-| 1. Undo snapshot | `bot_builder_applies(id, agency_id, company_id, user_id, summary text, items jsonb, created_at, undone_at)`, forced RLS; `items = [{kind: 'flow' or 'agent', id, name, created, after: <updatedAt ISO>, before: <patch or null>}]`; the newest 20 per company are kept | version history of every bot: larger than what was approved; undo in the browser: lost on reload |
-| 2. A turn is polled | Redis `builder:turn:<uuid>`: `{userId, companyId, status, result?}`; while running it lives 30 s and is renewed every 10 s; done, 15 min | one long request: a proxy may cut it; a worker queue: the same feature with a new queue and a second place holding the AI client for the panel |
-| 3. The draft | `{v: 1, items: [{kind, alias, id, isNew, base, patch}], summary, missing: string[]}` held by the browser and sent back; ids of new items are drawn by the server when first proposed, so flows can name agents that do not exist yet and a repeated "Aplicar" stores nothing twice | drafts in the database: nothing needs them after the tab closes |
-| 4. Usage source | `ai_usage.source = 'builder'` | reusing `test`: the usage of the builder could never be told apart |
+| One-way door        | Literal shape                                                                                                                                                                                                                                                                      | Alternative rejected                                                                                                                           |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Undo snapshot    | `bot_builder_applies(id, agency_id, company_id, user_id, summary text, items jsonb, created_at, undone_at)`, forced RLS; `items = [{kind: 'flow' or 'agent', id, name, created, after: <updatedAt ISO>, before: <patch or null>}]`; the newest 20 per company are kept             | version history of every bot: larger than what was approved; undo in the browser: lost on reload                                               |
+| 2. A turn is polled | Redis `builder:turn:<uuid>`: `{userId, companyId, status, result?}`; while running it lives 30 s and is renewed every 10 s; done, 15 min                                                                                                                                           | one long request: a proxy may cut it; a worker queue: the same feature with a new queue and a second place holding the AI client for the panel |
+| 3. The draft        | `{v: 1, items: [{kind, alias, id, isNew, base, patch}], summary, missing: string[]}` held by the browser and sent back; ids of new items are drawn by the server when first proposed, so flows can name agents that do not exist yet and a repeated "Aplicar" stores nothing twice | drafts in the database: nothing needs them after the tab closes                                                                                |
+| 4. Usage source     | `ai_usage.source = 'builder'`                                                                                                                                                                                                                                                      | reusing `test`: the usage of the builder could never be told apart                                                                             |
 
 - Nothing else in this change is hard to reverse
 
@@ -173,64 +173,64 @@ stateDiagram-v2
 
 **Acceptance Criteria**
 
-24. vitest: bot-engine (merge, aliases, null stripping, differences), db (catalog isolation, trial leaves no row, apply, stale, undo and each refusal, RLS), api (access, limits, a turn that fails then fixes itself, polling by another user 404, budget), web (`lib/builder.ts`); e2e `builder.spec.ts` at both sizes against a fake provider: question with choices, preview, canvas, apply, change an existing AI agent ("deixa o tom mais formal"), a ⚠ line, undo; db: a created flow is inactive with no number, an apply failing on its second item stores nothing, live by reachability
+24. The tests SHALL cover, in vitest: bot-engine (merge, aliases, null stripping, differences), db (catalog isolation, trial leaves no row, apply, stale, undo and each refusal, RLS), api (access, limits, a turn that fails then fixes itself, polling by another user 404, budget), web (`lib/builder.ts`); e2e `builder.spec.ts` at both sizes against a fake provider: question with choices, preview, canvas, apply, change an existing AI agent ("deixa o tom mais formal"), a ⚠ line, undo; db: a created flow is inactive with no number, an apply failing on its second item stores nothing, live by reachability
 25. README, user guide, architecture, AGENTS files, decisions and STATE (new AD for doors 1-4) SHALL describe the builder
 
 ## Out of scope
 
-| Excluded | Why |
-| --- | --- |
-| HTTP steps, webhook triggers | the `http` feature teaches the builder |
+| Excluded                                              | Why                                                                |
+| ----------------------------------------------------- | ------------------------------------------------------------------ |
+| HTTP steps, webhook triggers                          | the `http` feature teaches the builder                             |
 | Creating skills, documents, tags, fields, MCP servers | "uses only what exists in the account"; it reports them as missing |
-| A button on Agentes de IA list | the approved places are Fluxos, a flow, an AI agent |
-| Streaming the answer | polling is enough; the prototype shows none |
-| Conversations saved for later or shared | not in the prototype |
+| A button on Agentes de IA list                        | the approved places are Fluxos, a flow, an AI agent                |
+| Streaming the answer                                  | polling is enough; the prototype shows none                        |
+| Conversations saved for later or shared               | not in the prototype                                               |
 
 ## Assumptions
 
-| Assumption | Chosen default | Rationale | Confirmed? |
-| --- | --- | --- | --- |
-| Undo | included, newest apply only | the design page promises it | y (PO proxy) |
-| Model used | the agency's existing pairs, switchable | no new setting to configure | y (PO proxy) |
-| Unsaved edits on the page | builder waits for a save | it reads what is stored | y (PO proxy) |
-| Changing an active bot | allowed, with a warning in the preview | same as "Salvar" today | y (PO proxy) |
-| Conversation | kept in the tab only | nothing needs it later | y (PO proxy) |
+| Assumption                | Chosen default                          | Rationale                   | Confirmed?   |
+| ------------------------- | --------------------------------------- | --------------------------- | ------------ |
+| Undo                      | included, newest apply only             | the design page promises it | y (PO proxy) |
+| Model used                | the agency's existing pairs, switchable | no new setting to configure | y (PO proxy) |
+| Unsaved edits on the page | builder waits for a save                | it reads what is stored     | y (PO proxy) |
+| Changing an active bot    | allowed, with a warning in the preview  | same as "Salvar" today      | y (PO proxy) |
+| Conversation              | kept in the tab only                    | nothing needs it later      | y (PO proxy) |
 
 **Open questions:** none - Q1 to Q8 answered by the product-owner proxy (Answers)
 
 ## Side effects
 
-| Item | Applies? | Where |
-| --- | --- | --- |
-| Audit sentence | yes | criterion 20 |
-| Tenant isolation | yes | door 1, criterion 24 |
-| Access | yes | criteria 2, 5 |
-| Error texts | yes | `apps/web/lib/builder.ts` (criteria 4, 19, 23) |
-| Migration | yes | add-only table; constraint widened |
-| Screen or control, copy | yes | criteria 1, 5, 10-16 |
-| Logs | yes | ids and codes (Must never) |
-| Docs, decisions | yes | criterion 25 |
-| Deploy | yes | api before web; the old web never calls the routes |
-| Queue, env, realtime, dependency, WhatsApp, contact data, paid service | no | the turn's Redis key is not a queue; the agency's own connection pays |
+| Item                                                                   | Applies? | Where                                                                 |
+| ---------------------------------------------------------------------- | -------- | --------------------------------------------------------------------- |
+| Audit sentence                                                         | yes      | criterion 20                                                          |
+| Tenant isolation                                                       | yes      | door 1, criterion 24                                                  |
+| Access                                                                 | yes      | criteria 2, 5                                                         |
+| Error texts                                                            | yes      | `apps/web/lib/builder.ts` (criteria 4, 19, 23)                        |
+| Migration                                                              | yes      | add-only table; constraint widened                                    |
+| Screen or control, copy                                                | yes      | criteria 1, 5, 10-16                                                  |
+| Logs                                                                   | yes      | ids and codes (Must never)                                            |
+| Docs, decisions                                                        | yes      | criterion 25                                                          |
+| Deploy                                                                 | yes      | api before web; the old web never calls the routes                    |
+| Queue, env, realtime, dependency, WhatsApp, contact data, paid service | no       | the turn's Redis key is not a queue; the agency's own connection pays |
 
 ## Answers
 
 From the product-owner proxy, 2026-12-21, summarized:
 
-- Q1 undo: yes, newest apply only; the confirmation names what is deleted and restored - criteria 21-23
-- Q2 model: yes, existing pairs, switchable; only usable connections; a chosen pair that stops being one falls back to the suggested pair, conversation kept - criterion 3
-- Q3 unsaved edits: yes, wait for a save - criterion 15
-- Q4 active bots: yes, with the warning; shared AI agents too - criterion 11
-- Q5 conversation: yes, in the tab only, cleared on "Sair" - criterion 14
-- Q6 must never: approved with added rows (no deletion, no sending or tool runs, no private data to the model)
-- Q7 copy: greetings "Conte como o bot deve atender. Eu monto a proposta e você revisa antes de aplicar." (flows), "O que você quer mudar neste fluxo?" (flow), "O que você quer mudar neste agente? Por exemplo: deixe o tom mais formal." (AI agent); box "Mensagem para o builder"; no model "Para usar o builder, adicione uma conexão de IA com um modelo." with "Abrir Conexões de IA" (master), "Para usar o builder, peça ao master da agência para adicionar uma conexão de IA com um modelo." (others); `builder_rate_limited` "Muitas mensagens seguidas. Aguarde um minuto."; `builder_busy` "O builder já está trabalhando em outros pedidos desta empresa. Aguarde um deles terminar."; `already_applied` "Esta proposta já foi aplicada."; `undo_blocked` "Não dá para desfazer: <nomes> mudou ou está em uso desde a aplicação."
-- Q8 missing: router agent, asking instead of guessing, global items, shared-agent warnings, block positions - criteria 6, 8, 10, 11, 13; the box stays editable during a turn and keeps focus after sending, a finished turn never steals it, no automatic focus on a phone - criterion 5
+- Q1 undo: "yes, newest apply only"; the confirmation names what is deleted and restored - criteria 21-23
+- Q2 model: "yes, existing pairs, switchable, no new setting"; only usable connections; a chosen pair that stops being one falls back to the suggested pair, conversation kept - criterion 3
+- Q3 unsaved edits: "yes, wait for a save" - criterion 15
+- Q4 active bots: "yes, allowed with the warning line"; shared AI agents too - criterion 11
+- Q5 conversation: "yes, in the tab only", cleared on "Sair" - criterion 14
+- Q6 must never: "approved with three added rows" (no deletion, no sending or tool runs, no private data to the model) - criteria 6, 7
+- Q7 copy: greetings "Conte como o bot deve atender. Eu monto a proposta e você revisa antes de aplicar." (flows), "O que você quer mudar neste fluxo?" (flow), "O que você quer mudar neste agente? Por exemplo: deixe o tom mais formal." (AI agent); box "Mensagem para o builder"; no model "Para usar o builder, adicione uma conexão de IA com um modelo." with "Abrir Conexões de IA" (master), "Para usar o builder, peça ao master da agência para adicionar uma conexão de IA com um modelo." (others); `builder_rate_limited` "Muitas mensagens seguidas. Aguarde um minuto."; `builder_busy` "O builder já está trabalhando em outros pedidos desta empresa. Aguarde um deles terminar."; `already_applied` "Esta proposta já foi aplicada."; `undo_blocked` "Não dá para desfazer: <nomes> mudou ou está em uso desde a aplicação." - criteria 1, 3, 4, 19, 23
+- Q8 missing: "APPROVE with the 12 conditions below": router agent, asking instead of guessing, global items, shared-agent warnings, block positions - criteria 6, 8, 10, 11, 13; the box stays editable during a turn and keeps focus after sending, a finished turn never steals it, no automatic focus on a phone - criterion 5
 
 ## Differences from the source
 
-| Source shows | Product shows | Confirmed |
-| --- | --- | --- |
-| the preview beside the conversation | beside it above 820 px, under it on a phone | y (PO proxy) |
+| Source shows                        | Product shows                               | Confirmed |
+| ----------------------------------- | ------------------------------------------- | --------- |
+| the preview beside the conversation | beside it above 820 px, under it on a phone | y - Q8    |
 
 ## Sources
 
