@@ -4,6 +4,8 @@
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
+**Side effects check:** all rows of `docs/side-effects.md` walked against `abbc847..HEAD` - applied: realtime (the `deal` event reloads every page shown, e2e rename case), screen or control (dialog and contact panel at 1280x800 and 390x844, `chat.spec.ts` S2b, screenshots checked), copy ("Carregar mais", as elsewhere), docs, deploy (the `main` run after the merge); `GET /deals` gains a read-only field, no access change; no table, migration, queue, env var, error code, dependency, WhatsApp behaviour, contact data, log line or paid service; decisions: none new
+**Docs check:** re-read `apps/web/AGENTS.md`, `docs/patterns/web.md`, `apps/api/AGENTS.md`, `packages/db/AGENTS.md`, `e2e/AGENTS.md`, `docs/patterns/testing.md`, README sales section - `docs/patterns/web.md` gains the badge-count, paged-reload and per-route id lines; nothing else was false
 **Break the plan:** round 1 - critical: 0 - high: 3 - H1 a reload merged into the old list would keep deleted or closed deals: a reload builds a fresh list from pages 1..n and replaces the state (criterion 3); H2 offset pages skip a deal that slid from page 2 to page 1, and a "Carregar mais" could race a reload: `more()` refetches pages 1..n+1 and replaces the list, and an answer older than the latest request is ignored (criteria 2, 3); H3 an upload that timed out after the api stored it would be sent again under a new id: an upload keeps its id after a 5xx or a network error, matched by blob identity (criterion 6); also: the composer's shared `clientId` ref is removed and an e2e case proves the ids on the wire (criterion 5)
 
 ## Problem
