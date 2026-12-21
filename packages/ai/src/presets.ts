@@ -3,7 +3,15 @@
 // behavior table.
 
 export type PresetId =
-  'openai' | 'anthropic' | 'gemini' | 'openrouter' | 'groq' | 'litellm' | 'ollama' | 'custom';
+  | 'openai'
+  | 'anthropic'
+  | 'gemini'
+  | 'openrouter'
+  | 'groq'
+  | 'mistral'
+  | 'litellm'
+  | 'ollama'
+  | 'custom';
 
 export interface Preset {
   id: PresetId;
@@ -16,6 +24,11 @@ export interface Preset {
   temperatureMax: number;
   /** Extra headers besides `Authorization: Bearer <key>`; `{key}` is replaced by the key. */
   keyHeaders?: Record<string, string>;
+  /**
+   * Whether `/audio/transcriptions` gets `response_format=json` (default true). Mistral does not
+   * document the field, so its preset leaves it out (38-mistral-preset, AD-055).
+   */
+  transcribeResponseFormat?: boolean;
 }
 
 export const PRESETS: readonly Preset[] = [
@@ -54,6 +67,15 @@ export const PRESETS: readonly Preset[] = [
     baseUrl: 'https://api.groq.com/openai/v1',
     maxTokensParam: 'max_tokens',
     temperatureMax: 2,
+  },
+  {
+    id: 'mistral',
+    label: 'Mistral AI',
+    baseUrl: 'https://api.mistral.ai/v1',
+    maxTokensParam: 'max_tokens',
+    // Mistral recommends 0 to 0.7 and documents no maximum: cap conservatively
+    temperatureMax: 1,
+    transcribeResponseFormat: false,
   },
   {
     id: 'litellm',

@@ -2,7 +2,7 @@ import { lookup as dnsLookup } from 'node:dns';
 import { Agent, type Dispatcher, FormData, fetch } from 'undici';
 import { AiError, redactProviderMessage } from './errors.js';
 import { assertHostAllowed, guardedLookup } from './guard.js';
-import { type Connection, presetOf } from './presets.js';
+import { type Connection, type Preset, presetOf } from './presets.js';
 import { wellFormedDeep } from './text.js';
 
 // OpenAI Chat Completions over guarded `fetch` (13-ai-agents door 3, AD-034). No vendor SDK:
@@ -72,10 +72,10 @@ export interface AiClient {
 }
 
 /** The multipart body of a transcription (exported for tests of criterion 4). */
-export function transcribeForm(req: TranscribeRequest): FormData {
+export function transcribeForm(req: TranscribeRequest, preset?: Preset): FormData {
   const form = new FormData();
   form.set('model', req.model);
-  form.set('response_format', 'json');
+  if (preset?.transcribeResponseFormat !== false) form.set('response_format', 'json');
   form.set('file', new Blob([new Uint8Array(req.file)], { type: req.mimetype }), req.fileName);
   return form;
 }
@@ -126,7 +126,7 @@ export function createAiClient(opts: AiClientOptions): AiClient {
     conn: Connection,
     path: string,
     init: { method: 'GET' | 'POST'; body?: unknown; form?: FormData },
-    onStatus: (status: number) => AiError | null,
+    onStatus: (status: number, text: string) => AiError | null,
   ): Promise<unknown> {
     const url = new URL(`${conn.baseUrl}${path}`);
     assertHostAllowed(url, opts.privateHosts);
@@ -161,7 +161,7 @@ export function createAiClient(opts: AiClientOptions): AiClient {
     }
     if (res.status < 200 || res.status >= 300) {
       const message = redactProviderMessage(errorMessage(text), secrets);
-      const mapped = onStatus(res.status);
+      const mapped = onStatus(res.status, text);
       if (mapped) throw new AiError(mapped.code, res.status, message || undefined);
       throw new AiError(statusCode(res.status), res.status, message || undefined);
     }
@@ -192,7 +192,7 @@ export function createAiClient(opts: AiClientOptions): AiClient {
         conn,
         '/chat/completions',
         { method: 'POST', body: chatBody(conn, req) },
-        (status) => (status === 404 ? new AiError('ai_model_not_found') : null),
+        modelNotFound,
       );
       return parseChat(json);
     },
@@ -201,8 +201,8 @@ export function createAiClient(opts: AiClientOptions): AiClient {
       const json = await call(
         conn,
         '/audio/transcriptions',
-        { method: 'POST', form: transcribeForm(req) },
-        (status) => (status === 404 ? new AiError('ai_model_not_found') : null),
+        { method: 'POST', form: transcribeForm(req, presetOf(conn.preset)) },
+        modelNotFound,
       );
       const text = (json as { text?: unknown } | null)?.text;
       if (typeof text !== 'string') throw new AiError('ai_bad_response');
@@ -266,7 +266,40 @@ function statusCode(status: number) {
 }
 
 /** The provider's error message: OpenAI's `{error: {message}}`, a plain `{message}` or the text. */
-function errorMessage(text: string): string {
+/**
+ * A 404, or Mistral's 400 for an unknown model (`type: invalid_model`, code 1500; AD-055), means
+ * the model is not served by the connection.
+ */
+export function modelNotFound(status: number, text: string): AiError | null {
+  if (status === 404) return new AiError('ai_model_not_found');
+  if (status !== 400) return null;
+  try {
+    const j = JSON.parse(text) as { type?: unknown; code?: unknown; error?: unknown };
+    const e = (j.error && typeof j.error === 'object' ? j.error : j) as {
+      type?: unknown;
+      code?: unknown;
+    };
+    if (e.type === 'invalid_model' || String(e.code) === '1500') {
+      return new AiError('ai_model_not_found');
+    }
+  } catch {
+    // not JSON
+  }
+  return null;
+}
+
+/** FastAPI-style `{detail: [{msg}]}`, as Mistral answers a 422 (alone or under `message`). */
+function detailMessage(v: unknown): string | null {
+  const d = (v as { detail?: unknown } | null)?.detail;
+  if (typeof d === 'string') return d;
+  if (Array.isArray(d) && d[0] && typeof d[0] === 'object') {
+    const m = (d[0] as { msg?: unknown }).msg;
+    if (typeof m === 'string') return m;
+  }
+  return null;
+}
+
+export function errorMessage(text: string): string {
   try {
     const j = JSON.parse(text) as { error?: unknown; message?: unknown };
     if (j.error && typeof j.error === 'object') {
@@ -275,6 +308,8 @@ function errorMessage(text: string): string {
     }
     if (typeof j.error === 'string') return j.error;
     if (typeof j.message === 'string') return j.message;
+    const detail = detailMessage(j.message && typeof j.message === 'object' ? j.message : j);
+    if (detail) return detail;
     if (Array.isArray(j) && j[0] && typeof j[0] === 'object') {
       const m = (j[0] as { error?: { message?: unknown } }).error?.message;
       if (typeof m === 'string') return m;

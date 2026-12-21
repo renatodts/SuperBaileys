@@ -387,12 +387,12 @@ describe('tools in the worker', () => {
       const second = JSON.parse(provider.requests[1]?.body ?? '{}');
       const assistant = second.messages.at(-2);
       expect(assistant.tool_calls[0]).toMatchObject({
-        id: 'call_1',
+        id: 'call00001',
         extra_content: { google: { thought_signature: 'sig-A' } },
       });
       expect(second.messages.at(-1)).toEqual({
         role: 'tool',
-        tool_call_id: 'call_1',
+        tool_call_id: 'call00001',
         content: '104.7',
       });
       expect(await usageOf(job.runId)).toHaveLength(2);

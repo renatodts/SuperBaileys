@@ -4,11 +4,17 @@ import {
   chatBody,
   createAiClient,
   createGuardedAgent,
+  errorMessage,
   guardedLookup,
   isBlockedAddress,
+  modelNotFound,
   normalizeBaseUrl,
+  PRESET_IDS,
   parsePrivateHosts,
+  presetOf,
   redactProviderMessage,
+  requestHeaders,
+  transcribeForm,
 } from '../src/index.js';
 import { type FakeProvider, startFakeProvider } from './fake-provider.js';
 
@@ -386,5 +392,127 @@ describe('transcribe (27-audio-transcription criteria 4, 9, 12)', () => {
   it('goes through the guard: an internal address is refused', async () => {
     const guarded = createAiClient({ privateHosts: [], timeoutMs: 1000 });
     expect(await codeOf(guarded.transcribe({ ...conn, baseUrl: p.url }, req))).toBe('blocked_url');
+  });
+});
+
+describe('Mistral preset (38-mistral-preset criteria 1-5)', () => {
+  const conn = {
+    preset: 'mistral',
+    baseUrl: 'https://api.mistral.ai/v1',
+    apiKey: 'mk-SECRET-1234',
+  };
+  const req = {
+    model: 'voxtral-mini-latest',
+    file: Buffer.from('OggS-fake-audio'),
+    fileName: 'audio.ogg',
+    mimetype: 'audio/ogg',
+  };
+
+  it('is a preset with the Mistral base URL and max_tokens', () => {
+    expect(PRESET_IDS).toContain('mistral');
+    const p = presetOf('mistral');
+    expect(p).toMatchObject({
+      label: 'Mistral AI',
+      baseUrl: 'https://api.mistral.ai/v1',
+      maxTokensParam: 'max_tokens',
+    });
+  });
+
+  it('sends the key only as a Bearer header', () => {
+    expect(requestHeaders(conn)).toEqual({
+      accept: 'application/json',
+      authorization: 'Bearer mk-SECRET-1234',
+    });
+  });
+
+  it('caps temperature at 1 and uses max_tokens', () => {
+    const body = chatBody(conn, {
+      model: 'mistral-small-latest',
+      messages: [{ role: 'user', content: 'oi' }],
+      maxTokens: 100,
+      temperature: 1.5,
+    });
+    expect(body.temperature).toBe(1);
+    expect(body.max_tokens).toBe(100);
+  });
+
+  it('leaves response_format out for Mistral only', () => {
+    const mistral = transcribeForm(req, presetOf('mistral'));
+    expect(mistral.get('model')).toBe('voxtral-mini-latest');
+    expect(mistral.has('response_format')).toBe(false);
+    expect(mistral.has('language')).toBe(false);
+    expect(mistral.has('file')).toBe(true);
+    expect(transcribeForm(req, presetOf('groq')).get('response_format')).toBe('json');
+    expect(transcribeForm(req).get('response_format')).toBe('json');
+  });
+
+  it("maps Mistral's 400 invalid_model to model not found, other 400s stay", () => {
+    const invalid = JSON.stringify({
+      object: 'error',
+      message: 'Invalid model: voxtral-x',
+      type: 'invalid_model',
+      code: '1500',
+    });
+    expect(modelNotFound(400, invalid)?.code).toBe('ai_model_not_found');
+    expect(modelNotFound(404, '')?.code).toBe('ai_model_not_found');
+    expect(modelNotFound(400, '{"object":"error","message":"bad","type":"invalid_request"}')).toBe(
+      null,
+    );
+    expect(modelNotFound(400, 'not json')).toBe(null);
+  });
+
+  it('reads the message of a 422 detail body', () => {
+    const detail = { detail: [{ loc: ['body', 'file'], msg: 'Field required', type: 'missing' }] };
+    expect(errorMessage(JSON.stringify(detail))).toBe('Field required');
+    expect(errorMessage(JSON.stringify({ object: 'error', message: detail, type: 'x' }))).toBe(
+      'Field required',
+    );
+  });
+});
+
+describe('Mistral transcription over the wire (38-mistral-preset criterion 3)', () => {
+  let p: FakeProvider;
+  beforeAll(async () => {
+    p = await startFakeProvider();
+  });
+  afterAll(async () => {
+    await p.close();
+  });
+
+  it('posts model and file without response_format and returns the text', async () => {
+    p.on('/audio/transcriptions', {
+      json: { model: 'voxtral-mini-2507', text: 'bom dia', segments: [] },
+    });
+    const ai = createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 1000 });
+    const r = await ai.transcribe(
+      { preset: 'mistral', baseUrl: p.url, apiKey: 'mk-SECRET-1234' },
+      {
+        model: 'voxtral-mini-latest',
+        file: Buffer.from('OggS'),
+        fileName: 'audio.ogg',
+        mimetype: 'audio/ogg',
+      },
+    );
+    expect(r).toEqual({ text: 'bom dia' });
+    const sent = p.requests.at(-1);
+    expect(sent?.headers.authorization).toBe('Bearer mk-SECRET-1234');
+    expect(sent?.body).not.toContain('name="response_format"');
+    expect(sent?.body).toMatch(/name="file"; filename="audio\.ogg"/);
+  });
+
+  it('a 400 invalid_model becomes ai_model_not_found', async () => {
+    p.on('/audio/transcriptions', {
+      status: 400,
+      json: { object: 'error', message: 'Invalid model: x', type: 'invalid_model', code: '1500' },
+    });
+    const ai = createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 1000 });
+    const err = await ai
+      .transcribe(
+        { preset: 'mistral', baseUrl: p.url, apiKey: 'k' },
+        { model: 'x', file: Buffer.from('OggS'), fileName: 'audio.ogg', mimetype: 'audio/ogg' },
+      )
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AiError);
+    expect((err as AiError).code).toBe('ai_model_not_found');
   });
 });
