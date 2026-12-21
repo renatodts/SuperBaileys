@@ -72,7 +72,7 @@ test('a group chat: author, participants and a picked mention (criteria 6, 16, 1
   await expect(chat.locator('.mention', { hasText: '@Beto Silva' })).toBeVisible();
 });
 
-test('the group bot is picked and saved in the group panel (25-group-bots criterion 27)', async ({
+test('the group bot is picked and saved in the group panel (25-group-bots criterion 31)', async ({
   page,
 }, info) => {
   await login(page);
@@ -87,7 +87,7 @@ test('the group bot is picked and saved in the group panel (25-group-bots criter
   await chat.getByRole('button', { name: 'Grupo', exact: true }).click();
   const panel = page.getByRole('complementary', { name: 'Grupo' });
   const section = panel.getByRole('region', { name: 'Bot no grupo' });
-  await expect(section.getByText('o fluxo não lê nem salva dados do CRM')).toBeVisible();
+  await expect(section.getByText(/o fluxo não lê nem salva dados do CRM/)).toBeVisible();
   await section.getByLabel('Fluxo').selectOption({ label: `${name} (desligado)` });
   await section.getByLabel('Palavras-chave (opcional)').fill('preço, horário');
   await section.getByLabel('Todos menos estes').check();

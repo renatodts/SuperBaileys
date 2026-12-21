@@ -15,7 +15,7 @@ const MODE_LABEL: Record<GroupBotSettings['participantMode'], string> = {
 };
 
 /**
- * "Bot no grupo" in the group panel (25-group-bots criterion 27): who manages the CRM picks a
+ * "Bot no grupo" in the group panel (25-group-bots criterion 31): who manages the CRM picks a
  * flow, keywords and who may call it; everyone else sees which flow answers. "Salvo." only
  * after the api said OK.
  */
@@ -115,8 +115,8 @@ export function GroupBotSection({
           </select>
         </label>
         <p className="muted">
-          Responde quando mencionarem o número no grupo, citando a mensagem de quem chamou. Em
-          grupos, o fluxo não lê nem salva dados do CRM.
+          Responde quando mencionarem o número no grupo ou escreverem uma palavra-chave, citando a
+          mensagem de quem chamou. Em grupos, o fluxo não lê nem salva dados do CRM.
         </p>
         <label>
           Palavras-chave (opcional)

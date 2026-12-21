@@ -373,7 +373,7 @@ export interface GroupPanel {
     admin: GroupAdmin;
     contactId: string | null;
   }[];
-  /** The group's bot (25-group-bots criterion 27). */
+  /** The group's bot (25-group-bots criterion 31). */
   bot: GroupBotSettings;
 }
 
