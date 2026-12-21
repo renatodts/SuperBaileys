@@ -1,5 +1,5 @@
 verified_sha: c4baec4
-fix_pass_sha: see the commit "fix: 21-ai-review-fixes review fix pass"
+fix_pass_sha: 613612f17c51f58a03e6265511eb2c88dc7abf7a
 
 # Review: 21-ai-review-fixes (pendências do review de IA)
 
