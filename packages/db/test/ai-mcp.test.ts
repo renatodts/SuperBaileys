@@ -27,6 +27,8 @@ import {
   updateGlobalMcp,
   updateMcpServer,
 } from '../src/ai-mcp.js';
+import { listSkills } from '../src/ai-skills.js';
+import { readAiSettings, toolCatalog, toolSetup } from '../src/ai-tools.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import {
   agencies,
@@ -542,5 +544,52 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
       tx.select().from(aiAgentMcpTools).where(eq(aiAgentMcpTools.agentId, id.agentX)),
     );
     expect(left).toHaveLength(0);
+  });
+
+  it('a hidden default tool or global skill is not offered; ticks stay (25, 27)', async () => {
+    const skill = { name: 'Global', when: 'sempre', content: 'x', globalId: id.globalSkill };
+    let setup = await inX((tx) => toolSetup(tx, id.x, ['calculadora', 'data_hora'], [skill]));
+    expect(setup.offered).toEqual(['data_hora', 'calculadora', 'carregar_skill']);
+    await inAgency((tx) =>
+      setHidden(tx, master(), { mcp: [], skills: [id.globalSkill], tools: ['calculadora'] }),
+    );
+    try {
+      setup = await inX((tx) => toolSetup(tx, id.x, ['calculadora', 'data_hora'], [skill]));
+      expect(setup.offered).toEqual(['data_hora']);
+      expect(setup.skills).toEqual([]);
+      const catalog = await inX(async (tx) =>
+        toolCatalog(await readAiSettings(tx), (await readHidden(tx, id.agency)).tool),
+      );
+      expect(catalog.find((t) => t.id === 'calculadora')).toMatchObject({
+        available: false,
+        hidden: true,
+        reason: 'Escondida pela agência',
+      });
+      // admins no longer see the hidden global skill; masters see it marked
+      const forAdmin = await inX((tx) => listSkills(tx, adminX(), id.x));
+      expect(forAdmin.global.map((g) => g.id)).not.toContain(id.globalSkill);
+      const forMaster = await inAgency((tx) => listSkills(tx, master(), id.x));
+      expect(forMaster.global.find((g) => g.id === id.globalSkill)?.hidden).toBe(true);
+      expect(forMaster.canHide).toBe(true);
+    } finally {
+      await inAgency((tx) => setHidden(tx, master(), { mcp: [], skills: [], tools: [] }));
+    }
+  });
+
+  it('a stored pick that is hidden or gone can stay on a save; a new one cannot (25)', async () => {
+    const s = await inX((tx) =>
+      createMcpServer(tx, adminX(), cipher, rules, {
+        companyId: id.x,
+        name: 'Fica',
+        url: 'https://fica.example.com/mcp',
+        headers: [],
+      }),
+    );
+    const agent = { id: id.agentX, agencyId: id.agency, companyId: id.x };
+    const gone = { serverId: s.id, global: false, tool: 'sumiu' };
+    await expect(inX((tx) => checkAgentMcp(tx, agent, [gone]))).rejects.toMatchObject({
+      code: 'invalid_mcp_tools',
+    });
+    expect(await inX((tx) => checkAgentMcp(tx, agent, [gone], [gone]))).toEqual([gone]);
   });
 });

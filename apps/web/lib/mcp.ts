@@ -154,3 +154,15 @@ export function togglePick(list: McpPick[], p: McpPick, on: boolean): McpPick[] 
   const rest = list.filter((x) => pickKey(x) !== k);
   return on ? [...rest, { serverId: p.serverId, global: p.global, tool: p.tool }] : rest;
 }
+
+/** Hides or shows one global item for the whole agency (criterion 25); masters only. */
+export async function setHiddenItem(
+  call: <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>,
+  kind: keyof HiddenLists,
+  id: string,
+  hide: boolean,
+): Promise<HiddenLists> {
+  const h = await call<HiddenLists>('/agency-ai-hidden');
+  const list = hide ? [...new Set([...h[kind], id])] : h[kind].filter((x) => x !== id);
+  return call<HiddenLists>('/agency-ai-hidden', { method: 'PUT', body: { ...h, [kind]: list } });
+}
