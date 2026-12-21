@@ -45,7 +45,7 @@ import { z } from 'zod';
 import { type AiRouteContext, actorOf, withinRate } from './ai-routes.js';
 import type { Auth } from './session.js';
 
-// The bot builder (50-bot-builder, AD-064). A message starts a turn that runs apart from the
+// The bot builder (50-bot-builder, AD-065). A message starts a turn that runs apart from the
 // request and is polled (door 2); it only reads, and tries a proposal in a rolled-back savepoint.
 // "Aplicar" is the one route that stores. Logs carry ids and codes, never texts.
 

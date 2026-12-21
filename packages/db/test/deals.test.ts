@@ -1,7 +1,15 @@
-import { eq } from 'drizzle-orm';
+import { readFileSync } from 'node:fs';
+import { asc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type DbHandle } from '../src/client.js';
-import { canTransition, checkValue, cleanText, ensurePipeline } from '../src/deals.js';
+import {
+  canTransition,
+  checkValue,
+  cleanText,
+  ensurePipeline,
+  POSITION_EPSILON,
+  positionBetween,
+} from '../src/deals.js';
 import { agencies, companies, contacts, deals, pipelines, stages } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
@@ -151,5 +159,52 @@ describe('rules', () => {
     expect(() => cleanText('', 5)).toThrow();
     expect(() => cleanText('abcdef', 5)).toThrow();
     expect(() => cleanText('a\u0007', 5)).toThrow();
+  });
+});
+
+describe('deal order (48-screen-layout, AD-064)', () => {
+  it('places between neighbours, on top, at the end, and asks for a renumber when too close (26, 28)', () => {
+    expect(positionBetween(null, null)).toBe(0);
+    expect(positionBetween(null, 3)).toBe(2);
+    expect(positionBetween(3, null)).toBe(4);
+    expect(positionBetween(1, 2)).toBe(1.5);
+    expect(positionBetween(1, 1 + POSITION_EPSILON / 2)).toBeNull();
+    expect(positionBetween(5, 5)).toBeNull();
+  });
+
+  it('the migration keeps each stage in its newest-change-first order (23)', async () => {
+    const file = new URL('../migrations/0040_deal_position.sql', import.meta.url);
+    const update = readFileSync(file, 'utf8')
+      .split('--> statement-breakpoint')
+      .map((x) => x.replace(/--[^\n]*\n/g, '').trim())
+      .find((x) => x.startsWith('UPDATE'));
+    expect(update).toBeTruthy();
+    const px = await withSystem(owner.db, (tx) => ensurePipeline(tx, ids.x));
+    await withSystem(owner.db, async (tx) => {
+      const [s] = await tx.select().from(stages).where(eq(stages.pipelineId, px.id));
+      await tx.insert(deals).values(
+        [3, 1, 2].map((m) => ({
+          agencyId: ids.agency,
+          companyId: ids.x,
+          pipelineId: px.id,
+          stageId: s?.id ?? '',
+          contactId: ids.cx,
+          title: `Antigo ${m}`,
+          updatedAt: new Date(Date.UTC(2026, 0, 1, 0, m)),
+          position: 99,
+        })),
+      );
+      await tx.execute(sql.raw(update as string));
+      const rows = await tx
+        .select({ title: deals.title, position: deals.position })
+        .from(deals)
+        .where(eq(deals.companyId, ids.x))
+        .orderBy(asc(deals.position));
+      expect(rows.filter((r) => r.title.startsWith('Antigo')).map((r) => r.title)).toEqual([
+        'Antigo 3',
+        'Antigo 2',
+        'Antigo 1',
+      ]);
+    });
   });
 });

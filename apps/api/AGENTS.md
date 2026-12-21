@@ -10,7 +10,7 @@ and `pnpm wa`. Browsers never reach it directly: the web app proxies `/api/*` (A
 - `src/app.ts` - `GET /health` and route registration
 - `src/routes.ts` - auth, CSRF hook, error handler, inbox routes, `InboxDeps`
 - `src/session.ts` - cookie, `authenticate`, login throttle, host pin (white-label)
-- `src/<area>-routes.ts` - one file per area: accounts, ai, ai-admin, ai-mcp (MCP servers, global MCP, hidden items), bot, branding, builder (turns, apply, undo, AD-064), crm, kb (knowledge base), media, sales, transcription
+- `src/<area>-routes.ts` - one file per area: accounts, ai, ai-admin, ai-mcp (MCP servers, global MCP, hidden items), bot, branding, builder (turns, apply, undo, AD-065), crm, kb (knowledge base), media, sales, transcription
 - `src/realtime.ts` - `GET /events` SSE hub fed by Redis `rt:events`
 - `src/ai-tools-exec.ts`, `src/ai-web-io.ts` - the editor's Test chat runs the same AI tools as the worker
 - `src/ai-mcp-test.ts` - MCP tools in Testar: read-only company tools for real, the rest simulated (AD-052)

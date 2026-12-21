@@ -142,6 +142,7 @@ test.describe('S2: deals in the conversation', () => {
     const again = page.getByRole('dialog', { name: 'Negócios de Renato Cliente' });
     const select = again.getByLabel(`Etapa de ${title}`);
     await expect(select.locator('option', { hasText: 'Só da outra' })).toHaveCount(0);
+    await expect.poll(() => select.locator('option').count()).toBeGreaterThan(1);
     const options = await select.locator('option').allTextContents();
     const target = options[1];
     expect(target).toBeTruthy();

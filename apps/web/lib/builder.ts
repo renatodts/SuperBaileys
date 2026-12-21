@@ -2,7 +2,7 @@ import { type AiFailure, aiErrorText, aiFailureText } from './ai';
 import { type Flow, PROBLEM_TEXT, type Problem, STEP_LABEL, type StepType } from './bots';
 import { edgeId, type Highlight, outputsOf } from './canvas';
 
-// The bot builder's panel (50-bot-builder, AD-064): its session kept in the tab, what is sent to
+// The bot builder's panel (50-bot-builder, AD-065): its session kept in the tab, what is sent to
 // the api, and the api's answers in words. The rules of a proposal live in the api.
 
 export type BuilderKind = 'flow' | 'agent';
