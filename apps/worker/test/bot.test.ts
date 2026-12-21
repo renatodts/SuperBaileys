@@ -145,9 +145,14 @@ describe('the bot in the worker', () => {
       'Olá, Bia! Obrigado por entrar em contato.\n\nComo podemos ajudar? Responda com o número da opção.\n1. Falar com atendente',
     );
     expect(job.data.to).toBe('5511988887777@s.whatsapp.net');
-    const delayed = await bot.getJobs(['delayed']);
+    // The delivery queues the send before the delayed jobs and the realtime events: wait for
+    // the rest of it instead of reading it the moment the send appears.
+    let delayed: Job[] = [];
+    await waitFor(async () => {
+      delayed = await bot.getJobs(['delayed']);
+      return delayed.length > 0 && realtimeEvents.some((e) => e.kind === 'message');
+    });
     expect(delayed.map((j) => j.name)).toEqual(['bot.idle']);
-    expect(realtimeEvents.some((e) => e.kind === 'message')).toBe(true);
   });
 
   it("an attendant's send waiting with a bot send goes first under the limiter (criterion 42)", async () => {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { resolveChoice } from '../lib/bots';
 import { ApiError, api, uploadFile } from '../lib/client';
 import {
@@ -781,16 +782,16 @@ function Chat({
   function pickMention(o: MentionOption) {
     if (!mention) return;
     const r = insertMention(text, mention, o);
-    picked.current = [
-      ...picked.current.filter((p) => p.token !== r.token),
-      { token: r.token, jid: o.kind === 'all' ? null : o.jid },
-    ];
-    setText(r.text);
-    setMention(null);
-    requestAnimationFrame(() => {
-      box.current?.focus();
-      box.current?.setSelectionRange(r.caret, r.caret);
+    // Every pick is kept, in order: two people with the same name stay two mentions (review F3).
+    picked.current = [...picked.current, { token: r.token, jid: o.kind === 'all' ? null : o.jid }];
+    // Commit the new text now and put the caret after the mention before the next key arrives,
+    // so fast typing right after a pick lands after the mention, not inside it.
+    flushSync(() => {
+      setText(r.text);
+      setMention(null);
     });
+    box.current?.focus();
+    box.current?.setSelectionRange(r.caret, r.caret);
   }
   workRef.current = () =>
     canSwitchConversation({
