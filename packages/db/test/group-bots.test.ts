@@ -3,7 +3,13 @@ import type { Flow } from '@superbaileys/bot-engine';
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { botOnIdle, botOnInbound, saveGroupBot } from '../src/bot.js';
-import { createAgent, deleteAgent, setAgentNumbers, updateAgent } from '../src/bot-agents.js';
+import {
+  createAgent,
+  deleteAgent,
+  getAgent,
+  setNumberBot,
+  updateAgent,
+} from '../src/bot-agents.js';
 import { type AiTurnRef, prepareAiTurn } from '../src/bot-ai.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import {
@@ -337,11 +343,11 @@ describe('S1: a mention gets a quoted reply', () => {
   });
 
   it('the number 1:1 bot never answers a group (criterion 3)', async () => {
-    await inX((tx) => setAgentNumbers(tx, actor, flowId, [id.number]));
+    await inX((tx) => setNumberBot(tx, actor, id.number, flowId));
     await setup(null);
     const { out } = await say('@loja', { mentionsMe: true });
     expect(out.sends).toHaveLength(0);
-    await inX((tx) => setAgentNumbers(tx, actor, flowId, []));
+    await inX((tx) => setNumberBot(tx, actor, id.number, null));
   });
 
   it('a retry resends the pending reply with its quote (criterion 7)', async () => {
@@ -610,8 +616,13 @@ describe('S3: limits and human priority', () => {
   it('unlinking a number 1:1 bot keeps group runs; switching the flow off ends them (21)', async () => {
     const c = await setup();
     await say('@loja', { mentionsMe: true });
-    await inX((tx) => setAgentNumbers(tx, actor, flowId, [id.number]));
-    await inX((tx) => setAgentNumbers(tx, actor, flowId, []));
+    await inX((tx) => setNumberBot(tx, actor, id.number, flowId));
+    // the flow's page names the number and the group it answers (54-number-bot criterion 8)
+    expect(await inX((tx) => getAgent(tx, actor, flowId))).toMatchObject({
+      numbers: [{ id: id.number }],
+      groups: [{ conversationId: c.id }],
+    });
+    await inX((tx) => setNumberBot(tx, actor, id.number, null));
     expect((await runs(c.id))[0]?.endedAt).toBeNull();
     await inX((tx) => updateAgent(tx, actor, flowId, { active: false }));
     expect((await runs(c.id))[0]?.endReason).toBe('agent_off');

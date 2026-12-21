@@ -3,7 +3,7 @@ import { type BuilderDraft, builderDraftSchema, type Flow } from '@superbaileys/
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type AiActor, deleteAiAgent, recordUsage, updateAiAgent } from '../src/ai.js';
-import { createAgent, setAgentNumbers, updateAgent } from '../src/bot-agents.js';
+import { createAgent, setNumberBot, updateAgent } from '../src/bot-agents.js';
 import {
   applyDraft,
   assertBuilderBudget,
@@ -377,7 +377,7 @@ describe('trial and apply', () => {
     await apply(d);
     const { flow } = idsOf(d);
     await inX((tx) => updateAgent(tx, actor, flow, { active: true }));
-    await inX((tx) => setAgentNumbers(tx, actor, flow, [id.number]));
+    await inX((tx) => setNumberBot(tx, actor, id.number, flow));
     const version = (await flowRow(flow))?.flowVersion as number;
     const steps = { fim: { type: 'handoff' as const } };
     await apply(
@@ -533,7 +533,7 @@ describe('undo', () => {
     ],
     [
       'a linked number',
-      (d: BuilderDraft) => inX((tx) => setAgentNumbers(tx, actor, idsOf(d).flow, [id.number])),
+      (d: BuilderDraft) => inX((tx) => setNumberBot(tx, actor, id.number, idsOf(d).flow)),
     ],
   ])('is blocked by %s and not offered', async (_n, change) => {
     const d = newBot();

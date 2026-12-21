@@ -18,8 +18,8 @@ import {
   createAgent,
   deleteAgent,
   getAgent,
-  setAgentNumbers,
   setContactBotDisabled,
+  setNumberBot,
   simulate,
   updateAgent,
 } from '../src/bot-agents.js';
@@ -171,7 +171,7 @@ beforeEach(async () => {
   await inX((tx) =>
     updateAgent(tx, actor, agentId, { entry: { mode: 'always' }, handoffKeywords: ['atendente'] }),
   );
-  await inX((tx) => setAgentNumbers(tx, actor, agentId, [id.number]));
+  await inX((tx) => setNumberBot(tx, actor, id.number, agentId));
   // linked "a while ago", so messages of the test are after it
   await withSystem(owner.db, (tx) =>
     tx
@@ -370,9 +370,9 @@ describe('S1: the bot answers, follows the menu and hands over', () => {
   });
 
   it('no agent, an inactive agent or "Não usar bot" -> no reply (criteria 15, 16)', async () => {
-    await inX((tx) => setAgentNumbers(tx, actor, agentId, []));
+    await inX((tx) => setNumberBot(tx, actor, id.number, null));
     expect((await customer('oi')).out.sends).toEqual([]);
-    await inX((tx) => setAgentNumbers(tx, actor, agentId, [id.number]));
+    await inX((tx) => setNumberBot(tx, actor, id.number, agentId));
     await withSystem(owner.db, (tx) =>
       tx
         .update(waNumbers)
@@ -493,9 +493,9 @@ describe('S1: the bot answers, follows the menu and hands over', () => {
     phone = `${phone}5`;
     await customer('oi');
     c = await conv();
-    await inX((tx) => setAgentNumbers(tx, actor, agentId, [id.number2]));
+    await inX((tx) => setNumberBot(tx, actor, id.number, null));
     expect((await runs(c.id))[0]?.endReason).toBe('agent_off');
-    await inX((tx) => setAgentNumbers(tx, actor, agentId, [id.number]));
+    await inX((tx) => setNumberBot(tx, actor, id.number, agentId));
     await withSystem(owner.db, (tx) =>
       tx
         .update(waNumbers)
@@ -732,13 +732,91 @@ describe('agent configuration (criteria 2-6, 33, 36-38)', () => {
     ).rejects.toMatchObject({ status: 400 });
   });
 
+  it('a number has one flow: choosing another replaces it and ends its runs (54-number-bot 1, 2, 5, 6)', async () => {
+    const numberRow = async (n: string) =>
+      (await inX((tx) => tx.select().from(waNumbers).where(eq(waNumbers.id, n))))[0];
+    const audits = () =>
+      withSystem(owner.db, (tx) =>
+        tx
+          .select()
+          .from(auditLog)
+          .where(eq(auditLog.action, 'number.bot'))
+          .orderBy(auditLog.createdAt),
+      );
+    await inX((tx) => setNumberBot(tx, actor, id.number2, agentId));
+    await customer('oi');
+    const c = await conv();
+    const { id: other } = await inX((tx) =>
+      createAgent(tx, actor, { companyId: id.x, name: 'Outro' }),
+    );
+    const before = (await audits()).length;
+    const was = await numberRow(id.number);
+
+    // the same flow again: nothing written, ended or published
+    const same = await inX((tx) => setNumberBot(tx, actor, id.number, agentId));
+    expect(same).toMatchObject({ conversations: [], numbers: false });
+    expect(await numberRow(id.number)).toEqual(was);
+    expect(await audits()).toHaveLength(before);
+    expect((await runs(c.id))[0]?.endedAt).toBeNull();
+
+    const moved = await inX((tx) => setNumberBot(tx, actor, id.number, other));
+    expect(moved.numbers).toBe(true);
+    expect(moved.conversations.map((x) => x.conversationId)).toEqual([c.id]);
+    expect((await runs(c.id))[0]?.endReason).toBe('agent_off');
+    expect(await conv()).toMatchObject({ status: 'waiting', ownerType: 'none' });
+    const now = await numberRow(id.number);
+    expect(now?.botAgentId).toBe(other);
+    expect(Date.now() - (now?.botLinkedAt?.getTime() ?? 0)).toBeLessThan(10_000);
+    // the old flow keeps its other number
+    expect((await numberRow(id.number2))?.botAgentId).toBe(agentId);
+
+    await inX((tx) => setNumberBot(tx, actor, id.number, null));
+    expect(await numberRow(id.number)).toMatchObject({ botAgentId: null, botLinkedAt: null });
+    const label = was?.label;
+    expect((await audits()).slice(before).map((a) => a.detail)).toEqual([
+      { label, agent: 'Outro', from: 'Atende' },
+      { label, agent: null, from: 'Outro' },
+    ]);
+    await inX((tx) => setNumberBot(tx, actor, id.number2, null));
+    await inX((tx) => deleteAgent(tx, actor, other));
+  });
+
+  it('choosing a flow never deadlocks with deleting one (54-number-bot)', async () => {
+    for (let i = 0; i < 25; i++) {
+      phone = `55118${String(10_000_000 + seq * 100 + i)}`;
+      const { id: old } = await inX((tx) =>
+        createAgent(tx, actor, { companyId: id.x, name: `Velho ${i}` }),
+      );
+      await inX((tx) => setNumberBot(tx, actor, id.number, old));
+      await inX((tx) =>
+        updateAgent(tx, actor, old, { flow: structuredClone(menuFlow), active: true }),
+      );
+      await withSystem(owner.db, (tx) =>
+        tx
+          .update(waNumbers)
+          .set({ botLinkedAt: new Date(Date.now() - 3600_000) })
+          .where(eq(waNumbers.id, id.number)),
+      );
+      await customer('oi');
+      const done = await Promise.allSettled([
+        inX((tx) => deleteAgent(tx, actor, old)),
+        inX((tx) => setNumberBot(tx, actor, id.number, i % 2 ? agentId : null)),
+      ]);
+      expect(done.filter((r) => r.status === 'rejected')).toEqual([]);
+      const [n] = await inX((tx) => tx.select().from(waNumbers).where(eq(waNumbers.id, id.number)));
+      expect(n?.botAgentId).toBe(i % 2 ? agentId : null);
+      const c = await conv();
+      expect((await runs(c.id))[0]?.endReason).toBe('agent_off');
+    }
+  }, 60_000);
+
   it('refuses a number of another company and the 21st agent (2, 6)', async () => {
     const [ny] = await withSystem(owner.db, (tx) =>
       tx.insert(waNumbers).values({ agencyId: id.agency, companyId: id.y, label: 'Y' }).returning(),
     );
-    await expect(
-      inX((tx) => setAgentNumbers(tx, actor, agentId, [ny?.id ?? ''])),
-    ).rejects.toMatchObject({ status: 422, code: 'invalid_number' });
+    await expect(inX((tx) => setNumberBot(tx, actor, ny?.id ?? '', agentId))).rejects.toMatchObject(
+      { status: 422, code: 'invalid_agent' },
+    );
     const existing = await inX((tx) => tx.select().from(botAgents));
     for (let i = existing.length; i < 20; i++) {
       await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: `A${i}` }));

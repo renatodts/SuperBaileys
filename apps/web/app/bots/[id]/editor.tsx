@@ -86,7 +86,7 @@ const orderedIds = (flow: Flow) => [
   ...Object.keys(flow.steps).filter((k) => k !== flow.start),
 ];
 
-/** The agent's page (11-bot criteria 3-6, 23, 32-34): settings, numbers, the flow and "Testar". */
+/** The agent's page (11-bot criteria 3-6, 23, 32-34): settings, where it is in use, the flow and "Testar". */
 export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [agent, setAgent] = useState<AgentDetail | null>(null);
   const [failed, setFailed] = useState(false);
@@ -104,7 +104,6 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [problems, setProblems] = useState<Problem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [linked, setLinked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<PanelKind | null>(null);
   const [testPath, setTestPath] = useState<Visit[]>([]);
@@ -123,7 +122,6 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setSaved(d);
       savedLayout.current = layoutOf(d.flow, d.positions);
       savedFlow.current = JSON.stringify(cleanFlow(d.flow));
-      setLinked(new Set(a.numbers.map((n) => n.id)));
       setFailed(false);
       const [t, f] = await Promise.all([
         api<TagDef[]>(`/tags?companyId=${a.companyId}`),
@@ -274,15 +272,6 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     );
   }
 
-  async function saveNumbers() {
-    await run(async () => {
-      await api(`/bot-agents/${id}/numbers`, { method: 'PUT', body: { numberIds: [...linked] } });
-      const a = await api<AgentDetail>(`/bot-agents/${id}`);
-      setAgent(a);
-      setLinked(new Set(a.numbers.map((n) => n.id)));
-    }, 'Números salvos.');
-  }
-
   async function remove() {
     await run(async () => {
       await api(`/bot-agents/${id}`, { method: 'DELETE' });
@@ -303,10 +292,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const orphans = unreachableSteps(draft.flow);
   const canManage = agent.canManage;
   const flowProblems = problems.filter((p) => !p.stepId);
-  const dirty =
-    JSON.stringify(draft) !== JSON.stringify(saved) ||
-    linked.size !== agent.numbers.length ||
-    agent.numbers.some((n) => !linked.has(n.id));
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   /** The step panel and the builder take the same side: one at a time. */
   const showPanel = (p: PanelKind | null) => {
     if (p) setBuilder(false);
@@ -529,41 +515,29 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
             )}
           </section>
 
-          <section className="bot-box" aria-label="Números">
-            <h2>Números</h2>
-            <p className="muted">
-              Desative a saudação e a mensagem de ausência do app WhatsApp Business neste número
-              para o bot não ser interrompido.
-            </p>
-            {agent.companyNumbers.length === 0 ? (
-              <p className="empty">Esta empresa ainda não tem números.</p>
+          <section className="bot-box" aria-label="Onde está em uso">
+            <h2>Onde está em uso</h2>
+            {agent.numbers.length + agent.groups.length === 0 ? (
+              <p className="muted">
+                Nenhum número ou grupo usa este bot. Escolha-o em um número para ele começar a
+                atender.
+              </p>
             ) : (
-              <ul className="number-picks">
-                {agent.companyNumbers.map((n) => (
+              <ul className="bot-uses">
+                {agent.numbers.map((n) => (
                   <li key={n.id}>
-                    <Switch
-                      label={n.label}
-                      checked={linked.has(n.id)}
-                      disabled={!canManage}
-                      onChange={(on) => {
-                        const next = new Set(linked);
-                        if (on) next.add(n.id);
-                        else next.delete(n.id);
-                        setLinked(next);
-                      }}
-                    />
-                    {n.agentId && n.agentId !== agent.id && (
-                      <span className="muted"> (ligado a outro agente: será movido)</span>
-                    )}
+                    <Icon name="phone" size={16} /> {n.label}
+                  </li>
+                ))}
+                {agent.groups.map((g) => (
+                  <li key={g.conversationId}>
+                    <Icon name="team" size={16} />{' '}
+                    <a href={`/?c=${g.conversationId}`}>{g.name ?? 'Grupo'}</a>
                   </li>
                 ))}
               </ul>
             )}
-            {canManage && agent.companyNumbers.length > 0 && (
-              <button type="button" disabled={busy} onClick={() => void saveNumbers()}>
-                Salvar números
-              </button>
-            )}
+            <a href="/numbers">Ir para Números</a>
           </section>
 
           <section className="flow" aria-label="Fluxo" id="flow-board">
@@ -679,7 +653,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
             <section aria-label="Excluir agente" className="danger-zone">
               <h2>Excluir agente</h2>
               <p className="muted">
-                Os números ficam sem bot e as conversas em andamento vão para "Aguardando".
+                Os números e grupos ficam sem bot e as conversas em andamento vão para "Aguardando".
               </p>
               <ConfirmButton
                 label="Excluir agente"

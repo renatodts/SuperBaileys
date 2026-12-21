@@ -3,6 +3,7 @@
 import { Card } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { accountErrorText } from '../../lib/accounts';
+import type { AgentList } from '../../lib/bots';
 import { ApiError, api } from '../../lib/client';
 import { errorText, numberStatusLabel, timeLabel } from '../../lib/format';
 import {
@@ -18,7 +19,7 @@ import {
   historyResumeText,
   historyStateText,
 } from '../../lib/history';
-import type { Me } from '../../lib/types';
+import type { Me, NumberItem } from '../../lib/types';
 import { NumbersBanner, TopBar, useNumbers, useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { ErrorLine, Modal, useRunner } from '../ui';
@@ -64,6 +65,7 @@ export function Numbers({ me }: { me: Me }) {
 
   const [adding, setAdding] = useState(false);
   const [details, setDetails] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState<NumberItem | null>(null);
   const shown = numbers?.find((n) => n.id === details) ?? null;
 
   function start(id: string) {
@@ -155,11 +157,24 @@ export function Numbers({ me }: { me: Me }) {
                     </div>
                     <div>
                       <dt>Bot</dt>
-                      <dd>
+                      <dd className="number-bot">
                         {n.botAgent ? (
-                          <a href={`/bots/${n.botAgent.id}`}>{n.botAgent.name}</a>
+                          <>
+                            <a href={`/bots/${n.botAgent.id}`}>{n.botAgent.name}</a>
+                            {!n.botAgent.active && <span className="badge neutral">Inativo</span>}
+                          </>
                         ) : (
-                          '-'
+                          'Sem bot'
+                        )}
+                        {n.canManage && (
+                          <button
+                            type="button"
+                            className="link"
+                            aria-label={`${n.botAgent ? 'Trocar bot' : 'Escolher bot'}: ${n.label}`}
+                            onClick={() => setChoosing(n)}
+                          >
+                            {n.botAgent ? 'Trocar bot' : 'Escolher bot'}
+                          </button>
                         )}
                       </dd>
                     </div>
@@ -228,6 +243,16 @@ export function Numbers({ me }: { me: Me }) {
               canManage={shown.canManage}
             />
           </Modal>
+        )}
+        {choosing && (
+          <NumberBotDialog
+            number={choosing}
+            onClose={() => setChoosing(null)}
+            onSaved={async () => {
+              setChoosing(null);
+              await reload();
+            }}
+          />
         )}
         {connecting && <QrPanel id={connecting} onDone={() => setConnecting(null)} />}
         {syncing && (
@@ -410,6 +435,113 @@ function NewNumberDialog({
           Apelido do número
           <input name="label" placeholder="Ex.: Vendas" required maxLength={80} />
         </label>
+        <ErrorLine error={error} />
+      </form>
+    </Modal>
+  );
+}
+
+/** The one bot that answers on a number (54-number-bot criterion 7). */
+function NumberBotDialog({
+  number,
+  onClose,
+  onSaved,
+}: {
+  number: NumberItem;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [flows, setFlows] = useState<AgentList['items'] | null>(null);
+  const [agentId, setAgentId] = useState(number.botAgent?.id ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const companyId = number.company.id;
+
+  useEffect(() => {
+    let stop = false;
+    api<AgentList>(`/bot-agents?companyId=${companyId}`)
+      .then((l) => {
+        if (stop) return;
+        setFlows(l.items);
+        // the card may be older than the list: a flow deleted meanwhile is no choice
+        setAgentId((a) => (l.items.some((x) => x.id === a) ? a : ''));
+      })
+      .catch(() => {
+        if (!stop) setError('Não foi possível carregar os bots.');
+      });
+    return () => {
+      stop = true;
+    };
+  }, [companyId]);
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy || !flows) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/numbers/${number.id}/bot`, {
+        method: 'PUT',
+        body: { agentId: agentId || null },
+      });
+    } catch (err) {
+      setError(errorText(err instanceof ApiError ? err.code : undefined));
+      setBusy(false);
+      return;
+    }
+    await onSaved();
+  }
+
+  const none = flows?.length === 0;
+  return (
+    <Modal
+      label={`Bot do número: ${number.label}`}
+      title={`Bot do número: ${number.label}`}
+      onClose={onClose}
+      footer={
+        <>
+          {!none && (
+            <button
+              className="primary"
+              type="submit"
+              form="number-bot-form"
+              disabled={busy || !flows}
+            >
+              Salvar
+            </button>
+          )}
+          <button type="button" onClick={onClose}>
+            {none ? 'Fechar' : 'Cancelar'}
+          </button>
+        </>
+      }
+    >
+      <form id="number-bot-form" className="stack" onSubmit={submit}>
+        {none ? (
+          <p>
+            Esta empresa ainda não tem bots. <a href="/bots">Criar um bot</a>
+          </p>
+        ) : flows ? (
+          <>
+            <label>
+              Bot
+              <select value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+                <option value="">Sem bot</option>
+                {flows.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.active ? f.name : `${f.name} (inativo)`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="muted">
+              Desative a saudação e a mensagem de ausência do app WhatsApp Business neste número
+              para o bot não ser interrompido.
+            </p>
+          </>
+        ) : (
+          !error && <p className="muted">Carregando…</p>
+        )}
         <ErrorLine error={error} />
       </form>
     </Modal>
