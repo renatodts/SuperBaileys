@@ -2,11 +2,11 @@
 
 **Approved**: 2026-12-21 - product-owner proxy: "VERDICT: APPROVE with conditions. 1. A `now` MCP write cannot be undone: help text says so, and the re-run AI context lists the `now` MCP calls already made (db test). 2. A handoff keyword or an attendant message while a reply is pending fails the unqueued messages and drops `pending` in the same transaction (criterion + db test). 3. Name the internal note and the handoff explicitly as deferred actions. 4. Flow steps are not re-evaluated, but their actions still wait for the send. 5. Answer Renato on images and audio directly." Q1-Q4 answered (see Answers). (Approved by proxy under Renato's standing authorization of 2026-12-20)
 **Settled mid-build:** none
-**Review:** pending
-**Fix pass:** pending
+**Review:** fresh reviewer sub-agent on the branch diff; verdict: changes requested, 12 findings (3 high: a retried send step lost the commit's owed jobs; a dropped turn let its sibling messages leave; a dropped ending turn left the run active; 4 medium: the retry skipped the guard, a SQL error in a deferred write aborted the send step, struck replies counted toward the limit, `awaitAi` after a route away; 5 low)
+**Fix pass:** done - high 1: the retried send step asks again for the owed idle/AI/HTTP jobs and the `bot.mcp` kept as `state.mcpOwed`; high 2: dropping a turn fails its other planned messages with the same reason; high 3: a planned turn always schedules idle; medium: the retry runs the guard's owner and person checks, deferred writes catch any error inside their savepoint, re-evaluation gives the count back, `awaitAi` only when the turn stays on its AI step; low: the failed-write label dropped from criterion 11 (the note says it), `invalid_run_mode` stays 400, `bot.mcp` without MCP options fails the job, new-pick default tested. Not fixed: a deferred MCP write whose `applyAiTurn` delivery fails with nothing planned is not re-emitted by `resumeRun` (rare; the ledger keeps it from repeating)
 **Break the plan:** round 1 - critical: 3 - high: 5 - C1 a deferred turn kept `run.turn`, so a retried inbound re-queued the same AI turn and the re-evaluation's job id collided: the turn number, `messagesSent`, `aiQueued` and idle change at plan time, only the actions wait (Shape "Pending commit"); C2 a second `applyTurn` overwrote the one `pending` slot: `applyTurn` never plans over a pending turn, an AI-step inbound that cannot re-evaluate sets `pending.awaitAi` (criteria 7, 7a); C3 dry-runs rolled back one by one could not see each other (`criar_negocio` then `mover_negocio`, note and deal caps): each dry run replays the turn's earlier deferred CRM calls in one savepoint (criterion 10); H1 deferred MCP calls stopped by the run-turn check: own ledger keyed by `turnId`, checks company and contact only (criterion 11); H2 a customer message between `enqueueSend` and `markSayQueued` struck a message already gone: the send step claims `queued` and applies the commit under the lock, then queues (criterion 2); H3 partial re-evaluation after a handoff text left: re-evaluate only when none of the turn's messages is queued (criterion 5); H4 a handoff keyword became pending: `customer_asked` commits at once (criterion 3a); H5 `endRun` reasons that left planned messages and pending: `endRun` always cancels planned messages and drops pending (criterion 3); M1 group context; M2 commit merges `aiActions`, pending stores the call fields CRM needs; M3 cap in `run.state`; M4 the `bot.say` step delivers the commit outcome; M5 one `dropPending` for every failing path; M6 a commit-time CRM failure adds an internal note; M7 retried inbound on a flow turn keeps the pending commit (db test)
-**Side effects check:** pending
-**Docs check:** pending
+**Side effects check:** all rows of `docs/side-effects.md` walked against the diff - applied: audit (MCP pick `run_mode` rides the existing `ai_agent.update`), access (no new route; `mcpTools[].runMode` under the existing checks), error texts (`invalid_run_mode` in apps/web lib/ai.ts), queue or job (`bot.mcp` on `bot-ai`, schema and `enqueueBotMcp` in packages/shared, named in docs/architecture.md hop 4), realtime (conversation `message` after a commit and a re-evaluation; ids only), migration (0044: additive column, existing rows `now`, default `after_send`, CHECK), screen or control (struck bubble, run-mode select; e2e in bot-typing.spec.ts), copy (Portuguese, PO Q4), WhatsApp behaviour (re-evaluated replies never leave; self-hosting step 11 extended), logs (no new log line carries text or arguments), contact data (MCP arguments live in `bot_runs.state.pending` and the `bot.mcp` job until the send, like run variables), decisions (AD-072); no env var, dependency or paid service
+**Docs check:** re-read docs/user-guide.md (bots), docs/self-hosting.md step 11, docs/architecture.md (bot turn, queues), packages/db, apps/worker and packages/shared AGENTS.md, docs/decisions.md - updated all of them with AD-072; apps/web AGENTS.md still true
 
 ## Problem
 
@@ -144,15 +144,15 @@ contact data (none new).
 
 11. WHEN a planned AI turn calls a CRM write tool THEN it SHALL be dry-run with the turn's earlier
     deferred calls in one rolled-back savepoint, deferred, and applied at commit; a failure at
-    commit SHALL add an internal note and a failed `bot_tools` label.
+    commit SHALL add an internal note naming it.
     11a. WHEN a turn with deferred CRM or MCP calls plans no text (an AI error such as
     `empty_answer` after 51-ai-follow-through, a route with no text) THEN the deferred calls
     SHALL be applied at once with the rest of the turn (nothing to wait for).
 12. WHEN it calls an MCP write tool with `after_send` THEN it SHALL run in a `bot.mcp` job after
     the commit with its own ledger, never when the turn is dropped; `now` and read-only tools run
-    during the loop.
-13. WHEN an agent's MCP tool is saved THEN `run_mode` SHALL be `now` or `after_send` (422
-    `invalid_run_mode`); read-only tools are always `now`; existing rows stay `now`, new rows
+    during the loop. A send step retried after its commit asks again for the owed jobs.
+13. WHEN an agent's MCP tool is saved THEN `run_mode` SHALL be `now` or `after_send` (400
+    `invalid_run_mode`; the api's body schema refuses other values first); read-only tools are always `now`; existing rows stay `now`, new rows
     default to `after_send`.
 
 ### S4: the attendant sees it (P1)

@@ -359,7 +359,7 @@ describe('S1: planned replies (criteria 1-8)', () => {
     // re-queues the same send (deduped by its client id), with no second commit
     const again = await botSayStep(app.db, say(c, m.id, 'send'));
     expect(again).toMatchObject({ kind: 'send', send: { clientMessageId: m.clientMessageId } });
-    expect(again.kind === 'send' && again.outcome).toBeNull();
+    expect(again.kind === 'send' && again.outcome?.changed).toBeFalsy();
     expect((await botSayStep(app.db, say(c, m.id, 'typing'))).kind).toBe('none');
   });
 

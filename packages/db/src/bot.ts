@@ -784,6 +784,7 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
       turnId,
       reason,
       sent: run.messagesSent + counted,
+      counted,
       idleMs: (group ? GROUP_IDLE_MS : BOT_IDLE_MS) + planned,
     });
   }
@@ -873,7 +874,9 @@ async function onPendingInbound(
     const turn = run.turn + 1;
     const { aiQueued: _a, httpQueued: _h, ...rest } = withoutPending(run.state as RunState, true);
     const state = { ...rest, reevaluations: count + 1, aiQueued: turn } as RunState;
-    await tx.update(botRuns).set({ state, turn }).where(eq(botRuns.id, run.id));
+    // a struck reply never counts toward the message limit (review 6)
+    const messagesSent = Math.max(0, run.messagesSent - (p.counted ?? 0));
+    await tx.update(botRuns).set({ state, turn, messagesSent }).where(eq(botRuns.id, run.id));
     const at = { ...turnRef(c, run), turn };
     return {
       ...none(),
@@ -884,7 +887,11 @@ async function onPendingInbound(
       },
     };
   }
-  if (p.aiStep && !p.awaitAi) {
+  // the AI answers it after the commit only when the turn stays on its AI step (review 7);
+  // otherwise the next step decides, as a message sent during the wait always did (AD-059 6a)
+  const now = run.state as RunState;
+  const stays = p.next.stepId === now.stepId && p.next.flowId === now.flowId && !p.end;
+  if (p.aiStep && stays && !p.awaitAi) {
     await tx
       .update(botRuns)
       .set({ state: { ...(run.state as RunState), pending: { ...p, awaitAi: true } } as RunState })
@@ -899,7 +906,13 @@ async function planTurn(
   input: TurnInput,
   result: TurnResult,
   out: BotOutcome,
-  o: { turnId: string; reason: BotEndReason | undefined; sent: number; idleMs: number },
+  o: {
+    turnId: string;
+    reason: BotEndReason | undefined;
+    sent: number;
+    counted: number;
+    idleMs: number;
+  },
 ): Promise<BotOutcome> {
   const { c, run } = input;
   const turn = run.turn + 1;
@@ -923,6 +936,7 @@ async function planTurn(
     mcp: input.deferred?.mcp ?? [],
     ...(input.deferred ? { call: input.deferred.call } : {}),
     group: !!input.group,
+    counted: o.counted,
   };
   // the run stays on its step until the commit; no job is owed meanwhile
   const { aiQueued: _a, httpQueued: _h, ...current } = withoutPending(run.state as RunState);
@@ -930,9 +944,8 @@ async function planTurn(
     .update(botRuns)
     .set({ state: { ...current, pending } as RunState, messagesSent: o.sent, turn })
     .where(eq(botRuns.id, run.id));
-  if (!o.reason) {
-    out.schedule.idle = { ...turnRef(c, run), turn, delayMs: o.idleMs };
-  }
+  // always: a turn that would end the run but is dropped still ends through idle (review 3)
+  out.schedule.idle = { ...turnRef(c, run), turn, delayMs: o.idleMs };
   return out;
 }
 
@@ -1026,7 +1039,7 @@ async function owedTexts(
 }
 
 /** The timer, and the AI turn or call, an active run waits on; the job ids dedupe a repeat. */
-async function owedSchedule(tx: Tx, c: Conversation, run: Run): Promise<BotSchedule> {
+export async function owedSchedule(tx: Tx, c: Conversation, run: Run): Promise<BotSchedule> {
   const state = run.state as RunState;
   const now = new Date();
   const due = await latestPlannedDue(tx, c.id, now);

@@ -1,6 +1,6 @@
 import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
-import type { BotOutcome, BotSend } from './bot.js';
-import { commitPending, dropPending } from './bot-pending.js';
+import { type BotOutcome, type BotSend, none, owedSchedule } from './bot.js';
+import { commitPending, dropPending, mcpOwedOf, pendingOf } from './bot-pending.js';
 import type { Db, Tx } from './client.js';
 import type { Changed, InboxTenant } from './inbox.js';
 import {
@@ -191,7 +191,19 @@ export async function failSays(
     if (!turnId) continue;
     turns.set(r.conversationId, [...(turns.get(r.conversationId) ?? []), turnId]);
   }
-  for (const [conversationId, turnIds] of turns) await dropPending(tx, conversationId, turnIds);
+  for (const [conversationId, turnIds] of turns) {
+    if (!(await dropPending(tx, conversationId, turnIds))) continue;
+    // the rest of a dropped turn never leaves alone: a handoff text without the handoff (review 2)
+    await tx
+      .update(messages)
+      .set({ status: 'failed', failureReason: reason })
+      .where(
+        and(
+          plannedWhere(conversationId),
+          inArray(sql<string>`${messages.payload}->'botSay'->>'turnId'`, turnIds),
+        ),
+      );
+  }
 }
 
 /**
@@ -242,6 +254,8 @@ async function guard(
   c: Conversation,
   plan: BotSayPlan,
   runId: string | undefined,
+  /** A claimed message of a committed turn: the run may have ended with it (a handoff). */
+  claimed = false,
 ): Promise<string | null> {
   if (c.ownerType === 'user' || c.botOff) return null;
   const [human] = await tx
@@ -259,6 +273,7 @@ async function guard(
   if (human) return null;
   const [run] = runId ? await tx.select().from(botRuns).where(eq(botRuns.id, runId)) : [];
   if (!run?.agentId) return null;
+  if (claimed) return recipientOfRow(tx, c);
   const [agent] = await tx.select().from(botAgents).where(eq(botAgents.id, run.agentId));
   if (!agent?.active) return null;
   if (c.groupId) {
@@ -307,14 +322,21 @@ export async function botSayStep(
       clientMessageId: m.clientMessageId as string,
       ...(quoted ? { quoted } : {}),
     });
+    const runId = (m.payload as { botRunId?: string }).botRunId;
     if (plan.queued) {
       // claimed by a send step that may have stopped before queueing: queue it again, deduped by
-      // its client id (56-bot-reevaluate break H2); never a second commit
+      // its client id (56-bot-reevaluate break H2), and ask again for what the commit owed
+      // (review 1); never a second commit. A person who took over since stops it (review 4).
       if (ref.step !== 'send') return { kind: 'none' };
-      const to = await recipientOfRow(tx, c);
-      return to ? { kind: 'send', changed, send: sendOf(to), outcome: null } : { kind: 'none' };
+      const to = await guard(tx, c, plan, runId, true);
+      if (!to) return { kind: 'none' };
+      return {
+        kind: 'send',
+        changed,
+        send: sendOf(to),
+        outcome: await owedAgain(tx, c, runId, plan),
+      };
     }
-    const runId = (m.payload as { botRunId?: string }).botRunId;
     const to = await guard(tx, c, plan, runId);
     if (!to) {
       await failSays(tx, [m.id], 'bot_cancelled');
@@ -346,6 +368,24 @@ export async function botSayStep(
     const outcome = !left && runId ? await commitPending(tx, c, runId, plan.turnId) : null;
     return { kind: 'send', changed, send: sendOf(to), outcome };
   });
+}
+
+/** What a committed turn owed, asked again by a retried send step (review 1); jobs dedupe. */
+async function owedAgain(
+  tx: Tx,
+  c: Conversation,
+  runId: string | undefined,
+  plan: BotSayPlan,
+): Promise<BotOutcome | null> {
+  const [run] = runId ? await tx.select().from(botRuns).where(eq(botRuns.id, runId)) : [];
+  if (!run) return null;
+  const out = none();
+  const mcp = mcpOwedOf(run.state);
+  if (mcp && mcp.turnId === plan.turnId) out.schedule.mcp = mcp;
+  if (!run.endedAt && !pendingOf(run.state)) {
+    out.schedule = { ...(await owedSchedule(tx, c, run)), ...out.schedule };
+  }
+  return out;
 }
 
 /** The recipient of a conversation's planned message claimed before (group or contact). */

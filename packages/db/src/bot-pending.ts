@@ -44,6 +44,8 @@ export interface PendingTurn {
   mcp: DeferredMcp[];
   call?: CrmCall;
   group: boolean;
+  /** What the turn counted toward the message limit; given back when it is re-evaluated. */
+  counted?: number;
 }
 
 /** `bot.mcp`: deferred MCP writes of a committed turn (criterion 12). */
@@ -59,7 +61,15 @@ export interface McpSchedule {
   calls: DeferredMcp[];
 }
 
-type RunStateWithPending = RunState & { pending?: PendingTurn; reevaluations?: number };
+type RunStateWithPending = RunState & {
+  pending?: PendingTurn;
+  reevaluations?: number;
+  /** The `bot.mcp` a commit asked for, so a retried send step asks again (review 1). */
+  mcpOwed?: McpSchedule;
+};
+
+export const mcpOwedOf = (state: unknown): McpSchedule | null =>
+  (state as RunStateWithPending | null)?.mcpOwed ?? null;
 type Conversation = typeof conversations.$inferSelect;
 type Run = typeof botRuns.$inferSelect;
 
@@ -161,8 +171,9 @@ export async function commitPending(
     },
     true,
   );
+  let mcpOwed: McpSchedule | undefined;
   if (p.mcp.length > 0 && p.call) {
-    out.schedule.mcp = {
+    mcpOwed = {
       ...tenant,
       conversationId: c.id,
       runId: run.id,
@@ -172,13 +183,15 @@ export async function commitPending(
       aiAgentName: p.call.aiAgentName,
       calls: p.mcp,
     };
+    out.schedule.mcp = mcpOwed;
   }
+  const kept = (mcpOwed ? { ...next, mcpOwed } : next) as RunState;
   if (p.end) {
-    await endRun(tx, c, fresh ?? run, p.end.reason, { resolve: p.end.resolve, state: next });
+    await endRun(tx, c, fresh ?? run, p.end.reason, { resolve: p.end.resolve, state: kept });
     return out;
   }
   const owedAi = p.awaitAi || next.aiQueued === run.turn;
-  const state: RunState = owedAi ? { ...next, aiQueued: run.turn } : next;
+  const state: RunState = owedAi ? { ...kept, aiQueued: run.turn } : kept;
   await tx.update(botRuns).set({ state }).where(eq(botRuns.id, run.id));
   const at = { ...tenant, conversationId: c.id, runId: run.id, turn: run.turn };
   if (owedAi) out.schedule.ai = { ...at, delayMs: p.awaitAi ? AI_DEBOUNCE_MS : 0 };

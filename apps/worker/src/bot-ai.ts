@@ -328,7 +328,8 @@ export async function processBotMcp(
   const parsed = botMcpSchema.safeParse(data);
   if (!parsed.success) throw new UnrecoverableError('invalid bot.mcp payload');
   const job = parsed.data;
-  if (!options.mcp) return { status: 'skip', calls: 0 };
+  // a committed write must not vanish quietly: the job fails and stays a day (review 10)
+  if (!options.mcp) throw new UnrecoverableError('mcp_unavailable');
   const ref = {
     agencyId: job.agencyId,
     companyId: job.companyId,
