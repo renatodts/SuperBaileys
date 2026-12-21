@@ -1,11 +1,11 @@
 # Queues with round-robin in the shared inbox
 
 **Approved**: 2026-12-21 - product-owner proxy sub-agent: "APPROVE with conditions" - 1 carried by criterion 20, 2 by 23, 3 by Out of scope, 4 by building after 57; Q6 decided by Renato (filter only) - Approved by proxy under Renato's standing authorization of 2026-12-20
-**Settled mid-build:** none
-**Review:** pending
+**Settled mid-build:** the online set is one per agency (`inbox:online:<agencyId>`), so using the panel in one agency does not count in another; `GET /queues` without a company answers every visible one, with `mine` and `full` for the switch (criteria 18, 23); a conversation the business reopens through a webhook also takes the number's queue; answering counts as opening (criterion 20)
+**Review:** sent
 **Fix pass:** pending
-**Side effects check:** pending
-**Docs check:** pending
+**Side effects check:** done - audit sentences for queue.* and number.queue; RLS and composite keys on both tables, covered by the rls check; error texts; `inbox-distribute` in architecture; realtime `conversation` after each commit; migration 0047 additive; screens at both sizes in `e2e/tests/queues.spec.ts`
+**Docs check:** done - user guide (queues, automatic distribution), architecture, AD-074, STATE, AGENTS of db, api, worker, shared and e2e
 **Break the plan:** round 1, fresh sub-agent, 2026-12-21 - 1 critical, 4 high, all fixed: an open tab counted as a person (10, 20), a planned bot goodbye was cancelled (13), chats answered on the phone were handed out (21), the first person in got the whole backlog (22), a late message beat the bot (13)
 
 ## Problem

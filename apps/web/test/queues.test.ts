@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { type AuditItem, auditSentence } from '../lib/accounts';
+import { eventText } from '../lib/format';
+import {
+  fullText,
+  keepFilter,
+  peopleChips,
+  type Queue,
+  queueLabel,
+  queuesOf,
+  receivesByTurns,
+} from '../lib/queues';
+
+// 58-inbox-queues: the rules behind the inbox filter, the switch and the lines it writes.
+
+const queue = (id: string, companyId: string, over: Partial<Queue> = {}): Queue => ({
+  id,
+  companyId,
+  name: id,
+  autoAssign: true,
+  maxOpen: 20,
+  members: [],
+  numbers: [],
+  mine: false,
+  full: false,
+  ...over,
+});
+const list = [queue('Vendas', 'x'), queue('Suporte', 'x'), queue('Vendas2', 'y')];
+
+describe('the filter (criterion 7)', () => {
+  it('offers the queues of the company picked, or all', () => {
+    expect(queuesOf(list, 'x').map((q) => q.id)).toEqual(['Vendas', 'Suporte']);
+    expect(queuesOf(list, '')).toHaveLength(3);
+  });
+  it('keeps a choice that still means something', () => {
+    expect(keepFilter('Vendas', list, 'x')).toBe('Vendas');
+    expect(keepFilter('Vendas', list, 'y')).toBe('');
+    expect(keepFilter('mine', list, 'y')).toBe('mine');
+    // a company with no queues shows no control, so no hidden filter stays on
+    expect(keepFilter('none', list, 'z')).toBe('');
+  });
+  it('says whose queue it is only when more than one company is listed', () => {
+    const companies = [
+      { id: 'x', name: 'Padaria' },
+      { id: 'y', name: 'Oficina' },
+    ];
+    const [a] = list as [Queue];
+    expect(queueLabel(a, list, companies)).toBe('Vendas · Padaria');
+    expect(queueLabel(a, queuesOf(list, 'x'), companies)).toBe('Vendas');
+  });
+});
+
+describe('receiving (criteria 18, 23)', () => {
+  it('shows to members of a queue with round-robin, and says when they are full', () => {
+    expect(receivesByTurns(list)).toBe(false);
+    expect(receivesByTurns([queue('a', 'x', { mine: true, autoAssign: false })])).toBe(false);
+    const mine = [queue('a', 'x', { mine: true, full: true })];
+    expect(receivesByTurns(mine)).toBe(true);
+    expect(fullText(mine, true)).toContain('limite');
+    expect(fullText(mine, false)).toBeNull();
+    expect(fullText(list, true)).toBeNull();
+  });
+});
+
+it('two people with one name can both be picked', () => {
+  const chips = peopleChips([
+    { id: '1', name: 'Ana' },
+    { id: '2', name: 'ana' },
+  ]);
+  expect(chips).toEqual([
+    { id: '1', label: 'Ana' },
+    { id: '2', label: 'ana (2)' },
+  ]);
+});
+
+it('timeline and audit say what happened (criteria 2, 5, 16, 20)', () => {
+  const q = { queueName: 'Vendas', targetName: 'Ana' };
+  expect(eventText({ event: 'queue', actorName: 'Bia', ...q })).toBe(
+    'Bia transferiu para a fila Vendas',
+  );
+  expect(eventText({ event: 'assign', ...q })).toBe('Ana recebeu a conversa pela fila Vendas');
+  expect(eventText({ event: 'unattended', ...q })).toContain('voltou para a fila');
+  const said = (action: string, detail: Record<string, unknown>) =>
+    auditSentence({ action, actorName: 'Bia', detail } as unknown as AuditItem);
+  expect(said('queue.created', { name: 'Vendas', members: ['Ana', 'Rui'] })).toBe(
+    'Bia criou a fila Vendas (pessoas: Ana, Rui)',
+  );
+  expect(said('queue.updated', { name: 'Vendas', from: 'Loja' })).toBe(
+    'Bia renomeou a fila Loja para Vendas',
+  );
+  expect(said('queue.deleted', { name: 'Vendas' })).toBe('Bia excluiu a fila Vendas');
+  expect(said('number.queue', { label: 'Balcão', queueName: 'Vendas' })).toContain(
+    'na fila Vendas',
+  );
+  expect(said('number.queue', { label: 'Balcão', queueName: null })).toContain('tirou o número');
+});

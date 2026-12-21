@@ -936,3 +936,16 @@ button.link {
   text-decoration: line-through;
   opacity: 0.7;
 }
+
+/* "Receber conversas" of who is in a queue with round-robin (58-inbox-queues) */
+.receiving {
+  display: grid;
+  gap: 4px;
+}
+.receiving p {
+  margin: 0;
+  font-size: 13px;
+}
+.receiving p:empty {
+  display: none;
+}

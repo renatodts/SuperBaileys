@@ -143,9 +143,7 @@ export async function listQueues(
       autoAssign: q.autoAssign,
       maxOpen: q.maxOpen,
       members: people,
-      numbers: numbers
-        .filter((n) => n.queueId === q.id)
-        .map(({ id, label }) => ({ id, label })),
+      numbers: numbers.filter((n) => n.queueId === q.id).map(({ id, label }) => ({ id, label })),
       mine,
       full: mine && q.autoAssign && (open.get(q.companyId) ?? 0) >= q.maxOpen,
     };
@@ -256,7 +254,13 @@ export async function createQueue(
   await assertFree(tx, co.id, name);
   const [q] = await tx
     .insert(queues)
-    .values({ agencyId: co.agencyId, companyId: co.id, name, autoAssign: input.autoAssign, maxOpen })
+    .values({
+      agencyId: co.agencyId,
+      companyId: co.id,
+      name,
+      autoAssign: input.autoAssign,
+      maxOpen,
+    })
     .returning();
   if (!q) throw new Error('queue not stored');
   const members = await setMembers(tx, q, input.memberIds);
@@ -342,10 +346,7 @@ export async function setNumberQueue(tx: Tx, actor: Actor, id: string, queueId: 
   assertCanManage(actor, n.companyId);
   const q = queueId ? await targetQueue(tx, n.companyId, queueId) : null;
   if (n.queueId !== queueId) {
-    await tx
-      .update(waNumbers)
-      .set({ queueId, updatedAt: new Date() })
-      .where(eq(waNumbers.id, id));
+    await tx.update(waNumbers).set({ queueId, updatedAt: new Date() }).where(eq(waNumbers.id, id));
     await audit(tx, actor, {
       agencyId: n.agencyId,
       companyId: n.companyId,
@@ -448,9 +449,7 @@ export async function distributeCompany(
     tx
       .select({ id: conversations.id })
       .from(conversations)
-      .where(
-        and(eq(conversations.companyId, t.companyId), lte(conversations.autoAssignedAt, late)),
-      )
+      .where(and(eq(conversations.companyId, t.companyId), lte(conversations.autoAssignedAt, late)))
       .orderBy(asc(conversations.id)),
   );
   for (const { id } of unopened) {
@@ -474,7 +473,13 @@ export async function distributeCompany(
     for (;;) {
       const at = new Date(now.getTime() + served.length);
       const given = await scope((tx) =>
-        giveNext(tx, q.id, online.filter((u) => !served.includes(u)), now, at),
+        giveNext(
+          tx,
+          q.id,
+          online.filter((u) => !served.includes(u)),
+          now,
+          at,
+        ),
       );
       if (!given) break;
       served.push(given.userId);

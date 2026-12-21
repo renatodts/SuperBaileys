@@ -19,6 +19,7 @@ import {
   historyResumeText,
   historyStateText,
 } from '../../lib/history';
+import type { Queue } from '../../lib/queues';
 import type { Me, NumberItem } from '../../lib/types';
 import { NumbersBanner, TopBar, useNumbers, useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
@@ -75,6 +76,19 @@ export function Numbers({ me }: { me: Me }) {
       () => setSavingTyping(null),
     );
   }
+  // 58-inbox-queues criterion 3
+  const [queues, setQueues] = useState<Queue[]>([]);
+  useEffect(() => {
+    api<Queue[]>('/queues').then(setQueues, () => undefined);
+  }, []);
+  const [savingQueue, setSavingQueue] = useState<string | null>(null);
+  function setQueue(id: string, queueId: string | null) {
+    if (savingQueue) return;
+    setSavingQueue(id);
+    void run(() => api(`/numbers/${id}`, { method: 'PATCH', body: { queueId } })).finally(() =>
+      setSavingQueue(null),
+    );
+  }
   const shown = numbers?.find((n) => n.id === details) ?? null;
 
   function start(id: string) {
@@ -121,6 +135,7 @@ export function Numbers({ me }: { me: Me }) {
           <div className="number-cards">
             {numbers.map((n) => {
               const p = progress.byNumber.get(n.id);
+              const own = queues.filter((q) => q.companyId === n.company.id);
               return (
                 <Card
                   key={n.id}
@@ -187,6 +202,32 @@ export function Numbers({ me }: { me: Me }) {
                         )}
                       </dd>
                     </div>
+                    {(own.length > 0 || n.canManage) && (
+                      <div>
+                        <dt>Fila</dt>
+                        <dd>
+                          {!n.canManage ? (
+                            (own.find((q) => q.id === n.queueId)?.name ?? 'Sem fila')
+                          ) : own.length === 0 ? (
+                            <a href="/team?tab=queues">Criar fila</a>
+                          ) : (
+                            <select
+                              aria-label={`Fila: ${n.label}`}
+                              value={n.queueId ?? ''}
+                              disabled={savingQueue === n.id}
+                              onChange={(e) => setQueue(n.id, e.target.value || null)}
+                            >
+                              <option value="">Sem fila</option>
+                              {own.map((q) => (
+                                <option key={q.id} value={q.id}>
+                                  {q.name}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </dd>
+                      </div>
+                    )}
                     <div>
                       <dt>Última atividade</dt>
                       <dd>{n.lastSeenAt ? timeLabel(n.lastSeenAt) : '-'}</dd>

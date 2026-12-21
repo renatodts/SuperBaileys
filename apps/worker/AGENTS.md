@@ -13,6 +13,7 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 - `src/bot-ai.ts` - consumer of `bot-ai`: calls a model for AI turns; also `bot.mcp`, the deferred
   MCP writes of a committed planned turn (AD-072)
 - `src/bot-mcp.ts` - MCP tools of an AI turn: one session per server, write ledger, global daily limit (AD-052)
+- `src/inbox-distribute.ts` - scheduled `inbox-distribute` sweep: round-robin of the inbox queues (AD-074)
 - `src/bot-hooks.ts` - consumer of `bot-hooks`: starts a webhook's flow, or asks for a number lookup first (AD-070)
 - `src/bot-http.ts` - consumer of `bot-http`: the call of an HTTP step, per-company limits (AD-066)
 - `src/transcribe.ts` - consumer of `transcribe`: sends a stored audio to the company's AI connection (AD-046)
