@@ -1,0 +1,40 @@
+# apps/wa-gateway
+
+Holds the Baileys WhatsApp sessions. It translates WhatsApp into the events of
+`@superbaileys/shared` and those events back into WhatsApp: sends, read receipts and media
+downloads. It stores nothing about messages; every rule about what is stored lives in the worker.
+
+## Entry files
+
+- `src/main.ts` - boot, health server on `PORT` (3003)
+- `src/manager.ts` - reconciles `wa_numbers.desired_state` with held sessions (AD-009)
+- `src/session.ts` - one number: lock, socket, credentials, consumers of `wa-send-<numberId>`,
+  `wa-media-<numberId>`, `wa-read-<numberId>`
+- `src/lock.ts` - Redis lock `wa:lock:<numberId>` and its renewal
+- `src/socket.ts` - the only `baileys` import; tests swap in a fake
+- `src/normalize.ts` - WhatsApp message to inbound event (one-to-one chats only)
+- `src/publisher.ts` - publishes `wa-session-status`, `wa-inbound`, `wa-message-update`
+- `src/auth-store.ts` - encrypted credentials in `wa_auth_keys` (AD-010)
+- `src/media.ts`, `src/policy.ts` - media download to S3; reconnect policy
+
+## Rules that bind it
+
+- AD-012 - `baileys` pinned exactly and imported only here; real-phone check before go-live
+- AD-009 - intent in the database, Redis pub/sub only nudges; one owner per number
+- AD-010 - credentials encrypted per value; changing `APP_SECRET` means relinking
+- AD-011 - event contracts, at-most-once sends, `emitOwnEvents: false`
+- AD-019, AD-020 - media fetched here, stored at the AD-020 key layout
+- Index and full text: [decisions](../../docs/decisions.md)
+
+## How to test it
+
+- `pnpm --filter @superbaileys/wa-gateway test`; needs Postgres and Redis
+- WhatsApp is unreachable from the sandbox: use the FakeSocket harness `test/harness.ts`
+- A Baileys upgrade or any change to what reaches WhatsApp needs the README real-phone check
+  ([go-live check](../../README.md#go-live-check-with-a-real-phone)), run by Renato
+
+## Do not
+
+- Do not import `baileys` anywhere else or bump it without the real-phone check
+- Do not write conversation or message rows here
+- Do not log message content, phone numbers in full, or credentials

@@ -9,19 +9,23 @@ shared inbox, CRM, sales pipeline and an optional bot. WhatsApp is reached throu
 ```
 apps/
   web          panel (Next.js)
-  api          REST + WebSocket (Fastify); migrates the database on boot
-  worker       queues: bot, sends, scheduled jobs (BullMQ)
-  wa-gateway   Baileys sessions
+  api          REST + Server-Sent Events (Fastify); migrates the database on boot; operator CLIs
+  worker       queue consumers: inbox, bot, AI turns, expiries (BullMQ)
+  wa-gateway   Baileys sessions, sends, media download
 packages/
   config       env validation, logger with secret redaction, health helpers
-  db           Drizzle schema, migrations, tenant isolation (RLS), super-admin bootstrap
-  shared       queue names and zod job schemas
-  channel      channel interface and the Baileys adapter
-  bot-engine   flow execution, later AI agents
-  ui           panel components
+  db           Drizzle schema, migrations, tenant isolation (RLS), every domain rule
+  shared       queue names, zod job schemas, realtime events
+  bot-engine   flow execution, AI prompt and tools (pure)
+  ai           model provider client, tool loop, SSRF guard, web tools
+  channel      placeholder (Baileys lives only in apps/wa-gateway)
+  ui           placeholder (panel components live in apps/web)
+e2e/           browser tests (Playwright)
+docs/          architecture, decisions index, patterns, side-effects checklist
 ```
 
-Specs and decisions: `.specs/STATE.md` and `.specs/features/<feature>/plan.md`.
+Coding agents start at [AGENTS.md](AGENTS.md). Specs and decisions: `.specs/STATE.md` and
+`.specs/features/<feature>/plan.md`.
 
 ## Develop
 

@@ -1,0 +1,44 @@
+# packages/db
+
+The schema (Drizzle), the migrations, tenant isolation (row level security), the runtime role and
+every domain rule: inbox, accounts, CRM, sales, bots, AI. The api routes, the worker and the CLIs
+all call these functions, so a rule is written once and tested here.
+
+## Entry files
+
+- `src/schema.ts` - every table; `migrations/` - generated SQL plus hand-written RLS/FK files
+- `src/tenant.ts` - `withTenant(db, ctx, fn)` (request path) and `withSystem(ownerDb, fn)` (instance work)
+- `src/roles.ts`, `src/migrate.ts`, `src/rls-coverage.ts` - runtime role, migrations, RLS gap finder
+- `src/accounts.ts` - agencies, companies, members, invitations, `audit()` rows
+- `src/inbox.ts` - conversations, messages, `InboxError`; `src/wa.ts` - numbers and WhatsApp events
+- `src/contacts.ts`, `contacts-csv.ts`, `phone.ts` - CRM; `src/deals.ts` - sales funnel
+- `src/bot.ts`, `bot-agents.ts`, `bot-ai.ts` - bots; `src/ai.ts`, `ai-crm.ts`, `ai-skills.ts`, `ai-tools.ts` - AI
+- `test/helpers.ts` - exported as `@superbaileys/db/testing`: a fresh database per test file
+
+## Rules that bind it
+
+- AD-003 - every table under `agencies` has `agency_id`, forced RLS and a policy; company tables
+  check `app_company_visible`; `findRlsGaps` must stay empty
+- AD-018, AD-024 - tenant context and manage scope
+- AD-025 - `audit_log` append-only, actions `<entity>.<verb>`
+- AD-028, AD-029, AD-032..AD-038 - the rules of each area
+- Imports only `@superbaileys/ai/rules` from the AI package, never its client (no undici in the worker or gateway bundle)
+- Index and full text: [decisions](../../docs/decisions.md)
+
+## How to change it
+
+New table or column: edit `src/schema.ts`, run `pnpm db:generate`, then add a hand-written
+migration for RLS, policies, composite tenant FKs and CHECKs (copy `migrations/0021_ai_tools_rls.sql`).
+Details: [backend patterns](../../docs/patterns/backend.md#a-new-table).
+
+## How to test it
+
+- `pnpm --filter @superbaileys/db test`; needs Postgres (`pnpm infra:up`); files run one at a
+  time (they share the cluster-wide app role, whose password tests reset to `testAppPassword1`)
+- Each rule has its test in `test/<area>.test.ts`, both sides of every filter and limit
+
+## Do not
+
+- Do not use the owner connection on a request path (it bypasses RLS)
+- Do not let `detail` of an audit row hold tokens, codes, passwords or message text
+- Do not edit a migration that already ran in production: add a new one

@@ -1,0 +1,60 @@
+# apps/web
+
+The panel: Next.js 16 App Router, React 19, no UI library. Server components read the session
+through the api (`lib/server.ts`); client components call the api through the `/api/*` proxy
+(`lib/client.ts`). All user-facing text is Portuguese.
+
+## Entry files
+
+- `app/<route>/page.tsx` - routes: `/` (inbox), `/contacts`, `/sales`, `/bots` (and `ai`,
+  `connections`, `skills`), `/numbers`, `/team`, `/admin`, `/profile`, `/status`, `/setup`,
+  `/login`, `/invite/[token]`, `/reset/[token]`
+- `app/api/[...path]/route.ts` - the proxy to `API_INTERNAL_URL` (AD-017)
+- `app/ui.tsx` - `Modal`, `useRunner`, `ErrorLine`, `Tabs`; `app/visual.tsx` - `Icon`;
+  `app/keys.tsx` - `Tip` and keycaps; `app/chrome.tsx` - the shell; `app/audit.tsx` - Auditoria
+- `app/base.css` (tokens, the "Glass" look) plus one CSS file per area
+- `lib/` - pure logic the tests reach: `client.ts`, `server.ts`, `shortcuts.ts`, and one module per
+  area (`accounts.ts`, `crm.ts`, `sales.ts`, `bots.ts`, `ai.ts`, ...) with its Portuguese texts
+
+## Rules that bind it
+
+- AD-037 - every screen follows [ui-guidelines](../../.specs/ui-guidelines.md): focus,
+  shortcuts only in `lib/shortcuts.ts`, tooltips via `Tip`, tokens from `base.css`
+- AD-017 - the browser talks only to `/api`; `api()` sends `x-sb-csrf: 1`
+- AD-016 - realtime: listen to `/api/events`, refetch on the event's ids
+- AD-026 - white-label: brand from the host
+- Index and full text: [decisions](../../docs/decisions.md)
+
+## How to test it
+
+- `pnpm --filter @superbaileys/web test` - vitest on `lib/` (and SSR of a component when needed)
+- Screens: use them in a browser at 1280x800 and 390x844, then `pnpm e2e` ([e2e](../../e2e/AGENTS.md))
+- `pnpm dev`; open `http://localhost:3000` (not 127.0.0.1: the dev client is blocked there)
+- Patterns: [web patterns](../../docs/patterns/web.md)
+
+## Do not
+
+- Do not put an outcome rule (filter, sort, count, permission) only in a component
+- Do not show "Salvo" or a done state before the api answered OK
+- Do not use a raw colour, a new icon set or a dialog other than `Modal`
+- Do not register a key outside `lib/shortcuts.ts`
+- Do not remove the two blocks below: `next dev` writes them (committing them keeps the tree clean)
+- Do not act on a Next.js upgrade reminder inside a feature: note it as a dashboard Backlog idea
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

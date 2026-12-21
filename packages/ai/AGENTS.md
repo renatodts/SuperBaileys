@@ -1,0 +1,35 @@
+# packages/ai
+
+The only way out to model providers and the web: an OpenAI-compatible Chat Completions client
+over guarded `fetch` (undici), connection presets, error codes, the tool loop of one AI turn,
+and the page reader and web search used by the agents' tools.
+
+## Entry files
+
+- `src/index.ts` - root entry (with the network client): used by the api and the worker
+- `src/rules.ts` - entry `@superbaileys/ai/rules` with no network client: URL rules, errors, presets
+- `src/client.ts` - Chat Completions client; `src/presets.ts` - providers as data
+- `src/guard.ts` - SSRF guard: private, loopback, link-local and NAT64 addresses refused unless
+  the host is in `AI_PRIVATE_HOSTS`
+- `src/loop.ts` - call, run tools, call again until text or a route call
+- `src/web.ts` - "Ler página" and "Busca na web" (Tavily or SearXNG), guard with an empty private list
+- `src/errors.ts` - failure codes the web maps to Portuguese text
+
+## Rules that bind it
+
+- AD-034 - connections, keys encrypted (HKDF info `ai_connections/v1`), the guard
+- AD-036, AD-038 - turns, tools, limits; search key info `ai_settings/v1`
+- `packages/db` imports only `@superbaileys/ai/rules` (a db import of the root entry crashed the
+  gateway in production once)
+- Index and full text: [decisions](../../docs/decisions.md)
+
+## How to test it
+
+- `pnpm --filter @superbaileys/ai test` (local fake servers, no internet)
+- LiteLLM without a database answers a wrong key with 400 "No connected db.", not 401
+
+## Do not
+
+- Do not call a provider SDK or `fetch` around the guard
+- Do not log keys, prompts or model output
+- Do not add a paid service as a default (escalate to Renato)
