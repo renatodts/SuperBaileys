@@ -1,37 +1,46 @@
 'use client';
 
 import { ChipsInput, chipLabels, chipsOf, Switch } from '@superbaileys/ui';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type AgentDetail,
-  blankStep,
   botErrorText,
   cleanFlow,
   ENTRY_LABEL,
   type EntryMode,
   type Flow,
   HOURS_FORMAT_TEXT,
-  newStepId,
   PROBLEM_TEXT,
   type Problem,
   parseKeywords,
   parseRanges,
   RANGES_MAX,
   rangeError,
-  removeStep,
-  STEP_LABEL,
+  type SimState,
   type Step,
-  type StepType,
   unreachableSteps,
   WEEKDAYS,
 } from '../../../lib/bots';
+import {
+  type FlowLayout,
+  layoutOf,
+  type Positions,
+  pathLight,
+  positionsFor,
+  removeBlock,
+  sameLayout,
+  type Visit,
+  waitingStep,
+} from '../../../lib/canvas';
 import { ApiError, api } from '../../../lib/client';
 import type { FieldDef, TagDef } from '../../../lib/crm';
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
 import { ConfirmButton, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
-import { AiStepFields, BridgeFields, type Choice } from './ai-step';
+import type { Choice } from './ai-step';
+import { FlowCanvas, type PanelKind } from './canvas';
+import { StepFields } from './step-fields';
 import { Tester } from './tester';
 
 interface Draft {
@@ -47,12 +56,15 @@ interface Draft {
   delayMin: string;
   delayMax: string;
   keywords: string[];
+  /** Where the canvas draws each block (49-flow-canvas criterion 9). */
+  positions: Positions;
 }
 
 function draftOf(a: AgentDetail): Draft {
   return {
     name: a.name,
     flow: structuredClone(a.flow),
+    positions: positionsFor(a.flow, a.layout),
     mode: a.entry.mode,
     minutes: String(a.entry.minutes ?? 5),
     timezone: a.entry.timezone,
@@ -86,12 +98,22 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [linked, setLinked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [panel, setPanel] = useState<PanelKind | null>(null);
+  const [testPath, setTestPath] = useState<Visit[]>([]);
+  const [testState, setTestState] = useState<SimState | null>(null);
+  /** The layout as loaded or last saved: "Salvar" sends `layout` only when it differs. */
+  const savedLayout = useRef<FlowLayout | null>(null);
+  /** The flow as loaded or last saved (JSON): a move-only save leaves `flow_version` alone. */
+  const savedFlow = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const a = await api<AgentDetail>(`/bot-agents/${id}`);
       setAgent(a);
-      setDraft(draftOf(a));
+      const d = draftOf(a);
+      setDraft(d);
+      savedLayout.current = layoutOf(d.flow, d.positions);
+      savedFlow.current = JSON.stringify(cleanFlow(d.flow));
       setLinked(new Set(a.numbers.map((n) => n.id)));
       setFailed(false);
       const [t, f] = await Promise.all([
@@ -151,9 +173,19 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     setDraft({ ...draft, ...patch });
     setNotice(null);
   };
-  const setFlow = (flow: Flow) => set({ flow });
-  const setStep = (stepId: string, step: Step) =>
+  /** A flow edit clears the test's light (49-flow-canvas criterion 11). */
+  const setFlow = (flow: Flow, positions: Positions = draft.positions) => {
+    if (flow !== draft.flow) {
+      setTestPath([]);
+      setTestState(null);
+    }
+    set({ flow, positions });
+  };
+  const setStep = (stepId: string, step: Step) => {
+    // an edit answers that block's problems until the next save or test (criterion 8)
+    setProblems((ps) => ps.filter((p) => p.stepId !== stepId));
     setFlow({ ...draft.flow, steps: { ...draft.flow.steps, [stepId]: step } });
+  };
 
   async function run(fn: () => Promise<void>, ok: string) {
     setError(null);
@@ -183,13 +215,19 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       }
       if (r.length > 0) hours[d.key] = r;
     }
+    const flow = cleanFlow(draft.flow);
+    const layout = layoutOf(flow, draft.positions);
+    const layoutChanged = !savedLayout.current || !sameLayout(layout, savedLayout.current);
+    const flowJson = JSON.stringify(flow);
+    const flowChanged = savedFlow.current !== flowJson;
     await run(async () => {
       setProblems([]);
       await api(`/bot-agents/${id}`, {
         method: 'PATCH',
         body: {
           name: draft.name,
-          flow: cleanFlow(draft.flow),
+          ...(flowChanged ? { flow } : {}),
+          ...(layoutChanged ? { layout } : {}),
           entry: {
             mode: draft.mode,
             ...(draft.mode === 'after_minutes' ? { minutes: Number(draft.minutes) } : {}),
@@ -209,6 +247,8 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
           handoffKeywords: parseKeywords(draft.keywords.join(',')),
         },
       });
+      savedLayout.current = layout;
+      savedFlow.current = flowJson;
       const a = await api<AgentDetail>(`/bot-agents/${id}`);
       setAgent(a);
     }, 'Salvo.');
@@ -240,17 +280,16 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     }, 'Excluído.');
   }
 
-  function addStep() {
-    if (!draft) return;
-    const stepId = newStepId(draft.flow);
-    setFlow({
-      ...draft.flow,
-      start: draft.flow.steps[draft.flow.start] ? draft.flow.start : stepId,
-      steps: { ...draft.flow.steps, [stepId]: blankStep('message') },
-    });
-  }
-
   const ids = orderedIds(draft.flow);
+  const nameOf = (list: { id: string; name: string }[]) =>
+    Object.fromEntries(list.map((x) => [x.id, x.name]));
+  const names = {
+    agents: nameOf(aiAgents),
+    flows: nameOf(flows),
+    tags: nameOf(tags),
+  };
+  const light = testPath.length ? pathLight(draft.flow, testPath) : null;
+  const waiting = waitingStep(draft.flow, testState);
   const orphans = unreachableSteps(draft.flow);
   const canManage = agent.canManage;
   const flowProblems = problems.filter((p) => !p.stepId);
@@ -471,49 +510,96 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
           )}
         </section>
 
-        <div className="flow-layout">
-          <section className="flow" aria-label="Fluxo">
-            <h2>Fluxo</h2>
-            {flowProblems.map((p) => (
-              <p key={p.code} className="error">
-                {PROBLEM_TEXT[p.code] ?? p.code}
-              </p>
-            ))}
-            {ids.length === 0 && <p className="empty">Nenhum passo. Adicione o primeiro.</p>}
-            <ol className="steps">
-              {ids.map((stepId) => (
-                <StepCard
-                  key={stepId}
-                  id={stepId}
-                  step={draft.flow.steps[stepId] as Step}
-                  isStart={draft.flow.start === stepId}
-                  unreachable={orphans.includes(stepId)}
-                  ids={ids}
-                  tags={tags}
-                  fields={fields}
-                  aiAgents={aiAgents}
-                  flows={flows}
-                  maxMessages={Number(draft.maxMessages) || 20}
-                  problems={problems.filter((p) => p.stepId === stepId)}
-                  onChange={(s) => setStep(stepId, s)}
-                  onStart={() => setFlow({ ...draft.flow, start: stepId })}
-                  onRemove={() => setFlow(removeStep(draft.flow, stepId))}
-                />
-              ))}
-            </ol>
-            {canManage && (
-              <button type="button" onClick={addStep}>
-                <Icon name="plus" size={16} /> Adicionar passo
-              </button>
-            )}
-          </section>
-          <Tester
-            companyId={agent.companyId}
+        <section className="flow" aria-label="Fluxo">
+          <h2>Fluxo</h2>
+          {flowProblems.map((p) => (
+            <p key={p.code} className="error">
+              {PROBLEM_TEXT[p.code] ?? p.code}
+            </p>
+          ))}
+          <FlowCanvas
             flow={draft.flow}
-            maxMessages={Number(draft.maxMessages) || 20}
-            keywords={parseKeywords(draft.keywords.join(','))}
+            positions={draft.positions}
+            onChange={(f, p) => setFlow(f, p)}
+            problems={problems}
+            names={names}
+            entryText={`Quando entra: ${ENTRY_LABEL[draft.mode]}`}
+            canManage={canManage}
+            highlight={light}
+            waiting={waiting}
+            panel={panel}
+            onPanel={setPanel}
+            renderStep={(stepId) => (
+              <StepFields
+                id={stepId}
+                step={draft.flow.steps[stepId] as Step}
+                isStart={draft.flow.start === stepId}
+                unreachable={orphans.includes(stepId)}
+                ids={ids}
+                tags={tags}
+                fields={fields}
+                aiAgents={aiAgents}
+                flows={flows}
+                maxMessages={Number(draft.maxMessages) || 20}
+                problems={problems.filter((p) => p.stepId === stepId)}
+                readOnly={!canManage}
+                onChange={(s) => setStep(stepId, s)}
+                onStart={() => setFlow({ ...draft.flow, start: stepId })}
+                onRemove={() => {
+                  const r = removeBlock(draft.flow, draft.positions, stepId);
+                  setPanel(null);
+                  setFlow(r.flow, r.positions);
+                }}
+              />
+            )}
+            trigger={
+              <fieldset className="step-fields" disabled={!canManage}>
+                <legend className="sr">Gatilho</legend>
+                <label>
+                  Quando entra
+                  <select
+                    value={draft.mode}
+                    onChange={(e) => set({ mode: e.target.value as EntryMode })}
+                  >
+                    {(Object.keys(ENTRY_LABEL) as EntryMode[]).map((m) => (
+                      <option key={m} value={m}>
+                        {ENTRY_LABEL[m]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Começa em
+                  <select
+                    value={draft.flow.steps[draft.flow.start] ? draft.flow.start : ''}
+                    onChange={(e) => setFlow({ ...draft.flow, start: e.target.value })}
+                  >
+                    <option value="">Escolha um passo</option>
+                    {ids.map((i) => (
+                      <option key={i} value={i}>
+                        {i}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </fieldset>
+            }
+            tester={
+              <Tester
+                companyId={agent.companyId}
+                flow={draft.flow}
+                maxMessages={Number(draft.maxMessages) || 20}
+                keywords={parseKeywords(draft.keywords.join(','))}
+                onTurn={(path, state, first) => {
+                  setTestPath((t) => (first ? path : [...t, ...path]));
+                  setTestState(state);
+                }}
+                onProblems={setProblems}
+                onShowFlow={() => setPanel(null)}
+              />
+            }
           />
-        </div>
+        </section>
 
         {canManage && (
           <section aria-label="Excluir agente" className="danger-zone">
@@ -531,439 +617,5 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
         )}
       </main>
     </div>
-  );
-}
-
-function NextSelect({
-  label,
-  value,
-  ids,
-  self,
-  optional,
-  onChange,
-}: {
-  label: string;
-  value: string | undefined;
-  ids: string[];
-  self: string;
-  optional?: boolean;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <label>
-      {label}
-      <select value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
-        <option value="">
-          {optional ? 'Fim do fluxo (atendente assume)' : 'Escolha um passo'}
-        </option>
-        {ids
-          .filter((i) => i !== self)
-          .map((i) => (
-            <option key={i} value={i}>
-              {i}
-            </option>
-          ))}
-      </select>
-    </label>
-  );
-}
-
-function StepCard({
-  id,
-  step,
-  isStart,
-  unreachable,
-  ids,
-  tags,
-  fields,
-  aiAgents,
-  flows,
-  maxMessages,
-  problems,
-  onChange,
-  onStart,
-  onRemove,
-}: {
-  id: string;
-  step: Step;
-  isStart: boolean;
-  unreachable: boolean;
-  ids: string[];
-  tags: TagDef[];
-  fields: FieldDef[];
-  aiAgents: Choice[];
-  flows: Choice[];
-  maxMessages: number;
-  problems: Problem[];
-  onChange: (s: Step) => void;
-  onStart: () => void;
-  onRemove: () => void;
-}) {
-  const text = (
-    label: string,
-    value: string | undefined,
-    required: boolean,
-    set: (v: string) => void,
-  ) => (
-    <label className="wide">
-      {label}
-      <textarea
-        rows={3}
-        maxLength={4096}
-        value={value ?? ''}
-        required={required}
-        onChange={(e) => set(e.target.value)}
-      />
-    </label>
-  );
-  return (
-    <li className={problems.length > 0 ? 'step bad' : 'step'} aria-label={`Passo ${id}`}>
-      <header>
-        <strong>{id}</strong>
-        {isStart ? (
-          <span className="badge">Início</span>
-        ) : (
-          <button type="button" className="link" onClick={onStart}>
-            Começar aqui
-          </button>
-        )}
-        <select
-          aria-label="Tipo do passo"
-          value={step.type}
-          onChange={(e) => onChange(blankStep(e.target.value as StepType, step))}
-        >
-          {(Object.keys(STEP_LABEL) as StepType[]).map((t) => (
-            <option key={t} value={t}>
-              {STEP_LABEL[t]}
-            </option>
-          ))}
-        </select>
-        <button type="button" className="link" onClick={onRemove}>
-          Remover
-        </button>
-      </header>
-      {unreachable && (
-        <p className="step-warn" role="status">
-          Nenhum passo leva a este. Ele fica salvo, mas o bot nunca chega aqui.
-        </p>
-      )}
-      {problems.map((p) => (
-        <p key={p.code} className="error">
-          {PROBLEM_TEXT[p.code] ?? p.code}
-        </p>
-      ))}
-      <div className="bot-grid">
-        {step.type === 'message' && (
-          <>
-            {text('Texto', step.text, true, (v) => onChange({ ...step, text: v }))}
-            <NextSelect
-              label="Vai para"
-              value={step.next}
-              ids={ids}
-              self={id}
-              optional
-              onChange={(v) => onChange({ ...step, next: v })}
-            />
-          </>
-        )}
-        {step.type === 'menu' && (
-          <>
-            {text('Pergunta do menu', step.text, true, (v) => onChange({ ...step, text: v }))}
-            <div className="wide options">
-              {step.options.map((o, i) => (
-                <div className="option" key={`${id}-${i.toString()}`}>
-                  <span className="muted">{i + 1}.</span>
-                  <input
-                    aria-label={`Opção ${i + 1}`}
-                    value={o.label}
-                    maxLength={60}
-                    placeholder="Texto da opção"
-                    onChange={(e) =>
-                      onChange({
-                        ...step,
-                        options: step.options.map((x, j) =>
-                          j === i ? { ...x, label: e.target.value } : x,
-                        ),
-                      })
-                    }
-                  />
-                  <NextSelect
-                    label="Vai para"
-                    value={o.next}
-                    ids={ids}
-                    self={id}
-                    onChange={(v) =>
-                      onChange({
-                        ...step,
-                        options: step.options.map((x, j) => (j === i ? { ...x, next: v } : x)),
-                      })
-                    }
-                  />
-                  <button
-                    type="button"
-                    className="link"
-                    disabled={step.options.length <= 1}
-                    onClick={() =>
-                      onChange({ ...step, options: step.options.filter((_, j) => j !== i) })
-                    }
-                  >
-                    Remover opção
-                  </button>
-                </div>
-              ))}
-              {step.options.length < 10 && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onChange({ ...step, options: [...step.options, { label: '', next: '' }] })
-                  }
-                >
-                  Adicionar opção
-                </button>
-              )}
-            </div>
-            {text('Resposta quando o cliente erra a opção (opcional)', step.invalid, false, (v) =>
-              onChange({ ...step, invalid: v }),
-            )}
-          </>
-        )}
-        {step.type === 'question' && (
-          <>
-            {text('Pergunta', step.text, true, (v) => onChange({ ...step, text: v }))}
-            <label>
-              Guardar a resposta em
-              <select
-                value={
-                  step.save.to === 'field'
-                    ? `field:${step.save.key}`
-                    : step.save.to === 'var'
-                      ? 'var'
-                      : 'name'
-                }
-                onChange={(e) => {
-                  const v = e.target.value;
-                  onChange({
-                    ...step,
-                    save:
-                      v === 'name'
-                        ? { to: 'name' }
-                        : v === 'var'
-                          ? { to: 'var', name: 'resposta' }
-                          : { to: 'field', key: v.slice(6) },
-                  });
-                }}
-              >
-                <option value="name">Nome do contato</option>
-                {fields.map((f) => (
-                  <option key={f.key} value={`field:${f.key}`}>
-                    Campo: {f.label}
-                  </option>
-                ))}
-                <option value="var">Variável do atendimento</option>
-              </select>
-            </label>
-            {step.save.to === 'var' && (
-              <label>
-                Nome da variável (use {'{{nome_da_variavel}}'} nos textos)
-                <input
-                  value={step.save.name}
-                  maxLength={40}
-                  pattern="[a-z][a-z0-9_]*"
-                  onChange={(e) =>
-                    onChange({ ...step, save: { to: 'var', name: e.target.value.toLowerCase() } })
-                  }
-                />
-              </label>
-            )}
-            <NextSelect
-              label="Vai para"
-              value={step.next}
-              ids={ids}
-              self={id}
-              optional
-              onChange={(v) => onChange({ ...step, next: v })}
-            />
-          </>
-        )}
-        {step.type === 'condition' && (
-          <>
-            <label>
-              Verificar
-              <select
-                value={step.when.source}
-                onChange={(e) => {
-                  const source = e.target.value as 'var' | 'field' | 'name' | 'tag';
-                  onChange({
-                    ...step,
-                    when: {
-                      source,
-                      key: '',
-                      op: source === 'tag' ? 'has_tag' : 'equals',
-                      value: '',
-                    },
-                  });
-                }}
-              >
-                <option value="var">Variável</option>
-                <option value="field">Campo do contato</option>
-                <option value="name">Nome do contato</option>
-                <option value="tag">Etiqueta do contato</option>
-              </select>
-            </label>
-            {step.when.source === 'var' && (
-              <label>
-                Variável
-                <input
-                  value={step.when.key ?? ''}
-                  onChange={(e) =>
-                    onChange({ ...step, when: { ...step.when, key: e.target.value } })
-                  }
-                />
-              </label>
-            )}
-            {step.when.source === 'field' && (
-              <label>
-                Campo
-                <select
-                  value={step.when.key ?? ''}
-                  onChange={(e) =>
-                    onChange({ ...step, when: { ...step.when, key: e.target.value } })
-                  }
-                >
-                  <option value="">Escolha</option>
-                  {fields.map((f) => (
-                    <option key={f.key} value={f.key}>
-                      {f.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {step.when.source === 'tag' ? (
-              <label>
-                Tem a etiqueta
-                <select
-                  value={step.when.key ?? ''}
-                  onChange={(e) =>
-                    onChange({
-                      ...step,
-                      when: { ...step.when, key: e.target.value, op: 'has_tag' },
-                    })
-                  }
-                >
-                  <option value="">Escolha</option>
-                  {tags.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <>
-                <label>
-                  Regra
-                  <select
-                    value={step.when.op}
-                    onChange={(e) =>
-                      onChange({
-                        ...step,
-                        when: {
-                          ...step.when,
-                          op: e.target.value as 'equals' | 'contains' | 'filled',
-                        },
-                      })
-                    }
-                  >
-                    <option value="equals">é igual a</option>
-                    <option value="contains">contém</option>
-                    <option value="filled">está preenchido</option>
-                  </select>
-                </label>
-                {step.when.op !== 'filled' && (
-                  <label>
-                    Valor
-                    <input
-                      value={step.when.value ?? ''}
-                      maxLength={200}
-                      onChange={(e) =>
-                        onChange({ ...step, when: { ...step.when, value: e.target.value } })
-                      }
-                    />
-                  </label>
-                )}
-              </>
-            )}
-            <NextSelect
-              label="Se sim, vai para"
-              value={step.yes}
-              ids={ids}
-              self={id}
-              onChange={(v) => onChange({ ...step, yes: v })}
-            />
-            <NextSelect
-              label="Se não, vai para"
-              value={step.no}
-              ids={ids}
-              self={id}
-              onChange={(v) => onChange({ ...step, no: v })}
-            />
-          </>
-        )}
-        {step.type === 'tag' && (
-          <>
-            <label>
-              Adicionar a etiqueta
-              <select
-                value={step.tagId}
-                onChange={(e) => onChange({ ...step, tagId: e.target.value })}
-              >
-                <option value="">Escolha</option>
-                {tags.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <NextSelect
-              label="Vai para"
-              value={step.next}
-              ids={ids}
-              self={id}
-              optional
-              onChange={(v) => onChange({ ...step, next: v })}
-            />
-          </>
-        )}
-        {step.type === 'ai' && (
-          <AiStepFields
-            id={id}
-            step={step}
-            ids={ids}
-            aiAgents={aiAgents}
-            maxMessages={maxMessages}
-            onChange={onChange}
-          />
-        )}
-        {step.type === 'bridge' && <BridgeFields step={step} flows={flows} onChange={onChange} />}
-        {step.type === 'handoff' &&
-          text('Mensagem antes de transferir (opcional)', step.text, false, (v) =>
-            onChange({ ...step, text: v }),
-          )}
-        {step.type === 'end' && (
-          <>
-            {text('Mensagem de despedida (opcional)', step.text, false, (v) =>
-              onChange({ ...step, text: v }),
-            )}
-            <Switch
-              label="Resolver a conversa"
-              checked={step.resolve === true}
-              onChange={(next) => onChange({ ...step, resolve: next })}
-            />
-          </>
-        )}
-      </div>
-    </li>
   );
 }

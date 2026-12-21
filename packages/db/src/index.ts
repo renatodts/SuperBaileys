@@ -17,6 +17,7 @@ export * from './client.js';
 export * from './contacts.js';
 export * from './contacts-csv.js';
 export * from './deals.js';
+export * from './flow-layout.js';
 export * from './group-bots.js';
 export * from './groups.js';
 export * from './history.js';

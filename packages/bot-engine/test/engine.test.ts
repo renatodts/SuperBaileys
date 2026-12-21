@@ -48,6 +48,15 @@ describe('checkFlow (criterion 4)', () => {
     expect(r).toEqual({ ok: false, problems: [{ stepId: 'a', code: 'missing_step' }] });
   });
 
+  it('refuses step ids that name an Object.prototype member (49-flow-canvas review 8)', () => {
+    const steps: Flow['steps'] = Object.fromEntries([['constructor', { type: 'handoff' }]]);
+    const r = checkFlow(flow(steps));
+    expect(r.ok === false && r.problems).toContainEqual({
+      stepId: 'constructor',
+      code: 'invalid_step_id',
+    });
+  });
+
   it('names a missing start', () => {
     const r = checkFlow({ ...flow({ a: { type: 'handoff' } }), start: 'x' });
     expect(r.ok === false && r.problems).toEqual([{ code: 'missing_start' }]);

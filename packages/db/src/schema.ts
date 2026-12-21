@@ -667,6 +667,8 @@ export const botAgents = pgTable(
       .array()
       .notNull()
       .default(sql`'{atendente,humano,pessoa}'::text[]`),
+    /** Block positions of the flow canvas (49-flow-canvas door 1, AD-063); null = auto layout. */
+    layout: jsonb('layout'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
