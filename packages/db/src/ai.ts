@@ -949,3 +949,48 @@ export function checkTranscript(messages: TestMessage[]): void {
     throw new InboxError(400, 'invalid_messages');
   }
 }
+
+// ------------------------------------------------------------------ auto-fill switch (34-ai-extra-tools criterion 9)
+
+export interface AiAutofill {
+  companyId: string;
+  enabled: boolean;
+}
+
+/** The company's "Preenchimento automático pela IA" (admins of the company and masters). */
+export async function getAiAutofill(tx: Tx, a: AiActor, companyId: string): Promise<AiAutofill> {
+  requireAdminOf(a, companyId);
+  const [co] = await tx
+    .select({ id: companies.id, enabled: companies.aiAutofill })
+    .from(companies)
+    .where(eq(companies.id, companyId));
+  if (!co) throw new InboxError(404, 'not_found');
+  return { companyId: co.id, enabled: co.enabled };
+}
+
+/** Saves the switch; a real change writes one `company.ai_autofill` audit row. */
+export async function putAiAutofill(
+  tx: Tx,
+  a: AiActor,
+  companyId: string,
+  enabled: boolean,
+): Promise<AiAutofill> {
+  requireAdminOf(a, companyId);
+  const [co] = await tx.select().from(companies).where(eq(companies.id, companyId)).for('update');
+  if (!co) throw new InboxError(404, 'not_found');
+  if (co.aiAutofill !== enabled) {
+    await tx
+      .update(companies)
+      .set({ aiAutofill: enabled, updatedAt: new Date() })
+      .where(eq(companies.id, companyId));
+    await audit(tx, a, {
+      agencyId: co.agencyId,
+      companyId: co.id,
+      action: 'company.ai_autofill',
+      targetType: 'company',
+      targetId: co.id,
+      detail: { from: co.aiAutofill, to: enabled },
+    });
+  }
+  return { companyId: co.id, enabled };
+}

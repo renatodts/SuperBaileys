@@ -1411,14 +1411,27 @@ export function Bubble({
   onTranscribe?: (() => Promise<string | null>) | undefined;
 }) {
   if (m.kind === 'event') return <div className="event">{eventText(m.event)}</div>;
-  const cls = m.kind === 'note' ? 'bubble note' : m.direction === 'out' ? 'bubble out' : 'bubble';
+  const aiNote = m.kind === 'note' && m.author.type === 'bot' && !!m.author.flow;
+  const cls =
+    m.kind === 'note'
+      ? aiNote
+        ? 'bubble note ai'
+        : 'bubble note'
+      : m.direction === 'out'
+        ? 'bubble out'
+        : 'bubble';
   const label = kindLabel(m);
   return (
     <div className={`${cls}${m.callsBusiness ? ' calls-business' : ''}`}>
       {showSender && m.sender && <div className="sender">{m.sender.name}</div>}
       {m.kind === 'note' && (
         <div className="label">
-          Nota interna · {m.author.type === 'bot' ? 'Bot' : m.author.name}
+          Nota interna ·{' '}
+          {aiNote
+            ? `${m.author.name ?? 'Bot'} · fluxo ${m.author.flow}`
+            : m.author.type === 'bot'
+              ? 'Bot'
+              : m.author.name}
         </div>
       )}
       {m.direction === 'out' && m.author.type === 'bot' && (

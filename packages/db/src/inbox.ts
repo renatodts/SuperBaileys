@@ -1584,7 +1584,8 @@ export async function getConversation(
 export interface TimelineItem {
   id: string;
   direction: 'in' | 'out' | 'internal';
-  author: { type: string; id: string | null; name: string | null };
+  /** `flow`: the flow of an AI agent's note (34-ai-extra-tools criterion 5), else null. */
+  author: { type: string; id: string | null; name: string | null; flow: string | null };
   kind: string;
   text: string | null;
   caption: string | null;
@@ -1730,7 +1731,11 @@ export async function listMessages(
       event?: string;
       /** 16-ai-step criterion 24: the AI agent that wrote a bot message */
       aiAgentName?: string;
+      /** 34-ai-extra-tools criterion 5: an AI agent's note, signed when it was written */
+      aiNote?: boolean;
+      flowName?: string;
     };
+    const aiNote = m.authorType === 'bot' && m.kind === 'note' && p.aiNote === true;
     const counts = new Map<string, number>();
     for (const emoji of Object.values(p.reactions ?? {})) {
       counts.set(emoji, (counts.get(emoji) ?? 0) + 1);
@@ -1744,6 +1749,7 @@ export async function listMessages(
         type: m.authorType,
         id: m.authorUserId,
         name: m.authorType === 'bot' && p.aiAgentName ? p.aiAgentName : authorName,
+        flow: aiNote && typeof p.flowName === 'string' && p.flowName ? p.flowName : null,
       },
       kind: m.kind,
       text: deleted ? null : m.text,

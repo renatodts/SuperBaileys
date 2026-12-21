@@ -12,6 +12,7 @@ export const CRM_TOOLS = [
   'remover_etiqueta',
   'criar_negocio',
   'mover_negocio',
+  'nota_interna',
 ] as const;
 export const DEFAULT_TOOLS = ['data_hora', 'calculadora', 'ler_pagina', 'buscar_na_web'] as const;
 export const TOOL_IDS = [...CRM_TOOLS, ...DEFAULT_TOOLS] as const;
@@ -26,7 +27,20 @@ export const WRITE_TOOLS: readonly CrmTool[] = [
   'remover_etiqueta',
   'criar_negocio',
   'mover_negocio',
+  'nota_interna',
 ];
+/**
+ * The tools that fill the contact's record: a contact or company with auto-fill off never gets
+ * them offered (34-ai-extra-tools criterion 7, AD-051).
+ */
+export const AUTOFILL_TOOLS: readonly CrmTool[] = [
+  'salvar_campo',
+  'adicionar_etiqueta',
+  'remover_etiqueta',
+];
+/** Internal notes one run's AI may write, one per turn (34-ai-extra-tools criteria 3, 3a). */
+export const AI_NOTES_PER_RUN = 3;
+export const AI_NOTE_MAX = 1000;
 
 /** A tool result given to the model (criterion 8); a skill's content may be longer (H2). */
 export const TOOL_RESULT_MAX = 8000;
@@ -122,6 +136,14 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
       },
       ['etapa'],
     ),
+  },
+  nota_interna: {
+    label: 'Nota interna',
+    about: 'Escreve uma nota interna na conversa, que só a equipe vê.',
+    group: 'crm',
+    description:
+      'Escreve uma nota interna nesta conversa, que só a equipe vê (o cliente nunca vê). Use para deixar para o atendente um resumo curto do que o cliente precisa ou de algo importante. Nunca copie documentos, números de cartão, senhas ou códigos que o cliente enviou, e nunca prometa nada na nota. No máximo uma nota por resposta.',
+    parameters: obj({ texto: str('O texto da nota.') }, ['texto']),
   },
   data_hora: {
     label: 'Data e hora',

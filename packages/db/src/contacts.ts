@@ -183,7 +183,7 @@ export interface ContactConversation {
 
 export async function loadContact(tx: Tx, id: string) {
   const [row] = await tx
-    .select({ c: contacts, companyName: companies.name })
+    .select({ c: contacts, companyName: companies.name, companyAutofill: companies.aiAutofill })
     .from(contacts)
     .innerJoin(companies, eq(companies.id, contacts.companyId))
     .where(eq(contacts.id, id));
@@ -193,7 +193,7 @@ export async function loadContact(tx: Tx, id: string) {
 
 /** The contact page (criteria 8, 28). */
 export async function getContact(tx: Tx, id: string, actor: Actor) {
-  const { c, companyName } = await loadContact(tx, id);
+  const { c, companyName, companyAutofill } = await loadContact(tx, id);
   assertMember(actor, c.companyId);
   const owners = alias(users, 'owners');
   const convs = await tx
@@ -223,6 +223,9 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     onWhatsApp: !!(c.jid || c.lid),
     /** "Não usar bot" (11-bot criterion 30). */
     botDisabled: c.botDisabled,
+    /** 34-ai-extra-tools criteria 8, 8a: the contact's own switch and the company's. */
+    aiAutofillOff: c.aiAutofillOff,
+    companyAiAutofill: companyAutofill,
     tags: tags.get(id) ?? [],
     fields: c.customFields as Record<string, unknown>,
     definitions,

@@ -34,7 +34,7 @@ import {
 import { BOT_AI_QUEUE, type BotAi, botAiSchema, takeSlot } from '@superbaileys/shared';
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
-import { type BotDeliveryOptions, deliverBot } from './wa.js';
+import { type BotDeliveryOptions, conversationEvent, deliverBot } from './wa.js';
 
 // The "Chat com IA" turn (16-ai-step, AD-036): the only place of the worker that calls a model
 // (criterion 22). The answer is applied by `applyAiTurn`, which re-checks the run under lock.
@@ -149,6 +149,9 @@ export async function processBotAi(
     AI_SLOT_LIFETIME_MS,
   );
   if (!release) return { status: 'busy', calls: 0, tokens: 0 };
+  // a committed AI note is shown even when the turn stops, is stale or throws (34 break H1)
+  let noteAdded = false;
+  let published = false;
   try {
     const prepared = await prepareAiTurn(db, options.cipher, ref);
     if (prepared.kind === 'skip') return { status: 'skip', calls: 0, tokens: 0 };
@@ -177,6 +180,7 @@ export async function processBotAi(
       crm: async (tool, args) => {
         const r = await (io.crm ?? runCrmTool)(db, ref, call, tool, args);
         if (r.contactChanged) contactChanged = true;
+        if (r.noteAdded) noteAdded = true;
         return r;
       },
       readPage: async (url) => (io.readPage ? io.readPage(call, url) : UNAVAILABLE),
@@ -220,9 +224,13 @@ export async function processBotAi(
     const outcome =
       contactChanged && !applied.contactId ? { ...applied, contactId: call.contactId } : applied;
     await deliverBot(outcome, options);
+    if (outcome.changed) published = true;
     if ('error' in final) return { status: 'error', calls, tokens, code: final.error };
     return { status: final.choice.kind === 'reply' ? 'reply' : 'route', calls, tokens };
   } finally {
+    if (noteAdded && !published && options.realtime) {
+      await options.realtime(conversationEvent(ref, 'message')).catch(() => undefined);
+    }
     await release();
   }
 }
