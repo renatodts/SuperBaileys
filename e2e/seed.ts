@@ -334,7 +334,35 @@ try {
         at: hourAgo.toISOString(),
       }),
     ]);
+    // 32-chat-deals-ids: a buyer with more deals than one page (the test creates them).
+    const [contact5] = await tx
+      .insert(schema.contacts)
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        name: 'Eva Atacado',
+        phone: '5548936180005',
+        jid: '5548936180005@s.whatsapp.net',
+      })
+      .returning();
+    if (!contact5) throw new Error('seed');
+    const [conversation5] = await tx
+      .insert(schema.conversations)
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        waNumberId: number.id,
+        contactId: contact5.id,
+        status: 'resolved',
+        ownerType: 'none',
+        lastMessagePreview: 'Quero repetir o pedido',
+        lastMessageAt: new Date(Date.now() - 5 * 86_400_000),
+      })
+      .returning();
+    if (!conversation5) throw new Error('seed');
     return {
+      manyDealsContactId: contact5.id,
+      manyDealsConversationId: conversation5.id,
       audioConversationId: conversation4.id,
       historyConversationId: conversation3.id,
       secondConversationId: conversation2.id,
