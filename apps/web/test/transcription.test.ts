@@ -1,0 +1,18 @@
+import { describe, expect, it } from 'vitest';
+import { servesTranscription, suggestedModel } from '../lib/transcription';
+
+// 39-mistral-preset criterion 6: the transcription form's suggestion for a Mistral connection.
+
+describe('transcription settings per preset', () => {
+  it('suggests Voxtral for Mistral and keeps the existing suggestions', () => {
+    expect(suggestedModel('mistral')).toBe('voxtral-mini-latest');
+    expect(suggestedModel('groq')).toBe('whisper-large-v3-turbo');
+    expect(suggestedModel('openai')).toBe('gpt-transcribe');
+    expect(suggestedModel('custom')).toBe('');
+  });
+
+  it('counts Mistral among the presets that transcribe', () => {
+    expect(servesTranscription('mistral')).toBe(true);
+    expect(servesTranscription('anthropic')).toBe(false);
+  });
+});

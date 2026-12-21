@@ -180,8 +180,9 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
 - **Transcription** (`/bots/transcription`, AD-046) turns a company's received and sent voice
   notes into text under the player, and AI agents read that text instead of an audio placeholder.
   It is off until a company admin turns it on and picks one of the agency's AI connections that
-  serves OpenAI-compatible `/audio/transcriptions` (OpenAI, Groq, LiteLLM or a compatible server)
-  and a model (for example `whisper-large-v3-turbo` on Groq). Audios go to that provider; nothing
+  serves OpenAI-compatible `/audio/transcriptions` (OpenAI, Groq, Mistral AI, LiteLLM or a
+  compatible server) and a model (for example `whisper-large-v3-turbo` on Groq or
+  `voxtral-mini-latest` on Mistral AI, AD-055). Audios go to that provider; nothing
   else is contacted. Each connection has a monthly limit of audio minutes per company (default
   300; 0 blocks). Synced history is transcribed only when someone presses **Transcribe** on it.
   The worker reads audios from S3, so it needs the same `S3_*` variables as the gateway; without
@@ -192,13 +193,18 @@ Before enabling a bot on a client number, run step 7 of the [go-live check](#go-
 ## AI providers (connections and AI agents)
 
 Agency masters add the agency's AI providers in **Bots › AI connections** (13-ai-agents, AD-034):
-pick a preset (OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, LiteLLM, Ollama or any
-OpenAI-compatible URL), paste the agency's key and press **Test**. The key is stored encrypted with
+pick a preset (OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, Mistral AI, LiteLLM, Ollama or
+any OpenAI-compatible URL), paste the agency's key and press **Test**. The key is stored encrypted with
 `APP_SECRET` and only its last 4 characters are ever shown again. Each connection has a monthly token
 limit per company (default 2,000,000; 0 blocks), and the same page shows this month's use by company.
 Company admins then create **AI agents** (model, instructions, temperature, maximum tokens) and
 try them in the editor's **Test** chat. A flow's **AI chat** step hands a WhatsApp
 conversation to an agent ([Bots and AI agents](#bots-and-ai-agents)).
+A connection's preset cannot be changed later: a Mistral connection created as a custom URL must be
+created again with the Mistral AI preset to get its transcription settings (AD-055). Free provider
+plans (Mistral's "Experiment", Groq's free tier) have low rate limits and may use what they receive
+under their own terms; customer voice notes and messages are personal data, so choosing such a
+plan is the agency's call.
 
 Connections may only reach public addresses. To use a LiteLLM or Ollama running in this Compose stack,
 list its host name in `AI_PRIVATE_HOSTS` (e.g. `litellm,ollama`); nothing else on the internal
