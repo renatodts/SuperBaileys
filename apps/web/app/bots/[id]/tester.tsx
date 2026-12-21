@@ -18,6 +18,7 @@ import {
 } from '../../../lib/bots';
 import type { Visit } from '../../../lib/canvas';
 import { ApiError, api } from '../../../lib/client';
+import { simDealText } from '../../../lib/deal-step';
 
 interface Line {
   who: 'bot' | 'customer' | 'system';
@@ -91,6 +92,9 @@ export function Tester({
   const bridgeLines = (r: SimResult): Line[] =>
     (r.bridges ?? []).map((name) => ({ who: 'system', text: `Passou para o fluxo ${name}` }));
 
+  const dealLines = (r: SimResult): Line[] =>
+    (r.deals ?? []).map((d) => ({ who: 'system', text: simDealText(d) }));
+
   const transcriptOf = (all: Line[]) =>
     all
       .filter((l) => l.who !== 'system')
@@ -103,6 +107,7 @@ export function Tester({
       ...all,
       ...r.replies.map((t) => ({ who: 'bot' as const, text: t })),
       ...bridgeLines(r),
+      ...dealLines(r),
       ...endLine(r),
     ];
     setLines(next);
@@ -233,6 +238,7 @@ export function Tester({
         ...(input !== undefined ? [{ who: 'customer' as const, text: input }] : []),
         ...r.replies.map((t) => ({ who: 'bot' as const, text: t })),
         ...bridgeLines(r),
+        ...dealLines(r),
         ...endLine(r),
       ];
       const all = input === undefined ? next : [...lines, ...next];

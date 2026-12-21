@@ -40,16 +40,6 @@
   text-align: left;
   cursor: grab;
 }
-.cv-tile.soon,
-.cv-tile.soon:hover {
-  cursor: not-allowed;
-  color: var(--muted);
-  background: transparent;
-}
-.cv-tile .chip {
-  margin-left: auto;
-  font-size: 11px;
-}
 .cv-board {
   position: relative;
   flex: 1;

@@ -1,8 +1,10 @@
 import {
+  ACTIONS_KEPT,
   aiStepOf,
   answerTurn,
   CUSTOMER_ASKED_TEXT,
   checkFlow,
+  dealStepOf,
   type EndReason,
   emptyState,
   type Flow,
@@ -18,6 +20,7 @@ import {
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { type CrmCall, commitCrmCall, type DeferredCrm } from './ai-crm.js';
+import { applyDeals } from './bot-deal.js';
 import {
   type DeferredMcp,
   type McpSchedule,
@@ -137,6 +140,8 @@ export interface BotOutcome {
   changed: Changed | null;
   /** The contact's data changed (realtime `contact`). */
   contactId: string | null;
+  /** Deals a flow step created (realtime `deal`, 57-flow-deal-step criterion 5). */
+  deals?: { dealId: string; contactId: string }[];
 }
 
 export const none = (): BotOutcome => ({ sends: [], schedule: {}, changed: null, contactId: null });
@@ -241,7 +246,19 @@ export type BotEvent =
   | { event: 'bot_route'; agentName: string; aiAgentName: string; route: string }
   | { event: 'bot_bridge'; agentName: string; to: string }
   | { event: 'bot_tools'; agentName: string; aiAgentName: string; tools: string[] }
-  | { event: 'bot_http'; agentName: string; site: string; status?: number; error?: string };
+  | { event: 'bot_http'; agentName: string; site: string; status?: number; error?: string }
+  | {
+      /** 57-flow-deal-step criterion 12: created (`dealId`) or not created and why (`skipped`). */
+      event: 'bot_deal';
+      agentName: string;
+      title: string;
+      dealId?: string;
+      stage?: string;
+      valueCents?: number;
+      skipped?: 'limit' | 'duplicate' | 'no_stage' | 'failed';
+      /** What was left out or replaced, and why the AI filled nothing. */
+      notes?: string[];
+    };
 
 export async function event(tx: Tx, c: Conversation, payload: BotEvent) {
   await tx.insert(messages).values({
@@ -523,7 +540,7 @@ export async function runContext(tx: Tx, contact: Contact): Promise<RunContext> 
  * field or tag; a step that saves a field finds it missing and saves nothing.
  */
 export function groupRunContext(name: string | null): RunContext {
-  return { name, fields: {}, tagIds: new Set(), parseField: () => 'missing' };
+  return { name, fields: {}, tagIds: new Set(), parseField: () => 'missing', group: true };
 }
 
 /** Applies the flow's contact writes, recorded in the contact's history as the bot (criterion 26). */
@@ -825,6 +842,12 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   if (contact && !group && (await applyEffects(tx, contact, run.agentName, result.effects))) {
     out.contactId = contact.id;
   }
+  const made = group ? null : await applyDeals(tx, c, run, result.effects);
+  if (made && made.created.length > 0) out.deals = made.created;
+  if (made?.actions.length || input.deferred) {
+    // the deferred writes above recorded their actions on the row meanwhile
+    result = { ...result, state: await withActions(tx, run, result.state, made?.actions ?? []) };
+  }
   const sent = run.messagesSent + (out.sends.length > 0 ? counted : 0);
   if (reason) {
     await tx.update(botRuns).set({ messagesSent: sent }).where(eq(botRuns.id, run.id));
@@ -985,6 +1008,22 @@ async function planTurn(
 async function commitNow(tx: Tx, input: TurnInput, out: BotOutcome): Promise<void> {
   for (const e of input.events ?? []) await event(tx, input.c, e);
   if (input.deferred) await commitDeferred(tx, input.c, input.run, input.deferred, out);
+}
+
+/** The state with the actions the row holds now plus the ones just done (57 criterion 10). */
+export async function withActions(
+  tx: Tx,
+  run: Run,
+  state: RunState,
+  done: readonly string[],
+): Promise<RunState> {
+  const [row] = await tx
+    .select({ state: botRuns.state })
+    .from(botRuns)
+    .where(eq(botRuns.id, run.id));
+  const before = ((row?.state ?? run.state) as RunState).aiActions ?? [];
+  const aiActions = [...before, ...done].slice(-ACTIONS_KEPT);
+  return aiActions.length > 0 ? { ...state, aiActions } : state;
 }
 
 /** Deferred tool writes of a turn with nothing planned: CRM now, MCP through `bot.mcp`. */
@@ -1372,7 +1411,10 @@ async function requeueAi(
     : [];
   if (!agent) return rest;
   const current = await flowOfRun(tx, run, agent);
-  if (!current || !aiStepOf(current.flow, run.state as RunState)) return rest;
+  if (!current) return rest;
+  // the AI chat, or a deal whose fields the AI fills (57-flow-deal-step criterion 7b)
+  const at = run.state as RunState;
+  if (!aiStepOf(current.flow, at) && !dealStepOf(current.flow, at)) return rest;
   return {
     ...none(),
     schedule: {
@@ -1689,6 +1731,11 @@ export async function botOnInbound(
         await markMissed(tx, run);
         return { ...none(), schedule: await owedSchedule(tx, c, run) };
       }
+      // the AI is filling a deal: the message moves nothing (57-flow-deal-step criterion 7a)
+      if (dealStepOf(current.flow, state)) {
+        await markMissed(tx, run);
+        return { ...none(), schedule: await owedFill(tx, c, run) };
+      }
       // a reply whose actions still wait is re-evaluated or waits (56-bot-reevaluate)
       const waited = await onPendingInbound(tx, c, run, false);
       if (waited) return waited;
@@ -1746,6 +1793,21 @@ async function markMissed(tx: Tx, run: Run): Promise<void> {
   if (run.trigger !== 'webhook') return;
   const state: RunState = { ...(run.state as RunState), missed: true };
   await tx.update(botRuns).set({ state }).where(eq(botRuns.id, run.id));
+}
+
+/**
+ * What a run on a `deal` step owes when a customer message arrives (57-flow-deal-step criterion
+ * 7b): the queued fill again (its job id dedupes it), or a new one when nothing owes it any more,
+ * as after a planned message expired; a planned turn keeps its own course.
+ */
+async function owedFill(tx: Tx, c: Conversation, run: Run): Promise<BotSchedule> {
+  const state = run.state as RunState;
+  if (pendingOf(state) || state.aiQueued === run.turn) return owedSchedule(tx, c, run);
+  const [now] = await tx.select().from(botRuns).where(eq(botRuns.id, run.id));
+  const turn = run.turn + 1;
+  const next = { ...((now?.state ?? state) as RunState), aiQueued: turn };
+  await tx.update(botRuns).set({ state: next, turn }).where(eq(botRuns.id, run.id));
+  return owedSchedule(tx, c, { ...run, state: next, turn });
 }
 
 /** The first turn an earlier try of a `bot.timeout` stored without queueing it, if there is one. */

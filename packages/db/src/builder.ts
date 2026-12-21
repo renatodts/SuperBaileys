@@ -250,7 +250,7 @@ export async function builderCatalog(
     .where(eq(tags.companyId, companyId))
     .orderBy(sql`lower(${tags.name})`, asc(tags.id));
   const stageRows = await tx
-    .select({ name: stages.name })
+    .select({ id: stages.id, name: stages.name })
     .from(stages)
     .innerJoin(pipelines, eq(pipelines.id, stages.pipelineId))
     .where(and(eq(pipelines.companyId, companyId), pipelines.isDefault))
@@ -295,7 +295,7 @@ export async function builderCatalog(
       options: Array.isArray(f.options) ? (f.options as string[]) : [],
     })),
     tags: tagRows,
-    stages: stageRows.map((s) => s.name),
+    stages: stageRows,
     documents: docs.map((d) => d.title),
     numbers: nums.map((n) => n.label),
     credentials: (await listHttpCredentials(tx, a, companyId)).map((c) => ({
@@ -841,7 +841,12 @@ async function undoStored(
     for (const f of others) {
       if (gone.has(f.id)) continue;
       for (const s of Object.values((f.flow as Flow).steps ?? {})) {
-        const id = s.type === 'bridge' ? s.flowId : s.type === 'ai' ? s.agentId : '';
+        const id =
+          s.type === 'bridge'
+            ? s.flowId
+            : s.type === 'ai' || s.type === 'deal'
+              ? (s.agentId ?? '')
+              : '';
         if (gone.has(id)) named.add(id);
       }
     }

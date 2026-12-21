@@ -5,19 +5,22 @@ import {
   AUTOFILL_TOOLS,
   type CrmTool,
   clip,
+  DEAL_TITLE_MAX,
   foldName,
+  parseMoney,
   type RunState,
   type ToolOutcome,
   WRITE_TOOLS,
 } from '@superbaileys/bot-engine';
-import { and, asc, count, eq, inArray, sql, TransactionRollbackError } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql, TransactionRollbackError } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { NAME_FIELD } from './ai-tools.js';
 import { activeRun, isOneToOne, lockConversation } from './bot.js';
 import type { AiCall, AiTurnRef } from './bot-ai.js';
+import { dealActionText, insertBotDeal } from './bot-deal.js';
 import type { Db, Tx } from './client.js';
 import { AUDIT_VALUE_MAX, CONTROL_CHARS, NAME_MAX, parseFieldValue } from './contacts.js';
-import { DEAL_TITLE_MAX, DEAL_VALUE_MAX, ensurePipeline, lockStage, topPosition } from './deals.js';
+import { lockStage, topPosition } from './deals.js';
 import { NIL_UUID } from './groups.js';
 import {
   botRuns,
@@ -36,9 +39,6 @@ import { withTenant } from './tenant.js';
 // on the conversation's contact, only on the fields and tags the agent picked, never clear a value
 // and never close a deal. Every write re-checks the run under the conversation's lock (criterion
 // 14) and records what it did in the run (criterion 17a) in the same transaction.
-
-/** Deals one run's AI may create (criterion 17). */
-export const DEALS_PER_RUN = 3;
 
 /**
  * A CRM tool's result; `contactChanged` asks the worker for a realtime `contact` event and
@@ -60,15 +60,6 @@ export interface DeferredCrm {
   args: Record<string, string>;
 }
 const err = (content: string): CrmOutcome => ({ content, ok: false });
-
-/** Reais as cents: "349,90", "349.9", "R$ 10" (criterion 17); null when not a valid amount. */
-export function parseReais(raw: string): number | null {
-  const v = raw.replace(/^R\$\s*/i, '').trim();
-  if (!/^\d{1,12}([.,]\d{1,2})?$/.test(v)) return null;
-  const [int, dec = ''] = v.split(/[.,]/);
-  const cents = Number(int) * 100 + Number(dec.padEnd(2, '0'));
-  return Number.isSafeInteger(cents) && cents <= DEAL_VALUE_MAX ? cents : null;
-}
 
 const cutAudit = (v: unknown) => (typeof v === 'string' ? clip(v, AUDIT_VALUE_MAX + 1) : v);
 
@@ -331,54 +322,24 @@ async function createDeal(w: WriteCtx, args: Record<string, string>): Promise<Cr
   }
   let valueCents: number | null = null;
   if (args.valor?.trim()) {
-    valueCents = parseReais(args.valor);
+    valueCents = parseMoney(args.valor);
     if (valueCents === null) return err('erro: valor inválido');
   }
-  const [{ n } = { n: 0 }] = await tx
-    .select({ n: count() })
-    .from(deals)
-    .where(eq(deals.createdByRunId, w.runId));
-  if (Number(n) >= DEALS_PER_RUN) return err('erro: limite de negócios desta conversa atingido');
-  const open = await openDeals(tx, c.id);
-  const same = open.find((d) => foldName(d.title) === foldName(title));
-  if (same) return err(`erro: já existe o negócio aberto ${same.title}`);
-  const p = await ensurePipeline(tx, c.companyId);
-  const [stage] = await tx
-    .select()
-    .from(stages)
-    .where(eq(stages.pipelineId, p.id))
-    .orderBy(asc(stages.position), asc(stages.id))
-    .limit(1);
-  if (!stage) return err('erro: o funil não tem etapas');
-  await lockStage(tx, stage.id);
-  const [d] = await tx
-    .insert(deals)
-    .values({
-      agencyId: c.agencyId,
-      companyId: c.companyId,
-      pipelineId: p.id,
-      stageId: stage.id,
-      contactId: c.id,
-      conversationId: w.conversationId,
-      title,
-      valueCents,
-      ownerUserId: null,
-      createdBy: null,
-      createdByRunId: w.runId,
-      // 48-screen-layout criterion 25: a new deal goes to the top of its stage
-      position: await topPosition(tx, stage.id),
-    })
-    .returning({ id: deals.id });
-  if (!d) throw new Error('deal insert returned nothing');
-  await audit(tx, w.actor, {
-    agencyId: c.agencyId,
-    companyId: c.companyId,
-    action: 'deal.create',
-    targetType: 'deal',
-    targetId: d.id,
-    detail: { title, stage: stage.name, valueCents },
+  const r = await insertBotDeal(tx, {
+    contact: c,
+    conversationId: w.conversationId,
+    runId: w.runId,
+    actor: w.actor,
+    title,
+    valueCents,
+    stage: null,
   });
-  return done(w, `Negócio criado: ${title} (etapa ${stage.name})`, true);
+  if (!r.ok) {
+    if (r.why === 'limit') return err('erro: limite de negócios desta conversa atingido');
+    if (r.why === 'duplicate') return err(`erro: já existe o negócio aberto ${r.title}`);
+    return err('erro: o funil não tem etapas');
+  }
+  return done(w, dealActionText(title, r.stage), true);
 }
 
 /** `mover_negocio` (criterion 18): an open deal to another stage; never won or lost. */

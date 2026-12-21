@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { dealStepProblems } from './deal.js';
 import { HTTP_METHODS, httpStepProblems } from './http.js';
 
 // Flow JSON (11-bot door 3; v2 = 16-ai-step door 1). The contract the editor writes, the api
@@ -99,6 +100,26 @@ const httpStep = z
     error: stepId.optional(),
   })
   .strict();
+const dealText = z.object({ from: z.literal('text'), text }).strict();
+const dealAi = z.object({ from: z.literal('ai'), about: z.string().optional() }).strict();
+const dealFill = z.discriminatedUnion('from', [dealText, dealAi]);
+/** 57-flow-deal-step door 1: one output; `agentId` fills the fields left to the AI. */
+const dealStep = z
+  .object({
+    type: z.literal('deal'),
+    title: dealFill,
+    value: dealFill.optional(),
+    stage: z
+      .discriminatedUnion('from', [
+        z.object({ from: z.literal('stage'), id: z.string().uuid() }).strict(),
+        dealText,
+        dealAi,
+      ])
+      .optional(),
+    agentId: z.string().uuid().optional(),
+    next,
+  })
+  .strict();
 const endStep = z
   .object({ type: z.literal('end'), text: text.optional(), resolve: z.boolean().optional() })
   .strict();
@@ -114,6 +135,7 @@ export const stepSchema = z.discriminatedUnion('type', [
   aiStep,
   bridgeStep,
   httpStep,
+  dealStep,
 ]);
 export type AiStep = Extract<Step, { type: 'ai' }>;
 export type AiRoute = AiStep['routes'][number];
@@ -151,7 +173,9 @@ export type ProblemCode =
   | 'invalid_http_header'
   | 'invalid_http_save'
   | 'missing_credential'
-  | 'credential_host';
+  | 'credential_host'
+  | 'invalid_deal_step'
+  | 'missing_stage';
 
 export interface Problem {
   stepId?: string;
@@ -167,6 +191,7 @@ export function targetsOf(step: Step): string[] {
     case 'message':
     case 'question':
     case 'tag':
+    case 'deal':
       return step.next ? [step.next] : [];
     case 'menu':
       return step.options.map((o) => o.next);
@@ -275,6 +300,9 @@ export function checkFlow(raw: unknown): CheckResult {
     }
     if (step.type === 'http') {
       for (const code of httpStepProblems(step)) problems.push({ stepId: id, code });
+    }
+    if (step.type === 'deal') {
+      for (const code of dealStepProblems(step)) problems.push({ stepId: id, code });
     }
     if (step.type === 'condition') {
       const w = step.when;

@@ -108,6 +108,12 @@ export interface TimelineItem {
     webhook?: string;
     status?: number;
     error?: string;
+    /** 57-flow-deal-step `bot_deal`: a deal created, or why not */
+    title?: string;
+    stage?: string;
+    valueCents?: number;
+    skipped?: string;
+    notes?: string[];
   } | null;
   /** 24-wa-groups: author of an incoming group message */
   sender: { jid: string; name: string } | null;

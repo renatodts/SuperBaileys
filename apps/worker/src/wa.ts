@@ -334,6 +334,17 @@ export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOption
         contactId: outcome.contactId,
       });
     }
+    // the board and the contact's deals refresh live (57-flow-deal-step criterion 5)
+    for (const d of outcome.deals ?? []) {
+      if (!t) break;
+      await options.realtime({
+        agencyId: t.agencyId,
+        companyId: t.companyId,
+        kind: 'deal',
+        dealId: d.dealId,
+        contactId: d.contactId,
+      });
+    }
   }
 }
 
