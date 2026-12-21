@@ -455,7 +455,8 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 />
                 <small id="simulate-help" className="muted">
                   Responde com uma pausa e mostra “digitando…” antes de cada mensagem, como uma
-                  pessoa.
+                  pessoa. Enquanto digita, o número aparece online e o celular pode não receber
+                  notificações por alguns segundos.
                 </small>
                 {draft.simulate && (
                   <div className="simulate-range">
