@@ -112,6 +112,27 @@ describe('S1: received media start pending and get a fetch job (criteria 1, 4)',
     expect(exp?.opts.delay).toBe(24 * 3600 * 1000);
   });
 
+  it('a group sticker is fetched at once with its author; a group document waits (24-wa-groups, AD-043)', async () => {
+    const group = {
+      chatJid: '120363000000000042@g.us',
+      sender: { jid: '111111111111111@lid', pushName: 'Ana' },
+    };
+    const sticker = inbound({ ...group, kind: 'sticker', caption: undefined });
+    await processWaInbound(app.db, sticker, realtime, media());
+    expect((await mediaOf(sticker.waMessageId))?.status).toBe('pending');
+    const job = await mediaQ.getJob(mediaJobId(number.id, sticker.waMessageId));
+    expect(job?.data).toMatchObject({ kind: 'sticker', participant: '111111111111111@lid' });
+    const doc = inbound({
+      ...group,
+      kind: 'document',
+      caption: undefined,
+      media: { mimetype: 'application/pdf', directPath: '/v/d', mediaKey: 'a2V5', fileLength: 100 },
+    });
+    await processWaInbound(app.db, doc, realtime, media());
+    expect((await mediaOf(doc.waMessageId))?.status).toBe('on_demand');
+    expect(await mediaQ.getJob(mediaJobId(number.id, doc.waMessageId))).toBeUndefined();
+  });
+
   it('a repeat while pending re-adds a lost job; the same ids never double a live one (break H2)', async () => {
     const e = inbound();
     await processWaInbound(app.db, e, realtime, media());
