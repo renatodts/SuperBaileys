@@ -3,6 +3,9 @@
 **Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions 1. The timeline's author.name and author.flow for AI notes come from the payload snapshot; a missing snapshot falls back to Bot, never a live lookup. 2. When the company switch is off, the contact switch shows as disabled with the hint that it is off for the whole company; the contact's own value is kept. 3. Add Must never rows 1 to 4 (AI note passes for a human note; note in a group; note survives LGPD erase; a switch or note changes whether the bot answers or who owns the conversation), each with a criterion, and the sentence that ler_contato still reads with auto-fill off. 4. The nota_interna description tells the model notes are for the team, summarise what the customer needs, and must not copy documents, card numbers or passwords. 5. S4 ships only if Renato picks the recommended option; S1 to S3 never depend on it. 6. Record AD-051 in English with the Q1 to Q6 answers." - conditions carried by criteria 1, 5, 8a, 15, the Must never rows and AD-051 - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Break the plan:** round 1 - critical: 2 - high: 3 - C1 a retried `bot-ai` job (attempts 3, same run and turn) wrote the notes again: at most one note per turn, a second call in the same turn (a retry included) answers done without writing (criterion 3a, worker retry test); C2 `crm.newTags` was dropped by `livePicks`, the strict `agentPatch.crm` schema, `turnTools` and the schema type: carried through all of them with a test that a name-only PATCH keeps it (criterion 13); H1 no realtime after a note when the loop stopped, the step was stale or the job threw: the worker tracks `noteAdded` and publishes the conversation `message` event in a `finally` (criterion 4); H2 an S4 insert skipped the company tag lock, `TAG_LIMIT` and the unique-name conflict: it reuses `createTag`'s lock and limit with on-conflict re-select, limit answered as `erro:` (criterion 14); H3 `requireAdminOf` is private and answers 403 for another agency: the routes follow the ai-routes `roleIn` pattern (null 404, not admin 403) (criterion 9); medium: M1 the company switch applies in `toolSetup` (real turn, flow Testar, agent Testar) and the contact flag only in `prepareAiTurn` (criterion 7a); M2 the action line is only "Nota interna registrada" so the note text never returns to the model (criterion 2); M3 `runCrmTool` dispatch made exhaustive; M4 the note insert updates no `conversations` column (criterion 3b); M5 the web `CRM_TOOL_IDS` copy and `TimelineItem.author.flow` updated; M6 the contact PATCH publishes a contact event for `aiAutofillOff` too (criterion 8); M8 the AI note bubble has its own style (criterion 5)
 
+**Side effects check:** all rows of `docs/side-effects.md` walked against `3c41c3f..HEAD` - applied: audit sentence (`contact.ai_autofill`, `company.ai_autofill` in `auditSentence`; `tag.create` by the bot reuses its sentence), tenant isolation (two columns on RLS tables, no new table), access (`GET`/`PUT /companies/:id/ai-autofill`: 401, 403 attendant, 404 other agency and other company of a non-master, api test; contact PATCH 404 for another company's member), error texts (none new: `invalid_request`, `forbidden`, `not_found`), realtime (a committed note publishes the conversation `message` event also when the loop stopped; the contact PATCH publishes `contact` for `aiAutofillOff`), migration 0032 additive with defaults, screen or control (note label and style, contact switch in panel and contact page, company switch, agent page line and S4 checkbox; e2e `ai-extra.spec.ts` at 1280x800 and 390x844), copy (Portuguese labels), WhatsApp behaviour (nothing new is sent), contact data (notes are messages, already in the `lgpd` scope), logs (no new line), paid service (none), docs, decisions (AD-051); no queue, env var or dependency. Gaps found and fixed: two older api tests asserted the `crm` shape without `newTags`, and the catalog test without `nota_interna`.
+**Docs check:** re-read README Bots and AI agents, `docs/architecture.md#data-model`, `packages/db/AGENTS.md`, `packages/bot-engine/AGENTS.md`, `apps/api/AGENTS.md`, `apps/web/AGENTS.md`, `apps/worker/AGENTS.md`, `e2e/AGENTS.md`, `docs/decisions.md` - README (notes, new tags, switches), db and bot-engine AGENTS rule lines, e2e spec list, decisions AD-051 updated; architecture, api, web and worker AGENTS still true
+
 ## Problem
 
 Renato's backlog item `i6xutonu7mw0l6mxchpf` ("extra platform tools for agents") asked that an AI
@@ -31,20 +34,20 @@ off for the whole company on Bots › AI agents, with the same effect for every 
 
 ## Must never
 
-| Must never                                                                                          | Mechanism                                                                                                                                                                                                 | Criterion |
-| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| An AI note reaches WhatsApp or the customer                                                         | the note is a `messages` row with `direction = 'internal'`, `kind = 'note'` (AD-015); no send path enqueues internal rows; the AI context reads only `in`/`out` rows (`contextOf`)                        | 2, 4      |
-| An AI note is written by a stale turn (retry, handoff, human took over)                             | `runCrmTool` re-checks conversation owner, active run id and turn under the conversation lock before the insert, as every write tool (AD-038 criterion 14)                                                | 3         |
-| An AI floods the timeline with notes                                                                | at most 3 notes per run (`AI_NOTES_PER_RUN`), counted from `messages.payload.botRunId` + `aiNote` under the lock; text 1..1000 characters, no control characters                                         | 3         |
-| The AI writes a contact's fields or tags after the contact or the company switched auto-fill off    | the three auto-fill tools are not offered in that turn, and the write path re-reads `contacts.ai_autofill_off` (row locked) and `companies.ai_autofill` before writing; refused calls write nothing      | 7, 8, 10  |
-| Switching auto-fill off also stops replies, deals or notes                                          | only `salvar_campo`, `adicionar_etiqueta`, `remover_etiqueta` (and S4 tag creation) are gated; replies, routes, deals, notes and reads stay as configured. Reading is not filling: `ler_contato` still shows the picked fields with auto-fill off, by decision | 7         |
-| An attendant of another company, or a non-admin, flips the company switch                           | `PUT /companies/:id/ai-autofill` requires admin of that company or agency master (`requireAdminOf`), 404 for an invisible company                                                                        | 9         |
-| A switch change leaves no trace                                                                     | each real change writes one audit row (`contact.ai_autofill`, `company.ai_autofill`) with from/to                                                                                                         | 8, 9      |
-| An AI note passes for a human's note                                                                | `author_type = 'bot'` always; the bubble shows the AI label from the payload snapshot and its own style (`bubble note ai`); notes are not editable                                                          | 5         |
-| An AI note is written in a group conversation                                                       | group turns get no CRM tools (AD-044); `runCrmTool` stops for a contact that is not one-to-one                                                                                                             | 1         |
-| An AI note survives the contact's LGPD erasure                                                      | notes are `messages` rows of the conversation (AD-015), inside the backlog `lgpd` erasure scope; the note holds no copy elsewhere                                                                          | 2         |
-| A switch or a note changes whether the bot answers or who owns the conversation                     | the switches touch only their own column; the note insert touches no `conversations` column, `bot_disabled`, owner, bot hold or run state other than `aiActions` (db test)                               | 3b, 7     |
-| An agent creates tags without an admin opting in, or creates many (S4)                             | `crm.newTags` defaults to false on every existing and new agent; at most 3 tags created per run; names 1..40 characters, folded match against every company tag first (no near-duplicates by case/accent) | 13, 14    |
+| Must never                                                                                       | Mechanism                                                                                                                                                                                                                                                      | Criterion |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| An AI note reaches WhatsApp or the customer                                                      | the note is a `messages` row with `direction = 'internal'`, `kind = 'note'` (AD-015); no send path enqueues internal rows; the AI context reads only `in`/`out` rows (`contextOf`)                                                                             | 2, 4      |
+| An AI note is written by a stale turn (retry, handoff, human took over)                          | `runCrmTool` re-checks conversation owner, active run id and turn under the conversation lock before the insert, as every write tool (AD-038 criterion 14)                                                                                                     | 3         |
+| An AI floods the timeline with notes                                                             | at most 3 notes per run (`AI_NOTES_PER_RUN`), counted from `messages.payload.botRunId` + `aiNote` under the lock; text 1..1000 characters, no control characters                                                                                               | 3         |
+| The AI writes a contact's fields or tags after the contact or the company switched auto-fill off | the three auto-fill tools are not offered in that turn, and the write path re-reads `contacts.ai_autofill_off` (row locked) and `companies.ai_autofill` before writing; refused calls write nothing                                                            | 7, 8, 10  |
+| Switching auto-fill off also stops replies, deals or notes                                       | only `salvar_campo`, `adicionar_etiqueta`, `remover_etiqueta` (and S4 tag creation) are gated; replies, routes, deals, notes and reads stay as configured. Reading is not filling: `ler_contato` still shows the picked fields with auto-fill off, by decision | 7         |
+| An attendant of another company, or a non-admin, flips the company switch                        | `PUT /companies/:id/ai-autofill` requires admin of that company or agency master (`requireAdminOf`), 404 for an invisible company                                                                                                                              | 9         |
+| A switch change leaves no trace                                                                  | each real change writes one audit row (`contact.ai_autofill`, `company.ai_autofill`) with from/to                                                                                                                                                              | 8, 9      |
+| An AI note passes for a human's note                                                             | `author_type = 'bot'` always; the bubble shows the AI label from the payload snapshot and its own style (`bubble note ai`); notes are not editable                                                                                                             | 5         |
+| An AI note is written in a group conversation                                                    | group turns get no CRM tools (AD-044); `runCrmTool` stops for a contact that is not one-to-one                                                                                                                                                                 | 1         |
+| An AI note survives the contact's LGPD erasure                                                   | notes are `messages` rows of the conversation (AD-015), inside the backlog `lgpd` erasure scope; the note holds no copy elsewhere                                                                                                                              | 2         |
+| A switch or a note changes whether the bot answers or who owns the conversation                  | the switches touch only their own column; the note insert touches no `conversations` column, `bot_disabled`, owner, bot hold or run state other than `aiActions` (db test)                                                                                     | 3b, 7     |
+| An agent creates tags without an admin opting in, or creates many (S4)                           | `crm.newTags` defaults to false on every existing and new agent; at most 3 tags created per run; names 1..40 characters, folded match against every company tag first (no near-duplicates by case/accent)                                                      | 13, 14    |
 
 ## External behavior
 
@@ -84,46 +87,46 @@ model provider beyond one more tool description in the AI request.
 
 ## Surface
 
-| Route                              | In                                    | Out                                           | Status                                         | Who                                      |
-| ---------------------------------- | ------------------------------------- | --------------------------------------------- | ---------------------------------------------- | ---------------------------------------- |
-| `PATCH /contacts/:id`              | adds `aiAutofillOff` (boolean)        | as today                                      | 200; 404 invisible; 400 bad body               | any member of the contact's company      |
-| `GET /contacts/:id`                | -                                     | adds `aiAutofillOff`                          | as today                                       | as today                                 |
-| `GET /companies/:id/ai-autofill`   | -                                     | `{companyId, enabled}`                        | 200; 401; 403 non-admin; 404 invisible company | company admins and agency masters        |
-| `PUT /companies/:id/ai-autofill`   | `{enabled: boolean}`                  | `{companyId, enabled}`                        | 200; 400; 401; 403; 404                        | company admins and agency masters        |
-| `PATCH /ai-agents/:id` (S4)        | `crm.newTags` (boolean, optional)     | as today                                      | as today                                       | as today                                 |
-| Timeline item (`GET .../messages`) | -                                     | `author.flow` (string or null)                | as today                                       | as today                                 |
+| Route                              | In                                | Out                            | Status                                         | Who                                 |
+| ---------------------------------- | --------------------------------- | ------------------------------ | ---------------------------------------------- | ----------------------------------- |
+| `PATCH /contacts/:id`              | adds `aiAutofillOff` (boolean)    | as today                       | 200; 404 invisible; 400 bad body               | any member of the contact's company |
+| `GET /contacts/:id`                | -                                 | adds `aiAutofillOff`           | as today                                       | as today                            |
+| `GET /companies/:id/ai-autofill`   | -                                 | `{companyId, enabled}`         | 200; 401; 403 non-admin; 404 invisible company | company admins and agency masters   |
+| `PUT /companies/:id/ai-autofill`   | `{enabled: boolean}`              | `{companyId, enabled}`         | 200; 400; 401; 403; 404                        | company admins and agency masters   |
+| `PATCH /ai-agents/:id` (S4)        | `crm.newTags` (boolean, optional) | as today                       | as today                                       | as today                            |
+| Timeline item (`GET .../messages`) | -                                 | `author.flow` (string or null) | as today                                       | as today                            |
 
 ## Landing
 
-| One-way door           | Literal shape                                                                                                                              | Alternative rejected                                                                                           |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| 1. Tool id             | `nota_interna` (stored on agents, never renamed, AD-038); parameter `texto`                                                               | reusing `route_*` summaries (they end the run)                                                                 |
-| 2. Note payload        | `{ botRunId, aiNote: true, aiAgentName, flowName }` on an internal `note` row with `author_type = 'bot'`                                  | a new author type or a notes table (AD-015 forbids a separate table)                                           |
-| 3. Switch columns      | `ALTER TABLE contacts ADD ai_autofill_off boolean NOT NULL DEFAULT false`; `ALTER TABLE companies ADD ai_autofill boolean NOT NULL DEFAULT true` | a settings table (one boolean per row; companies already carry timezone and business hours)                   |
-| 4. Auto-fill tool set  | `AUTOFILL_TOOLS = ['salvar_campo', 'adicionar_etiqueta', 'remover_etiqueta']`                                                             | gating deals too (a deal is sales work, not the contact's record; PO Q3)                                       |
+| One-way door          | Literal shape                                                                                                                                    | Alternative rejected                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| 1. Tool id            | `nota_interna` (stored on agents, never renamed, AD-038); parameter `texto`                                                                      | reusing `route_*` summaries (they end the run)                                              |
+| 2. Note payload       | `{ botRunId, aiNote: true, aiAgentName, flowName }` on an internal `note` row with `author_type = 'bot'`                                         | a new author type or a notes table (AD-015 forbids a separate table)                        |
+| 3. Switch columns     | `ALTER TABLE contacts ADD ai_autofill_off boolean NOT NULL DEFAULT false`; `ALTER TABLE companies ADD ai_autofill boolean NOT NULL DEFAULT true` | a settings table (one boolean per row; companies already carry timezone and business hours) |
+| 4. Auto-fill tool set | `AUTOFILL_TOOLS = ['salvar_campo', 'adicionar_etiqueta', 'remover_etiqueta']`                                                                    | gating deals too (a deal is sales work, not the contact's record; PO Q3)                    |
 
 ## Side effects
 
-| Item               | Applies?                                                                                   | Where                                       |
-| ------------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------- |
-| Audit sentence     | yes: `contact.ai_autofill`, `company.ai_autofill`, `tag.create` by the bot (S4)            | criteria 8, 9, 14; `audit-sentences.test`   |
-| Tenant isolation   | new columns on RLS tables only                                                             | migration 0032; `findRlsGaps` stays empty   |
-| Access             | new `GET`/`PUT /companies/:id/ai-autofill`; new PATCH field                                | criterion 9; api tests with two companies   |
-| Error texts        | none new (reuses `invalid_request`, `forbidden`, `not_found`)                              | -                                           |
-| Queue or job       | no                                                                                         | -                                           |
-| Realtime           | an AI note shows on other screens: existing `message` event after commit                   | criterion 4; worker test                    |
-| Env var            | no                                                                                         | -                                           |
-| Migration          | yes, additive with defaults (0032)                                                         | door 3                                      |
-| Screen or control  | note label, contact switch (panel and page), company switch, agent tool list, S4 checkbox   | criteria 5, 8, 9, 11, 13; e2e 1280 and 390  |
-| Copy               | Portuguese labels                                                                          | criteria 5, 8, 9, 11, 13                    |
-| Dependency         | no                                                                                         | -                                           |
-| WhatsApp behaviour | no change to what is sent                                                                  | -                                           |
+| Item               | Applies?                                                                                       | Where                                                         |
+| ------------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Audit sentence     | yes: `contact.ai_autofill`, `company.ai_autofill`, `tag.create` by the bot (S4)                | criteria 8, 9, 14; `audit-sentences.test`                     |
+| Tenant isolation   | new columns on RLS tables only                                                                 | migration 0032; `findRlsGaps` stays empty                     |
+| Access             | new `GET`/`PUT /companies/:id/ai-autofill`; new PATCH field                                    | criterion 9; api tests with two companies                     |
+| Error texts        | none new (reuses `invalid_request`, `forbidden`, `not_found`)                                  | -                                                             |
+| Queue or job       | no                                                                                             | -                                                             |
+| Realtime           | an AI note shows on other screens: existing `message` event after commit                       | criterion 4; worker test                                      |
+| Env var            | no                                                                                             | -                                                             |
+| Migration          | yes, additive with defaults (0032)                                                             | door 3                                                        |
+| Screen or control  | note label, contact switch (panel and page), company switch, agent tool list, S4 checkbox      | criteria 5, 8, 9, 11, 13; e2e 1280 and 390                    |
+| Copy               | Portuguese labels                                                                              | criteria 5, 8, 9, 11, 13                                      |
+| Dependency         | no                                                                                             | -                                                             |
+| WhatsApp behaviour | no change to what is sent                                                                      | -                                                             |
 | Contact data       | `contacts.ai_autofill_off` is a preference, not personal data; notes already covered by `lgpd` | note on backlog `lgpd` not needed (messages already in scope) |
-| Logs               | no new log line                                                                            | -                                           |
-| Paid service       | no                                                                                         | -                                           |
-| Deploy             | merge to main                                                                              | the `main` CI run                           |
-| Docs               | README Bots/AI section, `packages/db/AGENTS.md`, `packages/bot-engine/AGENTS.md`, architecture | Docs check                              |
-| Decisions          | AD-051                                                                                     | `.specs/STATE.md`, `docs/decisions.md`      |
+| Logs               | no new log line                                                                                | -                                                             |
+| Paid service       | no                                                                                             | -                                                             |
+| Deploy             | merge to main                                                                                  | the `main` CI run                                             |
+| Docs               | README Bots/AI section, `packages/db/AGENTS.md`, `packages/bot-engine/AGENTS.md`, architecture | Docs check                                                    |
+| Decisions          | AD-051                                                                                         | `.specs/STATE.md`, `docs/decisions.md`                        |
 
 ## Criteria
 
@@ -208,8 +211,8 @@ model provider beyond one more tool description in the AI request.
     is dropped from the branch and the backlog gets an item with his answer.
 13. The agent page's CRM section has "Pode criar etiquetas novas" (default off, saved in
     `crm.newTags`); the tool description says so only when it is on. `newTags` survives every save
-   path (`livePicks`, the `agentPatch.crm` schema, `turnTools`, the schema type): a PATCH with only
-   `name` keeps it.
+    path (`livePicks`, the `agentPatch.crm` schema, `turnTools`, the schema type): a PATCH with only
+    `name` keeps it.
 14. With it on, `adicionar_etiqueta` with a name that matches no picked tag: if a company tag with
     the same folded name exists, it attaches that tag; otherwise it creates the tag (name trimmed,
     1..40 characters, no control characters, default color, through `createTag`'s company lock,
@@ -220,24 +223,24 @@ model provider beyond one more tool description in the AI request.
 
 ## Out of scope
 
-| Excluded                                          | Why                                                                                        |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Notes in group conversations                      | group turns get no CRM tools (AD-044); later if asked                                      |
-| Gating deals by the auto-fill switch              | PO Q3: deals are sales work                                                                |
-| A tool to transcribe an older audio on demand     | 27 transcribes live audio; history audio is on request by attendants (AD-046)              |
-| Editing or deleting AI notes                      | notes are not editable today                                                               |
+| Excluded                                      | Why                                                                           |
+| --------------------------------------------- | ----------------------------------------------------------------------------- |
+| Notes in group conversations                  | group turns get no CRM tools (AD-044); later if asked                         |
+| Gating deals by the auto-fill switch          | PO Q3: deals are sales work                                                   |
+| A tool to transcribe an older audio on demand | 27 transcribes live audio; history audio is on request by attendants (AD-046) |
+| Editing or deleting AI notes                  | notes are not editable today                                                  |
 
 ## Assumptions
 
-| Assumption                         | Chosen default                                                                  | Rationale                                                     | Confirmed? |
-| ---------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------- | ---------- |
-| Q1 Note author label               | "Nota interna · <AI agent> · fluxo <flow>"                                     | the backlog wording "agent X, flow Y"                         | y          |
-| Q2 Notes per run                   | 3, 1000 characters each                                                         | a note is a hand-off aid, not a log                           | y          |
-| Q3 What auto-fill covers           | fields and tags only                                                            | "auto fill" of a contact's record; deals stay                 | y          |
-| Q4 Who flips the contact switch    | any member (like "Do not use bot")                                              | attendants know the customer                                  | y          |
-| Q5 Company switch place            | Bots › AI agents, company admins and masters                                    | where agents are configured                                   | y          |
-| Q6 Transcripts                     | already delivered by 27; only a line on the agent page                          | evidence in Problem                                           | y          |
-| Q7 Tag creation                    | Renato's decision card; built as S4 behind his answer, off by default            | Ingest note reserves it for Renato                            | n          |
+| Assumption                      | Chosen default                                                        | Rationale                                     | Confirmed? |
+| ------------------------------- | --------------------------------------------------------------------- | --------------------------------------------- | ---------- |
+| Q1 Note author label            | "Nota interna · <AI agent> · fluxo <flow>"                            | the backlog wording "agent X, flow Y"         | y          |
+| Q2 Notes per run                | 3, 1000 characters each                                               | a note is a hand-off aid, not a log           | y          |
+| Q3 What auto-fill covers        | fields and tags only                                                  | "auto fill" of a contact's record; deals stay | y          |
+| Q4 Who flips the contact switch | any member (like "Do not use bot")                                    | attendants know the customer                  | y          |
+| Q5 Company switch place         | Bots › AI agents, company admins and masters                          | where agents are configured                   | y          |
+| Q6 Transcripts                  | already delivered by 27; only a line on the agent page                | evidence in Problem                           | y          |
+| Q7 Tag creation                 | Renato's decision card; built as S4 behind his answer, off by default | Ingest note reserves it for Renato            | n          |
 
 **Open questions:** Q7 is with Renato.
 

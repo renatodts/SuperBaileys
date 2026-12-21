@@ -222,6 +222,15 @@ export function auditSentence(item: AuditItem): string {
       return `${who} alterou o campo ${s('key')}`;
     case 'custom_field.delete':
       return `${who} excluiu o campo ${s('label')}`;
+    // 34-ai-extra-tools criteria 8, 9
+    case 'contact.ai_autofill':
+      return d.to
+        ? `${who} desligou o preenchimento automático pela IA em um contato`
+        : `${who} ligou o preenchimento automático pela IA em um contato`;
+    case 'company.ai_autofill':
+      return d.to
+        ? `${who} ligou o preenchimento automático pela IA da empresa`
+        : `${who} desligou o preenchimento automático pela IA da empresa`;
     case 'contact.bot':
       return d.to
         ? `${who} marcou "Não usar bot" em um contato`

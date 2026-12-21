@@ -35,6 +35,8 @@ export interface RunState {
   aiActions?: string[];
   /** URLs the run's searches returned, readable by `ler_pagina` (18-ai-tools criterion 26a). */
   aiUrls?: string[];
+  /** Tags the run's AI created (34-ai-extra-tools S4, criterion 14). */
+  aiNewTags?: number;
 }
 
 export type ParsedField = { ok: true; value: string | number } | { ok: false } | 'missing';

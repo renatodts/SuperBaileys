@@ -173,7 +173,8 @@ button.link {
 .tester-input input {
   flex: 1;
 }
-.bot-switch {
+.bot-switch,
+.ai-autofill {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

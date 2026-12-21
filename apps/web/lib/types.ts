@@ -62,7 +62,8 @@ export interface CanAct {
 export interface TimelineItem {
   id: string;
   direction: 'in' | 'out' | 'internal';
-  author: { type: string; id: string | null; name: string | null };
+  /** `flow`: the flow of an AI agent's note (34-ai-extra-tools criterion 5). */
+  author: { type: string; id: string | null; name: string | null; flow?: string | null };
   kind: string;
   text: string | null;
   caption: string | null;

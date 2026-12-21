@@ -99,6 +99,8 @@ export const companies = pgTable(
     status: companyStatus('status').notNull().default('active'),
     timezone: text('timezone').notNull().default('America/Sao_Paulo'),
     businessHours: jsonb('business_hours').notNull().default(sql`'{}'::jsonb`),
+    /** "Preenchimento automático pela IA" (34-ai-extra-tools criterion 9, AD-051). */
+    aiAutofill: boolean('ai_autofill').notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -244,6 +246,8 @@ export const contacts = pgTable(
     customFields: jsonb('custom_fields').notNull().default(sql`'{}'::jsonb`),
     /** "Não usar bot" (11-bot criterion 30). */
     botDisabled: boolean('bot_disabled').notNull().default(false),
+    /** "IA não altera este contato" (34-ai-extra-tools criterion 8, AD-051). */
+    aiAutofillOff: boolean('ai_autofill_off').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -740,7 +744,8 @@ export const aiAgents = pgTable(
     tools: text('tools').array().notNull().default(sql`'{}'::text[]`),
     /** Custom field keys (and `nome`) and tag ids the CRM tools may read and change (criterion 13a). */
     crm: jsonb('crm')
-      .$type<{ fields: string[]; tags: string[] }>()
+      // `newTags` (34-ai-extra-tools S4): `adicionar_etiqueta` may create a tag; absent = false
+      .$type<{ fields: string[]; tags: string[]; newTags?: boolean }>()
       .notNull()
       .default({ fields: [], tags: [] }),
     createdAt: createdAt(),

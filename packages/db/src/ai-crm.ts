@@ -1,5 +1,9 @@
 import {
   ACTIONS_KEPT,
+  AI_NEW_TAGS_PER_RUN,
+  AI_NOTE_MAX,
+  AI_NOTES_PER_RUN,
+  AUTOFILL_TOOLS,
   type CrmTool,
   clip,
   foldName,
@@ -7,16 +11,33 @@ import {
   type ToolOutcome,
   WRITE_TOOLS,
 } from '@superbaileys/bot-engine';
-import { and, asc, count, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { NAME_FIELD } from './ai-tools.js';
 import { activeRun, isOneToOne, lockConversation } from './bot.js';
 import type { AiCall, AiTurnRef } from './bot-ai.js';
 import type { Db, Tx } from './client.js';
-import { AUDIT_VALUE_MAX, CONTROL_CHARS, NAME_MAX, parseFieldValue } from './contacts.js';
+import {
+  AUDIT_VALUE_MAX,
+  CONTROL_CHARS,
+  NAME_MAX,
+  parseFieldValue,
+  TAG_LIMIT,
+  TAG_NAME_MAX,
+} from './contacts.js';
 import { DEAL_TITLE_MAX, DEAL_VALUE_MAX, ensurePipeline } from './deals.js';
 import { NIL_UUID } from './groups.js';
-import { botRuns, contacts, contactTags, customFields, deals, stages, tags } from './schema.js';
+import {
+  botRuns,
+  companies,
+  contacts,
+  contactTags,
+  customFields,
+  deals,
+  messages,
+  stages,
+  tags,
+} from './schema.js';
 import { withTenant } from './tenant.js';
 
 // The CRM and sales tools of an AI turn (18-ai-tools S2, criteria 13-18, 38, 41). They act only
@@ -27,8 +48,14 @@ import { withTenant } from './tenant.js';
 /** Deals one run's AI may create (criterion 17). */
 export const DEALS_PER_RUN = 3;
 
-/** A CRM tool's result; `contactChanged` asks the worker for a realtime `contact` event. */
-export type CrmOutcome = ToolOutcome & { contactChanged?: boolean };
+/**
+ * A CRM tool's result; `contactChanged` asks the worker for a realtime `contact` event and
+ * `noteAdded` for the conversation's `message` event (34-ai-extra-tools criterion 4).
+ */
+export type CrmOutcome = ToolOutcome & { contactChanged?: boolean; noteAdded?: boolean };
+
+/** Answer of an auto-fill tool on a contact or company that switched it off (criterion 10). */
+export const AUTOFILL_OFF = 'erro: preenchimento automático desligado para este contato';
 
 const STOP: CrmOutcome = { content: 'erro: a conversa mudou', ok: false, stop: true };
 const err = (content: string): CrmOutcome => ({ content, ok: false });
@@ -144,7 +171,11 @@ interface WriteCtx {
   call: AiCall;
   contact: Contact;
   runId: string;
+  turn: number;
+  /** The run's flow (bot agent) name, signed on AI notes (criterion 2). */
+  flowName: string;
   conversationId: string;
+  waNumberId: string;
   actor: { id: null; name: string };
 }
 
@@ -208,11 +239,24 @@ async function saveField(w: WriteCtx, args: Record<string, string>): Promise<Crm
   return done(w, `Campo ${def.label}: ${showValue(parsed.value)}`, true);
 }
 
-/** `adicionar_etiqueta` / `remover_etiqueta` (criterion 16): picked tags only, none created. */
+/**
+ * `adicionar_etiqueta` / `remover_etiqueta` (criterion 16): picked tags only. With the agent's
+ * `newTags` (34-ai-extra-tools S4, criterion 14) an add may attach any company tag of the same
+ * folded name or create one, at most 3 per run.
+ */
 async function setTag(w: WriteCtx, args: Record<string, string>, on: boolean): Promise<CrmOutcome> {
   const { tx, contact: c, call } = w;
   const defs = await pickedTags(tx, c.companyId, call.crm.tags);
-  const t = defs.find((d) => foldName(d.name) === foldName(args.etiqueta ?? ''));
+  let t: { id: string; name: string } | undefined = defs.find(
+    (d) => foldName(d.name) === foldName(args.etiqueta ?? ''),
+  );
+  let created = false;
+  if (!t && on && call.crm.newTags) {
+    const made = await findOrCreateTag(w, args.etiqueta ?? '');
+    if ('error' in made) return err(made.error);
+    t = made.tag;
+    created = made.created;
+  }
   if (!t) {
     const names = defs.map((d) => d.name);
     return err(
@@ -239,7 +283,107 @@ async function setTag(w: WriteCtx, args: Record<string, string>, on: boolean): P
       detail: { tag: t.name },
     });
   }
-  return done(w, `${on ? 'Etiqueta adicionada' : 'Etiqueta removida'}: ${t.name}`, true);
+  const text = created
+    ? `Etiqueta criada e adicionada: ${t.name}`
+    : `${on ? 'Etiqueta adicionada' : 'Etiqueta removida'}: ${t.name}`;
+  return done(w, text, true, created ? { newTag: true } : {});
+}
+
+/**
+ * A company tag with the folded name, or a new one (S4, criterion 14) under the same company lock
+ * and `TAG_LIMIT` as `createTag`; a name an attendant takes meanwhile is re-read, never thrown.
+ */
+async function findOrCreateTag(
+  w: WriteCtx,
+  raw: string,
+): Promise<{ tag: { id: string; name: string }; created: boolean } | { error: string }> {
+  const { tx, contact: c } = w;
+  const name = raw.trim().replace(/\s+/g, ' ');
+  if (name.length < 1 || name.length > TAG_NAME_MAX || CONTROL_CHARS.test(name)) {
+    return { error: 'erro: nome de etiqueta inválido (até 40 caracteres)' };
+  }
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tags:${c.companyId}`}))`);
+  const all = await tx
+    .select({ id: tags.id, name: tags.name })
+    .from(tags)
+    .where(eq(tags.companyId, c.companyId));
+  const same = all.find((d) => foldName(d.name) === foldName(name));
+  if (same) return { tag: same, created: false };
+  const [run] = await tx.select().from(botRuns).where(eq(botRuns.id, w.runId));
+  if (((run?.state as RunState | undefined)?.aiNewTags ?? 0) >= AI_NEW_TAGS_PER_RUN) {
+    return { error: 'erro: limite de etiquetas novas desta conversa atingido' };
+  }
+  if (all.length >= TAG_LIMIT) return { error: 'erro: a empresa já tem o máximo de etiquetas' };
+  const [made] = await tx
+    .insert(tags)
+    .values({ agencyId: c.agencyId, companyId: c.companyId, name, color: 'gray' })
+    .onConflictDoNothing()
+    .returning({ id: tags.id, name: tags.name });
+  if (!made) {
+    const [again] = await tx
+      .select({ id: tags.id, name: tags.name })
+      .from(tags)
+      .where(and(eq(tags.companyId, c.companyId), sql`lower(${tags.name}) = lower(${name})`));
+    if (!again) return { error: 'erro: não foi possível criar a etiqueta' };
+    return { tag: again, created: false };
+  }
+  await audit(tx, w.actor, {
+    agencyId: c.agencyId,
+    companyId: c.companyId,
+    action: 'tag.create',
+    targetType: 'tag',
+    targetId: made.id,
+    detail: { name, color: 'gray' },
+  });
+  return { tag: made, created: true };
+}
+
+/**
+ * `nota_interna` (34-ai-extra-tools criteria 2-3b): an internal note signed with the AI agent and
+ * the flow, one per turn and 3 per run; it touches no `conversations` column (AD-015).
+ */
+async function writeNote(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
+  const { tx, contact: c } = w;
+  const text = (args.texto ?? '').trim();
+  if (!text || text.length > AI_NOTE_MAX || CONTROL_CHARS.test(text)) {
+    return err(`erro: texto inválido (até ${AI_NOTE_MAX} caracteres)`);
+  }
+  const mine = await tx
+    .select({ turn: sql<string | null>`${messages.payload}->>'turn'` })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, w.conversationId),
+        eq(messages.direction, 'internal'),
+        eq(messages.kind, 'note'),
+        sql`${messages.payload}->>'botRunId' = ${w.runId}`,
+        sql`${messages.payload}->>'aiNote' = 'true'`,
+      ),
+    );
+  // a retried job runs the same turn again: its note is already there (break C1)
+  if (mine.some((m) => m.turn === String(w.turn))) {
+    return { content: 'feito: nota já registrada neste turno', ok: true };
+  }
+  if (mine.length >= AI_NOTES_PER_RUN) return err('erro: limite de notas desta conversa atingido');
+  await tx.insert(messages).values({
+    agencyId: c.agencyId,
+    companyId: c.companyId,
+    conversationId: w.conversationId,
+    waNumberId: w.waNumberId,
+    direction: 'internal',
+    authorType: 'bot',
+    kind: 'note',
+    text,
+    payload: {
+      botRunId: w.runId,
+      turn: w.turn,
+      aiNote: true,
+      aiAgentName: w.call.aiAgentName,
+      flowName: w.flowName,
+    },
+  });
+  const out = await done(w, 'Nota interna registrada', false);
+  return { ...out, noteAdded: true };
 }
 
 /** `criar_negocio` (criterion 17): first stage, no owner, 3 per run, no duplicate open title. */
@@ -337,15 +481,19 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
 }
 
 /** Records the action in the run (criterion 17a) and answers it. */
-async function done(w: WriteCtx, text: string, contactChanged: boolean): Promise<CrmOutcome> {
+async function done(
+  w: WriteCtx,
+  text: string,
+  contactChanged: boolean,
+  options: { newTag?: boolean } = {},
+): Promise<CrmOutcome> {
   const [run] = await w.tx.select().from(botRuns).where(eq(botRuns.id, w.runId));
   if (run) {
     const state = run.state as RunState;
     const aiActions = [...(state.aiActions ?? []), text].slice(-ACTIONS_KEPT);
-    await w.tx
-      .update(botRuns)
-      .set({ state: { ...state, aiActions } })
-      .where(eq(botRuns.id, w.runId));
+    const next: RunState = { ...state, aiActions };
+    if (options.newTag) next.aiNewTags = (state.aiNewTags ?? 0) + 1;
+    await w.tx.update(botRuns).set({ state: next }).where(eq(botRuns.id, w.runId));
   }
   return { content: `feito: ${text}`, ok: true, contactChanged };
 }
@@ -374,18 +522,42 @@ export async function runCrmTool(
       .where(eq(contacts.id, c.contactId ?? NIL_UUID))
       .for('update');
     if (!contact || contact.botDisabled || !isOneToOne(contact)) return STOP;
+    // a switch turned off after the turn was prepared (34-ai-extra-tools criterion 10)
+    if (AUTOFILL_TOOLS.includes(tool)) {
+      const [co] = await tx
+        .select({ on: companies.aiAutofill })
+        .from(companies)
+        .where(eq(companies.id, contact.companyId));
+      if (contact.aiAutofillOff || co?.on === false) return err(AUTOFILL_OFF);
+    }
     const w: WriteCtx = {
       tx,
       call,
       contact,
       runId: run.id,
+      turn: run.turn,
+      flowName: run.agentName,
       conversationId: c.id,
+      waNumberId: c.waNumberId,
       actor: { id: null, name: `Bot ${call.aiAgentName}` },
     };
-    if (tool === 'salvar_campo') return saveField(w, args);
-    if (tool === 'adicionar_etiqueta') return setTag(w, args, true);
-    if (tool === 'remover_etiqueta') return setTag(w, args, false);
-    if (tool === 'criar_negocio') return createDeal(w, args);
-    return moveDeal(w, args);
+    switch (tool) {
+      case 'salvar_campo':
+        return saveField(w, args);
+      case 'adicionar_etiqueta':
+        return setTag(w, args, true);
+      case 'remover_etiqueta':
+        return setTag(w, args, false);
+      case 'criar_negocio':
+        return createDeal(w, args);
+      case 'mover_negocio':
+        return moveDeal(w, args);
+      case 'nota_interna':
+        return writeNote(w, args);
+      default: {
+        const never: never = tool;
+        throw new Error(`unknown CRM tool ${String(never)}`);
+      }
+    }
   });
 }

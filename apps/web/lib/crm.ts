@@ -50,6 +50,9 @@ export interface ContactConversation {
 export interface ContactDetail extends ContactItem {
   /** "Não usar bot" (11-bot criterion 30). */
   botDisabled: boolean;
+  /** 34-ai-extra-tools criteria 8, 8a. */
+  aiAutofillOff: boolean;
+  companyAiAutofill: boolean;
   fields: Record<string, unknown>;
   definitions: FieldDef[];
   canManage: boolean;
