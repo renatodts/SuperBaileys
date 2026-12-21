@@ -291,7 +291,14 @@ export async function listDeals(
   tx: Tx,
   actor: Actor,
   input: DealFilters & { stageId?: string; contactId?: string; page?: number },
-): Promise<{ items: DealItem[]; total: number; page: number; pageSize: number }> {
+): Promise<{
+  items: DealItem[];
+  total: number;
+  /** Open deals over every page, same scope and filters as `total` (32-chat-deals-ids 1). */
+  openTotal: number;
+  page: number;
+  pageSize: number;
+}> {
   const page = Math.max(1, Math.floor(input.page ?? 1));
   let scope: ReturnType<typeof sql>;
   let order: ReturnType<typeof sql>;
@@ -313,8 +320,9 @@ export async function listDeals(
     throw new InboxError(400, 'invalid_request');
   }
   const where = filterSql(f);
-  const [count] = await tx.execute<{ n: number }>(sql`
-    select count(*)::int as n from ${DEAL_FROM} where ${scope} and ${where}
+  const [count] = await tx.execute<{ n: number; open: number }>(sql`
+    select count(*)::int as n, (count(*) filter (where d.status = 'open'))::int as open
+    from ${DEAL_FROM} where ${scope} and ${where}
   `);
   const rows = await tx.execute<DealRow>(sql`
     select ${DEAL_COLUMNS} from ${DEAL_FROM}
@@ -322,7 +330,13 @@ export async function listDeals(
     order by ${order}
     limit ${DEAL_PAGE} offset ${(page - 1) * DEAL_PAGE}
   `);
-  return { items: [...rows].map(toItem), total: count?.n ?? 0, page, pageSize: DEAL_PAGE };
+  return {
+    items: [...rows].map(toItem),
+    total: count?.n ?? 0,
+    openTotal: count?.open ?? 0,
+    page,
+    pageSize: DEAL_PAGE,
+  };
 }
 
 // ------------------------------------------------------------------ deals
