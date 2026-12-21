@@ -13,8 +13,9 @@ from here, so a payload is defined once.
   `waHistoryQueueName`, `waHistoryFetchSchema`, `waHistoryBatchSchema`, `enqueueHistoryFetch`
 - `src/media.ts` - `MEDIA_QUEUES` (`wa-media-expiry`), `waMediaQueueName`
 - `src/bot.ts` - `BOT_QUEUE` (`bot-events`), `BOT_AI_QUEUE` (`bot-ai`)
+- `src/transcribe.ts` - `TRANSCRIBE_QUEUE` (`transcribe`), `transcribeSchema`, per-attempt `transcribeJobId`, `enqueueTranscription` (AD-046)
 - `src/realtime.ts` - event schema and `publishRealtime` on Redis `rt:events`
-- `src/slots.ts` - `takeSlot`: in-flight slots on a Redis sorted set (AI tests and bot turns);
+- `src/slots.ts` - `takeSlot`: in-flight slots on a Redis sorted set (AI tests, bot turns, transcriptions);
   tested in `apps/api/test/slots.test.ts`, which has a Redis client; its Lua script
   writes after `TIME`, so it needs Redis 5 or later (prod and dev run Redis 7)
 

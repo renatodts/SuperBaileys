@@ -1,7 +1,7 @@
 # apps/worker
 
 BullMQ consumers. It turns the gateway's WhatsApp events into stored conversations and messages,
-runs bots (flow steps, timeouts) and "Chat com IA" turns, queues media fetches and sends, and
+runs bots (flow steps, timeouts) and AI chat turns, transcribes audios, queues media fetches and sends, and
 expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues to them.
 
 ## Entry files
@@ -10,7 +10,8 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 - `src/wa.ts` - consumers of `wa-session-status`, `wa-inbound`, `wa-group-inbound`,
   `wa-message-update`, `wa-group-update`, `wa-history-inbound`, `wa-send-expiry`, `bot-events`,
   `wa-media-expiry`
-- `src/bot-ai.ts` - consumer of `bot-ai`: the only place of the worker that calls a model
+- `src/bot-ai.ts` - consumer of `bot-ai`: calls a model for AI turns
+- `src/transcribe.ts` - consumer of `transcribe`: sends a stored audio to the company's AI connection (AD-046)
 - `src/system.ts` - consumer of `system` (health ping from the api)
 
 ## Rules that bind it
@@ -22,6 +23,7 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 - AD-043 - groups on their own lane; group media is queued only when an agent asks
 - AD-045 - history on its own lane: never the bot, never a media fetch, no read receipt
 - AD-032, AD-033, AD-036, AD-038 - bot entry, runs, AI turns and tools
+- AD-046 - transcription: 2 in flight per company, a timeout retried once, an AI turn waits for a pending audio
 - Index and full text: [decisions](../../docs/decisions.md)
 
 ## How to test it
@@ -35,5 +37,5 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 
 - Do not log message text, contact data or model output (AD-006)
 - Do not raise concurrency of an inbox consumer without per-conversation locks (AD-013)
-- Do not call a model from any queue but `bot-ai`
+- Do not call a model from any queue but `bot-ai` and `transcribe`
 - Do not enqueue an internal row (note or history line) to WhatsApp (AD-015)

@@ -171,7 +171,7 @@ const transcriptOf = async (messageId: string) => {
   const [m] = await withSystem(owner.db, (tx) =>
     tx.select().from(schema.messages).where(eq(schema.messages.id, messageId)),
   );
-  return (m?.payload as { transcript?: Record<string, unknown> }).transcript;
+  return (m?.payload as { transcript?: Record<string, unknown> } | undefined)?.transcript;
 };
 
 describe('a received voice note (criteria 3, 4, 11, 22)', () => {

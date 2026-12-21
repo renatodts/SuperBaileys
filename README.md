@@ -146,6 +146,14 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
 - **Admin → AI** lets the super-admin control default tools and search limits. Web search stays
   off until a provider is configured. Choose Tavily or a self-hosted SearXNG instance and set
   daily limits per company and monthly limits per installation.
+- **Transcription** (`/bots/transcription`, AD-046) turns a company's received and sent voice
+  notes into text under the player, and AI agents read that text instead of an audio placeholder.
+  It is off until a company admin turns it on and picks one of the agency's AI connections that
+  serves OpenAI-compatible `/audio/transcriptions` (OpenAI, Groq, LiteLLM or a compatible server)
+  and a model (for example `whisper-large-v3-turbo` on Groq). Audios go to that provider; nothing
+  else is contacted. Each connection has a monthly limit of audio minutes per company (default
+  300; 0 blocks). Synced history is transcribed only when someone presses **Transcribe** on it.
+  The worker reads audios from S3, so it needs the same `S3_*` variables as the gateway.
 
 Before enabling a bot on a client number, run step 7 of the [go-live check](#go-live-check-with-a-real-phone).
 
