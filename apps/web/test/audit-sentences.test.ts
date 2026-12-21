@@ -1,0 +1,107 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { type AuditItem, auditSentence } from '../lib/accounts';
+
+// 19-agent-docs criteria 22-23: every audit action the code writes has a Portuguese sentence in
+// Auditoria. The actions are read from the source, so no list is kept by hand.
+
+const root = join(import.meta.dirname, '..', '..', '..');
+
+function sources(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    if (name === 'node_modules' || name === 'dist') continue;
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) sources(p, out);
+    else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name)) out.push(p);
+  }
+  return out;
+}
+
+/** Every quoted `'<entity>.<verb>'` inside an `action:` expression (ternaries included). */
+export function auditActions(code: string): string[] {
+  const out = new Set<string>();
+  for (const m of code.matchAll(/\baction:\s*([^,}\n]+(?:\n\s*[?:][^,}\n]+)*)/g)) {
+    for (const q of (m[1] as string).matchAll(/'([a-z_]+\.[a-z_]+)'/g)) out.add(q[1] as string);
+  }
+  return [...out];
+}
+
+const item = (action: string): AuditItem => ({
+  id: '00000000-0000-4000-8000-000000000001',
+  at: '2026-12-21T10:00:00.000Z',
+  agency: null,
+  actorName: 'Renato',
+  action,
+  targetType: 'x',
+  targetId: null,
+  detail: {},
+});
+
+const raw = (action: string) => auditSentence(item(action)) === `Renato: ${action}`;
+
+describe('auditActions', () => {
+  it('reads literals, ternaries and row lists', () => {
+    const code = [
+      "audit(tx, a, { action: 'deal.create', detail: {} });",
+      "rows.push({ action: 'deal.move', detail: { from } });",
+      "x = { action: on ? 'contact.bot_on' : 'contact.bot_off' };",
+      "y = {\n  action:\n    status === 'archived' ? 'company.archived' : 'company.unarchived',\n};",
+      "z = { action: r.action, kind: 'not.an_action' };",
+    ].join('\n');
+    expect(auditActions(code).sort()).toEqual([
+      'company.archived',
+      'company.unarchived',
+      'contact.bot_off',
+      'contact.bot_on',
+      'deal.create',
+      'deal.move',
+    ]);
+  });
+});
+
+describe('Auditoria sentences', () => {
+  const files = ['apps', 'packages'].flatMap((top) =>
+    readdirSync(join(root, top))
+      .map((d) => join(root, top, d, 'src'))
+      .filter((d) => {
+        try {
+          return statSync(d).isDirectory();
+        } catch {
+          return false;
+        }
+      })
+      .flatMap((d) => sources(d)),
+  );
+  const actions = [...new Set(files.flatMap((f) => auditActions(readFileSync(f, 'utf8'))))].sort();
+
+  it('finds the actions the code writes', () => {
+    expect(actions.length).toBeGreaterThanOrEqual(61);
+    expect(actions).toContain('company.archived');
+    expect(actions).toContain('deal.move');
+  });
+
+  it('has a Portuguese sentence for every one (no raw "<name>: <action>")', () => {
+    expect(actions.filter(raw)).toEqual([]);
+  });
+
+  it('says what happened with the detail the row holds', () => {
+    const s = (action: string, detail: Record<string, unknown>) =>
+      auditSentence({ ...item(action), detail });
+    expect(s('deal.create', { title: 'Plano anual', stage: 'Novo' })).toBe(
+      'Renato criou o negócio em Novo',
+    );
+    expect(s('ai_connection.delete', { name: 'LiteLLM' })).toBe(
+      'Renato excluiu a conexão de IA LiteLLM',
+    );
+    expect(s('stage.update', { from: 'Novo', to: 'Entrada' })).toBe(
+      'Renato renomeou a etapa Novo para Entrada',
+    );
+    expect(s('bot_agent.numbers', { name: 'Recepção', linked: ['Loja'], unlinked: [] })).toBe(
+      'Renato mudou os números do bot Recepção: ligou Loja',
+    );
+    expect(s('contact.bot', { from: false, to: true })).toBe(
+      'Renato marcou "Não usar bot" em um contato',
+    );
+  });
+});

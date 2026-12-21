@@ -34,7 +34,7 @@ after the commit. Copy `src/sales-routes.ts`. Details: [backend patterns](../../
 
 ## How to test it
 
-- `pnpm --filter @superbaileys/api test` (or `-- test/<file>.test.ts`); needs `pnpm infra:up`
+- `pnpm --filter @superbaileys/api test` (or `... test test/<file>.test.ts`); needs `pnpm infra:up`
   (Postgres, Redis, S3; CI sets `TEST_DATABASE_OWNER_URL`, `TEST_REDIS_URL`, `TEST_S3_ENDPOINT`)
 - Tests build the app with `buildApp` and call it with `app.inject`; one file per area in `test/`
 - ffmpeg must be on the PATH for media tests

@@ -43,7 +43,7 @@ same job twice.
 
 ## Running tests
 
-- One file while you fix: `pnpm --filter @superbaileys/<pkg> test -- test/<file>.test.ts`
+- One file while you fix: `pnpm --filter @superbaileys/<pkg> test test/<file>.test.ts` (no `--`: with it vitest runs every file)
 - One package: `pnpm --filter @superbaileys/<pkg> test`
 - Everything before a push: `pnpm verify` (lint, typecheck, tests, build, docs check)
 - Browser: `pnpm e2e` (`E2E_SKIP_BUILD=1` reuses the build; `-g "<title>"` filters)
