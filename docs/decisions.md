@@ -57,6 +57,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-045 - WhatsApp history: pushed history stored quietly, older messages on demand, paced per number
 - AD-046 - Audio transcription: opt-in per company, agency AI connections, transcript in the message payload, audio budget
 - AD-047 - History sync progress: counters on the number, the gateway's wait reason in Redis, a progress route and the `history` realtime kind
+- AD-048 - Account self-service: an admin steps down or leaves only while another admin stays; 403 outside an admin's companies; invitations into blocked agencies or archived companies refused; per-session password-change throttle
 
 ## Inbox and media
 
