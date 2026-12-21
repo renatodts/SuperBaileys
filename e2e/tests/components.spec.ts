@@ -73,20 +73,22 @@ test('reorders funnel stages by drag and by keyboard; a click sends nothing (1-4
   const dialog = page.getByRole('dialog', { name: 'Etapas do funil' });
   await expect(dialog).toBeVisible();
   const start = await stageNames(dialog);
-  expect(start).toEqual(['Novo', 'Qualificação', 'Proposta', 'Negociação']);
+  // other specs may rename a stage (chat.spec), so names come from the screen
+  expect(start).toHaveLength(4);
+  const [top, , third, bottom] = start as [string, string, string, string];
   // no arrow buttons any more (criterion 1)
   await expect(dialog.getByRole('button', { name: /para a (esquerda|direita)/ })).toHaveCount(0);
 
   // a click on a handle sends nothing (criterion 2)
   const clicks = await patchesTo(page, /\/api\/stages\//, async () => {
-    await dialog.getByRole('button', { name: 'Reordenar Proposta' }).click();
+    await dialog.getByRole('button', { name: `Reordenar ${third}` }).click();
     await page.waitForTimeout(400);
   });
   expect(clicks).toEqual([]);
 
   // drag the last stage to the top (criteria 2, 8)
-  const last = dialog.getByRole('button', { name: 'Reordenar Negociação' });
-  const first = await dialog.getByRole('button', { name: 'Reordenar Novo' }).boundingBox();
+  const last = dialog.getByRole('button', { name: `Reordenar ${bottom}` });
+  const first = await dialog.getByRole('button', { name: `Reordenar ${top}` }).boundingBox();
   const from = await last.boundingBox();
   const dragged = await patchesTo(page, /\/api\/stages\//, async () => {
     const answer = page.waitForResponse(
@@ -96,17 +98,15 @@ test('reorders funnel stages by drag and by keyboard; a click sends nothing (1-4
     expect((await answer).status()).toBe(200);
   });
   expect(dragged).toEqual([{ after: null }]);
-  await expect
-    .poll(() => stageNames(dialog))
-    .toEqual(['Negociação', 'Novo', 'Qualificação', 'Proposta']);
+  await expect.poll(() => stageNames(dialog)).toEqual([bottom, ...start.slice(0, 3)]);
   if (isPhone(page)) await expect(page.getByRole('dialog', { name: 'Menu' })).toBeHidden();
 
   // keyboard: pick, End, drop puts it back last; focus stays on its handle (criterion 3)
-  const handle = dialog.getByRole('button', { name: 'Reordenar Negociação' });
+  const handle = dialog.getByRole('button', { name: `Reordenar ${bottom}` });
   await handle.focus();
   const keyed = await patchesTo(page, /\/api\/stages\//, async () => {
     await page.keyboard.press('Space');
-    await expect(dialog.getByRole('status')).toContainText('Movendo Negociação');
+    await expect(dialog.getByRole('status')).toContainText(`Movendo ${bottom}`);
     await page.keyboard.press('End');
     await expect(dialog.getByRole('status')).toHaveText('Posição 4 de 4.');
     const answer = page.waitForResponse(
@@ -210,7 +210,8 @@ test('reorders contact fields and edits one in the side panel (9)', async ({ pag
   );
   await expect(panel).toBeVisible();
   await expect(name).toHaveValue('Cidade natal');
-  expect(await panel.evaluate((d) => d.matches(':modal'))).toBe(!modal);
+  // the media query's change event arrives after the resize
+  await expect.poll(() => panel.evaluate((d) => d.matches(':modal'))).toBe(!modal);
   if (size) await page.setViewportSize(size);
   // Esc closes without saving; focus back on "Editar"
   await name.focus();
