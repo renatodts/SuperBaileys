@@ -10,7 +10,7 @@ import {
   type ToolOutcome,
   WRITE_TOOLS,
 } from '@superbaileys/bot-engine';
-import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, sql, TransactionRollbackError } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { NAME_FIELD } from './ai-tools.js';
 import { activeRun, isOneToOne, lockConversation } from './bot.js';
@@ -50,6 +50,15 @@ export type CrmOutcome = ToolOutcome & { contactChanged?: boolean; noteAdded?: b
 export const AUTOFILL_OFF = 'erro: preenchimento automático desligado para este contato';
 
 const STOP: CrmOutcome = { content: 'erro: a conversa mudou', ok: false, stop: true };
+
+/** What a CRM write reads of the turn's call; kept in a pending turn (56-bot-reevaluate). */
+export type CrmCall = Pick<AiCall, 'contactId' | 'crm' | 'offered' | 'aiAgentName' | 'flowName'>;
+
+/** A CRM write deferred until the turn's messages are sent (56-bot-reevaluate criterion 11). */
+export interface DeferredCrm {
+  tool: CrmTool;
+  args: Record<string, string>;
+}
 const err = (content: string): CrmOutcome => ({ content, ok: false });
 
 /** Reais as cents: "349,90", "349.9", "R$ 10" (criterion 17); null when not a valid amount. */
@@ -160,7 +169,7 @@ async function readContact(tx: Tx, ref: AiTurnRef, call: AiCall): Promise<CrmOut
 
 interface WriteCtx {
   tx: Tx;
-  call: AiCall;
+  call: CrmCall;
   contact: Contact;
   runId: string;
   turn: number;
@@ -444,10 +453,79 @@ export async function runCrmTool(
   return withTenant(appDb, ctxOf(ref), async (tx) => {
     if (tool === 'ler_contato') return readContact(tx, ref, call);
     if (!WRITE_TOOLS.includes(tool)) return err('erro: ferramenta indisponível');
+    return writeIn(tx, ref, call, tool, args, 'turn');
+  });
+}
+
+/**
+ * A CRM write of a turn that will be planned (56-bot-reevaluate criterion 11): the turn's earlier
+ * deferred writes and this one run in one savepoint that is rolled back, so the model gets the
+ * answer (and the errors and caps) it would get, and nothing is written. Read tools run as usual.
+ */
+export async function dryRunCrmTool(
+  appDb: Db,
+  ref: AiTurnRef,
+  call: AiCall,
+  tool: CrmTool,
+  args: Record<string, string>,
+  earlier: readonly DeferredCrm[],
+): Promise<CrmOutcome> {
+  if (tool === 'ler_contato' || !WRITE_TOOLS.includes(tool)) {
+    return runCrmTool(appDb, ref, call, tool, args);
+  }
+  return withTenant(appDb, ctxOf(ref), async (tx) => {
+    let out: CrmOutcome = STOP;
+    try {
+      await tx.transaction(async (sp) => {
+        for (const e of earlier) await writeIn(sp, ref, call, e.tool, e.args, 'turn');
+        out = await writeIn(sp, ref, call, tool, args, 'turn');
+        sp.rollback();
+      });
+    } catch (e) {
+      // a failed statement rolled the savepoint back: answer it as an error (review 5)
+      if (!(e instanceof TransactionRollbackError)) return err('erro: não foi possível concluir');
+    }
+    return out;
+  });
+}
+
+/**
+ * Applies one deferred CRM write when its turn's last message is queued (criterion 11), inside
+ * the caller's locked transaction, in a savepoint undone when the write fails. The run is no
+ * longer on the turn the call was made in, so only the run itself is checked.
+ */
+export async function commitCrmCall(
+  tx: Tx,
+  ref: AiTurnRef,
+  call: CrmCall,
+  d: DeferredCrm,
+): Promise<CrmOutcome> {
+  let out: CrmOutcome = STOP;
+  try {
+    await tx.transaction(async (sp) => {
+      out = await writeIn(sp, ref, call, d.tool, d.args, 'commit');
+      if (!out.ok) sp.rollback();
+    });
+  } catch (e) {
+    // a failed statement rolled the savepoint back; the send step goes on (review 5)
+    if (!(e instanceof TransactionRollbackError)) return err('erro: não foi possível concluir');
+  }
+  return out;
+}
+
+async function writeIn(
+  tx: Tx,
+  ref: AiTurnRef,
+  call: CrmCall,
+  tool: CrmTool,
+  args: Record<string, string>,
+  mode: 'turn' | 'commit',
+): Promise<CrmOutcome> {
+  {
     const c = await lockConversation(tx, ref.conversationId);
     if (!c || c.ownerType !== 'bot' || c.botOff) return STOP;
     const run = await activeRun(tx, c.id);
-    if (!run || run.id !== ref.runId || run.turn !== ref.turn) return STOP;
+    if (!run || run.id !== ref.runId || (mode === 'turn' && run.turn !== ref.turn)) return STOP;
     const [contact] = await tx
       .select()
       .from(contacts)
@@ -486,10 +564,8 @@ export async function runCrmTool(
         return moveDeal(w, args);
       case 'nota_interna':
         return writeNote(w, args);
-      default: {
-        const never: never = tool;
-        throw new Error(`unknown CRM tool ${String(never)}`);
-      }
+      default:
+        return err('erro: ferramenta indisponível');
     }
-  });
+  }
 }

@@ -342,6 +342,13 @@ try {
           failureReason: 'bot_cancelled',
         },
       ),
+      // 56-bot-reevaluate: a planned AI reply struck because the customer wrote first
+      planned(
+        4,
+        'Resposta que o bot repensou',
+        { typingAt: later(-25_000), dueAt: later(-15_000) },
+        { status: 'failed' as const, failureReason: 'bot_reevaluated' },
+      ),
       planned(2, 'Olá! Tudo bem?', { typingAt: later(-60_000), dueAt: later(3 * 3_600_000) }),
       planned(3, 'Qual o seu nome?', {
         typingAt: later(3 * 3_600_000),

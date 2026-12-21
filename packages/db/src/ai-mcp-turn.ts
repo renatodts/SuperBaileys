@@ -42,12 +42,24 @@ export async function beginMcpCall(
   entry: McpEntry,
   key: string,
   names: { flowName: string; aiAgentName: string },
+  /**
+   * A write deferred until its turn's messages left (56-bot-reevaluate criterion 12): the turn was
+   * committed, so the run may have moved on or ended (a handoff); only the run itself is checked.
+   */
+  deferred = false,
 ): Promise<McpBegin> {
   return withTenant(appDb, ctxOf(ref), async (tx) => {
     const c = await lockConversation(tx, ref.conversationId);
-    if (!c || c.ownerType !== 'bot' || c.botOff) return { kind: 'stop' };
-    const run = await activeRun(tx, c.id);
-    if (!run || run.id !== ref.runId || run.turn !== ref.turn) return { kind: 'stop' };
+    if (!c) return { kind: 'stop' };
+    let run: typeof botRuns.$inferSelect | null | undefined;
+    if (deferred) {
+      [run] = await tx.select().from(botRuns).where(eq(botRuns.id, ref.runId)).for('update');
+      if (!run || run.conversationId !== c.id) return { kind: 'stop' };
+    } else {
+      if (c.ownerType !== 'bot' || c.botOff) return { kind: 'stop' };
+      run = await activeRun(tx, c.id);
+      if (!run || run.id !== ref.runId || run.turn !== ref.turn) return { kind: 'stop' };
+    }
     const [contact] = await tx
       .select()
       .from(contacts)

@@ -891,3 +891,8 @@ button.link {
 .bubble .foot .bot-say {
   font-style: italic;
 }
+/* 56-bot-reevaluate criterion 14: a planned AI reply struck because the customer wrote first. */
+.bubble.reevaluated > div:not(.label):not(.foot):not(.quote) {
+  text-decoration: line-through;
+  opacity: 0.7;
+}

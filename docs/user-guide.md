@@ -120,6 +120,12 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   The test chat answers at once. WhatsApp shows "typing…" only while the sender is online, so the
   number shows as online while the bot types and goes offline 30 seconds later (at most 2 minutes
   in a row, then at least 30 seconds offline); during that time the business phone may not get push notifications.
+  What a reply does (next step, route, handoff, tags, fields, deals, internal notes and the end
+  summary) happens only once its last message is sent; a reply that is not sent does none of it.
+  When the customer writes before an AI chat reply is sent, the reply shows struck through as
+  "Reavaliado" and the AI answers again with the new message (up to 3 times in a row).
+  Each MCP tool that changes data runs either **Na hora** (while the AI thinks, even if the reply
+  is re-evaluated) or **Depois do envio** (only once the reply is sent; the default for new tools).
 - **Reports** (`/bots/reports`) show, per flow and period (last 7, 30 or 90 days or
   custom dates, in the company's time zone), how many runs each flow had, finished, handed off,
   ended without an answer or with an error, lost to an attendant or were interrupted. Group by

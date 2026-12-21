@@ -316,6 +316,13 @@
       "when": 1797890060652,
       "tag": "0044_bot_webhooks",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797892980259,
+      "tag": "0045_mcp_run_mode",
+      "breakpoints": true
     }
   ]
 }

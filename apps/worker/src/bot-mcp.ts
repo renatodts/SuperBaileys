@@ -63,7 +63,14 @@ export function mcpTurnOptions(o: {
   return { redis: o.redis, cipher: o.cipher, privateHosts: parsePrivateHosts(o.privateHostsEnv) };
 }
 
-export function createMcpTurn(db: Db, ref: AiTurnRef, call: AiCall, o: McpTurnOptions): McpTurn {
+export function createMcpTurn(
+  db: Db,
+  ref: AiTurnRef,
+  call: Pick<AiCall, 'mcp' | 'flowName' | 'aiAgentName'>,
+  o: McpTurnOptions,
+  /** The deferred writes of a committed turn (56-bot-reevaluate criterion 12). */
+  deferred = false,
+): McpTurn {
   const open: McpOpen = o.open ?? ((t) => openSession(t));
   const sessions = new Map<string, Promise<McpSession>>();
   const byName = new Map(call.mcp.map((e) => [e.modelName, e]));
@@ -98,7 +105,7 @@ export function createMcpTurn(db: Db, ref: AiTurnRef, call: AiCall, o: McpTurnOp
     // the daily limit first: a refused call is not a call, so nothing is recorded (review 2)
     if (!(await withinDaily(e))) return { content: ERR_MCP_DAILY, ok: false };
     const key = mcpCallKey(e.serverId, e.tool, args);
-    const begun = await beginMcpCall(db, o.cipher, ref, e, key, names);
+    const begun = await beginMcpCall(db, o.cipher, ref, e, key, names, deferred);
     if (begun.kind === 'stop') return STOP;
     if (begun.kind === 'repeat') return { content: begun.text, ok: false };
     if (begun.kind === 'gone') return { content: ERR_UNAVAILABLE, ok: false };
