@@ -1,4 +1,5 @@
 verified_sha: 0c208476976ecc13b25bf7f3bbb581e1c770e9bd
+fix_pass_sha: 9a7a5507e0db88ba63cf2b4f486eaf9293454135
 
 # Review: 25-group-bots (bots in WhatsApp groups)
 
