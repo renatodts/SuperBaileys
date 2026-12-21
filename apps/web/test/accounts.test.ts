@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import * as route from '../app/api/[...path]/route';
 import {
   accountErrorText,
+  accountsLayout,
   auditSentence,
   auditTime,
+  companiesToAdd,
   invitableRoles,
   inviteLink,
   limitText,
@@ -11,6 +13,7 @@ import {
   rolesText,
   safeNext,
   slugify,
+  soleCompany,
   usageText,
 } from '../lib/accounts';
 import { forward } from '../lib/proxy';
@@ -143,5 +146,36 @@ describe('29-accounts-security wording', () => {
     expect(accountErrorText('too_many_attempts')).toBe(
       'Muitas tentativas. Tente de novo em alguns minutos.',
     );
+  });
+});
+
+describe('progressive display (45-default-org criteria 9-11)', () => {
+  it('shows one card for one item and a list from two', () => {
+    expect(accountsLayout({ agencies: 0, companies: 0 })).toEqual({
+      agencies: 'empty',
+      companies: 'empty',
+    });
+    expect(accountsLayout({ agencies: 1, companies: 1 })).toEqual({
+      agencies: 'single',
+      companies: 'single',
+    });
+    expect(accountsLayout({ agencies: 2, companies: 5 })).toEqual({
+      agencies: 'list',
+      companies: 'list',
+    });
+    expect(accountsLayout({})).toEqual({ agencies: 'empty', companies: 'empty' });
+  });
+
+  it('picks the only company to invite into, else none', () => {
+    expect(soleCompany([])).toBeNull();
+    expect(soleCompany([{ id: 'a' }])).toEqual({ id: 'a' });
+    expect(soleCompany([{ id: 'a' }, { id: 'b' }])).toBeNull();
+  });
+
+  it('lists only the active companies a person is not in', () => {
+    const active = [{ id: 'a' }, { id: 'b' }];
+    expect(companiesToAdd(active, { companies: [{ id: 'a' }] })).toEqual([{ id: 'b' }]);
+    expect(companiesToAdd(active, { companies: [{ id: 'a' }, { id: 'b' }] })).toEqual([]);
+    expect(companiesToAdd(active, { companies: [] })).toEqual(active);
   });
 });

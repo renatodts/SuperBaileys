@@ -657,7 +657,7 @@ export async function acceptInvitation(
 export async function insertAgency(
   tx: Tx,
   actor: AuditActor,
-  input: { name: string; slug: string; limits?: Limits },
+  input: { name: string; slug: string; limits?: Limits; isDefault?: boolean },
 ) {
   const name = input.name.trim();
   if (!name || name.length > 80 || !SLUG.test(input.slug)) {
@@ -666,7 +666,7 @@ export async function insertAgency(
   const limits = parseLimits(input.limits ?? {});
   const [a] = await tx
     .insert(agencies)
-    .values({ name, slug: input.slug, limits })
+    .values({ name, slug: input.slug, limits, isDefault: input.isDefault ?? false })
     .onConflictDoNothing()
     .returning();
   if (!a) throw new InboxError(409, 'slug_taken');
@@ -681,11 +681,20 @@ export async function insertAgency(
 }
 
 /** Creates a company in an agency and records `company.created`; 404 for an unknown agency. */
-export async function insertCompany(tx: Tx, actor: AuditActor, agencyId: string, name: string) {
+export async function insertCompany(
+  tx: Tx,
+  actor: AuditActor,
+  agencyId: string,
+  name: string,
+  opts: { isDefault?: boolean } = {},
+) {
   const n = companyName(name);
   const [a] = await tx.select({ id: agencies.id }).from(agencies).where(eq(agencies.id, agencyId));
   if (!a) throw new InboxError(404, 'not_found');
-  const [c] = await tx.insert(companies).values({ agencyId, name: n }).returning();
+  const [c] = await tx
+    .insert(companies)
+    .values({ agencyId, name: n, isDefault: opts.isDefault ?? false })
+    .returning();
   if (!c) throw new Error('company insert failed');
   await audit(tx, actor, {
     agencyId,
@@ -809,6 +818,8 @@ export interface CompanyItem {
   status: 'active' | 'archived';
   timezone: string;
   members: number;
+  /** The agency's first company (45-default-org criterion 7). */
+  isDefault: boolean;
 }
 
 export async function listCompanies(tx: Tx): Promise<CompanyItem[]> {
@@ -816,13 +827,19 @@ export async function listCompanies(tx: Tx): Promise<CompanyItem[]> {
   const rows = await tx
     .select({ c: companies, members })
     .from(companies)
-    .orderBy(asc(companies.status), asc(companies.name), asc(companies.id));
+    .orderBy(
+      desc(companies.isDefault),
+      asc(companies.status),
+      asc(companies.name),
+      asc(companies.id),
+    );
   return rows.map(({ c, members: n }) => ({
     id: c.id,
     name: c.name,
     status: c.status,
     timezone: c.timezone,
     members: n,
+    isDefault: c.isDefault,
   }));
 }
 
@@ -1233,6 +1250,8 @@ export interface AgencyItem {
   usage: { companies: number; numbers: number; users: number };
   /** The agency's own host (06-white-label), or null. */
   domain: string | null;
+  /** The installation's own agency (45-default-org criterion 7). */
+  isDefault: boolean;
   createdAt: string;
 }
 
@@ -1244,6 +1263,7 @@ const agencyItem = (a: typeof agencies.$inferSelect, u: Usage): AgencyItem => ({
   limits: parseLimits(a.limits),
   usage: { companies: u.companies, numbers: u.numbers, users: u.users },
   domain: a.domain ?? null,
+  isDefault: a.isDefault,
   createdAt: a.createdAt.toISOString(),
 });
 
@@ -1256,7 +1276,10 @@ export async function getAgencyItem(tx: Tx, id: string): Promise<AgencyItem> {
 
 /** Owner connection only. */
 export async function listAgencies(tx: Tx): Promise<AgencyItem[]> {
-  const rows = await tx.select().from(agencies).orderBy(asc(agencies.name), asc(agencies.id));
+  const rows = await tx
+    .select()
+    .from(agencies)
+    .orderBy(desc(agencies.isDefault), asc(agencies.name), asc(agencies.id));
   const out: AgencyItem[] = [];
   for (const a of rows) out.push(agencyItem(a, await agencyUsage(tx, a.id)));
   return out;
@@ -1264,21 +1287,60 @@ export async function listAgencies(tx: Tx): Promise<AgencyItem[]> {
 
 export const SLUG = /^[a-z0-9-]{2,60}$/;
 
+/** An agency slug from a name (45-default-org criterion 1): `principal` when too short. */
+export function slugOf(name: string): string {
+  const s = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/g, '');
+  return s.length >= 2 ? s : 'principal';
+}
+
+/** The first of `<base>`, `<base>-2`, `<base>-3`... that no agency uses. */
+export async function freeSlug(tx: Tx | Db, base: string): Promise<string> {
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? '' : `-${n}`;
+    const candidate = `${base.slice(0, 60 - suffix.length).replace(/-+$/g, '')}${suffix}`;
+    const [hit] = await tx
+      .select({ id: agencies.id })
+      .from(agencies)
+      .where(eq(agencies.slug, candidate));
+    if (!hit) return candidate;
+  }
+}
+
+/**
+ * Creates an agency with its first master (05-accounts criterion 4). With `masterSelf` the
+ * super-admin becomes that master at once and no invitation is made (45-default-org criterion 8);
+ * their master row counts against `limits.users` like any member.
+ */
 export async function createAgency(
   tx: Tx,
   actor: AuditActor,
-  input: { name: string; slug: string; limits: Limits; masterEmail: string },
+  input: { name: string; slug: string; limits: Limits; masterEmail?: string; masterSelf?: boolean },
 ) {
-  if (!isEmail(normEmail(input.masterEmail))) throw new InboxError(400, 'invalid_request');
+  if (input.masterSelf) {
+    if (!actor.id) throw new InboxError(400, 'invalid_request');
+    const a = await insertAgency(tx, actor, input);
+    await assertRoom(tx, a.id, 'users');
+    await insertAgencyMaster(tx, actor, a.id, actor.id);
+    return { agency: agencyItem(a, await agencyUsage(tx, a.id)), invitation: null, master: true };
+  }
+  const masterEmail = input.masterEmail ?? '';
+  if (!isEmail(normEmail(masterEmail))) throw new InboxError(400, 'invalid_request');
   const a = await insertAgency(tx, actor, input);
   const invitation = await insertInvitation(tx, actor, {
     agencyId: a.id,
     companyId: null,
-    email: input.masterEmail,
+    email: masterEmail,
     role: 'master',
     firstMaster: true,
   });
-  return { agency: agencyItem(a, await agencyUsage(tx, a.id)), invitation };
+  return { agency: agencyItem(a, await agencyUsage(tx, a.id)), invitation, master: false };
 }
 
 export async function updateAgency(
