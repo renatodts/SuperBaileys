@@ -125,7 +125,7 @@ flowchart TD
 2. AD-032, AD-033: number has an agent, no attendant has the conversation, the contact's "no bot" switch off, `bot_off` off. In a group (AD-044) the agent is the group's own pick (`wa_groups.bot_agent_id`), a run starts on a mention or keyword, serves one participant (`bot_runs.participant`), quotes what it answers and follows the limits in `packages/db/src/group-bots.ts`.
 3. Pure execution; persistence and sending belong to the caller.
 4. Timeouts and waits are delayed jobs on `bot-events`.
-5. Job id `bot-ai-<runId>-<turn>`; the only queue that calls a model (AD-036).
+5. Job id `bot-ai-<runId>-<turn>`; with `transcribe` (AD-046), the only queues that call a model (AD-036). A turn waits up to 30 s while the newest audio is still being stored or transcribed, and the agent reads a transcribed audio as its text behind an audio marker.
 6. Loop: model call, tools, call again until text or a route call; budget per company (AD-034).
 7. Tools and limits: AD-038.
 8. Re-checks the run under lock, so a stale or retried turn changes nothing.
@@ -153,6 +153,7 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `wa-history-inbound`    | apps/wa-gateway                        | apps/worker (concurrency 1)   |
 | `bot-events`            | apps/worker                            | apps/worker                   |
 | `bot-ai`                | apps/worker                            | apps/worker                   |
+| `transcribe`            | apps/worker (stored audio), apps/api   | apps/worker (2 per company)   |
 
 ## Data model
 
@@ -190,6 +191,8 @@ erDiagram
   ai_skills ||--o{ ai_agent_skills : linked
   ai_global_skills ||--o{ ai_agent_skills : linked
   ai_agents ||--o{ ai_usage : meters
+  companies ||--o| ai_transcription : "opts in"
+  ai_connections ||--o{ ai_transcription : transcribes
   agencies ||--o{ audit_log : records
   agencies ||--o{ invitations : sends
 ```

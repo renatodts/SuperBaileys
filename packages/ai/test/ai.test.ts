@@ -331,3 +331,60 @@ describe('redactProviderMessage (criterion 13)', () => {
     expect(redactProviderMessage(`bad credential ${secret} here`)).toBe('bad credential ••• here');
   });
 });
+
+describe('transcribe (27-audio-transcription criteria 4, 9, 12)', () => {
+  let p: FakeProvider;
+  beforeAll(async () => {
+    p = await startFakeProvider();
+  });
+  afterAll(async () => {
+    await p.close();
+  });
+  const conn = { preset: 'groq', baseUrl: '', apiKey: 'gsk-SECRET-1234' };
+  const req = {
+    model: 'whisper-large-v3-turbo',
+    file: Buffer.from('OggS-fake-audio'),
+    fileName: 'audio.ogg',
+    mimetype: 'audio/ogg',
+  };
+
+  it('posts multipart file, model and json format, no language, with the key in the header', async () => {
+    p.on('/audio/transcriptions', { json: { text: 'quero agendar' } });
+    const ai = createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 1000 });
+    const r = await ai.transcribe({ ...conn, baseUrl: p.url }, req);
+    expect(r).toEqual({ text: 'quero agendar' });
+    const sent = p.requests.at(-1);
+    expect(sent?.url).toBe('/v1/audio/transcriptions');
+    expect(sent?.headers['content-type']).toMatch(/^multipart\/form-data; boundary=/);
+    expect(sent?.headers.authorization).toBe('Bearer gsk-SECRET-1234');
+    expect(sent?.body).toContain('name="model"');
+    expect(sent?.body).toContain('whisper-large-v3-turbo');
+    expect(sent?.body).toContain('name="response_format"');
+    expect(sent?.body).toMatch(/name="file"; filename="audio\.ogg"/);
+    expect(sent?.body).toContain('OggS-fake-audio');
+    expect(sent?.body).not.toContain('name="language"');
+  });
+
+  it('maps 404, 401, 429, 5xx and an answer without text', async () => {
+    const ai = createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 1000 });
+    const c = { ...conn, baseUrl: p.url };
+    p.on('/audio/transcriptions', { status: 404, json: { error: { message: 'no route' } } });
+    expect(await codeOf(ai.transcribe(c, req))).toBe('ai_model_not_found');
+    p.on('/audio/transcriptions', { status: 401, json: {} });
+    expect(await codeOf(ai.transcribe(c, req))).toBe('ai_auth');
+    p.on('/audio/transcriptions', { status: 429, json: {} });
+    expect(await codeOf(ai.transcribe(c, req))).toBe('ai_rate_limited');
+    p.on('/audio/transcriptions', { status: 503, json: {} });
+    expect(await codeOf(ai.transcribe(c, req))).toBe('ai_provider_error');
+    p.on('/audio/transcriptions', { json: { result: 'x' } });
+    expect(await codeOf(ai.transcribe(c, req))).toBe('ai_bad_response');
+    p.on('/audio/transcriptions', { json: { text: 'x' }, delayMs: 300 });
+    const slow = createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 100 });
+    expect(await codeOf(slow.transcribe(c, req))).toBe('ai_timeout');
+  });
+
+  it('goes through the guard: an internal address is refused', async () => {
+    const guarded = createAiClient({ privateHosts: [], timeoutMs: 1000 });
+    expect(await codeOf(guarded.transcribe({ ...conn, baseUrl: p.url }, req))).toBe('blocked_url');
+  });
+});

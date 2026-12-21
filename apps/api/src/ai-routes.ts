@@ -94,6 +94,7 @@ const connectionBody = z
     apiKey: z.string().max(5000).nullable().optional(),
     defaultModel: z.string().max(1000).nullable().optional(),
     monthlyTokensPerCompany: z.number().optional(),
+    monthlyAudioMinutesPerCompany: z.number().optional(),
   })
   .strict();
 const connectionPatch = z
@@ -103,6 +104,7 @@ const connectionPatch = z
     apiKey: z.string().max(5000).nullable().optional(),
     defaultModel: z.string().max(1000).nullable().optional(),
     monthlyTokensPerCompany: z.number().optional(),
+    monthlyAudioMinutesPerCompany: z.number().optional(),
   })
   .strict();
 const usageQuery = z.object({ month: z.string().max(7).optional() });

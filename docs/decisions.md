@@ -55,6 +55,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-043 - WhatsApp groups: group conversations, participants, own inbound lane, images and stickers at once and other files on demand, bots only where a group picks a flow
 - AD-044 - Bots in WhatsApp groups: flow picked per group, mention or keyword, one run per group, limits
 - AD-045 - WhatsApp history: pushed history stored quietly, older messages on demand, paced per number
+- AD-046 - Audio transcription: opt-in per company, agency AI connections, transcript in the message payload, audio budget
 
 ## Inbox and media
 

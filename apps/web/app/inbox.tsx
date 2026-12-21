@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { resolveChoice } from '../lib/bots';
 import { ApiError, api, uploadFile } from '../lib/client';
@@ -54,6 +54,7 @@ import {
   remainingText,
   shortcutAllowed,
 } from '../lib/shortcuts';
+import { transcriptionErrorText, transcriptReasonText } from '../lib/transcription';
 import type {
   BotOnResolve,
   CanAct,
@@ -783,6 +784,17 @@ function Chat({
     else void send();
   }
 
+  /** "Transcrever" of an audio (27-audio-transcription criterion 23): error text or null. */
+  async function transcribe(messageId: string): Promise<string | null> {
+    try {
+      await api(`/messages/${messageId}/transcription`, { method: 'POST' });
+      await refresh();
+      return null;
+    } catch (err) {
+      return transcriptionErrorText(err instanceof ApiError ? err.code : undefined);
+    }
+  }
+
   /** "Baixar" of a group file (24-wa-groups criterion 29): the timeline shows it once stored. */
   async function fetchMedia(messageId: string) {
     setError(null);
@@ -1070,6 +1082,7 @@ function Chat({
               (messages[i - 1]?.sender?.jid !== m.sender.jid || messages[i - 1]?.kind === 'event')
             }
             onDownload={() => void fetchMedia(m.id)}
+            onTranscribe={() => transcribe(m.id)}
             onReply={
               !noteMode && can?.reply
                 ? () => {
@@ -1332,12 +1345,15 @@ export function Bubble({
   onReply,
   showSender = false,
   onDownload,
+  onTranscribe,
 }: {
   m: TimelineItem;
   onReply?: (() => void) | undefined;
   /** 24-wa-groups criterion 6: the sender's name above the first of their bubbles in a row. */
   showSender?: boolean;
   onDownload?: (() => void) | undefined;
+  /** 27-audio-transcription criterion 23: "Transcrever" / "Tentar de novo"; resolves to an error text or null. */
+  onTranscribe?: (() => Promise<string | null>) | undefined;
 }) {
   if (m.kind === 'event') return <div className="event">{eventText(m.event)}</div>;
   const cls = m.kind === 'note' ? 'bubble note' : m.direction === 'out' ? 'bubble out' : 'bubble';
@@ -1374,6 +1390,9 @@ export function Bubble({
             <div className="label">{label}</div>
           )}
           {m.media && <MediaContent m={m} onDownload={onDownload} />}
+          {m.kind === 'audio' && (m.transcript || m.canTranscribe) && (
+            <Transcript m={m} onTranscribe={onTranscribe} />
+          )}
           {m.kind === 'location' && m.location && (
             <a
               href={`https://www.google.com/maps?q=${m.location.latitude},${m.location.longitude}`}
@@ -1409,6 +1428,86 @@ export function Bubble({
           </Tip>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Lines of a transcript shown before "Ver mais" (criterion 5). */
+const TRANSCRIPT_LINES = 6;
+
+/** The transcript under an audio (27-audio-transcription criteria 5, 16, 23, 24). */
+function Transcript({
+  m,
+  onTranscribe,
+}: {
+  m: TimelineItem;
+  onTranscribe?: (() => Promise<string | null>) | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // "Ver mais" whenever the clamp hides text, at any width (review finding 1)
+  const [cut, setCut] = useState(false);
+  const textRef = useRef<HTMLDivElement>(null);
+  const t = m.transcript;
+  const shown = t?.status === 'done' ? (t.text ?? '') : '';
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el || open || !shown) {
+      setCut(false);
+      return;
+    }
+    const measure = () => setCut(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [open, shown]);
+  const button =
+    m.canTranscribe && onTranscribe ? (
+      <button
+        type="button"
+        className="link"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          // "Transcrevendo…" comes from the timeline after the 202, never before (criterion 24)
+          const err = await onTranscribe();
+          setBusy(false);
+          setError(err);
+        }}
+      >
+        {t ? 'Tentar de novo' : 'Transcrever'}
+      </button>
+    ) : null;
+  return (
+    <div className="transcript" data-status={t?.status ?? 'none'}>
+      {t?.status === 'pending' && <span className="muted">Transcrevendo…</span>}
+      {t?.status === 'done' && (
+        <>
+          <div
+            ref={textRef}
+            className={open ? 'text' : 'text clamp'}
+            style={open ? undefined : { WebkitLineClamp: TRANSCRIPT_LINES }}
+          >
+            {t.text}
+          </div>
+          {!open && cut && (
+            <button type="button" className="link" onClick={() => setOpen(true)}>
+              Ver mais
+            </button>
+          )}
+        </>
+      )}
+      {t?.status === 'failed' && (
+        <span className="muted">
+          Não foi possível transcrever. {transcriptReasonText(t.reason)}
+        </span>
+      )}
+      {button}
+      {error && <span className="error">{error}</span>}
     </div>
   );
 }

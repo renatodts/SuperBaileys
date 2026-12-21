@@ -84,6 +84,7 @@ import {
   sessionCookie,
   unauthenticated,
 } from './session.js';
+import { registerTranscriptionRoutes } from './transcription-routes.js';
 
 export interface InboxDeps {
   db: Db;
@@ -706,6 +707,14 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   registerCrmRoutes(app, { authed, scoped, idParam, publish });
   registerSalesRoutes(app, { authed, scoped, idParam, publish });
   registerBotRoutes(app, { authed, scoped, idParam, publish });
+  registerTranscriptionRoutes(app, {
+    authed,
+    scoped,
+    idParam,
+    redis,
+    queuePrefix: deps.queuePrefix,
+    publish,
+  });
   if (deps.ai) {
     const { cfg, client, settingsCipher } = deps.ai;
     const web = deps.ai.web ?? { privateHosts: cfg.privateHosts };

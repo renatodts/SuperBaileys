@@ -55,6 +55,7 @@ describe('runMigrations (criterion 8)', () => {
       'ai_global_skills',
       'ai_settings',
       'ai_skills',
+      'ai_transcription',
       'ai_usage',
       'audit_log',
       'bot_agents',

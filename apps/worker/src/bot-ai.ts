@@ -42,6 +42,8 @@ import { type BotDeliveryOptions, deliverBot } from './wa.js';
 /** AI turns in flight per company (criterion 20b, break H4). */
 export const AI_IN_FLIGHT_PER_COMPANY = 2;
 export const AI_BUSY_RETRY_MS = 3_000;
+/** How often a turn looks again for a transcript it waits on (criterion 19). */
+export const AI_AUDIO_WAIT_RETRY_MS = 2_000;
 /** A bot call never waits longer than this (criterion 20b). */
 export const AI_BOT_TIMEOUT_MS = 30_000;
 /** Model calls in one turn, tool rounds, retries and empty answers included (18-ai-tools 8). */
@@ -116,7 +118,7 @@ export function webTools(o: {
   };
 }
 
-export type BotAiStatus = 'busy' | 'skip' | 'done' | 'reply' | 'route' | 'error';
+export type BotAiStatus = 'busy' | 'wait' | 'skip' | 'done' | 'reply' | 'route' | 'error';
 
 /** The client of bot turns: the same guard as the api, a 30 s ceiling (criterion 20b). */
 export function createBotAiClient(privateHostsEnv: string, timeoutMs: number): AiClient {
@@ -150,6 +152,7 @@ export async function processBotAi(
   try {
     const prepared = await prepareAiTurn(db, options.cipher, ref);
     if (prepared.kind === 'skip') return { status: 'skip', calls: 0, tokens: 0 };
+    if (prepared.kind === 'wait') return { status: 'wait', calls: 0, tokens: 0 };
     if (prepared.kind === 'done') {
       await deliverBot(prepared.outcome, options);
       return { status: 'done', calls: 0, tokens: 0 };
@@ -232,6 +235,11 @@ export function startBotAiWorker(db: Db, options: BotAiOptions & { concurrency?:
       const r = await processBotAi(db, job.data, options);
       if (r.status === 'busy') {
         await job.moveToDelayed(Date.now() + AI_BUSY_RETRY_MS, token);
+        throw new DelayedError();
+      }
+      // a customer audio is still being transcribed (27-audio-transcription criterion 19)
+      if (r.status === 'wait') {
+        await job.moveToDelayed(Date.now() + AI_AUDIO_WAIT_RETRY_MS, token);
         throw new DelayedError();
       }
       return r;

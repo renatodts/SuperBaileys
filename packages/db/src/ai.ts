@@ -13,7 +13,14 @@ import type { CompanyRole } from './auth.js';
 import { flowsUsingAiAgent } from './bot-agents.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
-import { aiAgentSkills, aiAgents, aiConnections, aiUsage, companies } from './schema.js';
+import {
+  aiAgentSkills,
+  aiAgents,
+  aiConnections,
+  aiTranscription,
+  aiUsage,
+  companies,
+} from './schema.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
 // AI connections, AI agents and usage (13-ai-agents, AD-034). Routes call these inside
@@ -54,6 +61,8 @@ export interface ConnectionItem {
   keyHint: string | null;
   defaultModel: string | null;
   monthlyTokensPerCompany: number;
+  /** 27-audio-transcription door 3: audio minutes per company per UTC month; 0 blocks. */
+  monthlyAudioMinutesPerCompany: number;
   agents: number;
   updatedAt: string;
 }
@@ -71,6 +80,7 @@ export interface ConnectionInput {
   apiKey?: string | null | undefined;
   defaultModel?: string | null | undefined;
   monthlyTokensPerCompany?: number | undefined;
+  monthlyAudioMinutesPerCompany?: number | undefined;
 }
 
 export interface AiConfig {
@@ -123,6 +133,14 @@ function cleanModel(raw: string | null | undefined, required: boolean): string |
     throw new InboxError(400, 'invalid_model');
   }
   return model;
+}
+
+/** Audio minutes per company per month (27-audio-transcription criterion 25). */
+function cleanAudioMinutes(raw: number): number {
+  if (!Number.isInteger(raw) || raw < 0 || raw > 100_000) {
+    throw new InboxError(400, 'invalid_audio_minutes');
+  }
+  return raw;
 }
 
 function cleanBudget(raw: number): number {
@@ -184,6 +202,7 @@ function itemOf(
     keyHint: row.apiKey ? row.keyHint : null,
     defaultModel: row.defaultModel,
     monthlyTokensPerCompany: row.monthlyTokensPerCompany,
+    monthlyAudioMinutesPerCompany: row.monthlyAudioMinutesPerCompany,
     agents,
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -243,6 +262,7 @@ export async function createConnection(
   const key = input.apiKey ? cleanKey(input.apiKey) : null;
   const defaultModel = cleanModel(input.defaultModel, false);
   const budget = cleanBudget(input.monthlyTokensPerCompany ?? DEFAULT_BUDGET);
+  const audioMinutes = cleanAudioMinutes(input.monthlyAudioMinutesPerCompany ?? 300);
   // Serializes concurrent creates of one agency, so the limit and the name check hold.
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ai_connections:${a.agencyId}`}))`);
   const [{ n } = { n: 0 }] = await tx
@@ -260,6 +280,7 @@ export async function createConnection(
       baseUrl,
       defaultModel,
       monthlyTokensPerCompany: budget,
+      monthlyAudioMinutesPerCompany: audioMinutes,
     })
     .returning();
   if (!row) throw new Error('connection not stored');
@@ -291,6 +312,7 @@ export interface ConnectionPatch {
   apiKey?: string | null;
   defaultModel?: string | null;
   monthlyTokensPerCompany?: number;
+  monthlyAudioMinutesPerCompany?: number;
 }
 
 export async function updateConnection(
@@ -354,6 +376,13 @@ export async function updateConnection(
       fields.push('monthlyTokensPerCompany');
     }
   }
+  if (patch.monthlyAudioMinutesPerCompany !== undefined) {
+    const minutes = cleanAudioMinutes(patch.monthlyAudioMinutesPerCompany);
+    if (minutes !== row.monthlyAudioMinutesPerCompany) {
+      set.monthlyAudioMinutesPerCompany = minutes;
+      fields.push('monthlyAudioMinutesPerCompany');
+    }
+  }
   let stored = row;
   if (fields.length > 0) {
     const [updated] = await tx
@@ -382,6 +411,14 @@ export async function deleteConnection(tx: Tx, a: AiActor, id: string): Promise<
     .from(aiAgents)
     .where(eq(aiAgents.connectionId, id));
   if (Number(n) > 0) throw new InboxError(409, 'connection_in_use', { agents: Number(n) });
+  // a company's transcription setting holds the connection too (27-audio-transcription door 1)
+  const [{ t } = { t: 0 }] = await tx
+    .select({ t: count() })
+    .from(aiTranscription)
+    .where(eq(aiTranscription.connectionId, id));
+  if (Number(t) > 0) {
+    throw new InboxError(409, 'connection_in_use', { agents: 0, transcriptions: Number(t) });
+  }
   // Agents of an archived company are not visible here; the RESTRICT FK still refuses (criterion 5).
   await tx.execute(sql`savepoint ai_connection_delete`);
   try {
@@ -443,7 +480,7 @@ export interface UsageRow {
   companyId: string;
   agentId: string | null;
   connectionId: string | null;
-  source: 'test' | 'bot';
+  source: 'test' | 'bot' | 'transcribe';
   model: string;
   promptTokens: number;
   completionTokens: number;
@@ -521,6 +558,9 @@ export interface UsageItem {
   promptTokens: number;
   completionTokens: number;
   budget: number | null;
+  /** 27-audio-transcription criterion 25: seconds transcribed and the minutes cap. */
+  audioSeconds: number;
+  audioLimitMinutes: number | null;
 }
 
 export async function usageReport(
@@ -537,6 +577,8 @@ export async function usageReport(
       connectionId: aiUsage.connectionId,
       connectionName: aiConnections.name,
       budget: aiConnections.monthlyTokensPerCompany,
+      audioLimit: aiConnections.monthlyAudioMinutesPerCompany,
+      audioSeconds: sql<string>`coalesce(sum(${aiUsage.audioSeconds}), 0)`,
       calls: sql<string>`count(*)`,
       promptTokens: sql<string>`coalesce(sum(${aiUsage.promptTokens}), 0)`,
       completionTokens: sql<string>`coalesce(sum(${aiUsage.completionTokens}), 0)`,
@@ -557,6 +599,7 @@ export async function usageReport(
       aiUsage.connectionId,
       aiConnections.name,
       aiConnections.monthlyTokensPerCompany,
+      aiConnections.monthlyAudioMinutesPerCompany,
     );
   const items = rows.map((r) => ({
     companyId: r.companyId,
@@ -567,6 +610,8 @@ export async function usageReport(
     promptTokens: Number(r.promptTokens),
     completionTokens: Number(r.completionTokens),
     budget: r.budget ?? null,
+    audioSeconds: Number(r.audioSeconds),
+    audioLimitMinutes: r.audioLimit ?? null,
   }));
   items.sort(
     (x, y) =>
