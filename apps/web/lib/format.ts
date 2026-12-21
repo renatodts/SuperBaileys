@@ -137,7 +137,7 @@ export function errorText(code: string | undefined, ownerName?: string | null): 
     case 'history_exhausted':
       return 'Não há mensagens mais antigas no WhatsApp.';
     case 'history_unavailable':
-      return 'Não dá para buscar mensagens anteriores agora: o número precisa estar conectado.';
+      return 'Não dá para buscar mensagens anteriores desta conversa agora.';
     case 'not_connected':
       return 'O número precisa estar conectado.';
     case 'invalid_request':
