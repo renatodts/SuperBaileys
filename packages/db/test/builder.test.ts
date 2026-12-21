@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { BuilderDraft, Flow } from '@superbaileys/bot-engine';
+import { type BuilderDraft, builderDraftSchema, type Flow } from '@superbaileys/bot-engine';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type AiActor, deleteAiAgent, recordUsage, updateAiAgent } from '../src/ai.js';
-import { setAgentNumbers, updateAgent } from '../src/bot-agents.js';
+import { createAgent, setAgentNumbers, updateAgent } from '../src/bot-agents.js';
 import {
   applyDraft,
   assertBuilderBudget,
@@ -389,6 +389,46 @@ describe('trial and apply', () => {
   });
 });
 
+it('does not check a step nobody touched, whatever its key order (criterion 18)', async () => {
+  const d = newBot({ step: { type: 'tag', tagId: id.tag, next: 'ia' } });
+  await apply(d);
+  const { flow } = idsOf(d);
+  const [gone] = await inX((tx) =>
+    tx
+      .insert(tags)
+      .values({ agencyId: id.agency, companyId: id.x, name: 'Vai', color: 'green' })
+      .returning(),
+  );
+  const now = (await flowRow(flow))?.flow as Flow;
+  const extra = { type: 'tag' as const, tagId: gone?.id as string, next: 'ia' };
+  await inX((tx) =>
+    updateAgent(tx, actor, flow, { flow: { ...now, steps: { ...now.steps, extra } } }),
+  );
+  await inX((tx) => tx.delete(tags).where(eq(tags.id, gone?.id as string)));
+  const stored = (await flowRow(flow))?.flow as Flow;
+  const steps = { ...stored.steps, ia: { ...stored.steps.ia, goal: 'Outra' } } as Flow['steps'];
+  const change = await changeOf(d, { flow: { ...stored, steps } }, {});
+  change.items = change.items.filter((i) => i.kind === 'flow');
+  await apply(builderDraftSchema.parse(JSON.parse(JSON.stringify(change))));
+  expect((await flowRow(flow))?.flow).toMatchObject({ steps: { ia: { goal: 'Outra' } } });
+});
+
+it('never deadlocks with a save in the editor', async () => {
+  const d = newBot();
+  await apply(d);
+  const { flow, agent } = idsOf(d);
+  const change = await changeOf(d, { maxMessages: 7 }, { maxTokens: 700 });
+  // one more item, so the create inside the trial takes its company lock too
+  change.items.push({ ...(newBot({ suffix: ' 3' }).items[1] as BuilderDraft['items'][number]) });
+  const runs = Array.from({ length: 60 }, (_, i) => [
+    inX((tx) => updateAgent(tx, actor, flow, { maxMessages: 10 + (i % 9) })),
+    inX((tx) => updateAiAgent(tx, actor, agent, { maxTokens: 100 + i })),
+    inX((tx) => tryDraft(tx, actor, id.x, change)),
+  ]).flat();
+  const failed = (await Promise.allSettled(runs)).filter((r) => r.status === 'rejected');
+  expect(failed).toEqual([]);
+}, 30_000);
+
 describe('undo', () => {
   it('waits for an open run or a group of a created flow', async () => {
     const d = newBot();
@@ -537,6 +577,40 @@ describe('undo', () => {
       code: 'undo_blocked',
       detail: { items: ['Bot'] },
     });
+  });
+
+  it('is blocked when a flow made by hand uses a created agent', async () => {
+    const d = newBot();
+    const { applyId } = await apply(d);
+    const byHand = await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'À mão' }));
+    const ia = { type: 'ai' as const, agentId: idsOf(d).agent, goal: 'g', routes: [] };
+    await inX((tx) =>
+      updateAgent(tx, actor, byHand.id, { flow: { version: 2, start: 'ia', steps: { ia } } }),
+    );
+    expect(await refused(inX((tx) => undoApply(tx, actor, applyId)))).toMatchObject({
+      code: 'undo_blocked',
+      detail: { items: ['Lia'] },
+    });
+  });
+
+  it('gives a name back that a created item took, and audits it', async () => {
+    const d = newBot();
+    await apply(d);
+    const change = await changeOf(d, {}, { name: 'Lia VIP' });
+    change.items = [
+      ...change.items.filter((i) => i.kind === 'agent'),
+      { ...(newBot().items[1] as BuilderDraft['items'][number]) },
+    ];
+    const { applyId } = await apply(change);
+    expect(await counts()).toMatchObject({ agents: 2 });
+    expect(await inX((tx) => lastApply(tx, actor, id.x))).toMatchObject({ id: applyId });
+    await inX((tx) => undoApply(tx, actor, applyId));
+    expect(await counts()).toMatchObject({ agents: 1 });
+    expect(await agentRow(idsOf(d).agent)).toMatchObject({ name: 'Lia' });
+    const rows = await withSystem(owner.db, (tx) =>
+      tx.select().from(auditLog).where(eq(auditLog.action, 'bot_builder.undo')),
+    );
+    expect(rows[0]?.detail).toEqual({ deleted: ['Lia'], restored: ['Lia VIP'] });
   });
 
   it('keeps the newest 20 per company and hides them from other companies', async () => {

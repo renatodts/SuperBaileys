@@ -69,7 +69,7 @@ export function BotList({ me }: { me: Me }) {
             companyId={companyId}
             open={builder && !!list?.canManage}
             onOpenChange={setBuilder}
-            onStored={() => void load()}
+            onStored={load}
           >
             <p className="muted">
               Agentes de fluxo que respondem quando nenhum atendente está com a conversa.

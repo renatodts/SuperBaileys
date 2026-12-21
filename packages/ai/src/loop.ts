@@ -29,6 +29,8 @@ export interface ToolRun {
   simulated?: boolean;
   /** Stop the turn now: its answer must be discarded (18-ai-tools criterion 14). */
   stop?: boolean;
+  /** End the turn after this call when no other call of the same answer follows it. */
+  stopLast?: boolean;
 }
 
 export interface ToolTrace {
@@ -107,6 +109,15 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
       answer = await input.client.chat(input.conn, {
         ...input.request,
         messages,
+        // a long call never runs past the turn's own limit (50-bot-builder criterion 4)
+        ...(input.request.timeoutMs
+          ? {
+              timeoutMs: Math.max(
+                1_000,
+                Math.min(input.request.timeoutMs, limits.deadlineMs - (now() - started)),
+              ),
+            }
+          : {}),
         tools: offerAll ? input.request.tools : finalTools,
       });
     } catch (err) {
@@ -166,7 +177,8 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
           simulated: r.simulated ?? false,
           content: r.content,
         });
-        if (r.stop) return done({ kind: 'stopped' as const });
+        if (r.stop || (r.stopLast && call === sent.at(-1)))
+          return done({ kind: 'stopped' as const });
         content = r.content;
       }
       messages.push({ role: 'tool', tool_call_id: call.id, content });

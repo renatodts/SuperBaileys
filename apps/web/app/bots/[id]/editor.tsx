@@ -363,8 +363,9 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
               window.location.href = '/bots';
             } else {
               setProblems([]);
-              void load();
+              return load();
             }
+            return undefined;
           }}
           onProposalChange={() => setProposed(null)}
           onShowFlow={(item, names) => {

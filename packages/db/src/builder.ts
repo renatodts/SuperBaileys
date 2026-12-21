@@ -10,6 +10,7 @@ import {
   type CatalogAgent,
   type CatalogFlow,
   type CatalogModel,
+  canon,
   type Flow,
   type FlowItem,
   type FlowSettings,
@@ -375,7 +376,8 @@ async function lockItems(tx: Tx, companyId: string, items: { kind: BuilderKind; 
   };
 }
 
-const sameStep = (a: Step | undefined, b: Step) => JSON.stringify(a) === JSON.stringify(b);
+/** Key order aside: jsonb and the draft's schema order a step's keys differently. */
+const sameStep = (a: Step | undefined, b: Step) => canon(a) === canon(b);
 
 /** Tags and fields named by new or changed steps must exist in the company (criterion 18). */
 async function stepPickProblems(
@@ -471,12 +473,13 @@ async function storeDraft(
 ): Promise<StoredItem[]> {
   requireBuilder(a, companyId);
   if (draft.items.length === 0) throw new InboxError(400, 'invalid_request');
-  // the company row first, as the creates take it too: two applies never cross
+  // the company row first, as the creates take it too: two applies never cross. NO KEY, because the
+  // editors lock an item and then write an audit row, whose foreign key needs the company
   await tx
     .select({ id: companies.id })
     .from(companies)
     .where(eq(companies.id, companyId))
-    .for('update');
+    .for('no key update');
   const rows = await lockItems(tx, companyId, draft.items);
   const rowOf = (i: BuilderItem) => (i.kind === 'flow' ? rows.flows : rows.agents).get(i.id);
   for (const i of draft.items) {
@@ -719,7 +722,7 @@ async function undoStored(
     .select({ id: companies.id })
     .from(companies)
     .where(eq(companies.id, companyId))
-    .for('update');
+    .for('no key update');
   const rows = await lockItems(tx, companyId, items);
   const rowOf = (i: StoredItem) => (i.kind === 'flow' ? rows.flows : rows.agents).get(i.id);
   const block = (names: string[]) =>
@@ -757,6 +760,23 @@ async function undoStored(
     }
     const names = created.filter((i) => busy.has(i.id)).map((i) => i.name);
     if (names.length > 0) throw block(names);
+  }
+
+  // a created item may hold the name a changed one had: it is deleted below, so it steps aside
+  const back = new Set(
+    items.flatMap((i) => {
+      const name = i.before && (i.before as { name?: unknown }).name;
+      return typeof name === 'string' ? [`${i.kind}:${name.toLowerCase()}`] : [];
+    }),
+  );
+  for (const i of created) {
+    const row = rowOf(i);
+    if (!row || !back.has(`${i.kind}:${row.name.toLowerCase()}`)) continue;
+    const table = i.kind === 'flow' ? botAgents : aiAgents;
+    await tx
+      .update(table)
+      .set({ name: `${row.name.slice(0, 48)} (${i.id.slice(0, 8)})` })
+      .where(eq(table.id, i.id));
   }
 
   const dropped: string[] = [];

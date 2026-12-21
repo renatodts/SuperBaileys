@@ -23,6 +23,7 @@ import {
   type PreviewItem,
   proposalLight,
   readSession,
+  resumed,
   type Session,
   sessionKey,
   stepTitle,
@@ -32,6 +33,7 @@ import {
   undoQuestion,
   withApplied,
   withResult,
+  withTurn,
   withUndone,
   writeSession,
 } from '../../lib/builder';
@@ -91,7 +93,7 @@ export interface BuilderHostProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Something was stored: the page reads its data again. */
-  onStored: (items: AppliedItem[], undone: boolean) => void;
+  onStored: (items: AppliedItem[], undone: boolean) => void | Promise<void>;
   /** Shows a proposal of the flow on screen on the page's own board; else a dialog opens. */
   onShowFlow?: (item: PreviewItem, names: Preview['names']) => void;
   /** The proposal changed or went: a board showing the old one comes down. */
@@ -106,34 +108,46 @@ export function BuilderHost(props: BuilderHostProps) {
   const key = sessionKey(me.user.id, companyId);
   // the key travels with the session, so a company switch never writes one over the other
   const [held, setHeld] = useState<{ key: string; s: Session } | null>(null);
-  const [state, setState] = useState<BuilderState | null>(null);
+  // held with its company: a slow answer of another one is never shown here
+  const [loaded, setLoaded] = useState<{ companyId: string; state: BuilderState } | null>(null);
+  const state = loaded?.companyId === companyId ? loaded.state : null;
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Applying or undoing: the page is read again after it, so nothing is typed there meanwhile. */
+  const [storing, setStoring] = useState(false);
   const [shown, setShown] = useState<PreviewItem | null>(null);
   const sending = useRef(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const s = held?.key === key ? held.s : null;
+  const keyNow = useRef(key);
+  keyNow.current = key;
 
   useEffect(() => {
-    setHeld({ key, s: readSession(tabStore(), key) });
-    setState(null);
+    setHeld({ key, s: resumed(readSession(tabStore(), key)) });
     setError(null);
   }, [key]);
   useEffect(() => {
     if (held) writeSession(tabStore(), held.key, held.s);
   }, [held]);
   const update = useCallback(
-    (fn: (s: Session) => Session) => setHeld((h) => (h?.key === key ? { key, s: fn(h.s) } : h)),
+    (fn: (s: Session) => Session) => {
+      if (keyNow.current === key) setHeld((h) => (h?.key === key ? { key, s: fn(h.s) } : h));
+      // the person moved to another company meanwhile: the stored conversation gets it
+      else writeSession(tabStore(), key, fn(readSession(tabStore(), key)));
+    },
     [key],
   );
 
+  const companyNow = useRef(companyId);
+  companyNow.current = companyId;
   const refresh = useCallback(async () => {
     try {
-      setState(await api<BuilderState>(`/bot-builder?companyId=${companyId}`));
+      const next = await api<BuilderState>(`/bot-builder?companyId=${companyId}`);
+      if (companyNow.current === companyId) setLoaded({ companyId, state: next });
     } catch (err) {
-      setError(failText(err));
+      if (companyNow.current === companyId) setError(failText(err));
     }
   }, [companyId]);
   useEffect(() => {
@@ -211,10 +225,10 @@ export function BuilderHost(props: BuilderHostProps) {
           ...(s.draft ? { draft: s.draft } : {}),
         },
       });
-      update((x) => ({ ...x, turnId: r.turnId }));
+      update((x) => withTurn(x, r.turnId));
     } catch (err) {
       undo();
-      setError(failText(err));
+      if (keyNow.current === key) setError(failText(err));
       // the chosen pair stopped being offered: read the list again and fall back (criterion 3)
       if (err instanceof ApiError && err.code === 'invalid_model') {
         update((x) => ({ ...x, model: null }));
@@ -224,6 +238,11 @@ export function BuilderHost(props: BuilderHostProps) {
       sending.current = false;
       setBusy(false);
     }
+  }
+
+  /** Where the work goes on after a pressed button went away; not on a phone. */
+  function focusBox() {
+    if (!window.matchMedia('(pointer: coarse)').matches) box.current?.focus();
   }
 
   function send(message: string, typed: boolean) {
@@ -236,10 +255,13 @@ export function BuilderHost(props: BuilderHostProps) {
       if (typed) setText('');
       update((x) => ({ ...x, lines: [...x.lines, line] }));
     });
+    // the pressed choice is disabled now; a typed message keeps the box (never opens a keyboard)
     if (typed) box.current?.focus();
+    else focusBox();
     void start(lines, () => {
       update((x) => ({ ...x, lines: x.lines.filter((l) => l !== line) }));
-      if (typed) setText((now) => restoreText(message, now ? `\n${now}` : now));
+      if (typed && keyNow.current === key)
+        setText((now) => restoreText(message, now ? `\n${now}` : now));
     });
   }
 
@@ -255,30 +277,34 @@ export function BuilderHost(props: BuilderHostProps) {
     if (!s?.draft || blocked || sending.current) return;
     sending.current = true;
     setBusy(true);
+    setStoring(true);
     setError(null);
+    focusBox();
     try {
       const r = await api<{ items: AppliedItem[] }>('/bot-builder/apply', {
         method: 'POST',
         body: { companyId, draft: s.draft },
       });
       update((x) => withApplied(x, r.items));
-      onStored(r.items, false);
+      await onStored(r.items, false);
       void refresh();
     } catch (err) {
       setError(failText(err));
       if (err instanceof ApiError && err.code === 'already_applied') {
         update((x) => ({ ...x, draft: null, preview: null }));
-        onStored([], false);
+        await onStored([], false);
         void refresh();
       }
     } finally {
       sending.current = false;
       setBusy(false);
+      setStoring(false);
     }
   }
 
   async function undoNow(id: string) {
     setBusy(true);
+    setStoring(true);
     setError(null);
     try {
       const r = await api<{ items: AppliedItem[]; dropped: string[] }>(
@@ -286,11 +312,12 @@ export function BuilderHost(props: BuilderHostProps) {
         { method: 'POST' },
       );
       update((x) => withUndone(x, r.dropped));
-      onStored(r.items, true);
+      await onStored(r.items, true);
     } catch (err) {
       setError(failText(err));
     } finally {
       setBusy(false);
+      setStoring(false);
       void refresh();
     }
   }
@@ -308,14 +335,18 @@ export function BuilderHost(props: BuilderHostProps) {
       preview={s.preview}
       canApply={hasProposal(s) && !blocked}
       onApply={() => void applyNow()}
-      onDiscard={() => update((x) => ({ ...x, draft: null, preview: null }))}
+      canDiscard={!turnId && !busy}
+      onDiscard={() => {
+        update((x) => ({ ...x, draft: null, preview: null }));
+        focusBox();
+      }}
       onShow={show}
     />
   ) : null;
 
   return (
     <div className={`side-panel-host builder-host${open ? ' builder-on' : ''}`}>
-      <div className="builder-main">
+      <div className="builder-main" inert={storing}>
         {open && !sheet && preview}
         {props.children}
       </div>
@@ -515,12 +546,14 @@ function NewConversation({
 function PreviewCard({
   preview,
   canApply,
+  canDiscard,
   onApply,
   onDiscard,
   onShow,
 }: {
   preview: Preview;
   canApply: boolean;
+  canDiscard: boolean;
   onApply: () => void;
   onDiscard: () => void;
   onShow: (item: PreviewItem) => void;
@@ -547,7 +580,7 @@ function PreviewCard({
             Aplicar
           </button>
         )}
-        <button type="button" onClick={onDiscard}>
+        <button type="button" disabled={!canDiscard} onClick={onDiscard}>
           Descartar
         </button>
       </div>

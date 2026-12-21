@@ -81,7 +81,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
   const [builder, setBuilder] = useState(false);
 
   const load = useCallback(() => {
-    Promise.all([
+    return Promise.all([
       api<AiAgentDetail>(`/ai-agents/${id}`),
       api<ConnectionChoice[]>('/ai-connections'),
     ])
@@ -92,7 +92,9 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
       })
       .catch(() => setFailed(true));
   }, [id]);
-  useEffect(() => load(), [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const connectionId = draft?.connectionId;
   const loadModels = useCallback(async (cid: string) => {
@@ -245,7 +247,9 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
           onStored={(items, undone) => {
             if (undone && items.some((i) => i.id === id && i.created)) {
               window.location.href = '/bots/ai';
-            } else load();
+              return undefined;
+            }
+            return load();
           }}
         >
           <ErrorLine error={error} />

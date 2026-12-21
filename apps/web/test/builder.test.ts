@@ -13,6 +13,7 @@ import {
   type PreviewItem,
   proposalLight,
   readSession,
+  resumed,
   type Session,
   sessionKey,
   stepTitle,
@@ -21,6 +22,7 @@ import {
   undoQuestion,
   withApplied,
   withResult,
+  withTurn,
   withUndone,
   writeSession,
 } from '../lib/builder';
@@ -114,6 +116,13 @@ describe('the conversation', () => {
     expect(lost(s)).toMatchObject({ draft, preview, turnId: null });
     // a turn that ended well decides what is proposed
     expect(withResult(s, { reply: 'ok', draft: none, preview: null }).preview).toBeNull();
+  });
+
+  it('offers "Tentar de novo" for a message whose turn never came, and takes it back', () => {
+    const s = resumed({ ...emptySession(), lines: [user('a')] });
+    expect(s.lines.at(-1)).toMatchObject({ retry: true });
+    expect(withTurn(s, 't')).toMatchObject({ turnId: 't', lines: [user('a')] });
+    expect(resumed({ ...emptySession(), lines: [user('a')], turnId: 't' }).turnId).toBe('t');
   });
 
   it('links what was applied, and drops the links on undo', () => {
