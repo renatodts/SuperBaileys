@@ -140,7 +140,7 @@ export function groupWakes(
 
 /**
  * The preview of an edited message: in a group, the sender's name first and the mentions by name,
- * as when it arrived (24-wa-groups criterion 5, 43-mention-preview criterion 1).
+ * as when it arrived (24-wa-groups criterion 5, 44-mention-preview criterion 1).
  */
 async function editedPreview(
   tx: Tx,
@@ -369,7 +369,7 @@ export async function ingestInboundTx(
       at.getTime() >= history.now.getTime() - HISTORY_WAKE_MS &&
       (!prev || at > prev.lastMessageAt);
   }
-  // Mentions read as the conversation shows them, not as raw LID or phone digits (43).
+  // Mentions read as the conversation shows them, not as raw LID or phone digits (44-mention-preview).
   const basePreview = previewOf({
     kind: e.kind,
     text: group ? await previewMentions(tx, group.id, e.text, e.mentions) : e.text,

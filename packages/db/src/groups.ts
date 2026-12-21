@@ -292,7 +292,7 @@ export async function nameBook(
   extra: SenderRef[] = [],
   options: { onlyExtra?: boolean } = {},
 ): Promise<NameBook> {
-  // `onlyExtra`: read just the participants the refs name, not the whole group (43, large groups).
+  // `onlyExtra`: read just the participants the refs name, not the whole group (44-mention-preview, large groups).
   const refIds = extra.flatMap((r) => [r.jid, ...(r.altJid ? [r.altJid] : [])]);
   const parts = await tx
     .select()
@@ -382,7 +382,7 @@ const MENTION_TOKEN = /@(\d+)/g;
 
 /**
  * The mentioned JIDs whose `@<user>` is in the text, in `mentions` order. A "@todos" send lists
- * every participant in `mentions` but writes none of them, so it resolves nothing (43 PO 2).
+ * every participant in `mentions` but writes none of them, so it resolves nothing (44-mention-preview PO condition 2).
  */
 export function mentionedInText(text: string, mentions: readonly string[]): string[] {
   const users = new Set([...text.matchAll(MENTION_TOKEN)].map((m) => m[1]));
@@ -392,7 +392,7 @@ export function mentionedInText(text: string, mentions: readonly string[]): stri
 /**
  * The text with each `@<user>` of a mentioned JID written as `@<name>`: the same token rule as the
  * timeline's chips (`mentionSegments` in apps/web/lib/groups.ts, 24-wa-groups criterion 16), so
- * the chat list preview names a mention as the conversation does (43-mention-preview).
+ * the chat list preview names a mention as the conversation does (44-mention-preview).
  */
 export function mentionsAsNames(
   text: string,

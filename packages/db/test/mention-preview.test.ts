@@ -25,7 +25,7 @@ import {
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
-// 43-mention-preview: the chat list preview names a mention as the conversation does.
+// 44-mention-preview: the chat list preview names a mention as the conversation does.
 
 const RENATO_LID = '10000000000001@lid';
 const RENATO_PN = '551190000001@s.whatsapp.net';
