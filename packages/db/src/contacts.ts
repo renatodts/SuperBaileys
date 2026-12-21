@@ -809,7 +809,7 @@ export async function updateField(
   let moved = false;
   let afterKey: string | null | undefined;
   if (patch.after !== undefined) {
-    // 40-base-components criterion 10 (AD-056): place right after a sibling, in the locked order
+    // 41-base-components criterion 10 (AD-057): place right after a sibling, in the locked order
     const siblings = await tx
       .select()
       .from(customFields)

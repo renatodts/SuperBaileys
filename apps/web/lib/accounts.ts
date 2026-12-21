@@ -219,7 +219,7 @@ export function auditSentence(item: AuditItem): string {
     case 'custom_field.create':
       return `${who} criou o campo ${s('label')}`;
     case 'custom_field.update':
-      // 40-base-components criterion 12
+      // 41-base-components criterion 12
       if ('after' in d) return `${who} mudou a ordem do campo ${s('key')}`;
       return `${who} alterou o campo ${s('key')}`;
     case 'custom_field.delete':

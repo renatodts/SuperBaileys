@@ -1,7 +1,7 @@
 verified_sha: e82e73dde7066de49291b9a7d1bd43a22b23a24f
 fix_pass_sha: 4a02d9c3d80906884d0d4e69619035dbbabe0700
 
-# Review of 40-base-components
+# Review of 41-base-components
 
 Scope: `git diff origin/main...HEAD` (every commit after da5777c except what the merge 629767d brought from main); nothing uncommitted at the start.
 
@@ -28,7 +28,7 @@ The capture shows the dialog this feature replaces (plan: "they replace" it), so
 | Stage rows: Novo, Qualificação, Proposta, Negociação, in board order | 4 rows                   | 4 rows, same order                         | same                                                             |
 | Drag handle (grip) at the start of each row                          | none                     | 44x44 grip button "Reordenar <name>"       | differs - approved (criterion 1)                                 |
 | Name text box                                                        | 192 px wide              | 244 px wide (takes the room of the arrows) | differs - follows from criterion 1                               |
-| ← and → buttons (first ← / last → disabled)                          | yes                      | none                                       | differs - approved (criterion 1, AD-056)                         |
+| ← and → buttons (first ← / last → disabled)                          | yes                      | none                                       | differs - approved (criterion 1, AD-057)                         |
 | "Excluir" pill per row                                               | right-aligned            | right-aligned                              | same                                                             |
 | Row pitch                                                            | 49 px                    | 52 px (44 px rows + 8 px gap)              | differs (3 px, from the 44 px handle)                            |
 | "Nova etapa" card with label, text box, "Adicionar"                  | yes, button to the right | yes, button to the right                   | same                                                             |

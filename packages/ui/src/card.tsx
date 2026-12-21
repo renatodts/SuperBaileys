@@ -13,7 +13,7 @@ export interface CardProps {
 }
 
 /**
- * A group of settings or facts with a title bar (40-base-components, AD-056): a `<section>` named
+ * A group of settings or facts with a title bar (41-base-components, AD-057): a `<section>` named
  * by its title, an optional description and actions, then its content, split by `CardSection`.
  * Styles: `@superbaileys/ui/card.css`.
  */

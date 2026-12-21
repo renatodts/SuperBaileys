@@ -361,7 +361,7 @@ function StageEditor({
 
   return (
     <Modal label="Etapas do funil" title="Etapas do funil" onClose={onClose}>
-      {/* 40-base-components criteria 1-4: drag a handle (mouse, finger or keyboard), one move at a time */}
+      {/* 41-base-components criteria 1-4: drag a handle (mouse, finger or keyboard), one move at a time */}
       <SortableList
         className="stage-list"
         label="Etapas do funil"

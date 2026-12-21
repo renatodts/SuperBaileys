@@ -6,7 +6,7 @@ export interface ModalProps {
   /** Accessible name of the dialog (the title's text when there is one). */
   label: string;
   onClose: () => void;
-  /** A title bar with this title and a "Fechar" button that closes like Esc (40-base-components). */
+  /** A title bar with this title and a "Fechar" button that closes like Esc (41-base-components). */
   title?: ReactNode;
   /** Actions at the bottom of the dialog. */
   footer?: ReactNode;
@@ -18,7 +18,7 @@ export interface ModalProps {
 /**
  * A modal dialog: native `<dialog>` with `showModal()` (inert page, Esc closes, focus returns to
  * what had it when it closes). Moved from `apps/web/app/ui.tsx` (05) to `@superbaileys/ui`
- * (40-base-components, AD-056); without `title` and `footer` it looks and behaves as before.
+ * (41-base-components, AD-057); without `title` and `footer` it looks and behaves as before.
  * Styles: `@superbaileys/ui/modal.css`.
  */
 export function Modal({ label, onClose, title, footer, size = 'normal', children }: ModalProps) {

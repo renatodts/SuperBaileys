@@ -27,7 +27,7 @@ export interface SortableListProps<T> {
   /** The item's name, for the handle's label and the announcements. */
   getLabel: (item: T) => string;
   /**
-   * Saves one move: `after` is the id the item now follows, `null` when first (AD-056).
+   * Saves one move: `after` is the id the item now follows, `null` when first (AD-057).
    * Resolves true when the api accepted it; on false the list shows `items` again.
    */
   onMove: (id: string, after: string | null) => Promise<boolean>;
@@ -94,7 +94,7 @@ function GripIcon() {
 
 /**
  * A list reordered by dragging a handle with a mouse or a finger, or with the keyboard
- * (40-base-components, AD-056). Rules in `sort.ts`; styles `@superbaileys/ui/sortable.css`.
+ * (41-base-components, AD-057). Rules in `sort.ts`; styles `@superbaileys/ui/sortable.css`.
  * One move is saved at a time; the list shows the new order while it is saved and goes back to
  * `items` if the save fails.
  */

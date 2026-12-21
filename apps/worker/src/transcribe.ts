@@ -1,4 +1,10 @@
-import { type AiClient, AiError, createAiClient, parsePrivateHosts } from '@superbaileys/ai';
+import {
+  type AiClient,
+  AiError,
+  createAiClient,
+  parsePrivateHosts,
+  presetOf,
+} from '@superbaileys/ai';
 import {
   type AuthCipher,
   applyTranscription,
@@ -15,6 +21,7 @@ import {
 } from '@superbaileys/shared';
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
+import type { AudioToMp3 } from './ffmpeg.js';
 import { conversationEvent, type RealtimeSink } from './wa.js';
 
 // Audio transcription jobs (27-audio-transcription, AD-046): read the stored file, call the
@@ -35,6 +42,8 @@ export interface TranscribeOptions {
   cipher: AuthCipher;
   store: MediaStore;
   realtime?: RealtimeSink;
+  /** Converts audio for a preset with `transcribeAs: 'mp3'` (AD-056); absent = such jobs fail. */
+  toMp3?: AudioToMp3;
   prefix?: string | undefined;
   now?: () => number;
 }
@@ -46,6 +55,9 @@ export interface TranscribeOutcome {
   code?: string;
   seconds?: number;
   durationMs?: number;
+  /** The provider's HTTP status and its own message, cut and redacted, for the log (AD-056). */
+  httpStatus?: number;
+  providerMessage?: string;
 }
 
 /** Codes worth another attempt; a timeout only once (criterion 12, break H5). */
@@ -106,22 +118,37 @@ export async function processTranscribe(
       if (changed) await publish(options, changed);
       return { status: 'failed', code: 'media_not_stored' };
     }
+    let audio = { file, fileName: prepared.fileName, mimetype: prepared.mimetype };
+    if (presetOf(prepared.conn.preset).transcribeAs === 'mp3') {
+      const mp3 = options.toMp3 ? await options.toMp3(file).catch(() => null) : null;
+      if (!mp3) {
+        const changed = await applyTranscription(
+          db,
+          job,
+          { error: 'unsupported_format', noCall: true },
+          meta,
+        );
+        if (changed) await publish(options, changed);
+        return { status: 'failed', code: 'unsupported_format' };
+      }
+      audio = { file: mp3, fileName: 'audio.mp3', mimetype: 'audio/mpeg' };
+    }
     const now = options.now ?? Date.now;
     const started = now();
     let result: TranscriptionResult;
+    let provider: { httpStatus?: number; providerMessage?: string } = {};
     try {
-      result = await options.client.transcribe(prepared.conn, {
-        model: prepared.model,
-        file,
-        fileName: prepared.fileName,
-        mimetype: prepared.mimetype,
-      });
+      result = await options.client.transcribe(prepared.conn, { model: prepared.model, ...audio });
     } catch (err) {
       const e = err instanceof AiError ? err : new AiError('ai_unreachable');
       meta.durationMs = now() - started;
+      provider = {
+        ...(e.status !== undefined ? { httpStatus: e.status } : {}),
+        ...(e.providerMessage ? { providerMessage: e.providerMessage.slice(0, 200) } : {}),
+      };
       const last = attempts.made + 1 >= attempts.max;
       if (!last && retryable(e.code, e.status, e.code === 'ai_timeout' ? attempts.made : 0)) {
-        return { status: 'retry', code: e.code, durationMs: meta.durationMs };
+        return { status: 'retry', code: e.code, durationMs: meta.durationMs, ...provider };
       }
       result = { error: e.code, billed: e.code === 'ai_timeout' };
     }
@@ -129,7 +156,7 @@ export async function processTranscribe(
     const changed = await applyTranscription(db, job, result, meta);
     if (changed) await publish(options, changed);
     if ('error' in result)
-      return { status: 'failed', code: result.error, durationMs: meta.durationMs };
+      return { status: 'failed', code: result.error, durationMs: meta.durationMs, ...provider };
     return { status: 'done', seconds: meta.seconds, durationMs: meta.durationMs };
   } finally {
     await release();
@@ -146,7 +173,12 @@ async function publish(
 
 /** A transient failure to hand back to BullMQ's backoff. */
 export class TranscribeRetry extends Error {
-  constructor(readonly code: string) {
+  constructor(
+    readonly code: string,
+    /** For the `failed` log line (AD-056): the provider's status and redacted message. */
+    readonly httpStatus?: number,
+    readonly providerMessage?: string,
+  ) {
     super(code);
     this.name = 'TranscribeRetry';
   }
@@ -168,7 +200,9 @@ export function startTranscribeWorker(
         await j.moveToDelayed(Date.now() + TRANSCRIBE_BUSY_RETRY_MS, token);
         throw new DelayedError();
       }
-      if (r.status === 'retry') throw new TranscribeRetry(r.code ?? 'ai_unreachable');
+      if (r.status === 'retry') {
+        throw new TranscribeRetry(r.code ?? 'ai_unreachable', r.httpStatus, r.providerMessage);
+      }
       return r;
     },
     {

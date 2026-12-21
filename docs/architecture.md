@@ -33,7 +33,7 @@ flowchart LR
 ```
 
 1. Only `apps/web` is published; it renders pages and proxies `/api/*` (AD-017).
-2. `apps/api` serves REST and Server-Sent Events (`GET /events`), migrates on boot, runs ffmpeg.
+2. `apps/api` serves REST and Server-Sent Events (`GET /events`), migrates on boot, runs ffmpeg (the worker also has ffmpeg, to convert audio for transcription, AD-057).
 3. Postgres holds everything; request paths use the runtime role `superbaileys_app` under RLS (AD-003).
 4. Redis carries BullMQ queues, the realtime channel `rt:events`, locks `wa:lock:<numberId>` and nudges `wa:control`.
 5. S3 (SeaweedFS in compose) holds media and logos, private (AD-004, AD-020).
@@ -41,7 +41,7 @@ flowchart LR
 7. Model and web calls go only through `packages/ai` and its SSRF guard (AD-034, AD-038).
 
 Shared code: `packages/db` (schema and rules), `packages/shared` (queues, schemas), `packages/config`,
-`packages/bot-engine` (pure bot logic), `packages/ai`. `packages/ui` holds shared React components of the panel (AD-054, AD-056: drawer, modal, sortable list, side panel, section nav, card); `packages/channel` is a placeholder.
+`packages/bot-engine` (pure bot logic), `packages/ai`. `packages/ui` holds shared React components of the panel (AD-054, AD-057: drawer, modal, sortable list, side panel, section nav, card); `packages/channel` is a placeholder.
 Browser tests: `e2e` runs the built api and web against its own compose project (AD-031).
 
 ## Inbound message

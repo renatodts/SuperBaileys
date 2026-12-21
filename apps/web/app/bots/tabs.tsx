@@ -4,7 +4,7 @@ import type { Me } from '../../lib/types';
 
 /**
  * The sections of "Bots" (13-ai-agents criterion 30): flows, AI agents, skills (18-ai-tools), knowledge base (36), MCPs (35), reports (33), transcription (27) and, for masters, connections.
- * Shown by `SectionNav` beside the page content (40-base-components criterion 11).
+ * Shown by `SectionNav` beside the page content (41-base-components criterion 11).
  */
 export function BotTabs({
   me,

@@ -38,7 +38,7 @@ Added by 37-mobile-drawer (AD-054), at Renato's request: the bottom bar had too 
 
 ## Components
 
-Added by 40-base-components (AD-056), so new screens and the bot builder look and behave the same.
+Added by 41-base-components (AD-057), so new screens and the bot builder look and behave the same.
 All of them come from `@superbaileys/ui`.
 
 1. `Modal`: a short task or a question. Give it a `title` (it then has a close button) and put

@@ -18,7 +18,7 @@ export interface SectionNavProps {
 }
 
 /**
- * The sections of an area (40-base-components, AD-056): a list beside the content above 820 px,
+ * The sections of an area (41-base-components, AD-057): a list beside the content above 820 px,
  * one row that scrolls sideways at 820 px or less with the current item in view.
  * Styles: `@superbaileys/ui/section-nav.css`.
  */

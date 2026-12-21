@@ -12,7 +12,7 @@
   --rim: light-dark(#ffffffea, #e2f4ff30);
   --shine: inset 0 1px 0 var(--rim), 0 1px 3px #0019260a;
   --shadow: 0 12px 46px #0d233112, 0 2px 5px #0d233109;
-  /* a dialog over the page (Modal, 40-base-components) */
+  /* a dialog over the page (Modal, 41-base-components) */
   --lift: 0 24px 100px #08111438;
   --alert: light-dark(#a1292f, #ffb5b2);
   --success: light-dark(#146846, #94e7c0);
