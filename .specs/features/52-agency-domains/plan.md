@@ -1,10 +1,10 @@
 # Agency domains: own domain and HTTPS from the panel
 
-**Approved**: pending
+**Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions" - conditions 1-6 carried by criteria 2, 14-20, condition 7 by Out of scope - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
-**Break the plan:** pending
+**Break the plan:** round 1 - critical: 2 - C1 a replacement went live on DNS alone and could leave the agency with no HTTPS domain: a verified claim may now get its certificate while the old domain stays live, and goes live only when HTTPS answers (criteria 3, 7, 10, 11); C2 a slow lookup could verify a claim swapped meanwhile: a result applies only to the same domain and token, read under the lock (Must never, criterion 3); H1 the first check could make resolvers cache a missing record: lookups go to the zone's own name servers (criterion 9); H2 a domain held by an agency that left cannot be claimed by its next owner: kept as a refusal that says whom to ask, since a transfer writes across tenants (criterion 5, question for the product owner)
 
 ## Problem
 
@@ -23,10 +23,10 @@ domain on an installation whose operator turned agency domains on once.
 
 | Must never | Mechanism | Criterion |
 | --- | --- | --- |
-| An agency takes over a host it does not control (the panel's main host, another agency's domain, a domain left pointing here) | a claim changes nothing public; `agencies.domain` (what pins a host, AD-026) is written only after the TXT record with the claim's random token is seen | 3, 5, 6 |
-| A certificate for a domain that is not verified, was removed, or belongs to a blocked agency | the TLS edge asks the api before it issues or renews; `tls_allowed_for_host` answers true only for the live domain of an active agency | 11, 12 |
-| One agency burning the installation's certificate quota | 5 live-domain changes per agency in 7 days, counted from `audit_log` | 8 |
-| A working domain going down while its replacement is being set up | claim and live domain are stored apart; the live one changes only when the new one verifies | 7 |
+| An agency takes over a host it does not control (the panel's main host, another agency's domain, a domain left pointing here) | a claim changes nothing public; `agencies.domain` (what pins a host, AD-026) is written only after the TXT record with the claim's random token is seen; a lookup result applies only when the claim read under the agency lock has the domain and token that were looked up | 3, 5, 6 |
+| A certificate for a domain that is not verified, was removed, or belongs to a blocked agency | the TLS edge asks the api before it issues or renews; `tls_allowed_for_host` answers true only for the live domain or the verified claim of an active agency | 11, 12 |
+| One agency burning the installation's certificate quota | 5 verified domains per agency in 7 days, counted from `audit_log` | 8 |
+| A working domain going down while its replacement is being set up | claim and live domain are stored apart; the live one changes only when the new one is verified and answers over HTTPS | 7 |
 | The check being used to reach internal addresses | the HTTPS probe connects only to public addresses (`guardedLookup`), follows no redirect, reads at most 64 KiB and shows only a fixed code | 10 |
 | Production routing changing because this was merged | with `CUSTOM_DOMAIN_TARGET` unset the panel offers no registration, the api refuses it, and no edge runs; compose profile `domains` is off by default | 2, 13 |
 
@@ -51,10 +51,10 @@ live in `packages/db/src/agency-domains.ts` and are tested there; DNS and HTTPS 
 
 1. master, Team > Branding -> `PUT /account/domain` -> `claimDomain` (new) - stores the claim and
    its token in `agencies.domain_setup` (door 1); returns the records to create
-2. `POST /account/domain/check` -> `checkAgencyDomain` (new, api) - looks up TXT and addresses,
-   probes `https://<live>/api/branding`
-3. `recordDomainCheck` (new) - under the agency lock: a claim with both records right becomes
-   `agencies.domain` (exists), with its audit row; stores the results
+2. `POST /account/domain/check` -> `checkAgencyDomain` (new, api) - asks the zone's name servers for
+   TXT and addresses, probes the brand route over HTTPS on the verified claim and the live domain
+3. `recordDomainCheck` (new) - under the agency lock: a claim with both records right is
+   verified; a verified claim that answers over HTTPS becomes `agencies.domain` (exists); audit rows
 4. browser -> the TLS edge (Caddy, `infra/edge`, door 2) - first visit to a new host
 5. edge -> `GET /internal/tls-allowed` -> `tls_allowed_for_host` (door 3) - 200 or 403
 6. edge -> web -> api (exists) - the host pins the agency as today
@@ -97,8 +97,8 @@ stateDiagram-v2
     [*] --> pending : master registers
     pending --> verified : TXT and address right
     pending --> [*] : cancelled
-    [*] --> verified : super-admin sets it
-    verified --> active : HTTPS answers as this agency
+    [*] --> active : super-admin sets it
+    verified --> active : HTTPS answers, becomes the live domain
     verified --> error : no HTTPS after 10 minutes
     error --> active : HTTPS answers
     active --> error : HTTPS stops answering
@@ -114,14 +114,14 @@ stateDiagram-v2
 | `GET /account/domain` | - | `{enabled, live, claim}` | 200; 401; 403 | master of the active agency |
 | `PUT /account/domain` | `{domain}` | same | 200; 400 `invalid_domain`; 409 `domain_taken`, `domains_disabled`; 422 `domain_in_use`; 429 `domain_limit`; 401; 403 | master |
 | `POST /account/domain/check` | - | same | 200; 401; 403 | master |
-| `DELETE /account/domain/:domain` | - | same | 200; 404; 422 `domain_in_use`; 401; 403 | master |
+| `DELETE /account/domain/:domain` | - | same | 200; 404; 409 `domains_disabled`; 422 `domain_in_use`; 401; 403 | master |
 | `GET /internal/tls-allowed` | `?domain=` | empty | 200 allowed, 403 not | the edge, on the internal network; the web proxy answers 404 for `/api/internal/*` |
 
 ## Landing
 
 | One-way door | Literal shape | Alternative rejected |
 | --- | --- | --- |
-| 1. Stored claim | `agencies.domain_setup jsonb` = `{claim?: {domain, token, at, check?}, live?: {domain, at, check?}}`, read tolerantly like `branding`; the token is 32 hex characters | writing the claim to `agencies.domain` with a flag: the release still serving would pin the host at once |
+| 1. Stored claim | `agencies.domain_setup jsonb` = `{claim?: {domain, token, zone, at, verifiedAt?, check?}, live?: {domain, at, check?}}`, read tolerantly like `branding`; the token is 32 hex characters | writing the claim to `agencies.domain` with a flag: the release still serving would pin the host at once |
 | 2. TLS edge | optional Caddy (`infra/edge`): on-demand TLS with `ask`; in front of web on a plain Docker host (`--profile domains`), behind an existing Traefik as a passthrough target (`infra/coolify/edge.yml`) | calling the Coolify API per domain: ties the product to one orchestrator |
 | 3. Permission to issue | `tls_allowed_for_host(text) returns boolean`, `SECURITY DEFINER` | reading through the owner pool on a request path (AD-018) |
 | 4. DNS records | `TXT _superbaileys.<domain>` = `superbaileys-verify=<token>`; `CNAME <domain>` to `CUSTOM_DOMAIN_TARGET`, or `A` to its address | address alone: whoever registers first owns any domain that points here, the main host included |
@@ -141,31 +141,36 @@ A master registers a domain, sees the records and sees it verified.
    TXT and the CNAME / A records to create; registering the same pending domain again keeps its token
 2. WHERE `CUSTOM_DOMAIN_TARGET` is unset the system SHALL answer `enabled: false`, refuse `PUT` with 409
    `domains_disabled`, and the card SHALL show the live domain, if any, with no registration
-3. WHEN a check sees the claim's TXT value and the right address THEN the system SHALL make it the agency's live domain and write `agency.domain_set` with the person checking
+3. WHEN a check sees the claim's TXT value and the right address THEN the system SHALL mark the claim verified and write `agency.domain_verified` with the person checking
+   - claim replaced or cancelled while the lookup ran → the result is discarded
    - TXT right, address elsewhere → still pending; address right, TXT of another agency → still pending
    - two TXT values on the name, one right → verified
 4. The system SHALL count the address as right only when the domain has at least one address and every one
    of them is an address of the target
    - A here and AAAA elsewhere → wrong; behind a proxy such as Cloudflare → wrong
 5. IF the domain is already another agency's live domain THEN the system SHALL refuse it with 409
-   `domain_taken`, both when registering and when a check would make it live (race)
+   `domain_taken` when registering, and
+   keep the claim pending with problem `taken` when a check would make it live (race); the text says to ask the platform's administrator
 6. IF the domain is the host in use or `CUSTOM_DOMAIN_TARGET` THEN `PUT` SHALL answer 422 `domain_in_use`
-7. WHILE a new domain is pending the live domain SHALL keep working and stay listed
-8. IF the agency had 5 domains go live in the last 7 days THEN `PUT` SHALL answer 429 `domain_limit`
-9. IF the DNS lookup itself fails (timeout, server failure) THEN the system SHALL keep the previous
+7. WHILE a new domain is pending, verified or in error the live domain SHALL stay `agencies.domain` and stay listed
+8. IF the agency had 5 domains verified in the last 7 days THEN `PUT` SHALL answer 429 `domain_limit`
+9. The system SHALL ask the zone's own name servers (public addresses only), falling back to the system resolver.
+   IF the DNS lookup itself fails (timeout, server failure) THEN the system SHALL keep the previous
    results and report `lookup_failed`; a name that does not exist counts as a missing record
 
 ### S2: HTTPS status and permission to issue (P1)
 
 **Acceptance Criteria**
 
-10. WHEN a check runs for a live domain THEN the system SHALL request the public brand route over HTTPS on it and report
-    `active` when a valid certificate answers with this agency's id; otherwise `verified` for the first
-    10 minutes after it went live and `error` after that, with `certificate`, `unreachable` or `other_site`
+10. WHEN a check runs for a verified claim or a live domain THEN the system SHALL request the public brand route
+    over HTTPS on it; a valid certificate and this installation's answer make a verified claim the live domain
+    (`agency.domain_set`) with status `active`; a claim without it is `verified` for 10 minutes and `error` after
+    that, a live domain without it is `error`, with `certificate`, `unreachable` or `other_site`
     - a domain resolving to a private address → `unreachable`, no connection made
+    - a live domain answering with another agency's id → `other_site`
     - checks run one at a time per agency and at most every 10 seconds; an extra one returns the last state
-11. The system SHALL answer `GET /internal/tls-allowed` 200 only for the live domain of an active agency
-    - other case → 200; claim only → 403; blocked agency → 403; removed → 403; unknown or missing → 403
+11. The system SHALL answer `GET /internal/tls-allowed` 200 only for the live domain or the verified claim of an active agency
+    - other case → 200; unverified claim → 403; blocked agency → 403; removed → 403; unknown or missing → 403
 12. The web proxy SHALL answer 404 for `/api/internal/*`
 13. The system SHALL ship a Caddy edge that issues on demand only after that permission: compose profile
     `domains` (ports 80 and 443, the panel's own host in `PANEL_DOMAIN`) and a Coolify stack for
@@ -175,20 +180,33 @@ A master registers a domain, sees the records and sees it verified.
 
 **Acceptance Criteria**
 
-14. WHEN a master registers a domain on the card THEN it SHALL show the records with a copy button each, and
-    whether each was found
-15. WHILE the tab is open and a domain is pending or without HTTPS the card SHALL check on opening and every 15
-    seconds, and "Check now" SHALL check at once; status is one of pending, verified, certificate
-    active, error, with one line on what to do
-16. WHEN a master confirms Remove or cancels a pending domain THEN the system SHALL drop it, audit it and show
-    the form again; IF the master is using that domain THEN 422 `domain_in_use` and nothing changes
-17. The Admin edit panel's domain field SHALL point to the Branding card instead of the README
+14. WHEN a master registers a domain on the card THEN it SHALL show each record's type, name and value with a copy
+    button for name and value, the name relative to the zone when the zone is known (else the full name and a hint
+    about providers that append the domain), the CNAME as the main choice and the A as the alternative
+    - `painel.agencia.com.br` in zone `agencia.com.br` → `painel` and `_superbaileys.painel`
+    - the zone's own name → only the A record, with name `@`, and a warning that the site there stops answering;
+      the form warns too while such a name is typed
+15. WHILE the tab is open and a domain is not active the card SHALL check on opening and every 15 seconds, and "Check
+    now" SHALL check at once; while pending it says DNS may take hours and that the page must be opened again to finish
+16. The card SHALL show the status (pending, verified, certificate active, error) and one line per problem: TXT missing,
+    TXT wrong, address missing, address elsewhere (naming what was found), an extra AAAA, Cloudflare proxy on, lookup
+    failed, taken, `certificate`, `unreachable`, `other_site`
+17. WHEN a master registers a domain while one is live THEN the dialog SHALL say first that the old address stops being
+    the agency's panel once the new one is active; after the switch the card links to the new address
+18. WHEN a master confirms Remove or cancels a claim THEN the system SHALL drop it, audit it and show the form again;
+    IF the master is using that domain THEN 422 `domain_in_use` and nothing changes; WHERE the feature is off `DELETE`
+    answers 409 `domains_disabled`
+19. The Admin domain field SHALL say that the agency's master follows the DNS in Team > Branding when the feature is
+    on, and keep pointing to the manual guide when it is off
+20. The hosting guide's "Agency domain" section SHALL cover turning it on with plain Docker and behind Coolify's
+    Traefik (DNS-only target, ports, default catch-all and its effect), turning it off, existing hand-made domains and
+    the manual path
 
 ## Side effects
 
 | Item | Applies? | Where |
 | --- | --- | --- |
-| Audit sentence | yes - `agency.domain_requested`, `agency.domain_cancelled` | 1, 16 |
+| Audit sentence | yes - `agency.domain_requested`, `agency.domain_verified`, `agency.domain_cancelled` | 1, 18 |
 | Tenant isolation | yes - a column on `agencies`, no new table | 1 |
 | Access | yes - master only; company admin 403 | S1 routes |
 | Error texts | yes - `domains_disabled`, `domain_limit` | 2, 8 |
@@ -212,17 +230,20 @@ A master registers a domain, sees the records and sees it verified.
 
 | Assumption | Chosen default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
-| Who registers | the agency's master; the super-admin keeps the field in Admin, without DNS proof | the backlog asks for it in the agency's panel; the operator already vouches today | n |
-| Proof of control | a TXT record besides the CNAME / A | without it any master could take the main host | n |
-| Automatic checks | only while the card is open | no job and no notification needed | n |
-| Limit | 5 live changes in 7 days per agency | far above real use, far below the certificate quota | n |
-| Merge before production is ready | yes, the feature stays hidden until the operator sets the variable | merging is safe and reversible | n |
+| Who registers | the agency's master; the super-admin keeps the field in Admin, without DNS proof | the backlog asks for it in the agency's panel; the operator already vouches today | y |
+| Proof of control | a TXT record besides the CNAME / A | without it any master could take the main host | y |
+| Automatic checks | only while the card is open | no job and no notification needed | y |
+| Domain held by another agency | refused, the super-admin frees it in Admin | a transfer needs a write across tenants; rare | y |
+| Going live | by itself once HTTPS answers, replacing the old domain, as the replace dialog says | the master asked for the replacement; no gap | y |
+| Limit | 5 verified domains in 7 days per agency | far above real use, far below the certificate quota | y |
+| Merge before production is ready | yes, the feature stays hidden until the operator sets the variable | merging is safe and reversible | y |
 
-**Open questions:** the five `n` rows above, for the product-owner proxy.
+**Open questions:** none - all resolved by the product-owner proxy (see Answers).
 
 ## Answers
 
-- none yet
+- Assumptions 1-7: "confirm" each (who registers, proof of control, automatic checks, domain held by another agency, going live, limit, merge before production) - criteria 1, 3, 5, 8, 15, 17
+- Conditions: "1. Record names that work in real DNS panels [...] 2. Protect the agency's website [...] 3. Say what to fix, in plain Portuguese [...] 4. Add a criterion for the replace dialog [...] 5. Keep the off state safe and useful [...] 6. Make the runbook a criterion [...] 7. Production request to Renato after the merge" - criteria 14, 14, 15-16, 17, 2 and 18-19, 20, Out of scope
 
 ## Differences from the source
 
