@@ -120,6 +120,55 @@ test('"Marcar como lida" is busy while it saves and goes back when the save fail
   await page.unroute('**/api/me/preferences');
 });
 
+test('"Marcar como lida" shows on a conversation of nobody and keeps the last choice (07: 14, 15)', async ({
+  page,
+}) => {
+  await login(page);
+  const save = (on: boolean) =>
+    page.request.patch('/api/me/preferences', {
+      headers: { 'x-sb-csrf': '1' },
+      data: { markReadOnWhatsApp: on },
+    });
+  expect((await save(false)).status()).toBe(200);
+  const { simulatedConversationId, secondConversationId } = seeded();
+  const phone = (page.viewportSize()?.width ?? 1280) <= 820;
+  const chat = page.getByRole('region', { name: 'Conversa' });
+  const elsewhere = 'Marcar como lida nos meus atendimentos';
+  /** The control on the open conversation; on a phone it is an item of "Mais opções". */
+  const control = async (name: string) => {
+    if (!phone) return chat.getByRole('switch', { name: 'Marcar como lida', exact: true });
+    await chat.getByRole('button', { name: 'Mais opções' }).click();
+    return page.getByRole('menuitemcheckbox', { name, exact: true });
+  };
+  await page.goto(`/?c=${simulatedConversationId}`);
+  const first = await control(elsewhere);
+  await expect(first).toHaveAttribute('aria-checked', 'false');
+  if (!phone) {
+    await expect(first).toHaveAccessibleDescription('Vale para os seus atendimentos.');
+    // the crowded header still fits just above the phone layout
+    for (const width of [1280, 821]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(first).toBeInViewport({ ratio: 1 });
+      const header = chat.locator('> header');
+      expect(await header.evaluate((h) => h.scrollWidth - h.clientWidth)).toBeLessThanOrEqual(0);
+      await expect(chat.getByRole('button', { name: 'Reabrir', exact: true })).toBeInViewport({
+        ratio: 1,
+      });
+    }
+  }
+  const saved = page.waitForResponse((r) => r.url().endsWith('/api/me/preferences'));
+  await first.click();
+  expect((await saved).status()).toBe(200);
+  await page.reload();
+  await expect(await control(elsewhere)).toHaveAttribute('aria-checked', 'true');
+  await page.goto(`/?c=${secondConversationId}`);
+  await expect(chat.getByText('Em atendimento por você')).toBeVisible();
+  const mine = await control('Marcar como lida');
+  await expect(mine).toHaveAttribute('aria-checked', 'true');
+  await expect(mine).toHaveAccessibleDescription('');
+  expect((await save(false)).status()).toBe(200);
+});
+
 test('on a phone Sales keeps search and "Filtros" on one row; the panel applies at once (20)', async ({
   page,
 }) => {
