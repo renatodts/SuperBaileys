@@ -12,9 +12,11 @@ import {
   SETTINGS_CIPHER_INFO,
   waitForDatabase,
 } from '@superbaileys/db';
+import { createS3, type MediaStore, s3MediaStore } from '@superbaileys/shared';
 import { Redis } from 'ioredis';
 import { createBotAiClient, startBotAiWorker, webOptions, webTools } from './bot-ai.js';
 import { startSystemWorker } from './system.js';
+import { createTranscribeClient, startTranscribeWorker } from './transcribe.js';
 import { redisRealtime, startWaWorkers } from './wa.js';
 
 const logger = createLogger('worker');
@@ -82,6 +84,41 @@ runMain(logger, async () => {
     logger.info({ queue: aiWorker.name, runId: d.runId, turn: d.turn, ...r }, 'processed');
   });
 
+  // Audio transcription (27-audio-transcription): ids, codes, seconds and durations only (criterion 22).
+  const { S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY } = config;
+  const store: MediaStore =
+    S3_ENDPOINT && S3_BUCKET && S3_ACCESS_KEY && S3_SECRET_KEY
+      ? s3MediaStore(
+          createS3({
+            endpoint: S3_ENDPOINT,
+            region: config.S3_REGION ?? 'us-east-1',
+            accessKey: S3_ACCESS_KEY,
+            secretKey: S3_SECRET_KEY,
+          }),
+          S3_BUCKET,
+        )
+      : { put: async () => undefined, get: async () => null };
+  if (!S3_ENDPOINT || !S3_BUCKET || !S3_ACCESS_KEY || !S3_SECRET_KEY) {
+    logger.warn('S3 is not configured: transcriptions fail as media_not_stored');
+  }
+  const transcribeWorker = startTranscribeWorker(db.db, {
+    redis,
+    realtime: redisRealtime(redis),
+    cipher: createSecretCipher(config.APP_SECRET, 'ai_connections/v1'),
+    client: createTranscribeClient(config.AI_PRIVATE_HOSTS, config.AI_TIMEOUT_MS),
+    store,
+  });
+  transcribeWorker.on('failed', (job, err) =>
+    logger.warn({ queue: transcribeWorker.name, jobId: job?.id, err: err?.name }, 'job failed'),
+  );
+  transcribeWorker.on('completed', (job, r) => {
+    const d = job.data as { messageId?: string; companyId?: string };
+    logger.info(
+      { queue: transcribeWorker.name, messageId: d.messageId, companyId: d.companyId, ...r },
+      'processed',
+    );
+  });
+
   const health = await startHealthServer(config.PORT, {
     redis: () => redis.ping(),
     postgres: () => db.sql`select 1`,
@@ -91,7 +128,7 @@ runMain(logger, async () => {
   const shutdown = async () => {
     health.close();
     await worker.close();
-    await Promise.all([...waWorkers, aiWorker].map((w) => w.close()));
+    await Promise.all([...waWorkers, aiWorker, transcribeWorker].map((w) => w.close()));
     await db.close();
     redis.disconnect();
     process.exit(0);

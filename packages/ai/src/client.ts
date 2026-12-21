@@ -1,5 +1,5 @@
 import { lookup as dnsLookup } from 'node:dns';
-import { Agent, type Dispatcher, fetch } from 'undici';
+import { Agent, type Dispatcher, FormData, fetch } from 'undici';
 import { AiError, redactProviderMessage } from './errors.js';
 import { assertHostAllowed, guardedLookup } from './guard.js';
 import { type Connection, presetOf } from './presets.js';
@@ -55,9 +55,29 @@ export interface AiClientOptions {
   dispatcher?: Dispatcher;
 }
 
+/** One audio file for `/audio/transcriptions` (27-audio-transcription criterion 4). */
+export interface TranscribeRequest {
+  model: string;
+  file: Buffer;
+  /** `audio.<ext>`: the provider reads the format from the extension. */
+  fileName: string;
+  mimetype: string;
+}
+
 export interface AiClient {
   listModels(conn: Connection): Promise<string[]>;
   chat(conn: Connection, req: ChatRequest): Promise<ChatResult>;
+  /** The text of an audio; `language` is never sent (`gpt-transcribe` refuses it). */
+  transcribe(conn: Connection, req: TranscribeRequest): Promise<{ text: string }>;
+}
+
+/** The multipart body of a transcription (exported for tests of criterion 4). */
+export function transcribeForm(req: TranscribeRequest): FormData {
+  const form = new FormData();
+  form.set('model', req.model);
+  form.set('response_format', 'json');
+  form.set('file', new Blob([new Uint8Array(req.file)], { type: req.mimetype }), req.fileName);
+  return form;
 }
 
 /** The body `chat` sends for a request (exported for tests of criterion 22). */
@@ -105,7 +125,7 @@ export function createAiClient(opts: AiClientOptions): AiClient {
   async function call(
     conn: Connection,
     path: string,
-    init: { method: 'GET' | 'POST'; body?: unknown },
+    init: { method: 'GET' | 'POST'; body?: unknown; form?: FormData },
     onStatus: (status: number) => AiError | null,
   ): Promise<unknown> {
     const url = new URL(`${conn.baseUrl}${path}`);
@@ -119,6 +139,8 @@ export function createAiClient(opts: AiClientOptions): AiClient {
         method: init.method,
         headers,
         ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+        // undici sets the multipart content type with its boundary
+        ...(init.form ? { body: init.form } : {}),
         redirect: 'manual',
         dispatcher,
         signal: AbortSignal.timeout(opts.timeoutMs),
@@ -173,6 +195,18 @@ export function createAiClient(opts: AiClientOptions): AiClient {
         (status) => (status === 404 ? new AiError('ai_model_not_found') : null),
       );
       return parseChat(json);
+    },
+
+    async transcribe(conn, req) {
+      const json = await call(
+        conn,
+        '/audio/transcriptions',
+        { method: 'POST', form: transcribeForm(req) },
+        (status) => (status === 404 ? new AiError('ai_model_not_found') : null),
+      );
+      const text = (json as { text?: unknown } | null)?.text;
+      if (typeof text !== 'string') throw new AiError('ai_bad_response');
+      return { text };
     },
   };
 }

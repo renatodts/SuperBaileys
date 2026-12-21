@@ -74,6 +74,9 @@ export interface TimelineItem {
     size?: number;
     url?: string;
   } | null;
+  /** 27-audio-transcription: the audio's transcript, null when none */
+  transcript: { status: 'pending' | 'done' | 'failed'; text?: string; reason?: string } | null;
+  canTranscribe: boolean;
   location: { latitude: number; longitude: number } | null;
   quoted: { id: string; text: string | null } | null;
   /** 14-forwarded */

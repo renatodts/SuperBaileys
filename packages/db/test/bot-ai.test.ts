@@ -18,6 +18,7 @@ import {
   agencies,
   aiAgents,
   aiConnections,
+  aiTranscription,
   aiUsage,
   botRuns,
   companies,
@@ -726,5 +727,66 @@ describe('S2: bridges and references', () => {
       code: 'agent_in_use',
       detail: { flows: 1 },
     });
+  });
+});
+
+describe('27-audio-transcription: the AI reads what the customer said (criteria 17-20)', () => {
+  it('waits while a customer audio is downloading, then reads its transcript', async () => {
+    await withSystem(owner.db, (tx) =>
+      tx
+        .insert(aiTranscription)
+        .values({
+          agencyId: id.agency,
+          companyId: id.x,
+          enabled: true,
+          connectionId: id.conn,
+          model: 'whisper-1',
+        })
+        .onConflictDoNothing(),
+    );
+    try {
+      const { out } = await customer('', {
+        kind: 'audio',
+        text: null,
+        media: { mimetype: 'audio/ogg', seconds: 3, directPath: '/x', mediaKey: 'k' },
+      } as never);
+      const ref = refOf(out.schedule.ai as never);
+      expect((await prepareAiTurn(app.db, cipher, ref)).kind).toBe('wait');
+      const c = await conv();
+      const [audio] = (await timeline(c.id)).filter((m) => m.kind === 'audio');
+      await withSystem(owner.db, (tx) =>
+        tx
+          .update(messages)
+          .set({
+            payload: {
+              media: { status: 'stored', key: 'k1', mimetype: 'audio/ogg', seconds: 3 },
+              transcript: { status: 'done', text: 'quero agendar amanhã', attempt: randomUUID() },
+            },
+          })
+          .where(eq(messages.id, audio?.id as string)),
+      );
+      const p = await prepareAiTurn(app.db, cipher, ref);
+      expect(p.kind).toBe('call');
+      if (p.kind !== 'call') return;
+      expect(p.call.messages.at(-1)).toEqual({
+        role: 'user',
+        content: '[áudio] quero agendar amanhã',
+      });
+    } finally {
+      await withSystem(owner.db, (tx) =>
+        tx.delete(aiTranscription).where(eq(aiTranscription.companyId, id.x)),
+      );
+    }
+  });
+
+  it('does not wait when transcription is off', async () => {
+    const { out } = await customer('', {
+      kind: 'audio',
+      text: null,
+      media: { mimetype: 'audio/ogg', seconds: 3, directPath: '/x', mediaKey: 'k' },
+    } as never);
+    expect((await prepareAiTurn(app.db, cipher, refOf(out.schedule.ai as never))).kind).toBe(
+      'call',
+    );
   });
 });

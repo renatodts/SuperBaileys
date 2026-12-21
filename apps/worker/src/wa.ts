@@ -3,6 +3,7 @@ import {
   applyMediaResult,
   applyMessageUpdate,
   applyWaStatus,
+  autoTranscription,
   BOT_SEND_PRIORITY,
   type BotOutcome,
   botOnIdle,
@@ -26,6 +27,7 @@ import {
   enqueueBotJob,
   enqueueMediaFetch,
   enqueueSend,
+  enqueueTranscription,
   MEDIA_QUEUES,
   mediaJobId,
   publishRealtime,
@@ -56,7 +58,7 @@ export const redisRealtime =
   (event) =>
     publishRealtime(redis, event);
 
-const conversationEvent = (c: Changed, kind: 'conversation' | 'message'): RealtimeEvent => ({
+export const conversationEvent = (c: Changed, kind: 'conversation' | 'message'): RealtimeEvent => ({
   agencyId: c.agencyId,
   companyId: c.companyId,
   conversationId: c.conversationId,
@@ -355,7 +357,12 @@ export async function processMediaExpiry(
 export async function processWaUpdate(
   db: Db,
   data: unknown,
-  options: { realtime?: RealtimeSink; isLastAttempt?: boolean } = {},
+  options: {
+    realtime?: RealtimeSink;
+    isLastAttempt?: boolean;
+    /** 27-audio-transcription criterion 3: where to queue the transcript of a stored audio. */
+    transcribe?: { connection: ConnectionOptions; prefix?: string | undefined };
+  } = {},
 ): Promise<WaMessageUpdate> {
   const e = parse(waMessageUpdateSchema, data, 'wa.message.update');
   if (e.change === 'sent') {
@@ -366,25 +373,34 @@ export async function processWaUpdate(
     );
   }
   const change = e.change;
-  const result =
-    change === 'media'
-      ? e.media
-        ? await applyMediaResult(db, {
-            agencyId: e.agencyId,
-            companyId: e.companyId,
-            numberId: e.numberId,
-            waMessageId: e.waMessageId ?? '',
-            status: e.media.status,
-            key: e.media.key,
-            size: e.media.size,
-            reason: e.media.reason,
-          })
-        : null
-      : await applyMessageUpdate(db, { ...e, change });
+  const mediaResult =
+    change === 'media' && e.media
+      ? await applyMediaResult(db, {
+          agencyId: e.agencyId,
+          companyId: e.companyId,
+          numberId: e.numberId,
+          waMessageId: e.waMessageId ?? '',
+          status: e.media.status,
+          key: e.media.key,
+          size: e.media.size,
+          reason: e.media.reason,
+        })
+      : null;
+  const result = change === 'media' ? mediaResult : await applyMessageUpdate(db, { ...e, change });
   if (result === 'missing') {
     if (!options.isLastAttempt) throw new MessageNotStoredYet();
-  } else if (result && options.realtime) {
-    await options.realtime(conversationEvent(result, 'message'));
+  } else if (result) {
+    // a stored audio may start its transcript; the message is committed, so a lost enqueue
+    // leaves it `pending` until it reads as stale and "Tentar de novo" appears (criterion 16)
+    if (mediaResult && mediaResult !== 'missing' && mediaResult.stored && options.transcribe) {
+      const job = await autoTranscription(db, mediaResult);
+      if (job) {
+        await enqueueTranscription(options.transcribe.connection, job, {
+          prefix: options.transcribe.prefix,
+        });
+      }
+    }
+    if (options.realtime) await options.realtime(conversationEvent(result, 'message'));
   }
   return e;
 }
@@ -476,7 +492,12 @@ export function startWaWorkers(
     }),
     new Worker(
       WA_QUEUES.messageUpdate,
-      (job: Job) => processWaUpdate(db, job.data, { realtime, isLastAttempt: lastAttempt(job) }),
+      (job: Job) =>
+        processWaUpdate(db, job.data, {
+          realtime,
+          isLastAttempt: lastAttempt(job),
+          transcribe: { connection: redis, prefix: options.prefix },
+        }),
       { ...common, concurrency: 1 },
     ),
     new Worker(

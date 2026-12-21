@@ -254,7 +254,80 @@ try {
       waTimestamp: threeDays,
       createdAt: threeDays,
     });
+    // 27-audio-transcription: received audios, one transcribed, one failed, one without a transcript.
+    const [contact4] = await tx
+      .insert(schema.contacts)
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        name: 'Dani Áudio',
+        phone: '5548936180004',
+        jid: '5548936180004@s.whatsapp.net',
+      })
+      .returning();
+    if (!contact4) throw new Error('seed');
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    const [conversation4] = await tx
+      .insert(schema.conversations)
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        waNumberId: number.id,
+        contactId: contact4.id,
+        status: 'resolved',
+        ownerType: 'none',
+        lastMessagePreview: '[Áudio 0:09]',
+        lastMessageAt: hourAgo,
+      })
+      .returning();
+    if (!conversation4) throw new Error('seed');
+    const audio = (n: number, transcript?: Record<string, unknown>) => ({
+      agencyId: agency.id,
+      companyId: main.id,
+      conversationId: conversation4.id,
+      waNumberId: number.id,
+      waMessageId: `E2E-AUDIO-${n}`,
+      direction: 'in' as const,
+      authorType: 'contact' as const,
+      kind: 'audio',
+      payload: {
+        media: {
+          status: 'stored',
+          key: `e2e/audio-${n}.ogg`,
+          mimetype: 'audio/ogg; codecs=opus',
+          seconds: 9,
+          ptt: true,
+          size: 9000,
+        },
+        ...(transcript ? { transcript } : {}),
+      },
+      waTimestamp: new Date(hourAgo.getTime() + n * 1000),
+      createdAt: new Date(hourAgo.getTime() + n * 1000),
+    });
+    await tx.insert(schema.messages).values([
+      audio(1, {
+        status: 'done',
+        text: 'Oi, queria saber se vocês entregam no sábado de manhã.',
+        attempt: '00000000-0000-4000-8000-000000000001',
+        at: hourAgo.toISOString(),
+      }),
+      audio(2, {
+        status: 'failed',
+        reason: 'unsupported_format',
+        attempt: '00000000-0000-4000-8000-000000000002',
+        at: hourAgo.toISOString(),
+      }),
+      audio(3),
+      // short lines that pass the 6-line clamp (review finding 1)
+      audio(4, {
+        status: 'done',
+        text: 'Lista:\nbolo\ndocinhos\nsalgados\nrefrigerante\nvelas\nbalões\nfim da lista',
+        attempt: '00000000-0000-4000-8000-000000000004',
+        at: hourAgo.toISOString(),
+      }),
+    ]);
     return {
+      audioConversationId: conversation4.id,
       historyConversationId: conversation3.id,
       secondConversationId: conversation2.id,
       groupConversationId: groupConversation.id,

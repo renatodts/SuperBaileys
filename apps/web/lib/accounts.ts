@@ -268,6 +268,10 @@ export function auditSentence(item: AuditItem): string {
       return `${who} alterou o agente de IA ${s('name')}`;
     case 'ai_agent.delete':
       return `${who} excluiu o agente de IA ${s('name')}`;
+    case 'transcription.update':
+      return d.enabled
+        ? `${who} ligou a transcrição de áudio com a conexão ${s('connection')}`
+        : `${who} desligou a transcrição de áudio`;
     case 'ai_skill.create':
       return `${who} criou a skill ${s('name')}`;
     case 'ai_skill.update':

@@ -378,6 +378,33 @@
 .bubble .failed {
   color: var(--alert);
 }
+/* 27-audio-transcription: the transcript under an audio */
+.bubble .transcript {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-top: 4px;
+  font-size: 14px;
+  max-width: 320px;
+}
+.bubble .transcript .text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bubble .transcript .text.clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.bubble .transcript .muted {
+  font-style: italic;
+  color: var(--muted);
+}
+.bubble .transcript .error {
+  color: var(--alert);
+  font-size: 12px;
+}
 .event {
   align-self: center;
   text-align: center;

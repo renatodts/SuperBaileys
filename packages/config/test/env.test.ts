@@ -101,9 +101,24 @@ describe('loadConfig in production (criterion 6)', () => {
   });
 
   it('checks only the secrets a schema uses', () => {
-    // the gateway stores media in S3 since 04-inbox-media; the worker uses neither secret
-    const env = { ...prodEnv, APP_DB_PASSWORD: undefined, S3_SECRET_KEY: undefined };
+    // the gateway stores media in S3 since 04-inbox-media; the worker reads audios from S3 since
+    // 27-audio-transcription (AD-046) but still boots without them; neither uses APP_DB_PASSWORD
+    const env = { ...prodEnv, APP_DB_PASSWORD: undefined };
     expect(() => loadConfig(workerSchema, env)).not.toThrow();
+    expect(() =>
+      loadConfig(workerSchema, {
+        ...env,
+        S3_ENDPOINT: undefined,
+        S3_BUCKET: undefined,
+        S3_ACCESS_KEY: undefined,
+        S3_SECRET_KEY: undefined,
+      }),
+    ).not.toThrow();
+    // given, the S3 secret still may not be the example one
+    expect(
+      configErrorOf(() => loadConfig(workerSchema, { ...env, S3_SECRET_KEY: 'examples3secretkey' }))
+        .variables,
+    ).toEqual(['S3_SECRET_KEY']);
     expect(() =>
       loadConfig(gatewaySchema, { ...prodEnv, APP_DB_PASSWORD: undefined }),
     ).not.toThrow();

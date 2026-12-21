@@ -700,6 +700,10 @@ export const aiConnections = pgTable(
     monthlyTokensPerCompany: bigint('monthly_tokens_per_company', { mode: 'number' })
       .notNull()
       .default(2_000_000),
+    /** Audio minutes a company may transcribe per UTC month (27-audio-transcription door 3); 0 blocks. */
+    monthlyAudioMinutesPerCompany: integer('monthly_audio_minutes_per_company')
+      .notNull()
+      .default(300),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -740,6 +744,28 @@ export const aiAgents = pgTable(
   ],
 );
 
+/**
+ * Audio transcription of a company (27-audio-transcription door 1, AD-046): one row per company,
+ * composite FKs to the company and the agency's connection in `0028_transcription_rls.sql`.
+ */
+export const aiTranscription = pgTable(
+  'ai_transcription',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    enabled: boolean('enabled').notNull().default(false),
+    connectionId: uuid('connection_id').notNull(),
+    model: text('model').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('ai_transcription_company_key').on(t.companyId),
+    index('ai_transcription_connection_idx').on(t.connectionId),
+  ],
+);
+
 /** One row per model call (13-ai-agents criterion 25); metering only, never billing. */
 export const aiUsage = pgTable(
   'ai_usage',
@@ -757,6 +783,8 @@ export const aiUsage = pgTable(
     outcome: text('outcome').notNull(),
     /** The bot run of a `bot` call (16-ai-step door 5): 60 calls per run, discarded included. */
     botRunId: uuid('bot_run_id'),
+    /** Seconds of audio a `transcribe` call sent (27-audio-transcription door 3). */
+    audioSeconds: integer('audio_seconds').notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [

@@ -24,6 +24,8 @@ export interface ContextMessage {
   kind: string;
   text: string | null;
   caption?: string | null;
+  /** 27-audio-transcription criterion 18: the text of a `done` transcript of an audio. */
+  transcript?: string | null;
 }
 
 export interface AiPromptMessage {
@@ -62,6 +64,9 @@ const cutText = clip;
 export function contextText(m: ContextMessage): string {
   if (m.kind === 'text') return cutText((m.text ?? '').trim(), AI_CONTEXT_TEXT_MAX);
   const label = MEDIA_LABEL[m.kind] ?? `[${m.kind}]`;
+  // what the customer said in the audio (27-audio-transcription criterion 17)
+  const spoken = m.kind === 'audio' ? (m.transcript ?? '').trim() : '';
+  if (spoken) return cutText(`${label} ${spoken}`, AI_CONTEXT_TEXT_MAX);
   const caption = (m.caption ?? m.text ?? '').trim();
   return cutText(caption ? `${label} ${caption}` : label, AI_CONTEXT_TEXT_MAX);
 }

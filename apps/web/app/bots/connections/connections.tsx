@@ -14,6 +14,7 @@ import {
   type UsageRow,
 } from '../../../lib/ai';
 import { ApiError, api } from '../../../lib/client';
+import { minutesUsed } from '../../../lib/transcription';
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
 import { ConfirmButton, ErrorLine } from '../../ui';
@@ -28,6 +29,7 @@ interface Form {
   apiKey: string;
   defaultModel: string;
   budget: string;
+  audioMinutes: string;
   hasKey: boolean;
 }
 
@@ -39,6 +41,7 @@ const blank = (preset?: Preset): Form => ({
   apiKey: '',
   defaultModel: '',
   budget: formatTokens(2_000_000),
+  audioMinutes: '300',
   hasKey: false,
 });
 
@@ -95,6 +98,7 @@ export function Connections({ me }: { me: Me }) {
       apiKey: '',
       defaultModel: c.defaultModel ?? '',
       budget: formatTokens(c.monthlyTokensPerCompany),
+      audioMinutes: String(c.monthlyAudioMinutesPerCompany),
       hasKey: c.keyState !== 'none',
     });
   }
@@ -109,6 +113,13 @@ export function Connections({ me }: { me: Me }) {
       setError(aiErrorText('invalid_budget', {}, 'connection'));
       return;
     }
+    // empty keeps the stored value (27-audio-transcription criterion 25)
+    const audio = form.audioMinutes.trim() === '' ? undefined : parseBudget(form.audioMinutes);
+    if (form.audioMinutes.trim() !== '' && (audio === undefined || audio > 100_000)) {
+      setError(aiErrorText('invalid_audio_minutes', {}, 'connection'));
+      return;
+    }
+    const audioPart = audio === undefined ? {} : { monthlyAudioMinutesPerCompany: audio };
     setBusy(true);
     try {
       if (form.id) {
@@ -120,6 +131,7 @@ export function Connections({ me }: { me: Me }) {
             ...(form.apiKey ? { apiKey: form.apiKey } : {}),
             defaultModel: form.defaultModel || null,
             monthlyTokensPerCompany: budget,
+            ...audioPart,
           },
         });
         setNotice(
@@ -137,6 +149,7 @@ export function Connections({ me }: { me: Me }) {
             ...(form.apiKey ? { apiKey: form.apiKey } : {}),
             defaultModel: form.defaultModel || null,
             monthlyTokensPerCompany: budget,
+            ...audioPart,
           },
         });
         setNotice('Conexão adicionada.');
@@ -314,6 +327,14 @@ export function Connections({ me }: { me: Me }) {
                   onChange={(e) => setForm({ ...form, budget: e.target.value })}
                 />
               </label>
+              <label>
+                Minutos de áudio por empresa/mês
+                <input
+                  inputMode="numeric"
+                  value={form.audioMinutes}
+                  onChange={(e) => setForm({ ...form, audioMinutes: e.target.value })}
+                />
+              </label>
             </div>
             <p className="muted">{LGPD_NOTICE}</p>
             <div className="row-actions">
@@ -396,6 +417,7 @@ export function Connections({ me }: { me: Me }) {
                       <th>Tokens de entrada</th>
                       <th>Tokens de saída</th>
                       <th>Do limite</th>
+                      <th>Áudio transcrito</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -410,6 +432,11 @@ export function Connections({ me }: { me: Me }) {
                           {r.budget === null
                             ? '-'
                             : `${formatTokens(r.promptTokens + r.completionTokens)} de ${formatTokens(r.budget)}`}
+                        </td>
+                        <td data-label="Áudio transcrito">
+                          {r.audioSeconds > 0 || r.audioLimitMinutes !== null
+                            ? `${minutesUsed(r.audioSeconds)} de ${r.audioLimitMinutes ?? '-'} min`
+                            : '-'}
                         </td>
                       </tr>
                     ))}
