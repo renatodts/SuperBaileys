@@ -1,5 +1,6 @@
 verified_sha: 2f5183f21bc6948d6e2d56025b56888545ab148d
-fix_pass_sha: 2c75a07166eaf701823e16290211cd617b598f21
+fix_pass_sha: 0fe19354471b96c0030612916abca867be56f405
+rebased_onto: cdb8ea4 (two ai fixes landed on main during the build) - verified_sha 2f5183f is now 7902348fd8ff9cf4c4500a6a045606d8183bf3e9, fix pass 2c75a07 is now 0fe1935
 
 # Review: 19-agent-docs
 
