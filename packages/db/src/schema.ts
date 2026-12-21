@@ -345,6 +345,12 @@ export const conversations = pgTable(
     botOff: boolean('bot_off').notNull().default(false),
     /** The re-entry windows count only what happened after this (12-bot-resolve criterion 3). */
     botSince: timestamp('bot_since', { withTimezone: true }),
+    /** Older-history request state (26-history-sync door 1): idle, requested, failed, exhausted. */
+    historyState: text('history_state').notNull().default('idle'),
+    /** When `history_state` last changed. */
+    historyAt: timestamp('history_at', { withTimezone: true }),
+    /** The oldest raw item WhatsApp returned for this chat, the next request's anchor. */
+    historyAnchor: jsonb('history_anchor'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

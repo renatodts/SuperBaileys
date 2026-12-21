@@ -24,6 +24,12 @@ export interface ConversationBot {
 
 export type ConversationStatus = 'waiting' | 'open' | 'resolved';
 
+/** A conversation's older-history request (26-history-sync criterion 22). */
+export interface HistoryView {
+  state: 'idle' | 'requested' | 'failed' | 'exhausted';
+  at: string | null;
+}
+
 export interface ConversationItem {
   id: string;
   company: { id: string; name: string };

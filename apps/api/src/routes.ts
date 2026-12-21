@@ -8,6 +8,7 @@ import {
   audit,
   canManageCrm,
   collectReadReceipts,
+  conversationHistory,
   createSession,
   type Db,
   deleteSession,
@@ -17,6 +18,9 @@ import {
   getMarkReadPreference,
   getNumber,
   groupPanel,
+  HISTORY_SYNC_DAYS,
+  HISTORY_SYNC_MAX_CONVERSATIONS,
+  type HistoryFetchInput,
   hashPassword,
   InboxError,
   isProblemNumber,
@@ -26,8 +30,10 @@ import {
   listNumbers,
   loadAccess,
   markRead,
+  pickHistoryConversations,
   postMessage,
   releaseConversation,
+  requestHistory,
   resolveConversation,
   roleIn,
   saveGroupBot,
@@ -45,6 +51,7 @@ import {
   withTenant,
 } from '@superbaileys/db';
 import {
+  enqueueHistoryFetch,
   enqueueRead,
   enqueueSend,
   MAX_MENTIONS,
@@ -350,7 +357,12 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       scoped(auth, async (tx) => {
         const id = idParam(req);
         const c = await getConversation(tx, id, auth.actor);
-        return { ...c, whatsappUnread: await whatsappUnreadFor(tx, id, auth.session.user.id) };
+        return {
+          ...c,
+          whatsappUnread: await whatsappUnreadFor(tx, id, auth.session.user.id),
+          // Older WhatsApp history of this chat (26-history-sync criteria 20, 22).
+          history: await conversationHistory(tx, id),
+        };
       }),
     ),
   );
@@ -363,6 +375,35 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         throw new InboxError(400, 'invalid_request');
       }
       return scoped(auth, (tx) => listMessages(tx, idParam(req), before));
+    }),
+  );
+
+  /** Queues history fetches after the commit (26-history-sync door 2). */
+  const queueHistory = async (fetches: HistoryFetchInput[]) => {
+    for (const f of fetches) {
+      await enqueueHistoryFetch(redis, f, deps.queuePrefix ? { prefix: deps.queuePrefix } : {});
+    }
+  };
+
+  // "Buscar mensagens anteriores" / scroll to the top (26-history-sync criteria 14, 19).
+  app.post(
+    '/conversations/:id/history',
+    authed(async (req, reply, auth) => {
+      const id = idParam(req);
+      const r = await scoped(auth, async (tx) => {
+        await getConversation(tx, id, auth.actor);
+        return requestHistory(tx, id, 'attendant');
+      });
+      if (r.fetch) {
+        await queueHistory([r.fetch]);
+        await publish({
+          agencyId: r.fetch.agencyId,
+          companyId: r.fetch.companyId,
+          conversationId: id,
+          kind: 'conversation',
+        });
+      }
+      return reply.code(202).send({ history: r.history });
     }),
   );
 
@@ -593,6 +634,49 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       }),
     );
   }
+
+  // "Sincronizar histórico recente" (26-history-sync criteria 23-25).
+  app.post(
+    '/numbers/:id/history-sync',
+    authed(async (req, reply, auth) => {
+      const id = idParam(req);
+      const body = z
+        .object({
+          days: z
+            .number()
+            .int()
+            .refine((d) => (HISTORY_SYNC_DAYS as readonly number[]).includes(d)),
+          conversations: z.number().int().min(1).max(HISTORY_SYNC_MAX_CONVERSATIONS),
+        })
+        .safeParse(req.body);
+      const n = await managed(auth, id);
+      if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+      if (n.status !== 'connected') throw new InboxError(409, 'not_connected');
+      const { days, conversations: limit } = body.data;
+      const fetches = await scoped(auth, async (tx) => {
+        const picked = await pickHistoryConversations(tx, id, days, limit);
+        await audit(tx, auth.session.user, {
+          agencyId: n.agencyId,
+          companyId: n.companyId,
+          action: 'number.history_sync',
+          targetType: 'number',
+          targetId: id,
+          detail: { days, conversations: limit, queued: picked.length },
+        });
+        return picked;
+      });
+      await queueHistory(fetches);
+      for (const f of fetches) {
+        await publish({
+          agencyId: f.agencyId,
+          companyId: f.companyId,
+          conversationId: f.conversationId,
+          kind: 'conversation',
+        });
+      }
+      return reply.code(202).send({ queued: fetches.length });
+    }),
+  );
 
   app.get(
     '/numbers/:id/qr',

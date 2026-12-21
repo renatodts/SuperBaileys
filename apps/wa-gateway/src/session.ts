@@ -8,8 +8,10 @@ import {
   stopAtVersion,
 } from '@superbaileys/db';
 import {
+  isGroupJid,
   receivedMediaKey,
   toRecipientJid,
+  WA_HISTORY_KEYS,
   WA_KEYS,
   WA_PAIR_TTL_S,
   WA_QR_TTL_S,
@@ -18,6 +20,8 @@ import {
   type WaMediaFetch,
   type WaSend,
   type WaSessionStatus,
+  waHistoryFetchSchema,
+  waHistoryQueueName,
   waMediaFetchSchema,
   waMediaQueueName,
   waReadQueueName,
@@ -48,6 +52,17 @@ import {
   wipeAuthKeys,
 } from './auth-store.js';
 import { allOf, GroupCache, participantsEventOf, patchOf, snapshotOf } from './groups.js';
+import {
+  answerOf,
+  batchesOf,
+  type ChatHistory,
+  chatsOf,
+  DEFAULT_HISTORY_OPTIONS,
+  type HistoryOptions,
+  HistoryPacer,
+  PendingAnswers,
+  requestJids,
+} from './history.js';
 import { type LockTimings, SessionLock } from './lock.js';
 import {
   type GatewayMedia,
@@ -81,6 +96,8 @@ export interface SessionDeps {
   lockTimings?: Partial<LockTimings>;
   /** S3 store, downloader and caps for inbox media (04-inbox-media); absent, no media work. */
   media?: GatewayMedia;
+  /** History sync caps and pacing (26-history-sync); defaults when absent. */
+  history?: Partial<HistoryOptions>;
 }
 
 export interface NumberTarget {
@@ -114,6 +131,14 @@ export class Session {
   private sendWorkerRunning = false;
   private mediaWorker: Worker | undefined;
   private readWorker: Worker | undefined;
+  private historyWorker: Worker | undefined;
+  /** On-demand requests waiting for their answer (26-history-sync criterion 18). */
+  private readonly pendingHistory = new PendingAnswers();
+  private readonly historyOptions: HistoryOptions;
+  private readonly pacer: HistoryPacer;
+  /** Settles once the session-open group fetch ended; true when it listed the groups. */
+  private groupsListed: Promise<boolean>;
+  private settleGroupsListed: (listed: boolean) => void = () => undefined;
   private heartbeat: NodeJS.Timeout | undefined;
   private open = false;
   private closedByUs = false;
@@ -129,6 +154,11 @@ export class Session {
     private readonly onEnded: (s: Session) => void,
   ) {
     this.desiredVersion = target.desiredVersion;
+    this.historyOptions = { ...DEFAULT_HISTORY_OPTIONS, ...deps.history };
+    this.pacer = new HistoryPacer(deps.redis, this.historyOptions);
+    this.groupsListed = new Promise((resolve) => {
+      this.settleGroupsListed = resolve;
+    });
     this.log = deps.logger.child({ numberId: target.id, sessionToken: this.token });
     this.lock = new SessionLock(
       deps.lockRedis,
@@ -235,6 +265,11 @@ export class Session {
           .catch((err) => this.log.error({ err }, 'publish inbound failed'));
       }
     });
+    sock.ev.on('messaging-history.set', (set) => {
+      void this.onHistory(set.messages, set.chats).catch((err) =>
+        this.log.error({ err: { message: (err as Error).message } }, 'history set failed'),
+      );
+    });
     sock.ev.on('groups.upsert', (list) => {
       for (const meta of list) {
         this.groups.set(meta);
@@ -310,6 +345,14 @@ export class Session {
       { connection: this.deps.queueConnection, prefix: this.deps.queuePrefix, concurrency: 1 },
     );
     this.readWorker.on('error', (err) => this.log.warn({ err }, 'read worker error'));
+
+    // On-demand history (26-history-sync): one request at a time, paced by `HistoryPacer`.
+    this.historyWorker = new Worker(
+      waHistoryQueueName(this.target.id),
+      (job, token) => this.processHistory(job, token),
+      { connection: this.deps.queueConnection, prefix: this.deps.queuePrefix, concurrency: 1 },
+    );
+    this.historyWorker.on('error', (err) => this.log.warn({ err }, 'history worker error'));
 
     sock.connect().catch(() => {
       // the reconnect policy above decides what a failed connect means
@@ -401,8 +444,10 @@ export class Session {
         ),
       );
       this.log.info({ groups: metas.length }, 'groups fetched');
+      this.settleGroupsListed(true);
     } catch (err) {
       this.log.warn({ err: { message: (err as Error).message } }, 'groups fetch failed');
+      this.settleGroupsListed(false);
     }
   }
 
@@ -558,6 +603,122 @@ export class Session {
    * Sends a read receipt (criteria 11, 13, 13a): only `readMessages`, never a presence update;
    * waits for an open socket in 5 s delays; a job older than 24 h is dropped.
    */
+  /**
+   * A history set (26-history-sync criteria 1, 3, 4, 18): every chat, whatever the set's
+   * `syncType`; a chat a request waits for answers it, any other keeps its newest `perChat`
+   * messages. Groups the number is not in are skipped once the group list is known.
+   */
+  private async onHistory(
+    messages: WAMessage[],
+    chats: { id?: string | null; pnJid?: string | null; lidJid?: string | null }[],
+  ): Promise<void> {
+    const now = new Date();
+    const ctx = this.groupCtx();
+    const list = chatsOf(ctx, messages, chats, now, this.self());
+    const hasGroups = list.some((c) => isGroupJid(c.chatJid));
+    const listed = hasGroups
+      ? await Promise.race([
+          this.groupsListed,
+          new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 30_000).unref()),
+        ])
+      : false;
+    let published = 0;
+    for (const chat of list) {
+      if (this.pendingHistory.take(chat)) continue;
+      if (isGroupJid(chat.chatJid) && listed && !this.groups.has(chat.chatJid)) continue;
+      const events = chat.events.slice(0, this.historyOptions.perChat);
+      for (const batch of batchesOf(ctx, chat.chatJid, events, now)) {
+        await this.deps.publisher.history(batch);
+        published += batch.messages.length;
+      }
+    }
+    this.log.info({ chats: list.length, messages: published }, 'history set published');
+  }
+
+  /**
+   * One `wa.history.fetch` (criteria 11-18): waits for the number's pacing, asks WhatsApp once
+   * (never again for a re-run within the timeout), then publishes the answer, `timeout` or `failed`.
+   */
+  private async processHistory(job: Job, token?: string): Promise<void> {
+    const parsed = waHistoryFetchSchema.safeParse(job.data);
+    if (!parsed.success) throw new UnrecoverableError('invalid wa.history.fetch payload');
+    const f = parsed.data;
+    if (!this.open || !this.sock) {
+      await job.moveToDelayed(Date.now() + 5_000, token);
+      throw new DelayedError();
+    }
+    const { timeoutMs } = this.historyOptions;
+    const pendingKey = WA_HISTORY_KEYS.pending(f.conversationId);
+    const sentAt = Number(await this.deps.redis.get(pendingKey)) || 0;
+    const rerun = sentAt > 0 && Date.now() - sentAt < timeoutMs;
+    if (!rerun) {
+      const wait = await this.pacer.waitMs(f.numberId, f.source);
+      if (wait > 0) {
+        await job.moveToDelayed(Date.now() + wait, token);
+        throw new DelayedError();
+      }
+    }
+    const ctx = this.groupCtx();
+    const now = () => new Date();
+    const jids = requestJids(f);
+    const answer = this.pendingHistory.wait(
+      jids,
+      rerun ? timeoutMs - (Date.now() - sentAt) : timeoutMs,
+    );
+    if (!rerun) {
+      await this.pacer.record(f.numberId);
+      await this.deps.redis.set(pendingKey, String(Date.now()), 'PX', timeoutMs);
+      try {
+        await this.sock.fetchMessageHistory(
+          f.count,
+          { remoteJid: f.chatJid, id: f.anchor.waMessageId, fromMe: f.anchor.fromMe },
+          f.anchor.timestampMs,
+        );
+      } catch (err) {
+        this.pendingHistory.cancel(jids);
+        await this.deps.redis.del(pendingKey);
+        this.log.warn({ err: { message: (err as Error).message } }, 'history request failed');
+        await this.publishAnswer(ctx, f.chatJid, [], now(), {
+          conversationId: f.conversationId,
+          outcome: 'failed',
+        });
+        return;
+      }
+    }
+    const chat: ChatHistory | null = await answer;
+    await this.deps.redis.del(pendingKey);
+    if (!chat) {
+      this.log.info({ conversationId: f.conversationId }, 'history request timed out');
+      await this.publishAnswer(ctx, f.chatJid, [], now(), {
+        conversationId: f.conversationId,
+        outcome: 'timeout',
+      });
+      return;
+    }
+    const a = answerOf(chat, f.anchor);
+    this.log.info(
+      { conversationId: f.conversationId, items: chat.raw.length, stored: a.events.length },
+      'history answer',
+    );
+    await this.publishAnswer(ctx, chat.chatJid, a.events, now(), {
+      conversationId: f.conversationId,
+      outcome: a.outcome,
+      ...(a.oldest ? { oldest: a.oldest } : {}),
+    });
+  }
+
+  private async publishAnswer(
+    ctx: ReturnType<Session['groupCtx']>,
+    chatJid: string,
+    events: Parameters<typeof batchesOf>[2],
+    now: Date,
+    answer: Parameters<typeof batchesOf>[4],
+  ): Promise<void> {
+    for (const batch of batchesOf(ctx, chatJid, events, now, answer)) {
+      await this.deps.publisher.history(batch);
+    }
+  }
+
   private async processRead(job: Job, token?: string): Promise<void> {
     const parsed = waReadSchema.safeParse(job.data);
     if (!parsed.success) throw new UnrecoverableError('invalid wa.message.read payload');
@@ -822,7 +983,11 @@ export class Session {
     this.mediaWorker = undefined;
     const readWorker = this.readWorker;
     this.readWorker = undefined;
+    const historyWorker = this.historyWorker;
+    this.historyWorker = undefined;
+    this.pendingHistory.clear();
     await Promise.all([
+      historyWorker?.close(true).catch(() => undefined),
       worker?.close(true).catch(() => undefined),
       mediaWorker?.close(true).catch(() => undefined),
       readWorker?.close(true).catch(() => undefined),

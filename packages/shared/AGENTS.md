@@ -9,7 +9,8 @@ from here, so a payload is defined once.
 - `src/queues.ts` - `QUEUES.system` and the ping job
 - `src/wa.ts` - `WA_QUEUES` (`wa-session-status`, `wa-inbound`, `wa-group-inbound`,
   `wa-message-update`, `wa-group-update`, `wa-send-expiry`), `waGroupUpdateSchema`, `isGroupJid`, `waSendQueueName`, `waReadQueueName`, job options `WA_JOB_OPTIONS`,
-  `WA_EVENT_JOB_OPTIONS`
+  `WA_EVENT_JOB_OPTIONS`; history (AD-045): `WA_HISTORY_INBOUND_QUEUE` (`wa-history-inbound`),
+  `waHistoryQueueName`, `waHistoryFetchSchema`, `waHistoryBatchSchema`, `enqueueHistoryFetch`
 - `src/media.ts` - `MEDIA_QUEUES` (`wa-media-expiry`), `waMediaQueueName`
 - `src/bot.ts` - `BOT_QUEUE` (`bot-events`), `BOT_AI_QUEUE` (`bot-ai`)
 - `src/realtime.ts` - event schema and `publishRealtime` on Redis `rt:events`

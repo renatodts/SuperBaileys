@@ -21,7 +21,12 @@ import { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { processMediaExpiry, processWaInbound, processWaUpdate } from '../src/wa.js';
+import {
+  processMediaExpiry,
+  processWaHistory,
+  processWaInbound,
+  processWaUpdate,
+} from '../src/wa.js';
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
 const prefix = `test-${randomBytes(4).toString('hex')}`;
@@ -338,5 +343,30 @@ describe('S5: pending media expire after 24 h (criterion 24)', () => {
     };
     expect(await processMediaExpiry(app.db, redis, exp, { prefix })).toBe(false);
     expect((await mediaOf(e.waMessageId))?.status).toBe('stored');
+  });
+});
+
+describe('26-history-sync: the history lane (criteria 7, 10)', () => {
+  it('stores a synced file as on_demand with no fetch job, one realtime event, and never a bot run', async () => {
+    const e = inbound({ chatJid: '5511877776666@s.whatsapp.net', offline: true });
+    events.length = 0;
+    const changed = await processWaHistory(
+      app.db,
+      {
+        type: 'wa.history.batch',
+        ...tenant(),
+        at: new Date().toISOString(),
+        chatJid: e.chatJid,
+        messages: [e],
+      },
+      realtime,
+      media(),
+    );
+    expect(changed).toHaveLength(1);
+    expect((await mediaOf(e.waMessageId))?.status).toBe('on_demand');
+    expect(await mediaQ.getJob(mediaJobId(number.id, e.waMessageId))).toBeUndefined();
+    expect(events.filter((x) => x.kind === 'message')).toHaveLength(1);
+    const runs = await withSystem(owner.db, (tx) => tx.select().from(schema.botRuns));
+    expect(runs).toHaveLength(0);
   });
 });

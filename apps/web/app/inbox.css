@@ -305,6 +305,17 @@
 .timeline > * {
   flex: none;
 }
+.history-top {
+  align-self: center;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+}
+.history-top p {
+  margin: 0;
+}
 .bubble {
   align-self: flex-start;
   max-width: min(82%, 640px);

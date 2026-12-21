@@ -30,6 +30,7 @@ export interface Seeded {
   conversationId: string;
   secondConversationId: string;
   groupConversationId: string;
+  historyConversationId: string;
 }
 
 /** What run.mjs seeded, handed to the tests in `E2E_SEED`. */

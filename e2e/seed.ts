@@ -50,7 +50,8 @@ try {
     ]);
     const [number] = await tx
       .insert(schema.waNumbers)
-      .values({ agencyId: agency.id, companyId: main.id, label: 'Loja' })
+      // connected, so older history can be requested (26-history-sync); no gateway runs here
+      .values({ agencyId: agency.id, companyId: main.id, label: 'Loja', status: 'connected' })
       .returning();
     if (!number) throw new Error('seed');
     const labels = FIELD_LABELS;
@@ -212,7 +213,49 @@ try {
       },
       waTimestamp: new Date(Date.now() - 7_100_000),
     });
+    // 26-history-sync: a resolved chat synced from history, three days old, one message.
+    const [contact3] = await tx
+      .insert(schema.contacts)
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        name: 'Caio Histórico',
+        phone: '5548936180003',
+        jid: '5548936180003@s.whatsapp.net',
+      })
+      .returning();
+    if (!contact3) throw new Error('seed');
+    const threeDays = new Date(Date.now() - 3 * 86_400_000);
+    const [conversation3] = await tx
+      .insert(schema.conversations)
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        waNumberId: number.id,
+        contactId: contact3.id,
+        status: 'resolved',
+        ownerType: 'none',
+        lastMessagePreview: 'Obrigado pelo atendimento',
+        lastMessageAt: threeDays,
+      })
+      .returning();
+    if (!conversation3) throw new Error('seed');
+    await tx.insert(schema.messages).values({
+      agencyId: agency.id,
+      companyId: main.id,
+      conversationId: conversation3.id,
+      waNumberId: number.id,
+      waMessageId: 'E2E-HIST-1',
+      direction: 'in',
+      authorType: 'contact',
+      kind: 'text',
+      text: 'Obrigado pelo atendimento',
+      payload: { history: true },
+      waTimestamp: threeDays,
+      createdAt: threeDays,
+    });
     return {
+      historyConversationId: conversation3.id,
       secondConversationId: conversation2.id,
       groupConversationId: groupConversation.id,
       companyId: main.id,

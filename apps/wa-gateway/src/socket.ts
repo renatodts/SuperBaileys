@@ -38,6 +38,12 @@ export interface SocketLike {
   groupFetchAllParticipating(): Promise<Record<string, GroupMetadata>>;
   /** One group's metadata (24-wa-groups criterion 11). */
   groupMetadata(jid: string): Promise<GroupMetadata>;
+  /** Asks the business's phone for older messages of one chat (26-history-sync criterion 11). */
+  fetchMessageHistory(
+    count: number,
+    oldestKey: WAMessageKey,
+    oldestTimestampMs: number,
+  ): Promise<string>;
 }
 
 export interface SocketOptions {
@@ -66,6 +72,7 @@ export const baileysSocketFactory: SocketFactory = ({
     reconnect,
     // Own sends are reported as `wa.message.update` `sent`, never echoed as inbound (AD-011).
     emitOwnEvents: false,
+    // Never the full history sync: older messages come on demand, paced (AD-045).
     syncFullHistory: false,
     markOnlineOnConnect: false,
     browser: Browsers.ubuntu('Chrome'),
@@ -85,5 +92,6 @@ export const baileysSocketFactory: SocketFactory = ({
     readMessages: (keys) => sock.readMessages(keys),
     groupFetchAllParticipating: () => sock.groupFetchAllParticipating(),
     groupMetadata: (jid) => sock.groupMetadata(jid),
+    fetchMessageHistory: (count, key, ts) => sock.fetchMessageHistory(count, key, ts),
   };
 };

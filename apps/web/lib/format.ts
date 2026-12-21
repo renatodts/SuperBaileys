@@ -134,6 +134,12 @@ export function errorText(code: string | undefined, ownerName?: string | null): 
       return 'Esse fluxo não existe mais. Escolha outro.';
     case 'not_on_demand':
       return 'Este arquivo já está sendo baixado.';
+    case 'history_exhausted':
+      return 'Não há mensagens mais antigas no WhatsApp.';
+    case 'history_unavailable':
+      return 'Não dá para buscar mensagens anteriores desta conversa agora.';
+    case 'not_connected':
+      return 'O número precisa estar conectado.';
     case 'invalid_request':
       return 'A mensagem precisa ter entre 1 e 4096 caracteres.';
     case 'forbidden':
