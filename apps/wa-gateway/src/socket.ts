@@ -46,6 +46,11 @@ export interface SocketLike {
    * Throws when Baileys would ignore it (no push name yet), so the keeper fails closed.
    */
   setOnline(state: 'available' | 'unavailable'): Promise<void>;
+  /**
+   * The number's own privacy settings (AD-068): `force` asks WhatsApp again instead of the copy
+   * Baileys read when the socket opened. Only `last` and `online` are kept.
+   */
+  privacy(force: boolean): Promise<{ last?: string; online?: string }>;
   /** Every group the number is in (24-wa-groups criterion 10). */
   groupFetchAllParticipating(): Promise<Record<string, GroupMetadata>>;
   /** One group's metadata (24-wa-groups criterion 11). */
@@ -127,6 +132,10 @@ export const baileysSocketFactory: SocketFactory = ({
       // Baileys only logs and returns without a push name: report it instead.
       if (!auth.creds.me?.name) throw new Error('no push name');
       await sock.sendPresenceUpdate(state);
+    },
+    privacy: async (force) => {
+      const p = await sock.fetchPrivacySettings(force);
+      return { last: p.last, online: p.online };
     },
     groupFetchAllParticipating: () => sock.groupFetchAllParticipating(),
     groupMetadata: (jid) => sock.groupMetadata(jid),
