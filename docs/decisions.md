@@ -90,6 +90,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-054 - Shared React components in `packages/ui`; phone navigation drawer (no bottom bar at 820 px or less), swipe rules in `swipe.ts`
 - AD-055 - Mistral AI connection preset: transcription without `response_format`, 400 `invalid_model` maps to model not found, fallback tool-call ids of 9 letters and digits
 - AD-056 - Transcription audio converted to MP3 for Mistral (ffmpeg in the worker image); refusals log HTTP status and the redacted provider message
+- AD-057 - Base components in `packages/ui` (`SortableList`, `SidePanel`, `SectionNav`, `Modal`, `Card`); reorder contract `PATCH {after}` with 409 `order_changed`
 
 ## Web and UI
 

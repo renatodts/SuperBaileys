@@ -1,0 +1,108 @@
+/* Side panel (41-base-components, AD-057). Tokens come from apps/web/app/base.css. */
+.side-panel-host {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  min-width: 0;
+}
+.side-panel-host > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.side-panel {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  outline: none;
+}
+/* docked: in the page's flow, beside the content */
+.side-panel[open]:not(:modal) {
+  position: sticky;
+  inset: auto;
+  top: 0;
+  flex: none;
+  width: min(360px, 38%);
+  max-height: calc(100dvh - 120px);
+  display: flex;
+}
+.side-panel-box {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  min-height: 0;
+  padding: 18px;
+  border-radius: 18px;
+  background: var(--sheet);
+  border: 1px solid var(--rim);
+  box-shadow: var(--shadow);
+}
+.side-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.side-panel-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.side-panel-close {
+  flex: none;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+.side-panel-close:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.side-panel-body {
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.side-panel-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* sheet: a modal panel from the right on a phone */
+.side-panel:modal {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(92vw, 420px);
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  display: flex;
+}
+.side-panel:modal::backdrop {
+  background: var(--scrim);
+}
+.side-panel:modal .side-panel-box {
+  border-radius: var(--radius) 0 0 var(--radius);
+  background: color-mix(in srgb, var(--solid) 96%, transparent);
+  padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+    calc(16px + env(safe-area-inset-bottom)) 16px;
+}
+@starting-style {
+  .side-panel:modal .side-panel-box {
+    transform: translateX(100%);
+  }
+}
+.side-panel:modal .side-panel-box {
+  transition: transform 0.22s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .side-panel:modal .side-panel-box {
+    transition: none;
+  }
+}

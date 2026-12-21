@@ -134,186 +134,187 @@ export function KnowledgeList({ me }: { me: Me }) {
       <TopBar me={me} current="bots" />
       <main className="page bots ai-page skills-page kb-page">
         <h1>Bots</h1>
-        <BotTabs me={me} current="knowledge" />
-        <p className="muted">
-          Documentos que os agentes de IA consultam com a ferramenta Buscar na base: políticas,
-          preços, catálogo, perguntas frequentes. Ligue a ferramenta na página de cada agente.
-        </p>
-        <p className="kb-warning" role="note">
-          {QUOTE_WARNING}
-        </p>
-        {companies.length > 1 && (
-          <label className="company-pick">
-            Empresa
-            <select
-              value={companyId}
-              onChange={(e) => {
-                setMode({ kind: 'list' });
-                setCompanyId(e.target.value);
-              }}
-            >
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {mode.kind === 'text' && (
-          <TextForm
-            doc={mode.doc}
-            companyId={companyId}
-            onSaved={() => done('Salvo.')}
-            onCancel={() => setMode({ kind: 'list' })}
-          />
-        )}
-        {mode.kind === 'page' && (
-          <PageForm
-            companyId={companyId}
-            onSaved={() => done('Página adicionada.')}
-            onCancel={() => setMode({ kind: 'list' })}
-          />
-        )}
-        {mode.kind === 'view' && (
-          <section className="bot-box kb-view" aria-label={mode.doc.title}>
-            <h2>{mode.doc.title}</h2>
-            <p className="muted">
-              {SOURCE_LABEL[mode.doc.source]} · {charsText(mode.doc.chars)}
-              {mode.doc.url ? ` · ${mode.doc.url}` : ''}
-              {mode.doc.fileName ? ` · ${mode.doc.fileName}` : ''}
-              {mode.doc.truncated ? ' · cortado em 200.000 caracteres' : ''}
-            </p>
-            {mode.doc.source === 'pdf' && <p className="muted">{PDF_REPLACE}</p>}
-            <pre className="kb-content">{mode.doc.content}</pre>
+        <BotTabs me={me} current="knowledge">
+          <p className="muted">
+            Documentos que os agentes de IA consultam com a ferramenta Buscar na base: políticas,
+            preços, catálogo, perguntas frequentes. Ligue a ferramenta na página de cada agente.
+          </p>
+          <p className="kb-warning" role="note">
+            {QUOTE_WARNING}
+          </p>
+          {companies.length > 1 && (
+            <label className="company-pick">
+              Empresa
+              <select
+                value={companyId}
+                onChange={(e) => {
+                  setMode({ kind: 'list' });
+                  setCompanyId(e.target.value);
+                }}
+              >
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {mode.kind === 'text' && (
+            <TextForm
+              doc={mode.doc}
+              companyId={companyId}
+              onSaved={() => done('Salvo.')}
+              onCancel={() => setMode({ kind: 'list' })}
+            />
+          )}
+          {mode.kind === 'page' && (
+            <PageForm
+              companyId={companyId}
+              onSaved={() => done('Página adicionada.')}
+              onCancel={() => setMode({ kind: 'list' })}
+            />
+          )}
+          {mode.kind === 'view' && (
+            <section className="bot-box kb-view" aria-label={mode.doc.title}>
+              <h2>{mode.doc.title}</h2>
+              <p className="muted">
+                {SOURCE_LABEL[mode.doc.source]} · {charsText(mode.doc.chars)}
+                {mode.doc.url ? ` · ${mode.doc.url}` : ''}
+                {mode.doc.fileName ? ` · ${mode.doc.fileName}` : ''}
+                {mode.doc.truncated ? ' · cortado em 200.000 caracteres' : ''}
+              </p>
+              {mode.doc.source === 'pdf' && <p className="muted">{PDF_REPLACE}</p>}
+              <pre className="kb-content">{mode.doc.content}</pre>
+              <div className="row-actions">
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => setMode({ kind: 'text', doc: mode.doc })}
+                >
+                  {mode.doc.source === 'text' ? 'Editar' : 'Renomear'}
+                </button>
+                {mode.doc.source === 'page' && (
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => void refresh(mode.doc.id)}
+                  >
+                    Atualizar
+                  </button>
+                )}
+                <button type="button" onClick={() => setMode({ kind: 'list' })}>
+                  Fechar
+                </button>
+              </div>
+            </section>
+          )}
+          {mode.kind === 'list' && (
             <div className="row-actions">
               <button
                 type="button"
                 className="primary"
-                onClick={() => setMode({ kind: 'text', doc: mode.doc })}
+                onClick={() => setMode({ kind: 'text', doc: null })}
               >
-                {mode.doc.source === 'text' ? 'Editar' : 'Renomear'}
+                <Icon name="plus" />
+                Adicionar texto
               </button>
-              {mode.doc.source === 'page' && (
-                <button
-                  type="button"
+              <label className={`button${busy ? ' disabled' : ''}`}>
+                Enviar PDF
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  className="sr"
                   disabled={busy !== null}
-                  onClick={() => void refresh(mode.doc.id)}
-                >
-                  Atualizar
-                </button>
-              )}
-              <button type="button" onClick={() => setMode({ kind: 'list' })}>
-                Fechar
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void sendPdf(f);
+                  }}
+                />
+              </label>
+              <button type="button" onClick={() => setMode({ kind: 'page' })}>
+                Importar página
               </button>
             </div>
-          </section>
-        )}
-        {mode.kind === 'list' && (
-          <div className="row-actions">
-            <button
-              type="button"
-              className="primary"
-              onClick={() => setMode({ kind: 'text', doc: null })}
-            >
-              <Icon name="plus" />
-              Adicionar texto
-            </button>
-            <label className={`button${busy ? ' disabled' : ''}`}>
-              Enviar PDF
-              <input
-                ref={fileRef}
-                type="file"
-                accept="application/pdf,.pdf"
-                className="sr"
-                disabled={busy !== null}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void sendPdf(f);
-                }}
-              />
-            </label>
-            <button type="button" onClick={() => setMode({ kind: 'page' })}>
-              Importar página
-            </button>
-          </div>
-        )}
-        {busy && (
-          <p className="muted" aria-live="polite">
-            {busy}
-          </p>
-        )}
-        {notice && (
-          <p className="muted" role="status">
-            {notice}
-          </p>
-        )}
-        <ErrorLine error={error} />
-        {failed ? (
-          <p className="empty">Não foi possível carregar a base de conhecimento.</p>
-        ) : list === null ? (
-          <p className="empty">Carregando…</p>
-        ) : (
-          <>
-            <p className="muted kb-usage">{usageText(list.usage)}</p>
-            {list.documents.length === 0 ? (
-              <p className="empty">{EMPTY_TEXT}</p>
-            ) : (
-              <table aria-label="Documentos da base de conhecimento">
-                <thead>
-                  <tr>
-                    <th>Documento</th>
-                    <th>Origem</th>
-                    <th>Tamanho</th>
-                    <th>Atualizado</th>
-                    <th aria-label="Ações" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.documents.map((d) => (
-                    <tr key={d.id}>
-                      <td data-label="Documento">
-                        <button type="button" className="link" onClick={() => void open(d.id)}>
-                          {d.title}
-                        </button>
-                      </td>
-                      <td data-label="Origem">{SOURCE_LABEL[d.source]}</td>
-                      <td data-label="Tamanho">
-                        {charsText(d.chars)}
-                        {d.truncated && (
-                          <span className="muted"> · cortado em 200.000 caracteres</span>
-                        )}
-                      </td>
-                      <td data-label="Atualizado">
-                        {when(d.updatedAt)}
-                        {d.updatedBy ? ` · ${d.updatedBy}` : ''}
-                      </td>
-                      <td data-label="Ações" className="row-actions">
-                        <button type="button" onClick={() => void open(d.id)}>
-                          Abrir
-                        </button>
-                        {d.source === 'page' && (
-                          <button
-                            type="button"
-                            disabled={busy !== null}
-                            onClick={() => void refresh(d.id)}
-                          >
-                            Atualizar
-                          </button>
-                        )}
-                        <ConfirmButton
-                          label="Excluir"
-                          question={`Excluir o documento ${d.title}? Os agentes deixam de consultá-lo.`}
-                          onConfirm={() => remove(d.id)}
-                        />
-                      </td>
+          )}
+          {busy && (
+            <p className="muted" aria-live="polite">
+              {busy}
+            </p>
+          )}
+          {notice && (
+            <p className="muted" role="status">
+              {notice}
+            </p>
+          )}
+          <ErrorLine error={error} />
+          {failed ? (
+            <p className="empty">Não foi possível carregar a base de conhecimento.</p>
+          ) : list === null ? (
+            <p className="empty">Carregando…</p>
+          ) : (
+            <>
+              <p className="muted kb-usage">{usageText(list.usage)}</p>
+              {list.documents.length === 0 ? (
+                <p className="empty">{EMPTY_TEXT}</p>
+              ) : (
+                <table aria-label="Documentos da base de conhecimento">
+                  <thead>
+                    <tr>
+                      <th>Documento</th>
+                      <th>Origem</th>
+                      <th>Tamanho</th>
+                      <th>Atualizado</th>
+                      <th aria-label="Ações" />
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </>
-        )}
+                  </thead>
+                  <tbody>
+                    {list.documents.map((d) => (
+                      <tr key={d.id}>
+                        <td data-label="Documento">
+                          <button type="button" className="link" onClick={() => void open(d.id)}>
+                            {d.title}
+                          </button>
+                        </td>
+                        <td data-label="Origem">{SOURCE_LABEL[d.source]}</td>
+                        <td data-label="Tamanho">
+                          {charsText(d.chars)}
+                          {d.truncated && (
+                            <span className="muted"> · cortado em 200.000 caracteres</span>
+                          )}
+                        </td>
+                        <td data-label="Atualizado">
+                          {when(d.updatedAt)}
+                          {d.updatedBy ? ` · ${d.updatedBy}` : ''}
+                        </td>
+                        <td data-label="Ações" className="row-actions">
+                          <button type="button" onClick={() => void open(d.id)}>
+                            Abrir
+                          </button>
+                          {d.source === 'page' && (
+                            <button
+                              type="button"
+                              disabled={busy !== null}
+                              onClick={() => void refresh(d.id)}
+                            >
+                              Atualizar
+                            </button>
+                          )}
+                          <ConfirmButton
+                            label="Excluir"
+                            question={`Excluir o documento ${d.title}? Os agentes deixam de consultá-lo.`}
+                            onConfirm={() => remove(d.id)}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </>
+          )}
+        </BotTabs>
       </main>
     </div>
   );

@@ -23,6 +23,7 @@ export * from './inbox.js';
 export * from './knowledge.js';
 export * from './media.js';
 export * from './migrate.js';
+export * from './order.js';
 export * from './password.js';
 export * from './phone.js';
 export * from './rls-coverage.js';

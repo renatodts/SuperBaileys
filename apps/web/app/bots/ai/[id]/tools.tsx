@@ -1,5 +1,6 @@
 'use client';
 
+import { Card } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { CRM_TOOL_IDS, type ToolItem } from '../../../../lib/ai';
 import { api } from '../../../../lib/client';
@@ -88,11 +89,11 @@ export function AgentTools({
 
   return (
     <>
-      <section className="bot-box agent-tools" aria-label="Ferramentas">
-        <h2>Ferramentas</h2>
-        <p className="muted">
-          O agente só usa o que estiver marcado. As de CRM agem apenas no contato da conversa.
-        </p>
+      <Card
+        title="Ferramentas"
+        className="agent-card agent-tools"
+        description="Marque o que o agente pode fazer durante a conversa."
+      >
         <p className="muted">
           Áudios: quando a Transcrição estiver ligada em Bots › Transcrição, o agente lê o que o
           cliente disse nos áudios.
@@ -184,13 +185,12 @@ export function AgentTools({
             perdidos.
           </p>
         )}
-      </section>
-      <section className="bot-box agent-skills" aria-label="Skills">
-        <h2>Skills</h2>
-        <p className="muted">
-          O agente vê o nome e o "quando usar" de cada skill marcada e carrega o conteúdo só quando
-          precisa. Até {SKILLS_MAX}.
-        </p>
+      </Card>
+      <Card
+        title="Skills"
+        className="agent-card agent-skills"
+        description={`Marque as skills que o agente pode consultar, até ${SKILLS_MAX}.`}
+      >
         {allSkills.length === 0 && (
           <p className="muted">
             Nenhuma skill ainda. Crie na aba <a href="/bots/skills">Skills</a>.
@@ -216,7 +216,7 @@ export function AgentTools({
             </label>
           );
         })}
-      </section>
+      </Card>
     </>
   );
 }

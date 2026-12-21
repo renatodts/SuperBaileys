@@ -226,229 +226,234 @@ export function Connections({ me }: { me: Me }) {
       <TopBar me={me} current="bots" />
       <main className="page bots ai-page">
         <h1>Bots</h1>
-        <BotTabs me={me} current="connections" />
-        <p className="muted">
-          Provedores de IA da agência, com a chave da agência. Os agentes de IA de todas as empresas
-          escolhem uma destas conexões.
-        </p>
-        {!form && (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => {
-              setNotice(null);
-              setForm(blank(presetOf('openai')));
-            }}
-          >
-            <Icon name="plus" />
-            Nova conexão
-          </button>
-        )}
-        <ErrorLine error={error} />
-        {notice && (
-          <p className="notice" role="status">
-            {notice}
+        <BotTabs me={me} current="connections">
+          <p className="muted">
+            Provedores de IA da agência, com a chave da agência. Os agentes de IA de todas as
+            empresas escolhem uma destas conexões.
           </p>
-        )}
+          {!form && (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                setNotice(null);
+                setForm(blank(presetOf('openai')));
+              }}
+            >
+              <Icon name="plus" />
+              Nova conexão
+            </button>
+          )}
+          <ErrorLine error={error} />
+          {notice && (
+            <p className="notice" role="status">
+              {notice}
+            </p>
+          )}
 
-        {form && (
-          <form className="bot-box ai-form" onSubmit={save} aria-label="Conexão de IA">
-            <h2>{form.id ? 'Editar conexão' : 'Nova conexão'}</h2>
-            <div className="bot-grid">
-              <label>
-                Provedor
-                <select
-                  value={form.preset}
-                  disabled={form.id !== null}
-                  onChange={(e) => {
-                    const p = presetOf(e.target.value);
-                    setForm({
-                      ...form,
-                      preset: e.target.value,
-                      baseUrl: p?.baseUrl ?? '',
-                      name:
-                        !form.name || presets.some((x) => x.label === form.name)
-                          ? p && p.id !== 'custom'
-                            ? p.label
-                            : ''
-                          : form.name,
-                    });
-                  }}
-                >
-                  {presets.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Nome
-                <input
-                  value={form.name}
-                  maxLength={60}
-                  required
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                />
-              </label>
-              <label className="wide">
-                Endereço base (compatível com OpenAI)
-                <input
-                  value={form.baseUrl}
-                  maxLength={300}
-                  required
-                  placeholder="https://"
-                  onChange={(e) => setForm({ ...form, baseUrl: e.target.value })}
-                />
-              </label>
-              <label className="wide">
-                Chave da API
-                <input
-                  type="password"
-                  autoComplete="off"
-                  value={form.apiKey}
-                  maxLength={500}
-                  placeholder={form.hasKey ? 'Deixe vazio para manter a chave atual' : ''}
-                  onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
-                />
-              </label>
-              <label>
-                Modelo padrão (opcional)
-                <input
-                  value={form.defaultModel}
-                  maxLength={200}
-                  onChange={(e) => setForm({ ...form, defaultModel: e.target.value })}
-                />
-              </label>
-              <label>
-                Limite mensal de tokens por empresa
-                <input
-                  inputMode="numeric"
-                  value={form.budget}
-                  onChange={(e) => setForm({ ...form, budget: e.target.value })}
-                />
-              </label>
-              <label>
-                Minutos de áudio por empresa/mês
-                <input
-                  inputMode="numeric"
-                  value={form.audioMinutes}
-                  onChange={(e) => setForm({ ...form, audioMinutes: e.target.value })}
-                />
-              </label>
-            </div>
-            <p className="muted">{LGPD_NOTICE}</p>
-            <div className="row-actions">
-              <button type="submit" className="primary" disabled={busy}>
-                Salvar
-              </button>
-              <button type="button" onClick={() => setForm(null)}>
-                Cancelar
-              </button>
-              {form.id && form.hasKey && (
-                <button type="button" onClick={() => void removeKey(form.id as string)}>
-                  Remover chave
-                </button>
-              )}
-            </div>
-          </form>
-        )}
-
-        {failed ? (
-          <p className="empty">Não foi possível carregar as conexões.</p>
-        ) : list === null ? (
-          <p className="empty">Carregando…</p>
-        ) : list.length === 0 ? (
-          <p className="empty">
-            <Icon name="bot" size={28} />
-            <strong>Nenhuma conexão de IA ainda.</strong>
-          </p>
-        ) : (
-          <ul className="ai-list">
-            {list.map((c) => (
-              <li key={c.id} className="bot-box">
-                <div className="ai-row">
-                  <div>
-                    <strong>{c.name}</strong>
-                    <p className="muted">
-                      {presetOf(c.preset)?.label ?? c.preset} · {keyLabel(c)}
-                      {c.defaultModel ? ` · modelo padrão ${c.defaultModel}` : ''} ·{' '}
-                      {c.agents === 1 ? '1 agente' : `${c.agents} agentes`}
-                    </p>
-                    <p className="muted ai-url">{c.baseUrl}</p>
-                  </div>
-                  <div className="row-actions">
-                    <button type="button" disabled={tests[c.id]?.busy} onClick={() => void test(c)}>
-                      Testar
-                    </button>
-                    <button type="button" onClick={() => edit(c)}>
-                      Editar
-                    </button>
-                    <ConfirmButton
-                      label="Excluir"
-                      question={`Excluir a conexão ${c.name}?`}
-                      confirmLabel="Excluir"
-                      onConfirm={() => remove(c)}
-                    />
-                  </div>
-                </div>
-                {tests[c.id] && (
-                  <p className={tests[c.id]?.ok ? 'notice' : 'error'} role="status">
-                    {tests[c.id]?.text}
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <AgencyTools />
-
-        {usage && (
-          <section className="bot-box" aria-label="Uso">
-            <h2>Uso em {monthLabel(usage.month)}</h2>
-            {usage.rows.length === 0 ? (
-              <p className="muted">Nenhum uso neste mês.</p>
-            ) : (
-              <div className="scroll-x">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Empresa</th>
-                      <th>Conexão</th>
-                      <th>Chamadas</th>
-                      <th>Tokens de entrada</th>
-                      <th>Tokens de saída</th>
-                      <th>Do limite</th>
-                      <th>Áudio transcrito</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {usage.rows.map((r) => (
-                      <tr key={`${r.companyId}:${r.connectionId ?? '-'}`}>
-                        <td data-label="Empresa">{r.companyName}</td>
-                        <td data-label="Conexão">{r.connectionName ?? 'Conexão excluída'}</td>
-                        <td data-label="Chamadas">{formatTokens(r.calls)}</td>
-                        <td data-label="Entrada">{formatTokens(r.promptTokens)}</td>
-                        <td data-label="Saída">{formatTokens(r.completionTokens)}</td>
-                        <td data-label="Do limite">
-                          {r.budget === null
-                            ? '-'
-                            : `${formatTokens(r.promptTokens + r.completionTokens)} de ${formatTokens(r.budget)}`}
-                        </td>
-                        <td data-label="Áudio transcrito">
-                          {r.audioSeconds > 0 || r.audioLimitMinutes !== null
-                            ? `${minutesUsed(r.audioSeconds)} de ${r.audioLimitMinutes ?? '-'} min`
-                            : '-'}
-                        </td>
-                      </tr>
+          {form && (
+            <form className="bot-box ai-form" onSubmit={save} aria-label="Conexão de IA">
+              <h2>{form.id ? 'Editar conexão' : 'Nova conexão'}</h2>
+              <div className="bot-grid">
+                <label>
+                  Provedor
+                  <select
+                    value={form.preset}
+                    disabled={form.id !== null}
+                    onChange={(e) => {
+                      const p = presetOf(e.target.value);
+                      setForm({
+                        ...form,
+                        preset: e.target.value,
+                        baseUrl: p?.baseUrl ?? '',
+                        name:
+                          !form.name || presets.some((x) => x.label === form.name)
+                            ? p && p.id !== 'custom'
+                              ? p.label
+                              : ''
+                            : form.name,
+                      });
+                    }}
+                  >
+                    {presets.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                      </option>
                     ))}
-                  </tbody>
-                </table>
+                  </select>
+                </label>
+                <label>
+                  Nome
+                  <input
+                    value={form.name}
+                    maxLength={60}
+                    required
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  />
+                </label>
+                <label className="wide">
+                  Endereço base (compatível com OpenAI)
+                  <input
+                    value={form.baseUrl}
+                    maxLength={300}
+                    required
+                    placeholder="https://"
+                    onChange={(e) => setForm({ ...form, baseUrl: e.target.value })}
+                  />
+                </label>
+                <label className="wide">
+                  Chave da API
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={form.apiKey}
+                    maxLength={500}
+                    placeholder={form.hasKey ? 'Deixe vazio para manter a chave atual' : ''}
+                    onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Modelo padrão (opcional)
+                  <input
+                    value={form.defaultModel}
+                    maxLength={200}
+                    onChange={(e) => setForm({ ...form, defaultModel: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Limite mensal de tokens por empresa
+                  <input
+                    inputMode="numeric"
+                    value={form.budget}
+                    onChange={(e) => setForm({ ...form, budget: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Minutos de áudio por empresa/mês
+                  <input
+                    inputMode="numeric"
+                    value={form.audioMinutes}
+                    onChange={(e) => setForm({ ...form, audioMinutes: e.target.value })}
+                  />
+                </label>
               </div>
-            )}
-          </section>
-        )}
+              <p className="muted">{LGPD_NOTICE}</p>
+              <div className="row-actions">
+                <button type="submit" className="primary" disabled={busy}>
+                  Salvar
+                </button>
+                <button type="button" onClick={() => setForm(null)}>
+                  Cancelar
+                </button>
+                {form.id && form.hasKey && (
+                  <button type="button" onClick={() => void removeKey(form.id as string)}>
+                    Remover chave
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+
+          {failed ? (
+            <p className="empty">Não foi possível carregar as conexões.</p>
+          ) : list === null ? (
+            <p className="empty">Carregando…</p>
+          ) : list.length === 0 ? (
+            <p className="empty">
+              <Icon name="bot" size={28} />
+              <strong>Nenhuma conexão de IA ainda.</strong>
+            </p>
+          ) : (
+            <ul className="ai-list">
+              {list.map((c) => (
+                <li key={c.id} className="bot-box">
+                  <div className="ai-row">
+                    <div>
+                      <strong>{c.name}</strong>
+                      <p className="muted">
+                        {presetOf(c.preset)?.label ?? c.preset} · {keyLabel(c)}
+                        {c.defaultModel ? ` · modelo padrão ${c.defaultModel}` : ''} ·{' '}
+                        {c.agents === 1 ? '1 agente' : `${c.agents} agentes`}
+                      </p>
+                      <p className="muted ai-url">{c.baseUrl}</p>
+                    </div>
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        disabled={tests[c.id]?.busy}
+                        onClick={() => void test(c)}
+                      >
+                        Testar
+                      </button>
+                      <button type="button" onClick={() => edit(c)}>
+                        Editar
+                      </button>
+                      <ConfirmButton
+                        label="Excluir"
+                        question={`Excluir a conexão ${c.name}?`}
+                        confirmLabel="Excluir"
+                        onConfirm={() => remove(c)}
+                      />
+                    </div>
+                  </div>
+                  {tests[c.id] && (
+                    <p className={tests[c.id]?.ok ? 'notice' : 'error'} role="status">
+                      {tests[c.id]?.text}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <AgencyTools />
+
+          {usage && (
+            <section className="bot-box" aria-label="Uso">
+              <h2>Uso em {monthLabel(usage.month)}</h2>
+              {usage.rows.length === 0 ? (
+                <p className="muted">Nenhum uso neste mês.</p>
+              ) : (
+                <div className="scroll-x">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Empresa</th>
+                        <th>Conexão</th>
+                        <th>Chamadas</th>
+                        <th>Tokens de entrada</th>
+                        <th>Tokens de saída</th>
+                        <th>Do limite</th>
+                        <th>Áudio transcrito</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {usage.rows.map((r) => (
+                        <tr key={`${r.companyId}:${r.connectionId ?? '-'}`}>
+                          <td data-label="Empresa">{r.companyName}</td>
+                          <td data-label="Conexão">{r.connectionName ?? 'Conexão excluída'}</td>
+                          <td data-label="Chamadas">{formatTokens(r.calls)}</td>
+                          <td data-label="Entrada">{formatTokens(r.promptTokens)}</td>
+                          <td data-label="Saída">{formatTokens(r.completionTokens)}</td>
+                          <td data-label="Do limite">
+                            {r.budget === null
+                              ? '-'
+                              : `${formatTokens(r.promptTokens + r.completionTokens)} de ${formatTokens(r.budget)}`}
+                          </td>
+                          <td data-label="Áudio transcrito">
+                            {r.audioSeconds > 0 || r.audioLimitMinutes !== null
+                              ? `${minutesUsed(r.audioSeconds)} de ${r.audioLimitMinutes ?? '-'} min`
+                              : '-'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+        </BotTabs>
       </main>
     </div>
   );

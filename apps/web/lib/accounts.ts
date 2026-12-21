@@ -219,6 +219,8 @@ export function auditSentence(item: AuditItem): string {
     case 'custom_field.create':
       return `${who} criou o campo ${s('label')}`;
     case 'custom_field.update':
+      // 41-base-components criterion 12
+      if ('after' in d) return `${who} mudou a ordem do campo ${s('key')}`;
       return `${who} alterou o campo ${s('key')}`;
     case 'custom_field.delete':
       return `${who} excluiu o campo ${s('label')}`;
@@ -251,7 +253,7 @@ export function auditSentence(item: AuditItem): string {
     case 'stage.create':
       return `${who} criou a etapa ${s('name')} no funil`;
     case 'stage.update':
-      if (d.move) return `${who} moveu a etapa ${s('name')} no funil`;
+      if (d.move || 'after' in d) return `${who} moveu a etapa ${s('name')} no funil`;
       return `${who} renomeou a etapa ${s('from')} para ${s('to')}`;
     case 'stage.delete':
       return `${who} excluiu a etapa ${s('name')} do funil`;
