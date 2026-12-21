@@ -13,6 +13,8 @@ from here, so a payload is defined once.
 - `src/media.ts` - `MEDIA_QUEUES` (`wa-media-expiry`), `waMediaQueueName`
 - `src/bot.ts` - `BOT_QUEUE` (`bot-events`), `BOT_AI_QUEUE` (`bot-ai`)
 - `src/realtime.ts` - event schema and `publishRealtime` on Redis `rt:events`
+- `src/slots.ts` - `takeSlot`: in-flight slots on a Redis sorted set (AI tests and bot turns);
+  tested in `apps/api/test/slots.test.ts`, which has a Redis client
 
 ## Rules that bind it
 

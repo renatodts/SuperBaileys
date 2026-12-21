@@ -50,6 +50,8 @@ export function draftBody(
   return { ok: true, temperature: t.value, maxTokens };
 }
 
+const MODELS_FAILED = 'Não foi possível listar os modelos desta conexão.';
+
 const errText = (err: unknown) =>
   aiErrorText(
     err instanceof ApiError ? err.code : undefined,
@@ -63,7 +65,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [connections, setConnections] = useState<ConnectionChoice[]>([]);
   const [models, setModels] = useState<string[] | null>(null);
-  const [modelsFailed, setModelsFailed] = useState(false);
+  const [modelsFailed, setModelsFailed] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -85,15 +87,20 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
   const connectionId = draft?.connectionId;
   const loadModels = useCallback(async (cid: string) => {
     setModels(null);
-    setModelsFailed(false);
+    setModelsFailed(null);
     try {
       const r = await api<{ ok: true; models: string[] } | { ok: false; code: string }>(
         `/ai-connections/${cid}/models`,
       );
       if (r.ok) setModels(r.models);
-      else setModelsFailed(true);
-    } catch {
-      setModelsFailed(true);
+      else setModelsFailed(MODELS_FAILED);
+    } catch (err) {
+      // a refusal of the api itself (429 models_rate_limited) says why (21 criterion 9)
+      setModelsFailed(
+        err instanceof ApiError && err.code === 'models_rate_limited'
+          ? errText(err)
+          : MODELS_FAILED,
+      );
     }
   }, []);
 
@@ -263,9 +270,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                       ))}
                     </datalist>
                   )}
-                  {modelsFailed && (
-                    <span className="muted">Não foi possível listar os modelos desta conexão.</span>
-                  )}
+                  {modelsFailed && <span className="muted">{modelsFailed}</span>}
                 </label>
                 <label className="wide">
                   Instruções

@@ -199,6 +199,8 @@ export function aiErrorText(
         : 'Limite de 50 agentes de IA por empresa.';
     case 'test_rate_limited':
       return 'Muitos testes seguidos. Aguarde um minuto.';
+    case 'models_rate_limited':
+      return 'Muitas consultas de modelos. Aguarde um minuto.';
     case 'test_busy':
       return 'Aguarde o teste anterior terminar.';
     case 'budget_exhausted':
