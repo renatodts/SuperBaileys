@@ -20,7 +20,10 @@ test('"Criar campo" with an option still in the box creates the field in one cli
   await page.getByRole('button', { name: 'Campos' }).click();
   const section = page.getByRole('region', { name: 'Campos da empresa' });
   await section.getByRole('combobox', { name: 'Empresa' }).selectOption(seeded().otherCompanyId);
-  const form = page.getByRole('form', { name: 'Novo campo' });
+  // 48-screen-layout criterion 18: "Novo campo" opens a dialog; the form above the list is gone
+  await expect(page.getByRole('form', { name: 'Novo campo' })).toHaveCount(0);
+  await section.getByRole('button', { name: 'Novo campo' }).click();
+  const form = page.getByRole('dialog', { name: 'Novo campo' });
   const name = `Cidade ${info.project.name}`;
   await form.getByLabel('Nome do campo').fill(name);
   await form.getByRole('combobox', { name: 'Tipo' }).selectOption('select');
@@ -39,11 +42,55 @@ test('"Criar campo" with an option still in the box creates the field in one cli
     'Campinas, SP',
   ]);
   await expect(section.getByRole('button', { name: `Editar ${name}` })).toBeVisible();
+  await expect(form).toHaveCount(0);
+});
+
+test('"Nova etiqueta" creates a tag in a dialog (19)', async ({ page }, info) => {
+  await login(page);
+  await page.goto('/contacts');
+  await page.getByRole('button', { name: 'Etiquetas' }).click();
+  const section = page.getByRole('region', { name: 'Etiquetas da empresa' });
+  await section.getByRole('combobox', { name: 'Empresa' }).selectOption(seeded().otherCompanyId);
+  await expect(page.getByRole('form', { name: 'Nova etiqueta' })).toHaveCount(0);
+  await section.getByRole('button', { name: 'Nova etiqueta' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nova etiqueta' });
+  const name = `Retorno ${info.project.name}`;
+  await dialog.getByLabel('Nome da etiqueta').fill(name);
+  await dialog.getByLabel('Cor').selectOption({ index: 1 });
+  await dialog.getByRole('button', { name: 'Criar etiqueta' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(section.getByText(name, { exact: true })).toBeVisible();
+});
+
+test('"Novo número" asks in a dialog and stays open with the refusal (17)', async ({ page }) => {
+  await login(page);
+  await page.route('**/api/numbers', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await route.fulfill({
+      status: 409,
+      json: { error: 'limit_reached', limit: 1, resource: 'numbers' },
+    });
+  });
+  await page.goto('/numbers');
+  await expect(page.getByRole('form', { name: 'Adicionar número' })).toHaveCount(0);
+  const open = page.getByRole('button', { name: 'Novo número' });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Novo número' });
+  await expect(dialog.getByLabel('Empresa')).toHaveValue(seeded().companyId);
+  await dialog.getByLabel('Apelido do número').fill('Suporte');
+  await dialog.getByRole('button', { name: 'Adicionar número' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
 });
 
 test('"Marcar como lida" is busy while it saves and goes back when the save fails (3)', async ({
   page,
 }) => {
+  // on a phone the switch is an item of "Mais opções", disabled while it saves (criterion 21)
+  test.skip((page.viewportSize()?.width ?? 1280) <= 820, 'desktop header switch');
   await login(page);
   const { secondConversationId } = seeded();
   await page.goto(`/?c=${secondConversationId}`);
@@ -71,4 +118,75 @@ test('"Marcar como lida" is busy while it saves and goes back when the save fail
   await expect(toggle).toHaveAttribute('aria-checked', before ?? 'false');
   expect(calls).toBe(1);
   await page.unroute('**/api/me/preferences');
+});
+
+test('on a phone Sales keeps search and "Filtros" on one row; the panel applies at once (20)', async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto('/sales');
+  const search = page.getByRole('searchbox', { name: 'Buscar negócios' });
+  const filters = page.getByRole('button', { name: /^Filtros/ });
+  if ((page.viewportSize()?.width ?? 0) > 820) {
+    await expect(filters).toHaveCount(0);
+    await expect(page.getByRole('switch', { name: 'Meus negócios' })).toBeVisible();
+    return;
+  }
+  await expect(filters).toHaveText('Filtros');
+  const a = await search.boundingBox();
+  const b = await filters.boundingBox();
+  expect(Math.abs((a?.y ?? 0) - (b?.y ?? 100))).toBeLessThan(12);
+  await filters.click();
+  const panel = page.getByRole('dialog', { name: 'Filtros' });
+  await panel.getByRole('button', { name: 'Ganhos' }).click();
+  await expect(panel.getByRole('button', { name: 'Ganhos' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await panel.getByRole('switch', { name: 'Meus negócios' }).click();
+  await panel.getByRole('button', { name: 'Fechar' }).click();
+  await expect(filters).toHaveText('Filtros · 2');
+  await expect(filters).toBeFocused();
+});
+
+test('on a phone the chat header has the primary action and "Mais opções" (21, 22)', async ({
+  page,
+}) => {
+  await login(page);
+  const { secondConversationId } = seeded();
+  await page.goto(`/?c=${secondConversationId}`);
+  const chat = page.getByRole('region', { name: 'Conversa' });
+  const more = chat.getByRole('button', { name: 'Mais opções' });
+  if ((page.viewportSize()?.width ?? 0) > 820) {
+    await expect(more).toHaveCount(0);
+    return;
+  }
+  const take = chat.getByRole('button', { name: 'Assumir', exact: true });
+  if (await take.isVisible()) await take.click();
+  // now the person owns it: the primary action is "Resolver"
+  await expect(chat.getByRole('button', { name: 'Resolver', exact: true })).toBeVisible();
+  await more.click();
+  const menu = page.getByRole('menu', { name: 'Mais opções' });
+  const items = menu.getByRole('menuitem');
+  await expect(items.first()).toBeFocused();
+  const labels = await menu.locator('[role^="menuitem"]').allInnerTexts();
+  expect(labels.map((l) => l.trim())).toEqual(
+    expect.arrayContaining(['Contato', 'Marcar como lida']),
+  );
+  expect(labels[0]).toMatch(/^Negócios/);
+  expect(labels.map((l) => l.trim())).not.toContain('Resolver');
+  await expect(menu.getByRole('menuitemcheckbox', { name: 'Marcar como lida' })).toHaveAttribute(
+    'aria-checked',
+    /true|false/,
+  );
+  // keys: ↓ moves, Esc closes and gives focus back to the button
+  await page.keyboard.press('ArrowDown');
+  await expect(items.nth(1)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(more).toBeFocused();
+  // Enter runs an item: "Negócios" opens the contact's deals
+  await more.click();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: /Negócios/ })).toBeVisible();
 });

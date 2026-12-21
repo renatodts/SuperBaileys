@@ -168,11 +168,11 @@ Exit codes: `0` ok, `1` invalid input or unknown number, `2` timed out or the li
 
 History: the first link stores the conversations WhatsApp pushes, each with its last
 `WA_HISTORY_PER_CHAT` (30) messages. Older messages are asked on demand, when an attendant scrolls
-to the top of a conversation or an admin presses "recent history" on the number, at most one
+to the top of a conversation or an admin presses "recent history" in the number's "Detalhes", at most one
 request every `WA_HISTORY_INTERVAL_S` (15) seconds and `WA_HISTORY_PER_HOUR` (40) an hour per
 number (the admin button at most half of it); a request waits `WA_HISTORY_TIMEOUT_S` (45) seconds
-for the phone. Keep these defaults: the full history sync stays off on purpose. The Numbers page
-shows each number's sync: whether it is running, waiting for the hourly cap (and when it
+for the phone. Keep these defaults: the full history sync stays off on purpose. Each number's card
+on the Numbers page has a one-line sync status, and "Detalhes" shows the full sync state: whether it is running, waiting for the hourly cap (and when it
 resumes), paused while the number is disconnected, or done; the conversations and messages history
 brought; requests used in the last hour; and conversations the phone did not answer in the last 24 h.
 

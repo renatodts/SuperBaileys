@@ -39,7 +39,8 @@ test('the top of a chat asks for older messages and shows Sincronizando… (crit
 test('a company admin syncs a number’s recent history (criterion 23)', async ({ page }) => {
   await login(page);
   await page.goto('/numbers');
-  await page.getByRole('button', { name: 'Sincronizar histórico recente' }).first().click();
+  await page.getByRole('button', { name: 'Detalhes' }).first().click();
+  await page.getByRole('button', { name: 'Sincronizar histórico recente' }).click();
   const dialog = page.getByRole('dialog', { name: 'Sincronizar histórico recente' });
   await expect(dialog.getByLabel('Período')).toHaveValue('30');
   await expect(dialog.getByLabel('Conversas')).toHaveValue('10');
@@ -150,15 +151,14 @@ test('only the person scrolling to the top asks WhatsApp, never opening (criteri
 test('each number shows its history sync block (criteria 12, 14, 17)', async ({ page }) => {
   await login(page);
   await page.goto('/numbers');
+  // 48-screen-layout criteria 15, 16: one line on the card, the block in "Detalhes"
+  await expect(page.getByText(/^Histórico: .+ · \d+ conversas?$/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Detalhes' }).first().click();
   const block = page.getByRole('region', { name: 'Sincronização do histórico' }).first();
   await expect(block.getByText('1 conversa · 1 mensagem trazida')).toBeVisible();
   // earlier tests may have left requests waiting (no gateway runs here)
   await expect(block.getByText(/^(Sincronizando…|Concluída)$/)).toBeVisible();
-  await expect(
-    block.getByText(
-      /^Pedidos na última hora: \d+ de 40 \(o botão Sincronizar histórico recente usa até 20\)$/,
-    ),
-  ).toBeVisible();
+  await expect(block.getByText(/^Pedidos na última hora: \d+ de 40$/)).toBeVisible();
 });
 
 test('a waiting sync says when it resumes; a member who cannot manage sees no button (criteria 13, 14, 18)', async ({
@@ -188,6 +188,9 @@ test('a waiting sync says when it resumes; a member who cannot manage sees no bu
     });
   });
   await page.goto('/numbers');
+  // 48-screen-layout criteria 15, 16: one line on the card, the block in "Detalhes"
+  await expect(page.getByText(/^Histórico: .+ · \d+ conversas?$/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Detalhes' }).first().click();
   const block = page.getByRole('region', { name: 'Sincronização do histórico' }).first();
   await expect(
     block.getByText('Em espera: limite por hora atingido (20 de 20 pedidos)'),
@@ -218,5 +221,5 @@ test('a failed progress request leaves the rest of the page working (criterion 1
   await expect(
     page.getByText('Não foi possível carregar o progresso do histórico.').first(),
   ).toBeVisible();
-  await expect(page.getByRole('cell', { name: 'Loja' }).first()).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Loja' }).first()).toBeVisible();
 });

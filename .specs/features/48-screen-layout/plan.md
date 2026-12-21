@@ -161,6 +161,10 @@ States: none - a deal's status transitions are unchanged; position is an order k
 
 **Docs check (part 1):** re-read `.specs/ui-guidelines.md` Components (items 6-9 added), `packages/ui/AGENTS.md` (Switch, ChipsInput, Menu, chips tests), `docs/decisions.md` and `.specs/STATE.md` (AD-062), `apps/web/AGENTS.md` and README (no checkbox or company picker rule to change).
 
+**Side effects check (part 2, S5-S8):** Tenant isolation and Access - no api change; Screen or control - contact page, Numbers, Contacts › Fields and Tags, Sales filters and the phone chat header, e2e green at both sizes (117 passed, phone header actions through `chatAction` in `e2e/fixtures.ts`), screenshots checked; Copy - "Pedidos na última hora: n de m" without the button cap, the card line "Histórico: <state> · <n conversas>", "Filtros · n", "Mais opções", "Novo número", "Novo campo", "Nova etiqueta" from `experience.md`; Realtime, Migration, Audit: none.
+
+**Docs check (part 2):** re-read `.specs/ui-guidelines.md` Components (item 10 added: create in a dialog, cards, phone header menu and filters panel), `docs/self-hosting.md` history paragraph (the Numbers card line and "Detalhes"), `docs/architecture.md` (still true), `e2e/AGENTS.md` (spec list).
+
 ## Criteria
 
 ### S1: switches everywhere (P1, part 1)

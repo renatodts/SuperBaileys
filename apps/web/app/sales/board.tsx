@@ -1,6 +1,6 @@
 'use client';
 
-import { SortableList, Switch } from '@superbaileys/ui';
+import { SidePanel, SortableList, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import {
@@ -12,10 +12,13 @@ import {
   moveCard,
   STATUS_FILTERS,
   salesErrorText,
+  salesFilterCount,
+  salesFiltersLabel,
 } from '../../lib/sales';
 import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
+import { usePhone } from '../phone';
 import { ConfirmButton, ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
 import { DealSummary, NewDealDialog, personLabel } from './deals';
@@ -146,6 +149,44 @@ export function SalesBoard({
     }
   }
 
+  // 48-screen-layout criterion 20: on a phone the filters live in a side panel, applied at once
+  const phone = usePhone();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterControls = (
+    <>
+      {companies.length > 1 && (
+        <select
+          aria-label="Empresa"
+          value={companyId}
+          onChange={(e) => {
+            setBoard(null);
+            setCompanyId(e.target.value);
+          }}
+        >
+          {companies.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      )}
+      <fieldset className="tabs status-filter">
+        <legend className="sr">Status</legend>
+        {STATUS_FILTERS.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            aria-pressed={status === s.id}
+            onClick={() => setStatus(s.id)}
+          >
+            {s.label}
+          </button>
+        ))}
+      </fieldset>
+      <Switch label="Meus negócios" checked={mine} onChange={setMine} />
+    </>
+  );
+
   return (
     <div className="app">
       <TopBar me={me} current="sales" />
@@ -175,36 +216,14 @@ export function SalesBoard({
             maxLength={100}
             onChange={(e) => setQ(e.target.value)}
           />
-          {companies.length > 1 && (
-            <select
-              aria-label="Empresa"
-              value={companyId}
-              onChange={(e) => {
-                setBoard(null);
-                setCompanyId(e.target.value);
-              }}
-            >
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+          {phone ? (
+            <button type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(true)}>
+              <Icon name="filter" size={16} />
+              {salesFiltersLabel(salesFilterCount({ status, mine }))}
+            </button>
+          ) : (
+            filterControls
           )}
-          <fieldset className="tabs status-filter">
-            <legend className="sr">Status</legend>
-            {STATUS_FILTERS.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                aria-pressed={status === s.id}
-                onClick={() => setStatus(s.id)}
-              >
-                {s.label}
-              </button>
-            ))}
-          </fieldset>
-          <Switch label="Meus negócios" checked={mine} onChange={setMine} />
           {contact && (
             <span className="chip contact-filter">
               Contato: {contact.label ?? '…'}
@@ -221,6 +240,11 @@ export function SalesBoard({
             </span>
           )}
         </div>
+        {phone && (
+          <SidePanel open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filtros">
+            <div className="sales-filter-panel">{filterControls}</div>
+          </SidePanel>
+        )}
         <ErrorLine error={error} />
         {failed && (
           <p className="error" role="alert">
