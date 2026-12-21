@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 // Seeds the e2e database (10-chat-voice-deals criterion 16). Run by run.mjs after the api has
 // migrated; prints the ids the tests need as one JSON line. Fictitious data only: the number has
 // no WhatsApp session and nothing here talks to WhatsApp (criterion 16b).
@@ -275,6 +276,77 @@ try {
       createdAt: threeDays,
     });
     // 27-audio-transcription: received audios, one transcribed, one failed, one without a transcript.
+    // 43-bot-typing criterion 14: planned bot replies, waiting and typing, and one the bot stopped
+    const [contact6] = await tx
+      .insert(schema.contacts)
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        name: 'Edu Simulado',
+        phone: '5548936180006',
+        jid: '5548936180006@s.whatsapp.net',
+      })
+      .returning();
+    if (!contact6) throw new Error('seed');
+    const [conversation6] = await tx
+      .insert(schema.conversations)
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        waNumberId: number.id,
+        contactId: contact6.id,
+        // resolved and old, so it stays out of the lists other specs walk with Alt+arrows
+        status: 'resolved',
+        ownerType: 'none',
+        lastMessagePreview: 'Qual o seu nome?',
+        lastMessageAt: new Date(Date.now() - 2 * 86_400_000),
+      })
+      .returning();
+    if (!conversation6) throw new Error('seed');
+    const later = (ms: number) => new Date(Date.now() + ms).toISOString();
+    const planned = (n: number, text: string, botSay: Record<string, unknown>, extra = {}) => ({
+      agencyId: agency.id,
+      companyId: main.id,
+      conversationId: conversation6.id,
+      waNumberId: number.id,
+      clientMessageId: randomUUID(),
+      direction: 'out' as const,
+      authorType: 'bot' as const,
+      kind: 'text',
+      text,
+      status: 'pending' as const,
+      payload: { botSay: { plannedAt: later(0), turnId: `e2e-${n}`, ...botSay } },
+      createdAt: new Date(Date.now() - 60_000 + n * 1000),
+      ...extra,
+    });
+    await tx.insert(schema.messages).values([
+      {
+        agencyId: agency.id,
+        companyId: main.id,
+        conversationId: conversation6.id,
+        waNumberId: number.id,
+        waMessageId: 'E2E-SIM-IN',
+        direction: 'in' as const,
+        authorType: 'contact' as const,
+        kind: 'text',
+        text: 'Oi!',
+        createdAt: new Date(Date.now() - 61_000),
+      },
+      planned(
+        1,
+        'Mensagem que o bot não enviou',
+        { typingAt: later(-30_000), dueAt: later(-20_000) },
+        {
+          status: 'failed' as const,
+          failureReason: 'bot_cancelled',
+        },
+      ),
+      planned(2, 'Olá! Tudo bem?', { typingAt: later(-60_000), dueAt: later(3 * 3_600_000) }),
+      planned(3, 'Qual o seu nome?', {
+        typingAt: later(3 * 3_600_000),
+        dueAt: later(3 * 3_600_000 + 2_000),
+      }),
+    ]);
     const [contact4] = await tx
       .insert(schema.contacts)
       .values({
@@ -410,6 +482,7 @@ try {
       manyDealsContactId: contact5.id,
       manyDealsConversationId: conversation5.id,
       audioConversationId: conversation4.id,
+      simulatedConversationId: conversation6.id,
       historyConversationId: conversation3.id,
       secondConversationId: conversation2.id,
       groupConversationId: groupConversation.id,

@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'dri
 import { alias } from 'drizzle-orm/pg-core';
 import type { CompanyRole } from './auth.js';
 import { endRunForConversationOff, endRunForHuman } from './bot.js';
+import { cancelSays } from './bot-say.js';
 import type { Db, Tx } from './client.js';
 import {
   ensureGroup,
@@ -751,6 +752,9 @@ async function setOwner(
   id: string,
   set: Partial<typeof conversations.$inferInsert>,
 ): Promise<void> {
+  // a person moved the conversation: the bot's planned messages never leave, even after its run
+  // ended (a handoff farewell; 43-bot-typing criterion 9)
+  await cancelSays(tx, id);
   if (set.ownerType === 'user' || set.ownerType === 'none') {
     await endRunForHuman(tx, id);
     set.botHold = set.ownerType === 'user';
@@ -1643,6 +1647,8 @@ export interface TimelineItem {
   mentions: { jid: string; user: string; name: string }[];
   /** Group only: the message mentions the business, everyone, or replies to it. */
   callsBusiness: boolean;
+  /** 43-bot-typing criterion 14: a planned bot message's typing and send times, while planned. */
+  botSay: { typingAt: string; dueAt: string } | null;
   createdAt: string;
 }
 
@@ -1767,6 +1773,7 @@ export async function listMessages(
       /** 34-ai-extra-tools criterion 5: an AI agent's note, signed when it was written */
       aiNote?: boolean;
       flowName?: string;
+      botSay?: { typingAt?: string; dueAt?: string; queued?: true };
     };
     const aiNote = m.authorType === 'bot' && m.kind === 'note' && p.aiNote === true;
     const counts = new Map<string, number>();
@@ -1789,6 +1796,10 @@ export async function listMessages(
       caption: deleted ? null : (p.caption ?? null),
       media: mediaView(m.id, m.kind, p.media, deleted),
       transcript: transcriptView(m.kind, m.payload, deleted),
+      botSay:
+        m.status === 'pending' && p.botSay?.typingAt && p.botSay.dueAt && !p.botSay.queued
+          ? { typingAt: p.botSay.typingAt, dueAt: p.botSay.dueAt }
+          : null,
       canTranscribe: transcribing && canTranscribe(m.kind, m.payload, deleted),
       location: p.location ?? null,
       quoted: p.quotedId

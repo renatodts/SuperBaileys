@@ -34,6 +34,8 @@ export interface SocketLike {
   updateMediaMessage(message: WAMessage): Promise<WAMessage>;
   /** Sends read receipts (07-read-receipts criterion 11); never changes presence. */
   readMessages(keys: WAMessageKey[]): Promise<void>;
+  /** A chat state in one chat (43-bot-typing criterion 13); never `available`. */
+  sendPresenceUpdate(state: 'composing' | 'paused', jid: string): Promise<void>;
   /** Every group the number is in (24-wa-groups criterion 10). */
   groupFetchAllParticipating(): Promise<Record<string, GroupMetadata>>;
   /** One group's metadata (24-wa-groups criterion 11). */
@@ -90,6 +92,7 @@ export const baileysSocketFactory: SocketFactory = ({
     sendMessage: (jid, content, options) => sock.sendMessage(jid, content, options),
     updateMediaMessage: (message) => sock.updateMediaMessage(message),
     readMessages: (keys) => sock.readMessages(keys),
+    sendPresenceUpdate: (state, jid) => sock.sendPresenceUpdate(state, jid),
     groupFetchAllParticipating: () => sock.groupFetchAllParticipating(),
     groupMetadata: (jid) => sock.groupMetadata(jid),
     fetchMessageHistory: (count, key, ts) => sock.fetchMessageHistory(count, key, ts),
