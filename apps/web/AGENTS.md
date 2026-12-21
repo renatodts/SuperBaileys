@@ -11,10 +11,12 @@ through the api (`lib/server.ts`); client components call the api through the `/
   `/login`, `/invite/[token]`, `/reset/[token]`
 - `app/api/[...path]/route.ts` - the proxy to `API_INTERNAL_URL` (AD-017)
 - `app/ui.tsx` - `Modal`, `useRunner`, `ErrorLine`, `Tabs`; `app/visual.tsx` - `Icon`;
-  `app/keys.tsx` - `Tip` and keycaps; `app/chrome.tsx` - the shell; `app/audit.tsx` - the audit log
+  `app/keys.tsx` - `Tip` and keycaps; `app/chrome.tsx` - the shell (`TopBar`: side rail, tablet row,
+  phone drawer from `@superbaileys/ui`); `app/audit.tsx` - the audit log
 - `app/base.css` (tokens, the "Glass" look) plus one CSS file per area
 - `lib/` - pure logic the tests reach: `client.ts`, `server.ts`, `shortcuts.ts`, and one module per
-  area (`accounts.ts`, `crm.ts`, `sales.ts`, `bots.ts`, `ai.ts`, ...) with its Portuguese texts
+  area (`accounts.ts`, `crm.ts`, `sales.ts`, `bots.ts`, `ai.ts`, ...) with its Portuguese texts;
+  `nav.ts` is the one list of main navigation items
 
 ## Rules that bind it
 
@@ -23,6 +25,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - AD-017 - the browser talks only to `/api`; `api()` sends `x-sb-csrf: 1`
 - AD-016 - realtime: listen to `/api/events`, refetch on the event's ids
 - AD-026 - white-label: brand from the host
+- AD-054 - shared components come from `packages/ui`; phone navigation is the drawer
 - Index and full text: [decisions](../../docs/decisions.md)
 
 ## How to test it
@@ -36,7 +39,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 
 - Do not put an outcome rule (filter, sort, count, permission) only in a component
 - Do not show "Salvo" or a done state before the api answered OK
-- Do not use a raw colour, a new icon set or a dialog other than `Modal`
+- Do not use a raw colour, a new icon set or a dialog other than `Modal` (or `Drawer` for a side panel)
 - Do not register a key outside `lib/shortcuts.ts`
 - Do not remove the two blocks below: `next dev` writes them (committing them keeps the tree clean)
 - Do not act on a Next.js upgrade reminder inside a feature: note it as a dashboard Backlog idea

@@ -39,9 +39,7 @@ async function drag(
 }
 
 test.describe('phone', () => {
-  test.beforeEach(({}, info) => {
-    test.skip(info.project.name !== 'phone', 'phone layout only');
-  });
+  test.skip(({ viewport }) => (viewport?.width ?? 0) > 820, 'phone layout only');
 
   test('the menu button opens the drawer with every item; Esc, backdrop and items close it (criteria 1-5, 17, 19, 21)', async ({
     page,

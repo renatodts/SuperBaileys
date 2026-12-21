@@ -85,19 +85,20 @@ Read the rows that match your change, in order, and nothing else until you need 
 
 ## Where things are
 
-| Path                              | What                                                                                |
-| --------------------------------- | ----------------------------------------------------------------------------------- |
-| `apps/web`                        | panel (Next.js 16, App Router); `apps/web/AGENTS.md`                                |
-| `apps/api`                        | REST + Server-Sent Events (Fastify), migrations on boot, CLIs; `apps/api/AGENTS.md` |
-| `apps/worker`                     | queue consumers: inbox, bot, AI turns, expiries; `apps/worker/AGENTS.md`            |
-| `apps/wa-gateway`                 | Baileys sessions, sends, media download; `apps/wa-gateway/AGENTS.md`                |
-| `packages/db`                     | schema, migrations, RLS, every domain rule; `packages/db/AGENTS.md`                 |
-| `packages/shared`                 | queue names, job and realtime schemas; `packages/shared/AGENTS.md`                  |
-| `packages/config`                 | env schemas, logger, redaction, health; `packages/config/AGENTS.md`                 |
-| `packages/bot-engine`             | flow JSON, runs, AI prompt and tools; `packages/bot-engine/AGENTS.md`               |
-| `packages/ai`                     | provider client, tool loop, SSRF guard, web tools; `packages/ai/AGENTS.md`          |
-| `packages/channel`, `packages/ui` | placeholders; see their `AGENTS.md`                                                 |
-| `e2e`                             | browser tests; `e2e/AGENTS.md`                                                      |
-| `docs/`                           | architecture, decisions index, patterns, side effects, docs maintenance             |
-| `.specs/`                         | TLC Spec Lean: `STATE.md` (decisions), `ui-guidelines.md`, `features/<nn>-<name>/`  |
-| `infra/`                          | Coolify stacks, LiteLLM config, health check, SeaweedFS entrypoint                  |
+| Path                  | What                                                                                |
+| --------------------- | ----------------------------------------------------------------------------------- |
+| `apps/web`            | panel (Next.js 16, App Router); `apps/web/AGENTS.md`                                |
+| `apps/api`            | REST + Server-Sent Events (Fastify), migrations on boot, CLIs; `apps/api/AGENTS.md` |
+| `apps/worker`         | queue consumers: inbox, bot, AI turns, expiries; `apps/worker/AGENTS.md`            |
+| `apps/wa-gateway`     | Baileys sessions, sends, media download; `apps/wa-gateway/AGENTS.md`                |
+| `packages/db`         | schema, migrations, RLS, every domain rule; `packages/db/AGENTS.md`                 |
+| `packages/shared`     | queue names, job and realtime schemas; `packages/shared/AGENTS.md`                  |
+| `packages/config`     | env schemas, logger, redaction, health; `packages/config/AGENTS.md`                 |
+| `packages/bot-engine` | flow JSON, runs, AI prompt and tools; `packages/bot-engine/AGENTS.md`               |
+| `packages/ai`         | provider client, tool loop, SSRF guard, web tools; `packages/ai/AGENTS.md`          |
+| `packages/ui`         | shared React components of the panel (AD-054); `packages/ui/AGENTS.md`              |
+| `packages/channel`    | placeholder; see its `AGENTS.md`                                                    |
+| `e2e`                 | browser tests; `e2e/AGENTS.md`                                                      |
+| `docs/`               | architecture, decisions index, patterns, side effects, docs maintenance             |
+| `.specs/`             | TLC Spec Lean: `STATE.md` (decisions), `ui-guidelines.md`, `features/<nn>-<name>/`  |
+| `infra/`              | Coolify stacks, LiteLLM config, health check, SeaweedFS entrypoint                  |
