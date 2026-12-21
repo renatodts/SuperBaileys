@@ -153,7 +153,8 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   and a model (for example `whisper-large-v3-turbo` on Groq). Audios go to that provider; nothing
   else is contacted. Each connection has a monthly limit of audio minutes per company (default
   300; 0 blocks). Synced history is transcribed only when someone presses **Transcribe** on it.
-  The worker reads audios from S3, so it needs the same `S3_*` variables as the gateway.
+  The worker reads audios from S3, so it needs the same `S3_*` variables as the gateway; without
+  them it still boots and logs a warning, and every transcription fails as not stored.
 
 Before enabling a bot on a client number, run step 7 of the [go-live check](#go-live-check-with-a-real-phone).
 
