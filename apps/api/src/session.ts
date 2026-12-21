@@ -125,14 +125,21 @@ export async function recordFailure(redis: Redis, ip: string, email: string): Pr
  */
 const pwKey = (sessionId: string) => `auth:fail:pw:${sessionId}`;
 
-export async function isPasswordChangeThrottled(redis: Redis, sessionId: string): Promise<boolean> {
-  return Number((await redis.get(pwKey(sessionId))) ?? 0) >= THROTTLE.perIpEmail;
-}
-
-export async function recordPasswordChangeFailure(redis: Redis, sessionId: string): Promise<void> {
-  await redis
+/**
+ * Takes one attempt before the password is checked, so a burst of requests sent at once cannot
+ * pass the limit (review finding 1); false once `THROTTLE.perIpEmail` attempts are in flight or
+ * failed in the window.
+ */
+export async function takePasswordChangeAttempt(redis: Redis, sessionId: string): Promise<boolean> {
+  const res = await redis
     .multi()
     .incr(pwKey(sessionId))
     .expire(pwKey(sessionId), THROTTLE.windowS, 'NX')
     .exec();
+  return Number(res?.[0]?.[1] ?? Number.POSITIVE_INFINITY) <= THROTTLE.perIpEmail;
+}
+
+/** A right current password gives its attempt back: only failures count. */
+export async function returnPasswordChangeAttempt(redis: Redis, sessionId: string): Promise<void> {
+  await redis.decr(pwKey(sessionId));
 }

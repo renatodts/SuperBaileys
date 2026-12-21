@@ -872,6 +872,9 @@ export async function setCompanyStatus(
   status: 'active' | 'archived',
 ) {
   requireMaster(m);
+  // Agency first, then the company: the order acceptInvitation takes, so an unarchive and an
+  // accept never deadlock (29-accounts-security review finding 2).
+  await lockAgency(tx, m.agencyId);
   const c = await companyForUpdate(tx, id);
   if (c.status === status) return c;
   if (status === 'active') await assertRoom(tx, m.agencyId, 'companies');
