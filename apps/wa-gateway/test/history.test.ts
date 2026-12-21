@@ -265,6 +265,52 @@ describe('on-demand requests (criteria 11, 14-18)', () => {
     expect(h.publisher.history[0]?.outcome).toBe('timeout');
   });
 
+  it('an unanswered request asks once more under the other form, inside the pacing', async () => {
+    const { n, sock } = await connected({ history: { timeoutMs: 300, intervalMs: 0 } });
+    const f = fetchOf(n);
+    await enqueueHistoryFetch(h.redis, f, { prefix: h.prefix });
+    await waitFor(() => sock.historyRequests.length === 2);
+    expect(sock.historyRequests.map((r) => r.key.remoteJid)).toEqual([A, LID]);
+    sock.emit('messaging-history.set', {
+      messages: [msg(LID, 'P1', NOW_S - 300)],
+      chats: [],
+      contacts: [],
+      syncType: 6,
+    });
+    await waitFor(() => h.publisher.history.length === 1);
+    expect(h.publisher.history[0]?.outcome).toBe('received');
+    expect(await h.redis.zcard(WA_HISTORY_KEYS.requests(n.id))).toBe(2);
+    await h.redis.del(WA_HISTORY_KEYS.requests(n.id));
+  });
+
+  it('times out after both forms go unanswered, and never asks a third time', async () => {
+    const { n, sock } = await connected({ history: { timeoutMs: 200, intervalMs: 0 } });
+    await enqueueHistoryFetch(h.redis, fetchOf(n), { prefix: h.prefix });
+    await waitFor(() => h.publisher.history.length === 1);
+    expect(sock.historyRequests.map((r) => r.key.remoteJid)).toEqual([A, LID]);
+    expect(h.publisher.history[0]?.outcome).toBe('timeout');
+    await h.redis.del(WA_HISTORY_KEYS.requests(n.id));
+  });
+
+  it('skips the other form, without waiting, when the pacing is not free', async () => {
+    const { n, sock } = await connected({ history: { timeoutMs: 200, intervalMs: 60_000 } });
+    await enqueueHistoryFetch(h.redis, fetchOf(n), { prefix: h.prefix });
+    await waitFor(() => h.publisher.history.length === 1);
+    expect(sock.historyRequests).toHaveLength(1);
+    expect(h.publisher.history[0]?.outcome).toBe('timeout');
+    await h.redis.del(WA_HISTORY_KEYS.requests(n.id));
+  });
+
+  it('a thrown ask under the other form publishes failed', async () => {
+    const { n, sock } = await connected({ history: { timeoutMs: 200, intervalMs: 0 } });
+    await enqueueHistoryFetch(h.redis, fetchOf(n), { prefix: h.prefix });
+    await waitFor(() => sock.historyRequests.length === 1);
+    sock.failNextHistory = true;
+    await waitFor(() => h.publisher.history.length === 1);
+    expect(h.publisher.history[0]?.outcome).toBe('failed');
+    await h.redis.del(WA_HISTORY_KEYS.requests(n.id));
+  });
+
   it('waits for the pacing without calling WhatsApp (criterion 13)', async () => {
     const { n, sock } = await connected({ history: { perHour: 2 } });
     await h.redis.zadd(
