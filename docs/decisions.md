@@ -93,6 +93,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-057 - Base components in `packages/ui` (`SortableList`, `SidePanel`, `SectionNav`, `Modal`, `Card`); reorder contract `PATCH {after}` with 409 `order_changed`
 - AD-058 - Cloudflare Workers AI preset: account base URL check, `/ai/run/<model>` base64 transcription, account model search, `ai_quota_exhausted`
 - AD-059 - "Simular atendente": planned bot messages (`payload.botSay`) sent by delayed `bot.say` jobs with a guard; "typing" through `wa-presence-<numberId>`, never `available`
+- AD-060 - Deleting an AI connection: only agents and switched-on transcription settings hold it (409 names them); switched-off settings are cleared; lock order connection then settings
 
 ## Web and UI
 

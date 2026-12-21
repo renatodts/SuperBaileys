@@ -418,23 +418,67 @@ export async function updateConnection(
   return { item: itemOf(cfg, stored, counts.get(id) ?? 0), keyDropped };
 }
 
+/** How many names a `connection_in_use` refusal lists (45-aiconn-delete criteria 2, 3). */
+export const IN_USE_NAMES = 10;
+
+/**
+ * Deletes a connection (45-aiconn-delete). Live holders refuse with their names: AI agents and
+ * companies whose transcription is on. Switched-off transcription settings do not hold it: they
+ * are cleared in the same transaction, one audit row per company. Lock order is the connection,
+ * then its setting rows, the same as `putTranscriptionSetting` (criterion 11).
+ */
 export async function deleteConnection(tx: Tx, a: AiActor, id: string): Promise<void> {
   requireMaster(a);
   const row = await lockedRow(tx, a, id);
+  const settings = await tx
+    .select({
+      id: aiTranscription.id,
+      companyId: aiTranscription.companyId,
+      enabled: aiTranscription.enabled,
+      company: companies.name,
+    })
+    .from(aiTranscription)
+    .innerJoin(companies, eq(companies.id, aiTranscription.companyId))
+    .where(eq(aiTranscription.connectionId, id))
+    .orderBy(asc(companies.name), asc(companies.id))
+    .for('update', { of: aiTranscription });
+  const live = settings.filter((s) => s.enabled);
   const [{ n } = { n: 0 }] = await tx
     .select({ n: count() })
     .from(aiAgents)
     .where(eq(aiAgents.connectionId, id));
-  if (Number(n) > 0) throw new InboxError(409, 'connection_in_use', { agents: Number(n) });
-  // a company's transcription setting holds the connection too (27-audio-transcription door 1)
-  const [{ t } = { t: 0 }] = await tx
-    .select({ t: count() })
-    .from(aiTranscription)
-    .where(eq(aiTranscription.connectionId, id));
-  if (Number(t) > 0) {
-    throw new InboxError(409, 'connection_in_use', { agents: 0, transcriptions: Number(t) });
+  const agents = Number(n);
+  if (agents > 0 || live.length > 0) {
+    const agentNames =
+      agents > 0
+        ? await tx
+            .select({ name: aiAgents.name, company: companies.name })
+            .from(aiAgents)
+            .innerJoin(companies, eq(companies.id, aiAgents.companyId))
+            .where(eq(aiAgents.connectionId, id))
+            .orderBy(asc(companies.name), asc(aiAgents.name), asc(aiAgents.id))
+            .limit(IN_USE_NAMES)
+        : [];
+    throw new InboxError(409, 'connection_in_use', {
+      agents,
+      transcriptions: live.length,
+      agentNames,
+      companies: live.slice(0, IN_USE_NAMES).map((s) => s.company),
+    });
   }
-  // Agents of an archived company are not visible here; the RESTRICT FK still refuses (criterion 5).
+  for (const s of settings) {
+    await tx.delete(aiTranscription).where(eq(aiTranscription.id, s.id));
+    await audit(tx, a, {
+      agencyId: a.agencyId,
+      companyId: s.companyId,
+      action: 'transcription.update',
+      targetType: 'company',
+      targetId: s.companyId,
+      detail: { enabled: false, connection: null, cleared: true },
+    });
+  }
+  // A row of an archived company is not visible here; the RESTRICT FK still refuses (criterion 5).
+  // A 409 rolls back the whole transaction, the clean-up above included.
   await tx.execute(sql`savepoint ai_connection_delete`);
   try {
     await tx.delete(aiConnections).where(eq(aiConnections.id, id));
@@ -442,7 +486,8 @@ export async function deleteConnection(tx: Tx, a: AiActor, id: string): Promise<
     const e = err as { code?: string; cause?: { code?: string } };
     if (e.code !== '23503' && e.cause?.code !== '23503') throw err;
     await tx.execute(sql`rollback to savepoint ai_connection_delete`);
-    throw new InboxError(409, 'connection_in_use', { agents: 1 });
+    // `agents: 1` keeps an older panel's sentence meaningful (break L13)
+    throw new InboxError(409, 'connection_in_use', { agents: 1, hidden: true });
   }
   await audit(tx, a, {
     agencyId: a.agencyId,
