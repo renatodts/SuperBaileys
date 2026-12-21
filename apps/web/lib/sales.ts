@@ -208,35 +208,53 @@ export function dealChanges(
   return out;
 }
 
-/** The board after a card moved, before the api answers (criterion 13). */
-export function moveCard(board: Board, dealId: string, toStageId: string): Board {
+/** A card drop the api refused (48-screen-layout criterion 34). */
+export const CARD_MOVE_ERROR = 'Não foi possível mover o negócio.';
+export const CARD_ORDER_CHANGED = 'A ordem mudou. Tente de novo.';
+
+/**
+ * The board with a card placed at `index` of a stage (48-screen-layout criteria 34, 35): the
+ * index counts the stage's other cards. Counts and totals follow a change of stage.
+ */
+export function placeCard(board: Board, dealId: string, toStageId: string, index: number): Board {
   const from = board.stages.find((s) => s.items.some((i) => i.id === dealId));
   const card = from?.items.find((i) => i.id === dealId);
-  if (!from || !card || from.id === toStageId) return board;
+  const to = board.stages.find((s) => s.id === toStageId);
+  if (!from || !card || !to) return board;
+  const same = from.id === to.id;
   const value = card.valueCents ?? 0;
+  const moved = same ? card : { ...card, stage: { id: to.id, name: to.name } };
   return {
     ...board,
     stages: board.stages.map((s) => {
-      if (s.id === from.id) {
-        return {
-          ...s,
-          items: s.items.filter((i) => i.id !== dealId),
-          count: s.count - 1,
-          valueCents: s.valueCents - value,
-        };
+      if (s.id !== from.id && s.id !== to.id) return s;
+      let items = s.items.filter((i) => i.id !== dealId);
+      if (s.id === to.id) {
+        const at = Math.max(0, Math.min(index, items.length));
+        items = [...items.slice(0, at), moved, ...items.slice(at)];
       }
-      if (s.id === toStageId) {
-        const moved = { ...card, stage: { id: s.id, name: s.name } };
-        return {
-          ...s,
-          items: [moved, ...s.items],
-          count: s.count + 1,
-          valueCents: s.valueCents + value,
-        };
-      }
-      return s;
+      if (same) return { ...s, items };
+      const sign = s.id === to.id ? 1 : -1;
+      return { ...s, items, count: s.count + sign, valueCents: s.valueCents + sign * value };
     }),
   };
+}
+
+/** Where a card is on the board: its stage, index, and the card before it (the api's `after`). */
+export function cardSpot(
+  board: Board,
+  dealId: string,
+): { stageId: string; col: number; index: number; after: string | null } | null {
+  for (const [col, s] of board.stages.entries()) {
+    const index = s.items.findIndex((i) => i.id === dealId);
+    if (index >= 0) return { stageId: s.id, col, index, after: s.items[index - 1]?.id ?? null };
+  }
+  return null;
+}
+
+/** The live region while a card is picked with the keys (criterion 35), without gendered words. */
+export function cardMoveText(title: string, stage: string, index: number, count: number): string {
+  return `Movendo ${title}. Etapa ${stage}, posição ${index + 1} de ${count}.`;
 }
 
 /**

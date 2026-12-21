@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { crmErrorText } from '../lib/crm';
 import {
   type Board,
+  cardMoveText,
+  cardSpot,
   type DealItem,
   dealActivityText,
   dealChanges,
   moneyInput,
   moneyLabel,
-  moveCard,
   parseMoney,
+  placeCard,
   salesErrorText,
   salesFilterCount,
   salesFiltersLabel,
@@ -96,55 +98,6 @@ describe('dealChanges (criterion 18)', () => {
   });
 });
 
-describe('moveCard (criterion 13)', () => {
-  const card = (id: string, v: number | null): DealItem => ({
-    id,
-    title: id,
-    valueCents: v,
-    status: 'open',
-    stage: { id: 's1', name: 'Novo' },
-    contact: { id: 'c', name: null, phone: null },
-    owner: null,
-    conversationId: null,
-    updatedAt: '2026-12-20T10:00:00Z',
-    closedAt: null,
-  });
-  const board: Board = {
-    company: { id: 'co', name: 'X' },
-    pipeline: { id: 'p', name: 'F' },
-    canManage: false,
-    stages: [
-      {
-        id: 's1',
-        name: 'Novo',
-        position: 0,
-        count: 2,
-        valueCents: 300,
-        items: [card('a', 300), card('b', null)],
-        hasMore: false,
-      },
-      {
-        id: 's2',
-        name: 'Proposta',
-        position: 1,
-        count: 1,
-        valueCents: 5,
-        items: [card('c', 5)],
-        hasMore: false,
-      },
-    ],
-  };
-  it('puts the card on top of the new column and updates both totals', () => {
-    const next = moveCard(board, 'a', 's2');
-    expect(next.stages[0]).toMatchObject({ count: 1, valueCents: 0 });
-    expect(next.stages[0]?.items.map((i) => i.id)).toEqual(['b']);
-    expect(next.stages[1]).toMatchObject({ count: 2, valueCents: 305 });
-    expect(next.stages[1]?.items.map((i) => i.id)).toEqual(['a', 'c']);
-    expect(next.stages[1]?.items[0]?.stage).toEqual({ id: 's2', name: 'Proposta' });
-    expect(moveCard(board, 'a', 's1')).toBe(board);
-  });
-});
-
 describe('salesErrorText (criterion 29)', () => {
   it('names the deals to move', () => {
     expect(salesErrorText('stage_not_empty', { count: 3 })).toBe(
@@ -222,5 +175,55 @@ describe('the phone filter button (48-screen-layout criterion 20)', () => {
     expect(salesFilterCount({ status: 'lost', mine: true })).toBe(2);
     expect(salesFiltersLabel(0)).toBe('Filtros');
     expect(salesFiltersLabel(2)).toBe('Filtros · 2');
+  });
+});
+
+describe('placeCard and cardSpot (48-screen-layout criteria 34, 35)', () => {
+  const card = (id: string, v: number | null = 100) =>
+    ({ id, title: id, valueCents: v, stage: { id: 's1', name: 'Novo' } }) as never;
+  const board = {
+    pipeline: { id: 'p', name: 'Funil' },
+    stages: [
+      {
+        id: 's1',
+        name: 'Novo',
+        count: 3,
+        valueCents: 300,
+        items: [card('a'), card('b'), card('c')],
+        hasMore: false,
+      },
+      {
+        id: 's2',
+        name: 'Proposta',
+        count: 1,
+        valueCents: 50,
+        items: [card('d', 50)],
+        hasMore: false,
+      },
+    ],
+  } as never;
+
+  it('moves inside a stage without touching counts', () => {
+    const next = placeCard(board, 'a', 's1', 2);
+    expect(next.stages[0]?.items.map((i) => i.id)).toEqual(['b', 'c', 'a']);
+    expect(next.stages[0]?.count).toBe(3);
+    expect(cardSpot(next, 'a')).toEqual({ stageId: 's1', col: 0, index: 2, after: 'c' });
+  });
+
+  it('moves to another stage at an index, with counts and totals', () => {
+    const next = placeCard(board, 'b', 's2', 0);
+    expect(next.stages[0]?.items.map((i) => i.id)).toEqual(['a', 'c']);
+    expect(next.stages[1]?.items.map((i) => i.id)).toEqual(['b', 'd']);
+    expect(next.stages[0]?.valueCents).toBe(200);
+    expect(next.stages[1]?.count).toBe(2);
+    expect(next.stages[1]?.items[0]?.stage).toEqual({ id: 's2', name: 'Proposta' });
+    expect(cardSpot(next, 'b')).toEqual({ stageId: 's2', col: 1, index: 0, after: null });
+    expect(cardSpot(next, 'zz')).toBeNull();
+  });
+
+  it('announces the place without gendered words', () => {
+    expect(cardMoveText('Bolo', 'Proposta', 0, 3)).toBe(
+      'Movendo Bolo. Etapa Proposta, posição 1 de 3.',
+    );
   });
 });

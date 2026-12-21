@@ -58,6 +58,8 @@ const dealPatch = z
     stageId: uuid.optional(),
     status: status.optional(),
     lostReason: z.string().max(1000).nullable().optional(),
+    // 48-screen-layout criteria 26-31 (AD-064): the deal it lands after, null = first
+    after: uuid.nullable().optional(),
   })
   .strict();
 const newStage = z.object({ pipelineId: uuid, name: z.string().max(1000) }).strict();

@@ -590,9 +590,17 @@ describe('CRM tools in the worker (18-ai-tools S2)', () => {
           .select()
           .from(schema.auditLog)
           .where(eq(schema.auditLog.actorName, 'Bot Vendas'));
-        return { ds, ts, au };
+        // 48-screen-layout criteria 25, 27: the AI's deal sits on top of its stage
+        const top = await tx
+          .select({ id: schema.deals.id })
+          .from(schema.deals)
+          .where(eq(schema.deals.stageId, ds[0]?.stageId ?? ''))
+          .orderBy(schema.deals.position, schema.deals.id)
+          .limit(1);
+        return { ds, ts, au, top };
       });
       expect(state.ds).toHaveLength(1);
+      expect(state.top[0]?.id).toBe(state.ds[0]?.id);
       expect(state.ds[0]).toMatchObject({
         title: 'Pedido velas',
         valueCents: 34990,
