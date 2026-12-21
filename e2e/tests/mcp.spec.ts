@@ -216,3 +216,34 @@ test('an agent ticks a global MCP tool and "Testar" simulates it (12, 20, 31)', 
     await page.request.delete(`/api/admin/ai/mcp/${g.id}`, { headers: CSRF });
   }
 });
+
+test('a master hides a default tool for the agency on Bots › AI connections (38: 1, 2)', async ({
+  page,
+}) => {
+  await login(page, E2E_MASTER_EMAIL);
+  try {
+    await page.goto('/bots/connections');
+    const panel = page.getByRole('region', { name: 'Ferramentas padrão da agência' });
+    const calc = panel.getByRole('checkbox', { name: /^Calculadora/ });
+    await expect(calc).toBeChecked();
+    // the box changes only once the api answered, so click and wait instead of uncheck()
+    await calc.click();
+    await expect(calc).not.toBeChecked();
+    await page.reload();
+    await expect(calc).not.toBeChecked();
+    await calc.click();
+    await expect(calc).toBeChecked();
+    await noSideScroll(page);
+  } finally {
+    // never leave Calculadora hidden for the seed agency (ai-tools.spec ticks it)
+    const h = (await (await page.request.get('/api/agency-ai-hidden')).json()) as {
+      mcp: string[];
+      skills: string[];
+      tools: string[];
+    };
+    await page.request.put('/api/agency-ai-hidden', {
+      headers: CSRF,
+      data: { ...h, tools: h.tools.filter((t) => t !== 'calculadora') },
+    });
+  }
+});

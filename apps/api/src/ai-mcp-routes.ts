@@ -11,6 +11,7 @@ import {
   deleteMcpServer,
   getGlobalMcp,
   getHidden,
+  getHiddenTools,
   getMcpServer,
   globalDiscoveryTarget,
   InboxError,
@@ -207,6 +208,11 @@ export function registerMcpRoutes(app: FastifyInstance, c: McpRouteContext): voi
   app.get(
     '/agency-ai-hidden',
     authed(async (_req, _reply, auth) => scoped(auth, (tx) => getHidden(tx, actorOf(auth)))),
+  );
+
+  app.get(
+    '/agency-ai-hidden/tools',
+    authed(async (_req, _reply, auth) => scoped(auth, (tx) => getHiddenTools(tx, actorOf(auth)))),
   );
 
   app.put(

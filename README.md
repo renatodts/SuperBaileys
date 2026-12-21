@@ -175,7 +175,8 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   daily limits per company and monthly limits per installation.
   It also publishes global MCP servers (any address the guard allows, `AI_PRIVATE_HOSTS`
   included) with a daily call limit per company (default 200, 0 blocks). Agency masters can hide
-  a global MCP server, global skill or default tool for their whole agency.
+  a global MCP server or global skill for their whole agency on its list, and a default tool on
+  Bots › AI connections.
 - **Transcription** (`/bots/transcription`, AD-046) turns a company's received and sent voice
   notes into text under the player, and AI agents read that text instead of an audio placeholder.
   It is off until a company admin turns it on and picks one of the agency's AI connections that
