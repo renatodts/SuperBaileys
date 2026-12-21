@@ -153,7 +153,7 @@ that the number is no longer in the group and disables the composer.
 | `GET /conversations/:id/group` (new)   | -                                                      | `{ subject, description, size, announce, leftAt, participants: [{ jid, name, phone, admin, contactId }] }` | 200, 401, 404 (invisible or not a group) | members of the conversation's company (RLS)           |
 | `POST /conversations/:id/messages` (changed) | as today plus `mentions?: string[]` (participant JIDs, max 1024), `mentionAll?: boolean` | as today                                                                                                | 201, 400 `invalid_mentions`, 401, 404, 409, 422 `not_in_group` / `admins_only` | as today                                              |
 | `POST /messages/:id/media/fetch` (new) | - | `{ status: 'pending' }` | 200, 401, 404, 409 `not_on_demand` | members who can see the conversation (RLS) |
-| media send route (changed) | as today plus `mentions?`, `mentionAll?` | as today | as today plus 400 `invalid_mentions` | as today |
+| media send route (changed) | as today plus `mentions?`, `mentionAll?` | as today | 201, 400 `invalid_mentions`, 401, 404, 409 | as today |
 
 ## Landing
 
