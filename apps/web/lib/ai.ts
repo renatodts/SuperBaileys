@@ -163,6 +163,52 @@ export function aiFailureText(f: AiFailure): string {
   }
 }
 
+/** "a, b e c" (Portuguese list). */
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
+}
+
+/** Names first, then "e mais N" for the rest (46-aiconn-delete criterion 9). */
+function listed(names: string[], total: number): string {
+  const rest = total - names.length;
+  return rest > 0 ? `${names.join(', ')} e mais ${rest}` : joinNames(names);
+}
+
+/** What still holds a connection the master tried to delete (46-aiconn-delete criteria 2-5, 9). */
+export function inUseText(body: Record<string, unknown>): string {
+  if (body.hidden) {
+    return 'Ainda em uso numa empresa arquivada. Desarquive a empresa, troque a conexão dela e tente de novo.';
+  }
+  const agents = Number(body.agents ?? 0);
+  const transcriptions = Number(body.transcriptions ?? 0);
+  const agentNames = Array.isArray(body.agentNames)
+    ? (body.agentNames as { name?: unknown; company?: unknown }[]).map(
+        (x) => `${String(x.name ?? '')} (${String(x.company ?? '')})`,
+      )
+    : [];
+  const companies = Array.isArray(body.companies) ? body.companies.map(String) : [];
+  const parts: string[] = [];
+  if (agents > 0) {
+    parts.push(
+      agentNames.length > 0
+        ? `${agents === 1 ? 'pelo agente' : 'pelos agentes'} ${listed(agentNames, agents)}`
+        : `por ${agents} ${agents === 1 ? 'agente' : 'agentes'}`,
+    );
+  }
+  if (transcriptions > 0) {
+    parts.push(
+      companies.length > 0
+        ? `pela transcrição de áudio de ${listed(companies, transcriptions)}`
+        : `pela transcrição de áudio de ${transcriptions} ${transcriptions === 1 ? 'empresa' : 'empresas'}`,
+    );
+  }
+  if (parts.length === 0) return 'Esta conexão ainda está em uso. Recarregue a página.';
+  // after an "e mais N" a second "e" would run on: a semicolon separates the two holders
+  const sep = agents > agentNames.length && agentNames.length > 0 ? '; e ' : ' e ';
+  return `Em uso ${parts.join(sep)}. Troque a conexão antes de excluir.`;
+}
+
 /** The text of an api error code on these screens. */
 export function aiErrorText(
   code: string | undefined,
@@ -211,11 +257,7 @@ export function aiErrorText(
     case 'empty_answer':
       return '(o modelo não respondeu com texto)';
     case 'connection_in_use':
-      // 27-audio-transcription: a company's transcription setting holds the connection too
-      if (Number(body.transcriptions ?? 0) > 0) {
-        return `Usada na transcrição de áudio de ${String(body.transcriptions)} empresa(s). Troque a conexão delas antes de excluir.`;
-      }
-      return `Usada por ${String(body.agents ?? '')} agente(s). Troque a conexão deles antes de excluir.`;
+      return inUseText(body);
     case 'no_connection':
       return 'Peça ao master da agência para adicionar uma conexão de IA.';
     case 'limit_reached':

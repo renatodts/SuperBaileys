@@ -475,7 +475,15 @@ describe('S2: AI agents', () => {
   it('a used connection cannot be deleted (5)', async () => {
     const mara = await as('mara');
     const res = await mara.del(`/ai-connections/${connId}`);
-    expect([res.statusCode, res.json()]).toEqual([409, { error: 'connection_in_use', agents: 2 }]);
+    expect(res.statusCode).toBe(409);
+    // 46-aiconn-delete: the agents are named, with their company
+    expect(res.json()).toMatchObject({ error: 'connection_in_use', agents: 2, transcriptions: 0 });
+    const names = res.json().agentNames as { name: unknown; company: unknown }[];
+    expect(names).toHaveLength(2);
+    expect(names.every((n) => typeof n.name === 'string' && typeof n.company === 'string')).toBe(
+      true,
+    );
+    expect(res.json().companies).toEqual([]);
     expect((await mara.get('/ai-connections')).json()[0].agents).toBe(2);
   });
 });

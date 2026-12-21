@@ -486,6 +486,15 @@ describe('the job (criteria 4, 6, 7, 9, 11, 13, 14)', () => {
       kind: 'failed',
       reason: 'transcription_off',
     });
+    // a cleared setting (no row, 46-aiconn-delete criterion 6) fails the same way
+    const cleared = await queued();
+    await inX((tx) =>
+      putTranscriptionSetting(tx, admin, id.x, { enabled: false, connectionId: null, model: '' }),
+    );
+    expect(await prepareTranscription(app.db, cipher, cleared.job)).toMatchObject({
+      kind: 'failed',
+      reason: 'transcription_off',
+    });
     const empty = await queued();
     await applyTranscription(app.db, empty.job, { text: '  ' }, { ...meta, connectionId: id.conn });
     expect(await transcriptOf(empty.m.id)).toMatchObject({

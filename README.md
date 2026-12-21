@@ -200,6 +200,9 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   300; 0 blocks). Synced history is transcribed only when someone presses **Transcribe** on it.
   The worker reads audios from S3, so it needs the same `S3_*` variables as the gateway; without
   them it still boots and logs a warning, and every transcription fails as not stored.
+  Choosing **None** as the connection clears the company's choice; a connection that only
+  switched-off companies picked can be deleted, and their choice is cleared with it; an archived
+  company that picked it must be unarchived first (AD-061).
 
 Before enabling a bot on a client number, run step 7 of the [go-live check](#go-live-check-with-a-real-phone).
 
@@ -213,6 +216,8 @@ limit per company (default 2,000,000; 0 blocks), and the same page shows this mo
 Company admins then create **AI agents** (model, instructions, temperature, maximum tokens) and
 try them in the editor's **Test** chat. A flow's **AI chat** step hands a WhatsApp
 conversation to an agent ([Bots and AI agents](#bots-and-ai-agents)).
+A connection that an AI agent or a company's switched-on transcription still uses cannot be
+deleted: the panel names them, so the master knows what to change first (AD-061).
 A connection's preset cannot be changed later: a Mistral connection created as a custom URL must be
 created again with the Mistral AI preset to get its transcription settings (AD-055). A Cloudflare
 connection needs the account's address, `https://api.cloudflare.com/client/v4/accounts/<account
