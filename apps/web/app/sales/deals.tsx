@@ -113,31 +113,49 @@ export function useContactDeals(contactId: string) {
 }
 
 /**
+ * Where the focus goes after "Carregar mais" (review finding 1): to the first deal the press
+ * added, once the list has grown past it, whichever load brought it (a realtime reload can
+ * overtake the press). Used by the component that owns the list, which stays mounted when the
+ * button goes away.
+ */
+export function useMoreFocus(list: RefObject<HTMLUListElement | null>, count: number) {
+  const from = useRef<number | null>(null);
+  useEffect(() => {
+    const at = from.current;
+    if (at === null || count <= at) return;
+    from.current = null;
+    list.current?.children[at]?.querySelector<HTMLElement>('a, select, button')?.focus();
+  }, [list, count]);
+  return () => {
+    from.current = list.current?.children.length ?? 0;
+  };
+}
+
+/**
  * "Carregar mais" under a contact's deals (32-chat-deals-ids criterion 2). It stays focusable while
- * loading (a disabled button drops the focus to the page), and once the page arrives the focus goes
- * to the first deal it added, so a keyboard user carries on from there (review finding 1).
+ * loading: a disabled button would drop the focus to the page (review finding 1).
  */
 export function MoreDeals({
   busy,
   onMore,
-  list,
+  mark,
 }: {
   busy: boolean;
   onMore: () => Promise<void>;
-  list: RefObject<HTMLUListElement | null>;
+  mark: () => void;
 }) {
-  async function press() {
-    if (busy) return;
-    const before = list.current?.children.length ?? 0;
-    await onMore();
-    requestAnimationFrame(() => {
-      const row = list.current?.children[before];
-      row?.querySelector<HTMLElement>('a, select, button')?.focus();
-    });
-  }
   return (
     <p className="more-deals">
-      <button type="button" aria-disabled={busy} aria-busy={busy} onClick={() => void press()}>
+      <button
+        type="button"
+        aria-disabled={busy}
+        aria-busy={busy}
+        onClick={() => {
+          if (busy) return;
+          mark();
+          void onMore();
+        }}
+      >
         {busy ? 'Carregando…' : 'Carregar mais'}
       </button>
     </p>
@@ -161,6 +179,7 @@ export function ContactDeals({
   const { deals, failed, hasMore, loadingMore, reload: load, more } = useContactDeals(contact.id);
   const [creating, setCreating] = useState(false);
   const listRef = useRef<HTMLUListElement | null>(null);
+  const markMore = useMoreFocus(listRef, deals?.length ?? 0);
 
   return (
     <div className="contact-deals">
@@ -189,7 +208,7 @@ export function ContactDeals({
           ))}
         </ul>
       )}
-      {hasMore && <MoreDeals busy={loadingMore} onMore={more} list={listRef} />}
+      {hasMore && <MoreDeals busy={loadingMore} onMore={more} mark={markMore} />}
       <button type="button" onClick={() => setCreating(true)}>
         <Icon name="plus" size={16} /> Novo negócio
       </button>

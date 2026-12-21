@@ -11,7 +11,7 @@ import {
 } from '../../lib/sales';
 import { ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
-import { MoreDeals, NewDealDialog, personLabel, useContactDeals } from './deals';
+import { MoreDeals, NewDealDialog, personLabel, useContactDeals, useMoreFocus } from './deals';
 
 interface ChatContact {
   id: string;
@@ -110,6 +110,7 @@ function DealsDialog({
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState<Record<string, string>>({});
   const listRef = useRef<HTMLUListElement | null>(null);
+  const markMore = useMoreFocus(listRef, deals?.length ?? 0);
 
   // The funnel of the conversation's company, never another one of the attendant's (11a).
   useEffect(() => {
@@ -199,7 +200,7 @@ function DealsDialog({
             ))}
           </ul>
         )}
-        {more && <MoreDeals busy={more.busy} onMore={more.run} list={listRef} />}
+        {more && <MoreDeals busy={more.busy} onMore={more.run} mark={markMore} />}
         <div className="row-actions">
           <button type="button" className="primary" onClick={onNew}>
             <Icon name="plus" size={16} /> Novo negócio
