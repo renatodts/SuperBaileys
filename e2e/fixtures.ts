@@ -31,6 +31,8 @@ export interface Seeded {
   secondConversationId: string;
   groupConversationId: string;
   historyConversationId: string;
+  /** 27-audio-transcription */
+  audioConversationId: string;
 }
 
 /** What run.mjs seeded, handed to the tests in `E2E_SEED`. */

@@ -194,7 +194,8 @@ const reload = async (messageId: string) =>
   )[0];
 
 const transcriptOf = async (messageId: string) =>
-  ((await reload(messageId))?.payload as { transcript?: Record<string, unknown> }).transcript;
+  ((await reload(messageId))?.payload as { transcript?: Record<string, unknown> } | undefined)
+    ?.transcript;
 
 const meta = { connectionId: '', model: 'whisper-large-v3-turbo', seconds: 12, durationMs: 800 };
 

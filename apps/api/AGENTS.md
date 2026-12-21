@@ -10,7 +10,7 @@ and `pnpm wa`. Browsers never reach it directly: the web app proxies `/api/*` (A
 - `src/app.ts` - `GET /health` and route registration
 - `src/routes.ts` - auth, CSRF hook, error handler, inbox routes, `InboxDeps`
 - `src/session.ts` - cookie, `authenticate`, login throttle, host pin (white-label)
-- `src/<area>-routes.ts` - one file per area: accounts, ai, ai-admin, bot, branding, crm, media, sales
+- `src/<area>-routes.ts` - one file per area: accounts, ai, ai-admin, bot, branding, crm, media, sales, transcription
 - `src/realtime.ts` - `GET /events` SSE hub fed by Redis `rt:events`
 - `src/ai-tools-exec.ts`, `src/ai-web-io.ts` - the editor's Test chat runs the same AI tools as the worker
 - `src/ffmpeg.ts` - voice note and audio conversion
