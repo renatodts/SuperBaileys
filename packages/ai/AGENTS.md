@@ -13,7 +13,7 @@ and the page reader and web search used by the agents' tools.
   the host is in `AI_PRIVATE_HOSTS`
 - `src/loop.ts` - call, run tools, call again until text or a route call
 - `src/web.ts` - "Ler página" and "Busca na web" (Tavily or SearXNG), guard with an empty private list
-- `src/errors.ts` - failure codes the web maps to Portuguese text
+- `src/errors.ts` - failure codes the web maps to Portuguese text; `redactProviderMessage` hides keys but keeps model ids readable
 
 ## Rules that bind it
 

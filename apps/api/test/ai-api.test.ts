@@ -31,7 +31,7 @@ let app: FastifyInstance;
 let p: FakeProvider;
 const logs: string[] = [];
 const PASSWORD = 'correct horse battery';
-const id = { a: '', b: '', x: '', y: '', other: '' };
+const id = { a: '', b: '', x: '', y: '', other: '', bruno: '', yuri: '' };
 const email = (n: string) => `${n}-${run}@x.com`;
 
 beforeAll(async () => {
@@ -78,7 +78,15 @@ beforeAll(async () => {
       { agencyId: a.id, companyId: x.id, userId: u.Ana as string, role: 'agent' },
       { agencyId: a.id, companyId: y.id, userId: u.Yuri as string, role: 'admin' },
     ]);
-    Object.assign(id, { a: a.id, b: b.id, x: x.id, y: y.id, other: other.id });
+    Object.assign(id, {
+      a: a.id,
+      b: b.id,
+      x: x.id,
+      y: y.id,
+      other: other.id,
+      bruno: u.Bruno,
+      yuri: u.Yuri,
+    });
   });
   app = buildApp({
     checks: {},
@@ -995,5 +1003,48 @@ describe('18-ai-tools S2: CRM choices and "Testar" never writes', () => {
       'teste: nada foi salvo (numa conversa real: criaria o negócio Pedido (R$ 10))',
     );
     expect(await counts()).toEqual(before);
+  });
+});
+
+describe('21-ai-review-fixes: the model list is rate-limited (criteria 8, 9)', () => {
+  it('30 lists per user per minute, then 429; a colleague still lists; access is checked first', async () => {
+    const limitKeys = [`ai:models:user:${id.bruno}`, `ai:models:user:${id.yuri}`];
+    const minute = Math.floor(Date.now() / 60_000);
+    // the window is per minute: start the burst early in one, so it never spans two
+    if (Date.now() % 60_000 > 50_000)
+      await new Promise((r) => setTimeout(r, 60_000 - (Date.now() % 60_000)));
+    const del = () =>
+      redis.del(
+        ...[0, 1].flatMap((d) => [
+          ...limitKeys.map((k) => `${k}:${minute + d}`),
+          `ai:models:agency:${id.a}:${minute + d}`,
+        ]),
+      );
+    await del();
+    p.on('/models', { json: { data: [{ id: 'a-model' }] } });
+    try {
+      const bruno = await as('bruno');
+      const yuri = await as('yuri');
+      const olga = await as('olga');
+      const before = p.requests.length;
+      const codes: number[] = [];
+      for (let i = 0; i < 40; i++) {
+        codes.push((await bruno.get(`/ai-connections/${connId}/models`)).statusCode);
+      }
+      expect(codes.filter((c) => c === 200)).toHaveLength(30);
+      const refused = await bruno.get(`/ai-connections/${connId}/models`);
+      expect(refused.statusCode).toBe(429);
+      expect(refused.json().error).toBe('models_rate_limited');
+      expect(p.requests.length - before).toBe(30);
+      // the 11 refused calls did not count against the agency
+      const yuris = await yuri.get(`/ai-connections/${connId}/models`);
+      expect(yuris.statusCode).toBe(200);
+      expect(yuris.json()).toMatchObject({ ok: true, models: ['a-model'] });
+      // another agency's user still gets 404, not 429
+      expect((await olga.get(`/ai-connections/${connId}/models`)).statusCode).toBe(404);
+    } finally {
+      p.reset('/models');
+      await del();
+    }
   });
 });

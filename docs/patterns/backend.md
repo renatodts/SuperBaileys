@@ -39,6 +39,11 @@ Copy `apps/api/src/sales-routes.ts`. The shape:
 6. After the commit, publish a realtime event (below). Register the file in `routes.ts`.
 7. Test in `apps/api/test/<area>-api.test.ts` with `app.inject`, including 401, 403, 404 and a
    second company that must not see the row.
+8. A route that spends a provider call is limited after the access check: `withinRate` (a
+   fixed window per minute; check the narrowest key first, as the models list does per user,
+   then per agency) and, for calls that can run long, `takeSlot` from `@superbaileys/shared`
+   (in-flight slots that free themselves after a lifetime longer than the slowest call; never a
+   bare `INCR` counter, which leaks on a crash).
 
 ## A new table
 

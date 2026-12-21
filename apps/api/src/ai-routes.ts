@@ -73,6 +73,9 @@ export const TEST_PER_MINUTE = 20;
 export const TEST_IN_FLIGHT = 3;
 /** "Testar" of connections per agency per minute. */
 export const CONNECTION_TESTS_PER_MINUTE = 20;
+/** Model lists per user and per agency per minute (21-ai-review-fixes criterion 8). */
+export const MODEL_LISTS_PER_USER_MINUTE = 30;
+export const MODEL_LISTS_PER_AGENCY_MINUTE = 120;
 
 const uuid = z.string().uuid();
 const presetId = z.string().max(40);
@@ -309,6 +312,17 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         const used = await scoped(auth, (tx) =>
           useConnection(tx, a, cfg, id, { masterOnly: false, companyIds: companyIdsOf(auth) }),
         );
+        // the user's own limit first, so one user's refused calls never use up the agency's
+        if (
+          !(await withinRate(redis, `ai:models:user:${a.id}`, MODEL_LISTS_PER_USER_MINUTE)) ||
+          !(await withinRate(
+            redis,
+            `ai:models:agency:${a.agencyId}`,
+            MODEL_LISTS_PER_AGENCY_MINUTE,
+          ))
+        ) {
+          throw new InboxError(429, 'models_rate_limited');
+        }
         const models = await client.listModels(used.conn);
         return { ok: true, models: models.slice(0, 500) };
       } catch (err) {
