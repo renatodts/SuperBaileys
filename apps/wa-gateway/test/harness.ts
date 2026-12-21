@@ -123,6 +123,12 @@ export class FakeSocket implements SocketLike {
     return { key: { id: `WAMSG${this.seq}`, remoteJid: jid, fromMe: true } } as WAMessage;
   }
 
+  /** Chat states sent (42-bot-typing). */
+  presences: { state: string; jid: string }[] = [];
+  async sendPresenceUpdate(state: 'composing' | 'paused', jid: string): Promise<void> {
+    this.presences.push({ state, jid });
+  }
+
   async readMessages(keys: WAMessageKey[]): Promise<void> {
     if (this.failNextRead) {
       this.failNextRead = false;

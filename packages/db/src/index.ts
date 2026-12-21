@@ -11,6 +11,7 @@ export * from './bot.js';
 export * from './bot-agents.js';
 export * from './bot-ai.js';
 export * from './bot-reports.js';
+export * from './bot-say.js';
 export * from './branding.js';
 export * from './client.js';
 export * from './contacts.js';

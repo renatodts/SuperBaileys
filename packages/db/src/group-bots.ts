@@ -187,7 +187,10 @@ export async function entryLimit(
 /** Bot messages the group may still get this hour (criterion 15). */
 export async function messagesLeft(tx: Tx, c: Conversation, now: Date): Promise<number> {
   const [{ n } = { n: 0 }] = await tx
-    .select({ n: count() })
+    // the messages of one planned turn count once (42-bot-typing criterion 3a)
+    .select({
+      n: sql<number>`count(distinct coalesce(${messages.payload}->'botSay'->>'turnId', ${messages.id}::text))`,
+    })
     .from(messages)
     .where(
       and(
