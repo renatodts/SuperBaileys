@@ -1029,8 +1029,8 @@ export class Session {
     for (const jid of w.jids) {
       try {
         await sock.presenceSubscribe(jid);
-      } catch (err) {
-        this.log.info({ err: { message: (err as Error).message } }, 'presence subscribe failed');
+      } catch {
+        this.log.info({ jobId: job.id }, 'presence subscribe failed');
       }
     }
   }

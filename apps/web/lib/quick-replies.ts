@@ -62,7 +62,9 @@ export function insertReply(
   caret: number | null,
   reply: string,
 ): { text: string; caret: number } | null {
-  if (caret === null) return { text: reply, caret: reply.length };
+  if (caret === null) {
+    return reply.length > QUICK_TEXT_MAX ? null : { text: reply, caret: reply.length };
+  }
   const before = text.slice(0, caret);
   const after = text.slice(caret);
   const gap = before && !/\s$/.test(before) ? ' ' : '';
@@ -71,8 +73,11 @@ export function insertReply(
   return { text: next, caret: before.length + gap.length + reply.length };
 }
 
-/** What Enter does with `/word` in the box: a list still loading or failed never sends it. */
-export function slashEnter(s: {
+/**
+ * What sending does with `/word` in the box, by Enter or by the button: a list still loading or
+ * failed never sends it, and one with matches picks instead.
+ */
+export function slashSend(s: {
   query: string | null;
   loaded: boolean;
   options: number;

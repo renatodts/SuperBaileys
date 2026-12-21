@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import {
   QUICK_TEXT_MAX,
@@ -30,13 +30,17 @@ export function QuickRepliesAdmin({
   const [editing, setEditing] = useState<QuickReply | 'new' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // an answer for the company picked before never shows under this one
+  const current = useRef(companyId);
+  current.current = companyId;
   const load = useCallback(async () => {
     if (!companyId) return;
     setFailed(false);
     try {
-      setList(await api<QuickReply[]>(`/quick-replies?companyId=${companyId}`));
+      const r = await api<QuickReply[]>(`/quick-replies?companyId=${companyId}`);
+      if (current.current === companyId) setList(r);
     } catch {
-      setFailed(true);
+      if (current.current === companyId) setFailed(true);
     }
   }, [companyId]);
   useEffect(() => {
