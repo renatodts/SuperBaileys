@@ -13,12 +13,14 @@ and the page reader and web search used by the agents' tools.
   the host is in `AI_PRIVATE_HOSTS`
 - `src/loop.ts` - call, run tools, call again until text or a route call
 - `src/web.ts` - the read-page and web-search tools (Tavily or SearXNG), guard with an empty private list
+- `src/mcp.ts` - MCP Streamable HTTP client (AD-052): `discoverTools`, `openSession`, `callTool`, guard on every request, no redirects, 15 s, 1 MB
 - `src/errors.ts` - failure codes the web maps to Portuguese text; `redactProviderMessage` hides keys but keeps model ids readable
 
 ## Rules that bind it
 
 - AD-034 - connections, keys encrypted (HKDF info `ai_connections/v1`), the guard
 - AD-036, AD-038 - turns, tools, limits; search key info `ai_settings/v1`
+- AD-052 - MCP: no SDK at runtime; `@modelcontextprotocol/server` is a dev dependency for the contract test only
 - `packages/db` imports only `@superbaileys/ai/rules` (a db import of the root entry crashed the
   gateway in production once)
 - Index and full text: [decisions](../../docs/decisions.md)

@@ -1,5 +1,7 @@
 // AI connections and AI agents (13-ai-agents): shapes of the api and the texts of its codes.
 
+import type { McpPickView } from './mcp';
+
 export interface Preset {
   id: string;
   label: string;
@@ -66,6 +68,8 @@ export interface AiAgentDetail {
   tools: string[];
   crm: { fields: string[]; tags: string[] };
   skillIds: string[];
+  /** 35-mcp-servers: ticked MCP tools, each available or why not. */
+  mcpTools: McpPickView[];
   updatedAt: string;
 }
 
@@ -189,6 +193,8 @@ export function aiErrorText(
       return 'Um campo ou etiqueta escolhido não existe mais. Recarregue a página.';
     case 'invalid_skills':
       return 'Escolha até 20 skills que existam.';
+    case 'invalid_mcp_tools':
+      return 'Escolha até 30 ferramentas MCP de servidores que existam. Recarregue a página e tente de novo.';
     case 'name_taken':
       return kind === 'connection'
         ? 'Já existe uma conexão com esse nome.'

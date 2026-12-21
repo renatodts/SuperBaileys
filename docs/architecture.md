@@ -190,6 +190,11 @@ erDiagram
   ai_agents ||--o{ ai_agent_skills : uses
   ai_skills ||--o{ ai_agent_skills : linked
   ai_global_skills ||--o{ ai_agent_skills : linked
+  companies ||--o{ mcp_servers : has
+  ai_agents ||--o{ ai_agent_mcp_tools : ticks
+  mcp_servers ||--o{ ai_agent_mcp_tools : offers
+  ai_global_mcp_servers ||--o{ ai_agent_mcp_tools : offers
+  agencies ||--o{ agency_ai_hidden : hides
   ai_agents ||--o{ ai_usage : meters
   companies ||--o| ai_transcription : "opts in"
   ai_connections ||--o{ ai_transcription : transcribes
@@ -197,7 +202,7 @@ erDiagram
   agencies ||--o{ invitations : sends
 ```
 
-- Instance: `users`, `user_sessions`, `password_resets`, `ai_settings`, `ai_global_skills` (read only to the runtime role).
+- Instance: `users`, `user_sessions`, `password_resets`, `ai_settings`, `ai_global_skills`, `ai_global_mcp_servers` (read only to the runtime role).
 - Agency: `agencies`, `agency_members`, `companies`, `ai_connections`; `audit_log` and `invitations` may also carry `company_id`.
 - Company: everything else above. A conversation has exactly one counterpart: a contact or a
   WhatsApp group (AD-043).

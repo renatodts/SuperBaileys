@@ -19,7 +19,9 @@ export interface SkillDetail extends SkillItem {
 
 export interface SkillLists {
   skills: SkillItem[];
-  global: Omit<SkillItem, 'agents'>[];
+  /** `hidden` only for masters (35-mcp-servers criterion 25). */
+  global: (Omit<SkillItem, 'agents'> & { hidden?: boolean })[];
+  canHide: boolean;
 }
 
 export interface SkillDraft {

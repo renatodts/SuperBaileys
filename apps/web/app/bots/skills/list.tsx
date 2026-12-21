@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../../lib/client';
+import { setHiddenItem } from '../../../lib/mcp';
 import {
   deleteQuestion,
   type SkillDetail,
@@ -63,6 +64,17 @@ export function SkillList({ me }: { me: Me }) {
     }
     setEditing(null);
     await load();
+  }
+
+  // 35-mcp-servers criterion 25: a master hides a global skill for the whole agency
+  async function hide(id: string, on: boolean) {
+    setError(null);
+    try {
+      await setHiddenItem(api, 'skills', id, on);
+      await load();
+    } catch {
+      setError('Não foi possível mudar a skill global.');
+    }
   }
 
   async function remove(id: string) {
@@ -181,14 +193,30 @@ export function SkillList({ me }: { me: Me }) {
                     <th>Skill</th>
                     <th>Quando usar</th>
                     <th>Tamanho</th>
+                    {lists.canHide && <th>Agência</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {lists.global.map((s) => (
                     <tr key={s.id}>
-                      <td data-label="Skill">{s.name}</td>
+                      <td data-label="Skill">
+                        {s.name}
+                        {s.hidden && <span className="muted"> · Escondida pela agência</span>}
+                      </td>
                       <td data-label="Quando usar">{s.when}</td>
                       <td data-label="Tamanho">{sizeText(s.size)}</td>
+                      {lists.canHide && (
+                        <td data-label="Agência">
+                          <label className="check">
+                            <input
+                              type="checkbox"
+                              checked={!s.hidden}
+                              onChange={(e) => void hide(s.id, !e.target.checked)}
+                            />
+                            Mostrar para a agência
+                          </label>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

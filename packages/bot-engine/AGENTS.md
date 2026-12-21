@@ -12,6 +12,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 - `src/ai.ts` - prompt, one tool per route (`route_<name>`), reading the model's answer
 - `src/tools.ts` - tool catalog, pure tools (date and time, calculator), executor
 - `src/web-tools.ts` - limits and privacy rules around the read-page and web-search tools
+- `src/mcp-tools.ts` - MCP model names, specs, labels, call keys and the texts the model reads (AD-052)
 
 ## Rules that bind it
 
