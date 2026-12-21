@@ -11,7 +11,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
   `/login`, `/invite/[token]`, `/reset/[token]`
 - `app/api/[...path]/route.ts` - the proxy to `API_INTERNAL_URL` (AD-017)
 - `app/ui.tsx` - `Modal`, `useRunner`, `ErrorLine`, `Tabs`; `app/visual.tsx` - `Icon`;
-  `app/keys.tsx` - `Tip` and keycaps; `app/chrome.tsx` - the shell; `app/audit.tsx` - Auditoria
+  `app/keys.tsx` - `Tip` and keycaps; `app/chrome.tsx` - the shell; `app/audit.tsx` - the audit log
 - `app/base.css` (tokens, the "Glass" look) plus one CSS file per area
 - `lib/` - pure logic the tests reach: `client.ts`, `server.ts`, `shortcuts.ts`, and one module per
   area (`accounts.ts`, `crm.ts`, `sales.ts`, `bots.ts`, `ai.ts`, ...) with its Portuguese texts
