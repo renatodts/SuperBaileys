@@ -22,6 +22,7 @@ const paths = {
   tag: 'M3 3h8l10 10-8 8L3 11ZM7.5 7.5h.01',
   close: 'M6 6l12 12M18 6 6 18',
   menu: 'M4 7h16M4 12h16M4 17h16',
+  filter: 'M4 6h16M7 12h10M10 18h4',
   sales: 'M3 4h18l-7 8.5V18l-4 2.5v-8Z',
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   forward: 'M14 5l7 7-7 7M21 12h-9q-8 0-9 8',

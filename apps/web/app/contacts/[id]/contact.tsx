@@ -1,5 +1,6 @@
 'use client';
 
+import { Card } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { type ContactDetail, contactName, crmErrorText, phoneLabel } from '../../../lib/crm';
@@ -96,51 +97,50 @@ function ContactBody({
   return (
     <>
       <NameHeader contact={contact} onChange={onChange} />
-      <BotSwitch contactId={contact.id} disabled={contact.botDisabled} onChanged={reload} />
-      <AiAutofillSwitch
-        contactId={contact.id}
-        off={contact.aiAutofillOff}
-        companyOn={contact.companyAiAutofill}
-        onChanged={reload}
-      />
-      <section aria-label="Etiquetas">
-        <h2>Etiquetas</h2>
-        <TagEditor
-          contactId={contact.id}
-          companyId={contact.company.id}
-          tags={contact.tags}
-          onChanged={reload}
-        />
-      </section>
-      <section aria-label="Campos">
-        <h2>Campos</h2>
+      <div className="contact-grid">
         <FieldsEditor
           contactId={contact.id}
           definitions={contact.definitions}
           values={contact.fields}
           onSaved={reload}
+          card
         />
-      </section>
-      <section aria-label="Negócios">
-        <h2>Negócios</h2>
-        <ContactDeals
-          contact={{
-            id: contact.id,
-            name: contact.name,
-            phone: contact.phone,
-            companyId: contact.company.id,
-          }}
-          onCreated={reload}
-        />
-      </section>
-      <section aria-label="Histórico">
-        <h2>Conversas</h2>
+        <div className="contact-side">
+          <Card title="Atendimento">
+            <BotSwitch contactId={contact.id} disabled={contact.botDisabled} onChanged={reload} />
+            <AiAutofillSwitch
+              contactId={contact.id}
+              off={contact.aiAutofillOff}
+              companyOn={contact.companyAiAutofill}
+              onChanged={reload}
+            />
+          </Card>
+          <Card title="Etiquetas">
+            <TagEditor
+              contactId={contact.id}
+              companyId={contact.company.id}
+              tags={contact.tags}
+              onChanged={reload}
+            />
+          </Card>
+          <ContactDeals
+            contact={{
+              id: contact.id,
+              name: contact.name,
+              phone: contact.phone,
+              companyId: contact.company.id,
+            }}
+            onCreated={reload}
+            card
+          />
+        </div>
+      </div>
+      <Card title="Conversas" label="Histórico">
         <ConversationHistory conversations={contact.conversations} version={version} />
-      </section>
-      <section aria-label="Atividade">
-        <h2>Atividade</h2>
+      </Card>
+      <Card title="Atividade">
         <Activity contactId={contact.id} version={version} />
-      </section>
+      </Card>
       {contact.canDelete && <DeleteContact contact={contact} />}
     </>
   );

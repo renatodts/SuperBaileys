@@ -10,6 +10,8 @@ import {
   moveCard,
   parseMoney,
   salesErrorText,
+  salesFilterCount,
+  salesFiltersLabel,
 } from '../lib/sales';
 
 // 09-sales presentation helpers (criteria 3, 8, 13, 18, 22, 29).
@@ -210,5 +212,15 @@ describe('chat deals helpers', () => {
     expect(initialCompany(mine, 'zz')).toBe('a');
     expect(initialCompany(mine, undefined)).toBe('a');
     expect(initialCompany([], 'b')).toBe('');
+  });
+});
+
+describe('the phone filter button (48-screen-layout criterion 20)', () => {
+  it('counts only the filters that differ from open deals of everyone', () => {
+    expect(salesFilterCount({ status: 'open', mine: false })).toBe(0);
+    expect(salesFilterCount({ status: 'won', mine: false })).toBe(1);
+    expect(salesFilterCount({ status: 'lost', mine: true })).toBe(2);
+    expect(salesFiltersLabel(0)).toBe('Filtros');
+    expect(salesFiltersLabel(2)).toBe('Filtros · 2');
   });
 });

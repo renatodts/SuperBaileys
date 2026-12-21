@@ -65,6 +65,11 @@ All of them come from `@superbaileys/ui`.
    Home and End move, Esc closes and returns focus; a toggle is a `menuitemcheckbox`.
 9. Company pickers open on the company the person used last (stored per user in the browser),
    unless a link names one; then the default company; then the first.
+10. Creating an item of a list (a number, a field, a tag, a company) is a "Novo ..." button that
+    opens a `Modal`; no add form above the list. Settings and facts of one item are a `Card`;
+    on a phone a header with more than two actions keeps the primary one and puts the rest in a
+    `Menu` "Mais opções", and a filter row longer than the search box moves into a `SidePanel`
+    "Filtros" (with " · n" for the filters that differ from the default).
 
 ## Focus
 
