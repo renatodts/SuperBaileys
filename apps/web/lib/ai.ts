@@ -6,6 +6,7 @@ export interface Preset {
   id: string;
   label: string;
   baseUrl: string;
+  baseUrlHint?: string;
 }
 
 export type KeyState = 'ok' | 'none' | 'unreadable';
@@ -143,6 +144,8 @@ export function aiFailureText(f: AiFailure): string {
       return 'Modelo não encontrado nesta conexão.';
     case 'ai_rate_limited':
       return 'O provedor recusou por limite de uso ou de crédito.';
+    case 'ai_quota_exhausted':
+      return 'A cota gratuita do provedor acabou por hoje.';
     case 'ai_timeout':
       return 'O provedor não respondeu em 60 segundos.';
     case 'ai_unreachable':
@@ -171,6 +174,8 @@ export function aiErrorText(
       return 'Dê um nome de 1 a 60 caracteres.';
     case 'invalid_url':
       return 'Use um endereço https:// válido.';
+    case 'cloudflare_account_url':
+      return 'Use https://api.cloudflare.com/client/v4/accounts/<ID da conta>/ai/v1 com o ID da sua conta Cloudflare.';
     case 'blocked_url':
       return 'Este endereço aponta para uma rede interna e não é permitido.';
     case 'invalid_key':

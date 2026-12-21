@@ -4,6 +4,7 @@ import {
   normalizeBaseUrl,
   PRESET_IDS,
   type PresetId,
+  presetBaseUrlOk,
   presetOf,
 } from '@superbaileys/ai/rules';
 import { and, asc, count, eq, gte, inArray, lt, sql } from 'drizzle-orm';
@@ -266,7 +267,12 @@ export async function createConnection(
   requireMaster(a);
   const name = cleanName(input.name);
   const preset = cleanPreset(input.preset);
+  // an empty Cloudflare address gets the hint of the account address, not the generic error
+  if (preset === 'cloudflare' && !input.baseUrl?.trim()) {
+    throw new InboxError(400, 'cloudflare_account_url');
+  }
   const baseUrl = cleanUrl(input.baseUrl ?? presetOf(preset).baseUrl, cfg);
+  if (!presetBaseUrlOk(preset, baseUrl)) throw new InboxError(400, 'cloudflare_account_url');
   const key = input.apiKey ? cleanKey(input.apiKey) : null;
   const defaultModel = cleanModel(input.defaultModel, false);
   const budget = cleanBudget(input.monthlyTokensPerCompany ?? DEFAULT_BUDGET);
@@ -345,6 +351,7 @@ export async function updateConnection(
   let keyDropped = false;
   if (patch.baseUrl !== undefined) {
     const baseUrl = cleanUrl(patch.baseUrl, cfg);
+    if (!presetBaseUrlOk(row.preset, baseUrl)) throw new InboxError(400, 'cloudflare_account_url');
     if (baseUrl !== row.baseUrl) {
       set.baseUrl = baseUrl;
       fields.push('baseUrl');

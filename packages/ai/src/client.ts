@@ -2,7 +2,7 @@ import { lookup as dnsLookup } from 'node:dns';
 import { Agent, type Dispatcher, FormData, fetch } from 'undici';
 import { AiError, redactProviderMessage } from './errors.js';
 import { assertHostAllowed, guardedLookup } from './guard.js';
-import { type Connection, type Preset, presetOf } from './presets.js';
+import { type Connection, type Preset, presetOf, workersAiModelOk } from './presets.js';
 import { wellFormedDeep } from './text.js';
 
 // OpenAI Chat Completions over guarded `fetch` (13-ai-agents door 3, AD-034). No vendor SDK:
@@ -172,8 +172,43 @@ export function createAiClient(opts: AiClientOptions): AiClient {
     }
   }
 
+  async function workersAiTranscribe(conn: Connection, req: TranscribeRequest) {
+    if (!workersAiModelOk(req.model)) throw new AiError('ai_model_not_found');
+    const json = await call(
+      { ...conn, baseUrl: accountBase(conn.baseUrl) },
+      `/ai/run/${req.model}`,
+      { method: 'POST', body: { audio: req.file.toString('base64') } },
+      workersAiError,
+    );
+    const env = json as { success?: unknown; result?: { text?: unknown } } | null;
+    const text = env?.result?.text;
+    if (env?.success === false || typeof text !== 'string') throw new AiError('ai_bad_response');
+    return { text };
+  }
+
   return {
     async listModels(conn) {
+      if (presetOf(conn.preset).transcribeWire === 'workers-ai') {
+        // Cloudflare lists an account's models outside the OpenAI-compatible base (AD-058)
+        const names: string[] = [];
+        // pages of 100 until a short page, at most 5 (the catalog has fewer than 500 models)
+        for (let page = 1; page <= 5; page++) {
+          const json = await call(
+            { ...conn, baseUrl: accountBase(conn.baseUrl) },
+            `/ai/models/search?per_page=100&page=${page}`,
+            { method: 'GET' },
+            () => null,
+          );
+          const result = (json as { result?: unknown }).result;
+          if (!Array.isArray(result)) throw new AiError('ai_bad_response');
+          for (const m of result) {
+            const n = m && typeof m === 'object' ? (m as { name?: unknown }).name : undefined;
+            if (typeof n === 'string' && n.length > 0) names.push(n);
+          }
+          if (result.length < 100) break;
+        }
+        return [...new Set(names)].sort((a, b) => a.localeCompare(b));
+      }
       const json = await call(conn, '/models', { method: 'GET' }, (status) =>
         status >= 400 && status < 500 && ![401, 403, 429].includes(status)
           ? new AiError('ai_models_unavailable')
@@ -198,6 +233,8 @@ export function createAiClient(opts: AiClientOptions): AiClient {
     },
 
     async transcribe(conn, req) {
+      const preset = presetOf(conn.preset);
+      if (preset.transcribeWire === 'workers-ai') return workersAiTranscribe(conn, req);
       const json = await call(
         conn,
         '/audio/transcriptions',
@@ -305,6 +342,28 @@ function detailMessage(v: unknown): string | null {
   return null;
 }
 
+/** `<account>/ai/v1` -> `<account>`, where Cloudflare's own routes live (AD-058). */
+export function accountBase(baseUrl: string): string {
+  return baseUrl.replace(/\/ai\/v1$/, '');
+}
+
+/**
+ * Cloudflare's codes (developers.cloudflare.com/workers-ai/platform/errors): 5007 and 3042 are
+ * an unknown model, 3036 the used-up daily free allocation (not worth a retry before tomorrow).
+ */
+export function workersAiError(status: number, text: string): AiError | null {
+  if (status === 404) return new AiError('ai_model_not_found');
+  let code: unknown;
+  try {
+    code = (JSON.parse(text) as { errors?: { code?: unknown }[] }).errors?.[0]?.code;
+  } catch {
+    return null;
+  }
+  if (code === 5007 || code === 3042) return new AiError('ai_model_not_found');
+  if (code === 3036) return new AiError('ai_quota_exhausted');
+  return null;
+}
+
 export function errorMessage(text: string): string {
   try {
     const j = JSON.parse(text) as { error?: unknown; message?: unknown };
@@ -316,6 +375,12 @@ export function errorMessage(text: string): string {
     if (typeof j.message === 'string') return j.message;
     const detail = detailMessage(j.message && typeof j.message === 'object' ? j.message : j);
     if (detail) return detail;
+    // Cloudflare's v4 envelope: `{success: false, errors: [{code, message}]}`
+    const errors = (j as { errors?: unknown }).errors;
+    if (Array.isArray(errors) && errors[0] && typeof errors[0] === 'object') {
+      const m = (errors[0] as { message?: unknown }).message;
+      if (typeof m === 'string') return m;
+    }
     if (Array.isArray(j) && j[0] && typeof j[0] === 'object') {
       const m = (j[0] as { error?: { message?: unknown } }).error?.message;
       if (typeof m === 'string') return m;

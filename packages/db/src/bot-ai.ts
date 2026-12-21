@@ -86,6 +86,7 @@ export const AI_ERROR_TEXT: Record<string, string> = {
   ai_auth: 'A chave foi recusada pelo provedor.',
   ai_model_not_found: 'Modelo não encontrado nesta conexão.',
   ai_rate_limited: 'O provedor recusou por limite de uso ou de crédito.',
+  ai_quota_exhausted: 'A cota gratuita do provedor acabou por hoje.',
   ai_timeout: 'O provedor não respondeu a tempo.',
   ai_unreachable: 'Não foi possível conectar ao provedor.',
   ai_provider_error: 'O provedor recusou o pedido.',
