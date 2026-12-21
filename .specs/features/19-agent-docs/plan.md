@@ -5,6 +5,8 @@
 **Review:** <pending>
 **Fix pass:** <pending>
 **Break the plan:** round 1 - critical: 0 - high: 2 - H1 STATE.md backlog items with no dashboard entry (Accounts v2 security gaps among them) would leave every queue: criterion 24 now adds them to the dashboard as `ideia` first, with a Must never row; H2 the audit guard read only `action: '<x>'` literals in two folders and missed ternaries and other packages: criterion 23 collects every quoted `'x.y'` in any `action:` expression in all apps and packages, count corrected to 61, and `deal.*` sentences reuse `dealActivityText` (criterion 22)
+**Side effects check:** all 18 rows of `docs/side-effects.md` walked against `775c133..HEAD` - applied: audit sentence (26 added, guard test), screen (Auditoria texts only, no layout change), copy (Portuguese sentences), dependency (none added), docs, decisions (AD-039 + index line), deploy (CI after push); no table, queue, realtime, env var, migration, WhatsApp, contact data, log or paid service touched - gap found and fixed: `pnpm --filter <pkg> test -- <file>` runs every file, docs now say `test <file>`
+**Docs check:** re-read README `## Layout` (fixed: SSE, ai, placeholders), root and folder `AGENTS.md`, every `docs/` file, `.specs/STATE.md` Backlog and Progress - `pnpm docs:check` green
 
 ## Problem
 
