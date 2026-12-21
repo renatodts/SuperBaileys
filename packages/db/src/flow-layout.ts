@@ -33,16 +33,17 @@ export function checkLayout(raw: unknown, stepIds: Iterable<string>): FlowLayout
   const entries = Object.entries(raw.nodes);
   if (entries.length > STEP_LIMIT + 1) return null;
   const steps = new Set(stepIds);
-  const nodes: FlowLayout['nodes'] = {};
+  const kept: [string, { x: number; y: number }][] = [];
   for (const [id, pos] of entries) {
     if (id !== TRIGGER_KEY && !STEP_ID.test(id)) return null;
     if (!isPlain(pos) || Object.keys(pos).some((k) => k !== 'x' && k !== 'y')) return null;
     const x = coord(pos.x);
     const y = coord(pos.y);
     if (x === null || y === null) return null;
-    if (id === TRIGGER_KEY || steps.has(id)) nodes[id] = { x, y };
+    if (id === TRIGGER_KEY || steps.has(id)) kept.push([id, { x, y }]);
   }
-  return { v: LAYOUT_VERSION, nodes };
+  // fromEntries defines own keys, so an id like `__proto__` stays a position (review 8)
+  return { v: LAYOUT_VERSION, nodes: Object.fromEntries(kept) };
 }
 
 /** Two layouts draw the same blocks at the same places (audit only on a real change). */
@@ -52,7 +53,7 @@ export function sameLayout(a: FlowLayout | null, b: FlowLayout | null): boolean 
   if (ka.length !== Object.keys(b.nodes).length) return false;
   return ka.every((k) => {
     const p = a.nodes[k] as { x: number; y: number };
-    const q = b.nodes[k];
+    const q = Object.hasOwn(b.nodes, k) ? b.nodes[k] : undefined;
     return q !== undefined && p.x === q.x && p.y === q.y;
   });
 }

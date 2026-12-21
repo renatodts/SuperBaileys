@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { aiErrorText, aiFailureText, toolLineText } from '../../../lib/ai';
 import {
   botErrorText,
@@ -47,7 +47,11 @@ export function Tester({
   const [problems, setProblems] = useState<Problem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [trail, setTrail] = useState<string[]>([]);
+  /** The steps walked, for the flow they were walked in: an edit hides them (review 4). */
+  const [trail, setTrail] = useState<{ flow: Flow; ids: string[] }>({ flow, ids: [] });
+  const shown = trail.flow === flow ? trail.ids : [];
+  const flowNow = useRef(flow);
+  flowNow.current = flow;
   const ended = state?.ended === true;
 
   const endLine = (r: SimResult): Line[] =>
@@ -59,6 +63,7 @@ export function Tester({
 
   /** An AI step answers with the real model (16-ai-step criteria 32-34). */
   async function aiTurns(all: Line[], at: SimResult) {
+    const sent = flow;
     let lines = all;
     let current = at;
     // AI turns in a row without the customer stop at 5, as in the real run
@@ -94,22 +99,25 @@ export function Tester({
       ];
       setLines(lines);
       setState(r.state);
-      follow(r.path ?? [], r.state, false);
+      follow(sent, r.path ?? [], r.state, false);
       current = r;
     }
   }
 
   /** Adds a turn's path to the trail and the board (an old api answers no path). */
-  function follow(path: Visit[], s: SimState, first: boolean) {
+  function follow(sent: Flow, path: Visit[], s: SimState, first: boolean) {
+    // an answer for a flow edited meanwhile would light the wrong blocks
+    if (flowNow.current !== sent) return;
     setTrail((t) => {
-      const next = first ? [] : [...t];
+      const next = first || t.flow !== sent ? [] : [...t.ids];
       for (const v of path) if (next[next.length - 1] !== v.id) next.push(v.id);
-      return next;
+      return { flow: sent, ids: next };
     });
     onTurn?.(path, s, first);
   }
 
   async function step(input?: string) {
+    const sent = flow;
     setBusy(true);
     setError(null);
     setProblems([]);
@@ -133,7 +141,9 @@ export function Tester({
       const all = input === undefined ? next : [...lines, ...next];
       setLines(all);
       setState(r.state);
-      follow(r.path ?? [], r.state, input === undefined);
+      follow(sent, r.path ?? [], r.state, input === undefined);
+      // a flow the api accepted has no problems left on the board (review 5)
+      if (input === undefined) onProblems?.([]);
       if (r.awaitingAi) await aiTurns(all, r);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_flow') {
@@ -183,9 +193,9 @@ export function Tester({
           {error}
         </p>
       )}
-      {trail.length > 0 && (
+      {shown.length > 0 && (
         <p className="tester-trail">
-          Caminho: {trail.join(' → ')}
+          Caminho: {shown.join(' → ')}
           {onShowFlow && (
             <button type="button" className="link show-flow" onClick={onShowFlow}>
               Ver no fluxo

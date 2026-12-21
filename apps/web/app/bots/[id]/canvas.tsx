@@ -82,6 +82,8 @@ interface BlockData extends Record<string, unknown> {
   description: string;
   connectable: boolean;
   onOpen: (id: string) => void;
+  /** Keyboard focus reached the block: bring it into view (review 1). */
+  onFocus: (id: string, el: HTMLElement) => void;
 }
 
 type BlockNode = Node<BlockData, 'block'>;
@@ -111,6 +113,9 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
         aria-label={`${data.title} · ${data.stepId}${data.isStart ? ', Início' : ''}`}
         aria-describedby={descId}
         onClick={() => data.onOpen(id)}
+        onFocus={(e) => {
+          if (e.currentTarget.matches(':focus-visible')) data.onFocus(id, e.currentTarget);
+        }}
       >
         <span className="cv-type">{data.title}</span>
         {data.kind === 'step' && <span className="cv-id">{data.stepId}</span>}
@@ -186,6 +191,14 @@ export function FlowCanvas(props: FlowCanvasProps) {
   );
 }
 
+/** The same object while its JSON stays the same, so memos skip unchanged props (review 2). */
+function useStable<T>(value: T): T {
+  const ref = useRef<{ key: string; value: T }>({ key: JSON.stringify(value), value });
+  const key = JSON.stringify(value);
+  if (key !== ref.current.key) ref.current = { key, value };
+  return ref.current.value;
+}
+
 function useSheet(): boolean {
   const [sheet, setSheet] = useState(false);
   useEffect(() => {
@@ -235,14 +248,34 @@ function Board({
   }, []);
   const onPanelRef = useRef(onPanel);
   onPanelRef.current = onPanel;
+  /**
+   * Tab to a block outside the view: the browser scrolls xyflow's clipped pane, which xyflow
+   * does not track, so undo that scroll and pan to the block instead (review 1).
+   */
+  const reveal = useCallback(
+    (id: string, el: HTMLElement) => {
+      const pane = el.closest<HTMLElement>('.react-flow');
+      if (pane) {
+        pane.scrollTop = 0;
+        pane.scrollLeft = 0;
+      }
+      const zoom = rf.getZoom();
+      void rf.fitView({ nodes: [{ id }], minZoom: zoom, maxZoom: zoom, duration: 150 });
+    },
+    [rf],
+  );
+
+  const stableNames = useStable(names);
+  const stableLight = useStable(highlight);
+  const stableProposal = useStable(proposal ?? null);
 
   const selectedId =
     panel?.kind === 'step' ? panel.id : panel?.kind === 'trigger' ? TRIGGER_ID : null;
 
   const base = useMemo<BlockNode[]>(() => {
     const orphans = new Set(unreachableSteps(flow));
-    const lit = new Set(highlight?.nodes ?? []);
-    const proposed = new Set(proposal?.nodes ?? []);
+    const lit = new Set(stableLight?.nodes ?? []);
+    const proposed = new Set(stableProposal?.nodes ?? []);
     const byStep = new Map<string, string[]>();
     for (const p of problems) {
       if (!p.stepId) continue;
@@ -253,8 +286,13 @@ function Board({
     }
     const startMissing =
       problems.some((p) => p.code === 'missing_start') || !flow.steps[flow.start];
-    const auto = autoLayout(flow);
-    const at = (id: string): Point => positions[id] ?? auto[id] ?? { x: 0, y: 0 };
+    const auto =
+      Object.keys(flow.steps).every((k) => Object.hasOwn(positions, k)) &&
+      Object.hasOwn(positions, TRIGGER_ID)
+        ? {}
+        : autoLayout(flow);
+    const at = (id: string): Point =>
+      (Object.hasOwn(positions, id) ? positions[id] : auto[id]) ?? { x: 0, y: 0 };
     const nodes: BlockNode[] = [
       {
         id: TRIGGER_ID,
@@ -282,6 +320,7 @@ function Board({
           description: flow.steps[flow.start] ? `Começa em ${flow.start}` : 'Sem passo inicial',
           connectable: canManage,
           onOpen: open,
+          onFocus: reveal,
         },
       },
     ];
@@ -302,8 +341,8 @@ function Board({
           stepId: id,
           preview:
             step.type === 'ai'
-              ? (names.agents[step.agentId] ?? (step.agentId ? 'Agente não encontrado' : ''))
-              : previewOf(step, names),
+              ? (stableNames.agents[step.agentId] ?? (step.agentId ? 'Agente não encontrado' : ''))
+              : previewOf(step, stableNames),
           outputs: outputsOf(step),
           router: step.type === 'ai',
           isStart: flow.start === id,
@@ -315,6 +354,7 @@ function Board({
           description: blockDescription(flow, id),
           connectable: canManage,
           onOpen: open,
+          onFocus: reveal,
         },
       });
     }
@@ -323,14 +363,15 @@ function Board({
     flow,
     positions,
     problems,
-    names,
+    stableNames,
     entryText,
     canManage,
-    highlight,
-    proposal,
+    stableLight,
+    stableProposal,
     waiting,
     selectedId,
     open,
+    reveal,
   ]);
 
   const [nodes, setNodes] = useState<BlockNode[]>(base);
@@ -339,14 +380,20 @@ function Board({
       const old = new Map(prev.map((n) => [n.id, n]));
       return base.map((n) => {
         const p = old.get(n.id);
-        return p?.measured ? { ...n, measured: p.measured } : n;
+        if (!p) return n;
+        // a block being dragged keeps its live position until the drop (review 2)
+        return {
+          ...n,
+          ...(p.measured ? { measured: p.measured } : {}),
+          ...(p.dragging ? { position: p.position, dragging: true } : {}),
+        };
       });
     });
   }, [base]);
 
   const edges = useMemo<Edge[]>(() => {
-    const lit = new Set(highlight?.edges ?? []);
-    const proposed = new Set(proposal?.edges ?? []);
+    const lit = new Set(stableLight?.edges ?? []);
+    const proposed = new Set(stableProposal?.edges ?? []);
     const out: Edge[] = [];
     if (flow.steps[flow.start]) {
       out.push({
@@ -356,7 +403,7 @@ function Board({
         target: flow.start,
         deletable: false,
         selectable: false,
-        className: highlight && highlight.nodes.length > 0 ? 'lit' : undefined,
+        className: stableLight && stableLight.nodes.length > 0 ? 'lit' : undefined,
         markerEnd: { type: MarkerType.ArrowClosed },
       });
     }
@@ -387,7 +434,7 @@ function Board({
       }
     }
     return out;
-  }, [flow, highlight, proposal, edgeSel]);
+  }, [flow, stableLight, stableProposal, edgeSel]);
 
   const onNodesChange = useCallback((changes: NodeChangeset<BlockNode>) => {
     for (const c of changes) if (c.type === 'remove') changes.remove(c);
@@ -524,7 +571,8 @@ function Board({
             <button
               type="button"
               onClick={() => {
-                onChange(flow, autoLayout(flow));
+                const heights = Object.fromEntries(nodes.map((n) => [n.id, n.measured?.height]));
+                onChange(flow, autoLayout(flow, heights));
                 setTimeout(() => void rf.fitView(FIT), 50);
               }}
             >
