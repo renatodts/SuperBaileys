@@ -71,3 +71,37 @@ test('a group chat: author, participants and a picked mention (criteria 6, 16, 1
   // A stored message that mentions someone shows the name as a chip (criterion 16).
   await expect(chat.locator('.mention', { hasText: '@Beto Silva' })).toBeVisible();
 });
+
+test('the group bot is picked and saved in the group panel (25-group-bots criterion 27)', async ({
+  page,
+}, info) => {
+  await login(page);
+  const name = `Grupo e2e ${info.project.name}`;
+  const created = await page.request.post('/api/bot-agents', {
+    headers: CSRF,
+    data: { companyId: s.companyId, name },
+  });
+  expect(created.status()).toBe(201);
+  await page.goto(`/?c=${s.groupConversationId}`);
+  const chat = page.getByRole('region', { name: 'Conversa' });
+  await chat.getByRole('button', { name: 'Grupo', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Grupo' });
+  const section = panel.getByRole('region', { name: 'Bot no grupo' });
+  await expect(section.getByText('o fluxo não lê nem salva dados do CRM')).toBeVisible();
+  await section.getByLabel('Fluxo').selectOption({ label: `${name} (desligado)` });
+  await section.getByLabel('Palavras-chave (opcional)').fill('preço, horário');
+  await section.getByLabel('Todos menos estes').check();
+  await section.getByLabel('Beto Silva').check();
+  await section.getByRole('button', { name: 'Salvar' }).click();
+  await expect(section.getByRole('status')).toHaveText('Salvo.');
+  const saved = await page.request.get(`/api/conversations/${s.groupConversationId}/group`);
+  expect((await saved.json()).bot).toMatchObject({
+    agentName: name,
+    keywords: ['preço', 'horário'],
+    participantMode: 'except',
+  });
+  await page.request.put(`/api/conversations/${s.groupConversationId}/group/bot`, {
+    headers: CSRF,
+    data: { agentId: null, keywords: [], participantMode: 'all', participants: [] },
+  });
+});
