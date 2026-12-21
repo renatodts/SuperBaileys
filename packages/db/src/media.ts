@@ -117,7 +117,7 @@ export interface MediaResult extends MediaRef {
 export async function applyMediaResult(
   appDb: Db,
   r: MediaResult,
-): Promise<Changed | 'missing' | null> {
+): Promise<(Changed & { messageId: string; stored: boolean }) | 'missing' | null> {
   return withTenant(appDb, { agencyId: r.agencyId, companyIds: [r.companyId] }, async (tx) => {
     const status = sql`${messages.payload}->'media'->>'status'`;
     const rows =
@@ -130,7 +130,7 @@ export async function applyMediaResult(
               )}::jsonb)`,
             })
             .where(and(byWa(r), sql`${status} is distinct from 'stored'`))
-            .returning({ conversationId: messages.conversationId })
+            .returning({ conversationId: messages.conversationId, messageId: messages.id })
         : await tx
             .update(messages)
             .set({
@@ -139,10 +139,17 @@ export async function applyMediaResult(
               )}::jsonb)`,
             })
             .where(and(byWa(r), sql`${status} = 'pending'`))
-            .returning({ conversationId: messages.conversationId });
+            .returning({ conversationId: messages.conversationId, messageId: messages.id });
     const row = rows[0];
     if (row)
-      return { agencyId: r.agencyId, companyId: r.companyId, conversationId: row.conversationId };
+      return {
+        agencyId: r.agencyId,
+        companyId: r.companyId,
+        conversationId: row.conversationId,
+        messageId: row.messageId,
+        // the file just became stored: 27-audio-transcription criterion 3 may queue its transcript
+        stored: r.status === 'stored',
+      };
     const [exists] = await tx.select({ id: messages.id }).from(messages).where(byWa(r));
     return exists ? null : 'missing';
   });
