@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="340" viewBox="0 0 1280 340" role="img" aria-labelledby="title description">
-  <title id="title">SuperBaileys — Shared WhatsApp inbox for agencies</title>
-  <desc id="description">Conversations from three companies converge in one shared inbox.</desc>
+  <title id="title">SuperBaileys — A self-hosted WhatsApp inbox for individuals, businesses and agencies</title>
+  <desc id="description">A person, a storefront and a team connect to the same pair of chat bubbles.</desc>
   <defs>
     <linearGradient id="slate" x1="0" y1="1" x2="1" y2="0">
-      <stop stop-color="#15222c"/>
-      <stop offset="1" stop-color="#20353c"/>
+      <stop stop-color="#192129"/>
+      <stop offset="1" stop-color="#2a363f"/>
     </linearGradient>
     <radialGradient id="glow" cx="85%" cy="50%" r="40%" gradientTransform="translate(0 -1) scale(1 3)">
       <stop stop-color="#12805c" stop-opacity=".72"/>
@@ -32,11 +32,12 @@
   </g>
 
   <g font-family="Arial, Helvetica, sans-serif">
-    <text x="64" y="176" fill="#f5fcfa" font-size="102" font-weight="700" letter-spacing="-5">Super<tspan fill="#94e7c0">Baileys</tspan></text>
-    <text x="70" y="239" fill="#d3e5e7" font-size="34" letter-spacing="-.65">Shared WhatsApp inbox for agencies</text>
+    <text x="64" y="151" fill="#f5fcfa" font-size="102" font-weight="700" letter-spacing="-5">Super<tspan fill="#94e7c0">Baileys</tspan></text>
+    <text x="70" y="216" font-size="38" fill="#f2f6f8" letter-spacing="-1">Self-hosted WhatsApp inbox</text>
+    <text x="70" y="263" font-size="31" fill="#b4c3ce" letter-spacing="-.5">For individuals, businesses and agencies</text>
   </g>
 
-  <!-- Three independent companies, one destination. -->
+  <!-- Individuals, businesses and agencies. -->
   <g fill="none" stroke-width="3">
     <path d="M802 70H846C906 70 879 170 941 170" stroke="#9fd4fa"/>
     <path d="M802 270H846C906 270 879 170 941 170" stroke="#ffda98"/>
@@ -50,7 +51,8 @@
   <g stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
     <g transform="translate(770 70)" stroke="#9fd4fa">
       <rect x="-34" y="-34" width="68" height="68" rx="20" fill="#233f50" stroke-width="1.5"/>
-      <path d="M-15 16h30M-12 16v-32h24v32M-4 16V7h8v9M-5-8h1m8 0h1M-5-1h1m8 0h1"/>
+      <circle cy="-7" r="8"/>
+      <path d="M-15 16a15 11 0 0 1 30 0"/>
     </g>
     <g transform="translate(770 170)" stroke="#94e7c0">
       <rect x="-34" y="-34" width="68" height="68" rx="20" fill="#174b41" stroke-width="1.5"/>
@@ -58,7 +60,8 @@
     </g>
     <g transform="translate(770 270)" stroke="#ffda98">
       <rect x="-34" y="-34" width="68" height="68" rx="20" fill="#3f4037" stroke-width="1.5"/>
-      <path d="M-14-7h28l2 22h-32ZM-6-3v-8a6 6 0 0 1 12 0v8"/>
+      <circle cy="-6" r="6"/>
+      <path d="M-10 14a10 9 0 0 1 20 0m-21-25a5 5 0 0 0 0 10m22-10a5 5 0 0 1 0 10M-20 10q0-6 7-6m26 0q7 0 7 6"/>
     </g>
   </g>
 

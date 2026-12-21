@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="324" viewBox="0 0 1200 324" role="img" aria-labelledby="title desc">
+  <title id="title">From a bot to a person</title>
+  <desc id="desc">A customer asks about delivery. The bot asks for an order number. The customer replies 482 and the bot passes both details to the waiting queue in a private summary.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2=".8">
+      <stop stop-color="#25343c"/><stop offset=".5" stop-color="#1c252c"/><stop offset="1" stop-color="#193a37"/>
+    </linearGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1.2" fill="#b4c3ce" opacity=".12"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="324" rx="24" fill="url(#bg)"/>
+  <rect width="1200" height="324" rx="24" fill="url(#dots)"/>
+  <g stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M111 78H1082" stroke="#526775"/>
+    <path d="M295 71l7 7-7 7m294-14 7 7-7 7m294-14 7 7-7 7" stroke="#94e7c0" fill="none"/>
+    <g stroke="#a8d9ff" fill="#304a61">
+      <circle cx="150" cy="78" r="40"/><circle cx="750" cy="78" r="40"/>
+      <path d="M133 64h34v23h-21l-12 8V64zm600 0h34v23h-21l-12 8V64Z"/>
+      <path d="M142 74h16m-16 6h9m591-6h16m-16 6h9"/>
+    </g>
+    <g stroke="#94e7c0" fill="#224b44">
+      <circle cx="450" cy="78" r="40"/>
+      <rect x="432" y="67" width="36" height="26" rx="7"/>
+      <path d="M450 67v-9m-7 20v4m14-4v4m-30-7v10m46-10v10"/>
+    </g>
+    <g stroke="#ffda98" fill="#473a27">
+      <circle cx="1050" cy="78" r="40"/>
+      <circle cx="1050" cy="70" r="9"/>
+      <path d="M1032 95a18 12 0 0 1 36 0"/>
+    </g>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f2f6f8" text-anchor="middle" font-size="22">
+    <g font-weight="bold" font-size="23">
+      <text x="150" y="162" fill="#a8d9ff">Customer</text>
+      <text x="450" y="162" fill="#94e7c0">Bot</text>
+      <text x="750" y="162" fill="#a8d9ff">Customer</text>
+      <text x="1050" y="162" fill="#ffda98">Private summary</text>
+    </g>
+    <g fill="#2a363f" stroke="#435864">
+      <rect x="23" y="187" width="254" height="104" rx="16"/>
+      <rect x="323" y="187" width="254" height="104" rx="16" fill="#185849"/>
+      <rect x="623" y="187" width="254" height="104" rx="16"/>
+      <rect x="923" y="187" width="254" height="104" rx="16" fill="#473a27" stroke="#786343"/>
+    </g>
+    <text x="150" y="232">When will my<tspan x="150" dy="29">order arrive?</tspan></text>
+    <text x="450" y="232">What's your<tspan x="450" dy="29">order number?</tspan></text>
+    <text x="750" y="247">It's 482.</text>
+    <text x="1050" y="232">Delivery date<tspan x="1050" dy="29">for order 482</tspan></text>
+  </g>
+</svg>

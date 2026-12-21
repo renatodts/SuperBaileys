@@ -1,7 +1,8 @@
 # SuperBaileys - instructions for coding agents
 
-Multi-tenant WhatsApp customer-service SaaS for agencies (one agency, many managed companies):
-shared inbox, CRM, sales funnel, bots by flow and AI agents. TypeScript monorepo (pnpm + turbo):
+SuperBaileys is a self-hosted WhatsApp inbox for individuals, businesses and agencies.
+It includes CRM, sales pipelines, bots and AI agents. An agency is a workspace with one or more
+companies ([setup](docs/self-hosting.md#first-conversation)). TypeScript monorepo (pnpm + turbo):
 Next.js panel, Fastify api, BullMQ worker, Baileys gateway, Postgres with row level security,
 Redis, S3. This file routes you to what to read; it does not repeat the rules it links.
 
@@ -15,12 +16,12 @@ Read the rows that match your change, in order, and nothing else until you need 
 | Plan a feature or fix       | the TLC Spec Lean skill, `docs/side-effects.md`, the last `.specs/features/*/plan.md` of the same area                                                                                               |
 | Backend route or rule       | `docs/patterns/backend.md`, `apps/api/AGENTS.md`, `packages/db/AGENTS.md`                                                                                                                            |
 | Database table or migration | `docs/patterns/backend.md#a-new-table`, `packages/db/AGENTS.md`, `docs/architecture.md#data-model`                                                                                                   |
-| WhatsApp gateway            | `apps/wa-gateway/AGENTS.md`, `docs/architecture.md#inbound-message`, `README.md#whatsapp-numbers-baileys-gateway`                                                                                    |
+| WhatsApp gateway            | `apps/wa-gateway/AGENTS.md`, `docs/architecture.md#inbound-message`, `docs/self-hosting.md#whatsapp-numbers-baileys-gateway`                                                                         |
 | Worker job or queue         | `apps/worker/AGENTS.md`, `packages/shared/AGENTS.md`, `docs/patterns/backend.md#a-new-queue-or-job`                                                                                                  |
 | Bot or AI                   | `packages/bot-engine/AGENTS.md`, `packages/ai/AGENTS.md`, `docs/architecture.md#bot-turn-with-an-ai-step`                                                                                            |
 | Screen or control           | `.specs/ui-guidelines.md`, `docs/patterns/web.md`, `apps/web/AGENTS.md`                                                                                                                              |
 | Tests                       | `docs/patterns/testing.md`, `e2e/AGENTS.md` for browser tests                                                                                                                                        |
-| Deploy, CI or infra         | `docs/architecture.md#production-deploy`, `README.md#continuous-deployment-coolify`, `.github/workflows/ci.yml`, `CONTRIBUTING.md#branches-and-protection`                                           |
+| Deploy, CI or infra         | `docs/architecture.md#production-deploy`, `docs/self-hosting.md#continuous-deployment-coolify`, `.github/workflows/ci.yml`, `CONTRIBUTING.md#branches-and-protection`                                |
 | Docs only                   | `docs/docs-maintenance.md`                                                                                                                                                                           |
 
 ## Rules
@@ -65,7 +66,7 @@ Read the rows that match your change, in order, and nothing else until you need 
 | `pnpm e2e`                                        | Playwright, desktop and phone; own compose project (see `e2e/AGENTS.md`)           |
 | `pnpm --filter @superbaileys/<pkg> test [<file>]` | one package's tests, or one file (no `--`: it runs every file)                     |
 | `pnpm db:generate`                                | drizzle migration from `packages/db/src/schema.ts`                                 |
-| `pnpm accounts`, `pnpm wa`                        | operator CLIs (README)                                                             |
+| `pnpm accounts`, `pnpm wa`                        | operator CLIs (`docs/self-hosting.md`)                                             |
 
 ## Delivery
 
@@ -99,6 +100,6 @@ Read the rows that match your change, in order, and nothing else until you need 
 | `packages/ui`         | shared React components of the panel (AD-054); `packages/ui/AGENTS.md`              |
 | `packages/channel`    | placeholder; see its `AGENTS.md`                                                    |
 | `e2e`                 | browser tests; `e2e/AGENTS.md`                                                      |
-| `docs/`               | architecture, decisions index, patterns, side effects, docs maintenance             |
+| `docs/`               | user, hosting and development guides, architecture, decisions and patterns          |
 | `.specs/`             | TLC Spec Lean: `STATE.md` (decisions), `ui-guidelines.md`, `features/<nn>-<name>/`  |
 | `infra/`              | Coolify stacks, LiteLLM config, health check, SeaweedFS entrypoint                  |
