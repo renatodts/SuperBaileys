@@ -500,6 +500,7 @@ export async function ingestInboundTx(
               // The number's queue on a reopening, or when nobody has it and it has none
               // (58-inbox-queues criterion 3).
               queueId: sql`case when ${conversations.status} = 'resolved' then ${number.queueId}::uuid when ${conversations.ownerType} <> 'user' then coalesce(${conversations.queueId}, ${number.queueId}::uuid) else ${conversations.queueId} end`,
+              queueHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.queueHold} end`,
               queueSkipUserId: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.queueSkipUserId} end`,
             }),
     })
@@ -801,9 +802,13 @@ export async function setOwner(
   // a person moved the conversation: the bot's planned messages never leave, even after its run
   // ended (a handoff farewell; 43-bot-typing criterion 9)
   await cancelSays(tx, id);
+  let hold: SQL | boolean | undefined;
   if (set.ownerType === 'user' || set.ownerType === 'none') {
     await endRunForHuman(tx, id);
-    set.botHold = set.ownerType === 'user';
+    // a release lets the bot back in, unless a person moved it to a queue (58 criterion 5)
+    const release = set.ownerType === 'none' && set.status === 'waiting';
+    hold = release ? sql`${conversations.queueHold}` : set.ownerType === 'user';
+    if (set.status === 'resolved') set.queueHold = false;
     set.autoAssignedAt = null;
     set.autoAssignedHold = null;
   }
@@ -813,7 +818,12 @@ export async function setOwner(
       : null;
   await tx
     .update(conversations)
-    .set({ ...set, queueSkipUserId: skip, updatedAt: new Date() })
+    .set({
+      ...set,
+      ...(hold === undefined ? {} : { botHold: hold }),
+      queueSkipUserId: skip,
+      updatedAt: new Date(),
+    })
     .where(eq(conversations.id, id));
 }
 
@@ -963,7 +973,14 @@ async function writeConversationBot(
     // taken after any run the caller ended, so that run does not close the window (break H3)
     await tx
       .update(conversations)
-      .set({ botOff: false, botHold: false, botSince: new Date() })
+      .set({
+        botOff: false,
+        botHold: false,
+        botSince: new Date(),
+        // what a person decides now wins over an earlier hold (58-inbox-queues)
+        queueHold: false,
+        autoAssignedHold: sql`case when ${conversations.autoAssignedAt} is null then null else false end`,
+      })
       .where(eq(conversations.id, c.id));
   } else {
     await endRunForConversationOff(tx, c.id);

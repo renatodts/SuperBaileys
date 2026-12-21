@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Manager, removeMaster, removeMember } from '../src/accounts.js';
+import { botOnInbound } from '../src/bot.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import {
   type Actor,
@@ -19,7 +20,7 @@ import {
 import {
   createQueue,
   deleteQueue,
-  distributeCompany,
+  distributeAgency,
   listQueues,
   moveToQueue,
   openedByOwner,
@@ -200,7 +201,9 @@ const patch = (conversationId: string, set: Partial<typeof conversations.$inferI
     tx.update(conversations).set(set).where(eq(conversations.id, conversationId)),
   );
 const sweep = (online: string[] = all, now?: Date) =>
-  distributeCompany(app.db, { agencyId: id.agency, companyId: id.x }, online, now);
+  distributeAgency(app.db, { agencyId: id.agency, companyIds: [id.x, id.y] }, online, {
+    ...(now ? { now } : {}),
+  });
 const ownersOf = (ids: string[]) => Promise.all(ids.map(async (c) => (await conv(c)).ownerUserId));
 const open = (conversationId: string, who: Who) =>
   inX((tx) => openedByOwner(tx, conversationId, uid[who]));
@@ -245,6 +248,22 @@ describe('queues of a company (criteria 1, 2, 4)', () => {
       changes: ['name', 'members'],
       members: ['Mario'],
     });
+  });
+
+  it('swaps two people with one name, and says so in the audit', async () => {
+    const rename = (name: string) =>
+      withSystem(owner.db, (tx) => tx.update(users).set({ name }).where(eq(users.id, uid.bruno)));
+    await rename('Ana');
+    const q = await queue({ memberIds: [uid.ana] });
+    const saved = await inX((tx) =>
+      updateQueue(tx, actor('admin'), q.id, { memberIds: [uid.bruno] }),
+    );
+    expect(saved.members).toEqual([{ id: uid.bruno, name: 'Ana' }]);
+    const rows = await withSystem(owner.db, (tx) =>
+      tx.select().from(auditLog).where(eq(auditLog.targetId, q.id)),
+    );
+    expect(rows.map((r) => r.action).sort()).toEqual(['queue.created', 'queue.updated']);
+    await rename('Bruno');
   });
 
   it('a kept member keeps their turn when others change', async () => {
@@ -509,6 +528,30 @@ describe('round-robin (criteria 9-12, 14-16, 18, 22)', () => {
     expect((await ownersOf(cs)).filter(Boolean)).toHaveLength(4);
   });
 
+  it('one turn and one count for a person of two companies', async () => {
+    const other = await inX(
+      (tx) =>
+        createQueue(tx, actor('master'), {
+          companyId: id.y,
+          name: 'Outra',
+          autoAssign: true,
+          maxOpen: 20,
+          memberIds: [uid.master],
+        }),
+      [id.x, id.y],
+    );
+    const q = await queue({ memberIds: [uid.master] });
+    await feed(id.nx, q.id);
+    await inX((tx) => setNumberQueue(tx, actor('master'), id.ny, other.id), [id.x, id.y]);
+    for (let i = 1; i <= 4; i += 1) {
+      await customer(i);
+      await customer(i, { companyId: id.y, numberId: id.ny });
+    }
+    const got = [];
+    for (let i = 0; i < 5; i += 1) got.push((await sweep([uid.master])).assigned);
+    expect(got).toEqual([1, 1, 1, 0, 0]);
+  });
+
   it('groups enter a queue and are never handed out', async () => {
     const q = await queue();
     await feed(id.nx, q.id);
@@ -611,6 +654,31 @@ describe('not opened in 5 minutes (criterion 20)', () => {
     await sweep([uid.ana]);
     await sweep([], minutes(6));
     expect(await conv(c)).toMatchObject({ status: 'waiting', botHold: true });
+    // given back by hand too: only resolving, or switching the bot on, lets it in (criterion 5)
+    await sweep([uid.caio]);
+    await inX((tx) => releaseConversation(tx, c, actor('caio')));
+    expect((await conv(c)).botHold).toBe(true);
+    await inX((tx) => resolveConversation(tx, c, actor('caio')));
+    await customer(1);
+    expect(await conv(c)).toMatchObject({ status: 'waiting', botHold: false, queueHold: false });
+  });
+
+  it('answered on the phone meanwhile: the bot stays out when it goes back', async () => {
+    const q = await queue();
+    await feed(id.nbot, q.id);
+    const c = await customer(1, { numberId: id.nbot });
+    await sweep([uid.ana], minutes(1));
+    expect((await conv(c)).ownerUserId).toBe(uid.ana);
+    const waMessageId = randomUUID();
+    await customer(1, { numberId: id.nbot, fromMe: true, waMessageId });
+    await botOnInbound(app.db, {
+      agencyId: id.agency,
+      companyId: id.x,
+      numberId: id.nbot,
+      waMessageId,
+    });
+    expect((await sweep([], minutes(7))).returned).toBe(1);
+    expect(await conv(c)).toMatchObject({ status: 'waiting', botHold: true });
   });
 
   it('opened, transferred or answered by hand: it stays', async () => {
@@ -633,7 +701,7 @@ describe('which companies have work (criterion 19)', () => {
     const q = await queue();
     await feed(id.nx, q.id);
     const c = await customer(1);
-    const mine = [{ agencyId: id.agency, companyId: id.x }];
+    const mine = [{ agencyId: id.agency, companyIds: [id.x] }];
     expect(await queuesToDistribute(app.db)).toEqual(mine);
     await sweep([uid.ana]);
     expect(await queuesToDistribute(app.db)).toEqual(mine);

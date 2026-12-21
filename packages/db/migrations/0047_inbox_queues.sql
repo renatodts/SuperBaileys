@@ -22,6 +22,7 @@ ALTER TABLE "conversations" ADD COLUMN "queue_id" uuid;--> statement-breakpoint
 ALTER TABLE "conversations" ADD COLUMN "queue_skip_user_id" uuid;--> statement-breakpoint
 ALTER TABLE "conversations" ADD COLUMN "auto_assigned_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "conversations" ADD COLUMN "auto_assigned_hold" boolean;--> statement-breakpoint
+ALTER TABLE "conversations" ADD COLUMN "queue_hold" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "users" ADD COLUMN "receiving" boolean DEFAULT true NOT NULL;--> statement-breakpoint
 ALTER TABLE "wa_numbers" ADD COLUMN "queue_id" uuid;--> statement-breakpoint
 ALTER TABLE "queue_members" ADD CONSTRAINT "queue_members_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

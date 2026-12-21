@@ -77,7 +77,7 @@ export function Numbers({ me }: { me: Me }) {
     );
   }
   // 58-inbox-queues criterion 3
-  const [queues, setQueues] = useState<Queue[]>([]);
+  const [queues, setQueues] = useState<Queue[] | null>(null);
   useEffect(() => {
     api<Queue[]>('/queues').then(setQueues, () => undefined);
   }, []);
@@ -135,7 +135,7 @@ export function Numbers({ me }: { me: Me }) {
           <div className="number-cards">
             {numbers.map((n) => {
               const p = progress.byNumber.get(n.id);
-              const own = queues.filter((q) => q.companyId === n.company.id);
+              const own = (queues ?? []).filter((q) => q.companyId === n.company.id);
               return (
                 <Card
                   key={n.id}
@@ -202,7 +202,7 @@ export function Numbers({ me }: { me: Me }) {
                         )}
                       </dd>
                     </div>
-                    {(own.length > 0 || n.canManage) && (
+                    {(own.length > 0 || (queues && n.canManage)) && (
                       <div>
                         <dt>Fila</dt>
                         <dd>

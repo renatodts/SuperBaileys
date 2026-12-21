@@ -1099,6 +1099,8 @@ export async function removeMember(
         status: 'waiting',
         ownerType: 'none',
         ownerUserId: null,
+        // given by round-robin and never opened: the bot goes back to how it was (58)
+        botHold: sql`coalesce(${conversations.autoAssignedHold}, ${conversations.botHold})`,
         autoAssignedAt: null,
         autoAssignedHold: null,
         updatedAt: new Date(),

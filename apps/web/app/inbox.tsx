@@ -158,13 +158,16 @@ export function Inbox({ me }: { me: Me }) {
 
   // Queues (58-inbox-queues criteria 7, 18, 23): the filter, and who receives by round-robin.
   const [queues, setQueues] = useState<Queue[]>([]);
+  const [queuesLoaded, setQueuesLoaded] = useState(false);
   const [queue, setQueue] = useState<QueueFilter>('');
   const [receiving, setReceiving] = useState(me.preferences?.receiving ?? true);
   const [savingReceiving, setSavingReceiving] = useState(false);
   const [receivingError, setReceivingError] = useState(false);
   const loadQueues = useCallback(async () => {
     const r = await api<Queue[]>('/queues').catch(() => null);
-    if (r) setQueues(r);
+    if (!r) return;
+    setQueues(r);
+    setQueuesLoaded(true);
   }, []);
   useEffect(() => {
     void loadQueues();
@@ -172,8 +175,8 @@ export function Inbox({ me }: { me: Me }) {
   const offered = queuesOf(queues, companyId);
   // a queue deleted, or of another company: the filter goes back to every conversation
   useEffect(() => {
-    setQueue((f) => (f && queues.length > 0 ? keepFilter(f, queues, companyId) : f));
-  }, [queues, companyId]);
+    if (queuesLoaded) setQueue((f) => keepFilter(f, queues, companyId));
+  }, [queues, queuesLoaded, companyId]);
   async function toggleReceiving(on: boolean) {
     setSavingReceiving(true);
     setReceivingError(false);

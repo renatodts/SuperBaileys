@@ -1,5 +1,5 @@
 {
-  "id": "972c8d67-477c-41fc-934e-3900c631c7da",
+  "id": "9676f4c8-5b91-4e63-b406-d06ac0c6a5c5",
   "prevId": "a6e08fbf-5f53-44b4-b9ff-12e46bb31169",
   "version": "7",
   "dialect": "postgresql",
@@ -3191,6 +3191,13 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": false
+        },
+        "queue_hold": {
+          "name": "queue_hold",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",

@@ -10,7 +10,6 @@ import {
   changed,
   history,
   InboxError,
-  type InboxTenant,
   listCompanyAssignees,
   lockInboxConversation,
   roleOf,
@@ -279,6 +278,12 @@ async function ownQueue(tx: Tx, actor: Actor, id: string) {
   return q;
 }
 
+/** By id: two people may share a name. */
+const sameIds = (ids: string[], people: { id: string }[]) => {
+  const wanted = new Set(ids);
+  return wanted.size === people.length && people.every((p) => wanted.has(p.id));
+};
+
 export async function updateQueue(
   tx: Tx,
   actor: Actor,
@@ -296,7 +301,7 @@ export async function updateQueue(
   if (name !== q.name) changes.push('name');
   if (autoAssign !== q.autoAssign) changes.push('autoAssign');
   if (maxOpen !== q.maxOpen) changes.push('maxOpen');
-  if (members && members.join('\n') !== before.members.map((m) => m.name).join('\n')) {
+  if (members && !sameIds(patch.memberIds ?? [], before.members)) {
     changes.push('members');
   }
   if (changes.length === 0) return before;
@@ -381,8 +386,11 @@ export async function moveToQueue(
     ownerUserId: null,
     queueId: q.id,
   });
-  // after `setOwner`, which lets the bot back in
-  await tx.update(conversations).set({ botHold: true }).where(eq(conversations.id, id));
+  // after `setOwner`, which reads the hold as it was
+  await tx
+    .update(conversations)
+    .set({ botHold: true, queueHold: true })
+    .where(eq(conversations.id, id));
   await history(tx, c, actor, 'queue', undefined, q.name);
   return changed(c);
 }
@@ -413,79 +421,98 @@ export async function getReceivingPreference(db: Db | Tx, userId: string): Promi
 // ---------------------------------------------------------------------------------------------
 // Worker: the round-robin sweep (S2).
 
-/** Active companies with something to hand out or to take back; ids only (door 2). */
-export async function queuesToDistribute(db: Db): Promise<InboxTenant[]> {
+/** Active companies with something to hand out or to take back, by agency; ids only (door 2). */
+export async function queuesToDistribute(
+  db: Db,
+): Promise<{ agencyId: string; companyIds: string[] }[]> {
   const rows = await db.execute<{ agency_id: string; company_id: string }>(
     sql`select agency_id, company_id from queues_to_distribute()`,
   );
-  return [...rows].map((r) => ({ agencyId: r.agency_id, companyId: r.company_id }));
+  const byAgency = new Map<string, string[]>();
+  for (const r of rows) {
+    byAgency.set(r.agency_id, [...(byAgency.get(r.agency_id) ?? []), r.company_id]);
+  }
+  return [...byAgency].map(([agencyId, companyIds]) => ({ agencyId, companyIds }));
 }
 
 export interface Distributed {
   changed: Changed[];
   assigned: number;
   returned: number;
+  failed: number;
 }
 
 const waitingFree = sql`c.status = 'waiting' and c.owner_type = 'none' and c.group_id is null`;
 
 /**
- * One sweep of a company (criteria 9-15, 19-22): takes back what nobody opened, then gives free
- * conversations to available people, one transaction each. `online` is who is using the panel in
- * this agency right now.
+ * One sweep of an agency (criteria 9-15, 19-22): takes back what nobody opened, then gives free
+ * conversations to available people, one transaction each. `companyIds` is every company of the
+ * agency from `queuesToDistribute`, together, because a person who works in several has one turn
+ * and one count of unopened conversations. `online` is who is using the panel right now. What
+ * fails is told to `onError` and the rest goes on; the next sweep tries again.
  */
-export async function distributeCompany(
+export async function distributeAgency(
   appDb: Db,
-  t: InboxTenant,
+  t: { agencyId: string; companyIds: string[] },
   online: string[],
-  now: Date = new Date(),
+  options: { now?: Date; onError?: ((companyId: string, err: unknown) => void) | undefined } = {},
 ): Promise<Distributed> {
-  const scope = <T>(fn: (tx: Tx) => Promise<T>) =>
-    withTenant(appDb, { agencyId: t.agencyId, companyIds: [t.companyId] }, fn);
-  const out: Distributed = { changed: [], assigned: 0, returned: 0 };
+  const now = options.now ?? new Date();
+  const scope = <T>(fn: (tx: Tx) => Promise<T>) => withTenant(appDb, t, fn);
+  const out: Distributed = { changed: [], assigned: 0, returned: 0, failed: 0 };
+  const guard = async (companyId: string, fn: () => Promise<void>) => {
+    try {
+      await fn();
+    } catch (err) {
+      out.failed += 1;
+      options.onError?.(companyId, err);
+    }
+  };
 
   const late = new Date(now.getTime() - UNOPENED_MS);
   const unopened = await scope((tx) =>
     tx
-      .select({ id: conversations.id })
+      .select({ id: conversations.id, companyId: conversations.companyId })
       .from(conversations)
-      .where(and(eq(conversations.companyId, t.companyId), lte(conversations.autoAssignedAt, late)))
+      .where(
+        and(
+          inArray(conversations.companyId, t.companyIds),
+          lte(conversations.autoAssignedAt, late),
+        ),
+      )
       .orderBy(asc(conversations.id)),
   );
-  for (const { id } of unopened) {
-    const back = await scope((tx) => takeBack(tx, id, late));
-    if (!back) continue;
-    out.changed.push(back);
-    out.returned += 1;
+  for (const u of unopened) {
+    await guard(u.companyId, async () => {
+      const back = await scope((tx) => takeBack(tx, u.id, late));
+      if (!back) return;
+      out.changed.push(back);
+      out.returned += 1;
+    });
   }
   if (online.length === 0) return out;
 
   const waiting = await scope((tx) =>
-    tx.execute<{ id: string }>(sql`
-      select q.id from ${queues} q
+    tx.execute<{ id: string; company_id: string }>(sql`
+      select q.id, q.company_id from ${queues} q
       join ${conversations} c on c.queue_id = q.id and ${waitingFree}
-      where q.company_id = ${t.companyId} and q.auto_assign
+      where q.auto_assign
       group by q.id order by min(c.last_message_at), q.id`),
   );
-  // one conversation per person per sweep, whatever the queue (criterion 22)
+  // one conversation per person per sweep, whatever the queue or company (criterion 22)
   const served: string[] = [];
   for (const q of [...waiting]) {
-    for (;;) {
-      const at = new Date(now.getTime() + served.length);
-      const given = await scope((tx) =>
-        giveNext(
-          tx,
-          q.id,
-          online.filter((u) => !served.includes(u)),
-          now,
-          at,
-        ),
-      );
-      if (!given) break;
-      served.push(given.userId);
-      out.changed.push(given.changed);
-      out.assigned += 1;
-    }
+    await guard(q.company_id, async () => {
+      for (;;) {
+        const at = new Date(now.getTime() + served.length);
+        const free = online.filter((u) => !served.includes(u));
+        const given = await scope((tx) => giveNext(tx, q.id, free, now, at));
+        if (!given) return;
+        served.push(given.userId);
+        out.changed.push(given.changed);
+        out.assigned += 1;
+      }
+    });
   }
   return out;
 }
@@ -545,7 +572,7 @@ async function giveNext(
         eq(users.receiving, true),
         worksThere,
         sql`(select count(*) from ${conversations} o where o.company_id = ${q.companyId} and o.status = 'open' and o.owner_user_id = ${queueMembers.userId}) < ${q.maxOpen}`,
-        sql`(select count(*) from ${conversations} o where o.company_id = ${q.companyId} and o.auto_assigned_at is not null and o.owner_user_id = ${queueMembers.userId}) < ${UNOPENED_MAX}`,
+        sql`(select count(*) from ${conversations} o where o.auto_assigned_at is not null and o.owner_user_id = ${queueMembers.userId}) < ${UNOPENED_MAX}`,
       ),
     )
     .orderBy(sql`${queueMembers.lastAssignedAt} asc nulls first`, asc(users.id));
