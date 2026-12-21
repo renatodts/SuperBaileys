@@ -1,5 +1,5 @@
 /**
- * Rules of drag-to-reorder (38-base-components, AD-055), kept out of the component so vitest
+ * Rules of drag-to-reorder (40-base-components, AD-056), kept out of the component so vitest
  * reaches them. `SortableList` (`sortable.tsx`) feeds pointer and key input here.
  */
 
@@ -53,7 +53,7 @@ export function keyMove(index: number, key: string, count: number): number | nul
   }
 }
 
-/** The id the moved item follows after the move (`null` = first): the api's `after` (AD-055). */
+/** The id the moved item follows after the move (`null` = first): the api's `after` (AD-056). */
 export function afterOf(ids: readonly string[], from: number, to: number): string | null {
   const next = moveItem(ids, from, to);
   const at = next.indexOf(ids[from] as string);

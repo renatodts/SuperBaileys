@@ -92,7 +92,7 @@ const fieldPatch = z
     label: z.string().max(200).optional(),
     options: z.array(z.string().max(200)).max(200).optional(),
     move: z.enum(['up', 'down']).optional(),
-    // 38-base-components criterion 10 (AD-055): the field it lands after, null = first
+    // 40-base-components criterion 10 (AD-056): the field it lands after, null = first
     after: z.string().uuid().nullable().optional(),
   })
   .strict();

@@ -202,22 +202,22 @@ An admin reorders the stages in "Edit stages" by dragging, by finger or with the
 
 - Q1 scope: "ACCEPT ... Condition: the backlog item must be updated in the same delivery to point at audit.md and list findings 7-14, so the deferred work is not lost." - Assumptions / criterion 15
 - Q2 own drag code: "ACCEPT ... Condition: SortableList's API must be generic (rows, a key per row, an onMove(id, after) callback, render-prop rows) so the Builder and Canvas can reuse it without changes." - door 2 / Assumptions
-- Q3 contract: "ACCEPT ... Condition: the old `move` field stays working until every caller in the panel uses `after`. Remove it only in a later change." - door 1 / AD-055
+- Q3 contract: "ACCEPT ... Condition: the old `move` field stays working until every caller in the panel uses `after`. Remove it only in a later change." - door 1 / AD-056
 - Q4 side panel: "ACCEPT as specified ... (a) If the window crosses 820 px while the panel is open (rotation, resize), the panel switches between docked and sheet without losing what was typed. (b) If the user clicks "Editar" on another field while the panel holds unsaved changes, they are never discarded silently. Either ask first or keep the current form. (c) While docked, the list beside it must stay readable at 1280 px with no horizontal page scroll." - criterion 9 / Must never
 - Q5 breakpoint: "ACCEPT ... Conditions: the scrolling row is the only thing that scrolls sideways (never the page), and the active item is scrolled into view" - criterion 11
 - Q6 optimistic order: "ACCEPT. Condition: while one move request is running, that list's handles do not start a new drop" - criterion 3 / Must never
 - Q7 must never: "ACCEPT the table, with three rows added: 1. Text typed in a side panel is lost without warning [...] 2. Two reorders overlap and the final order differs from what the screen shows [...] 3. Starting a drag on a stage saves a half-typed rename by accident or drops it [...]" - Must never / criteria 1, 3, 9
-- Q8 differences: "CONFIRMED" for each of the four rows - AD-055
+- Q8 differences: "CONFIRMED" for each of the four rows - AD-056
 - Q9 copy: "Movendo <nome>. Use as setas para mover e Espaço ou Enter para soltar. Esc cancela." / "Posição <i> de <n>" / "A lista mudou enquanto você movia o item. Confira a ordem e tente de novo." / "the Card descriptions on the AI agent page must guide the user and never explain the tool's business rules" - criteria 3, 4, 14
 
 ## Differences from the source
 
 | Source shows                                | Product shows                                  | Confirmed  |
 | ------------------------------------------- | ---------------------------------------------- | ---------- |
-| ← and → buttons on each stage               | a drag handle per stage                        | y - AD-055 |
-| ↑ and ↓ buttons on each field               | a drag handle per field                        | y - AD-055 |
-| the field edit form inline in the table row | the edit form in a side panel                  | y - AD-055 |
-| Bots tabs wrapping in rows                  | a side list (wide) / one scrolling row (phone) | y - AD-055 |
+| ← and → buttons on each stage               | a drag handle per stage                        | y - AD-056 |
+| ↑ and ↓ buttons on each field               | a drag handle per field                        | y - AD-056 |
+| the field edit form inline in the table row | the edit form in a side panel                  | y - AD-056 |
+| Bots tabs wrapping in rows                  | a side list (wide) / one scrolling row (phone) | y - AD-056 |
 
 ## Sources
 

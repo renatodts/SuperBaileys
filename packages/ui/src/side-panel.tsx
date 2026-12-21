@@ -18,7 +18,7 @@ export interface SidePanelProps {
 }
 
 /**
- * A panel beside the content (38-base-components, AD-055): docked and non-modal above 820 px,
+ * A panel beside the content (40-base-components, AD-056): docked and non-modal above 820 px,
  * so the page next to it stays usable, and a modal sheet from the right at 820 px or less. One
  * `<dialog>` switches between `show()` and `showModal()` without remounting its content, so what
  * was typed survives a rotation or a resize. Focus goes to the panel when it opens and back to

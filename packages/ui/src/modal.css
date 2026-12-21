@@ -1,4 +1,4 @@
-/* Modal dialog (05; title bar and footer since 38-base-components, AD-055). Tokens come from apps/web/app/base.css. */
+/* Modal dialog (05; title bar and footer since 40-base-components, AD-056). Tokens come from apps/web/app/base.css. */
 .modal {
   color: var(--ink);
   width: min(430px, 92vw);

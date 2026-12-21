@@ -688,8 +688,8 @@ async function loadStageLocked(tx: Tx, actor: Actor, id: string) {
 
 /**
  * `PATCH /stages/:id` (criterion 28): rename, swap with the neighbour on the left or right
- * (`move`, kept for old callers), or place right after another stage (`after`, 38-base-components
- * criterion 5, AD-055).
+ * (`move`, kept for old callers), or place right after another stage (`after`, 40-base-components
+ * criterion 5, AD-056).
  */
 export async function updateStage(
   tx: Tx,

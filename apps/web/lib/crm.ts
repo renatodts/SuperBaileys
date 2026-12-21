@@ -179,7 +179,7 @@ export function crmErrorText(code: string | undefined, body?: Record<string, unk
       return 'Já existe uma etiqueta com esse nome nesta empresa.';
     case 'field_exists':
       return 'Já existe um campo com essa chave nesta empresa.';
-    // 38-base-components criterion 4 (AD-055)
+    // 40-base-components criterion 4 (AD-056)
     case 'order_changed':
       return 'A lista mudou enquanto você movia o item. Confira a ordem e tente de novo.';
     case 'limit_reached':

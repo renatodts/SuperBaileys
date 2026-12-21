@@ -397,6 +397,12 @@ describe('35-mcp-servers S3: global servers and hidden items', () => {
 
   it('a master hides a global server for the agency; others get 403 (25, 28)', async () => {
     expect((await (await as('Bruno')).get('/agency-ai-hidden')).statusCode).toBe(403);
+    expect((await (await as('Bruno')).get('/agency-ai-hidden/tools')).statusCode).toBe(403);
+    const tools = (await (await as('Mara')).get('/agency-ai-hidden/tools')).json();
+    expect(tools.find((t: { id: string }) => t.id === 'calculadora')).toMatchObject({
+      label: 'Calculadora',
+      hidden: false,
+    });
     const mara = await as('Mara');
     const bad = await mara.put('/agency-ai-hidden', { mcp: ['nope'], skills: [], tools: [] });
     expect(bad.statusCode).toBe(400);
