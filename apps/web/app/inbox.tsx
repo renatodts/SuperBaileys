@@ -1034,7 +1034,7 @@ function Chat({
                 {o.kind === 'all' ? (
                   <span className="muted"> mencionar todos do grupo</span>
                 ) : (
-                  o.phone && <span className="muted"> {o.phone}</span>
+                  o.phone && o.phone !== o.label && <span className="muted"> {o.phone}</span>
                 )}
               </div>
             ))}
