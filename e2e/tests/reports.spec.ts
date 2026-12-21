@@ -64,6 +64,9 @@ test('an admin reads the bot report per flow and period (criteria 18-21)', async
 
   // a refused custom period keeps the last report (criterion 19)
   await page.getByLabel('Período').selectOption('custom');
+  // in a custom period the grouping still reloads the report (review F2)
+  await page.getByLabel('Agrupar por').selectOption({ label: 'Fluxo de entrada' });
+  await expect(table.getByRole('row', { name: /Triagem/ })).toContainText('43%');
   await page.getByLabel('De', { exact: true }).fill('2026-12-10');
   await page.getByLabel('Até', { exact: true }).fill('2026-12-01');
   await page.getByRole('button', { name: 'Aplicar' }).click();
@@ -101,7 +104,7 @@ test('an admin sets "Voltar a atender depois de" in the agent editor (criterion 
   await expect(field).toHaveValue('0');
   await field.fill('6');
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
-  await expect(page.getByText('Salvo.')).toBeVisible();
+  await expect(page.getByText('Salvo.', { exact: true })).toBeVisible();
   const saved = await page.request.get(`/api/bot-agents/${id}`);
   expect(((await saved.json()) as { reentryHours: number }).reentryHours).toBe(6);
 });

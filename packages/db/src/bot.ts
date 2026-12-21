@@ -1285,14 +1285,25 @@ export async function botOnTimeout(
       return none();
     }
     if (!(await windowOpen(tx, c, agent, now))) return none();
-    // the newest customer message is the turn's input, so a retry of it is not answered again
-    const [latest] = await tx
+    // every customer message since the trigger: one that asked for a person is answered as a
+    // handoff even when another came after it (33-bot-fixes-reports criterion 2, review F1);
+    // the newest is the turn's input, so a retry of it is not answered again
+    const since = await tx
       .select({ id: messages.id, text: messages.text, payload: messages.payload })
       .from(messages)
-      .where(and(eq(messages.conversationId, c.id), eq(messages.direction, 'in')))
-      .orderBy(desc(messages.createdAt))
-      .limit(1);
-    const input = (latest?.text ?? (latest?.payload as { caption?: string })?.caption ?? '').trim();
+      .where(
+        and(
+          eq(messages.conversationId, c.id),
+          eq(messages.direction, 'in'),
+          gte(messages.createdAt, trigger.createdAt),
+        ),
+      )
+      .orderBy(desc(messages.createdAt));
+    const textOf = (m: (typeof since)[number]) =>
+      (m.text ?? (m.payload as { caption?: string } | null)?.caption ?? '').trim();
+    const latest = since[0];
+    const asked = since.find((m) => wantsHuman(textOf(m), agent.handoffKeywords));
+    const input = asked ? textOf(asked) : latest ? textOf(latest) : '';
     return startRun(tx, c, agent, contact, latest?.id ?? trigger.id, input);
   });
 }
