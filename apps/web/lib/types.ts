@@ -78,7 +78,7 @@ export interface TimelineItem {
   /** 27-audio-transcription: the audio's transcript, null when none */
   transcript: { status: 'pending' | 'done' | 'failed'; text?: string; reason?: string } | null;
   canTranscribe: boolean;
-  /** 42-bot-typing: a planned bot message's typing and send times, while planned */
+  /** 43-bot-typing: a planned bot message's typing and send times, while planned */
   botSay?: { typingAt: string; dueAt: string } | null;
   location: { latitude: number; longitude: number } | null;
   quoted: { id: string; text: string | null } | null;

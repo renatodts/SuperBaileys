@@ -190,7 +190,7 @@ describe('the bot in the worker', () => {
     expect(order).toEqual(['humano', 'bot']);
   });
 
-  it('"Simular atendente": typing first, then each message on the send queue (42-bot-typing criteria 5, 7, 8)', async () => {
+  it('"Simular atendente": typing first, then each message on the send queue (43-bot-typing criteria 5, 7, 8)', async () => {
     await setSimulate(true);
     try {
       const inbound = queue(WA_QUEUES.inbound);

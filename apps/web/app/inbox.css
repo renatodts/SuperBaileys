@@ -877,7 +877,7 @@ button.link {
 .contact-panel .group-bot button {
   align-self: flex-start;
 }
-/* 42-bot-typing criterion 14: a planned bot message waiting or "typing". */
+/* 43-bot-typing criterion 14: a planned bot message waiting or "typing". */
 .bubble .foot .bot-say {
   font-style: italic;
 }

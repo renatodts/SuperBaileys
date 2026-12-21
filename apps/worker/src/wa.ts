@@ -318,7 +318,7 @@ export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOption
 }
 
 /**
- * A planned message (42-bot-typing criterion 5): `bot.say` typing at `typingAt` and every 8 s
+ * A planned message (43-bot-typing criterion 5): `bot.say` typing at `typingAt` and every 8 s
  * while more than 10 s remain, and `send` at `dueAt`. Job ids dedupe a re-plan of a retry.
  */
 async function scheduleSay(
@@ -350,7 +350,7 @@ async function scheduleSay(
 }
 
 /**
- * `bot.say` (42-bot-typing criteria 7, 8, 10-12): the guard runs under the conversation lock; a
+ * `bot.say` (43-bot-typing criteria 7, 8, 10-12): the guard runs under the conversation lock; a
  * send is queued with the message's `clientMessageId` first and marked after, so a crash between
  * the two re-queues the same id (AD-011) instead of losing the message.
  */

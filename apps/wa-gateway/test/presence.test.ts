@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { Session } from '../src/session.js';
 import { createHarness, FakeSocket, type Harness, targetOf, waitFor } from './harness.js';
 
-// 42-bot-typing criterion 13: the lock holder turns `wa.presence` into one chat state, never
+// 43-bot-typing criterion 13: the lock holder turns `wa.presence` into one chat state, never
 // `available`, and drops a stale one.
 
 let h: Harness;

@@ -34,7 +34,7 @@ export interface SocketLike {
   updateMediaMessage(message: WAMessage): Promise<WAMessage>;
   /** Sends read receipts (07-read-receipts criterion 11); never changes presence. */
   readMessages(keys: WAMessageKey[]): Promise<void>;
-  /** A chat state in one chat (42-bot-typing criterion 13); never `available`. */
+  /** A chat state in one chat (43-bot-typing criterion 13); never `available`. */
   sendPresenceUpdate(state: 'composing' | 'paused', jid: string): Promise<void>;
   /** Every group the number is in (24-wa-groups criterion 10). */
   groupFetchAllParticipating(): Promise<Record<string, GroupMetadata>>;

@@ -89,7 +89,7 @@ export interface AgentDetail extends AgentItem {
   flow: Flow;
   maxMessages: number;
   reentryHours: number;
-  /** "Simular atendente" (42-bot-typing criterion 15). */
+  /** "Simular atendente" (43-bot-typing criterion 15). */
   simulate: { on: boolean; minSeconds: number; maxSeconds: number };
   handoffKeywords: string[];
   companyNumbers: { id: string; label: string; agentId: string | null }[];

@@ -366,7 +366,7 @@ export class Session {
     );
     this.readWorker.on('error', (err) => this.log.warn({ err }, 'read worker error'));
 
-    // "typing…" of a planned bot message (42-bot-typing criterion 13): own queue, no limiter.
+    // "typing…" of a planned bot message (43-bot-typing criterion 13): own queue, no limiter.
     this.presenceWorker = new Worker(
       waPresenceQueueName(this.target.id),
       (job) => this.processPresence(job),
@@ -812,7 +812,7 @@ export class Session {
   }
 
   /**
-   * A chat state for one chat (42-bot-typing criterion 13): `composing` or `paused` only, never
+   * A chat state for one chat (43-bot-typing criterion 13): `composing` or `paused` only, never
    * `available` (that would stop the business phone's notifications). A stale or undeliverable
    * one is dropped: "typing" after the fact is worse than none.
    */

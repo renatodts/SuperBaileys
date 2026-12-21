@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
-// 42-bot-typing in the browser (criteria 14, 15): an admin turns "Simular atendente" on in a flow
+// 43-bot-typing in the browser (criteria 14, 15): an admin turns "Simular atendente" on in a flow
 // agent, a refused range shows the error, and the chat shows planned bot replies waiting, typing,
 // and one the bot stopped (seeded).
 

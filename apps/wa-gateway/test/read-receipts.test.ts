@@ -138,7 +138,7 @@ describe('read receipts in the gateway', () => {
     await queue.close();
   });
 
-  // 42-bot-typing (AD-058) narrows this claim: chat states (`composing`, `paused`) to one chat are
+  // 43-bot-typing (AD-059) narrows this claim: chat states (`composing`, `paused`) to one chat are
   // allowed; the number itself is never marked `available`
   it('keeps the number offline: markOnlineOnConnect false and never an available presence (criterion 13a)', () => {
     const socketSrc = readFileSync(new URL('../src/socket.ts', import.meta.url), 'utf8');

@@ -69,7 +69,7 @@ export interface AgentDetail extends AgentItem {
   maxMessages: number;
   /** "Voltar a atender depois de" (33-bot-fixes-reports criterion 12, AD-050). */
   reentryHours: number;
-  /** "Simular atendente" (42-bot-typing criterion 2). */
+  /** "Simular atendente" (43-bot-typing criterion 2). */
   simulate: { on: boolean; minSeconds: number; maxSeconds: number };
   handoffKeywords: string[];
   /** Every number of the company, for the link checklist (criterion 6). */

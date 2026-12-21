@@ -564,7 +564,7 @@ export async function enqueueHistoryFetch(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Presence (42-bot-typing door 3, AD-058): "typing…" in one chat, sent by the number's gateway.
+// Presence (43-bot-typing door 3, AD-059): "typing…" in one chat, sent by the number's gateway.
 
 /** One presence queue per number, consumed only by the lock holder, outside the send limiter. */
 export const waPresenceQueueName = (numberId: string) => `wa-presence-${numberId}`;

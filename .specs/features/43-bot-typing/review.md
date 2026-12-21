@@ -1,15 +1,15 @@
 verified_sha: ab6eaaacfd7d7832b5229b10fe9a77fc342292ed
 
-# Review: 42-bot-typing ("Simular atendente")
+# Review: 43-bot-typing ("Simular atendente")
 
 **Verdict: changes requested (two `differs`, no behaviour bug confirmed).** The engine work (planning, guard, cancel paths, presence, counting, panel lines) does what the request, the Ingest refinement and the PO proxy's Answers ask, and every `## Must never` row holds on the paths read. Two things differ from the approved plan: the docs commit deleted the plan's body, and the `paused` presence on cancel (Answers: "Optional, taken") was never built.
 
-Scope: `git diff de6b95b..HEAD` (4665970, b029441, ab6eaaa); nothing uncommitted. The spec was read from `git show 4665970:.specs/features/42-bot-typing/plan.md`, because HEAD no longer has it (finding 1). `packages/db/test/bot-say.test.ts`: 22/22 passed at this sha.
+Scope: `git diff de6b95b..HEAD` (4665970, b029441, ab6eaaa); nothing uncommitted. The spec was read from `git show 4665970:.specs/features/43-bot-typing/plan.md`, because HEAD no longer has it (finding 1). `packages/db/test/bot-say.test.ts`: 22/22 passed at this sha.
 
 ## Findings
 
-1. **differs - the approved plan's body was deleted in HEAD.** Commit ab6eaaa ("docs: Simular atendente in README…") cut `.specs/features/42-bot-typing/plan.md` from 261 lines to 9. Only the header lines are left (Approved, Break the plan, Side effects check, Docs check). Problem, Must never, External behavior, Shape, Surface, Landing, Side effects, Criteria, Out of scope, Assumptions, `## Answers` and Sources are all gone. Evidence: `git show ab6eaaa --stat` shows `plan.md | 256 +----`, and `wc -l` gives 9 at HEAD and 261 at 4665970/b029441. The plan's own header and AD-058 cite criteria 3a, 6a-6c, 9, 10 and 12a, and PO Q1-Q6, that no longer exist in the repository. The fix pass and later features (the Builder catalog) would read a spec with no criteria. Restore the body from 4665970.
-2. **differs - no `paused` presence after a cancel.** The `## Answers` say: "Optional, taken: on cancel send presence `paused` (never `available`) - criterion 13". Criterion 13 says: "`composing`, or `paused` after a cancel". AD-058 also claims states `composing`/`paused`. But nothing ever queues `paused`:
+1. **differs - the approved plan's body was deleted in HEAD.** Commit ab6eaaa ("docs: Simular atendente in README…") cut `.specs/features/43-bot-typing/plan.md` from 261 lines to 9. Only the header lines are left (Approved, Break the plan, Side effects check, Docs check). Problem, Must never, External behavior, Shape, Surface, Landing, Side effects, Criteria, Out of scope, Assumptions, `## Answers` and Sources are all gone. Evidence: `git show ab6eaaa --stat` shows `plan.md | 256 +----`, and `wc -l` gives 9 at HEAD and 261 at 4665970/b029441. The plan's own header and AD-059 cite criteria 3a, 6a-6c, 9, 10 and 12a, and PO Q1-Q6, that no longer exist in the repository. The fix pass and later features (the Builder catalog) would read a spec with no criteria. Restore the body from 4665970.
+2. **differs - no `paused` presence after a cancel.** The `## Answers` say: "Optional, taken: on cancel send presence `paused` (never `available`) - criterion 13". Criterion 13 says: "`composing`, or `paused` after a cancel". AD-059 also claims states `composing`/`paused`. But nothing ever queues `paused`:
    - `botSayStep` always returns `presence: null` on `cancelled`.
    - `cancelSays` (called from `setOwner`, `endRun` and the phone path) queues nothing.
    - `processBotSay` hard-codes `state: 'composing'`.
