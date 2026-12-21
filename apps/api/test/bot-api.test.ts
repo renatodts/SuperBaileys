@@ -174,7 +174,7 @@ describe('bot agents through the api', () => {
       entry: { mode: 'always' },
     });
     expect(got.flow.start).toBe('boas-vindas');
-    expect(got.companyNumbers.map((n: { label: string }) => n.label)).toEqual(['Balcão']);
+    expect(got).toMatchObject({ numbers: [], groups: [] });
     // attendants read the list without manage rights (criterion 1)
     const list = (await ana.get('/bot-agents')).json();
     expect(list).toMatchObject({ canManage: false, items: [{ id: agentId, active: false }] });
@@ -200,7 +200,7 @@ describe('bot agents through the api', () => {
     ).toBe(403);
   });
 
-  it('activates, sets entry hours and links a number of its company only (5, 6, 32)', async () => {
+  it('activates and sets entry hours (5, 32)', async () => {
     const bruno = await as('bruno');
     expect((await bruno.patch(`/bot-agents/${agentId}`, { active: true })).statusCode).toBe(200);
     const hours = await bruno.patch(`/bot-agents/${agentId}`, {
@@ -211,16 +211,77 @@ describe('bot agents through the api', () => {
       entry: { mode: 'always', timezone: 'Mars/Base' },
     });
     expect(badTz.statusCode).toBe(400);
-    expect(
-      (await bruno.put(`/bot-agents/${agentId}/numbers`, { numberIds: [id.ny] })).statusCode,
-    ).toBe(422);
-    const linked = await bruno.put(`/bot-agents/${agentId}/numbers`, { numberIds: [id.nx] });
-    expect(linked.json()).toEqual({ numbers: [{ id: id.nx, label: 'Balcão' }] });
-    const numbers = (await bruno.get('/numbers')).json() as {
-      id: string;
-      botAgent: { name: string } | null;
-    }[];
-    expect(numbers.find((n) => n.id === id.nx)?.botAgent?.name).toBe('Atende');
+  });
+
+  it('a number chooses its one flow (54-number-bot criteria 1, 3, 4)', async () => {
+    const bruno = await as('bruno');
+    const botOf = async () =>
+      ((await bruno.get('/numbers')).json() as { id: string; botAgent: unknown }[]).find(
+        (n) => n.id === id.nx,
+      )?.botAgent;
+    const nowhere = '00000000-0000-4000-8000-000000000000';
+    const put = async (who: string, number: string, agent: unknown) =>
+      (await (await as(who)).put(`/numbers/${number}/bot`, { agentId: agent })).statusCode;
+    // who may not manage the number learns nothing about flows
+    expect(await put('ana', id.nx, nowhere)).toBe(403);
+    expect(await put('olga', id.nx, nowhere)).toBe(404);
+    expect(await put('bruno', id.ny, agentId)).toBe(404);
+    expect(await put('bruno', id.nx, undefined)).toBe(400);
+    const [foreign] = await withSystem(owner.db, (tx) =>
+      tx
+        .insert(schema.botAgents)
+        .values({ agencyId: id.agency, companyId: id.y, name: 'De outra', flow: {} })
+        .returning(),
+    );
+    for (const agent of [nowhere, foreign?.id]) {
+      const res = await bruno.put(`/numbers/${id.nx}/bot`, { agentId: agent });
+      expect([res.statusCode, res.json()]).toEqual([422, { error: 'invalid_agent' }]);
+    }
+    expect(await botOf()).toBeNull();
+
+    events.length = 0;
+    expect(await put('bruno', id.nx, agentId)).toBe(204);
+    expect(await botOf()).toEqual({ id: agentId, name: 'Atende', active: true });
+    await waitFor(() => events.some((e) => e.kind === 'number'));
+    expect(events.some((e) => e.kind === 'number')).toBe(true);
+    // a choice that ends a conversation's run tells the inbox
+    await withSystem(owner.db, async (tx) => {
+      await tx.insert(schema.botRuns).values({
+        agencyId: id.agency,
+        companyId: id.x,
+        conversationId: id.conv,
+        agentId,
+        agentName: 'Atende',
+        flowVersion: 1,
+        state: { stepId: 'menu', vars: {}, answers: [], retries: 0 },
+      });
+    });
+    events.length = 0;
+    expect(await put('bruno', id.nx, null)).toBe(204);
+    await waitFor(() => events.some((e) => e.kind === 'message' && e.conversationId === id.conv));
+    expect(events.some((e) => e.kind === 'message' && e.conversationId === id.conv)).toBe(true);
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(schema.conversations)
+        .set({ status: 'open', ownerType: 'bot', botHold: false })
+        .where(eq(schema.conversations.id, id.conv)),
+    );
+    expect(await put('bruno', id.nx, agentId)).toBe(204);
+    // the page of the flow no longer sets numbers
+    const old = await bruno.put(`/bot-agents/${agentId}/numbers`, { numberIds: [] });
+    expect(old.statusCode).toBe(404);
+    expect((await bruno.get(`/bot-agents/${agentId}`)).json().numbers).toEqual([
+      { id: id.nx, label: 'Balcão' },
+    ]);
+
+    // the Numbers page shows whether the flow is on, so both switches reach it
+    for (const active of [false, true]) {
+      events.length = 0;
+      await bruno.patch(`/bot-agents/${agentId}`, { active });
+      expect(await botOf()).toMatchObject({ active });
+      await waitFor(() => events.some((e) => e.kind === 'number'));
+      expect(events.some((e) => e.kind === 'number')).toBe(true);
+    }
   });
 
   it('"Testar" runs the edited flow and writes nothing; attendants 403 (33, 34, 37)', async () => {

@@ -110,6 +110,15 @@ describe('Auditoria sentences', () => {
     expect(s('bot_agent.numbers', { name: 'Recepção', linked: ['Loja'], unlinked: [] })).toBe(
       'Renato mudou os números do bot Recepção: ligou Loja',
     );
+    expect(s('number.bot', { label: 'Loja', agent: 'Recepção', from: null })).toBe(
+      'Renato escolheu o bot Recepção para o número Loja',
+    );
+    expect(s('number.bot', { label: 'Loja', agent: 'Vendas', from: 'Recepção' })).toBe(
+      'Renato trocou o bot do número Loja: de Recepção para Vendas',
+    );
+    expect(s('number.bot', { label: 'Loja', agent: null, from: 'Vendas' })).toBe(
+      'Renato tirou o bot Vendas do número Loja',
+    );
     expect(s('contact.bot', { from: false, to: true })).toBe(
       'Renato marcou "Não usar bot" em um contato',
     );
