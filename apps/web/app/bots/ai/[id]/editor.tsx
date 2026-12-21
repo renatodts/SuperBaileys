@@ -1,5 +1,6 @@
 'use client';
 
+import { Card } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
   type AiAgentDetail,
@@ -237,8 +238,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
         )}
         <div className="flow-layout">
           <div className="agent-column">
-            <section className="bot-box" aria-label="Configuração">
-              <h2>Configuração</h2>
+            <Card title="Configuração" className="agent-card">
               <div className="bot-grid">
                 <label>
                   Nome
@@ -310,7 +310,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                 </label>
               </div>
               <p className="muted">{LGPD_NOTICE}</p>
-            </section>
+            </Card>
             <AgentTools
               companyId={agent.companyId}
               value={draft.choice}

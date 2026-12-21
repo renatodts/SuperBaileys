@@ -1,5 +1,6 @@
 'use client';
 
+import { Card } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { api } from '../../../../lib/client';
 import {
@@ -53,8 +54,7 @@ export function AgentMcpTools({
   const orphans = saved.filter((p) => !listed.has(pickKey(p)) && ticked.has(pickKey(p)));
 
   return (
-    <section className="bot-box agent-mcp" aria-label="Ferramentas MCP">
-      <h2>Ferramentas MCP</h2>
+    <Card title="Ferramentas MCP" className="agent-card agent-mcp">
       <p className="muted">
         Ferramentas de servidores MCP cadastrados em <a href="/bots/mcp">Bots › MCPs</a>. Até{' '}
         {MCP_TOOLS_PER_AGENT}. O servidor recebe o que o agente enviar, inclusive dados que o
@@ -119,6 +119,6 @@ export function AgentMcpTools({
           ))}
         </fieldset>
       )}
-    </section>
+    </Card>
   );
 }
