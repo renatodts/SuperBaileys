@@ -14,6 +14,7 @@ import {
   mediaResponseType,
   type OutgoingMedia,
   postMessage,
+  queueTranscription,
   requestMediaFetch,
   schema,
   type Tx,
@@ -37,6 +38,7 @@ import {
   ConverterBusyError,
 } from './ffmpeg.js';
 import type { Auth } from './session.js';
+import { enqueueTranscript } from './transcription-routes.js';
 
 /** Where files live and how audio is converted (04-inbox-media, AD-020, AD-021). */
 export interface MediaDeps {
@@ -319,6 +321,11 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: MediaRouteContext
             },
             ctx.queuePrefix ? { prefix: ctx.queuePrefix } : {},
           );
+        }
+        // a sent audio is transcribed like a received one (27-audio-transcription criterion 21)
+        if (result.messageId && (outgoing?.kind ?? '') === 'audio') {
+          const job = await scoped(auth, (tx) => queueTranscription(tx, result.messageId));
+          await enqueueTranscript(ctx.redis, job, ctx.queuePrefix);
         }
         await ctx.publish({ ...result.changed, kind: 'message' });
         const page = await scoped(auth, (tx) => listMessages(tx, id));

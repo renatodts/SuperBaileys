@@ -66,6 +66,7 @@ import {
   waNumbers,
 } from './schema.js';
 import { withTenant } from './tenant.js';
+import { audioNotReady, transcriptText } from './transcription.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
 // The "Chat com IA" turn (16-ai-step, AD-036). The worker's `bot-ai` job calls `prepareAiTurn`,
@@ -127,7 +128,11 @@ export interface AiCall {
 }
 
 export type Prepared =
-  { kind: 'skip' } | { kind: 'done'; outcome: BotOutcome } | { kind: 'call'; call: AiCall };
+  | { kind: 'skip' }
+  /** 27-audio-transcription criterion 19: a customer audio of this turn is not transcribed yet. */
+  | { kind: 'wait' }
+  | { kind: 'done'; outcome: BotOutcome }
+  | { kind: 'call'; call: AiCall };
 
 type Conversation = Awaited<ReturnType<typeof lockConversation>> & object;
 type Run = Awaited<ReturnType<typeof activeRun>> & object;
@@ -272,6 +277,8 @@ export async function prepareAiTurn(
       return done({ ...none(), changed: changedOf(c) });
     }
     const { agent, contact, group } = who;
+    // wait for what the customer said in an audio, at most 30 s from its arrival (criterion 19)
+    if (await audioNotReady(tx, c.companyId, c.id)) return { kind: 'wait' };
     const groupPart = group ? { group } : {};
     const current = await flowOfRun(tx, run, agent);
     const state = run.state as RunState;
@@ -396,6 +403,7 @@ export async function contextOf(tx: Tx, conversationId: string): Promise<Context
       kind: messages.kind,
       text: messages.text,
       payload: messages.payload,
+      deletedAt: messages.deletedAt,
     })
     .from(messages)
     .where(
@@ -414,6 +422,7 @@ export async function contextOf(tx: Tx, conversationId: string): Promise<Context
     kind: m.kind,
     text: m.text,
     caption: (m.payload as { caption?: string } | null)?.caption ?? null,
+    transcript: transcriptText(m.kind, m.payload, !!m.deletedAt),
   }));
 }
 
@@ -424,6 +433,7 @@ async function groupContextOf(tx: Tx, c: Conversation, run: Run): Promise<Contex
     kind: m.kind,
     text: m.text,
     caption: (m.payload as { caption?: string } | null)?.caption ?? null,
+    transcript: transcriptText(m.kind, m.payload, !!m.deletedAt),
   }));
 }
 

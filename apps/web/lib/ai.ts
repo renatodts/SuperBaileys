@@ -17,6 +17,8 @@ export interface Connection {
   keyHint: string | null;
   defaultModel: string | null;
   monthlyTokensPerCompany: number;
+  /** 27-audio-transcription criterion 25 */
+  monthlyAudioMinutesPerCompany: number;
   agents: number;
   updatedAt: string;
   keyDropped?: boolean;
@@ -37,6 +39,9 @@ export interface UsageRow {
   promptTokens: number;
   completionTokens: number;
   budget: number | null;
+  /** 27-audio-transcription criterion 25 */
+  audioSeconds: number;
+  audioLimitMinutes: number | null;
 }
 
 export interface AiAgentItem {
@@ -165,6 +170,8 @@ export function aiErrorText(
       return 'A chave tem espaços ou é longa demais.';
     case 'invalid_budget':
       return 'O limite mensal vai de 0 a 1.000.000.000 tokens.';
+    case 'invalid_audio_minutes':
+      return 'O limite de áudio vai de 0 a 100.000 minutos.';
     case 'invalid_model':
       return 'Informe o modelo (até 200 caracteres, sem espaços).';
     case 'invalid_instructions':
@@ -190,6 +197,10 @@ export function aiErrorText(
     case 'empty_answer':
       return '(o modelo não respondeu com texto)';
     case 'connection_in_use':
+      // 27-audio-transcription: a company's transcription setting holds the connection too
+      if (Number(body.transcriptions ?? 0) > 0) {
+        return `Usada na transcrição de áudio de ${String(body.transcriptions)} empresa(s). Troque a conexão delas antes de excluir.`;
+      }
       return `Usada por ${String(body.agents ?? '')} agente(s). Troque a conexão deles antes de excluir.`;
     case 'no_connection':
       return 'Peça ao master da agência para adicionar uma conexão de IA.';

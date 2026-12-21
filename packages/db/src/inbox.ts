@@ -30,6 +30,12 @@ import {
   waNumbers,
 } from './schema.js';
 import { withTenant } from './tenant.js';
+import {
+  canTranscribe,
+  type TranscriptView,
+  transcriptionEnabled,
+  transcriptView,
+} from './transcription.js';
 
 // Rules of the shared inbox (03-inbox). Worker functions take the runtime pool and scope
 // themselves to the event's company; api functions take a transaction already opened by
@@ -1578,6 +1584,10 @@ export interface TimelineItem {
   text: string | null;
   caption: string | null;
   media: MediaView | null;
+  /** 27-audio-transcription criterion 5: the transcript of an audio, null when none or deleted. */
+  transcript: TranscriptView | null;
+  /** Criterion 23: "Transcrever" or "Tentar de novo" may be offered. */
+  canTranscribe: boolean;
   location: { latitude: number; longitude: number } | null;
   quoted: { id: string; text: string | null } | null;
   /** 14-forwarded: WhatsApp marked it forwarded; `many` from a score of 5 ("com frequência"). */
@@ -1629,10 +1639,15 @@ export async function listMessages(
   before?: string,
 ): Promise<{ items: TimelineItem[]; hasMore: boolean }> {
   const [c] = await tx
-    .select({ id: conversations.id, groupId: conversations.groupId })
+    .select({
+      id: conversations.id,
+      groupId: conversations.groupId,
+      companyId: conversations.companyId,
+    })
     .from(conversations)
     .where(eq(conversations.id, conversationId));
   if (!c) throw new InboxError(404, 'not_found');
+  const transcribing = await transcriptionEnabled(tx, c.companyId);
   const conds = [eq(messages.conversationId, conversationId)];
   if (before) {
     const [b] = await tx
@@ -1729,6 +1744,8 @@ export async function listMessages(
       text: deleted ? null : m.text,
       caption: deleted ? null : (p.caption ?? null),
       media: mediaView(m.id, m.kind, p.media, deleted),
+      transcript: transcriptView(m.kind, m.payload, deleted),
+      canTranscribe: transcribing && canTranscribe(m.kind, m.payload, deleted),
       location: p.location ?? null,
       quoted: p.quotedId
         ? {
