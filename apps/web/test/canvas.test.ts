@@ -259,7 +259,7 @@ describe('Testar light (criteria 11, 12)', () => {
 });
 
 describe('palette (criterion 6)', () => {
-  it('lists the approved blocks in order, Negócio coming soon', () => {
+  it('lists the approved blocks in order', () => {
     expect(PALETTE.map((t) => t.label)).toEqual([
       'Mensagem',
       'Pergunta',
@@ -273,6 +273,5 @@ describe('palette (criterion 6)', () => {
       'Encerrar',
       'Ir para outro bot',
     ]);
-    expect(PALETTE.filter((t) => t.soon).map((t) => t.type)).toEqual(['deal']);
   });
 });

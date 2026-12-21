@@ -151,6 +151,15 @@ export class FakeSocket implements SocketLike {
     this.wire.push(state);
   }
 
+  /** The number's privacy (AD-068); `null` answers as if WhatsApp did not reply. */
+  privacySettings: { last?: string; online?: string } | null = { last: 'all', online: 'all' };
+  privacyReads: boolean[] = [];
+  async privacy(force: boolean): Promise<{ last?: string; online?: string }> {
+    this.privacyReads.push(force);
+    if (!this.privacySettings) throw new Error('privacy boom');
+    return this.privacySettings;
+  }
+
   /** Phones WhatsApp knows (51-http-integrations); `null` answers as if it did not reply. */
   accounts: Record<string, { jid: string; lid: string | null }> | null = {};
   lookups: string[] = [];

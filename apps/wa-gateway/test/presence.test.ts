@@ -67,6 +67,23 @@ describe('presence in the gateway', () => {
     expect(sock.online).toEqual(['unavailable']);
   });
 
+  it('never goes online or types while the number hides its online (AD-068)', async () => {
+    const { n, sock } = await connected();
+    await waitFor(() => sock.online.length === 1);
+    sock.privacySettings = { last: 'contacts', online: 'match_last_seen' };
+    await presence(n, '5511888887777');
+    await new Promise((r) => setTimeout(r, 300));
+    expect(sock.presences).toEqual([]);
+    expect(sock.online).toEqual(['unavailable']);
+    // no answer from WhatsApp counts as hidden too
+    sock.privacySettings = null;
+    await presence(n, '5511888886666');
+    await new Promise((r) => setTimeout(r, 300));
+    expect(sock.presences).toEqual([]);
+    // the first read after connect asks WhatsApp again; Baileys' copy is used within 5 min
+    expect(sock.privacyReads).toContain(true);
+  });
+
   it('sends composing to the chat and nothing else (criterion 13)', async () => {
     const { n, sock } = await connected();
     await presence(n, '5511888887777');

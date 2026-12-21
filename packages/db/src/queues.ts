@@ -27,7 +27,7 @@ import {
 } from './schema.js';
 import { withTenant } from './tenant.js';
 
-// Queues or departments of a company and their round-robin (58-inbox-queues, AD-074). A queue is
+// Queues or departments of a company and their round-robin (58-inbox-queues, AD-076). A queue is
 // a filter, never a permission: it changes nothing in who sees or takes a conversation.
 
 export const QUEUES_PER_COMPANY = 50;
