@@ -548,6 +548,13 @@ describe('CRM tools in the worker (18-ai-tools S2)', () => {
       const job = await direct(phone(), 'quero 2 velas, meu email é ana@x.com');
       const r = await processBotAi(app.db, job, options());
       expect(r).toMatchObject({ status: 'reply', calls: 3 });
+      // the prompt tells the agent what it may save, by name, so it saves without being asked
+      const system = JSON.parse(provider.requests[0]?.body ?? '{}').messages[0].content;
+      expect(system).toContain('salve na mesma resposta, sem esperar pedido');
+      expect(system).toContain(
+        'Campos que você preenche com salvar_campo: E-mail, Data de nascimento.',
+      );
+      expect(system).toContain('Etiquetas que você põe com adicionar_etiqueta: Lead quente.');
       const first = toolResults(1);
       expect(first[0]).toBe('feito: Campo E-mail: ana@x.com');
       expect(first[1]).toBe('erro: campo não disponível. Campos: E-mail, Data de nascimento');

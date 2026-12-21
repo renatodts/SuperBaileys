@@ -66,6 +66,20 @@ async function pickedTags(tx: Tx, companyId: string, ids: readonly string[]) {
     .orderBy(asc(tags.name));
 }
 
+/** Labels of the picked fields ("Nome" for the name) and names of the picked tags, for the prompt. */
+export async function pickedNames(
+  tx: Tx,
+  companyId: string,
+  crm: { fields: readonly string[]; tags: readonly string[] },
+) {
+  const fields = (await pickedFields(tx, companyId, crm.fields)).map((f) => f.label);
+  if (crm.fields.includes(NAME_FIELD) && !fields.some((l) => l.toLowerCase() === 'nome')) {
+    fields.unshift('Nome');
+  }
+  const tagNames = (await pickedTags(tx, companyId, crm.tags)).map((t) => t.name);
+  return { fields, tags: tagNames };
+}
+
 async function openDeals(tx: Tx, contactId: string) {
   return tx
     .select({

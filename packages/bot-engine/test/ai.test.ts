@@ -4,8 +4,10 @@ import {
   aiTurn,
   answerTurn,
   checkFlow,
+  crmMemoryOf,
   DISCRETION_NOTICE,
   type Flow,
+  memoryPart,
   NO_NEW_CUSTOMER_MESSAGE,
   type RunContext,
   readAiAnswer,
@@ -259,6 +261,35 @@ describe('the model contract (criteria 6, 7, 10, 10a)', () => {
     ]) {
       expect(DISCRETION_NOTICE).toContain(must);
     }
+  });
+
+  it('asks for proactive CRM use only when a CRM tool is offered', () => {
+    expect(memoryPart(crmMemoryOf(['calculadora']))).toBeNull();
+    expect(memoryPart(undefined)).toBeNull();
+    const named = memoryPart(
+      crmMemoryOf(['ler_contato', 'salvar_campo', 'adicionar_etiqueta'], {
+        fields: ['Nome', 'Stack'],
+        tags: ['Full-stack'],
+      }),
+    );
+    expect(named).toContain('chame ler_contato uma vez antes de responder');
+    expect(named).toContain('salve na mesma resposta, sem esperar pedido');
+    expect(named).toContain('Campos que você preenche com salvar_campo: Nome, Stack.');
+    expect(named).toContain('Etiquetas que você põe com adicionar_etiqueta: Full-stack.');
+    // unknown names (the agent's "Testar"): generic wording, never a tool that is not offered
+    const unnamed = memoryPart(crmMemoryOf(['salvar_campo']));
+    expect(unnamed).not.toContain('ler_contato');
+    expect(unnamed).toContain('Use salvar_campo com o nome de campo que melhor descreva');
+    expect(unnamed).not.toContain('adicionar_etiqueta');
+    // known but empty lists: no list line at all
+    const empty = memoryPart(crmMemoryOf(['salvar_campo'], { fields: [], tags: [] }));
+    expect(empty).not.toContain('Campos que você preenche');
+    expect(empty).not.toContain('Use salvar_campo com');
+    const sys = systemPrompt('', step, {}, { tools: true, memory: crmMemoryOf(['salvar_campo']) });
+    expect(sys.indexOf('Memória do cliente:')).toBeLessThan(sys.indexOf(DISCRETION_NOTICE));
+    // one rule on saving: say nothing about it (no "Anotado!" in the discretion notice)
+    expect(sys).toContain('sem comentar que salvou');
+    expect(sys).not.toContain('Anotado');
   });
 
   it('keeps the last 30 messages, each cut at 2,000 characters', () => {

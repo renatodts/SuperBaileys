@@ -19,9 +19,8 @@ When this ships, a developer runs `pnpm install`, `pnpm infra:up` and `pnpm dev`
 apps (web, api, worker, wa-gateway) running against Postgres, Redis and an S3-compatible object
 store, with health checks green; an operator runs `docker compose up` on a fresh server, the
 database migrates itself, the first super-admin is created from environment variables, and the
-panel answers; and the factory refuses to push a commit to `main` unless typecheck, lint, tests
-and build pass locally (CI on GitHub re-runs them after the push as a signal, not as a gate, since
-pushes go straight to `main`).
+panel answers. Delivery now follows AD-002. Open a pull request after local verification.
+CI checks the PR and runs the full suite on `main` before deployment.
 
 ## Must never
 
@@ -203,12 +202,12 @@ Infra up, api health reports real Postgres and Redis state, web shows it.
 
 ## Assumptions
 
-| Assumption                           | Chosen default                                                                       | Rationale                                                                                                                               | Confirmed? |
-| ------------------------------------ | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| How the first super-admin is created | env vars `SUPERADMIN_EMAIL`/`SUPERADMIN_PASSWORD` on first boot; web wizard later    | Q1                                                                                                                                      | y          |
-| Node version                         | Node 22+ (engines), images on Node 24 LTS                                            | current LTS lines; Q3                                                                                                                   | y          |
-| CI provider                          | GitHub Actions on the private repo (free minutes of the plan), as a post-push signal | repo lives on GitHub; no new paid service; branch protection unavailable on a free private repo, so the local `pnpm verify` is the gate | y          |
-| Object storage shipped in compose    | SeaweedFS, code speaks S3 only                                                       | MinIO community edition archived; vision allows "S3 (ou MinIO)"; Q4                                                                     | y          |
+| Assumption                           | Chosen default                                                                    | Rationale                                                           | Confirmed? |
+| ------------------------------------ | --------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ---------- |
+| How the first super-admin is created | env vars `SUPERADMIN_EMAIL`/`SUPERADMIN_PASSWORD` on first boot; web wizard later | Q1                                                                  | y          |
+| Node version                         | Node 22+ (engines), images on Node 24 LTS                                         | current LTS lines; Q3                                               | y          |
+| CI provider                          | GitHub Actions (AD-002)                                                           | PR checks before merge and production checks after merge            | y          |
+| Object storage shipped in compose    | SeaweedFS, code speaks S3 only                                                    | MinIO community edition archived; vision allows "S3 (ou MinIO)"; Q4 | y          |
 
 **Open questions:** none - all resolved or logged above.
 
@@ -218,7 +217,7 @@ Answers given by the product-owner proxy under Renato's standing authorization o
 
 - Q1 super-admin bootstrap: "Pode ser por env (SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD, mínimo 12 caracteres) no primeiro boot. Isso já resolve o self-hosting agora, e o assistente de instalação da visão entra junto com o login." - criteria 13, 16 / Assumptions / Out of scope
 - Q2 must never: "A tabela tá boa, mantém tudo. Acrescenta uma linha: nunca logar segredo, senha ou connection string, nem em erro de config nem em erro de boot. O resto já cobre o que me importa, que é dado de uma agência ou empresa vazando pra outra." - Must never rows, criteria 7, 23
-- Q3 Node and CI: "OK. Node 22+ no engines e imagem no Node 24 LTS. O GitHub Actions fica só como sinal com os minutos grátis, e quem segura mesmo é o `pnpm verify` local, já que vai direto pra main." - criterion 19 / Assumptions
+- Q3 Node and CI: Node 22+ and Node 24 LTS in CI. The original delivery policy is superseded by AD-002 and AD-040.
 - Q4 object storage: "OK, SeaweedFS. A visão já diz 'qualquer armazenamento compatível com S3', então o código só fala S3 e quem quiser troca por outro." - criterion 1, Landing door 7
 - Q5 scope: "Nada. O escopo tá enxuto e as tabelas de agência e empresa com RLS desde o começo seguem o modelo de dados da visão. Depois disso vem o gateway do Baileys, como tá no roteiro." - Out of scope (unchanged), criteria 9-12, 21
 
