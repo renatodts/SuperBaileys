@@ -1,5 +1,6 @@
 'use client';
 
+import { Card } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { accountErrorText } from '../../lib/accounts';
 import { ApiError, api } from '../../lib/client';
@@ -10,6 +11,7 @@ import {
   historyBroughtText,
   historyFailedHint,
   historyFailedText,
+  historyLineText,
   historyLive,
   historyPendingText,
   historyRequestsText,
@@ -19,7 +21,7 @@ import {
 import type { Me } from '../../lib/types';
 import { NumbersBanner, TopBar, useNumbers, useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
-import { Modal } from '../ui';
+import { ErrorLine, Modal, useRunner } from '../ui';
 import { Icon } from '../visual';
 
 export function Numbers({ me }: { me: Me }) {
@@ -60,17 +62,22 @@ export function Numbers({ me }: { me: Me }) {
     }
   }
 
-  async function add(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const data = new FormData(form);
-    await run(() =>
-      api('/numbers', {
-        method: 'POST',
-        body: { companyId: String(data.get('companyId')), label: String(data.get('label') ?? '') },
-      }),
-    );
-    form.reset();
+  const [adding, setAdding] = useState(false);
+  const [details, setDetails] = useState<string | null>(null);
+  const shown = numbers?.find((n) => n.id === details) ?? null;
+
+  function start(id: string) {
+    void run(async () => {
+      await api(`/numbers/${id}/start`, { method: 'POST' });
+      setConnecting(id);
+    });
+  }
+
+  function stop(id: string) {
+    void run(async () => {
+      await api(`/numbers/${id}/stop`, { method: 'POST' });
+      if (connecting === id) setConnecting(null);
+    });
   }
 
   return (
@@ -78,40 +85,20 @@ export function Numbers({ me }: { me: Me }) {
       <TopBar me={me} current="numbers" />
       <NumbersBanner numbers={numbers} />
       <main className="page numbers">
-        <h1>Números de WhatsApp</h1>
+        <div className="page-title">
+          <h1>Números de WhatsApp</h1>
+          {adminCompanies.length > 0 && (
+            <button className="primary" type="button" onClick={() => setAdding(true)}>
+              <Icon name="plus" />
+              Novo número
+            </button>
+          )}
+        </div>
         <p className="muted">Acompanhe a conexão e a última atividade de cada número.</p>
         {error && (
           <p className="error" role="alert">
             {error}
           </p>
-        )}
-        {adminCompanies.length > 0 && (
-          <form className="inline" onSubmit={add} aria-label="Adicionar número">
-            <label>
-              Empresa
-              <select
-                name="companyId"
-                aria-label="Empresa"
-                required
-                value={addCompany}
-                onChange={(e) => setAddCompany(e.target.value)}
-              >
-                {adminCompanies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Apelido do número
-              <input name="label" placeholder="Ex.: Vendas" required maxLength={80} />
-            </label>
-            <button className="primary" type="submit">
-              <Icon name="plus" />
-              Adicionar número
-            </button>
-          </form>
         )}
         {failed ? (
           <p className="empty">Não foi possível carregar os números.</p>
@@ -120,91 +107,127 @@ export function Numbers({ me }: { me: Me }) {
         ) : numbers.length === 0 ? (
           <p className="empty">Nenhum número cadastrado.</p>
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Empresa</th>
-                <th>Número</th>
-                <th>Telefone</th>
-                <th>Status</th>
-                <th>Bot</th>
-                <th>Última atividade</th>
-                <th>Histórico</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {numbers.map((n) => (
-                <tr key={n.id}>
-                  <td data-label="Empresa">{n.company.name}</td>
-                  <td data-label="Número">{n.label}</td>
-                  <td data-label="Telefone">{n.phone ? `+${n.phone}` : '-'}</td>
-                  <td data-label="Status">
-                    <span
-                      className={
-                        n.problem
-                          ? 'badge warn'
-                          : n.status === 'connected'
-                            ? 'badge'
-                            : 'badge neutral'
-                      }
-                    >
-                      {numberStatusLabel(n.status)}
-                    </span>
-                  </td>
-                  <td data-label="Bot">
-                    {n.botAgent ? <a href={`/bots/${n.botAgent.id}`}>{n.botAgent.name}</a> : '-'}
-                  </td>
-                  <td data-label="Última atividade">
-                    {n.lastSeenAt ? timeLabel(n.lastSeenAt) : '-'}
-                  </td>
-                  <td data-label="Histórico">
-                    <HistoryBlock
-                      progress={progress.byNumber.get(n.id)}
-                      failed={progress.failed}
-                      canManage={n.canManage}
-                    />
-                  </td>
-                  <td data-label="">
-                    {n.canManage &&
-                      (n.desiredState !== 'running' ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void run(async () => {
-                              await api(`/numbers/${n.id}/start`, { method: 'POST' });
-                              setConnecting(n.id);
-                            })
-                          }
-                        >
-                          Conectar
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void run(async () => {
-                              await api(`/numbers/${n.id}/stop`, { method: 'POST' });
-                              if (connecting === n.id) setConnecting(null);
-                            })
-                          }
-                        >
-                          Parar
-                        </button>
-                      ))}
-                    {n.canManage && n.status === 'connected' && (
-                      <button
-                        type="button"
-                        onClick={() => setSyncing({ id: n.id, label: n.label })}
+          <div className="number-cards">
+            {numbers.map((n) => {
+              const p = progress.byNumber.get(n.id);
+              return (
+                <Card
+                  key={n.id}
+                  label={n.label}
+                  className="number-card"
+                  title={
+                    <>
+                      {n.label}{' '}
+                      <span
+                        className={
+                          n.problem
+                            ? 'badge warn'
+                            : n.status === 'connected'
+                              ? 'badge'
+                              : 'badge neutral'
+                        }
                       >
-                        Sincronizar histórico recente
+                        {numberStatusLabel(n.status)}
+                      </span>
+                    </>
+                  }
+                  actions={
+                    n.canManage &&
+                    (n.desiredState !== 'running' ? (
+                      <button type="button" onClick={() => start(n.id)}>
+                        Conectar
                       </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    ) : (
+                      <button type="button" onClick={() => stop(n.id)}>
+                        Parar
+                      </button>
+                    ))
+                  }
+                >
+                  <dl className="facts">
+                    <div>
+                      <dt>Empresa</dt>
+                      <dd>{n.company.name}</dd>
+                    </div>
+                    <div>
+                      <dt>Telefone</dt>
+                      <dd>{n.phone ? `+${n.phone}` : '-'}</dd>
+                    </div>
+                    <div>
+                      <dt>Bot</dt>
+                      <dd>
+                        {n.botAgent ? (
+                          <a href={`/bots/${n.botAgent.id}`}>{n.botAgent.name}</a>
+                        ) : (
+                          '-'
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Última atividade</dt>
+                      <dd>{n.lastSeenAt ? timeLabel(n.lastSeenAt) : '-'}</dd>
+                    </div>
+                  </dl>
+                  <div className="history-line">
+                    <span>
+                      {p
+                        ? historyLineText(p)
+                        : progress.failed
+                          ? HISTORY_PROGRESS_ERROR
+                          : 'Histórico: carregando…'}
+                    </span>
+                    <button type="button" className="link" onClick={() => setDetails(n.id)}>
+                      Detalhes
+                    </button>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+        {adding && (
+          <NewNumberDialog
+            companies={adminCompanies}
+            company={addCompany}
+            onCompany={setAddCompany}
+            onClose={() => setAdding(false)}
+            onAdded={async () => {
+              setAdding(false);
+              await reload();
+            }}
+          />
+        )}
+        {shown && (
+          <Modal
+            label="Sincronização do histórico"
+            title={`Sincronização do histórico: ${shown.label}`}
+            onClose={() => setDetails(null)}
+            footer={
+              <>
+                {shown.canManage && shown.status === 'connected' && (
+                  <button
+                    className="primary"
+                    type="button"
+                    onClick={() => {
+                      setDetails(null);
+                      setSyncing({ id: shown.id, label: shown.label });
+                    }}
+                  >
+                    Sincronizar histórico recente
+                  </button>
+                )}
+                <button type="button" onClick={() => setDetails(null)}>
+                  Fechar
+                </button>
+              </>
+            }
+          >
+            <HistoryBlock
+              progress={progress.byNumber.get(shown.id)}
+              failed={progress.failed}
+              canManage={shown.canManage}
+            />
+          </Modal>
         )}
         {connecting && <QrPanel id={connecting} onDone={() => setConnecting(null)} />}
         {syncing && (
@@ -296,7 +319,6 @@ function HistoryBlock({
       aria-label="Sincronização do histórico"
       data-state={progress.state}
     >
-      <strong>Sincronização do histórico</strong>
       {failed && <span className="error">{HISTORY_PROGRESS_ERROR}</span>}
       <span
         className={
@@ -322,6 +344,75 @@ function HistoryBlock({
       )}
       <span className="muted">{historyRequestsText(progress)}</span>
     </section>
+  );
+}
+
+/** "Novo número" (criterion 17): stays open with the error when the api refuses. */
+function NewNumberDialog({
+  companies,
+  company,
+  onCompany,
+  onClose,
+  onAdded,
+}: {
+  companies: Me['companies'];
+  company: string;
+  onCompany: (id: string) => void;
+  onClose: () => void;
+  onAdded: () => Promise<void>;
+}) {
+  const { error, busy, run } = useRunner();
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const label = String(new FormData(e.currentTarget).get('label') ?? '');
+    const ok = await run(async () => {
+      await api('/numbers', { method: 'POST', body: { companyId: company, label } });
+      return true;
+    });
+    if (ok) await onAdded();
+  }
+
+  return (
+    <Modal
+      label="Novo número"
+      title="Novo número"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="primary" type="submit" form="number-form" disabled={busy}>
+            <Icon name="plus" />
+            Adicionar número
+          </button>
+          <button type="button" onClick={onClose}>
+            Cancelar
+          </button>
+        </>
+      }
+    >
+      <form id="number-form" className="stack" onSubmit={submit} aria-label="Novo número">
+        <label>
+          Empresa
+          <select
+            name="companyId"
+            required
+            value={company}
+            onChange={(e) => onCompany(e.target.value)}
+          >
+            {companies.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Apelido do número
+          <input name="label" placeholder="Ex.: Vendas" required maxLength={80} />
+        </label>
+        <ErrorLine error={error} />
+      </form>
+    </Modal>
   );
 }
 

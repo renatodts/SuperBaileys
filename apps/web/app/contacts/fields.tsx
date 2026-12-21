@@ -1,7 +1,7 @@
 'use client';
 
-import { ChipsInput, chipLabels, chipsOf, SidePanel, SortableList } from '@superbaileys/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { Card, ChipsInput, chipLabels, chipsOf, SidePanel, SortableList } from '@superbaileys/ui';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import {
   changedFields,
@@ -14,6 +14,7 @@ import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { ConfirmButton, ErrorLine, Modal } from '../ui';
+import { Icon } from '../visual';
 import { errorOf } from './tags';
 
 type CompanyField = FieldDef & { companyId: string; contacts: number };
@@ -57,12 +58,26 @@ export function FieldsEditor({
   definitions,
   values,
   onSaved,
+  card,
 }: {
   contactId: string;
   definitions: FieldDef[];
   values: Record<string, unknown>;
   onSaved: () => void;
+  /** The contact page's "Campos" card, "Editar campos" in its header (48-screen-layout 14). */
+  card?: boolean;
 }) {
+  const frame = (body: ReactNode, action?: ReactNode) =>
+    card ? (
+      <Card title="Campos" actions={action} className="contact-fields">
+        {body}
+      </Card>
+    ) : (
+      <div>
+        {body}
+        {action}
+      </div>
+    );
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>({});
   // What the fields held when editing started: only what the user changed is sent, so a value a
@@ -72,7 +87,7 @@ export function FieldsEditor({
   const [busy, setBusy] = useState(false);
 
   if (definitions.length === 0) {
-    return <p className="muted">A empresa ainda não tem campos personalizados.</p>;
+    return frame(<p className="muted">A empresa ainda não tem campos personalizados.</p>);
   }
 
   function start() {
@@ -108,24 +123,22 @@ export function FieldsEditor({
   }
 
   if (!editing) {
-    return (
-      <div>
-        <dl className="field-list">
-          {definitions.map((d) => (
-            <div key={d.id}>
-              <dt>{d.label}</dt>
-              <dd>{fieldValueLabel(d, values[d.key]) || <span className="muted">—</span>}</dd>
-            </div>
-          ))}
-        </dl>
-        <button type="button" onClick={start}>
-          Editar campos
-        </button>
-      </div>
+    return frame(
+      <dl className="field-list">
+        {definitions.map((d) => (
+          <div key={d.id}>
+            <dt>{d.label}</dt>
+            <dd>{fieldValueLabel(d, values[d.key]) || <span className="muted">—</span>}</dd>
+          </div>
+        ))}
+      </dl>,
+      <button type="button" onClick={start}>
+        Editar campos
+      </button>,
     );
   }
 
-  return (
+  return frame(
     <form className="field-form" onSubmit={save} aria-label="Editar campos">
       {definitions.map((d) => {
         const value = draft[d.key] ?? '';
@@ -168,7 +181,7 @@ export function FieldsEditor({
           Cancelar
         </button>
       </div>
-    </form>
+    </form>,
   );
 }
 
@@ -185,6 +198,9 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
   const [keyTouched, setKeyTouched] = useState(false);
   const [type, setType] = useState<FieldDef['type']>('text');
   const [options, setOptions] = useState<string[]>([]);
+  // "Novo campo" in a dialog (48-screen-layout criterion 18)
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
   // the field open in the side panel and its form (41-base-components criterion 9)
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ label: string; options: string[] }>({
@@ -225,6 +241,8 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);
     const ok = await run(() =>
       api('/custom-fields', {
         method: 'POST',
@@ -237,13 +255,18 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
         },
       }),
     );
-    if (ok) {
-      setLabel('');
-      setKey('');
-      setKeyTouched(false);
-      setOptions([]);
-      setType('text');
-    }
+    setBusy(false);
+    if (ok) closeCreate();
+  }
+
+  function closeCreate() {
+    setCreating(false);
+    setError(null);
+    setLabel('');
+    setKey('');
+    setKeyTouched(false);
+    setOptions([]);
+    setType('text');
   }
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
@@ -264,8 +287,8 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
 
   return (
     <section aria-label="Campos da empresa">
-      {companies.length > 1 && (
-        <div className="contact-filters">
+      <div className="contact-filters">
+        {companies.length > 1 && (
           <select
             aria-label="Empresa"
             value={companyId}
@@ -277,63 +300,83 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
               </option>
             ))}
           </select>
-        </div>
-      )}
-      <form className="inline" onSubmit={create} aria-label="Novo campo">
-        <label>
-          Nome do campo
-          <input
-            required
-            maxLength={40}
-            value={label}
-            placeholder="Ex.: CPF"
-            onChange={(e) => {
-              setLabel(e.target.value);
-              if (!keyTouched) setKey(keyFromLabel(e.target.value));
-            }}
-          />
-        </label>
-        <label>
-          Chave (coluna no CSV)
-          <input
-            required
-            maxLength={40}
-            pattern="[a-z][a-z0-9_]{0,39}"
-            title="Letras minúsculas sem acento, números e _, começando por letra"
-            value={key}
-            onChange={(e) => {
-              setKey(e.target.value);
-              setKeyTouched(true);
-            }}
-          />
-        </label>
-        <label>
-          Tipo
-          <select value={type} onChange={(e) => setType(e.target.value as FieldDef['type'])}>
-            {FIELD_TYPES.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {type === 'select' && (
-          <div className="chips-field">
-            <span className="field-label">Opções</span>
-            <ChipsInput
-              label="Opções"
-              items={chipsOf(options)}
-              separators={OPTION_SEPARATORS}
-              placeholder="Digite uma opção e tecle Enter"
-              onChange={(items) => setOptions(chipLabels(items))}
-            />
-          </div>
         )}
-        <button className="primary" type="submit">
-          Criar campo
+        <button className="primary" type="button" onClick={() => setCreating(true)}>
+          <Icon name="plus" />
+          Novo campo
         </button>
-      </form>
-      <ErrorLine error={error} />
+      </div>
+      {creating && (
+        <Modal
+          label="Novo campo"
+          title="Novo campo"
+          onClose={closeCreate}
+          footer={
+            <>
+              <button className="primary" type="submit" form="field-create" disabled={busy}>
+                Criar campo
+              </button>
+              <button type="button" onClick={closeCreate}>
+                Cancelar
+              </button>
+            </>
+          }
+        >
+          <form id="field-create" className="stack" onSubmit={create} aria-label="Novo campo">
+            <label>
+              Nome do campo
+              <input
+                required
+                maxLength={40}
+                value={label}
+                placeholder="Ex.: CPF"
+                onChange={(e) => {
+                  setLabel(e.target.value);
+                  if (!keyTouched) setKey(keyFromLabel(e.target.value));
+                }}
+              />
+            </label>
+            <label>
+              Chave (coluna no CSV)
+              <input
+                required
+                maxLength={40}
+                pattern="[a-z][a-z0-9_]{0,39}"
+                title="Letras minúsculas sem acento, números e _, começando por letra"
+                value={key}
+                onChange={(e) => {
+                  setKey(e.target.value);
+                  setKeyTouched(true);
+                }}
+              />
+            </label>
+            <label>
+              Tipo
+              <select value={type} onChange={(e) => setType(e.target.value as FieldDef['type'])}>
+                {FIELD_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {type === 'select' && (
+              <div className="chips-field">
+                <span className="field-label">Opções</span>
+                <ChipsInput
+                  label="Opções"
+                  items={chipsOf(options)}
+                  separators={OPTION_SEPARATORS}
+                  placeholder="Digite uma opção e tecle Enter"
+                  onChange={(items) => setOptions(chipLabels(items))}
+                />
+              </div>
+            )}
+            <ErrorLine error={error} />
+          </form>
+        </Modal>
+      )}
+      {!creating && <ErrorLine error={error} />}
       {!fields && <p className="muted">Carregando campos…</p>}
       {fields && fields.length === 0 && <p className="empty">Nenhum campo ainda.</p>}
       {fields && fields.length > 0 && (

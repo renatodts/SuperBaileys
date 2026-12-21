@@ -45,10 +45,13 @@ export function historyStateText(p: HistoryProgress): string {
 export const historyBroughtText = (p: Pick<HistoryProgress, 'conversations' | 'messages'>) =>
   `${plural(p.conversations, 'conversa', 'conversas')} · ${plural(p.messages, 'mensagem trazida', 'mensagens trazidas')}`;
 
-export const historyRequestsText = (
-  p: Pick<HistoryProgress, 'requestsUsed' | 'requestsPerHour' | 'adminPerHour'>,
-) =>
-  `Pedidos na última hora: ${p.requestsUsed} de ${p.requestsPerHour} (o botão Sincronizar histórico recente usa até ${p.adminPerHour})`;
+/** "Pedidos na última hora: <used> de <per hour>", in the "Detalhes" dialog (48-screen-layout). */
+export const historyRequestsText = (p: Pick<HistoryProgress, 'requestsUsed' | 'requestsPerHour'>) =>
+  `Pedidos na última hora: ${p.requestsUsed} de ${p.requestsPerHour}`;
+
+/** The number card's one history line: "Histórico: <state> · <n conversas>" (criterion 15). */
+export const historyLineText = (p: HistoryProgress) =>
+  `Histórico: ${historyStateText(p)} · ${plural(p.conversations, 'conversa', 'conversas')}`;
 
 export const historyPendingText = (n: number) => `${plural(n, 'conversa', 'conversas')} na fila`;
 

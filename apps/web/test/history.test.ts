@@ -4,6 +4,7 @@ import {
   historyBroughtText,
   historyFailedHint,
   historyFailedText,
+  historyLineText,
   historyLive,
   historyPendingText,
   historyRequestsText,
@@ -55,9 +56,13 @@ describe('history sync texts', () => {
     expect(historyFailedText(5)).toBe('5 conversas sem resposta do celular nas últimas 24 h');
   });
 
-  it('shows the hour budget and the button cap, and the retry hint only to managers', () => {
-    expect(historyRequestsText(base)).toBe(
-      'Pedidos na última hora: 12 de 40 (o botão Sincronizar histórico recente usa até 20)',
+  it('shows the hour budget, the card line, and the retry hint only to managers', () => {
+    expect(historyRequestsText(base)).toBe('Pedidos na última hora: 12 de 40');
+    expect(historyLineText({ ...base, state: 'done', conversations: 1 })).toBe(
+      'Histórico: Concluída · 1 conversa',
+    );
+    expect(historyLineText({ ...base, state: 'none', conversations: 0 })).toBe(
+      'Histórico: Nenhum histórico sincronizado ainda · 0 conversas',
     );
     expect(historyFailedHint(false)).toBe('Confira se o celular está ligado e com internet');
     expect(historyFailedHint(true)).toContain('peça de novo em Sincronizar histórico recente.');
