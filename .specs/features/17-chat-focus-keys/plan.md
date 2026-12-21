@@ -136,6 +136,7 @@ composer button to see its shortcut.
    - "ok" sent, "bom dia" typed meanwhile → box shows "bom dia"; nothing typed meanwhile → empty box; the sent text edited meanwhile → box keeps the edited text
    - refined by [31-enter-race](../31-enter-race/plan.md) criteria 1-4: the sent text leaves the box at the press and comes back on failure; the send stops blocking Enter once the api answered
 3. IF the send fails THEN the system SHALL keep the typed text, show the error and put the cursor back in the message box
+   - refined by [31-enter-race](../31-enter-race/plan.md) criterion 2: the text taken at the press comes back in front of what was typed since
 4. WHEN a conversation opens on a device with a fine pointer and the person can reply or write a note THEN the system SHALL put the cursor in the message box; WHEN it opens on a coarse pointer (phone) THEN the system SHALL not focus it
    - desktop, can reply → focused; phone → not focused; desktop, someone else's conversation → not focused: the box is disabled until "Nota interna" is ticked, and ticking it focuses the box (criterion 5) - corrected in the fix pass, review finding 2
 
@@ -170,6 +171,7 @@ keyboard, and opens one list of every shortcut.
 What Alt+↑/↓ does with work in progress is criterion 13a.
 
 13a. IF the open conversation has text in the box, an attached file, a pending reply or a recording THEN Alt+↓ / Alt+↑ SHALL do nothing and the key keeps its normal effect in the box (on a Mac, ⌥↑/⌥↓ move the caret)
+   - refined by [31-enter-race](../31-enter-race/plan.md) criterion 4: also while a send runs, even with an empty box
 13b. The next / previous conversation SHALL be computed from the open conversation's position in the list as it is at the key press; a live refresh SHALL never change which conversation is open - list [A, B, C], B open, Alt+↓ → C; a new message moves C to the top ([C, A, B]), Alt+↓ → nothing (B is last); open conversation not in the list (other tab) → Alt+↓ opens the first
 
 14. WHEN the person presses Alt+A while the "Anexar arquivo" button is enabled THEN the system SHALL open the file picker as the button does; WHEN they press Alt+M THEN the system SHALL put the cursor in the message box

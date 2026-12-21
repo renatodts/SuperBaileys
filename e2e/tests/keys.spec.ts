@@ -212,6 +212,82 @@ test.describe('focus (S1)', () => {
     expect(uploads).toBe(1);
   });
 
+  test('Enter during the refresh after an upload does not upload the file again (31 review 1)', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === 'phone', 'keyboard flow is a desktop one');
+    await openChat(page);
+    let uploads = 0;
+    let slowReads = false;
+    const media = `/api/conversations/${s.conversationId}/media`;
+    await page.route(
+      (url) => url.pathname === media,
+      async (route) => {
+        uploads += 1;
+        await route.continue();
+        slowReads = true;
+      },
+    );
+    await page.route(`**/api/conversations/${s.conversationId}/messages`, async (route) => {
+      if (slowReads && route.request().method() === 'GET') {
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+      return route.continue();
+    });
+    await page.locator('.composer input[type="file"]').setInputFiles({
+      name: 'dup.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('dup'),
+    });
+    await box(page).click();
+    await page.keyboard.type('dup-legenda');
+    const answered = page.waitForResponse((r) => new URL(r.url()).pathname === media);
+    await page.keyboard.press('Enter');
+    await answered;
+    await page.waitForTimeout(150);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    await expect(page.locator('.composer')).not.toContainText('dup.txt');
+    expect(uploads).toBe(1);
+  });
+
+  test('keys typed while an audio file uploads stay in the box (31 review 2)', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === 'phone', 'keyboard flow is a desktop one');
+    await openChat(page);
+    const posts: string[] = [];
+    const media = `/api/conversations/${s.conversationId}/media`;
+    // stubbed upload: nothing is stored, the page sees it accepted after 800 ms
+    await page.route(
+      (url) => url.pathname === media,
+      async (route) => {
+        await new Promise((r) => setTimeout(r, 800));
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+      },
+    );
+    await page.route(`**/api/conversations/${s.conversationId}/messages`, async (route) => {
+      if (route.request().method() === 'POST') {
+        posts.push((route.request().postDataJSON() as { text: string }).text);
+      }
+      return route.continue();
+    });
+    await page.locator('.composer input[type="file"]').setInputFiles({
+      name: 'a.mp3',
+      mimeType: 'audio/mpeg',
+      buffer: Buffer.from('ID3'),
+    });
+    await box(page).click();
+    await page.keyboard.type('audio-texto');
+    await page.keyboard.press('Enter');
+    await expect(box(page)).toHaveValue('');
+    await page.keyboard.type('-depois');
+    await expect.poll(() => posts, { timeout: 5000 }).toEqual(['audio-texto']);
+    await expect(page.locator('.composer button.primary')).toBeEnabled();
+    await expect(box(page)).toHaveValue('-depois');
+    await box(page).fill('');
+  });
+
   test('the button Enviar also returns the cursor to the box (2)', async ({ page }, info) => {
     test.skip(info.project.name === 'phone', 'desktop flow');
     await openChat(page);
