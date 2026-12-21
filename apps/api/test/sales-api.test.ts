@@ -794,6 +794,52 @@ describe('S4: stages', () => {
     expect((await board('mara', `?companyId=${fresh}`)).stages).toHaveLength(20);
   });
 
+  it('places a stage after another by id, refusing stale and invalid targets (41-base-components 5-7)', async () => {
+    const fresh = await withSystem(owner.db, async (tx) => {
+      const [co] = await tx
+        .insert(schema.companies)
+        .values({ agencyId: id.agency, name: 'Ordenada' })
+        .returning();
+      return co?.id ?? '';
+    });
+    const b = await board('mara', `?companyId=${fresh}`);
+    const mara = await as('mara');
+    const [a, bb, cc, d] = b.stages.map((s) => s.id);
+    const names = async () =>
+      (await board('mara', `?companyId=${fresh}`)).stages.map((s) => s.name);
+    // D first
+    expect((await mara.patch(`/stages/${d}`, { after: null })).statusCode).toBe(200);
+    expect(await names()).toEqual(['Negociação', 'Novo', 'Qualificação', 'Proposta']);
+    // A last
+    expect((await mara.patch(`/stages/${a}`, { after: cc })).statusCode).toBe(200);
+    expect(await names()).toEqual(['Negociação', 'Qualificação', 'Proposta', 'Novo']);
+    const rows = (await auditRows(a ?? '')).filter((r) => r.action === 'stage.update');
+    expect(rows.map((r) => r.detail)).toEqual([{ name: 'Novo', after: 'Proposta' }]);
+    // already there: nothing changes, no audit row
+    expect((await mara.patch(`/stages/${bb}`, { after: d })).statusCode).toBe(200);
+    expect((await auditRows(bb ?? '')).filter((r) => r.action === 'stage.update')).toEqual([]);
+    // invalid: itself, not a uuid, together with move
+    for (const body of [{ after: d }, { after: 'x' }, { after: null, move: 'left' }]) {
+      const res = await mara.patch(`/stages/${d}`, body);
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toEqual({ error: 'invalid_request' });
+    }
+    // a stage of another funnel, or one deleted meanwhile: 409, order unchanged
+    const other = (await board('mara', `?companyId=${id.y}`)).stages[0]?.id;
+    expect((await mara.patch(`/stages/${bb}`, { after: other })).json()).toEqual({
+      error: 'order_changed',
+    });
+    expect((await mara.del(`/stages/${cc}`)).statusCode).toBe(204);
+    const stale = await mara.patch(`/stages/${bb}`, { after: cc });
+    expect(stale.statusCode).toBe(409);
+    expect(await names()).toEqual(['Negociação', 'Qualificação', 'Novo']);
+    // a company agent: 403, like a rename
+    const x = await board('ana', `?companyId=${id.x}`);
+    expect(
+      (await (await as('ana')).patch(`/stages/${x.stages[1]?.id}`, { after: null })).statusCode,
+    ).toBe(403);
+  });
+
   it('lists the company assignees for the owner select', async () => {
     const res = await (await as('ana')).get(`/companies/${id.x}/assignees`);
     expect(res.json().map((u: { name: string }) => u.name)).toEqual([

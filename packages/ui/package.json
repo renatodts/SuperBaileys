@@ -5,7 +5,12 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./drawer.css": "./src/drawer.css"
+    "./drawer.css": "./src/drawer.css",
+    "./modal.css": "./src/modal.css",
+    "./sortable.css": "./src/sortable.css",
+    "./side-panel.css": "./src/side-panel.css",
+    "./section-nav.css": "./src/section-nav.css",
+    "./card.css": "./src/card.css"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

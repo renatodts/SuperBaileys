@@ -1,11 +1,18 @@
+import { SectionNav } from '@superbaileys/ui';
+import type { ReactNode } from 'react';
 import type { Me } from '../../lib/types';
 
-/** The tabs of "Bots" (13-ai-agents criterion 30): flows, AI agents, skills (18-ai-tools), knowledge base (36), MCPs (35), reports (33), transcription (27) and, for masters, connections. */
+/**
+ * The sections of "Bots" (13-ai-agents criterion 30): flows, AI agents, skills (18-ai-tools), knowledge base (36), MCPs (35), reports (33), transcription (27) and, for masters, connections.
+ * Shown by `SectionNav` beside the page content (41-base-components criterion 11).
+ */
 export function BotTabs({
   me,
   current,
+  children,
 }: {
   me: Me;
+  children: ReactNode;
   current:
     | 'flows'
     | 'ai'
@@ -37,12 +44,8 @@ export function BotTabs({
       : []),
   ];
   return (
-    <nav className="tabs bot-tabs" aria-label="Bots">
-      {tabs.map((t) => (
-        <a key={t.id} href={t.href} aria-current={t.id === current ? 'page' : undefined}>
-          {t.label}
-        </a>
-      ))}
-    </nav>
+    <SectionNav label="Bots" items={tabs} current={current}>
+      {children}
+    </SectionNav>
   );
 }

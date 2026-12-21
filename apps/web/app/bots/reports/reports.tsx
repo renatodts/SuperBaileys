@@ -131,104 +131,105 @@ export function BotReports({ me }: { me: Me }) {
       <TopBar me={me} current="bots" />
       <main className="page bots bot-reports">
         <h1>Bots</h1>
-        <BotTabs me={me} current="reports" />
-        <p className="muted">
-          Quantas conversas cada fluxo atendeu, concluiu e passou para uma pessoa no período.
-        </p>
-        <form
-          className="report-filters"
-          aria-label="Filtros do relatório"
-          onSubmit={(e) => {
-            e.preventDefault();
-            reload();
-          }}
-        >
-          {companies.length > 1 && (
+        <BotTabs me={me} current="reports">
+          <p className="muted">
+            Quantas conversas cada fluxo atendeu, concluiu e passou para uma pessoa no período.
+          </p>
+          <form
+            className="report-filters"
+            aria-label="Filtros do relatório"
+            onSubmit={(e) => {
+              e.preventDefault();
+              reload();
+            }}
+          >
+            {companies.length > 1 && (
+              <label>
+                Empresa
+                <select value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
+                  {companies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label>
-              Empresa
-              <select value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
-                {companies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
+              Período
+              <select value={preset} onChange={(e) => setPreset(e.target.value as Preset)}>
+                <option value="7">Últimos 7 dias</option>
+                <option value="30">Últimos 30 dias</option>
+                <option value="90">Últimos 90 dias</option>
+                <option value="custom">Personalizado</option>
               </select>
             </label>
+            {preset === 'custom' && (
+              <>
+                <label>
+                  De
+                  <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+                </label>
+                <label>
+                  Até
+                  <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+                </label>
+              </>
+            )}
+            <label>
+              Agrupar por
+              <select value={by} onChange={(e) => setBy(e.target.value as 'start' | 'end')}>
+                <option value="start">Fluxo de entrada</option>
+                <option value="end">Fluxo final</option>
+              </select>
+            </label>
+            <button type="submit" className={preset === 'custom' ? 'primary' : undefined}>
+              <Icon name="tick" />
+              {preset === 'custom' ? 'Aplicar' : 'Atualizar'}
+            </button>
+          </form>
+          <ErrorLine error={error} />
+          {report && (
+            <p className="muted report-period">
+              {report.company.name}: {dayLabel(report.from)} a {dayLabel(report.to)} (
+              {report.company.timezone})
+            </p>
           )}
-          <label>
-            Período
-            <select value={preset} onChange={(e) => setPreset(e.target.value as Preset)}>
-              <option value="7">Últimos 7 dias</option>
-              <option value="30">Últimos 30 dias</option>
-              <option value="90">Últimos 90 dias</option>
-              <option value="custom">Personalizado</option>
-            </select>
-          </label>
-          {preset === 'custom' && (
-            <>
-              <label>
-                De
-                <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-              </label>
-              <label>
-                Até
-                <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-              </label>
-            </>
-          )}
-          <label>
-            Agrupar por
-            <select value={by} onChange={(e) => setBy(e.target.value as 'start' | 'end')}>
-              <option value="start">Fluxo de entrada</option>
-              <option value="end">Fluxo final</option>
-            </select>
-          </label>
-          <button type="submit" className={preset === 'custom' ? 'primary' : undefined}>
-            <Icon name="tick" />
-            {preset === 'custom' ? 'Aplicar' : 'Atualizar'}
-          </button>
-        </form>
-        <ErrorLine error={error} />
-        {report && (
-          <p className="muted report-period">
-            {report.company.name}: {dayLabel(report.from)} a {dayLabel(report.to)} (
-            {report.company.timezone})
-          </p>
-        )}
-        {!companyId ? (
-          <p className="empty">Nenhuma empresa para mostrar.</p>
-        ) : report === null ? (
-          loading ? (
-            <p className="empty">Carregando…</p>
+          {!companyId ? (
+            <p className="empty">Nenhuma empresa para mostrar.</p>
+          ) : report === null ? (
+            loading ? (
+              <p className="empty">Carregando…</p>
+            ) : (
+              <p className="empty">Não foi possível carregar o relatório.</p>
+            )
+          ) : report.agents.length === 0 ? (
+            <p className="empty">
+              <Icon name="bot" size={28} />
+              Nenhuma execução de bot neste período.
+            </p>
           ) : (
-            <p className="empty">Não foi possível carregar o relatório.</p>
-          )
-        ) : report.agents.length === 0 ? (
-          <p className="empty">
-            <Icon name="bot" size={28} />
-            Nenhuma execução de bot neste período.
-          </p>
-        ) : (
-          <div className="scroll-x" aria-busy={loading}>
-            <table aria-label="Execuções por fluxo">
-              <thead>
-                <tr>
-                  <th scope="col">Fluxo</th>
-                  {REPORT_COLUMNS.map((c) => (
-                    <th key={c.key} scope="col">
-                      {c.label}
-                    </th>
-                  ))}
-                  <th scope="col">% concluídas</th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.agents.map((a, i) => row(a, `${i}:${a.agentId ?? a.name}`))}
-                {row(report.totals, 'total', true)}
-              </tbody>
-            </table>
-          </div>
-        )}
+            <div className="scroll-x" aria-busy={loading}>
+              <table aria-label="Execuções por fluxo">
+                <thead>
+                  <tr>
+                    <th scope="col">Fluxo</th>
+                    {REPORT_COLUMNS.map((c) => (
+                      <th key={c.key} scope="col">
+                        {c.label}
+                      </th>
+                    ))}
+                    <th scope="col">% concluídas</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.agents.map((a, i) => row(a, `${i}:${a.agentId ?? a.name}`))}
+                  {row(report.totals, 'total', true)}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </BotTabs>
       </main>
     </div>
   );

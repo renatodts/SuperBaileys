@@ -12,6 +12,8 @@
   --rim: light-dark(#ffffffea, #e2f4ff30);
   --shine: inset 0 1px 0 var(--rim), 0 1px 3px #0019260a;
   --shadow: 0 12px 46px #0d233112, 0 2px 5px #0d233109;
+  /* a dialog over the page (Modal, 41-base-components) */
+  --lift: 0 24px 100px #08111438;
   --alert: light-dark(#a1292f, #ffb5b2);
   --success: light-dark(#146846, #94e7c0);
   --amber: light-dark(#804905, #ffda98);
@@ -240,29 +242,6 @@ option {
   margin-bottom: 4px;
 }
 .empty button {
-  margin-top: 8px;
-}
-.modal {
-  color: var(--ink);
-  width: min(430px, 92vw);
-  padding: 26px;
-  border-radius: 24px;
-  background: color-mix(in srgb, var(--solid) 94%, transparent);
-  backdrop-filter: blur(24px);
-  border: 1px solid var(--rim);
-  box-shadow: 0 24px 100px #08111438;
-  overflow-wrap: anywhere;
-}
-.modal[open] {
-  display: grid;
-  gap: 16px;
-}
-.modal::backdrop {
-  background: var(--scrim);
-  backdrop-filter: blur(5px);
-}
-.modal .row-actions {
-  flex-direction: row-reverse;
   margin-top: 8px;
 }
 
