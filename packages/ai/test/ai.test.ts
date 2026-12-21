@@ -11,10 +11,12 @@ import {
   normalizeBaseUrl,
   PRESET_IDS,
   parsePrivateHosts,
+  presetBaseUrlOk,
   presetOf,
   redactProviderMessage,
   requestHeaders,
   transcribeForm,
+  workersAiModelOk,
 } from '../src/index.js';
 import { type FakeProvider, startFakeProvider } from './fake-provider.js';
 
@@ -537,5 +539,118 @@ describe('Mistral transcription over the wire (39-mistral-preset criterion 3)', 
       )
       .catch((e: unknown) => e);
     expect((err as AiError).code).toBe('ai_model_not_found');
+  });
+});
+
+describe('Cloudflare Workers AI preset (42-cloudflare-preset criteria 1-6)', () => {
+  let p: FakeProvider;
+  beforeAll(async () => {
+    p = await startFakeProvider();
+  });
+  afterAll(async () => {
+    await p.close();
+  });
+  const account =
+    'https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789ABCDEF/ai/v1';
+  const conn = () => ({
+    preset: 'cloudflare',
+    baseUrl: `${p.url.replace(/\/v1$/, '')}/ai/v1`,
+    apiKey: 'cf-SECRET-TOKEN-9999',
+  });
+  const req = {
+    model: '@cf/openai/whisper-large-v3-turbo',
+    file: Buffer.from('ID3-fake-mp3'),
+    fileName: 'audio.mp3',
+    mimetype: 'audio/mpeg',
+  };
+  const ai = () => createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 1000 });
+
+  it('accepts only an account AI base URL', () => {
+    expect(presetBaseUrlOk('cloudflare', account)).toBe(true);
+    expect(
+      presetBaseUrlOk('cloudflare', 'https://api.cloudflare.com/client/v4/accounts/x/ai/v1'),
+    ).toBe(false);
+    expect(
+      presetBaseUrlOk(
+        'cloudflare',
+        'https://evil.example/client/v4/accounts/0123456789abcdef0123456789abcdef/ai/v1',
+      ),
+    ).toBe(false);
+    expect(presetBaseUrlOk('openai', 'https://api.openai.com/v1')).toBe(true);
+    expect(presetOf('cloudflare').baseUrlHint).toContain('/accounts/');
+  });
+
+  it('accepts only @cf model ids without path tricks', () => {
+    expect(workersAiModelOk('@cf/openai/whisper-large-v3-turbo')).toBe(true);
+    expect(workersAiModelOk('@cf/../../user')).toBe(false);
+    expect(workersAiModelOk('@cf/x?y=1')).toBe(false);
+    expect(workersAiModelOk('@cf/x%2e%2e')).toBe(false);
+    expect(workersAiModelOk('whisper-large-v3-turbo')).toBe(false);
+  });
+
+  it('posts base64 JSON to the account run route and reads result.text', async () => {
+    p.on('/ai/run/@cf/openai/whisper-large-v3-turbo', {
+      json: { result: { text: 'olá, tudo bem', word_count: 3 }, success: true, errors: [] },
+    });
+    const r = await ai().transcribe(conn(), req);
+    expect(r).toEqual({ text: 'olá, tudo bem' });
+    const sent = p.requests.at(-1);
+    expect(sent?.url).toBe('/ai/run/@cf/openai/whisper-large-v3-turbo');
+    expect(sent?.headers.authorization).toBe('Bearer cf-SECRET-TOKEN-9999');
+    expect(sent?.headers['content-type']).toBe('application/json');
+    expect(JSON.parse(sent?.body ?? '{}')).toEqual({
+      audio: Buffer.from('ID3-fake-mp3').toString('base64'),
+    });
+  });
+
+  it('a bad model id fails without a call', async () => {
+    const before = p.requests.length;
+    expect(await codeOf(ai().transcribe(conn(), { ...req, model: '@cf/../x' }))).toBe(
+      'ai_model_not_found',
+    );
+    expect(p.requests.length).toBe(before);
+  });
+
+  it('maps Cloudflare codes and reads their message', async () => {
+    const path = '/ai/run/@cf/openai/whisper-large-v3-turbo';
+    p.on(path, {
+      status: 400,
+      json: { success: false, errors: [{ code: 5007, message: 'No such model' }] },
+    });
+    expect(await codeOf(ai().transcribe(conn(), req))).toBe('ai_model_not_found');
+    p.on(path, {
+      status: 429,
+      json: { success: false, errors: [{ code: 3036, message: 'daily free allocation used' }] },
+    });
+    const err = (await ai()
+      .transcribe(conn(), req)
+      .catch((e: unknown) => e)) as AiError;
+    expect(err.code).toBe('ai_quota_exhausted');
+    expect(err.providerMessage).toBe('daily free allocation used');
+    p.on(path, { json: { success: false, errors: [], result: null } });
+    expect(await codeOf(ai().transcribe(conn(), req))).toBe('ai_bad_response');
+    expect(
+      errorMessage(JSON.stringify({ errors: [{ code: 1, message: 'Authentication error' }] })),
+    ).toBe('Authentication error');
+  });
+
+  it('lists models from the account search route', async () => {
+    p.on('/ai/models/search?per_page=100&page=1', {
+      json: {
+        success: true,
+        result: [
+          { name: '@cf/openai/whisper-large-v3-turbo' },
+          { name: '@cf/meta/llama-3.1-8b-instruct' },
+        ],
+      },
+    });
+    expect(await ai().listModels(conn())).toEqual([
+      '@cf/meta/llama-3.1-8b-instruct',
+      '@cf/openai/whisper-large-v3-turbo',
+    ]);
+  });
+
+  it('other presets keep the OpenAI multipart wire (criterion 6)', () => {
+    expect(transcribeForm(req, presetOf('groq')).get('response_format')).toBe('json');
   });
 });
