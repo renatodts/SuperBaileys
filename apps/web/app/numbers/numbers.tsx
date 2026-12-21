@@ -1,9 +1,21 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { accountErrorText } from '../../lib/accounts';
 import { ApiError, api } from '../../lib/client';
 import { errorText, numberStatusLabel, timeLabel } from '../../lib/format';
+import {
+  HISTORY_PROGRESS_ERROR,
+  type HistoryProgress,
+  historyBroughtText,
+  historyFailedHint,
+  historyFailedText,
+  historyLive,
+  historyPendingText,
+  historyRequestsText,
+  historyResumeText,
+  historyStateText,
+} from '../../lib/history';
 import type { Me } from '../../lib/types';
 import { NumbersBanner, TopBar, useNumbers, useRealtime } from '../chrome';
 import { Modal } from '../ui';
@@ -14,11 +26,19 @@ export function Numbers({ me }: { me: Me }) {
   const [connecting, setConnecting] = useState<string | null>(null);
   const [syncing, setSyncing] = useState<{ id: string; label: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const progress = useHistoryProgress();
   useRealtime(
     (e) => {
-      if (e.kind === 'number') void reload();
+      if (e.kind === 'number') {
+        void reload();
+        progress.soon();
+      }
+      if (e.kind === 'history') progress.soon();
     },
-    () => void reload(),
+    () => {
+      void reload();
+      progress.soon();
+    },
   );
 
   const adminCompanies = me.companies.filter((c) => c.role === 'admin');
@@ -100,6 +120,7 @@ export function Numbers({ me }: { me: Me }) {
                 <th>Status</th>
                 <th>Bot</th>
                 <th>Última atividade</th>
+                <th>Histórico</th>
                 <th />
               </tr>
             </thead>
@@ -127,6 +148,13 @@ export function Numbers({ me }: { me: Me }) {
                   </td>
                   <td data-label="Última atividade">
                     {n.lastSeenAt ? timeLabel(n.lastSeenAt) : '-'}
+                  </td>
+                  <td data-label="Histórico">
+                    <HistoryBlock
+                      progress={progress.byNumber.get(n.id)}
+                      failed={progress.failed}
+                      canManage={n.canManage}
+                    />
                   </td>
                   <td data-label="">
                     {n.canManage &&
@@ -170,9 +198,120 @@ export function Numbers({ me }: { me: Me }) {
           </table>
         )}
         {connecting && <QrPanel id={connecting} onDone={() => setConnecting(null)} />}
-        {syncing && <HistorySyncDialog number={syncing} onDone={() => setSyncing(null)} />}
+        {syncing && (
+          <HistorySyncDialog
+            number={syncing}
+            onDone={() => {
+              setSyncing(null);
+              progress.soon();
+            }}
+          />
+        )}
       </main>
     </div>
+  );
+}
+
+/**
+ * Every visible number's history sync progress (28-history-progress criteria 8, 13, 15, 16): a
+ * `history` event refetches at most once per 3 s, a running or waiting sync every 30 s, and the
+ * page refetches when a waiting sync's next window opens. Read only: it never asks for history.
+ */
+function useHistoryProgress() {
+  const [list, setList] = useState<HistoryProgress[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const last = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const load = useCallback(async () => {
+    last.current = Date.now();
+    try {
+      setList(await api<HistoryProgress[]>('/numbers/history-progress'));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, []);
+  const soon = useCallback(() => {
+    if (timer.current) return;
+    const wait = Math.max(0, last.current + 3000 - Date.now());
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      void load();
+    }, wait);
+  }, [load]);
+  useEffect(() => {
+    void load();
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [load]);
+  const live = (list ?? []).some(historyLive);
+  const nextWindow = (list ?? [])
+    .map((p) => (p.nextWindowAt ? Date.parse(p.nextWindowAt) : Number.NaN))
+    .filter((t) => Number.isFinite(t))
+    .sort((a, b) => a - b)[0];
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(() => void load(), 30_000);
+    return () => clearInterval(t);
+  }, [live, load]);
+  useEffect(() => {
+    if (nextWindow === undefined) return;
+    const t = setTimeout(() => void load(), Math.max(1000, nextWindow - Date.now() + 1000));
+    return () => clearTimeout(t);
+  }, [nextWindow, load]);
+  const byNumber = new Map((list ?? []).map((p) => [p.numberId, p]));
+  return { byNumber, failed: failed && list === null, soon };
+}
+
+/** One number's "Sincronização do histórico" block (criteria 12-14, 16, 18). */
+function HistoryBlock({
+  progress,
+  failed,
+  canManage,
+}: {
+  progress: HistoryProgress | undefined;
+  failed: boolean;
+  canManage: boolean;
+}) {
+  if (!progress) {
+    return (
+      <section className="history-progress" aria-label="Sincronização do histórico">
+        <p className="muted">{failed ? HISTORY_PROGRESS_ERROR : 'Carregando…'}</p>
+      </section>
+    );
+  }
+  return (
+    <section
+      className="history-progress"
+      aria-label="Sincronização do histórico"
+      data-state={progress.state}
+    >
+      <strong>Sincronização do histórico</strong>
+      <span
+        className={
+          progress.state === 'error' || progress.state === 'paused'
+            ? 'badge warn'
+            : progress.state === 'none'
+              ? 'badge neutral'
+              : 'badge'
+        }
+      >
+        {historyStateText(progress)}
+      </span>
+      {progress.state === 'waiting' && progress.nextWindowAt && (
+        <span>{historyResumeText(progress.nextWindowAt)}</span>
+      )}
+      <span>{historyBroughtText(progress)}</span>
+      {progress.pending > 0 && <span>{historyPendingText(progress.pending)}</span>}
+      {progress.failed > 0 && (
+        <>
+          <span>{historyFailedText(progress.failed)}</span>
+          <span className="muted">{historyFailedHint(canManage)}</span>
+        </>
+      )}
+      <span className="muted">{historyRequestsText(progress)}</span>
+    </section>
   );
 }
 
