@@ -25,6 +25,8 @@ export interface HistoryOptions {
   perHour: number;
   /** How long a request waits for its answer (criterion 15). */
   timeoutMs: number;
+  /** Delay before a request cut by a teardown runs again (47-history-teardown). */
+  handBackMs: number;
 }
 
 export const DEFAULT_HISTORY_OPTIONS: HistoryOptions = {
@@ -32,6 +34,7 @@ export const DEFAULT_HISTORY_OPTIONS: HistoryOptions = {
   intervalMs: 15_000,
   perHour: 40,
   timeoutMs: 45_000,
+  handBackMs: 5_000,
 };
 
 /** The chat record Baileys sends beside the messages (only the fields used here). */
@@ -164,6 +167,12 @@ export function answerOf(
 /** The jids an answer for this request may come under (criterion 18). */
 export const requestJids = (f: Pick<WaHistoryFetch, 'chatJid' | 'chatJidAlt'>): string[] =>
   f.chatJidAlt ? [f.chatJid, f.chatJidAlt] : [f.chatJid];
+
+/** Forms of a request already asked before a cut handed its job back (47-history-teardown). */
+export function askedOf(data: unknown): 0 | 1 | 2 {
+  const n = (data as { asked?: unknown } | null)?.asked;
+  return n === 1 || n === 2 ? n : 0;
+}
 
 /** Waiting on-demand requests of one session, by every jid their answer may come under. */
 export class PendingAnswers {
