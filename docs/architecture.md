@@ -188,9 +188,12 @@ erDiagram
 
 ## Production deploy
 
+Pull requests to `main` run [lightweight checks](patterns/testing.md#running-tests).
+The production workflow starts after merge and can also be dispatched manually on `main`.
+
 ```mermaid
 flowchart LR
-  P[1. push to main] --> V[2. CI verify: pnpm verify]
+  P[1. main updated] --> V[2. CI verify: pnpm verify]
   P --> E[2. CI e2e: pnpm e2e]
   V --> D[3. infra/coolify/deploy.sh]
   E --> D
