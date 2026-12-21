@@ -1,5 +1,6 @@
 import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
-import type { BotSend } from './bot.js';
+import type { BotOutcome, BotSend } from './bot.js';
+import { commitPending, dropPending } from './bot-pending.js';
 import type { Db, Tx } from './client.js';
 import type { Changed, InboxTenant } from './inbox.js';
 import {
@@ -114,6 +115,13 @@ export function validReplyDelay(min: unknown, max: unknown): boolean {
   return ok(min) && ok(max) && (min as number) <= (max as number);
 }
 
+/**
+ * A bot message that never left (cancelled, expired, re-evaluated): the AI does not read it
+ * (56-bot-reevaluate criterion 9).
+ */
+export const notStruck = () =>
+  sql`not (${messages.authorType} = 'bot' and ${messages.status} = 'failed' and ${messages.failureReason} in ('bot_cancelled', 'bot_expired', 'bot_reevaluated'))`;
+
 /** A bot message still planned: pending, with a plan, not yet queued. */
 export const plannedWhere = (conversationId: string) =>
   and(
@@ -162,11 +170,28 @@ export async function latestPlannedDue(
   return latest === null ? null : new Date(latest);
 }
 
-async function failSays(tx: Tx, ids: string[], reason: 'bot_cancelled' | 'bot_expired') {
-  await tx
+/**
+ * Fails planned messages; a turn that loses one loses its pending actions too (56-bot-reevaluate
+ * criterion 3).
+ */
+export async function failSays(
+  tx: Tx,
+  ids: string[],
+  reason: 'bot_cancelled' | 'bot_expired' | 'bot_reevaluated',
+): Promise<void> {
+  if (ids.length === 0) return;
+  const rows = await tx
     .update(messages)
     .set({ status: 'failed', failureReason: reason })
-    .where(and(inArray(messages.id, ids), eq(messages.status, 'pending')));
+    .where(and(inArray(messages.id, ids), eq(messages.status, 'pending')))
+    .returning({ conversationId: messages.conversationId, payload: messages.payload });
+  const turns = new Map<string, string[]>();
+  for (const r of rows) {
+    const turnId = sayOf(r.payload)?.turnId;
+    if (!turnId) continue;
+    turns.set(r.conversationId, [...(turns.get(r.conversationId) ?? []), turnId]);
+  }
+  for (const [conversationId, turnIds] of turns) await dropPending(tx, conversationId, turnIds);
 }
 
 /**
@@ -198,7 +223,7 @@ export type SayOutcome =
   | { kind: 'none' }
   | { kind: 'cancelled'; changed: Changed; presence: PresenceTarget | null }
   | { kind: 'presence'; presence: PresenceTarget }
-  | { kind: 'send'; send: BotSend; changed: Changed };
+  | { kind: 'send'; send: BotSend; changed: Changed; outcome: BotOutcome | null };
 
 export interface PresenceTarget extends InboxTenant {
   numberId: string;
@@ -270,9 +295,25 @@ export async function botSayStep(
     const [m] = await tx.select().from(messages).where(eq(messages.id, ref.messageId));
     if (!m || m.conversationId !== c.id || m.status !== 'pending') return { kind: 'none' };
     const plan = sayOf(m.payload);
-    if (!plan || plan.queued) return { kind: 'none' };
+    if (!plan) return { kind: 'none' };
     const tenant = { agencyId: c.agencyId, companyId: c.companyId };
     const changed: Changed = { ...tenant, conversationId: c.id };
+    const quoted = (m.payload as { quoted?: BotSend['quoted'] }).quoted;
+    const sendOf = (to: string): BotSend => ({
+      numberId: c.waNumberId,
+      ...tenant,
+      to,
+      text: m.text ?? '',
+      clientMessageId: m.clientMessageId as string,
+      ...(quoted ? { quoted } : {}),
+    });
+    if (plan.queued) {
+      // claimed by a send step that may have stopped before queueing: queue it again, deduped by
+      // its client id (56-bot-reevaluate break H2); never a second commit
+      if (ref.step !== 'send') return { kind: 'none' };
+      const to = await recipientOfRow(tx, c);
+      return to ? { kind: 'send', changed, send: sendOf(to), outcome: null } : { kind: 'none' };
+    }
     const runId = (m.payload as { botRunId?: string }).botRunId;
     const to = await guard(tx, c, plan, runId);
     if (!to) {
@@ -288,20 +329,35 @@ export async function botSayStep(
       if (now.getTime() >= Date.parse(plan.dueAt)) return { kind: 'none' };
       return { kind: 'presence', presence: { ...tenant, numberId: c.waNumberId, to } };
     }
-    const quoted = (m.payload as { quoted?: BotSend['quoted'] }).quoted;
-    return {
-      kind: 'send',
-      changed,
-      send: {
-        numberId: c.waNumberId,
-        ...tenant,
-        to,
-        text: m.text ?? '',
-        clientMessageId: m.clientMessageId as string,
-        ...(quoted ? { quoted } : {}),
-      },
-    };
+    // claim the message and, when it was the turn's last one waiting, commit the turn's actions
+    // in the same transaction, before the send is queued (56-bot-reevaluate criterion 2)
+    await tx
+      .update(messages)
+      .set({ payload: sql`jsonb_set(${messages.payload}, '{botSay,queued}', 'true'::jsonb)` })
+      .where(eq(messages.id, m.id));
+    // the turn commits once none of its messages is left unqueued, whatever order the steps ran
+    const [left] = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(plannedWhere(c.id), sql`${messages.payload}->'botSay'->>'turnId' = ${plan.turnId}`),
+      )
+      .limit(1);
+    const outcome = !left && runId ? await commitPending(tx, c, runId, plan.turnId) : null;
+    return { kind: 'send', changed, send: sendOf(to), outcome };
   });
+}
+
+/** The recipient of a conversation's planned message claimed before (group or contact). */
+async function recipientOfRow(tx: Tx, c: Conversation): Promise<string | null> {
+  if (c.groupId) {
+    const [g] = await tx.select().from(waGroups).where(eq(waGroups.id, c.groupId));
+    return g?.jid ?? null;
+  }
+  const [contact] = c.contactId
+    ? await tx.select().from(contacts).where(eq(contacts.id, c.contactId))
+    : [];
+  return contact ? (contact.jid ?? contact.lid ?? null) : null;
 }
 
 /** After the send step queued the message: marks it so no later step or retry acts again (criterion 7). */

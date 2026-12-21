@@ -1,5 +1,6 @@
 import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
+import { notStruck } from './bot-say.js';
 import type { Tx } from './client.js';
 import { assertCanManage } from './contacts.js';
 import type { Group } from './groups.js';
@@ -393,6 +394,7 @@ export async function groupContextRows(tx: Tx, c: Conversation, run: Run): Promi
       and(
         eq(messages.conversationId, c.id),
         gt(messages.createdAt, new Date(run.startedAt.getTime() - 60_000)),
+        notStruck(),
         or(
           and(eq(messages.direction, 'out'), sql`${messages.payload}->>'botRunId' = ${run.id}`),
           and(

@@ -516,7 +516,10 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
       await inAgency((tx) => checkAgentMcp(tx, agentY, [picks[0] as McpPick])).catch((e) => e.code),
     ).toBe('invalid_mcp_tools');
     await inX((tx) => setAgentMcp(tx, agent, picks));
-    expect(await inX((tx) => agentMcpPicks(tx, id.agentX))).toEqual(picks);
+    expect(await inX((tx) => agentMcpPicks(tx, id.agentX))).toEqual(
+      // a new pick runs its writes after the reply leaves (56-bot-reevaluate, PO Q1)
+      picks.map((p) => ({ ...p, runMode: 'after_send' })),
+    );
 
     let setup = await inX((tx) => mcpSetup(tx, agent, picks));
     expect(setup.entries.map((e) => e.tool)).toEqual(['consultar', 'reservar', 'buscar']);
@@ -599,7 +602,9 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
     await expect(inX((tx) => checkAgentMcp(tx, agent, [gone]))).rejects.toMatchObject({
       code: 'invalid_mcp_tools',
     });
-    expect(await inX((tx) => checkAgentMcp(tx, agent, [gone], [gone]))).toEqual([gone]);
+    expect(await inX((tx) => checkAgentMcp(tx, agent, [gone], [gone]))).toEqual([
+      { ...gone, runMode: 'after_send' },
+    ]);
   });
 
   it('the hide audit names the ids; deleting a hidden global skill keeps hiding usable (28, review 3, 4)', async () => {

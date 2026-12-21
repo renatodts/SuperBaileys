@@ -18,6 +18,7 @@ import {
 import {
   BOT_STOPPED_REASONS,
   botSayLabel,
+  botStoppedText,
   conversationLabel,
   DELIVERY_LABEL,
   errorText,
@@ -25,6 +26,7 @@ import {
   fileSize,
   kindLabel,
   mediaStateText,
+  REEVALUATED,
   STATUS_LABEL,
   timeLabel,
   UPLOAD_MAX_BYTES,
@@ -1497,7 +1499,11 @@ export function Bubble({
         : 'bubble';
   const label = kindLabel(m);
   return (
-    <div className={`${cls}${m.callsBusiness ? ' calls-business' : ''}`}>
+    <div
+      className={`${cls}${m.callsBusiness ? ' calls-business' : ''}${
+        m.status === 'failed' && m.failureReason === REEVALUATED ? ' reevaluated' : ''
+      }`}
+    >
       {showSender && m.sender && <div className="sender">{m.sender.name}</div>}
       {m.kind === 'note' && (
         <div className="label">
@@ -1561,7 +1567,7 @@ export function Bubble({
         {m.status && m.direction === 'out' && !(m.botSay && m.status === 'pending') && (
           <span className={m.status === 'failed' ? 'failed' : undefined}>
             {m.status === 'failed' && m.failureReason && BOT_STOPPED_REASONS.has(m.failureReason)
-              ? 'Não enviada: o bot parou nesta conversa'
+              ? botStoppedText(m.failureReason)
               : DELIVERY_LABEL[m.status]}
             {m.status === 'failed' && m.failureReason && !BOT_STOPPED_REASONS.has(m.failureReason)
               ? ` (${m.failureReason})`

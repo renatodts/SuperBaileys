@@ -19,6 +19,7 @@ import {
   readLinkedPage,
   settleFollowUp,
   type ToolOutcome,
+  WRITE_TOOLS,
 } from '@superbaileys/bot-engine';
 import {
   type AiCall,
@@ -26,8 +27,12 @@ import {
   type AuthCipher,
   applyAiTurn,
   type BotOutcome,
+  type CrmCall,
   type CrmOutcome,
   type Db,
+  type DeferredCrm,
+  type DeferredMcp,
+  dryRunCrmTool,
   prepareAiTurn,
   recordBotUsage,
   resumeRun,
@@ -36,7 +41,13 @@ import {
   searchKnowledge,
   withTenant,
 } from '@superbaileys/db';
-import { BOT_AI_QUEUE, type BotAi, botAiSchema, takeSlot } from '@superbaileys/shared';
+import {
+  BOT_AI_QUEUE,
+  type BotAi,
+  botAiSchema,
+  botMcpSchema,
+  takeSlot,
+} from '@superbaileys/shared';
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { createMcpTurn, type McpTurn, type McpTurnOptions } from './bot-mcp.js';
@@ -194,12 +205,30 @@ export async function processBotAi(
     let contactChanged = false;
     if (options.mcp && call.mcp.length > 0) mcpTurn = createMcpTurn(db, ref, call, options.mcp);
     const turnMcp = mcpTurn;
+    // "Simular atendente": tool writes wait for the reply to leave (56-bot-reevaluate S3)
+    const deferred: { crm: DeferredCrm[]; mcp: DeferredMcp[]; call: CrmCall } = {
+      crm: [],
+      mcp: [],
+      call: {
+        contactId: call.contactId,
+        crm: call.crm,
+        offered: call.offered,
+        aiAgentName: call.aiAgentName,
+        flowName: call.flowName,
+      },
+    };
+    const mcpEntries = new Map(call.mcp.map((e) => [e.modelName, e]));
     const execute = createToolExecutor({
       offered: new Set(call.offered),
       skills: call.skills,
       timeZone: call.timeZone,
       now: () => new Date(),
       crm: async (tool, args) => {
+        if (call.simulate && !io.crm && WRITE_TOOLS.includes(tool)) {
+          const r = await dryRunCrmTool(db, ref, call, tool, args, deferred.crm);
+          if (r.ok) deferred.crm.push({ tool, args });
+          return r;
+        }
         const r = await (io.crm ?? runCrmTool)(db, ref, call, tool, args);
         if (r.contactChanged) contactChanged = true;
         if (r.noteAdded) noteAdded = true;
@@ -222,7 +251,21 @@ export async function processBotAi(
         ),
         ok: true,
       }),
-      ...(turnMcp ? { mcp: turnMcp.exec } : {}),
+      ...(turnMcp
+        ? {
+            mcp: async (name: string, args: Record<string, unknown>) => {
+              const e = mcpEntries.get(name);
+              if (call.simulate && e && !e.readOnly && e.runMode === 'after_send') {
+                if (deferred.mcp.length >= MCP_DEFERRED_MAX) {
+                  return { content: 'erro: ações agendadas demais neste turno', ok: false };
+                }
+                deferred.mcp.push({ entry: e, args });
+                return { content: MCP_DEFERRED_TEXT, ok: true };
+              }
+              return turnMcp.exec(name, args);
+            },
+          }
+        : {}),
     });
     const loop = await runToolLoop({
       client: options.client,
@@ -253,7 +296,7 @@ export async function processBotAi(
       const choice = readAiAnswer(call.step, settleFollowUp(loop));
       final = choice ? { choice, ...extras } : { error: 'empty_answer', ...extras };
     }
-    const applied: BotOutcome = await applyAiTurn(db, ref, call, final);
+    const applied: BotOutcome = await applyAiTurn(db, ref, call, final, deferred);
     const outcome =
       contactChanged && !applied.contactId ? { ...applied, contactId: call.contactId } : applied;
     await deliverBot(outcome, options);
@@ -269,11 +312,58 @@ export async function processBotAi(
   }
 }
 
+/** The model's answer to an MCP write that waits for the reply (56-bot-reevaluate criterion 12). */
+export const MCP_DEFERRED_TEXT = 'agendado: será executado quando a resposta for enviada';
+export const MCP_DEFERRED_MAX = 20;
+
+/**
+ * `bot.mcp`: the deferred MCP writes of a committed turn (56-bot-reevaluate criterion 12), each
+ * through the run's write ledger, so a retried job never repeats one. Logs codes only.
+ */
+export async function processBotMcp(
+  db: Db,
+  data: unknown,
+  options: BotAiOptions,
+): Promise<{ status: 'done' | 'skip'; calls: number }> {
+  const parsed = botMcpSchema.safeParse(data);
+  if (!parsed.success) throw new UnrecoverableError('invalid bot.mcp payload');
+  const job = parsed.data;
+  if (!options.mcp) return { status: 'skip', calls: 0 };
+  const ref = {
+    agencyId: job.agencyId,
+    companyId: job.companyId,
+    conversationId: job.conversationId,
+    runId: job.runId,
+    turn: job.turn,
+  };
+  const turn = createMcpTurn(
+    db,
+    ref,
+    { mcp: job.calls.map((c) => c.entry), flowName: job.flowName, aiAgentName: job.aiAgentName },
+    options.mcp,
+    true,
+  );
+  let calls = 0;
+  try {
+    for (const c of job.calls) {
+      const r = await turn.exec(c.entry.modelName, c.args);
+      calls += 1;
+      if (r.stop) break;
+    }
+  } finally {
+    await turn.close();
+  }
+  return { status: 'done', calls };
+}
+
 /** The `bot-ai` consumer; a busy company's job goes back to delayed (criterion 20b). */
 export function startBotAiWorker(db: Db, options: BotAiOptions & { concurrency?: number }): Worker {
   return new Worker(
     BOT_AI_QUEUE,
     async (job: Job, token?: string) => {
+      if ((job.data as { type?: string } | null)?.type === 'bot.mcp') {
+        return processBotMcp(db, job.data, options);
+      }
       const r = await processBotAi(db, job.data, { ...options, retried: wasRetried(job) });
       if (r.status === 'busy') {
         await job.moveToDelayed(Date.now() + AI_BUSY_RETRY_MS, token);

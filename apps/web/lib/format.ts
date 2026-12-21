@@ -116,7 +116,16 @@ export const DELIVERY_LABEL: Record<string, string> = {
 };
 
 /** Failure reasons of a planned bot message the bot stopped (43-bot-typing criterion 14). */
-export const BOT_STOPPED_REASONS = new Set(['bot_cancelled', 'bot_expired']);
+export const BOT_STOPPED_REASONS = new Set(['bot_cancelled', 'bot_expired', 'bot_reevaluated']);
+
+/** A planned AI reply struck because the customer wrote first (56-bot-reevaluate criterion 14). */
+export const REEVALUATED = 'bot_reevaluated';
+
+/** The line under a planned bot message that never left. */
+export const botStoppedText = (reason: string) =>
+  reason === REEVALUATED
+    ? 'Reavaliado · cliente escreveu antes do envio'
+    : 'Não enviada: o bot parou nesta conversa';
 
 /**
  * The line under a planned bot message (43-bot-typing criterion 14): the wait counting down, then
