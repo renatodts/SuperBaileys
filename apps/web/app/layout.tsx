@@ -4,11 +4,14 @@ import { brandVars } from '../lib/brand';
 import { loadBrand } from '../lib/server';
 import { BrandProvider } from './brand';
 import '@superbaileys/ui/card.css';
+import '@superbaileys/ui/chips.css';
 import '@superbaileys/ui/drawer.css';
+import '@superbaileys/ui/menu.css';
 import '@superbaileys/ui/modal.css';
 import '@superbaileys/ui/section-nav.css';
 import '@superbaileys/ui/side-panel.css';
 import '@superbaileys/ui/sortable.css';
+import '@superbaileys/ui/switch.css';
 import './globals.css';
 
 export const dynamic = 'force-dynamic';

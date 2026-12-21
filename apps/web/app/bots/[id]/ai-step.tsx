@@ -1,13 +1,8 @@
 'use client';
 
+import { ChipsInput, chipLabels, chipsOf } from '@superbaileys/ui';
 import Link from 'next/link';
-import {
-  AI_TURNS_DEFAULT,
-  type AiRoute,
-  fieldsText,
-  parseFields,
-  type Step,
-} from '../../../lib/bots';
+import { AI_TURNS_DEFAULT, type AiRoute, parseFields, type Step } from '../../../lib/bots';
 
 type AiStep = Extract<Step, { type: 'ai' }>;
 type BridgeStep = Extract<Step, { type: 'bridge' }>;
@@ -141,19 +136,17 @@ export function AiStepFields({
                 onChange={(e) => setRoute(i, { when: e.target.value })}
               />
             </label>
-            <label>
-              Campos que a rota pede
-              <input
-                // keyed by its value: after "Remover" the route that moves up shows its own fields
-                key={`${i.toString()}-${fieldsText(r)}`}
-                defaultValue={fieldsText(r)}
+            <div className="chips-field">
+              <span className="field-label">Campos que a rota pede</span>
+              <ChipsInput
+                label="Campos que a rota pede"
+                items={chipsOf((r.fields ?? []).map((f) => f.name))}
                 placeholder="produto, valor"
-                onBlur={(e) => {
-                  const fields = parseFields(e.target.value);
-                  setRoute(i, fields.length ? { fields } : { fields: [] });
-                }}
+                onChange={(items) =>
+                  setRoute(i, { fields: parseFields(chipLabels(items).join(',')) })
+                }
               />
-            </label>
+            </div>
             <StepSelect
               label="Vai para"
               value={r.next}

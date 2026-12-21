@@ -316,3 +316,15 @@ export function parseBudget(raw: string): number | undefined {
   const t = raw.trim().replace(/[.\s]/g, '');
   return /^\d+$/.test(t) ? Number(t) : undefined;
 }
+
+/**
+ * The chips of a restricted pick list (48-screen-layout criterion 10): the stored ids in their
+ * order with the choice's label; an id no choice has any more (a deleted field or tag) keeps a
+ * chip labelled by the id, so saving the list never drops it silently.
+ */
+export function pickedChips(
+  choices: readonly { id: string; label: string }[],
+  ids: readonly string[],
+): { id: string; label: string }[] {
+  return ids.map((id) => choices.find((c) => c.id === id) ?? { id, label: id });
+}

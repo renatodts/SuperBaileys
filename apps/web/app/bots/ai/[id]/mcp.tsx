@@ -1,6 +1,6 @@
 'use client';
 
-import { Card } from '@superbaileys/ui';
+import { Card, Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { api } from '../../../../lib/client';
 import {
@@ -82,20 +82,27 @@ export function AgentMcpTools({
               const on = ticked.has(pickKey(p));
               const usable = t.usable && !s.hidden;
               return (
-                <label key={t.name} className={`tool-row${usable ? '' : ' unavailable'}`}>
-                  <input
-                    type="checkbox"
-                    checked={on}
-                    disabled={!on && (!usable || ticked.size >= MCP_TOOLS_PER_AGENT)}
-                    onChange={(e) => onChange(togglePick(value, p, e.target.checked))}
-                  />
-                  <span>
-                    <b>{toolLabel(t)}</b>
-                    {t.readOnly && <span className="chip">Somente leitura</span>}
-                    {t.description && <span className="muted"> · {t.description}</span>}
-                    {!t.usable && <span className="tool-reason">{t.reason}</span>}
-                  </span>
-                </label>
+                <Switch
+                  key={t.name}
+                  className={`tool-row${usable ? '' : ' unavailable'}`}
+                  label={
+                    <>
+                      <b>{toolLabel(t)}</b>
+                      {t.readOnly && <span className="chip">Somente leitura</span>}
+                    </>
+                  }
+                  description={
+                    t.description || !t.usable ? (
+                      <>
+                        {t.description}
+                        {!t.usable && <span className="tool-reason">{t.reason}</span>}
+                      </>
+                    ) : undefined
+                  }
+                  checked={on}
+                  disabled={!on && (!usable || ticked.size >= MCP_TOOLS_PER_AGENT)}
+                  onChange={(next) => onChange(togglePick(value, p, next))}
+                />
               );
             })}
           </fieldset>
@@ -105,17 +112,14 @@ export function AgentMcpTools({
         <fieldset className="tool-group">
           <legend>Indisponíveis</legend>
           {orphans.map((p) => (
-            <label key={pickKey(p)} className="tool-row unavailable">
-              <input
-                type="checkbox"
-                checked
-                onChange={(e) => onChange(togglePick(value, p, e.target.checked))}
-              />
-              <span>
-                <b>{p.label}</b>
-                <span className="tool-reason">{p.reason}</span>
-              </span>
-            </label>
+            <Switch
+              key={pickKey(p)}
+              className="tool-row unavailable"
+              label={<b>{p.label}</b>}
+              description={<span className="tool-reason">{p.reason}</span>}
+              checked
+              onChange={(next) => onChange(togglePick(value, p, next))}
+            />
           ))}
         </fieldset>
       )}

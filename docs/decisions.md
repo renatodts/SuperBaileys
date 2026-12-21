@@ -95,6 +95,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-058 - Cloudflare Workers AI preset: account base URL check, `/ai/run/<model>` base64 transcription, account model search, `ai_quota_exhausted`
 - AD-059 - "Simular atendente": planned bot messages (`payload.botSay`) sent by delayed `bot.say` jobs with a guard; "typing" through `wa-presence-<numberId>`, never `available`
 - AD-061 - Deleting an AI connection: only agents and switched-on transcription settings hold it (409 names them); switched-off settings are cleared; lock order connection then settings
+- AD-062 - Panel controls: `Switch` instead of checkboxes, `ChipsInput` for lists (separators per field, restricted picks keep ids), `Menu`; company pickers remember the last company per user
 
 ## Web and UI
 
