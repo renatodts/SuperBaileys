@@ -4,7 +4,7 @@
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
-**Break the plan:** pending
+**Break the plan:** round 1 - critical: 0 - high: 5 - H1 a fixed job id kept by `removeOnFail` swallowed "Tentar de novo" for a day: each request gets its own `attempt` (uuid in `payload.transcript.attempt`, job id `transcribe-<messageId>-<attempt>`), and the job acts only when its attempt is the stored one (door 2, criteria 11, 23); H2 a stale `pending` could never be retried (409): the route accepts a `pending` older than 10 minutes as retryable (criterion 23); H3 the bot turn ran before the file was stored, so no transcript existed to wait for: the wait now covers a customer audio whose media is still `pending` or stored without a transcript while transcription is on, 30 s from arrival (criterion 19); H4 an audio deleted for everyone still went to the provider: `queueTranscription` and the job refuse a deleted message (criterion 6, Must never); H5 a crash or a timeout could pay twice and the cap never saw it: a timeout is retried at most once, a timed-out call counts its `audio_seconds` against the cap, and the Must never row is worded as what holds (criteria 12, 14); also migration widens the `ai_usage_source_check` CHECK to `transcribe` (door 3) and the `bot_disabled` question goes to the product owner (Assumptions row 4)
 
 ## Problem
 
@@ -35,11 +35,11 @@ audio minutes each company may transcribe per month on the connection, as they c
 | Audio of a company that did not turn transcription on reaches a provider | `queueTranscription` reads the company's `ai_transcription` row in the same transaction that marks the message `pending`; the job re-reads it before calling | 3, 9 |
 | Audio of a contact marked "no bot / no AI" (`contacts.bot_disabled`) reaches a provider (AD-035: those contacts never reach a model) | `queueTranscription` and the job both refuse with `contact_no_ai` | 10 |
 | A company spends past the audio minutes its agency allowed | the job checks the company's month of `ai_usage.audio_seconds` against `monthly_audio_minutes_per_company` before every call; 0 blocks | 13, 14 |
-| A retried or repeated job pays the provider twice for one audio | job id `transcribe-<messageId>`; the job calls only while the transcript is `pending` and writes `done` once (`where status = pending`) | 11 |
-| A slow or hung provider holds the inbox or the bot | its own `transcribe` queue; one call per company in flight per process slot set (`takeSlot`, 2 per company); 60 s timeout; the bot waits at most 20 s | 12, 20 |
+| A repeated request or a duplicate job pays the provider twice for one audio | each request has its own `attempt`; the job calls only while the stored transcript is `pending` with its `attempt`, and writes once (`where status = pending and attempt = <its attempt>`); a timeout is retried at most once and counts against the cap (a crash during a call can still repeat that one call) | 11, 12, 14 |
+| A slow or hung provider holds the inbox or the bot | its own `transcribe` queue; one call per company in flight per process slot set (`takeSlot`, 2 per company); 60 s timeout; the bot waits at most 30 s | 12, 20 |
 | The provider key, the audio or the transcript reaches logs | logs carry ids, codes and durations only (AD-006); the key travels only in the request header | 22 |
 | An attendant reads a transcript of a conversation they cannot see | the transcript lives on the message; every read goes through `listMessages` under RLS; the "Transcrever" route 404s an invisible message | 17 |
-| A transcript survives the message's deletion for everyone | the timeline hides `transcript` of a deleted message, as it hides the text | 6 |
+| Audio the customer deleted for everyone goes to the provider, or its transcript is kept or shown | `queueTranscription` and the job refuse a message with `deleted_at`; the timeline hides `transcript` of a deleted message, as it hides the text | 6 |
 | A request reaches an internal address through a crafted connection URL | the same `@superbaileys/ai` guarded client (AD-034) | 9 |
 
 ## External behavior
@@ -70,8 +70,8 @@ client are reached by worker and ai tests against a local fake provider.
 
 1. A received audio is stored -> worker `processWaUpdate` (exists) `applyMediaResult` ->
    `queueTranscription` (new, db) checks the company's `ai_transcription` (door 1), the contact,
-   the kind and the duration, sets `payload.transcript = { status: 'pending' }` -> enqueue
-   `transcribe` job (door 2), job id `transcribe-<messageId>`
+   the kind and the duration, sets `payload.transcript = { status: 'pending', attempt }` -> enqueue
+   `transcribe` job (door 2), job id `transcribe-<messageId>-<attempt>`
 2. An attendant sends a voice note or an audio file -> api `media-routes.ts` (exists) inserts the
    stored message -> step 1's `queueTranscription` after the commit
 3. An attendant presses "Transcrever" or "Tentar de novo" -> `POST /messages/:id/transcription`
@@ -83,9 +83,9 @@ client are reached by worker and ai tests against a local fake provider.
    `source = 'transcribe'` and `audio_seconds` (door 3) -> realtime `message`
 5. out: the timeline (`listMessages`, exists) returns `transcript` per message; `inbox.tsx`
    (exists) shows it under the player
-6. A customer's audio reaches an AI step -> `bot-ai` job (exists) `prepareAiTurn` sees a
-   `pending` transcript on a customer message of this turn younger than 20 s -> `wait` (job
-   delayed 2 s) -> once done, `contextText` reads `[áudio] <transcript>`
+6. A customer's audio reaches an AI step -> `bot-ai` job (exists) `prepareAiTurn` sees, while
+   transcription is on, a customer audio of this turn younger than 30 s whose file or transcript
+   is not ready -> `wait` (job delayed 2 s) -> once done, `contextText` reads `[áudio] <transcript>`
 
 ```mermaid
 flowchart LR
@@ -108,7 +108,7 @@ flowchart LR
 | Front | What changes |
 | --- | --- |
 | domain | an audio message may carry `payload.transcript { status: pending \| done \| failed, text?, reason?, model?, at }`; `ai_usage.source` gains `transcribe` (readers branch on it: the usage report, `usedThisMonth`) |
-| stored data | nothing to migrate: new table, new nullable/defaulted columns; old audio has no transcript and reads as none |
+| stored data | nothing to migrate: new table, new nullable/defaulted columns, the `ai_usage_source_check` CHECK widened; old audio has no transcript and reads as none |
 | readers | timeline (`listMessages` returns `transcript`); AI context (`contextOf`, `groupContextOf`, `contextText`); usage report (`usageReport` adds minutes); token budget (`usedThisMonth` sums tokens, transcribe rows carry 0 tokens so it is unchanged); conversation list preview (unchanged: still "audio"); contact history page (reads the same timeline component) |
 | shared code | `applyMediaResult` returns the message id and kind as well - callers (`grep -rn "applyMediaResult"`): `apps/worker/src/wa.ts` (two), db tests; `ContextMessage` gains `transcript` - callers: `contextOf`, `groupContextOf` (db), `simulate` in `apps/api/src/bot-routes.ts` (builds context from the test chat, no audio: passes none), bot-engine tests; `workerSchema` gains S3 variables - callers: `apps/worker/src/main.ts`, config tests, `docker-compose.yml`, Coolify worker app; `UsageRow.source` gains `transcribe` |
 
@@ -155,8 +155,8 @@ timeline after 10 minutes, so "Tentar de novo" appears (criterion 16).
 | One-way door | Literal shape | Alternative rejected |
 | --- | --- | --- |
 | 1. Company setting table | `ai_transcription (id, agency_id, company_id unique, enabled boolean default false, connection_id uuid not null, model text not null, created_at, updated_at)`, forced RLS with `app_company_visible`, composite FKs to `companies (id, agency_id)` and `ai_connections (id, agency_id)` `ON DELETE RESTRICT` | a column set on `companies`: mixes AI config into the tenant table and its policies; settings per AI agent: transcription also serves attendants with no agent |
-| 2. Queue and job | queue `transcribe`, payload `{ type: 'transcribe', messageId, agencyId, companyId }`, job id `transcribe-<messageId>`, attempts 3, backoff exponential 10 s, `removeOnComplete`, `removeOnFail` 1 day | running it inside `bot-ai`: transcription serves attendants without any bot, and a slow audio would hold a bot slot |
-| 3. Metering in seconds | `ai_usage.audio_seconds integer not null default 0`, `source = 'transcribe'`, token columns 0; budget `ai_connections.monthly_audio_minutes_per_company integer not null default 300` | converting seconds to tokens in the existing token budget: invents an exchange rate and lets audio eat the agents' chat budget silently |
+| 2. Queue and job | queue `transcribe`, payload `{ type: 'transcribe', messageId, agencyId, companyId, attempt }`, job id `transcribe-<messageId>-<attempt>` (attempt = uuid per request, as media fetches do since 24-wa-groups), attempts 3, backoff exponential 10 s, `removeOnComplete`, `removeOnFail` 1 day | running it inside `bot-ai`: transcription serves attendants without any bot, and a slow audio would hold a bot slot |
+| 3. Metering in seconds | `ai_usage.audio_seconds integer not null default 0`, `source = 'transcribe'` (the `ai_usage_source_check` CHECK of migration 0019 widened to `test`, `bot`, `transcribe`), token columns 0; budget `ai_connections.monthly_audio_minutes_per_company integer not null default 300` | converting seconds to tokens in the existing token budget: invents an exchange rate and lets audio eat the agents' chat budget silently |
 | 4. Transcript in the message payload | `payload.transcript { status, text?, reason?, model?, at }` written with `jsonb_set` only on that key | a `message_transcripts` table: one more RLS table and join for a 1:1 value that lives and dies with the message |
 | 5. Worker reads S3 | `workerSchema` requires `S3_*` (as the gateway); the Coolify worker app gets the same shared variables before the deploy | the api transcribing: it has no queue consumers, and a request-path call would hold the api for up to 60 s |
 
@@ -178,18 +178,20 @@ A company admin turns transcription on; a customer's voice note shows its text u
 4. WHEN the job runs THEN the worker SHALL read the file from S3 and POST it to `<baseUrl>/audio/transcriptions` as multipart `file` (file name `audio.<ext>` from the mimetype) and `model`, `response_format: json`, no `language`; WHEN the answer has a non-empty `text` THEN it SHALL store `{ status: 'done', text, model, at }` and publish realtime `message`
    - `audio/ogg; codecs=opus` -> `audio.ogg`; `audio/mpeg` -> `audio.mp3`; `audio/mp4` -> `audio.m4a`; `audio/wav` -> `audio.wav`; `audio/webm` -> `audio.webm`
 5. WHEN the timeline lists an audio message with a transcript THEN it SHALL return `transcript { status, text? , reason? }` and the bubble SHALL show: `pending` -> "Transcrevendo…"; `done` -> the text under the player (at most 6 lines with "Ver mais" when longer); `failed` -> "Não foi possível transcrever." with the reason text
-6. IF the message is deleted for everyone THEN the timeline SHALL return `transcript: null`
+6. IF the message is deleted for everyone THEN the timeline SHALL return `transcript: null`, `queueTranscription` SHALL queue nothing, and a job that finds `deleted_at` SHALL end without a call or a write
+   - deleted before stored -> no job; deleted while the job waits -> no call; deleted after `done` -> hidden
 7. IF the mimetype is not one of ogg, mpeg/mp3, mp4/m4a, wav, webm, flac THEN the job SHALL store `failed` `unsupported_format` without calling the provider
    - `audio/aac` -> failed `unsupported_format`; `audio/amr` -> failed `unsupported_format`
 8. IF the audio is longer than 600 s (WhatsApp `seconds`) or the file larger than 25 MB THEN `queueTranscription` SHALL store `failed` `audio_too_long` and queue nothing
    - 600 s -> queued; 601 s -> failed; no `seconds` and 24 MB -> queued
 9. WHEN the job starts THEN it SHALL re-read the setting and IF transcription was turned off since THEN store `failed` `transcription_off` without calling; the call SHALL go through the guarded client (`assertHostAllowed`, no redirects, AD-034)
 10. IF the conversation's contact has `bot_disabled` THEN `queueTranscription` SHALL queue nothing and store nothing for an automatic request, and SHALL refuse a manual one with 422 `contact_no_ai`; the job SHALL re-check it and store `failed` `contact_no_ai`
-11. WHEN the same job runs twice (retry after a crash between the call and the write) THEN the system SHALL write `done` once (`where status = 'pending'`) and record at most one `ai_usage` row per completed write; a run that finds `done` SHALL not call
-12. IF the provider fails with a network error, a timeout (60 s) or 5xx/429 THEN the job SHALL retry (3 attempts, backoff from 10 s) and after the last store `failed` with the mapped code (`ai_unreachable`, `ai_timeout`, `ai_rate_limited`, `ai_provider_error`); a 4xx other than 429 SHALL fail at once (`ai_model_not_found` for 404, `ai_auth_failed` for 401/403, `ai_bad_request` otherwise); an answer with empty `text` SHALL store `failed` `empty_transcript`
+11. WHEN a job runs THEN it SHALL call only if the stored transcript is `pending` with the job's `attempt`, and SHALL write with `where status = 'pending' and attempt = <its attempt>`, recording the `ai_usage` row in the same transaction as the write; a run that finds `done`, `failed` or another attempt SHALL not call
+    - same job twice after the write -> one call, one row; an old attempt's job after "Tentar de novo" -> no call
+12. IF the provider fails with a network error, a timeout (60 s) or 5xx/429 THEN the job SHALL retry (3 attempts, backoff from 10 s; a timeout is retried at most once) and after the last store `failed` with the mapped code (`ai_unreachable`, `ai_timeout`, `ai_rate_limited`, `ai_provider_error`); a 4xx other than 429 SHALL fail at once (`ai_model_not_found` for 404, `ai_auth_failed` for 401/403, `ai_bad_request` otherwise); an answer with empty `text` SHALL store `failed` `empty_transcript`
 13. WHILE the company's transcribed seconds this UTC month on the connection reach `monthly_audio_minutes_per_company * 60` THEN the job SHALL store `failed` `audio_budget_exhausted` without calling; a limit of 0 blocks every call
     - limit 300 min, used 17,999 s -> call; used 18,000 s -> refused
-14. WHEN a call ends with a transcript THEN the system SHALL insert one `ai_usage` row `source = 'transcribe'`, tokens 0, `audio_seconds` = the message's `seconds` (at least 1; without `seconds`, the file size divided by 4,000 bytes per second, rounded up), `model`, `connection_id`, `outcome = 'ok'`; a failed call records its outcome code with `audio_seconds` 0
+14. WHEN a call ends with a transcript THEN the system SHALL insert one `ai_usage` row `source = 'transcribe'`, tokens 0, `audio_seconds` = the message's `seconds` (at least 1; without `seconds`, the file size divided by 4,000 bytes per second, rounded up), `model`, `connection_id`, `outcome = 'ok'`; a failed call records its outcome code with `audio_seconds` 0, except a timeout, which counts the audio's seconds (the provider may have billed it)
 15. WHERE two audios of one company are transcribed at once THEN at most 2 calls per company SHALL be in flight (`takeSlot` `transcribe:slots:<companyId>`); a third job SHALL be delayed 3 s
 16. WHEN the timeline lists a transcript `pending` for more than 10 minutes THEN it SHALL return it as `failed` `stale`
 
@@ -200,9 +202,9 @@ A company admin turns transcription on; a customer's voice note shows its text u
 17. WHEN `contextText` reads an audio message with a `done` transcript THEN it SHALL return `[áudio] <transcript>` clipped at `AI_CONTEXT_TEXT_MAX`; without one it SHALL return `[áudio]` as today (caption rules unchanged)
     - done "quero agendar" -> `[áudio] quero agendar`; pending -> `[áudio]`; failed -> `[áudio]`
 18. WHEN `contextOf` and `groupContextOf` build the context THEN each message SHALL carry `transcript` = the text of a `done` transcript of a not-deleted message, else null
-19. WHEN a `bot-ai` turn is prepared AND one of the customer messages it consumes (direction `in`, newer than the last `out`) is an audio with a `pending` transcript created less than 20 s ago THEN `prepareAiTurn` SHALL return `wait` and the job SHALL be moved to delayed by 2 s without calling the model or taking a turn
-    - pending 5 s old -> wait; pending 21 s old -> proceed with `[áudio]`; done -> proceed with the text; transcription off -> proceed at once
-20. WHEN the transcript lands within those 20 s THEN the waiting turn SHALL run with the text and only once (the existing turn re-checks stay)
+19. WHILE the company's transcription is enabled, WHEN a `bot-ai` turn is prepared AND one of the customer messages it consumes (direction `in`, newer than the last `out`, not deleted) is an audio created less than 30 s ago whose media is `pending`, or is `stored` with no transcript or a `pending` one, THEN `prepareAiTurn` SHALL return `wait` and the job SHALL be moved to delayed by 2 s without calling the model or taking a turn
+    - media pending 5 s old -> wait; transcript pending 29 s old -> wait; 31 s old -> proceed with `[áudio]`; done -> proceed with the text; failed -> proceed; transcription off -> proceed at once
+20. WHEN the transcript lands within those 30 s THEN the waiting turn SHALL run with the text and only once (the existing turn re-checks stay)
 
 ### S3: sent audio, "Transcrever" and the agency's cap (P2)
 
@@ -211,7 +213,7 @@ A company admin turns transcription on; a customer's voice note shows its text u
 21. WHEN an attendant sends a voice note or an audio file AND the company's transcription is enabled THEN the api SHALL run `queueTranscription` after the commit (same rules as criterion 3)
 22. The worker SHALL log per job only `messageId`, `companyId`, outcome code, duration and `audio_seconds`; never the text, the key or the file name
 23. WHEN an attendant presses "Transcrever" on an audio with no transcript, or "Tentar de novo" on a `failed` one, AND transcription is enabled THEN `POST /messages/:id/transcription` SHALL answer 202 and the bubble SHALL show "Transcrevendo…"; the button is shown only when transcription is enabled for the company and the file is `stored`
-    - transcript pending -> 409 `transcript_busy`; done -> 409 `transcript_done`; not audio -> 422 `not_audio`; file not stored -> 422 `media_not_stored`; off -> 409 `transcription_off`; budget used up -> 429 `audio_budget_exhausted`; an invisible message -> 404
+    - transcript pending for at most 10 min -> 409 `transcript_busy`; pending for more (stale) -> 202, new attempt; done -> 409 `transcript_done`; not audio -> 422 `not_audio`; file not stored -> 422 `media_not_stored`; off -> 409 `transcription_off`; budget used up -> 429 `audio_budget_exhausted`; an invisible message -> 404
 24. IF the api refuses "Transcrever" THEN the bubble SHALL show the error text and keep the button; it SHALL never show "Transcrevendo…" before the 202
 25. WHEN a master edits an AI connection THEN the form SHALL show "Minutos de áudio por empresa/mês" (default 300, 0 blocks) and save it; the usage table SHALL show the minutes each company transcribed this month next to the tokens
     - "abc" -> 400 `invalid_body`; empty -> keeps the value; 0 -> saved, transcription blocked
@@ -261,8 +263,8 @@ A company admin turns transcription on; a customer's voice note shows its text u
 | Who configures | company admins (and masters), per company, in Bots › "Transcrição" | same people who configure AI agents (AD-034); companies of one agency differ | n |
 | Budget unit | minutes per company per month on the connection, default 300, set by masters | providers bill audio by time; no token usage comes back | n |
 | What is transcribed automatically | every stored audio (voice note or audio file), received and sent, 1:1 and groups, when enabled; history audio only on "Transcrever" | the ingest note says received and sent | n |
-| Contacts with "no bot" | never transcribed, not even on "Transcrever" | AD-035: those contacts never reach a model | n |
-| How long the bot waits | 20 s from the audio's arrival | a voice note of up to a minute is usually transcribed in a few seconds; past that the agent answers as today | n |
+| Contacts with "no bot" (`bot_disabled`) | recommended: transcribed like any contact (option B: never, as criterion 10 is now written) | the switch says only "the bot never answers this contact"; transcription serves the attendant and the bot never runs for them, so no agent reads it; option B honours AD-035's "never reach a model" literally but withholds transcripts from the contacts humans handle | n |
+| How long the bot waits | 30 s from the audio's arrival | a voice note of up to a minute is usually transcribed in a few seconds; past that the agent answers as today | n |
 | Longest audio | 600 s | longer audios are rare in support chats and cost more; they fail with a clear reason | n |
 | Language | not sent: the provider detects it | `gpt-transcribe` refuses `language`; customers may speak other languages | n |
 
