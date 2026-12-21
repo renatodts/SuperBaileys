@@ -10,6 +10,7 @@ import { flakyTitles } from '../../e2e/ci-summary.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const script = join(root, 'infra/coolify/deploy.sh');
+const realGit = spawnSync('bash', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
 
 function git(cwd: string, ...args: string[]) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -141,6 +142,19 @@ describe('deploy.sh deploys only the tested commit (criteria 3a, 3b)', () => {
     expect(r.code).toBe(1);
     expect(r.calls).toEqual([]);
     expect(r.out).toContain('::error::origin has no main branch');
+  });
+
+  it('git warns on stderr but answers (a renamed repository): deploys as usual', () => {
+    // review finding 1: a warning line was read as the head of main, so the deploy was skipped
+    writeFileSync(
+      join(dir, 'git'),
+      `#!/usr/bin/env bash\necho 'warning: redirecting to https://example.test/new.git/' >&2\nexec ${realGit} "$@"\n`,
+    );
+    chmodSync(join(dir, 'git'), 0o755);
+    const r = run({ EXPECTED_SHA: tested });
+    expect(r.code).toBe(0);
+    expect(r.queued).toBe(2);
+    expect(r.out).not.toContain('moved past');
   });
 
   it('EXPECTED_SHA unset (the script run by hand): no check', () => {

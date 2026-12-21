@@ -5,7 +5,7 @@
 **Side effects check:** all 18 rows walked against `db12e7b..HEAD` - applied: deploy (needs and sha gate), docs, decisions (AD-040 + index line), dependency (CI actions `actions/cache@v4`, `actions/upload-artifact@v4`, no package); no audit, table, route, error text, queue, realtime, env var of the apps, migration, screen, copy, WhatsApp, contact data, log line or paid service touched - gap found and fixed: root `AGENTS.md` commands and README `pnpm verify` line now name `pnpm ci:check`
 **Docs check:** re-read `e2e/AGENTS.md`, `docs/patterns/testing.md`, `docs/architecture.md#production-deploy`, README tests and `## Continuous deployment (Coolify)`, root `AGENTS.md` Commands, `docs/side-effects.md`, `docs/decisions.md` - all updated for AD-040; `pnpm docs:check` green
 **Review:** sent at d06cb97 - fresh reviewer sub-agent on `db12e7b..d06cb97`
-**Fix pass:** pending
+**Fix pass:** done - finding 1: `deploy.sh` reads only stdout of `git ls-remote`, takes the `refs/heads/main` line and fails with `::error::` when the head is not a 40-character sha; test with a git wrapper that warns on stderr; AD-031 text says it runs in CI since AD-040 (note); other notes left as notes
 **Break the plan:** round 1 - critical: 1 - high: 1 - C1 Coolify builds `main` HEAD, not the commit the run tested (`deploy.sh` sends no sha; web app `git_commit_sha: HEAD`), so a green older run could deploy a newer, untested push: criterion 3a makes `deploy.sh` skip when `main` moved past the run's commit (checked before each queue), External behavior row added, residual window out of scope; H1 the Chat v2 note in `.specs/STATE.md` stays: criterion 8 marks it done, and moving the tests out of the `verify` job the source names is a `## Differences from the source` row
 
 ## Problem
