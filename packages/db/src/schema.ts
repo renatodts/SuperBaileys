@@ -690,6 +690,30 @@ export const botAgents = pgTable(
   ],
 );
 
+/**
+ * The credential vault of a company (51-http-integrations door 1): `secret` seals JSON
+ * `{value}` or `{username, password}` with AAD `http_credentials:<id>:secret`; never read back.
+ */
+export const httpCredentials = pgTable(
+  'http_credentials',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    name: text('name').notNull(),
+    /** `header`, `bearer` or `basic` (CHECK). */
+    kind: text('kind').notNull(),
+    /** The only site the credential is sent to: `host` or `host:port`. */
+    host: text('host').notNull(),
+    /** The header of a `header` credential; null for the other kinds. */
+    headerName: text('header_name'),
+    secret: bytea('secret').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('http_credentials_name_key').on(t.companyId, sql`lower(${t.name})`)],
+);
+
 export const botRuns = pgTable(
   'bot_runs',
   {

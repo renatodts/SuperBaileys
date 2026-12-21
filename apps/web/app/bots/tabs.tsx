@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { Me } from '../../lib/types';
 
 /**
- * The sections of "Bots" (13-ai-agents criterion 30): flows, AI agents, skills (18-ai-tools), knowledge base (36), MCPs (35), reports (33), transcription (27) and, for masters, connections.
+ * The sections of "Bots" (13-ai-agents criterion 30): flows, AI agents, skills (18-ai-tools), knowledge base (36), MCPs (35), credentials (51), reports (33), transcription (27) and, for masters, connections.
  * Shown by `SectionNav` beside the page content (41-base-components criterion 11).
  */
 export function BotTabs({
@@ -19,6 +19,7 @@ export function BotTabs({
     | 'skills'
     | 'knowledge'
     | 'mcp'
+    | 'credentials'
     | 'reports'
     | 'transcription'
     | 'connections';
@@ -33,6 +34,10 @@ export function BotTabs({
       : []),
     // 35-mcp-servers criterion 1: company admins and masters, like Skills' page
     ...(me.canManageTeam ? [{ id: 'mcp', label: 'MCPs', href: '/bots/mcp' }] : []),
+    // 51-http-integrations criterion 1: the same people as "MCPs"
+    ...(me.canManageTeam
+      ? [{ id: 'credentials', label: 'Credenciais', href: '/bots/credentials' }]
+      : []),
     // 33-bot-fixes-reports criterion 18: the same people as "Fluxos"
     { id: 'reports', label: 'Relatórios', href: '/bots/reports' },
     // 27-audio-transcription criterion 1: company admins and masters, like AI agents

@@ -114,6 +114,10 @@ flowchart TD
   F -->|send step| S[wa-send-numberId]
   F -->|wait or timeout| T[4. bot-events delayed job]
   F -->|ai step| Q[5. bot-ai job]
+  F -->|http step| H[9. bot-http job]
+  H --> N[apps/worker bot-http.ts: packages/ai http.ts]
+  N --> O[applyHttpTurn, packages/db bot-http.ts]
+  O --> F
   Q --> L[6. apps/worker bot-ai.ts: packages/ai loop.ts with tools]
   L --> C[7. CRM tools packages/db ai-crm.ts, web tools packages/ai web.ts]
   L --> P[8. applyAiTurn, packages/db bot-ai.ts]
@@ -132,6 +136,7 @@ flowchart TD
 6. Loop: model call, tools, call again until text or a route call; budget per company (AD-034).
 7. Tools and limits: AD-038.
 8. Re-checks the run under lock, so a stale or retried turn changes nothing.
+9. AD-066: `prepareHttpTurn` opens the credential and records the call before it leaves; a retry never repeats a call that may change data. Job id `bot-http-<runId>-<turn>`, 5 in flight and 60 a minute per company.
 
 The editor's Test chat (api) runs the same `bot-engine` and `ai` code without sending.
 
@@ -157,6 +162,7 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `bot-events`             | apps/worker                            | apps/worker                   |
 | `wa-presence-<numberId>` | apps/worker (bot `bot.say`)            | apps/wa-gateway (lock holder) |
 | `bot-ai`                 | apps/worker                            | apps/worker                   |
+| `bot-http`               | apps/worker                            | apps/worker (5 per company)   |
 | `transcribe`             | apps/worker (stored audio), apps/api   | apps/worker (2 per company)   |
 
 ## Data model
@@ -192,6 +198,7 @@ erDiagram
   contacts ||--o{ deals : for
   companies ||--o{ bot_agents : has
   bot_agents ||--o{ bot_runs : runs
+  companies ||--o{ http_credentials : "keeps, encrypted"
   companies ||--o{ bot_builder_applies : "applied by the builder"
   agencies ||--o{ ai_connections : has
   ai_connections ||--o{ ai_agents : serves

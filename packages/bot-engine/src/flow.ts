@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HTTP_METHODS, httpStepProblems } from './http.js';
 
 // Flow JSON (11-bot door 3; v2 = 16-ai-step door 1). The contract the editor writes, the api
 // validates on every save and the worker runs. v2 adds the `ai` and `bridge` steps; a v1 flow
@@ -84,6 +85,20 @@ const aiStep = z
   })
   .strict();
 const bridgeStep = z.object({ type: z.literal('bridge'), flowId: z.string().uuid() }).strict();
+/** 51-http-integrations door 2: `next` = "Deu certo", `error` = "Deu erro". */
+const httpStep = z
+  .object({
+    type: z.literal('http'),
+    method: z.enum(HTTP_METHODS),
+    url: text,
+    credentialId: z.string().uuid().optional(),
+    headers: z.array(z.object({ name: z.string(), value: z.string() }).strict()).optional(),
+    body: text.optional(),
+    save: z.array(z.object({ path: z.string(), name: z.string() }).strict()).optional(),
+    next,
+    error: stepId.optional(),
+  })
+  .strict();
 const endStep = z
   .object({ type: z.literal('end'), text: text.optional(), resolve: z.boolean().optional() })
   .strict();
@@ -98,6 +113,7 @@ export const stepSchema = z.discriminatedUnion('type', [
   endStep,
   aiStep,
   bridgeStep,
+  httpStep,
 ]);
 export type AiStep = Extract<Step, { type: 'ai' }>;
 export type AiRoute = AiStep['routes'][number];
@@ -129,7 +145,13 @@ export type ProblemCode =
   | 'missing_agent'
   | 'missing_flow'
   | 'missing_tag'
-  | 'missing_field';
+  | 'missing_field'
+  | 'invalid_http_url'
+  | 'invalid_http_body'
+  | 'invalid_http_header'
+  | 'invalid_http_save'
+  | 'missing_credential'
+  | 'credential_host';
 
 export interface Problem {
   stepId?: string;
@@ -152,6 +174,8 @@ export function targetsOf(step: Step): string[] {
       return [step.yes, step.no];
     case 'ai':
       return [...step.routes.map((r) => r.next), ...(step.noDecision ? [step.noDecision] : [])];
+    case 'http':
+      return [step.next, step.error].filter((t) => t !== undefined);
     case 'handoff':
     case 'end':
     case 'bridge':
@@ -248,6 +272,9 @@ export function checkFlow(raw: unknown): CheckResult {
     }
     if (step.type === 'ai') {
       for (const code of aiStepProblems(step)) problems.push({ stepId: id, code });
+    }
+    if (step.type === 'http') {
+      for (const code of httpStepProblems(step)) problems.push({ stepId: id, code });
     }
     if (step.type === 'condition') {
       const w = step.when;

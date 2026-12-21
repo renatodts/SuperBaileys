@@ -9,8 +9,10 @@ import {
   type Step,
   type StepType,
 } from '../../../lib/bots';
+import type { Credential } from '../../../lib/credentials';
 import type { FieldDef, TagDef } from '../../../lib/crm';
 import { AiStepFields, BridgeFields, type Choice } from './ai-step';
+import { HttpStepFields } from './http-step';
 
 function NextSelect({
   label,
@@ -18,6 +20,7 @@ function NextSelect({
   ids,
   self,
   optional,
+  empty = 'Fim do fluxo (atendente assume)',
   onChange,
 }: {
   label: string;
@@ -25,15 +28,15 @@ function NextSelect({
   ids: string[];
   self: string;
   optional?: boolean;
+  /** What an optional link left empty does. */
+  empty?: string;
   onChange: (v: string) => void;
 }) {
   return (
     <label>
       {label}
       <select value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
-        <option value="">
-          {optional ? 'Fim do fluxo (atendente assume)' : 'Escolha um passo'}
-        </option>
+        <option value="">{optional ? empty : 'Escolha um passo'}</option>
         {ids
           .filter((i) => i !== self)
           .map((i) => (
@@ -60,6 +63,7 @@ export function StepFields({
   fields,
   aiAgents,
   flows,
+  credentials,
   maxMessages,
   problems,
   onChange,
@@ -76,6 +80,7 @@ export function StepFields({
   fields: FieldDef[];
   aiAgents: Choice[];
   flows: Choice[];
+  credentials: Pick<Credential, 'id' | 'name' | 'host'>[];
   maxMessages: number;
   problems: Problem[];
   onChange: (s: Step) => void;
@@ -431,6 +436,28 @@ export function StepFields({
           />
         )}
         {step.type === 'bridge' && <BridgeFields step={step} flows={flows} onChange={onChange} />}
+        {step.type === 'http' && (
+          <>
+            <HttpStepFields step={step} credentials={credentials} onChange={onChange} />
+            <NextSelect
+              label="Deu certo, vai para"
+              value={step.next}
+              ids={ids}
+              self={id}
+              optional
+              onChange={(v) => onChange({ ...step, next: v })}
+            />
+            <NextSelect
+              label="Deu erro, vai para"
+              value={step.error}
+              ids={ids}
+              self={id}
+              optional
+              empty="Atendente assume"
+              onChange={(v) => onChange({ ...step, error: v })}
+            />
+          </>
+        )}
         {step.type === 'handoff' &&
           text('Mensagem antes de transferir (opcional)', step.text, false, (v) =>
             onChange({ ...step, text: v }),
