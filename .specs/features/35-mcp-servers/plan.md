@@ -1,6 +1,6 @@
 # Remote MCP servers for AI agents: company servers, tools per agent, global servers in Admin › IA
 
-**Approved**: pending
+**Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions 1. Official-server contract test in packages/ai/test (JSON mode, SSE mode, stateful and stateless; initialize, tools/list with nextCursor, tools/call, session id and the 404 re-initialize) - if it fails, door 4 is reopened. 2. Q11 change: failed -> ok on a successful call of a company server, tested, no write when already ok. 3. Guard tests: a company host resolving to 127.0.0.1 or 10.x refused with no request sent; a company URL naming an AI_PRIVATE_HOSTS host refused at save while the same URL as a global server is accepted; a 3xx is mcp_redirect, never followed. 4. Redaction test: a header value echoed in the server's error body never appears in the stored status, an api response, the audit row or the worker log line. 5. Duplicate-write test: a retried bot-ai job after a mid-call crash sends no second request for the same key and the history still shows the call; other arguments do send a request. 6. Record the decisions: answers in plan.md, AD-052 with the Q4 split, the Q11 change and the door-4 switch from the SDK to a hand-written client as a difference from the design." - conditions carried by criteria 3, 4, 5, 6, 11a, 16a-16b, 22, 30 - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
@@ -135,7 +135,7 @@ stateDiagram-v2
     never --> ok : discover answered tools
     never --> failed : discover failed (code)
     ok --> failed : discover failed, or a turn's call failed (company servers only)
-    failed --> ok : discover answered tools
+    failed --> ok : discover answered tools, or a turn's call succeeded (company servers only)
     ok --> never : URL or headers changed (tools kept, marked stale)
     failed --> never : URL or headers changed
 ```
@@ -217,6 +217,8 @@ tools, read from the real server through the guard.
     - URL `https://mcp.loja.com/a` to `https://mcp.loja.com/b` with no values → kept; to `https://outro.com/mcp` with no values → dropped, no request carries them
 11. THE tool list SHALL show, per tool, its title or name, its description and "Somente leitura" when `readOnlyHint` is true; a tool whose model name would pass 64 characters or whose schema is unusable SHALL be listed with the reason and SHALL NOT be tickable
 
+11a. WHEN a real turn's call to a company server whose `status` is not `ok` succeeds THEN the server's `status` SHALL become `ok` (one write; no write when it is already `ok`)
+
 ### S2: an agent uses the ticked MCP tools in a real conversation and in "Testar" (P1)
 
 **Acceptance Criteria**
@@ -272,29 +274,46 @@ tools, read from the real server through the guard.
 
 | Assumption | Chosen default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
-| 1. who manages a company's servers | company admins and masters, like skills | the design puts MCPs beside Skills under Bots | n |
-| 2. protocol and transport | Streamable HTTP, protocol 2025-11-25 with `initialize`; 2025-06-18 and 2025-03-26 answers accepted; no 2026-07-28, no HTTP+SSE | the latest official SDK (2.6.0) still speaks 2025-11-25 | n |
-| 3. authentication | up to 5 static headers, encrypted; no OAuth | most remote MCP servers for business systems use API keys | n |
-| 4. URL rule | company: https, public hosts only, never `AI_PRIVATE_HOSTS`; global: `AI_PRIVATE_HOSTS` allowed (http too); no redirects | a company admin is not the instance operator | n |
-| 5. Testar | real call only for a company server's `readOnlyHint: true` tool, else simulated (always for global servers) | a test must not book or charge on the company's system; a global server's hint is a third party's | n |
-| 12. write calls | a tool without `readOnlyHint` is treated as a write: recorded before and after, never repeated with the same arguments in a run | a booking or order must not happen twice (break C1) | n |
-| 13. global server quota | 200 calls per company per day per global server by default, set by the super-admin | one company must not spend a shared key (break H2) | n |
-| 6. groups | no MCP tools in group turns | same as CRM tools (AD-044) | n |
-| 7. hiding | agency masters hide global MCP servers, global skills and default tools; picks kept | AD-038 deferred hiding to this feature; the design says agencies may hide globals | n |
-| 8. limits | 20 servers per company and 20 global, 5 headers, 100 tools kept per server, 30 MCP tools per agent, 15 s per call, 1 MB per response, discovery 10 per minute per company | bounded like skills (100) and tools (8 per turn) | n |
-| 9. schema handling | parameters passed as the server gives them minus top-level `$schema`; no other rewriting | rewriting schemas can change meaning; most providers accept JSON Schema subsets | n |
-| 10. privacy | no filter on what the model sends to an MCP server; the agent page warns | the purpose of the server is to look up the customer's order or slot | n |
-| 11. status | `status` updated by discovery and by a failed call of a real turn | design asks "status da última chamada" without a write per successful call | n |
+| 1. who manages a company's servers | company admins and masters, like skills | the design puts MCPs beside Skills under Bots | y |
+| 2. protocol and transport | Streamable HTTP, protocol 2025-11-25 with `initialize`; 2025-06-18 and 2025-03-26 answers accepted; no 2026-07-28, no HTTP+SSE | the latest official SDK (2.6.0) still speaks 2025-11-25 | y |
+| 3. authentication | up to 5 static headers, encrypted; no OAuth | most remote MCP servers for business systems use API keys | y |
+| 4. URL rule | company: https, public hosts only, never `AI_PRIVATE_HOSTS`; global: `AI_PRIVATE_HOSTS` allowed (http too); no redirects | a company admin is not the instance operator | y |
+| 5. Testar | real call only for a company server's `readOnlyHint: true` tool, else simulated (always for global servers) | a test must not book or charge on the company's system; a global server's hint is a third party's | y |
+| 12. write calls | a tool without `readOnlyHint` is treated as a write: recorded before and after, never repeated with the same arguments in a run | a booking or order must not happen twice (break C1) | y |
+| 13. global server quota | 200 calls per company per day per global server by default, set by the super-admin | one company must not spend a shared key (break H2) | y |
+| 6. groups | no MCP tools in group turns | same as CRM tools (AD-044) | y |
+| 7. hiding | agency masters hide global MCP servers, global skills and default tools; picks kept | AD-038 deferred hiding to this feature; the design says agencies may hide globals | y |
+| 8. limits | 20 servers per company and 20 global, 5 headers, 100 tools kept per server, 30 MCP tools per agent, 15 s per call, 1 MB per response, discovery 10 per minute per company | bounded like skills (100) and tools (8 per turn) | y |
+| 9. schema handling | parameters passed as the server gives them minus top-level `$schema`; no other rewriting | rewriting schemas can change meaning; most providers accept JSON Schema subsets | y |
+| 10. privacy | no filter on what the model sends to an MCP server; the agent page warns | the purpose of the server is to look up the customer's order or slot | y |
+| 11. status | `status` updated by discovery and by a failed call of a real turn | design asks "status da última chamada" without a write per successful call | y |
 
-**Open questions:** Assumptions 1-13 (open) go to the product-owner proxy with the defaults as recommendations.
+**Open questions:** none - all resolved or logged above.
 
 ## Answers
 
-none - not asked yet
+Product-owner proxy, 2026-12-21 (verbatim, Renato's standing authorization):
+
+- Q1 who manages: "accept default. Company admins and masters manage the servers, as with Skills" - criterion 1
+- Q2 protocol: "accept default. ... 2026-07-28-only servers show a clear `mcp_version` and go to the backlog." - criteria 5, 8, Out of scope
+- Q3 auth: "accept default. Up to 5 encrypted static headers ... OAuth ... belongs in the backlog." - criterion 2, Out of scope
+- Q4 URL rule: "accept default. ... The self-host exception is the operator's `AI_PRIVATE_HOSTS`, and only the super-admin can use it, through global servers." - criteria 3, 24, AD-052
+- Q5 Testar: "accept default. A test must never book or charge on the company's real system, and a third party's `readOnlyHint` is not trusted." - criterion 20
+- Q6 groups: "accept default." - criterion 18
+- Q7 hiding: "accept default. Agency masters hide global servers, global skills and default tools, with picks kept." - criteria 25-29
+- Q8 limits: "accept default." - criteria 2, 5, 12, 15, 17
+- Q9 schema: "accept default." - criterion 13
+- Q10 privacy: "accept default. ... The warning on the agent page ... enough." - criterion 19
+- Q11 status: "change. A successful call on a company server whose status is `failed` sets it back to `ok`. ... Only the failed-to-ok change is written, never every successful call, and only for company servers." - criterion 11a, states diagram
+- Q12 write calls: "accept default." - criteria 16a-16c
+- Q13 global quota: "accept default. 200 calls per company per day per global server" - criterion 24a
+- Must never: "I accept the plan's Must never list as written." - criteria 3, 6, 10a, 14, 16, 16a, 20, 24a (the Must never rows)
 
 ## Differences from the source
 
-None - the design's Bots › MCPs and agent section are drawn as text mockups (non-binding wireframes: "Telas" mock, approved design), built as described.
+| Source shows | Product shows | Confirmed |
+| --- | --- | --- |
+| design architecture: "cliente MCP (`@modelcontextprotocol/sdk`, só Streamable HTTP)" in the worker | a hand-written Streamable HTTP client in `packages/ai/src/mcp.ts` over the guard; the SDK only as a test dependency | y - AD-052 (PO proxy condition 6) |
 
 ## Sources
 
