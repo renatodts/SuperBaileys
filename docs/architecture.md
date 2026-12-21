@@ -124,7 +124,7 @@ flowchart TD
 1. Every stored inbound message reaches the bot entry check.
 2. AD-032, AD-033, AD-050: number has an agent (the agent's re-entry hours and 3 runs a day per conversation), no attendant has the conversation, the contact's "no bot" switch off, `bot_off` off. In a group (AD-044) the agent is the group's own pick (`wa_groups.bot_agent_id`), a run starts on a mention or keyword, serves one participant (`bot_runs.participant`), quotes what it answers and follows the limits in `packages/db/src/group-bots.ts`.
 3. Pure execution; persistence and sending belong to the caller.
-4. Timeouts and waits are delayed jobs on `bot-events`. With "Simular atendente" (AD-058) the
+4. Timeouts and waits are delayed jobs on `bot-events`. With "Simular atendente" (AD-059) the
    turn's texts are stored planned and leave through delayed `bot.say` jobs on the same queue:
    "typing" on `wa-presence-<numberId>`, then the send, each re-checked under the conversation lock.
 5. Job id `bot-ai-<runId>-<turn>`; with `transcribe` (AD-046), the only queues that call a model (AD-036). A turn waits up to 30 s while the newest audio is still being stored or transcribed, and the agent reads a transcribed audio as its text behind an audio marker.

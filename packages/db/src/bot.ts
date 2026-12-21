@@ -94,7 +94,7 @@ export interface BotSend {
   clientMessageId: string;
   /** In a group: the message the reply quotes (25-group-bots criterion 7). */
   quoted?: { id: string; fromMe: boolean; text: string; participant?: string };
-  /** "Simular atendente" (42-bot-typing, AD-058): sent by `bot.say` jobs, not at once. */
+  /** "Simular atendente" (43-bot-typing, AD-059): sent by `bot.say` jobs, not at once. */
   say?: { conversationId: string; messageId: string; typingAt: string; dueAt: string };
 }
 
@@ -259,7 +259,7 @@ export async function endRun(
     .where(and(eq(botRuns.id, run.id), isNull(botRuns.endedAt)))
     .returning({ id: botRuns.id });
   if (ended.length === 0) return false;
-  // a person or a switch stopped the bot: its planned messages never leave (42-bot-typing criterion 9)
+  // a person or a switch stopped the bot: its planned messages never leave (43-bot-typing criterion 9)
   if (reason === 'human' || reason === 'conversation_off' || reason === 'agent_off') {
     await cancelSays(tx, c.id);
   }
@@ -327,7 +327,7 @@ export async function endRunForHuman(tx: Tx, conversationId: string): Promise<bo
  * active run as `conversation_off`, with the summary, and the conversation goes to "Aguardando".
  */
 export async function endRunForConversationOff(tx: Tx, conversationId: string): Promise<boolean> {
-  // a handoff farewell still planned after its run ended is cancelled too (42-bot-typing criterion 9)
+  // a handoff farewell still planned after its run ended is cancelled too (43-bot-typing criterion 9)
   await cancelSays(tx, conversationId);
   const run = await activeRun(tx, conversationId);
   if (!run) return false;
@@ -568,7 +568,7 @@ async function storeTexts(
     const clientMessageId = crypto.randomUUID();
     const p = plan?.[i];
     turnId ??= clientMessageId;
-    // a split group turn quotes only in its first message (42-bot-typing criterion 3b)
+    // a split group turn quotes only in its first message (43-bot-typing criterion 3b)
     const q = p && i > 0 ? null : quoted;
     const id = crypto.randomUUID();
     await tx.insert(messages).values({
@@ -635,13 +635,13 @@ async function storeTexts(
   return sends;
 }
 
-/** The texts of a turn one by one, each split past 4096 (42-bot-typing criterion 3). */
+/** The texts of a turn one by one, each split past 4096 (43-bot-typing criterion 3). */
 export function splitTexts(texts: string[]): string[] {
   return texts.flatMap((t) => joinTexts([t]));
 }
 
 /**
- * The "Simular atendente" settings that apply to a turn (42-bot-typing criterion 3): the agent of
+ * The "Simular atendente" settings that apply to a turn (43-bot-typing criterion 3): the agent of
  * the flow the run is on after the turn (a bridged flow's own), else the run's agent; null when off.
  */
 async function simulationOf(
@@ -720,7 +720,7 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
     }
   }
   // a customer who asked for a person gets the handoff text before anything still planned
-  // (42-bot-typing criterion 6c)
+  // (43-bot-typing criterion 6c)
   if (input.forced === 'customer_asked') await cancelSays(tx, c.id);
   const sim = await simulationOf(tx, input.agent, result.state);
   const now = new Date();
@@ -1049,7 +1049,7 @@ async function retryConsumed(
     ...none(),
     sends: pending.map((p) => {
       const quoted = (p.payload as { quoted?: BotSend['quoted'] }).quoted;
-      // a planned message goes back to its `bot.say` jobs, never sent at once (42-bot-typing criterion 12)
+      // a planned message goes back to its `bot.say` jobs, never sent at once (43-bot-typing criterion 12)
       const plan = (p.payload as { botSay?: { typingAt: string; dueAt: string; queued?: true } })
         .botSay;
       const say =
@@ -1177,7 +1177,7 @@ async function groupOnInbound(
       });
     }
     // a message sent while the bot's reply is still planned answers no flow step: the
-    // customer has not seen the question yet (42-bot-typing criterion 6a)
+    // customer has not seen the question yet (43-bot-typing criterion 6a)
     if (!aiStepOf(current.flow, state) && (await latestPlannedDue(tx, c.id, now, run.id))) {
       return none();
     }
@@ -1243,7 +1243,7 @@ export async function botOnInbound(
 
     // A message typed on the business's phone (criterion 12, break H1).
     if (msg.direction === 'out' && msg.authorType === 'phone') {
-      // the owner answered by hand: nothing the bot planned leaves (42-bot-typing criterion 9)
+      // the owner answered by hand: nothing the bot planned leaves (43-bot-typing criterion 9)
       const cancelled = await cancelSays(tx, c.id);
       if (c.status === 'resolved') return cancelled ? { ...none(), changed: changedOf(c) } : none();
       const run = await activeRun(tx, c.id);
@@ -1321,7 +1321,7 @@ export async function botOnInbound(
         });
       }
       // a message sent while the bot's reply is still planned answers no flow step: the
-      // customer has not seen the question yet (42-bot-typing criterion 6a)
+      // customer has not seen the question yet (43-bot-typing criterion 6a)
       if (!aiStepOf(current.flow, state) && (await latestPlannedDue(tx, c.id, now, run.id))) {
         return none();
       }

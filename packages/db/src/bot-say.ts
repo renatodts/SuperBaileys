@@ -13,7 +13,7 @@ import {
 } from './schema.js';
 import { withTenant } from './tenant.js';
 
-// "Simular atendente" (42-bot-typing, AD-058): a flow agent with the switch on plans each bot
+// "Simular atendente" (43-bot-typing, AD-059): a flow agent with the switch on plans each bot
 // message with a wait and a typing time; delayed `bot.say` jobs show "typing…" and send it, each
 // re-checking under the conversation lock that the bot still has the conversation.
 

@@ -28,7 +28,7 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 - AD-010 - credentials encrypted per value; changing `APP_SECRET` means relinking
 - AD-011 - event contracts, at-most-once sends, `emitOwnEvents: false`
 - AD-019, AD-020 - media fetched here, stored at the AD-020 key layout
-- AD-058 - presence: chat states (`composing`, `paused`) to one chat only, never `available`
+- AD-059 - presence: chat states (`composing`, `paused`) to one chat only, never `available`
 - AD-043 - groups: author in `sender`, metadata never stored here, one fetch per group an hour
 - AD-045 - history: never the full sync; on-demand requests paced per number in Redis
 - Index and full text: [decisions](../../docs/decisions.md)

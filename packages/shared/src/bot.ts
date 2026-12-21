@@ -44,7 +44,7 @@ export const botIdleSchema = z
 export type BotIdle = z.infer<typeof botIdleSchema>;
 
 /**
- * "Simular atendente" (42-bot-typing door 2, AD-058): one step of a planned bot message, `typing`
+ * "Simular atendente" (43-bot-typing door 2, AD-059): one step of a planned bot message, `typing`
  * (a presence update; `n` numbers the refreshes) or `send`.
  */
 export const botSaySchema = z

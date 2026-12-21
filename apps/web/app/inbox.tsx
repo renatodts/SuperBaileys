@@ -1509,7 +1509,7 @@ export function Bubble({
 
 /**
  * "Bot aguardando · responde em m:ss" / "Bot digitando…" under a planned bot message
- * (42-bot-typing criterion 14), ticking each second; once due, the usual pending label.
+ * (43-bot-typing criterion 14), ticking each second; once due, the usual pending label.
  */
 function BotSayLine({ say }: { say: { typingAt: string; dueAt: string } }) {
   const [now, setNow] = useState(() => Date.now());

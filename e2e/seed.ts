@@ -276,7 +276,7 @@ try {
       createdAt: threeDays,
     });
     // 27-audio-transcription: received audios, one transcribed, one failed, one without a transcript.
-    // 42-bot-typing criterion 14: planned bot replies, waiting and typing, and one the bot stopped
+    // 43-bot-typing criterion 14: planned bot replies, waiting and typing, and one the bot stopped
     const [contact6] = await tx
       .insert(schema.contacts)
       .values({

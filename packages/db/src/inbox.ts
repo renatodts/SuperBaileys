@@ -723,7 +723,7 @@ async function setOwner(
   set: Partial<typeof conversations.$inferInsert>,
 ): Promise<void> {
   // a person moved the conversation: the bot's planned messages never leave, even after its run
-  // ended (a handoff farewell; 42-bot-typing criterion 9)
+  // ended (a handoff farewell; 43-bot-typing criterion 9)
   await cancelSays(tx, id);
   if (set.ownerType === 'user' || set.ownerType === 'none') {
     await endRunForHuman(tx, id);
@@ -1614,7 +1614,7 @@ export interface TimelineItem {
   mentions: { jid: string; user: string; name: string }[];
   /** Group only: the message mentions the business, everyone, or replies to it. */
   callsBusiness: boolean;
-  /** 42-bot-typing criterion 14: a planned bot message's typing and send times, while planned. */
+  /** 43-bot-typing criterion 14: a planned bot message's typing and send times, while planned. */
   botSay: { typingAt: string; dueAt: string } | null;
   createdAt: string;
 }
