@@ -67,6 +67,9 @@ export function eventText(e: TimelineItem['event']): string {
     // 18-ai-tools criterion 11
     case 'bot_tools':
       return `Bot · ${e.aiAgentName ?? ''} usou: ${(e.tools ?? []).join(', ')}`;
+    // 51-http-integrations criterion 18
+    case 'bot_http':
+      return `Requisição HTTP a ${e.site ?? ''}: ${e.error ?? e.status ?? ''}`;
     default:
       return 'Atualização da conversa';
   }

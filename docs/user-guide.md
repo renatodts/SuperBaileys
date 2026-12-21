@@ -78,6 +78,19 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   A first message that already asks for a person (the flow's handoff words) gets only the handoff
   reply. After a run ends, the bot waits 12 hours by default before answering again.
   You can change this delay under **Resume after**. Each conversation allows up to three runs a day.
+- **HTTP request** (a block of the flow) calls another system, such as a shop or a schedule, with
+  an `https://` address, optional headers and a JSON body. Variables, the contact's name and
+  contact fields work in the path, the query, the headers and the body. Parts of a JSON answer are
+  stored in variables for the next blocks (`order.items.0.name`), up to 500 characters each. The
+  block has one output for success and one for errors; with nothing connected to the error output a
+  person takes over. A call waits up to 15 seconds and is never repeated when it may change data.
+  "Testar" makes a GET at once and asks before any other method: send it for real or simulate the
+  answer. Admins see each call in the conversation's history (site and result only).
+- **Credentials** (`/bots/credentials`) keep the access to those systems: an API key in a header, a
+  bearer token, or a user name and password. A company admin or a master saves them once; they are
+  stored encrypted and never shown again, on screen or in logs. Each one belongs to a site and is
+  sent only there: moving it to another site asks for the secret again. One in use by a flow cannot
+  be deleted.
 - **Bot builder** (the builder button on the flows list, a flow or an AI agent) builds and changes bots by
   conversation. Say what the bot should do; the builder asks for what is missing, with answer
   buttons, and shows a preview: `+` created, `~` changed (with today's text and the new one) and `⚠`

@@ -39,7 +39,7 @@ and follow the proposal on your sales board, where you drag cards to set their o
 
 Set up an optional bot to ask for details and hand the conversation to a person with a private summary.
 You can also connect an AI agent to your knowledge base, give it access to selected tools or enable
-voice note transcription.
+voice note transcription. A flow can also look up or send data to your other systems, such as an online shop.
 
 ![Example flow where a bot asks for an order number and passes the delivery question and order 482 to a person](docs/assets/handoff.svg)
 

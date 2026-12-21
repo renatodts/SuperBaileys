@@ -12,6 +12,7 @@ import {
   itemForModel,
   liveIds,
   mergeProposal,
+  problemForModel,
   readQuestion,
 } from '../src/builder.js';
 import { checkFlow, type Flow } from '../src/flow.js';
@@ -60,6 +61,7 @@ function catalog(over: Partial<BuilderCatalog> = {}): BuilderCatalog {
   return {
     company: 'Velas',
     timezone: 'America/Sao_Paulo',
+    credentials: [{ id: u(71), name: 'Loja', kind: 'bearer', host: 'api.loja.com' }],
     flows: [
       {
         id: u(1),
@@ -388,6 +390,59 @@ describe('the preview (criterion 11)', () => {
     const w = builderPreview(cat, d).warnings;
     expect(w).toContain('“Novo” é usado por um bot ativo: vale assim que você aplicar.');
     expect(w).toContain('“Vendas”: este bot está ativo: as mudanças valem assim que você aplicar.');
+  });
+});
+
+describe('the HTTP step (51-http-integrations criterion 33)', () => {
+  const call = (over: Record<string, unknown> = {}) => ({
+    resumo: 'Consulta o pedido.',
+    fluxos: [
+      {
+        alvo: 'F1',
+        inicio: 'busca',
+        passos: [
+          {
+            id: 'busca',
+            type: 'http',
+            method: 'GET',
+            url: 'https://api.loja.com/pedidos/{{numero}}',
+            credentialId: 'K1',
+            headers: null,
+            body: null,
+            save: [{ path: 'status', name: 'status' }],
+            next: 'fim',
+            error: null,
+            ...over,
+          },
+          { id: 'fim', type: 'end', text: 'Status: {{status}}' },
+        ],
+      },
+    ],
+  });
+  const step = (d: BuilderDraft) =>
+    builderPreview(catalog(), d).items.find((i) => i.kind === 'flow')?.flow?.steps.busca;
+
+  it('is proposed by the credential alias and shown with what it calls', () => {
+    const d = ok(merge(call()));
+    expect(step(d)).toMatchObject({ type: 'http', credentialId: u(71), next: 'fim' });
+    const p = builderPreview(catalog(), d);
+    const shown = p.items[0]?.steps.find((s) => s.id === 'busca')?.after ?? '';
+    expect(shown).toContain('GET https://api.loja.com/pedidos/{{numero}}');
+    expect(shown).toContain('Credencial: Loja');
+    expect(p.warnings).toContain('“Vendas” envia dados para outro sistema: api.loja.com.');
+  });
+
+  it('refuses an unknown credential, and a problem names the step for the model', () => {
+    expect(bad(merge(call({ credentialId: 'K9' })))).toContain('credencial "K9" não existe');
+    expect(problemForModel({ stepId: 'busca', code: 'credential_host' })).toMatch(
+      /busca.*outro site/,
+    );
+  });
+
+  it('lists credentials by name, type and site only', () => {
+    const text = builderPrompt(builderView(catalog(), null, emptyDraft()), null, emptyDraft());
+    expect(text).toContain('K1 "Loja" (bearer, api.loja.com)');
+    expect(text).not.toContain(u(71));
   });
 });
 

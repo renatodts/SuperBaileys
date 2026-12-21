@@ -34,6 +34,7 @@ import {
   waitingStep,
 } from '../../../lib/canvas';
 import { ApiError, api } from '../../../lib/client';
+import type { Credential } from '../../../lib/credentials';
 import type { FieldDef, TagDef } from '../../../lib/crm';
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
@@ -101,6 +102,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [fields, setFields] = useState<FieldDef[]>([]);
   const [aiAgents, setAiAgents] = useState<Choice[]>([]);
   const [flows, setFlows] = useState<Choice[]>([]);
+  const [credentials, setCredentials] = useState<Credential[]>([]);
   const [problems, setProblems] = useState<Problem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -132,12 +134,16 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setTags(t);
       setFields(f);
       // "Chat com IA" and "Ir para outro bot" pick from these (16-ai-step criteria 1, 26)
-      const [ais, list] = await Promise.all([
+      const [ais, list, vault] = await Promise.all([
         api<Choice[]>(`/ai-agents?companyId=${a.companyId}`).catch(() => [] as Choice[]),
         api<{ items: Choice[] }>(`/bot-agents?companyId=${a.companyId}`).catch(() => ({
           items: [] as Choice[],
         })),
+        api<{ items: Credential[] }>(`/http-credentials?companyId=${a.companyId}`).catch(() => ({
+          items: [] as Credential[],
+        })),
       ]);
+      setCredentials(vault.items);
       setAiAgents(ais.map((x) => ({ id: x.id, name: x.name })));
       setFlows(list.items.filter((x) => x.id !== a.id).map((x) => ({ id: x.id, name: x.name })));
     } catch {
@@ -614,6 +620,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                     fields={fields}
                     aiAgents={aiAgents}
                     flows={flows}
+                    credentials={credentials}
                     maxMessages={Number(draft.maxMessages) || 20}
                     problems={problems.filter((p) => p.stepId === stepId)}
                     readOnly={!canManage}
