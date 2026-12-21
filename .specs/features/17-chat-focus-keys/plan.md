@@ -134,6 +134,7 @@ composer button to see its shortcut.
 1. WHEN an agent who can reply presses "Responder" on a bubble THEN the system SHALL show "Respondendo: …" and put the cursor in the message box, at the end of what is already typed
 2. WHEN a text, a note, a file or a voice note is accepted by the server THEN the system SHALL put the cursor in the message box; WHILE the send runs the box SHALL stay enabled and editable (focus never drops to the page), Enter SHALL not start a second send, and on success the system SHALL remove only the text that was sent, keeping anything typed after it
    - "ok" sent, "bom dia" typed meanwhile → box shows "bom dia"; nothing typed meanwhile → empty box; the sent text edited meanwhile → box keeps the edited text
+   - refined by [31-enter-race](../31-enter-race/plan.md) criteria 1-4: the sent text leaves the box at the press and comes back on failure; the send stops blocking Enter once the api answered
 3. IF the send fails THEN the system SHALL keep the typed text, show the error and put the cursor back in the message box
 4. WHEN a conversation opens on a device with a fine pointer and the person can reply or write a note THEN the system SHALL put the cursor in the message box; WHEN it opens on a coarse pointer (phone) THEN the system SHALL not focus it
    - desktop, can reply → focused; phone → not focused; desktop, someone else's conversation → not focused: the box is disabled until "Nota interna" is ticked, and ticking it focuses the box (criterion 5) - corrected in the fix pass, review finding 2

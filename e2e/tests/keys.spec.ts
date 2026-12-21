@@ -54,6 +54,9 @@ test.describe('focus (S1)', () => {
     await expect(page.locator('.timeline')).toContainText('primeira mensagem');
     await expect(box(page)).toBeFocused();
     await expect(box(page)).toHaveValue('segunda');
+    // Enter while the first send's request runs starts nothing (31-enter-race criterion 3):
+    // wait until the composer is free, the state a person sees as the enabled button
+    await expect(page.locator('.composer button.primary')).toBeEnabled();
     await page.keyboard.press('Enter');
     await expect(page.locator('.timeline')).toContainText('segunda');
     await expect(box(page)).toHaveValue('');
@@ -87,6 +90,126 @@ test.describe('focus (S1)', () => {
     await page.keyboard.press('Enter');
     await expect(page.locator('.timeline')).toContainText('retry-bom-dia');
     await expect(box(page)).toHaveValue('');
+  });
+
+  test('on a slow network the box empties at Enter and keeps only what was typed after (31: 1, 3)', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === 'phone', 'keyboard flow is a desktop one');
+    await openChat(page);
+    const posts: string[] = [];
+    await page.route(`**/api/conversations/${s.conversationId}/messages`, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      posts.push((route.request().postDataJSON() as { text: string }).text);
+      await new Promise((r) => setTimeout(r, 800));
+      await route.continue();
+    });
+    await box(page).click();
+    await page.keyboard.type('lenta-um');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('lenta-dois');
+    // the sent text left the box at the press, while the request still waits
+    await expect(box(page)).toHaveValue('lenta-dois');
+    // Enter while that request runs posts nothing (17 criterion 2)
+    await page.keyboard.press('Enter');
+    await expect(box(page)).toHaveValue('lenta-dois');
+    await expect(page.locator('.composer button.primary')).toBeEnabled();
+    await expect(page.locator('.timeline')).toContainText('lenta-um');
+    await expect(box(page)).toHaveValue('lenta-dois');
+    await expect(box(page)).toBeFocused();
+    expect(posts).toEqual(['lenta-um']);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.timeline')).toContainText('lenta-dois');
+    await expect(box(page)).toHaveValue('');
+    expect(posts).toEqual(['lenta-um', 'lenta-dois']);
+  });
+
+  test('the next Enter is accepted once the api answered, before the timeline refresh (31: 3)', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === 'phone', 'keyboard flow is a desktop one');
+    await openChat(page);
+    let posts = 0;
+    let slowReads = false;
+    await page.route(`**/api/conversations/${s.conversationId}/messages`, async (route) => {
+      if (route.request().method() === 'POST') {
+        posts += 1;
+        slowReads = true;
+        return route.continue();
+      }
+      if (slowReads) await new Promise((r) => setTimeout(r, 1500));
+      return route.continue();
+    });
+    await box(page).click();
+    await page.keyboard.type('refresh-um');
+    const answered = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && r.url().endsWith('/messages'),
+    );
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('refresh-dois');
+    await answered;
+    await expect(page.locator('.composer button.primary')).toBeEnabled({ timeout: 1000 });
+    await page.keyboard.press('Enter');
+    await expect.poll(() => posts, { timeout: 1000 }).toBe(2);
+    await expect(box(page)).toHaveValue('');
+    await expect(page.locator('.timeline')).toContainText('refresh-dois');
+  });
+
+  test('Alt+↓ does not leave a conversation while its send runs (31: 4)', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === 'phone', 'keyboard flow is a desktop one');
+    await openChat(page);
+    await page.route(`**/api/conversations/${s.conversationId}/messages`, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      await new Promise((r) => setTimeout(r, 800));
+      await route.continue();
+    });
+    const header = page.locator('.chat > header h2');
+    await expect(header).toContainText('Renato Cliente');
+    await box(page).click();
+    await page.keyboard.type('fica-aqui');
+    await page.keyboard.press('Enter');
+    await expect(box(page)).toHaveValue('');
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.waitForTimeout(200);
+    await expect(header).toContainText('Renato Cliente');
+    await expect(page.locator('.composer button.primary')).toBeEnabled();
+    await expect(page.locator('.timeline')).toContainText('fica-aqui');
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect(header).toContainText('Bia Cliente');
+  });
+
+  test('a caption leaves the box at Enter and Enter during the upload sends nothing (31: 1)', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === 'phone', 'keyboard flow is a desktop one');
+    await openChat(page);
+    let uploads = 0;
+    // the caption travels in the query string (uploadFile)
+    const media = `/api/conversations/${s.conversationId}/media`;
+    await page.route(
+      (url) => url.pathname === media,
+      async (route) => {
+        uploads += 1;
+        await new Promise((r) => setTimeout(r, 800));
+        await route.continue();
+      },
+    );
+    await page.locator('.composer input[type="file"]').setInputFiles({
+      name: 'nota.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('arquivo de teste'),
+    });
+    await box(page).click();
+    await page.keyboard.type('legenda-lenta');
+    await page.keyboard.press('Enter');
+    await expect(box(page)).toHaveValue('');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.composer button.primary')).toBeEnabled();
+    await expect(page.locator('.timeline')).toContainText('legenda-lenta');
+    await expect(box(page)).toHaveValue('');
+    expect(uploads).toBe(1);
   });
 
   test('the button Enviar also returns the cursor to the box (2)', async ({ page }, info) => {
