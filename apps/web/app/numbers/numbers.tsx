@@ -261,7 +261,7 @@ function useHistoryProgress() {
     return () => clearTimeout(t);
   }, [nextWindow, load]);
   const byNumber = new Map((list ?? []).map((p) => [p.numberId, p]));
-  return { byNumber, failed: failed && list === null, soon };
+  return { byNumber, failed, soon };
 }
 
 /** One number's "Sincronização do histórico" block (criteria 12-14, 16, 18). */
@@ -288,6 +288,7 @@ function HistoryBlock({
       data-state={progress.state}
     >
       <strong>Sincronização do histórico</strong>
+      {failed && <span className="error">{HISTORY_PROGRESS_ERROR}</span>}
       <span
         className={
           progress.state === 'error' || progress.state === 'paused'

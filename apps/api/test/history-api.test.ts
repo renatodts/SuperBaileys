@@ -299,6 +299,27 @@ describe('GET /numbers/history-progress', () => {
     await q2.close();
   });
 
+  it('a request held over 24 h on a disconnected number reads paused while its job is queued (review F1)', async () => {
+    const held = await conversation(id.y, id.ny);
+    const forgotten = await conversation(id.y, id.ny);
+    await withSystem(owner.db, async (tx) => {
+      for (const c of [held, forgotten]) {
+        await tx
+          .update(schema.conversations)
+          .set({ historyState: 'requested', historyAt: new Date(Date.now() - 25 * 3_600_000) })
+          .where(eq(schema.conversations.id, c));
+      }
+    });
+    const q = new Queue(waHistoryQueueName(id.ny), { connection: redis, prefix });
+    await q.add('wa.history.fetch', {}, { jobId: `hist-${held}`, delay: 600_000 });
+    await q.close();
+    const caio = api(await login('caio'));
+    const list = (await caio.get('/numbers/history-progress')).json() as Record<string, unknown>[];
+    expect(list).toHaveLength(1);
+    // the one with no job left is forgotten after 24 h: neither pending nor failed
+    expect(list[0]).toMatchObject({ numberId: id.ny, state: 'paused', pending: 1, failed: 0 });
+  });
+
   it('publishes a `history` event with ids only when a request is queued (criterion 7)', async () => {
     const sub = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
     const events: Record<string, unknown>[] = [];

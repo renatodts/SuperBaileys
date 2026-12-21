@@ -672,12 +672,16 @@ export class Session {
       const wait = await this.pacer.wait(f.numberId, f.source);
       if (wait.ms > 0) {
         // What the progress block shows (28-history-progress criterion 9); read only elsewhere.
-        await this.deps.redis.set(
-          WA_HISTORY_KEYS.wait(f.numberId),
-          JSON.stringify({ until: Date.now() + wait.ms, capped: wait.capped, cap: wait.cap }),
-          'PX',
-          wait.ms,
-        );
+        // A short interval wait never replaces a live hourly-cap wait (review F2).
+        const value = JSON.stringify({
+          until: Date.now() + wait.ms,
+          capped: wait.capped,
+          cap: wait.cap,
+        });
+        const key = WA_HISTORY_KEYS.wait(f.numberId);
+        await (wait.capped
+          ? this.deps.redis.set(key, value, 'PX', wait.ms)
+          : this.deps.redis.set(key, value, 'PX', wait.ms, 'NX'));
         await job.moveToDelayed(Date.now() + wait.ms, token);
         throw new DelayedError();
       }

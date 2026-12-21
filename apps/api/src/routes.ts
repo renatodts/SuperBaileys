@@ -664,7 +664,15 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       const prefix = deps.queuePrefix ? { prefix: deps.queuePrefix } : {};
       const out = [];
       for (const r of rows) {
-        const queued = await historyJobsQueued(redis, r.numberId, r.staleRequested, prefix);
+        // A request held past 60 min (pacing, disconnected number) is pending while its job is
+        // queued; without one it failed, or is forgotten after 24 h (criterion 5, review F1).
+        const queued = await historyJobsQueued(
+          redis,
+          r.numberId,
+          [...r.staleRequested, ...r.oldRequested],
+          prefix,
+        );
+        const staleLost = r.staleRequested.filter((c) => !queued.has(c)).length;
         const times = (
           await redis.zrangebyscore(
             WA_HISTORY_KEYS.requests(r.numberId),
@@ -691,7 +699,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
               conversations: r.conversations,
               lastBatchAt: r.lastBatchAt,
               pending: r.pendingFresh + queued.size,
-              failed: r.failed + r.staleRequested.length - queued.size,
+              failed: r.failed + staleLost,
               requestTimes: times,
               perHour,
               wait,

@@ -353,4 +353,16 @@ describe('on-demand requests (criteria 11, 14-18)', () => {
     });
     await h.redis.del(WA_HISTORY_KEYS.requests(n.id), WA_HISTORY_KEYS.wait(n.id));
   });
+
+  it('a short interval wait never replaces a live hourly-cap wait (review F2)', async () => {
+    const { n, sock } = await connected();
+    await h.redis.zadd(WA_HISTORY_KEYS.requests(n.id), Date.now() - 1000, 'a');
+    const capped = JSON.stringify({ until: Date.now() + 3_000_000, capped: true, cap: 20 });
+    await h.redis.set(WA_HISTORY_KEYS.wait(n.id), capped, 'PX', 3_000_000);
+    await enqueueHistoryFetch(h.redis, fetchOf(n), { prefix: h.prefix });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(sock.historyRequests).toHaveLength(0);
+    expect(await h.redis.get(WA_HISTORY_KEYS.wait(n.id))).toBe(capped);
+    await h.redis.del(WA_HISTORY_KEYS.requests(n.id), WA_HISTORY_KEYS.wait(n.id));
+  });
 });
