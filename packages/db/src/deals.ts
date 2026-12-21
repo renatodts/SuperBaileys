@@ -358,6 +358,14 @@ export function positionBetween(before: number | null, next: number | null): num
   return (before + next) / 2;
 }
 
+/**
+ * Locks a stage's row: every write of a position in that stage takes it first, before any deal
+ * row, so two moves or a move and a renumber never wait on each other in a cycle (AD-064).
+ */
+export async function lockStage(tx: Tx, stageId: string): Promise<void> {
+  await tx.select({ id: stages.id }).from(stages).where(eq(stages.id, stageId)).for('update');
+}
+
 /** The top of a stage (criterion 25): its lowest position minus one, 0 when it is empty. */
 export async function topPosition(tx: Tx, stageId: string, exceptId?: string): Promise<number> {
   const [r] = await tx.execute<{ p: number | string | null }>(sql`
@@ -463,6 +471,7 @@ export async function createDeal(tx: Tx, actor: Actor, input: NewDeal): Promise<
   if (input.conversationId) await checkConversation(tx, c.id, input.conversationId);
   const ownerId = input.ownerUserId === undefined ? actor.id : input.ownerUserId;
   if (ownerId) await checkOwner(tx, c.companyId, ownerId);
+  await lockStage(tx, stage.id);
   const [d] = await tx
     .insert(deals)
     .values({
@@ -540,8 +549,21 @@ export async function updateDeal(
   id: string,
   patch: DealPatch,
 ): Promise<DealChanged | null> {
+  if (patch.after === id) throw new InboxError(400, 'invalid_request');
+  // A move locks its target stage before the deal (lock order of AD-064).
+  let locked: string | undefined;
+  if (patch.stageId !== undefined || patch.after !== undefined) {
+    const [cur] = await tx.select({ stageId: deals.stageId }).from(deals).where(eq(deals.id, id));
+    if (!cur) throw new InboxError(404, 'not_found');
+    locked = patch.stageId ?? cur.stageId;
+    await lockStage(tx, locked);
+  }
   const d = await lockDeal(tx, id);
   assertMember(actor, d.companyId);
+  // the deal changed stage between the read and its lock: its place is no longer known
+  if (locked !== undefined && patch.stageId === undefined && d.stageId !== locked) {
+    throw new InboxError(409, 'order_changed');
+  }
   const set: Partial<typeof deals.$inferInsert> = {};
   const changes: Record<string, { from: unknown; to: unknown }> = {};
   const rows: { action: string; detail: Record<string, unknown> }[] = [];
@@ -580,7 +602,6 @@ export async function updateDeal(
   }
   if (Object.keys(changes).length) rows.push({ action: 'deal.update', detail: { changes } });
 
-  if (patch.after === id) throw new InboxError(400, 'invalid_request');
   const newStage = patch.stageId !== undefined && patch.stageId !== d.stageId;
   if (newStage) {
     const to = await stageIn(tx, d.pipelineId, patch.stageId as string);
@@ -589,10 +610,9 @@ export async function updateDeal(
     rows.push({ action: 'deal.move', detail: { from: from?.name ?? null, to: to.name } });
   }
   // 48-screen-layout criteria 26-28: a place in the stage; a new stage alone puts it on top.
-  // The stage's lock serialises moves into it.
+  // The stage's lock, taken above, serialises moves into it.
   if (newStage || patch.after !== undefined) {
     const target = set.stageId ?? d.stageId;
-    await tx.select({ id: stages.id }).from(stages).where(eq(stages.id, target)).for('update');
     set.position =
       patch.after !== undefined
         ? await positionAfter(tx, target, id, patch.after)

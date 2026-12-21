@@ -76,25 +76,33 @@ export function SalesBoard({
     return p;
   }, [status, mine, query, contactId]);
 
+  const cardBusy = useRef(false);
+  const loadRef = useRef<() => Promise<void>>(async () => {});
   const load = useCallback(async () => {
     if (!companyId) return;
     const p = filterParams();
     p.set('companyId', companyId);
     try {
-      setBoard(await api<Board>(`/board?${p}`));
+      const next = await api<Board>(`/board?${p}`);
+      // a card being dragged or saved keeps its board until the move ends (criterion 33)
+      if (cardBusy.current) {
+        setTimeout(() => void loadRef.current(), 200);
+        return;
+      }
+      setBoard(next);
       setFailed(false);
     } catch {
       setFailed(true);
     }
   }, [companyId, filterParams]);
 
+  loadRef.current = load;
   useEffect(() => {
     void load();
   }, [load]);
 
   // Criterion 15: another person's change refetches the board (debounced).
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cardBusy = useRef(false);
   useRealtime(
     (e) => {
       if (e.kind !== 'deal' || e.companyId !== companyId) return;
@@ -112,11 +120,13 @@ export function SalesBoard({
   );
 
   async function more(stage: BoardStage) {
+    if (cardBusy.current) return;
     const p = filterParams();
     p.set('stageId', stage.id);
     p.set('page', String(Math.floor(stage.items.length / 50) + 1));
     try {
       const page = await api<DealPage>(`/deals?${p}`);
+      if (cardBusy.current) return;
       setBoard((b) =>
         b
           ? {
@@ -277,6 +287,7 @@ export function SalesBoard({
                 dragging={cards.drag?.started ? cards.drag.id : null}
                 onPointerDown={cards.onPointerDown}
                 onKeyDown={cards.onKeyDown}
+                onBlur={cards.onBlur}
                 onMore={() => void more(s)}
               />
             ))}
@@ -310,12 +321,14 @@ function Column({
   dragging,
   onPointerDown,
   onKeyDown,
+  onBlur,
   onMore,
 }: {
   stage: BoardStage;
   dragging: string | null;
   onPointerDown: (id: string, title: string, e: React.PointerEvent<HTMLButtonElement>) => void;
   onKeyDown: (id: string, title: string, e: React.KeyboardEvent<HTMLButtonElement>) => void;
+  onBlur: (id: string, e: React.FocusEvent<HTMLButtonElement>) => void;
   onMore: () => void;
 }) {
   return (
@@ -338,6 +351,7 @@ function Column({
               ref={stopTouch}
               onPointerDown={(e) => onPointerDown(d.id, d.title, e)}
               onKeyDown={(e) => onKeyDown(d.id, d.title, e)}
+              onBlur={(e) => onBlur(d.id, e)}
             >
               <Icon name="grip" size={16} />
             </button>

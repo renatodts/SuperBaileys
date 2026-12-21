@@ -8,6 +8,7 @@ import {
   dragStarted,
 } from '@superbaileys/ui';
 import {
+  type FocusEvent,
   type KeyboardEvent,
   type PointerEvent,
   type RefObject,
@@ -70,6 +71,8 @@ export function useCardDrag({
   boardRef.current = board;
   const busy = useRef(false);
   const frame = useRef<number | null>(null);
+  /** The handle to focus after the next render: a card that changed column, or was put back. */
+  const refocus = useRef<string | null>(null);
 
   const update = useCallback(
     (d: Drag | null) => {
@@ -160,6 +163,7 @@ export function useCardDrag({
           body: { ...(was.stageId !== is.stageId ? { stageId: is.stageId } : {}), after: is.after },
         });
       } catch (err) {
+        if (d.mode === 'key') refocus.current = d.id;
         setBoard(d.origin);
         if (err instanceof ApiError && err.code === 'order_changed') {
           onError(CARD_ORDER_CHANGED);
@@ -207,12 +211,30 @@ export function useCardDrag({
 
   useEffect(() => () => stopFrame(), [stopFrame]);
 
-  // A picked card keeps focus on its handle when it moves to another column (criterion 35).
+  // A picked card keeps focus on its handle when it moves to another column or is put back
+  // (criterion 35); only once per move, so a click elsewhere keeps its focus.
   useEffect(() => {
-    if (drag?.mode !== 'key') return;
-    const el = kanban.current?.querySelector<HTMLElement>(`[data-card-handle="${drag.id}"]`);
+    const id = refocus.current;
+    if (!id) return;
+    refocus.current = null;
+    const el = kanban.current?.querySelector<HTMLElement>(`[data-card-handle="${id}"]`);
     if (el && document.activeElement !== el) el.focus();
   });
+
+  /** Focus leaving a picked card's handle for anything else puts the card back. */
+  function onBlur(id: string, e: FocusEvent<HTMLButtonElement>) {
+    const d = dragRef.current;
+    // a move to another column remounts the handle (blur with no next target): only leaving cancels
+    if (
+      d?.mode === 'key' &&
+      d.id === id &&
+      e.relatedTarget &&
+      e.relatedTarget !== e.currentTarget
+    ) {
+      setAnnounce('Movimento cancelado.');
+      void finish(false);
+    }
+  }
 
   function onPointerDown(id: string, title: string, e: PointerEvent<HTMLButtonElement>) {
     if (!board || busy.current || dragRef.current) return;
@@ -235,7 +257,10 @@ export function useCardDrag({
     const at = cardSpot(b, d.id);
     const stage = at ? b.stages[at.col] : undefined;
     if (at && stage) {
-      setAnnounce(cardMoveText(d.title, stage.name, at.index, stage.items.length) + hint);
+      setAnnounce(
+        cardMoveText(d.title, stage.name, at.index, Math.max(stage.count, stage.items.length)) +
+          hint,
+      );
     }
   }
 
@@ -271,6 +296,7 @@ export function useCardDrag({
     if (e.key === 'Escape') {
       e.preventDefault();
       setAnnounce('Movimento cancelado.');
+      refocus.current = id;
       void finish(false);
       return;
     }
@@ -288,9 +314,10 @@ export function useCardDrag({
     if (!stage) return;
     const next = placeCard(b, id, stage.id, spot.index);
     boardRef.current = next;
+    if (spot.col !== at.col) refocus.current = id;
     setBoard(next);
     say(next, d);
   }
 
-  return { drag, announce, onPointerDown, onKeyDown };
+  return { drag, announce, onPointerDown, onKeyDown, onBlur };
 }
