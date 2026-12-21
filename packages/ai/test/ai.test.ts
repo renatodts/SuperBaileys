@@ -459,6 +459,14 @@ describe('Mistral preset (38-mistral-preset criteria 1-5)', () => {
       null,
     );
     expect(modelNotFound(400, 'not json')).toBe(null);
+    expect(modelNotFound(400, '{"error":{"type":"invalid_model","message":"x"}}')?.code).toBe(
+      'ai_model_not_found',
+    );
+    expect(modelNotFound(400, '{"object":"error","message":"x","code":1500}')?.code).toBe(
+      'ai_model_not_found',
+    );
+    // another provider's code 1500 is not a missing model
+    expect(modelNotFound(400, '{"error":{"code":"1500","message":"x"}}')).toBe(null);
   });
 
   it('reads the message of a 422 detail body', () => {
@@ -513,6 +521,21 @@ describe('Mistral transcription over the wire (38-mistral-preset criterion 3)', 
       )
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AiError);
+    expect((err as AiError).code).toBe('ai_model_not_found');
+  });
+
+  it('a chat 400 invalid_model becomes ai_model_not_found', async () => {
+    p.on('/chat/completions', {
+      status: 400,
+      json: { object: 'error', message: 'Invalid model: x', type: 'invalid_model', code: '1500' },
+    });
+    const ai = createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 1000 });
+    const err = await ai
+      .chat(
+        { preset: 'mistral', baseUrl: p.url, apiKey: 'k' },
+        { model: 'x', messages: [{ role: 'user', content: 'oi' }], maxTokens: 10 },
+      )
+      .catch((e: unknown) => e);
     expect((err as AiError).code).toBe('ai_model_not_found');
   });
 });
