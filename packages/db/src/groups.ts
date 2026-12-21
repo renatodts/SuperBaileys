@@ -278,6 +278,10 @@ export interface NameBook {
   contactOf(jid: string, altJid?: string | null): string | null;
 }
 
+/** Group files fetched at once, like in a one-to-one chat; the rest wait for "Baixar" (AD-043). */
+export const GROUP_AUTO_FETCH_KINDS: readonly string[] = ['image', 'sticker'];
+export const groupAutoFetch = (kind: string) => GROUP_AUTO_FETCH_KINDS.includes(kind);
+
 /**
  * Builds the names of a group's people: CRM contact (by `jid` or `lid`), else the participant's
  * push name, else the phone, else "Participante" (criterion 6).
