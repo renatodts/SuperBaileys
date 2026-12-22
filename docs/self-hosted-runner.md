@@ -1,66 +1,81 @@
 # Self-hosted CI runner
 
-Run the GitHub Actions jobs on the owner's Mac instead of GitHub's paid machines (AD-091).
+Run the GitHub Actions jobs on the owner's Linux PC instead of GitHub's paid machines (AD-091).
 
 | Section                                                   | What                                    |
 | --------------------------------------------------------- | --------------------------------------- |
-| [How it works](#how-it-works)                             | Two Linux machines and two variables    |
-| [Set it up](#set-it-up)                                   | Create, provision and register          |
+| [How it works](#how-it-works)                             | Containers and two variables            |
+| [Set it up](#set-it-up)                                   | One command, also to repair or move     |
 | [Turn it off or move it](#turn-it-off-or-move-it)         | Back to GitHub's machines, remove it    |
-| [When the Mac is off](#when-the-mac-is-off)               | Sleep, restart, queued jobs             |
+| [When the PC is off](#when-the-pc-is-off)                 | Restart, sleep, queued jobs             |
 | [Security](#security)                                     | What a branch can and cannot reach      |
 | [When a job fails here only](#when-a-job-fails-here-only) | Known differences from a hosted machine |
 
 ## How it works
 
-| OrbStack machine | Repository variable that names it | Jobs                         | Has                                    |
-| ---------------- | --------------------------------- | ---------------------------- | -------------------------------------- |
-| `sb-ci`          | `CI_RUNNER`                       | `pr-checks`, `verify`, `e2e` | Docker, FFmpeg, passwordless root      |
-| `sb-deploy`      | `DEPLOY_RUNNER`                   | `deploy-dev`                 | `curl`, `jq`, `gh`; no root, no Docker |
+| Container              | Repository variable that names it | Jobs                         | Has                                     | Limit                 |
+| ---------------------- | --------------------------------- | ---------------------------- | --------------------------------------- | --------------------- |
+| `ci` (`sb-ci`)         | `CI_RUNNER`                       | `pr-checks`, `verify`, `e2e` | Docker, FFmpeg, the browser's libraries | 8 processors, 4 GiB   |
+| `ci-docker`            | none                              | the containers of those jobs | a Docker of its own, run without root   | 4 processors, 1.5 GiB |
+| `deploy` (`sb-deploy`) | `DEPLOY_RUNNER`                   | `deploy-dev`                 | `curl`, `jq`; no Docker                 | 1 processor, 512 MiB  |
 
-- Both are Ubuntu 24.04 on ARM64. Each runs one job at a time; the others wait in the queue.
+- They run in the PC's Docker, from `infra/runner/compose.yaml`. Each runner takes one job at a time; the
+  others wait in the queue.
 - An unset variable sends those jobs to `ubuntu-latest`. `deploy-production` and `release` always run
   there, so a version still needs working GitHub Actions billing.
-- The runner is a systemd service in each machine and updates itself.
-- Before each job `sb-ci` removes every container and volume an earlier job left behind.
+- The runner updates itself. Before each job, `ci` removes the containers and volumes an earlier job left.
+- There is no root and no `sudo` in a job. A system package goes into `infra/runner/Dockerfile`, and so do
+  the browser's libraries of a new `@playwright/test` version: change it there too and run `setup.sh`.
 
 ## Set it up
 
-On a Mac with OrbStack and a `gh` login that administers the repository:
+The PC needs a Linux with systemd, Docker with Compose, and SSH. From a computer with a `gh` login that
+administers the repository:
 
 ```sh
-for role in ci deploy; do
-  orb create --isolated --isolate-network -u runner ubuntu:24.04 "sb-$role"
-  orb -m "sb-$role" -u root bash -s "$role" < infra/runner/provision.sh
-done
-infra/runner/register.sh
+infra/runner/setup.sh home-server
 gh variable set CI_RUNNER --body sb-ci
 gh variable set DEPLOY_RUNNER --body sb-deploy
 ```
 
-`register.sh` also makes OrbStack open at login. It never prints the registration token.
+`setup.sh` asks for the sudo password of the PC and never prints the registration token. Run it again,
+while no job is running, to repair the runners or to apply a change in `infra/runner/`: it starts them
+with an empty disk.
 
 ## Turn it off or move it
 
 - Back to GitHub's machines: `gh variable delete CI_RUNNER` and `gh variable delete DEPLOY_RUNNER`.
   Queued jobs keep the old choice: cancel and run them again.
-- Remove it for good: delete both runners in the repository settings (Actions, Runners), then
-  `orb delete sb-ci sb-deploy`.
+- Pause on the PC: `sudo systemctl stop superbaileys-runners`, and `start` to go on.
+- Move to another PC: remove it from the old one, then run `setup.sh` with the new one.
+- Remove it for good: delete both runners in the repository settings (Actions, Runners), then on the PC:
 
-## When the Mac is off
+```sh
+sudo systemctl disable --now superbaileys-runners superbaileys-runners-network
+cd /opt/superbaileys-runners && sudo docker compose down --volumes --rmi all
+sudo umount /opt/superbaileys-runners/disk
+sudo nft delete table inet superbaileys_runners
+sudo rm -r /opt/superbaileys-runners /etc/systemd/system/superbaileys-runners{,-network}.service
+```
 
-- Jobs wait in the queue, for at most 24 hours, and start when the machine is back.
-- GitHub forgets a runner that is offline for 14 days: run `register.sh` again.
-- Sleep pauses the machines. A job that was running may fail as "lost communication": run it again.
-- After a restart nothing runs until someone logs in, because OrbStack opens at login and FileVault
-  asks for the password first.
+## When the PC is off
+
+- Jobs wait in the queue, for at most 24 hours, and start when the PC is back.
+- The runners start with the system, before anyone logs in. An encrypted disk asks for its password
+  first: after a restart or a power cut, nothing runs until someone types it.
+- Sleep pauses the runners. A job that was running may fail as "lost communication": run it again.
+- GitHub forgets a runner that is offline for 14 days: run `setup.sh` again.
 
 ## Security
 
-- The machines are isolated: no Mac files, keychain, SSH agent or `mac` command. They share a kernel
-  with OrbStack's other machines, so this holds back mistakes and ordinary code, not a kernel exploit.
-- They reach the internet and the local network of the Mac.
-- Anyone who can push a branch can run code on them, and `sb-ci` keeps its disk between jobs. Keep the
+- No container is privileged, mounts a folder of the PC or reaches the PC's Docker, whose socket would give
+  a job the whole PC. A job runs as a user who is nobody on the PC. The containers share its kernel, so this
+  holds back mistakes and ordinary code, not a kernel exploit.
+- `ci-docker` runs without the seccomp and AppArmor profiles, because a Docker without root needs that.
+- They reach the internet, but not the PC, its local network, its VPN or each other: the rules are in
+  `infra/runner/host.sh`, outside the containers, and the runners do not start without them. The public
+  address of the home's router stays reachable, like for anyone on the internet.
+- Anyone who can push a branch can run code on them, and `sb-ci` keeps its home between jobs. Keep the
   repository private while the variables are set: a fork's pull request would run here too.
 - The environment rules do not protect a token used on these machines: a branch can name `sb-deploy` in
   its workflow, change the runner's files and read the `development` token in the next dev deploy. That
@@ -69,10 +84,10 @@ gh variable set DEPLOY_RUNNER --body sb-deploy
 
 ## When a job fails here only
 
-- ARM64: a Docker image or a binary may exist for x64 only.
+- `sudo: command not found`: the job wants a system package. Add it to `infra/runner/Dockerfile`.
 - Leftover state: caches and tools in the runner's home stay between jobs.
-- Memory: OrbStack's limit (`orb config get memory_mib`) is shared by all of its machines, those of other
-  projects too. `verify` and `e2e` fit in 4 GB alone; next to another heavy job, tests time out or a
-  process is killed (`journalctl` in the machine says `oom-kill`). Run the job again when the other ends.
-- Ports: OrbStack forwards ports of the machines to the Mac's `localhost`, so 5432, 6379 and 8333 are
-  taken there during `verify`. `orb config set machines.forward_ports false` stops it for all machines.
+- Memory: over its limit a process of the job is killed (`sudo journalctl -k` on the PC says `oom-kill`).
+  The PC may hold runners of other projects: together they can ask for more memory than it has. Then the
+  jobs die first, not the owner's programs.
+- Disk: the runners share one file of 60 GiB. When it is full, `setup.sh` empties it.
+- Network: an address inside the local network or the VPN is blocked on purpose.
