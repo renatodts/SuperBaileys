@@ -943,14 +943,15 @@ describe('several funnels (63-sales-pipelines 11, 15-18b)', () => {
       await tool('criar_negocio', { titulo: 'Já existe' });
       const target = await add('Renovação');
       const list: DeferredCrm[] = [];
-      for (const d of [
+      const asked: DeferredCrm[] = [
         { tool: 'criar_negocio', args: { titulo: 'Novo A', funil: 'Renovação' } },
         { tool: 'criar_negocio', args: { titulo: 'Novo B', funil: 'Renovação' } },
         {
           tool: 'mover_negocio',
           args: { negocio: 'Já existe', etapa: 'Proposta', funil: 'Renovação' },
         },
-      ] as const) {
+      ];
+      for (const d of asked) {
         const r = await dryRunCrmTool(app.db, ref, call, d.tool, d.args, list);
         expect(r).toMatchObject({ ok: true, pipelineId: target });
         list.push({ ...d, pipelineId: r.pipelineId as string });

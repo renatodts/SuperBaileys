@@ -182,12 +182,13 @@ describe('funnels (1-4)', () => {
 
   it('only managers of the company change funnels (Surface)', async () => {
     const id = await add('Pós-venda');
-    for (const fn of [
+    const tries: ((tx: Tx) => Promise<unknown>)[] = [
       (tx: Tx) => createPipeline(tx, agent, { companyId: x, name: 'N' }),
       (tx: Tx) => updatePipeline(tx, agent, id, { name: 'N' }),
       (tx: Tx) => deletePipeline(tx, agent, id),
       (tx: Tx) => pipelineUsage(tx, agent, id),
-    ]) {
+    ];
+    for (const fn of tries) {
       expect(await code(inX(fn))).toBe('forbidden');
     }
     const gone = '00000000-0000-4000-8000-000000000000';
