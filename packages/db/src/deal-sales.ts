@@ -427,21 +427,21 @@ export async function holdStore(
     .update(stores)
     .set({ holdCount: count, holdCode: code, holdUntil: later(saleBackoffMs(count)) })
     .where(eq(stores.id, s.id));
-  if (t) {
+  const due = async (m: NonNullable<typeof t>) => {
     const [{ table, key }, id] =
-      'dealId' in t
-        ? [SALES, t.dealId]
-        : 'contactId' in t
-          ? [CONTACTS, t.contactId]
-          : [MESSAGES, t.id];
+      'dealId' in m
+        ? [SALES, m.dealId]
+        : 'contactId' in m
+          ? [CONTACTS, m.contactId]
+          : [MESSAGES, m.id];
     await tx
       .update(table)
       .set({ nextAt: sql`clock_timestamp()` })
-      .where(and(eq(key, id), eq(table.messageId, t.messageId), unsettled(table)));
-  }
+      .where(and(eq(key, id), eq(table.messageId, m.messageId), unsettled(table)));
+  };
+  // the sales before the rest, as a message that leaves takes them (80-store-link-sent)
+  if (t && 'dealId' in t) await due(t);
   await noteWaiting(tx, s, code, 'sales');
-  await noteWaiting(tx, s, code, 'contacts');
-  await noteWaiting(tx, s, code, 'messages');
   await tx
     .update(dealSales)
     .set({
@@ -457,6 +457,9 @@ export async function holdStore(
         lte(dealSales.nextAt, sql`clock_timestamp()`),
       ),
     );
+  if (t && !('dealId' in t)) await due(t);
+  await noteWaiting(tx, s, code, 'contacts');
+  await noteWaiting(tx, s, code, 'messages');
 }
 
 /** The store answered well: the next failure starts from one minute again. */

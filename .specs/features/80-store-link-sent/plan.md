@@ -12,7 +12,8 @@ The store learns when the purchase link of a sale left by WhatsApp from here. Ph
   refused is no longer quiet (2); status, "check now" and the store read use the same `answered` (3); the page names only a send that did not
   fail, and one of the store only when it left (4); a message written for the store of another address is ignored (7).
 - Known (5): a link copied from the page and pasted, also in our own composer, is not counted; `link_hash` could recognize it later.
-- Known (6): links sent before this version, or on their way during the deploy, stay `null`.
+- Known (6): links sent before this version stay `null`. One sent while the deploy replaces the worker is recorded here, but the store hears its
+  time only with the next version of the sale.
 
 **Settled mid-build:** a minute of tolerance between the clocks of the message and of the sale.
 
@@ -20,7 +21,7 @@ The store learns when the purchase link of a sale left by WhatsApp from here. Ph
 
 **Docs check:** `store-contract.md` (`linkSentAt`), `user-guide.md` (send of the link), `decisions.md`, STATE.
 
-**Review:** pending
+**Review:** `review.md`, four findings, none high, all settled.
 
 ## Problem
 

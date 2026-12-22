@@ -6,6 +6,7 @@ import {
   claimSale,
   dealSale,
   failSale,
+  holdStore,
   renewSale,
   saleToRefresh,
   sendSaleLink,
@@ -241,6 +242,48 @@ describe('the deal page after a send (3)', () => {
     if (!t) throw new Error('nothing to send');
     await f.inX((tx) => failSale(tx, t, { refused: false, code: 'timeout' }));
     expect(await view()).toMatchObject({ status: 'waiting', code: 'timeout', link: LINK });
+  });
+
+  it('stands while the store is on hold, and after an answer to the version before', async () => {
+    await told();
+    await f.setDeal(dealId, { discountCents: 1 });
+    const t = await claim();
+    if (!t) throw new Error('nothing to send');
+    const { messageId } = await click().catch(() => ({ messageId: null }));
+    // a sale on its way offers no link; the store may still send its own
+    expect(messageId).toBeNull();
+    await update(await asked(), 'sent');
+    const sale = { id: dealId, version: 2, state: 'waiting', pending: false, link: LINK } as const;
+    await f.inX((tx) =>
+      applySaleAnswer(tx, cipher, {
+        dealId,
+        sent: t,
+        sale: {
+          ...sale,
+          order: null,
+          received: false,
+          itemsCents: 1000,
+          discountCents: 1,
+          problem: null,
+        },
+        askedAt: new Date(),
+      }),
+    );
+    expect(await row()).toMatchObject({ version: 3, settledVersion: 1, acceptedVersion: 2 });
+    await told();
+    await update((await click()).messageId, 'sent');
+    await f.inX(async (tx) => {
+      const s = await storeToReceive(tx, cipher, f.id.store);
+      await holdStore(tx, s as unknown as Parameters<typeof holdStore>[1], 'timeout');
+    });
+    expect(await view()).toMatchObject({ status: 'waiting', code: 'timeout', link: LINK });
+  });
+
+  it('names the good send when a later one failed (5)', async () => {
+    await told();
+    await update(await asked(), 'sent');
+    await update((await click()).messageId, 'failed');
+    expect((await view()).sent).toMatchObject({ by: 'Bia', store: true });
   });
 
   it('does not bring back the link of a sale the store refused', async () => {

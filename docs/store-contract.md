@@ -360,7 +360,7 @@ is asked at the same address as the [orders](#orders), signed the same way:
 - The contact is found by `id`, then by `whatsapp`, with or without the ninth digit; else it is created. When the two disagree, it
   goes to the number of our contact. Nothing we already know is replaced.
 - `requestedBy` is shown only to our team, in the conversation. `requestedById`, up to 100 characters, `saleId` and
-  `orderNumber` are kept for the record, and may be left out.
+  `orderNumber` are kept for the record, and may be left out; with `sale_link`, `saleId` is what sets `linkSentAt` of the sale.
 - It goes by the number of the contact's latest conversation. Without one, by the number an admin chose in **Sales → Store**.
   If that number is disconnected nothing is sent, and no other is used.
 
