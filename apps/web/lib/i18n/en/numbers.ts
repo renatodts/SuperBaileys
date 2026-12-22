@@ -68,4 +68,5 @@ export const numbers = {
   sync: 'Sync',
   broughtSoFar:
     '{conversations, plural, one {# conversation} other {# conversations}} · {messages, plural, one {# message brought} other {# messages brought}}',
+  inTheQueueAnswers: 'In the queue {queue}, {bot} answers instead.',
 } as const;

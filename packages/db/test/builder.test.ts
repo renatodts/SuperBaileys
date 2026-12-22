@@ -32,6 +32,7 @@ import {
   conversations,
   customFields,
   mcpServers,
+  queues,
   tags,
   users,
   waGroups,
@@ -491,6 +492,17 @@ describe('undo', () => {
     );
     expect(await refused(inX((tx) => undoApply(tx, actor, applyId)))).toMatchObject(blocked);
     await inX((tx) => tx.delete(waGroups).where(eq(waGroups.id, g?.id as string)));
+    // a queue it answers (75-queue-bot criterion 14)
+    const [q] = await inX((tx) =>
+      tx
+        .insert(queues)
+        .values({ agencyId: id.agency, companyId: id.x, name: 'Pedidos', botAgentId: flow })
+        .returning(),
+    );
+    const cat = await inX((tx) => builderCatalog(tx, actor, cfg, id.x));
+    expect(cat.flows.find((f) => f.id === flow)?.queues).toEqual(['Pedidos']);
+    expect(await refused(inX((tx) => undoApply(tx, actor, applyId)))).toMatchObject(blocked);
+    await inX((tx) => tx.delete(queues).where(eq(queues.id, q?.id as string)));
     // a webhook of the flow would go with it (51-http-integrations criterion 37)
     const cipher = createSecretCipher('x'.repeat(40), WEBHOOK_CIPHER_INFO);
     const w = await inX((tx) =>

@@ -130,6 +130,7 @@ export function BotList({ me }: { me: Me }) {
                     <th>{tr('bots.state')}</th>
                     <th>{tr('bots.whenItStepsIn')}</th>
                     <th>{tr('common.numbers')}</th>
+                    <th>{tr('team.queues')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -146,6 +147,9 @@ export function BotList({ me }: { me: Me }) {
                       <td data-label={tr('bots.whenItStepsIn')}>{entrySummary(tr, a.entry)}</td>
                       <td data-label={tr('common.numbers')}>
                         {a.numbers.length === 0 ? '-' : a.numbers.map((n) => n.label).join(', ')}
+                      </td>
+                      <td data-label={tr('team.queues')}>
+                        {a.queues.length === 0 ? '-' : a.queues.map((q) => q.name).join(', ')}
                       </td>
                     </tr>
                   ))}

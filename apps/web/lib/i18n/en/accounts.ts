@@ -200,4 +200,6 @@ export const accounts = {
   whoDeletedTheGlobalMcpServer: '{who} deleted the global MCP server {name}',
   whoChangedWhatTheAgencyHides: '{who} changed what the agency hides from AI agents',
   whoChangedTheInstallationsAiSettings: "{who} changed the installation's AI settings",
+  withTheBot: '{text}, with the bot {bot}',
+  withNoBot: '{text}, with no bot',
 } as const;

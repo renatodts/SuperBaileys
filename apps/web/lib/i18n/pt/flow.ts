@@ -55,13 +55,15 @@ export const flow: Record<keyof typeof en, string> = {
   goesTo: 'Vai para',
   chooseAStep: 'Escolha um passo',
   noDecisionGoesTo: 'Sem decisão vai para',
+  queueNamed: 'Fila {queue}',
   queueNotFound: 'Fila não encontrada',
   noQueueInThisCompany: 'Esta empresa ainda não tem filas. Crie uma em',
   ifNobodyIsAvailableTheCustomer:
     'Se ninguém estiver disponível, o cliente espera na fila. Use a mensagem para avisar o que vem a seguir.',
   queueForTheAttendant: 'Fila do atendente',
   queueOfTheNumber: 'Sem fila específica',
-  whereTheCustomerWaitsWhen: 'Onde o cliente espera quando este chat passa para uma pessoa.',
+  whereTheCustomerWaitsWhen:
+    'Onde o cliente espera por uma pessoa. O bot da fila não atende aqui: para isso, leve uma rota a um bloco Transferir para fila.',
   transferToAttendant: 'Transferir para atendente',
   textOrVariable: 'Texto ou variável',
   aiFillsInFromTheConversation: 'IA preenche pela conversa',
@@ -214,7 +216,7 @@ export const flow: Record<keyof typeof en, string> = {
     'O bot atende fora destes horários. Ex.: 08:00-12:00 e 13:00-18:00. Um dia em branco fica fechado o dia todo.',
   checkTheMarkedHours: 'Confira os horários marcados.',
   noNumberOrGroupUsesThis:
-    'Nenhum número ou grupo usa este bot. Escolha-o em um número para ele começar a atender.',
+    'Nenhum número, fila ou grupo usa este bot. Escolha-o em um número ou uma fila para ele começar a atender.',
   goToNumbers: 'Ir para Números',
   builderPreview: 'Prévia do builder',
   backToMyFlow: 'Voltar ao meu fluxo',

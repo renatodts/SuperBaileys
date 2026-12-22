@@ -61,24 +61,43 @@ export const botSaySchema = z
   .strict();
 export type BotSay = z.infer<typeof botSaySchema>;
 
-export const botJobId = (job: BotTimeout | BotIdle | BotSay) =>
+/** The bot of a queue starts on a conversation that got into it at `enteredAt` (75-queue-bot). */
+export const botEnterSchema = z
+  .object({
+    type: z.literal('bot.enter'),
+    agencyId: uuid,
+    companyId: uuid,
+    conversationId: uuid,
+    enteredAt: iso,
+    at: iso,
+  })
+  .strict();
+export type BotEnter = z.infer<typeof botEnterSchema>;
+
+export type BotJob = BotTimeout | BotIdle | BotSay | BotEnter;
+
+export const botJobId = (job: BotJob) =>
   job.type === 'bot.timeout'
     ? `bot-timeout-${job.messageId}`
     : job.type === 'bot.say'
       ? `bot-say-${job.messageId}-${job.step}${job.n ? `-${job.n}` : ''}`
-      : `bot-idle-${job.runId}-${job.turn}`;
+      : job.type === 'bot.enter'
+        ? `bot-enter-${job.conversationId}-${Date.parse(job.enteredAt)}`
+        : `bot-idle-${job.runId}-${job.turn}`;
 
-const parseBotJob = (job: BotTimeout | BotIdle | BotSay) =>
+const parseBotJob = (job: BotJob) =>
   job.type === 'bot.timeout'
     ? botTimeoutSchema.parse(job)
     : job.type === 'bot.say'
       ? botSaySchema.parse(job)
-      : botIdleSchema.parse(job);
+      : job.type === 'bot.enter'
+        ? botEnterSchema.parse(job)
+        : botIdleSchema.parse(job);
 
 /** Adds a delayed bot job; the job id dedupes a repeat (a retried inbound job). */
 export async function enqueueBotJob(
   connection: ConnectionOptions,
-  job: BotTimeout | BotIdle | BotSay,
+  job: BotJob,
   delayMs: number,
   options: { prefix?: string | undefined } = {},
 ): Promise<void> {
@@ -88,6 +107,8 @@ export async function enqueueBotJob(
     await queue.add(parsed.type, parsed, {
       ...BOT_JOB_OPTIONS,
       jobId: botJobId(parsed),
+      // the next sweep asks again: a failed one must not hold its id for a day
+      ...(parsed.type === 'bot.enter' ? { removeOnFail: true } : {}),
       delay: Math.max(0, delayMs),
     });
   } finally {

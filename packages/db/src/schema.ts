@@ -446,6 +446,8 @@ export const conversations = pgTable(
     autoAssignedHold: boolean('auto_assigned_hold'),
     /** Moved to a queue by a person: the bot stays held until it is resolved (criterion 5). */
     queueHold: boolean('queue_hold').notNull().default(false),
+    /** When it entered a queue whose bot has not started yet (75-queue-bot Shape 4). */
+    queueBotAt: timestamp('queue_bot_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -458,6 +460,9 @@ export const conversations = pgTable(
     index('conversations_auto_assigned_idx')
       .on(t.companyId, t.autoAssignedAt)
       .where(sql`${t.autoAssignedAt} is not null`),
+    index('conversations_queue_bot_idx')
+      .on(t.companyId, t.queueBotAt)
+      .where(sql`${t.queueBotAt} is not null`),
   ],
 );
 
@@ -1326,8 +1331,12 @@ export const botRuns = pgTable(
     agentName: text('agent_name').notNull(),
     /** In a group: the participant JID the run serves (25-group-bots door 2); null for 1:1. */
     participant: text('participant'),
-    /** `message`, or `webhook`: then the run belongs to the webhook's flow (51 door 5). */
+    /**
+     * `message`: the number's flow; `webhook`: the webhook's (51 door 5); `queue`: the flow of
+     * `queue_id` (75-queue-bot).
+     */
     trigger: text('trigger').notNull().default('message'),
+    queueId: uuid('queue_id'),
     flowVersion: integer('flow_version').notNull(),
     /** Run state of `@superbaileys/bot-engine` (step, variables, answers, retries). */
     state: jsonb('state').notNull(),
@@ -1508,6 +1517,9 @@ export const queues = pgTable(
     autoAssign: boolean('auto_assign').notNull().default(false),
     /** Open conversations a person may have in the company and still receive (criterion 10). */
     maxOpen: integer('max_open').notNull().default(20),
+    /** The flow that answers who is in it (75-queue-bot); composite FK in the migration. */
+    botAgentId: uuid('bot_agent_id'),
+    botLinkedAt: timestamp('bot_linked_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

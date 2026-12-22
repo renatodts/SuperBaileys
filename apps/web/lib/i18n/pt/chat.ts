@@ -151,4 +151,5 @@ export const chat: Record<keyof typeof en, string> = {
   addAnswer: 'Adicionar resposta',
   thisMessageCanOnlyBeSeen: 'Esta mensagem só pode ser vista no celular.',
   pollValue: 'Enquete · {value}',
+  botStartedInQueue: '{botName} começou a atender na fila {queue}',
 };
