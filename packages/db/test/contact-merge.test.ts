@@ -15,6 +15,7 @@ import { createDeal } from '../src/deals.js';
 import { ensureGroup, nameBook } from '../src/groups.js';
 import { type Actor, getConversation, ingestInbound, listMessages } from '../src/inbox.js';
 import { phoneKey } from '../src/phone.js';
+import { distributeAgency } from '../src/queues.js';
 import {
   agencies,
   auditLog,
@@ -352,7 +353,11 @@ describe('conversations (criteria 5, 6, 9, 11, 25)', () => {
     expect(items.filter((m) => m.event)).toHaveLength(1);
     const [d] = await system((tx) => tx.select().from(deals).where(eq(deals.contactId, a)));
     expect(d).toMatchObject({ contactId: a, conversationId: v1 });
-    // old links lead to what remained
+    // old links lead to what remained, whichever of the chat's two requests answers first (F1)
+    await expect(inX((tx) => listMessages(tx, v2))).rejects.toMatchObject({
+      status: 404,
+      detail: { movedTo: v1 },
+    });
     await expect(inX((tx) => getConversation(tx, v2, admin))).rejects.toMatchObject({
       status: 404,
       detail: { movedTo: v1 },
@@ -420,6 +425,23 @@ describe('conversations (criteria 5, 6, 9, 11, 25)', () => {
     await merge(t.a, c3 as string);
     expect(await active()).toBe(0);
     expect(await conv(t.v2)).toMatchObject({ status: 'waiting', ownerType: 'none' });
+  });
+
+  it('a held bot stays held after a round-robin take-back (25, review F2)', async () => {
+    const { v1, v2, a, b } = await two();
+    await setConv(v1, {
+      status: 'open',
+      ownerType: 'user',
+      ownerUserId: id.ana,
+      botHold: true,
+      autoAssignedAt: new Date(Date.now() - 6 * 60_000),
+      autoAssignedHold: false,
+    });
+    await setConv(v2, { botHold: true });
+    await merge(a, b);
+    expect(await conv(v1)).toMatchObject({ botHold: true, autoAssignedHold: true });
+    await distributeAgency(app.db, { agencyId: id.agency, companyIds: [id.x] }, []);
+    expect(await conv(v1)).toMatchObject({ status: 'waiting', botHold: true });
   });
 
   it('a chain of merges leads every old link to the last one', async () => {

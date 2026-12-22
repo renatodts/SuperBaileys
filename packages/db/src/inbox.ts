@@ -1920,7 +1920,8 @@ export async function listMessages(
     })
     .from(conversations)
     .where(eq(conversations.id, conversationId));
-  if (!c) throw new InboxError(404, 'not_found');
+  // the chat asks for this and the conversation at once: either answer must lead on (60 F1)
+  if (!c) throw new InboxError(404, 'not_found', await movedTo(tx, 'conversation', conversationId));
   const transcribing = await transcriptionEnabled(tx, c.companyId);
   const conds = [eq(messages.conversationId, conversationId)];
   if (!isAdminOf(c.companyId)) {

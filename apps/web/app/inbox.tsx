@@ -148,6 +148,10 @@ export function Inbox({ me }: { me: Me }) {
     draft.current = { id, text, note };
     setSelected(id);
   }, []);
+  // used once: coming back to the conversation later starts empty, as in any other
+  useEffect(() => {
+    if (draft.current && draft.current.id !== selected) draft.current = null;
+  }, [selected]);
   const { numbers, reload: reloadNumbers } = useNumbers();
   const chatRef = useRef<ChatHandle | null>(null);
   const [help, setHelp] = useState(false);
