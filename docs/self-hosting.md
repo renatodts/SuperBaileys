@@ -413,8 +413,8 @@ take the whole panel down on each deploy.
   only the commit the run tested (when `main` has moved on before a dev deploy starts, it stops, and
   the newer run deploys; a version tag that moved is an error): api first (it waits for that deployment to finish), then web, worker and
   wa-gateway. The app uuids are in `ci.yml`. GitHub settings: variable `DEVOPS_URL` (the
-  panel's base URL), secret `DEVOPS_TOKEN` in the environment `production` and `DEVOPS_DEV_TOKEN` in
-  the environment `development`. Without them a dev deploy is skipped with a warning and a version fails.
+  panel's base URL), secret `DEVOPS_TOKEN` in each of the environments `development` and
+  `production`, never at repository level, where every job could read it. Without them a dev deploy is skipped with a warning and a version fails.
   The environment `production` must allow deployments from tags `v*` only.
 - The token (Coolify: Keys & Tokens, API Tokens): permissions `read`, `deploy` and `write` only, limited
   to the four resources `superbaileys-api`, `superbaileys-web`, `superbaileys-worker` and
