@@ -81,6 +81,17 @@ describe('presence in the gateway', () => {
     );
   });
 
+  it('never sends a chat state older than the last one taken for that chat (AD-077 review)', async () => {
+    const { n, sock } = await connected();
+    await waitFor(() => sock.online.length === 1);
+    const now = Date.now();
+    await presence(n, '5511888887777', new Date(now));
+    await waitFor(() => sock.presences.length === 1);
+    await presence(n, '5511888887777', new Date(now - 1_000));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(sock.presences).toHaveLength(1);
+  });
+
   it('sends composing to the chat and nothing else (criterion 13)', async () => {
     const { n, sock } = await connected();
     await presence(n, '5511888887777');

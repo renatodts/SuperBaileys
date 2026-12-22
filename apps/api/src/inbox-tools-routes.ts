@@ -4,11 +4,12 @@ import {
   InboxError,
   listQuickReplies,
   openedByOwner,
+  typingTarget,
   updateQuickReply,
   viewerNames,
   viewingTarget,
 } from '@superbaileys/db';
-import { enqueuePresenceWatch } from '@superbaileys/shared';
+import { enqueuePresence, enqueuePresenceWatch } from '@superbaileys/shared';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
@@ -34,6 +35,11 @@ const replyBody = z
 const replyPatch = replyBody.omit({ companyId: true }).partial().strict();
 /** One browser tab, so closing one of two tabs of a person does not make them leave. */
 const tabBody = z.object({ tab: uuid }).strict();
+const typingBody = z.object({ state: z.enum(['composing', 'paused']) }).strict();
+/** One "typing…" per person and conversation this often at most; the browser renews every 8 s. */
+export const TYPING_EVERY_MS = 4_000;
+const typingKey = (conversationId: string, userId: string) =>
+  `inbox:typing:${conversationId}:${userId}`;
 
 function parse<T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> {
   const parsed = schema.safeParse(value ?? {});
@@ -146,6 +152,38 @@ export function registerInboxToolsRoutes(app: FastifyInstance, c: InboxToolsCont
         }
       }
       return reply.code(204).send();
+    }),
+  );
+
+  // ------------------------------------------------------------------ the attendant typing (AD-077)
+
+  /**
+   * The attendant types in the message box: the customer sees "typing…" (`composing`), gone with
+   * `paused`. `{sent}` says whether it went out, so the box can show it; a renewal inside
+   * `TYPING_EVERY_MS` counts as sent and queues nothing.
+   */
+  app.post(
+    '/conversations/:id/typing',
+    authed(async (req, _reply, auth) => {
+      const id = idParam(req);
+      const { state } = parse(typingBody, req.body);
+      const target = await scoped(auth, (tx) => typingTarget(tx, id, auth.actor, state));
+      if (!target) return { sent: false };
+      const key = typingKey(id, auth.actor.id);
+      if (state === 'composing') {
+        const fresh = await redis.set(key, '1', 'PX', TYPING_EVERY_MS, 'NX');
+        if (!fresh) return { sent: true };
+      } else {
+        await redis.del(key);
+      }
+      try {
+        await enqueuePresence(redis, { ...target, state }, { prefix: c.queuePrefix });
+      } catch (err) {
+        c.log.warn({ err: { message: (err as Error).message } }, 'queueing typing failed');
+        await redis.del(key);
+        return { sent: false };
+      }
+      return { sent: state === 'composing' };
     }),
   );
 }

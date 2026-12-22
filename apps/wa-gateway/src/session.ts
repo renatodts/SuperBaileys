@@ -177,6 +177,8 @@ export class Session {
   private open = false;
   /** The number's online state for bot typing, one per open socket (AD-068). */
   private online: OnlineKeeper | undefined;
+  /** The newest chat state taken per chat, by its `at` (AD-077 review: order across 2 workers). */
+  private readonly presenceAt = new Map<string, number>();
   private closedByUs = false;
   private ended = false;
   private pairingRequested = false;
@@ -998,8 +1000,21 @@ export class Session {
       this.log.info({ jobId: job.id, reason }, 'presence dropped');
       return;
     }
+    // two jobs run at once and `composing` waits for the online keeper: a chat state older than
+    // the last one taken for the same chat never goes out after it (AD-077 review)
+    const at = Date.parse(p.at);
+    if (at < (this.presenceAt.get(jid) ?? 0)) {
+      this.log.info({ jobId: job.id, reason: 'superseded' }, 'presence dropped');
+      return;
+    }
+    if (this.presenceAt.size > 1_000) this.presenceAt.clear();
+    this.presenceAt.set(jid, at);
     if (p.state === 'composing' && !(await this.online?.touch())) {
       this.log.info({ jobId: job.id, reason: 'offline' }, 'presence dropped');
+      return;
+    }
+    if (this.presenceAt.get(jid) !== at) {
+      this.log.info({ jobId: job.id, reason: 'superseded' }, 'presence dropped');
       return;
     }
     try {
