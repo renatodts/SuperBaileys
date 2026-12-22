@@ -13,9 +13,9 @@
   margin: 0;
 }
 /* 63-sales-pipelines criterion 5: the funnel on screen */
-.contact-filters .funnel-select {
+.page .contact-filters select.funnel-select {
+  flex: 0 1 260px;
   font-weight: 600;
-  max-width: 260px;
 }
 /* 48-screen-layout criterion 20: the search box and "Filtros" share one row on a phone. */
 @media (max-width: 820px) {
@@ -287,16 +287,15 @@
 }
 
 @media (max-width: 640px) {
-  .contact-filters .funnel-select {
+  .page .contact-filters select.funnel-select {
     flex: 1 0 100%;
-    max-width: none;
   }
   .funnel-list li {
     flex-wrap: wrap;
   }
   .funnel-list li > .row-actions {
     flex: 1 0 100%;
-    justify-content: flex-end;
+    justify-content: flex-start;
   }
   .column {
     flex-basis: 78vw;
