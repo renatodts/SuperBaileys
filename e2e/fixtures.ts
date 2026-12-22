@@ -46,6 +46,8 @@ export interface Seeded {
   twins: Record<string, { contactA: string; contactB: string; conversationA: string }>;
   /** 61-crm-tools: a contact ready to start a conversation with, by Playwright project */
   starts: Record<string, string>;
+  /** 70-store-sale-link: a contact that buys, by Playwright project */
+  buyers: Record<string, string>;
   /** 64-tag-suggestions: a contact with suggested tags, by Playwright project */
   suggestions: Record<string, string>;
 }

@@ -224,6 +224,28 @@ function fieldText(tr: Translate, type: FieldType, v: unknown): string {
 
 type Line = { quantity: number; priceCents: number } | null;
 
+/** "Discount from R$ 0,00 to R$ 10,00" for each term that changed (70-store-sale-link 7). */
+function termParts(tr: Translate, changes: unknown): string[] {
+  const names: Record<string, string> = {
+    discountCents: tr('sale.discount'),
+    shippingCents: tr('sale.shipping'),
+    receivedCents: tr('sale.received'),
+  };
+  type Change = { from: number | null; to: number | null };
+  return Object.entries((changes ?? {}) as Record<string, Change>).map(([key, { from, to }]) =>
+    tr('sale.termChange', {
+      field: names[key] ?? key,
+      from: moneyLabel(tr, from),
+      to: moneyLabel(tr, to),
+    }),
+  );
+}
+
+function valueChange(tr: Translate, detail: Record<string, unknown>) {
+  const value = (detail.valueCents ?? {}) as { from?: number | null; to?: number | null };
+  return { from: moneyLabel(tr, value.from ?? null), to: moneyLabel(tr, value.to ?? null) };
+}
+
 /** A line of the deal's history about its products (criterion 19). */
 export function dealItemsText(tr: Translate, who: string, detail: Record<string, unknown>): string {
   const list = (Array.isArray(detail.products) ? detail.products : []) as {
@@ -253,13 +275,8 @@ export function dealItemsText(tr: Translate, who: string, detail: Record<string,
     ];
   });
   if (detail.more) parts.push(tr('store.andMore', { n: Number(detail.more) }));
-  const value = (detail.valueCents ?? {}) as { from?: number | null; to?: number | null };
-  return tr('store.changedProducts', {
-    who,
-    parts: parts.join('; '),
-    from: moneyLabel(tr, value.from ?? null),
-    to: moneyLabel(tr, value.to ?? null),
-  });
+  parts.push(...termParts(tr, detail.terms));
+  return tr('store.changedProducts', { who, parts: parts.join('; '), ...valueChange(tr, detail) });
 }
 
 /** One history line in Portuguese (criterion 22). */
@@ -318,6 +335,16 @@ export function dealActivityText(tr: Translate, a: DealActivity): string {
     }
     case 'deal.items':
       return dealItemsText(tr, a.actorName, d);
+    case 'deal.terms':
+      return tr('sale.changedTerms', {
+        who: a.actorName,
+        parts: termParts(tr, d.changes).join('; '),
+        ...valueChange(tr, d),
+      });
+    case 'deal.link_renew':
+      return tr('sale.renewedLink', { who: a.actorName });
+    case 'deal.link_send':
+      return tr('sale.sentLink', { who: a.actorName });
     case 'deal.delete':
       return tr('sales.actornameDeletedTheDeal', { actorName: a.actorName });
     default:
@@ -389,6 +416,8 @@ export function salesErrorText(
       return tr('sales.aFieldWithThisKeyAlready');
     case 'value_from_products':
       return tr('sales.theValueIsTheSumOf');
+    case 'products_of_other_store':
+      return tr('sale.productsOfOtherStore', { name: String(body?.name ?? '') });
     case 'invalid_transition':
       return tr('sales.reopenTheDealBeforeChangingIts');
     case 'stage_exists':

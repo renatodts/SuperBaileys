@@ -56,7 +56,7 @@ const FAILURES: Record<HttpFailure, StoreFailure> = {
   http_unreachable: 'unreachable',
 };
 
-function failureOf(a: HttpAnswer): StoreFailure {
+export function failureOf(a: HttpAnswer): StoreFailure {
   if (a.code) return FAILURES[a.code];
   const status = a.status ?? 0;
   if (status === 401 || status === 403) return 'unauthorized';
@@ -65,9 +65,9 @@ function failureOf(a: HttpAnswer): StoreFailure {
   return 'refused';
 }
 
-type Got<T> = { ok: true; data: T } | { ok: false; code: StoreFailure };
+export type Got<T> = { ok: true; data: T } | { ok: false; code: StoreFailure };
 
-async function read<S extends z.ZodTypeAny>(
+export async function read<S extends z.ZodTypeAny>(
   store: StoreAccess,
   path: string,
   schema: S,
@@ -98,6 +98,23 @@ async function read<S extends z.ZodTypeAny>(
   return parsed.success ? { ok: true, data: parsed.data } : { ok: false, code: 'invalid_answer' };
 }
 
+/** Whether this install may talk to the store that answered (AD-088). */
+function refusalOf(info: StoreInfo, o: StoreClientOptions): StoreFailure | null {
+  if (info.test !== (o.mode === 'test')) return 'other_environment';
+  return info.currency === STORE_CURRENCY ? null : 'other_currency';
+}
+
+/** The store's data alone, read before anything is sent to it (70-store-sale-link criterion 13). */
+export async function readStoreInfo(
+  store: StoreAccess,
+  o: StoreClientOptions,
+): Promise<{ ok: true; info: StoreInfo } | { ok: false; code: StoreFailure }> {
+  const info = await read(store, '/info', storeInfoSchema, o);
+  if (!info.ok) return info;
+  const code = refusalOf(info.data, o);
+  return code ? { ok: false, code } : { ok: true, info: info.data };
+}
+
 /**
  * The store's data and products of this moment (criteria 1, 9). Never throws for what the store
  * does, and every read checks again that it is a store this install may talk to.
@@ -108,8 +125,8 @@ export async function readStore(store: StoreAccess, o: StoreClientOptions): Prom
     read(store, '/products', storeProductsSchema, o),
   ]);
   if (!info.ok) return info;
-  if (info.data.test !== (o.mode === 'test')) return { ok: false, code: 'other_environment' };
-  if (info.data.currency !== STORE_CURRENCY) return { ok: false, code: 'other_currency' };
+  const code = refusalOf(info.data, o);
+  if (code) return { ok: false, code };
   if (!list.ok) return list;
   return { ok: true, info: info.data, products: list.data.products };
 }

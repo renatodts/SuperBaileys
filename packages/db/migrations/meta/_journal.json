@@ -393,6 +393,13 @@
       "when": 1797924809482,
       "tag": "0055_stores",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797929226585,
+      "tag": "0056_store_sales",
+      "breakpoints": true
     }
   ]
 }

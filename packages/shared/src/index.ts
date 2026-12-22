@@ -5,6 +5,7 @@ export * from './queues.js';
 export * from './realtime.js';
 export * from './slots.js';
 export * from './special.js';
+export * from './store-send.js';
 export * from './tag-similar.js';
 export * from './transcribe.js';
 export * from './wa.js';

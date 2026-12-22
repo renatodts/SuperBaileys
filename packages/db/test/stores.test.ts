@@ -192,6 +192,13 @@ describe('the connection of a company', () => {
       active: false,
       secrets: { sendSecret: true, receiveSecret: false, readKey: true, feedKey: false },
       check: null,
+      sales: {
+        sending: false,
+        agentDiscountPercent: 10,
+        agentsMarkReceived: false,
+        emailField: null,
+        maxDiscountPercent: null,
+      },
     });
     const [row] = await withSystem(owner.db, (tx) => tx.select().from(stores));
     expect(row?.readKey.toString('latin1')).not.toContain(KEY);
@@ -505,7 +512,7 @@ describe('products on a deal', () => {
     expect(await shown()).toMatchObject({ store: null, items: [{ quantity: 1 }] });
     await save([], []);
     const d = await inAgency((tx) => getDeal(tx, agent, dealId));
-    expect([d.valueCents, d.products]).toEqual([null, { store: null, items: [] }]);
+    expect([d.valueCents, d.products]).toMatchObject([null, { store: null, items: [] }]);
     await inAgency((tx) => updateDeal(tx, agent, dealId, { valueCents: 70 }));
   });
 

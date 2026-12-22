@@ -1,0 +1,168 @@
+import {
+  type AuthCipher,
+  applySaleAnswer,
+  claimSale,
+  type Db,
+  type DealChanged,
+  failSale,
+  holdStore,
+  releaseStore,
+  type SaleTicket,
+  type StoreRef,
+  type StoreToSend,
+  saveStoreLimits,
+  storeForSweep,
+  storesToSend,
+  type Tx,
+  withTenant,
+} from '@superbaileys/db';
+import { STORE_SEND_QUEUE, scheduleStoreSend, storeSendSchema } from '@superbaileys/shared';
+import { readStoreInfo, type StoreClientOptions, sendSaleEvent } from '@superbaileys/store';
+import { type Job, UnrecoverableError, Worker } from 'bullmq';
+import type { Redis } from 'ioredis';
+import type { RealtimeSink } from './wa.js';
+
+// Won deals on their way to the companies' stores (70-store-sale-link S3). The database says what is
+// due; each sale is taken, sent and settled in its own transactions, with the request to the store
+// outside all of them. Logs store ids, codes and counts: never a sale, a contact or a link.
+
+/** Stores served at the same time (criterion 14a). */
+const STORES_AT_ONCE = 5;
+/** What one store may take of a sweep; the request under way ends. */
+const STORE_TURN_MS = 30_000;
+
+export interface StoreSendOptions {
+  redis: Redis;
+  realtime: RealtimeSink;
+  /** HKDF info `stores/v1`. */
+  cipher: AuthCipher;
+  store: StoreClientOptions;
+  prefix?: string | undefined;
+  everyMs?: number;
+  turnMs?: number;
+  /** A store that has to wait, by code. */
+  onHold?: ((storeId: string, code: string) => void) | undefined;
+  onError?: ((storeId: string, err: unknown) => void) | undefined;
+}
+
+export interface StoreSendResult {
+  sent: number;
+  refused: number;
+  failed: number;
+}
+
+async function serveStore(
+  db: Db,
+  ref: StoreRef,
+  o: StoreSendOptions,
+  total: StoreSendResult,
+): Promise<void> {
+  const inTenant = <T>(fn: (tx: Tx) => Promise<T>) =>
+    withTenant(db, { agencyId: ref.agencyId, companyIds: [ref.companyId] }, fn);
+  const tell = (ch: DealChanged) =>
+    // stored already: a lost event only delays what the screen shows
+    o
+      .realtime({
+        agencyId: ch.agencyId,
+        companyId: ch.companyId,
+        kind: 'deal',
+        ...(ch.dealId ? { dealId: ch.dealId } : {}),
+        ...(ch.contactId ? { contactId: ch.contactId } : {}),
+      })
+      .catch(() => undefined);
+  const changed = (dealId?: string) =>
+    tell({
+      agencyId: ref.agencyId,
+      companyId: ref.companyId,
+      ...(dealId ? { dealId } : {}),
+    });
+
+  const store = await inTenant((tx) => storeForSweep(tx, o.cipher, ref.storeId));
+  if (!store) return;
+  const hold = async (code: string, t?: SaleTicket) => {
+    await inTenant((tx) => holdStore(tx, store, code, t));
+    o.onHold?.(store.id, code);
+    await changed();
+  };
+  const access = secretsOf(store);
+  if (!access) return hold('key_unreadable');
+  // which store this is comes before anything is told to it (criterion 13)
+  const info = await readStoreInfo(access, o.store);
+  if (!info.ok) return hold(info.code);
+  await inTenant((tx) => saveStoreLimits(tx, store, info.info));
+
+  const until = Date.now() + (o.turnMs ?? STORE_TURN_MS);
+  let failures = 0;
+  let answered = false;
+  while (Date.now() < until) {
+    const t = await inTenant((tx) => claimSale(tx, store));
+    if (!t) return;
+    const askedAt = new Date();
+    const r = await sendSaleEvent(access, t.messageId, t.event, o.store);
+    if (r.ok) {
+      total.sent += 1;
+      const ch = await inTenant((tx) =>
+        applySaleAnswer(tx, o.cipher, { dealId: t.dealId, sent: t, sale: r.sale, askedAt }),
+      );
+      if (ch) await tell(ch);
+    } else if (r.refused) {
+      total.refused += 1;
+      await inTenant((tx) => failSale(tx, t, r));
+      await changed(t.dealId);
+    } else {
+      total.failed += 1;
+      if (r.store) return hold(r.code, t);
+      failures += 1;
+      await inTenant((tx) => failSale(tx, t, r));
+      await changed(t.dealId);
+      // one bad sale waits alone; two in a row of a sweep are the store's problem (criterion 14)
+      if (failures === 2) return hold(r.code);
+      continue;
+    }
+    if (!answered) await inTenant((tx) => releaseStore(tx, store.id));
+    answered = true;
+  }
+}
+
+function secretsOf(s: StoreToSend) {
+  const { baseUrl, readKey, sendSecret } = s;
+  return readKey !== null && sendSecret !== null ? { baseUrl, readKey, sendSecret } : null;
+}
+
+/** One sweep over every store with something due (criteria 11-16). */
+export async function processStoreSend(
+  db: Db,
+  data: unknown,
+  o: StoreSendOptions,
+): Promise<StoreSendResult> {
+  if (!storeSendSchema.safeParse(data).success) {
+    throw new UnrecoverableError('invalid store.send payload');
+  }
+  const total: StoreSendResult = { sent: 0, refused: 0, failed: 0 };
+  const queue = await storesToSend(db);
+  const serve = async () => {
+    for (let ref = queue.shift(); ref; ref = queue.shift()) {
+      try {
+        await serveStore(db, ref, o, total);
+      } catch (err) {
+        // the lease ends and the next sweep tries again; the other stores go on
+        total.failed += 1;
+        o.onError?.(ref.storeId, err);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: STORES_AT_ONCE }, serve));
+  return total;
+}
+
+export async function startStoreSendWorker(
+  db: Db,
+  o: StoreSendOptions,
+): Promise<Worker<unknown, StoreSendResult>> {
+  await scheduleStoreSend(o.redis, o);
+  return new Worker<unknown, StoreSendResult>(
+    STORE_SEND_QUEUE,
+    (job: Job) => processStoreSend(db, job.data, o),
+    { connection: o.redis.duplicate(), prefix: o.prefix, concurrency: 1 },
+  );
+}
