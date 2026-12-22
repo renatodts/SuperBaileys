@@ -35,6 +35,13 @@ const saved: StoreView = {
   active: true,
   secrets: { readKey: true, sendSecret: true, receiveSecret: false, feedKey: false },
   check: null,
+  sales: {
+    sending: false,
+    agentDiscountPercent: 10,
+    agentsMarkReceived: false,
+    emailField: null,
+    maxDiscountPercent: null,
+  },
 };
 const item = (variantId: string, over: Partial<DealProduct> = {}): DealProduct => ({
   variantId,

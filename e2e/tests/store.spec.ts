@@ -1,8 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
-import { SIM_READ_KEY, type SimStore, startSimStore } from '@superbaileys/store/sim';
+import {
+  SIM_READ_KEY,
+  SIM_SEND_SECRET,
+  type SimStore,
+  startSimStore,
+} from '@superbaileys/store/sim';
 import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
-// 69-store-products: the store page and the store's products on a deal, against the simulated
+// 69-store-products and 70-store-sale-link: the store page and the store's products on a deal, against the simulated
 // store, at 1280x800 and 390x844. A connection is never deleted, so the second size finds the
 // first one's, at another address; each test leaves the store off: other specs expect none.
 
@@ -222,9 +227,187 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     // a won deal keeps them and does not change them (criterion 19)
     await page.getByRole('button', { name: 'Ganho', exact: true }).click();
     await expect(section.getByText('Reabra o negócio para mudar os produtos.')).toBeVisible();
-    await expect(section.getByRole('button')).toHaveCount(0);
+    await expect(section.getByRole('button', { name: 'Escolher produtos' })).toHaveCount(0);
   } finally {
     await turnOff(page, otherCompanyId);
+    await page.request.delete(`/api/deals/${deal.id}`, { headers: CSRF });
+    sim.reset();
+  }
+});
+
+test('win a deal, get its purchase link from the store and send it (70-store-sale-link)', async ({
+  page,
+}) => {
+  await login(page);
+  const s = seeded();
+  const { companyId } = s;
+  const project = test.info().project.name;
+  const contactId = s.starts[project];
+  if (!contactId) throw new Error('no contact seeded');
+  const call = async <T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH', path: string, data?: object) => {
+    const r = await page.request.fetch(`/api${path}`, {
+      method,
+      headers: CSRF,
+      ...(data ? { data } : {}),
+      failOnStatusCode: true,
+    });
+    return (await r.json()) as T;
+  };
+  // the second size finds the store of the first, at another address
+  const { store } = await call<{ store: { id: string } | null }>(
+    'GET',
+    `/stores?companyId=${companyId}`,
+  );
+  const data = {
+    baseUrl: sim.baseUrl,
+    secrets: { readKey: SIM_READ_KEY, sendSecret: SIM_SEND_SECRET },
+  };
+  const { id: storeId } = store
+    ? await call<{ id: string }>('PATCH', `/stores/${store.id}`, data)
+    : await call<{ id: string }>('POST', '/stores', { companyId, ...data });
+  await call('POST', `/stores/${storeId}/active`, { active: true });
+  const numbers = await call<{ id: string; company: { id: string } }[]>('GET', '/numbers');
+  const numberId = numbers.find((n) => n.company.id === companyId)?.id;
+  await call('POST', `/contacts/${contactId}/conversations`, { numberId });
+  const deal = await call<{ id: string }>('POST', '/deals', {
+    contactId,
+    title: `Link ${project}`,
+  });
+  const facts = page.locator('.deal-facts');
+  const products = page.getByRole('region', { name: 'Produtos' });
+  const section = page.getByRole('region', { name: 'Loja', exact: true });
+  try {
+    // the company turns the sending on and says who may do what (criteria 1, 4)
+    await page.goto(`/sales/store?companyId=${companyId}`);
+    const card = page.getByRole('region', { name: 'Vendas', exact: true });
+    const toggle = card.getByRole('switch', { name: 'Enviar negócios ganhos para a loja' });
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    const percent = card.getByLabel('Desconto que um atendente pode dar (%)');
+    await percent.fill('101');
+    await card.getByRole('button', { name: 'Salvar' }).click();
+    await expect(card.getByRole('alert')).toContainText('de 0 a 100');
+    // another one for each size: the second finds what the first saved
+    await percent.fill(isPhone(page) ? '20' : '15');
+    await card.getByRole('button', { name: 'Salvar' }).click();
+    await expect(card.getByText('Salvo.')).toBeVisible();
+    await fits(page);
+    await page.screenshot({ path: test.info().outputPath('store.png'), fullPage: true });
+
+    // discount, shipping and money received make one amount (criteria 5, 6)
+    await page.goto(`/sales/${deal.id}`);
+    await products.getByRole('button', { name: 'Escolher produtos' }).click();
+    const picker = page.getByRole('dialog', { name: 'Escolher produtos' });
+    await picker.getByRole('button', { name: 'Adicionar Caneca de cerâmica (300 ml)' }).click();
+    await picker.getByRole('button', { name: 'Salvar' }).click();
+    await expect(picker).toHaveCount(0);
+    await products.getByRole('button', { name: 'Desconto, frete e pagamento' }).click();
+    const terms = page.getByRole('dialog', { name: 'Desconto, frete e pagamento' });
+    await terms.getByLabel('Desconto').fill('40');
+    await terms.getByRole('button', { name: 'Salvar' }).click();
+    await expect(terms.getByRole('alert')).toContainText('O desconto vai até');
+    await terms.getByLabel('Desconto').fill('2,50');
+    await terms.getByLabel('Frete combinado').fill('10');
+    await expect(terms.locator('.pick-total')).toHaveText(money('50,00'));
+    await terms.getByRole('switch', { name: 'Dinheiro já recebido' }).click();
+    await expect(terms.getByLabel('Valor recebido')).toHaveValue('50');
+    await terms.getByLabel('Valor recebido').fill('45');
+    await expect(terms.getByRole('status')).toContainText('A loja só aceita o valor exato');
+    await fits(page);
+    await page.screenshot({ path: test.info().outputPath('terms.png') });
+    await terms.getByRole('switch', { name: 'Dinheiro já recebido' }).click();
+    await terms.getByRole('button', { name: 'Salvar' }).click();
+    await expect(terms).toHaveCount(0);
+    await expect(facts).toContainText(money('50,00'));
+
+    // the store's price changed: said before winning, and charged by the store (criterion 20)
+    const mug = sim.state.products.find((p) => p.name.startsWith('Caneca'));
+    if (!mug) throw new Error('no mug');
+    mug.priceCents = 4500;
+    const won = page.getByRole('button', { name: 'Ganho', exact: true });
+    await won.click();
+    const check = page.getByRole('dialog', { name: 'Confira antes de ganhar' });
+    await expect(check).toContainText('que cobra o preço dela');
+    await check.getByRole('button', { name: 'Voltar' }).click();
+    await expect(won).toBeVisible();
+    await won.click();
+    await check.getByRole('button', { name: 'Ganhar mesmo assim' }).click();
+
+    // the link arrives by itself, with the store's sum (criteria 18, 19)
+    await expect(section.getByText('Esperando o cliente comprar.')).toBeVisible();
+    const link = section.getByLabel('Link de compra');
+    await expect(link).toHaveValue(new RegExp(`/venda/${deal.id}#`));
+    await expect(section.getByText(/Os produtos somam R\$\s?45,00 na loja/)).toBeVisible();
+    await expect(facts).toContainText(money('52,50'));
+    await fits(page);
+
+    // copied, and sent in one click to the contact named beside it (criteria 23, 24)
+    const url = await link.inputValue();
+    await page
+      .context()
+      .grantPermissions(['clipboard-read', 'clipboard-write'])
+      .catch(() => undefined);
+    await section.getByRole('button', { name: 'Copiar link' }).click();
+    await expect(section.getByText('Link copiado.')).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+    await expect(section.getByText(`Para Elisa Pronta ${project}`)).toBeVisible();
+    await section.getByRole('button', { name: 'Enviar no WhatsApp' }).dblclick();
+    await expect(section.getByText(/Enviado por Ana em/)).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('deal.png'), fullPage: true });
+    await section.getByRole('link', { name: 'Abrir a conversa' }).click();
+    const chat = page.getByRole('region', { name: 'Conversa' });
+    await expect(chat.getByText('Aqui está o link para concluir a sua compra')).toHaveCount(1);
+
+    // expired there: seen when the page opens, and renewed on the same address (criteria 21, 22)
+    sim.expire(deal.id);
+    await page.goto(`/sales/${deal.id}`);
+    await expect(section.getByText('O link venceu.', { exact: false })).toBeVisible();
+    await expect(link).toHaveCount(0);
+    await section.getByRole('button', { name: 'Renovar link' }).click();
+    await expect(link).toHaveValue(url);
+
+    // reopening breaks the link, so it asks; won again, the same link works (criterion 30)
+    await page.getByRole('button', { name: 'Reabrir', exact: true }).click();
+    const reopen = page.getByRole('dialog', { name: 'Reabrir negócio' });
+    await expect(reopen).toContainText('O link de compra do cliente deixa de funcionar.');
+    await reopen.getByRole('button', { name: 'Reabrir' }).click();
+    await expect(section.getByText('Cancelada na loja.')).toBeVisible();
+    await won.click();
+    await check.getByRole('button', { name: 'Ganhar mesmo assim' }).click();
+    await expect(link).toHaveValue(url);
+
+    // the store is down: it says so and waits, then the products changed go by themselves (14, 28)
+    sim.state.saleFaults[deal.id] = 503;
+    await products.getByRole('button', { name: 'Escolher produtos' }).click();
+    await picker.getByRole('button', { name: 'Um a mais de Caneca de cerâmica (300 ml)' }).click();
+    await picker.getByRole('button', { name: 'Salvar' }).click();
+    await expect(section.getByText(/A loja ainda não sabe da última mudança/)).toBeVisible();
+    await expect(link).toHaveCount(0);
+    delete sim.state.saleFaults[deal.id];
+    await page.goto(`/sales/store?companyId=${companyId}`);
+    await expect(card.getByText('1 venda esperando para ser enviada.')).toBeVisible();
+    // off drops nothing that the store already knows, and on again catches up (criterion 2)
+    await toggle.click();
+    const stop = page.getByRole('dialog', { name: 'Parar de enviar vendas' });
+    await expect(stop).toContainText('Ainda há 1 venda esperando.');
+    await stop.getByRole('button', { name: 'Parar de enviar' }).click();
+    await expect(toggle).not.toBeChecked();
+    await page.goto(`/sales/${deal.id}`);
+    await expect(section.getByText(/O envio está desligado/)).toBeVisible();
+    await call('POST', `/stores/${storeId}/sending`, { sending: true });
+    await call('POST', `/stores/${storeId}/retry`, {});
+
+    // paid: the order's number, and nothing here changes it any more (criteria 7, 19)
+    await expect(link).toHaveValue(url);
+    sim.pay(deal.id);
+    await page.reload();
+    await expect(section.getByText(/Pago\. Pedido \d+\./)).toBeVisible();
+    await expect(products.getByRole('button')).toHaveCount(0);
+    await expect(products.getByText('O pedido está pago')).toBeVisible();
+    await fits(page);
+  } finally {
+    await turnOff(page, companyId);
     await page.request.delete(`/api/deals/${deal.id}`, { headers: CSRF });
     sim.reset();
   }
