@@ -40,10 +40,10 @@ export function keepFilter(
   return offered.some((q) => q.id === filter) ? filter : '';
 }
 
-/** Queues of two companies may share a name: with more than one in the list, it says whose. */
+/** Queues (and tags) of two companies may share a name: with more than one in the list, it says whose. */
 export function queueLabel(
-  q: Queue,
-  offered: readonly Queue[],
+  q: { name: string; companyId: string },
+  offered: readonly { companyId: string }[],
   companies: readonly { id: string; name: string }[],
 ): string {
   if (offered.every((o) => o.companyId === q.companyId)) return q.name;

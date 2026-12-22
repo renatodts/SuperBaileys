@@ -44,6 +44,8 @@ export interface Seeded {
   specialConversationId: string;
   /** 60-contact-merge: one customer as two contacts, by Playwright project */
   twins: Record<string, { contactA: string; contactB: string; conversationA: string }>;
+  /** 61-crm-tools: a contact ready to start a conversation with, by Playwright project */
+  starts: Record<string, string>;
 }
 
 /** What run.mjs seeded, handed to the tests in `E2E_SEED`. */

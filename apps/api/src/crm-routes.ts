@@ -8,6 +8,8 @@ import {
   deleteField,
   deleteTag,
   dismissDuplicate,
+  exportContacts,
+  FIELD_TYPES,
   getContact,
   IMPORT_MAX_BYTES,
   InboxError,
@@ -41,6 +43,8 @@ export interface CrmRouteContext {
   scoped: <T>(auth: Auth, fn: (tx: Tx) => Promise<T>) => Promise<T>;
   idParam: (req: FastifyRequest) => string;
   publish: (e: RealtimeEvent) => Promise<unknown>;
+  /** Deletes a contact's stored photo; never fails (61-crm-tools S4). */
+  removePhoto?: ((key: string) => Promise<void>) | undefined;
 }
 
 const uuid = z.string().uuid();
@@ -58,7 +62,16 @@ const patchBody = z
     /** 60-contact-merge criterion 17. */
     phone: z.string().max(100).nullable().optional(),
     fields: z
-      .record(z.string().max(60), z.union([z.string().max(5000), z.number(), z.null()]))
+      .record(
+        z.string().max(60),
+        z.union([
+          z.string().max(5000),
+          z.number(),
+          z.boolean(),
+          z.array(z.string().max(200)).max(100),
+          z.null(),
+        ]),
+      )
       .optional(),
     /** "Não usar bot" (11-bot criterion 30). */
     botDisabled: z.boolean().optional(),
@@ -76,6 +89,10 @@ const importQuery = z.object({
   fileName: z.string().max(1000).optional(),
 });
 
+const exportBody = z
+  .object({ companyId: uuid, q: z.string().max(200).optional(), tagId: uuid.optional() })
+  .strict();
+
 const mergeBody = z.object({ otherId: uuid, version: z.string().max(100) }).strict();
 const pairBody = z.object({ a: uuid, b: uuid }).strict();
 
@@ -91,7 +108,7 @@ const fieldBody = z
     companyId: uuid,
     key: z.string().max(60),
     label: z.string().max(200),
-    type: z.enum(['text', 'number', 'date', 'select']),
+    type: z.enum(FIELD_TYPES),
     options: z.array(z.string().max(200)).max(200).optional(),
   })
   .strict();
@@ -125,15 +142,12 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     return parsed.data;
   };
 
-  const changedContact = (ch: ContactChanged | null) =>
-    ch
-      ? c.publish({
-          agencyId: ch.agencyId,
-          companyId: ch.companyId,
-          kind: 'contact',
-          contactId: ch.contactId,
-        })
-      : Promise.resolve();
+  const changedContact = async (ch: ContactChanged | null) => {
+    if (!ch) return;
+    if (ch.removedPhoto) await c.removePhoto?.(ch.removedPhoto);
+    const { agencyId, companyId, contactId } = ch;
+    await c.publish({ agencyId, companyId, kind: 'contact', contactId });
+  };
 
   app.get(
     '/contacts',
@@ -212,6 +226,20 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     );
   });
 
+  // a POST: it leaves an audit row, and the searched text stays out of access logs
+  app.post(
+    '/contacts/export',
+    authed(async (req, reply, auth) => {
+      const body = parse(exportBody, req.body);
+      const csv = await scoped(auth, (tx) => exportContacts(tx, auth.actor, body));
+      return reply
+        .type('text/csv; charset=utf-8')
+        .header('content-disposition', 'attachment; filename="contatos.csv"')
+        .header('cache-control', 'no-store')
+        .send(csv);
+    }),
+  );
+
   // ---------------------------------------------------------------- merge (60-contact-merge)
 
   app.get(
@@ -249,7 +277,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
         mergeContacts(tx, auth.actor, id, body.otherId, body.version),
       );
       await changedContact(done);
-      await changedContact({ ...done, contactId: done.removedId });
+      await changedContact({ ...done, contactId: done.removedId, removedPhoto: null });
       for (const conv of done.conversations) await c.publish({ ...conv, kind: 'conversation' });
       if (done.dealsMoved) {
         const { agencyId, companyId } = done;

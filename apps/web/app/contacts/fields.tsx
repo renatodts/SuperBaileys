@@ -1,6 +1,14 @@
 'use client';
 
-import { Card, ChipsInput, chipLabels, chipsOf, SidePanel, SortableList } from '@superbaileys/ui';
+import {
+  Card,
+  ChipsInput,
+  chipLabels,
+  chipsOf,
+  SidePanel,
+  SortableList,
+  Switch,
+} from '@superbaileys/ui';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import {
@@ -8,7 +16,9 @@ import {
   FIELD_TYPES,
   type FieldDef,
   fieldValueLabel,
+  hasOptions,
   keyFromLabel,
+  webLink,
 } from '../../lib/crm';
 import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
@@ -41,13 +51,71 @@ function useFields(companyId: string) {
   return { fields, reload: load };
 }
 
-/** The value a form input holds for a stored value. */
+/** The value a form input holds for a stored value; several choices, one per line. */
 const inputValue = (v: unknown) =>
   v === undefined || v === null
     ? ''
-    : typeof v === 'number'
-      ? String(v).replace('.', ',')
-      : String(v);
+    : Array.isArray(v)
+      ? v.join('\n')
+      : typeof v === 'number'
+        ? String(v).replace('.', ',')
+        : String(v);
+
+const INPUT_MODE: Partial<Record<FieldDef['type'], 'decimal' | 'email' | 'url'>> = {
+  number: 'decimal',
+  money: 'decimal',
+  email: 'email',
+  url: 'url',
+};
+const PLACEHOLDER: Partial<Record<FieldDef['type'], string>> = {
+  money: '0,00',
+  email: 'nome@empresa.com',
+  url: 'www.empresa.com',
+};
+const MAX_LENGTH: Partial<Record<FieldDef['type'], number>> = { text: 500, url: 500, email: 254 };
+
+/** A value as read: a link opens in a new tab, with no access to the panel. */
+function FieldText({ def, value }: { def: FieldDef; value: unknown }) {
+  const link = def.type === 'url' ? webLink(value) : null;
+  if (link) {
+    return (
+      <a href={link} target="_blank" rel="noopener noreferrer">
+        {link.replace(/^https?:\/\//i, '')}
+      </a>
+    );
+  }
+  return fieldValueLabel(def, value) || <span className="muted">—</span>;
+}
+
+/** Several choices as switches; one the company removed stays until it is turned off. */
+function Choices({
+  def,
+  value,
+  onChange,
+}: {
+  def: FieldDef;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const picked = value ? value.split('\n') : [];
+  const removed = picked.filter((p) => !def.options.includes(p));
+  const all = [...def.options, ...removed];
+  return (
+    <fieldset className="choices">
+      <legend>{def.label}</legend>
+      {all.map((o) => (
+        <Switch
+          key={o}
+          label={removed.includes(o) ? `${o} (opção removida)` : o}
+          checked={picked.includes(o)}
+          onChange={(on) =>
+            onChange(all.filter((x) => (x === o ? on : picked.includes(x))).join('\n'))
+          }
+        />
+      ))}
+    </fieldset>
+  );
+}
 
 /**
  * A contact's fields (criteria 26, 27): read view, and an edit form with an input per type.
@@ -128,7 +196,9 @@ export function FieldsEditor({
         {definitions.map((d) => (
           <div key={d.id}>
             <dt>{d.label}</dt>
-            <dd>{fieldValueLabel(d, values[d.key]) || <span className="muted">—</span>}</dd>
+            <dd>
+              <FieldText def={d} value={values[d.key]} />
+            </dd>
           </div>
         ))}
       </dl>,
@@ -146,14 +216,18 @@ export function FieldsEditor({
         const inputId = `field-${contactId}-${d.key}`;
         return (
           <div key={d.id} className="field">
-            <label htmlFor={inputId}>{d.label}</label>
-            {d.type === 'select' ? (
+            {d.type === 'multiselect' ? (
+              <Choices def={d} value={value} onChange={set} />
+            ) : (
+              <label htmlFor={inputId}>{d.label}</label>
+            )}
+            {d.type === 'multiselect' ? null : d.type === 'select' || d.type === 'boolean' ? (
               <select id={inputId} value={value} onChange={(e) => set(e.target.value)}>
                 <option value="">—</option>
-                {value && !d.options.includes(value) && (
+                {d.type === 'select' && value && !d.options.includes(value) && (
                   <option value={value}>{value} (opção removida)</option>
                 )}
-                {d.options.map((o) => (
+                {(d.type === 'boolean' ? ['Sim', 'Não'] : d.options).map((o) => (
                   <option key={o} value={o}>
                     {o}
                   </option>
@@ -163,8 +237,9 @@ export function FieldsEditor({
               <input
                 id={inputId}
                 type={d.type === 'date' ? 'date' : 'text'}
-                inputMode={d.type === 'number' ? 'decimal' : undefined}
-                maxLength={d.type === 'text' ? 500 : 40}
+                inputMode={INPUT_MODE[d.type]}
+                placeholder={PLACEHOLDER[d.type]}
+                maxLength={MAX_LENGTH[d.type] ?? 40}
                 value={value}
                 onChange={(e) => set(e.target.value)}
               />
@@ -212,7 +287,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
   const dirty =
     !!editingField &&
     (draft.label !== editingField.label ||
-      (editingField.type === 'select' &&
+      (hasOptions(editingField.type) &&
         draft.options.join('\n') !== editingField.options.join('\n')));
 
   function openEditor(f: CompanyField) {
@@ -251,7 +326,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
           key,
           label,
           type,
-          ...(type === 'select' ? { options } : {}),
+          ...(hasOptions(type) ? { options } : {}),
         },
       }),
     );
@@ -278,7 +353,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
         method: 'PATCH',
         body: {
           label: draft.label,
-          ...(f.type === 'select' ? { options: draft.options } : {}),
+          ...(hasOptions(f.type) ? { options: draft.options } : {}),
         },
       }),
     );
@@ -360,7 +435,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
                 ))}
               </select>
             </label>
-            {type === 'select' && (
+            {hasOptions(type) && (
               <div className="chips-field">
                 <span className="field-label">Opções</span>
                 <ChipsInput
@@ -413,7 +488,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
                     <td className="sort-cell">{handle}</td>
                     <td>
                       {f.label}
-                      {f.type === 'select' && <div className="muted">{f.options.join(', ')}</div>}
+                      {hasOptions(f.type) && <div className="muted">{f.options.join(', ')}</div>}
                     </td>
                     <td>
                       <code>{f.key}</code>
@@ -479,7 +554,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
                   Chave <code>{editingField.key}</code> ·{' '}
                   {FIELD_TYPES.find((t) => t.value === editingField.type)?.label}
                 </p>
-                {editingField.type === 'select' && (
+                {hasOptions(editingField.type) && (
                   <div className="chips-field">
                     <span className="field-label">Opções</span>
                     <ChipsInput

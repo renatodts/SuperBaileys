@@ -173,7 +173,7 @@ runMain(logger, async () => {
           }),
           S3_BUCKET,
         )
-      : { put: async () => undefined, get: async () => null };
+      : { put: async () => undefined, get: async () => null, delete: async () => undefined };
   if (!S3_ENDPOINT || !S3_BUCKET || !S3_ACCESS_KEY || !S3_SECRET_KEY) {
     logger.warn('S3 is not configured: transcriptions fail as media_not_stored');
   }

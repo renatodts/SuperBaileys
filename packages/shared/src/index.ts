@@ -7,3 +7,4 @@ export * from './slots.js';
 export * from './special.js';
 export * from './transcribe.js';
 export * from './wa.js';
+export * from './wa-ask.js';

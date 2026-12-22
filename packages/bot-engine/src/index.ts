@@ -2,6 +2,7 @@
 export * from './ai.js';
 export * from './builder.js';
 export * from './deal.js';
+export * from './field-text.js';
 export * from './flow.js';
 export * from './follow-up.js';
 export * from './hours.js';

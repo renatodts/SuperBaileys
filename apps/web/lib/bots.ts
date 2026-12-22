@@ -152,7 +152,7 @@ export interface SimState {
     ai?: { turns: number; chain: number };
   };
   name: string | null;
-  fields: Record<string, string | number>;
+  fields: Record<string, string | number | string[]>;
   tagIds: string[];
   messagesSent: number;
   ended: boolean;
