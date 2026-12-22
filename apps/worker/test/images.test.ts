@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { MediaStore } from '@superbaileys/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createPhotoReader, toSmallJpeg, withPhotos } from '../src/images.js';
+import { withPhotos } from '../src/bot-ai.js';
+import { createPhotoReader, toSmallJpeg } from '../src/images.js';
 
 // 76-ai-vision criterion 5: a stored photo becomes a small JPEG, or its message keeps the marker.
 

@@ -1186,6 +1186,80 @@ describe('76-ai-vision: who reads images', () => {
     await set([]);
   });
 
+  it("keeps the provider's own answer until the address changes (11)", async () => {
+    const mara = await as('mara');
+    const bruno = await as('bruno');
+    const made = await mara.post('/ai-connections', {
+      name: 'Diz',
+      preset: 'custom',
+      baseUrl: p.url,
+    });
+    const conn = made.json().id;
+    const known = async () =>
+      (await mara.get('/ai-connections')).json().find((c: { id: string }) => c.id === conn)
+        .knownImageModels;
+    const says = (...ids: string[]) =>
+      p.on('/models', {
+        json: {
+          data: ['a', 'b'].map((x) => ({ id: x, capabilities: { vision: ids.includes(x) } })),
+        },
+      });
+    try {
+      says('a');
+      expect((await bruno.get(`/ai-connections/${conn}/models`)).json()).toEqual({
+        ok: true,
+        models: ['a', 'b'],
+        images: ['a'],
+      });
+      expect(await known()).toEqual(['a']);
+      says('b');
+      await mara.post(`/ai-connections/${conn}/test`);
+      expect(await known()).toEqual(['b']);
+      // it no longer says, or fails: what it said stays
+      p.reset('/models');
+      expect((await mara.get(`/ai-connections/${conn}/models`)).json()).toMatchObject({
+        images: null,
+      });
+      p.on('/models', { status: 500, json: {} });
+      await mara.post(`/ai-connections/${conn}/test`);
+      expect(await known()).toEqual(['b']);
+      await mara.patch(`/ai-connections/${conn}`, { name: 'Diz mais', imageModels: ['c'] });
+      expect(await known()).toEqual(['b']);
+      const moved = await mara.patch(`/ai-connections/${conn}`, {
+        baseUrl: p.url.replace('/v1', '/v2'),
+      });
+      expect(moved.json()).toMatchObject({ imageModels: ['c'], knownImageModels: [] });
+    } finally {
+      p.reset('/models');
+      await mara.del(`/ai-connections/${conn}`);
+    }
+  });
+
+  it('an answer about the address before a change is not kept (11)', async () => {
+    const mara = await as('mara');
+    const made = await mara.post('/ai-connections', {
+      name: 'Muda',
+      preset: 'custom',
+      baseUrl: p.url,
+    });
+    const conn = made.json().id;
+    p.on('/models', {
+      delayMs: 400,
+      json: { data: [{ id: 'a', capabilities: { vision: true } }] },
+    });
+    try {
+      const slow = mara.get(`/ai-connections/${conn}/models`);
+      await new Promise((r) => setTimeout(r, 150));
+      await mara.patch(`/ai-connections/${conn}`, { baseUrl: p.url.replace('/v1', '/v2') });
+      expect((await slow).json()).toMatchObject({ images: ['a'] });
+      const list = (await mara.get('/ai-connections')).json();
+      expect(list.find((c: { id: string }) => c.id === conn).knownImageModels).toEqual([]);
+    } finally {
+      p.reset('/models');
+      await mara.del(`/ai-connections/${conn}`);
+    }
+  });
+
   it('the switch is off for a new agent, is kept by other edits and copied (1)', async () => {
     const bruno = await as('bruno');
     const made = (await bruno.post('/ai-agents', { companyId: id.x, name: 'Olhos' })).json().id;
@@ -1225,7 +1299,8 @@ describe('21-ai-review-fixes: the model list is rate-limited (criteria 8, 9)', (
       const bruno = await as('bruno');
       const yuri = await as('yuri');
       const olga = await as('olga');
-      const before = p.requests.length;
+      const lists = () => p.requests.filter((r) => r.url === '/v1/models').length;
+      const before = lists();
       const codes: number[] = [];
       for (let i = 0; i < 40; i++) {
         codes.push((await bruno.get(`/ai-connections/${connId}/models`)).statusCode);
@@ -1234,7 +1309,7 @@ describe('21-ai-review-fixes: the model list is rate-limited (criteria 8, 9)', (
       const refused = await bruno.get(`/ai-connections/${connId}/models`);
       expect(refused.statusCode).toBe(429);
       expect(refused.json().error).toBe('models_rate_limited');
-      expect(p.requests.length - before).toBe(30);
+      expect(lists() - before).toBe(30);
       // the 11 refused calls did not count against the agency
       expect(await redis.get(`ai:models:agency:${id.a}:${Math.floor(Date.now() / 60_000)}`)).toBe(
         '30',
@@ -1285,7 +1360,11 @@ describe('34-ai-extra-tools: auto-fill switches and the note in "Testar"', () =>
       enabled: true,
     });
     const rows = await withSystem(owner.db, (tx) =>
-      tx.select().from(schema.auditLog).where(eq(schema.auditLog.action, 'company.ai_autofill')),
+      tx
+        .select()
+        .from(schema.auditLog)
+        .where(eq(schema.auditLog.action, 'company.ai_autofill'))
+        .orderBy(schema.auditLog.createdAt),
     );
     expect(rows.map((r) => r.detail)).toEqual([
       { from: true, to: false },

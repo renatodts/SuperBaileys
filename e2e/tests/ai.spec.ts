@@ -21,7 +21,9 @@ test.beforeAll(async () => {
     req.on('end', () => {
       res.writeHead(200, { 'content-type': 'application/json' });
       if ((req.url ?? '').endsWith('/models')) {
-        res.end(JSON.stringify({ object: 'list', data: [{ id: 'modelo-a' }, { id: 'modelo-b' }] }));
+        // "modelo-b" says that it accepts images, as Mistral does (76-ai-vision criterion 11)
+        const data = [{ id: 'modelo-a' }, { id: 'modelo-b', capabilities: { vision: true } }];
+        res.end(JSON.stringify({ object: 'list', data }));
         return;
       }
       res.end(
@@ -108,6 +110,34 @@ test('a master adds a connection, tests it and an AI agent answers in "Testar"',
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByRole('status').first()).toHaveText('Salvo.');
 
+  // 76-ai-vision criteria 1, 2, 12: off, always says where the photos go, warns about the model
+  const images = config.getByRole('switch', { name: 'Ler imagens' });
+  const model = config.getByPlaceholder('Ex.: gpt-4o-mini');
+  const warning = config.getByRole('status');
+  await expect(images).not.toBeChecked();
+  await expect(config).toContainText('vão para o provedor de IA desta conexão');
+  await expect(warning).toBeEmpty();
+  await images.check();
+  await expect(warning).toContainText('responde sem ver as fotos');
+  await noSideScroll(page);
+  // the provider says that this one accepts images
+  await model.fill('modelo-b');
+  await expect(warning).toBeEmpty();
+  await model.fill('modelo-a');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('status').first()).toHaveText('Salvo.');
+  const agentUrl = page.url();
+  await warning.getByRole('link', { name: 'Marcar em Conexões de IA' }).click();
+  await row.getByRole('button', { name: 'Editar' }).click();
+  await form.getByLabel('Modelos que aceitam imagens').fill('modelo-a,');
+  await expect(form.getByRole('button', { name: 'Remover modelo-a' })).toBeVisible();
+  await noSideScroll(page);
+  await form.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('status').first()).toHaveText('Salvo.');
+  await page.goto(agentUrl);
+  await expect(images).toBeChecked();
+  await expect(warning).toBeEmpty();
+
   const tester = page.getByRole('complementary', { name: 'Testar' });
   await tester.getByLabel('Mensagem do cliente').fill('Oi, quero um orçamento');
   await tester.getByRole('button', { name: 'Enviar' }).click();
@@ -137,4 +167,28 @@ test('a company admin sees no "Conexões de IA" (9, 30)', async ({ page }) => {
   await expect(tabs.getByRole('link', { name: 'Conexões de IA' })).toHaveCount(0);
   await page.goto('/bots/connections');
   await expect(page).toHaveURL(/\/bots$/);
+});
+
+test('a company admin reads that the agency marks the models (76-ai-vision 12)', async ({
+  page,
+}, info) => {
+  await login(page, E2E_EMAIL);
+  const me = await (await page.request.get('/api/me')).json();
+  const made = await page.request.post('/api/ai-agents', {
+    headers: CSRF,
+    data: { companyId: me.companies[0].id, name: `Olhos ${info.project.name}` },
+  });
+  expect(made.status()).toBe(201);
+  const { id } = await made.json();
+  try {
+    await page.goto(`/bots/ai/${id}`);
+    const config = page.getByRole('region', { name: 'Configuração' });
+    await config.getByPlaceholder('Ex.: gpt-4o-mini').fill('sem-olhos');
+    await config.getByRole('switch', { name: 'Ler imagens' }).check();
+    const warning = config.getByRole('status');
+    await expect(warning).toContainText('Quem marca os modelos é a agência');
+    await expect(warning.getByRole('link')).toHaveCount(0);
+  } finally {
+    await page.request.delete(`/api/ai-agents/${id}`, { headers: CSRF });
+  }
 });

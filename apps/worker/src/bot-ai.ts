@@ -1,6 +1,8 @@
 import {
   type AiClient,
+  type ChatMessage,
   createAiClient,
+  imageMessage,
   pageContent,
   parsePrivateHosts,
   readPage,
@@ -11,6 +13,7 @@ import {
   type WebOptions,
 } from '@superbaileys/ai';
 import {
+  type AiPromptMessage,
   botFollowUp,
   createToolExecutor,
   isRouteCall,
@@ -54,7 +57,7 @@ import {
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { createMcpTurn, type McpTurn, type McpTurnOptions } from './bot-mcp.js';
-import { type PhotoReader, withPhotos } from './images.js';
+import { PHOTOS_TIMEOUT_MS, type PhotoReader } from './images.js';
 import { type BotDeliveryOptions, conversationEvent, deliverBot, wasRetried } from './wa.js';
 
 // The "Chat com IA" turn (16-ai-step, AD-036): the only place of the worker that calls a model
@@ -161,6 +164,28 @@ const slotsKey = (companyId: string) => `bot-ai:slots:${companyId}`;
 // above the worst turn: 60 s of calls plus a last model call (capped at AI_BOT_TIMEOUT_MS, 30 s,
 // whatever AI_TIMEOUT_MS says) and its tools (18 review 4, 21 review 1)
 const AI_SLOT_LIFETIME_MS = 240_000;
+
+/**
+ * The turn's messages for the model, each photo beside its text. One that is not ready in time
+ * leaves its message as text; the storage keys never go on.
+ */
+export async function withPhotos(
+  messages: readonly AiPromptMessage[],
+  read: PhotoReader | undefined,
+  timeoutMs = PHOTOS_TIMEOUT_MS,
+): Promise<{ messages: ChatMessage[]; images: number }> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  let images = 0;
+  const out = await Promise.all(
+    messages.map(async ({ image, ...text }): Promise<ChatMessage> => {
+      const jpeg = image && read ? await read(image, signal).catch(() => null) : null;
+      if (!jpeg) return text;
+      images += 1;
+      return imageMessage(text.content, jpeg);
+    }),
+  );
+  return { messages: out, images };
+}
 
 /** One `bot.ai` job. Logs and returns codes only, never prompt or reply text (criterion 22). */
 export async function processBotAi(

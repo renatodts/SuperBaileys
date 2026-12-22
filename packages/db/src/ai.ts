@@ -7,7 +7,7 @@ import {
   presetBaseUrlOk,
   presetOf,
 } from '@superbaileys/ai/rules';
-import { and, asc, count, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import {
   agentMcpPicks,
@@ -398,6 +398,8 @@ export async function updateConnection(
     if (!presetBaseUrlOk(row.preset, baseUrl)) throw new InboxError(400, 'cloudflare_account_url');
     if (baseUrl !== row.baseUrl) {
       set.baseUrl = baseUrl;
+      // what another provider said about its models says nothing about this one (76 criterion 11)
+      set.knownImageModels = [];
       fields.push('baseUrl');
       // A new host never receives the stored key (criterion 34).
       if (hostOf(baseUrl) !== hostOf(row.baseUrl) && !patch.apiKey && row.apiKey) {
@@ -467,6 +469,34 @@ export async function updateConnection(
   }
   const counts = await agentCounts(tx, [id]);
   return { item: itemOf(cfg, stored, counts.get(id) ?? 0), keyDropped };
+}
+
+/** Models of one provider kept as accepting images; the largest catalogs have a few hundred. */
+export const KNOWN_IMAGE_MODELS_MAX = 1000;
+
+/**
+ * Keeps which models the provider at `baseUrl` said accept images (76-ai-vision criterion 11).
+ * The answer took a while: a connection that moved to another address meanwhile does not take it.
+ */
+export async function saveKnownImageModels(
+  tx: Tx,
+  a: AiActor,
+  id: string,
+  baseUrl: string,
+  models: string[],
+): Promise<void> {
+  const known = models.filter((m) => m.length <= MODEL_MAX).slice(0, KNOWN_IMAGE_MODELS_MAX);
+  await tx
+    .update(aiConnections)
+    .set({ knownImageModels: known })
+    .where(
+      and(
+        eq(aiConnections.id, id),
+        eq(aiConnections.agencyId, a.agencyId),
+        eq(aiConnections.baseUrl, baseUrl),
+        ne(aiConnections.knownImageModels, known),
+      ),
+    );
 }
 
 /** How many names a `connection_in_use` refusal lists (46-aiconn-delete criteria 2, 3). */
