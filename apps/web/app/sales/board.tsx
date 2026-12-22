@@ -249,6 +249,13 @@ export function SalesBoard({
         window.location.href = `/sales/fields?companyId=${companyId}`;
       },
     },
+    {
+      id: 'store',
+      label: tr('store.store'),
+      onSelect: () => {
+        window.location.href = `/sales/store?companyId=${companyId}`;
+      },
+    },
   ];
 
   return (

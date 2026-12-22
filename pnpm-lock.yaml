@@ -75,6 +75,9 @@ importers:
       '@superbaileys/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@superbaileys/store':
+        specifier: workspace:*
+        version: link:../../packages/store
       '@types/qrcode':
         specifier: ^1.5.6
         version: 1.5.6
@@ -216,6 +219,9 @@ importers:
       '@superbaileys/db':
         specifier: workspace:*
         version: link:../packages/db
+      '@superbaileys/store':
+        specifier: workspace:*
+        version: link:../packages/store
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
@@ -271,6 +277,9 @@ importers:
       '@superbaileys/shared':
         specifier: workspace:*
         version: link:../shared
+      '@superbaileys/store':
+        specifier: workspace:*
+        version: link:../store
       drizzle-kit:
         specifier: ^0.31.11
         version: 0.31.11
@@ -286,6 +295,19 @@ importers:
       zod:
         specifier: ^4.3.0
         version: 4.6.7
+
+  packages/store:
+    dependencies:
+      '@superbaileys/ai':
+        specifier: workspace:*
+        version: link:../ai
+      zod:
+        specifier: ^4.3.0
+        version: 4.6.7
+    devDependencies:
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
 
   packages/ui:
     devDependencies:

@@ -404,3 +404,76 @@ fieldset.status-filter {
     max-width: 100%;
   }
 }
+
+/* The store's products on a deal, and the store page (69-store-products) */
+.product-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.product-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.product-list li:last-child {
+  border-bottom: 0;
+}
+.product-name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.product-name .muted,
+.product-mark {
+  font-size: 13px;
+}
+.product-mark {
+  color: var(--alert);
+}
+.pick-list {
+  max-height: min(420px, 48vh);
+  overflow-y: auto;
+  padding-right: 8px;
+}
+.pick-list li > button {
+  flex: none;
+}
+.pick-total {
+  margin-right: auto;
+  align-self: center;
+}
+.units {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.units input {
+  width: 52px;
+  text-align: center;
+}
+.units button {
+  min-width: 40px;
+}
+.store-page .ui-card {
+  max-width: 720px;
+  margin-block: 18px;
+}
+.store-page .ui-card h2 {
+  margin: 0;
+}
+.store-form {
+  display: grid;
+  gap: 14px;
+}
+.store-form label {
+  display: grid;
+  gap: 4px;
+}
+.store-check-failed {
+  color: var(--alert);
+}

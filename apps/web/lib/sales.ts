@@ -4,6 +4,7 @@ import type { Translate } from './i18n';
 import { decimalMark, plainNumber } from './i18n/numbers';
 import { joinNames } from './join-names';
 import { yesNoText } from './server-text';
+import type { DealProducts } from './store';
 
 // Sales funnel (09-sales) browser-side types and presentation helpers. Rules stay in the api.
 
@@ -76,6 +77,8 @@ export interface DealDetail extends Omit<DealItem, 'owner'> {
   createdAt: string;
   pipelines: Funnel[];
   fields: Record<string, unknown>;
+  /** The store's products on it (69-store-products). */
+  products: DealProducts;
   definitions: FieldDef[];
   canManage: boolean;
   assignees: { id: string; name: string }[];
@@ -219,6 +222,46 @@ function fieldText(tr: Translate, type: FieldType, v: unknown): string {
   return fieldValueLabel(tr, { type, options: [] } as unknown as FieldDef, v) || tr('common.empty');
 }
 
+type Line = { quantity: number; priceCents: number } | null;
+
+/** A line of the deal's history about its products (criterion 19). */
+export function dealItemsText(tr: Translate, who: string, detail: Record<string, unknown>): string {
+  const list = (Array.isArray(detail.products) ? detail.products : []) as {
+    name: string;
+    from: Line;
+    to: Line;
+  }[];
+  const parts = list.flatMap(({ name, from, to }) => {
+    if (!to) return [tr('store.itemRemoved', { name })];
+    if (!from) {
+      const price = moneyLabel(tr, to.priceCents);
+      return [tr('store.itemAdded', { name, n: to.quantity, price })];
+    }
+    return [
+      ...(from.quantity !== to.quantity
+        ? [tr('store.itemQuantity', { name, from: from.quantity, to: to.quantity })]
+        : []),
+      ...(from.priceCents !== to.priceCents
+        ? [
+            tr('store.itemPrice', {
+              name,
+              from: moneyLabel(tr, from.priceCents),
+              to: moneyLabel(tr, to.priceCents),
+            }),
+          ]
+        : []),
+    ];
+  });
+  if (detail.more) parts.push(tr('store.andMore', { n: Number(detail.more) }));
+  const value = (detail.valueCents ?? {}) as { from?: number | null; to?: number | null };
+  return tr('store.changedProducts', {
+    who,
+    parts: parts.join('; '),
+    from: moneyLabel(tr, value.from ?? null),
+    to: moneyLabel(tr, value.to ?? null),
+  });
+}
+
 /** One history line in Portuguese (criterion 22). */
 export function dealActivityText(tr: Translate, a: DealActivity): string {
   const d = a.detail;
@@ -273,6 +316,8 @@ export function dealActivityText(tr: Translate, a: DealActivity): string {
       );
       return tr('sales.actornameChangedParts', { actorName: a.actorName, parts: parts.join('; ') });
     }
+    case 'deal.items':
+      return dealItemsText(tr, a.actorName, d);
     case 'deal.delete':
       return tr('sales.actornameDeletedTheDeal', { actorName: a.actorName });
     default:
@@ -342,6 +387,8 @@ export function salesErrorText(
       });
     case 'field_exists':
       return tr('sales.aFieldWithThisKeyAlready');
+    case 'value_from_products':
+      return tr('sales.theValueIsTheSumOf');
     case 'invalid_transition':
       return tr('sales.reopenTheDealBeforeChangingIts');
     case 'stage_exists':

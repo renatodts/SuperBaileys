@@ -12,17 +12,17 @@ Which test layer a rule belongs in, what each layer needs running, and how to ru
 
 ## Layers
 
-| Layer      | Where                                                                                          | Covers                                                                                                                                                       |
-| ---------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Rules      | `packages/db/test/*.test.ts`                                                                   | every domain rule against a real Postgres with RLS, a fresh database per file (`@superbaileys/db/testing`)                                                   |
-| Pure logic | `packages/bot-engine/test`, `packages/ai/test`, `packages/config/test`, `packages/shared/test` | flows, prompts, tools, guard, config, schemas; no services (ai uses local fake servers)                                                                      |
-| api        | `apps/api/test/*-api.test.ts`                                                                  | routes through `app.inject`: status codes, error codes, tenancy, realtime publishes                                                                          |
-| worker     | `apps/worker/test`                                                                             | `process*` consumers with a test database and a realtime recorder; retries                                                                                   |
-| gateway    | `apps/wa-gateway/test`                                                                         | sessions with the FakeSocket harness `test/harness.ts` (WhatsApp is unreachable from the sandbox)                                                            |
-| web        | `apps/web/test`                                                                                | pure `lib/` logic (texts, shortcuts, formatting); SSR of a component when needed                                                                             |
-| docs       | `scripts/docs/docs.test.ts`                                                                    | `pnpm docs:check`: links, anchors, AGENTS.md coverage, decisions index, architecture names                                                                   |
-| CI scripts | `scripts/ci/ci.test.ts`, fake Coolify `scripts/ci/fake-curl.sh`                                | `pnpm ci:check`: `deploy.sh` pins and deploys only the tested commit, `release-gate.sh` and which run deploys where (AD-085), flaky summary (AD-040, AD-049) |
-| browser    | `e2e/tests/*.spec.ts`                                                                          | screens end to end at 1280x800 and 390x844 (AD-031); CI job `e2e` gates the deploy (AD-040)                                                                  |
+| Layer      | Where                                                                                                                 | Covers                                                                                                                                                       |
+| ---------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Rules      | `packages/db/test/*.test.ts`                                                                                          | every domain rule against a real Postgres with RLS, a fresh database per file (`@superbaileys/db/testing`)                                                   |
+| Pure logic | `packages/bot-engine/test`, `packages/ai/test`, `packages/config/test`, `packages/shared/test`, `packages/store/test` | flows, prompts, tools, guard, config, schemas; no services (ai uses local fake servers)                                                                      |
+| api        | `apps/api/test/*-api.test.ts`                                                                                         | routes through `app.inject`: status codes, error codes, tenancy, realtime publishes                                                                          |
+| worker     | `apps/worker/test`                                                                                                    | `process*` consumers with a test database and a realtime recorder; retries                                                                                   |
+| gateway    | `apps/wa-gateway/test`                                                                                                | sessions with the FakeSocket harness `test/harness.ts` (WhatsApp is unreachable from the sandbox)                                                            |
+| web        | `apps/web/test`                                                                                                       | pure `lib/` logic (texts, shortcuts, formatting); SSR of a component when needed                                                                             |
+| docs       | `scripts/docs/docs.test.ts`                                                                                           | `pnpm docs:check`: links, anchors, AGENTS.md coverage, decisions index, architecture names                                                                   |
+| CI scripts | `scripts/ci/ci.test.ts`, fake Coolify `scripts/ci/fake-curl.sh`                                                       | `pnpm ci:check`: `deploy.sh` pins and deploys only the tested commit, `release-gate.sh` and which run deploys where (AD-085), flaky summary (AD-040, AD-049) |
+| browser    | `e2e/tests/*.spec.ts`                                                                                                 | screens end to end at 1280x800 and 390x844 (AD-031); CI job `e2e` gates the deploy (AD-040)                                                                  |
 
 ## Services for tests
 
@@ -47,7 +47,7 @@ same job twice.
 - One file while you fix: `pnpm --filter @superbaileys/<pkg> test test/<file>.test.ts` (no `--`: with it vitest runs every file)
 - One package: `pnpm --filter @superbaileys/<pkg> test`
 - Pull requests to any branch: `.github/workflows/pr.yml` runs `pnpm lint`, `pnpm typecheck`,
-  `pnpm test:unit` (shared, config, ai, bot-engine and web), `pnpm ci:check` and `pnpm docs:check`.
+  `pnpm test:unit` (shared, config, ai, bot-engine, store, ui and web), `pnpm ci:check` and `pnpm docs:check`.
   Each PR in a stack gets its own `pr-checks` run. After a parent changes, update the child
   branch or retarget its PR to test the new combination. A new run cancels only the previous
   run for that PR.

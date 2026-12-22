@@ -4,6 +4,7 @@ import { dateTimeText, dayMonthText, timeText } from './dates';
 import type { Translate } from './i18n';
 import { joinNames } from './join-names';
 import { dealActivityText } from './sales';
+import { storeAuditText } from './store';
 
 export type InviteRole = 'master' | 'admin' | 'agent';
 export type LimitKind = 'companies' | 'numbers' | 'users';
@@ -410,6 +411,7 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
     case 'deal.move':
     case 'deal.status':
     case 'deal.update':
+    case 'deal.items':
     case 'deal.delete':
       return dealActivityText(tr, {
         id: item.id,
@@ -558,6 +560,11 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
       return tr('accounts.whoChangedTheMcpServerName', { who, name: s('name'), where });
     case 'mcp_server.delete':
       return tr('accounts.whoDeletedTheMcpServerName', { who, name: s('name'), where });
+    case 'store.create':
+    case 'store.update':
+    case 'store.on':
+    case 'store.off':
+      return storeAuditText(tr, item.action, who, d, where);
     case 'http_credential.create':
       return tr('accounts.whoCreatedTheCredentialNameHost', {
         who,

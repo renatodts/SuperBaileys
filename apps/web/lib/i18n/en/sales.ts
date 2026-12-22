@@ -1,4 +1,5 @@
 export const sales = {
+  theValueIsTheSumOf: 'The value is the sum of the products. Change the products instead.',
   open: 'Open',
   won: 'Won',
   lost: 'Lost',
