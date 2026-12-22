@@ -208,7 +208,11 @@ export function errorText(code: string | undefined, ownerName?: string | null): 
     case 'unsupported_audio':
       return 'Não foi possível converter o áudio. Tente gravar de novo.';
     case 'busy':
-      return 'O servidor está ocupado convertendo áudios. Tente de novo em instantes.';
+      return 'O servidor está ocupado convertendo arquivos. Tente de novo em instantes.';
+    case 'unsupported_video':
+      return 'Não foi possível converter o vídeo. Ele ficou como documento: confira e envie de novo.';
+    case 'unsupported_sticker':
+      return 'Não foi possível fazer a figurinha. O arquivo vai de outro jeito: confira e envie de novo.';
     case 'duplicate_client_message_id':
       return 'Esta mensagem já foi enviada. Tente de novo.';
     default:
@@ -275,12 +279,4 @@ export function mediaFetchText(
         hint: 'Não foi possível baixar. Deixe o WhatsApp aberto no celular e tente de novo.',
       }
     : { button: 'Baixar', hint: null };
-}
-
-/** Which upload kind a picked file goes as: an image, an audio file or a document (criterion 15). */
-export function uploadKindOf(type: string): 'image' | 'audio' | 'document' {
-  const t = type.split(';')[0]?.trim().toLowerCase() ?? '';
-  if (t === 'image/jpeg' || t === 'image/png' || t === 'image/webp') return 'image';
-  if (t.startsWith('audio/')) return 'audio';
-  return 'document';
 }

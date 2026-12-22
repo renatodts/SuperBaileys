@@ -524,6 +524,63 @@ button.link {
   font-size: 13px;
   padding: 6px;
 }
+.attachments {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: min(190px, 22dvh);
+  overflow-y: auto;
+}
+.attachment img,
+.attachment .file-icon {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.attachment .file-icon {
+  display: grid;
+  place-items: center;
+  background: var(--glass);
+  border: 1px solid var(--line);
+}
+.attachment .what {
+  flex: 1;
+  display: grid;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.attachment .what .file-name {
+  white-space: nowrap;
+}
+.attachment .what .muted {
+  white-space: normal;
+}
+.attachment select {
+  width: auto;
+  flex: none;
+  max-width: 42%;
+}
+.batch {
+  margin: 6px 0 0;
+  padding: 0 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.drop-here {
+  position: absolute;
+  inset: 8px;
+  z-index: 5;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--solid) 88%, transparent);
+  border: 2px dashed var(--accent);
+  border-radius: 22px;
+}
 .recording .dot {
   background: var(--alert);
   width: 10px;
