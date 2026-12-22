@@ -1,4 +1,11 @@
-import { type AiClient, AiError, PRESETS, runToolLoop, TURN_LIMITS } from '@superbaileys/ai';
+import {
+  type AiClient,
+  AiError,
+  type Connection,
+  PRESETS,
+  runToolLoop,
+  TURN_LIMITS,
+} from '@superbaileys/ai';
 import {
   botFollowUp,
   crmMemoryOf,
@@ -43,6 +50,7 @@ import {
   readFill,
   readHidden,
   recordUsage,
+  saveKnownImageModels,
   searchKnowledge,
   simulateAiChoice,
   simulateDealFill,
@@ -113,6 +121,8 @@ const connectionBody = z
     defaultModel: z.string().max(1000).nullable().optional(),
     monthlyTokensPerCompany: z.number().optional(),
     monthlyAudioMinutesPerCompany: z.number().optional(),
+    // the rule of the list answers for its size and names (76-ai-vision criterion 2)
+    imageModels: z.array(z.string().max(1000)).max(1000).optional(),
   })
   .strict();
 const connectionPatch = z
@@ -123,6 +133,8 @@ const connectionPatch = z
     defaultModel: z.string().max(1000).nullable().optional(),
     monthlyTokensPerCompany: z.number().optional(),
     monthlyAudioMinutesPerCompany: z.number().optional(),
+    // the rule of the list answers for its size and names (76-ai-vision criterion 2)
+    imageModels: z.array(z.string().max(1000)).max(1000).optional(),
   })
   .strict();
 const usageQuery = z.object({ month: z.string().max(7).optional() });
@@ -155,6 +167,7 @@ const agentPatch = z
       .optional(),
     skillIds: z.array(z.string().max(100)).max(100).optional(),
     mcpTools: z.array(mcpPick).max(200).optional(),
+    readImages: z.boolean().optional(),
   })
   .strict();
 const testBody = z
@@ -254,6 +267,16 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
     return parsed.data;
   };
 
+  /** The provider's models; what it says about images is kept (76-ai-vision criterion 11). */
+  const describeModels = async (auth: Auth, id: string, conn: Connection) => {
+    const list = await client.describeModels(conn);
+    const { images } = list;
+    if (images) {
+      await scoped(auth, (tx) => saveKnownImageModels(tx, actorOf(auth), id, conn.baseUrl, images));
+    }
+    return list;
+  };
+
   // ---------------------------------------------------------------- connections (S1)
 
   // The form's preset list (criterion 2): one source for labels and base URLs.
@@ -323,7 +346,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         throw new InboxError(429, 'test_rate_limited');
       }
       try {
-        const models = await client.listModels(used.conn);
+        const { models } = await describeModels(auth, id, used.conn);
         return {
           ok: true,
           via: 'models',
@@ -369,8 +392,8 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         ) {
           throw new InboxError(429, 'models_rate_limited');
         }
-        const models = await client.listModels(used.conn);
-        return { ok: true, models: models.slice(0, 500) };
+        const { models, images } = await describeModels(auth, id, used.conn);
+        return { ok: true, models: models.slice(0, 500), images };
       } catch (err) {
         return aiFailure(err);
       }

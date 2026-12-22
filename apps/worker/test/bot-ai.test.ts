@@ -31,7 +31,7 @@ import {
   waSendQueueName,
 } from '@superbaileys/shared';
 import { type Job, Queue, type Worker } from 'bullmq';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type BotAiOptions, processBotAi, startBotAiWorker, webTools } from '../src/bot-ai.js';
@@ -1811,5 +1811,123 @@ describe('a deal the AI fills', () => {
     // the job once more finds the run gone
     expect((await processBotAi(app.db, job, options())).status).toBe('skip');
     expect(await dealsOf(job.runId)).toHaveLength(1);
+  });
+});
+
+describe('76-ai-vision: a turn with photos', () => {
+  const jpeg = Buffer.from('small-jpeg');
+  const vision = (on: boolean) =>
+    withSystem(owner.db, async (tx) => {
+      await tx
+        .update(schema.aiAgents)
+        .set({ readImages: on })
+        .where(eq(schema.aiAgents.id, aiAgentId));
+      await tx
+        .update(schema.aiConnections)
+        .set({ imageModels: on ? ['fake-model'] : [] })
+        .where(eq(schema.aiConnections.id, connId));
+    });
+  beforeAll(() => vision(true));
+  afterAll(() => vision(false));
+
+  async function photoTurn() {
+    const e = {
+      ...inboundOf(phone(), ''),
+      kind: 'image' as const,
+      text: null,
+      caption: 'LEGENDA-SECRETA',
+      media: { mimetype: 'image/jpeg', directPath: '/x', mediaKey: 'k' },
+    };
+    await ingestInbound(app.db, e as never);
+    const out = await botOnInbound(app.db, e as never);
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(schema.messages)
+        .set({
+          payload: { caption: e.caption, media: { status: 'stored', key: 'media/CHAVE', size: 9 } },
+        })
+        .where(eq(schema.messages.waMessageId, e.waMessageId)),
+    );
+    const { delayMs: _, ...rest } = out.schedule.ai as NonNullable<typeof out.schedule.ai>;
+    return { type: 'bot.ai', ...rest, at: new Date().toISOString() };
+  }
+  const withReader = (): BotAiOptions => ({
+    ...options(),
+    readPhoto: async (key) => {
+      if (key !== 'media/CHAVE') throw new Error('unknown');
+      return jpeg;
+    },
+  });
+  const sent = (i: number) => JSON.parse(provider.requests[i]?.body ?? '{}').messages.at(-1);
+
+  it('sends it beside the caption; the result holds counts only (4, 9)', async () => {
+    const r = await processBotAi(app.db, await photoTurn(), withReader());
+    expect(r).toEqual({ status: 'reply', calls: 1, tokens: 15, images: 1 });
+    expect(sent(0).content[0]).toEqual({ type: 'text', text: '[imagem] LEGENDA-SECRETA' });
+    expect(sent(0).content[1].image_url.url).toContain(jpeg.toString('base64'));
+    expect(provider.requests[0]?.body).not.toContain('media/CHAVE');
+  });
+
+  it('refused by the provider, the customer still gets an answer (7)', async () => {
+    let n = 0;
+    provider.on('/chat/completions', () =>
+      ++n === 1
+        ? { status: 500, json: { error: { message: 'no vision' } } }
+        : { json: { choices: [{ message: { role: 'assistant', content: 'Me conta mais?' } }] } },
+    );
+    const r = await processBotAi(app.db, await photoTurn(), withReader());
+    expect(r).toEqual({ status: 'reply', calls: 2, tokens: 0, images: 1, imagesDropped: true });
+    expect(sent(1).content).toBe('[imagem] LEGENDA-SECRETA');
+  });
+
+  it('not readable: the marker goes and the turn is as before (5, 6)', async () => {
+    const r = await processBotAi(app.db, await photoTurn(), options());
+    expect(r).toEqual({ status: 'reply', calls: 1, tokens: 15 });
+    expect(sent(0)).toEqual({ role: 'user', content: '[imagem] LEGENDA-SECRETA' });
+  });
+
+  it('a turn that crosses 90% of the month goes on without it (8)', async () => {
+    const tool = {
+      id: 'c1',
+      type: 'function',
+      function: { name: 'calculadora', arguments: '{"expressao":"2+2"}' },
+    };
+    let n = 0;
+    provider.on('/chat/completions', () =>
+      ++n === 1
+        ? {
+            json: {
+              choices: [{ message: { role: 'assistant', content: null, tool_calls: [tool] } }],
+              usage: { prompt_tokens: 20, completion_tokens: 0 },
+            },
+          }
+        : { json: { choices: [{ message: { role: 'assistant', content: 'São 4' } }] } },
+    );
+    const job = await photoTurn();
+    const [{ used } = { used: 0 }] = await withSystem(owner.db, (tx) =>
+      tx
+        .select({
+          used: sql<number>`coalesce(sum(prompt_tokens + completion_tokens), 0)::int`,
+        })
+        .from(schema.aiUsage)
+        .where(eq(schema.aiUsage.connectionId, connId)),
+    );
+    const limit = (monthlyTokensPerCompany: number) =>
+      withSystem(owner.db, (tx) =>
+        tx
+          .update(schema.aiConnections)
+          .set({ monthlyTokensPerCompany })
+          .where(eq(schema.aiConnections.id, connId)),
+      );
+    // 10 tokens under the 90%: the first call of 20 crosses it
+    await limit(Math.ceil((used + 10) / 0.9));
+    try {
+      const r = await processBotAi(app.db, job, withReader());
+      expect(r).toMatchObject({ status: 'reply', calls: 2, images: 1, imagesDropped: true });
+      const photos = provider.requests.map((q) => q.body.includes('image_url'));
+      expect(photos).toEqual([true, false]);
+    } finally {
+      await limit(2_000_000);
+    }
   });
 });
