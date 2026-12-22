@@ -6167,6 +6167,13 @@
           "notNull": true,
           "default": 0
         },
+        "accepted_version": {
+          "name": "accepted_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "message_id": {
           "name": "message_id",
           "type": "uuid",

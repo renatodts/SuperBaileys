@@ -135,7 +135,14 @@ export async function claimContact(
 export async function settleContact(tx: Tx, t: ContactTicket): Promise<void> {
   await tx
     .update(storeContacts)
-    .set({ settledVersion: t.version, attempts: 0, failingSince: null, code: null, field: null })
+    .set({
+      settledVersion: t.version,
+      acceptedVersion: t.version,
+      attempts: 0,
+      failingSince: null,
+      code: null,
+      field: null,
+    })
     .where(
       and(
         eq(storeContacts.contactId, t.contactId),
@@ -179,6 +186,14 @@ export async function releaseContacts(tx: Tx, storeId: string): Promise<void> {
 export async function retellEmails(tx: Tx, storeId: string, companyId: string): Promise<void> {
   // joining and importing contacts change several of these rows at once: one of them at a time
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${companyId}`}))`);
+  // a contact changed meanwhile by somebody who still sees the old choice is waited for, and one that
+  // comes later waits for this one and sees the new choice
+  await tx
+    .select({ id: storeContacts.contactId })
+    .from(storeContacts)
+    .where(eq(storeContacts.storeId, storeId))
+    .orderBy(asc(storeContacts.contactId))
+    .for('update');
   await tx.execute(sql`
     update store_contacts t set
       version = t.version + 1, shape = n.shape, message_id = gen_random_uuid(), attempts = 0,
@@ -214,8 +229,7 @@ export async function contactsOfStore(tx: Tx, storeId: string): Promise<StoreCon
   const count = (test: SQL | undefined) => sql<number>`(count(*) filter (where ${test}))::int`;
   const [n] = await tx
     .select({
-      told: count(sql`${storeContacts.settledVersion} > 0 and not ${storeContacts.deleted}
-        and not (${refused} and ${storeContacts.version} = 1)`),
+      told: count(sql`${storeContacts.acceptedVersion} > 0 and not ${storeContacts.deleted}`),
       waiting: count(and(open, sql`${storeContacts.nextAt} is not null`)),
       givenUp: count(and(open, sql`${storeContacts.nextAt} is null`)),
       refused: count(refused),

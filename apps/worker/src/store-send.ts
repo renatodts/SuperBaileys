@@ -127,30 +127,30 @@ async function serveStore(
     if (r.ok) {
       total.sent += 1;
       contactFailures = 0;
-      await inTenant(async (tx) => {
-        await settleContact(tx, t);
-        if (!contactsAnswered) await releaseContacts(tx, store.id);
-        if (!answered) await releaseStore(tx, store.id);
-      });
+      // apart: who changes the store locks it before its contacts
+      await inTenant((tx) => settleContact(tx, t));
+      if (!contactsAnswered) await inTenant((tx) => releaseContacts(tx, store.id));
+      if (!answered) await inTenant((tx) => releaseStore(tx, store.id));
       contactsAnswered = true;
       answered = true;
       return true;
     }
     if (r.refused) {
       total.refused += 1;
+      contactFailures = 0;
       await inTenant((tx) => failContact(tx, t, r));
       return true;
     }
     total.failed += 1;
     // too many at once is a matter of the contacts, a wrong secret is one of the whole store
-    if (r.store && r.code === 'rate_limited') return waitContacts(r.code);
-    if (r.store) {
+    const tooMany = r.code === 'rate_limited';
+    if (r.store && !tooMany) {
       await hold(r.code);
       return false;
     }
     await inTenant((tx) => failContact(tx, t, r));
     contactFailures += 1;
-    return contactFailures === 2 ? waitContacts(r.code) : true;
+    return tooMany || contactFailures === 2 ? waitContacts(r.code) : true;
   };
   while (Date.now() < until) {
     const t = await inTenant((tx) => claimSale(tx, store));

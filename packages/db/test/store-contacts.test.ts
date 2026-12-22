@@ -161,6 +161,7 @@ describe('who is told (S1)', () => {
     expect(await page()).toMatchObject({ told: 0, waiting: 0 });
     // a purchase in the new one starts over, above the version there was
     await f.deal(cx);
+    expect(await page()).toMatchObject({ told: 0, waiting: 1 });
     expect(await sendAll()).toMatchObject([{ data: { version: 2 } }]);
   });
 
@@ -244,6 +245,21 @@ describe('changes at the same time (8)', () => {
     await rename;
     await due();
     expect((await taken()).event.data).toMatchObject({ name: 'Newest' });
+  });
+
+  it('tells an e-mail saved while another field is being chosen', async () => {
+    await f.deal(cx);
+    await sendAll();
+    let saved: Promise<unknown> = Promise.resolve();
+    await f.inX(async (tx) => {
+      await updateStoreRules(tx, f.admin, f.id.store, { emailField: 'work' });
+      saved = f.setContact(cx, { customFields: { work: 'new@example.com' } });
+      // long enough for it to reach its commit
+      await new Promise((r) => setTimeout(r, 100));
+    });
+    await saved;
+    const sent = await sendAll();
+    expect(sent.at(-1)).toMatchObject({ data: { email: 'new@example.com' } });
   });
 
   it('writes nothing when the change is undone', async () => {
@@ -368,7 +384,7 @@ describe('sending (S3)', () => {
       refusedContacts: [{ id: cx, name: 'Cx' }],
     });
     await f.setContact(cx, { name: 'Right' });
-    expect(await page()).toMatchObject({ refused: 0, waiting: 1 });
+    expect(await page()).toMatchObject({ told: 0, refused: 0, waiting: 1 });
     expect(await sendAll()).toHaveLength(1);
     expect(await page()).toMatchObject({ refused: 0, told: 1 });
   });

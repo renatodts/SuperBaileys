@@ -429,6 +429,8 @@ describe('the contacts who bought (72-store-contacts S3)', () => {
     expect(sim.events).toHaveLength(tries);
     expect(holds).toEqual([code]);
     expect(await storeRow()).toMatchObject({ holdUntil: null, contactsHoldCode: code });
+    const failing = await asOwner((tx) => tx.select().from(schema.storeContacts));
+    expect(failing.filter((c) => c.failingSince && c.code === code)).toHaveLength(tries);
     // a sale still goes at once, and brings no contact with it
     const d = await wonDeal();
     await sweep();

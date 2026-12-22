@@ -20,7 +20,9 @@ decisions - gaps found and fixed: the api tests read the log through a stub of t
 
 **Review:** sent at 4f1ca40
 
-**Fix pass:** (pending)
+**Fix pass:** done - all five findings: a contact's row is locked before the store is read, so a new e-mail field and a change
+of a contact always see each other; `accepted_version` says what the store has; settling and releasing are apart; a restored
+backup makes new message ids; a 429 counts for the 3 days. Also: a refusal between two failures is an answer
 
 ## Problem
 

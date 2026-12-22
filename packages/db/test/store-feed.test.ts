@@ -219,7 +219,10 @@ describe('the point (14, 15)', () => {
   it('lists everything again above a point from before a restored backup (15)', async () => {
     await f.deal(cx);
     await read();
+    const id = (await f.row(cx))?.messageId;
     const again = await read('5000');
+    // a new version is a new message
+    expect((await f.row(cx))?.messageId).not.toBe(id);
     expect(again.changes).toHaveLength(2);
     expect(Number(again.next)).toBe(5002);
     expect(again.changes.find((c) => c.type === 'contact.changed')?.data.version).toBe(100_001);
