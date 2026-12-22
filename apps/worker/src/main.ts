@@ -15,7 +15,7 @@ import {
   STORE_CIPHER_INFO,
   waitForDatabase,
 } from '@superbaileys/db';
-import { createS3, type MediaStore, s3MediaStore } from '@superbaileys/shared';
+import { announceFlowReads, createS3, type MediaStore, s3MediaStore } from '@superbaileys/shared';
 import { parseSimHosts } from '@superbaileys/store';
 import { Redis } from 'ioredis';
 import { createBotAiClient, startBotAiWorker, webOptions, webTools } from './bot-ai.js';
@@ -280,10 +280,13 @@ runMain(logger, async () => {
     redis: () => redis.ping(),
     postgres: () => db.sql`select 1`,
   });
+  // the api saves flows with these keys only while this worker says it reads them (86-bot-deal-fields)
+  const stopSaying = await announceFlowReads(redis);
   logger.info({ port: config.PORT }, 'worker running');
 
   const shutdown = async () => {
     health.close();
+    await stopSaying();
     await worker.close();
     await Promise.all(
       [

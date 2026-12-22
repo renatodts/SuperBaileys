@@ -33,9 +33,16 @@ import {
   useConnection,
   usedThisMonth,
 } from './ai.js';
-import { type CrmCall, type DeferredCrm, pickedNames } from './ai-crm.js';
+import { type CrmCall, type DealsRead, type DeferredCrm, pickedNames } from './ai-crm.js';
 import { agentMcpPicks, type McpEntry, mcpSetup } from './ai-mcp.js';
-import { type AiSettingsRow, agentSkills, type LoadedSkill, toolSetup } from './ai-tools.js';
+import {
+  type AgentCrmIn,
+  type AiSettingsRow,
+  agentCrmOf,
+  agentSkills,
+  type LoadedSkill,
+  toolSetup,
+} from './ai-tools.js';
 import { isAutomatic, notAutomatic } from './automatic.js';
 import {
   activeRun,
@@ -62,6 +69,7 @@ import {
 } from './bot.js';
 import { type SimInput, type SimState, simFlow } from './bot-agents.js';
 import { type FillCall, fillAgent, fillRequest, prepareFill } from './bot-deal-ai.js';
+import { dealPrivacy } from './bot-deal-data.js';
 import type { DeferredMcp } from './bot-pending.js';
 import { notStruck } from './bot-say.js';
 import type { Db, Tx } from './client.js';
@@ -141,7 +149,10 @@ export interface AiCall {
   offered: string[];
   skills: LoadedSkill[];
   timeZone: string;
-  crm: { fields: string[]; tags: string[] };
+  /** `dealFields` is absent in a turn kept from before 86-bot-deal-fields. */
+  crm: AgentCrmIn;
+  /** The deal data the AI has read in this turn, filled as it reads. */
+  dealsRead?: DealsRead;
   /** Links the customer sent in the context plus the run's search results (criterion 26a). */
   links: string[];
   contactId: string | null;
@@ -252,8 +263,10 @@ export async function turnTools(
   const skills = await agentSkills(tx, aiAgent.id);
   // a group turn never gets the CRM tools (25-group-bots criterion 26)
   const ticked = options.group ? aiAgent.tools.filter((t) => !isCrmTool(t)) : aiAgent.tools;
+  const crm = agentCrmOf(aiAgent.crm);
   const setup = await toolSetup(tx, companyId, ticked, skills, {
     contactAutofillOff: options.contactAutofillOff === true,
+    dealFields: crm.dealFields,
   });
   // a group turn never gets MCP tools either (35-mcp-servers criterion 18)
   const mcp = options.group
@@ -261,7 +274,6 @@ export async function turnTools(
     : await mcpSetup(tx, aiAgent, await agentMcpPicks(tx, aiAgent.id));
   setup.specs.push(...mcp.specs);
   setup.offered.push(...mcp.entries.map((e) => e.modelName));
-  const crm = { fields: aiAgent.crm?.fields ?? [], tags: aiAgent.crm?.tags ?? [] };
   return {
     ...setup,
     mcp: mcp.entries,
@@ -474,7 +486,14 @@ export async function prepareAiTurn(
         crm: t.crm,
         links: [...customerLinks(context), ...(state.aiUrls ?? [])],
         contactId: contact?.id ?? null,
-        privacy: who.privacy,
+        dealsRead: {},
+        privacy: {
+          ...who.privacy,
+          values: [
+            ...who.privacy.values,
+            ...(contact ? await dealPrivacy(tx, contact.id, t.crm.dealFields) : []),
+          ],
+        },
         settings: t.settings,
         mcp: t.mcp,
         simulate: (await simulationOf(tx, agent, state)) !== null,
@@ -724,6 +743,7 @@ export async function applyAiTurn(
       return {
         ...ended,
         contactId: ended.contactId ?? early.contactId,
+        ...(early.deals ? { deals: [...early.deals, ...(ended.deals ?? [])] } : {}),
         schedule: { ...ended.schedule, ...early.schedule },
       };
     }

@@ -646,6 +646,7 @@ describe('18-ai-tools S4: Admin › IA, "Ler página" and "Busca na web"', () =>
     expect((await bruno.get(`/ai-agents/${id.agent}`)).json().crm).toEqual({
       fields: ['nome'],
       tags: [made.tag],
+      dealFields: [],
     });
     // a stale pick left by an older version is dropped on save, not refused
     await withSystem(owner.db, (tx) =>

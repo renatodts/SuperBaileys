@@ -671,7 +671,12 @@ async function lockAgents(tx: Tx, companyId: string) {
 }
 
 /** Takes a deleted field key or tag id out of every AI agent's CRM picks (18-ai-tools 13a). */
-async function dropFromAgentCrm(tx: Tx, companyId: string, list: 'fields' | 'tags', v: string) {
+async function dropFromAgentCrm(
+  tx: Tx,
+  companyId: string,
+  list: 'fields' | 'tags' | 'dealFields',
+  v: string,
+) {
   await tx.execute(sql`
     update ai_agents
     set crm = jsonb_set(crm, ${`{${list}}`}::text[], coalesce(
@@ -1020,12 +1025,29 @@ export async function updateField(
   return { agencyId: f.agencyId, companyId: f.companyId };
 }
 
+const dealFieldsKey = (companyId: string) => sql`hashtext(${`deal-field-values:${companyId}`})`;
+
+/**
+ * The save lock below for a bot, which already holds the conversation and the contact: it never waits
+ * in line, so it can't close a circle with a person's save. False after a second of trying.
+ */
+export async function tryDealFieldsLock(tx: Tx, companyId: string): Promise<boolean> {
+  for (let round = 0; round < 10; round++) {
+    const [r] = await tx.execute<{ ok: boolean }>(
+      sql`select pg_try_advisory_xact_lock_shared(${dealFieldsKey(companyId)}) as ok`,
+    );
+    if (r?.ok) return true;
+    await tx.execute(sql`select pg_sleep(0.1)`);
+  }
+  return false;
+}
+
 /**
  * Every save of a deal's fields holds this company lock shared and a deletion holds it alone, so no
  * save leaves a value of a field that is gone (63-sales-pipelines criterion 14). Taken before any row.
  */
 export async function lockDealFields(tx: Tx, companyId: string, mode: 'save' | 'delete') {
-  const key = sql`hashtext(${`deal-field-values:${companyId}`})`;
+  const key = dealFieldsKey(companyId);
   await tx.execute(
     mode === 'save'
       ? sql`select pg_advisory_xact_lock_shared(${key})`
@@ -1077,10 +1099,8 @@ export async function deleteField(
   `);
   await tx.delete(defs).where(eq(defs.id, id));
   // a field recreated later with the same key is not picked for the AI again (review 2)
-  if (on === 'contact') {
-    await lockAgents(tx, f.companyId);
-    await dropFromAgentCrm(tx, f.companyId, 'fields', f.key);
-  }
+  await lockAgents(tx, f.companyId);
+  await dropFromAgentCrm(tx, f.companyId, on === 'deal' ? 'dealFields' : 'fields', f.key);
   await audit(tx, actor, {
     agencyId: f.agencyId,
     companyId: f.companyId,

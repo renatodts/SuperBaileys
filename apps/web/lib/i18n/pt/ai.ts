@@ -130,4 +130,8 @@ export const ai: Record<keyof typeof en, string> = {
     'O modelo escolhido não está marcado como capaz de ler imagens, então o agente responde sem ver as fotos. <a>Marcar em Conexões de IA</a>',
   thisModelIsntMarkedAdmin:
     'O modelo escolhido não está marcado como capaz de ler imagens, então o agente responde sem ver as fotos. Quem marca os modelos é a agência, na conexão de IA.',
+  dealData: 'Dados do negócio',
+  searchDealData: 'Buscar',
+  dealOwner: 'Responsável',
+  dealCloseOn: 'Previsão de fechamento',
 };

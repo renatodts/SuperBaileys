@@ -58,7 +58,8 @@ export interface AgentSettings {
   temperature: number | null;
   maxTokens: number;
   tools: string[];
-  crm: { fields: string[]; tags: string[] };
+  /** `dealFields`: `$owner`, `$closeOn` or a deal field's key (86-bot-deal-fields). */
+  crm: { fields: string[]; tags: string[]; dealFields?: string[] | undefined };
   skillIds: string[];
   mcpTools: BuilderMcpPick[];
 }
@@ -102,6 +103,7 @@ const agentPatch = z
       .object({
         fields: z.array(z.string().max(200)).max(500),
         tags: z.array(z.string().max(100)).max(500),
+        dealFields: z.array(z.string().max(200)).max(500).optional(),
       })
       .strict()
       .optional(),
@@ -189,6 +191,9 @@ export interface BuilderCatalog {
   pipelines: { id: string; name: string; isDefault: boolean }[];
   /** Every funnel's stages, in order; a funnel's first is where a deal starts. */
   stages: { id: string; name: string; pipelineId: string }[];
+  /** The deal fields and who may own a deal, by name only (86-bot-deal-fields criterion 16). */
+  dealFields: { key: string; label: string; type: string; options: string[] }[];
+  people: { id: string; name: string }[];
   /** Inbox queues, by name (74-flow-queue-step criterion 12). */
   queues: { id: string; name: string }[];
   documents: string[];
@@ -212,6 +217,7 @@ export interface Aliases {
   stages: Map<string, string>;
   pipelines: Map<string, string>;
   queues: Map<string, string>;
+  people: Map<string, string>;
   /** Kinds whose list was cut in the prompt, with the full size. */
   cut: { label: string; total: number }[];
 }
@@ -224,6 +230,8 @@ function usedByFocus(cat: BuilderCatalog, focus: BuilderFocus | null, draft: Bui
   const mcp = new Set<string>();
   const agents = new Set<string>();
   const fields = new Set<string>();
+  const dealFields = new Set<string>();
+  const people = new Set<string>();
   const addFlow = (f: Flow) => {
     for (const s of Object.values(f.steps)) {
       if (s.type === 'tag') tags.add(s.tagId);
@@ -231,12 +239,17 @@ function usedByFocus(cat: BuilderCatalog, focus: BuilderFocus | null, draft: Bui
       if (s.type === 'condition' && s.when.source === 'field' && s.when.key) fields.add(s.when.key);
       if (s.type === 'question' && s.save.to === 'field') fields.add(s.save.key);
       if (s.type === 'ai') agents.add(s.agentId);
-      if (s.type === 'deal' && s.agentId) agents.add(s.agentId);
+      if (s.type === 'deal') {
+        if (s.agentId) agents.add(s.agentId);
+        if (s.owner?.from === 'user') people.add(s.owner.id);
+        for (const f of s.fields ?? []) dealFields.add(f.key);
+      }
     }
   };
   const addAgent = (a: Partial<AgentSettings>) => {
     for (const t of a.crm?.tags ?? []) tags.add(t);
     for (const f of a.crm?.fields ?? []) fields.add(f);
+    for (const f of a.crm?.dealFields ?? []) dealFields.add(f);
     for (const s of a.skillIds ?? []) skills.add(s);
     for (const p of a.mcpTools ?? []) mcp.add(mcpKey(p));
   };
@@ -251,7 +264,7 @@ function usedByFocus(cat: BuilderCatalog, focus: BuilderFocus | null, draft: Bui
     } else if (i.patch.flow) addFlow(i.patch.flow);
   }
   for (const a of cat.agents) if (agents.has(a.id)) addAgent(a.settings);
-  return { tags, skills, mcp, fields };
+  return { tags, skills, mcp, fields, dealFields, people };
 }
 
 const cutList = <T>(all: T[], used: (x: T) => boolean): T[] =>
@@ -270,6 +283,8 @@ export interface BuilderView {
   mcp: BuilderCatalog['mcp'];
   fields: BuilderCatalog['fields'];
   tags: BuilderCatalog['tags'];
+  dealFields: BuilderCatalog['dealFields'];
+  people: BuilderCatalog['people'];
   documents: string[];
 }
 
@@ -283,6 +298,8 @@ export function builderView(
   const mcp = cutList(cat.mcp, (p) => used.mcp.has(mcpKey(p)));
   const fields = cutList(cat.fields, (f) => used.fields.has(f.key));
   const tags = cutList(cat.tags, (t) => used.tags.has(t.id));
+  const dealFields = cutList(cat.dealFields, (f) => used.dealFields.has(f.key));
+  const people = cutList(cat.people, (p) => used.people.has(p.id));
   const documents = cutList(cat.documents, () => false);
   const number = <T>(prefix: string, xs: T[], key: (x: T) => string) =>
     new Map(xs.map((x, i) => [key(x), `${prefix}${i + 1}`]));
@@ -291,6 +308,8 @@ export function builderView(
     { label: 'ferramentas MCP', total: cat.mcp.length, shown: mcp.length },
     { label: 'campos', total: cat.fields.length, shown: fields.length },
     { label: 'etiquetas', total: cat.tags.length, shown: tags.length },
+    { label: 'campos do negócio', total: cat.dealFields.length, shown: dealFields.length },
+    { label: 'pessoas da equipe', total: cat.people.length, shown: people.length },
     { label: 'documentos', total: cat.documents.length, shown: documents.length },
   ]
     .filter((c) => c.shown < c.total)
@@ -301,6 +320,8 @@ export function builderView(
     mcp,
     fields,
     tags,
+    dealFields,
+    people,
     documents,
     aliases: {
       flows: number('F', cat.flows, (f) => f.id),
@@ -313,6 +334,7 @@ export function builderView(
       stages: number('E', cat.stages, (s) => s.id),
       pipelines: number('V', cat.pipelines, (p) => p.id),
       queues: number('Q', cat.queues, (q) => q.id),
+      people: number('P', people, (p) => p.id),
       cut,
     },
   };
@@ -377,6 +399,9 @@ interface NameBook {
   stage: (id: string) => PreviewText;
   pipeline: (id: string) => PreviewText;
   queue: (id: string) => PreviewText;
+  person: (id: string) => PreviewText;
+  /** A deal field's label, or the owner and the date of an agent's picks. */
+  dealField: (key: string) => PreviewText;
 }
 const GONE: PreviewText = { code: 'gone' };
 
@@ -389,6 +414,7 @@ function nameBook(cat: BuilderCatalog, draft: BuilderDraft): NameBook {
   };
   const mcp = new Map(cat.mcp.map((p) => [mcpKey(p), p.label]));
   const field = new Map(cat.fields.map((f) => [f.key, f.label]));
+  const dealField = new Map(cat.dealFields.map((f) => [f.key, f.label]));
   const conn = new Map(cat.models.map((m) => [m.connectionId, m.connection]));
   // blank for the only funnel: its name is said only when there are several (AD-082)
   const several = cat.pipelines.length > 1;
@@ -414,6 +440,13 @@ function nameBook(cat: BuilderCatalog, draft: BuilderDraft): NameBook {
     ),
     pipeline,
     queue: of(cat.queues),
+    person: of(cat.people),
+    dealField: (k) =>
+      k === '$owner'
+        ? { code: 'pickOwner' }
+        : k === '$closeOn'
+          ? { code: 'pickCloseOn' }
+          : (dealField.get(k) ?? k),
   };
 }
 
@@ -462,6 +495,9 @@ function stepForModel(step: Step, v: BuilderView, draft: BuilderDraft): Record<s
         ...(step.stage?.from === 'stage'
           ? { stage: { from: 'stage', id: aliasOr(v.aliases.stages, step.stage.id) } }
           : {}),
+        ...(step.owner?.from === 'user'
+          ? { owner: { from: 'user', id: aliasOr(v.aliases.people, step.owner.id) } }
+          : {}),
         ...(step.agentId
           ? {
               agentId:
@@ -507,6 +543,7 @@ function agentForModel(alias: string, s: AgentSettings, v: BuilderView) {
     skills: s.skillIds.map((id) => aliasOr(v.aliases.skills, id)),
     mcp: s.mcpTools.map((p) => aliasOr(v.aliases.mcp, mcpKey(p))),
     campos: s.crm.fields,
+    dadosNegocio: s.crm.dealFields ?? [],
     etiquetas: s.crm.tags.map((t) => aliasOr(v.aliases.tags, t)),
   };
 }
@@ -630,6 +667,17 @@ export function builderPrompt(
           cat.stages.map((s) => `${aliases.stages.get(s.id)} "${one(s.name, 60)}"`),
         ),
     lines(
+      'Campos do negócio (chave: rótulo)',
+      v.dealFields.map(
+        (f) =>
+          `${f.key}: ${one(f.label, 80)} (${f.type}${f.options.length ? `: ${one(f.options.join(', '))}` : ''})`,
+      ),
+    ),
+    lines(
+      'Pessoas da equipe que podem ser responsáveis por um negócio',
+      v.people.map((p) => `${aliases.people.get(p.id)} "${one(p.name, 60)}"`),
+    ),
+    lines(
       'Filas de atendimento',
       cat.queues.map((q) => `${aliases.queues.get(q.id)} "${one(q.name, 60)}"`),
     ),
@@ -702,7 +750,7 @@ const STEP_DOC = `Passos: cada um com "id" (letras minúsculas, números, - e _)
 - tag: {tagId:"T1", next}
 - ai: {agentId:"A1" ou "novo:apelido", goal, opening, routes:[{name, when, fields:[{name, about}], next}], maxTurns, noDecision, queueId}. name da rota: letras minúsculas, números e _ (nunca "atendente": o cliente sempre pode chamar um atendente). queueId ("Q1", opcional) é a fila em que o cliente espera quando este chat passa para um atendente; ao mudar o passo, repita a queueId que ele já tem. Uma rota também pode ir para um passo queue.
 - http: {method:"GET"|"POST"|"PUT"|"PATCH"|"DELETE", url, credentialId:"K1", headers:[{name, value}], body, save:[{path, name}], next, error}. Chama outro sistema: url com https; body é um texto JSON (não em GET); save guarda partes da resposta JSON em variáveis (path "pedido.itens.0.nome"); next se der certo, error se der erro. {{variavel}} vale em url (depois do endereço do sistema), headers e body.
-- deal: {title:{from:"text", text} ou {from:"ai", about}, value, pipelineId, stage, agentId, next}. Cria um negócio do cliente no funil de vendas. value (em reais, opcional) tem o mesmo formato de title. stage é {from:"stage", id:"E1"}, ou {from:"text", text} com o nome da etapa, ou {from:"ai", about}; sem stage, vai para a primeira etapa. pipelineId ("V1") escolhe o funil, só quando a empresa tem vários; sem ele, vale o funil da etapa E escolhida ou, sem ela, o padrão. A etapa é sempre do mesmo funil. "ai" deixa a IA achar o dado na conversa, "about" diz o que procurar, e exige agentId ("A1" ou "novo:apelido"). Um dado que já está em variável vai em text, como "Pedido {{produto}}".
+- deal: {title:{from:"text", text} ou {from:"ai", about}, value, pipelineId, stage, owner, closeOn, fields, agentId, next}. Cria um negócio do cliente no funil de vendas. value (em reais, opcional) tem o mesmo formato de title. stage é {from:"stage", id:"E1"}, ou {from:"text", text} com o nome da etapa, ou {from:"ai", about}; sem stage, vai para a primeira etapa. pipelineId ("V1") escolhe o funil, só quando a empresa tem vários; sem ele, vale o funil da etapa E escolhida ou, sem ela, o padrão. A etapa é sempre do mesmo funil. owner (responsável, opcional) é {from:"user", id:"P1"}, ou text com o nome da pessoa, ou ai. closeOn (previsão de fechamento, opcional) é {from:"days", days:7} (daqui a 7 dias), ou text com uma data, ou ai. fields (opcional) são os campos do negócio: [{key, fill}], fill no formato de title. "ai" deixa a IA achar o dado na conversa, "about" diz o que procurar, e exige agentId ("A1" ou "novo:apelido"). Um dado que já está em variável vai em text, como "Pedido {{produto}}".
 - bridge: {flowId:"F1" ou "novo:apelido"} (continua em outro fluxo)
 - handoff: {text} (chama um atendente)
 - queue: {queueId:"Q1", text} (passa a conversa para uma fila de atendimento; text é o aviso ao cliente, opcional; se a fila tem um bot, ele continua o atendimento)
@@ -830,6 +878,9 @@ export const BUILDER_TOOLS: AiToolSpec[] = [
                 'Chaves dos campos que as ferramentas de CRM podem usar ("nome" = nome).',
               ),
               etiquetas: picks('T1, T2...'),
+              dadosNegocio: picks(
+                'O que criar_negocio e mover_negocio podem preencher no negócio: "$owner" (responsável), "$closeOn" (previsão de fechamento) ou a chave de um campo do negócio.',
+              ),
             },
             required: ['alvo'],
           },
@@ -871,7 +922,7 @@ const STEP_KEYS: Record<Step['type'], string[]> = {
   tag: ['tagId', 'next'],
   ai: ['agentId', 'goal', 'opening', 'routes', 'maxTurns', 'noDecision', 'queueId'],
   bridge: ['flowId'],
-  deal: ['title', 'value', 'pipelineId', 'stage', 'agentId', 'next'],
+  deal: ['title', 'value', 'pipelineId', 'stage', 'owner', 'closeOn', 'fields', 'agentId', 'next'],
   http: ['method', 'url', 'credentialId', 'headers', 'body', 'save', 'next', 'error'],
   handoff: ['text'],
   queue: ['queueId', 'text'],
@@ -920,15 +971,31 @@ function tidyStep(raw: Record<string, unknown>): Record<string, unknown> | null 
     });
   }
   if (type === 'deal') {
-    for (const k of ['title', 'value', 'stage']) {
-      const f = out[k];
-      // the model often sends a plain text or number
-      if (typeof f === 'string' || typeof f === 'number') {
-        if (f === '') delete out[k];
-        else out[k] = { from: 'text', text: String(f) };
-      } else if (isObj(f)) {
-        out[k] = only(f, ['from', f.from === 'stage' ? 'id' : f.from === 'ai' ? 'about' : 'text']);
-      }
+    const VALUE_KEY: Record<string, string> = {
+      stage: 'id',
+      user: 'id',
+      days: 'days',
+      ai: 'about',
+    };
+    // the model often sends a plain text or number
+    const fill = (f: unknown) =>
+      typeof f === 'string' || typeof f === 'number'
+        ? { from: 'text', text: String(f) }
+        : isObj(f)
+          ? only(f, ['from', VALUE_KEY[String(f.from)] ?? 'text'])
+          : f;
+    for (const k of ['title', 'value', 'stage', 'owner', 'closeOn']) {
+      if (out[k] === '') delete out[k];
+      else if (has(out, k)) out[k] = fill(out[k]);
+    }
+    if (isObj(out.closeOn) && typeof out.closeOn.days === 'string') {
+      out.closeOn.days = Number(out.closeOn.days);
+    }
+    if (has(out, 'fields')) {
+      out.fields = list(out.fields).map((f) =>
+        isObj(f) ? { ...only(f, ['key']), fill: fill(f.fill) } : f,
+      );
+      if ((out.fields as unknown[]).length === 0) delete out.fields;
     }
   }
   if (type === 'http') {
@@ -993,7 +1060,13 @@ export function mergeProposal(
     stage: reverse(v.aliases.stages),
     pipeline: reverse(v.aliases.pipelines),
     queue: reverse(v.aliases.queues),
+    person: reverse(v.aliases.people),
   };
+  const dealKeys =
+    v.dealFields
+      .map((f) => f.key)
+      .slice(0, 30)
+      .join(', ') || 'nenhum';
   const known = (m: Map<string, string>) => [...m.keys()].slice(0, 30).join(', ') || 'nenhum';
 
   for (const alvo of texts(args.descartar)) {
@@ -1169,6 +1242,25 @@ export function mergeProposal(
             }
             tidy.stage.id = id;
           }
+          if (isObj(tidy.owner) && tidy.owner.from === 'user') {
+            const id = ids.person.get(String(tidy.owner.id).trim().toUpperCase());
+            if (!id) {
+              errors.push(
+                `${where}: pessoa "${clip(String(tidy.owner.id), 60)}" não existe. Existentes: ${known(ids.person)}`,
+              );
+              continue;
+            }
+            tidy.owner.id = id;
+          }
+          const gone = list(tidy.fields).flatMap((f) =>
+            isObj(f) && !v.cat.dealFields.some((d) => d.key === f.key) ? [String(f.key)] : [],
+          );
+          if (gone.length > 0) {
+            errors.push(
+              `${where}: campo do negócio "${clip(gone.join(', '), 60)}" não existe. Existentes: ${dealKeys}`,
+            );
+            continue;
+          }
         }
         if (tidy.type === 'bridge') tidy.flowId = ref('flow', tidy.flowId, where);
         if (tidy.type === 'tag') tidy.tagId = tagRef(tidy.tagId, where);
@@ -1343,10 +1435,20 @@ export function mergeProposal(
         return id ? { id } : `etiqueta "${clip(a, 60)}" não existe. Existentes: ${known(ids.tag)}`;
       },
     );
-    if (fields || tags) {
+    const deal = change(
+      'dadosNegocio',
+      (now.crm.dealFields ?? []).map((k) => ({ k })),
+      (x) => x.k,
+      (a) =>
+        a === '$owner' || a === '$closeOn' || v.cat.dealFields.some((f) => f.key === a)
+          ? { k: a }
+          : `dado do negócio "${clip(a, 60)}" não existe. Existentes: $owner, $closeOn, ${dealKeys}`,
+    );
+    if (fields || tags || deal) {
       item.patch.crm = {
         fields: fields ? fields.map((x) => x.k) : now.crm.fields,
         tags: tags ? tags.map((x) => x.id) : now.crm.tags,
+        dealFields: deal ? deal.map((x) => x.k) : (now.crm.dealFields ?? []),
       };
     }
   }
@@ -1431,6 +1533,7 @@ export function problemForModel(p: Problem): string {
     missing_stage: 'a etapa não existe nesse funil',
     missing_pipeline: 'o funil não existe',
     missing_queue: 'a fila não existe',
+    missing_owner: 'a pessoa responsável não existe na empresa',
   };
   return `${at}${text[p.code]}`;
 }
@@ -1603,6 +1706,26 @@ export function stepText(step: Step, n: NameBook): PreviewText[] {
               ? n.stage(stage.id)
               : fill(stage),
         }),
+        ...(step.owner
+          ? [
+              line('dealOwner', {
+                name: step.owner.from === 'user' ? n.person(step.owner.id) : fill(step.owner),
+              }),
+            ]
+          : []),
+        ...(step.closeOn
+          ? [
+              line('dealCloseOn', {
+                when:
+                  step.closeOn.from === 'days'
+                    ? line('inDays', { count: String(step.closeOn.days) })
+                    : fill(step.closeOn),
+              }),
+            ]
+          : []),
+        ...(step.fields ?? []).map((f) =>
+          line('dealField', { name: n.dealField(f.key), text: fill(f.fill) }),
+        ),
         ...(step.agentId ? [line('agent', { agent: n.agent(step.agentId) })] : []),
         line('goesOn', undefined, step.next),
       ];
@@ -1731,6 +1854,7 @@ function agentPreview(cat: BuilderCatalog, item: AgentItem, n: NameBook): Previe
     n.mcp(byKey.get(k) as BuilderMcpPick),
   );
   diff('fields', b.crm.fields, after.crm.fields, n.field);
+  diff('dealFields', b.crm.dealFields ?? [], after.crm.dealFields ?? [], n.dealField);
   diff('tags', b.crm.tags, after.crm.tags, n.tag);
   const changedText = after.instructions !== (before?.instructions ?? '');
   return {
@@ -1846,6 +1970,7 @@ export function builderPreview(cat: BuilderCatalog, draft: BuilderDraft): Builde
         if (st.agentId) named(st.agentId, n.agent(st.agentId));
         if (st.stage?.from === 'stage') named(st.stage.id, n.stage(st.stage.id));
         if (st.pipelineId) named(st.pipelineId, n.pipeline(st.pipelineId));
+        if (st.owner?.from === 'user') named(st.owner.id, n.person(st.owner.id));
       }
       if (st.type === 'bridge') named(st.flowId, n.flow(st.flowId));
       if (st.type === 'tag') named(st.tagId, n.tag(st.tagId));

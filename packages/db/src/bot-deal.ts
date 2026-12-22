@@ -2,6 +2,7 @@ import { type DealEffect, type Effect, foldName, pickPlace } from '@superbaileys
 import { and, asc, count, eq } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { type BotEvent, event } from './bot.js';
+import { filledText, type ReadDealData, readDealData } from './bot-deal-data.js';
 import type { Tx } from './client.js';
 import { topPosition } from './deals.js';
 import { companyFunnels, lockStage } from './pipelines.js';
@@ -28,6 +29,8 @@ export interface BotDeal {
   stage: DealEffect['stage'];
   /** Absent: the company's default funnel. */
   pipelineId?: string | undefined;
+  /** Owner, date and fields already read for this company (86-bot-deal-fields). */
+  data?: ReadDealData | undefined;
 }
 export type BotDealResult =
   | {
@@ -61,7 +64,7 @@ async function holdPlace(tx: Tx, companyId: string, wanted: Pick<BotDeal, 'stage
 }
 
 /**
- * Creates an open deal with no owner on top of its stage, audited as the bot (criteria 5, 6, 10).
+ * Creates an open deal on top of its stage, audited as the bot (criteria 5, 6, 10).
  * The caller holds the locks of the conversation and the contact.
  */
 export async function insertBotDeal(tx: Tx, d: BotDeal): Promise<BotDealResult> {
@@ -84,6 +87,7 @@ export async function insertBotDeal(tx: Tx, d: BotDeal): Promise<BotDealResult> 
     .orderBy(asc(deals.createdAt));
   const same = open.find((x) => foldName(x.title) === foldName(d.title));
   if (same) return { ok: false, why: 'duplicate', title: same.title };
+  const filled = d.data?.fields ?? [];
   const [row] = await tx
     .insert(deals)
     .values({
@@ -96,7 +100,11 @@ export async function insertBotDeal(tx: Tx, d: BotDeal): Promise<BotDealResult> 
       conversationId: d.conversationId,
       title: d.title,
       valueCents: d.valueCents,
-      ownerUserId: null,
+      ownerUserId: d.data?.owner?.id ?? null,
+      expectedCloseOn: d.data?.closeOn ?? null,
+      ...(filled.length > 0
+        ? { customFields: Object.fromEntries(filled.map((f) => [f.key, f.value])) }
+        : {}),
       createdBy: null,
       createdByRunId: d.runId,
       // 48-screen-layout criterion 25: a new deal goes to the top of its stage
@@ -115,6 +123,7 @@ export async function insertBotDeal(tx: Tx, d: BotDeal): Promise<BotDealResult> 
       stage: stage.name,
       valueCents: d.valueCents,
       ...(several ? { pipeline: funnel.name } : {}),
+      ...(filled.length > 0 ? { fields: filled.map((f) => f.label) } : {}),
     },
   });
   return {
@@ -128,8 +137,13 @@ export async function insertBotDeal(tx: Tx, d: BotDeal): Promise<BotDealResult> 
 }
 
 /** The line of a created deal among the run's actions (18-ai-tools criterion 17a). */
-export const dealActionText = (title: string, stage: string, pipeline?: string) =>
-  `Negócio criado: ${title} (${pipeline ? `funil ${pipeline}, ` : ''}etapa ${stage})`;
+export const dealActionText = (
+  title: string,
+  stage: string,
+  pipeline?: string,
+  data?: ReadDealData,
+) =>
+  `Negócio criado: ${title} (${pipeline ? `funil ${pipeline}, ` : ''}etapa ${stage})${data ? filledText(data) : ''}`;
 
 const sqlCode = (err: unknown): string | undefined => {
   const e = err as { code?: string; cause?: { code?: string } };
@@ -168,8 +182,9 @@ export async function applyDeals(
     const base = { event: 'bot_deal' as const, agentName: run.agentName, title: e.title };
     let line: BotEvent;
     try {
-      const r = await tx.transaction((sp) =>
-        insertBotDeal(sp, {
+      const { r, data } = await tx.transaction(async (sp) => {
+        const data = await readDealData(sp, c.companyId, e.data);
+        const r = await insertBotDeal(sp, {
           contact,
           conversationId: c.id,
           runId: run.id,
@@ -178,18 +193,24 @@ export async function applyDeals(
           valueCents: e.valueCents,
           stage: e.stage,
           pipelineId: e.pipelineId,
-        }),
-      );
+          data,
+        });
+        return { r, data };
+      });
       if (r.ok) {
         out.created.push({ dealId: r.dealId, contactId: contact.id });
-        out.actions.push(dealActionText(e.title, r.stage, r.pipeline));
-        const notes = [...e.notes, ...r.missed];
+        out.actions.push(dealActionText(e.title, r.stage, r.pipeline, data));
+        const notes = [...e.notes, ...r.missed, ...data.missed];
         line = {
           ...base,
           dealId: r.dealId,
           stage: r.stage,
           ...(r.pipeline ? { pipeline: r.pipeline } : {}),
           ...(e.valueCents !== null ? { valueCents: e.valueCents } : {}),
+          ...(data.owner ? { owner: data.owner.name } : {}),
+          ...(data.closeOn ? { closeOn: data.closeOn } : {}),
+          // names only: the values are the deal's
+          ...(data.fields.length > 0 ? { fields: data.fields.map((f) => f.label) } : {}),
           ...(notes.length > 0 ? { notes } : {}),
         };
       } else {

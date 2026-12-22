@@ -1,5 +1,6 @@
 import type { AiPromptMessage, AiToolCall, AiToolSpec, ContextMessage } from './ai.js';
 import { AI_CONTEXT_MAX, contextText } from './ai.js';
+import { argText, type DealDataSpec, dealDataProps, FIELD_ARG } from './deal-data.js';
 import type { ProblemCode, Step } from './flow.js';
 import { fold, type RunContext, type RunState, render } from './run.js';
 import { clip, wellFormed } from './text.js';
@@ -19,9 +20,25 @@ export const DEAL_VALUE_MAX = 99_999_999_999;
 /** AI fills of one run; later visits create with the written fields only (criterion 7). */
 export const DEAL_FILLS_PER_RUN = 3;
 export const DEAL_TOOL = 'registrar_negocio';
+/** How far "in N days" goes, and the deal fields of one step (86-bot-deal-fields criterion 3). */
+export const DEAL_DAYS_MAX = 3650;
+export const DEAL_FIELDS_MAX = 50;
 
-/** What was left out of a deal, or why the AI filled nothing: `title`, `value`, `stage`, `pipeline`, a code. */
+/**
+ * What was left out of a deal, or why the AI filled nothing: `title`, `value`, `stage`, `pipeline`,
+ * `owner`, `closeOn`, `field:<label>`, a code.
+ */
 export type DealNote = string;
+
+/**
+ * Owner, date and fields as the step gives them, not read yet: only the company's data say what fits
+ * (86-bot-deal-fields). A field with nothing in it is kept, so a deleted one can be told.
+ */
+export interface DealData {
+  owner?: { id: string } | { name: string };
+  closeOn?: { days: number } | { day: string };
+  fields?: { key: string; value: string }[];
+}
 
 export interface DealEffect {
   type: 'createDeal';
@@ -31,6 +48,7 @@ export interface DealEffect {
   stage: { id: string } | { name: string } | null;
   /** The funnel; absent = the company's default one. */
   pipelineId?: string;
+  data?: DealData;
   notes: DealNote[];
 }
 
@@ -39,21 +57,48 @@ export interface DealFilled {
   title?: string;
   value?: string;
   stage?: string;
+  owner?: string;
+  closeOn?: string;
+  /** By the field's key. */
+  fields?: Record<string, string>;
 }
 
 const isAi = (f: { from: string } | undefined) => f?.from === 'ai';
 /** Whether a field of the step is left to the AI (criterion 7). */
-export const dealUsesAi = (s: DealStep): boolean => isAi(s.title) || isAi(s.value) || isAi(s.stage);
+export const dealUsesAi = (s: DealStep): boolean =>
+  [s.title, s.value, s.stage, s.owner, s.closeOn, ...(s.fields ?? []).map((f) => f.fill)].some(
+    isAi,
+  );
+
+/** Whether a flow has a key that a worker older than 86-bot-deal-fields refuses (criterion 17). */
+export const usesDealData = (flow: { steps: Record<string, Step> }): boolean =>
+  Object.values(flow.steps).some(
+    (s) => s.type === 'deal' && Boolean(s.owner || s.closeOn || s.fields),
+  );
 
 /** Problems of the step's own shape (criterion 3); references are checked by the caller. */
 export function dealStepProblems(step: DealStep): ProblemCode[] {
   const out: ProblemCode[] = [];
   const bad = (f: DealFill) =>
     f.from === 'text' ? f.text.length > DEAL_TEXT_MAX : (f.about ?? '').length > DEAL_ABOUT_MAX;
-  const fills = [step.title, step.value, step.stage?.from === 'stage' ? undefined : step.stage];
+  const keys = (step.fields ?? []).map((f) => f.key);
+  const days = step.closeOn?.from === 'days' ? step.closeOn.days : 0;
+  const fills = [
+    step.title,
+    step.value,
+    step.stage?.from === 'stage' ? undefined : step.stage,
+    step.owner?.from === 'user' ? undefined : step.owner,
+    step.closeOn?.from === 'days' ? undefined : step.closeOn,
+    ...(step.fields ?? []).map((f) => f.fill),
+  ];
   if (
     fills.some((f) => f !== undefined && bad(f)) ||
-    (step.title.from === 'text' && !step.title.text.trim())
+    (step.title.from === 'text' && !step.title.text.trim()) ||
+    !Number.isInteger(days) ||
+    days < 0 ||
+    days > DEAL_DAYS_MAX ||
+    keys.length > DEAL_FIELDS_MAX ||
+    new Set(keys).size !== keys.length
   ) {
     out.push('invalid_deal_step');
   }
@@ -120,12 +165,30 @@ export function dealEffect(
     const name = clip(read(step.stage, filled.stage), DEAL_TITLE_MAX);
     if (name) stage = { name };
   }
+  const data: DealData = {};
+  if (step.owner?.from === 'user') data.owner = { id: step.owner.id };
+  else if (step.owner) {
+    const name = read(step.owner, filled.owner);
+    if (name) data.owner = { name };
+  }
+  if (step.closeOn?.from === 'days') data.closeOn = { days: step.closeOn.days };
+  else if (step.closeOn) {
+    const day = read(step.closeOn, filled.closeOn);
+    if (day) data.closeOn = { day };
+  }
+  if (step.fields?.length) {
+    data.fields = step.fields.map((f) => ({
+      key: f.key,
+      value: read(f.fill, filled.fields?.[f.key]),
+    }));
+  }
   return {
     type: 'createDeal',
     title,
     valueCents,
     stage,
     ...(step.pipelineId ? { pipelineId: step.pipelineId } : {}),
+    ...(Object.keys(data).length > 0 ? { data } : {}),
     notes: out,
   };
 }
@@ -183,7 +246,11 @@ export function dealStepOf(
 // ------------------------------------------------------------------ the AI turn that fills it
 
 /** The one tool of a fill: only the fields left to the AI (criterion 7). */
-export function dealTool(step: DealStep, stageNames: readonly string[]): AiToolSpec {
+export function dealTool(
+  step: DealStep,
+  stageNames: readonly string[],
+  data?: DealDataSpec,
+): AiToolSpec {
   const properties: Record<string, unknown> = {};
   const add = (key: string, f: { from: string; about?: string | undefined }, base: string) => {
     const about = f.about?.trim();
@@ -205,6 +272,7 @@ export function dealTool(step: DealStep, stageNames: readonly string[]): AiToolS
     Object.assign(properties, add('etapa', step.stage, 'Etapa do funil.'));
     Object.assign(properties.etapa as object, { enum: [...stageNames] });
   }
+  if (data) Object.assign(properties, dealDataProps(data));
   return {
     name: DEAL_TOOL,
     description: 'Registra o negócio com os dados encontrados na conversa.',
@@ -265,8 +333,19 @@ export function readDealAnswer(answer: { toolCalls: AiToolCall[] }): DealFilled 
   const title = text(args.titulo);
   const value = text(args.valor);
   const stage = text(args.etapa);
-  if (title === undefined && value === undefined && stage === undefined) return null;
+  const owner = argText(args.responsavel);
+  const closeOn = argText(args.previsao);
+  const fields: Record<string, string> = {};
+  for (const [k, v] of Object.entries(args)) {
+    const value = k.startsWith(FIELD_ARG) ? argText(v) : undefined;
+    if (value !== undefined) fields[k.slice(FIELD_ARG.length)] = value;
+  }
+  const found = [title, value, stage, owner, closeOn].some((v) => v !== undefined);
+  if (!found && Object.keys(fields).length === 0) return null;
   return {
+    ...(owner !== undefined ? { owner } : {}),
+    ...(closeOn !== undefined ? { closeOn } : {}),
+    ...(Object.keys(fields).length > 0 ? { fields } : {}),
     ...(title !== undefined ? { title } : {}),
     ...(value !== undefined ? { value } : {}),
     ...(stage !== undefined ? { stage } : {}),

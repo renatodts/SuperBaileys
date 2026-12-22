@@ -110,6 +110,9 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [flows, setFlows] = useState<Choice[]>([]);
   /** Every funnel of the company: a stage picked in any of them has its name here. */
   const [funnels, setFunnels] = useState<Funnel[]>([]);
+  // of the "Negócio" step (86-bot-deal-fields criterion 1); null until read
+  const [people, setPeople] = useState<Choice[] | null>(null);
+  const [dealFields, setDealFields] = useState<FieldDef[] | null>(null);
   const [queues, setQueues] = useState<Choice[]>([]);
   const [credentials, setCredentials] = useState<Credential[]>([]);
   const [webhooks, setWebhooks] = useState<Webhook[] | null | 'failed'>(null);
@@ -150,7 +153,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setTags(t);
       setFields(f);
       // "Chat com IA" and "Ir para outro bot" pick from these (16-ai-step criteria 1, 26)
-      const [ais, list, vault, funnel, lines] = await Promise.all([
+      const [ais, list, vault, funnel, lines, team, deal] = await Promise.all([
         api<Choice[]>(`/ai-agents?companyId=${a.companyId}`).catch(() => [] as Choice[]),
         api<{ items: Choice[] }>(`/bot-agents?companyId=${a.companyId}`).catch(() => ({
           items: [] as Choice[],
@@ -162,7 +165,11 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
           pipelines: [] as Funnel[],
         })),
         api<Choice[]>(`/queues?companyId=${a.companyId}`).catch(() => [] as Choice[]),
+        api<Choice[]>(`/companies/${a.companyId}/assignees`).catch(() => null),
+        api<FieldDef[]>(`/deal-fields?companyId=${a.companyId}`).catch(() => null),
       ]);
+      setPeople(team);
+      setDealFields(deal);
       setCredentials(vault.items);
       setFunnels(funnel.pipelines);
       setQueues(lines.map((x) => ({ id: x.id, name: x.name })));
@@ -629,6 +636,8 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                     flows={flows}
                     credentials={credentials}
                     funnels={funnels}
+                    people={people}
+                    dealFields={dealFields}
                     queues={queues}
                     maxMessages={Number(draft.maxMessages) || 20}
                     problems={problems.filter((p) => p.stepId === stepId)}
