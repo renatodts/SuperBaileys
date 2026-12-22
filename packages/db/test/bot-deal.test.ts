@@ -15,8 +15,9 @@ import { insertBotDeal } from '../src/bot-deal.js';
 import { applyDealFill } from '../src/bot-deal-ai.js';
 import { botSayStep } from '../src/bot-say.js';
 import { createDb, type DbHandle } from '../src/client.js';
-import { createDeal, funnelStages } from '../src/deals.js';
+import { createDeal } from '../src/deals.js';
 import { type Actor, type InboundMessage, ingestInbound, takeConversation } from '../src/inbox.js';
+import { companyFunnels } from '../src/pipelines.js';
 import {
   agencies,
   aiAgents,
@@ -242,7 +243,8 @@ const linesOf = async (cid: string) =>
     .map((m) => m.payload as { event?: string; skipped?: string; notes?: string[] })
     .filter((p) => p?.event === 'bot_deal');
 const stageId = async (name: string) =>
-  (await inX((tx) => funnelStages(tx, id.x))).find((s) => s.name === name)?.id as string;
+  (await inX((tx) => companyFunnels(tx, id.x)))[0]?.stages.find((s) => s.name === name)
+    ?.id as string;
 
 const say = (cid: string, messageId: string, step: 'typing' | 'send') => ({
   agencyId: id.agency,
@@ -388,7 +390,8 @@ describe('saving a flow (3, 4)', () => {
   const save = (step: Record<string, unknown>) =>
     inX((tx) => updateAgent(tx, actor, mainId, { flow: flowOf({ neg: step }) }));
   it("refuses a stage or an AI agent that is not the company's", async () => {
-    const other = await withSystem(owner.db, (tx) => funnelStages(tx, id.y));
+    const [funnel] = await withSystem(owner.db, (tx) => companyFunnels(tx, id.y));
+    const other = funnel?.stages ?? [];
     await expect(save(deal({ stage: { from: 'stage', id: other[0]?.id } }))).rejects.toMatchObject({
       code: 'invalid_flow',
       detail: { problems: [{ code: 'missing_stage' }] },

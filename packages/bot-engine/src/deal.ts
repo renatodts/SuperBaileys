@@ -20,7 +20,7 @@ export const DEAL_VALUE_MAX = 99_999_999_999;
 export const DEAL_FILLS_PER_RUN = 3;
 export const DEAL_TOOL = 'registrar_negocio';
 
-/** What was left out of a deal, or why the AI filled nothing: `title`, `value`, `stage`, a code. */
+/** What was left out of a deal, or why the AI filled nothing: `title`, `value`, `stage`, `pipeline`, a code. */
 export type DealNote = string;
 
 export interface DealEffect {
@@ -29,6 +29,8 @@ export interface DealEffect {
   valueCents: number | null;
   /** The stage picked, or a name to match; null = the funnel's first stage. */
   stage: { id: string } | { name: string } | null;
+  /** The funnel; absent = the company's default one. */
+  pipelineId?: string;
   notes: DealNote[];
 }
 
@@ -118,21 +120,55 @@ export function dealEffect(
     const name = clip(read(step.stage, filled.stage), DEAL_TITLE_MAX);
     if (name) stage = { name };
   }
-  return { type: 'createDeal', title, valueCents, stage, notes: out };
+  return {
+    type: 'createDeal',
+    title,
+    valueCents,
+    stage,
+    ...(step.pipelineId ? { pipelineId: step.pipelineId } : {}),
+    notes: out,
+  };
 }
 
-/** The stage an effect names among the funnel's, in order; `missed` = the first stands in. */
-export function pickStage<T extends { id: string; name: string }>(
-  stages: readonly T[],
-  wanted: DealEffect['stage'],
-): { stage: T | null; missed: boolean } {
-  const first = stages[0] ?? null;
-  if (!wanted) return { stage: first, missed: false };
-  const hit =
-    'id' in wanted
-      ? stages.find((s) => s.id === wanted.id)
-      : stages.find((s) => fold(s.name) === fold(wanted.name));
-  return { stage: hit ?? first, missed: !hit };
+/** A funnel with its stages in order, as the company has them now. */
+export interface DealFunnel {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  stages: { id: string; name: string }[];
+}
+
+/**
+ * Where a bot's deal lands (63-sales-pipelines criteria 15, 16, AD-082), the one rule of the run, the
+ * test chat, the AI's fill and the editor: a stage picked by id wherever it is, else the funnel named,
+ * else the default one; in a funnel, the stage by name, else the first. `missed` says what was asked
+ * for and is not there: the default funnel or the first stage stands in.
+ */
+export function pickPlace<F extends DealFunnel>(
+  funnels: readonly F[],
+  wanted: Pick<DealEffect, 'pipelineId' | 'stage'>,
+): {
+  funnel: F;
+  stage: F['stages'][number] | null;
+  missed: ('pipeline' | 'stage')[];
+} | null {
+  const { pipelineId, stage } = wanted;
+  if (stage && 'id' in stage) {
+    for (const funnel of funnels) {
+      const hit = funnel.stages.find((s) => s.id === stage.id);
+      if (hit) return { funnel, stage: hit, missed: [] };
+    }
+  }
+  const named = pipelineId ? funnels.find((f) => f.id === pipelineId) : undefined;
+  const funnel = named ?? funnels.find((f) => f.isDefault);
+  if (!funnel) return null;
+  const missed: ('pipeline' | 'stage')[] = pipelineId && !named ? ['pipeline'] : [];
+  const byName =
+    stage && 'name' in stage
+      ? funnel.stages.find((s) => fold(s.name) === fold(stage.name))
+      : undefined;
+  if (stage && !byName) missed.push('stage');
+  return { funnel, stage: byName ?? funnel.stages[0] ?? null, missed };
 }
 
 /** The `deal` step whose AI fields the run waits on, or null (criterion 7). */

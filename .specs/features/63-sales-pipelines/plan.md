@@ -41,8 +41,8 @@ None relied on.
 2. `getBoard` (exists) takes a funnel and also returns the company's funnels with their counts
 3. `createDeal` / `updateDeal` (exist): a stage of any funnel of the company; the funnel follows it
 4. `lockStage` (exists) says whether the stage is still there; `deleteStage` takes it before counting
-5. `deal_fields` (new table) with the same rules as `custom_fields`: the functions of `contacts.ts` move to
-   `field-defs.ts` and take which of the two they work on; values go through `parseFieldValue` (exists)
+5. `deal_fields` (new table) with the same rules as `custom_fields`: the functions of `contacts.ts`
+   take which of the two they work on; values go through `parseFieldValue` (exists)
 6. `pickPlace` (new, bot-engine): the one rule for where a bot's deal lands - the picked stage, wherever it is, else the named funnel, else the current default. The flow step and `criar_negocio` / `mover_negocio` name a funnel; `insertBotDeal` (exists), the test chat, the AI fill and the editor use it
 
 ```mermaid
@@ -140,7 +140,7 @@ bot builder. An old worker refuses a whole flow that has a key it does not know.
 16. Flows saved before SHALL be read unchanged. A picked stage SHALL be found in whichever funnel it is, by the run, the test chat and the editor, also after another funnel becomes the default; a step without a picked stage or funnel follows the current default.
 17. The "same open title" rule of bot deals SHALL count inside the target funnel, and the titles shown to the AI that fills a step are of that funnel. The limit of 3 deals per run stays.
 18. WHERE the company has two or more funnels THEN `criar_negocio` and `mover_negocio` SHALL accept a funnel by name, with the names in the tool; without it, creation uses the default funnel and a move stays in the deal's funnel. An unknown funnel or stage is answered with the names that exist, and nothing is written. `ler_contato` names the funnel of each open deal. In a move the funnel is the destination. IF several open deals answer to the title THEN nothing SHALL be written and the answer lists each as "title (funnel, stage)", a form accepted as the name.
-    18a. WHERE the write is deferred until the messages leave (AD-072) THEN the funnel's id SHALL be kept: renamed meanwhile, the deal still goes there; deleted, it goes to the default.
+    18a. WHERE the write is deferred until the messages leave (AD-072) THEN the funnel's id SHALL be kept: renamed meanwhile, the write still goes there; deleted, a new deal goes to the default and a move is not applied, with the note the attendant gets today.
     18b. IF the deal changed stage or status, or the stage was deleted, while the AI's move waited THEN nothing SHALL be written and the answer says where the deal is.
 19. The bot builder SHALL see every funnel with its stages, and propose and explain a step with a funnel; the test chat SHALL say in which funnel the deal would land.
 
