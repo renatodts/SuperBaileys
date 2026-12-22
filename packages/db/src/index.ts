@@ -60,8 +60,30 @@ export * from './store-check.js';
 export * from './store-contacts.js';
 export * from './store-events.js';
 export * from './store-feed.js';
+export {
+  answeredMessage,
+  claimStoreMessage,
+  expireStoreMessages,
+  failStoreMessage,
+  MESSAGE_LIFE_MS,
+  type MessageTicket,
+  type RequestedMessage,
+  requestMessage,
+  type StoreMessage,
+  type StoreMessageSend,
+  settleStoreMessage,
+  storeMessageState,
+} from './store-messages.js';
 export * from './store-orders.js';
 export { SALE_GIVE_UP_MS, type SaleFailure, saleBackoffMs } from './store-outbox.js';
+export {
+  type AppliedLoss,
+  type AppliedSale,
+  applyLoss,
+  applySale,
+  planSale,
+  type RefusedSale,
+} from './store-sales.js';
 export * from './stores.js';
 export * from './tag-similar.js';
 export * from './tag-suggestions.js';

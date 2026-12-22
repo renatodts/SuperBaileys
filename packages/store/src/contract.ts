@@ -102,6 +102,10 @@ export interface SaleWon {
   shippingCents?: number;
   received: boolean;
   receivedCents?: number;
+  /** The last request of the store applied to it; a sale that began here has none (79-store-sales). */
+  requestId?: string;
+  /** When somebody last asked for a new link: only a change of it renews one that expired. */
+  renewedAt: string | null;
 }
 
 export type SaleEvent =
@@ -113,6 +117,8 @@ export interface ContactData {
   name: string | null;
   whatsapp: string | null;
   email: string | null;
+  /** Opens the latest conversation here, after signing in; null while there is none. */
+  conversationUrl: string | null;
 }
 
 /** Somebody who bought, as told to the store (72-store-contacts). */
@@ -265,4 +271,154 @@ export function readListedOrder(data: unknown, simHosts: readonly string[] = [])
   if (read.ok) return read;
   const number = storeOrderSchema.shape.number.safeParse((data as { number?: unknown })?.number);
   return { ...read, number: number.success ? number.data : null };
+}
+
+// ------------------------------------------------------------------ what the store asks (78-store-messages, 79-store-sales)
+
+export const MESSAGE_PURPOSES = [
+  'sale_link',
+  'payment_reminder',
+  'pickup',
+  'tracking',
+  'undelivered',
+  'other',
+] as const;
+export const MESSAGE_ERRORS = [
+  'expired',
+  'whatsapp_disconnected',
+  'send_error',
+  'unknown',
+  'other',
+] as const;
+export type MessageError = (typeof MESSAGE_ERRORS)[number];
+
+/** Somebody clicked in the store's panel: whoever it was sees a wrong field, so nothing is cut or guessed. */
+const words = (max: number) => z.string().max(max).refine(noNul);
+const orNull = <T extends z.ZodTypeAny>(schema: T) => schema.nullish().transform((v) => v ?? null);
+
+const requestSchema = z.object({
+  /** The same click is the same id, however many times it is sent. */
+  requestId: z.uuid().transform((s) => s.toLowerCase()),
+  requestedBy: words(120)
+    .transform((s) => line(s, 120))
+    .refine((s) => s.length > 0),
+  /** The store's own; kept for the record and never read. */
+  requestedById: orNull(words(100)),
+});
+
+export const messageRequestSchema = requestSchema.extend({
+  contact: z.object({
+    id: orNull(words(200)),
+    name: orNull(words(120)).transform((s) => (s && line(s, 120)) || null),
+    whatsapp: orNull(words(40)),
+  }),
+  /** Goes exactly as it came. It may open a purchase: never in a log, an error or an event. */
+  text: words(4096).refine((s) => s.trim().length > 0),
+  purpose: z.enum(MESSAGE_PURPOSES),
+  saleId: orNull(words(200)),
+  orderNumber: orNull(z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)),
+});
+export type MessageRequest = z.infer<typeof messageRequestSchema>;
+
+const cents = z.number().int().min(0).max(CENTS_MAX);
+
+export const saleRequestSchema = requestSchema
+  .extend({
+    /** Null: a new sale. */
+    saleId: orNull(words(200)).transform((s) => s?.toLowerCase() ?? null),
+    /** The newest version on the screen where somebody clicked. */
+    saleVersion: orNull(z.number().int().min(1).max(2_000_000_000)),
+    contact: z.object({
+      id: orNull(words(200)),
+      name: orNull(words(120)).transform((s) => (s && line(s, 120)) || null),
+      whatsapp: orNull(words(40)).transform((s) => s?.trim() || null),
+      email: orNull(words(254)).transform((s) => s?.trim() || null),
+    }),
+    items: z
+      .array(
+        z.object({
+          variantId: words(200).min(1),
+          quantity: z.number().int().min(1).max(1_000_000),
+        }),
+      )
+      .min(1)
+      .max(1000),
+    discountCents: cents,
+    shippingCents: orNull(cents),
+    received: z.boolean(),
+    receivedCents: orNull(cents),
+  })
+  .superRefine((d, ctx) => {
+    const wrong = (...path: (string | number)[]) =>
+      ctx.addIssue({ code: 'custom', path, message: 'invalid' });
+    if (d.saleId !== null && d.saleVersion === null) wrong('saleVersion');
+    if (d.received && d.receivedCents === null) wrong('receivedCents');
+    const seen = new Set<string>();
+    for (const [n, i] of d.items.entries()) {
+      if (seen.has(i.variantId)) wrong('items', n, 'variantId');
+      seen.add(i.variantId);
+    }
+  })
+  .transform((d) => ({ ...d, receivedCents: d.received ? d.receivedCents : null }));
+export type SaleRequest = z.infer<typeof saleRequestSchema>;
+
+export const lossRequestSchema = requestSchema.extend({
+  saleId: words(200)
+    .min(1)
+    .transform((s) => s.toLowerCase()),
+});
+export type LossRequest = z.infer<typeof lossRequestSchema>;
+
+const REQUESTS = {
+  'message.requested': messageRequestSchema,
+  'sale.requested': saleRequestSchema,
+  'sale.loss_requested': lossRequestSchema,
+} as const;
+type RequestType = keyof typeof REQUESTS;
+type RequestOf<T extends RequestType> = {
+  type: T;
+  /** When somebody clicked: the same in every attempt. */
+  askedAt: Date;
+  data: z.infer<(typeof REQUESTS)[T]>;
+};
+export type StoreMessageRequest = RequestOf<'message.requested'>;
+export type StoreSaleRequest = RequestOf<'sale.requested'>;
+export type StoreLossRequest = RequestOf<'sale.loss_requested'>;
+export type StoreRequest = StoreMessageRequest | StoreSaleRequest | StoreLossRequest;
+
+export type RequestRead =
+  | { ok: true; request: StoreRequest }
+  /** Not a request: an order, or something this version does not know. */
+  | { ok: true; request: null }
+  | { ok: false; type: StoreRequest['type']; field: string };
+
+/** What the store's panel asks in a signed message; `field` is the first place that is wrong. */
+export function readRequest(message: unknown): RequestRead {
+  const envelope = z
+    .object({ type: z.string(), timestamp: z.unknown().optional(), data: z.unknown().optional() })
+    .safeParse(message);
+  if (!envelope.success || !Object.hasOwn(REQUESTS, envelope.data.type)) {
+    return { ok: true, request: null };
+  }
+  const type = envelope.data.type as RequestType;
+  const askedAt = time.safeParse(envelope.data.timestamp);
+  if (!askedAt.success) return { ok: false, type, field: 'timestamp' };
+  const data = REQUESTS[type].safeParse(envelope.data.data);
+  if (!data.success) {
+    return { ok: false, type, field: ['data', ...(data.error.issues[0]?.path ?? [])].join('.') };
+  }
+  const request = { type, askedAt: new Date(askedAt.data), data: data.data } as StoreRequest;
+  return { ok: true, request };
+}
+
+/** What became of a message, for the store that asked for it. */
+export interface MessageState {
+  status: 'queued' | 'sent' | 'failed';
+  error: MessageError | null;
+}
+
+/** Told when it changes after the answer: `sent` wins over `failed`, in whatever order they arrive. */
+export interface MessageEvent {
+  type: 'message.changed';
+  data: { requestId: string; status: 'sent' | 'failed'; error?: MessageError };
 }

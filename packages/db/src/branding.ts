@@ -4,7 +4,7 @@ import type { Db, Tx } from './client.js';
 import { InboxError } from './inbox.js';
 import { agencies, companies } from './schema.js';
 
-// White-label (06-white-label, AD-026) of an agency and of each company (78-company-brand, AD-098).
+// White-label (06-white-label, AD-026) of an agency and of each company (80-company-brand, AD-100).
 // Rules live here so the tests reach them.
 
 export const DEFAULT_APP_NAME = 'SuperBaileys';
@@ -44,7 +44,7 @@ export interface BrandingSettings {
   inherited: { appName: string; color: string; logoUrl: string | null };
 }
 
-/** Whose brand and domain: a company's, or the agency's when null (AD-098). */
+/** Whose brand and domain: a company's, or the agency's when null (AD-100). */
 export type PanelCompany = string | null;
 
 const HEX = /^#[0-9a-f]{6}$/;
@@ -177,7 +177,7 @@ export function hostOf(header: string | undefined | null): string {
   return h;
 }
 
-/** An agency's panel, or a company's: ids and brands only (78-company-brand door 2). */
+/** An agency's panel, or a company's: ids and brands only (80-company-brand door 2). */
 interface PanelRow {
   agency_id: string;
   company_id: string | null;
@@ -235,7 +235,7 @@ export async function storedLogo(
   return readBranding('companyId' in of ? row.company_branding : row.agency_branding).logo ?? null;
 }
 
-/** What a host pins requests to (AD-026, AD-098): an agency, and one company of it or all. */
+/** What a host pins requests to (AD-026, AD-100): an agency, and one company of it or all. */
 export interface PanelPin {
   agencyId: string;
   companyId: PanelCompany;
@@ -248,7 +248,7 @@ export async function pinnedPanel(db: Db | Tx, host: string): Promise<PanelPin |
 }
 
 /**
- * What a panel shows (78-company-brand criterion 3): the colour is the company's or the agency's;
+ * What a panel shows (80-company-brand criterion 3): the colour is the company's or the agency's;
  * name and logo go together, so one's name never stands beside the other's logo.
  */
 function effective(row: PanelRow | null): {
@@ -290,7 +290,7 @@ export const brandCompany = (access: {
   !access.isMaster && access.companies.length === 1 ? (access.companies[0]?.id ?? null) : null;
 
 /**
- * Which brand a request gets (06-white-label criteria 1, 2, 17; 78-company-brand 4, 6): the company
+ * Which brand a request gets (06-white-label criteria 1, 2, 17; 80-company-brand 4, 6): the company
  * whose domain is the host, else the session's (its only company, or its active agency), else the
  * agency whose domain is the host, else the default.
  */
@@ -322,7 +322,7 @@ export async function brandOfPanel(db: Db | Tx, pin: PanelPin): Promise<Brand> {
 
 // ------------------------------------------------------------------ settings
 
-/** The agency's panel is the master's; a company's is its admins' too (78-company-brand 2). */
+/** The agency's panel is the master's; a company's is its admins' too (80-company-brand 2). */
 export function requirePanel(m: Manager, companyId: PanelCompany): void {
   if (companyId === null) {
     if (!m.isMaster) throw new InboxError(403, 'forbidden');
@@ -514,7 +514,7 @@ export async function clearLogo(
 
 /**
  * Writes the domain of an agency or of a company; false when another one holds it. The unique index
- * decides inside a table and the trigger `panel_domain_unique` between the two (AD-098).
+ * decides inside a table and the trigger `panel_domain_unique` between the two (AD-100).
  */
 export async function writePanelDomain(
   tx: Tx,

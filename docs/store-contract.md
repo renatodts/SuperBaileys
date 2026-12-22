@@ -2,23 +2,25 @@
 
 What an online store answers so that a company can connect it to SuperBaileys, version `1`.
 
-| Section                                       | What                                        |
-| --------------------------------------------- | ------------------------------------------- |
-| [How it works](#how-it-works)                 | who calls whom, and the keys                |
-| [GET /info](#get-info)                        | the store, its limits, whether it is a test |
-| [GET /products](#get-products)                | what can be sold now, and for how much      |
-| [POST /events](#post-events)                  | a sale is won, changes or is lost           |
-| [Contacts](#contacts)                         | who bought, and each change of their data   |
-| [The sale](#the-sale)                         | its state, its link and its problems        |
-| [GET /sales/{id}](#get-salesid)               | the same sale, asked at any moment          |
-| [Orders](#orders)                             | what the store tells about its orders       |
-| [GET /orders](#get-orders)                    | the orders again, for the daily check       |
-| [Reading what changed](#reading-what-changed) | what the store asks to catch up             |
-| [Trying again](#trying-again)                 | what is repeated, when, and what is not     |
-| [Errors](#errors)                             | what the panel says for each answer         |
-| [Test stores](#test-stores)                   | which install talks to which store          |
-| [Simulated store](#simulated-store)           | develop without a real store                |
-| [Changing it](#changing-it)                   | who decides                                 |
+| Section                                                     | What                                                    |
+| ----------------------------------------------------------- | ------------------------------------------------------- |
+| [How it works](#how-it-works)                               | who calls whom, and the keys                            |
+| [GET /info](#get-info)                                      | the store, its limits, whether it is a test             |
+| [GET /products](#get-products)                              | what can be sold now, and for how much                  |
+| [POST /events](#post-events)                                | a sale is won, changes or is lost                       |
+| [Contacts](#contacts)                                       | who bought, and each change of their data               |
+| [The sale](#the-sale)                                       | its state, its link and its problems                    |
+| [GET /sales/{id}](#get-salesid)                             | the same sale, asked at any moment                      |
+| [Orders](#orders)                                           | what the store tells about its orders                   |
+| [Messages the store asks for](#messages-the-store-asks-for) | a WhatsApp message sent by a click in the store's panel |
+| [Sales the store asks for](#sales-the-store-asks-for)       | a sale made, changed or given up in the store's panel   |
+| [GET /orders](#get-orders)                                  | the orders again, for the daily check                   |
+| [Reading what changed](#reading-what-changed)               | what the store asks to catch up                         |
+| [Trying again](#trying-again)                               | what is repeated, when, and what is not                 |
+| [Errors](#errors)                                           | what the panel says for each answer                     |
+| [Test stores](#test-stores)                                 | which install talks to which store                      |
+| [Simulated store](#simulated-store)                         | develop without a real store                            |
+| [Changing it](#changing-it)                                 | who decides                                             |
 
 ## How it works
 
@@ -51,7 +53,12 @@ missing or wrong field makes the whole answer invalid.
   "name": "Example Store",
   "test": true,
   "currency": "BRL",
-  "limits": { "maxItems": 20, "maxQuantity": 10, "maxDiscountPercent": 50, "linkDays": 30 }
+  "limits": {
+    "maxItems": 20,
+    "maxQuantity": 10,
+    "maxDiscountPercent": 50,
+    "linkDays": 30
+  }
 }
 ```
 
@@ -101,11 +108,18 @@ with the secret of what we send: `webhook-id`, `webhook-timestamp` (seconds) and
   "data": {
     "id": "5b8f3c52-6a1e-4a55-8f1b-0b6f2f3c9f11",
     "version": 3,
-    "contact": { "id": "f2b1…", "name": "Ana Souza", "whatsapp": "5548999990000", "email": null },
+    "contact": {
+      "id": "f2b1…",
+      "name": "Ana Souza",
+      "whatsapp": "5548999990000",
+      "email": null,
+      "conversationUrl": "https://panel.example/c/f2b1…"
+    },
     "items": [{ "variantId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10", "quantity": 2 }],
     "discountCents": 1000,
     "shippingCents": 1500,
-    "received": false
+    "received": false,
+    "renewedAt": null
   }
 }
 ```
@@ -119,18 +133,22 @@ with the secret of what we send: `webhook-id`, `webhook-timestamp` (seconds) and
 - `shippingCents` is left out when none was agreed: the customer chooses and pays it. `0` is free.
 - With `received: true` comes `receivedCents`, which must be the products - discount + agreed shipping.
 - The message never carries a price: the store charges its own.
+- `renewedAt` is when somebody last asked for a new link, here or in the store's panel, or `null`. It stays in the versions after
+  that. A contact that was corrected or joined to another does not change it.
+- `requestId` is the last [request of the store](#sales-the-store-asks-for) applied to the sale. A sale that began here has none.
 
 The **commercial fields** are `items` (in any order), `discountCents`, `shippingCents`, `received` and
 `receivedCents`. What the store does with a new version depends on what changed since the last one it
 accepted:
 
-| What changed                                     | What the store does                                    |
-| ------------------------------------------------ | ------------------------------------------------------ |
-| only `contact`                                   | keeps prices, link and its term; checks no limit again |
-| nothing, and the link still works                | answers with the same link                             |
-| nothing, same `contact.id`, and the link expired | renews the link and the prices                         |
-| a commercial field, before it is paid            | renews the link and the prices                         |
-| a commercial field, after it is paid             | keeps the order and reports `changed_after_order`      |
+| What changed                                   | What the store does                                    |
+| ---------------------------------------------- | ------------------------------------------------------ |
+| only `contact`                                 | keeps prices, link and its term; checks no limit again |
+| nothing, and the link still works              | answers with the same link                             |
+| nothing, another `renewedAt`, the link expired | renews the link and the prices                         |
+| nothing, same `renewedAt`, the link expired    | keeps everything: the link stays expired               |
+| a commercial field, before it is paid          | renews the link and the prices                         |
+| a commercial field, after it is paid           | keeps the order and reports `changed_after_order`      |
 
 While `received` is `true`, each product that was in the last accepted version keeps the price it had there,
 also when its quantity changes or the link expired.
@@ -172,11 +190,17 @@ same way:
     "version": 2,
     "name": "Ana Souza",
     "whatsapp": "5548999990000",
-    "email": "ana@example.com"
+    "email": "ana@example.com",
+    "conversationUrl": "https://panel.example/c/f2b1…"
   }
 }
 ```
 
+- `conversationUrl` opens the contact's latest conversation in the panel, for whoever signs in and may see it. It starts with
+  `https://` and has the domain at which the store calls us with [orders](#orders). It is `null` while the contact has no
+  conversation, and until the first call of the store: from then on the contacts with one are told again. The first conversation
+  makes a new `contact.changed`, and no version of a sale. The address stays the same with later conversations, and still opens
+  after the contact is joined to another one.
 - `name`, `whatsapp` and `email` may be `null`. The data here is the whole contact, and replaces what the store has.
 - `contact.deleted` carries only `id` and `version`: the contact was deleted, or joined to another one. After joining, the one that
   stays is told with its own `contact.changed`, and its sales with it as contact; they may arrive in any order.
@@ -235,7 +259,11 @@ signatures separated by spaces, and one that matches is enough; the clock may di
     "stage": "sent",
     "createdAt": "2026-12-20T15:00:00.000Z",
     "paidAt": "2026-12-20T15:04:00.000Z",
-    "customer": { "name": "Ana Souza", "whatsapp": "5548999990000", "email": "ana@example.com" },
+    "customer": {
+      "name": "Ana Souza",
+      "whatsapp": "5548999990000",
+      "email": "ana@example.com"
+    },
     "items": [
       {
         "variantId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10",
@@ -298,6 +326,168 @@ The store tries again for 3 days, with the same `webhook-id` and a new timestamp
 answer is the same until the order is corrected. Only the `version` says whether an order is new, so a `webhook-id`
 that was refused before may still be accepted.
 
+## Messages the store asks for
+
+Somebody of the store's team clicks, in the store's own panel, and a WhatsApp message leaves from the company's number. It
+is asked at the same address as the [orders](#orders), signed the same way:
+
+```json
+{
+  "type": "message.requested",
+  "timestamp": "2026-12-22T12:00:00.000Z",
+  "data": {
+    "requestId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10",
+    "contact": { "id": "f2b1…", "name": "Ana Souza", "whatsapp": "5548999990000" },
+    "text": "Hi, Ana! Your order is ready to be picked up.",
+    "purpose": "pickup",
+    "saleId": null,
+    "orderNumber": 1042,
+    "requestedBy": "Bia",
+    "requestedById": "user_81"
+  }
+}
+```
+
+- One click is one `requestId`, a UUID, and one message: asking again, also at the same time, answers what happened to it.
+- `timestamp` is the time of the click, the same in every attempt; the signature has the time of the attempt.
+- `text` has 1 to 4096 characters and goes exactly as it came, without a signature. It may have a purchase link: it is in no
+  log and no event, and the link is hidden from the AI models.
+- `purpose` is `sale_link`, `payment_reminder`, `pickup`, `tracking`, `undelivered` or `other`.
+- The contact is found by `id`, then by `whatsapp`, with or without the ninth digit; else it is created. When the two disagree, it
+  goes to the number of our contact. Nothing we already know is replaced.
+- `requestedBy` is shown only to our team, in the conversation. `requestedById`, up to 100 characters, `saleId` and
+  `orderNumber` are kept for the record, and may be left out.
+- It goes by the number of the contact's latest conversation. Without one, by the number an admin chose in **Sales → Store**.
+  If that number is disconnected nothing is sent, and no other is used.
+
+The answer comes within 15 seconds:
+
+```json
+{ "status": "sent", "conversationUrl": "https://panel.example/c/f2b1…" }
+```
+
+| `status` | Means                                                                 |
+| -------- | --------------------------------------------------------------------- |
+| `sent`   | WhatsApp took it                                                      |
+| `queued` | it is on its way; it leaves within 10 minutes of the click, or never  |
+| `failed` | it did not go, and `error` says why; it is never sent again by itself |
+
+| `error`                 | Means                                                                  |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `expired`               | the 10 minutes passed before it could leave                            |
+| `whatsapp_disconnected` | the number was disconnected                                            |
+| `send_error`, `unknown` | it probably did not go: look at the conversation before clicking again |
+| `other`                 | another reason                                                         |
+
+Only a 200 with `status` binds the `requestId`. When no 200 came yet, any other answer means that nothing was done, and the same
+one may be asked again. After silence, or a 200 that was lost, a 503 says only to ask again: the message may exist. A 422
+is for whoever clicked: `{ "error", "message", "field" }`, with `message` in Portuguese and `field` when one is wrong.
+
+| Answer                                   | Means                                                                |
+| ---------------------------------------- | -------------------------------------------------------------------- |
+| 422 `invalid`                            | `field` is missing or wrong                                          |
+| 422 `no_whatsapp`, `not_on_whatsapp`     | there is no number, or WhatsApp does not have it                     |
+| 422 `lookup_limit`                       | 50 new numbers were already looked up today                          |
+| 422 `test_number_only`                   | a [test install](#test-stores) sends only to the numbers of its list |
+| 422 `expired`                            | the click was more than 10 minutes ago                               |
+| 503 `whatsapp_disconnected`              | the number that would send is disconnected, or none was chosen       |
+| 503 `lookup_failed`                      | WhatsApp did not say whether the number exists                       |
+| 503 `store_off`, `store_changed`, `busy` | as for the orders                                                    |
+| 401, 404, 413, 429                       | as for the orders                                                    |
+
+What happens after the answer is told to the store's `POST /events`, signed and tried again as a sale, once an admin turns on
+**Tell the store what happened to each message**. That is done when the store says that it takes it:
+
+```json
+{
+  "type": "message.changed",
+  "timestamp": "2026-12-22T12:03:00.000Z",
+  "data": {
+    "requestId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10",
+    "status": "failed",
+    "error": "expired"
+  }
+}
+```
+
+`status` is `sent` or `failed`. They may arrive in any order, and `sent` always wins: a message given as lost may have left. It
+answers 200 with `{ "applied": true }`. It is not in [what the store reads again](#reading-what-changed): asking the same
+`requestId` gives the state at any moment.
+
+## Sales the store asks for
+
+The store's team registers, changes or gives up a sale in the store's own panel, and it becomes a won deal here. It comes to the
+same address, signed the same way, with the same rules of `requestId`, `timestamp`, `requestedBy` and `requestedById` as the
+[messages](#messages-the-store-asks-for):
+
+```json
+{
+  "type": "sale.requested",
+  "timestamp": "2026-12-22T19:30:00.000Z",
+  "data": {
+    "requestId": "7f0c2b9e-6a51-4d0b-9a3e-2f4f5b1f9c11",
+    "saleId": null,
+    "saleVersion": null,
+    "contact": {
+      "id": null,
+      "name": "Olga Nery",
+      "whatsapp": "5548999990031",
+      "email": "olga@example.com"
+    },
+    "items": [{ "variantId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10", "quantity": 2 }],
+    "discountCents": 1000,
+    "shippingCents": 3000,
+    "received": false,
+    "receivedCents": null,
+    "requestedBy": "Bia",
+    "requestedById": "op_17"
+  }
+}
+```
+
+**A new sale** has `saleId: null`.
+
+- The contact is found by `id`, then by `whatsapp`, with or without the ninth digit, then by `email`; else it is created. Only what is
+  empty in it is filled. An `email` alone needs the e-mail field chosen on the store page.
+- The deal is won, has no owner, and is in the first stage of the default pipeline. No bot and no message comes from it.
+- The products, their names and prices come from `/info` and `/products`, which the store must be able to answer while it waits. The largest
+  discount is the one of `/info`; what an agent may do here does not count.
+- `sold_out` and `not_for_sale` only refuse a new sale with `received: false`. `available: null` never ends.
+
+**A change** has `saleId` and `saleVersion`, the newest version on the screen where somebody clicked.
+
+- It replaces products, discount, shipping and money received, always makes a new version and sets `renewedAt`. The contact is filled, never
+  changed.
+- When products, discount, shipping, money received or the status changed after `saleVersion`, it is 422 `sale_changed`. A new contact or a
+  new link does not count.
+- No stock refuses it, and a product that was already in the sale may be gone from the store.
+- `receivedCents` is kept as it came.
+
+It answers 200 with `{ "sale": … }`, the `data` that `sale.won` has. The `sale.won` goes by the queue too, and may arrive before the answer.
+The same `requestId` again answers the sale as it is now, also with an old `saleVersion`.
+
+**Giving up** is `sale.loss_requested`, with `requestId`, `saleId`, `requestedBy` and `requestedById`. It answers 200
+`{ "applied": true }`, also when the sale was already lost, and one `sale.lost` goes by the queue. A deal that somebody reopened here
+stays open. To undo it, reopen the deal here.
+
+| Answer                         | Means                                                    |
+| ------------------------------ | -------------------------------------------------------- |
+| 422 `invalid`                  | `field` is missing or wrong, or above a limit of `/info` |
+| 422 `sale_not_found`           | no sale of this store has this `saleId`                  |
+| 422 `sale_not_won`             | the deal was reopened, lost or deleted                   |
+| 422 `sale_changed`             | it changed after `saleVersion`: read it again            |
+| 422 `sale_already_paid`        | its order is paid                                        |
+| 422 `unknown_variant`          | the product is not in `/products`                        |
+| 422 `sold_out`, `not_for_sale` | see above; `message` names the product                   |
+| 422 `discount_too_high`        | above `maxDiscountPercent`                               |
+| 422 `ambiguous_contact`        | two contacts have this e-mail, and no `whatsapp` came    |
+| 503 `store_unavailable`        | `/info` or `/products` did not answer well in 5 seconds  |
+| 503 `store_off`                | the store, or the sending of won deals, is off           |
+| 503 `store_changed`, `busy`    | as for the orders                                        |
+| 401, 404, 413, 429             | as for the orders                                        |
+
+After any of these nothing was done, except after silence or a lost 200, when the same `requestId` tells.
+
 ## GET /orders
 
 SuperBaileys checks the orders once a day, so one whose message was lost is still found. It asks what changed since
@@ -339,7 +529,13 @@ Authorization: Bearer <our read key>
     {
       "type": "contact.changed",
       "timestamp": "2026-12-22T12:00:00.000Z",
-      "data": { "id": "f2b1…", "version": 2, "name": "Ana Souza", "whatsapp": null, "email": null }
+      "data": {
+        "id": "f2b1…",
+        "version": 2,
+        "name": "Ana Souza",
+        "whatsapp": null,
+        "email": null
+      }
     }
   ],
   "next": "1043"
@@ -397,7 +593,8 @@ What the panel says when it cannot read the store:
 ## Test stores
 
 A SuperBaileys install with `STORE_MODE=test` talks only to stores with `"test": true`, and any other
-only to stores with `"test": false`. It is checked on every read, so the two never mix.
+only to stores with `"test": false`. It is checked on every read, so the two never mix. A test install sends the
+[messages the store asks for](#messages-the-store-asks-for) only to the numbers listed in **Sales → Store**.
 
 ## Simulated store
 
@@ -412,7 +609,9 @@ prices, refuse one sale, have a sale paid or its link expired, or keep an order 
 
 To receive its orders, start it again with a port and the address that the panel shows:
 `pnpm store:sim 3900 http://localhost:3000/api/stores/<id>/events`. Then opening the purchase link pays the
-sale, and `/comprar` buys on its site; both tell the order. It also reads what changed here every 30 seconds.
+sale, and `/comprar` buys on its site; both tell the order. `/mensagem?para=<number>&texto=<text>` asks for a WhatsApp message.
+`/vender?para=<number>&nome=<name>` asks for a sale, with `venda=<id>&versao=<n>` it changes one, and with `desistir=<id>` it gives one
+up. It also reads what changed here every 30 seconds.
 
 ## Changing it
 

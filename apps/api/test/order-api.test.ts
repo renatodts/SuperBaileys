@@ -227,6 +227,31 @@ describe('the address the store calls', () => {
     });
   });
 
+  it('learns the domain it is called at from a signed message only (77 criterion 3)', async () => {
+    const heard = async () =>
+      (await withSystem(owner.db, (tx) => tx.select().from(schema.stores)))[0]?.panelHeard;
+    const at = (host: string, proto = 'https') => ({
+      headers: { 'x-forwarded-host': host, 'x-forwarded-proto': proto },
+    });
+    const other = `whsec_${Buffer.alloc(32, 7).toString('base64')}`;
+    await withSystem(owner.db, (tx) =>
+      tx.insert(schema.agencies).values({ name: 'Z', slug: 'z', domain: 'z.example' }),
+    );
+    await withSystem(owner.db, (tx) =>
+      tx.insert(schema.companies).values({ agencyId: id.agency, name: 'S', domain: 's.example' }),
+    );
+    expect((await send({}, { ...at('evil.example'), secret: other })).status).toBe(401);
+    await send(sim.order(), at('panel.example', 'http'));
+    await send(sim.order(), at('localhost'));
+    await send(sim.order(), at('z.example'));
+    await send(sim.order(), at('s.example')); // another company of the same agency (80)
+    expect(await heard()).toBeNull();
+    await send(sim.order(), at('panel.example'));
+    expect(await heard()).toBe('https://panel.example');
+    await send({ hello: 1 }, { ...at('other.example'), type: 'other.event' });
+    expect(await heard()).toBe('https://other.example');
+  });
+
   it('refuses a wrong, late or missing signature, and says so to the admin (1, 6)', async () => {
     const o = sim.order();
     const other = `whsec_${Buffer.alloc(32, 7).toString('base64')}`;

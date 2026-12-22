@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_MASTER_EMAIL, E2E_PASSWORD } from '../fixtures.js';
 
-// 78-company-brand: the brand of a company in Settings › Brand and domain, and the invitation that carries it.
+// 80-company-brand: the brand of a company in Settings › Brand and domain, and the invitation that carries it.
 
 async function login(page: Page, email: string) {
   const res = await page.request.post('/api/auth/login', {

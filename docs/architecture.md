@@ -33,7 +33,7 @@ flowchart LR
 ```
 
 1. Only `apps/web` is published; it renders pages and proxies `/api/*` (AD-017).
-2. `apps/api` serves REST and Server-Sent Events (`GET /events`), migrates on boot, runs ffmpeg (the worker also has ffmpeg, to convert audio for transcription, AD-056).
+2. `apps/api` serves REST and Server-Sent Events (`GET /events`), migrates on boot, runs ffmpeg (the worker also has ffmpeg, to convert audio for transcription, AD-056, and photos for the AI, AD-096).
 3. Postgres holds everything; request paths use the runtime role `superbaileys_app` under RLS (AD-003).
 4. Redis carries BullMQ queues, the realtime channel `rt:events`, locks `wa:lock:<numberId>` and nudges `wa:control`.
 5. S3 (SeaweedFS in compose) holds media and logos, private (AD-004, AD-020).
@@ -160,7 +160,7 @@ flowchart TD
    The turn's actions wait in `bot_runs.state.pending` and are committed by the send step of its
    last message; a customer message re-evaluates a planned AI reply (AD-072). Deferred MCP writes
    run as a `bot.mcp` job on `bot-ai`.
-5. Job id `bot-ai-<runId>-<turn>`; with `transcribe` (AD-046), the only queues that call a model (AD-036). A turn waits up to 30 s while the newest audio is still being stored or transcribed, and the agent reads a transcribed audio as its text behind an audio marker.
+5. Job id `bot-ai-<runId>-<turn>`; with `transcribe` (AD-046), the only queues that call a model (AD-036). A turn waits up to 30 s while the newest audio is still being stored or transcribed, and the agent reads a transcribed audio as its text behind an audio marker. An agent that reads images (AD-096) waits the same for a photo; the worker makes it a small JPEG that goes only to the provider.
 6. Loop: model call, tools, call again until text or a route call; budget per company (AD-034).
 7. Tools and limits: AD-038.
 8. Re-checks the run under lock, so a stale or retried turn changes nothing.
@@ -331,7 +331,7 @@ flowchart LR
 Details and runbook: [AD-030](decisions.md#infra-deploy-and-tests) and
 [Coolify deployment](self-hosting.md#continuous-deployment-coolify).
 
-Domains of companies and agencies (AD-067, AD-098), optional and separate from the deploy above: hosts Traefik does not know pass,
+Domains of companies and agencies (AD-067, AD-100), optional and separate from the deploy above: hosts Traefik does not know pass,
 still encrypted, to a Caddy (`infra/coolify/edge.yml`; on a plain Docker host the compose profile
 `domains` puts it in front instead). It asks the api `GET /internal/tls-allowed` before it gets a certificate,
 then forwards to web. Setup: [agency domain](self-hosting.md#agency-domain-white-label).

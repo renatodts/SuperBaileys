@@ -24,6 +24,7 @@ import { useT } from '../../i18n';
 import { ErrorLine, Hint } from '../../ui';
 import { ContactsCard } from './contacts-card';
 import { EventsCard } from './events-card';
+import { MessagesCard } from './messages-card';
 import { OrdersCard } from './orders-card';
 import { SalesCard } from './sales-card';
 
@@ -48,6 +49,7 @@ export function StoreSettings({
   const [orders, setOrders] = useState<OrdersStatus | null>(null);
   const [contacts, setContacts] = useState<StoreContacts | null>(null);
   const [check, setCheck] = useState<CheckStatus | null>(null);
+  const [test, setTest] = useState(false);
   const [failed, setFailed] = useState(false);
   const shown = useRef(companyId);
   shown.current = companyId;
@@ -59,6 +61,7 @@ export function StoreSettings({
     try {
       const r = await api<{
         store: StoreView | null;
+        mode: 'test' | 'production';
         queue: StoreQueue | null;
         contacts: StoreContacts | null;
         orders: OrdersStatus | null;
@@ -66,6 +69,7 @@ export function StoreSettings({
       }>(`/stores?companyId=${companyId}`);
       if (ticket !== latest.current) return;
       setStore(r.store);
+      setTest(r.mode === 'test');
       setQueue(r.queue);
       setOrders(r.orders);
       setCheck(r.check);
@@ -124,6 +128,7 @@ export function StoreSettings({
           key={companyId}
           companyId={companyId}
           store={store}
+          test={test}
           queue={queue}
           orders={orders}
           contacts={contacts}
@@ -149,6 +154,7 @@ const NO_SECRETS: Record<StoreSecret, string> = {
 function Connection({
   companyId,
   store,
+  test: testInstall,
   queue,
   orders,
   contacts,
@@ -158,6 +164,7 @@ function Connection({
 }: {
   companyId: string;
   store: StoreView | null;
+  test: boolean;
   queue: StoreQueue | null;
   orders: OrdersStatus | null;
   contacts: StoreContacts | null;
@@ -331,6 +338,14 @@ function Connection({
           queue={queue}
           onStore={(s) => onStore(companyId, s)}
           reload={reload}
+        />
+      )}
+      {store && (
+        <MessagesCard
+          companyId={companyId}
+          store={store}
+          test={testInstall}
+          onStore={(s) => onStore(companyId, s)}
         />
       )}
       {store && <ContactsCard store={store} contacts={contacts} reload={reload} />}

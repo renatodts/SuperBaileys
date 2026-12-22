@@ -23,7 +23,7 @@ console.log(`Secret of what the store sends: ${SIM_RECEIVE_SECRET}`);
 console.log(`Our read key: ${SIM_FEED_KEY}`);
 console.log(
   notify
-    ? `Orders are told to ${notify}: open a purchase link to pay it, or ${new URL('/comprar', sim.baseUrl)} to buy on the site`
+    ? `Orders are told to ${notify}: open a purchase link to pay it, or ${new URL('/comprar', sim.baseUrl)} to buy on the site. ${new URL('/mensagem?para=5548999990000', sim.baseUrl)} asks for a WhatsApp message`
     : 'Give the address of the store page after the port to have orders told to it',
 );
 console.log(

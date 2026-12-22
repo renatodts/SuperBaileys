@@ -22,7 +22,7 @@ import { AddButton, Rows } from './parts';
 const errorOf = (tr: Translate, err: unknown) =>
   queueErrorText(tr, err instanceof ApiError ? err.code : undefined);
 
-/** Service › Queues (58-inbox-queues criterion 1, 79-settings-page criterion 14). */
+/** Service › Queues (58-inbox-queues criterion 1, 82-settings-page criterion 14). */
 export function QueuesAdmin({ companyId }: { companyId: string }) {
   const tr = useT();
   const [list, setList] = useState<Queue[] | null>(null);

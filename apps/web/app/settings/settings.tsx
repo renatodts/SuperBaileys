@@ -48,7 +48,7 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
   },
 };
 
-/** The settings page (79-settings-page, AD-099): one category, its company and its tabs. */
+/** The settings page (82-settings-page, AD-102): one category, its company and its tabs. */
 export function Settings({
   me: initial,
   section: sectionId,

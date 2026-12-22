@@ -120,7 +120,7 @@ export const companies = pgTable(
     aiAutofill: boolean('ai_autofill').notNull().default(true),
     /** The agency's first company (45-default-org door 1): at most one per agency. */
     isDefault: boolean('is_default').notNull().default(false),
-    /** The company's own brand and host (78-company-brand door 1), the same shapes as the agency's. */
+    /** The company's own brand and host (80-company-brand door 1), the same shapes as the agency's. */
     branding: jsonb('branding').notNull().default(sql`'{}'::jsonb`),
     domain: text('domain'),
     domainSetup: jsonb('domain_setup'),
@@ -276,7 +276,7 @@ export const userSessions = pgTable(
   'user_sessions',
   {
     /**
-     * Set when the session began on a company's domain (78-company-brand door 5): it is worth
+     * Set when the session began on a company's domain (80-company-brand door 5): it is worth
      * nothing on any other host, whoever answers for that domain later.
      */
     companyId: uuid('company_id').references(() => companies.id, { onDelete: 'cascade' }),
@@ -465,6 +465,7 @@ export const conversations = pgTable(
     uniqueIndex('conversations_number_contact_key').on(t.waNumberId, t.contactId),
     uniqueIndex('conversations_number_group_key').on(t.waNumberId, t.groupId),
     uniqueIndex('conversations_id_tenant_key').on(t.id, t.agencyId, t.companyId),
+    index('conversations_contact_idx').on(t.contactId),
     index('conversations_list_idx').on(t.agencyId, t.status, t.lastMessageAt),
     index('conversations_queue_idx').on(t.queueId, t.status, t.lastMessageAt),
     index('conversations_auto_assigned_idx')
@@ -952,6 +953,16 @@ export const stores = pgTable(
     /** The last position given to a change, and when the store last read them (72 door 2). */
     feedPosition: bigint('feed_position', { mode: 'number' }).notNull().default(0),
     feedReadAt: timestamp('feed_read_at', { withTimezone: true }),
+    /** `https://<domain>` the store called us at last (AD-097). */
+    panelHeard: text('panel_heard'),
+    /** The one its contacts are told with: the sweep makes it `panel_heard` and tells them again. */
+    panelOrigin: text('panel_origin'),
+    /** Sends what the store asks to a contact without a conversation (AD-098); null = nobody chose. */
+    defaultNumberId: uuid('default_number_id'),
+    /** With a test store, the only numbers that receive what it asks: digits with the country code. */
+    testNumbers: text('test_numbers').array().notNull().default(sql`'{}'::text[]`),
+    /** The store is told what happened to messages it asked from then on; null = it is not. */
+    tellMessagesSince: timestamp('tell_messages_since', { withTimezone: true }),
     /** The last message with a good signature (73-store-check criterion 8). */
     heardAt: timestamp('heard_at', { withTimezone: true }),
     /** Where the check of the orders goes on from; null = from the beginning. */
@@ -1056,6 +1067,13 @@ export const dealSales = pgTable(
     /** SHA-256 of the link, to find it in a text without opening it. */
     linkHash: text('link_hash'),
     answeredAt: timestamp('answered_at', { withTimezone: true }),
+    /** The last request of the store's panel applied to it (79-store-sales); none when it began here. */
+    requestId: uuid('request_id'),
+    /** When somebody last asked for a new link. */
+    renewedAt: timestamp('renewed_at', { withTimezone: true }),
+    /** As `shape`, without the contact; `changed_version` is the version that last changed it. */
+    termsShape: text('terms_shape'),
+    changedVersion: integer('changed_version').notNull().default(1),
     ...feedColumns(),
   },
   (t) => [
@@ -1099,6 +1117,81 @@ export const storeContacts = pgTable(
   (t) => [
     index('store_contacts_due_idx').on(t.storeId, t.nextAt).where(sql`settled_version < version`),
     index('store_contacts_feed_idx').on(t.storeId, t.feedPosition),
+  ],
+);
+
+/**
+ * A WhatsApp message the store asked for (78-store-messages, AD-098). It outlives the message: the same
+ * `request_id` is always answered with what happened to it. Its text is only in `messages`.
+ */
+export const storeMessages = pgTable(
+  'store_messages',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    storeId: uuid('store_id').notNull(),
+    requestId: uuid('request_id').notNull(),
+    chatMessageId: uuid('chat_message_id').notNull(),
+    /** Of the contract, only for the record: a deal's id that may not be ours. */
+    purpose: text('purpose').notNull(),
+    saleId: text('sale_id'),
+    orderNumber: bigint('order_number', { mode: 'number' }),
+    requestedBy: text('requested_by').notNull(),
+    /** The store's own id of who clicked; never read here. */
+    requestedById: text('requested_by_id'),
+    /** Hashes of the addresses in the text, which no model may read. */
+    linkHashes: text('link_hashes').array().notNull().default(sql`'{}'::text[]`),
+    /** `queued`, `sent` or `failed`; written by the trigger on `messages`. */
+    status: text('status').notNull().default('queued'),
+    error: text('error'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    /** The queue of `message.changed`, as in `deal_sales`: the first version has nothing to tell. */
+    version: integer('version').notNull().default(1),
+    settledVersion: integer('settled_version').notNull().default(1),
+    messageId: uuid('message_id').notNull().defaultRandom(),
+    attempts: integer('attempts').notNull().default(0),
+    nextAt: timestamp('next_at', { withTimezone: true }).defaultNow(),
+    failingSince: timestamp('failing_since', { withTimezone: true }),
+    triedAt: timestamp('tried_at', { withTimezone: true }),
+    code: text('code'),
+    field: text('field'),
+    startedAt: timestamp('started_at', { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    uniqueIndex('store_messages_request_key').on(t.storeId, t.requestId),
+    uniqueIndex('store_messages_chat_key').on(t.chatMessageId),
+    index('store_messages_due_idx').on(t.storeId, t.nextAt).where(sql`settled_version < version`),
+    index('store_messages_waiting_idx').on(t.expiresAt).where(sql`status = 'queued'`),
+    index('store_messages_links_idx').on(t.companyId).where(sql`link_hashes <> '{}'`),
+  ],
+);
+
+/**
+ * A sale, or the end of one, that somebody asked for in the store's panel (79-store-sales): one row for each
+ * request that was applied. It outlives its deal, so a repeat never makes another.
+ */
+export const storeRequests = pgTable(
+  'store_requests',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    storeId: uuid('store_id').notNull(),
+    requestId: uuid('request_id').notNull(),
+    /** `create`, `change` or `loss`. */
+    kind: text('kind').notNull(),
+    dealId: uuid('deal_id').notNull(),
+    requestedBy: text('requested_by').notNull(),
+    /** The store's own id of who clicked; never read here. */
+    requestedById: text('requested_by_id'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('store_requests_request_key').on(t.storeId, t.requestId),
+    index('store_requests_deal_idx').on(t.dealId, t.createdAt),
   ],
 );
 
@@ -1389,6 +1482,10 @@ export const aiConnections = pgTable(
     monthlyAudioMinutesPerCompany: integer('monthly_audio_minutes_per_company')
       .notNull()
       .default(300),
+    /** Models a master marked as accepting images (76-ai-vision door 1, AD-096). */
+    imageModels: text('image_models').array().notNull().default(sql`'{}'::text[]`),
+    /** Models the provider itself said accept images, from its last answer (76-ai-vision door 1). */
+    knownImageModels: text('known_image_models').array().notNull().default(sql`'{}'::text[]`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1419,6 +1516,8 @@ export const aiAgents = pgTable(
       .$type<{ fields: string[]; tags: string[] }>()
       .notNull()
       .default({ fields: [], tags: [] }),
+    /** "Read images": customers' photos go to the connection's provider (76-ai-vision door 1). */
+    readImages: boolean('read_images').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -824,7 +824,7 @@ export interface CompanyItem {
   members: number;
   /** The agency's first company (45-default-org criterion 7). */
   isDefault: boolean;
-  /** Where its people sign in: its own domain, else the agency's (78-company-brand criterion 9). */
+  /** Where its people sign in: its own domain, else the agency's (80-company-brand criterion 9). */
   linkDomain: string | null;
 }
 

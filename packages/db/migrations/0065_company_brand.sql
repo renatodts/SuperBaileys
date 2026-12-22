@@ -4,7 +4,7 @@ ALTER TABLE "companies" ADD COLUMN "domain_setup" jsonb;--> statement-breakpoint
 ALTER TABLE "user_sessions" ADD COLUMN "company_id" uuid;--> statement-breakpoint
 ALTER TABLE "user_sessions" ADD CONSTRAINT "user_sessions_company_id_companies_id_fk" FOREIGN KEY ("company_id") REFERENCES "public"."companies"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "companies_domain_key" ON "companies" USING btree (lower("domain"));--> statement-breakpoint
--- A company's own brand and domain (78-company-brand, AD-098).
+-- A company's own brand and domain (80-company-brand, AD-100).
 -- One host belongs to one agency or one company: the unique indexes decide inside each table, this
 -- trigger between the two. It runs as the owner because the writer may not see the other row, and
 -- the lock on the host makes the second of two writers wait for the first.

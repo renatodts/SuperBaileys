@@ -29,7 +29,7 @@ import { useT } from '../i18n';
 import { ConfirmButton, ConfirmDialog, ErrorLine, Modal, useRunner } from '../ui';
 import { AddButton, Rows, useSettings } from './parts';
 
-// People (its team and its invitations) and Agency › Masters (79-settings-page criteria 8-10, 12).
+// People (its team and its invitations) and Agency › Masters (82-settings-page criteria 8-10, 12).
 
 interface Invitation {
   id: string;

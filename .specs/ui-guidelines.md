@@ -49,12 +49,12 @@ Added by 37-mobile-drawer (AD-054), at Renato's request: the bottom bar had too 
    edge touch inside a box scrolled away from its start does not open the drawer.
 4. Items are at least 44 px tall and show their full label. The page behind does not scroll.
 5. A new main area is a new `navItems` entry, never a second menu. The one exception is Settings
-   (AD-099): its own menu of categories, beside the content or in a drawer opened by the button that
+   (AD-102): its own menu of categories, beside the content or in a drawer opened by the button that
    names the current category. That drawer has no swipe, which belongs to the main menu.
 
 ## Settings
 
-Added by 79-settings-page (AD-099), approved by Renato on 2026-12-22 after he refused a menu of 13 items.
+Added by 82-settings-page (AD-102), approved by Renato on 2026-12-22 after he refused a menu of 13 items.
 
 1. Few categories, tabs inside. A new setting goes into a tab that exists; a new tab needs a name that
    says what is in it; a new category needs a subject that none of the others has.

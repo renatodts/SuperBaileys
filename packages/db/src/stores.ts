@@ -6,9 +6,10 @@ import { audit } from './accounts.js';
 import type { AiActor } from './ai.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
-import { companies, customFields, dealSales, stores } from './schema.js';
+import { normalizePhone } from './phone.js';
+import { companies, customFields, dealSales, stores, waNumbers } from './schema.js';
 import { CHECK_NOW, NEW_ADDRESS } from './store-check.js';
-import { retellEmails } from './store-contacts.js';
+import { retellContacts } from './store-contacts.js';
 import { CONTACTS, TRY_NOW, unsettled } from './store-outbox.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
@@ -50,6 +51,17 @@ export interface StoreView {
     /** The store's own limit; null until a good read says it. */
     maxDiscountPercent: number | null;
   };
+  messages: StoreMessageRules;
+}
+
+/** What the store's panel may ask (78-store-messages). */
+export interface StoreMessageRules {
+  /** Sends to a contact without a conversation. */
+  defaultNumberId: string | null;
+  /** With a test store, the only numbers that receive. */
+  testNumbers: string[];
+  /** The store is told what became of each message; only when it says that it takes that. */
+  tellMessages: boolean;
 }
 
 export interface StoreRules {
@@ -151,9 +163,10 @@ export async function storeToFeed(
   tx: Tx,
   cipher: AuthCipher,
   id: string,
-): Promise<{ active: boolean; feedKey: string | null } | null> {
+): Promise<{ active: boolean; feedKey: string | null; panelHeard: string | null } | null> {
   const [row] = await tx.select().from(stores).where(eq(stores.id, id));
-  return row ? { active: row.active, feedKey: open(cipher, row, 'feedKey') } : null;
+  if (!row) return null;
+  return { active: row.active, feedKey: open(cipher, row, 'feedKey'), panelHeard: row.panelHeard };
 }
 
 /** What a message of the store is checked with (71-store-orders criterion 1). */
@@ -180,6 +193,13 @@ const view = (r: Row): StoreView => ({
     emailField: r.emailField,
     maxDiscountPercent: limitsOf(r)?.maxDiscountPercent ?? null,
   },
+  messages: messageRulesOf(r),
+});
+
+const messageRulesOf = (r: Row): StoreMessageRules => ({
+  defaultNumberId: r.defaultNumberId,
+  testNumbers: r.testNumbers,
+  tellMessages: r.tellMessagesSince !== null,
 });
 
 /** The limits of the last good read of the store. */
@@ -322,7 +342,15 @@ export async function updateStore(
       ...Object.fromEntries(cleared.map((key) => [key, null])),
       ...(addressChanged ? { active: false, ...(await stopSending(tx, id)) } : {}),
       // after the lock: a sale that began in the other store is always older than this
-      ...(moved ? { siteSince: sql`clock_timestamp()`, limits: null } : {}),
+      ...(moved
+        ? {
+            siteSince: sql`clock_timestamp()`,
+            limits: null,
+            panelHeard: null,
+            panelOrigin: null,
+            tellMessagesSince: null,
+          }
+        : {}),
       ...NO_HOLD,
       ...(addressChanged ? NEW_ADDRESS : {}),
       ...(addressChanged || typed.readKey ? CHECK_NOW : {}),
@@ -504,7 +532,7 @@ export async function updateStoreRules(
     .set({ ...next, updatedAt: new Date() })
     .where(eq(stores.id, id))
     .returning();
-  if (next.emailField !== now.emailField) await retellEmails(tx, id, row.companyId);
+  if (next.emailField !== now.emailField) await retellContacts(tx, id, row.companyId);
   await audit(tx, a, {
     agencyId: row.agencyId,
     companyId: row.companyId,
@@ -512,6 +540,73 @@ export async function updateStoreRules(
     targetType: 'store',
     targetId: id,
     detail: { changes },
+  });
+  return view(after as Row);
+}
+
+// ------------------------------------------------------------------ messages the store asks for (AD-098)
+
+/** Numbers one list holds: it is for the people who test. */
+export const TEST_NUMBERS_MAX = 50;
+
+/** `PATCH /stores/:id/messages` (78-store-messages criteria 6-8). */
+export async function updateStoreMessageRules(
+  tx: Tx,
+  a: AiActor,
+  cipher: AuthCipher,
+  id: string,
+  input: { [K in keyof StoreMessageRules]?: StoreMessageRules[K] | undefined },
+): Promise<StoreView> {
+  const row = await lockStore(tx, a, id);
+  const now = messageRulesOf(row);
+  if (input.defaultNumberId) {
+    const [n] = await tx
+      .select({ companyId: waNumbers.companyId })
+      .from(waNumbers)
+      .where(eq(waNumbers.id, input.defaultNumberId));
+    if (n?.companyId !== row.companyId) throw bad('defaultNumberId');
+  }
+  let testNumbers = now.testNumbers;
+  if (input.testNumbers) {
+    const read = input.testNumbers.map((n) => normalizePhone(n));
+    if (read.some((n) => n === null) || read.length > TEST_NUMBERS_MAX) throw bad('testNumbers');
+    testNumbers = [...new Set(read as string[])];
+  }
+  const next: StoreMessageRules = {
+    defaultNumberId:
+      input.defaultNumberId === undefined ? now.defaultNumberId : input.defaultNumberId,
+    testNumbers,
+    tellMessages: input.tellMessages ?? now.tellMessages,
+  };
+  // a result nobody could sign would hold everything else that goes to the store
+  if (next.tellMessages && !now.tellMessages && !open(cipher, row, 'sendSecret')) {
+    throw new InboxError(409, 'store_secret_required');
+  }
+  const changed = (Object.keys(next) as (keyof StoreMessageRules)[]).filter(
+    (k) => JSON.stringify(next[k]) !== JSON.stringify(now[k]),
+  );
+  if (changed.length === 0) return view(row);
+  const [after] = await tx
+    .update(stores)
+    .set({
+      defaultNumberId: next.defaultNumberId,
+      testNumbers: next.testNumbers,
+      // only what is asked from now on is told
+      ...(changed.includes('tellMessages')
+        ? { tellMessagesSince: next.tellMessages ? sql`clock_timestamp()` : null }
+        : {}),
+      updatedAt: new Date(),
+    })
+    .where(eq(stores.id, id))
+    .returning();
+  // which settings, never the numbers of people
+  await audit(tx, a, {
+    agencyId: row.agencyId,
+    companyId: row.companyId,
+    action: 'store.messages',
+    targetType: 'store',
+    targetId: id,
+    detail: { changed, tellMessages: next.tellMessages },
   });
   return view(after as Row);
 }
@@ -600,10 +695,13 @@ export const lockOwnStore = lockStore;
 /** What a message to the store needs; a secret is null when it can no longer be opened. */
 export interface StoreToSend extends StoreToRead {
   sendSecret: string | null;
+  /** The store calls another domain now: its contacts are to be told again (AD-097). */
+  panelMoved: boolean;
 }
 
 export const toSend = (cipher: AuthCipher, row: Row): StoreToSend => ({
   ...toRead(cipher, row),
+  panelMoved: row.panelHeard !== row.panelOrigin,
   sendSecret: open(cipher, row, 'sendSecret'),
 });
 

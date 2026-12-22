@@ -58,6 +58,7 @@ const catalog = (...products: StoreProduct[]): StoreCatalog => ({
 });
 const sale = (over: Partial<DealSale> = {}): DealSale => ({
   won: true,
+  asked: { created: null, lost: null },
   status: 'settled',
   code: null,
   field: null,
@@ -358,6 +359,11 @@ describe('refusals and history', () => {
     };
     expect(audit('store.rules', { changes: rules })).toContain(
       'desconto dos atendentes de 10% para 20%; atendentes podem marcar dinheiro como recebido; campo do e-mail de nenhum para mail',
+    );
+    // 78-store-messages: which settings, never the numbers
+    const changed = ['testNumbers', 'tellMessages'];
+    expect(audit('store.messages', { changed, tellMessages: true })).toContain(
+      'mudou as mensagens da loja (números de teste; a loja é avisada de cada mensagem)',
     );
   });
 });

@@ -7,7 +7,7 @@ import { useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Modal, useRunner } from '../ui';
 import { AddButton, type Company, Rows, useNotice, useSettings } from './parts';
 
-/** Agency › Companies (79-settings-page criterion 11). */
+/** Agency › Companies (82-settings-page criterion 11). */
 export function Companies() {
   const tr = useT();
   const router = useRouter();

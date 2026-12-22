@@ -723,10 +723,11 @@ async function giveNext(
         where m.conversation_id = c.id and m.direction = 'out' and m.author_type = 'bot'
           and m.status = 'pending' and m.payload ? 'botSay'
           and (m.payload->'botSay'->>'dueAt')::timestamptz > ${overdue}::timestamptz)
-      -- answered on the business phone (criterion 21)
+      -- answered on the business phone (criterion 21); what the store sent answers nobody
       and coalesce((
         select m.author_type <> 'phone' from messages m
         where m.conversation_id = c.id and m.direction <> 'internal' and ${notAutomatic(sql`m.payload`)}
+          and not (m.payload ? 'store')
         order by m.created_at desc, m.id desc limit 1), true)
     order by c.last_message_at, c.id
     limit 1 for update of c skip locked`);

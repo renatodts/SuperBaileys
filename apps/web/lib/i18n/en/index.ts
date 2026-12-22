@@ -30,6 +30,8 @@ import { skills } from './skills';
 import { store } from './store';
 import { storeContacts } from './store-contacts';
 import { storeEvents } from './store-events';
+import { storeMessages } from './store-messages';
+import { storeSales } from './store-sales';
 import { team } from './team';
 import { transcription } from './transcription';
 import { ui } from './ui';
@@ -69,6 +71,8 @@ export const en = {
   store,
   storeContacts,
   storeEvents,
+  storeMessages,
+  storeSales,
   team,
   transcription,
   ui,

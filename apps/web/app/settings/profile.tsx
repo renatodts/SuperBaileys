@@ -8,7 +8,7 @@ import { useT } from '../i18n';
 import { ErrorLine, Hint, useRunner } from '../ui';
 import { useNotice, useSettings } from './parts';
 
-// My profile (05-accounts criterion 31; 79-settings-page criterion 17).
+// My profile (05-accounts criterion 31; 82-settings-page criterion 17).
 
 /** The person's name and the language of the panel. */
 export function Details() {

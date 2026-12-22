@@ -432,8 +432,36 @@
     {
       "idx": 61,
       "version": "7",
-      "when": 1797969443195,
-      "tag": "0061_company_brand",
+      "when": 1797963278254,
+      "tag": "0061_ai_vision",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797972221637,
+      "tag": "0062_store_conversation_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797972489198,
+      "tag": "0063_store_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797972552224,
+      "tag": "0064_store_sales_asked",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1797975524873,
+      "tag": "0065_company_brand",
       "breakpoints": true
     }
   ]

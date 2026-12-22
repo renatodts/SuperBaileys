@@ -8,7 +8,7 @@ import { NoCompany } from '../ui';
 import { Icon } from '../visual';
 import type { OneTimeLink } from './link-holder';
 
-// What the tabs of Settings share (79-settings-page): the page's state, the place of a tab's main
+// What the tabs of Settings share (82-settings-page): the page's state, the place of a tab's main
 // action, and the one kind of list.
 
 export interface Company {
@@ -17,7 +17,7 @@ export interface Company {
   status: 'active' | 'archived';
   members: number;
   isDefault: boolean;
-  /** Where its people sign in: its own domain, else the agency's (78-company-brand). */
+  /** Where its people sign in: its own domain, else the agency's (80-company-brand). */
   linkDomain: string | null;
 }
 

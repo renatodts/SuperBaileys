@@ -15,7 +15,7 @@ describe('navItems (37-mobile-drawer criterion 15)', () => {
   it('gives an agent the four working pages', () => {
     expect(labels(agent)).toEqual(['Conversas', 'Contatos', 'Vendas', 'Números']);
   });
-  it('adds Bots and one Settings for a team manager (79-settings-page criterion 1)', () => {
+  it('adds Bots and one Settings for a team manager (82-settings-page criterion 1)', () => {
     const manager = ['Conversas', 'Contatos', 'Vendas', 'Números', 'Bots', 'Configurações'];
     expect(labels({ ...agent, canManageTeam: true })).toEqual(manager);
     expect(labels({ ...agent, canManageTeam: true, isSuperAdmin: true })).toEqual(manager);
@@ -60,7 +60,7 @@ describe('activeAgencyName (criterion 21)', () => {
   });
 });
 
-describe('placeName (78-company-brand criterion 14)', () => {
+describe('placeName (80-company-brand criterion 14)', () => {
   it('names the company only on a domain with its brand', () => {
     const me = {
       agencies: [{ id: 'a', name: 'Agência' }],

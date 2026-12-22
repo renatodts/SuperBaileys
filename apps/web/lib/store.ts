@@ -1,6 +1,7 @@
 import { dateTimeText } from './dates';
 import type { MessageKey, Translate } from './i18n';
 import { moneyLabel } from './sales';
+import { messageRulesText } from './store-messages';
 
 // The company's online store and its products on a deal (69-store-products): browser-side types and
 // presentation helpers. The api decides what a save may do; this only shows it before.
@@ -23,6 +24,8 @@ export interface StoreView {
     /** The store's own limit; null until a good read says it. */
     maxDiscountPercent: number | null;
   };
+  /** What the store's panel may ask (78-store-messages). */
+  messages: { defaultNumberId: string | null; testNumbers: string[]; tellMessages: boolean };
 }
 
 export type StoreTest =
@@ -165,6 +168,8 @@ export function checkText(
 function invalidStoreText(tr: Translate, body: Record<string, unknown>): string {
   if (body.field === 'agentDiscountPercent') return tr('sale.invalidPercent');
   if (body.field === 'emailField') return tr('sale.invalidEmailField');
+  if (body.field === 'testNumbers') return tr('storeMessages.invalidNumbers');
+  if (body.field === 'defaultNumberId') return tr('storeMessages.invalidNumber');
   const key = body.field as StoreSecret;
   const field = secretLabels(tr)[key];
   if (!field) return tr('store.invalidAddress');
@@ -276,6 +281,9 @@ export function storeAuditText(
   if (action === 'store.sending_off') return tr('sale.stoppedSending', { who, address, where });
   if (action === 'store.rules') {
     return tr('sale.changedRules', { who, parts: rulesText(tr, detail), where });
+  }
+  if (action === 'store.messages') {
+    return tr('storeMessages.changed', { who, parts: messageRulesText(tr, detail), where });
   }
   const names: Record<string, string> = {
     ...secretLabels(tr),
