@@ -24,4 +24,5 @@ process.once('SIGTERM', async () => {
   await worker.close();
   await db.sql.end();
   redis.disconnect();
+  process.exit(0);
 });

@@ -997,3 +997,65 @@ describe('the link to the customer (S4)', () => {
     });
   });
 });
+
+describe('what the review found', () => {
+  it('counts money received by what the store charges, until the products change (6, 18)', async () => {
+    await win();
+    const t = await taken();
+    await answer(t, saleOf(t.version, { itemsCents: 3000 }));
+    expect((await dealNow()).products.storeCents).toBe(3000);
+    await terms({ receivedCents: 3000 }, admin);
+    expect(await dealNow()).toMatchObject({ valueCents: 3000, products: { storeCents: 3000 } });
+    // refused: the store's sum is still of the same products
+    const next = await taken();
+    await inX((tx) =>
+      failSale(tx, next, { refused: true, code: 'invalid', field: 'data.receivedCents' }),
+    );
+    expect((await dealNow()).products.storeCents).toBe(3000);
+    await terms({ receivedCents: null }, admin);
+    await items([['a', 3]]);
+    expect(await dealNow()).toMatchObject({ valueCents: 3000, products: { storeCents: null } });
+    // an answer to the version before says nothing of the products of now
+    await answer(next, saleOf(next.version, { itemsCents: 9000 }));
+    expect((await dealNow()).products.storeCents).toBeNull();
+  });
+
+  it('says why a sale waits when it was won with the store already held (19)', async () => {
+    await asOwner((tx) =>
+      tx.update(stores).set({
+        holdCount: 3,
+        holdCode: 'busy',
+        holdUntil: sql`clock_timestamp() + interval '40 minutes'`,
+      }),
+    );
+    await win();
+    const v = await view();
+    expect(v).toMatchObject({ status: 'waiting', code: 'busy' });
+    expect(Date.parse(v?.nextAt ?? '')).toBeGreaterThan(Date.now() + 30 * 60_000);
+    // off: nothing is waited for, and it is not said to be (28)
+    await inX((tx) => endSending(tx, admin, storeId));
+    expect((await inX((tx) => storeQueue(tx, storeId))).hold).toBeNull();
+  });
+
+  it('counts neither the time off as failing nor a stopped sale twice (14, 28)', async () => {
+    await win();
+    const t = await taken();
+    await inX((tx) => failSale(tx, t, { refused: false, code: 'busy' }));
+    await make({ failingSince: sql`clock_timestamp() - interval '5 days'`, nextAt: null });
+    expect(await inX((tx) => storeQueue(tx, storeId))).toMatchObject({ waiting: 0, givenUp: 1 });
+    await inX((tx) => endSending(tx, admin, storeId));
+    await startUp();
+    const again = await taken();
+    await inX((tx) => failSale(tx, again, { refused: false, code: 'busy' }));
+    expect(await view()).toMatchObject({ status: 'waiting', code: 'busy' });
+  });
+
+  it.each([
+    ['right after it', `${LINK},obrigado`, `${HIDDEN_LINK},obrigado`],
+    ['without the scheme', `veja ${LINK.replace('https://', '')}`, `veja ${HIDDEN_LINK}`],
+    ['in capitals', LINK.replace('https://store', 'HTTPS://Store'), HIDDEN_LINK],
+  ])('hides the link written %s (27)', async (_, text, read) => {
+    await sold();
+    expect(await inX((tx) => hideSaleLinks(tx, id.x, text))).toBe(read);
+  });
+});

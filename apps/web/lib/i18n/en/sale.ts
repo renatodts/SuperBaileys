@@ -3,6 +3,7 @@ export const sale = {
   title: 'Sales',
   send: 'Send won deals to the store',
   sendHint: 'A won deal with products goes to the store, which gives back the purchase link.',
+  notSending: 'The store is on, but won deals are not being sent to it.',
   sendOffTitle: 'Stop sending sales',
   sendOffQuestion:
     'Deals won from now on do not go to the store. Links already created keep working there.',
@@ -34,6 +35,7 @@ export const sale = {
   shipping: 'Agreed shipping',
   received: 'Money already received',
   sum: 'Products',
+  sumInStore: 'Products, at the price of the store',
   terms: 'Discount, shipping and payment',
   discountHint: 'Up to {max} ({percent}%).',
   shippingHint: 'Leave it blank for the customer to choose it in the store. 0 is free shipping.',

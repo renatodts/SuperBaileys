@@ -104,6 +104,7 @@ export function SalesCard({
         disabled={busy !== null && busy !== 'sending'}
         onChange={(on) => (on ? void turn(true) : setStopping(true))}
       />
+      {store.active && !sales.sending && <p className="sale-muted">{tr('sale.notSending')}</p>}
       {lines.length > 0 && (
         <div role="status">
           {lines.map((l) => (

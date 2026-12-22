@@ -342,6 +342,13 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await expect(facts).toContainText(money('52,50'));
     await fits(page);
 
+    // money received is what the store charges, not what the products cost here (criterion 6)
+    await products.getByRole('button', { name: 'Desconto, frete e pagamento' }).click();
+    await terms.getByRole('switch', { name: 'Dinheiro já recebido' }).click();
+    await expect(terms.getByLabel('Valor recebido')).toHaveValue('52,50');
+    await expect(terms.getByText('A loja só aceita')).toHaveCount(0);
+    await terms.getByRole('button', { name: 'Cancelar' }).click();
+
     // copied, and sent in one click to the contact named beside it (criteria 23, 24)
     const url = await link.inputValue();
     await page
@@ -356,7 +363,7 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await expect(section.getByText(/Enviado por Ana em/)).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('deal.png'), fullPage: true });
     await section.getByRole('link', { name: 'Abrir a conversa' }).click();
-    const chat = page.getByRole('region', { name: 'Conversa' });
+    const chat = page.getByRole('region', { name: 'Conversa', exact: true });
     await expect(chat.getByText('Aqui está o link para concluir a sua compra')).toHaveCount(1);
 
     // expired there: seen when the page opens, and renewed on the same address (criteria 21, 22)

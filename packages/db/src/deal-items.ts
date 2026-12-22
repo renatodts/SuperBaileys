@@ -9,6 +9,7 @@ import {
   assertUnlocked,
   currentSale,
   type DealTerms,
+  itemsSum,
   saleValue,
   sumOfItems,
   type TermsPower,
@@ -19,7 +20,7 @@ import {
 } from './deal-terms.js';
 import { type Actor, InboxError } from './inbox.js';
 import type { DealChanged } from './pipelines.js';
-import { dealItems, deals, stores } from './schema.js';
+import { dealItems, dealSales, deals, stores } from './schema.js';
 import { activeStore, type StoreToRead } from './stores.js';
 import type { AuthCipher } from './wa-crypto.js';
 
@@ -44,6 +45,8 @@ export interface DealProducts {
   /** The company's store when it is on. */
   store: { name: string | null } | null;
   items: DealProduct[];
+  /** What the store charges for these products, while it is known and not what they say here. */
+  storeCents: number | null;
   /** 70-store-sale-link: discount, shipping, received, and what this person may do to them. */
   terms: DealTerms;
   can: TermsPower;
@@ -93,7 +96,7 @@ const itemRows = (tx: Tx, dealId: string) =>
 export async function dealProducts(
   tx: Tx,
   actor: Actor,
-  deal: { id: string; companyId: string } & DealTerms,
+  deal: { id: string; companyId: string; status: 'open' | 'won' | 'lost' } & DealTerms,
 ): Promise<DealProducts> {
   const { id: dealId, companyId } = deal;
   const [store] = await tx
@@ -101,14 +104,17 @@ export async function dealProducts(
     .from(stores)
     .where(and(eq(stores.companyId, companyId), eq(stores.active, true)));
   const sale = await currentSale(tx, dealId);
+  const rows = await itemRows(tx, dealId);
+  const sum = itemsSum(deal, rows, sale);
   return {
     store: store ? { name: store.name } : null,
+    storeCents: sum === sumOfItems(rows) ? null : sum,
     terms: termsOf(deal),
     can: await termsPower(tx, actor, companyId),
     sending: store?.sending ?? false,
     // one that was lost before it ever left was never a sale of the store
     hasSale: !!sale && (sale.won || sale.triedAt !== null),
-    items: (await itemRows(tx, dealId)).map((r) => ({
+    items: rows.map((r) => ({
       variantId: r.variantId,
       name: r.name,
       variant: r.variant,
@@ -329,6 +335,8 @@ export async function setDealItems(
     throw refused('value_too_high');
   }
   const valueCents = next.length ? total : null;
+  // the store's sum was of the products before
+  await tx.update(dealSales).set({ itemsCents: null }).where(eq(dealSales.dealId, dealId));
   await tx.delete(dealItems).where(eq(dealItems.dealId, dealId));
   if (next.length) {
     await tx

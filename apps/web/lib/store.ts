@@ -42,6 +42,8 @@ export interface DealProduct {
 export interface DealProducts {
   store: { name: string | null } | null;
   items: DealProduct[];
+  /** What the store charges for them, when it is known and not what their prices here say. */
+  storeCents: number | null;
   terms: DealTerms;
   /** What this person may do to the terms. */
   can: { discountPercent: number; receive: boolean };
@@ -305,6 +307,10 @@ export const productLabel = (p: { name: string; variant: string }): string =>
 
 export const itemsTotal = (items: { priceCents: number; quantity: number }[]): number =>
   items.reduce((sum, i) => sum + i.priceCents * i.quantity, 0);
+
+/** What the products of a deal are sold for: the store's own sum, once it says one. */
+export const productsSum = (p: Pick<DealProducts, 'items' | 'storeCents'>): number =>
+  p.storeCents ?? itemsTotal(p.items);
 
 /** The day and time of the oldest price on the deal. */
 export const pricesText = (tr: Translate, items: DealProduct[]): string => {

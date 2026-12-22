@@ -36,25 +36,28 @@ export function useSale(deal: DealDetail, version: number, reload: () => void): 
   const tr = useT();
   const [sale, setSale] = useState<DealSale | null>(null);
   const [failed, setFailed] = useState(false);
-  const [unread, setUnread] = useState<string | null>(null);
+  const [unread, setUnread] = useState<{ reason: string; of: string | null } | null>(null);
   const turn = useRef(0);
   const asked = useRef(false);
   const has = deal.products.hasSale;
 
-  const ask = useCallback(async () => {
-    const mine = ++turn.current;
-    try {
-      const r = await api<{ sale: DealSale | null }>(`/deals/${deal.id}/sale/refresh`, {
-        method: 'POST',
-        body: {},
-      });
-      if (mine === turn.current) setSale(r.sale);
-      // the store's sum may have changed the deal's value
-      reload();
-    } catch (err) {
-      setUnread(errorOf(tr, err));
-    }
-  }, [deal.id, reload, tr]);
+  const ask = useCallback(
+    async (of: string | null) => {
+      const mine = ++turn.current;
+      try {
+        const r = await api<{ sale: DealSale | null }>(`/deals/${deal.id}/sale/refresh`, {
+          method: 'POST',
+          body: {},
+        });
+        if (mine === turn.current) setSale(r.sale);
+        // the store's sum may have changed the deal's value
+        reload();
+      } catch (err) {
+        setUnread({ reason: errorOf(tr, err), of });
+      }
+    },
+    [deal.id, reload, tr],
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: version reads again after each change
   useEffect(() => {
@@ -71,14 +74,16 @@ export function useSale(deal: DealDetail, version: number, reload: () => void): 
         setFailed(false);
         if (asked.current) return;
         asked.current = true;
-        if (r.sale?.can.refresh) void ask();
+        if (r.sale?.can.refresh) void ask(r.sale.answeredAt);
       })
       .catch(() => {
         if (mine === turn.current) setFailed(true);
       });
   }, [has, deal.id, version, ask]);
 
-  return { sale, failed, unread };
+  // an answer that came after it says more than the failure
+  const still = unread !== null && unread.of === sale?.answeredAt;
+  return { sale, failed, unread: still ? unread.reason : null };
 }
 
 export function SaleSection({

@@ -77,6 +77,18 @@ export async function currentSale(tx: Tx, dealId: string) {
   return row?.sale ?? null;
 }
 
+/**
+ * What the products of a deal add up to: the store's own sum while it is known for the products as
+ * they are, since that is what it charges and what money received is compared with (18).
+ */
+export function itemsSum(
+  d: Pick<DealRow, 'status'>,
+  items: readonly { priceCents: number; quantity: number }[],
+  sale: typeof dealSales.$inferSelect | null,
+): number {
+  return (d.status === 'won' && sale?.won ? sale.itemsCents : null) ?? sumOfItems(items);
+}
+
 /** With a paid order the store no longer takes a change (criterion 7). */
 export async function assertNotOrdered(tx: Tx, dealId: string): Promise<void> {
   const sale = await currentSale(tx, dealId);
@@ -148,7 +160,7 @@ export async function setDealTerms(
   for (const key of ['discountCents', 'shippingCents', 'receivedCents'] as const) {
     if (!isCents(next[key])) throw invalid('amount');
   }
-  const sum = sumOfItems(items);
+  const sum = itemsSum(d, items, await currentSale(tx, dealId));
   const max = maxDiscount(sum, power.discountPercent);
   if (next.discountCents > max && next.discountCents !== now.discountCents) {
     throw invalid('discount_too_high', { max });
@@ -200,6 +212,7 @@ export async function termsOnStatus(
     return null;
   }
   if (to !== 'open') return null;
+  await tx.update(dealSales).set({ itemsCents: null }).where(eq(dealSales.dealId, d.id));
   const terms: DealTerms = {
     ...termsOf(d),
     ...(d.status === 'lost' ? { receivedCents: null } : {}),

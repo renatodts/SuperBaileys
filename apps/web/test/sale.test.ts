@@ -5,6 +5,7 @@ import {
   type DealSale,
   discountLimit,
   emailChoices,
+  mergeTyped,
   queueLines,
   readTerms,
   receivedWarning,
@@ -13,6 +14,7 @@ import {
   saleTotal,
   sendFailureText,
   stopQuestion,
+  typedOf,
   winWarnings,
 } from '../lib/sale';
 import { dealActivityText, salesErrorText } from '../lib/sales';
@@ -115,6 +117,23 @@ describe('discount, shipping and money received (5, 6)', () => {
     expect(plain(receivedWarning(pt, 5000, { ...none, receivedCents: 4000 }) ?? '')).toBe(
       'A loja só aceita o valor exato: R$ 50,00. A diferença é de R$ 10,00.',
     );
+  });
+});
+
+describe('amounts changed by somebody else meanwhile (7)', () => {
+  it('keeps what the person changed and shows the rest as it is now', () => {
+    const before = typedOf(pt, none);
+    const now = typedOf(pt, { discountCents: 300, shippingCents: null, receivedCents: 4500 });
+    expect(mergeTyped({ ...before, discount: '1' }, before, now)).toEqual({
+      discount: '1',
+      shipping: '',
+      received: { amount: '45' },
+    });
+    expect(mergeTyped({ ...before, received: { amount: null } }, before, now)).toEqual({
+      discount: '3',
+      shipping: '',
+      received: { amount: null },
+    });
   });
 });
 

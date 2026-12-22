@@ -594,6 +594,7 @@ export async function getDeal(tx: Tx, actor: Actor, id: string) {
     products: await dealProducts(tx, actor, {
       id,
       companyId,
+      status: item.status,
       discountCents: Number(row.discount_cents),
       shippingCents: row.shipping_cents === null ? null : Number(row.shipping_cents),
       receivedCents: row.received_cents === null ? null : Number(row.received_cents),

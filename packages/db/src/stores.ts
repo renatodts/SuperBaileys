@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { AiError, normalizeBaseUrl } from '@superbaileys/ai/rules';
 import type { StoreLimits } from '@superbaileys/store/contract';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { AiActor } from './ai.js';
 import type { Tx } from './client.js';
@@ -171,13 +171,16 @@ export const limitsOf = (r: Pick<Row, 'limits'>) => r.limits as StoreLimits | nu
 /** A store that failed is tried at once again: somebody changed something, or it answered. */
 export const NO_HOLD = { holdUntil: null, holdCount: 0, holdCode: null } as const;
 
+/** Nothing is sent, so nothing waits for the store either (criterion 28). */
+const STOPPED = { sending: false, ...NO_HOLD } as const;
+
 /**
  * No won deal is sent from now on. A sale of which no request ever left is forgotten; one the store
  * may know stays, to catch up if sending is turned on again (70-store-sale-link criterion 2).
  */
-async function stopSending(tx: Tx, storeId: string): Promise<{ sending: false }> {
+async function stopSending(tx: Tx, storeId: string): Promise<typeof STOPPED> {
   await tx.delete(dealSales).where(and(eq(dealSales.storeId, storeId), isNull(dealSales.triedAt)));
-  return { sending: false };
+  return STOPPED;
 }
 
 // ------------------------------------------------------------------ the connection
@@ -523,7 +526,14 @@ export async function startSending(
     })
     .where(eq(stores.id, row.id))
     .returning();
-  if (!row.sending) await auditSending(tx, a, row, 'store.sending_on');
+  if (!row.sending) {
+    // the time it was off is not time failing (criterion 14)
+    await tx
+      .update(dealSales)
+      .set({ nextAt: sql`clock_timestamp()`, attempts: 0, failingSince: null, code: null })
+      .where(and(eq(dealSales.storeId, row.id), lt(dealSales.settledVersion, dealSales.version)));
+    await auditSending(tx, a, row, 'store.sending_on');
+  }
   return view(after as Row);
 }
 
