@@ -1,4 +1,5 @@
 verified_sha: f8e521067576a642469b050f13487737039b63cd
+fix_pass_sha: a2b7b7e12c62805375e89612e9a4f8c55d1692d2
 
 # Review of 72-store-contacts
 
