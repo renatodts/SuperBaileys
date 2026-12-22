@@ -3,7 +3,7 @@
 import { Card } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
-import { type ContactDetail, contactName, crmErrorText, phoneLabel } from '../../../lib/crm';
+import { type ContactDetail, contactName, crmErrorText } from '../../../lib/crm';
 import type { Me } from '../../../lib/types';
 import { AiAutofillSwitch, BotSwitch } from '../../bots/switch';
 import { TopBar, useRealtime } from '../../chrome';
@@ -11,8 +11,10 @@ import { ContactDeals } from '../../sales/deals';
 import { ConfirmButton, ErrorLine } from '../../ui';
 import { Avatar, Icon } from '../../visual';
 import { FieldsEditor } from '../fields';
+import { MergeButton } from '../merge';
 import { TagEditor } from '../tags';
 import { Activity, ConversationHistory } from './history';
+import { PhoneLine } from './phone';
 
 /** The contact page (08-crm criteria 8-12, 28, 31). */
 export function ContactView({ me, id }: { me: Me; id: string }) {
@@ -28,8 +30,12 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
       setVersion((v) => v + 1);
       setFailed(false);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 404) setMissing(true);
-      else setFailed(true);
+      if (err instanceof ApiError && err.status === 404) {
+        // merged into another contact (60-contact-merge criterion 11)
+        const to = err.body.movedTo;
+        if (typeof to === 'string') window.location.replace(`/contacts/${to}`);
+        else setMissing(true);
+      } else setFailed(true);
     }
   }, [id]);
 
@@ -245,10 +251,14 @@ function NameHeader({
           </h1>
         )}
         <ErrorLine error={error} />
+        <div className="muted">
+          <PhoneLine contact={contact} onChange={onChange} />
+        </div>
         <p className="muted">
-          {phoneLabel(contact.phone)} · {contact.company.name} ·{' '}
+          {contact.company.name} ·{' '}
           {contact.onWhatsApp ? 'No WhatsApp' : 'Ainda não conversou pelo WhatsApp'}
         </p>
+        {contact.canManage && <MergeButton contactId={contact.id} companyId={contact.company.id} />}
       </div>
     </header>
   );

@@ -211,6 +211,9 @@ erDiagram
   wa_numbers ||--o{ wa_auth_keys : creds
   companies ||--o{ contacts : has
   contacts ||--o{ conversations : in
+  contacts ||--o{ contact_wa_ids : "also answers to"
+  contacts ||--o{ contact_distinct : "is not"
+  companies ||--o{ merged_records : "old id, new id"
   wa_numbers ||--o{ wa_groups : "is in"
   wa_groups ||--o{ wa_group_participants : has
   wa_groups ||--o{ conversations : in

@@ -57,6 +57,8 @@ export interface ContactDetail extends ContactItem {
   definitions: FieldDef[];
   canManage: boolean;
   canDelete: boolean;
+  /** The phone is the number WhatsApp shows (60-contact-merge criterion 19). */
+  phoneOfWhatsApp: boolean;
   conversations: ContactConversation[];
 }
 
@@ -134,6 +136,54 @@ export function fieldValueLabel(def: FieldDef, value: unknown): string {
 
 const q = (v: unknown) => `'${v === null || v === undefined || v === '' ? '' : String(v)}'`;
 
+// Merging two contacts (60-contact-merge): what the api answers, in words.
+
+export interface MergeSide {
+  id: string;
+  name: string | null;
+  phone: string | null;
+  onWhatsApp: boolean;
+  tags: string[];
+  conversations: number;
+  deals: number;
+}
+
+export interface MergePreview {
+  keep: MergeSide;
+  other: MergeSide;
+  result: { name: string | null; phone: string | null; tags: string[] };
+  lost: { field: string; value: unknown }[];
+  joined: { number: string; owner: string | null; loses: string | null }[];
+  refusal: 'different_people' | null;
+  version: string;
+}
+
+export interface DuplicatePair {
+  a: { id: string; name: string | null; phone: string | null; onWhatsApp: boolean };
+  b: DuplicatePair['a'];
+  reason: 'phone' | 'group' | 'name';
+}
+
+export const duplicateReason = (r: DuplicatePair['reason']) =>
+  ({ phone: 'Mesmo telefone', group: 'Mesma pessoa em um grupo', name: 'Mesmo nome' })[r];
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+export const mergeSideText = (s: MergeSide) =>
+  `${count(s.conversations, 'conversa', 'conversas')}, ${count(s.deals, 'negócio', 'negócios')}`;
+
+export const lostText = (l: { field: string; value: unknown }) =>
+  `${l.field}: ${l.field === 'Telefone' ? phoneLabel(String(l.value)) : String(l.value ?? '')}`;
+
+/** Two conversations of one number become one; who stops answering is named (criterion 1). */
+export function joinedText(j: MergePreview['joined'][number]): string {
+  const base = `As duas conversas do número ${j.number} viram uma`;
+  if (!j.loses) return `${base}${j.owner ? `, com ${j.owner}` : ''}.`;
+  return j.owner
+    ? `${base}, com ${j.owner}. ${j.loses} deixa de atender.`
+    : `${base}. ${j.loses} deixa de atender.`;
+}
+
 /** One sentence per activity row (criterion 30). */
 export function activityText(a: ActivityItem): string {
   const d = a.detail;
@@ -144,6 +194,16 @@ export function activityText(a: ActivityItem): string {
         : [];
       if (changes.length === 0) return `${a.actorName} alterou o contato`;
       return changes
+        .map((c) =>
+          // 60-contact-merge criterion 17: a phone reads as one
+          c.field === 'Telefone'
+            ? {
+                ...c,
+                from: c.from && phoneLabel(String(c.from)),
+                to: c.to && phoneLabel(String(c.to)),
+              }
+            : c,
+        )
         .map((ch) =>
           ch.to === null || ch.to === undefined || ch.to === ''
             ? `${a.actorName} apagou ${ch.field} (era ${q(ch.from)})`
@@ -163,6 +223,18 @@ export function activityText(a: ActivityItem): string {
         : `${a.actorName} atualizou o contato por CSV`;
     case 'contact.create':
       return `${a.actorName} criou o contato`;
+    // 60-contact-merge criterion 10
+    case 'contact.merge': {
+      const other = d.other as { name?: string | null; phone?: string | null } | undefined;
+      const lost = Array.isArray(d.lost) ? (d.lost as MergePreview['lost']) : [];
+      const who = other?.name?.trim() || phoneLabel(other?.phone ?? null);
+      const left = lost.length > 0 ? `. Não ficou: ${lost.map(lostText).join('; ')}` : '';
+      return `${a.actorName} mesclou o contato ${who} neste${left}`;
+    }
+    case 'contact.not_duplicate': {
+      const other = d.other as { name?: string | null; phone?: string | null } | undefined;
+      return `${a.actorName} disse que ${other?.name?.trim() || phoneLabel(other?.phone ?? null)} é outra pessoa`;
+    }
     case 'contact.bot':
       return d.to
         ? `${a.actorName} marcou "Não usar bot"`
@@ -192,6 +264,13 @@ export function crmErrorText(code: string | undefined, body?: Record<string, unk
       return 'Telefone inválido.';
     case 'contact_exists':
       return 'Já existe um contato com esse telefone nesta empresa.';
+    // 60-contact-merge
+    case 'phone_of_whatsapp':
+      return 'O número deste contato vem do WhatsApp e não pode ser trocado por outro.';
+    case 'different_people':
+      return 'Estes contatos usam contas diferentes do WhatsApp e não podem ser mesclados.';
+    case 'contact_changed':
+      return 'Um dos contatos mudou. Confira a comparação e confirme de novo.';
     case 'contact_has_history':
       return 'Este contato já conversou pelo WhatsApp e não pode ser excluído.';
     case 'contact_has_deals':

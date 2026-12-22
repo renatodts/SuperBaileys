@@ -162,6 +162,30 @@ export class Outbox<Q> {
     if (this.drafts.get(id)?.error) this.set(id, { error: null });
   }
 
+  /**
+   * The conversation was joined into another one (60-contact-merge criterion 11): its files and
+   * returned text go along. A running batch stays until it stops; opening it then moves the rest.
+   */
+  move(from: string, to: string): void {
+    const d = this.drafts.get(from);
+    const there = this.draft(to);
+    if (!d || from === to || d.sending || there.sending) return;
+    this.drafts.delete(from);
+    this.set(to, {
+      name: there.name || d.name,
+      files: [...there.files, ...d.files],
+      error: d.error ?? there.error,
+      returned:
+        there.returned && d.returned
+          ? {
+              ...d.returned,
+              text: inFront(d.returned.text, there.returned.text),
+              picks: [...d.returned.picks, ...there.returned.picks],
+            }
+          : (d.returned ?? there.returned),
+    });
+  }
+
   /** What the composer must take back, once. */
   takeReturned(id: string): Returned<Q> | null {
     const back = this.drafts.get(id)?.returned ?? null;

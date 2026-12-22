@@ -278,3 +278,30 @@ it('puts a returned text on its own line', () => {
   expect(inFront('a', '')).toBe('a');
   expect(inFront('', 'b')).toBe('b');
 });
+
+describe('a conversation joined into another (60-contact-merge criterion 11)', () => {
+  it('takes its files and text along, after those already there', () => {
+    const { box } = setup();
+    box.add('old', 'Ana', [JPG], null);
+    box.keepText('old', 'olá', []);
+    box.add('new', 'Ana', [PDF], null);
+    box.move('old', 'new');
+    expect(box.get('old')).toBeUndefined();
+    expect(box.get('new')?.files.map((f) => f.file.name)).toEqual(['b.pdf', 'a.jpg']);
+    expect(box.takeReturned('new')?.text).toBe('olá');
+  });
+
+  it('a running batch stays until it stops', async () => {
+    const { box, holdRequests, gates } = setup([refused(404)]);
+    holdRequests();
+    box.add('old', 'Ana', [JPG], null);
+    const run = box.start('old', 'Ana', { caption: null, own: null, quote: null });
+    box.move('old', 'new');
+    expect(box.get('new')).toBeUndefined();
+    await new Promise((r) => setTimeout(r));
+    gates[0]?.();
+    await run;
+    box.move('old', 'new');
+    expect(box.get('new')?.files).toHaveLength(1);
+  });
+});

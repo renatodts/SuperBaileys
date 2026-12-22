@@ -1106,3 +1106,71 @@ describe('S5: CSV import, new and deleted contacts', () => {
     expect(rows[0]?.name).toBe('Nulo');
   });
 });
+
+describe('merging contacts (60-contact-merge)', () => {
+  const add = async (row: Partial<typeof schema.contacts.$inferInsert>) => {
+    const [r] = await owner.db
+      .insert(schema.contacts)
+      .values({ agencyId: id.agency, companyId: id.x, ...row })
+      .returning();
+    return (r as { id: string }).id;
+  };
+
+  it('lists, compares and joins; the old id says where it went; events after the commit', async () => {
+    const [ana, bruno] = [await as('ana'), await as('bruno')];
+    const a = await add({ name: 'Lia Prado', lid: '777001@lid' });
+    const b = await add({ name: 'lia prado', phone: '5511977770001' });
+    const url = `/contacts/duplicates?companyId=${id.x}`;
+    expect((await ana.get(url)).statusCode).toBe(403);
+    expect((await bruno.get('/contacts/duplicates')).statusCode).toBe(400);
+    const { items } = (await bruno.get(url)).json();
+    expect(
+      items.some(
+        (p: { a: { id: string }; b: { id: string }; reason: string }) =>
+          p.reason === 'name' && [p.a.id, p.b.id].sort().join() === [a, b].sort().join(),
+      ),
+    ).toBe(true);
+    expect((await ana.get(`/contacts/${a}/merge/${b}`)).statusCode).toBe(403);
+    const shown = (await bruno.get(`/contacts/${a}/merge/${b}`)).json();
+    expect(shown).toMatchObject({ refusal: null, lost: [{ field: 'Nome', value: 'lia prado' }] });
+    const body = { otherId: b, version: shown.version };
+    expect((await ana.post(`/contacts/${a}/merge`, body)).statusCode).toBe(403);
+    const stale = await bruno.post(`/contacts/${a}/merge`, { ...body, version: 'old' });
+    expect([stale.statusCode, stale.json().error]).toEqual([409, 'contact_changed']);
+    events.length = 0;
+    const done = await bruno.post(`/contacts/${a}/merge`, body);
+    expect(done.statusCode).toBe(200);
+    expect(done.json()).toMatchObject({ id: a, phone: '5511977770001' });
+    await waitFor(() => events.length > 1);
+    expect(events.map((e) => e.contactId).sort()).toEqual([a, b].sort());
+    const old = await ana.get(`/contacts/${b}`);
+    expect([old.statusCode, old.json().movedTo]).toEqual([404, a]);
+    const carla = await (await as('carla')).get(`/contacts/${b}`);
+    expect(carla.json()).toEqual({ error: 'not_found' });
+  });
+
+  it('takes a pair off the list', async () => {
+    const bruno = await as('bruno');
+    const a = await add({ name: 'Um', phone: '5511977770002' });
+    const b = await add({ name: 'Dois', phone: '551177770002' });
+    expect(
+      (await (await as('ana')).post('/contacts/duplicates/dismiss', { a, b })).statusCode,
+    ).toBe(403);
+    expect((await bruno.post('/contacts/duplicates/dismiss', { a, b })).statusCode).toBe(204);
+    const list = (await bruno.get(`/contacts/duplicates?companyId=${id.x}`)).body;
+    expect(list).not.toContain(a);
+  });
+
+  it('a member corrects a phone (17-19)', async () => {
+    const ana = await as('ana');
+    const a = await add({ name: 'Tel', phone: '5511977770003' });
+    const ok = await ana.patch(`/contacts/${a}`, { phone: '(11) 97777-0004' });
+    expect(ok.json().phone).toBe('5511977770004');
+    const taken = await ana.patch(`/contacts/${a}`, { phone: '11900000002' });
+    expect(taken.statusCode).toBe(409);
+    expect(taken.json()).toEqual({ error: 'contact_exists', contactId: c.ana });
+    const fixed = await ana.patch(`/contacts/${c.ana}`, { phone: '11977770005' });
+    expect([fixed.statusCode, fixed.json().error]).toEqual([409, 'phone_of_whatsapp']);
+    expect((await ana.patch(`/contacts/${a}`, { phone: 'x' })).statusCode).toBe(422);
+  });
+});
