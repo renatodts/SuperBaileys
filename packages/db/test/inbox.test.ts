@@ -903,3 +903,54 @@ describe('phone-only contacts from the CRM (08-crm criteria 45, 45a, 46)', () =>
     expect(c?.jid).toBe('5511987650004@s.whatsapp.net');
   });
 });
+
+describe('signed messages (57-inbox-replies criterion 14)', () => {
+  it('an edit made on the phone keeps the signature out of the stored text', async () => {
+    const [m] = await withSystem(owner.db, async (tx) => {
+      const [c] = await tx
+        .insert(contacts)
+        .values({ agencyId: id.agencyA, companyId: id.x, phone: '5511900005757' })
+        .returning();
+      const [conv] = await tx
+        .insert(conversations)
+        .values({
+          agencyId: id.agencyA,
+          companyId: id.x,
+          waNumberId: id.nx1,
+          contactId: c?.id as string,
+        })
+        .returning();
+      return tx
+        .insert(messages)
+        .values({
+          agencyId: id.agencyA,
+          companyId: id.x,
+          waNumberId: id.nx1,
+          conversationId: conv?.id as string,
+          waMessageId: 'SIGNED-1',
+          direction: 'out',
+          authorType: 'user',
+          kind: 'text',
+          text: 'antes',
+          payload: { signature: 'Ana' },
+          status: 'sent',
+        })
+        .returning();
+    });
+    await applyMessageUpdate(app.db, {
+      agencyId: id.agencyA,
+      companyId: id.x,
+      numberId: id.nx1,
+      change: 'edited',
+      waMessageId: 'SIGNED-1',
+      text: '*Ana:*\ndepois',
+    });
+    const [after] = await withSystem(owner.db, (tx) =>
+      tx
+        .select()
+        .from(messages)
+        .where(eq(messages.id, m?.id as string)),
+    );
+    expect(after?.text).toBe('depois');
+  });
+});

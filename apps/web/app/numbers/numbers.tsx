@@ -1,6 +1,6 @@
 'use client';
 
-import { Card } from '@superbaileys/ui';
+import { Card, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { accountErrorText } from '../../lib/accounts';
 import type { AgentList } from '../../lib/bots';
@@ -66,6 +66,15 @@ export function Numbers({ me }: { me: Me }) {
   const [adding, setAdding] = useState(false);
   const [details, setDetails] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<NumberItem | null>(null);
+  // 57-inbox-replies criterion 20
+  const [savingTyping, setSavingTyping] = useState<string | null>(null);
+  function setTyping(id: string, on: boolean) {
+    if (savingTyping) return;
+    setSavingTyping(id);
+    void run(() => api(`/numbers/${id}`, { method: 'PATCH', body: { showTyping: on } })).finally(
+      () => setSavingTyping(null),
+    );
+  }
   const shown = numbers?.find((n) => n.id === details) ?? null;
 
   function start(id: string) {
@@ -183,6 +192,15 @@ export function Numbers({ me }: { me: Me }) {
                       <dd>{n.lastSeenAt ? timeLabel(n.lastSeenAt) : '-'}</dd>
                     </div>
                   </dl>
+                  {n.canManage && (
+                    <Switch
+                      label="Mostrar quando o cliente está digitando"
+                      description="Com uma conversa aberta no painel, o celular pode parar de avisar mensagens novas."
+                      checked={!!n.showTyping}
+                      busy={savingTyping === n.id}
+                      onChange={(on) => setTyping(n.id, on)}
+                    />
+                  )}
                   <div className="history-line">
                     <span>
                       {p

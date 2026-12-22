@@ -211,8 +211,11 @@ export const waSendSchema = z
     ...tenant,
     clientMessageId: uuid,
     to: z.string().min(1),
-    /** The message, or the caption when `media` is set (then it may be absent). */
-    text: z.string().min(1).max(4096).optional(),
+    /**
+     * The message, or the caption when `media` is set (then it may be absent): 4096 typed
+     * characters and the attendant's signature line (57-inbox-replies).
+     */
+    text: z.string().min(1).max(4200).optional(),
     quotedId: z.string().optional(),
     /** The quoted message as WhatsApp must show it (03-inbox door 7); wins over `quotedId`. */
     quoted: z
@@ -589,6 +592,26 @@ export const waPresenceSchema = z.object({
 });
 export type WaPresence = z.infer<typeof waPresenceSchema>;
 
+/**
+ * Watch for the customer typing in one chat (57-inbox-replies door 3), on the same queue: sent
+ * while an attendant looks at the conversation, and only for a number whose admin switched it on,
+ * because the number stays online meanwhile (AD-068).
+ */
+export const waPresenceWatchSchema = z.object({
+  type: z.literal('wa.presence.watch'),
+  ...tenant,
+  conversationId: uuid,
+  /** The customer's phone and LID addresses: WhatsApp may name the chat by either. */
+  jids: z
+    .array(z.string().regex(/^(\d{8,15}@s\.whatsapp\.net|\d+@lid)$/))
+    .min(1)
+    .max(2),
+});
+export type WaPresenceWatch = z.infer<typeof waPresenceWatchSchema>;
+
+/** How long one watch holds; the open conversation renews it every 20 s. */
+export const WA_PRESENCE_WATCH_MS = 45_000;
+
 // Number lookup (51-http-integrations door 6): whether a phone is on WhatsApp, and under which id.
 
 /** One lookup queue per number, consumed only by the lock holder. */
@@ -638,6 +661,28 @@ export async function enqueuePresence(
     ...input,
     at: (options.now ?? new Date()).toISOString(),
   });
+  return addPresence(connection, job, options);
+}
+
+/** Queues, or renews, a watch for the customer typing (57-inbox-replies). */
+export async function enqueuePresenceWatch(
+  connection: ConnectionOptions,
+  input: Omit<WaPresenceWatch, 'type' | 'at'>,
+  options: { now?: Date; prefix?: string | undefined } = {},
+): Promise<WaPresenceWatch> {
+  const job = waPresenceWatchSchema.parse({
+    type: 'wa.presence.watch',
+    ...input,
+    at: (options.now ?? new Date()).toISOString(),
+  });
+  return addPresence(connection, job, options);
+}
+
+async function addPresence<T extends WaPresence | WaPresenceWatch>(
+  connection: ConnectionOptions,
+  job: T,
+  options: { prefix?: string | undefined },
+): Promise<T> {
   const queue = new Queue(waPresenceQueueName(job.numberId), {
     connection,
     prefix: options.prefix,

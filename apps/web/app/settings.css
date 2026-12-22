@@ -936,3 +936,15 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* 57-inbox-replies: how the customer reads a signed message */
+.signature-preview {
+  width: fit-content;
+  max-width: 100%;
+  margin: 12px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--solid);
+  overflow-wrap: anywhere;
+}

@@ -81,6 +81,7 @@ describe('runMigrations (criterion 8)', () => {
       'messages',
       'password_resets',
       'pipelines',
+      'quick_replies',
       'stages',
       'tags',
       'user_sessions',

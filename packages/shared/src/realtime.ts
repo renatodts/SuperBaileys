@@ -12,13 +12,25 @@ export const realtimeEventSchema = z
     agencyId: z.string().uuid(),
     companyId: z.string().uuid(),
     /** `history`: a number's history sync progress moved (28-history-progress door 2). */
-    kind: z.enum(['conversation', 'message', 'number', 'contact', 'deal', 'history']),
+    kind: z.enum([
+      'conversation',
+      'message',
+      'number',
+      'contact',
+      'deal',
+      'history',
+      // 57-inbox-replies door 4: who views a conversation changed; the customer is typing
+      'viewing',
+      'typing',
+    ]),
     conversationId: z.string().uuid().optional(),
     /** 08-crm door 3: a contact, its tags or its fields changed (absent after an import). */
     contactId: z.string().uuid().optional(),
     /** 09-sales door 2: a deal changed (absent after a stage change). */
     dealId: z.string().uuid().optional(),
     numberId: z.string().uuid().optional(),
+    /** Only with `typing`: what the customer is doing, never what they write. */
+    typing: z.enum(['composing', 'recording', 'paused']).optional(),
   })
   .strict();
 export type RealtimeEvent = z.infer<typeof realtimeEventSchema>;

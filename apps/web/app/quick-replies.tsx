@@ -1,0 +1,165 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from '../lib/client';
+import { type QuickReply, quickOptions } from '../lib/quick-replies';
+
+/**
+ * The company's quick replies for the message box: loaded when the conversation opens, so a fast
+ * `/oi` + Enter finds them, and refreshed each time the list opens (57-inbox-replies Shape 1).
+ */
+export function useQuickReplies(companyId: string | undefined) {
+  const [list, setList] = useState<QuickReply[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const current = useRef(companyId);
+  current.current = companyId;
+  const load = useCallback(async () => {
+    if (!companyId) return;
+    setFailed(false);
+    try {
+      const r = await api<QuickReply[]>(
+        `/quick-replies?companyId=${encodeURIComponent(companyId)}`,
+      );
+      if (current.current === companyId) setList(r);
+    } catch {
+      if (current.current === companyId) setFailed(true);
+    }
+  }, [companyId]);
+  useEffect(() => {
+    setList(null);
+    void load();
+  }, [load]);
+  return { list, failed: failed && list === null, load };
+}
+
+export function QuickReplyList({
+  id,
+  options,
+  index,
+  state,
+  onPick,
+  onRetry,
+}: {
+  id: string;
+  options: QuickReply[];
+  index: number;
+  state: 'loading' | 'failed' | 'ready';
+  onPick: (r: QuickReply) => void;
+  onRetry: () => void;
+}) {
+  const active = useRef<HTMLDivElement | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `index` moves the active option
+  useEffect(() => {
+    active.current?.scrollIntoView({ block: 'nearest' });
+  }, [index]);
+  if (state === 'loading') {
+    return (
+      <p className="quick-state" role="status">
+        Carregando respostas rápidas…
+      </p>
+    );
+  }
+  if (state === 'failed') {
+    return (
+      <p className="quick-state" role="alert">
+        Não foi possível carregar as respostas rápidas.{' '}
+        <button type="button" className="link" onClick={onRetry}>
+          Tentar de novo
+        </button>
+      </p>
+    );
+  }
+  return (
+    <div id={id} className="mention-list" role="listbox" aria-label="Respostas rápidas">
+      {options.map((r, i) => (
+        <div
+          key={r.id}
+          id={`${id}-${i}`}
+          ref={i === index ? active : undefined}
+          role="option"
+          tabIndex={-1}
+          aria-selected={i === index}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            onPick(r);
+          }}
+        >
+          <strong>/{r.shortcut}</strong> <span className="muted quick-text">{r.text}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The list opened by its button, with its own search, over whatever is typed (criterion 6). */
+export function QuickReplyPicker({
+  list,
+  state,
+  canManage,
+  onPick,
+  onRetry,
+  onClose,
+}: {
+  list: QuickReply[];
+  state: 'loading' | 'failed' | 'ready';
+  canManage: boolean;
+  onPick: (r: QuickReply) => void;
+  onRetry: () => void;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [index, setIndex] = useState(0);
+  const input = useRef<HTMLInputElement | null>(null);
+  useEffect(() => input.current?.focus(), []);
+  const options = quickOptions(list, query);
+  return (
+    <section className="quick-picker" aria-label="Escolher resposta rápida">
+      <div className="quick-search">
+        <input
+          ref={input}
+          type="search"
+          aria-label="Buscar resposta rápida"
+          placeholder="Buscar resposta rápida"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setIndex(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              onClose();
+            } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && options.length) {
+              e.preventDefault();
+              const step = e.key === 'ArrowDown' ? 1 : -1;
+              setIndex((i) => (i + step + options.length) % options.length);
+            } else if (e.key === 'Enter') {
+              e.preventDefault();
+              const o = options[index] ?? options[0];
+              if (o) onPick(o);
+            }
+          }}
+        />
+        <button type="button" onClick={onClose}>
+          Fechar
+        </button>
+      </div>
+      {state === 'ready' && options.length === 0 ? (
+        <p className="quick-state" role="status">
+          {list.length ? 'Nenhuma resposta encontrada.' : 'Nenhuma resposta rápida ainda.'}{' '}
+          {!list.length && canManage && <a href="/team?tab=quick-replies">Criar respostas</a>}
+        </p>
+      ) : (
+        <QuickReplyList
+          id="quick-picker-list"
+          options={options}
+          index={index}
+          state={state}
+          onPick={onPick}
+          onRetry={onRetry}
+        />
+      )}
+    </section>
+  );
+}

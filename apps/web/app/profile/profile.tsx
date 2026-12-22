@@ -1,5 +1,6 @@
 'use client';
 
+import { Switch } from '@superbaileys/ui';
 import { useState } from 'react';
 import { api } from '../../lib/client';
 import type { Me } from '../../lib/types';
@@ -13,6 +14,20 @@ export function Profile({ me: initial }: { me: Me }) {
   const [done, setDone] = useState<string | null>(null);
   const nameRun = useRunner();
   const passRun = useRunner();
+  const signRun = useRunner();
+  const prefs = me.preferences;
+  const [signature, setSignature] = useState(prefs?.signature ?? '');
+
+  // 57-inbox-replies criteria 10, 14
+  async function saveSignature(body: { signMessages?: boolean; signature?: string | null }) {
+    if (signRun.busy) return;
+    setDone(null);
+    const r = await signRun.run(() => api<Me>('/me/preferences', { method: 'PATCH', body }));
+    if (!r) return;
+    setMe(r);
+    setSignature(r.preferences?.signature ?? '');
+    setDone('Assinatura salva.');
+  }
 
   async function saveName(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -73,6 +88,45 @@ export function Profile({ me: initial }: { me: Me }) {
           </button>
         </form>
         <ErrorLine error={nameRun.error} />
+        <h2>Assinatura</h2>
+        <Switch
+          label="Assinar minhas mensagens"
+          description="O cliente vê quem está atendendo."
+          checked={!!prefs?.signMessages}
+          busy={signRun.busy}
+          onChange={(on) => void saveSignature({ signMessages: on })}
+        />
+        {prefs?.signMessages && (
+          <>
+            <form
+              className="inline"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void saveSignature({ signature: signature.trim() || null });
+              }}
+            >
+              <label>
+                Como assinar
+                <input
+                  name="signature"
+                  value={signature}
+                  maxLength={40}
+                  placeholder={me.user.name}
+                  onChange={(e) => setSignature(e.target.value)}
+                />
+              </label>
+              <button type="submit" className="primary" disabled={signRun.busy}>
+                Salvar assinatura
+              </button>
+            </form>
+            <figure className="signature-preview" aria-label="Como o cliente lê">
+              <strong>{signature.trim() || me.user.name}:</strong>
+              <br />
+              Olá! Como posso ajudar?
+            </figure>
+          </>
+        )}
+        <ErrorLine error={signRun.error} />
         <h2>Senha</h2>
         <form className="inline" onSubmit={savePassword}>
           <label>
