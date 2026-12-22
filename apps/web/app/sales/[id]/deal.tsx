@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
+import { personLabel } from '../../../lib/crm';
 import { dateTimeText } from '../../../lib/dates';
 import { closingNotes } from '../../../lib/sale';
 import {
@@ -22,7 +23,6 @@ import { FieldsEditor } from '../../contacts/fields';
 import { useT } from '../../i18n';
 import { ConfirmButton, ErrorLine, Hint, Modal } from '../../ui';
 import { Icon } from '../../visual';
-import { personLabel } from '../deals';
 import { StageOptions } from '../funnels';
 import { ProductsSection } from './products';
 import { checkBeforeWinning, NotesDialog, SaleSection, useSale } from './sale';

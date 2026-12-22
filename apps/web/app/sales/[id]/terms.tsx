@@ -1,22 +1,20 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
 import { useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import {
-  discountLimit,
   mergeTyped,
   readTerms,
-  receivedWarning,
   saleErrorText,
   saleTotal,
   type TypedTerms,
   typedOf,
 } from '../../../lib/sale';
-import { type DealDetail, moneyInput, moneyLabel } from '../../../lib/sales';
+import { type DealDetail, moneyLabel } from '../../../lib/sales';
 import { productsSum } from '../../../lib/store';
 import { useT } from '../../i18n';
-import { ErrorLine, Hint, Modal } from '../../ui';
+import { ErrorLine, Modal } from '../../ui';
+import { TermsFields } from '../terms-fields';
 
 /** Discount, agreed shipping and money received of a deal (70-store-sale-link S2). */
 export function TermsDialog({
@@ -43,8 +41,6 @@ export function TermsDialog({
   const sum = productsSum(base);
   const read = readTerms(tr, typed, sum);
   const total = read.ok ? saleTotal(sum, read.terms) : null;
-  const warning = read.ok ? receivedWarning(tr, sum, read.terms) : null;
-  const max = discountLimit(sum, can.discountPercent);
 
   async function save() {
     if (saving) return;
@@ -103,51 +99,13 @@ export function TermsDialog({
           void save();
         }}
       >
-        <label>
-          {tr('sale.discount')}
-          <input
-            aria-describedby="terms-discount-help"
-            inputMode="decimal"
-            value={typed.discount}
-            onChange={(e) => type({ ...typed, discount: e.target.value })}
-          />
-          <Hint id="terms-discount-help">
-            {tr('sale.discountHint', { max: moneyLabel(tr, max), percent: can.discountPercent })}
-          </Hint>
-        </label>
-        <label>
-          {tr('sale.shipping')}
-          <input
-            aria-describedby="terms-shipping-help"
-            inputMode="decimal"
-            value={typed.shipping}
-            onChange={(e) => type({ ...typed, shipping: e.target.value })}
-          />
-          <Hint id="terms-shipping-help">{tr('sale.shippingHint')}</Hint>
-        </label>
-        {can.receive && (
-          <Switch
-            label={tr('sale.received')}
-            description={tr('sale.receivedHint')}
-            checked={typed.received !== null}
-            onChange={(on) => type({ ...typed, received: on ? { amount: null } : null })}
-          />
-        )}
-        {typed.received && (
-          <label>
-            {tr('sale.receivedAmount')}
-            <input
-              inputMode="decimal"
-              value={typed.received.amount ?? moneyInput(tr, total)}
-              onChange={(e) => type({ ...typed, received: { amount: e.target.value } })}
-            />
-          </label>
-        )}
-        {warning && (
-          <p className="product-mark" role="status">
-            {warning}
-          </p>
-        )}
+        <TermsFields
+          typed={typed}
+          onType={type}
+          sum={sum}
+          percent={can.discountPercent}
+          receive={can.receive}
+        />
         <ErrorLine error={error} />
       </form>
     </Modal>

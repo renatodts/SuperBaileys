@@ -2,38 +2,24 @@
 
 import { Card } from '@superbaileys/ui';
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, api } from '../../lib/client';
-import { type ContactPage, contactName, phoneLabel } from '../../lib/crm';
-import type { Translate } from '../../lib/i18n';
+import { api } from '../../lib/client';
+import { personLabel } from '../../lib/crm';
+import type { PickedContact } from '../../lib/new-deal';
 import {
   closeDateLabel,
   type DealItem,
   type DealPage,
   dealStatusLabels,
   hasMoreDeals,
-  keepPlace,
   mergeDealPages,
   moneyLabel,
-  parseMoney,
-  salesErrorText,
   stageLabel,
 } from '../../lib/sales';
 import { useRealtime } from '../chrome';
-import { rich, useT } from '../i18n';
-import { ErrorLine, Hint, Modal } from '../ui';
+import { useT } from '../i18n';
 import { Icon } from '../visual';
 import { useFunnels } from './funnels';
-
-/** A contact's name, or its phone when it has none. */
-export const personLabel = (tr: Translate, c: { name: string | null; phone: string | null }) =>
-  c.name?.trim() ? contactName(tr, c.name) : phoneLabel(tr, c.phone);
-
-/**
- * The title a new deal starts with: the AI reads titles, so never the name saved on the business's
- * phone (68-contact-names criterion 9).
- */
-const firstTitle = (tr: Translate, c: PickedContact) =>
-  personLabel(tr, c.customerName === undefined ? c : { name: c.customerName, phone: c.phone });
+import { NewDealDialog } from './new-deal';
 
 /** The expected close date, marked in words when it has passed (63-sales-pipelines criterion 9). */
 export function CloseDate({ deal }: { deal: DealItem }) {
@@ -261,7 +247,6 @@ export function ContactDeals({
           {...(conversationId ? { conversationId } : {})}
           onClose={() => setCreating(false)}
           onCreated={() => {
-            setCreating(false);
             void load();
             onCreated?.();
           }}
@@ -275,256 +260,5 @@ export function ContactDeals({
     </Card>
   ) : (
     body
-  );
-}
-
-export interface PickedContact {
-  id: string;
-  name: string | null;
-  customerName?: string | null | undefined;
-  phone: string | null;
-}
-
-/**
- * "Novo negócio" (criteria 7, 25): from the board the person picks a contact of the company;
- * from a contact or the chat it comes filled in, with the contact's name (or phone) as title.
- */
-export function NewDealDialog({
-  companyId,
-  userId,
-  contact,
-  conversationId,
-  pipelineId: onScreen,
-  onClose,
-  onCreated,
-}: {
-  companyId: string;
-  userId: string;
-  contact?: PickedContact;
-  conversationId?: string;
-  /** The funnel on screen, where the form starts (63-sales-pipelines criterion 8). */
-  pipelineId?: string | undefined;
-  onClose: () => void;
-  onCreated: (id: string, pipelineId: string) => void;
-}) {
-  const tr = useT();
-  const [picked, setPicked] = useState<PickedContact | null>(contact ?? null);
-  const [title, setTitle] = useState(contact ? firstTitle(tr, contact) : '');
-  const [value, setValue] = useState('');
-  // reading the funnels creates the first one (criterion 26)
-  const { funnels, reload } = useFunnels(companyId);
-  const [want, setWant] = useState<{ pipelineId?: string | undefined; stageId?: string }>({
-    pipelineId: onScreen,
-  });
-  const place = keepPlace(funnels ?? [], want);
-  const stages = funnels?.find((p) => p.id === place.pipelineId)?.stages ?? [];
-  const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
-  const [ownerId, setOwnerId] = useState(userId);
-  const [closeOn, setCloseOn] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    void api<{ id: string; name: string }[]>(`/companies/${companyId}/assignees`)
-      .then(setPeople)
-      .catch(() => setPeople([]));
-  }, [companyId]);
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    if (!picked) return setError(tr('sales.chooseTheContact'));
-    if (!title.trim()) return setError(tr('sales.giveTheDealATitle'));
-    const money = parseMoney(tr, value);
-    if (!money.ok) return setError(tr('sales.invalidValueUseForExample1'));
-    setBusy(true);
-    try {
-      const res = await api<{ id: string }>('/deals', {
-        method: 'POST',
-        body: {
-          contactId: picked.id,
-          title: title.trim(),
-          valueCents: money.cents,
-          ...(conversationId ? { conversationId } : {}),
-          // without the list of funnels, still the one the form was opened from
-          ...(place.stageId ? place : onScreen ? { pipelineId: onScreen } : {}),
-          // without the list of people, the api keeps the person as the owner
-          ...(people.length > 0 ? { ownerUserId: ownerId || null } : {}),
-          expectedCloseOn: closeOn || null,
-        },
-      });
-      onCreated(res.id, place.pipelineId);
-    } catch (err) {
-      // the stage or funnel may be gone: show the ones there are now, keeping what was typed
-      void reload();
-      setError(
-        err instanceof ApiError
-          ? salesErrorText(tr, err.code, err.body)
-          : salesErrorText(tr, undefined),
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Modal label={tr('sales.newDeal')} onClose={onClose}>
-      <form className="deal-form" onSubmit={(e) => void save(e)}>
-        <h2>{tr('sales.newDeal')}</h2>
-        {contact ? (
-          <p className="muted">
-            {rich(
-              tr,
-              'sales.contactPerson',
-              { person: personLabel(tr, contact) },
-              { b: (c) => <strong>{c}</strong> },
-            )}
-          </p>
-        ) : (
-          <ContactPicker
-            companyId={companyId}
-            picked={picked}
-            onPick={(c) => {
-              setPicked(c);
-              if (!title.trim()) setTitle(firstTitle(tr, c));
-            }}
-          />
-        )}
-        <label>
-          {tr('common.title')}
-          <input
-            value={title}
-            maxLength={120}
-            required
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </label>
-        <label>
-          {tr('common.value')}
-          <input
-            aria-describedby="new-deal-value-help"
-            inputMode="decimal"
-            placeholder={tr('sales.n000')}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-          />
-          <Hint id="new-deal-value-help">{tr('sales.inReais')}</Hint>
-        </label>
-        {funnels && funnels.length > 1 && (
-          <label>
-            {tr('sales.pipeline')}
-            <select
-              value={place.pipelineId}
-              onChange={(e) => setWant({ pipelineId: e.target.value })}
-            >
-              {funnels.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {stages.length > 0 && (
-          <label>
-            {tr('sales.stage')}
-            <select
-              value={place.stageId}
-              onChange={(e) => setWant({ pipelineId: place.pipelineId, stageId: e.target.value })}
-            >
-              {stages.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {people.length > 0 && (
-          <label>
-            {tr('sales.owner2')}
-            <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
-              <option value="">{tr('sales.noOwner')}</option>
-              {people.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label>
-          {tr('sales.expectedCloseDate2')}
-          <input type="date" value={closeOn} onChange={(e) => setCloseOn(e.target.value)} />
-        </label>
-        <ErrorLine error={error} />
-        <div className="row-actions">
-          <button type="submit" className="primary" disabled={busy}>
-            {tr('sales.createDeal')}
-          </button>
-          <button type="button" onClick={onClose}>
-            {tr('common.cancel')}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-/** A contact of the company, by name or phone. */
-export function ContactPicker({
-  companyId,
-  picked,
-  onPick,
-}: {
-  companyId: string;
-  picked: PickedContact | null;
-  onPick: (c: PickedContact) => void;
-}) {
-  const tr = useT();
-  const [q, setQ] = useState('');
-  const [found, setFound] = useState<PickedContact[] | null>(null);
-
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const p = new URLSearchParams({ companyId });
-      if (q.trim()) p.set('q', q.trim());
-      void api<ContactPage>(`/contacts?${p}`)
-        .then((r) => setFound(r.items.slice(0, 8)))
-        .catch(() => setFound([]));
-    }, 250);
-    return () => clearTimeout(t);
-  }, [q, companyId]);
-
-  return (
-    <fieldset className="contact-picker">
-      <legend>{tr('common.contact')}</legend>
-      {picked && (
-        <p>
-          <strong>{personLabel(tr, picked)}</strong>{' '}
-          <span className="muted">{phoneLabel(tr, picked.phone)}</span>
-        </p>
-      )}
-      <input
-        type="search"
-        aria-label={tr('sales.searchContact')}
-        placeholder={tr('sales.searchByNameOrPhone')}
-        value={q}
-        maxLength={100}
-        onChange={(e) => setQ(e.target.value)}
-      />
-      {found && found.length === 0 && <p className="muted">{tr('sales.noContactsFound')}</p>}
-      {found && found.length > 0 && (
-        <ul className="picker-list">
-          {found.map((c) => (
-            <li key={c.id}>
-              <button type="button" aria-pressed={picked?.id === c.id} onClick={() => onPick(c)}>
-                {contactName(tr, c.name)} <span className="muted">{phoneLabel(tr, c.phone)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </fieldset>
   );
 }

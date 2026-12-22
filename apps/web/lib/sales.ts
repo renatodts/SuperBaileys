@@ -260,8 +260,8 @@ function valueChange(tr: Translate, detail: Record<string, unknown>) {
   return { from: moneyLabel(tr, value.from ?? null), to: moneyLabel(tr, value.to ?? null) };
 }
 
-/** A line of the deal's history about its products (criterion 19). */
-export function dealItemsText(tr: Translate, who: string, detail: Record<string, unknown>): string {
+/** The products and terms that a line of the deal's history says changed (criterion 19). */
+function itemParts(tr: Translate, detail: Record<string, unknown>): string[] {
   const list = (Array.isArray(detail.products) ? detail.products : []) as {
     name: string;
     from: Line;
@@ -290,7 +290,24 @@ export function dealItemsText(tr: Translate, who: string, detail: Record<string,
   });
   if (detail.more) parts.push(tr('store.andMore', { n: Number(detail.more) }));
   parts.push(...termParts(tr, detail.terms));
-  return tr('store.changedProducts', { who, parts: parts.join('; '), ...valueChange(tr, detail) });
+  return parts;
+}
+
+export const dealItemsText = (tr: Translate, who: string, detail: Record<string, unknown>) =>
+  tr('store.changedProducts', {
+    who,
+    parts: itemParts(tr, detail).join('; '),
+    ...valueChange(tr, detail),
+  });
+
+/** What a deal was created with, besides its place (84-new-deal-form criterion 7). */
+function createdWith(tr: Translate, detail: Record<string, unknown>): string {
+  const fields = Array.isArray(detail.fields) ? detail.fields.map(String) : [];
+  const parts = [
+    ...itemParts(tr, detail),
+    ...(fields.length > 0 ? [tr('newDeal.filled', { fields: joinNames(tr, fields) })] : []),
+  ];
+  return parts.length > 0 ? `: ${parts.join('; ')}` : '';
 }
 
 /** One history line in Portuguese (criterion 22). */
@@ -298,11 +315,11 @@ export function dealActivityText(tr: Translate, a: DealActivity): string {
   const d = a.detail;
   switch (a.action) {
     case 'deal.create':
-      return tr(d.won ? 'storeSales.createdWon' : 'sales.actornameCreatedTheDealInStage', {
+      return `${tr(d.won ? 'storeSales.createdWon' : 'sales.actornameCreatedTheDealInStage', {
         actorName: a.actorName,
         stage: String(d.stage ?? ''),
         pipeline: d.pipeline ? tr('sales.pipelinePipeline', { pipeline: String(d.pipeline) }) : '',
-      });
+      })}${createdWith(tr, d)}`;
     case 'deal.move':
       return d.toPipeline
         ? tr('sales.actornameMovedItFromFromPipeline', {

@@ -801,6 +801,8 @@ export const dealFields = pgTable(
     type: customFieldType('type').notNull(),
     options: jsonb('options').notNull().default(sql`'[]'::jsonb`),
     position: integer('position').notNull().default(0),
+    /** In the form of a new deal too (84-new-deal-form criterion 14). */
+    showOnCreate: boolean('show_on_create').notNull().default(true),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('deal_fields_company_key_key').on(t.companyId, t.key)],
@@ -883,10 +885,13 @@ export const deals = pgTable(
     shippingCents: bigint('shipping_cents', { mode: 'number' }),
     /** Money that already came in outside the store; null = not received. */
     receivedCents: bigint('received_cents', { mode: 'number' }),
+    /** The form that created it, so a repeat never makes another (84-new-deal-form criterion 6). */
+    requestId: uuid('request_id'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
+    uniqueIndex('deals_company_request_key').on(t.companyId, t.requestId),
     index('deals_board_idx').on(t.stageId, t.status, t.updatedAt),
     index('deals_order_idx').on(t.stageId, t.status, t.position),
     index('deals_contact_idx').on(t.contactId),

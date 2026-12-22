@@ -416,13 +416,13 @@ async function lockDeal(tx: Tx, id: string) {
   return d;
 }
 
-async function checkOwner(tx: Tx, companyId: string, ownerId: string): Promise<string> {
+export async function checkOwner(tx: Tx, companyId: string, ownerId: string): Promise<string> {
   const ok = (await listCompanyAssignees(tx, companyId)).some((u) => u.id === ownerId);
   if (!ok) throw new InboxError(422, 'invalid_owner');
   return ownerId;
 }
 
-async function checkConversation(tx: Tx, contactId: string, conversationId: string) {
+export async function checkConversation(tx: Tx, contactId: string, conversationId: string) {
   const [c] = await tx
     .select({ contactId: conversations.contactId })
     .from(conversations)
@@ -447,11 +447,11 @@ async function stageIn(tx: Tx, companyId: string, stageId: string) {
 }
 
 /** Holds a stage that was there when it was read: gone meanwhile answers 409 (criterion 10). */
-async function holdStage(tx: Tx, stageId: string) {
+export async function holdStage(tx: Tx, stageId: string) {
   if (!(await lockStage(tx, stageId))) throw new InboxError(409, 'stage_gone');
 }
 
-const severalFunnels = async (tx: Tx, companyId: string) =>
+export const severalFunnels = async (tx: Tx, companyId: string) =>
   (
     await tx
       .select({ id: pipelines.id })
@@ -460,21 +460,12 @@ const severalFunnels = async (tx: Tx, companyId: string) =>
       .limit(2)
   ).length > 1;
 
-export interface NewDeal {
-  contactId: string;
-  title: string;
-  conversationId?: string | null;
-  valueCents?: number | null;
-  /** Absent: the caller; null: no owner. */
-  ownerUserId?: string | null;
-  stageId?: string;
-  /** Absent: the stage's funnel, or the default one. */
-  pipelineId?: string;
-  expectedCloseOn?: string | null;
-}
-
 /** Where a person's new deal starts: the stage named, else the funnel's first one. */
-async function newDealStage(tx: Tx, companyId: string, input: NewDeal) {
+export async function newDealStage(
+  tx: Tx,
+  companyId: string,
+  input: { stageId?: string | undefined; pipelineId?: string | undefined } = {},
+) {
   await ensurePipeline(tx, companyId);
   const [p] = await tx
     .select()
@@ -499,67 +490,9 @@ async function newDealStage(tx: Tx, companyId: string, input: NewDeal) {
 }
 
 /** Where a deal that nobody placed begins: the first stage of the default funnel. */
-export const firstStage = (tx: Tx, companyId: string) =>
-  newDealStage(tx, companyId, { contactId: '', title: '' });
+export const firstStage = (tx: Tx, companyId: string) => newDealStage(tx, companyId);
 
-/** `POST /deals` (criteria 7-12, 25, 26): an open deal, by default in the first stage. */
-export async function createDeal(tx: Tx, actor: Actor, input: NewDeal): Promise<DealChanged> {
-  const [c] = await tx.select().from(contacts).where(eq(contacts.id, input.contactId));
-  if (!c) throw new InboxError(404, 'not_found');
-  assertMember(actor, c.companyId);
-  // the insert's references take these locks anyway: taken before the stage's, in the order the
-  // bot takes them, so the two never deadlock (57-flow-deal-step criterion 10a)
-  if (input.conversationId) {
-    await tx
-      .select({ id: conversations.id })
-      .from(conversations)
-      .where(eq(conversations.id, input.conversationId))
-      .for('key share');
-  }
-  await tx.select({ id: contacts.id }).from(contacts).where(eq(contacts.id, c.id)).for('key share');
-  const title = cleanText(input.title, DEAL_TITLE_MAX);
-  const valueCents = checkValue(input.valueCents ?? null);
-  const expectedCloseOn = checkDay(input.expectedCloseOn ?? null);
-  const stage = await newDealStage(tx, c.companyId, input);
-  if (input.conversationId) await checkConversation(tx, c.id, input.conversationId);
-  const ownerId = input.ownerUserId === undefined ? actor.id : input.ownerUserId;
-  if (ownerId) await checkOwner(tx, c.companyId, ownerId);
-  await holdStage(tx, stage.id);
-  const [d] = await tx
-    .insert(deals)
-    .values({
-      agencyId: c.agencyId,
-      companyId: c.companyId,
-      pipelineId: stage.pipelineId,
-      stageId: stage.id,
-      contactId: c.id,
-      conversationId: input.conversationId ?? null,
-      title,
-      valueCents,
-      ownerUserId: ownerId,
-      createdBy: actor.id,
-      expectedCloseOn,
-      position: await topPosition(tx, stage.id),
-    })
-    .returning({ id: deals.id });
-  if (!d) throw new Error('deal insert returned nothing');
-  await audit(tx, actor, {
-    agencyId: c.agencyId,
-    companyId: c.companyId,
-    action: 'deal.create',
-    targetType: 'deal',
-    targetId: d.id,
-    detail: {
-      title,
-      stage: stage.name,
-      valueCents,
-      ...((await severalFunnels(tx, c.companyId)) ? { pipeline: stage.pipelineName } : {}),
-    },
-  });
-  return { agencyId: c.agencyId, companyId: c.companyId, dealId: d.id, contactId: c.id };
-}
-
-const dealFieldRows = (tx: Tx, companyId: string) =>
+export const dealFieldRows = (tx: Tx, companyId: string) =>
   tx
     .select()
     .from(dealFields)
@@ -567,6 +500,23 @@ const dealFieldRows = (tx: Tx, companyId: string) =>
     .orderBy(asc(dealFields.position), asc(dealFields.id)) as unknown as Promise<
     (typeof customFields.$inferSelect)[]
   >;
+
+/** The values typed for a deal's fields, over the ones it has (63-sales-pipelines criterion 13). */
+export function readFields(
+  defs: (typeof customFields.$inferSelect)[],
+  typed: Record<string, unknown>,
+  current: Record<string, unknown> = {},
+) {
+  return Object.entries(typed).map(([key, raw]) => {
+    const row = defs.find((f) => f.key === key);
+    if (!row) throw new InboxError(422, 'invalid_field', { key });
+    const def = toDef(row);
+    const before = current[key] ?? null;
+    const parsed = parseFieldValue(def, raw, before);
+    if (!parsed.ok) throw new InboxError(422, 'invalid_field', { key, label: def.label });
+    return { def, before, after: parsed.value };
+  });
+}
 
 /** `GET /deals/:id` (criteria 14, 32). */
 export async function getDeal(tx: Tx, actor: Actor, id: string) {
@@ -729,20 +679,14 @@ export async function updateDeal(
     // one line per field, by its label, apart from the built-in changes (criterion 13)
     const defs = await dealFieldRows(tx, d.companyId);
     const next = { ...(d.customFields as Record<string, unknown>) };
-    for (const [key, raw] of Object.entries(patch.fields)) {
-      const row = defs.find((f) => f.key === key);
-      if (!row) throw new InboxError(422, 'invalid_field', { key });
-      const def = toDef(row);
-      const before = next[key] ?? null;
-      const parsed = parseFieldValue(def, raw, before);
-      if (!parsed.ok) throw new InboxError(422, 'invalid_field', { key, label: def.label });
-      if (sameValue(before, parsed.value)) continue;
-      if (parsed.value === null) delete next[key];
-      else next[key] = parsed.value;
+    for (const { def, before, after } of readFields(defs, patch.fields, next)) {
+      if (sameValue(before, after)) continue;
+      if (after === null) delete next[def.key];
+      else next[def.key] = after;
       set.customFields = next;
       rows.push({
         action: 'deal.update',
-        detail: { field: def.label, type: def.type, from: cut(before), to: cut(parsed.value) },
+        detail: { field: def.label, type: def.type, from: cut(before), to: cut(after) },
       });
     }
   }

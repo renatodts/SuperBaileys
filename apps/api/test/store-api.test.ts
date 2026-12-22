@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   createDb,
   createSecretCipher,
@@ -16,7 +16,7 @@ import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
-import { STORE_SAVES_PER_MINUTE, STORE_TESTS_PER_MINUTE } from '../src/store-routes.js';
+import { STORE_SAVES_PER_MINUTE, STORE_TESTS_PER_MINUTE } from '../src/store-read.js';
 import { inOneMinute } from './one-minute.js';
 
 // 69-store-products through the api, against the simulated store: access and answers of the
@@ -260,6 +260,91 @@ describe('the store of a company', () => {
       expect(refused.length).toBeGreaterThan(0);
       expect(refused[0]?.body).toEqual({ error: 'store_rate_limited' });
     }));
+
+  // 84-new-deal-form criteria 1 to 7
+  describe('the form of a new deal', () => {
+    const at = () => ({ contactId: id.contact, title: 'Order' });
+    const shirt = (quantity = 1) => ({
+      variantId: shirtM.variantId,
+      quantity,
+      seenPriceCents: shirtM.priceCents,
+    });
+
+    it('says what it shows without reading the store, and lists the products (1, 2)', async () => {
+      const bruno = await as('Bruno');
+      const field = { companyId: id.x, key: 'size', label: 'Size', type: 'text' };
+      const made = await bruno('POST', '/deal-fields', { ...field, showOnCreate: false });
+      expect(made.body.showOnCreate).toBe(false);
+      sim.requests.length = 0;
+      const ana = await as('Ana');
+      const form = () => ana('GET', `/companies/${id.x}/deal-form`);
+      expect((await form()).body).toMatchObject({ store: { name: 'Loja Simulada' }, fields: [] });
+      await bruno('PATCH', `/deal-fields/${made.body.id}`, { showOnCreate: true });
+      expect((await form()).body.fields).toMatchObject([{ key: 'size' }]);
+      expect(sim.requests).toEqual([]);
+      // a contact's field has no such mark (14)
+      const contact = await bruno('POST', '/custom-fields', { ...field, showOnCreate: true });
+      expect(contact.status).toBe(400);
+
+      const list = await ana('GET', `/companies/${id.x}/store-products`);
+      expect(list.body.products).toHaveLength(5);
+      expect(Object.keys(list.body).sort()).toEqual([
+        'can',
+        'limits',
+        'products',
+        'readAt',
+        'store',
+      ]);
+      expect(list.body.can).toEqual((await form()).body.can);
+      const yuri = await as('Yuri');
+      for (const path of ['deal-form', 'store-products']) {
+        expect((await yuri('GET', `/companies/${id.x}/${path}`)).status).toBe(404);
+      }
+      expect((await yuri('GET', `/companies/${id.y}/store-products`)).body).toEqual({
+        error: 'store_off',
+      });
+    });
+
+    it('creates it whole, once, with the store read for the save (3, 4, 6, 7)', async () => {
+      const ana = await as('Ana');
+      const body = {
+        ...at(),
+        requestId: randomUUID(),
+        items: [shirt(2)],
+        terms: { discountCents: 0, shippingCents: 1500, receivedCents: null },
+        fields: { size: 'G' },
+        won: true,
+      };
+      sim.state.fault = 503;
+      const down = await ana('POST', '/deals', body);
+      expect([down.status, down.body]).toEqual([503, { error: 'store_unavailable', code: 'busy' }]);
+      sim.reset();
+      const stale = { ...body, items: [{ ...shirt(), seenPriceCents: 1 }] };
+      expect((await ana('POST', '/deals', stale)).body).toMatchObject({ reason: 'price_changed' });
+      const made = await ana('POST', '/deals', body);
+      expect(made.status).toBe(201);
+      await until(() => events.some((e) => e.dealId === made.body.id));
+      expect((await ana('GET', `/deals/${made.body.id}`)).body).toMatchObject({
+        status: 'won',
+        valueCents: 14_500,
+        fields: { size: 'G' },
+      });
+      sim.requests.length = 0;
+      const again = await ana('POST', '/deals', body);
+      expect([again.status, again.body]).toEqual([409, { error: 'deal_exists', id: made.body.id }]);
+      expect(sim.requests).toEqual([]);
+      expect((await (await as('Yuri'))('POST', '/deals', body)).status).toBe(404);
+      expect((await ana('POST', '/deals', { ...body, priceCents: 1 })).status).toBe(400);
+    });
+
+    it('needs no store without products (3)', async () => {
+      const ana = await as('Ana');
+      sim.state.fault = 503;
+      sim.requests.length = 0;
+      expect((await ana('POST', '/deals', { ...at(), valueCents: 500 })).status).toBe(201);
+      expect(sim.requests).toEqual([]);
+    });
+  });
 
   describe('its products on a deal', () => {
     let dealId = '';

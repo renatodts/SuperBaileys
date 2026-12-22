@@ -77,7 +77,10 @@ export interface StoreSnapshot {
 }
 
 type ItemRow = typeof dealItems.$inferSelect;
-type NewItem = Omit<typeof dealItems.$inferInsert, 'id' | 'agencyId' | 'companyId' | 'dealId'>;
+export type NewItem = Omit<
+  typeof dealItems.$inferInsert,
+  'id' | 'agencyId' | 'companyId' | 'dealId'
+>;
 
 const refused = (reason: string, detail: Record<string, unknown> = {}) =>
   new InboxError(422, 'invalid_items', { reason, ...detail });
@@ -147,8 +150,18 @@ export async function dealStore(
     .from(deals)
     .where(eq(deals.id, dealId));
   if (!d) throw new InboxError(404, 'not_found');
-  assertMember(actor, d.companyId);
-  const store = await activeStore(tx, cipher, d.companyId);
+  return companyStoreToRead(tx, actor, cipher, d.companyId);
+}
+
+/** The same for a deal that does not exist yet (84-new-deal-form criterion 2). */
+export async function companyStoreToRead(
+  tx: Tx,
+  actor: Actor,
+  cipher: AuthCipher,
+  companyId: string,
+): Promise<StoreToRead> {
+  assertMember(actor, companyId);
+  const store = await activeStore(tx, cipher, companyId);
   if (!store) throw new InboxError(409, 'store_off');
   return store;
 }
@@ -270,12 +283,35 @@ function priced(rows: ItemRow[], input: DealItemsInput, snap: StoreSnapshot | nu
   });
 }
 
+/** The products of a deal that is being created, which has none yet (84-new-deal-form criterion 4). */
+export function priceNew(items: DealItemsInput['items'], snap: StoreSnapshot): NewItem[] {
+  const input = { base: [], items };
+  checkSave([], input);
+  const next = priced([], input, snap);
+  if (sumOfItems(next) > DEAL_VALUE_MAX) throw refused('value_too_high');
+  return next;
+}
+
+/** A slow read may land on a store that was edited or turned off meanwhile (criterion 5). */
+export async function holdSnapshot(tx: Tx, companyId: string, snap: StoreSnapshot): Promise<void> {
+  const [store] = await tx
+    .select({ revision: stores.revision, active: stores.active })
+    .from(stores)
+    .where(and(eq(stores.id, snap.store.id), eq(stores.companyId, companyId)))
+    .for('share');
+  if (!store?.active) throw new InboxError(409, 'store_off');
+  if (store.revision !== snap.store.revision) throw new InboxError(409, 'store_changed');
+}
+
 type Line = { quantity: number; priceCents: number };
 const lineOf = (r: Line | undefined) =>
   r ? { quantity: r.quantity, priceCents: r.priceCents } : null;
 
 /** The products that changed, for the deal's history (criterion 19). */
-export function changesOf(rows: ItemRow[], next: NewItem[]) {
+export function changesOf(
+  rows: ItemRow[],
+  next: Pick<NewItem, 'variantId' | 'name' | 'variant' | 'priceCents' | 'quantity'>[],
+) {
   const before = byVariant(rows);
   const after = new Map(next.map((n) => [n.variantId, n]));
   const changes = [];
@@ -315,16 +351,7 @@ export async function setDealItems(
   checkSave(rows, input);
   const power = await termsPower(tx, actor, d.companyId);
   assertUnlocked(d, power);
-  if (snap) {
-    // a slow read may land on a store that was edited or turned off meanwhile (criterion 5)
-    const [store] = await tx
-      .select({ revision: stores.revision, active: stores.active })
-      .from(stores)
-      .where(and(eq(stores.id, snap.store.id), eq(stores.companyId, d.companyId)))
-      .for('share');
-    if (!store?.active) throw new InboxError(409, 'store_off');
-    if (store.revision !== snap.store.revision) throw new InboxError(409, 'store_changed');
-  }
+  if (snap) await holdSnapshot(tx, d.companyId, snap);
   const next = priced(rows, input, snap);
   const changes = changesOf(rows, next);
   if (changes.length === 0) return null;
