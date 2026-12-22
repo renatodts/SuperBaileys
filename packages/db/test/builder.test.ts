@@ -15,7 +15,8 @@ import {
   undoApply,
 } from '../src/builder.js';
 import { createDb, type DbHandle } from '../src/client.js';
-import type { InboxError } from '../src/inbox.js';
+import type { Actor, InboxError } from '../src/inbox.js';
+import { createPipeline } from '../src/pipelines.js';
 import {
   agencies,
   agencyAiHidden,
@@ -274,6 +275,19 @@ describe('the catalog', () => {
     expect(text).not.toContain('secret-host');
     const y = await inX((tx) => builderCatalog(tx, actor, cfg, id.y));
     expect([y.flows, y.agents, y.mcp]).toEqual([[], [], []]);
+  });
+
+  it('has every funnel with its stages (63-sales-pipelines criterion 19)', async () => {
+    const boss = { ...actor, canSee: () => true } as unknown as Actor;
+    await inX((tx) => createPipeline(tx, boss, { companyId: id.x, name: 'Renovação' }));
+    const cat = await inX((tx) => builderCatalog(tx, actor, cfg, id.x));
+    expect(cat.pipelines.map((p) => [p.name, p.isDefault])).toEqual([
+      ['Funil de vendas', true],
+      ['Renovação', false],
+    ]);
+    for (const p of cat.pipelines) {
+      expect(cat.stages.filter((s) => s.pipelineId === p.id)[0]?.name).toBe('Novo');
+    }
   });
 
   it('answers 403 for an agent of the company and 404 for one not seen', async () => {

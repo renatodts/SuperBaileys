@@ -47,7 +47,7 @@ const flow: Flow = {
     falha: { type: 'end' },
   },
 };
-const names = { agents: {}, flows: {}, tags: {}, stages: {} };
+const names = { agents: {}, flows: {}, tags: {}, stages: {}, pipelines: {} };
 
 describe('the HTTP block (criteria 6, 7)', () => {
   it('has the outputs "Deu certo" and "Deu erro", both optional', () => {

@@ -40,6 +40,7 @@ import type { Tx } from './client.js';
 import type { FlowLayout } from './flow-layout.js';
 import { type HttpCredentialKind, listHttpCredentials } from './http-credentials.js';
 import { InboxError } from './inbox.js';
+import { companyFunnels } from './pipelines.js';
 import {
   aiAgents,
   aiConnections,
@@ -52,8 +53,6 @@ import {
   companies,
   customFields,
   kbDocuments,
-  pipelines,
-  stages,
   tags,
   users,
   waGroups,
@@ -250,12 +249,8 @@ export async function builderCatalog(
     .from(tags)
     .where(eq(tags.companyId, companyId))
     .orderBy(sql`lower(${tags.name})`, asc(tags.id));
-  const stageRows = await tx
-    .select({ id: stages.id, name: stages.name })
-    .from(stages)
-    .innerJoin(pipelines, eq(pipelines.id, stages.pipelineId))
-    .where(and(eq(pipelines.companyId, companyId), pipelines.isDefault))
-    .orderBy(asc(stages.position));
+  // 63-sales-pipelines criterion 19: every funnel with its stages
+  const funnels = await companyFunnels(tx, companyId);
   const docs = await tx
     .select({ title: kbDocuments.title })
     .from(kbDocuments)
@@ -296,7 +291,10 @@ export async function builderCatalog(
       options: Array.isArray(f.options) ? (f.options as string[]) : [],
     })),
     tags: tagRows,
-    stages: stageRows,
+    pipelines: funnels.map(({ id, name, isDefault }) => ({ id, name, isDefault })),
+    stages: funnels.flatMap((f) =>
+      f.stages.map((s) => ({ id: s.id, name: s.name, pipelineId: f.id })),
+    ),
     documents: docs.map((d) => d.title),
     numbers: nums.map((n) => n.label),
     credentials: (await listHttpCredentials(tx, a, companyId)).map((c) => ({
