@@ -382,7 +382,9 @@ function nameBook(cat: BuilderCatalog, draft: BuilderDraft): NameBook {
   const mcp = new Map(cat.mcp.map((p) => [mcpKey(p), p.label]));
   const field = new Map(cat.fields.map((f) => [f.key, f.label]));
   const conn = new Map(cat.models.map((m) => [m.connectionId, m.connection]));
-  const pipeline = of(cat.pipelines);
+  // blank for the only funnel: its name is said only when there are several (AD-082)
+  const several = cat.pipelines.length > 1;
+  const pipeline = of(several ? cat.pipelines : cat.pipelines.map((p) => ({ ...p, name: '' })));
   return {
     flow: of(cat.flows),
     agent: of(cat.agents),
@@ -394,7 +396,7 @@ function nameBook(cat: BuilderCatalog, draft: BuilderDraft): NameBook {
     credential: of(cat.credentials),
     // the stage's funnel is said only when there are several
     stage: of(
-      cat.pipelines.length > 1
+      several
         ? cat.stages.map((s) => ({ id: s.id, name: `${pipeline(s.pipelineId)} · ${s.name}` }))
         : cat.stages,
     ),
@@ -434,10 +436,13 @@ function stepForModel(step: Step, v: BuilderView, draft: BuilderDraft): Record<s
       return step.credentialId
         ? { ...step, credentialId: aliasOr(v.aliases.credentials, step.credentialId) }
         : step;
-    case 'deal':
+    case 'deal': {
+      const { pipelineId, ...rest } = step;
+      // the only funnel has no alias in the prompt
+      const only = v.cat.pipelines.length === 1 && v.cat.pipelines[0]?.id === pipelineId;
       return {
-        ...step,
-        ...(step.pipelineId ? { pipelineId: aliasOr(v.aliases.pipelines, step.pipelineId) } : {}),
+        ...rest,
+        ...(pipelineId && !only ? { pipelineId: aliasOr(v.aliases.pipelines, pipelineId) } : {}),
         ...(step.stage?.from === 'stage'
           ? { stage: { from: 'stage', id: aliasOr(v.aliases.stages, step.stage.id) } }
           : {}),
@@ -450,6 +455,7 @@ function stepForModel(step: Step, v: BuilderView, draft: BuilderDraft): Record<s
             }
           : {}),
       };
+    }
     default:
       return step;
   }
@@ -1507,7 +1513,7 @@ export function stepText(step: Step, n: NameBook): string {
       return [
         `Título: ${fill(step.title)}`,
         ...(step.value ? [`Valor: ${fill(step.value)}`] : []),
-        ...(step.pipelineId && stage?.from !== 'stage'
+        ...(step.pipelineId && stage?.from !== 'stage' && n.pipeline(step.pipelineId)
           ? [`Funil: ${n.pipeline(step.pipelineId)}`]
           : []),
         `Etapa: ${

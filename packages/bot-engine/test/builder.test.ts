@@ -568,6 +568,20 @@ describe('the "Negócio" step (57-flow-deal-step criterion 14)', () => {
       );
     });
 
+    it('reads and explains a stored step whose funnel is the only one left, or gone', () => {
+      const draft = made({ pipelineId: 'V2' }).draft;
+      const left = (id: number) =>
+        catalog({ pipelines: [{ id: u(id), name: 'Renovação', isDefault: true }], stages: [] });
+      const seen = (c: BuilderCatalog) =>
+        itemForModel(builderView(c, null, draft), draft, 'novo:bot');
+      const text = (c: BuilderCatalog) =>
+        builderPreview(c, draft).items[0]?.steps.find((s) => s.id === 'neg')?.after;
+      expect(seen(left(90))).not.toContain('pipelineId');
+      expect(text(left(90))).not.toContain('Funil:');
+      expect(seen(left(80))).toContain('"pipelineId":"?"');
+      expect(text(left(80))).toContain('Funil: item que não existe mais');
+    });
+
     it('never names the only funnel of a company', () => {
       const draft = ok(merge(bot({ title: 'a', pipelineId: 'V1' })));
       const item = draft.items[0];
