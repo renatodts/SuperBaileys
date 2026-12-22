@@ -1,4 +1,5 @@
 // 20-e2e-ci (AD-040): `infra/coolify/deploy.sh` deploys only the commit the CI run tested, and
+// 66-releases (AD-085): production only by version tag, main to the dev environment.
 // `e2e/ci-summary.mjs` names the browser tests that passed only on their retry.
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -269,6 +270,214 @@ describe('deploy.sh deploys only the tested commit (20-e2e-ci criteria 3a, 3b; 3
   it('EXPECTED_SHA is not a sha: pins and queues nothing', () => {
     const r = run({ EXPECTED_SHA: 'main' });
     expect(r.calls).toEqual([]);
+  });
+});
+
+// 66-releases (AD-085): only a version tag reaches production, and only at its tested commit.
+describe('version deploys (66-releases)', () => {
+  let dir: string;
+  let work: string;
+  let tested: string;
+  const as = ['-c', 'user.name=t', '-c', 'user.email=t@t'];
+  const commit = (m: string) => {
+    git(work, ...as, 'commit', '-q', '--allow-empty', '-m', m);
+    return git(work, 'rev-parse', 'HEAD');
+  };
+  const tag = (name: string, ...args: string[]) => {
+    git(work, ...as, 'tag', name, ...args);
+    git(work, 'push', '-q', '-f', 'origin', name);
+  };
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'release-'));
+    work = join(dir, 'work');
+    git(dir, 'init', '-q', '--bare', '-b', 'main', join(dir, 'remote.git'));
+    git(dir, 'clone', '-q', join(dir, 'remote.git'), work);
+    tested = commit('a');
+    git(work, 'push', '-q', 'origin', 'HEAD:main');
+    tag('v1.2.0');
+    writeFileSync(join(dir, 'curl'), fakeCurl);
+    chmodSync(join(dir, 'curl'), 0o755);
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  function sh(file: string, env: Record<string, string>) {
+    const r = spawnSync('bash', [join(root, 'infra/coolify', file)], {
+      cwd: work,
+      encoding: 'utf8',
+      env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, ...env },
+    });
+    return { code: r.status, out: r.stdout + r.stderr };
+  }
+  const read = (f: string) =>
+    existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8').trim() : '';
+  const gate = (TAG: string, sha = tested) => sh('release-gate.sh', { TAG, EXPECTED_SHA: sha });
+  function deploy(env: Record<string, string> = {}) {
+    const r = sh('deploy.sh', {
+      CALLS: join(dir, 'calls'),
+      STATE: dir,
+      GITHUB_OUTPUT: join(dir, 'output'),
+      DEVOPS_URL: 'https://devops.example.test',
+      DEVOPS_TOKEN: 'token',
+      API_APP: 'api1',
+      OTHER_APPS: 'web1,worker1,gw1',
+      EXPECTED_SHA: tested,
+      EXPECTED_REF: 'refs/tags/v1.2.0',
+      APP_VERSION: 'v1.2.0',
+      ...env,
+    });
+    const queued = read('calls')
+      .split('\n')
+      .filter((c) => c.includes('/deploy ')).length;
+    return { ...r, queued, deployed: read('output') };
+  }
+
+  it('the gate passes the highest version on main, also when main has moved on (criterion 3)', () => {
+    tag('v1.1.9');
+    tag('v1.3.0-rc.1');
+    commit('b');
+    git(work, 'push', '-q', 'origin', 'HEAD:main');
+    expect(gate('v1.2.0')).toMatchObject({ code: 0 });
+  });
+
+  it.each(['v1.2.0-rc.1', 'v1.2', 'v01.2.0', '1.2.0', 'main', ''])(
+    'the gate refuses %j, which is not a version (criterion 3)',
+    (name) => {
+      const r = gate(name);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain('is not a version like v1.2.3');
+    },
+  );
+
+  it('the gate refuses a commit that is not on main (criterion 3)', () => {
+    const side = commit('side');
+    tag('v1.3.0');
+    const r = gate('v1.3.0', side);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('v1.3.0 is not on main');
+  });
+
+  it('the gate refuses an old version, comparing numbers and not text (criterion 3)', () => {
+    tag('v1.10.0');
+    const r = gate('v1.2.0');
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('not the highest version (v1.10.0)');
+  });
+
+  it('the gate refuses when origin cannot be read (criterion 3)', () => {
+    git(work, 'remote', 'set-url', 'origin', join(dir, 'missing.git'));
+    expect(gate('v1.2.0').code).toBe(1);
+  });
+
+  it('deploys the four apps at the tag, sets the version and reports it deployed (criteria 3, 5)', () => {
+    commit('b');
+    git(work, 'push', '-q', 'origin', 'HEAD:main');
+    const r = deploy();
+    expect(r).toMatchObject({ code: 0, queued: 2, deployed: 'deployed=true' });
+    for (const u of ['api1', 'web1', 'worker1', 'gw1']) {
+      expect(read(`pin-${u}`)).toBe(tested);
+      expect(read(`version-${u}`)).toBe('v1.2.0');
+    }
+    expect(read('calls')).toContain('"is_buildtime":false');
+  });
+
+  it('reads an annotated tag through to its commit (criterion 3)', () => {
+    tag('v1.4.0', '-m', 'notes');
+    expect(deploy({ EXPECTED_REF: 'refs/tags/v1.4.0' })).toMatchObject({ code: 0, queued: 2 });
+  });
+
+  it('a tag that moved or was deleted: error, nothing queued (criterion 3)', () => {
+    commit('b');
+    tag('v1.2.0', '-f');
+    expect(deploy()).toMatchObject({ code: 1, queued: 0, deployed: '' });
+    git(work, 'push', '-q', 'origin', ':refs/tags/v1.2.0');
+    const r = deploy();
+    expect(r).toMatchObject({ code: 1, queued: 0, deployed: '' });
+    expect(r.out).toContain('origin has no tag v1.2.0');
+  });
+
+  it('a refused pin never falls back to the head of main (criterion 3)', () => {
+    const r = deploy({ PATCH_CODE: '403' });
+    expect(r).toMatchObject({ code: 1, queued: 0, deployed: '' });
+    expect(r.out).toContain('a version cannot be pinned');
+  });
+
+  it('without EXPECTED_SHA: error, nothing queued (criterion 3)', () => {
+    expect(deploy({ EXPECTED_SHA: '' })).toMatchObject({ code: 1, queued: 0, deployed: '' });
+  });
+
+  it.each([
+    [{ DEPLOY_STATUS_api1: 'skipped' }, 1],
+    [{ DEPLOY_STATUS_gw1: 'skipped' }, 2],
+    [{ DEPLOY_STATUS_web1: 'failed' }, 2],
+    [{ DEPLOYMENT_READ_CODE: '403' }, 1],
+  ])('an incomplete deploy %j is red and not reported as deployed (criterion 4)', (env, queued) => {
+    expect(deploy(env as Record<string, string>)).toMatchObject({ code: 1, queued, deployed: '' });
+  });
+
+  it('a refused version write warns and the deploy goes on (criterion 5)', () => {
+    const r = deploy({ ENV_CODE: '403' });
+    expect(r).toMatchObject({ code: 0, queued: 2, deployed: 'deployed=true' });
+    expect(r.out).toContain('the version it shows may be stale');
+  });
+
+  it('a dev deploy never reports a version as deployed', () => {
+    const r = deploy({ EXPECTED_REF: '', APP_VERSION: 'dev-abc1234' });
+    expect(r).toMatchObject({ code: 0, deployed: '' });
+    expect(read('version-web1')).toBe('dev-abc1234');
+  });
+});
+
+describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
+  const ci = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
+  /** The text of one job, without comment lines. */
+  const job = (name: string) =>
+    (ci.split(new RegExp(`^  ${name}:$`, 'm'))[1] ?? '')
+      .split(/^ {2}[\w-]+:$/m)[0]
+      ?.replace(/^\s*#.*$/gm, '') ?? '';
+  const uuids = (text: string) =>
+    [...text.matchAll(/(?:API_APP|OTHER_APPS): (\S+)/g)].flatMap((m) => (m[1] ?? '').split(','));
+
+  it('main deploys the dev apps with the dev token only', () => {
+    const dev = job('deploy-dev');
+    expect(dev).toContain("if: github.ref == 'refs/heads/main'");
+    expect(dev).toContain('environment: development');
+    expect(dev).toContain('secrets.DEVOPS_DEV_TOKEN');
+    expect(dev).not.toContain('secrets.DEVOPS_TOKEN');
+  });
+
+  it('production deploys only on the push of a version tag', () => {
+    const prod = job('deploy-production');
+    expect(prod).toContain(
+      "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')",
+    );
+    expect(prod).toContain('environment: production');
+    expect(prod).toMatch(/EXPECTED_REF: \$\{\{ github\.ref \}\}/);
+    expect(prod.indexOf('release-gate.sh')).toBeLessThan(prod.indexOf('deploy.sh'));
+    expect(ci.match(/secrets\.DEVOPS_TOKEN/g)).toHaveLength(1);
+  });
+
+  it('the two environments share no app', () => {
+    const dev = uuids(job('deploy-dev'));
+    const prod = uuids(job('deploy-production'));
+    expect(new Set(dev).size).toBe(4);
+    expect(new Set(prod).size).toBe(4);
+    expect(dev.filter((u) => prod.includes(u))).toEqual([]);
+  });
+
+  it('the dev web image shares no Traefik name with production and answers only dev hosts', () => {
+    const docker = readFileSync(join(root, 'Dockerfile'), 'utf8');
+    const stage = (name: string) =>
+      (docker.split(`FROM web AS ${name}\n`)[1] ?? '').split(/^FROM /m)[0] ?? '';
+    const names = (text: string) =>
+      new Set([...text.matchAll(/traefik\.http\.(\w+\.[\w-]+)\./g)].map((m) => m[1]));
+    const dev = names(stage('web-coolify-dev'));
+    const prod = names(stage('web-coolify'));
+    expect(dev.size).toBe(prod.size);
+    expect([...dev].filter((n) => prod.has(n))).toEqual([]);
+    const rules = [...stage('web-coolify-dev').matchAll(/\.rule="([^"]*)"/g)].map((m) => m[1]);
+    expect(rules).toHaveLength(2);
+    for (const rule of rules) expect(rule).toMatch(/^HostRegexp\(/);
   });
 });
 

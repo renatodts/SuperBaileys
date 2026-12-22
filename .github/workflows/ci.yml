@@ -140,9 +140,9 @@ jobs:
           # Not DEVOPS_TOKEN: a missing dev secret must never fall back to production's.
           DEVOPS_TOKEN: ${{ secrets.DEVOPS_DEV_TOKEN }}
           EXPECTED_SHA: ${{ github.sha }}
-          API_APP: DEV_API
+          API_APP: bvgjhxqb4amyvrifgjifq0j7
           # web, worker, wa-gateway
-          OTHER_APPS: DEV_WEB,DEV_WORKER,DEV_GATEWAY
+          OTHER_APPS: yhoekht0zitxsrbu1iwzpium,3fb0sz9kdrako4cymmznghgp,her4zsawgnjc1zgueoykuz6u
         run: |
           if [ -z "$DEVOPS_URL" ] || [ -z "$DEVOPS_TOKEN" ]; then
             echo "::warning::DEVOPS_URL or DEVOPS_DEV_TOKEN is not set for the development environment; skipping the dev deploy."
