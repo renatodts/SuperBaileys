@@ -44,7 +44,8 @@ export const storeEvents: Record<keyof typeof en, string> = {
   correctIt: 'Corrija e será enviado de novo sozinho.',
   storeRepeats:
     'A loja envia de novo sozinha, e "Conferir agora", na página da loja, traz o pedido.',
-  storeStops: 'A loja não envia de novo. Depois de corrigido lá, a conferência traz o pedido.',
+  storeCorrects:
+    'Precisa ser corrigido na loja. Depois disso, a loja ou a conferência traz o pedido.',
   readerRepeats: 'A loja lê de novo sozinha.',
   foundNone: 'Nenhum pedido faltava.',
   foundOne: '1 pedido corrigido.',
