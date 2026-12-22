@@ -4,6 +4,7 @@ import { type Chip, ChipsInput, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
+import { joinNames } from '../../lib/join-names';
 import {
   MAX_OPEN_DEFAULT,
   MAX_OPEN_LIMIT,
@@ -128,7 +129,14 @@ export function QueuesAdmin({ companies, userId }: { companies: Me['companies'];
                       </button>
                       <ConfirmButton
                         label={tr('common.delete')}
-                        question={tr('queues.deleteTheQueueQItsConversations', { q: q.name })}
+                        question={
+                          q.flows?.length
+                            ? tr('queues.deleteTheQueueUsedByFlows', {
+                                q: q.name,
+                                flows: joinNames(tr, q.flows),
+                              })
+                            : tr('queues.deleteTheQueueQItsConversations', { q: q.name })
+                        }
                         onConfirm={() => remove(q.id)}
                       />
                     </span>

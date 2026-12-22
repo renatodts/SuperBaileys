@@ -1,4 +1,4 @@
-import { endReasons } from './bots';
+import { endText } from './bots';
 import { dayMonthText, timeText } from './dates';
 import { dealEventText } from './deal-step';
 import type { Translate } from './i18n';
@@ -90,7 +90,7 @@ export function eventText(tr: Translate, e: TimelineItem['event']): string {
     case 'bot_end':
       return tr('chat.botnameLeftEndreason', {
         botName: botName(tr, e.agentName),
-        endreason: endReasons(tr)[String(e.reason)] ?? tr('chat.leftTheConversation'),
+        endreason: endText(tr, String(e.reason), e) ?? tr('chat.leftTheConversation'),
       });
     // 16-ai-step criteria 24, 28
     case 'bot_route':

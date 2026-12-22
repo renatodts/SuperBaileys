@@ -47,6 +47,8 @@ export const proposal = {
   dealStage: 'Stage: {stage}',
   firstStage: 'first of the pipeline',
   goesOn: 'Goes on',
+  toQueue: 'To the queue {queue}',
+  attendantQueue: 'When it hands over: queue {queue}',
   continuesIn: 'Continues in {flow}',
   resolves: 'Resolves the conversation',
   seconds: '{min} to {max} s',

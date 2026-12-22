@@ -55,6 +55,13 @@ export const flow: Record<keyof typeof en, string> = {
   goesTo: 'Vai para',
   chooseAStep: 'Escolha um passo',
   noDecisionGoesTo: 'Sem decisão vai para',
+  queueNotFound: 'Fila não encontrada',
+  noQueueInThisCompany: 'Esta empresa ainda não tem filas. Crie uma em',
+  ifNobodyIsAvailableTheCustomer:
+    'Se ninguém estiver disponível, o cliente espera na fila. Use a mensagem para avisar o que vem a seguir.',
+  queueForTheAttendant: 'Fila do atendente',
+  queueOfTheNumber: 'Sem fila específica',
+  whereTheCustomerWaitsWhen: 'Onde o cliente espera quando este chat passa para uma pessoa.',
   transferToAttendant: 'Transferir para atendente',
   textOrVariable: 'Texto ou variável',
   aiFillsInFromTheConversation: 'IA preenche pela conversa',

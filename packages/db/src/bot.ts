@@ -16,6 +16,7 @@ import {
   type TurnResult,
   type WeeklyHours,
   wantsHuman,
+  withStepQueue,
 } from '@superbaileys/bot-engine';
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
@@ -24,6 +25,7 @@ import { isAutomatic, notAutomatic } from './automatic.js';
 import { applyDeals } from './bot-deal.js';
 import {
   type DeferredMcp,
+  droppedQueueOf,
   type McpSchedule,
   type PendingTurn,
   pendingOf,
@@ -71,6 +73,7 @@ import {
   conversations,
   customFields,
   messages,
+  queues,
   tags,
   waGroups,
   waNumbers,
@@ -253,7 +256,14 @@ export async function activeRun(tx: Tx, conversationId: string): Promise<Run | n
 }
 
 export type BotEvent =
-  | { event: 'bot_start' | 'bot_end'; agentName: string; reason?: BotEndReason }
+  | {
+      event: 'bot_start' | 'bot_end';
+      agentName: string;
+      reason?: BotEndReason;
+      /** The queue the run left the conversation in (74-flow-queue-step criteria 5, 10). */
+      queueName?: string;
+      queueGone?: true;
+    }
   | { event: 'bot_webhook'; agentName: string; webhook: string }
   | { event: 'bot_route'; agentName: string; aiAgentName: string; route: string }
   | { event: 'bot_bridge'; agentName: string; to: string }
@@ -287,6 +297,34 @@ export async function event(tx: Tx, c: Conversation, payload: BotEvent) {
     kind: 'event',
     payload,
   });
+}
+
+/** Ends that are not the flow handing over: the queue it had in view does not apply (74, 8). */
+const NO_QUEUE_REASONS: ReadonlySet<string> = new Set([
+  'human',
+  'agent_off',
+  'conversation_off',
+  'flow_changed',
+]);
+
+/**
+ * The queue a run that ends hands the conversation to (74-flow-queue-step): null when it names
+ * none, `gone` when it was deleted since. Locked, so it is not deleted under the caller's write.
+ * "Testar" reads the same answer.
+ */
+export async function queueAtEnd(
+  tx: Tx,
+  companyId: string,
+  reason: string,
+  state: RunState,
+): Promise<{ id: string; name: string } | 'gone' | null> {
+  if (!state.queueId || NO_QUEUE_REASONS.has(reason)) return null;
+  const [q] = await tx
+    .select({ id: queues.id, name: queues.name })
+    .from(queues)
+    .where(and(eq(queues.id, state.queueId), eq(queues.companyId, companyId)))
+    .for('key share');
+  return q ?? 'gone';
 }
 
 /** Whether the customer said something in this webhook run that got no answer (51 criterion 32). */
@@ -359,7 +397,13 @@ export async function endRun(
       payload: { botRunId: run.id },
     });
   }
-  await event(tx, c, { event: 'bot_end', agentName: run.agentName, reason });
+  const queue = resolve ? null : await queueAtEnd(tx, c.companyId, reason, state);
+  await event(tx, c, {
+    event: 'bot_end',
+    agentName: run.agentName,
+    reason,
+    ...(queue === 'gone' ? { queueGone: true } : queue ? { queueName: queue.name } : {}),
+  });
   if (reason === 'human') return true;
   await tx
     .update(conversations)
@@ -378,6 +422,10 @@ export async function endRun(
             ownerType: 'none',
             ownerUserId: null,
             botHold: hold,
+            // as a person's transfer: giving it back does not free the bot (58 criterion 5)
+            ...(queue && queue !== 'gone'
+              ? { queueId: queue.id, queueHold: hold, queueSkipUserId: null }
+              : {}),
             updatedAt: now,
           },
     )
@@ -814,7 +862,15 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   }
   // a customer who asked for a person gets the handoff text before anything still planned
   // (43-bot-typing criterion 6c)
-  if (input.forced === 'customer_asked') await cancelSays(tx, c.id);
+  if (input.forced === 'customer_asked') {
+    // the queue the flow had already chosen, while its goodbye waited (74 criterion 7)
+    const p = pendingOf(run.state);
+    if (p) {
+      const { queueId: _q, ...state } = result.state;
+      result = { ...result, state: p.next.queueId ? { ...state, queueId: p.next.queueId } : state };
+    }
+    await cancelSays(tx, c.id);
+  }
   const sim = await simulationOf(tx, input.agent, result.state);
   const now = new Date();
   const after = await latestPlannedDue(tx, c.id, now);
@@ -1598,7 +1654,11 @@ async function groupOnInbound(
         group: who,
         inputId: msg.id,
         forced: 'customer_asked',
-        result: { texts: [CUSTOMER_ASKED_TEXT], effects: [], state },
+        result: {
+          texts: [CUSTOMER_ASKED_TEXT],
+          effects: [],
+          state: withStepQueue(current.flow, state),
+        },
       });
     }
     // a call is pending: the message moves nothing (51 criterion 15); a call whose job was lost in a
@@ -1762,7 +1822,11 @@ export async function botOnInbound(
           contact,
           inputId: msg.id,
           forced: 'customer_asked',
-          result: { texts: [CUSTOMER_ASKED_TEXT], effects: [], state },
+          result: {
+            texts: [CUSTOMER_ASKED_TEXT],
+            effects: [],
+            state: withStepQueue(current.flow, state),
+          },
         });
       }
       // a call is pending: the message moves nothing (51 criterion 15); a call whose job was lost in a
@@ -1957,7 +2021,11 @@ export async function botOnIdle(appDb: Db, ref: IdleRef): Promise<BotOutcome> {
     if (!run || run.id !== ref.runId || run.turn !== ref.turn || c.ownerType !== 'bot') {
       return none();
     }
-    await endRun(tx, c, run, 'idle');
+    // a goodbye that never left had already chosen the queue (74-flow-queue-step criterion 7)
+    const queueId = droppedQueueOf(run.state);
+    await endRun(tx, c, run, 'idle', {
+      state: { ...(run.state as RunState), ...(queueId ? { queueId } : {}) },
+    });
     return { ...none(), changed: changedOf(c) };
   });
 }

@@ -716,7 +716,14 @@ export function ProposalBoard({
       positions={positions}
       onChange={nothing}
       problems={[]}
-      names={{ agents: names, flows: names, tags: names, stages: names, pipelines: names }}
+      names={{
+        agents: names,
+        flows: names,
+        tags: names,
+        stages: names,
+        pipelines: names,
+        queues: names,
+      }}
       entryText={tr('builder.trigger')}
       canManage={false}
       highlight={null}

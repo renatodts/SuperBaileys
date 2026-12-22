@@ -121,6 +121,7 @@ export function outputsOf(tr: Translate, step: Step): Output[] {
         },
       ];
     case 'handoff':
+    case 'queue':
     case 'end':
     case 'bridge':
       return [];
@@ -410,11 +411,7 @@ export function waitingStep(
 }
 
 /** A one-line preview of a block's content. */
-export function previewOf(
-  tr: Translate,
-  step: Step,
-  names: { agents: Names; flows: Names; tags: Names; stages: Names; pipelines: Names },
-): string {
+export function previewOf(tr: Translate, step: Step, names: BlockNames): string {
   const cut = (s: string) => {
     const t = s.replace(/\s+/g, ' ').trim();
     return t.length > 60 ? `${t.slice(0, 59)}…` : t;
@@ -427,6 +424,8 @@ export function previewOf(
     case 'handoff':
     case 'end':
       return cut(step.text ?? '');
+    case 'queue':
+      return step.queueId ? cut(names.queues[step.queueId] ?? tr('flow.queueNotFound')) : '';
     case 'condition':
       return conditionText(tr, step.when, names.tags);
     case 'tag':
@@ -443,6 +442,11 @@ export function previewOf(
 }
 
 export type Names = Record<string, string>;
+/** Names of what blocks point at, by id. */
+export type BlockNames = Record<
+  'agents' | 'flows' | 'tags' | 'stages' | 'pipelines' | 'queues',
+  Names
+>;
 
 function conditionText(
   tr: Translate,
@@ -492,6 +496,7 @@ export const stepPalette = (tr: Translate): { type: StepType; label: string }[] 
   { type: 'tag', label: stepLabels(tr).tag },
   { type: 'deal', label: stepLabels(tr).deal },
   { type: 'handoff', label: stepLabels(tr).handoff },
+  { type: 'queue', label: stepLabels(tr).queue },
   { type: 'end', label: stepLabels(tr).end },
   { type: 'bridge', label: stepLabels(tr).bridge },
 ];

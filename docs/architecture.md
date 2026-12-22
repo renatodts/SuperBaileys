@@ -92,6 +92,10 @@ one-to-one conversation to a person, one transaction each. A bot entry rule come
 message the bot has not looked at yet, or a bot message still planned, keeps the conversation out
 of the sweep. What its new owner does not open in 5 minutes goes back to the queue.
 
+A flow picks the queue too (AD-094): the `queue` step, or the `queueId` of an `ai` step, travels in
+`bot_runs.state.queueId`, and `endRun` (`packages/db/src/bot.ts`) writes it on the conversation when
+the run leaves it waiting. The distribution above then applies unchanged.
+
 ## Outbound send
 
 ```mermaid
