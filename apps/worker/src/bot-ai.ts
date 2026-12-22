@@ -54,6 +54,7 @@ import {
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { createMcpTurn, type McpTurn, type McpTurnOptions } from './bot-mcp.js';
+import { type PhotoReader, withPhotos } from './images.js';
 import { type BotDeliveryOptions, conversationEvent, deliverBot, wasRetried } from './wa.js';
 
 // The "Chat com IA" turn (16-ai-step, AD-036): the only place of the worker that calls a model
@@ -62,8 +63,8 @@ import { type BotDeliveryOptions, conversationEvent, deliverBot, wasRetried } fr
 /** AI turns in flight per company (criterion 20b, break H4). */
 export const AI_IN_FLIGHT_PER_COMPANY = 2;
 export const AI_BUSY_RETRY_MS = 3_000;
-/** How often a turn looks again for a transcript it waits on (criterion 19). */
-export const AI_AUDIO_WAIT_RETRY_MS = 2_000;
+/** How often a turn looks again for a transcript or a photo it waits on (criterion 19). */
+export const AI_MEDIA_WAIT_RETRY_MS = 2_000;
 /** A bot call never waits longer than this (criterion 20b). */
 export const AI_BOT_TIMEOUT_MS = 30_000;
 /** Model calls in one turn, tool rounds, retries and empty answers included (18-ai-tools 8). */
@@ -79,6 +80,8 @@ export interface BotAiOptions extends BotDeliveryOptions {
   tools?: TurnToolIo;
   /** MCP tools (35-mcp-servers); absent = an offered MCP tool answers "indisponível". */
   mcp?: McpTurnOptions;
+  /** The customers' photos (76-ai-vision); absent = they stay as markers. */
+  readPhoto?: PhotoReader;
   /** An earlier attempt of the job ran: a turn it stored may still owe its jobs (51 criterion 16). */
   retried?: boolean;
   /** No attempt comes after this one: a deal's fill that fails now goes on without the AI. */
@@ -164,7 +167,15 @@ export async function processBotAi(
   db: Db,
   data: unknown,
   options: BotAiOptions,
-): Promise<{ status: BotAiStatus; calls: number; tokens: number; code?: string }> {
+): Promise<{
+  status: BotAiStatus;
+  calls: number;
+  tokens: number;
+  code?: string;
+  /** How many photos went with the turn, and whether it went on without them (76 criterion 9). */
+  images?: number;
+  imagesDropped?: boolean;
+}> {
   const parsed = botAiSchema.safeParse(data);
   if (!parsed.success) throw new UnrecoverableError('invalid bot.ai payload');
   const ref: BotAi = parsed.data;
@@ -294,25 +305,32 @@ export async function processBotAi(
           }
         : {}),
     });
+    const seen = await withPhotos(call.messages, options.readPhoto);
     const loop = await runToolLoop({
       client: options.client,
       conn: call.conn,
       request: {
         model: call.model,
-        messages: call.messages,
+        messages: seen.messages,
         ...(call.temperature !== undefined ? { temperature: call.temperature } : {}),
         maxTokens: call.maxTokens,
         tools: call.tools,
       },
       isFinal: (name) => isRouteCall(call.step, name),
       execute,
+      imagesFit: (tokens) => tokens < call.photoTokensLeft,
       onCall: (u) => recordBotUsage(db, { ...usage, ...u }),
       retryDelayMs: options.retryDelayMs ?? AI_RETRY_DELAY_MS,
       followUp: botFollowUp(call.tools.map((t) => t.name)),
     });
-    const { calls, tokens } = loop;
+    const spent = {
+      calls: loop.calls,
+      tokens: loop.tokens,
+      ...(seen.images > 0 ? { images: seen.images } : {}),
+      ...(loop.imagesDropped ? { imagesDropped: true } : {}),
+    };
     // a write tool found the conversation changed: nothing is applied (criterion 14)
-    if (loop.kind === 'stopped') return { status: 'skip', calls, tokens };
+    if (loop.kind === 'stopped') return { status: 'skip', ...spent };
     // the history names only tools this turn offered (review 3)
     const offered = new Set(call.offered);
     const used = loop.tools.filter((t) => offered.has(t.name)).map((t) => t.name);
@@ -328,8 +346,8 @@ export async function processBotAi(
       contactChanged && !applied.contactId ? { ...applied, contactId: call.contactId } : applied;
     await deliverBot(outcome, options);
     if (outcome.changed) published = true;
-    if ('error' in final) return { status: 'error', calls, tokens, code: final.error };
-    return { status: final.choice.kind === 'reply' ? 'reply' : 'route', calls, tokens };
+    if ('error' in final) return { status: 'error', ...spent, code: final.error };
+    return { status: final.choice.kind === 'reply' ? 'reply' : 'route', ...spent };
   } catch (err) {
     // the last attempt of a fill failed: the flow goes on with the written fields (57 criterion 7b)
     const applied = options.lastAttempt
@@ -409,9 +427,10 @@ export function startBotAiWorker(db: Db, options: BotAiOptions & { concurrency?:
         await job.moveToDelayed(Date.now() + AI_BUSY_RETRY_MS, token);
         throw new DelayedError();
       }
-      // a customer audio is still being transcribed (27-audio-transcription criterion 19)
+      // a customer's audio is still being transcribed (27-audio-transcription criterion 19) or a
+      // photo downloaded (76-ai-vision criterion 6)
       if (r.status === 'wait') {
-        await job.moveToDelayed(Date.now() + AI_AUDIO_WAIT_RETRY_MS, token);
+        await job.moveToDelayed(Date.now() + AI_MEDIA_WAIT_RETRY_MS, token);
         throw new DelayedError();
       }
       return r;

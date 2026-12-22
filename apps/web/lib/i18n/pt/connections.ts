@@ -54,4 +54,7 @@ export const connections: Record<keyof typeof en, string> = {
   noUsageThisMonth: 'Nenhum uso neste mês.',
   inputTokens: 'Tokens de entrada',
   outputTokens: 'Tokens de saída',
+  modelsThatAcceptImages: 'Modelos que aceitam imagens',
+  theAiAgentsThatUseThese:
+    'Os agentes de IA que usam estes modelos podem ler as fotos dos clientes. Digite os nomes como o provedor escreve.',
 };

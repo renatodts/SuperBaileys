@@ -52,4 +52,7 @@ export const connections = {
   noUsageThisMonth: 'No usage this month.',
   inputTokens: 'Input tokens',
   outputTokens: 'Output tokens',
+  modelsThatAcceptImages: 'Models that accept images',
+  theAiAgentsThatUseThese:
+    'The AI agents that use these models can read the photos customers send. Type the names as the provider writes them.',
 } as const;

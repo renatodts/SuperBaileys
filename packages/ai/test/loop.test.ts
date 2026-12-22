@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createAiClient, runToolLoop } from '../src/index.js';
+import { createAiClient, imageMessage, runToolLoop } from '../src/index.js';
 import { type FakeProvider, startFakeProvider } from './fake-provider.js';
 
 // 18-ai-tools door 4: the tool loop (criteria 8, 8a, 14).
@@ -242,5 +242,105 @@ describe('the follow-up (55-ai-follow-through criteria 1, 2)', () => {
       },
     });
     expect(seen).toEqual([undefined, 15_000, undefined]);
+  });
+});
+
+describe('images in a turn (76-ai-vision criteria 7, 8)', () => {
+  const photo = () => imageMessage('[imagem] quanto custa?', Buffer.from('jpeg'));
+  const withPhoto = () => ({
+    ...request(),
+    messages: [{ role: 'system' as const, content: 's' }, photo()],
+  });
+  const sent = (i: number) => JSON.parse(provider.requests[i]?.body ?? '{}').messages;
+  const script = (...replies: object[]) => {
+    let i = 0;
+    provider.on('/chat/completions', () => replies[Math.min(i++, replies.length - 1)] as never);
+  };
+  const run = (over: Partial<Parameters<typeof runToolLoop>[0]> = {}) =>
+    runToolLoop({
+      client: client(),
+      conn: conn(),
+      request: withPhoto(),
+      isFinal: (n) => n.startsWith('route_'),
+      execute: async () => ({ content: '4', ok: true }),
+      retryDelayMs: 1,
+      ...over,
+    });
+
+  it('sends the text and the image as parts of one user message', async () => {
+    script(answer([], 'É um fone'));
+    expect(await run()).not.toHaveProperty('imagesDropped');
+    expect(sent(0)[1]).toEqual({
+      role: 'user',
+      content: [
+        { type: 'text', text: '[imagem] quanto custa?' },
+        {
+          type: 'image_url',
+          image_url: { url: `data:image/jpeg;base64,${Buffer.from('jpeg').toString('base64')}` },
+        },
+      ],
+    });
+  });
+
+  it.each([400, 403, 404, 413, 429, 500, 503])(
+    'a %s is asked again without them, and is no failure of the model (7)',
+    async (status) => {
+      // one more failure afterwards: only the second one of the text alone ends the turn
+      script({ status, json: {} }, { status: 500, json: {} }, answer([], 'Me conta mais'));
+      expect(await run()).toMatchObject({
+        kind: 'answer',
+        calls: 3,
+        imagesDropped: true,
+        answer: { text: 'Me conta mais' },
+      });
+      expect(sent(1)[1]).toEqual({ role: 'user', content: '[imagem] quanto custa?' });
+    },
+  );
+
+  it('a timeout is asked again without them too (7)', async () => {
+    script({ delayMs: 300, json: {} }, answer([], 'Oi'));
+    const impatient = createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 100 });
+    expect(await run({ client: impatient })).toMatchObject({
+      kind: 'answer',
+      calls: 2,
+      imagesDropped: true,
+    });
+  });
+
+  it('a refused key is not asked again without them (7)', async () => {
+    script({ status: 401, json: {} });
+    expect(await run()).toMatchObject({ kind: 'error', code: 'ai_auth', calls: 2 });
+    expect(Array.isArray(sent(1)[1].content)).toBe(true);
+  });
+
+  it('checks before each call that they still fit the month (8)', async () => {
+    script(
+      {
+        json: { ...answer([{ name: 'calculadora', id: 'k' }]).json, usage: { prompt_tokens: 90 } },
+      },
+      answer([], 'pronto'),
+    );
+    const asked: number[] = [];
+    const r = await run({
+      imagesFit: (tokens) => {
+        asked.push(tokens);
+        return tokens < 50;
+      },
+    });
+    expect(asked).toEqual([0, 90]);
+    expect(r).toMatchObject({ kind: 'answer', calls: 2, imagesDropped: true });
+    expect(Array.isArray(sent(0)[1].content)).toBe(true);
+    expect(sent(1)[1].content).toBe('[imagem] quanto custa?');
+  });
+
+  it('a request without images is never asked about them', async () => {
+    script(answer([], 'oi'));
+    const r = await run({
+      request: request(),
+      imagesFit: () => {
+        throw new Error('asked');
+      },
+    });
+    expect(r).not.toHaveProperty('imagesDropped');
   });
 });

@@ -121,4 +121,9 @@ export const ai: Record<keyof typeof en, string> = {
   maximumTokensInTheAnswer: 'Máximo de tokens da resposta',
   firstAndSecond: '{first} e {second}',
   firstApartFromSecond: '{first}; e {second}',
+  markUpTo50ModelsThatAccept:
+    'Marque até 50 modelos que aceitam imagens, cada um com até 200 caracteres e sem espaços.',
+  readImages: 'Ler imagens',
+  thePhotosCustomersSendGoTo:
+    'As fotos que os clientes enviam vão para o provedor de IA desta conexão e gastam mais do limite mensal de tokens.',
 };
