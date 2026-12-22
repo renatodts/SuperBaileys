@@ -13,6 +13,7 @@ import {
   dealTool,
   dealTurn,
   dealUsesAi,
+  pickPlace,
   type RunState,
   readDealAnswer,
 } from '@superbaileys/bot-engine';
@@ -38,7 +39,7 @@ import {
   type Prepared,
 } from './bot-ai.js';
 import type { Db, Tx } from './client.js';
-import { funnelStages } from './deals.js';
+import { companyFunnels } from './pipelines.js';
 import { aiAgents, aiUsage, deals } from './schema.js';
 import { withTenant } from './tenant.js';
 import type { AuthCipher } from './wa-crypto.js';
@@ -133,18 +134,27 @@ export async function fillRequest(
     contactId: string | null;
   },
 ): Promise<FillCall> {
-  const open = o.contactId
-    ? await tx
-        .select({ title: deals.title })
-        .from(deals)
-        .where(and(eq(deals.contactId, o.contactId), eq(deals.status, 'open')))
-        .orderBy(asc(deals.createdAt))
-        .limit(20)
-    : [];
-  const names =
-    o.step.stage?.from === 'ai'
-      ? (await funnelStages(tx, o.aiAgent.companyId)).map((s) => s.name)
+  // the funnel the deal will land in: its stages for the AI, its open titles (63-sales-pipelines 15, 17)
+  const place = pickPlace(await companyFunnels(tx, o.aiAgent.companyId), {
+    stage: o.step.stage?.from === 'stage' ? { id: o.step.stage.id } : null,
+    ...(o.step.pipelineId ? { pipelineId: o.step.pipelineId } : {}),
+  });
+  const open =
+    o.contactId && place
+      ? await tx
+          .select({ title: deals.title })
+          .from(deals)
+          .where(
+            and(
+              eq(deals.contactId, o.contactId),
+              eq(deals.pipelineId, place.funnel.id),
+              eq(deals.status, 'open'),
+            ),
+          )
+          .orderBy(asc(deals.createdAt))
+          .limit(20)
       : [];
+  const names = o.step.stage?.from === 'ai' ? (place?.funnel.stages ?? []).map((s) => s.name) : [];
   return {
     conn: o.conn,
     connectionId: o.aiAgent.connectionId,

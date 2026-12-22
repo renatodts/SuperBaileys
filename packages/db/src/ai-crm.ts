@@ -22,9 +22,10 @@ import type { AiCall, AiTurnRef } from './bot-ai.js';
 import { dealActionText, insertBotDeal } from './bot-deal.js';
 import type { Db, Tx } from './client.js';
 import { AUDIT_VALUE_MAX, CONTROL_CHARS, NAME_MAX } from './contacts.js';
-import { lockStage, topPosition } from './deals.js';
+import { moveDetail, topPosition } from './deals.js';
 import { fieldHint, optionsOf, parseFieldValue, sameValue } from './field-values.js';
 import { NIL_UUID } from './groups.js';
+import { companyFunnels, type Funnel, lockStage } from './pipelines.js';
 import {
   botRuns,
   companies,
@@ -33,6 +34,7 @@ import {
   customFields,
   deals,
   messages,
+  pipelines,
   stages,
   tags,
 } from './schema.js';
@@ -47,7 +49,12 @@ import { withTenant } from './tenant.js';
  * A CRM tool's result; `contactChanged` asks the worker for a realtime `contact` event and
  * `noteAdded` for the conversation's `message` event (34-ai-extra-tools criterion 4).
  */
-export type CrmOutcome = ToolOutcome & { contactChanged?: boolean; noteAdded?: boolean };
+export type CrmOutcome = ToolOutcome & {
+  contactChanged?: boolean;
+  noteAdded?: boolean;
+  /** The funnel a deal write went to, kept with a deferred one (63-sales-pipelines 18a). */
+  pipelineId?: string;
+};
 
 /** Answer of an auto-fill tool on a contact or company that switched it off (criterion 10). */
 export const AUTOFILL_OFF = 'erro: preenchimento automático desligado para este contato';
@@ -61,6 +68,8 @@ export type CrmCall = Pick<AiCall, 'contactId' | 'crm' | 'offered' | 'aiAgentNam
 export interface DeferredCrm {
   tool: CrmTool;
   args: Record<string, string>;
+  /** The funnel the dry run found, so a rename before the commit does not lose the write. */
+  pipelineId?: string;
 }
 const err = (content: string): CrmOutcome => ({ content, ok: false });
 
@@ -123,14 +132,22 @@ async function openDeals(tx: Tx, contactId: string) {
       id: deals.id,
       title: deals.title,
       pipelineId: deals.pipelineId,
+      pipeline: pipelines.name,
       stageId: deals.stageId,
       stage: stages.name,
     })
     .from(deals)
     .innerJoin(stages, eq(stages.id, deals.stageId))
+    .innerJoin(pipelines, eq(pipelines.id, deals.pipelineId))
     .where(and(eq(deals.contactId, contactId), eq(deals.status, 'open')))
     .orderBy(asc(deals.createdAt));
 }
+
+type OpenDeal = Awaited<ReturnType<typeof openDeals>>[number];
+
+/** An open deal as the AI reads it and may name it back (63-sales-pipelines criterion 18). */
+const dealLabel = (d: OpenDeal, several: boolean) =>
+  `${d.title} (${several ? `funil ${d.pipeline}, ` : ''}etapa ${d.stage})`;
 
 /** `ler_contato` (criteria 13, 38, 41): only picked fields and tags, deals without values. */
 async function readContact(tx: Tx, ref: AiTurnRef, call: AiCall): Promise<CrmOutcome> {
@@ -162,7 +179,8 @@ async function readContact(tx: Tx, ref: AiTurnRef, call: AiCall): Promise<CrmOut
     const open = await openDeals(tx, c.id);
     lines.push('Negócios abertos:');
     if (open.length === 0) lines.push('- (nenhum)');
-    for (const d of open) lines.push(`- ${d.title} (etapa ${d.stage})`);
+    const several = open.length > 0 && (await companyFunnels(tx, c.companyId)).length > 1;
+    for (const d of open) lines.push(`- ${dealLabel(d, several)}`);
   }
   const run = await activeRun(tx, ref.conversationId);
   const actions = run?.id === ref.runId ? ((run.state as RunState).aiActions ?? []) : [];
@@ -184,6 +202,9 @@ interface WriteCtx {
   conversationId: string;
   waNumberId: string;
   actor: { id: null; name: string };
+  mode: 'turn' | 'commit';
+  /** The funnel a deferred write was dry run with. */
+  pipelineId: string | undefined;
 }
 
 /** `salvar_campo` (criteria 15, 38): a picked field or "nome", never cleared. */
@@ -329,6 +350,27 @@ async function writeNote(w: WriteCtx, args: Record<string, string>): Promise<Crm
   return { ...out, noteAdded: true };
 }
 
+/**
+ * The funnel a deal tool names (63-sales-pipelines criteria 18, 18a); `none` = no funnel named, or
+ * a company with a single one. The model can correct a wrong name only while its turn runs.
+ */
+function namedFunnel(
+  w: WriteCtx,
+  funnels: Funnel[],
+  name: string | undefined,
+): { kind: 'found'; funnel: Funnel } | { kind: 'none' | 'gone' } {
+  if (funnels.length < 2 && !w.pipelineId) return { kind: 'none' };
+  if (w.pipelineId) {
+    const funnel = funnels.find((f) => f.id === w.pipelineId);
+    return funnel ? { kind: 'found', funnel } : { kind: 'gone' };
+  }
+  if (!name?.trim()) return { kind: 'none' };
+  const funnel = funnels.find((f) => foldName(f.name) === foldName(name));
+  return funnel ? { kind: 'found', funnel } : { kind: 'gone' };
+}
+const noFunnel = (funnels: Funnel[]) =>
+  err(`erro: funil não existe. Funis: ${funnels.map((f) => f.name).join(', ')}`);
+
 /** `criar_negocio` (criterion 17): first stage, no owner, 3 per run, no duplicate open title. */
 async function createDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
   const { tx, contact: c } = w;
@@ -341,6 +383,10 @@ async function createDeal(w: WriteCtx, args: Record<string, string>): Promise<Cr
     valueCents = parseMoney(args.valor);
     if (valueCents === null) return err('erro: valor inválido');
   }
+  const funnels = await companyFunnels(tx, c.companyId);
+  const named = namedFunnel(w, funnels, args.funil);
+  // a deferred write lands in the default funnel when its own is gone: the customer was told
+  if (named.kind === 'gone' && w.mode === 'turn') return noFunnel(funnels);
   const r = await insertBotDeal(tx, {
     contact: c,
     conversationId: w.conversationId,
@@ -349,13 +395,15 @@ async function createDeal(w: WriteCtx, args: Record<string, string>): Promise<Cr
     title,
     valueCents,
     stage: null,
+    pipelineId: named.kind === 'found' ? named.funnel.id : undefined,
   });
   if (!r.ok) {
     if (r.why === 'limit') return err('erro: limite de negócios desta conversa atingido');
     if (r.why === 'duplicate') return err(`erro: já existe o negócio aberto ${r.title}`);
     return err('erro: o funil não tem etapas');
   }
-  return done(w, dealActionText(title, r.stage), true);
+  const out = await done(w, dealActionText(title, r.stage, r.pipeline), true);
+  return named.kind === 'found' ? { ...out, pipelineId: named.funnel.id } : out;
 }
 
 /** `mover_negocio` (criterion 18): an open deal to another stage; never won or lost. */
@@ -364,28 +412,47 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
   const open = await openDeals(tx, c.id);
   if (open.length === 0) return err('erro: o cliente não tem negócio aberto');
   const wanted = foldName(args.negocio ?? '');
-  const deal = wanted
-    ? open.find((d) => foldName(d.title) === wanted)
-    : open.length === 1
-      ? open[0]
-      : undefined;
+  const funnels = await companyFunnels(tx, c.companyId);
+  const several = funnels.length > 1;
+  const found = wanted
+    ? open.filter((d) => foldName(d.title) === wanted || foldName(dealLabel(d, several)) === wanted)
+    : open;
+  // several answer to the name: the AI must say which, by the label it is given (63 criterion 18)
+  if (found.length > 1) {
+    return err(
+      `erro: diga qual negócio, com o texto exato. Abertos: ${found.map((d) => dealLabel(d, several)).join('; ')}`,
+    );
+  }
+  const [deal] = found;
   if (!deal) {
     return err(`erro: diga qual negócio. Abertos: ${open.map((d) => d.title).join(', ')}`);
   }
-  const all = await tx
-    .select()
-    .from(stages)
-    .where(eq(stages.pipelineId, deal.pipelineId))
-    .orderBy(asc(stages.position), asc(stages.id));
-  const to = all.find((s) => foldName(s.name) === foldName(args.etapa ?? ''));
-  if (!to) return err(`erro: etapa não existe. Etapas: ${all.map((s) => s.name).join(', ')}`);
+  const named = namedFunnel(w, funnels, args.funil);
+  if (named.kind === 'gone') return noFunnel(funnels);
+  const funnel =
+    named.kind === 'found' ? named.funnel : funnels.find((f) => f.id === deal.pipelineId);
+  const stageErr = () =>
+    err(
+      `erro: etapa não existe${several && funnel ? ` no funil ${funnel.name}` : ''}. Etapas: ${(funnel?.stages ?? []).map((s) => s.name).join(', ')}`,
+    );
+  const to = funnel?.stages.find((s) => foldName(s.name) === foldName(args.etapa ?? ''));
+  if (!funnel || !to) return stageErr();
   if (to.id !== deal.stageId) {
-    await lockStage(tx, to.id);
+    if (!(await lockStage(tx, to.id))) return err('erro: a etapa foi excluída, confira as etapas');
+    // a person may have moved or closed it while this waited: never undo that (63 criterion 18b)
+    const [now] = await tx.select().from(deals).where(eq(deals.id, deal.id)).for('update');
+    if (!now || now.status !== 'open' || now.stageId !== deal.stageId) {
+      const place = (await openDeals(tx, c.id)).find((d) => d.id === deal.id);
+      return err(
+        `erro: a equipe acabou de mudar este negócio${place ? `: ${dealLabel(place, several)}` : ', ele não está mais aberto'}`,
+      );
+    }
     await tx
       .update(deals)
       // 48-screen-layout criterion 27: a move by the AI lands on top of the new stage
       .set({
         stageId: to.id,
+        pipelineId: funnel.id,
         position: await topPosition(tx, to.id, deal.id),
         updatedAt: new Date(),
       })
@@ -396,10 +463,15 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
       action: 'deal.move',
       targetType: 'deal',
       targetId: deal.id,
-      detail: { from: deal.stage, to: to.name },
+      detail: moveDetail(
+        { name: deal.stage, pipelineId: deal.pipelineId, pipelineName: deal.pipeline },
+        { name: to.name, pipelineId: funnel.id, pipelineName: funnel.name },
+      ),
     });
   }
-  return done(w, `Negócio ${deal.title} movido para ${to.name}`, false);
+  const where = funnel.id === deal.pipelineId ? to.name : `${to.name}, no funil ${funnel.name}`;
+  const out = await done(w, `Negócio ${deal.title} movido para ${where}`, false);
+  return named.kind === 'found' ? { ...out, pipelineId: funnel.id } : out;
 }
 
 /** Records the action in the run (criterion 17a) and answers it. */
@@ -454,7 +526,7 @@ export async function dryRunCrmTool(
     let out: CrmOutcome = STOP;
     try {
       await tx.transaction(async (sp) => {
-        for (const e of earlier) await writeIn(sp, ref, call, e.tool, e.args, 'turn');
+        for (const e of earlier) await writeIn(sp, ref, call, e.tool, e.args, 'turn', e.pipelineId);
         out = await writeIn(sp, ref, call, tool, args, 'turn');
         sp.rollback();
       });
@@ -480,7 +552,7 @@ export async function commitCrmCall(
   let out: CrmOutcome = STOP;
   try {
     await tx.transaction(async (sp) => {
-      out = await writeIn(sp, ref, call, d.tool, d.args, 'commit');
+      out = await writeIn(sp, ref, call, d.tool, d.args, 'commit', d.pipelineId);
       if (!out.ok) sp.rollback();
     });
   } catch (e) {
@@ -497,6 +569,7 @@ async function writeIn(
   tool: CrmTool,
   args: Record<string, string>,
   mode: 'turn' | 'commit',
+  pipelineId?: string,
 ): Promise<CrmOutcome> {
   {
     const c = await lockConversation(tx, ref.conversationId);
@@ -527,6 +600,8 @@ async function writeIn(
       conversationId: c.id,
       waNumberId: c.waNumberId,
       actor: { id: null, name: `Bot ${call.aiAgentName}` },
+      mode,
+      pipelineId,
     };
     switch (tool) {
       case 'salvar_campo':
