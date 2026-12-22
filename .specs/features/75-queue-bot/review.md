@@ -1,5 +1,5 @@
 verified_sha: 5b9bd9fc0a42343f28ea838ecc0a5599f1748f5b
-fix_pass_sha: pending
+fix_pass_sha: f95b5c36a71b8a923a3a837b2442db676cb2ee52
 
 # Review of 75-queue-bot
 
