@@ -25,6 +25,7 @@ import {
   eventText,
   fileSize,
   kindLabel,
+  mediaFetchText,
   mediaStateText,
   REEVALUATED,
   STATUS_LABEL,
@@ -966,7 +967,7 @@ function Chat({
     }
   }
 
-  /** "Baixar" of a group file (24-wa-groups criterion 29): the timeline shows it once stored. */
+  /** "Baixar" / "Tentar de novo" (24-wa-groups 29, 59 criterion 4): the timeline shows the file once stored. */
   async function fetchMedia(messageId: string) {
     setError(null);
     try {
@@ -2002,26 +2003,25 @@ function MediaContent({
 }) {
   const media = m.media;
   if (!media) return null;
-  // A group file waits for an attendant (24-wa-groups criteria 29, 38).
-  if (media.status === 'on_demand' || (media.status === 'failed' && onDownload && m.sender)) {
+  // A file WhatsApp may still have (24-wa-groups criteria 29, 38; 59-inbox-media-v2 criterion 4).
+  const ask = onDownload ? mediaFetchText(media) : null;
+  if (ask) {
     return (
       <div className="doc">
         <span className="name">
           <Icon name="file" /> {media.fileName ?? kindLabel(m) ?? 'Arquivo'}
         </span>
         {media.size !== undefined && <span className="size">{fileSize(media.size)}</span>}
-        {media.status === 'failed' && <span className="muted">Não foi possível baixar</span>}
-        {onDownload && (
-          <button type="button" className="link" onClick={onDownload}>
-            {media.status === 'failed' ? 'Tentar de novo' : 'Baixar'}
-          </button>
-        )}
+        {ask.hint && <span className="muted">{ask.hint}</span>}
+        <button type="button" className="link" onClick={onDownload}>
+          {ask.button}
+        </button>
       </div>
     );
   }
   const state = mediaStateText(media);
   if (state || !media.url)
-    return <div className="media-state">{state ?? 'Mídia indisponível'}</div>;
+    return <div className="media-state">{state ?? 'Mídia indisponível – veja no celular'}</div>;
   const url = media.url;
   switch (m.kind) {
     case 'image':

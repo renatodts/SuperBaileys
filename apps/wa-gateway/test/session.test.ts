@@ -438,7 +438,14 @@ describe('S3: sending (criteria 19-21)', () => {
     sock.close(408); // pause sending
     const a = await send(n);
     const b = await send(n);
+    // a job of a later version is reported too, whoever gets to it (59-inbox-media-v2 criterion 20)
+    const later = { ...b, clientMessageId: randomUUID(), media: { key: 'k', kind: 'hologram' } };
+    const q = new Queue(waSendQueueName(n.id), { connection: h.redis, prefix: h.prefix });
+    await q.add('wa.message.send', later);
+    await q.close();
     await s.logout();
+    await waitFor(() => updatesFor(later.clientMessageId).length === 1);
+    expect(updatesFor(later.clientMessageId)[0]?.change).toBe('failed');
     expect(updatesFor(a.clientMessageId)).toMatchObject([
       { change: 'failed', reason: 'logged_out' },
     ]);

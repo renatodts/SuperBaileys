@@ -111,7 +111,7 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: MediaRouteContext
     authed(async (req, reply, auth) => {
       const id = idParam(req);
       const f = await scoped(auth, (tx) => requestMediaFetch(tx, id));
-      // After the commit; a lost enqueue leaves it pending until the 24 h expiry fails it.
+      // After the commit; a lost enqueue leaves it pending until the expiry (15 min) fails it.
       const { conversationId, ...job } = f;
       await enqueueMediaFetch(
         ctx.redis,

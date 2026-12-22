@@ -3,8 +3,16 @@ import type { Db, Tx } from './client.js';
 import { type GroupBotSettings, groupBotSettings } from './group-bots.js';
 import type { Changed, InboxTenant } from './inbox.js';
 import { InboxError } from './inbox.js';
+import { canFetchMedia } from './media.js';
 import { contactsByWaIds } from './merged.js';
-import { contacts, conversations, messages, waGroupParticipants, waGroups } from './schema.js';
+import {
+  contacts,
+  conversations,
+  messages,
+  waGroupParticipants,
+  waGroups,
+  waNumbers,
+} from './schema.js';
 import { withTenant } from './tenant.js';
 
 // WhatsApp groups (24-wa-groups, AD-043). A group is a conversation counterpart of its own,
@@ -508,7 +516,7 @@ export async function participantJids(tx: Tx, groupId: string): Promise<string[]
 export const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
 // ---------------------------------------------------------------------------------------------
-// On-demand media of group messages (criteria 29, 38).
+// Media fetched when a person asks (criteria 29, 38; 59-inbox-media-v2).
 
 export interface OnDemandFetch {
   agencyId: string;
@@ -527,8 +535,6 @@ export interface OnDemandFetch {
   mediaKey: string;
 }
 
-const ON_DEMAND_KINDS = new Set(['image', 'audio', 'video', 'document', 'sticker']);
-
 /** The jid a one-to-one chat is addressed by: the phone jid, else the lid. */
 async function contactChatJid(tx: Tx, contactId: string | null): Promise<string | undefined> {
   if (!contactId) return undefined;
@@ -540,14 +546,21 @@ async function contactChatJid(tx: Tx, contactId: string | null): Promise<string 
 }
 
 /**
- * "Baixar" / "Tentar de novo" of a group file, or of a file synced from history: an `on_demand`
- * or `failed` file becomes `pending` and its fetch is returned for the caller to queue after the commit. 404 when
- * the caller cannot see it, 409 `not_on_demand` when it is not waiting for a download.
+ * "Baixar" / "Tentar de novo" of a file WhatsApp may still have, in any chat (24-wa-groups 29, 38;
+ * 59-inbox-media-v2 criteria 2, 3): it becomes `pending` and its fetch is returned for the caller to
+ * queue after the commit. 404 when the caller cannot see it, 409 `not_on_demand` when
+ * `canFetchMedia` says no, 409 `not_connected` when the number has no session to download it.
  */
 export async function requestMediaFetch(tx: Tx, messageId: string): Promise<OnDemandFetch> {
   const [row] = await tx
-    .select({ m: messages, groupId: conversations.groupId, contactId: conversations.contactId })
+    .select({
+      m: messages,
+      groupId: conversations.groupId,
+      contactId: conversations.contactId,
+      numberStatus: waNumbers.status,
+    })
     .from(messages)
+    .innerJoin(waNumbers, eq(waNumbers.id, messages.waNumberId))
     .innerJoin(conversations, eq(conversations.id, messages.conversationId))
     .where(eq(messages.id, messageId))
     .for('update', { of: messages });
@@ -555,6 +568,7 @@ export async function requestMediaFetch(tx: Tx, messageId: string): Promise<OnDe
   const m = row.m;
   const p = m.payload as {
     chatJid?: string;
+    mediaChatJid?: string;
     history?: boolean;
     sender?: { jid?: string };
     media?: {
@@ -568,29 +582,32 @@ export async function requestMediaFetch(tx: Tx, messageId: string): Promise<OnDe
     };
   };
   const media = p.media;
-  const retryable =
-    media?.status === 'on_demand' || (media?.status === 'failed' && media.reason !== 'too_large');
-  // One-to-one files wait for "Baixar" only when synced from history (26-history-sync criterion 10).
+  const ref = { deleted: !!m.deletedAt, waMessageId: m.waMessageId };
   if (
-    (!row.groupId && !p.history) ||
-    m.deletedAt ||
+    !canFetchMedia(m.kind, media, ref) ||
     !m.waMessageId ||
-    !ON_DEMAND_KINDS.has(m.kind) ||
     !media?.directPath ||
-    !media.mediaKey ||
-    !retryable
+    !media.mediaKey
   ) {
     throw new InboxError(409, 'not_on_demand');
   }
+  // Only the number's own session can download: without one the file would wait for nobody.
+  if (row.numberStatus !== 'connected') throw new InboxError(409, 'not_connected');
   const chatJid = row.groupId
     ? (await tx.select({ jid: waGroups.jid }).from(waGroups).where(eq(waGroups.id, row.groupId)))[0]
         ?.jid
-    : await contactChatJid(tx, row.contactId);
+    : // the address the message came on: the phone finds it there, not under the other form
+      (p.chatJid ?? p.mediaChatJid ?? (await contactChatJid(tx, row.contactId)));
   if (!chatJid) throw new InboxError(409, 'not_on_demand');
   const { reason: _reason, ...rest } = media;
   await tx
     .update(messages)
-    .set({ payload: { ...(m.payload as object), media: { ...rest, status: 'pending' } } })
+    .set({
+      payload: {
+        ...(m.payload as object),
+        media: { ...rest, status: 'pending', requestedAt: new Date().toISOString() },
+      },
+    })
     .where(eq(messages.id, m.id));
   return {
     agencyId: m.agencyId,

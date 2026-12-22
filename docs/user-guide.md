@@ -77,8 +77,10 @@ Sessions last 30 days. Ten failed attempts per address and email, or 30 per emai
 login for 15 minutes.
 
 The gateway stores incoming images, audio, videos, documents and stickers in S3. Files above
-`WA_MEDIA_MAX_MB` (64 MB by default) and downloads still pending after 24 hours appear as
-unavailable. The API checks access to the conversation before serving media. Images display
+`WA_MEDIA_MAX_MB` (64 MB by default) and downloads still pending after 24 hours (15 minutes when an agent asked) appear as
+unavailable. While the file's keys are stored, the chat offers a button to download it or to try
+again: the gateway asks WhatsApp and, when the file already left its servers, the business phone,
+which must be online. The number must be connected. The API checks access to the conversation before serving media. Images display
 inline, audio and video play in the chat, and documents are available for download.
 
 Agents can attach images, documents and audio up to 16 MB, add captions to images and documents,
@@ -91,8 +93,13 @@ audio to browsers without Ogg support.
 
 **Contacts** creates a customer record for each company when the first message arrives. Agents
 can also add contacts manually or preview a CSV import before applying it. Matching records are
-updated in place. Open the contact beside a chat to edit the name, phone number, tags and custom
-fields (text, number, date or list). The history records each change.
+updated in place. Open the contact beside a chat to edit tags and custom fields (text, number, date
+or list); the contact's page also edits the name and phone number. The history records each change.
+
+The same customer can end up as two contacts, for example after an import. A company admin finds the
+likely pairs under **Contacts**, tab "Duplicates", or opens a contact and chooses to merge it with
+another. The comparison shows what stays and what does not before the merge, which cannot be undone.
+Conversations, deals and tags of both stay together, and new messages reach the remaining contact.
 
 **Sales** tracks deals on a Kanban board. The default stages are New, Qualification, Proposal
 and Negotiation. Each company can edit its stages. Create a deal from the conversation header,

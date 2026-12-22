@@ -475,7 +475,8 @@ export interface MediaOptions {
 }
 
 /**
- * `wa.media.expire` (criterion 24): a file still pending after 24 h is failed `expired` and its
+ * `wa.media.expire` (criterion 24): a file still pending when its request expires (24 h, or 15 min
+ * when a person asked; a later request is left alone) is failed `expired` and its
  * waiting fetch job removed, whoever holds the number. Returns whether it changed a message.
  */
 export async function processMediaExpiry(
@@ -493,12 +494,17 @@ export async function processMediaExpiry(
   };
   const queue = new Queue(waMediaQueueName(e.numberId), { connection, prefix: options.prefix });
   try {
-    const job = await queue.getJob(mediaJobId(e.numberId, e.waMessageId));
+    const job = await queue.getJob(mediaJobId(e.numberId, e.waMessageId, e.attempt));
     if (job && WAITING_STATES.has(await job.getState())) await job.remove().catch(() => undefined);
   } finally {
     await queue.close();
   }
-  const result = await applyMediaResult(db, { ...ref, status: 'failed', reason: 'expired' });
+  const result = await applyMediaResult(db, {
+    ...ref,
+    status: 'failed',
+    reason: 'expired',
+    requestedBy: e.at,
+  });
   if (result && result !== 'missing') {
     if (options.realtime) await options.realtime(conversationEvent(result, 'message'));
     return true;
@@ -541,6 +547,7 @@ export async function processWaUpdate(
           key: e.media.key,
           size: e.media.size,
           reason: e.media.reason,
+          requestedBy: e.media.askedAt,
         })
       : null;
   const result = change === 'media' ? mediaResult : await applyMessageUpdate(db, { ...e, change });
