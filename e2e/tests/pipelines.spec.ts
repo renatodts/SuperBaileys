@@ -313,6 +313,23 @@ test('deal fields: created in Sales, filled on the deal, apart from the contact 
     await fits(page);
 
     await page.goto(`/sales/${deal.id}`);
+    // each fact stands under its own name, however many columns fit
+    const size = page.viewportSize() ?? { width: 1280, height: 800 };
+    for (const width of [size.width, 1100, 800]) {
+      await page.setViewportSize({ width, height: size.height });
+      const names = page.locator('.deal-facts dt');
+      const values = page.locator('.deal-facts dd');
+      await expect(names).toHaveText(['Contato', 'Conversa', 'Valor', 'Criado em']);
+      for (let i = 0; i < 4; i++) {
+        const name = await names.nth(i).boundingBox();
+        const value = await values.nth(i).boundingBox();
+        expect(value?.x, `${i} at ${width}`).toBe(name?.x);
+        const gap = (value?.y ?? 0) - ((name?.y ?? 0) + (name?.height ?? 0));
+        expect(gap, `${i} at ${width}`).toBeGreaterThanOrEqual(0);
+        expect(gap, `${i} at ${width}`).toBeLessThan(6);
+      }
+    }
+    await page.setViewportSize(size);
     const fields = page.getByRole('region', { name: 'Campos do negócio' });
     await fields.getByRole('button', { name: 'Editar campos' }).click();
     await fields.getByLabel('Mensalidade').fill('muito');
