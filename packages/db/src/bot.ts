@@ -18,7 +18,7 @@ import {
   wantsHuman,
   withStepQueue,
 } from '@superbaileys/bot-engine';
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { type CrmCall, commitCrmCall, type DeferredCrm, lockForWrites } from './ai-crm.js';
 import { isAutomatic, notAutomatic } from './automatic.js';
@@ -65,7 +65,14 @@ import {
   type ReadReceipts,
   takeBotReadReceipts,
 } from './inbox.js';
-import { type BotSource, entryAfterRun, entryDue, entryServed, queueBot } from './queue-bot.js';
+import {
+  type BotSource,
+  entryAfterRun,
+  entryDue,
+  entryLate,
+  entryServed,
+  queueBot,
+} from './queue-bot.js';
 import {
   botAgents,
   botRuns,
@@ -418,7 +425,7 @@ export async function endRun(
   // only the block starts the queue's own bot; everybody else waits for a person (75-queue-bot 6)
   const entry =
     queue && queue !== 'gone' && reason === 'handoff' && state.queueBot
-      ? await entryAfterRun(tx, c, run, queue.id, now)
+      ? await entryAfterRun(tx, c, run, state, queue.id, now)
       : 'none';
   await event(tx, c, {
     event: 'bot_end',
@@ -2047,25 +2054,37 @@ export async function botOnTimeout(
     // every customer message since the trigger: one that asked for a person is answered as a
     // handoff even when another came after it (33-bot-fixes-reports criterion 2, review F1);
     // the newest is the turn's input, so a retry of it is not answered again
-    const since = await tx
-      .select({ id: messages.id, text: messages.text, payload: messages.payload })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.conversationId, c.id),
-          eq(messages.direction, 'in'),
-          gte(messages.createdAt, trigger.createdAt),
-        ),
-      )
-      .orderBy(desc(messages.createdAt));
-    const textOf = (m: (typeof since)[number]) =>
-      (m.text ?? (m.payload as { caption?: string } | null)?.caption ?? '').trim();
-    const latest = since[0];
-    const asked = since.find((m) => wantsHuman(textOf(m), agent.handoffKeywords));
-    const input = asked ? textOf(asked) : latest ? textOf(latest) : '';
-    const inputId = latest?.id ?? trigger.id;
+    const { id, input } = await saidMeanwhile(
+      tx,
+      c.id,
+      agent,
+      gte(messages.createdAt, trigger.createdAt),
+    );
+    const inputId = id ?? trigger.id;
     return startRun(tx, c, agent, contact, inputId, input, undefined, undefined, source.queue);
   });
+}
+
+/**
+ * What the customer wrote while a bot waited to enter: the newest message, and as the text the
+ * newest one that asked for a person, else its own.
+ */
+async function saidMeanwhile(
+  tx: Tx,
+  conversationId: string,
+  agent: Agent,
+  since: SQL | undefined,
+): Promise<{ id: string | null; input: string }> {
+  const said = await tx
+    .select({ id: messages.id, text: messages.text, payload: messages.payload })
+    .from(messages)
+    .where(and(eq(messages.conversationId, conversationId), eq(messages.direction, 'in'), since))
+    .orderBy(desc(messages.createdAt));
+  const texts = said.map((m) =>
+    (m.text ?? (m.payload as { caption?: string } | null)?.caption ?? '').trim(),
+  );
+  const asked = texts.find((t) => wantsHuman(t, agent.handoffKeywords));
+  return { id: said[0]?.id ?? null, input: asked ?? texts[0] ?? '' };
 }
 
 export interface EnterRef extends InboxTenant {
@@ -2122,10 +2141,18 @@ export async function botOnEnter(
       return none();
     }
     const due = entryDue(source.agent, c.queueBotAt, now);
-    if (!due || due > now) return none();
+    if (!due || due > now || entryLate(due, now)) return none();
     // the next sweep tries again once the goodbye left
     if (await latestPlannedDue(tx, c.id, now)) return none();
-    return startRun(tx, c, source.agent, contact, null, '', undefined, undefined, source.queue);
+    // one that asked for a person meanwhile is answered as a handoff, as after a number's wait
+    // (criterion 6); a message stored just before the entry was looked at after it
+    const { id, input } = await saidMeanwhile(
+      tx,
+      c.id,
+      source.agent,
+      or(gte(messages.createdAt, c.queueBotAt), gt(messages.botTurnAt, c.queueBotAt)),
+    );
+    return startRun(tx, c, source.agent, contact, id, input, undefined, undefined, source.queue);
   });
 }
 

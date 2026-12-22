@@ -100,7 +100,7 @@ A queue may have its own bot (AD-095, `queues.bot_agent_id`, rules in `packages/
 It goes before the number's in `servingBot`. A move by the `queue` step or by a person writes an
 entry, `conversations.queue_bot_at`; the same 10 s sweep asks `queue_bot_entries()` for the ones due
 and queues one `bot.enter` job per entry on `bot-events`, where `botOnEnter` starts the run. A
-customer who writes first starts it at once. Taking, answering, resolving or moving the conversation
+customer who writes first starts it at once, unless its entry rule makes it wait. Taking, answering, resolving or moving the conversation
 drops the entry.
 
 ## Outbound send

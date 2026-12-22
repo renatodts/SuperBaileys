@@ -1,4 +1,9 @@
-import { checkFlow, isWithinHours, type WeeklyHours } from '@superbaileys/bot-engine';
+import {
+  checkFlow,
+  isWithinHours,
+  type RunState,
+  type WeeklyHours,
+} from '@superbaileys/bot-engine';
 import { and, eq, exists, gt, isNotNull, sql } from 'drizzle-orm';
 import type { Db, Tx } from './client.js';
 import { botAgents, botRuns, contacts, conversations, messages, queues } from './schema.js';
@@ -15,6 +20,10 @@ type Agent = typeof botAgents.$inferSelect;
 /** Runs of queue bots a conversation may have in 24 h before a bot's transfer starts no more. */
 export const QUEUE_BOT_RUNS_PER_DAY = 3;
 const DAY_MS = 24 * 3600_000;
+
+/** The run's flow, or the one it continued in: neither starts again by its own transfer. */
+const ranFlow = (run: Run | null, state: RunState | undefined, agentId: string): boolean =>
+  run?.agentId === agentId || state?.flowId === agentId;
 
 /** Which flow answers a conversation, and through what. */
 export interface BotSource {
@@ -50,12 +59,14 @@ export async function entryAfterRun(
   tx: Tx,
   c: Conversation,
   run: Run,
+  /** As the run ends, which its row may not say yet. */
+  state: RunState,
   queueId: string,
   now: Date,
 ): Promise<'enter' | 'limit' | 'none'> {
   if (c.groupId || c.botOff || (await contactOff(tx, c))) return 'none';
   const bot = await queueBot(tx, queueId);
-  if (!bot || bot.agent.id === run.agentId || run.queueId === queueId) return 'none';
+  if (!bot || ranFlow(run, state, bot.agent.id) || run.queueId === queueId) return 'none';
   const from = new Date(now.getTime() - DAY_MS);
   const [{ n } = { n: 0 }] = await tx
     .select({ n: sql<number>`count(*)::int` })
@@ -79,7 +90,8 @@ export async function entryAfterMove(
 ): Promise<boolean> {
   if (c.groupId || c.botOff || (await contactOff(tx, c))) return false;
   const bot = await queueBot(tx, queueId);
-  return !!bot && run?.queueId !== queueId && run?.agentId !== bot.agent.id;
+  const state = run?.state as RunState | undefined;
+  return !!bot && run?.queueId !== queueId && !ranFlow(run, state, bot.agent.id);
 }
 
 async function contactOff(tx: Tx, c: Conversation): Promise<boolean> {
@@ -101,6 +113,9 @@ export function entryDue(agent: Agent, enteredAt: Date, now: Date): Date | null 
   }
   return enteredAt;
 }
+
+/** Due for more than a day: a stopped worker writes to nobody hours later (criterion 5). */
+export const entryLate = (due: Date, now: Date): boolean => now.getTime() - due.getTime() > DAY_MS;
 
 export interface QueueEntry {
   agencyId: string;
@@ -163,8 +178,7 @@ export async function queueEntriesDue(
         const served = !!r.agent?.active && !!r.linkedAt && r.linkedAt <= r.at;
         if (served && r.agent) {
           const due = entryDue(r.agent, r.at, now);
-          const late = !!due && now.getTime() - due.getTime() > DAY_MS;
-          if (!r.recent || !due || due > now || late) continue;
+          if (!r.recent || !due || due > now || entryLate(due, now)) continue;
         }
         out.push({
           agencyId: co.agency_id,
