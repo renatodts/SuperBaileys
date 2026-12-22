@@ -2,7 +2,7 @@
 # (v1.2.3) to production. Pull requests use pr.yml. A manual run only tests, except on main, where it
 # also deploys dev.
 # Where jobs run (AD-091): the repository variables CI_RUNNER and DEPLOY_RUNNER name a self-hosted
-# runner; without them, GitHub's own machines. docs/self-hosted-runner.md
+# runner; without them, and always for production, GitHub's own machines. docs/self-hosted-runner.md
 name: ci
 on:
   push:
@@ -89,7 +89,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
       - name: Chromium
         if: steps.pw-cache.outputs.cache-hit != 'true'
         run: pnpm --filter @superbaileys/e2e exec playwright install --with-deps chromium
@@ -100,8 +100,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: apps/web/.next/cache
-          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**/*.ts', 'apps/web/**/*.tsx', 'apps/web/**/*.css', 'packages/*/src/**') }}
-          restore-keys: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+          key: next-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**/*.ts', 'apps/web/**/*.tsx', 'apps/web/**/*.css', 'packages/*/src/**') }}
+          restore-keys: next-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}-
       - run: pnpm e2e
       - name: Flaky tests
         if: always()
@@ -157,7 +157,8 @@ jobs:
   deploy-production:
     needs: [verify, e2e]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    # Always a fresh GitHub machine: any branch can run code on a self-hosted one (AD-091).
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
       group: deploy-production
@@ -196,7 +197,7 @@ jobs:
   release:
     needs: [deploy-production]
     if: needs.deploy-production.outputs.deployed == 'true'
-    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write

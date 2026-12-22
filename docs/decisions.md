@@ -136,4 +136,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-040 - Browser tests run in CI job `e2e` and gate the deploy; deploy only the tested commit (amended: production only by version, below in Infra)
 - AD-049 - Deploy pins each Coolify app's `git_commit_sha` to the tested commit; api first, then the other three together (amended: production only by version, below in Infra)
 - AD-085 - Production only by version tag `vX.Y.Z`; `main` deploys to an isolated dev environment; `deploy.sh` strict for versions, `release-gate.sh`
-- AD-091 - Self-hosted CI runner: `CI_RUNNER` and `DEPLOY_RUNNER` pick the machine of every job, unset means GitHub's; Linux ARM64, private repository only
+- AD-091 - Self-hosted CI runner: `CI_RUNNER` and `DEPLOY_RUNNER` pick the machine of tests and dev deploys, unset means GitHub's; production always on GitHub's; Linux ARM64, private repository only
