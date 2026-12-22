@@ -331,7 +331,7 @@ flowchart LR
 Details and runbook: [AD-030](decisions.md#infra-deploy-and-tests) and
 [Coolify deployment](self-hosting.md#continuous-deployment-coolify).
 
-Agency domains (AD-067), optional and separate from the deploy above: hosts Traefik does not know pass,
+Domains of companies and agencies (AD-067, AD-100), optional and separate from the deploy above: hosts Traefik does not know pass,
 still encrypted, to a Caddy (`infra/coolify/edge.yml`; on a plain Docker host the compose profile
 `domains` puts it in front instead). It asks the api `GET /internal/tls-allowed` before it gets a certificate,
 then forwards to web. Setup: [agency domain](self-hosting.md#agency-domain-white-label).

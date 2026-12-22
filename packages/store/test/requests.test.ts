@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readRequest } from '../src/contract.js';
-import { newMessage } from '../src/sim.js';
+import { newMessage, newSale } from '../src/sim.js';
 
 // 78-store-messages criterion 1: what the store's panel asks, and the place of what is wrong.
 
@@ -56,5 +56,51 @@ describe('message.requested', () => {
     expect(read({}, 'now')).toMatchObject({ field: 'timestamp' });
     expect(readRequest({ type: 'order.changed', data: {} })).toEqual({ ok: true, request: null });
     expect(readRequest(undefined)).toEqual({ ok: true, request: null });
+  });
+});
+
+describe('a sale of the store (79-store-sales)', () => {
+  const at = '2026-12-22T19:30:00Z';
+  const of = (over: Record<string, unknown> = {}, type = 'sale.requested') =>
+    readRequest({ type, timestamp: at, data: { ...newSale(), ...over } });
+  const wrong = (over: Record<string, unknown>) => {
+    const r = of(over);
+    return r.ok ? null : r.field;
+  };
+
+  it('is read, and an amount without `received` is nothing', () => {
+    expect(of({ receivedCents: 5, saleVersion: null, more: 1 })).toMatchObject({
+      ok: true,
+      request: {
+        type: 'sale.requested',
+        askedAt: new Date(at),
+        data: { saleId: null, received: false, receivedCents: null, shippingCents: null },
+      },
+    });
+  });
+
+  it('names the first field that is wrong', () => {
+    const item = { variantId: 'a', quantity: 1 };
+    expect(wrong({ requestId: 'x' })).toBe('data.requestId');
+    expect(wrong({ items: [] })).toBe('data.items');
+    expect(wrong({ items: [item, item] })).toBe('data.items.1.variantId');
+    expect(wrong({ items: [{ ...item, quantity: 0 }] })).toBe('data.items.0.quantity');
+    expect(wrong({ discountCents: -1 })).toBe('data.discountCents');
+    expect(wrong({ received: true })).toBe('data.receivedCents');
+    expect(wrong({ saleId: 'b' })).toBe('data.saleVersion');
+    expect(wrong({ requestedBy: ' ' })).toBe('data.requestedBy');
+  });
+
+  it('ends by its id', () => {
+    const data = { requestId: crypto.randomUUID(), saleId: 'ABC', requestedBy: 'Bia' };
+    const type = 'sale.loss_requested';
+    expect(readRequest({ type, timestamp: at, data })).toMatchObject({
+      ok: true,
+      request: { type, data: { saleId: 'abc', requestedById: null } },
+    });
+    expect(readRequest({ type, timestamp: at, data: { ...data, saleId: '' } })).toMatchObject({
+      ok: false,
+      field: 'data.saleId',
+    });
   });
 });

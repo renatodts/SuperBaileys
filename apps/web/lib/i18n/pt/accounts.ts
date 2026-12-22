@@ -34,7 +34,7 @@ export const accounts: Record<keyof typeof en, string> = {
   anotherEmail: 'outro e-mail',
   checkTheFieldsAndTryAgain: 'Confira os campos e tente de novo.',
   thisDomainAlreadyBelongsToAnother:
-    'Este domínio já é de outra agência. Peça ao administrador da instância para liberar.',
+    'Este domínio já está em uso por uma agência ou empresa. Remova-o de lá primeiro ou fale com o administrador da instância.',
   domainRegistrationIsTurnedOffAsk:
     'O cadastro de domínios está desligado. Peça ao administrador da instância.',
   youAreUsingThisDomainRight: 'Você está usando este domínio agora.',
@@ -57,8 +57,8 @@ export const accounts: Record<keyof typeof en, string> = {
     'Limite de {limitname} atingido ({max}). Fale com o administrador da plataforma.',
   daymonthAtTime: '{dayMonth} às {time}',
   thisInvitationIsForEmailSign: 'Este convite é para {email}. Saia e entre com essa conta.',
-  yourAgencyHasChangedDomainsToo:
-    'Sua agência trocou de domínio muitas vezes. Tente de novo a partir de {day}.',
+  theDomainChangedTooManyTimes:
+    'O domínio foi trocado muitas vezes. Tente de novo a partir de {day}.',
   inCompanyname: ' em {companyName}',
   peopleList: ' (pessoas: {list})',
   whoCompletedTheFirstInstallation: '{who} concluiu a primeira instalação',
@@ -202,4 +202,11 @@ export const accounts: Record<keyof typeof en, string> = {
   whoChangedTheInstallationsAiSettings: '{who} alterou as configurações de IA da instalação',
   withTheBot: '{text}, com o bot {bot}',
   withNoBot: '{text}, sem bot',
+  whoChangedTheBrandOfCompany: '{who} alterou a marca da empresa {company}',
+  whoSetTheDomainOfCompanyTo: '{who} definiu o domínio próprio da empresa {company}: {to}',
+  whoRemovedTheDomainOfCompany: '{who} removeu o domínio próprio da empresa {company}',
+  whoRegisteredTheDomainForCompany: '{who} cadastrou o domínio {domain} para a empresa {company}',
+  whoVerifiedTheDomainForCompany: '{who} verificou o domínio {domain} da empresa {company}',
+  whoCanceledTheDomainForCompany:
+    '{who} cancelou o cadastro do domínio {domain} da empresa {company}',
 };

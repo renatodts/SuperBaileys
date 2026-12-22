@@ -115,6 +115,33 @@ export async function createBuyer(
   return c.id;
 }
 
+/** Writes only what is empty (79-store-sales criterion 3); the caller holds the contacts. */
+export async function fillContact(
+  tx: Tx,
+  s: StoreRow,
+  id: string,
+  who: { name: string | null; phone: string | null; email: string | null },
+): Promise<void> {
+  const [c] = await tx.select().from(contacts).where(eq(contacts.id, id)).for('update');
+  if (!c) return;
+  const set: Partial<typeof contacts.$inferInsert> = {};
+  if (!c.name && who.name) set.name = who.name;
+  // an account that WhatsApp already gave has its own number
+  if (!c.phone && !c.jid && !c.lid && who.phone) {
+    if (!(await contactByPhone(tx, s.companyId, who.phone))) set.phone = who.phone;
+  }
+  const fields = c.customFields as Record<string, unknown>;
+  if (s.emailField && !fields[s.emailField]) {
+    const email = await emailFields(tx, s, who.email);
+    if (Object.keys(email).length) set.customFields = { ...fields, ...email };
+  }
+  if (Object.keys(set).length === 0) return;
+  await tx
+    .update(contacts)
+    .set({ ...set, updatedAt: new Date() })
+    .where(eq(contacts.id, id));
+}
+
 export const storeLabel = (s: StoreRow) => s.storeName ?? new URL(s.baseUrl).hostname;
 
 /** The buyer's e-mail in the field the company chose, when it is still there and takes it. */

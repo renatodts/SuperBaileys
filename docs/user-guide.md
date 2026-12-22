@@ -5,6 +5,7 @@ Manage WhatsApp conversations, contacts, sales and optional automation for yours
 | Section                                                                             | What                                             |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------ |
 | [Shared inbox](#shared-inbox)                                                       | Direct messages, groups, files and private notes |
+| [Brand and domain of a company](#brand-and-domain-of-a-company)                     | Name, colour, logo and address of the panel      |
 | [CRM and sales](#crm-and-sales)                                                     | Contact details and deals                        |
 | [Bots and AI agents](#bots-and-ai-agents)                                           | Flows, handoffs, tools and transcription         |
 | [AI providers (connections and AI agents)](#ai-providers-connections-and-ai-agents) | Provider keys, usage limits and LiteLLM          |
@@ -136,6 +137,18 @@ support. A video or sticker that cannot be converted stays in the list to go as 
 or PNG, as a photo) on the next press.
 
 </details>
+
+## Brand and domain of a company
+
+A master or a company admin gives each company its own look in **Team → Branding**: app name, main
+colour and logo. What you leave unset follows the agency's brand, which only masters edit (**Agency
+default** in the same list). People who work in a single company see its brand after they sign in;
+masters and people of several companies see the agency's. Invitations show the company's brand.
+
+When the installation offers it, the same page registers the company's own address, such as
+`panel.yourcompany.com`, and shows the DNS records to create. The login page there already has the
+company's brand. Only the company's people and the agency's masters sign in there, and everyone sees
+only that company. See [domains](self-hosting.md#agency-domain-white-label) for the details.
 
 ## CRM and sales
 
@@ -271,6 +284,16 @@ leaves from your number and shows in the conversation with **Sent by the store, 
 - **Tell the store what happened to each message** starts off. Turn it on when whoever takes care of the store says that it
   already receives this.
 - On a test panel the card also has **Test numbers**: only they receive.
+
+### Sales made in your online store's panel
+
+The store's team can also register a sale there. It becomes a won deal here, with no owner, in the first stage of your default pipeline,
+and its page says **Asked for by the store, by Bia**. Who bought is found among your contacts or created.
+
+- They can change the sale and give it up there too. The history of the deal says who it was.
+- If you changed the deal after they opened their screen, their change is refused and they are asked to look again.
+- A deal that you reopened stays open when they give the sale up. A sale whose order is paid no longer changes.
+- This needs the sending of won deals on.
 
 ### Events of your online store
 

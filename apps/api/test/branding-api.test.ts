@@ -146,11 +146,12 @@ async function login(name: string, host = MAIN) {
 const cookies: Record<string, string> = {};
 
 describe('S1: name and colour (criteria 1-7)', () => {
-  it('default brand with exactly five keys for no session on the main host (criterion 2)', async () => {
+  it('default brand with exactly six keys for no session on the main host (criterion 2)', async () => {
     const r = await as().get('/branding');
     expect(r.statusCode).toBe(200);
     expect(r.json()).toEqual({
       agencyId: null,
+      companyId: null,
       appName: 'SuperBaileys',
       color: '#12805c',
       logoUrl: null,
@@ -170,6 +171,7 @@ describe('S1: name and colour (criteria 1-7)', () => {
       color: '#0b5cad',
       logoUrl: null,
       domain: null,
+      inherited: { appName: 'SuperBaileys', color: '#12805c' },
     });
     const b = (await as(cookies.mario).get('/branding')).json();
     expect(b).toMatchObject({

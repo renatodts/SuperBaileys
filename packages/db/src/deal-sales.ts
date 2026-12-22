@@ -18,6 +18,7 @@ import {
   messages,
   storeContacts,
   storeMessages,
+  storeRequests,
   stores,
 } from './schema.js';
 import { type ContactTicket, contactData, contactView, type StoreEyes } from './store-contacts.js';
@@ -50,7 +51,7 @@ import type { AuthCipher } from './wa-crypto.js';
 
 // A won deal in the company's store (70-store-sale-link S3 and S4, AD-089). The trigger
 // `track_deal_sale` writes what must be told; here it is taken, sent, answered and shown. Locks: the
-// deal, then its store, then its sale; whoever needs only some of them keeps that order.
+// deal, then its sale; the store, shared, before both or between them.
 // The link is a key: only `dealSale` and `sendSaleLink` open it, and nothing here logs it.
 
 type SaleRow = typeof dealSales.$inferSelect;
@@ -158,6 +159,8 @@ export async function saleEvent(tx: Tx, r: SaleRow, s: StoreEyes): Promise<SaleE
       ...(d.shippingCents !== null ? { shippingCents: d.shippingCents } : {}),
       received: d.receivedCents !== null,
       ...(d.receivedCents !== null ? { receivedCents: d.receivedCents } : {}),
+      ...(r.requestId ? { requestId: r.requestId } : {}),
+      renewedAt: r.renewedAt?.toISOString() ?? null,
     },
   };
 }
@@ -304,6 +307,8 @@ export async function applySaleAnswer(
       .update(dealSales)
       .set({
         version: sale.version + 1,
+        // whoever clicked over that newer one has not seen what is here (79-store-sales criterion 5)
+        changedVersion: sale.version + 1,
         messageId: randomUUID(),
         attempts,
         nextAt: r.attempts === 0 ? sql`clock_timestamp()` : later(saleBackoffMs(attempts)),
@@ -551,6 +556,8 @@ export interface DealSaleView {
   /** Who the link goes to; `conversationId` null when there is no conversation with them. */
   to: { name: string | null; phone: string | null; conversationId: string | null };
   sent: { by: string; at: string; conversationId: string | null } | null;
+  /** Who in the store's panel asked for the sale, and who gave it up (79-store-sales criterion 10). */
+  asked: { created: string | null; lost: string | null };
 }
 
 async function dealOf(tx: Tx, actor: Actor, dealId: string) {
@@ -631,6 +638,19 @@ export async function dealSale(
     )
     .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
     .limit(1);
+  const asked = await tx
+    .select({ kind: storeRequests.kind, by: storeRequests.requestedBy })
+    .from(storeRequests)
+    .innerJoin(deals, eq(deals.id, storeRequests.dealId))
+    .where(
+      and(
+        eq(storeRequests.dealId, dealId),
+        // the request that ended it is of the same moment; another end is somebody else's
+        sql`(${storeRequests.kind} = 'create' or (${storeRequests.kind} = 'loss'
+          and ${deals.status} = 'lost' and ${deals.closedAt} = ${storeRequests.createdAt}))`,
+      ),
+    );
+  const askedTo = (kind: string) => asked.find((a) => a.kind === kind)?.by ?? null;
   // a sale the store was never asked about waits like the others while the store is held (19)
   const held = !settledOf(r) && !!s?.holdUntil && s.holdUntil > new Date();
   const code = r.code ?? (held ? (s?.holdCode ?? null) : null);
@@ -651,6 +671,7 @@ export async function dealSale(
       : null;
   return {
     won: r.won,
+    asked: { created: askedTo('create'), lost: askedTo('loss') },
     status,
     code,
     field: r.field,
@@ -701,17 +722,10 @@ export async function saleToRefresh(
   return store;
 }
 
-async function lockSale(
-  tx: Tx,
-  actor: Actor,
-  dealId: string,
-  /** What must lock the store, between the deal and its sale. */
-  store: (companyId: string) => Promise<unknown> = async () => undefined,
-) {
+async function lockSale(tx: Tx, actor: Actor, dealId: string) {
   const [d] = await tx.select().from(deals).where(eq(deals.id, dealId)).for('update');
   if (!d) throw new InboxError(404, 'not_found');
   assertMember(actor, d.companyId);
-  await store(d.companyId);
   const [r] = await tx.select().from(dealSales).where(eq(dealSales.dealId, dealId)).for('update');
   const current = r && (await currentSale(tx, dealId)) ? r : null;
   return { d, r: current };
@@ -736,7 +750,12 @@ export async function renewSale(tx: Tx, actor: Actor, dealId: string): Promise<D
   if (!r || !s?.on || !expired(r)) throw new InboxError(409, 'cannot_renew');
   await tx
     .update(dealSales)
-    .set({ ...TRY_NOW, version: r.version + 1, messageId: randomUUID() })
+    .set({
+      ...TRY_NOW,
+      version: r.version + 1,
+      messageId: randomUUID(),
+      renewedAt: sql`clock_timestamp()`,
+    })
     .where(eq(dealSales.dealId, dealId));
   await audit(tx, actor, {
     agencyId: d.agencyId,
@@ -748,11 +767,18 @@ export async function renewSale(tx: Tx, actor: Actor, dealId: string): Promise<D
   return changedOf(d);
 }
 
-/** "Try again" of a deal that was given up (criterion 14): the store stops being waited for too. */
+/**
+ * The store of a deal stops being waited for. In a transaction of its own, before `retrySale`: a deal may be
+ * locked before its store, or after it (79-store-sales), only while nobody changes the store.
+ */
+export async function stopWaiting(tx: Tx, actor: Actor, dealId: string): Promise<void> {
+  const { companyId } = await dealOf(tx, actor, dealId);
+  await tx.update(stores).set(NO_HOLD).where(eq(stores.companyId, companyId));
+}
+
+/** "Try again" of a deal that was given up (criterion 14), after `stopWaiting`. */
 export async function retrySale(tx: Tx, actor: Actor, dealId: string): Promise<DealChanged> {
-  const { d, r } = await lockSale(tx, actor, dealId, (companyId) =>
-    tx.update(stores).set(NO_HOLD).where(eq(stores.companyId, companyId)),
-  );
+  const { d, r } = await lockSale(tx, actor, dealId);
   if (!r || settledOf(r) || r.nextAt !== null) throw new InboxError(409, 'cannot_retry');
   await tx.update(dealSales).set(TRY_NOW).where(eq(dealSales.dealId, dealId));
   return changedOf(d);

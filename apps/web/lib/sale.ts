@@ -35,6 +35,8 @@ export interface DealSale {
   can: { renew: boolean; retry: boolean; refresh: boolean };
   to: { name: string | null; phone: string | null; conversationId: string | null };
   sent: { by: string; at: string; conversationId: string | null } | null;
+  /** Who in the store's panel asked for the sale, and who gave it up (79-store-sales). */
+  asked: { created: string | null; lost: string | null };
 }
 
 /** What waits to be sent, in `GET /stores`. */
