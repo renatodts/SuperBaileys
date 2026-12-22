@@ -160,39 +160,47 @@ function DealBody({
         </span>
       </div>
       <dl className="field-list deal-facts">
-        <dt>{tr('common.contact')}</dt>
-        <dd>
-          <a href={`/contacts/${deal.contact.id}`}>{personLabel(tr, deal.contact)}</a>
-        </dd>
-        <dt>{tr('common.conversation')}</dt>
-        <dd>
-          {deal.conversationId ? (
-            <a href={`/?c=${deal.conversationId}`}>{tr('sales.openInTheInbox')}</a>
-          ) : (
-            <span className="muted">{tr('common.none')}</span>
-          )}
-        </dd>
+        <div>
+          <dt>{tr('common.contact')}</dt>
+          <dd>
+            <a href={`/contacts/${deal.contact.id}`}>{personLabel(tr, deal.contact)}</a>
+          </dd>
+        </div>
+        <div>
+          <dt>{tr('common.conversation')}</dt>
+          <dd>
+            {deal.conversationId ? (
+              <a href={`/?c=${deal.conversationId}`}>{tr('sales.openInTheInbox')}</a>
+            ) : (
+              <span className="muted">{tr('common.none')}</span>
+            )}
+          </dd>
+        </div>
         {deal.pipelines.length > 1 && (
-          <>
+          <div>
             <dt>{tr('sales.pipeline')}</dt>
             <dd>{deal.pipeline.name}</dd>
-          </>
+          </div>
         )}
-        <dt>{tr('common.value')}</dt>
-        <dd>{moneyLabel(tr, deal.valueCents)}</dd>
+        <div>
+          <dt>{tr('common.value')}</dt>
+          <dd>{moneyLabel(tr, deal.valueCents)}</dd>
+        </div>
         {deal.expectedCloseOn && (
-          <>
+          <div>
             <dt>{tr('sales.expectedCloseDate2')}</dt>
             <dd>{dayLabel(tr, deal.expectedCloseOn)}</dd>
-          </>
+          </div>
         )}
-        <dt>{tr('sales.createdOn')}</dt>
-        <dd>{dateTimeText(tr, deal.createdAt)}</dd>
+        <div>
+          <dt>{tr('sales.createdOn')}</dt>
+          <dd>{dateTimeText(tr, deal.createdAt)}</dd>
+        </div>
         {deal.closedAt && (
-          <>
+          <div>
             <dt>{deal.status === 'won' ? tr('sales.wonOn') : tr('sales.lostOn')}</dt>
             <dd>{dateTimeText(tr, deal.closedAt)}</dd>
-          </>
+          </div>
         )}
       </dl>
 
