@@ -36,6 +36,7 @@ import {
 import { ApiError, api } from '../../../lib/client';
 import type { Credential } from '../../../lib/credentials';
 import type { FieldDef, TagDef } from '../../../lib/crm';
+import { type Funnel, stageNames } from '../../../lib/sales';
 import type { Me } from '../../../lib/types';
 import { deletedWithFlow, type Webhook } from '../../../lib/webhooks';
 import { TopBar } from '../../chrome';
@@ -104,7 +105,8 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [fields, setFields] = useState<FieldDef[]>([]);
   const [aiAgents, setAiAgents] = useState<Choice[]>([]);
   const [flows, setFlows] = useState<Choice[]>([]);
-  const [stages, setStages] = useState<Choice[]>([]);
+  /** Every funnel of the company: a stage picked in any of them has its name here. */
+  const [funnels, setFunnels] = useState<Funnel[]>([]);
   const [credentials, setCredentials] = useState<Credential[]>([]);
   const [webhooks, setWebhooks] = useState<Webhook[] | null | 'failed'>(null);
   const [problems, setProblems] = useState<Problem[]>([]);
@@ -152,12 +154,12 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
         api<{ items: Credential[] }>(`/http-credentials?companyId=${a.companyId}`).catch(() => ({
           items: [] as Credential[],
         })),
-        api<{ stages: Choice[] }>(`/companies/${a.companyId}/stages`).catch(() => ({
-          stages: [] as Choice[],
+        api<{ pipelines: Funnel[] }>(`/companies/${a.companyId}/pipelines`).catch(() => ({
+          pipelines: [] as Funnel[],
         })),
       ]);
       setCredentials(vault.items);
-      setStages(funnel.stages);
+      setFunnels(funnel.pipelines);
       setAiAgents(ais.map((x) => ({ id: x.id, name: x.name })));
       setFlows(list.items.filter((x) => x.id !== a.id).map((x) => ({ id: x.id, name: x.name })));
     } catch {
@@ -313,7 +315,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     agents: nameOf(aiAgents),
     flows: nameOf(flows),
     tags: nameOf(tags),
-    stages: nameOf(stages),
+    stages: stageNames(funnels),
   };
   const light = testPath.length ? pathLight(draft.flow, testPath) : null;
   const waiting = waitingStep(draft.flow, testState);
@@ -617,7 +619,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                     aiAgents={aiAgents}
                     flows={flows}
                     credentials={credentials}
-                    stages={stages}
+                    funnels={funnels}
                     maxMessages={Number(draft.maxMessages) || 20}
                     problems={problems.filter((p) => p.stepId === stepId)}
                     readOnly={!canManage}

@@ -1,6 +1,6 @@
 'use client';
 
-import { SidePanel, SortableList, Switch } from '@superbaileys/ui';
+import { Menu, SidePanel, SortableList, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import {
@@ -8,6 +8,7 @@ import {
   type BoardStage,
   type DealPage,
   type DealStatus,
+  type FunnelCount,
   moneyLabel,
   STATUS_FILTERS,
   salesErrorText,
@@ -22,6 +23,7 @@ import { ConfirmButton, ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
 import { useCardDrag } from './board-drag';
 import { DealSummary, NewDealDialog, personLabel } from './deals';
+import { FunnelManager, useFunnelChoice } from './funnels';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -30,16 +32,21 @@ export function SalesBoard({
   me,
   companyId: wantedCompany,
   contact: wantedContact,
+  pipeline: wantedPipeline,
 }: {
   me: Me;
   companyId?: string | undefined;
   contact?: string | undefined;
+  /** The funnel a link opens (63-sales-pipelines criterion 5). */
+  pipeline?: string | undefined;
 }) {
   const companies = [...me.companies].sort(
     (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
   );
   // 48-screen-layout criterion 11: the link's company, else the remembered one, the default, the first
   const [companyId, setCompanyId] = useCompanyChoice(me.user.id, companies, wantedCompany);
+  const funnel = useFunnelChoice(me.user.id, companyId, wantedPipeline);
+  const [funnels, setFunnels] = useState<FunnelCount[]>([]);
   // 10-chat-voice-deals criterion 13: only this contact's deals, by id, until "Limpar"
   const [contact, setContact] = useState<{ id: string; label: string | null } | null>(
     wantedContact && UUID.test(wantedContact) ? { id: wantedContact, label: null } : null,
@@ -61,6 +68,7 @@ export function SalesBoard({
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [managing, setManaging] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => setQuery(q), 300);
@@ -76,25 +84,35 @@ export function SalesBoard({
     return p;
   }, [status, mine, query, contactId]);
 
+  const { id: funnelId, forget } = funnel;
+  const latest = useRef(0);
   const cardBusy = useRef(false);
   const loadRef = useRef<() => Promise<void>>(async () => {});
   const load = useCallback(async () => {
     if (!companyId) return;
     const p = filterParams();
     p.set('companyId', companyId);
+    if (funnelId) p.set('pipelineId', funnelId);
+    const ticket = ++latest.current;
     try {
       const next = await api<Board>(`/board?${p}`);
+      // an answer to an older request never replaces a newer one (63-sales-pipelines criterion 5)
+      if (ticket !== latest.current) return;
       // a card being dragged or saved keeps its board until the move ends (criterion 33)
       if (cardBusy.current) {
         setTimeout(() => void loadRef.current(), 200);
         return;
       }
       setBoard(next);
+      setFunnels(next.pipelines);
       setFailed(false);
-    } catch {
-      setFailed(true);
+    } catch (err) {
+      if (ticket !== latest.current) return;
+      // the remembered funnel is gone: open the default one
+      if (err instanceof ApiError && err.code === 'pipeline_not_found') forget();
+      else setFailed(true);
     }
-  }, [companyId, filterParams]);
+  }, [companyId, funnelId, forget, filterParams]);
 
   loadRef.current = load;
   useEffect(() => {
@@ -173,6 +191,8 @@ export function SalesBoard({
           value={companyId}
           onChange={(e) => {
             setBoard(null);
+            setFunnels([]);
+            funnel.unlink();
             setCompanyId(e.target.value);
           }}
         >
@@ -200,6 +220,30 @@ export function SalesBoard({
     </>
   );
 
+  function openFunnel(id: string) {
+    setBoard(null);
+    funnel.choose(id);
+    // a link's funnel is no longer what the page shows
+    const here = new URL(window.location.href);
+    if (here.searchParams.has('pipeline')) {
+      here.searchParams.delete('pipeline');
+      history.replaceState(null, '', `${here.pathname}${here.search}`);
+    }
+  }
+
+  const canManage = me.companies.some((c) => c.id === companyId && c.role === 'admin');
+  const manage = [
+    { id: 'funnels', label: 'Funis', onSelect: () => setManaging(true) },
+    { id: 'stages', label: 'Editar etapas', onSelect: () => setEditing(true) },
+    {
+      id: 'fields',
+      label: 'Campos do negócio',
+      onSelect: () => {
+        window.location.href = '/sales/fields';
+      },
+    },
+  ];
+
   return (
     <div className="app">
       <TopBar me={me} current="sales" />
@@ -210,17 +254,36 @@ export function SalesBoard({
             <p className="muted">Os negócios da empresa, etapa por etapa.</p>
           </div>
           <div className="row-actions">
-            {board?.canManage && (
-              <button type="button" onClick={() => setEditing(true)}>
-                Editar etapas
-              </button>
-            )}
+            {canManage &&
+              (phone ? (
+                <Menu label="Mais opções" items={manage} />
+              ) : (
+                manage.map((m) => (
+                  <button key={m.id} type="button" onClick={m.onSelect}>
+                    {m.label}
+                  </button>
+                ))
+              ))}
             <button type="button" className="primary" onClick={() => setCreating(true)}>
               <Icon name="plus" size={16} /> Novo negócio
             </button>
           </div>
         </div>
         <div className="contact-filters sales-filters">
+          {funnels.length > 1 && (
+            <select
+              aria-label="Funil"
+              className="funnel-select"
+              value={funnelId ?? funnels.find((p) => p.isDefault)?.id}
+              onChange={(e) => openFunnel(e.target.value)}
+            >
+              {funnels.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.count})
+                </option>
+              ))}
+            </select>
+          )}
           <input
             type="search"
             aria-label="Buscar negócios"
@@ -296,12 +359,23 @@ export function SalesBoard({
         {creating && companyId && (
           <NewDealDialog
             companyId={companyId}
+            userId={me.user.id}
+            pipelineId={board?.pipeline.id}
             onClose={() => setCreating(false)}
-            onCreated={() => {
+            onCreated={(_id, pipelineId) => {
               setCreating(false);
+              // the new deal is on screen: open deals, in its funnel
               if (status !== 'open') setStatus('open');
-              void load();
+              if (board && pipelineId && pipelineId !== board.pipeline.id) openFunnel(pipelineId);
+              else void load();
             }}
+          />
+        )}
+        {managing && companyId && (
+          <FunnelManager
+            companyId={companyId}
+            onClose={() => setManaging(false)}
+            onChanged={() => void load()}
           />
         )}
         {editing && board && (
@@ -405,6 +479,7 @@ function StageEditor({
 
   return (
     <Modal label="Etapas do funil" title="Etapas do funil" onClose={onClose}>
+      {board.pipelines.length > 1 && <p className="muted">{board.pipeline.name}</p>}
       {/* 41-base-components criteria 1-4: drag a handle (mouse, finger or keyboard), one move at a time */}
       <SortableList
         className="stage-list"

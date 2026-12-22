@@ -27,24 +27,46 @@ import { ConfirmButton, ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
 import { errorOf } from './tags';
 
-type CompanyField = FieldDef & { companyId: string; contacts: number };
+type CompanyField = FieldDef & { companyId: string; uses: number };
 
-function useFields(companyId: string) {
+/** What the fields are of: contacts, or deals (63-sales-pipelines criteria 12-14). */
+export type FieldOwner = 'contact' | 'deal';
+const OWNERS = {
+  contact: {
+    path: '/custom-fields',
+    list: 'Campos da empresa',
+    column: 'Contatos',
+    one: 'contato',
+    many: 'contatos',
+    key: 'Chave (coluna no CSV)',
+  },
+  deal: {
+    path: '/deal-fields',
+    list: 'Campos do negócio',
+    column: 'Negócios',
+    one: 'negócio',
+    many: 'negócios',
+    key: 'Chave',
+  },
+} as const;
+
+function useFields(companyId: string, owner: FieldOwner) {
+  const { path } = OWNERS[owner];
   const [fields, setFields] = useState<CompanyField[] | null>(null);
   const load = useCallback(async () => {
     try {
       if (!companyId) return;
-      setFields(await api<CompanyField[]>(`/custom-fields?companyId=${companyId}`));
+      setFields(await api<CompanyField[]>(`${path}?companyId=${companyId}`));
     } catch {
       setFields([]);
     }
-  }, [companyId]);
+  }, [companyId, path]);
   useEffect(() => {
     void load();
   }, [load]);
   useRealtime(
     (e) => {
-      if (e.kind === 'contact' && !e.contactId) void load();
+      if (e.kind === owner && !(owner === 'contact' ? e.contactId : e.dealId)) void load();
     },
     () => void load(),
   );
@@ -118,17 +140,19 @@ function Choices({
 }
 
 /**
- * A contact's fields (criteria 26, 27): read view, and an edit form with an input per type.
+ * A contact's or a deal's fields (criteria 26, 27): read view, and an edit form with an input per type.
  * Only the values that changed are sent; the api validates them.
  */
 export function FieldsEditor({
-  contactId,
+  owner = 'contact',
+  id,
   definitions,
   values,
   onSaved,
   card,
 }: {
-  contactId: string;
+  owner?: FieldOwner;
+  id: string;
   definitions: FieldDef[];
   values: Record<string, unknown>;
   onSaved: () => void;
@@ -180,7 +204,7 @@ export function FieldsEditor({
     setBusy(true);
     setError(null);
     try {
-      await api(`/contacts/${contactId}`, { method: 'PATCH', body: { fields } });
+      await api(`/${owner}s/${id}`, { method: 'PATCH', body: { fields } });
       setEditing(false);
       onSaved();
     } catch (err) {
@@ -213,7 +237,7 @@ export function FieldsEditor({
       {definitions.map((d) => {
         const value = draft[d.key] ?? '';
         const set = (v: string) => setDraft((prev) => ({ ...prev, [d.key]: v }));
-        const inputId = `field-${contactId}-${d.key}`;
+        const inputId = `field-${id}-${d.key}`;
         return (
           <div key={d.id} className="field">
             {d.type === 'multiselect' ? (
@@ -260,13 +284,22 @@ export function FieldsEditor({
   );
 }
 
-/** The "Campos" tab (criteria 22-25): company admins and masters only. */
 /** A select field's options may hold commas ("Campinas, SP"): only a line break splits them (break H4). */
 const OPTION_SEPARATORS = ['\n'];
 
-export function FieldsAdmin({ companies, userId }: { companies: Me['companies']; userId: string }) {
+/** The company's fields (criteria 22-25): company admins and masters only. */
+export function FieldsAdmin({
+  companies,
+  userId,
+  owner = 'contact',
+}: {
+  companies: Me['companies'];
+  userId: string;
+  owner?: FieldOwner;
+}) {
+  const words = OWNERS[owner];
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
-  const { fields, reload } = useFields(companyId);
+  const { fields, reload } = useFields(companyId, owner);
   const [error, setError] = useState<string | null>(null);
   const [label, setLabel] = useState('');
   const [key, setKey] = useState('');
@@ -319,7 +352,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
     if (busy) return;
     setBusy(true);
     const ok = await run(() =>
-      api('/custom-fields', {
+      api(words.path, {
         method: 'POST',
         body: {
           companyId,
@@ -349,7 +382,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
     const f = editingField;
     if (!f) return;
     const ok = await run(() =>
-      api(`/custom-fields/${f.id}`, {
+      api(`${words.path}/${f.id}`, {
         method: 'PATCH',
         body: {
           label: draft.label,
@@ -361,7 +394,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
   }
 
   return (
-    <section aria-label="Campos da empresa">
+    <section aria-label={words.list}>
       <div className="contact-filters">
         {companies.length > 1 && (
           <select
@@ -412,7 +445,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
               />
             </label>
             <label>
-              Chave (coluna no CSV)
+              {words.key}
               <input
                 required
                 maxLength={40}
@@ -466,7 +499,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
                   <th scope="col">Campo</th>
                   <th scope="col">Chave</th>
                   <th scope="col">Tipo</th>
-                  <th scope="col">Contatos</th>
+                  <th scope="col">{words.column}</th>
                   <th scope="col">
                     <span className="sr">Ações</span>
                   </th>
@@ -475,13 +508,13 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
               {/* 41-base-components criterion 9: drag a handle (mouse, finger or keyboard) */}
               <SortableList
                 as="tbody"
-                label="Campos da empresa"
+                label={words.list}
                 items={fields}
                 getId={(f) => f.id}
                 getLabel={(f) => f.label}
                 disabled={editing !== null}
                 onMove={(id, after) =>
-                  run(() => api(`/custom-fields/${id}`, { method: 'PATCH', body: { after } }))
+                  run(() => api(`${words.path}/${id}`, { method: 'PATCH', body: { after } }))
                 }
                 renderItem={(f, { handle }) => (
                   <>
@@ -494,7 +527,7 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
                       <code>{f.key}</code>
                     </td>
                     <td>{FIELD_TYPES.find((t) => t.value === f.type)?.label}</td>
-                    <td>{f.contacts}</td>
+                    <td>{f.uses}</td>
                     <td>
                       <span className="row-actions">
                         <button
@@ -507,9 +540,9 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
                         </button>
                         <ConfirmButton
                           label="Excluir"
-                          question={`Excluir o campo ${f.label}? O valor dele será apagado de ${f.contacts} ${f.contacts === 1 ? 'contato' : 'contatos'}.`}
+                          question={`Excluir o campo ${f.label}? O valor dele será apagado de ${f.uses} ${f.uses === 1 ? words.one : words.many}.`}
                           onConfirm={() =>
-                            void run(() => api(`/custom-fields/${f.id}`, { method: 'DELETE' }))
+                            void run(() => api(`${words.path}/${f.id}`, { method: 'DELETE' }))
                           }
                         />
                       </span>

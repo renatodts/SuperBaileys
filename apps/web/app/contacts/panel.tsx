@@ -17,11 +17,14 @@ import { TagEditor } from './tags';
  */
 export function ContactPanel({
   contactId,
+  userId,
   conversationId,
   conversationBot,
   onClose,
 }: {
   contactId: string;
+  /** The person at the panel. */
+  userId: string;
   conversationId?: string;
   /** The bot options of the chat's conversation (12-bot-resolve S2); absent on the contact page. */
   conversationBot?: Omit<Parameters<typeof ConversationBot>[0], 'conversationId'>;
@@ -118,7 +121,7 @@ export function ContactPanel({
           <section aria-label="Campos do contato">
             <h3>Campos</h3>
             <FieldsEditor
-              contactId={contact.id}
+              id={contact.id}
               definitions={contact.definitions}
               values={contact.fields}
               onSaved={() => void load()}
@@ -127,6 +130,7 @@ export function ContactPanel({
           <section aria-label="Negócios do contato">
             <h3>Negócios</h3>
             <ContactDeals
+              userId={userId}
               contact={{
                 id: contact.id,
                 name: contact.name,

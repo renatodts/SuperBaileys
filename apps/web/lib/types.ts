@@ -139,6 +139,7 @@ export interface TimelineItem {
     /** 57-flow-deal-step `bot_deal`: a deal created, or why not */
     title?: string;
     stage?: string;
+    pipeline?: string;
     valueCents?: number;
     skipped?: string;
     notes?: string[];

@@ -1,3 +1,5 @@
+import { type FieldDef, type FieldType, fieldValueLabel } from './crm';
+
 // Sales funnel (09-sales) browser-side types and presentation helpers. Rules stay in the api.
 
 export type DealStatus = 'open' | 'won' | 'lost';
@@ -8,11 +10,31 @@ export interface DealItem {
   valueCents: number | null;
   status: DealStatus;
   stage: { id: string; name: string };
+  pipeline: { id: string; name: string; isDefault: boolean };
+  /** `YYYY-MM-DD`, a day of the company; `late` is the api's (63-sales-pipelines criterion 9). */
+  expectedCloseOn: string | null;
+  late: boolean;
   contact: { id: string; name: string | null; phone: string | null };
   owner: { id: string; name: string } | null;
   conversationId: string | null;
   updatedAt: string;
   closedAt: string | null;
+}
+
+/** A funnel with its stages, in order (`GET /companies/:id/pipelines`). */
+export interface Funnel {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  stages: { id: string; name: string }[];
+}
+
+/** One of the board's funnels, with how many deals match its filters. */
+export interface FunnelCount {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  count: number;
 }
 
 export interface BoardStage {
@@ -28,6 +50,7 @@ export interface BoardStage {
 export interface Board {
   company: { id: string; name: string };
   pipeline: { id: string; name: string };
+  pipelines: FunnelCount[];
   stages: BoardStage[];
   canManage: boolean;
 }
@@ -46,7 +69,10 @@ export interface DealDetail extends Omit<DealItem, 'owner'> {
   owner: { id: string; name: string; active: boolean } | null;
   lostReason: string | null;
   createdAt: string;
-  stages: { id: string; name: string }[];
+  pipelines: Funnel[];
+  fields: Record<string, unknown>;
+  definitions: FieldDef[];
+  canManage: boolean;
   assignees: { id: string; name: string }[];
   canDelete: boolean;
 }
@@ -113,6 +139,41 @@ export function parseMoney(raw: string): { ok: true; cents: number | null } | { 
   return { ok: true, cents };
 }
 
+/** "28/02/2027" of a stored day. */
+export const dayLabel = (day: string): string => day.split('-').reverse().join('/');
+
+/** The expected close date in words, also when it has passed (63-sales-pipelines criterion 9). */
+export const closeDateLabel = (d: { expectedCloseOn: string | null; late: boolean }): string =>
+  d.expectedCloseOn
+    ? `${d.late ? 'Atrasado, previsto para' : 'Previsão:'} ${dayLabel(d.expectedCloseOn)}`
+    : '';
+
+/** "Pós-venda · Novo", or the stage alone in a company with one funnel (criterion 7). */
+export const stageLabel = (d: Pick<DealItem, 'stage' | 'pipeline'>, several: boolean): string =>
+  several ? `${d.pipeline.name} · ${d.stage.name}` : d.stage.name;
+
+/** Names of every funnel's stages by id, with the funnel's in a company with several (criterion 16). */
+export const stageNames = (funnels: Funnel[]): Record<string, string> =>
+  Object.fromEntries(
+    funnels.flatMap((pipeline) =>
+      pipeline.stages.map((stage) => [
+        stage.id,
+        stageLabel({ stage, pipeline }, funnels.length > 1),
+      ]),
+    ),
+  );
+
+/** The funnel and stage a new deal keeps when the funnels are read again (criteria 8, 10). */
+export function keepPlace(
+  funnels: Funnel[],
+  want: { pipelineId?: string | null | undefined; stageId?: string | undefined },
+): { pipelineId: string; stageId: string } {
+  const p =
+    funnels.find((x) => x.id === want.pipelineId) ?? funnels.find((x) => x.isDefault) ?? funnels[0];
+  const s = p?.stages.find((x) => x.id === want.stageId) ?? p?.stages[0];
+  return { pipelineId: p?.id ?? '', stageId: s?.id ?? '' };
+}
+
 const statusWord = (s: unknown) =>
   s === 'won' ? 'ganho' : s === 'lost' ? 'perdido' : s === 'open' ? 'aberto' : String(s);
 
@@ -122,13 +183,21 @@ const FIELD_LABEL: Record<string, string> = {
   owner: 'responsável',
   conversation: 'conversa',
   lostReason: 'motivo da perda',
+  expectedCloseOn: 'previsão de fechamento',
 };
 
 function changeValue(field: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return 'vazio';
   if (field === 'valueCents') return moneyLabel(Number(v));
   if (field === 'conversation') return 'conversa';
+  if (field === 'expectedCloseOn') return dayLabel(String(v));
   return String(v);
+}
+
+/** The value of one of the company's own deal fields, as text, whatever its options are now. */
+function fieldText(type: FieldType, v: unknown): string {
+  if (typeof v === 'string' && type !== 'date') return v || 'vazio';
+  return fieldValueLabel({ type, options: [] } as unknown as FieldDef, v) || 'vazio';
 }
 
 /** One history line in Portuguese (criterion 22). */
@@ -136,15 +205,22 @@ export function dealActivityText(a: DealActivity): string {
   const d = a.detail;
   switch (a.action) {
     case 'deal.create':
-      return `${a.actorName} criou o negócio em ${String(d.stage ?? '')}`;
+      return `${a.actorName} criou o negócio em ${String(d.stage ?? '')}${d.pipeline ? ` (funil ${String(d.pipeline)})` : ''}`;
     case 'deal.move':
-      return `${a.actorName} moveu de ${String(d.from ?? '')} para ${String(d.to ?? '')}`;
+      return d.toPipeline
+        ? `${a.actorName} moveu de ${String(d.from ?? '')} (funil ${String(d.fromPipeline ?? '')}) para ${String(d.to ?? '')} (funil ${String(d.toPipeline)})`
+        : `${a.actorName} moveu de ${String(d.from ?? '')} para ${String(d.to ?? '')}`;
     case 'deal.status': {
       if (d.to === 'open') return `${a.actorName} reabriu o negócio`;
       const reason = d.reason ? `: ${String(d.reason)}` : '';
       return `${a.actorName} marcou como ${statusWord(d.to)}${reason}`;
     }
     case 'deal.update': {
+      // a field of the company, by its label and in quotes: never read as a built-in one (63, 13)
+      if (typeof d.field === 'string') {
+        const show = (v: unknown) => fieldText(d.type as FieldType, v);
+        return `${a.actorName} alterou o campo "${d.field}" de ${show(d.from)} para ${show(d.to)}`;
+      }
       const changes = (d.changes ?? {}) as Record<string, { from: unknown; to: unknown }>;
       const parts = Object.entries(changes).map(
         ([k, c]) =>
@@ -159,6 +235,31 @@ export function dealActivityText(a: DealActivity): string {
   }
 }
 
+/** "2 negócios abertos, 1 ganho e 3 perdidos", without the zeros. */
+export function dealCountsText(n: { open?: unknown; won?: unknown; lost?: unknown }): string {
+  const parts = (
+    [
+      [Number(n.open ?? 0), 'aberto'],
+      [Number(n.won ?? 0), 'ganho'],
+      [Number(n.lost ?? 0), 'perdido'],
+    ] as const
+  ).filter(([count]) => count > 0);
+  return parts
+    .map(([count, word], i) => {
+      const plural = count === 1 ? '' : 's';
+      return `${count} ${i === 0 ? `negócio${plural} ` : ''}${word}${plural}`;
+    })
+    .join(', ')
+    .replace(/, ([^,]*)$/, ' e $1');
+}
+
+/** What the question before a funnel's deletion says (63-sales-pipelines criterion 4a). */
+export function deleteFunnelText(name: string, flows: string[]): string {
+  const used =
+    flows.length > 0 ? ` Bots que criam negócios nele: ${flows.join(', ')}. Revise-os depois.` : '';
+  return `Excluir o funil "${name}" e as etapas dele?${used}`;
+}
+
 /** The api's error codes as the funnel screens show them. */
 export function salesErrorText(code: string | undefined, body?: Record<string, unknown>): string {
   switch (code) {
@@ -167,7 +268,21 @@ export function salesErrorText(code: string | undefined, body?: Record<string, u
     case 'invalid_conversation':
       return 'A conversa não é deste contato.';
     case 'invalid_stage':
-      return 'Essa etapa não existe mais. Recarregue a página.';
+    case 'stage_gone':
+      return 'Essa etapa não existe mais. Escolha outra.';
+    case 'invalid_pipeline':
+    case 'pipeline_not_found':
+      return 'Esse funil não existe mais. Escolha outro.';
+    case 'pipeline_exists':
+      return 'Já existe um funil com esse nome.';
+    case 'default_pipeline':
+      return 'O funil padrão não pode ser excluído. Escolha outro como padrão antes.';
+    case 'pipeline_not_empty':
+      return `Este funil tem ${dealCountsText(body ?? {})}. Mova ou exclua esses negócios antes de excluir o funil.`;
+    case 'invalid_field':
+      return `Valor inválido em ${String(body?.label ?? body?.key ?? 'um campo')}.`;
+    case 'field_exists':
+      return 'Já existe um campo com essa chave nesta empresa.';
     case 'invalid_transition':
       return 'Reabra o negócio antes de mudar o resultado.';
     case 'stage_exists':
@@ -184,6 +299,8 @@ export function salesErrorText(code: string | undefined, body?: Record<string, u
     case 'order_changed':
       return 'A lista mudou enquanto você movia o item. Confira a ordem e tente de novo.';
     case 'limit_reached':
+      if (body?.limit === 'pipelines') return 'A empresa já tem o máximo de 10 funis.';
+      if (body?.limit === 'fields') return 'Limite de 50 campos por empresa atingido.';
       return 'O funil já tem o máximo de 20 etapas.';
     case 'forbidden':
       return 'Só administradores podem fazer isso.';
@@ -196,15 +313,23 @@ export function salesErrorText(code: string | undefined, body?: Record<string, u
   }
 }
 
+export interface DealFormValues {
+  title: string;
+  valueCents: number | null;
+  ownerId: string | null;
+  expectedCloseOn: string | null;
+}
+
 /** What a deal form changed, so a save sends only those fields (criterion 18). */
 export function dealChanges(
-  before: { title: string; valueCents: number | null; ownerId: string | null },
-  after: { title: string; valueCents: number | null; ownerId: string | null },
+  before: DealFormValues,
+  after: DealFormValues,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (after.title.trim() !== before.title) out.title = after.title;
   if (after.valueCents !== before.valueCents) out.valueCents = after.valueCents;
   if (after.ownerId !== before.ownerId) out.ownerUserId = after.ownerId;
+  if (after.expectedCloseOn !== before.expectedCloseOn) out.expectedCloseOn = after.expectedCloseOn;
   return out;
 }
 
@@ -284,10 +409,21 @@ export function hasMoreDeals(list: { items: unknown[]; total: number }): boolean
   return list.items.length < list.total;
 }
 
-/** "Ver todos no funil": Vendas on the conversation's company, filtered by the contact's id (13). */
-export function funnelHref(companyId: string, contactId: string): string {
-  return `/sales?${new URLSearchParams({ companyId, contact: contactId })}`;
+/**
+ * "Ver todos no funil": Vendas on the conversation's company, filtered by the contact's id (13), in
+ * the funnel of the contact's first listed deal (63-sales-pipelines criterion 5a).
+ */
+export function funnelHref(companyId: string, contactId: string, pipelineId?: string): string {
+  return `/sales?${new URLSearchParams({
+    companyId,
+    contact: contactId,
+    ...(pipelineId ? { pipeline: pipelineId } : {}),
+  })}`;
 }
+
+/** The browser storage key of a person's funnel in a company (criterion 5). */
+export const pipelineKey = (userId: string, companyId: string) =>
+  `sb:pipeline:${userId}:${companyId}`;
 
 /** The Vendas page's starting company: the address's, when it is one of the user's (13). */
 export function initialCompany(companies: { id: string }[], wanted: string | undefined): string {
