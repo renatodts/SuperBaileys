@@ -124,14 +124,33 @@ const PICTURE_INPUT = [
   String(PICTURE_MAX_PIXELS),
 ];
 
+/** Decoding and filters, beside the encoder's own limit: the api shares the machine. */
+const TWO_THREADS = ['-filter_threads', '2', '-threads', '2'];
+
 interface Probe {
+  format?: { format_name?: string };
   streams?: { codec_type?: string; codec_name?: string; pix_fmt?: string }[];
+}
+
+/** Whether the chunks of a webp fill the file and one of them is a picture, not only a header. */
+function hasPicture(b: Buffer): boolean {
+  if (b.readUInt32LE(4) + 8 > b.length) return false;
+  let found = false;
+  let at = 12;
+  while (at + 8 <= b.length) {
+    const name = b.toString('latin1', at, at + 4);
+    const size = b.readUInt32LE(at + 4);
+    if (at + 8 + size > b.length) return false;
+    if (size > 0 && ['VP8 ', 'VP8L', 'ANMF'].includes(name)) found = true;
+    at += 8 + size + (size % 2);
+  }
+  return found;
 }
 
 /** Whether a webp is already a sticker WhatsApp takes, so it goes as it is (criterion 8). */
 export function isReadySticker(b: Buffer): boolean {
   if (b.length < 30 || b.toString('latin1', 0, 4) !== 'RIFF') return false;
-  if (b.toString('latin1', 8, 12) !== 'WEBP') return false;
+  if (b.toString('latin1', 8, 12) !== 'WEBP' || !hasPicture(b)) return false;
   const chunk = b.toString('latin1', 12, 16);
   let width = 0;
   let height = 0;
@@ -290,23 +309,26 @@ export function createFfmpeg(options: FfmpegOptions): MediaConverter {
                 'error',
                 ...VIDEO_INPUT,
                 '-show_entries',
-                'stream=codec_type,codec_name,pix_fmt',
+                'format=format_name:stream=codec_type,codec_name,pix_fmt',
                 '-of',
                 'json',
                 inPath,
               ],
               deadline,
             );
-            const streams = (JSON.parse(out) as Probe).streams ?? [];
+            const probe = JSON.parse(out) as Probe;
+            const streams = probe.streams ?? [];
             const picture = streams.find((x) => x.codec_type === 'video');
             const sound = streams.find((x) => x.codec_type === 'audio');
             if (!picture) throw new ConversionError('failed');
+            // AVI and MPEG streams do not keep the order frames are shown in the way mp4 needs
             const fits =
+              /mp4|matroska/.test(probe.format?.format_name ?? '') &&
               picture.codec_name === 'h264' &&
               /^yuvj?420p$/.test(picture.pix_fmt ?? '') &&
               (!sound || sound.codec_name === 'aac');
             const { data } = await convert(
-              VIDEO_INPUT,
+              [...TWO_THREADS, ...VIDEO_INPUT],
               [
                 '-map',
                 '0:v:0',
@@ -350,7 +372,7 @@ export function createFfmpeg(options: FfmpegOptions): MediaConverter {
             );
             // without a thumbnail the video still goes, only without the preview
             const thumb = await convert(
-              VIDEO_INPUT,
+              [...TWO_THREADS, ...VIDEO_INPUT],
               [
                 '-map',
                 '0:v:0',
@@ -375,7 +397,7 @@ export function createFfmpeg(options: FfmpegOptions): MediaConverter {
         withInput(input, options.timeoutMs, async ({ convert }) => {
           for (const quality of ['80', '50', '20']) {
             const { data } = await convert(
-              PICTURE_INPUT,
+              [...TWO_THREADS, ...PICTURE_INPUT],
               [
                 '-vf',
                 `scale=${STICKER_SIDE}:${STICKER_SIDE}:force_original_aspect_ratio=decrease,format=rgba,pad=${STICKER_SIDE}:${STICKER_SIDE}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`,
