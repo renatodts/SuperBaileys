@@ -227,13 +227,15 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await page.goto(`/sales/${deal.id}`);
     const chosen = page.getByRole('region', { name: 'Produtos' });
     await chosen.getByRole('button', { name: 'Escolher produtos' }).click();
-    const picker = page.getByRole('dialog', { name: 'Escolher produtos' });
+    const picker = page.getByRole('dialog', { name: 'Produtos e valores' });
     await picker.getByRole('button', { name: `Adicionar ${mug?.name}` }).click();
     await picker.getByRole('button', { name: 'Salvar' }).click();
     await expect(picker).toHaveCount(0);
-    await page.getByRole('button', { name: 'Ganho', exact: true }).click();
-    const section = page.getByRole('region', { name: 'Loja', exact: true });
-    await expect(section.getByText('Esperando o cliente comprar.')).toBeVisible();
+    await page.getByRole('button', { name: 'Fechar venda e gerar link' }).click();
+    const section = page.getByRole('region', { name: 'Próximo passo' });
+    await expect(
+      section.getByRole('heading', { name: /^(Link pronto|Aguardando pagamento)$/ }),
+    ).toBeVisible();
 
     // the board shows it among those not paid yet, until the order comes (criteria 23-26)
     const filterUnpaid = async () => {
@@ -250,11 +252,15 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await expect(onBoard).toBeVisible();
     await shot('board');
     await page.goto(`/sales/${deal.id}`);
-    await expect(section.getByText('Esperando o cliente comprar.')).toBeVisible();
+    await expect(
+      section.getByRole('heading', { name: /^(Link pronto|Aguardando pagamento)$/ }),
+    ).toBeVisible();
     const paid = sim.pay(deal.id);
     await tell(paid);
     await expect(section.getByRole('article', { name: `Pedido ${paid.number}` })).toBeVisible();
-    await expect(section.getByText(`Pago. Pedido ${paid.number}.`)).toBeVisible();
+    await expect(
+      section.getByRole('heading', { name: `Pedido ${paid.number}: Pago` }),
+    ).toBeVisible();
     await fits(page);
     await shot('deal', true);
     await filterUnpaid();

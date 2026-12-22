@@ -35,7 +35,6 @@ export const sale: Record<keyof typeof en, string> = {
   received: 'Dinheiro já recebido',
   sum: 'Produtos',
   sumInStore: 'Produtos, pelo preço da loja',
-  terms: 'Desconto, frete e pagamento',
   discountHint: 'Até {max} ({percent}%).',
   shippingHint: 'Deixe em branco para o cliente escolher na loja. 0 é frete grátis.',
   freeShipping: 'Grátis',
@@ -52,8 +51,8 @@ export const sale: Record<keyof typeof en, string> = {
   ordered: 'O pedido está pago: a venda não pode mais ser mudada aqui.',
   productsOfOtherStore:
     '{name} foi escolhido na loja anterior. Remova e escolha os produtos de novo.',
-  winTitle: 'Confira antes de ganhar',
-  winAnyway: 'Ganhar mesmo assim',
+  winTitle: 'Confira antes de fechar',
+  winAnyway: 'Fechar mesmo assim',
   goBack: 'Voltar',
   winPrice: '{name}: {from} aqui e {to} na loja, que cobra o preço dela.',
   winGone: '{name} não está mais na loja.',
@@ -68,8 +67,6 @@ export const sale: Record<keyof typeof en, string> = {
   closeReceived:
     'Há dinheiro marcado como recebido: se a venda não continuar, alguém precisa devolver.',
   closeOrdered: 'O pedido está pago e continua na loja: o cancelamento é feito lá.',
-  section: 'Loja',
-  sending: 'Enviando a venda para a loja…',
   sendingLost: 'Avisando a loja de que a venda foi cancelada…',
   waiting: 'A loja ainda não sabe da última mudança. {reason} Próxima tentativa em {time}.',
   givenUp: 'A loja não sabe da última mudança, depois de 3 dias de tentativas. {reason}',
@@ -77,7 +74,7 @@ export const sale: Record<keyof typeof en, string> = {
   lastAnswer: 'Última resposta da loja, em {time}:',
   tryAgain: 'Tentar de novo',
   notSentBefore:
-    'Este negócio foi ganho antes de o envio ser ligado. Para enviar à loja, reabra e ganhe de novo.',
+    'Esta venda foi fechada antes de o envio ser ligado. Para enviar à loja, reabra e feche de novo.',
   couldntLoad: 'Não foi possível carregar a situação da venda na loja.',
   couldntRefresh: 'Não foi possível ler a venda na loja agora. {reason}',
   asOf: 'Situação de {time}.',

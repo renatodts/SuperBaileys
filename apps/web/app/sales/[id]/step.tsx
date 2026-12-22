@@ -1,0 +1,427 @@
+'use client';
+
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { ApiError, api } from '../../../lib/client';
+import { dateTimeText } from '../../../lib/dates';
+import type { Translate } from '../../../lib/i18n';
+import { nextStep, orderOf, type StepAction } from '../../../lib/next-step';
+import { type DealSale, saleErrorText, saleLines, winWarnings } from '../../../lib/sale';
+import type { DealDetail } from '../../../lib/sales';
+import type { StoreCatalog } from '../../../lib/store';
+import { randomId } from '../../chat-presence';
+import { useRealtime } from '../../chrome';
+import { useT } from '../../i18n';
+import { ErrorLine, Modal } from '../../ui';
+import { StageOptions } from '../funnels';
+import { OrderList, useOrders } from '../orders';
+import { readCatalog } from './products';
+
+// The next step of a deal (85-deal-page S2) with its sale in the store (70-store-sale-link S4): its
+// state, the purchase link and what to check before closing it. The link is only in this answer and
+// never leaves the page but by a click.
+
+/** How long closing waits for the store (criterion 20). */
+const CHECK_MS = 5000;
+
+/** Clicks this close to the last message sent are the same click (criterion 24). */
+const SAME_MS = 3000;
+
+const errorOf = (tr: Translate, err: unknown) =>
+  err instanceof ApiError ? saleErrorText(tr, err.code, err.body) : saleErrorText(tr, undefined);
+
+interface SaleRead {
+  sale: DealSale | null;
+  failed: boolean;
+  /** Why the store could not be read when the page opened. */
+  unread: string | null;
+}
+
+/** The sale of the deal, read again with it; the store itself is asked once (criterion 21). */
+export function useSale(deal: DealDetail, version: number, reload: () => void): SaleRead {
+  const tr = useT();
+  const [sale, setSale] = useState<DealSale | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [unread, setUnread] = useState<{ reason: string; of: string | null } | null>(null);
+  const turn = useRef(0);
+  const asked = useRef(false);
+  const has = deal.products.hasSale;
+
+  const ask = useCallback(
+    async (of: string | null) => {
+      const mine = ++turn.current;
+      try {
+        const r = await api<{ sale: DealSale | null }>(`/deals/${deal.id}/sale/refresh`, {
+          method: 'POST',
+          body: {},
+        });
+        if (mine === turn.current) setSale(r.sale);
+        // the store's sum may have changed the deal's value
+        reload();
+      } catch (err) {
+        setUnread({ reason: errorOf(tr, err), of });
+      }
+    },
+    [deal.id, reload, tr],
+  );
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: version reads again after each change
+  useEffect(() => {
+    if (!has) {
+      turn.current++;
+      setSale(null);
+      return;
+    }
+    const mine = ++turn.current;
+    api<{ sale: DealSale | null }>(`/deals/${deal.id}/sale`)
+      .then((r) => {
+        if (mine !== turn.current) return;
+        setSale(r.sale);
+        setFailed(false);
+        if (asked.current) return;
+        asked.current = true;
+        if (r.sale?.can.refresh) void ask(r.sale.answeredAt);
+      })
+      .catch(() => {
+        if (mine === turn.current) setFailed(true);
+      });
+  }, [has, deal.id, version, ask]);
+
+  // 71-store-orders criterion 21: its order changed, so the store has news of the sale
+  useRealtime((e) => {
+    const ours = e.dealId === deal.id || (!e.dealId && !e.contactId);
+    if (e.kind === 'order' && ours && has) void ask(sale?.answeredAt ?? null);
+  });
+
+  // an answer that came after it says more than the failure
+  const still = unread !== null && unread.of === sale?.answeredAt;
+  return { sale, failed, unread: still ? unread.reason : null };
+}
+
+/** What the deal page does for the box; without it, the box is in a dialog and links to the page. */
+export interface StepPage {
+  busy: boolean;
+  /** Being checked with the store before it closes. */
+  checking: boolean;
+  onStage: (stageId: string) => void;
+  onClose: () => void;
+  onLose: () => void;
+  onReopen: () => void;
+  onProducts: () => void;
+}
+
+const NEW_TAB = { target: '_blank', rel: 'noopener' };
+
+/** How long after a click the focus of a button that went away comes to the box (criterion 7). */
+const FOCUS_MS = 10_000;
+
+/** The one next step of the deal, with what the store says of its sale (85-deal-page S2). */
+export function NextStep({
+  deal,
+  read,
+  reload,
+  page,
+}: {
+  deal: DealDetail;
+  read: SaleRead;
+  reload: () => void;
+  page?: StepPage;
+}) {
+  const tr = useT();
+  const { sale, failed, unread } = read;
+  const { products } = deal;
+  const orders = useOrders(products.hasSale ? { dealId: deal.id } : null);
+  const order = orderOf(sale, orders.page?.items ?? []);
+  const step = nextStep(tr, deal, sale, order);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'send' | 'renew' | 'retry' | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  // the same id until it is sent, and for a moment after: neither a lost answer nor the second
+  // click of a double one sends another message (70-store-sale-link criterion 24)
+  const message = useRef<{ id: string; sentAt: number | null } | null>(null);
+  const box = useRef<HTMLElement | null>(null);
+  const acted = useRef(0);
+
+  // no dependencies: whatever took the button away, the focus must not be lost with it
+  useEffect(() => {
+    if (Date.now() - acted.current > FOCUS_MS || document.activeElement !== document.body) return;
+    acted.current = 0;
+    box.current?.focus({ preventScroll: true });
+  });
+
+  // the link that comes after a renewal is another message
+  const purchase = sale?.link ?? null;
+  useEffect(() => {
+    if (purchase === null) message.current = null;
+  }, [purchase]);
+
+  // 70-store-sale-link criterion 9: won before the sending was on
+  const before =
+    !products.hasSale && deal.status === 'won' && products.sending && products.items.length > 0;
+  if (!page && !products.hasSale && !before) return null;
+
+  async function act(what: 'send' | 'renew' | 'retry', body: object = {}): Promise<boolean> {
+    setBusy(what);
+    setError(null);
+    let done = false;
+    try {
+      await api(`/deals/${deal.id}/sale/${what}`, { method: 'POST', body });
+      done = true;
+    } catch (err) {
+      setError(errorOf(tr, err));
+    }
+    setBusy(null);
+    reload();
+    return done;
+  }
+
+  async function send() {
+    const last = message.current;
+    const again = last && (last.sentAt === null || Date.now() - last.sentAt < SAME_MS);
+    const now = again ? last : { id: randomId(), sentAt: null };
+    message.current = now;
+    if (await act('send', { clientMessageId: now.id })) now.sentAt ??= Date.now();
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(sale?.link ?? '');
+      setCopied(tr('sale.copied'));
+    } catch {
+      setCopied(tr('sale.copyFailed'));
+    }
+  }
+
+  const waiting = busy !== null || !!page?.busy || !!page?.checking;
+  const button = (action: StepAction, label: string, run: () => void) => (
+    // not `disabled`: the one pressed keeps the focus
+    <button
+      key={action}
+      type="button"
+      className={action === step.primary ? 'primary' : undefined}
+      aria-disabled={waiting || undefined}
+      onClick={() => {
+        if (waiting) return;
+        acted.current = Date.now();
+        run();
+      }}
+    >
+      {label}
+    </button>
+  );
+  const link = (action: StepAction, label: string, href: string, newTab = !page) => (
+    <a
+      key={action}
+      className={action === step.primary ? 'button primary' : 'button'}
+      href={href}
+      {...(newTab ? NEW_TAB : {})}
+    >
+      {label}
+    </a>
+  );
+  const store = products.sending && products.items.length > 0;
+  const actions: Record<StepAction, () => ReactNode> = {
+    close: () =>
+      page &&
+      button(
+        'close',
+        page.checking ? tr('sale.checking') : tr(store ? 'newDeal.closeWithLink' : 'newDeal.close'),
+        page.onClose,
+      ),
+    lose: () => page && button('lose', tr('sales.markAsLost'), page.onLose),
+    reopen: () => page && button('reopen', tr('sales.reopen'), page.onReopen),
+    products: () =>
+      page
+        ? button('products', tr('dealPage.editProducts'), page.onProducts)
+        : link('products', tr('dealPage.editProducts'), `/sales/${deal.id}`),
+    contact: () => link('contact', tr('dealPage.openContact'), `/contacts/${deal.contact.id}`),
+    store: () =>
+      link('store', tr('dealPage.openStorePage'), `/sales/store?companyId=${deal.company.id}`),
+    order: () => order?.panelUrl && link('order', tr('orders.openInStore'), order.panelUrl, true),
+    send: () => {
+      const label = sale?.sent && !sale.sent.old ? 'dealPage.sendAgain' : 'sale.sendLink';
+      return button('send', tr(busy === 'send' ? 'sale.sendingLink' : label), () => void send());
+    },
+    renew: () => button('renew', tr('sale.renew'), () => void act('renew')),
+    retry: () => button('retry', tr('sale.tryAgain'), () => void act('retry')),
+    copy: () => button('copy', tr('sale.copy'), () => void copy()),
+  };
+  const name = sale?.to.name ?? sale?.to.phone;
+
+  return (
+    <section
+      ref={box}
+      tabIndex={-1}
+      // back from a dialog opened here, however long it took
+      onFocus={() => {
+        acted.current = Date.now();
+      }}
+      aria-label={tr('dealPage.nextStep')}
+      className={step.alert ? 'next-step next-step-alert' : 'next-step'}
+    >
+      {step.progress && (
+        <ol className="sale-way" aria-label={tr('dealPage.way')}>
+          {step.progress.map((p) => (
+            <li key={p.label} className={p.done ? 'done' : undefined}>
+              {p.label}
+              <span className="sr"> {tr(p.done ? 'dealPage.wayDone' : 'dealPage.wayMissing')}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div role="status">
+        <h2>{step.title}</h2>
+        {deal.status === 'lost' && deal.lostReason && <p>{deal.lostReason}</p>}
+        {before && <p className="muted">{tr('sale.notSentBefore')}</p>}
+        {sale &&
+          saleLines(tr, sale, products.items).map((l) => (
+            <p key={l.key} className={l.tone && `sale-${l.tone}`}>
+              {l.text}
+            </p>
+          ))}
+      </div>
+      {products.hasSale && !sale && (
+        <p className={failed ? 'error' : 'muted'} aria-busy={!failed || undefined}>
+          {failed ? tr('sale.couldntLoad') : tr('common.loading')}
+        </p>
+      )}
+      {unread && sale?.status === 'settled' && (
+        <p className="sale-muted">{tr('sale.couldntRefresh', { reason: unread })}</p>
+      )}
+      {sale?.link && (
+        <label className="sale-link">
+          {tr('sale.link')}
+          <input readOnly value={sale.link} onFocus={(e) => e.target.select()} />
+        </label>
+      )}
+      {deal.status === 'open' && page && (
+        <label className="step-stage">
+          {tr('sales.stage')}
+          <select
+            value={deal.stage.id}
+            disabled={page.busy}
+            onChange={(e) => page.onStage(e.target.value)}
+          >
+            <StageOptions funnels={deal.pipelines} current={deal.stage} />
+          </select>
+        </label>
+      )}
+      {step.actions.length > 0 && (
+        <div className="row-actions step-actions">
+          {step.actions.map((a) => actions[a]())}
+          {step.actions.includes('send') && name && (
+            <span className="muted">{tr('sale.sendTo', { name })}</span>
+          )}
+          <span className="muted" role="status">
+            {copied}
+          </span>
+        </div>
+      )}
+      {sale?.link && !sale.to.conversationId && (
+        <p className="sale-muted">{tr('sale.noConversation')}</p>
+      )}
+      {sale?.link && sale.to.conversationId && sale.to.heldBy !== null && (
+        <p className="sale-muted">
+          {tr('dealPage.heldBy', { name: sale.to.heldBy || tr('dealPage.someone') })}
+        </p>
+      )}
+      {sale?.sent && (
+        <p className="sale-muted">
+          {tr(sale.sent.store ? 'storeSales.linkSentBy' : 'sale.sentBy', {
+            who: sale.sent.by,
+            time: dateTimeText(tr, sale.sent.at),
+          })}{' '}
+          {sale.sent.conversationId && (
+            <a href={`/?c=${sale.sent.conversationId}`} {...(page ? {} : NEW_TAB)}>
+              {tr('sale.openConversation')}
+            </a>
+          )}
+        </p>
+      )}
+      {sale?.asked.created && (
+        <p className="sale-muted">{tr('storeSales.askedBy', { name: sale.asked.created })}</p>
+      )}
+      {sale?.asked.lost && (
+        <p className="sale-muted">{tr('storeSales.lostBy', { name: sale.asked.lost })}</p>
+      )}
+      <ErrorLine error={error} />
+      {(orders.failed || (orders.page && orders.page.items.length > 0)) && (
+        <OrderList orders={orders} companyId={deal.company.id} empty="" />
+      )}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ before closing (criterion 20)
+
+/** What to say before closing the sale; empty when there is nothing to say. */
+export async function checkBeforeWinning(tr: Translate, deal: DealDetail): Promise<string[]> {
+  const { items, sending } = deal.products;
+  if (!sending || items.length === 0) return [];
+  let catalog: StoreCatalog | null = null;
+  let unread: string | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new ApiError(503, 'store_unavailable', { code: 'timeout' })),
+      CHECK_MS,
+    );
+  });
+  try {
+    catalog = await Promise.race([readCatalog(deal.id), late]);
+  } catch (err) {
+    unread = errorOf(tr, err);
+  } finally {
+    clearTimeout(timer);
+  }
+  return winWarnings(tr, deal.products, catalog, unread);
+}
+
+/** Notes and a choice: before closing with differences, and before reopening a sale. */
+export function NotesDialog({
+  title,
+  notes,
+  confirm,
+  cancel,
+  danger,
+  busy,
+  onConfirm,
+  onClose,
+}: {
+  title: string;
+  notes: string[];
+  confirm: string;
+  cancel: string;
+  danger?: boolean;
+  busy: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Modal
+      label={title}
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <button
+            type="button"
+            className={danger ? 'danger' : 'primary'}
+            disabled={busy}
+            onClick={onConfirm}
+          >
+            {confirm}
+          </button>
+          <button type="button" disabled={busy} onClick={onClose}>
+            {cancel}
+          </button>
+        </>
+      }
+    >
+      <ul className="sale-notes">
+        {notes.map((n) => (
+          <li key={n}>{n}</li>
+        ))}
+      </ul>
+    </Modal>
+  );
+}

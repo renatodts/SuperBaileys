@@ -21,14 +21,13 @@ import {
 } from '../../lib/crm';
 import { fieldsToSend, invalidFieldText } from '../../lib/field-input';
 import type { Translate } from '../../lib/i18n';
-import { numberInput } from '../../lib/i18n/numbers';
 import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { rich, useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Hint, Modal } from '../ui';
 import { Icon } from '../visual';
-import { FieldInput } from './field-input';
+import { FieldInput, inputValue } from './field-input';
 import { errorOf } from './tags';
 
 type CompanyField = FieldDef & { companyId: string; uses: number };
@@ -79,18 +78,8 @@ function useFields(companyId: string, owner: FieldOwner) {
   return { fields, reload: load };
 }
 
-/** The value a form input holds for a stored value; several choices, one per line. */
-const inputValue = (tr: Translate, v: unknown) =>
-  v === undefined || v === null
-    ? ''
-    : Array.isArray(v)
-      ? v.join('\n')
-      : typeof v === 'number'
-        ? numberInput(v, tr.locale)
-        : String(v);
-
 /** A value as read: a link opens in a new tab, with no access to the panel. */
-function FieldText({ def, value }: { def: FieldDef; value: unknown }) {
+export function FieldText({ def, value }: { def: FieldDef; value: unknown }) {
   const tr = useT();
   const link = def.type === 'url' ? webLink(value) : null;
   if (link) {
@@ -104,18 +93,16 @@ function FieldText({ def, value }: { def: FieldDef; value: unknown }) {
 }
 
 /**
- * A contact's or a deal's fields (criteria 26, 27): read view, and an edit form with an input per type.
+ * A contact's fields (criteria 26, 27): read view, and an edit form with an input per type.
  * Only the values that changed are sent; the api validates them.
  */
 export function FieldsEditor({
-  owner = 'contact',
   id,
   definitions,
   values,
   onSaved,
   card,
 }: {
-  owner?: FieldOwner;
   id: string;
   definitions: FieldDef[];
   values: Record<string, unknown>;
@@ -172,7 +159,7 @@ export function FieldsEditor({
     setBusy(true);
     setError(null);
     try {
-      await api(`/${owner}s/${id}`, { method: 'PATCH', body: { fields } });
+      await api(`/contacts/${id}`, { method: 'PATCH', body: { fields } });
       setEditing(false);
       onSaved();
     } catch (err) {

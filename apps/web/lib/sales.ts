@@ -479,6 +479,14 @@ export function salesErrorText(
   }
 }
 
+/** Who takes care of the deal; a former member is marked (09-sales criterion 32). */
+export const ownerLabel = (tr: Translate, owner: DealDetail['owner']): string =>
+  !owner
+    ? tr('sales.noOwner')
+    : owner.active
+      ? owner.name
+      : tr('sales.ownerNoAccess', { owner: owner.name });
+
 export interface DealFormValues {
   title: string;
   valueCents: number | null;
