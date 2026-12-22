@@ -66,6 +66,8 @@ export interface McpSchedule {
 type RunStateWithPending = RunState & {
   pending?: PendingTurn;
   reevaluations?: number;
+  /** The queue of a turn whose goodbye never left; only `botOnIdle` reads it (74 criterion 7). */
+  droppedQueueId?: string;
   /** The `bot.mcp` a commit asked for, so a retried send step asks again (review 1). */
   mcpOwed?: McpSchedule;
 };
@@ -84,12 +86,18 @@ export const pendingOf = (state: unknown): PendingTurn | null =>
 export const reevaluationsOf = (state: unknown): number =>
   (state as RunStateWithPending | null)?.reevaluations ?? 0;
 
+export const droppedQueueOf = (state: unknown): string | null =>
+  (state as RunStateWithPending | null)?.droppedQueueId ?? null;
+
 /** The state without its pending turn (and, on a commit, without the re-evaluation count). */
 export function withoutPending(state: RunState, resetCount = false): RunState {
-  const { pending: _p, reevaluations, ...rest } = state as RunStateWithPending;
-  return (
-    resetCount || reevaluations === undefined ? rest : { ...rest, reevaluations }
-  ) as RunState;
+  const { pending: _p, reevaluations, droppedQueueId, ...rest } = state as RunStateWithPending;
+  if (resetCount) return rest;
+  return {
+    ...rest,
+    ...(reevaluations === undefined ? {} : { reevaluations }),
+    ...(droppedQueueId === undefined ? {} : { droppedQueueId }),
+  } as RunState;
 }
 
 /**
@@ -109,9 +117,13 @@ export async function dropPending(
   const p = run ? pendingOf(run.state) : null;
   if (!run || !p) return false;
   if (turnIds && !turnIds.includes(p.turnId)) return false;
+  const { droppedQueueId: _old, ...rest } = withoutPending(
+    run.state as RunState,
+  ) as RunStateWithPending;
+  const droppedQueueId = p.end ? p.next.queueId : undefined;
   await tx
     .update(botRuns)
-    .set({ state: withoutPending(run.state as RunState) })
+    .set({ state: { ...rest, ...(droppedQueueId ? { droppedQueueId } : {}) } })
     .where(eq(botRuns.id, run.id));
   return true;
 }

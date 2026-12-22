@@ -124,8 +124,9 @@ export interface TimelineItem {
     event?: string;
     actorName?: string;
     targetName?: string;
-    /** 58-inbox-queues `queue`, `assign` and `unattended` */
+    /** 58-inbox-queues `queue`, `assign` and `unattended`; 74-flow-queue-step `bot_end` */
     queueName?: string;
+    queueGone?: boolean;
     /** 11-bot `bot_start` / `bot_end` */
     agentName?: string;
     reason?: string;

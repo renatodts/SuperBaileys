@@ -110,6 +110,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const [flows, setFlows] = useState<Choice[]>([]);
   /** Every funnel of the company: a stage picked in any of them has its name here. */
   const [funnels, setFunnels] = useState<Funnel[]>([]);
+  const [queues, setQueues] = useState<Choice[]>([]);
   const [credentials, setCredentials] = useState<Credential[]>([]);
   const [webhooks, setWebhooks] = useState<Webhook[] | null | 'failed'>(null);
   const [problems, setProblems] = useState<Problem[]>([]);
@@ -149,7 +150,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setTags(t);
       setFields(f);
       // "Chat com IA" and "Ir para outro bot" pick from these (16-ai-step criteria 1, 26)
-      const [ais, list, vault, funnel] = await Promise.all([
+      const [ais, list, vault, funnel, lines] = await Promise.all([
         api<Choice[]>(`/ai-agents?companyId=${a.companyId}`).catch(() => [] as Choice[]),
         api<{ items: Choice[] }>(`/bot-agents?companyId=${a.companyId}`).catch(() => ({
           items: [] as Choice[],
@@ -160,9 +161,11 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
         api<{ pipelines: Funnel[] }>(`/companies/${a.companyId}/pipelines`).catch(() => ({
           pipelines: [] as Funnel[],
         })),
+        api<Choice[]>(`/queues?companyId=${a.companyId}`).catch(() => [] as Choice[]),
       ]);
       setCredentials(vault.items);
       setFunnels(funnel.pipelines);
+      setQueues(lines.map((x) => ({ id: x.id, name: x.name })));
       setAiAgents(ais.map((x) => ({ id: x.id, name: x.name })));
       setFlows(list.items.filter((x) => x.id !== a.id).map((x) => ({ id: x.id, name: x.name })));
     } catch {
@@ -318,6 +321,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     agents: nameOf(aiAgents),
     flows: nameOf(flows),
     tags: nameOf(tags),
+    queues: nameOf(queues),
     stages: stageNames(funnels),
     pipelines: nameOf(funnels.length > 1 ? funnels : funnels.map((p) => ({ ...p, name: '' }))),
   };
@@ -619,6 +623,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                     flows={flows}
                     credentials={credentials}
                     funnels={funnels}
+                    queues={queues}
                     maxMessages={Number(draft.maxMessages) || 20}
                     problems={problems.filter((p) => p.stepId === stepId)}
                     readOnly={!canManage}

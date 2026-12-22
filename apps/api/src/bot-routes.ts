@@ -87,6 +87,8 @@ export const simState = z
       httpCalls: z.number().int().min(0).max(100).optional(),
       // 57-flow-deal-step criterion 7
       dealFills: z.number().int().min(0).max(100).optional(),
+      // 74-flow-queue-step criterion 11
+      queueId: uuid.optional(),
       // criterion 14: which variables the summary leaves out
       httpVars: z.array(z.string().max(40)).max(500).optional(),
     }),

@@ -18,6 +18,7 @@ import {
 } from './inbox.js';
 import {
   agencyMembers,
+  botAgents,
   companies,
   companyMembers,
   conversations,
@@ -51,6 +52,8 @@ export interface QueueView {
   maxOpen: number;
   members: { id: string; name: string }[];
   numbers: { id: string; label: string }[];
+  /** Flows that send conversations here, by name; only when one company is asked for. */
+  flows?: string[];
   /** The person asking works in it. */
   mine: boolean;
   /** They are at its open limit, so round-robin gives them nothing (criterion 23). */
@@ -133,6 +136,18 @@ export async function listQueues(
       Number(r.n),
     ]),
   );
+  // the delete question names them (74-flow-queue-step criterion 14)
+  const bots = companyId
+    ? await tx
+        .select({ name: botAgents.name, flow: botAgents.flow })
+        .from(botAgents)
+        .where(eq(botAgents.companyId, companyId))
+        .orderBy(asc(sql`lower(${botAgents.name})`), asc(botAgents.id))
+    : null;
+  const sendsTo = (flow: unknown, queueId: string) =>
+    Object.values((flow as { steps?: Record<string, { queueId?: string }> }).steps ?? {}).some(
+      (s) => s.queueId === queueId,
+    );
   return rows.map((q) => {
     const people = members.filter((m) => m.queueId === q.id).map(({ id, name }) => ({ id, name }));
     const mine = people.some((p) => p.id === actor.id);
@@ -144,6 +159,7 @@ export async function listQueues(
       maxOpen: q.maxOpen,
       members: people,
       numbers: numbers.filter((n) => n.queueId === q.id).map(({ id, label }) => ({ id, label })),
+      ...(bots ? { flows: bots.filter((b) => sendsTo(b.flow, q.id)).map((b) => b.name) } : {}),
       mine,
       full: mine && q.autoAssign && (open.get(q.companyId) ?? 0) >= q.maxOpen,
     };

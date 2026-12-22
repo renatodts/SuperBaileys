@@ -25,6 +25,8 @@ export const queues = {
   editQ: 'Edit {q}',
   deleteTheQueueQItsConversations:
     'Delete the queue {q}? Its conversations are left without a queue.',
+  deleteTheQueueUsedByFlows:
+    'Delete the queue {q}? Its conversations are left without a queue. Flows that send customers here: {flows}. Those customers will still wait for a person, outside this queue.',
   editQueue: 'Edit {queue}',
   editShortcut: 'Edit /{shortcut}',
   deleteTheReplyShortcut: 'Delete the reply /{shortcut}?',

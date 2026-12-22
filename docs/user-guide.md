@@ -48,7 +48,8 @@ messages. It ends when nobody is looking, or after five minutes without using th
 the inbox the queue filter shows one queue, **My queues** or **No queue**, and **Transfer** also
 lists the company's queues; a conversation moved to a queue waits for a person, without the bot,
 until somebody resolves it. A queue only filters: everyone in the company still sees and can take
-every conversation.
+every conversation. A bot can send customers to a queue too (see **Transfer to queue** in
+[Bots and AI agents](#bots-and-ai-agents)); deleting a queue that a flow uses names the flow before you confirm.
 
 <details>
 <summary>Automatic distribution of a queue</summary>
@@ -304,6 +305,15 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   otherwise it follows the default. The bot builder knows every funnel too. An open deal with the
   same title is not repeated, and groups skip the block. "Testar" shows the deal it would create and
   creates none.
+- **Transfer to queue** (a block of the flow) ends the bot and leaves the customer waiting in the
+  queue you choose, for example sales or support. The queue's automatic distribution, when on, gives
+  the conversation to a person. If nobody is available the customer waits in the queue and is told
+  nothing more, so say what comes next in the block's message. The bot stays out until somebody
+  resolves the conversation, also after **Return to queue**. An **AI chat** block has its own
+  **Queue for the attendant**, used whenever that chat hands over to a person, and any of its
+  routes can lead to a **Transfer to queue** block. If the queue was deleted, the customer still
+  waits for a person and the conversation's history says so. In a group the block works too, but
+  groups are not distributed automatically. "Testar" says which queue it would be.
 - **Credentials** (`/bots/credentials`) keep the access to those systems: an API key in a header, a
   bearer token, or a user name and password. A company admin or a master saves them once; they are
   stored encrypted and never shown again, on screen or in logs. Each one belongs to a site and is

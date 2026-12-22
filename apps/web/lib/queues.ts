@@ -11,6 +11,8 @@ export interface Queue {
   maxOpen: number;
   members: { id: string; name: string }[];
   numbers: { id: string; label: string }[];
+  /** Flows that send conversations here; only in the list of one company. */
+  flows?: string[];
   /** I work in it. */
   mine: boolean;
   /** I am at its limit of open conversations (criterion 23). */
