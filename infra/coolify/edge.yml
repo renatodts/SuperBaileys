@@ -1,8 +1,8 @@
 # TLS edge for the agencies' own domains on Coolify (52-agency-domains, AD-067). Coolify's Traefik
 # keeps ports 80 and 443 and every host it knows; what it does not know goes, still encrypted, to
 # this Caddy, which asks the api before it gets a certificate. Optional: without it, add each
-# agency domain to the web app by hand. How to turn it on and off, and what must change in the proxy
-# first (the default catch-all wins over this router): docs/self-hosting.md, "Agency domain".
+# agency domain to the web app by hand. How to turn it on and off: docs/self-hosting.md,
+# "Agency domain".
 # Coolify needs "Preserve repository during deployment" on, for the mounted Caddyfile.
 services:
   edge:
@@ -26,9 +26,11 @@ services:
       - traefik.http.routers.superbaileys-edge.priority=1
       - traefik.http.routers.superbaileys-edge.service=superbaileys-edge
       - traefik.http.services.superbaileys-edge.loadbalancer.server.port=80
-      # HTTPS of hosts no other router has
+      # HTTPS of hosts no other router has. Never HostSNI(`*`): Traefik ranks that catch-all below any
+      # HTTPS route without a Host, like Coolify's default redirect or the webhook routes of
+      # `web-coolify` (AD-070), and then answers unknown hosts itself.
       - traefik.tcp.routers.superbaileys-edge.entrypoints=https
-      - traefik.tcp.routers.superbaileys-edge.rule=HostSNI(`*`)
+      - traefik.tcp.routers.superbaileys-edge.rule=HostSNIRegexp(`.+`)
       - traefik.tcp.routers.superbaileys-edge.priority=1
       - traefik.tcp.routers.superbaileys-edge.tls.passthrough=true
       - traefik.tcp.routers.superbaileys-edge.service=superbaileys-edge
