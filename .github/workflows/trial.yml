@@ -1,0 +1,61 @@
+# Temporary: one trial push of private images (79-versioned-images, Trial). Reverted before the merge.
+name: trial
+on:
+  push:
+    branches: [claude/project-thread-4i531u]
+permissions:
+  contents: read
+jobs:
+  images:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PREFIX: ghcr.io/${{ github.repository_owner }}/superbaileys-
+      SHA: ${{ github.sha }}
+      SOURCE: ${{ github.server_url }}/${{ github.repository }}
+      VERSION: trial
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build
+        run: infra/images/build.sh
+      - name: Install them in an empty folder
+        run: infra/images/smoke.sh
+      - name: Memory
+        if: always()
+        run: docker info --format '{{.MemTotal}} {{.Driver}} {{.ServerVersion}}'; docker compose version; docker buildx version
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DOCKER_CONFIG=$(mktemp -d)
+          export DOCKER_CONFIG
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          look() { docker buildx imagetools inspect "$1" --format '{{index .Image.Config.Labels "org.opencontainers.image.version"}}' 2>&1 || true; }
+          echo "no package: $(look "${PREFIX}api:trial")"
+          for app in worker wa-gateway web api; do docker push -q "$PREFIX$app:trial"; done
+          echo "no tag: $(look "${PREFIX}api:none")"
+          echo "there: $(look "${PREFIX}api:trial")"
+          docker buildx imagetools create --progress quiet -t "${PREFIX}api:trial" "${PREFIX}api:trial"
+          docker image rm -f "${PREFIX}api:trial"
+          docker pull -q "${PREFIX}api:trial"
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://ghcr.io/v2/${PREFIX#ghcr.io/}api/manifests/trial")
+          token=$(curl -s "https://ghcr.io/token?scope=repository:${PREFIX#ghcr.io/}api:pull" | jq -r '.token // .errors[0].code')
+          echo "a visitor gets: $code, token: ${token:0:12}"
+      - name: Remove the images from this machine
+        if: always()
+        run: |
+          for app in api worker wa-gateway web; do
+            docker image rm -f "$PREFIX$app:$VERSION" "superbaileys-build:$app" || true
+          done
