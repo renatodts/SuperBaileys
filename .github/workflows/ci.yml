@@ -121,7 +121,8 @@ jobs:
   # worker and wa-gateway, each pinned to that commit (AD-040, AD-049). The apps stay pinned, so a
   # Coolify Redeploy rebuilds the last deployed commit. Application secrets live in Coolify, never here;
   # Coolify's own auto deploy must stay off. The infra stacks (Postgres, Redis, S3) are not deployed
-  # here. Setup: variable DEVOPS_URL (the panel's base URL) and the two secrets below.
+  # here. Setup: variable DEVOPS_URL (the panel's base URL) and the secret DEVOPS_TOKEN
+  # in each GitHub environment, never at repository level: every job could read it there.
   # Uuids are not secrets: they are useless without the token.
   deploy-dev:
     needs: [verify, e2e]
@@ -137,15 +138,15 @@ jobs:
       - name: Deploy to the dev environment
         env:
           DEVOPS_URL: ${{ vars.DEVOPS_URL }}
-          # Not DEVOPS_TOKEN: a missing dev secret must never fall back to production's.
-          DEVOPS_TOKEN: ${{ secrets.DEVOPS_DEV_TOKEN }}
+          # The secret of the environment `development`, not production's.
+          DEVOPS_TOKEN: ${{ secrets.DEVOPS_TOKEN }}
           EXPECTED_SHA: ${{ github.sha }}
           API_APP: bvgjhxqb4amyvrifgjifq0j7
           # web, worker, wa-gateway
           OTHER_APPS: yhoekht0zitxsrbu1iwzpium,3fb0sz9kdrako4cymmznghgp,her4zsawgnjc1zgueoykuz6u
         run: |
           if [ -z "$DEVOPS_URL" ] || [ -z "$DEVOPS_TOKEN" ]; then
-            echo "::warning::DEVOPS_URL or DEVOPS_DEV_TOKEN is not set for the development environment; skipping the dev deploy."
+            echo "::warning::DEVOPS_URL or DEVOPS_TOKEN is not set for the development environment; skipping the dev deploy."
             exit 0
           fi
           APP_VERSION="dev-${EXPECTED_SHA::7}" infra/coolify/deploy.sh

@@ -438,13 +438,12 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
   const uuids = (text: string) =>
     [...text.matchAll(/(?:API_APP|OTHER_APPS): (\S+)/g)].flatMap((m) => (m[1] ?? '').split(','));
 
-  it('main deploys the dev apps with the dev token only', () => {
+  it('main deploys the dev apps with the token of the dev environment', () => {
     const dev = job('deploy-dev');
     expect(dev).toContain("if: github.ref == 'refs/heads/main'");
     expect(dev).toContain('needs: [verify, e2e]');
     expect(dev).toContain('environment: development');
-    expect(dev).toContain('secrets.DEVOPS_DEV_TOKEN');
-    expect(dev).not.toContain('secrets.DEVOPS_TOKEN');
+    expect(dev).toContain('secrets.DEVOPS_TOKEN');
   });
 
   it('production deploys only on the push of a version tag', () => {
@@ -457,7 +456,7 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
     expect(prod).toContain('environment: production');
     expect(prod).toMatch(/EXPECTED_REF: \$\{\{ github\.ref \}\}/);
     expect(prod.indexOf('release-gate.sh')).toBeLessThan(prod.indexOf('deploy.sh'));
-    expect(ci.match(/secrets\.DEVOPS_TOKEN/g)).toHaveLength(1);
+    expect(ci.match(/secrets\.DEVOPS_TOKEN/g)).toHaveLength(2);
   });
 
   it('the two environments share no app', () => {
