@@ -1,6 +1,16 @@
 // Queues of the inbox (58-inbox-queues). Pure rules of the screens; the api checks them again.
 
+import type { EntryMode } from './bots';
 import type { Translate } from './i18n';
+import { joinNames } from './join-names';
+
+export interface QueueBot {
+  id: string;
+  name: string;
+  active: boolean;
+  entryMode: EntryMode;
+  entryMinutes: number | null;
+}
 
 export interface Queue {
   id: string;
@@ -10,7 +20,10 @@ export interface Queue {
   autoAssign: boolean;
   maxOpen: number;
   members: { id: string; name: string }[];
-  numbers: { id: string; label: string }[];
+  /** `bot`: the number's own bot, which the queue's goes before (75-queue-bot). */
+  numbers: { id: string; label: string; bot?: string }[];
+  /** Answers who enters the queue until a person takes over (75-queue-bot). */
+  bot: QueueBot | null;
   /** Flows that send conversations here; only in the list of one company. */
   flows?: string[];
   /** I work in it. */
@@ -80,6 +93,31 @@ export function peopleChips(people: readonly { id: string; name: string }[]) {
   });
 }
 
+/** Beside a queue in the transfer dialog: its bot writes to the customer. Nothing while it is off. */
+export function queueBotText(tr: Translate, bot: QueueBot | null | undefined): string | null {
+  if (!bot?.active) return null;
+  if (bot.entryMode === 'off_hours') return tr('queues.botAnswersOffHours', { bot: bot.name });
+  if (bot.entryMode === 'after_minutes') {
+    return tr('queues.botAnswersAfter', { bot: bot.name, minutes: bot.entryMinutes ?? 5 });
+  }
+  return tr('queues.botAnswersUntil', { bot: bot.name });
+}
+
+/** Under the bot picked for a queue: what changes, and for which numbers. */
+export function queueBotHint(
+  tr: Translate,
+  bot: { active: boolean } | undefined,
+  numbers: readonly { label: string; bot?: string }[],
+): string {
+  if (!bot) return tr('queues.botHintNone');
+  const own = numbers.filter((n) => n.bot).map((n) => n.label);
+  return [
+    tr('queues.botHintPicked'),
+    ...(own.length ? [tr('queues.botHintInstead', { numbers: joinNames(tr, own) })] : []),
+    ...(bot.active ? [] : [tr('queues.botHintOff')]),
+  ].join(' ');
+}
+
 export function queueErrorText(tr: Translate, code: string | undefined): string {
   switch (code) {
     case 'invalid_queue':
@@ -89,6 +127,8 @@ export function queueErrorText(tr: Translate, code: string | undefined): string 
       });
     case 'invalid_assignee':
       return tr('queues.oneOfThePeopleNoLonger');
+    case 'invalid_agent':
+      return tr('queues.botNoLongerExists');
     case 'name_taken':
       return tr('queues.aQueueWithThisNameAlready');
     case 'limit_reached':

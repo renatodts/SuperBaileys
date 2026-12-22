@@ -76,6 +76,7 @@ import {
   keepFilter,
   type Queue,
   type QueueFilter,
+  queueBotText,
   queueLabel,
   queuesOf,
   receivesByTurns,
@@ -684,7 +685,7 @@ function Chat({
   const [replyTo, setReplyTo] = useState<TimelineItem | null>(null);
   const [transferring, setTransferring] = useState<{
     people: { id: string; name: string }[];
-    queues: { id: string; name: string }[];
+    queues: Queue[];
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [askBot, setAskBot] = useState(false);
@@ -2093,12 +2094,14 @@ function Chat({
             <button
               key={q.id}
               type="button"
+              className="two-line"
               onClick={() => {
                 setTransferring(null);
                 void act('queue', { queueId: q.id });
               }}
             >
               {q.name}
+              {queueBotText(tr, q.bot) && <small>{queueBotText(tr, q.bot)}</small>}
             </button>
           ))}
           {can?.transfer && (

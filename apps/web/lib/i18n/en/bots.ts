@@ -119,4 +119,6 @@ export const bots = {
   couldntLoadTheBots: "Couldn't load the bots.",
   createAnAgentBuildTheFlow: 'Create an agent, build the flow and choose it on the Numbers page.',
   noAgentsYet: 'No agents yet.',
+  queueBotLimit:
+    '{reason}. The bot of this queue already answered 3 times in 24 hours, so a person must answer',
 } as const;

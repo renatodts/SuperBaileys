@@ -182,6 +182,13 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
       ? tr('accounts.peopleList', { list: list.join(', ') })
       : tr('accounts.noPeople');
   };
+  // 75-queue-bot: the bot of a queue, only when this change is about it
+  const withBot = (text: string) =>
+    d.bot === undefined
+      ? text
+      : d.bot === null
+        ? tr('accounts.withNoBot', { text })
+        : tr('accounts.withTheBot', { text, bot: s('bot') });
   switch (item.action) {
     case 'setup.completed':
       return tr('accounts.whoCompletedTheFirstInstallation', { who });
@@ -271,24 +278,28 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
       return tr('accounts.whoDeletedTheQuickReplyShortcut', { who, shortcut: s('shortcut') });
     // 58-inbox-queues criterion 2
     case 'queue.created':
-      return tr('accounts.whoCreatedTheQueueNameValue', {
-        who,
-        name: s('name'),
-        value: names('members'),
-      });
+      return withBot(
+        tr('accounts.whoCreatedTheQueueNameValue', {
+          who,
+          name: s('name'),
+          value: names('members'),
+        }),
+      );
     case 'queue.updated':
-      return d.from
-        ? tr('accounts.whoRenamedTheQueueFromTo', {
-            who,
-            from: s('from'),
-            name: s('name'),
-            value: names('members'),
-          })
-        : tr('accounts.whoChangedTheQueueNameValue', {
-            who,
-            name: s('name'),
-            value: names('members'),
-          });
+      return withBot(
+        d.from
+          ? tr('accounts.whoRenamedTheQueueFromTo', {
+              who,
+              from: s('from'),
+              name: s('name'),
+              value: names('members'),
+            })
+          : tr('accounts.whoChangedTheQueueNameValue', {
+              who,
+              name: s('name'),
+              value: names('members'),
+            }),
+      );
     case 'queue.deleted':
       return tr('accounts.whoDeletedTheQueueName', { who, name: s('name') });
     case 'number.queue':

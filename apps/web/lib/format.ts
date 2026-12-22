@@ -83,7 +83,9 @@ export function eventText(tr: Translate, e: TimelineItem['event']): string {
       return tr('chat.actorTurnedTheBotOffIn', { actor });
     // 11-bot criterion 31
     case 'bot_start':
-      return tr('chat.botnameStartedAnswering', { botName: botName(tr, e.agentName) });
+      return e.queueName
+        ? tr('chat.botStartedInQueue', { botName: botName(tr, e.agentName), queue: e.queueName })
+        : tr('chat.botnameStartedAnswering', { botName: botName(tr, e.agentName) });
     // 51-http-integrations criterion 26
     case 'bot_webhook':
       return tr('chat.flowStartedByTheWebhookWebhook', { webhook: e.webhook ?? '' });

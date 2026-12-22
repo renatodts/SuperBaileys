@@ -54,13 +54,15 @@ export const flow = {
   goesTo: 'Goes to',
   chooseAStep: 'Choose a step',
   noDecisionGoesTo: 'No decision goes to',
+  queueNamed: 'Queue {queue}',
   queueNotFound: 'Queue not found',
   noQueueInThisCompany: 'This company has no queue yet. Create one in',
   ifNobodyIsAvailableTheCustomer:
     'If nobody is available, the customer waits in the queue. Use the message to tell them what comes next.',
   queueForTheAttendant: 'Queue for the attendant',
   queueOfTheNumber: 'No specific queue',
-  whereTheCustomerWaitsWhen: 'Where the customer waits when this chat hands over to a person.',
+  whereTheCustomerWaitsWhen:
+    "Where the customer waits for a person. The queue's bot does not answer here: for that, lead a route to a Transfer to queue block.",
   transferToAttendant: 'Transfer to attendant',
   textOrVariable: 'Text or variable',
   aiFillsInFromTheConversation: 'AI fills in from the conversation',
@@ -212,7 +214,7 @@ export const flow = {
     'The bot answers outside these hours. E.g. 08:00-12:00 and 13:00-18:00. A blank day is closed all day.',
   checkTheMarkedHours: 'Check the marked hours.',
   noNumberOrGroupUsesThis:
-    'No number or group uses this bot. Choose it on a number for it to start answering.',
+    'No number, queue or group uses this bot. Choose it on a number or a queue for it to start answering.',
   goToNumbers: 'Go to Numbers',
   builderPreview: 'Builder preview',
   backToMyFlow: 'Back to my flow',

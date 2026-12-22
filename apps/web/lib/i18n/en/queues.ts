@@ -46,4 +46,16 @@ export const queues = {
   shortcut: 'Shortcut',
   useNomeForTheCustomersName:
     "Use {{nome}} for the customer's name and {{atendente}} for the name of whoever is answering.",
+  botAnswersUntil: 'The bot {bot} will answer the customer until someone takes over.',
+  botAnswersOffHours:
+    'The bot {bot} will answer the customer outside business hours, until someone takes over.',
+  botAnswersAfter:
+    'The bot {bot} will answer the customer after {minutes} min, if nobody has taken over.',
+  botHintNone: 'Optional. A bot that answers whoever enters this queue until someone takes over.',
+  botHintPicked:
+    'Answers whoever enters the queue until someone takes over. Customers already waiting get no message.',
+  botHintInstead: 'In this queue it answers instead of the bot of: {numbers}.',
+  botHintOff: "This bot is off: until you turn it on, the number's bot may answer.",
+  botNoLongerExists: 'That bot no longer exists. Choose another one.',
+  noBot: 'No bot',
 } as const;

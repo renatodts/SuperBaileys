@@ -119,6 +119,8 @@ export interface AgentItem {
   active: boolean;
   entry: AgentEntry;
   numbers: { id: string; label: string }[];
+  /** Queues it answers in (75-queue-bot). */
+  queues: { id: string; name: string }[];
   updatedAt: string;
 }
 
@@ -267,8 +269,16 @@ export const endReasons = (tr: Translate): Record<string, string> => ({
 export function endText(
   tr: Translate,
   reason: string,
-  queue: { queueName?: string | undefined; queueGone?: boolean | undefined },
+  queue: {
+    queueName?: string | undefined;
+    queueGone?: boolean | undefined;
+    queueBotLimit?: boolean | undefined;
+  },
 ): string | null {
+  if (queue.queueBotLimit) {
+    const said = endText(tr, reason, { ...queue, queueBotLimit: undefined });
+    return said && tr('bots.queueBotLimit', { reason: said });
+  }
   if (queue.queueName && reason === 'handoff') {
     return tr('bots.transferredToTheQueue', { queue: queue.queueName });
   }
