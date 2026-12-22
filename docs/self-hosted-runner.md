@@ -15,7 +15,7 @@ Run the GitHub Actions jobs on the owner's Linux PC instead of GitHub's paid mac
 
 | Container                                 | Repository variable that names it | Jobs                                         | Has                                                   | Limit                                    |
 | ----------------------------------------- | --------------------------------- | -------------------------------------------- | ----------------------------------------------------- | ---------------------------------------- |
-| `ci`, `ci-2`, `ci-3` (`sb-ci`)            | `CI_RUNNER`                       | `pr-checks`, `verify`, `e2e`                 | Docker, FFmpeg, the browser's libraries               | 3 GiB each; 6, 6 and 4 processors        |
+| `ci`, `ci-2`, `ci-3` (`sb-ci`)            | `CI_RUNNER`                       | `pr-checks`, `verify`, `e2e`, `images`       | Docker, FFmpeg, the browser's libraries               | 3 GiB each; 6, 6 and 4 processors        |
 | `ci-docker`, `ci-2-docker`, `ci-3-docker` | none                              | the containers of those jobs                 | a Docker of its own for each runner, run without root | 1 GiB each; the processors of its runner |
 | `deploy` (`sb-deploy`)                    | `DEPLOY_RUNNER`                   | `deploy-dev`, `deploy-production`, `release` | `curl`, `jq`; no Docker, only `main` and version tags | 1 processor, 512 MiB                     |
 
@@ -95,5 +95,7 @@ sudo rm -r /opt/superbaileys-runners /etc/systemd/system/superbaileys-runner{s.t
   The PC may hold runners of other projects: together they can ask for more memory than it has. Then the
   jobs die first, not the owner's programs.
   `pnpm typecheck` runs two packages at a time for this reason: all at once they take almost 4 GB.
+- The 1 GiB of a job's Docker is too little to compile the panel in an image build. `infra/images/build.sh`
+  compiles in the job and only packages in Docker (AD-103).
 - Disk: the runners share one file of 60 GiB. When it is full, `setup.sh` empties it.
 - Network: an address inside the local network or the VPN is blocked on purpose.
