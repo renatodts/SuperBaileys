@@ -1417,7 +1417,7 @@ function Chat({
       </div>
       <div className={`composer${noteMode ? ' note-mode' : ''}`}>
         {ownTyping.shown && !noteMode && (
-          <p className="own-typing" role="status">
+          <p className="own-typing" aria-live="polite">
             O cliente vê "digitando…"
           </p>
         )}
