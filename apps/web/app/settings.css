@@ -803,6 +803,23 @@
   display: grid;
   gap: 6px;
 }
+/* a list with several choices: the options wrap side by side (61-crm-tools criterion 17) */
+.field-form .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.field-form .choices legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+.field-list dd a {
+  overflow-wrap: anywhere;
+}
 .history {
   display: grid;
   grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);

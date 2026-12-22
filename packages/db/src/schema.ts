@@ -274,6 +274,15 @@ export const contacts = pgTable(
     botDisabled: boolean('bot_disabled').notNull().default(false),
     /** "IA não altera este contato" (34-ai-extra-tools criterion 8, AD-051). */
     aiAutofillOff: boolean('ai_autofill_off').notNull().default(false),
+    /** The WhatsApp photo in object storage; null when there is none (61-crm-tools door 1). */
+    photoKey: text('photo_key'),
+    /** When WhatsApp was last asked for the photo. */
+    photoCheckedAt: timestamp('photo_checked_at', { withTimezone: true }),
+    /**
+     * The WhatsApp ids came from asking about the typed phone, not from WhatsApp itself: until a
+     * message exists the phone can still be corrected (61-crm-tools door 5).
+     */
+    waIdAsked: boolean('wa_id_asked').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -629,7 +638,17 @@ export const contactDistinct = pgTable(
   ],
 );
 
-export const customFieldType = pgEnum('custom_field_type', ['text', 'number', 'date', 'select']);
+export const customFieldType = pgEnum('custom_field_type', [
+  'text',
+  'number',
+  'date',
+  'select',
+  'boolean',
+  'multiselect',
+  'email',
+  'url',
+  'money',
+]);
 
 export const customFields = pgTable(
   'custom_fields',
@@ -642,7 +661,7 @@ export const customFields = pgTable(
     label: text('label').notNull(),
     /** Immutable. */
     type: customFieldType('type').notNull(),
-    /** Options of a `select` field; `[]` otherwise. */
+    /** Options of a `select` or `multiselect` field; `[]` otherwise. */
     options: jsonb('options').notNull().default(sql`'[]'::jsonb`),
     position: integer('position').notNull().default(0),
     createdAt: createdAt(),

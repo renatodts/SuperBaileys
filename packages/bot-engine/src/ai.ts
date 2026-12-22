@@ -127,6 +127,8 @@ export interface CrmMemory {
   addTag: boolean;
   /** Labels of the fields the agent may fill; null when unknown (the agent's "Testar"). */
   fields: readonly string[] | null;
+  /** What the fields accept, as `Plano: uma destas opções…` (61-crm-tools criterion 20). */
+  formats: readonly string[];
   /** Names of the tags the agent may add; null when unknown. */
   tags: readonly string[] | null;
 }
@@ -134,7 +136,11 @@ export interface CrmMemory {
 /** The memory of a turn from the offered tools and the picked names. */
 export function crmMemoryOf(
   offered: readonly string[],
-  names: { fields: readonly string[] | null; tags: readonly string[] | null } = {
+  names: {
+    fields: readonly string[] | null;
+    tags: readonly string[] | null;
+    formats?: readonly string[];
+  } = {
     fields: null,
     tags: null,
   },
@@ -144,6 +150,7 @@ export function crmMemoryOf(
     saveField: offered.includes('salvar_campo'),
     addTag: offered.includes('adicionar_etiqueta'),
     fields: names.fields,
+    formats: names.formats ?? [],
     tags: names.tags,
   };
 }
@@ -172,6 +179,7 @@ export function memoryPart(m: CrmMemory | undefined): string | null {
     );
   } else if (m.saveField && m.fields && m.fields.length > 0) {
     lines.push(`- Campos que você preenche com salvar_campo: ${m.fields.join(', ')}.`);
+    for (const f of m.formats) lines.push(`  - ${f}`);
   }
   if (m.addTag && m.tags === null) {
     lines.push(

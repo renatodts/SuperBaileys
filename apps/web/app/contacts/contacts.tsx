@@ -6,6 +6,7 @@ import { type ContactPage, contactName, phoneLabel, type TagView } from '../../l
 import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
 import { Tabs } from '../ui';
+import { ExportButton } from './export';
 import { FieldsAdmin } from './fields';
 import { ImportButton, NewContactButton } from './import';
 import { Duplicates } from './merge';
@@ -112,6 +113,14 @@ function ContactList({ me, managed }: { me: Me; managed: Me['companies'] }) {
         <NewContactButton companies={me.companies} userId={me.user.id} />
         {/* Criterion 32: agents never see the import. */}
         {managed.length > 0 && <ImportButton companies={managed} userId={me.user.id} />}
+        {managed.length > 0 && (
+          <ExportButton
+            companies={managed}
+            companyId={companyId}
+            q={query}
+            tag={tags?.find((t) => t.id === tagId) ?? null}
+          />
+        )}
       </div>
       <div className="contact-filters">
         <input

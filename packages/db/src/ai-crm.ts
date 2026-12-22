@@ -9,6 +9,8 @@ import {
   foldName,
   parseMoney,
   type RunState,
+  shownText,
+  storedText,
   type ToolOutcome,
   WRITE_TOOLS,
 } from '@superbaileys/bot-engine';
@@ -19,8 +21,9 @@ import { activeRun, isOneToOne, lockConversation } from './bot.js';
 import type { AiCall, AiTurnRef } from './bot-ai.js';
 import { dealActionText, insertBotDeal } from './bot-deal.js';
 import type { Db, Tx } from './client.js';
-import { AUDIT_VALUE_MAX, CONTROL_CHARS, NAME_MAX, parseFieldValue } from './contacts.js';
+import { AUDIT_VALUE_MAX, CONTROL_CHARS, NAME_MAX } from './contacts.js';
 import { lockStage, topPosition } from './deals.js';
+import { fieldHint, optionsOf, parseFieldValue, sameValue } from './field-values.js';
 import { NIL_UUID } from './groups.js';
 import {
   botRuns,
@@ -61,7 +64,10 @@ export interface DeferredCrm {
 }
 const err = (content: string): CrmOutcome => ({ content, ok: false });
 
-const cutAudit = (v: unknown) => (typeof v === 'string' ? clip(v, AUDIT_VALUE_MAX + 1) : v);
+const cutAudit = (raw: unknown) => {
+  const v = Array.isArray(raw) ? shownText(raw) : raw;
+  return typeof v === 'string' ? clip(v, AUDIT_VALUE_MAX + 1) : v;
+};
 
 const ctxOf = (r: AiTurnRef) => ({ agencyId: r.agencyId, companyIds: [r.companyId] });
 
@@ -86,18 +92,29 @@ async function pickedTags(tx: Tx, companyId: string, ids: readonly string[]) {
     .orderBy(asc(tags.name));
 }
 
-/** Labels of the picked fields ("Nome" for the name) and names of the picked tags, for the prompt. */
+/**
+ * Labels of the picked fields ("Nome" for the name) and names of the picked tags, for the prompt,
+ * with what each field accepts and the choices the contact already has (61-crm-tools criteria 18, 20).
+ */
 export async function pickedNames(
   tx: Tx,
   companyId: string,
   crm: { fields: readonly string[]; tags: readonly string[] },
+  values: Record<string, unknown> = {},
 ) {
-  const fields = (await pickedFields(tx, companyId, crm.fields)).map((f) => f.label);
+  const defs = await pickedFields(tx, companyId, crm.fields);
+  const fields = defs.map((f) => f.label);
+  const formats = defs.flatMap((f) => {
+    const hint = fieldHint({ type: f.type, options: optionsOf(f) });
+    if (!hint) return [];
+    const now = f.type === 'multiselect' ? storedText(values[f.key]) : '';
+    return [`${f.label}: ${hint}${now ? ` (hoje: ${now})` : ''}`];
+  });
   if (crm.fields.includes(NAME_FIELD) && !fields.some((l) => l.toLowerCase() === 'nome')) {
     fields.unshift('Nome');
   }
   const tagNames = (await pickedTags(tx, companyId, crm.tags)).map((t) => t.name);
-  return { fields, tags: tagNames };
+  return { fields, formats, tags: tagNames };
 }
 
 async function openDeals(tx: Tx, contactId: string) {
@@ -114,8 +131,6 @@ async function openDeals(tx: Tx, contactId: string) {
     .where(and(eq(deals.contactId, contactId), eq(deals.status, 'open')))
     .orderBy(asc(deals.createdAt));
 }
-
-const showValue = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
 
 /** `ler_contato` (criteria 13, 38, 41): only picked fields and tags, deals without values. */
 async function readContact(tx: Tx, ref: AiTurnRef, call: AiCall): Promise<CrmOutcome> {
@@ -140,7 +155,7 @@ async function readContact(tx: Tx, ref: AiTurnRef, call: AiCall): Promise<CrmOut
     lines.push('Campos:');
     for (const f of fieldDefs) {
       const v = values[f.key];
-      lines.push(`- ${f.label}: ${v === undefined || v === null ? '(vazio)' : showValue(v)}`);
+      lines.push(`- ${f.label}: ${v === undefined || v === null ? '(vazio)' : storedText(v)}`);
     }
   }
   if (call.offered.includes('criar_negocio') || call.offered.includes('mover_negocio')) {
@@ -206,13 +221,14 @@ async function saveField(w: WriteCtx, args: Record<string, string>): Promise<Crm
   }
   const def = defs.find((d) => foldName(d.label) === campo || foldName(d.key) === campo);
   if (!def) return unavailable();
-  const parsed = parseFieldValue(
-    { type: def.type, options: Array.isArray(def.options) ? (def.options as string[]) : [] },
-    valor,
-  );
-  if (!parsed.ok || parsed.value === null) return err(`erro: valor inválido para ${def.label}`);
+  const shape = { type: def.type, options: optionsOf(def) };
   const fields = { ...(c.customFields as Record<string, unknown>) };
-  if (fields[def.key] !== parsed.value) {
+  const parsed = parseFieldValue(shape, valor, fields[def.key]);
+  if (!parsed.ok || parsed.value === null) {
+    const hint = fieldHint(shape);
+    return err(`erro: valor inválido para ${def.label}${hint ? `. Use ${hint}` : ''}`);
+  }
+  if (!sameValue(fields[def.key], parsed.value)) {
     const from = fields[def.key] ?? null;
     fields[def.key] = parsed.value;
     await tx
@@ -228,7 +244,7 @@ async function saveField(w: WriteCtx, args: Record<string, string>): Promise<Crm
       detail: { changes: [{ field: def.label, from: cutAudit(from), to: cutAudit(parsed.value) }] },
     });
   }
-  return done(w, `Campo ${def.label}: ${showValue(parsed.value)}`, true);
+  return done(w, `Campo ${def.label}: ${storedText(parsed.value)}`, true);
 }
 
 /** `adicionar_etiqueta` / `remover_etiqueta` (criterion 16): picked tags only, none created. */

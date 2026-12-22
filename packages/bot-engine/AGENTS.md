@@ -8,6 +8,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 
 - `src/flow.ts` - flow JSON v1 and v2 (`flowSchema`, `checkFlow`)
 - `src/run.ts` - pure execution of a flow step by step; `visited` lists the steps a turn ran (AD-063)
+- `src/field-text.ts` - the two text forms of a field value: stored and shown (AD-080)
 - `src/http.ts` - the HTTP step: its rules, the request filled with variables, reading the answer (AD-066)
 - `src/deal.ts` - the deal step: its rules, the deal its fields make, the money parser, the AI fill's prompt and answer (AD-073)
 - `src/hours.ts` - business hours in the agent's time zone

@@ -58,6 +58,10 @@ try {
         agencyId: agency.id,
         companyId: main.id,
         label: 'Loja',
+        // running, so a conversation can be started from a contact (61-crm-tools)
+        // with a heartbeat that never gets old: no gateway runs here to renew it
+        desiredState: 'running',
+        lastSeenAt: new Date(Date.now() + 24 * 3_600_000),
         status: 'connected',
         historyMessages: 1,
         historyConversations: 1,
@@ -544,6 +548,26 @@ try {
         conversationA: chats[0]?.id as string,
       };
     }
+    // 61-crm-tools: a contact on WhatsApp with a photo and no conversation, for each viewport
+    const starts: Record<string, string> = {};
+    for (const [i, project] of ['desktop', 'phone'].entries()) {
+      const phone = `554893618120${i}`;
+      const [c] = await tx
+        .insert(schema.contacts)
+        .values({
+          agencyId: agency.id,
+          companyId: main.id,
+          name: `Elisa Pronta ${project}`,
+          phone,
+          jid: `${phone}@s.whatsapp.net`,
+          // nobody talked to it yet, so the test can delete it with its conversation
+          waIdAsked: true,
+          photoKey: 'e2e',
+          photoCheckedAt: new Date(),
+        })
+        .returning();
+      starts[project] = c?.id as string;
+    }
     // 62-special-messages: menus, codes, a contact card and polls, four days old for the same reason
     const [contact7] = await tx
       .insert(schema.contacts)
@@ -551,8 +575,8 @@ try {
         agencyId: agency.id,
         companyId: main.id,
         name: 'Loja dos Cartões',
-        phone: '554893618120',
-        jid: '554893618120@s.whatsapp.net',
+        phone: '554893618130',
+        jid: '554893618130@s.whatsapp.net',
       })
       .returning();
     if (!contact7) throw new Error('seed');
@@ -665,6 +689,7 @@ try {
       })),
     );
     return {
+      starts,
       twins,
       specialConversationId: conversation7.id,
       manyDealsContactId: contact5.id,

@@ -36,14 +36,9 @@ import { BRIDGES_MAX, capTurn, endRunsWhere, joinTexts, withOwedDeal } from './b
 import { buildHttpCall, type PreparedCall } from './bot-http.js';
 import { validReplyDelay } from './bot-say.js';
 import type { Tx } from './client.js';
-import {
-  assertCanManage,
-  assertMember,
-  canManageCrm,
-  cleanName,
-  parseFieldValue,
-} from './contacts.js';
+import { assertCanManage, assertMember, canManageCrm, cleanName } from './contacts.js';
 import { funnelStages } from './deals.js';
+import { type FieldValue, fieldContext } from './field-values.js';
 import { checkLayout, type FlowLayout, sameLayout } from './flow-layout.js';
 import { credentialHosts } from './http-credentials.js';
 import { type Actor, type Changed, InboxError } from './inbox.js';
@@ -647,7 +642,7 @@ export async function setContactAiAutofillOff(
 export interface SimState {
   run: RunState;
   name: string | null;
-  fields: Record<string, string | number>;
+  fields: Record<string, FieldValue>;
   tagIds: string[];
   messagesSent: number;
   ended: boolean;
@@ -703,17 +698,7 @@ async function simContext(tx: Tx, companyId: string, prev: SimState): Promise<Ru
     name: prev.name,
     fields: { ...prev.fields } as Record<string, unknown>,
     tagIds: new Set(prev.tagIds),
-    parseField: (key: string, raw: string) => {
-      const def = defs.find((d) => d.key === key);
-      if (!def) return 'missing' as const;
-      const p = parseFieldValue(
-        { type: def.type, options: Array.isArray(def.options) ? (def.options as string[]) : [] },
-        raw,
-      );
-      return p.ok && p.value !== null
-        ? { ok: true as const, value: p.value }
-        : { ok: false as const };
-    },
+    ...fieldContext(defs),
   };
 }
 
@@ -826,7 +811,7 @@ async function finishSim(
     state: {
       run: result.state,
       name: ctx.name,
-      fields: ctx.fields as Record<string, string | number>,
+      fields: ctx.fields as Record<string, FieldValue>,
       tagIds: [...ctx.tagIds],
       messagesSent: prev.messagesSent + replies.length,
       ended: !!end,

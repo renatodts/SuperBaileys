@@ -18,6 +18,7 @@ import type { CompanyRole } from './auth.js';
 import { endRunForConversationOff, endRunForHuman } from './bot.js';
 import { cancelSays } from './bot-say.js';
 import type { Db, Tx } from './client.js';
+import { photoVersion } from './contact-photo.js';
 import {
   ensureGroup,
   type Group,
@@ -41,6 +42,7 @@ import {
   companies,
   companyMembers,
   contacts,
+  contactTags,
   contactWaIds,
   conversations,
   messages,
@@ -933,7 +935,9 @@ type HistoryEvent =
   | 'assign'
   | 'unattended'
   // 60-contact-merge criterion 11: another conversation of the same person joined this one
-  | 'join';
+  | 'join'
+  // 61-crm-tools criterion 3: a person started it from the contact
+  | 'start';
 
 export async function history(
   tx: Tx,
@@ -1802,7 +1806,13 @@ export interface ConversationItem {
   company: { id: string; name: string };
   number: { id: string; label: string };
   /** Null for a group conversation (24-wa-groups). */
-  contact: { id: string; name: string | null; phone: string | null } | null;
+  contact: {
+    id: string;
+    name: string | null;
+    phone: string | null;
+    /** Changes with the WhatsApp photo; null = none (61-crm-tools criterion 13). */
+    photo: string | null;
+  } | null;
   /** Set for a group conversation; `subject` null until WhatsApp sent it (criterion 5). */
   group: {
     id: string;
@@ -1834,6 +1844,8 @@ function conversationSelect(tx: Tx) {
       contactId: contacts.id,
       contactName: contacts.name,
       contactPhone: contacts.phone,
+      photoKey: contacts.photoKey,
+      photoCheckedAt: contacts.photoCheckedAt,
       contactLid: contacts.lid,
       groupId: waGroups.id,
       groupSubject: waGroups.subject,
@@ -1866,7 +1878,14 @@ const toItem = (r: Row): ConversationItem => ({
   id: r.id,
   company: { id: r.companyId, name: r.companyName },
   number: { id: r.numberId, label: r.numberLabel },
-  contact: r.contactId ? { id: r.contactId, name: r.contactName, phone: r.contactPhone } : null,
+  contact: r.contactId
+    ? {
+        id: r.contactId,
+        name: r.contactName,
+        phone: r.contactPhone,
+        photo: photoVersion({ photoKey: r.photoKey, photoCheckedAt: r.photoCheckedAt }),
+      }
+    : null,
   group: r.groupId
     ? {
         id: r.groupId,
@@ -1910,6 +1929,8 @@ export async function listConversations(
     companyId?: string;
     /** A queue's id, `mine` (queues the person is in) or `none` (58-inbox-queues criterion 7). */
     queue?: string;
+    /** Only contacts with this tag; a group has none (61-crm-tools criterion 12). */
+    tagId?: string;
     cursor?: string;
   },
 ): Promise<{ items: ConversationItem[]; nextCursor: string | null }> {
@@ -1938,6 +1959,17 @@ export async function listConversations(
       ),
     );
   } else if (input.queue) conds.push(eq(conversations.queueId, input.queue));
+  if (input.tagId) {
+    conds.push(
+      inArray(
+        conversations.contactId,
+        tx
+          .select({ id: contactTags.contactId })
+          .from(contactTags)
+          .where(eq(contactTags.tagId, input.tagId)),
+      ),
+    );
+  }
   if (input.cursor) {
     const c = decodeCursor(input.cursor);
     if (!c) throw new InboxError(400, 'invalid_request');

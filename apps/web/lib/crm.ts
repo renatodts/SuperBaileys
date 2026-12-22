@@ -22,7 +22,8 @@ export interface ContactPage {
   pageSize: number;
 }
 
-export type FieldType = 'text' | 'number' | 'date' | 'select';
+export type FieldType =
+  'text' | 'number' | 'date' | 'select' | 'boolean' | 'multiselect' | 'email' | 'url' | 'money';
 
 export interface FieldDef {
   id: string;
@@ -59,6 +60,8 @@ export interface ContactDetail extends ContactItem {
   canDelete: boolean;
   /** The phone is the number WhatsApp shows (60-contact-merge criterion 19). */
   phoneOfWhatsApp: boolean;
+  /** Version of the WhatsApp photo; null = none (61-crm-tools criterion 13). */
+  photo: string | null;
   conversations: ContactConversation[];
 }
 
@@ -86,8 +89,20 @@ export const FIELD_TYPES: { value: FieldType; label: string }[] = [
   { value: 'text', label: 'Texto' },
   { value: 'number', label: 'Número' },
   { value: 'date', label: 'Data' },
-  { value: 'select', label: 'Lista' },
+  { value: 'select', label: 'Lista (uma escolha)' },
+  { value: 'multiselect', label: 'Lista (várias escolhas)' },
+  { value: 'boolean', label: 'Sim ou não' },
+  { value: 'email', label: 'E-mail' },
+  { value: 'url', label: 'Link' },
+  { value: 'money', label: 'Valor em reais' },
 ];
+
+/** The types whose choices the company writes. */
+export const hasOptions = (type: FieldType) => type === 'select' || type === 'multiselect';
+
+/** A stored link the page may open: a web address and nothing else (61-crm-tools criterion 17). */
+export const webLink = (value: unknown): string | null =>
+  typeof value === 'string' && /^https?:\/\//i.test(value) ? value : null;
 
 /** "+55 11 98765-4321" for Brazilian numbers, "+351912345678" otherwise, "Sem telefone" when none. */
 export function phoneLabel(phone: string | null): string {
@@ -124,6 +139,12 @@ export function fieldValueLabel(def: FieldDef, value: unknown): string {
   if (def.type === 'number' && typeof value === 'number') {
     return value.toLocaleString('pt-BR', { maximumFractionDigits: 10 });
   }
+  if (def.type === 'money' && typeof value === 'number') {
+    return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  }
+  if (Array.isArray(value)) {
+    return value.map((v) => (def.options.includes(v) ? v : `${v} (opção removida)`)).join(', ');
+  }
   if (def.type === 'date' && typeof value === 'string') {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
     return m ? `${m[3]}/${m[2]}/${m[1]}` : value;
@@ -132,6 +153,27 @@ export function fieldValueLabel(def: FieldDef, value: unknown): string {
     return `${value} (opção removida)`;
   }
   return String(value);
+}
+
+/** `contatos-loja-da-ana-2026-12-22.csv` */
+export function exportFileName(company: string, now: Date): string {
+  const name = keyFromLabel(company).replace(/_/g, '-') || 'empresa';
+  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map((n) => String(n).padStart(2, '0'))
+    .join('-');
+  return `contatos-${name}-${day}.csv`;
+}
+
+/** What the import cannot take back at once (61-crm-tools criterion 11): 10 000 rows, 5 MB. */
+export function exportNotes(total: number, size: number | null): string[] {
+  const notes: string[] = [];
+  if (total > 10_000 || (size ?? 0) > 5 * 1024 * 1024) {
+    notes.push(
+      'Para importar este arquivo de novo, divida-o em partes de até 10.000 linhas e 5 MB.',
+    );
+  }
+  if (total > 0) notes.push('Contatos sem telefone vão no arquivo, mas não voltam na importação.');
+  return notes;
 }
 
 const q = (v: unknown) => `'${v === null || v === undefined || v === '' ? '' : String(v)}'`;
@@ -173,7 +215,7 @@ export const mergeSideText = (s: MergeSide) =>
   `${count(s.conversations, 'conversa', 'conversas')}, ${count(s.deals, 'negócio', 'negócios')}`;
 
 export const lostText = (l: { field: string; value: unknown }) =>
-  `${l.field}: ${l.field === 'Telefone' ? phoneLabel(String(l.value)) : String(l.value ?? '')}`;
+  `${l.field}: ${l.field === 'Telefone' ? phoneLabel(String(l.value)) : [l.value ?? ''].flat().join(', ')}`;
 
 /** Two conversations of one number become one; who stops answering is named (criterion 1). */
 export function joinedText(j: MergePreview['joined'][number]): string {
@@ -270,7 +312,16 @@ export function crmErrorText(code: string | undefined, body?: Record<string, unk
     case 'different_people':
       return 'Estes contatos usam contas diferentes do WhatsApp e não podem ser mesclados.';
     case 'contact_changed':
-      return 'Um dos contatos mudou. Confira a comparação e confirme de novo.';
+      return 'O contato mudou enquanto isso. Confira e tente de novo.';
+    // 61-crm-tools criteria 4-7
+    case 'number_off':
+      return 'Este número não está conectado. Conecte-o em Números ou escolha outro.';
+    case 'not_on_whatsapp':
+      return 'Este telefone não tem WhatsApp. Confira o número.';
+    case 'lookup_failed':
+      return 'O WhatsApp não respondeu agora. Tente de novo em instantes.';
+    case 'lookup_limit':
+      return 'Por hoje, este número já consultou 50 telefones novos. Quem já conversou com a empresa continua disponível; para os outros, tente amanhã ou use outro número.';
     case 'contact_has_history':
       return 'Este contato já conversou pelo WhatsApp e não pode ser excluído.';
     case 'contact_has_deals':
@@ -278,7 +329,9 @@ export function crmErrorText(code: string | undefined, body?: Record<string, unk
     case 'too_large':
       return 'O arquivo passa de 5 MB.';
     case 'too_many_rows':
-      return 'O arquivo tem mais de 10.000 linhas.';
+      return body?.max
+        ? `São mais de ${Number(body.max).toLocaleString('pt-BR')} contatos. Filtre por etiqueta ou busca e exporte em partes.`
+        : 'O arquivo tem mais de 10.000 linhas.';
     case 'invalid_csv':
       return body?.reason === 'no_phone_column'
         ? 'A planilha precisa de uma coluna telefone.'

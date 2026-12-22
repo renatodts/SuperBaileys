@@ -32,7 +32,8 @@ import {
 } from './bot-pending.js';
 import { cancelSays, failSays, latestPlannedDue, planSays } from './bot-say.js';
 import type { Db, Tx } from './client.js';
-import { cut, parseFieldValue } from './contacts.js';
+import { cut } from './contacts.js';
+import { fieldContext, sameValue } from './field-values.js';
 import {
   entryLimit,
   fastReplies,
@@ -533,16 +534,7 @@ export async function runContext(tx: Tx, contact: Contact): Promise<RunContext> 
     name: contact.name,
     fields: { ...(contact.customFields as Record<string, unknown>) },
     tagIds: new Set(tagRows.map((t) => t.tagId)),
-    parseField: (key, raw) => {
-      const def = defs.find((d) => d.key === key);
-      if (!def) return 'missing';
-      const parsed = parseFieldValue(
-        { type: def.type, options: Array.isArray(def.options) ? (def.options as string[]) : [] },
-        raw,
-      );
-      if (!parsed.ok || parsed.value === null) return { ok: false };
-      return { ok: true, value: parsed.value };
-    },
+    ...fieldContext(defs),
   };
 }
 
@@ -578,7 +570,7 @@ export async function applyEffects(
         .select()
         .from(customFields)
         .where(and(eq(customFields.companyId, c.companyId), eq(customFields.key, e.key)));
-      if (!def || fields[e.key] === e.value) continue;
+      if (!def || sameValue(fields[e.key], e.value)) continue;
       changes.push({ field: def.label, from: cut(fields[e.key] ?? null), to: cut(e.value) });
       fields[e.key] = e.value;
       set.customFields = fields;

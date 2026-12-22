@@ -58,6 +58,9 @@ export function eventText(e: TimelineItem['event']): string {
       return e.targetName
         ? `${actor} juntou outra conversa deste cliente, que estava com ${e.targetName}`
         : `${actor} juntou outra conversa deste cliente`;
+    // 61-crm-tools criterion 3
+    case 'start':
+      return `${actor} iniciou a conversa`;
     case 'resolve':
       return `${actor} resolveu a conversa`;
     // 12-bot-resolve criterion 16

@@ -1,3 +1,4 @@
+import { storedText } from './field-text.js';
 import type { ProblemCode, Step } from './flow.js';
 import { VAR_NAME } from './flow.js';
 
@@ -171,7 +172,7 @@ export function requestValue(
     if (key === 'nome') return ctx.name ?? '';
     if (Object.hasOwn(vars, key)) return vars[key] ?? '';
     const v = Object.hasOwn(ctx.fields, key) ? ctx.fields[key] : undefined;
-    return v === null || v === undefined ? '' : String(v);
+    return storedText(v);
   };
 }
 

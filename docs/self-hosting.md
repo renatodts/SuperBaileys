@@ -354,7 +354,12 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
     the number, send it a photo from the other phone and connect it again: if the photo
     shows as unavailable, press the button to download it with WhatsApp open on the business phone.
     Report whether the video played and whether the photo came back.
-15. Special messages: from the other phone send the test number a location with a name, a contact card
+15. Contacts: add a contact by hand with the phone of a colleague who never wrote to the number (and
+    expects it) and start a conversation from its page: the chat opens and nothing reaches the
+    colleague's phone. Send a message, let them answer: it lands in the same conversation. Do the same
+    with a phone without WhatsApp: the panel says so. Then open the contact of somebody with a public
+    photo: within a few seconds it shows on the page and in the chat. Report what did not match.
+16. Special messages: from the other phone send the test number a location with a name, a contact card
     and a poll. In the panel each shows as a card, and voting on the poll from either phone changes
     the count. Then make a company's official WhatsApp account write to the test number (a menu with
     buttons or a list, and a login code): the options show in the message, and the code has a button

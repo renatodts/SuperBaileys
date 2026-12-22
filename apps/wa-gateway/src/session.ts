@@ -8,31 +8,40 @@ import {
   stopAtVersion,
 } from '@superbaileys/db';
 import {
+  answerQuestion,
   type BotHook,
   isGroupJid,
   publishRealtime,
   receivedMediaKey,
   toRecipientJid,
   videoThumbKey,
+  WA_ASK_WAIT_MS,
   WA_HISTORY_KEYS,
   WA_KEYS,
   WA_LOOKUP_MAX_AGE_MS,
   WA_PAIR_TTL_S,
+  WA_PHOTO_WAIT_MS,
   WA_PRESENCE_MAX_AGE_MS,
   WA_PRESENCE_WATCH_MS,
   WA_QR_TTL_S,
   WA_READ_MAX_AGE_MS,
   WA_SENT_TTL_S,
+  type WaAskAnswer,
   type WaHistoryFetch,
   type WaMediaFetch,
+  type WaPhotoAnswer,
   type WaSend,
   type WaSessionStatus,
+  waAskQueueName,
+  waAskSchema,
   waHistoryFetchSchema,
   waHistoryQueueName,
   waLookupQueueName,
   waLookupSchema,
   waMediaFetchSchema,
   waMediaQueueName,
+  waPhotoQueueName,
+  waPhotoSchema,
   waPresenceQueueName,
   waPresenceSchema,
   waPresenceWatchSchema,
@@ -97,6 +106,7 @@ import {
   toUpdates,
 } from './normalize.js';
 import { OnlineKeeper } from './online.js';
+import { saysNoPhoto, storePhoto } from './photo.js';
 import { type CloseOutcome, decideOnClose } from './policy.js';
 import type { Publisher } from './publisher.js';
 import type { SocketFactory, SocketLike } from './socket.js';
@@ -126,6 +136,8 @@ export interface SessionDeps {
   lockTimings?: Partial<LockTimings>;
   /** S3 store, downloader and caps for inbox media (04-inbox-media); absent, no media work. */
   media?: GatewayMedia;
+  /** Tests only: who downloads a contact's photo (61-crm-tools S4). */
+  photo?: { fetch?: typeof fetch; timeoutMs?: number };
   /** History sync caps and pacing (26-history-sync); defaults when absent. */
   history?: Partial<HistoryOptions>;
 }
@@ -168,6 +180,8 @@ export class Session {
   private readonly typing = new TypingWatches();
   private historyWorker: Worker | undefined;
   private lookupWorker: Worker | undefined;
+  /** Questions of the api (61-crm-tools door 4). */
+  private askWorkers: Worker[] = [];
   /** On-demand requests waiting for their answer (26-history-sync criterion 18). */
   private readonly pendingHistory = new PendingAnswers();
   /**
@@ -445,6 +459,20 @@ export class Session {
       { connection: this.deps.queueConnection, prefix: this.deps.queuePrefix, concurrency: 1 },
     );
     this.lookupWorker.on('error', (err) => this.log.warn({ err }, 'lookup worker error'));
+
+    // What a person in the panel waits for (61-crm-tools door 4): a queue for each question.
+    for (const [name, process] of [
+      [waAskQueueName(this.target.id), (job: Job) => this.processAsk(job)],
+      [waPhotoQueueName(this.target.id), (job: Job) => this.processPhoto(job)],
+    ] as const) {
+      const worker = new Worker(name, process, {
+        connection: this.deps.queueConnection,
+        prefix: this.deps.queuePrefix,
+        concurrency: 1,
+      });
+      worker.on('error', (err) => this.log.warn({ err }, 'ask worker error'));
+      this.askWorkers.push(worker);
+    }
 
     sock.connect().catch(() => {
       // the reconnect policy above decides what a failed connect means
@@ -1169,6 +1197,49 @@ export class Session {
     });
   }
 
+  /** Is this phone on WhatsApp (61-crm-tools criterion 4); the phone is never logged. */
+  private async processAsk(job: Job): Promise<void> {
+    const parsed = waAskSchema.safeParse(job.data);
+    if (!parsed.success) throw new UnrecoverableError('invalid wa.ask payload');
+    const q = parsed.data;
+    if (Date.now() - Date.parse(q.at) > WA_ASK_WAIT_MS) return;
+    let answer: WaAskAnswer = { failed: true };
+    if (this.open && this.sock) {
+      try {
+        answer = (await withTimeout(
+          this.sock.lookupPhone(q.phone),
+          WA_ASK_WAIT_MS,
+          'lookup_timeout',
+        )) ?? { jid: null, lid: null };
+      } catch {
+        this.log.info({ askId: q.askId }, 'phone lookup failed');
+      }
+    }
+    await answerQuestion(this.deps.redis, q.askId, answer);
+  }
+
+  /** The contact's photo into object storage (61-crm-tools criteria 13, 15). */
+  private async processPhoto(job: Job): Promise<void> {
+    const parsed = waPhotoSchema.safeParse(job.data);
+    if (!parsed.success) throw new UnrecoverableError('invalid wa.photo payload');
+    const q = parsed.data;
+    if (Date.now() - Date.parse(q.at) > WA_PHOTO_WAIT_MS) return;
+    let photo: WaPhotoAnswer['photo'] = 'failed';
+    const store = this.deps.media?.store;
+    if (this.open && this.sock && store) {
+      try {
+        const address = await this.sock.photoAddress(q.jid);
+        if (address) await storePhoto(store, q.key, address, this.deps.photo);
+        photo = address ? 'stored' : 'none';
+      } catch (err) {
+        if (saysNoPhoto(err)) photo = 'none';
+        // a code of ours only: an error of the fetch or of Baileys may carry the address
+        else this.log.info({ askId: q.askId }, 'contact photo failed');
+      }
+    }
+    await answerQuestion(this.deps.redis, q.askId, { photo });
+  }
+
   private async processRead(job: Job, token?: string): Promise<void> {
     const parsed = waReadSchema.safeParse(job.data);
     if (!parsed.success) throw new UnrecoverableError('invalid wa.message.read payload');
@@ -1449,6 +1520,7 @@ export class Session {
     this.historyWorker = undefined;
     const lookupWorker = this.lookupWorker;
     this.lookupWorker = undefined;
+    const askWorkers = this.askWorkers.splice(0);
     this.historyEpoch += 1;
     this.pendingHistory.clear();
     // Let a cut history job hand itself back while its worker and Redis are still there (bounded).
@@ -1462,6 +1534,7 @@ export class Session {
       readWorker?.close(true).catch(() => undefined),
       presenceWorker?.close(true).catch(() => undefined),
       lookupWorker?.close(true).catch(() => undefined),
+      ...askWorkers.map((w) => w.close(true).catch(() => undefined)),
     ]);
   }
 

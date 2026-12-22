@@ -182,6 +182,16 @@ export class FakeSocket implements SocketLike {
     return this.votes[message.key.id ?? ''] ?? null;
   }
 
+  /** Photo addresses by id (61-crm-tools); an Error is thrown as Baileys does. */
+  photos: Record<string, string | null | Error> = {};
+  photosAsked: string[] = [];
+  async photoAddress(jid: string) {
+    this.photosAsked.push(jid);
+    const p = this.photos[jid] ?? null;
+    if (p instanceof Error) throw p;
+    return p;
+  }
+
   async readMessages(keys: WAMessageKey[]): Promise<void> {
     if (this.failNextRead) {
       this.failNextRead = false;

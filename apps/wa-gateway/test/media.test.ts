@@ -51,6 +51,9 @@ class MemoryStore implements MediaStore {
   async get(key: string) {
     return this.objects.get(key)?.body ?? null;
   }
+  async delete(key: string) {
+    this.objects.delete(key);
+  }
 }
 
 const IMAGE = Buffer.from('fake-jpeg-bytes');
