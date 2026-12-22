@@ -46,6 +46,7 @@ export * from './quick-replies.js';
 export * from './rls-coverage.js';
 export * from './roles.js';
 export * as schema from './schema.js';
+export * from './locale.js';
 export * from './signature.js';
 export * from './special.js';
 export * from './start-conversation.js';

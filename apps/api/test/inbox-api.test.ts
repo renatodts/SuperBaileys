@@ -426,6 +426,19 @@ describe('inbox routes (criteria 5, 12, 16-19, 23, 25-27, 31)', () => {
     await ana.patch('/me/preferences', { botOnResolve: 'ask' });
   });
 
+  it('saves the panel language of the caller only (65-i18n-web criterion 3)', async () => {
+    const ana = api(await login('ana'));
+    expect((await ana.get('/me')).json().preferences.locale).toBeNull();
+    const en = await ana.patch('/me/preferences', { locale: 'en' });
+    expect(en.json().preferences.locale).toBe('en');
+    expect((await ana.patch('/me/preferences', { locale: 'fr' })).statusCode).toBe(400);
+    expect((await ana.get('/me')).json().preferences.locale).toBe('en');
+    const others = await owner.db.select({ id: schema.users.id, locale: schema.users.locale }).from(schema.users);
+    expect(others.filter((u) => u.locale !== null)).toHaveLength(1);
+    const auto = await ana.patch('/me/preferences', { locale: null });
+    expect(auto.json().preferences.locale).toBeNull();
+  });
+
   it('opening marks read', async () => {
     const conv = await newConversation();
     const ana = api(await login('ana'));
