@@ -42,7 +42,7 @@ Browser end-to-end tests (Playwright, Chromium, desktop and phone sizes) run wit
 build the api and web, start their own Postgres, Redis and S3 in the compose project
 `superbaileys-e2e` (never the dev one, never `.env`), seed a test agency and remove everything when
 they end. `E2E_SKIP_BUILD=1 pnpm e2e` reuses the last build; extra arguments go to `playwright test`
-(for example `pnpm e2e -g "contact panel"`). CI runs them on every push to `main` in the `e2e` job;
+(for example `pnpm e2e -g "contact panel"`). CI runs them on every push to `main` and on version tags in the `e2e` job;
 the deploy waits for them, and a failed run keeps the screenshots and traces as the artifact
 `e2e-results` for 7 days.
 
