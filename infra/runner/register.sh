@@ -25,6 +25,12 @@ for role in ci deploy; do
   orb -m "$machine" -u root bash -c '
     cd /home/runner/actions-runner
     [ -f .service ] || ./svc.sh install runner
+    # Out of memory kills one process of a job, not the runner; a runner that stops comes back.
+    unit=$(cat .service)
+    mkdir -p "/etc/systemd/system/$unit.d"
+    printf "[Service]\nOOMPolicy=continue\nRestart=always\nRestartSec=5\n" > "/etc/systemd/system/$unit.d/10-stay-up.conf"
+    systemctl daemon-reload
+    ./svc.sh stop
     ./svc.sh start' > /dev/null
   for _ in $(seq 30); do
     status=$(gh api "repos/$repo/actions/runners" --jq ".runners[] | select(.name == \"$machine\") | .status")

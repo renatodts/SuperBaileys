@@ -71,6 +71,8 @@ gh variable set DEPLOY_RUNNER --body sb-deploy
 
 - ARM64: a Docker image or a binary may exist for x64 only.
 - Leftover state: caches and tools in the runner's home stay between jobs.
-- Memory: OrbStack's limit (`orb config get memory_mib`) is shared by both machines.
+- Memory: OrbStack's limit (`orb config get memory_mib`) is shared by all of its machines, those of other
+  projects too. `verify` and `e2e` fit in 4 GB alone; next to another heavy job, tests time out or a
+  process is killed (`journalctl` in the machine says `oom-kill`). Run the job again when the other ends.
 - Ports: OrbStack forwards ports of the machines to the Mac's `localhost`, so 5432, 6379 and 8333 are
   taken there during `verify`. `orb config set machines.forward_ports false` stops it for all machines.
