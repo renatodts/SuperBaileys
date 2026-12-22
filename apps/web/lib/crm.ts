@@ -41,6 +41,8 @@ export interface FieldDef {
   contacts?: number;
   /** How many contacts or deals hold a value. */
   uses?: number;
+  /** A deal's field: also in the form of a new deal (84-new-deal-form criterion 14). */
+  showOnCreate?: boolean;
 }
 
 export interface TagDef extends TagView {
@@ -124,6 +126,10 @@ export function phoneLabel(tr: Translate, phone: string | null): string {
 
 export const contactName = (tr: Translate, name: string | null) =>
   name?.trim() || tr('contacts.noName');
+
+/** A contact's name, or its phone when it has none. */
+export const personLabel = (tr: Translate, c: { name: string | null; phone: string | null }) =>
+  c.name?.trim() ? contactName(tr, c.name) : phoneLabel(tr, c.phone);
 
 /** Key derived from a label (criterion 22): lower-case ASCII, accents removed, spaces to `_`. */
 export function keyFromLabel(label: string): string {

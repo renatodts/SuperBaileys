@@ -76,7 +76,7 @@ export interface StoreProduct {
 /** `GET /deals/:id/store-products`. */
 export interface StoreCatalog {
   store: { name: string };
-  limits: { maxItems: number; maxQuantity: number };
+  limits: { maxItems: number; maxQuantity: number; maxDiscountPercent: number };
   products: StoreProduct[];
   readAt: string;
 }

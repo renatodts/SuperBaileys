@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
+import { personLabel } from '../../lib/crm';
 import {
   type DealItem,
   dealStatusLabels,
@@ -13,15 +14,9 @@ import {
 import { useT } from '../i18n';
 import { ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
-import {
-  CloseDate,
-  MoreDeals,
-  NewDealDialog,
-  personLabel,
-  useContactDeals,
-  useMoreFocus,
-} from './deals';
+import { CloseDate, MoreDeals, useContactDeals, useMoreFocus } from './deals';
 import { StageOptions, useFunnels } from './funnels';
+import { NewDealDialog } from './new-deal';
 
 interface ChatContact {
   id: string;
@@ -106,10 +101,7 @@ export function ChatDeals({
           contact={contact}
           conversationId={conversationId}
           onClose={() => setCreating(false)}
-          onCreated={() => {
-            setCreating(false);
-            void load();
-          }}
+          onCreated={() => void load()}
         />
       )}
     </>

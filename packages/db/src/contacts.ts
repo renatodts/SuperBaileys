@@ -793,6 +793,8 @@ export interface FieldDef {
   uses: number;
   /** Same number, under the name the panel of the previous release reads. */
   contacts: number;
+  /** A deal's field: also in the form of a new deal (84-new-deal-form criterion 14). */
+  showOnCreate?: boolean;
 }
 
 function cleanLabel(raw: string): string {
@@ -823,7 +825,10 @@ function cleanOptions(type: FieldType, raw: string[] | undefined): string[] {
   return options;
 }
 
-export const toDef = (f: typeof customFields.$inferSelect, uses = 0): FieldDef => ({
+export const toDef = (
+  f: typeof customFields.$inferSelect & { showOnCreate?: boolean },
+  uses = 0,
+): FieldDef => ({
   id: f.id,
   companyId: f.companyId,
   key: f.key,
@@ -833,6 +838,7 @@ export const toDef = (f: typeof customFields.$inferSelect, uses = 0): FieldDef =
   position: f.position,
   uses,
   contacts: uses,
+  ...(f.showOnCreate === undefined ? {} : { showOnCreate: f.showOnCreate }),
 });
 
 /** Fields of one company (or every company in scope) in position order, with how many hold one. */
@@ -862,6 +868,7 @@ export async function createField(
     label: string;
     type: FieldType;
     options?: string[] | undefined;
+    showOnCreate?: boolean | undefined;
   },
   on: FieldOwner = 'contact',
 ): Promise<FieldDef> {
@@ -893,6 +900,7 @@ export async function createField(
         type: input.type,
         options,
         position: (n?.max ?? -1) + 1,
+        ...(on === 'deal' ? { showOnCreate: input.showOnCreate ?? true } : {}),
       })
       .returning();
     if (!row) throw new Error('field insert returned nothing');
@@ -921,7 +929,13 @@ export async function updateField(
   tx: Tx,
   id: string,
   actor: Actor,
-  patch: { label?: string; options?: string[]; move?: 'up' | 'down'; after?: string | null },
+  patch: {
+    label?: string;
+    options?: string[];
+    move?: 'up' | 'down';
+    after?: string | null;
+    showOnCreate?: boolean;
+  },
   on: FieldOwner = 'contact',
 ): Promise<{ agencyId: string; companyId: string } | null> {
   const { defs, audit: entity } = FIELD_TABLES[on];
@@ -929,7 +943,10 @@ export async function updateField(
     throw new InboxError(400, 'invalid_request');
   const f = await loadField(tx, id, on);
   assertCanManage(actor, f.companyId);
-  const set: Partial<typeof customFields.$inferInsert> = {};
+  const set: Partial<typeof customFields.$inferInsert> & { showOnCreate?: boolean } = {};
+  if (on === 'deal' && patch.showOnCreate !== undefined) {
+    if (patch.showOnCreate !== toDef(f).showOnCreate) set.showOnCreate = patch.showOnCreate;
+  }
   if (patch.label !== undefined) {
     const label = cleanLabel(patch.label);
     if (label !== f.label) set.label = label;

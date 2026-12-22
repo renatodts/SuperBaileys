@@ -44,10 +44,29 @@ export function Modal({ label, onClose, title, footer, size = 'normal', children
       ref={ref}
       aria-label={title ? undefined : label}
       aria-labelledby={title ? titleId : undefined}
+      onKeyDown={(e) => {
+        // Esc is taken here, before the browser's own close: that one closes, in one press, a dialog and
+        // the one it had just opened to ask, and after a few refusals it stops asking
+        if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) onClose();
+      }}
       onCancel={(e) => {
         // `onClose` may refuse (a send is running): the owner removes the dialog, not the browser
         e.preventDefault();
         onClose();
+      }}
+      onClose={(e) => {
+        // after a few refusals in a row the browser closes it anyway: still ours, so it opens again,
+        // under the dialogs opened from it
+        const dialog = e.currentTarget;
+        if (e.target !== dialog || dialog.open || !dialog.isConnected) return;
+        const above = [...dialog.querySelectorAll<HTMLDialogElement>('dialog[open]')];
+        for (const d of [dialog, ...above]) {
+          d.close();
+          d.showModal();
+        }
       }}
     >
       {title !== undefined && (
