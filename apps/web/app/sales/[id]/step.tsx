@@ -148,6 +148,12 @@ export function NextStep({
     box.current?.focus({ preventScroll: true });
   });
 
+  // the link that comes after a renewal is another message
+  const purchase = sale?.link ?? null;
+  useEffect(() => {
+    if (purchase === null) message.current = null;
+  }, [purchase]);
+
   // 70-store-sale-link criterion 9: won before the sending was on
   const before =
     !products.hasSale && deal.status === 'won' && products.sending && products.items.length > 0;
@@ -245,6 +251,10 @@ export function NextStep({
     <section
       ref={box}
       tabIndex={-1}
+      // back from a dialog opened here, however long it took
+      onFocus={() => {
+        acted.current = Date.now();
+      }}
       aria-label={tr('dealPage.nextStep')}
       className={step.alert ? 'next-step next-step-alert' : 'next-step'}
     >

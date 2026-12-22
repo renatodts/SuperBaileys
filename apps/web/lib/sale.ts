@@ -298,7 +298,8 @@ export function saleLines(tr: Translate, sale: DealSale, items: DealProduct[]): 
     out.push({ key: 'last', text: tr('sale.lastAnswer', { time }), tone: 'muted' });
   }
   // the title of the box says the state of a sale the store has as it is now (85-deal-page)
-  const said = sale.won && sale.status === 'settled' && KNOWN_STATES.includes(sale.state);
+  const said =
+    sale.won && sale.status === 'settled' && !sale.problem && KNOWN_STATES.includes(sale.state);
   if (!said) out.push({ key: 'state', text: stateText(tr, sale), tone: 'strong' });
   if (sale.pending) out.push({ key: 'pending', text: tr('sale.pending') });
   if (sale.problem) out.push({ key: 'problem', text: problemText(tr, sale), tone: 'alert' });

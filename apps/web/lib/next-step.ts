@@ -109,6 +109,9 @@ const canSend = (sale: DealSale) =>
 
 function wonTitle(tr: Translate, sale: DealSale, order: Order | null) {
   const say = (title: string, alert = false) => ({ title, alert });
+  // its products are gone, so the store is told that it ended: the lines under the title say so
+  const ended = !sale.won && !sale.problem;
+  if (ended && ['sending', 'settled'].includes(sale.status)) return say(tr('newDeal.done'));
   if (sale.status === 'sending') return say(tr('dealPage.sending'));
   if (sale.status === 'waiting') return say(tr('dealPage.storeWaits'));
   if (sale.status !== 'settled' || sale.problem) return say(tr('dealPage.attention'), true);
@@ -136,7 +139,9 @@ function titleOf(tr: Translate, deal: StepDeal, sale: DealSale | null, order: Or
 
 /** Closed, link sent, paid, delivered: each counts when a later one happened (criterion 3). */
 function progressOf(tr: Translate, deal: StepDeal, sale: DealSale | null, order: Order | null) {
-  if (deal.status !== 'won' || !sale || sale.state === 'canceled' || canceled(order)) return null;
+  if (deal.status !== 'won' || !sale?.won || sale.state === 'canceled' || canceled(order)) {
+    return null;
+  }
   const delivered = order?.stage === 'delivered';
   const paid = delivered || sale.state === 'ordered';
   const sent = paid || sale.state === 'paying' || (!!sale.sent && !sale.sent.old);

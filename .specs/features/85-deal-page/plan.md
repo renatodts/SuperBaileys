@@ -122,3 +122,9 @@ S1 (1-2), S2 (3-7), S3 (8-10), then docs and e2e.
 
 The chat's panel (stage 4, which reuses the step), Sales in two tabs and settings (stage 5), bots and AI filling deal fields (another
 thread). The board keeps saying "won" and "lost".
+
+**Side effects check:** done, the table above; no migration, no new event, the audit sentence already said the terms.
+
+**Docs check:** user guide, `apps/web/AGENTS.md`, `docs/decisions.md` and STATE (AD-105) updated.
+
+**Review:** [review.md](review.md), 2 medium and 5 low findings, all fixed but one accepted.

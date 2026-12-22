@@ -194,6 +194,11 @@ describe('the title and the way (3)', () => {
     expect(step(won, paid, order({ canceling: true })).progress).toBeNull();
     expect(step(won, paid, order({ status: 'canceled' })).progress).toBeNull();
     expect(step(won, sale({ state: 'canceled' })).progress).toBeNull();
+    // a won deal left without products: the store is told that the sale ended
+    expect(step(won, sale({ won: false, status: 'sending' }))).toMatchObject({
+      title: 'Venda fechada',
+      progress: null,
+    });
     expect(step(won, null).progress).toBeNull();
     expect(step(deal('open'), sale({ won: false })).progress).toBeNull();
   });
