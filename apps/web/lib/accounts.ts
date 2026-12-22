@@ -426,6 +426,7 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
     case 'deal.update':
     case 'deal.items':
     case 'deal.terms':
+    case 'deal.store_loss':
     case 'deal.link_renew':
     case 'deal.link_send':
     case 'deal.delete':

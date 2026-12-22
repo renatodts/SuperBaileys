@@ -31,6 +31,8 @@ export type StoreEventType =
   | 'contact.deleted'
   | 'order.changed'
   | 'message.refused'
+  | 'sale.requested'
+  | 'sale.loss_requested'
   | 'message.requested'
   | 'message.changed'
   | 'changes.refused'
