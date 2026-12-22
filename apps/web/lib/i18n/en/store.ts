@@ -79,6 +79,7 @@ export const store = {
   leftOne: '1 left',
   gone: 'No longer in the store',
   shortStock: 'Only {n} left',
+  shortStockOne: 'Only 1 left',
   priceNow: 'Now {price} in the store, which charges this price',
   updatePrices: 'Update prices',
   replacesValue: 'The total replaces the value of the deal, {value}.',
@@ -96,6 +97,7 @@ export const store = {
   aProduct: 'A product',
   itemSoldOut: '{name} is sold out.',
   itemShort: '{name}: only {max} left.',
+  itemShortOne: '{name}: only 1 left.',
   valueTooHigh: 'The total is above the maximum value of a deal.',
   // history
   createdStore: '{who} connected the store {address}{where}',

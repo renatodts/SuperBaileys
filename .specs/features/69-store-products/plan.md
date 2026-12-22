@@ -4,6 +4,12 @@ Stage 1 of five of the store integration. **Approved**: 2026-12-22 - product-own
 
 **Break the plan:** round 1, fresh sub-agent, 2026-12-22 - critical: 0, high: 1, medium: 5, all fixed - H1 the api cannot tell that the price changed since the person saw it: the save carries the price seen, only compared (14); M1 a slow read lands on a connection changed meanwhile: revision compared under lock (5, 14); M2 a new origin kept the old store's other secrets: cleared (4), and door 5 for products of another store; M3 page views eat the limit of saves: one comparison per page open, separate limits (20, 21); M4 stage 1 creates won deals with products before sending exists: door 6; M5 `http` for the simulated store, the size of the answer and the deletion of a deal (1, 11, Entities)
 
+**Settled mid-build:** a failed read of the store answers 503, already used by the api, instead of 502, which proxies in front of the panel may replace with their own page.
+
+**Side effects check:** audit, tenant isolation, access, error texts, realtime, env var, migration, screen, copy, dependency, logs, decisions, docs - gaps found and fixed: a section on `STORE_MODE` in the self-hosting guide; still to do after the merge: `STORE_MODE=test` in the dev api
+
+**Docs check:** user guide, self-hosting, architecture, development, testing patterns, root and package `AGENTS.md`, e2e - store pages, package, tables, variables and routes added
+
 ## Problem
 
 A company sells the products of its online store in WhatsApp chats, but the panel knows neither the

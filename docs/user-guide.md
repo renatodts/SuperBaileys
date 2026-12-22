@@ -168,6 +168,17 @@ a deal moves to another funnel by picking one of its stages in the chat or on th
 that has deals, open or closed, cannot be deleted. Admins also define the company's own deal fields
 (**Campos do negócio**), separate from the contact fields and filled on the deal page.
 
+### Products of your online store
+
+An admin can connect the company's online store in **Sales → Store**: the address and the keys the store
+gives, **Test connection**, then **Store on**. Any store that answers the
+[store contract](store-contract.md) can be connected; a secret is never shown again after it is saved.
+
+With the store on, an open deal has a **Products** section. **Choose products** lists what the store sells
+with the price and stock of that moment; the deal's value becomes the total and is no longer typed. Later
+the deal page marks a price that changed in the store, or a product that sold out, and
+**Update prices** brings the current ones. Nothing about the deal is sent to the store.
+
 ## Bots and AI agents
 
 Bots are optional. A bot can reply until a person takes ownership of the conversation.
