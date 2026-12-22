@@ -950,7 +950,7 @@ button.link {
   display: none;
 }
 
-/* AD-077: the attendant's own "typing…" reaches the customer */
+/* AD-078: the attendant's own "typing…" reaches the customer */
 .composer .own-typing {
   margin: 0 0 4px;
   font-size: 12px;

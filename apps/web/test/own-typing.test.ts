@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nextOwnTyping, OWN_TYPING_RENEW_MS, typesToCustomer } from '../lib/own-typing';
 
-// AD-077: the attendant's own "typing…" on the customer's phone.
+// AD-078: the attendant's own "typing…" on the customer's phone.
 
 describe('typesToCustomer', () => {
   it('counts only a written message: no blanks, no quick-reply search, no note', () => {

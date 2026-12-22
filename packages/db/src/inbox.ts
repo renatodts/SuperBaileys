@@ -435,6 +435,8 @@ export async function ingestInboundTx(
   if (history) payload.history = true;
   // The chat WhatsApp delivered it on: a read receipt goes back there (07-read-receipts door 1).
   if (!e.fromMe) payload.chatJid = e.chatJid;
+  // Its own field for a message of the business: `chatJid` marks what gets a read receipt.
+  else if (e.media) payload.mediaChatJid = e.chatJid;
   if (e.caption) payload.caption = e.caption;
   if (e.media) {
     // A fetchable file starts `pending` (or `too_large`); 04-inbox-media criteria 1, 4. In a
@@ -1282,7 +1284,7 @@ export interface PostInput {
 }
 
 export interface OutgoingMedia {
-  kind: 'image' | 'audio' | 'document';
+  kind: 'image' | 'audio' | 'document' | 'video' | 'sticker';
   key: string;
   mimetype: string;
   fileName?: string | undefined;
@@ -1814,6 +1816,8 @@ export interface TimelineItem {
   text: string | null;
   caption: string | null;
   media: MediaView | null;
+  /** The id the panel posted it with, so its composer knows what arrived (59-inbox-media-v2 15). */
+  clientMessageId: string | null;
   /** 27-audio-transcription criterion 5: the transcript of an audio, null when none or deleted. */
   transcript: TranscriptView | null;
   /** Criterion 23: "Transcrever" or "Tentar de novo" may be offered. */
@@ -1990,7 +1994,8 @@ export async function listMessages(
       kind: m.kind,
       text: deleted ? null : m.text,
       caption: deleted ? null : (p.caption ?? null),
-      media: mediaView(m.id, m.kind, p.media, deleted),
+      media: mediaView(m.id, m.kind, p.media, deleted, m.waMessageId),
+      clientMessageId: m.direction === 'out' ? m.clientMessageId : null,
       transcript: transcriptView(m.kind, m.payload, deleted),
       botSay:
         m.status === 'pending' && p.botSay?.typingAt && p.botSay.dueAt && !p.botSay.queued

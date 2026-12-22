@@ -81,7 +81,7 @@ describe('presence in the gateway', () => {
     );
   });
 
-  it('never sends a chat state older than the last one taken for that chat (AD-077 review)', async () => {
+  it('never sends a chat state older than the last one taken for that chat (AD-078 review)', async () => {
     const { n, sock } = await connected();
     await waitFor(() => sock.online.length === 1);
     const now = Date.now();

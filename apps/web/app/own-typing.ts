@@ -7,7 +7,7 @@ import { nextOwnTyping, OWN_TYPING_RENEW_MS, type OwnTypingState } from '../lib/
 const TICK_MS = 1_000;
 
 /**
- * The attendant's own "typing…" (AD-077): `composing` on the first key of a message, renewed
+ * The attendant's own "typing…" (AD-078): `composing` on the first key of a message, renewed
  * while keys come, `paused` when the box empties, the keys stop, the message goes or the
  * conversation changes. `shown` is true while the api says the customer sees it.
  */

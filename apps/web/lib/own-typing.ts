@@ -1,4 +1,4 @@
-// The attendant's own "typing…" on the customer's phone (AD-077): pure rules, used by
+// The attendant's own "typing…" on the customer's phone (AD-078): pure rules, used by
 // app/own-typing.ts and tested in test/own-typing.test.ts.
 
 /** WhatsApp drops "typing…" after about 10 s: renew it this often while the person types. */

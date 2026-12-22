@@ -155,7 +155,7 @@ export function registerInboxToolsRoutes(app: FastifyInstance, c: InboxToolsCont
     }),
   );
 
-  // ------------------------------------------------------------------ the attendant typing (AD-077)
+  // ------------------------------------------------------------------ the attendant typing (AD-078)
 
   /**
    * The attendant types in the message box: the customer sees "typing…" (`composing`), gone with
