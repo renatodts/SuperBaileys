@@ -222,6 +222,12 @@ come filled in, on one line that opens to change them. The form ends in one of t
 
 If the store does not answer, the form asks only for the value and says why.
 
+The **deal page** starts with what the deal is worth. Under it, a box says how the sale is and highlights the one
+next step: close the sale, send the link, renew it, or fix what is wrong. When it is with the customer or the store,
+nothing is highlighted. An open deal is also moved or marked as lost there; **More options** reopens a won
+deal or deletes one. **Data** holds the title, value, owner, expected date and the company's fields, all changed
+in one **Edit**.
+
 A company with more than one sales process can have up to 10 funnels, each with its own stages.
 Company admins create, rename, order and delete them under **Funis** and choose the default one,
 where deals start when nobody picks a funnel. With two or more, the board has a funnel selector, and
@@ -236,12 +242,12 @@ An admin can connect the company's online store in **Sales → Store**: the addr
 gives, **Test connection**, then **Store on**. Any store that answers the
 [store contract](store-contract.md) can be connected; a secret is never shown again after it is saved.
 
-With the store on, an open deal has a **Products** section. **Choose products** lists what the store sells
+With the store on, a deal has **Products and amounts**. One dialog lists what the store sells
 with the price and stock of that moment; the deal's value becomes the total and is no longer typed. Later
 the deal page marks a price that changed in the store, or a product that sold out, and
 **Update prices** brings the current ones.
 
-**Discount, shipping and payment** completes the amount of a deal with products: the discount, the shipping
+The same dialog, with one save, has the discount, the shipping
 agreed with the customer (blank leaves the choice to them, 0 is free) and the money already received outside
 the store. An agent gives up to the discount the company allows, 10% at first, and only an admin marks money
 as received, unless the company lets agents do it.
@@ -249,13 +255,13 @@ as received, unless the company lets agents do it.
 ### Purchase link of a won deal
 
 An admin turns on **Send sales and contacts to the store** in **Sales → Store**. From then on a deal won with products
-goes to the store, and the deal page shows a **Store** section with the purchase link and the state of the
-sale: waiting for the customer, paying, paid with the order's number, or canceled. Deals won before are never
-sent; reopen one and win it again to send it.
+goes to the store, and the box at the top of the deal page shows the purchase link and the way of the
+sale: closed, link sent, paid with the order's number, and delivered. Deals closed before are never
+sent; reopen one and close it again to send it.
 
 - **Send on WhatsApp** sends the link to the customer in one click. Nothing is sent by itself. The page says who sent it last, also when it was the store,
   and the store sees when it left.
-- Before winning, the panel compares prices and stock with the store and shows what changed. The store always
+- Before closing, the panel compares prices and stock with the store and shows what changed. The store always
   charges its own price.
 - An expired link has **Renew link**: the address stays the same, and the prices are updated.
 - A change of products or amounts goes to the store by itself, until the order is paid. Reopening, losing or

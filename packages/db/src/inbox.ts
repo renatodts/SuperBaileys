@@ -903,7 +903,7 @@ export function roleOf(actor: Actor, companyId: string): CompanyRole {
   return role;
 }
 
-async function ownerName(tx: Tx, userId: string | null): Promise<string | null> {
+export async function ownerName(tx: Tx, userId: string | null): Promise<string | null> {
   if (!userId) return null;
   const [u] = await tx.select({ name: users.name }).from(users).where(eq(users.id, userId));
   return u?.name ?? null;
