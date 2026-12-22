@@ -144,8 +144,10 @@ States of a suggestion and of a pair: `open` -> `applied` (a name keeps its row 
 | Logs              | yes      | counts and company ids only                                                     |
 | Decisions         | yes      | AD-083                                                                          |
 
-**Side effects check:** all rows of the checklist against the diff: audit sentence, tenant isolation, access, error texts, queue, realtime, migration, screen, copy, contact data, logs, decisions applied - gaps found and fixed: none
+**Side effects check:** all rows of the checklist against the diff: audit sentence, tenant isolation, access, error texts, queue, realtime, migration, screen, copy, contact data, logs, decisions applied - gaps found and fixed: lock order against planned turns and tag deletion, found by the review
 **Docs check:** user guide, architecture (queues, data model), decisions, STATE, AGENTS of db, shared, bot-engine, worker, web and e2e - new entries for the tab, the tool, the job and AD-083; README, api AGENTS and patterns: nothing was false
+**Review:** fresh sub-agent, 2026-12-22 - critical: 0, high: 0, medium: 5, low: 3 - see `review.md`
+**Fix pass:** all 8 fixed, each database finding with a test
 
 ## Assumptions
 

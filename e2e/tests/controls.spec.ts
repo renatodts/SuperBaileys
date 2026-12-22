@@ -48,7 +48,7 @@ test('"Criar campo" with an option still in the box creates the field in one cli
 test('"Nova etiqueta" creates a tag in a dialog (19)', async ({ page }, info) => {
   await login(page);
   await page.goto('/contacts');
-  await page.getByRole('button', { name: 'Etiquetas' }).click();
+  await page.getByRole('button', { name: 'Etiquetas', exact: true }).click();
   const section = page.getByRole('region', { name: 'Etiquetas da empresa' });
   await section.getByRole('combobox', { name: 'Empresa' }).selectOption(seeded().otherCompanyId);
   await expect(page.getByRole('form', { name: 'Nova etiqueta' })).toHaveCount(0);

@@ -6,14 +6,15 @@ import type { CrmTool, Flow } from '@superbaileys/bot-engine';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { updateAiAgent } from '../src/ai.js';
-import { commitCrmCall, dryRunCrmTool, runCrmTool } from '../src/ai-crm.js';
+import { commitCrmCall, dryRunCrmTool, lockForWrites, runCrmTool } from '../src/ai-crm.js';
 import { createAgent } from '../src/bot-agents.js';
 import type { AiCall } from '../src/bot-ai.js';
 import { assertFlowTags } from '../src/builder.js';
-import { createDb, type DbHandle } from '../src/client.js';
+import { createDb, type DbHandle, type Tx } from '../src/client.js';
 import { mergeContacts, previewMerge } from '../src/contact-merge.js';
 import {
   createTag,
+  deleteTag,
   exportContacts,
   importContacts,
   listContacts,
@@ -280,6 +281,8 @@ describe('S1: the AI suggests', () => {
     'x'.repeat(41),
     'ana@x.com',
     'veja www.loja.com',
+    'bit.ly/promo',
+    'loja.com.br',
     'Pedido 12345',
     '123.456.789-00',
     '11 9 8765 4321',
@@ -801,6 +804,115 @@ describe('S3: similar tags', () => {
     if (merge?.status === 'fulfilled') {
       for (const c of chats) expect(await tagsOn(c.contactId)).toEqual(['VIP']);
     }
+  });
+
+  /** A transaction that stops after `first` until `go` is called. */
+  const paused = (first: (tx: Tx) => Promise<unknown>, then: (tx: Tx) => Promise<unknown>) => {
+    let go = () => {};
+    let ready = () => {};
+    const gate = new Promise<void>((r) => {
+      go = r;
+    });
+    const started = new Promise<void>((r) => {
+      ready = r;
+    });
+    const done = inX(async (tx) => {
+      await first(tx);
+      ready();
+      await gate;
+      return then(tx);
+    });
+    return { started, go, done };
+  };
+  const soon = () => new Promise((r) => setTimeout(r, 150));
+
+  it.each(['keep', 'other'] as const)(
+    'joining against a planned turn that adds the %s tag and suggests another does not deadlock (13)',
+    async (which) => {
+      const s = await scene();
+      const a = await chat({}, [s[which]]);
+      const crm = [
+        {
+          tool: 'adicionar_etiqueta' as const,
+          args: { etiqueta: which === 'keep' ? 'VIP' : 'Vips' },
+        },
+        { tool: 'sugerir_etiqueta' as const, args: { etiqueta: 'Atacado' } },
+      ];
+      const call = { ...a.call, offered: ['adicionar_etiqueta', 'sugerir_etiqueta'] };
+      const [add, ask] = crm;
+      if (!add || !ask) throw new Error('writes');
+      const turn = paused(
+        async (tx) => {
+          await lockForWrites(tx, a.ref, crm);
+          expect(await commitCrmCall(tx, a.ref, call, add)).toMatchObject({ ok: true });
+        },
+        (tx) => commitCrmCall(tx, a.ref, call, ask),
+      );
+      await turn.started;
+      const join = inX((tx) => mergeTags(tx, admin, s.pair, s.keep)).catch((e) => e);
+      await soon();
+      turn.go();
+      expect(await turn.done).toMatchObject({ ok: true });
+      const r = await join;
+      if (which === 'keep') expect(r).toMatchObject({ name: 'VIP' });
+      // the contact that got the tag meanwhile was not held: ask again
+      else expect(r).toEqual(code('tags_changed'));
+    },
+  );
+
+  it('a write the AI already did in memory follows the tag that was joined (13)', async () => {
+    const s = await scene();
+    const a = await chat({}, [s.other]);
+    const call = { ...a.call, offered: ['adicionar_etiqueta'] };
+    const args = { etiqueta: 'Vips' };
+    expect(await dryRunCrmTool(app.db, a.ref, call, 'adicionar_etiqueta', args, [])).toMatchObject({
+      ok: true,
+    });
+    await inX((tx) => mergeTags(tx, admin, s.pair, s.keep));
+    const d = { tool: 'adicionar_etiqueta' as const, args };
+    expect(await inX((tx) => commitCrmCall(tx, a.ref, call, d))).toMatchObject({ ok: true });
+    expect(await tagsOn(a.contactId)).toEqual(['VIP']);
+    // not when the agent no longer picks it
+    await system((tx) => tx.update(aiAgents).set({ crm: { fields: [], tags: [] } }));
+    expect(await inX((tx) => commitCrmCall(tx, a.ref, call, d))).toMatchObject({ ok: false });
+  });
+
+  it('joining and deleting the tag at once: one of them answers, no deadlock (13)', async () => {
+    const s = await scene();
+    const [join, drop] = await Promise.allSettled([
+      inX((tx) => mergeTags(tx, admin, s.pair, s.keep)),
+      inX((tx) => deleteTag(tx, s.other, admin)),
+    ]);
+    for (const r of [join, drop]) {
+      if (r.status === 'rejected') expect(['not_found', 'tags_changed']).toContain(r.reason.code);
+    }
+    expect([join, drop].some((r) => r.status === 'fulfilled')).toBe(true);
+  });
+
+  it('a name suggested before somebody created its tag is closed by the join (5, 13)', async () => {
+    const a = await chat();
+    await a.suggest('Vips');
+    await scene();
+    const s = (await list()).pairs[0];
+    const keep = s?.tags.find((t) => t.name === 'VIP')?.id as string;
+    await inX((tx) => mergeTags(tx, admin, s?.id as string, keep));
+    expect((await list()).names).toEqual([]);
+    const b = await chat();
+    expect((await b.suggest('vips')).content).toContain('já existe');
+  });
+
+  it('a flow save that waits for a join sees its result (14)', async () => {
+    const s = await scene();
+    const join = paused(
+      (tx) => mergeTags(tx, admin, s.pair, s.keep),
+      async () => undefined,
+    );
+    await join.started;
+    const save = inX((tx) => assertFlowTags(tx, s.flow, flowWith(s.other))).catch((e) => e);
+    await soon();
+    join.go();
+    await join.done;
+    expect(await save).toEqual(code('invalid_flow'));
   });
 
   it('a flow saved with the tag that went is refused; its other steps are not looked at (14)', async () => {
