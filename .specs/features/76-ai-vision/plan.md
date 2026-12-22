@@ -191,6 +191,10 @@ States: none - a photo's file states (pending, stored, failed) exist already and
 | Paid service   | no       | the connection the agency already pays                                                 |
 | Decisions      | yes      | AD-096                                                                                 |
 
+**Side effects check:** audit sentence, access, error texts, migration, screen, copy, contact data, logs, docs, decisions - the audit sentences need no new text (they do not name fields); nothing new to erase; the LiteLLM question about images is one more request per list of models, so a test that counted requests now counts lists
+
+**Docs check:** user guide, README, architecture, decisions, STATE, AGENTS.md of worker, ai, db and bot-engine - photos in AI answers, ffmpeg's second use, the wait for a photo, the new files
+
 ## Assumptions
 
 none - every product choice is answered below
