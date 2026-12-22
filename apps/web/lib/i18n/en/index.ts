@@ -16,6 +16,7 @@ import { inbox } from './inbox';
 import { knowledge } from './knowledge';
 import { mcp } from './mcp';
 import { numbers } from './numbers';
+import { orders } from './orders';
 import { profile } from './profile';
 import { proposal } from './proposal';
 import { queues } from './queues';
@@ -51,6 +52,7 @@ export const en = {
   knowledge,
   mcp,
   numbers,
+  orders,
   profile,
   proposal,
   queues,

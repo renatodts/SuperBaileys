@@ -20,6 +20,7 @@ export interface RealtimeEvent {
     | 'number'
     | 'contact'
     | 'deal'
+    | 'order'
     | 'history'
     | 'viewing'
     | 'typing';

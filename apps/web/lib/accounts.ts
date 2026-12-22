@@ -342,6 +342,8 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
       });
     case 'contact.create':
       return tr('accounts.whoCreatedAContact', { who });
+    case 'store_order.link':
+      return tr('orders.whoLinked', { who, number: s('number') });
     case 'contact.update':
       return tr('accounts.whoChangedAContact', { who });
     case 'contact.import':

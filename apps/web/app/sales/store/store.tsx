@@ -4,6 +4,7 @@ import { Card, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import type { PickableCompany } from '../../../lib/company-choice';
+import type { OrdersStatus } from '../../../lib/orders';
 import type { StoreQueue } from '../../../lib/sale';
 import {
   checkText,
@@ -15,9 +16,11 @@ import {
   secretLabels,
   storeErrorText,
 } from '../../../lib/store';
+import { useRealtime } from '../../chrome';
 import { useCompanyChoice } from '../../company-choice';
 import { useT } from '../../i18n';
 import { ErrorLine, Hint } from '../../ui';
+import { OrdersCard } from './orders-card';
 import { SalesCard } from './sales-card';
 
 interface Company extends PickableCompany {
@@ -38,6 +41,7 @@ export function StoreSettings({
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies, wanted);
   const [store, setStore] = useState<StoreView | null | undefined>(undefined);
   const [queue, setQueue] = useState<StoreQueue | null>(null);
+  const [orders, setOrders] = useState<OrdersStatus | null>(null);
   const [failed, setFailed] = useState(false);
   const shown = useRef(companyId);
   shown.current = companyId;
@@ -45,12 +49,15 @@ export function StoreSettings({
   const load = useCallback(async () => {
     if (!companyId) return;
     try {
-      const r = await api<{ store: StoreView | null; queue: StoreQueue | null }>(
-        `/stores?companyId=${companyId}`,
-      );
+      const r = await api<{
+        store: StoreView | null;
+        queue: StoreQueue | null;
+        orders: OrdersStatus | null;
+      }>(`/stores?companyId=${companyId}`);
       if (shown.current !== companyId) return;
       setStore(r.store);
       setQueue(r.queue);
+      setOrders(r.orders);
       setFailed(false);
     } catch {
       if (shown.current === companyId) setFailed(true);
@@ -61,6 +68,14 @@ export function StoreSettings({
     setStore(undefined);
     void load();
   }, [load]);
+
+  // 71-store-orders criterion 22: an order just arrived
+  useRealtime(
+    (e) => {
+      if (e.kind === 'order' && e.companyId === companyId) void load();
+    },
+    () => void load(),
+  );
 
   return (
     <>
@@ -95,6 +110,7 @@ export function StoreSettings({
           companyId={companyId}
           store={store}
           queue={queue}
+          orders={orders}
           onStore={(id, s) => {
             // an answer that arrives after the company was changed belongs to the other one
             if (shown.current === id) setStore(s);
@@ -117,12 +133,14 @@ function Connection({
   companyId,
   store,
   queue,
+  orders,
   onStore,
   reload,
 }: {
   companyId: string;
   store: StoreView | null;
   queue: StoreQueue | null;
+  orders: OrdersStatus | null;
   onStore: (companyId: string, s: StoreView) => void;
   reload: () => Promise<void>;
 }) {
@@ -294,6 +312,7 @@ function Connection({
           reload={reload}
         />
       )}
+      {store && <OrdersCard companyId={companyId} store={store} orders={orders} />}
     </>
   );
 }

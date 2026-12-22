@@ -70,6 +70,8 @@ export interface ContactDetail extends ContactItem {
   phoneOfWhatsApp: boolean;
   /** Version of the WhatsApp photo; null = none (61-crm-tools criterion 13). */
   photo: string | null;
+  /** Made by an order of the store (71-store-orders); null: by anything else. */
+  source: 'store' | null;
   conversations: ContactConversation[];
 }
 
@@ -375,6 +377,9 @@ export function activityText(tr: Translate, a: ActivityItem): string {
         : tr('contacts.actornameUpdatedTheContactByCsv', { actorName: a.actorName });
     case 'contact.create':
       return tr('contacts.actornameCreatedTheContact', { actorName: a.actorName });
+    // 71-store-orders criterion 13
+    case 'store_order.link':
+      return tr('orders.linkedHere', { who: a.actorName, number: String(d.number ?? '') });
     // 60-contact-merge criterion 10
     case 'contact.merge': {
       const other = d.other as { name?: string | null; phone?: string | null } | undefined;

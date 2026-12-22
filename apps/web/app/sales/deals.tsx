@@ -278,7 +278,7 @@ export function ContactDeals({
   );
 }
 
-interface PickedContact {
+export interface PickedContact {
   id: string;
   name: string | null;
   customerName?: string | null | undefined;
@@ -471,7 +471,8 @@ export function NewDealDialog({
   );
 }
 
-function ContactPicker({
+/** A contact of the company, by name or phone. */
+export function ContactPicker({
   companyId,
   picked,
   onPick,
