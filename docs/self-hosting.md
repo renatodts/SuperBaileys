@@ -8,6 +8,7 @@ Install SuperBaileys, connect a test number and manage access for yourself, a bu
 | [First conversation](#first-conversation)                               | Work on your own or invite a team          |
 | [Accounts and access](#accounts-and-access)                             | Roles, invitations and the accounts CLI    |
 | [Webhooks and access logs](#webhooks-and-access-logs)                   | Keep webhook addresses out of proxy logs   |
+| [Online stores](#online-stores)                                         | Which stores companies may connect         |
 | [Agency domain (white-label)](#agency-domain-white-label)               | Branding and custom domains                |
 | [WhatsApp numbers (Baileys gateway)](#whatsapp-numbers-baileys-gateway) | Linking, history sync and the WhatsApp CLI |
 | [Go-live check with a real phone](#go-live-check-with-a-real-phone)     | Check a test number before going live      |
@@ -111,6 +112,14 @@ it, and treat old logs as secret. If one leaks, make a new address in the flow's
 On Coolify, set the web application's **Docker Build Stage Target** to `web-coolify` and deploy it.
 That image carries Traefik routes that leave only the webhook addresses out of the access log, on
 every domain. Keep the request path in the log: Coolify's traffic analytics ignores lines without it.
+
+## Online stores
+
+A company admin connects an online store in the panel; the store answers the
+[store contract](store-contract.md). `STORE_MODE` says which ones this install takes: `production`
+(the default) only real stores, `test` only test ones. `STORE_SIM_HOSTS` lists hosts of
+[simulated stores](store-contract.md#simulated-store) and is refused unless `STORE_MODE=test`.
+The secrets of a store are encrypted with `APP_SECRET`: with another one they must be typed again.
 
 ## Agency domain (white-label)
 

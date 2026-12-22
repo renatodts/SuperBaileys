@@ -157,7 +157,7 @@ function invalidItemsText(tr: Translate, body: Record<string, unknown>): string 
     case 'sold_out':
       return tr('store.itemSoldOut', { name });
     case 'short_stock':
-      return tr('store.itemShort', { name, max });
+      return max === 1 ? tr('store.itemShortOne', { name }) : tr('store.itemShort', { name, max });
     case 'value_too_high':
       return tr('store.valueTooHigh');
     default:
@@ -269,7 +269,9 @@ export function productMarks(tr: Translate, item: DealProduct, catalog: StoreCat
   }
   if (!canSell(p)) out.push(stockText(tr, p));
   else if (p.available !== null && p.available < item.quantity) {
-    out.push(tr('store.shortStock', { n: p.available }));
+    out.push(
+      p.available === 1 ? tr('store.shortStockOne') : tr('store.shortStock', { n: p.available }),
+    );
   }
   return out;
 }
