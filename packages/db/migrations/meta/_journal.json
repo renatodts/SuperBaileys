@@ -442,13 +442,6 @@
       "when": 1797972221637,
       "tag": "0062_store_conversation_link",
       "breakpoints": true
-    },
-    {
-      "idx": 63,
-      "version": "7",
-      "when": 1797974970406,
-      "tag": "0063_company_brand",
-      "breakpoints": true
     }
   ]
 }
