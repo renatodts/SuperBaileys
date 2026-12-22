@@ -315,6 +315,7 @@ describe('a sale the store asks for (79-store-sales)', () => {
           items: d.items,
           received: false,
           renewedAt: null,
+          linkSentAt: null,
         },
       },
     });
