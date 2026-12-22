@@ -25,6 +25,8 @@ export const queues: Record<keyof typeof en, string> = {
     'Use um nome de até {queuenamemax} caracteres e um limite de 1 a {maxopenlimit} conversas.',
   editQ: 'Editar {q}',
   deleteTheQueueQItsConversations: 'Excluir a fila {q}? As conversas dela ficam sem fila.',
+  deleteTheQueueUsedByFlows:
+    'Excluir a fila {q}? As conversas dela ficam sem fila. Fluxos que enviam clientes para cá: {flows}. Esses clientes continuam esperando uma pessoa, fora desta fila.',
   editQueue: 'Editar {queue}',
   editShortcut: 'Editar /{shortcut}',
   deleteTheReplyShortcut: 'Excluir a resposta /{shortcut}?',

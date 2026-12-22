@@ -168,3 +168,98 @@ test('who receives by turns has a switch, and reads when they are at the limit (
     await removeQueue(page, id);
   }
 });
+
+test('a flow sends customers to a queue: block, AI chat, "Testar" and the deletion (74-flow-queue-step 1, 2, 11, 13)', async ({
+  page,
+}, info) => {
+  await login(page);
+  const tag = `${info.project.name} ${info.retry}`;
+  const create = async (path: string, data: object) => {
+    const r = await page.request.post(`/api${path}`, {
+      headers: CSRF,
+      data: { companyId: s.companyId, ...data },
+      failOnStatusCode: true,
+    });
+    return ((await r.json()) as { id: string }).id;
+  };
+  const queue = `Suporte fluxo ${tag}`;
+  const queueId = await makeQueue(page, queue);
+  const ai = await create('/ai-agents', { name: `Fila IA ${tag}` });
+  const bot = await create('/bot-agents', { name: `Fila ${tag}` });
+  try {
+    await page.request.patch(`/api/bot-agents/${bot}`, {
+      headers: CSRF,
+      data: {
+        flow: {
+          version: 2,
+          start: 'p',
+          steps: {
+            p: { type: 'question', text: 'Seu nome?', save: { to: 'var', name: 'n' }, next: 'f' },
+            f: { type: 'handoff', text: 'Já chamo alguém' },
+            ia: { type: 'ai', agentId: ai, goal: 'Ajudar', routes: [] },
+          },
+        },
+      },
+      failOnStatusCode: true,
+    });
+    await page.goto(`/bots/${bot}`);
+    const block = page.locator('.react-flow__node[data-id="f"]');
+    await block.click();
+    const handoff = page.getByRole('dialog', { name: 'Transferir para atendente · f' });
+    await handoff.getByRole('combobox', { name: 'Tipo do passo' }).selectOption('queue');
+    const panel = page.getByRole('dialog', { name: 'Transferir para fila · f' });
+    const pick = panel.getByRole('combobox', { name: 'Fila', exact: true });
+    await expect(pick.locator('option:checked')).toHaveText('Escolha');
+    await pick.selectOption({ label: queue });
+    await expect(block).toContainText(queue);
+    await expect(panel.getByLabel('Mensagem antes de transferir')).toHaveValue('Já chamo alguém');
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath('flow-queue-block.png') });
+    await panel.getByRole('button', { name: 'Fechar' }).click();
+
+    await page.getByRole('button', { name: /^Chat com IA · ia/ }).click();
+    const chat = page.getByRole('dialog', { name: 'Chat com IA · ia' });
+    const own = chat.getByRole('combobox', { name: 'Fila do atendente' });
+    await expect(own.locator('option:checked')).toHaveText('Sem fila específica');
+    await own.selectOption({ label: queue });
+    await own.scrollIntoViewIfNeeded();
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath('flow-queue-ai.png') });
+    await chat.getByRole('button', { name: 'Fechar' }).click();
+
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(page.getByText('Salvo.', { exact: true })).toBeVisible();
+    await page
+      .getByRole('toolbar', { name: 'Quadro do fluxo' })
+      .getByRole('button', { name: 'Testar' })
+      .click();
+    const tester = page.getByRole('complementary', { name: 'Testar' });
+    await tester.getByRole('button', { name: 'Começar teste' }).click();
+    await expect(tester).toContainText('Seu nome?');
+    await tester.getByRole('textbox').fill('Bia');
+    await page.keyboard.press('Enter');
+    await expect(tester).toContainText(`transferiu para a fila ${queue}`);
+    await page.screenshot({ path: info.outputPath('flow-queue-tester.png') });
+
+    await page.goto('/team?tab=queues');
+    const area = page.getByRole('region', { name: 'Filas da empresa' });
+    await area.getByRole('combobox', { name: 'Empresa' }).selectOption(s.companyId);
+    await area
+      .getByRole('row', { name: new RegExp(queue) })
+      .getByRole('button', { name: 'Excluir' })
+      .click();
+    const ask = page.getByRole('dialog', { name: 'Excluir' });
+    await expect(ask).toContainText(`Fluxos que enviam clientes para cá: Fila ${tag}.`);
+    await page.screenshot({ path: info.outputPath('flow-queue-delete.png') });
+    await ask.locator('button.danger').click();
+    await expect(area.getByRole('row', { name: new RegExp(queue) })).toHaveCount(0);
+
+    // the block says that its queue is gone
+    await page.goto(`/bots/${bot}`);
+    await expect(block).toContainText('Fila não encontrada');
+  } finally {
+    await page.request.delete(`/api/bot-agents/${bot}`, { headers: CSRF });
+    await page.request.delete(`/api/ai-agents/${ai}`, { headers: CSRF });
+    await removeQueue(page, queueId);
+  }
+});

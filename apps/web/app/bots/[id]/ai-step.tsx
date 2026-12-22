@@ -4,6 +4,7 @@ import { ChipsInput, chipLabels, chipsOf } from '@superbaileys/ui';
 import Link from 'next/link';
 import { AI_TURNS_DEFAULT, type AiRoute, parseFields, type Step } from '../../../lib/bots';
 import { useT } from '../../i18n';
+import { Hint } from '../../ui';
 
 type AiStep = Extract<Step, { type: 'ai' }>;
 type BridgeStep = Extract<Step, { type: 'bridge' }>;
@@ -45,12 +46,62 @@ function StepSelect({
   );
 }
 
+/** A queue of the company (74-flow-queue-step criteria 1, 2). */
+export function QueueSelect({
+  id,
+  label,
+  value,
+  queues,
+  empty,
+  hint,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string | undefined;
+  queues: Choice[];
+  empty: string;
+  hint: string;
+  onChange: (v: string) => void;
+}) {
+  const tr = useT();
+  const gone = !!value && !queues.some((q) => q.id === value);
+  if (queues.length === 0 && !gone) {
+    return (
+      <p className="muted wide">
+        {label}: {tr('flow.noQueueInThisCompany')}{' '}
+        <Link href="/team?tab=queues">{tr('queues.companyQueues')}</Link>.
+      </p>
+    );
+  }
+  return (
+    <label>
+      {label}
+      <select
+        value={value ?? ''}
+        aria-describedby={`${id}-queue-help`}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">{empty}</option>
+        {gone && <option value={value}>{tr('flow.queueNotFound')}</option>}
+        {queues.map((q) => (
+          <option key={q.id} value={q.id}>
+            {q.name}
+          </option>
+        ))}
+      </select>
+      <Hint id={`${id}-queue-help`}>{hint}</Hint>
+    </label>
+  );
+}
+
 /** "Chat com IA" (16-ai-step criteria 1, 2, 36, 40): agent, goal, opening, routes, limits. */
 export function AiStepFields({
   id,
   step,
   ids,
   aiAgents,
+  queues,
   maxMessages,
   onChange,
 }: {
@@ -58,6 +109,7 @@ export function AiStepFields({
   step: AiStep;
   ids: string[];
   aiAgents: Choice[];
+  queues: Choice[];
   maxMessages: number;
   onChange: (s: Step) => void;
 }) {
@@ -195,6 +247,15 @@ export function AiStepFields({
         self={id}
         empty={tr('flow.transferToAttendant')}
         onChange={(v) => onChange({ ...step, noDecision: v || undefined } as AiStep)}
+      />
+      <QueueSelect
+        id={id}
+        label={tr('flow.queueForTheAttendant')}
+        value={step.queueId}
+        queues={queues}
+        empty={tr('flow.queueOfTheNumber')}
+        hint={tr('flow.whereTheCustomerWaitsWhen')}
+        onChange={(v) => onChange({ ...step, queueId: v || undefined } as AiStep)}
       />
       {turns > maxMessages && (
         <p className="step-warn wide" role="status">

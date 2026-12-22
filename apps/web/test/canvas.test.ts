@@ -273,6 +273,7 @@ describe('stepPalette (criterion 6)', () => {
       'Etiqueta',
       'Negócio',
       'Transferir para atendente',
+      'Transferir para fila',
       'Encerrar',
       'Ir para outro bot',
     ]);

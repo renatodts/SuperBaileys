@@ -29,10 +29,11 @@ import {
   type TurnResult,
   type Visit,
   wantsHuman,
+  withStepQueue,
 } from '@superbaileys/bot-engine';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { audit } from './accounts.js';
-import { BRIDGES_MAX, capTurn, endRunsWhere, joinTexts, withOwedDeal } from './bot.js';
+import { BRIDGES_MAX, capTurn, endRunsWhere, joinTexts, queueAtEnd, withOwedDeal } from './bot.js';
 import { buildHttpCall, type PreparedCall } from './bot-http.js';
 import { validReplyDelay } from './bot-say.js';
 import type { Tx } from './client.js';
@@ -51,6 +52,7 @@ import {
   conversations,
   customFields,
   pipelines,
+  queues,
   stages,
   waGroups,
   waNumbers,
@@ -329,6 +331,19 @@ export async function flowRefProblems(
         ).map((p) => p.id)
       : [],
   );
+  const queueIds = steps.flatMap(([, s]) =>
+    (s.type === 'queue' || s.type === 'ai') && s.queueId ? [s.queueId] : [],
+  );
+  const okQueues = new Set(
+    queueIds.length
+      ? (
+          await tx
+            .select({ id: queues.id })
+            .from(queues)
+            .where(and(eq(queues.companyId, companyId), inArray(queues.id, queueIds)))
+        ).map((q) => q.id)
+      : [],
+  );
   const okAgents = new Set(agents.map((a) => a.id));
   const okFlows = new Set(flows.map((f) => f.id).filter((f) => f !== selfId));
   for (const [stepId, s] of steps) {
@@ -336,6 +351,9 @@ export async function flowRefProblems(
       problems.push({ stepId, code: 'missing_agent' });
     if (s.type === 'bridge' && !okFlows.has(s.flowId))
       problems.push({ stepId, code: 'missing_flow' });
+    // 74-flow-queue-step criterion 3
+    if ((s.type === 'queue' || s.type === 'ai') && s.queueId && !okQueues.has(s.queueId))
+      problems.push({ stepId, code: 'missing_queue' });
     // 57-flow-deal-step criterion 4
     if (s.type === 'deal') {
       if (s.agentId && !okAgents.has(s.agentId)) problems.push({ stepId, code: 'missing_agent' });
@@ -682,7 +700,8 @@ export interface SimDeal {
 export interface SimResult {
   replies: string[];
   state: SimState;
-  ended?: { reason: string };
+  /** `queue`: where the conversation would wait (74-flow-queue-step criterion 11). */
+  ended?: { reason: string; queue?: string; queueGone?: true };
   /** The run waits on an `ai` step: the tester calls `simulate-ai` (16-ai-step criterion 32). */
   awaitingAi?: boolean;
   /** The run waits on an `http` step: the tester calls `simulate-http` (51 criterion 20). */
@@ -830,6 +849,8 @@ async function finishSim(
     end = 'limit';
     result = withOwedDeal(result);
   }
+  const queue =
+    end && !result.end?.resolve ? await queueAtEnd(tx, input.companyId, end, result.state) : null;
   return {
     replies,
     state: {
@@ -840,7 +861,14 @@ async function finishSim(
       messagesSent: prev.messagesSent + replies.length,
       ended: !!end,
     },
-    ...(end ? { ended: { reason: end } } : {}),
+    ...(end
+      ? {
+          ended: {
+            reason: end,
+            ...(queue === 'gone' ? { queueGone: true } : queue ? { queue: queue.name } : {}),
+          },
+        }
+      : {}),
     ...(!end && result.awaitAi ? { awaitingAi: true } : {}),
     ...(!end && result.awaitHttp ? await waitingHttp(tx, input, result.state) : {}),
     ...(bridges.length ? { bridges } : {}),
@@ -866,7 +894,7 @@ export async function simulate(tx: Tx, actor: Actor, input: SimInput): Promise<S
       ? {
           texts: [CUSTOMER_ASKED_TEXT],
           effects: [],
-          state: prev.run,
+          state: withStepQueue(flow, prev.run),
           end: { reason: 'customer_asked' as EndReason, resolve: false },
         }
       : first

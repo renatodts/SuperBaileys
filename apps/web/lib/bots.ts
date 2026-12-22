@@ -44,7 +44,10 @@ export type Step =
       routes: AiRoute[];
       maxTurns?: number;
       noDecision?: string;
+      /** Where the customer waits when this chat hands over (74-flow-queue-step). */
+      queueId?: string;
     }
+  | { type: 'queue'; queueId: string; text?: string }
   | { type: 'bridge'; flowId: string }
   | {
       type: 'http';
@@ -165,7 +168,8 @@ export interface SimState {
 export interface SimResult {
   replies: string[];
   state: SimState;
-  ended?: { reason: string };
+  /** `queue`: where the conversation would wait (74-flow-queue-step). */
+  ended?: { reason: string; queue?: string; queueGone?: true };
   awaitingAi?: boolean;
   /** The run waits on a call (51-http-integrations criterion 20). */
   awaitingHttp?: { method: HttpMethod; site: string };
@@ -233,6 +237,7 @@ export const stepLabels = (tr: Translate): Record<StepType, string> => ({
   condition: tr('bots.condition'),
   tag: tr('common.tag'),
   handoff: tr('bots.transferToAttendant'),
+  queue: tr('bots.transferToQueue'),
   end: tr('bots.end'),
   ai: tr('bots.aiChat'),
   bridge: tr('bots.goToAnotherBot'),
@@ -257,6 +262,21 @@ export const endReasons = (tr: Translate): Record<string, string> => ({
   ai_budget: tr('bots.aiTokenLimit'),
   http_error: tr('bots.theHttpRequestFailed'),
 });
+
+/** Why a bot left and the queue it left the conversation in (74-flow-queue-step criterion 10). */
+export function endText(
+  tr: Translate,
+  reason: string,
+  queue: { queueName?: string | undefined; queueGone?: boolean | undefined },
+): string | null {
+  if (queue.queueName && reason === 'handoff') {
+    return tr('bots.transferredToTheQueue', { queue: queue.queueName });
+  }
+  const why = endReasons(tr)[reason];
+  if (!why) return null;
+  if (queue.queueName) return tr('bots.reasonQueue', { reason: why, queue: queue.queueName });
+  return queue.queueGone ? tr('bots.reasonQueueGone', { reason: why }) : why;
+}
 
 /** A row of "Bots > Relatórios" (33-bot-fixes-reports S3); `GET /bot-reports` computes it. */
 export interface BotReportRow {
@@ -340,6 +360,7 @@ export const problemTexts = (tr: Translate): Record<string, string> => ({
   invalid_deal_step: tr('bots.writeTheDealTitleEachText'),
   missing_stage: tr('bots.chooseAPipelineStageThatExists'),
   missing_pipeline: tr('bots.chooseAPipelineThatExists'),
+  missing_queue: tr('bots.chooseAQueueThatExists'),
 });
 
 /** Route names as the model sees them (`route_<name>`): lower case, digits and `_`. */
@@ -429,6 +450,8 @@ export function blankStep(type: StepType, keep?: Step): Step {
       return { type, tagId: '' };
     case 'handoff':
       return { type, text };
+    case 'queue':
+      return { type, queueId: '', text };
     case 'end':
       return { type, text };
     case 'ai':
@@ -484,12 +507,14 @@ export function cleanFlow(flow: Flow): Flow {
   for (const [k, s] of Object.entries(flow.steps)) {
     const c = { ...s } as Record<string, unknown>;
     if ('next' in c && !c.next) delete c.next;
-    if ((s.type === 'handoff' || s.type === 'end') && !(s.text ?? '').trim()) delete c.text;
+    const optionalText = s.type === 'handoff' || s.type === 'queue' || s.type === 'end';
+    if (optionalText && !(s.text ?? '').trim()) delete c.text;
     if (s.type === 'menu' && !(s.invalid ?? '').trim()) delete c.invalid;
     if (s.type === 'end' && !s.resolve) delete c.resolve;
     if (s.type === 'ai') {
       if (!(s.opening ?? '').trim()) delete c.opening;
       if (!s.noDecision) delete c.noDecision;
+      if (!s.queueId) delete c.queueId;
       if (s.maxTurns === undefined || Number.isNaN(s.maxTurns)) delete c.maxTurns;
       c.routes = s.routes.map((r) => {
         const out: AiRoute = { name: r.name.trim(), when: r.when, next: r.next };

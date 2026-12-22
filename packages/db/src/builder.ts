@@ -53,6 +53,7 @@ import {
   companies,
   customFields,
   kbDocuments,
+  queues,
   tags,
   users,
   waGroups,
@@ -295,6 +296,11 @@ export async function builderCatalog(
     stages: funnels.flatMap((f) =>
       f.stages.map((s) => ({ id: s.id, name: s.name, pipelineId: f.id })),
     ),
+    queues: await tx
+      .select({ id: queues.id, name: queues.name })
+      .from(queues)
+      .where(eq(queues.companyId, companyId))
+      .orderBy(sql`lower(${queues.name})`, asc(queues.id)),
     documents: docs.map((d) => d.title),
     numbers: nums.map((n) => n.label),
     credentials: (await listHttpCredentials(tx, a, companyId)).map((c) => ({

@@ -54,6 +54,13 @@ export const flow = {
   goesTo: 'Goes to',
   chooseAStep: 'Choose a step',
   noDecisionGoesTo: 'No decision goes to',
+  queueNotFound: 'Queue not found',
+  noQueueInThisCompany: 'This company has no queue yet. Create one in',
+  ifNobodyIsAvailableTheCustomer:
+    'If nobody is available, the customer waits in the queue. Use the message to tell them what comes next.',
+  queueForTheAttendant: 'Queue for the attendant',
+  queueOfTheNumber: 'No specific queue',
+  whereTheCustomerWaitsWhen: 'Where the customer waits when this chat hands over to a person.',
   transferToAttendant: 'Transfer to attendant',
   textOrVariable: 'Text or variable',
   aiFillsInFromTheConversation: 'AI fills in from the conversation',

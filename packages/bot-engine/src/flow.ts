@@ -64,6 +64,13 @@ const conditionStep = z
   .strict();
 const tagStep = z.object({ type: z.literal('tag'), tagId: z.string().uuid(), next }).strict();
 const handoffStep = z.object({ type: z.literal('handoff'), text: text.optional() }).strict();
+/**
+ * 74-flow-queue-step door 1: hands over to a queue of the inbox. The id is checked by `checkFlow`,
+ * so a queue not chosen yet is a named problem.
+ */
+const queueStep = z
+  .object({ type: z.literal('queue'), queueId: z.string(), text: text.optional() })
+  .strict();
 const aiRoute = z
   .object({
     name: z.string(),
@@ -83,6 +90,8 @@ const aiStep = z
     routes: z.array(aiRoute),
     maxTurns: z.number().int().optional(),
     noDecision: stepId.optional(),
+    /** Where the conversation waits when this chat hands over (74-flow-queue-step). */
+    queueId: z.string().uuid().optional(),
   })
   .strict();
 const bridgeStep = z.object({ type: z.literal('bridge'), flowId: z.string().uuid() }).strict();
@@ -138,6 +147,7 @@ export const stepSchema = z.discriminatedUnion('type', [
   bridgeStep,
   httpStep,
   dealStep,
+  queueStep,
 ]);
 export type AiStep = Extract<Step, { type: 'ai' }>;
 export type AiRoute = AiStep['routes'][number];
@@ -178,7 +188,8 @@ export type ProblemCode =
   | 'credential_host'
   | 'invalid_deal_step'
   | 'missing_stage'
-  | 'missing_pipeline';
+  | 'missing_pipeline'
+  | 'missing_queue';
 
 export interface Problem {
   stepId?: string;
@@ -205,6 +216,7 @@ export function targetsOf(step: Step): string[] {
     case 'http':
       return [step.next, step.error].filter((t) => t !== undefined);
     case 'handoff':
+    case 'queue':
     case 'end':
     case 'bridge':
       return [];
@@ -303,6 +315,9 @@ export function checkFlow(raw: unknown): CheckResult {
     }
     if (step.type === 'http') {
       for (const code of httpStepProblems(step)) problems.push({ stepId: id, code });
+    }
+    if (step.type === 'queue' && !z.string().uuid().safeParse(step.queueId).success) {
+      problems.push({ stepId: id, code: 'missing_queue' });
     }
     if (step.type === 'deal') {
       for (const code of dealStepProblems(step)) problems.push({ stepId: id, code });
