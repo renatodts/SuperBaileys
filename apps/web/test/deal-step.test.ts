@@ -8,11 +8,18 @@ import {
   unreachableSteps,
 } from '../lib/bots';
 import { connect, disconnect, outputsOf, previewOf } from '../lib/canvas';
-import { dealEventText, simDealText } from '../lib/deal-step';
+import { dealEventText, dealFunnel, simDealText, withFunnel, withStage } from '../lib/deal-step';
+import type { Funnel } from '../lib/sales';
 
 // 57-flow-deal-step: the "Negócio" block on the canvas and its words (criteria 1, 2, 12, 13).
 
-const names = { agents: {}, flows: {}, tags: {}, stages: { s1: 'Proposta' } };
+const names = {
+  agents: {},
+  flows: {},
+  tags: {},
+  stages: { s1: 'Proposta' },
+  pipelines: { p1: 'Pós-venda' },
+};
 const deal = (over: Partial<DealStep> = {}): DealStep => ({
   type: 'deal',
   title: { from: 'text', text: 'Pedido' },
@@ -45,6 +52,53 @@ describe('the block (1)', () => {
     expect(previewOf(deal({ title: { from: 'ai' }, stage: { from: 'ai' } }), names)).toBe(
       'Título pela IA · etapa pela IA',
     );
+    // the funnel, unless the picked stage already names it (63-sales-pipelines criterion 15)
+    expect(previewOf(deal({ pipelineId: 'p1' }), names)).toBe('Pedido · Pós-venda');
+    expect(previewOf(deal({ pipelineId: 'p1', stage: { from: 'stage', id: 's1' } }), names)).toBe(
+      'Pedido · Proposta',
+    );
+    expect(previewOf(deal({ pipelineId: 'x' }), names)).toBe('Pedido · Funil não encontrado');
+  });
+});
+
+describe('the funnel of the step (63-sales-pipelines criteria 15, 16)', () => {
+  const funnel = (id: string, isDefault: boolean): Funnel => ({
+    id,
+    name: id,
+    isDefault,
+    stages: [
+      { id: `${id}1`, name: 'Novo' },
+      { id: `${id}2`, name: 'Proposta' },
+    ],
+  });
+  const a = funnel('a', true);
+  const b = funnel('b', false);
+  const at = (id: string) => ({ stage: { from: 'stage' as const, id } });
+
+  it('is the one named, else the picked stage says it, else the default', () => {
+    expect(dealFunnel(deal({ pipelineId: 'b' }), [a, b])).toBe('b');
+    expect(dealFunnel(deal(at('b1')), [a, b])).toBe('b');
+    expect(dealFunnel(deal(), [a, b])).toBe('');
+  });
+
+  it('a picked stage never stays with another or a deleted funnel', () => {
+    expect(withFunnel(deal({ ...at('a1'), pipelineId: 'a' }), 'b')).toEqual(
+      deal({ pipelineId: 'b' }),
+    );
+    expect(withFunnel(deal({ stage: { from: 'ai' } }), 'b')).toEqual(
+      deal({ stage: { from: 'ai' }, pipelineId: 'b' }),
+    );
+    expect(withStage(deal({ pipelineId: 'gone' }), 'a2', [a])).toEqual(deal(at('a2')));
+    expect(withStage(deal({ pipelineId: 'gone' }), 'a2', [a, b])).toEqual(
+      deal({ ...at('a2'), pipelineId: 'a' }),
+    );
+  });
+
+  it('leaving a picked stage keeps its funnel, and a step on the default goes on following it', () => {
+    expect(withStage(deal(at('b2')), '$text', [a, b])).toEqual(
+      deal({ pipelineId: 'b', stage: { from: 'text', text: '' } }),
+    );
+    expect(withStage(withStage(deal(), 'a2', [a, b]), '', [a, b])).toEqual(deal());
   });
 });
 
@@ -58,6 +112,7 @@ describe('what is sent (2)', () => {
           value: { from: 'text', text: ' ' },
           stage: { from: 'text', text: '' },
           agentId: 'ag',
+          pipelineId: '',
           next: '',
         }),
       ),

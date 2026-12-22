@@ -183,8 +183,10 @@ export interface BuilderCatalog {
   mcp: (BuilderMcpPick & { label: string; description: string })[];
   fields: { key: string; label: string; type: string; options: string[] }[];
   tags: { id: string; name: string }[];
-  /** The funnel's stages, in order; the first is where a deal starts. */
-  stages: { id: string; name: string }[];
+  /** The company's funnels, in order (63-sales-pipelines criterion 19). */
+  pipelines: { id: string; name: string; isDefault: boolean }[];
+  /** Every funnel's stages, in order; a funnel's first is where a deal starts. */
+  stages: { id: string; name: string; pipelineId: string }[];
   documents: string[];
   numbers: string[];
   /** The credential vault as names (51-http-integrations criterion 33): never a secret or its parts. */
@@ -204,6 +206,7 @@ export interface Aliases {
   models: Map<string, string>;
   credentials: Map<string, string>;
   stages: Map<string, string>;
+  pipelines: Map<string, string>;
   /** Kinds whose list was cut in the prompt, with the full size. */
   cut: { label: string; total: number }[];
 }
@@ -303,6 +306,7 @@ export function builderView(
       models: number('C', cat.models, pairKey),
       credentials: number('K', cat.credentials, (c) => c.id),
       stages: number('E', cat.stages, (s) => s.id),
+      pipelines: number('V', cat.pipelines, (p) => p.id),
       cut,
     },
   };
@@ -365,6 +369,7 @@ interface NameBook {
   connection: (id: string) => string;
   credential: (id: string) => string;
   stage: (id: string) => string;
+  pipeline: (id: string) => string;
 }
 const GONE = 'item que não existe mais';
 
@@ -377,6 +382,9 @@ function nameBook(cat: BuilderCatalog, draft: BuilderDraft): NameBook {
   const mcp = new Map(cat.mcp.map((p) => [mcpKey(p), p.label]));
   const field = new Map(cat.fields.map((f) => [f.key, f.label]));
   const conn = new Map(cat.models.map((m) => [m.connectionId, m.connection]));
+  // blank for the only funnel: its name is said only when there are several (AD-082)
+  const several = cat.pipelines.length > 1;
+  const pipeline = of(several ? cat.pipelines : cat.pipelines.map((p) => ({ ...p, name: '' })));
   return {
     flow: of(cat.flows),
     agent: of(cat.agents),
@@ -386,7 +394,13 @@ function nameBook(cat: BuilderCatalog, draft: BuilderDraft): NameBook {
     field: (k) => (k === 'nome' ? 'Nome' : (field.get(k) ?? k)),
     connection: (id) => conn.get(id) ?? cat.hiddenNames[id] ?? 'outra conexão',
     credential: of(cat.credentials),
-    stage: of(cat.stages),
+    // the stage's funnel is said only when there are several
+    stage: of(
+      several
+        ? cat.stages.map((s) => ({ id: s.id, name: `${pipeline(s.pipelineId)} · ${s.name}` }))
+        : cat.stages,
+    ),
+    pipeline,
   };
 }
 
@@ -422,9 +436,13 @@ function stepForModel(step: Step, v: BuilderView, draft: BuilderDraft): Record<s
       return step.credentialId
         ? { ...step, credentialId: aliasOr(v.aliases.credentials, step.credentialId) }
         : step;
-    case 'deal':
+    case 'deal': {
+      const { pipelineId, ...rest } = step;
+      // the only funnel has no alias in the prompt
+      const only = v.cat.pipelines.length === 1 && v.cat.pipelines[0]?.id === pipelineId;
       return {
-        ...step,
+        ...rest,
+        ...(pipelineId && !only ? { pipelineId: aliasOr(v.aliases.pipelines, pipelineId) } : {}),
         ...(step.stage?.from === 'stage'
           ? { stage: { from: 'stage', id: aliasOr(v.aliases.stages, step.stage.id) } }
           : {}),
@@ -437,6 +455,7 @@ function stepForModel(step: Step, v: BuilderView, draft: BuilderDraft): Record<s
             }
           : {}),
       };
+    }
     default:
       return step;
   }
@@ -531,6 +550,11 @@ export function builderPrompt(
   draft: BuilderDraft,
   notes: string[] = [],
 ): string {
+  const stagesOf = (pipelineId: string) =>
+    v.cat.stages
+      .filter((s) => s.pipelineId === pipelineId)
+      .map((s) => `${v.aliases.stages.get(s.id)} "${one(s.name, 60)}"`)
+      .join(', ');
   const { cat, aliases } = v;
   const parts = [
     RULES,
@@ -577,10 +601,18 @@ export function builderPrompt(
       'Etiquetas',
       v.tags.map((t) => `${aliases.tags.get(t.id)} "${one(t.name, 60)}"`),
     ),
-    lines(
-      'Etapas do funil',
-      cat.stages.map((s) => `${aliases.stages.get(s.id)} "${one(s.name, 60)}"`),
-    ),
+    cat.pipelines.length > 1
+      ? lines(
+          'Funis de vendas e as etapas de cada um',
+          cat.pipelines.map(
+            (p) =>
+              `${aliases.pipelines.get(p.id)} "${one(p.name, 60)}"${p.isDefault ? ' (padrão)' : ''}: ${stagesOf(p.id) || 'sem etapas'}`,
+          ),
+        )
+      : lines(
+          'Etapas do funil',
+          cat.stages.map((s) => `${aliases.stages.get(s.id)} "${one(s.name, 60)}"`),
+        ),
     lines(
       'Documentos da base de conhecimento',
       v.documents.map((d) => one(d, 120)),
@@ -650,7 +682,7 @@ const STEP_DOC = `Passos: cada um com "id" (letras minúsculas, números, - e _)
 - tag: {tagId:"T1", next}
 - ai: {agentId:"A1" ou "novo:apelido", goal, opening, routes:[{name, when, fields:[{name, about}], next}], maxTurns, noDecision}. name da rota: letras minúsculas, números e _ (nunca "atendente": o cliente sempre pode chamar um atendente).
 - http: {method:"GET"|"POST"|"PUT"|"PATCH"|"DELETE", url, credentialId:"K1", headers:[{name, value}], body, save:[{path, name}], next, error}. Chama outro sistema: url com https; body é um texto JSON (não em GET); save guarda partes da resposta JSON em variáveis (path "pedido.itens.0.nome"); next se der certo, error se der erro. {{variavel}} vale em url (depois do endereço do sistema), headers e body.
-- deal: {title:{from:"text", text} ou {from:"ai", about}, value, stage, agentId, next}. Cria um negócio do cliente no funil de vendas. value (em reais, opcional) tem o mesmo formato de title. stage é {from:"stage", id:"E1"}, ou {from:"text", text} com o nome da etapa, ou {from:"ai", about}; sem stage, vai para a primeira etapa. "ai" deixa a IA achar o dado na conversa, "about" diz o que procurar, e exige agentId ("A1" ou "novo:apelido"). Um dado que já está em variável vai em text, como "Pedido {{produto}}".
+- deal: {title:{from:"text", text} ou {from:"ai", about}, value, pipelineId, stage, agentId, next}. Cria um negócio do cliente no funil de vendas. value (em reais, opcional) tem o mesmo formato de title. stage é {from:"stage", id:"E1"}, ou {from:"text", text} com o nome da etapa, ou {from:"ai", about}; sem stage, vai para a primeira etapa. pipelineId ("V1") escolhe o funil, só quando a empresa tem vários; sem ele, vale o funil da etapa E escolhida ou, sem ela, o padrão. A etapa é sempre do mesmo funil. "ai" deixa a IA achar o dado na conversa, "about" diz o que procurar, e exige agentId ("A1" ou "novo:apelido"). Um dado que já está em variável vai em text, como "Pedido {{produto}}".
 - bridge: {flowId:"F1" ou "novo:apelido"} (continua em outro fluxo)
 - handoff: {text} (chama um atendente)
 - end: {text, resolve} (encerra; resolve true conclui a conversa)
@@ -818,7 +850,7 @@ const STEP_KEYS: Record<Step['type'], string[]> = {
   tag: ['tagId', 'next'],
   ai: ['agentId', 'goal', 'opening', 'routes', 'maxTurns', 'noDecision'],
   bridge: ['flowId'],
-  deal: ['title', 'value', 'stage', 'agentId', 'next'],
+  deal: ['title', 'value', 'pipelineId', 'stage', 'agentId', 'next'],
   http: ['method', 'url', 'credentialId', 'headers', 'body', 'save', 'next', 'error'],
   handoff: ['text'],
   end: ['text', 'resolve'],
@@ -838,6 +870,7 @@ function tidyStep(raw: Record<string, unknown>): Record<string, unknown> | null 
     'body',
     'error',
     'agentId',
+    'pipelineId',
   ])
     if (out[k] === '') delete out[k];
   if ((type === 'handoff' || type === 'end') && out.text === '') delete out.text;
@@ -934,6 +967,7 @@ export function mergeProposal(
     model: reverse(v.aliases.models),
     credential: reverse(v.aliases.credentials),
     stage: reverse(v.aliases.stages),
+    pipeline: reverse(v.aliases.pipelines),
   };
   const known = (m: Map<string, string>) => [...m.keys()].slice(0, 30).join(', ') || 'nenhum';
 
@@ -1067,11 +1101,30 @@ export function mergeProposal(
         if (tidy.type === 'ai') tidy.agentId = ref('agent', tidy.agentId, where);
         if (tidy.type === 'deal') {
           if (tidy.agentId !== undefined) tidy.agentId = ref('agent', tidy.agentId, where);
+          if (tidy.pipelineId !== undefined) {
+            const id = ids.pipeline.get(String(tidy.pipelineId).trim().toUpperCase());
+            if (!id) {
+              errors.push(
+                `${where}: funil "${clip(String(tidy.pipelineId), 60)}" não existe. Existentes: ${known(ids.pipeline)}`,
+              );
+              continue;
+            }
+            // the only funnel is never named in a step: a second one would not change it
+            if (v.cat.pipelines.length > 1) tidy.pipelineId = id;
+            else delete tidy.pipelineId;
+          }
           if (isObj(tidy.stage) && tidy.stage.from === 'stage') {
             const id = ids.stage.get(String(tidy.stage.id).trim().toUpperCase());
             if (!id) {
               errors.push(
                 `${where}: etapa "${clip(String(tidy.stage.id), 60)}" não existe. Existentes: ${known(ids.stage)}`,
+              );
+              continue;
+            }
+            const funnel = v.cat.stages.find((s) => s.id === id)?.pipelineId;
+            if (tidy.pipelineId !== undefined && tidy.pipelineId !== funnel) {
+              errors.push(
+                `${where}: a etapa ${v.aliases.stages.get(id)} não é do funil ${v.aliases.pipelines.get(String(tidy.pipelineId))}`,
               );
               continue;
             }
@@ -1460,6 +1513,9 @@ export function stepText(step: Step, n: NameBook): string {
       return [
         `Título: ${fill(step.title)}`,
         ...(step.value ? [`Valor: ${fill(step.value)}`] : []),
+        ...(step.pipelineId && stage?.from !== 'stage' && n.pipeline(step.pipelineId)
+          ? [`Funil: ${n.pipeline(step.pipelineId)}`]
+          : []),
         `Etapa: ${
           !stage ? 'primeira do funil' : stage.from === 'stage' ? n.stage(stage.id) : fill(stage)
         }`,
@@ -1694,6 +1750,7 @@ export function builderPreview(cat: BuilderCatalog, draft: BuilderDraft): Builde
       if (st.type === 'deal') {
         if (st.agentId) names[st.agentId] = n.agent(st.agentId);
         if (st.stage?.from === 'stage') names[st.stage.id] = n.stage(st.stage.id);
+        if (st.pipelineId) names[st.pipelineId] = n.pipeline(st.pipelineId);
       }
       if (st.type === 'bridge') names[st.flowId] = n.flow(st.flowId);
       if (st.type === 'tag') names[st.tagId] = n.tag(st.tagId);

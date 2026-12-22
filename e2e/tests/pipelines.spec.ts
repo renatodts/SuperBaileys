@@ -232,6 +232,61 @@ test('the chat creates and moves a deal in another funnel (5a, 7, 8)', async ({ 
   }
 });
 
+test('a "Negócio" block picks its funnel and "Testar" says where the deal goes (15, 19)', async ({
+  page,
+}) => {
+  await login(page);
+  const { companyId } = seeded();
+  const second = await post(page, '/pipelines', { companyId, name: 'Renovação' });
+  const bot = await post(page, '/bot-agents', {
+    companyId,
+    name: `Funis ${test.info().project.name}`,
+  });
+  const steps = {
+    oi: { type: 'deal', title: { from: 'text', text: 'Pedido' }, next: 'fim' },
+    fim: { type: 'end' },
+  };
+  await page.request.patch(`/api/bot-agents/${bot.id}`, {
+    headers: CSRF,
+    data: { flow: { version: 2, start: 'oi', steps } },
+    failOnStatusCode: true,
+  });
+  try {
+    await page.goto(`/bots/${bot.id}`);
+    const block = page.locator('.react-flow__node[data-id="oi"]');
+    await block.click();
+    const panel = page.getByRole('dialog', { name: 'Negócio · oi' });
+    const funnel = panel.getByRole('combobox', { name: 'Funil', exact: true });
+    await expect(funnel.locator('option:checked')).toHaveText('Funil padrão');
+    await funnel.selectOption({ label: 'Renovação' });
+    const stage = panel.getByLabel('Etapa do funil');
+    await expect(block).toContainText('Pedido · Renovação');
+    await stage.selectOption({ label: 'Proposta' });
+    await expect(block).toContainText('Pedido · Renovação · Proposta');
+    // the stage leaves with its funnel, and a cleared stage keeps the funnel
+    await funnel.selectOption({ label: 'Funil de vendas' });
+    await expect(stage.locator('option:checked')).toHaveText('Primeira etapa');
+    await funnel.selectOption({ label: 'Renovação' });
+    await stage.selectOption({ label: 'Proposta' });
+    await stage.selectOption({ label: 'Primeira etapa' });
+    await expect(funnel).toHaveValue(second.id);
+    await fits(page);
+    await panel.getByRole('button', { name: 'Fechar' }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(page.getByText('Salvo.', { exact: true })).toBeVisible();
+    await page
+      .getByRole('toolbar', { name: 'Quadro do fluxo' })
+      .getByRole('button', { name: 'Testar' })
+      .click();
+    const tester = page.getByRole('complementary', { name: 'Testar' });
+    await tester.getByRole('button', { name: 'Começar teste' }).click();
+    await expect(tester).toContainText('Criaria o negócio Pedido na etapa Novo do funil Renovação');
+  } finally {
+    await del(page, `/bot-agents/${bot.id}`);
+    await del(page, `/pipelines/${second.id}`);
+  }
+});
+
 test('deal fields: created in Sales, filled on the deal, apart from the contact ones (12-14)', async ({
   page,
 }) => {

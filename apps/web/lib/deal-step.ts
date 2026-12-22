@@ -1,7 +1,7 @@
 // The "Negócio" step (57-flow-deal-step) in words: the canvas block, "Testar" and the history.
 
 import type { DealFill, DealStep } from './bots';
-import { moneyLabel } from './sales';
+import { type Funnel, moneyLabel } from './sales';
 
 /** A deal "Testar" would create. */
 export interface SimDeal {
@@ -70,6 +70,45 @@ const isAi = (f: { from: string } | undefined) => f?.from === 'ai';
 /** Whether a field is left to the AI: only then the step needs an agent (criterion 2). */
 export const dealUsesAi = (s: DealStep): boolean => isAi(s.title) || isAi(s.value) || isAi(s.stage);
 
+export const blankFill = (from: string): DealFill =>
+  from === 'ai' ? { from: 'ai' } : { from: 'text', text: '' };
+
+const funnelOf = (stageId: string, funnels: Funnel[]) =>
+  funnels.find((p) => p.stages.some((s) => s.id === stageId));
+
+/** The funnel of a step: the one named, else its picked stage's; '' = the default (63 criterion 16). */
+export const dealFunnel = (s: DealStep, funnels: Funnel[]): string =>
+  s.pipelineId || (s.stage?.from === 'stage' ? funnelOf(s.stage.id, funnels)?.id : '') || '';
+
+/** Another funnel: a stage picked in the old one leaves, a written one is looked up in the new. */
+export function withFunnel(s: DealStep, id: string): DealStep {
+  const { pipelineId: _old, stage, ...rest } = s;
+  return {
+    ...rest,
+    ...(stage && stage.from !== 'stage' ? { stage } : {}),
+    ...(id ? { pipelineId: id } : {}),
+  };
+}
+
+/**
+ * Another stage: '' (the first), '$text', '$ai' or a stage's id. A picked stage says its own funnel;
+ * leaving it keeps the step in that funnel, unless it is the default, which the step goes on following.
+ */
+export function withStage(s: DealStep, v: string, funnels: Funnel[]): DealStep {
+  const { stage: was, pipelineId, ...rest } = s;
+  if (v && !v.startsWith('$')) {
+    const own = funnels.length > 1 && pipelineId ? funnelOf(v, funnels)?.id : undefined;
+    return { ...rest, ...(own ? { pipelineId: own } : {}), stage: { from: 'stage', id: v } };
+  }
+  const left = was?.from === 'stage' ? funnelOf(was.id, funnels) : undefined;
+  const keep = pipelineId || (left && !left.isDefault ? left.id : '');
+  return {
+    ...rest,
+    ...(keep ? { pipelineId: keep } : {}),
+    ...(v ? { stage: blankFill(v.slice(1)) } : {}),
+  };
+}
+
 /** The step as it is sent: blank optional fields and an agent nobody uses leave (criterion 2). */
 export function cleanDeal(s: DealStep): DealStep {
   const fill = (f: DealFill): DealFill =>
@@ -78,24 +117,36 @@ export function cleanDeal(s: DealStep): DealStep {
       : { from: 'ai', ...(f.about?.trim() ? { about: f.about.trim() } : {}) };
   const blank = (f: { from: string; text?: string } | undefined) =>
     !f || (f.from === 'text' && !(f.text ?? '').trim());
-  const { value, stage, agentId, next, ...rest } = s;
+  const { value, stage, pipelineId, agentId, next, ...rest } = s;
   return {
     ...rest,
     title: fill(s.title),
     ...(value && !blank(value) ? { value: fill(value) } : {}),
     ...(stage && !blank(stage) ? { stage: stage.from === 'stage' ? stage : fill(stage) } : {}),
+    ...(pipelineId ? { pipelineId } : {}),
     ...(agentId && dealUsesAi(s) ? { agentId } : {}),
     ...(next ? { next } : {}),
   };
 }
 
-/** The block's line: title and stage (criterion 1). */
-export function dealPreview(s: DealStep, stages: Record<string, string>): string {
+/**
+ * The block's line: title, funnel and stage (criterion 1). A picked stage already names its funnel;
+ * the only funnel has a blank name in `pipelines`, and none is there before the list arrives.
+ */
+export function dealPreview(
+  s: DealStep,
+  stages: Record<string, string>,
+  pipelines: Record<string, string>,
+): string {
   const show = (f: DealFill, what: string) => (f.from === 'ai' ? `${what} pela IA` : f.text.trim());
   const stage = !s.stage
     ? ''
     : s.stage.from === 'stage'
       ? (stages[s.stage.id] ?? 'Etapa não encontrada')
       : show(s.stage, 'etapa');
-  return [show(s.title, 'Título'), stage].filter(Boolean).join(' · ');
+  const pipeline =
+    s.pipelineId && s.stage?.from !== 'stage' && Object.keys(pipelines).length > 0
+      ? (pipelines[s.pipelineId] ?? 'Funil não encontrado')
+      : '';
+  return [show(s.title, 'Título'), pipeline, stage].filter(Boolean).join(' · ');
 }

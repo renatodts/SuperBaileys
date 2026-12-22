@@ -30,3 +30,17 @@ run, the test chat and the AI fill, late dates by time zone, contact fields unch
 - the board's delayed refetch across a change of funnel (4), and the new deal form without the list of funnels (9)
 - a deal field deletion against a contact merge (8)
 - a dead funnel link while another funnel is remembered
+
+# Review: delivery 2 (flow editor and bot builder)
+
+**Verdict: approve after one fix, no critical finding.** Fresh sub-agent, 2026-12-22.
+
+| #   | Severity | Finding                                                                                           | Fix                                                  |
+| --- | -------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| 1   | medium   | with one funnel left, picking a stage kept the deleted funnel and the step was refused (executed) | a picked stage never keeps another funnel; unit test |
+| 2   | low      | the only funnel left was still named on the block, in the preview and to the model (executed)     | blank for the only one; test                         |
+| 3   | low      | picking and clearing a stage of the default funnel fixed the step to that funnel (executed)       | it goes on following the default; unit test          |
+| 4   | low      | before the funnels were read, a valid one looked gone and a change could lose it (executed)       | the fields wait for the list                         |
+
+Not covered by tests: the panel while the funnels are being read (4), and a builder draft with a
+funnel applied against the database.
