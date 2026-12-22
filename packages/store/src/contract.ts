@@ -106,6 +106,8 @@ export interface SaleWon {
   requestId?: string;
   /** When somebody last asked for a new link: only a change of it renews one that expired. */
   renewedAt: string | null;
+  /** When its link last left by WhatsApp from here; never a reason to renew (81-store-link-sent). */
+  linkSentAt: string | null;
 }
 
 export type SaleEvent =
@@ -315,7 +317,7 @@ export const messageRequestSchema = requestSchema.extend({
   /** Goes exactly as it came. It may open a purchase: never in a log, an error or an event. */
   text: words(4096).refine((s) => s.trim().length > 0),
   purpose: z.enum(MESSAGE_PURPOSES),
-  saleId: orNull(words(200)),
+  saleId: orNull(words(200)).transform((s) => s?.toLowerCase() ?? null),
   orderNumber: orNull(z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)),
 });
 export type MessageRequest = z.infer<typeof messageRequestSchema>;
