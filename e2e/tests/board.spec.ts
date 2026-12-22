@@ -21,7 +21,11 @@ async function setup(page: Page, tag: string) {
   const { otherCompanyId } = seeded();
   const contact = await page.request.post('/api/contacts', {
     headers: CSRF,
-    data: { companyId: otherCompanyId, name: `Cliente ${tag}`, phone: `55119${Date.now() % 1e8}` },
+    data: {
+      companyId: otherCompanyId,
+      name: `Cliente ${tag}`,
+      phone: `55119${String(Date.now()).slice(-8)}`,
+    },
   });
   expect(contact.status(), await contact.text()).toBe(201);
   const contactId = ((await contact.json()) as { id: string }).id;

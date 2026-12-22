@@ -8,7 +8,6 @@ import {
   mediaFetchText,
   mediaStateText,
   numberStatusLabel,
-  uploadKindOf,
   VIEWS,
 } from '../lib/format';
 
@@ -84,14 +83,6 @@ describe('media wording (04-inbox-media)', () => {
     expect(failed?.hint).toMatch(/celular/);
     expect(mediaFetchText({ status: 'failed', canFetch: false })).toBeNull();
     expect(mediaFetchText(null)).toBeNull();
-  });
-
-  it('which kind a picked file is sent as (criterion 15)', () => {
-    expect(uploadKindOf('image/png')).toBe('image');
-    expect(uploadKindOf('image/gif')).toBe('document');
-    expect(uploadKindOf('audio/mpeg')).toBe('audio');
-    expect(uploadKindOf('application/pdf')).toBe('document');
-    expect(uploadKindOf('')).toBe('document');
   });
 
   it('upload errors', () => {

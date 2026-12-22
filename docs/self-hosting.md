@@ -348,6 +348,12 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
     Record a voice note: the header says so. Leave the conversation, wait a minute and write from
     the other phone: the business phone notifies again. Report whether typing showed, and whether the
     phone went quiet while the conversation was open.
+14. Files: from the panel send a photo, a video recorded on an iPhone (`.mov`) and a picture as a
+    sticker, in one press with a text. On the other phone the video plays and shows a picture before
+    it plays, the sticker shows as a sticker, and the text is the photo's caption. Then disconnect
+    the number, send it a photo from the other phone and connect it again: if the photo
+    shows as unavailable, press the button to download it with WhatsApp open on the business phone.
+    Report whether the video played and whether the photo came back.
 
 ## Continuous deployment (Coolify)
 

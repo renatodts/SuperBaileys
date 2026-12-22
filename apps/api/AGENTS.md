@@ -14,7 +14,7 @@ and `pnpm wa`. Browsers never reach it directly: the web app proxies `/api/*` (A
 - `src/realtime.ts` - `GET /events` SSE hub fed by Redis `rt:events`
 - `src/ai-tools-exec.ts`, `src/ai-web-io.ts` - the editor's Test chat runs the same AI tools as the worker
 - `src/ai-mcp-test.ts` - MCP tools in Testar: read-only company tools for real, the rest simulated (AD-052)
-- `src/ffmpeg.ts` - voice note and audio conversion
+- `src/ffmpeg.ts` - voice note, audio, video and sticker conversion
 - `src/pdf-text.ts` + `src/pdf-text.mjs` - PDF text in a child process under `ulimit -d` (AD-053); the `.mjs` is copied to `dist/` by tsup
 - `src/cli/` - `accounts.ts`, `wa.ts` (owner connection, same `@superbaileys/db` functions as routes)
 
@@ -23,7 +23,7 @@ and `pnpm wa`. Browsers never reach it directly: the web app proxies `/api/*` (A
 - AD-017 - browsers only via the web proxy; non-GET needs `x-sb-csrf: 1`
 - AD-018, AD-024 - every route resolves `TenantContext` and reads through `withTenant`; 404 invisible, 403 forbidden
 - AD-016 - publish ids-only realtime events after the commit
-- AD-021 - ffmpeg only here, bounded by `FFMPEG_TIMEOUT_MS` / `FFMPEG_CONCURRENCY`
+- AD-021 - ffmpeg only here, bounded by `FFMPEG_TIMEOUT_MS` / `FFMPEG_CONCURRENCY`; video and stickers have one slot each (AD-077)
 - AD-053 - PDF parsing only in the child process (memory cap, 20 s, one at a time), never in the api process
 - AD-025 - audit row in the same transaction as the change
 - AD-034, AD-038 - outbound AI calls only through `@superbaileys/ai`

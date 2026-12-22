@@ -34,7 +34,10 @@ How the panel's code is put together; look, focus, keyboard and tooltips are in 
   list that realtime refreshes reloads pages 1..n and replaces itself, dropping answers older than
   the latest request (`useContactDeals` in `app/sales/deals.tsx`, 32-chat-deals-ids).
 - Each send route keeps its own `clientMessageId`; only a retry of the same text or the same
-  attachment after a 5xx or a network error reuses one (`SendIds` in `lib/composer.ts`).
+  attachment after a 5xx or a network error reuses one (`SendIds` in `lib/composer.ts`,
+  `Outbox` in `lib/outbox.ts` for files).
+- Work that must survive opening another conversation (files attached, a batch being sent) lives in
+  the inbox, not in `Chat`, which is remounted per conversation (`lib/outbox.ts`, AD-077).
 
 ## Texts
 

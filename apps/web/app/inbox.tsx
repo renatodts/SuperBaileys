@@ -1,8 +1,23 @@
 'use client';
 
 import { Menu, type MenuItem, Switch } from '@superbaileys/ui';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { flushSync } from 'react-dom';
+import {
+  acceptFiles,
+  attachBlock,
+  batchText,
+  droppedFiles,
+  hasFiles,
+  pasteAttaches,
+} from '../lib/attachments';
 import { resolveChoice } from '../lib/bots';
 import { ApiError, api, uploadFile } from '../lib/client';
 import {
@@ -31,7 +46,6 @@ import {
   STATUS_LABEL,
   timeLabel,
   UPLOAD_MAX_BYTES,
-  uploadKindOf,
   VIEWS,
 } from '../lib/format';
 import {
@@ -44,7 +58,16 @@ import {
   mentionSegments,
   type PickedMention,
   participantsLabel,
+  picksIn,
 } from '../lib/groups';
+import {
+  type Draft,
+  inFront,
+  Outbox,
+  type OutboxDeps,
+  type OwnText,
+  type Words,
+} from '../lib/outbox';
 import { typesToCustomer } from '../lib/own-typing';
 import {
   fullText,
@@ -96,6 +119,7 @@ import type {
 } from '../lib/types';
 import { typingText, viewersText } from '../lib/viewing';
 import { browserVoiceDeps, VoiceSession } from '../lib/voice';
+import { AttachmentList } from './attachment-list';
 import { useChatPresence } from './chat-presence';
 import { NumbersBanner, type RealtimeEvent, TopBar, useNumbers, useRealtime } from './chrome';
 import { ContactPanel } from './contacts/panel';
@@ -122,6 +146,36 @@ const PRIMARY_TIP = {
   'send-voice': { label: 'Enviar áudio', shortcut: 'send-voice' },
   note: { label: 'Salvar nota', shortcut: 'send' },
 } as const;
+
+/** The requests of a batch of files (59-inbox-media-v2 criteria 13-15). */
+const outboxDeps: OutboxDeps<TimelineItem> = {
+  upload: (conversationId, file, send) =>
+    uploadFile(`/conversations/${conversationId}/media`, file, {
+      kind: send.as,
+      clientMessageId: send.clientMessageId,
+      ...(file.name ? { fileName: file.name.slice(0, 200) } : {}),
+      ...(send.caption ? { caption: send.caption.text } : {}),
+      ...(send.caption?.mentions.length ? { mentions: send.caption.mentions.join(',') } : {}),
+      ...(send.caption?.mentionAll ? { mentionAll: '1' } : {}),
+      ...(send.quote ? { quotedMessageId: send.quote.id } : {}),
+    }),
+  postText: (conversationId, words, quote) =>
+    api(`/conversations/${conversationId}/messages`, {
+      method: 'POST',
+      body: {
+        text: words.text,
+        clientMessageId: words.clientMessageId,
+        ...(quote ? { quotedMessageId: quote.id } : {}),
+        ...(words.mentions.length ? { mentions: words.mentions } : {}),
+        ...(words.mentionAll ? { mentionAll: true } : {}),
+      },
+    }),
+  explain: (err) =>
+    err instanceof ApiError
+      ? errorText(err.code, err.body.ownerName as string | undefined)
+      : errorText(undefined),
+};
+const NO_DRAFTS: Draft<TimelineItem>[] = [];
 
 type Detail = ConversationItem & {
   canAct: CanAct;
@@ -156,6 +210,33 @@ export function Inbox({ me }: { me: Me }) {
   }, [selected]);
   const { numbers, reload: reloadNumbers } = useNumbers();
   const chatRef = useRef<ChatHandle | null>(null);
+  // Files attached and being sent, per conversation: above the open one, so a batch goes on when
+  // the person opens another (59-inbox-media-v2 criterion 21).
+  const [outbox] = useState(() => new Outbox<TimelineItem>(outboxDeps));
+  const drafts = useSyncExternalStore(outbox.subscribe, outbox.list, () => NO_DRAFTS);
+  const stopped = drafts.filter((d) => d.unseen && d.id !== selected);
+  useEffect(() => {
+    const ask = (e: BeforeUnloadEvent) => {
+      if (outbox.hasWork()) e.preventDefault();
+    };
+    // a file dropped beside the conversation would make the browser leave the page (criterion 19)
+    const over = (e: DragEvent) => {
+      if (e.defaultPrevented || !hasFiles(e.dataTransfer)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+    };
+    const drop = (e: DragEvent) => {
+      if (hasFiles(e.dataTransfer)) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', ask);
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('beforeunload', ask);
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('drop', drop);
+    };
+  }, [outbox]);
   const [help, setHelp] = useState(false);
   const helpReturn = useRef<Element | null>(null);
   const openHelp = useCallback(() => {
@@ -313,6 +394,16 @@ export function Inbox({ me }: { me: Me }) {
     <div className="app">
       <TopBar me={me} current="inbox" />
       <NumbersBanner numbers={numbers} />
+      {stopped.map((d) => (
+        <div className="banner" role="alert" key={d.id}>
+          <span>
+            Nem tudo foi enviado para {d.name}. {d.error}
+          </span>
+          <button type="button" onClick={() => setSelected(d.id)}>
+            Abrir conversa
+          </button>
+        </div>
+      ))}
       <div className={`inbox${selected ? ' has-chat' : ''}`}>
         <section className="list" aria-label="Conversas">
           <div className="filters">
@@ -471,8 +562,9 @@ export function Inbox({ me }: { me: Me }) {
             botPref={botPref}
             onBotPrefChange={setBotPref}
             handle={chatRef}
-            draft={draft.current?.id === selected ? draft.current : null}
+            carried={draft.current?.id === selected ? draft.current : null}
             onMoved={moveTo}
+            outbox={outbox}
             onShowShortcuts={openHelp}
             onBack={() => setSelected(null)}
             onChanged={() => void loadList()}
@@ -505,8 +597,9 @@ function Chat({
   botPref,
   onBotPrefChange,
   handle,
-  draft,
+  carried,
   onMoved,
+  outbox,
   onShowShortcuts,
   onBack,
   onChanged,
@@ -520,8 +613,9 @@ function Chat({
   onBotPrefChange: (v: BotOnResolve) => void;
   handle: React.RefObject<ChatHandle | null>;
   /** What was being written in the conversation that was joined into this one. */
-  draft: { text: string; note: boolean } | null;
+  carried: { text: string; note: boolean } | null;
   onMoved: (id: string, text: string, note: boolean) => void;
+  outbox: Outbox<TimelineItem>;
   onShowShortcuts: () => void;
   onBack: () => void;
   onChanged: () => void;
@@ -534,8 +628,8 @@ function Chat({
   const phone = usePhone();
   const [dealsOpen, setDealsOpen] = useState(false);
   const [dealsCount, setDealsCount] = useState(0);
-  const [text, setText] = useState(draft?.text ?? '');
-  const [noteMode, setNoteMode] = useState(draft?.note ?? false);
+  const [text, setText] = useState(carried?.text ?? '');
+  const [noteMode, setNoteMode] = useState(carried?.note ?? false);
   const written = useRef({ text, noteMode });
   written.current = { text, noteMode };
   const [replyTo, setReplyTo] = useState<TimelineItem | null>(null);
@@ -645,13 +739,14 @@ function Chat({
       } catch (err) {
         const to = err instanceof ApiError && err.status === 404 ? err.body.movedTo : undefined;
         if (typeof to === 'string') {
+          outbox.move(id, to);
           onMoved(to, written.current.text, written.current.noteMode);
           return;
         }
         setError(err instanceof ApiError ? errorText(err.code) : errorText(undefined));
       }
     },
-    [id, onMoved],
+    [id, onMoved, outbox],
   );
 
   // The tab becoming visible again counts as reading (criterion 16).
@@ -822,65 +917,134 @@ function Chat({
   const sending = useRef(false);
   // the text of a send that failed with a 5xx or a network error, retried as it was
   const failedText = useRef<string | null>(null);
-  const [file, setFile] = useState<File | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
 
-  function pickFile(f: File | null) {
-    // a new attachment is a new message: never reuse the id of what was there (break H4)
-    sendIds.current.dropFile();
-    setError(null);
-    if (f && f.size > UPLOAD_MAX_BYTES) {
-      setError('Arquivo acima de 16 MB');
-      setFile(null);
-    } else {
-      setFile(f);
+  // The files of this conversation (59-inbox-media-v2): the list and the batch live in the outbox.
+  const draft = useSyncExternalStore(
+    outbox.subscribe,
+    () => outbox.get(id),
+    () => undefined,
+  );
+  const files = draft?.files ?? [];
+  const batch = draft?.sending ?? null;
+  const accepted = draft?.accepted ?? 0;
+  const lastAccepted = useRef(accepted);
+  useEffect(() => {
+    if (lastAccepted.current === accepted) return;
+    lastAccepted.current = accepted;
+    onChanged();
+    void refresh();
+  });
+  // a file whose answer was lost leaves the list once the timeline shows it (criterion 15)
+  const running = batch !== null;
+  useEffect(() => {
+    if (running || !messages) return;
+    outbox.settle(id, new Set(messages.flatMap((m) => m.clientMessageId ?? [])));
+  }, [outbox, id, messages, running]);
+  const unseen = draft?.unseen ?? false;
+  useEffect(() => {
+    if (unseen) outbox.seen(id);
+  }, [outbox, id, unseen]);
+  // Text, quote and id that come back from the batch; never into an internal note.
+  const returned = draft?.returned ?? null;
+  useLayoutEffect(() => {
+    if (!returned || noteMode) return;
+    const back = outbox.takeReturned(id);
+    if (!back) return;
+    setText((cur) => inFront(back.text, cur));
+    picked.current = [...back.picks, ...picked.current];
+    if (back.quote) setReplyTo((cur) => cur ?? back.quote);
+    if (back.retry) {
+      sendIds.current.keepText(back.retry.clientMessageId);
+      failedText.current = back.retry.text;
     }
-    if (fileInput.current) fileInput.current.value = '';
+  }, [outbox, id, returned, noteMode]);
+  // leaving with files here keeps the text typed beside them
+  const typed = useRef('');
+  typed.current = noteMode ? '' : text;
+  useEffect(
+    () => () => {
+      const failed = failedText.current;
+      const retry =
+        failed === null ? null : { text: failed, clientMessageId: sendIds.current.text(true) };
+      outbox.keepText(id, typed.current, picked.current, retry);
+    },
+    [outbox, id],
+  );
+
+  /** Adds files that were picked, pasted or dropped, or says why not (criteria 12, 17, 18). */
+  function attach(list: File[], folders = 0) {
+    if (!detail || (!list.length && !folders)) return;
+    const block = attachBlock({
+      noteMode,
+      canReply: detail.canAct.reply && !groupBlock(detail.group ?? null),
+      recording: recorder !== 'idle',
+      sending: busy || !!outbox.get(id)?.sending,
+      dialog: dialogOpen(),
+    });
+    if (block) {
+      if (block.line) setError(block.line);
+      return;
+    }
+    setError(null);
+    const r = acceptFiles(outbox.get(id)?.files.length ?? 0, list, folders);
+    outbox.add(id, conversationLabel(detail), r.files, r.message);
+    focusBox();
   }
 
-  /** Uploads a file or a voice note; returns whether it was accepted (criteria 16, 21, 22). */
-  async function sendFile(
-    blob: Blob,
-    kind: 'image' | 'audio' | 'document' | 'voice',
-    extra: { fileName?: string; caption?: string; mentions?: string; mentionAll?: string },
-    opts: { to?: string; onAccepted?: () => void; refresh?: boolean } = {},
-  ): Promise<boolean> {
-    const conversationId = opts.to ?? id;
-    // its own id, never a failed text's; the same attachment after a 5xx keeps it (32: 5, 6)
+  // Dragging files over the conversation (criterion 18). `dragleave` also fires between two
+  // elements inside it, so the overlay goes only when no `dragover` follows.
+  const [dragging, setDragging] = useState(false);
+  const dragEnd = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function dragOver(e: React.DragEvent) {
+    if (!hasFiles(e.dataTransfer)) return;
+    e.preventDefault();
+    if (dragEnd.current) clearTimeout(dragEnd.current);
+    dragEnd.current = null;
+    e.dataTransfer.dropEffect = 'copy';
+    if (mayAttach !== dragging) setDragging(mayAttach);
+  }
+  function dragLeave() {
+    if (dragEnd.current) clearTimeout(dragEnd.current);
+    dragEnd.current = setTimeout(() => setDragging(false), 120);
+  }
+  function dropFiles(e: React.DragEvent) {
+    if (!hasFiles(e.dataTransfer)) return;
+    e.preventDefault();
+    setDragging(false);
+    const d = droppedFiles(e.dataTransfer);
+    attach(d.files, d.folders);
+  }
+
+  /** Uploads a voice note recorded for the conversation `to` (criteria 16, 21, 22 of 04). */
+  async function sendVoiceNote(blob: Blob, to: string): Promise<void> {
+    // its own id, never a failed text's (32: 5)
     const clientMessageId = sendIds.current.file(blob);
+    outbox.clearError(id);
     sending.current = true;
     setBusy(true);
     setError(null);
     let ok = false;
     try {
-      await uploadFile(`/conversations/${conversationId}/media`, blob, {
-        kind,
+      await uploadFile(`/conversations/${to}/media`, blob, {
+        kind: 'voice',
         clientMessageId,
-        ...(extra.fileName ? { fileName: extra.fileName.slice(0, 200) } : {}),
-        ...(extra.caption ? { caption: extra.caption.slice(0, 1024) } : {}),
-        ...(extra.mentions ? { mentions: extra.mentions } : {}),
-        ...(extra.mentionAll ? { mentionAll: extra.mentionAll } : {}),
         ...(replyTo ? { quotedMessageId: replyTo.id } : {}),
       });
       sendIds.current.fileDone(blob, false);
       setReplyTo(null);
-      // the attachment leaves before the composer is free, or a press would send it again
-      opts.onAccepted?.();
       onChanged();
       ok = true;
     } catch (err) {
       sendIds.current.fileDone(blob, keepIdAfter(err));
-      if (err instanceof ApiError) {
-        setError(errorText(err.code, err.body.ownerName as string | undefined));
-      } else setError(errorText(undefined));
+      setError(outboxDeps.explain(err));
     } finally {
       // the composer is free once the api answered, not after the refresh (31-enter-race 3)
       sending.current = false;
       flushSync(() => setBusy(false));
       focusBox('if-allowed');
     }
-    if (ok && opts.refresh !== false) await refresh();
-    return ok;
+    if (ok) await refresh();
   }
 
   // The voice note behind the primary button (10-chat-voice-deals S1): recorded for this
@@ -889,7 +1053,7 @@ function Chat({
   const [seconds, setSeconds] = useState(0);
   const voice = useRef<VoiceSession | null>(null);
   const sendVoice = useRef<(blob: Blob, to: string) => void>(() => {});
-  sendVoice.current = (blob, to) => void sendFile(blob, 'voice', {}, { to });
+  sendVoice.current = (blob, to) => void sendVoiceNote(blob, to);
   useEffect(() => {
     const v = new VoiceSession(browserVoiceDeps(), {
       onChange: setRecorder,
@@ -909,12 +1073,17 @@ function Chat({
     return () => clearInterval(t);
   }, [recorder]);
 
-  const action = composerAction({ noteMode, text, hasFile: !!file, recorder });
+  const action = composerAction({
+    noteMode,
+    text,
+    hasFile: files.length > 0 || running,
+    recorder,
+  });
   // Replies blocked in a group the number left or where only admins write; notes stay (20, 34).
   const blocked = groupBlock(detail?.group ?? null);
   const primaryDisabled = composerDisabled({
     action,
-    busy,
+    busy: busy || running,
     canReply: !!detail?.canAct.reply && !blocked,
     text,
     recorder,
@@ -944,6 +1113,15 @@ function Chat({
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
   });
+  // the batch ended: show what it sent, and give the cursor back
+  const wasRunning = useRef(running);
+  useEffect(() => {
+    if (wasRunning.current === running) return;
+    wasRunning.current = running;
+    if (running) return;
+    void refresh();
+    focusBox('if-allowed');
+  }, [running, refresh, focusBox]);
   // recording: the primary button ("Enviar") takes focus so Enter sends; afterwards the box
   const wasRecording = useRef(false);
   useEffect(() => {
@@ -987,47 +1165,11 @@ function Chat({
   async function send() {
     // the box stays editable while sending: Enter during a send starts nothing (criterion 2 of
     // 17, 31-enter-race criterion 3)
-    if (recorder !== 'idle' || busy || sending.current) return;
+    if (recorder !== 'idle' || busy || sending.current || outbox.get(id)?.sending) return;
     if (heldBySlash()) return;
     const hasText = !!text.trim();
-    if (file && !noteMode) {
-      const kind = uploadKindOf(file.type);
-      if (kind !== 'audio') {
-        const raw = text.trim();
-        const enc = isGroup ? encodeMentions(raw, picked.current) : null;
-        // the caption leaves the box at the press, like a text (31-enter-race criterion 1)
-        const taken = text;
-        if (taken) flushSync(() => setText(''));
-        const ok = await sendFile(
-          file,
-          kind,
-          {
-            fileName: file.name,
-            caption: enc ? enc.text : raw,
-            ...(enc?.mentions.length ? { mentions: enc.mentions.join(',') } : {}),
-            ...(enc?.mentionAll ? { mentionAll: '1' } : {}),
-          },
-          { onAccepted: () => setFile(null) },
-        );
-        if (!ok && taken) flushSync(() => setText((cur) => restoreText(taken, cur)));
-        return;
-      }
-      // an audio file has no caption: what was typed goes as its own message after it, and
-      // leaves the box at the press too
-      const pick = hasText ? takeText(text, failedText.current) : null;
-      if (pick) flushSync(() => setText(pick.rest));
-      // no refresh in between: the text's send takes the composer before any key is handled
-      const ok = await sendFile(
-        file,
-        kind,
-        { fileName: file.name },
-        { onAccepted: () => setFile(null), refresh: !pick },
-      );
-      if (!ok) {
-        if (pick) flushSync(() => setText((cur) => restoreText(pick.taken, cur)));
-        return;
-      }
-      if (pick) await postText(pick);
+    if (files.length && !noteMode) {
+      sendBatch();
       return;
     }
     if (!hasText) return;
@@ -1039,12 +1181,56 @@ function Chat({
     await postText(pick);
   }
 
+  /** Sends the files, with the text as a caption or after them (59-inbox-media-v2 criterion 13). */
+  function sendBatch() {
+    if (!detail) return;
+    const words = (taken: string, posted: string): Words => ({
+      taken,
+      picks: picked.current,
+      ...(isGroup
+        ? encodeMentions(posted, picked.current)
+        : { text: posted, mentions: [], mentionAll: false }),
+    });
+    const whole = text.trim() ? words(text, text.trim()) : null;
+    const pick = takeText(text, failedText.current);
+    let caption: Words | null = null;
+    let own: OwnText | null = null;
+    let rest = whole ? '' : text;
+    // a text whose answer was lost may be with the customer already: it only goes again as itself
+    if (whole && !pick.retry && outbox.carriesText(id, whole.text)) caption = whole;
+    else if (whole) {
+      rest = pick.rest;
+      own = {
+        ...words(pick.taken, pick.posted),
+        posted: pick.posted,
+        clientMessageId: sendIds.current.text(pick.retry),
+        retry: pick.retry,
+      };
+    }
+    if (whole) {
+      // the batch holds the text and its id from here; what does not go comes back with them
+      picked.current = picksIn(rest, picked.current);
+      failedText.current = null;
+      sendIds.current.textDone(false);
+    }
+    const quote = replyTo;
+    // it leaves the box at the press, like any text (31-enter-race criterion 1)
+    flushSync(() => {
+      setText(rest);
+      setReplyTo(null);
+      setError(null);
+    });
+    void outbox.start(id, conversationLabel(detail), { caption, own, quote });
+    focusBox('if-allowed');
+  }
+
   /** Posts a text already taken out of the box; a failure puts it back (31-enter-race 2). */
   async function postText(pick: ReturnType<typeof takeText>) {
     const clientMessageId = sendIds.current.text(pick.retry);
     failedText.current = null;
     const posted = pick.posted;
     const sentPicks = picked.current;
+    outbox.clearError(id);
     const encoded =
       isGroup && !noteMode
         ? encodeMentions(posted, sentPicks)
@@ -1068,7 +1254,10 @@ function Chat({
         },
       });
       // mentions picked while the request ran belong to the next message
-      picked.current = picked.current.filter((m) => !sentPicks.includes(m));
+      picked.current = [
+        ...picksIn(pick.rest, sentPicks),
+        ...picked.current.filter((m) => !sentPicks.includes(m)),
+      ];
       setReplyTo(null);
       sendIds.current.textDone(false);
       onChanged();
@@ -1102,6 +1291,8 @@ function Chat({
           !(detail?.status === 'waiting' && q.id === detail.queue?.id),
       )
     : [];
+  const mayAttach =
+    !noteMode && !!can?.reply && !blocked && recorder === 'idle' && !busy && !running;
   const boxDisabled = recorder !== 'idle' || (!noteMode && (!can?.reply || !!blocked));
   // the customer sees "typing…" while a message is written here (AD-078)
   const ownTyping = useOwnTyping(id, typesToCustomer(text, noteMode, boxDisabled));
@@ -1166,10 +1357,10 @@ function Chat({
   workRef.current = () =>
     canSwitchConversation({
       text,
-      hasFile: !!file,
+      hasFile: files.length > 0,
       replying: !!replyTo && !noteMode,
       recording: recorder !== 'idle',
-      sending: sending.current,
+      sending: sending.current || running,
     });
 
   // opening the conversation on a desktop puts the cursor in the box (criterion 4)
@@ -1203,7 +1394,7 @@ function Chat({
       }
     } else if (id === 'attach') {
       e.preventDefault();
-      if (!noteMode && recorder === 'idle' && !busy && can?.reply) fileInput.current?.click();
+      if (mayAttach) fileInput.current?.click();
     } else if (id === 'focus-box') {
       e.preventDefault();
       focusBox();
@@ -1286,7 +1477,20 @@ function Chat({
   const viewing = viewersText(presence.viewers.map((v) => v.name));
 
   return (
-    <section className="chat" aria-label="Conversa">
+    <section
+      className="chat"
+      aria-label="Conversa"
+      onDragEnter={dragOver}
+      onDragOver={dragOver}
+      onDragLeave={dragLeave}
+      onDrop={dropFiles}
+    >
+      {dragging && (
+        <div className="drop-here" aria-hidden="true">
+          <Icon name="attach" size={28} />
+          <strong>Solte para anexar</strong>
+        </div>
+      )}
       <header>
         <button type="button" className="back" onClick={onBack}>
           <Icon name="back" />
@@ -1447,9 +1651,9 @@ function Chat({
             O cliente vê "digitando…"
           </p>
         )}
-        {error && (
+        {(error || draft?.error) && (
           <p className="error" role="alert">
-            {error}
+            {error ?? draft?.error}
           </p>
         )}
         {replyTo && !noteMode && (
@@ -1536,6 +1740,11 @@ function Chat({
           }
           value={text}
           maxLength={4096}
+          onPaste={(e) => {
+            if (!pasteAttaches(e.clipboardData)) return;
+            e.preventDefault();
+            attach(Array.from(e.clipboardData.files));
+          }}
           onChange={(e) => {
             setText(e.target.value);
             ownTyping.keystroke();
@@ -1600,22 +1809,25 @@ function Chat({
           }}
           disabled={boxDisabled}
         />
-        {file && !noteMode && (
-          <div className="attachment">
-            <span>
-              <Icon name="attach" /> {file.name} · {fileSize(file.size)}
-            </span>
-            <button
-              type="button"
-              className="link"
-              onClick={() => {
-                pickFile(null);
-                focusBox();
-              }}
-            >
-              remover
-            </button>
-          </div>
+        {batch && (
+          <p className="batch" role="status">
+            {batchText(batch)}
+          </p>
+        )}
+        {files.length > 0 && !noteMode && (
+          <AttachmentList
+            files={files}
+            disabled={running}
+            onSendAs={(key, as) => {
+              // focus stays on the choice: the arrow keys change it one step at a time
+              outbox.setAs(id, key, as);
+            }}
+            onRemove={(key) => {
+              setError(null);
+              outbox.remove(id, key);
+              focusBox();
+            }}
+          />
         )}
         <div className="bar">
           {!noteMode && recorder === 'idle' && (
@@ -1624,10 +1836,13 @@ function Chat({
                 ref={fileInput}
                 type="file"
                 hidden
-                aria-label="Arquivo"
+                multiple
+                aria-label="Arquivos"
                 onChange={(e) => {
-                  pickFile(e.target.files?.[0] ?? null);
-                  focusBox();
+                  const picks = Array.from(e.target.files ?? []);
+                  // the same file may be picked again after it was removed
+                  e.target.value = '';
+                  attach(picks);
                 }}
               />
               <Tip label="Anexar arquivo" shortcut="attach">
@@ -1635,7 +1850,7 @@ function Chat({
                   type="button"
                   aria-label="Anexar arquivo"
                   aria-keyshortcuts={ariaKeys('attach')}
-                  disabled={busy || !can?.reply || !!blocked}
+                  disabled={!mayAttach}
                   onClick={() => fileInput.current?.click()}
                 >
                   <Icon name="attach" />

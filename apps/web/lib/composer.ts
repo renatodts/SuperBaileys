@@ -106,6 +106,11 @@ export class SendIds {
     if (!keep) this.textId = null;
   }
 
+  /** A text a batch of files gave back after no answer: its retry keeps the id (59: 13). */
+  keepText(id: string): void {
+    this.textId = id;
+  }
+
   /** The id of an upload of `blob`; the same attachment after a kept failure gets its id back. */
   file(blob: Blob): string {
     if (this.fileId?.of !== blob) this.fileId = { of: blob, id: this.newId() };
@@ -115,11 +120,6 @@ export class SendIds {
   /** After an upload: `keep` when it failed with a 5xx or a network error. */
   fileDone(blob: Blob, keep: boolean): void {
     if (!keep || this.fileId?.of !== blob) this.fileId = null;
-  }
-
-  /** A new attachment was picked or removed: never reuse the old one's id (04 break H4). */
-  dropFile(): void {
-    this.fileId = null;
   }
 }
 
