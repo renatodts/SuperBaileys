@@ -307,6 +307,39 @@ describe('images in a turn (76-ai-vision criteria 7, 8)', () => {
     });
   });
 
+  it('failing on the last call or past the deadline, it is still asked once without them (7)', async () => {
+    const tool = answer([{ name: 'calculadora', id: 'k' }]);
+    const refuses = () =>
+      provider.on('/chat/completions', (q) => {
+        const calls = provider.requests.length;
+        if (!q.body.includes('image_url')) return answer([], 'Me conta mais') as never;
+        return (calls < 3 ? tool : { status: 500, json: {} }) as never;
+      });
+    const lateBy = [
+      { limits: { toolCalls: 8, modelCalls: 3, deadlineMs: 60_000 } },
+      { now: () => (provider.requests.length < 3 ? 0 : 61_000) },
+    ];
+    for (const late of lateBy) {
+      provider.requests.length = 0;
+      refuses();
+      expect(await run(late)).toMatchObject({
+        kind: 'answer',
+        calls: 4,
+        imagesDropped: true,
+        answer: { text: 'Me conta mais' },
+      });
+      const last = JSON.parse(provider.requests[3]?.body ?? '{}');
+      expect(last.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
+        'route_fim',
+      ]);
+    }
+    // and only once: a second failure there ends the turn
+    provider.requests.length = 0;
+    provider.on('/chat/completions', { status: 500, json: {} });
+    const limits = { toolCalls: 8, modelCalls: 1, deadlineMs: 60_000 };
+    expect(await run({ limits })).toMatchObject({ kind: 'error', calls: 2 });
+  });
+
   it('a refused key is not asked again without them (7)', async () => {
     script({ status: 401, json: {} });
     expect(await run()).toMatchObject({ kind: 'error', code: 'ai_auth', calls: 2 });
