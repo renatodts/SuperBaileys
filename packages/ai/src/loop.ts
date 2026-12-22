@@ -17,7 +17,10 @@ import type { Connection } from './presets.js';
 export interface LoopLimits {
   /** Tool executions per turn (criterion 8). */
   toolCalls: number;
-  /** Model calls per turn, failures and empty answers included. */
+  /**
+   * Model calls per turn, failures and empty answers included; the one that repeats a refused
+   * request without its images may come after the limits (76-ai-vision criterion 7).
+   */
   modelCalls: number;
   /** The whole turn, checked before each model call. */
   deadlineMs: number;
@@ -130,6 +133,8 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
   const started = now();
   let messages: ChatMessage[] = [...input.request.messages];
   let imagesDropped = false;
+  /** A request with images just failed: the call without them is owed, past the limits too. */
+  let owed = false;
   const dropImages = () => {
     messages = withoutImages(messages);
     imagesDropped = true;
@@ -159,8 +164,11 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
 
   for (;;) {
     if (calls >= limits.modelCalls || now() - started > limits.deadlineMs) {
-      return kept() ?? done({ kind: 'error' as const, code: 'ai_timeout' });
+      if (!owed) return kept() ?? done({ kind: 'error' as const, code: 'ai_timeout' });
+      // the turn has no room left for a tool and its result: only an answer or a route
+      offerAll = false;
     }
+    owed = false;
     const refused = await input.beforeCall?.(tokens);
     if (refused) return kept() ?? done({ kind: 'error' as const, code: refused });
     if (input.imagesFit && hasImages(messages) && !input.imagesFit(tokens)) dropImages();
@@ -198,6 +206,7 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
       // without them; it says nothing about the model (76-ai-vision criterion 7)
       if (err.status !== 401 && hasImages(messages)) {
         dropImages();
+        owed = true;
         continue;
       }
       const stands = kept();
