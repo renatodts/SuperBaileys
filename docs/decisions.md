@@ -27,7 +27,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-001 - Product-owner proxy answers product questions and approves plans for Renato
 - AD-002 - Required pull requests, review and fast checks before merge
 - AD-007 - One feature per thread; it updates `.specs/` and the dashboard, then stops
-- AD-042 - Repository governance: rulesets, branch rules, forks, production only from `main`
+- AD-042 - Repository governance: rulesets, branch rules, forks, production only from `main` (amended: production only by version, below in Infra)
 - AD-041 - Repository artifacts (code, docs, markdown, commits, sub-agent output) in English; customer and model text in Portuguese, the panel in English and Portuguese
 - AD-022 - Feature order after inbox media (history)
 - AD-023 - White-label as its own feature 06 (history)
@@ -128,8 +128,9 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 
 - AD-004 - Object storage is any S3-compatible store; compose ships SeaweedFS
 - AD-008 - Package, bundling, config, logging and queue conventions from the skeleton
-- AD-030 - Zero-downtime deploys: five Coolify resources, CI deploys api, web, worker, gateway
+- AD-030 - Zero-downtime deploys: five Coolify resources, CI deploys api, web, worker, gateway (amended: production only by version, below in Infra)
 - AD-031 - Browser e2e package `e2e/`, own compose project, two viewports
 - AD-039 - Agent docs: `AGENTS.md` per unit, `docs/`, `pnpm docs:check` in `pnpm verify`
-- AD-040 - Browser tests run in CI job `e2e` and gate the deploy; deploy only the tested commit
-- AD-049 - Deploy pins each Coolify app's `git_commit_sha` to the tested commit; api first, then the other three together
+- AD-040 - Browser tests run in CI job `e2e` and gate the deploy; deploy only the tested commit (amended: production only by version, below in Infra)
+- AD-049 - Deploy pins each Coolify app's `git_commit_sha` to the tested commit; api first, then the other three together (amended: production only by version, below in Infra)
+- AD-085 - Production only by version tag `vX.Y.Z`; `main` deploys to an isolated dev environment; `deploy.sh` strict for versions, `release-gate.sh`

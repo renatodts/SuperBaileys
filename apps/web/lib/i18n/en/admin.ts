@@ -85,4 +85,5 @@ export const admin = {
   search: 'Search',
   superAdmin: 'Super admin',
   generateNewPasswordLink: 'Generate new password link',
+  version: 'Version {version}',
 } as const;

@@ -274,30 +274,34 @@ erDiagram
 ## Production deploy
 
 Pull requests to any branch run [lightweight checks](patterns/testing.md#running-tests).
-The production workflow starts after a merge into `main` and can also be dispatched manually on `main`.
+The `ci` workflow runs after a merge into `main`, which updates the dev environment, and on a version
+tag `vX.Y.Z`, the only way into production (AD-085). A manual run on `main` deploys dev again.
 
 ```mermaid
 flowchart LR
-  P[1. main updated] --> V[2. CI verify: pnpm verify]
+  P[1. push to main or tag vX.Y.Z] --> V[2. CI verify: pnpm verify]
   P --> E[2. CI e2e: pnpm e2e]
-  V --> D[3. infra/coolify/deploy.sh]
+  V --> D{3. which ref}
   E --> D
-  D --> A[4. superbaileys-api]
+  D -- main --> DEV[deploy-dev: four superbaileys-dev-* apps]
+  D -- version tag --> G[release-gate.sh] --> S[deploy.sh]
+  S --> A[4. superbaileys-api]
   A --> R[5. superbaileys-web, superbaileys-worker, superbaileys-wa-gateway]
-  I[(superbaileys infra: Postgres, Redis, S3)] -.never by CI.- D
+  R --> N[6. GitHub Release]
 ```
 
-1. `.github/workflows/ci.yml` on `main`.
+1. `.github/workflows/ci.yml`. The two environments have separate apps, GitHub environments and Coolify
+   tokens; Postgres, Redis and S3 of each are never deployed by CI.
 2. `verify`: Postgres, Redis and SeaweedFS as CI services; `e2e`, in parallel: the browser tests in
-   their own compose project. The deploy job needs both green (AD-040).
-3. Needs `DEVOPS_URL` and `DEVOPS_TOKEN`; skips without them. Deploys only the run's commit: stops
-   when `main` has moved on before it starts, fails when it cannot check, and pins each app's Git
-   Commit SHA to the tested commit before queueing it, so Coolify checks out that commit (AD-049).
-   The apps stay pinned, so a Redeploy in Coolify rebuilds the last tested commit. A token without
-   `write` keeps the AD-040 path while every app is on `HEAD` and fails once an app is pinned.
-4. The api deploys first because it migrates; migrations stay backward compatible. The other three
-   are pinned and queued only after the api finished at the tested commit.
+   their own compose project. The deploy jobs need both green (AD-040).
+3. `deploy.sh` deploys only the run's commit and pins each app's Git Commit SHA to it before queueing
+   (AD-049), so a Redeploy in Coolify rebuilds the last deployed commit. On `main` it stops when `main`
+   has moved on. A version is strict: it must be on `main` and the highest, and a moved tag, a
+   refused pin or a skipped deployment fails the run.
+4. The api deploys first because it migrates; migrations stay backward compatible with the version in
+   production. The other three are pinned and queued only after the api finished at the tested commit.
 5. Rolling updates for web and gateway (the Redis lock makes the overlap safe); the worker stops first.
+6. Only after all four apps finished. `deploy.sh` also sets `APP_VERSION`, shown in Admin and `/health`.
 
 Details and runbook: [AD-030](decisions.md#infra-deploy-and-tests) and
 [Coolify deployment](self-hosting.md#continuous-deployment-coolify).
