@@ -768,7 +768,8 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
   if (!deal) {
     return err(`erro: diga qual negócio. Abertos: ${open.map((d) => d.title).join(', ')}`);
   }
-  const into = namedFunnel(w, funnels, args.funil);
+  // data alone are written where the deal is by now, not in the funnel of the dry run
+  const into = stays ? { kind: 'none' as const } : namedFunnel(w, funnels, args.funil);
   if (into.kind === 'gone') return noFunnel(funnels);
   const funnel =
     into.kind === 'found' ? into.funnel : funnels.find((f) => f.id === deal.pipelineId);

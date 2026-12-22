@@ -25,6 +25,7 @@ import { createField, deleteField } from '../src/contacts.js';
 import { createDeal } from '../src/deal-create.js';
 import { updateDeal } from '../src/deals.js';
 import { type Actor, type InboundMessage, ingestInbound } from '../src/inbox.js';
+import { companyFunnels, createPipeline, deletePipeline } from '../src/pipelines.js';
 import {
   agencies,
   aiAgents,
@@ -345,7 +346,10 @@ describe('the step (4, 5, 7)', () => {
     // fields by name only, in the history and in the run's actions
     expect(JSON.stringify(line)).not.toContain('01310');
     const run = await runOf(c.id);
-    expect(JSON.stringify(run?.state)).not.toContain('01310');
+    // every later agent of the run reads its actions: no value, no name of a person (review 1)
+    expect(JSON.stringify(run?.state)).toContain('Dados: responsável, previsão, CEP');
+    expect(JSON.stringify(run?.state)).not.toMatch(/01310|Rui/);
+    expect(JSON.stringify(run?.state)).not.toContain(later(7));
     // the deal's owner is not the conversation's: the bot goes on
     expect(c.ownerUserId).toBeNull();
     expect(run?.endedAt).toBeNull();
@@ -634,7 +638,7 @@ describe("the AI's tools (8, 10-14)", () => {
     const { c, tool, add, only } = await talk();
     await add();
     expect(await tool('mover_negocio', { responsavel: 'Rui Sá', previsao: later(5) })).toBe(
-      `feito: Negócio Velas atualizado. Dados: responsável Rui Sá, previsão ${later(5)}`,
+      `feito: Negócio Velas atualizado. Dados: responsável, previsão`,
     );
     expect(await tool('mover_negocio', { etapa: 'Proposta', campo_gostos: 'Azul' })).toBe(
       'feito: Negócio Velas movido para Proposta. Dados: Gostos',
@@ -736,6 +740,9 @@ describe("the AI's tools (8, 10-14)", () => {
     const secret = await inX((tx) => dealPrivacy(tx, c.contactId as string, ['cep', 'gostos']));
     expect(secret).toEqual(expect.arrayContaining(['Azul', `veja ${link}`]));
     expect(await tool('mover_negocio', { campo_cep: '9' })).not.toContain('a1B2');
+    // the owner and the date too, where they are picked (review 3)
+    const all = await inX((tx) => dealPrivacy(tx, c.contactId as string, ['$owner', '$closeOn']));
+    expect(all).toEqual(['Rui Sá', later(9), later(9).split('-').reverse().join('/')]);
   });
 
   describe('when the write waits for the messages (13)', () => {
@@ -770,6 +777,28 @@ describe("the AI's tools (8, 10-14)", () => {
         expectedCloseOn: null,
         customFields: { cep: 'da Ana' },
       });
+    });
+
+    it('data alone follow a deal a person took to another funnel (review 2)', async () => {
+      const { defer, commit, add, only } = await talk();
+      await add();
+      const other = await inX((tx) =>
+        createPipeline(tx, actor, { companyId: id.x, name: 'Pós-venda' }),
+      );
+      try {
+        const list: DeferredCrm[] = [];
+        await defer(list, { tool: 'mover_negocio', args: { campo_cep: 'novo' } });
+        const there = (await inX((tx) => companyFunnels(tx, id.x))).find(
+          (f) => f.name === 'Pós-venda',
+        );
+        const stageId = there?.stages[0]?.id as string;
+        await inX(async (tx) => updateDeal(tx, actor, (await only()).id, { stageId }));
+        expect(await commit(list[0])).toMatchObject({ ok: true });
+        expect(await only()).toMatchObject({ stageId, customFields: { cep: 'novo' } });
+      } finally {
+        await asOwner((tx) => tx.delete(deals).where(eq(deals.pipelineId, other.id)));
+        await inX((tx) => deletePipeline(tx, actor, other.id));
+      }
     });
 
     it('two writes of one turn on one datum both land, in order', async () => {
