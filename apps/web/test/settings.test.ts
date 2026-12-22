@@ -68,23 +68,15 @@ describe('the Agency category (criteria 19 to 21)', () => {
       'audit',
     ]);
   });
-  it('shows the wanted agency, but of the own ones always the active', () => {
-    const own = [
-      { id: 'a1', name: 'A1' },
-      { id: 'a2', name: 'A2' },
-    ];
-    const me = { agencies: own, activeAgencyId: 'a1' };
+  it('shows the chosen agency while it exists, else the active, else the first', () => {
     const list = [{ id: 'a1' }, { id: 'a2' }, { id: 'a3' }];
-    expect(agencyOf(me, list, null)).toBe('a1');
-    expect(agencyOf(me, list, 'a3')).toBe('a3');
-    expect(agencyOf(me, null, 'a3')).toBe('a3');
-    expect(agencyOf(me, list, 'gone')).toBe('a1');
-    // a link from before a change of agency in the top bar
-    expect(agencyOf(me, list, 'a2')).toBe('a1');
-    const none = { agencies: [], activeAgencyId: null };
-    expect(agencyOf(none, list, null)).toBe('a1');
-    expect(agencyOf(none, null, null)).toBeNull();
-    expect(agencyOf(none, [], null)).toBeNull();
+    expect(agencyOf('a2', list, null)).toBe('a2');
+    expect(agencyOf('a2', list, 'a3')).toBe('a3');
+    expect(agencyOf('a2', null, 'a3')).toBe('a3');
+    expect(agencyOf('a2', list, 'gone')).toBe('a2');
+    expect(agencyOf(null, list, null)).toBe('a1');
+    expect(agencyOf(null, null, null)).toBeNull();
+    expect(agencyOf(null, [], null)).toBeNull();
   });
 });
 

@@ -107,19 +107,15 @@ export const hasSettings = (me: SettingsMe) => me.canManageTeam || me.isSuperAdm
 export const settingsHome = (me: SettingsMe) =>
   `/settings/${me.canManageTeam ? 'people' : me.isSuperAdmin ? 'agency' : 'profile'}`;
 
-/**
- * The agency to show: the wanted one, only if the person does not work in it (their own is always
- * the active one); else the active one, else the first.
- */
-export function agencyOf(
-  me: Pick<Me, 'agencies' | 'activeAgencyId'>,
+/** The agency to show: the chosen one while it exists, else the active one, else the first. */
+export const agencyOf = (
+  active: string | null,
   list: readonly { id: string }[] | null,
-  wanted: string | null,
-): string | null {
-  const theirs = wanted !== null && me.agencies.some((a) => a.id === wanted);
-  if (wanted && !theirs && (!list || list.some((a) => a.id === wanted))) return wanted;
-  return me.activeAgencyId ?? list?.[0]?.id ?? null;
-}
+  chosen: string | null,
+): string | null =>
+  chosen && (!list || list.some((a) => a.id === chosen))
+    ? chosen
+    : (active ?? list?.[0]?.id ?? null);
 
 const SECTION_IDS: readonly string[] = [
   'profile',
