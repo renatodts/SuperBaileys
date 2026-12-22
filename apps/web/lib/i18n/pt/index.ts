@@ -29,6 +29,7 @@ import { skills } from './skills';
 import { store } from './store';
 import { storeContacts } from './store-contacts';
 import { storeEvents } from './store-events';
+import { storeMessages } from './store-messages';
 import { team } from './team';
 import { transcription } from './transcription';
 import { ui } from './ui';
@@ -67,6 +68,7 @@ export const pt = {
   store,
   storeContacts,
   storeEvents,
+  storeMessages,
   team,
   transcription,
   ui,

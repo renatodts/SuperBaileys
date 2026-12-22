@@ -2,23 +2,24 @@
 
 What an online store answers so that a company can connect it to SuperBaileys, version `1`.
 
-| Section                                       | What                                        |
-| --------------------------------------------- | ------------------------------------------- |
-| [How it works](#how-it-works)                 | who calls whom, and the keys                |
-| [GET /info](#get-info)                        | the store, its limits, whether it is a test |
-| [GET /products](#get-products)                | what can be sold now, and for how much      |
-| [POST /events](#post-events)                  | a sale is won, changes or is lost           |
-| [Contacts](#contacts)                         | who bought, and each change of their data   |
-| [The sale](#the-sale)                         | its state, its link and its problems        |
-| [GET /sales/{id}](#get-salesid)               | the same sale, asked at any moment          |
-| [Orders](#orders)                             | what the store tells about its orders       |
-| [GET /orders](#get-orders)                    | the orders again, for the daily check       |
-| [Reading what changed](#reading-what-changed) | what the store asks to catch up             |
-| [Trying again](#trying-again)                 | what is repeated, when, and what is not     |
-| [Errors](#errors)                             | what the panel says for each answer         |
-| [Test stores](#test-stores)                   | which install talks to which store          |
-| [Simulated store](#simulated-store)           | develop without a real store                |
-| [Changing it](#changing-it)                   | who decides                                 |
+| Section                                                     | What                                                    |
+| ----------------------------------------------------------- | ------------------------------------------------------- |
+| [How it works](#how-it-works)                               | who calls whom, and the keys                            |
+| [GET /info](#get-info)                                      | the store, its limits, whether it is a test             |
+| [GET /products](#get-products)                              | what can be sold now, and for how much                  |
+| [POST /events](#post-events)                                | a sale is won, changes or is lost                       |
+| [Contacts](#contacts)                                       | who bought, and each change of their data               |
+| [The sale](#the-sale)                                       | its state, its link and its problems                    |
+| [GET /sales/{id}](#get-salesid)                             | the same sale, asked at any moment                      |
+| [Orders](#orders)                                           | what the store tells about its orders                   |
+| [Messages the store asks for](#messages-the-store-asks-for) | a WhatsApp message sent by a click in the store's panel |
+| [GET /orders](#get-orders)                                  | the orders again, for the daily check                   |
+| [Reading what changed](#reading-what-changed)               | what the store asks to catch up                         |
+| [Trying again](#trying-again)                               | what is repeated, when, and what is not                 |
+| [Errors](#errors)                                           | what the panel says for each answer                     |
+| [Test stores](#test-stores)                                 | which install talks to which store                      |
+| [Simulated store](#simulated-store)                         | develop without a real store                            |
+| [Changing it](#changing-it)                                 | who decides                                             |
 
 ## How it works
 
@@ -319,6 +320,93 @@ The store tries again for 3 days, with the same `webhook-id` and a new timestamp
 answer is the same until the order is corrected. Only the `version` says whether an order is new, so a `webhook-id`
 that was refused before may still be accepted.
 
+## Messages the store asks for
+
+Somebody of the store's team clicks, in the store's own panel, and a WhatsApp message leaves from the company's number. It
+is asked at the same address as the [orders](#orders), signed the same way:
+
+```json
+{
+  "type": "message.requested",
+  "timestamp": "2026-12-22T12:00:00.000Z",
+  "data": {
+    "requestId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10",
+    "contact": { "id": "f2b1…", "name": "Ana Souza", "whatsapp": "5548999990000" },
+    "text": "Hi, Ana! Your order is ready to be picked up.",
+    "purpose": "pickup",
+    "saleId": null,
+    "orderNumber": 1042,
+    "requestedBy": "Bia",
+    "requestedById": "user_81"
+  }
+}
+```
+
+- One click is one `requestId`, a UUID, and one message: asking again, also at the same time, answers what happened to it.
+- `timestamp` is the time of the click, the same in every attempt; the signature has the time of the attempt.
+- `text` has 1 to 4096 characters and goes exactly as it came, without a signature. It may have a purchase link: it is in no
+  log and no event, and the link is hidden from the AI models.
+- `purpose` is `sale_link`, `payment_reminder`, `pickup`, `tracking`, `undelivered` or `other`.
+- The contact is found by `id`, then by `whatsapp`, with or without the ninth digit; else it is created. When the two disagree, it
+  goes to the number of our contact. Nothing we already know is replaced.
+- `requestedBy` is shown only to our team, in the conversation. `requestedById`, up to 100 characters, `saleId` and
+  `orderNumber` are kept for the record, and may be left out.
+- It goes by the number of the contact's latest conversation. Without one, by the number an admin chose in **Sales → Store**.
+  If that number is disconnected nothing is sent, and no other is used.
+
+The answer comes within 15 seconds:
+
+```json
+{ "status": "sent", "conversationUrl": "https://panel.example/c/f2b1…" }
+```
+
+| `status` | Means                                                                 |
+| -------- | --------------------------------------------------------------------- |
+| `sent`   | WhatsApp took it                                                      |
+| `queued` | it is on its way; it leaves within 10 minutes of the click, or never  |
+| `failed` | it did not go, and `error` says why; it is never sent again by itself |
+
+| `error`                 | Means                                                                  |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `expired`               | the 10 minutes passed before it could leave                            |
+| `whatsapp_disconnected` | the number was disconnected                                            |
+| `send_error`, `unknown` | it probably did not go: look at the conversation before clicking again |
+| `other`                 | another reason                                                         |
+
+Only a 200 with `status` binds the `requestId`. After any other answer nothing was done, and the same one may be asked again. A 422
+is for whoever clicked: `{ "error", "message", "field" }`, with `message` in Portuguese and `field` when one is wrong.
+
+| Answer                                   | Means                                                                |
+| ---------------------------------------- | -------------------------------------------------------------------- |
+| 422 `invalid`                            | `field` is missing or wrong                                          |
+| 422 `no_whatsapp`, `not_on_whatsapp`     | there is no number, or WhatsApp does not have it                     |
+| 422 `lookup_limit`                       | 50 new numbers were already looked up today                          |
+| 422 `test_number_only`                   | a [test install](#test-stores) sends only to the numbers of its list |
+| 422 `expired`                            | the click was more than 10 minutes ago                               |
+| 503 `whatsapp_disconnected`              | the number that would send is disconnected, or none was chosen       |
+| 503 `lookup_failed`                      | WhatsApp did not say whether the number exists                       |
+| 503 `store_off`, `store_changed`, `busy` | as for the orders                                                    |
+| 401, 404, 413, 429                       | as for the orders                                                    |
+
+What happens after the answer is told to the store's `POST /events`, signed and tried again as a sale, once an admin turns on
+**Tell the store what happened to each message**. That is done when the store says that it takes it:
+
+```json
+{
+  "type": "message.changed",
+  "timestamp": "2026-12-22T12:03:00.000Z",
+  "data": {
+    "requestId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10",
+    "status": "failed",
+    "error": "expired"
+  }
+}
+```
+
+`status` is `sent` or `failed`. They may arrive in any order, and `sent` always wins: a message given as lost may have left. It
+answers 200 with `{ "applied": true }`. It is not in [what the store reads again](#reading-what-changed): asking the same
+`requestId` gives the state at any moment.
+
 ## GET /orders
 
 SuperBaileys checks the orders once a day, so one whose message was lost is still found. It asks what changed since
@@ -424,7 +512,8 @@ What the panel says when it cannot read the store:
 ## Test stores
 
 A SuperBaileys install with `STORE_MODE=test` talks only to stores with `"test": true`, and any other
-only to stores with `"test": false`. It is checked on every read, so the two never mix.
+only to stores with `"test": false`. It is checked on every read, so the two never mix. A test install sends the
+[messages the store asks for](#messages-the-store-asks-for) only to the numbers listed in **Sales → Store**.
 
 ## Simulated store
 
@@ -439,7 +528,7 @@ prices, refuse one sale, have a sale paid or its link expired, or keep an order 
 
 To receive its orders, start it again with a port and the address that the panel shows:
 `pnpm store:sim 3900 http://localhost:3000/api/stores/<id>/events`. Then opening the purchase link pays the
-sale, and `/comprar` buys on its site; both tell the order. It also reads what changed here every 30 seconds.
+sale, and `/comprar` buys on its site; both tell the order. `/mensagem?para=<number>&texto=<text>` asks for a WhatsApp message. It also reads what changed here every 30 seconds.
 
 ## Changing it
 

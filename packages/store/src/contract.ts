@@ -268,3 +268,93 @@ export function readListedOrder(data: unknown, simHosts: readonly string[] = [])
   const number = storeOrderSchema.shape.number.safeParse((data as { number?: unknown })?.number);
   return { ...read, number: number.success ? number.data : null };
 }
+
+// ------------------------------------------------------------------ what the store asks (78-store-messages)
+
+export const MESSAGE_PURPOSES = [
+  'sale_link',
+  'payment_reminder',
+  'pickup',
+  'tracking',
+  'undelivered',
+  'other',
+] as const;
+export const MESSAGE_ERRORS = [
+  'expired',
+  'whatsapp_disconnected',
+  'send_error',
+  'unknown',
+  'other',
+] as const;
+export type MessageError = (typeof MESSAGE_ERRORS)[number];
+
+/** Somebody clicked in the store's panel: whoever it was sees a wrong field, so nothing is cut or guessed. */
+const words = (max: number) => z.string().max(max).refine(noNul);
+const orNull = <T extends z.ZodTypeAny>(schema: T) => schema.nullish().transform((v) => v ?? null);
+
+const requestSchema = z.object({
+  /** The same click is the same id, however many times it is sent. */
+  requestId: z.uuid().transform((s) => s.toLowerCase()),
+  requestedBy: words(120)
+    .transform((s) => line(s, 120))
+    .refine((s) => s.length > 0),
+  /** The store's own; kept for the record and never read. */
+  requestedById: orNull(words(100)),
+});
+
+export const messageRequestSchema = requestSchema.extend({
+  contact: z.object({
+    id: orNull(words(200)),
+    name: orNull(words(120)).transform((s) => (s && line(s, 120)) || null),
+    whatsapp: orNull(words(40)),
+  }),
+  /** Goes exactly as it came. It may open a purchase: never in a log, an error or an event. */
+  text: words(4096).refine((s) => s.trim().length > 0),
+  purpose: z.enum(MESSAGE_PURPOSES),
+  saleId: orNull(words(200)),
+  orderNumber: orNull(z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)),
+});
+export type MessageRequest = z.infer<typeof messageRequestSchema>;
+
+export interface StoreRequest {
+  type: 'message.requested';
+  /** When somebody clicked: the same in every attempt. */
+  askedAt: Date;
+  data: MessageRequest;
+}
+
+export type RequestRead =
+  | { ok: true; request: StoreRequest }
+  /** Not a request: an order, or something this version does not know. */
+  | { ok: true; request: null }
+  | { ok: false; type: StoreRequest['type']; field: string };
+
+/** What the store's panel asks in a signed message; `field` is the first place that is wrong. */
+export function readRequest(message: unknown): RequestRead {
+  const envelope = z
+    .object({ type: z.string(), timestamp: z.unknown().optional(), data: z.unknown().optional() })
+    .safeParse(message);
+  if (!envelope.success || envelope.data.type !== 'message.requested') {
+    return { ok: true, request: null };
+  }
+  const type = envelope.data.type;
+  const askedAt = time.safeParse(envelope.data.timestamp);
+  if (!askedAt.success) return { ok: false, type, field: 'timestamp' };
+  const data = messageRequestSchema.safeParse(envelope.data.data);
+  if (!data.success) {
+    return { ok: false, type, field: ['data', ...(data.error.issues[0]?.path ?? [])].join('.') };
+  }
+  return { ok: true, request: { type, askedAt: new Date(askedAt.data), data: data.data } };
+}
+
+/** What became of a message, for the store that asked for it. */
+export interface MessageState {
+  status: 'queued' | 'sent' | 'failed';
+  error: MessageError | null;
+}
+
+/** Told when it changes after the answer: `sent` wins over `failed`, in whatever order they arrive. */
+export interface MessageEvent {
+  type: 'message.changed';
+  data: { requestId: string; status: 'sent' | 'failed'; error?: MessageError };
+}

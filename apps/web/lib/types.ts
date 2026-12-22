@@ -160,6 +160,8 @@ export interface TimelineItem {
   signed?: boolean;
   /** 67-automatic-replies: a greeting or away message of the WhatsApp Business app. */
   automatic?: boolean;
+  /** 78-store-messages: who asked for it in the store's panel */
+  storeBy?: string | null;
   createdAt: string;
 }
 
