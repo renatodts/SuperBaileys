@@ -43,14 +43,14 @@ export const mcp = {
   showToTheAgency: 'Show to the agency',
   theServerAnsweredHttp: 'The server answered {http}.',
   deleteNameAgentsAgentSUse:
-    'Delete "{name}"? {agents} agent(s) use this server and lose its tools.',
+    'Delete "{name}"? {agents, plural, one {# agent uses this server and loses} other {# agents use this server and lose}} its tools.',
   deleteName: 'Delete "{name}"?',
   headerNameI: 'Header name {i}',
   headerValueI: 'Header value {i}',
   storedHint: 'stored (••••{hint})',
   removeHeaderI: 'Remove header {i}',
   toolsOfServer: 'Tools of {server}',
-  toolsToolS: '{tools} tool(s)',
+  toolsToolS: '{tools, plural, one {# tool} other {# tools}}',
   theAddressChangedToAnotherSite:
     'The address changed to another site: enter the value of {dropped} again.',
   dailypercompanyCallsADayPerCompany: ' · {dailyPerCompany} calls a day per company',
@@ -66,7 +66,7 @@ export const mcp = {
   noTools: 'No tools.',
   readOnly: 'Read only',
   addServer: 'Add server',
-  agentsAgentS: '{agents} agent(s)',
+  agentsAgentS: '{agents, plural, one {# agent} other {# agents}}',
   toolsOfTheMcpServersRegistered:
     'Tools of the MCP servers registered in <a>Bots › MCPs</a>. Up to {mcptoolsperagent}. The server receives what the agent sends, including data the customer gave.',
   withSimulateAnAttendantOnAn:

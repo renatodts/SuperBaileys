@@ -88,4 +88,5 @@ export const server: Record<keyof typeof en, string> = {
   httpCredentialUnreadable: 'A credencial não pode ser lida.',
   httpStatus: 'O sistema respondeu {status}.',
   httpFailed: 'A requisição falhou.',
+  loadSkill: 'Carregar skill',
 };

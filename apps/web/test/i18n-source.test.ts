@@ -37,7 +37,7 @@ const isCode = (t: string) =>
   (/^\w+\.\w+$/.test(t) && messageOf('en', t as MessageKey) !== t);
 
 const PORTUGUESE =
-  /[À-ÖØ-öø-ÿ]|(^|[^\p{L}])(da|das|do|dos|de|em|na|nas|no|nos|um|uma|para|com|sem|por|pela|pelo|que|se|seu|sua|ao|os|foi|ou|mais|este|esta|nenhum|nenhuma|contato|contatos|conversa|conversas|etiqueta|etiquetas|empresa|empresas|agente|agentes|fluxo|etapa|funil|equipe|salvar|cancelar|excluir|fechar|editar|enviar|remover|abrir|buscar|vazio|novo|nova|novos|novas|nome|valor|senha|campo|campos|sim|linha|linhas|grupo|grupos|vendas|criar)(?=$|[^\p{L}_])/iu;
+  /[À-ÖØ-öø-ÿ]|(^|[^\p{L}])(e|da|das|do|dos|de|em|na|nas|no|nos|um|uma|para|com|sem|por|pela|pelo|que|se|seu|sua|ao|os|foi|ou|mais|este|esta|nenhum|nenhuma|contato|contatos|conversa|conversas|etiqueta|etiquetas|empresa|empresas|agente|agentes|fluxo|etapa|funil|equipe|salvar|cancelar|excluir|fechar|editar|enviar|remover|abrir|buscar|vazio|novo|nova|novos|novas|nome|valor|senha|campo|campos|sim|linha|linhas|grupo|grupos|vendas|criar)(?=$|[^\p{L}_])/iu;
 
 const TEXT_ATTRIBUTE =
   /^(aria-label|aria-description|title|placeholder|label|description|alt|hint|empty|emptyLabel|question|confirm)$/;

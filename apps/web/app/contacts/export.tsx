@@ -9,7 +9,6 @@ import {
   exportNotes,
   type SuggestionFilter,
 } from '../../lib/crm';
-import { numberText } from '../../lib/dates';
 import type { Me } from '../../lib/types';
 import { useT } from '../i18n';
 import { ErrorLine, Modal } from '../ui';

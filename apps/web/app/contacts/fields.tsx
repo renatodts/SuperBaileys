@@ -10,9 +10,8 @@ import {
   Switch,
 } from '@superbaileys/ui';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { api } from '../../lib/client';
+import { ApiError, api } from '../../lib/client';
 import {
-  changedFields,
   type FieldDef,
   fieldTypes,
   fieldValueLabel,
@@ -20,6 +19,7 @@ import {
   keyFromLabel,
   webLink,
 } from '../../lib/crm';
+import { fieldsToSend, invalidFieldText } from '../../lib/field-input';
 import type { Translate } from '../../lib/i18n';
 import { numberInput } from '../../lib/i18n/numbers';
 import { STORED } from '../../lib/server-text';
@@ -203,11 +203,12 @@ export function FieldsEditor({
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const fields = changedFields(
-      definitions.map((d) => d.key),
-      base,
-      draft,
-    );
+    const sent = fieldsToSend(tr, definitions, base, draft);
+    if (!sent.ok) {
+      setError(sent.text);
+      return;
+    }
+    const { fields } = sent;
     if (Object.keys(fields).length === 0) {
       setEditing(false);
       return;
@@ -219,7 +220,11 @@ export function FieldsEditor({
       setEditing(false);
       onSaved();
     } catch (err) {
-      setError(errorOf(tr, err));
+      const refused =
+        err instanceof ApiError && err.code === 'invalid_field'
+          ? definitions.find((d) => d.key === err.body.key)
+          : undefined;
+      setError(refused ? invalidFieldText(tr, refused) : errorOf(tr, err));
     } finally {
       setBusy(false);
     }

@@ -45,14 +45,14 @@ export const mcp: Record<keyof typeof en, string> = {
   showToTheAgency: 'Mostrar para a agência',
   theServerAnsweredHttp: 'O servidor respondeu {http}.',
   deleteNameAgentsAgentSUse:
-    'Excluir "{name}"? {agents} agente(s) usam este servidor e perdem as ferramentas dele.',
+    'Excluir "{name}"? {agents, plural, one {# agente usa este servidor e perde} other {# agentes usam este servidor e perdem}} as ferramentas dele.',
   deleteName: 'Excluir "{name}"?',
   headerNameI: 'Nome do cabeçalho {i}',
   headerValueI: 'Valor do cabeçalho {i}',
   storedHint: 'guardado (••••{hint})',
   removeHeaderI: 'Remover cabeçalho {i}',
   toolsOfServer: 'Ferramentas de {server}',
-  toolsToolS: '{tools} ferramenta(s)',
+  toolsToolS: '{tools, plural, one {# ferramenta} other {# ferramentas}}',
   theAddressChangedToAnotherSite: 'O endereço mudou de site: informe de novo o valor de {dropped}.',
   dailypercompanyCallsADayPerCompany: ' · {dailyPerCompany} chamadas por empresa por dia',
   toolsTools: 'Ferramentas ({tools})',
@@ -67,7 +67,7 @@ export const mcp: Record<keyof typeof en, string> = {
   noTools: 'Nenhuma ferramenta.',
   readOnly: 'Somente leitura',
   addServer: 'Adicionar servidor',
-  agentsAgentS: '{agents} agente(s)',
+  agentsAgentS: '{agents, plural, one {# agente} other {# agentes}}',
   toolsOfTheMcpServersRegistered:
     'Ferramentas de servidores MCP cadastrados em <a>Bots › MCPs</a>. Até {mcptoolsperagent}. O servidor recebe o que o agente enviar, inclusive dados que o cliente informou.',
   withSimulateAnAttendantOnAn:

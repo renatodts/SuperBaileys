@@ -125,6 +125,46 @@ test('a conversation, a contact and a deal read in English (11, 12, 14)', async 
   await check(page, 'contact');
 });
 
+test("a number and an amount typed in a contact's fields read the English way (13)", async ({
+  page,
+}, info) => {
+  await login(page, E2E_EMAIL);
+  const run = `${info.project.name}_${info.retry}`;
+  // in the other company, so the first one keeps the fields the other specs count
+  const companyId = seeded().otherCompanyId;
+  const post = async (path: string, data: object) => {
+    const res = await page.request.post(`/api${path}`, { headers: { 'x-sb-csrf': '1' }, data });
+    expect(res.ok(), `${path} ${res.status()}`).toBe(true);
+    return (await res.json()) as { id: string };
+  };
+  await post('/custom-fields', {
+    companyId,
+    key: `seats_${run}`,
+    label: `Seats ${run}`,
+    type: 'number',
+  });
+  await post('/custom-fields', {
+    companyId,
+    key: `fee_${run}`,
+    label: `Fee ${run}`,
+    type: 'money',
+  });
+  const k = `${info.project.name === 'phone' ? 1 : 0}${info.retry}`;
+  const { id } = await post('/contacts', { companyId, name: run, phone: `(48) 97777-30${k}` });
+  await page.goto(`/contacts/${id}`);
+  await page.getByRole('button', { name: 'Edit fields' }).click();
+  const form = page.getByRole('form', { name: 'Edit fields' });
+  await form.getByLabel(`Seats ${run}`).fill('1,234');
+  await form.getByLabel(`Fee ${run}`).fill('1.234,56');
+  await form.getByRole('button', { name: 'Save fields' }).click();
+  await expect(form).toContainText(`Invalid value in Fee ${run}. Use, for example, 1,234.56.`);
+  await form.getByLabel(`Fee ${run}`).fill('1,234.56');
+  await form.getByRole('button', { name: 'Save fields' }).click();
+  await expect(form).toBeHidden();
+  const saved = await (await page.request.get(`/api/contacts/${id}`)).json();
+  expect(saved.fields).toMatchObject({ [`seats_${run}`]: 1234, [`fee_${run}`]: 1234.56 });
+});
+
 test('the language picked in the profile stays, also after signing out (1, 3, 4)', async ({
   page,
 }) => {

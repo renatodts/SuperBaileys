@@ -81,7 +81,7 @@ export const ai = {
     'by the audio transcription of {transcriptions} {transcriptions, plural, one {company} other {companies}}',
   inUsePartsChangeTheConnection: 'In use {parts}. Change the connection before deleting it.',
   usedInFlowsFlowSRemove:
-    'Used in {flows} flow(s). Remove the agent from the steps before deleting it.',
+    'Used in {flows, plural, one {# flow} other {# flows}}. Remove the agent from the steps before deleting it.',
   prompttokensCompletiontokensTokensSecondsS:
     '{promptTokens} + {completionTokens} tokens · {seconds} s',
   turnOnTheSkillsTheAgent: 'Turn on the skills the agent can look up, up to {skillsmax}.',
@@ -116,4 +116,6 @@ export const ai = {
   temperature: 'Temperature',
   optionalFrom0To2: 'Optional, from 0 to 2.',
   maximumTokensInTheAnswer: 'Maximum tokens in the answer',
+  firstAndSecond: '{first} and {second}',
+  firstApartFromSecond: '{first}; and {second}',
 } as const;

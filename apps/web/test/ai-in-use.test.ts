@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { aiErrorText, inUseText } from '../lib/ai';
-import { pt } from './tr';
+import { en, pt } from './tr';
 
 // 46-aiconn-delete criterion 9 and PO condition 1: the 409 reads right in every case.
 describe('connection_in_use text', () => {
@@ -22,6 +22,19 @@ describe('connection_in_use text', () => {
     expect(inUseText(pt, { agents: 0, transcriptions: 2, companies: ['Loja X', 'Loja Y'] })).toBe(
       'Em uso pela transcrição de áudio de Loja X e Loja Y. Troque a conexão antes de excluir.',
     );
+  });
+  it('joins the two holders in the language shown', () => {
+    const body = {
+      agents: 1,
+      agentNames: [a('Lia', 'Acme')],
+      transcriptions: 1,
+      companies: ['Acme'],
+    };
+    expect(inUseText(pt, body)).toContain('Lia (Acme) e pela transcrição');
+    expect(inUseText(en, body)).toBe(
+      'In use by the agent Lia (Acme) and by the audio transcription of Acme. Change the connection before deleting it.',
+    );
+    expect(inUseText(en, { ...body, agents: 3 })).toContain('; and by the audio transcription');
   });
   it('both, with "e mais N"', () => {
     const names = Array.from({ length: 10 }, (_, i) => a(`A${i}`, 'X'));

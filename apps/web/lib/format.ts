@@ -3,6 +3,7 @@ import { dayMonthText, timeText } from './dates';
 import { dealEventText } from './deal-step';
 import type { Translate } from './i18n';
 import { decimalMark } from './i18n/numbers';
+import { storedHttpFailure, storedToolName } from './server-text';
 import type { InboxView, TimelineItem } from './types';
 
 // Panel wording in Portuguese (03-inbox). Pure functions, covered by test/format.test.ts.
@@ -112,13 +113,13 @@ export function eventText(tr: Translate, e: TimelineItem['event']): string {
     case 'bot_tools':
       return tr('chat.botAiagentnameUsedTools', {
         aiAgentName: e.aiAgentName ?? '',
-        tools: (e.tools ?? []).join(', '),
+        tools: (e.tools ?? []).map((t) => storedToolName(tr, t)).join(', '),
       });
     // 51-http-integrations criterion 18
     case 'bot_http':
       return tr('chat.httpRequestToSiteError', {
         site: e.site ?? '',
-        error: e.error ?? e.status ?? '',
+        error: e.error ? storedHttpFailure(tr, e.error) : (e.status ?? ''),
       });
     // 57-flow-deal-step criterion 12
     case 'bot_deal':
