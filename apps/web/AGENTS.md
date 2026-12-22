@@ -18,6 +18,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/bots/builder.tsx` - the bot builder: panel, preview and proposal board (AD-065); its rules in `lib/builder.ts`
 - `app/attachment-list.tsx` - the files to send; rules in `lib/attachments.ts`, the batch in `lib/outbox.ts` (AD-077)
 - `app/special-card.tsx` - menus, codes, polls and contact cards in a bubble; rules in `lib/special.ts` (AD-081); `app/poll-dialog.tsx` - sending a poll, rules in `lib/poll.ts`
+- `app/sales/funnels.tsx` - the company's funnels: read, picked, remembered and managed (AD-082)
 - `lib/` - pure logic the tests reach: `client.ts`, `server.ts`, `shortcuts.ts`, and one module per
   area (`accounts.ts`, `crm.ts`, `sales.ts`, `bots.ts`, `ai.ts`, ...) with its Portuguese texts;
   `nav.ts` is the one list of main navigation items
