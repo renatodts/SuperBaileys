@@ -21,7 +21,7 @@ truncate -s 60G "$dir/disk.img"
 mkfs.ext4 -q "$dir/disk.img"
 mount -o loop "$dir/disk.img" "$dir/disk"
 mkdir "$dir"/disk/{ci-docker,ci-home,deploy-home}
-install -m 644 "$here"/{compose.yaml,Dockerfile,docker.Dockerfile,clean-docker.sh} "$dir/"
+install -m 644 "$here"/{compose.yaml,Dockerfile,docker.Dockerfile,clean-docker.sh,deploy-guard.sh} "$dir/"
 
 # The runners reach the internet, not the PC, its networks (VPN too) or each other. The rules are outside
 # the containers, where a job cannot change them, and in a table apart from Docker's.

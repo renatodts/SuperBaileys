@@ -12,7 +12,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 dir=$(ssh "$host" 'mktemp -d')
 trap 'ssh "$host" "rm -rf $dir"' EXIT
-scp -q "$here"/{host.sh,compose.yaml,Dockerfile,docker.Dockerfile,clean-docker.sh} "$host:$dir/"
+scp -q "$here"/{host.sh,compose.yaml,Dockerfile,docker.Dockerfile,clean-docker.sh,deploy-guard.sh} "$host:$dir/"
 # The registration token lasts one hour. It goes through stdin into a private file, is never printed, and
 # the folder is deleted at the end.
 gh api -X POST "repos/$repo/actions/runners/registration-token" --jq .token |

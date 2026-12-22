@@ -27,7 +27,7 @@ RUN useradd --uid 20002 --create-home --shell /bin/bash runner \
   && mkdir /home/runner/actions-runner && tar -xzf /tmp/runner.tar.gz -C /home/runner/actions-runner \
   && rm /tmp/runner.tar.gz && /home/runner/actions-runner/bin/installdependencies.sh \
   && chown -R runner:runner /home/runner
-COPY --chmod=755 clean-docker.sh /usr/local/bin/clean-docker.sh
+COPY --chmod=755 clean-docker.sh deploy-guard.sh /usr/local/bin/
 ENV LANG=C.UTF-8 ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/bin/clean-docker.sh
 USER runner
 WORKDIR /home/runner/actions-runner
