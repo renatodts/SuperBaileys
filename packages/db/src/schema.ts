@@ -455,6 +455,7 @@ export const conversations = pgTable(
     uniqueIndex('conversations_number_contact_key').on(t.waNumberId, t.contactId),
     uniqueIndex('conversations_number_group_key').on(t.waNumberId, t.groupId),
     uniqueIndex('conversations_id_tenant_key').on(t.id, t.agencyId, t.companyId),
+    index('conversations_contact_idx').on(t.contactId),
     index('conversations_list_idx').on(t.agencyId, t.status, t.lastMessageAt),
     index('conversations_queue_idx').on(t.queueId, t.status, t.lastMessageAt),
     index('conversations_auto_assigned_idx')
@@ -942,6 +943,10 @@ export const stores = pgTable(
     /** The last position given to a change, and when the store last read them (72 door 2). */
     feedPosition: bigint('feed_position', { mode: 'number' }).notNull().default(0),
     feedReadAt: timestamp('feed_read_at', { withTimezone: true }),
+    /** `https://<domain>` the store called us at last (AD-097). */
+    panelHeard: text('panel_heard'),
+    /** The one its contacts are told with: the sweep makes it `panel_heard` and tells them again. */
+    panelOrigin: text('panel_origin'),
     /** The last message with a good signature (73-store-check criterion 8). */
     heardAt: timestamp('heard_at', { withTimezone: true }),
     /** Where the check of the orders goes on from; null = from the beginning. */

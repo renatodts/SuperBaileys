@@ -51,7 +51,12 @@ missing or wrong field makes the whole answer invalid.
   "name": "Example Store",
   "test": true,
   "currency": "BRL",
-  "limits": { "maxItems": 20, "maxQuantity": 10, "maxDiscountPercent": 50, "linkDays": 30 }
+  "limits": {
+    "maxItems": 20,
+    "maxQuantity": 10,
+    "maxDiscountPercent": 50,
+    "linkDays": 30
+  }
 }
 ```
 
@@ -101,7 +106,13 @@ with the secret of what we send: `webhook-id`, `webhook-timestamp` (seconds) and
   "data": {
     "id": "5b8f3c52-6a1e-4a55-8f1b-0b6f2f3c9f11",
     "version": 3,
-    "contact": { "id": "f2b1…", "name": "Ana Souza", "whatsapp": "5548999990000", "email": null },
+    "contact": {
+      "id": "f2b1…",
+      "name": "Ana Souza",
+      "whatsapp": "5548999990000",
+      "email": null,
+      "conversationUrl": "https://panel.example/c/f2b1…"
+    },
     "items": [{ "variantId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10", "quantity": 2 }],
     "discountCents": 1000,
     "shippingCents": 1500,
@@ -172,11 +183,17 @@ same way:
     "version": 2,
     "name": "Ana Souza",
     "whatsapp": "5548999990000",
-    "email": "ana@example.com"
+    "email": "ana@example.com",
+    "conversationUrl": "https://panel.example/c/f2b1…"
   }
 }
 ```
 
+- `conversationUrl` opens the contact's latest conversation in the panel, for whoever signs in and may see it. It starts with
+  `https://` and has the domain at which the store calls us with [orders](#orders). It is `null` while the contact has no
+  conversation, and until the first call of the store: from then on the contacts with one are told again. The first conversation
+  makes a new `contact.changed`, and no version of a sale. The address stays the same with later conversations, and still opens
+  after the contact is joined to another one.
 - `name`, `whatsapp` and `email` may be `null`. The data here is the whole contact, and replaces what the store has.
 - `contact.deleted` carries only `id` and `version`: the contact was deleted, or joined to another one. After joining, the one that
   stays is told with its own `contact.changed`, and its sales with it as contact; they may arrive in any order.
@@ -235,7 +252,11 @@ signatures separated by spaces, and one that matches is enough; the clock may di
     "stage": "sent",
     "createdAt": "2026-12-20T15:00:00.000Z",
     "paidAt": "2026-12-20T15:04:00.000Z",
-    "customer": { "name": "Ana Souza", "whatsapp": "5548999990000", "email": "ana@example.com" },
+    "customer": {
+      "name": "Ana Souza",
+      "whatsapp": "5548999990000",
+      "email": "ana@example.com"
+    },
     "items": [
       {
         "variantId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10",
@@ -339,7 +360,13 @@ Authorization: Bearer <our read key>
     {
       "type": "contact.changed",
       "timestamp": "2026-12-22T12:00:00.000Z",
-      "data": { "id": "f2b1…", "version": 2, "name": "Ana Souza", "whatsapp": null, "email": null }
+      "data": {
+        "id": "f2b1…",
+        "version": 2,
+        "name": "Ana Souza",
+        "whatsapp": null,
+        "email": null
+      }
     }
   ],
   "next": "1043"

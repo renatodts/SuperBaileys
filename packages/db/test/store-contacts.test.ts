@@ -87,7 +87,14 @@ describe('who is told (S1)', () => {
     expect(sent).toHaveLength(2);
     expect(sent[0]).toEqual({
       type: 'contact.changed',
-      data: { id: cx, version: 1, name: 'Cx', whatsapp: '5548999990000', email: 'cx@example.com' },
+      data: {
+        id: cx,
+        version: 1,
+        name: 'Cx',
+        whatsapp: '5548999990000',
+        email: 'cx@example.com',
+        conversationUrl: null,
+      },
     });
     expect(sent[1]).toMatchObject({ data: { name: 'New', version: 1 } });
     expect(await page()).toMatchObject({ told: 2, waiting: 0 });
@@ -207,7 +214,13 @@ describe('who is told (S1)', () => {
     const { version, ...data } = (await taken()).event.data;
     expect(version).toBe(1);
     expect(sale?.event).toMatchObject({ data: { contact: data } });
-    expect(data).toEqual({ id: cx, name: 'Cx', whatsapp: '5548999990000', email: null });
+    expect(data).toEqual({
+      id: cx,
+      name: 'Cx',
+      whatsapp: '5548999990000',
+      email: null,
+      conversationUrl: null,
+    });
   });
 
   it('hears of an order once, whatever it repeats (7)', async () => {

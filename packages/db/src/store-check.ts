@@ -149,9 +149,14 @@ export async function keepListed(
     return null;
   }
   const { id, revision } = c.store;
-  const ch = await receiveOrder(tx, { id, revision, active: true, receiveSecret: null }, order, {
-    byCheck: true,
-  });
+  const ch = await receiveOrder(
+    tx,
+    { id, revision, active: true, receiveSecret: null, panelHeard: null },
+    order,
+    {
+      byCheck: true,
+    },
+  );
   if (ch) {
     await writeEvent(tx, c, {
       direction: 'in',
