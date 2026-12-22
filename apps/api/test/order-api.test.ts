@@ -25,6 +25,7 @@ import { Redis } from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { ORDER_EVENTS_PER_MINUTE } from '../src/order-routes.js';
+import { inOneMinute } from './one-minute.js';
 
 // 71-store-orders through the api, with the simulated store calling it over the network: signature, sizes,
 // environment and answers (criteria 1-8), and the panel's routes (13, 15, 20-23).
@@ -342,16 +343,17 @@ describe('the address the store calls', () => {
     expect((await send(o)).status).toBe(200);
   }, 15_000);
 
-  it('takes so many messages a minute (2)', async () => {
-    const minute = Math.floor(Date.now() / 60_000);
-    const [key] = await (async () => {
-      await send({}, { secret: SIM_RECEIVE_SECRET });
-      return redis.keys(`store:events:${storeId}*`);
-    })();
-    expect(key).toContain(String(minute).slice(0, 5));
-    await redis.set(key as string, ORDER_EVENTS_PER_MINUTE, 'KEEPTTL');
-    expect((await send(sim.order())).status).toBe(429);
-  });
+  it('takes so many messages a minute (2)', () =>
+    inOneMinute(async () => {
+      const minute = Math.floor(Date.now() / 60_000);
+      const [key] = await (async () => {
+        await send({}, { secret: SIM_RECEIVE_SECRET });
+        return redis.keys(`store:events:${storeId}*`);
+      })();
+      expect(key).toContain(String(minute).slice(0, 5));
+      await redis.set(key as string, ORDER_EVENTS_PER_MINUTE, 'KEEPTTL');
+      expect((await send(sim.order())).status).toBe(429);
+    }));
 
   it('logs no message, header nor name (6)', async () => {
     const o = sim.order({ customer: { name: 'Zuleica', whatsapp: '5548977776666', email: null } });

@@ -17,6 +17,7 @@ import { Redis } from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { STORE_SAVES_PER_MINUTE, STORE_TESTS_PER_MINUTE } from '../src/store-routes.js';
+import { inOneMinute } from './one-minute.js';
 
 // 69-store-products through the api, against the simulated store: access and answers of the
 // connection (criteria 2-11) and the products of a deal (criteria 12-21).
@@ -246,17 +247,18 @@ describe('the store of a company', () => {
     expect((await set(true)).body.active).toBe(true);
   });
 
-  it('tests at most 20 times a minute (8)', async () => {
-    const bruno = await as('Bruno');
-    const all = await Promise.all(
-      Array.from({ length: STORE_TESTS_PER_MINUTE + 1 }, () =>
-        bruno('POST', `/stores/${storeId}/test`),
-      ),
-    );
-    const refused = all.filter((r) => r.status === 429);
-    expect(refused.length).toBeGreaterThan(0);
-    expect(refused[0]?.body).toEqual({ error: 'store_rate_limited' });
-  });
+  it('tests at most 20 times a minute (8)', () =>
+    inOneMinute(async () => {
+      const bruno = await as('Bruno');
+      const all = await Promise.all(
+        Array.from({ length: STORE_TESTS_PER_MINUTE + 1 }, () =>
+          bruno('POST', `/stores/${storeId}/test`),
+        ),
+      );
+      const refused = all.filter((r) => r.status === 429);
+      expect(refused.length).toBeGreaterThan(0);
+      expect(refused[0]?.body).toEqual({ error: 'store_rate_limited' });
+    }));
 
   describe('its products on a deal', () => {
     let dealId = '';

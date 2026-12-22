@@ -18,6 +18,7 @@ import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { inOneMinute } from './one-minute.js';
 
 // 35-mcp-servers S1 and S3 through the api: company servers, global servers, hidden items,
 // against real Postgres and Redis and a fake MCP server. Discovery is pointed at the fake server
@@ -343,16 +344,17 @@ describe('35-mcp-servers S1: company servers', () => {
     expect(seen.every((s) => s.auth === undefined)).toBe(true);
   });
 
-  it('limits discovery to 10 per minute per company (Surface)', async () => {
-    const bruno = await as('Bruno');
-    const sid = (await bruno.get(`/mcp-servers?companyId=${id.x}`)).json().items[0].id as string;
-    for (let i = 0; i < 10; i++) {
-      expect((await bruno.post(`/mcp-servers/${sid}/discover`)).statusCode).toBe(200);
-    }
-    const r = await bruno.post(`/mcp-servers/${sid}/discover`);
-    expect(r.statusCode).toBe(429);
-    expect(r.body).toContain('discover_rate_limited');
-  });
+  it('limits discovery to 10 per minute per company (Surface)', () =>
+    inOneMinute(async () => {
+      const bruno = await as('Bruno');
+      const sid = (await bruno.get(`/mcp-servers?companyId=${id.x}`)).json().items[0].id as string;
+      for (let i = 0; i < 10; i++) {
+        expect((await bruno.post(`/mcp-servers/${sid}/discover`)).statusCode).toBe(200);
+      }
+      const r = await bruno.post(`/mcp-servers/${sid}/discover`);
+      expect(r.statusCode).toBe(429);
+      expect(r.body).toContain('discover_rate_limited');
+    }));
 
   it('deletes a server (10)', async () => {
     const bruno = await as('Bruno');
