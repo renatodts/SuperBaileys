@@ -21,6 +21,7 @@ import { activeRun, isOneToOne, lockConversation } from './bot.js';
 import type { AiCall, AiTurnRef } from './bot-ai.js';
 import { dealActionText, insertBotDeal } from './bot-deal.js';
 import type { Db, Tx } from './client.js';
+import { customerName } from './contact-names.js';
 import { AUDIT_VALUE_MAX, CONTROL_CHARS, NAME_MAX } from './contacts.js';
 import { moveDetail, topPosition } from './deals.js';
 import { fieldHint, optionsOf, parseFieldValue, sameValue } from './field-values.js';
@@ -180,7 +181,7 @@ async function readContact(tx: Tx, ref: AiTurnRef, call: AiCall): Promise<CrmOut
   if (!call.contactId) return err('erro: contato não encontrado');
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, call.contactId));
   if (!c) return err('erro: contato não encontrado');
-  const lines = [`Nome: ${c.name ?? '(sem nome)'}`];
+  const lines = [`Nome: ${customerName(c) ?? '(sem nome)'}`];
   if (c.phone) lines.push(`Telefone: +${c.phone}`);
   const tagDefs = await pickedTags(tx, c.companyId, call.crm.tags);
   if (tagDefs.length > 0) {

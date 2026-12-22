@@ -4,6 +4,9 @@ import {
   type AuthCipher,
   AuthKeyUnreadableError,
   type Db,
+  lacksContactNames,
+  lidsWithoutPhone,
+  markContactNamesRead,
   mediaStateOf,
   stopAtVersion,
 } from '@superbaileys/db';
@@ -53,6 +56,7 @@ import {
 } from '@superbaileys/shared';
 import {
   type AnyMessageContent,
+  type Contact,
   jidDecode,
   normalizeMessageContent,
   type ReconnectPolicy,
@@ -81,6 +85,7 @@ import {
   type ChatHistory,
   chatsOf,
   DEFAULT_HISTORY_OPTIONS,
+  type HistoryChat,
   type HistoryOptions,
   HistoryPacer,
   historyRequestLog,
@@ -95,6 +100,7 @@ import {
   REUPLOAD_TIMEOUT_MS,
   withTimeout,
 } from './media.js';
+import { lidsToResolve, namesOf } from './names.js';
 import {
   bareJid,
   isPollVote,
@@ -140,6 +146,8 @@ export interface SessionDeps {
   photo?: { fetch?: typeof fetch; timeoutMs?: number };
   /** History sync caps and pacing (26-history-sync); defaults when absent. */
   history?: Partial<HistoryOptions>;
+  /** How long a session is open before stored contacts are completed (68-contact-names). */
+  completeNamesAfterMs?: number;
 }
 
 export interface NumberTarget {
@@ -151,6 +159,8 @@ export interface NumberTarget {
 }
 
 export const HEARTBEAT_MS = 30_000;
+/** The first sync of a new link settles first (68-contact-names criterion 6). */
+export const COMPLETE_NAMES_AFTER_MS = 60_000;
 /** Extra life of a history pending key, so a re-run between two asks never asks a third time. */
 const PENDING_GRACE_MS = 10_000;
 
@@ -204,6 +214,9 @@ export class Session {
   private online: OnlineKeeper | undefined;
   /** The newest chat state taken per chat, by its `at` (AD-078 review: order across 2 workers). */
   private readonly presenceAt = new Map<string, number>();
+  /** Stored contacts are completed once per session, not on each reconnect (68, criterion 6). */
+  private namesCompleted = false;
+  private namesTimer: NodeJS.Timeout | undefined;
   private closedByUs = false;
   private ended = false;
   private pairingRequested = false;
@@ -345,9 +358,14 @@ export class Session {
       }
     });
     sock.ev.on('messaging-history.set', (set) => {
-      void this.onHistory(set.messages, set.chats).catch((err) =>
+      void this.onHistory(set.messages, set.chats, set.contacts ?? []).catch((err) =>
         this.log.error({ err: { message: (err as Error).message } }, 'history set failed'),
       );
+    });
+    // The phone's address book: whole on a new link, then one person at a time (68-contact-names).
+    // `contacts.update` only repeats the name of each live message, which ingest stores already.
+    sock.ev.on('contacts.upsert', (list) => {
+      void this.publishNames(list);
     });
     sock.ev.on('presence.update', (u) => {
       const event = this.typing.update(u);
@@ -571,9 +589,62 @@ export class Session {
     }
   }
 
+  /** The phones Baileys knows for these LIDs; none when its store cannot be read. */
+  private async phonesOf(lids: string[]): Promise<Map<string, string>> {
+    if (lids.length === 0 || !this.sock) return new Map();
+    try {
+      return await this.sock.phonesOfLids(lids);
+    } catch (err) {
+      this.log.warn({ err: { message: (err as Error).message } }, 'reading phones of ids failed');
+      return new Map();
+    }
+  }
+
+  /** Names WhatsApp sent for one-to-one contacts (68-contact-names criterion 1); never throws. */
+  private async publishNames(list: Contact[], phones?: Map<string, string>): Promise<void> {
+    try {
+      const known = phones ?? (await this.phonesOf(lidsToResolve([], [], list)));
+      const entries = namesOf(list, known, this.self());
+      if (entries.length === 0) return;
+      await this.deps.publisher.names(this.groupCtx(), entries);
+      this.log.info({ names: entries.length }, 'contact names published');
+    } catch (err) {
+      this.log.error({ err: { message: (err as Error).message } }, 'publish names failed');
+    }
+  }
+
+  /** Completes the contacts stored before (68-contact-names criteria 6, 7), once per session. */
+  private async completeNames(): Promise<void> {
+    if (!this.open || !this.sock || this.namesCompleted) return;
+    this.namesCompleted = true;
+    const { db } = this.deps;
+    try {
+      if (await lacksContactNames(db, this.target)) {
+        const read = await this.sock.readAddressBook();
+        if (read) await markContactNamesRead(db, this.target);
+        this.log.info({ read }, 'address book read');
+      }
+      // after the address book, which brings pairs of its own
+      const phones = await this.phonesOf(await lidsWithoutPhone(db, this.target));
+      const entries = [...phones].map(([waId, altId]) => ({ waId, altId }));
+      if (entries.length > 0) await this.deps.publisher.names(this.groupCtx(), entries);
+      this.log.info({ phones: entries.length }, 'contacts completed');
+    } catch (err) {
+      this.log.warn({ err: { message: (err as Error).message } }, 'completing contacts failed');
+    }
+  }
+
   private async onOpen(): Promise<void> {
     if (this.ended) return;
     this.open = true;
+    if (!this.namesCompleted) {
+      clearTimeout(this.namesTimer);
+      this.namesTimer = setTimeout(
+        () => void this.completeNames(),
+        this.deps.completeNamesAfterMs ?? COMPLETE_NAMES_AFTER_MS,
+      );
+      this.namesTimer.unref();
+    }
     this.startOnlineKeeper();
     void this.fetchAllGroups();
     await this.deps.redis.del(WA_KEYS.qr(this.target.id), WA_KEYS.pairCode(this.target.id));
@@ -809,11 +880,15 @@ export class Session {
    */
   private async onHistory(
     messages: WAMessage[],
-    chats: { id?: string | null; pnJid?: string | null; lidJid?: string | null }[],
+    chats: HistoryChat[],
+    contacts: Contact[],
   ): Promise<void> {
     const now = new Date();
     const ctx = this.groupCtx();
-    const list = chatsOf(ctx, messages, chats, now, this.self());
+    // A merged first sync carries no pairs: Baileys kept them in its store (68-contact-names).
+    const phones = await this.phonesOf(lidsToResolve(messages, chats, contacts));
+    await this.publishNames(contacts, phones);
+    const list = chatsOf(ctx, messages, chats, now, this.self(), phones);
     const hasGroups = list.some((c) => isGroupJid(c.chatJid));
     const listed = hasGroups
       ? await Promise.race([
@@ -1506,6 +1581,7 @@ export class Session {
 
   private async teardown(): Promise<void> {
     this.open = false;
+    clearTimeout(this.namesTimer);
     if (this.heartbeat) clearInterval(this.heartbeat);
     this.heartbeat = undefined;
     const worker = this.sendWorker;

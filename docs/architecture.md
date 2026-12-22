@@ -75,6 +75,8 @@ sequenceDiagram
 
 History (AD-045) takes a lane of its own: the gateway turns every `messaging-history.set` into per-chat batches on `wa-history-inbound`, and an attendant's scroll to the top (or the number's "recent history" button) queues `wa-history-<numberId>`, which the lock holder answers one request at a time, paced in Redis. Its progress (AD-047) is read, never steered: the worker counts what each batch inserted on `wa_numbers`, the gateway writes why a request waits to `wa:history-wait:<numberId>` and its limits to `wa:history-limits`, and `GET /numbers/history-progress` feeds the Numbers page, which refetches on the realtime kind `history`. Synced messages carry `payload.history`: they never run the bot or send a read receipt, and wake a conversation only when a customer message is newer than what is stored and under 24 h old.
 
+Names of synced contacts (AD-087) come apart from messages: the gateway publishes the names in a history set and the phone's address book on `wa-contact-names`, and a minute after a session opens it completes the contacts already stored (one address book read per link, then the phones Baileys knows for LID chats). `packages/db/src/contact-names.ts` keeps them in `wa_contact_names` and fills only what a contact lacks; `customerName` decides what the customer, the AI and HTTP steps may read.
+
 Session status flows the same way on `wa-session-status`. Group metadata and participants flow
 as `wa.group.update` on `wa-group-update` (on session open, on group events and on the first
 message of an unknown group) into `packages/db/src/groups.ts`; group images and stickers download at
@@ -188,6 +190,7 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `wa-media-expiry`        | apps/worker, apps/api (with every request)                          | apps/worker                   |
 | `wa-history-<numberId>`  | apps/api                                                            | apps/wa-gateway (lock holder) |
 | `wa-history-inbound`     | apps/wa-gateway                                                     | apps/worker (concurrency 1)   |
+| `wa-contact-names`       | apps/wa-gateway                                                     | apps/worker (concurrency 1)   |
 | `bot-events`             | apps/worker                                                         | apps/worker                   |
 | `wa-presence-<numberId>` | apps/worker (bot `bot.say`), apps/api (typing watch, AD-075)        | apps/wa-gateway (lock holder) |
 | `bot-ai`                 | apps/worker                                                         | apps/worker                   |

@@ -776,7 +776,7 @@ export async function startWebhookCall(
         ...(ref.found.lid ? { chatJidAlt: ref.found.lid } : {}),
         fromMe: false,
         // fills an empty name only (criterion 32)
-        ...(input.name ? { pushName: input.name } : {}),
+        ...(input.name ? { givenName: input.name } : {}),
       });
       if (!contact) return skip('lookup_failed');
       // the id may belong to a contact the phone did not find

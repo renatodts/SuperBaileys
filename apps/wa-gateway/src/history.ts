@@ -62,11 +62,18 @@ const tsOf = (m: WAMessage): number => {
   return Number(t ?? 0);
 };
 
-/** The other form of a one-to-one chat from its history record (criterion 4). */
-function altOf(chatJid: string, chat: HistoryChat | undefined): string | undefined {
-  if (!chat || chatJid.endsWith('@g.us')) return undefined;
-  const pn = bareJid(chat.pnJid ?? undefined);
-  const lid = bareJid(chat.lidJid ?? undefined);
+/**
+ * The other form of a one-to-one chat from its history record (criterion 4), else the phone
+ * Baileys knows for its LID (68-contact-names criterion 5).
+ */
+function altOf(
+  chatJid: string,
+  chat: HistoryChat | undefined,
+  phones: Map<string, string>,
+): string | undefined {
+  if (chatJid.endsWith('@g.us')) return undefined;
+  const pn = bareJid(chat?.pnJid ?? undefined) ?? phones.get(chatJid);
+  const lid = bareJid(chat?.lidJid ?? undefined);
   if (chatJid.endsWith('@lid')) return pn ?? undefined;
   return lid ?? undefined;
 }
@@ -81,6 +88,7 @@ export function chatsOf(
   chats: HistoryChat[],
   now: Date,
   self?: SelfIds,
+  phones: Map<string, string> = new Map(),
 ): ChatHistory[] {
   const records = new Map<string, HistoryChat>();
   for (const c of chats) if (c.id) records.set(c.id, c);
@@ -95,7 +103,7 @@ export function chatsOf(
   const out: ChatHistory[] = [];
   for (const [chatJid, list] of by) {
     const raw = [...list].sort((a, b) => tsOf(b) - tsOf(a));
-    const alt = altOf(chatJid, records.get(chatJid));
+    const alt = altOf(chatJid, records.get(chatJid), phones);
     const events: WaInbound[] = [];
     for (const m of raw) {
       const e = toInbound(ctx, m, 'append', now, self);

@@ -11,6 +11,7 @@ from here, so a payload is defined once.
   `wa-message-update`, `wa-group-update`, `wa-send-expiry`), `waGroupUpdateSchema`, `isGroupJid`, `waSendQueueName`, `waReadQueueName`, `waPresenceQueueName` and `enqueuePresence` (AD-059), job options `WA_JOB_OPTIONS`,
   `WA_EVENT_JOB_OPTIONS`; history (AD-045): `WA_HISTORY_INBOUND_QUEUE` (`wa-history-inbound`),
   `waHistoryQueueName`, `waHistoryFetchSchema`, `waHistoryBatchSchema`, `enqueueHistoryFetch`;
+  names (AD-087): `WA_CONTACT_NAMES_QUEUE` (`wa-contact-names`), `waContactNamesSchema`;
   progress (AD-047): `WA_HISTORY_KEYS.wait`/`limits`, `historyJobsQueued`, realtime kind `history`
 - `src/special.ts` - `waSpecialSchema`, `waPollSchema`, `cleanText`, the text of a poll (AD-081)
 - `src/media.ts` - `MEDIA_QUEUES` (`wa-media-expiry`), `waMediaQueueName`

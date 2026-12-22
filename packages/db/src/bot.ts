@@ -32,6 +32,7 @@ import {
 } from './bot-pending.js';
 import { cancelSays, failSays, latestPlannedDue, planSays } from './bot-say.js';
 import type { Db, Tx } from './client.js';
+import { customerName } from './contact-names.js';
 import { cut } from './contacts.js';
 import { fieldContext, sameValue } from './field-values.js';
 import {
@@ -533,7 +534,8 @@ export async function runContext(tx: Tx, contact: Contact): Promise<RunContext> 
     .from(contactTags)
     .where(eq(contactTags.contactId, contact.id));
   return {
-    name: contact.name,
+    // never the address book's name (68-contact-names criterion 9)
+    name: customerName(contact),
     fields: { ...(contact.customFields as Record<string, unknown>) },
     tagIds: new Set(tagRows.map((t) => t.tagId)),
     ...fieldContext(defs),

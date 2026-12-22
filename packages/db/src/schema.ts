@@ -208,12 +208,40 @@ export const waNumbers = pgTable(
     showTyping: boolean('show_typing').notNull().default(false),
     /** Where its new conversations wait (58-inbox-queues door 1); composite FK in the migration. */
     queueId: uuid('queue_id'),
+    /** When the phone's address book was read for contacts already stored (68-contact-names door 2). */
+    contactsReadAt: timestamp('contacts_read_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index('wa_numbers_company_idx').on(t.companyId),
     uniqueIndex('wa_numbers_id_tenant_key').on(t.id, t.agencyId, t.companyId),
+  ],
+);
+
+/**
+ * Names WhatsApp gave a number for people who may not be contacts yet (68-contact-names door 1,
+ * AD-087): the phone's address book and the names people chose. Read only to name a contact; no
+ * route returns it, and it goes with the number's link.
+ */
+export const waContactNames = pgTable(
+  'wa_contact_names',
+  {
+    numberId: uuid('number_id').notNull(),
+    /** `<digits>@s.whatsapp.net` or `<n>@lid`. */
+    waId: text('wa_id').notNull(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    /** The same person's id in the other form. */
+    altId: text('alt_id'),
+    savedName: text('saved_name'),
+    pushName: text('push_name'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.numberId, t.waId] }),
+    index('wa_contact_names_company_wa_id_idx').on(t.companyId, t.waId),
+    index('wa_contact_names_company_alt_id_idx').on(t.companyId, t.altId),
   ],
 );
 
@@ -286,6 +314,10 @@ export const contacts = pgTable(
      * message exists the phone can still be corrected (61-crm-tools door 5).
      */
     waIdAsked: boolean('wa_id_asked').notNull().default(false),
+    /** The address book name `name` was filled with (68-contact-names): never said to the customer. */
+    savedName: text('saved_name'),
+    /** The name the person uses on WhatsApp, kept also when `name` is another one. */
+    pushName: text('push_name'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

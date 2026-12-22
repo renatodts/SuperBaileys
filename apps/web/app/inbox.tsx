@@ -1361,7 +1361,7 @@ function Chat({
   function pickReply(r: QuickReply) {
     const caret = quickQuery(text) === null ? (box.current?.selectionEnd ?? text.length) : null;
     const filled = fillReply(r.text, {
-      contact: detail?.contact?.name ?? null,
+      contact: detail?.contact?.customerName ?? null,
       attendant: me.user.name,
     });
     const next = insertReply(text, caret, filled);
