@@ -113,7 +113,11 @@ const defined = <T extends Record<string, unknown>>(o: T) =>
     [K in keyof T]: Exclude<T[K], undefined>;
   };
 
-export function registerSalesRoutes(app: FastifyInstance, c: CrmRouteContext): void {
+export function registerSalesRoutes(
+  app: FastifyInstance,
+  // `hint`: a won, reopened or deleted deal may be news for its store (70-store-sale-link)
+  c: CrmRouteContext & { hint?: () => void },
+): void {
   const { authed, scoped, idParam } = c;
 
   const parse = <T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> => {
@@ -211,6 +215,7 @@ export function registerSalesRoutes(app: FastifyInstance, c: CrmRouteContext): v
       const id = idParam(req);
       const ch = await scoped(auth, (tx) => updateDeal(tx, auth.actor, id, defined(body)));
       await changed(ch);
+      if (ch && body.status) c.hint?.();
       return { id };
     }),
   );
@@ -221,6 +226,7 @@ export function registerSalesRoutes(app: FastifyInstance, c: CrmRouteContext): v
       const id = idParam(req);
       const ch = await scoped(auth, (tx) => deleteDeal(tx, auth.actor, id));
       await changed(ch);
+      c.hint?.();
       return reply.code(204).send();
     }),
   );
