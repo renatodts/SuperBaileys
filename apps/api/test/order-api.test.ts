@@ -25,6 +25,7 @@ import { Redis } from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { ORDER_EVENTS_PER_MINUTE } from '../src/order-routes.js';
+import { inOneMinute } from './one-minute.js';
 
 // 71-store-orders through the api, with the simulated store calling it over the network: signature, sizes,
 // environment and answers (criteria 1-8), and the panel's routes (13, 15, 20-23).
@@ -297,6 +298,20 @@ describe('the address the store calls', () => {
     expect([retry.status, retry.body]).toEqual([409, { error: 'cannot_retry' }]);
   });
 
+  it('takes an order corrected under the id of the one it refused, which the store repeats', async () => {
+    const o = sim.order({ saleId: 'simulada-1', contactId: 'simulado-1' });
+    const again = { id: 'same' };
+    for (let i = 0; i < 2; i++) {
+      expect((await send({ ...o, version: 'x' }, again)).status).toBe(400);
+    }
+    expect(await send(o, again)).toEqual({ status: 200, body: { applied: true } });
+    const bruno = await as('Bruno');
+    const list = (await bruno('GET', `/store-events?companyId=${id.x}`)).body.items;
+    expect(list).toMatchObject([{ result: 'done', code: null, number: o.number, count: 3 }]);
+    // ids that are not ours refuse nothing
+    expect(await stored()).toMatchObject([{ number: o.number, saleId: 'simulada-1' }]);
+  });
+
   it('checks the orders when an admin asks, and only a store that is on (73-store-check 8)', async () => {
     const bruno = await as('Bruno');
     const ana = await as('Ana');
@@ -328,16 +343,17 @@ describe('the address the store calls', () => {
     expect((await send(o)).status).toBe(200);
   }, 15_000);
 
-  it('takes so many messages a minute (2)', async () => {
-    const minute = Math.floor(Date.now() / 60_000);
-    const [key] = await (async () => {
-      await send({}, { secret: SIM_RECEIVE_SECRET });
-      return redis.keys(`store:events:${storeId}*`);
-    })();
-    expect(key).toContain(String(minute).slice(0, 5));
-    await redis.set(key as string, ORDER_EVENTS_PER_MINUTE, 'KEEPTTL');
-    expect((await send(sim.order())).status).toBe(429);
-  });
+  it('takes so many messages a minute (2)', () =>
+    inOneMinute(async () => {
+      const minute = Math.floor(Date.now() / 60_000);
+      const [key] = await (async () => {
+        await send({}, { secret: SIM_RECEIVE_SECRET });
+        return redis.keys(`store:events:${storeId}*`);
+      })();
+      expect(key).toContain(String(minute).slice(0, 5));
+      await redis.set(key as string, ORDER_EVENTS_PER_MINUTE, 'KEEPTTL');
+      expect((await send(sim.order())).status).toBe(429);
+    }));
 
   it('logs no message, header nor name (6)', async () => {
     const o = sim.order({ customer: { name: 'Zuleica', whatsapp: '5548977776666', email: null } });

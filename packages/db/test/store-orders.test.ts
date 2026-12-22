@@ -431,6 +431,10 @@ describe('whose order it is', () => {
     const poor = { name: 'Zé', whatsapp: '123', email: null };
     await receive({ number: 2, customer: poor });
     expect(await rowOf(2)).toMatchObject({ contactId: null, contactVia: null });
+    const landline = { name: 'Lia', whatsapp: '554833334444', email: null };
+    expect(await receive({ number: 3, customer: landline })).toMatchObject({ created: true });
+    await receive({ number: 4, customer: { ...landline, whatsapp: null } });
+    expect(await rowOf(4)).toMatchObject({ contactId: null, contactVia: null });
     // tried again at each new version (12)
     await receive({ number: 2, version: 2 });
     expect(await rowOf(2)).toMatchObject({ contactId: c?.id, contactVia: 'phone' });

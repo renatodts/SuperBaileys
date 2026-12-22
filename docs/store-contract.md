@@ -268,6 +268,9 @@ signatures separated by spaces, and one that matches is enough; the clock may di
 - `saleId` is the `id` of the sale it came from, and `contactId` the contact of SuperBaileys, or `null`.
 - `status` is `awaiting_payment`, `paid`, `expired` or `canceled`. `stage` counts only while it is paid: `paid`,
   `preparing`, `sent`, `undelivered` or `delivered`.
+- `customer.whatsapp` has only digits, with the country code 55: 13 digits for a mobile, 12 for a landline. When it is
+  missing or invalid, it is `null`, and the order waits without a contact unless something else tells whose it is.
+- `saleId` and `contactId` may be ones SuperBaileys does not know: the order is stored all the same.
 - `payment` is `pix`, `card` or `outside` (received outside the store); `delivery` is `carrier` or `pickup`.
 - `withdrawalAskedAt` says that somebody gave up on a paid order: it shows as being canceled.
 - `refund` is `{ "state": "waiting" | "done", "cents": 4250 }`, and may be a part of the total.
@@ -282,8 +285,8 @@ not listed here answers 200 and changes nothing.
 | ------------------------------------------- | ------------------------------------------------------ | ------------------ |
 | 200 `{ "applied": true }`                   | stored                                                 | is done            |
 | 200 `{ "applied": false }`                  | this version, or a newer one, is already here          | is done            |
-| 400 `{ "error": "invalid_order", "field" }` | not an order; `field` says where (`data.version`)      | does not repeat it |
-| 400 `{ "error": "wrong_environment" }`      | a test order in production, or the other way around    | does not repeat it |
+| 400 `{ "error": "invalid_order", "field" }` | not an order; `field` says where (`data.version`)      | tries again        |
+| 400 `{ "error": "wrong_environment" }`      | a test order in production, or the other way around    | tries again        |
 | 401 `no_secret`, `bad_signature`            | no secret saved, or the signature or the time is wrong | tries again        |
 | 404                                         | there is no store at this address                      | tries again        |
 | 413                                         | more than 64 KB                                        | does not repeat it |
@@ -291,7 +294,9 @@ not listed here answers 200 and changes nothing.
 | 503 `store_off`, `store_changed`, `busy`    | off, changed meanwhile, or busy with the contacts      | tries again        |
 | 5xx, silence                                | it failed here                                         | tries again        |
 
-The store tries again for 3 days, with the same `webhook-id` and a new timestamp and signature.
+The store tries again for 3 days, with the same `webhook-id` and a new timestamp and signature, also after a 400: the
+answer is the same until the order is corrected. Only the `version` says whether an order is new, so a `webhook-id`
+that was refused before may still be accepted.
 
 ## GET /orders
 
