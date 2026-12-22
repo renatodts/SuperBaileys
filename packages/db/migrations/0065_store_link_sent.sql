@@ -2,7 +2,7 @@ ALTER TABLE "deal_sales" ADD COLUMN "link_sent_at" timestamp with time zone;--> 
 ALTER TABLE "deal_sales" ADD COLUMN "quiet_version" integer;--> statement-breakpoint
 CREATE INDEX "store_messages_sale_idx" ON "store_messages" USING btree ("company_id","sale_id") WHERE sale_id is not null;
 --> statement-breakpoint
--- Hand-written from here (80-store-link-sent, AD-100): a message with the link of a sale left, so the sale has
+-- Hand-written from here (81-store-link-sent, AD-101): a message with the link of a sale left, so the sale has
 -- a new version to tell. `quiet_version` marks one that changes nothing the store has answered; any other
 -- change makes a greater version. The id is checked before the cast: one that fails would undo the status.
 CREATE FUNCTION on_sale_link_sent() RETURNS trigger

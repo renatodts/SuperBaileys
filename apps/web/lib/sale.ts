@@ -34,7 +34,7 @@ export interface DealSale {
   answeredAt: string | null;
   can: { renew: boolean; retry: boolean; refresh: boolean };
   to: { name: string | null; phone: string | null; conversationId: string | null };
-  /** `store`: somebody in the store's panel sent it (80-store-link-sent). */
+  /** `store`: somebody in the store's panel sent it (81-store-link-sent). */
   sent: { by: string; at: string; conversationId: string | null; store: boolean } | null;
   /** Who in the store's panel asked for the sale, and who gave it up (79-store-sales). */
   asked: { created: string | null; lost: string | null };

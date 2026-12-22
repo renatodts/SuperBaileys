@@ -1061,7 +1061,7 @@ export const dealSales = pgTable(
     requestId: uuid('request_id'),
     /** When somebody last asked for a new link. */
     renewedAt: timestamp('renewed_at', { withTimezone: true }),
-    /** When its link last left by WhatsApp from here (80-store-link-sent). */
+    /** When its link last left by WhatsApp from here (81-store-link-sent). */
     linkSentAt: timestamp('link_sent_at', { withTimezone: true }),
     /** The version that only recorded a send over one the store had answered: that answer still holds. */
     quietVersion: integer('quiet_version'),

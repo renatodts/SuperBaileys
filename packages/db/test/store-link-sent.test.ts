@@ -17,7 +17,7 @@ import { requestMessage } from '../src/store-messages.js';
 import { storeToReceive } from '../src/store-orders.js';
 import { cipher, type Fixture, startFixture } from './store-fixture.js';
 
-// 80-store-link-sent against Postgres with RLS: the store learns when the link of a sale left.
+// 81-store-link-sent against Postgres with RLS: the store learns when the link of a sale left.
 
 const JID = '5548999990000@s.whatsapp.net';
 const LINK = 'https://store.example/venda/1#key';
