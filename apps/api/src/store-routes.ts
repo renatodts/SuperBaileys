@@ -6,6 +6,7 @@ import {
   endSending,
   getStore,
   InboxError,
+  ordersStatus,
   prepareDealItems,
   recordStoreCheck,
   retryStoreSales,
@@ -152,7 +153,11 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
       const { companyId } = parse(listQuery, req.query);
       return scoped(auth, async (tx) => {
         const store = await getStore(tx, actorOf(auth), companyId);
-        return { store, queue: store && (await storeQueue(tx, store.id)) };
+        return {
+          store,
+          queue: store && (await storeQueue(tx, store.id)),
+          orders: store && (await ordersStatus(tx, actorOf(auth), companyId)),
+        };
       });
     }),
   );

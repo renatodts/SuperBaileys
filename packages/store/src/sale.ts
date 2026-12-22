@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { type HttpAnswer, sendHttp } from '@superbaileys/ai';
 import {
   failureOf,
@@ -9,6 +9,7 @@ import {
   type StoreFailure,
 } from './client.js';
 import {
+  isLink,
   refusalSchema,
   type SaleEvent,
   type StoreSale,
@@ -20,10 +21,42 @@ import {
 // what its answer means for the queue. Nothing here logs; the link leaves only in the result.
 
 /** `v1,<base64>` of Standard Webhooks 1.0.0: HMAC-SHA256 of `id.timestamp.body`. */
-export function signMessage(secret: string, id: string, timestamp: number, body: string): string {
+export function signMessage(
+  secret: string,
+  id: string,
+  timestamp: number,
+  body: string | Buffer,
+): string {
   const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
-  const mac = createHmac('sha256', key).update(`${id}.${timestamp}.${body}`);
+  const mac = createHmac('sha256', key).update(`${id}.${timestamp}.`).update(body);
   return `v1,${mac.digest('base64')}`;
+}
+
+/** How far the clock of a message may be, both ways. */
+export const SIGNATURE_TOLERANCE_S = 5 * 60;
+
+export interface MessageHeaders {
+  id: string;
+  /** Seconds, as sent. */
+  timestamp: string;
+  /** One or more, separated by spaces: the secret may be changing. */
+  signature: string;
+}
+
+/** Whether whoever has the secret signed these exact bytes, now (71-store-orders criterion 1). */
+export function verifyMessage(
+  secret: string,
+  h: MessageHeaders,
+  body: Buffer | string,
+  nowMs: number,
+): boolean {
+  if (!h.id || !/^\d{1,12}$/.test(h.timestamp)) return false;
+  if (Math.abs(nowMs / 1000 - Number(h.timestamp)) > SIGNATURE_TOLERANCE_S) return false;
+  const want = Buffer.from(signMessage(secret, h.id, Number(h.timestamp), body));
+  return h.signature.split(' ').some((s) => {
+    const got = Buffer.from(s);
+    return got.length === want.length && timingSafeEqual(got, want);
+  });
 }
 
 export type SaleSendFailure = StoreFailure | 'bad_signature' | 'rate_limited';
@@ -42,14 +75,6 @@ const parseJson = (text: string): unknown => {
     return undefined;
   }
 };
-
-/** `https`, or `http` of a simulated store: the panel opens it and a customer receives it. */
-function isLink(link: string, simHosts: readonly string[]): boolean {
-  if (/[\s\p{C}]/u.test(link) || !URL.canParse(link)) return false;
-  const url = new URL(link);
-  if (url.username || url.password) return false;
-  return url.protocol === 'https:' || (url.protocol === 'http:' && simHosts.includes(url.hostname));
-}
 
 /** A sale of the store that is the one asked for, with a link that may be shown. */
 function saleOf(sale: StoreSale, id: string, o: StoreClientOptions): StoreSale | null {

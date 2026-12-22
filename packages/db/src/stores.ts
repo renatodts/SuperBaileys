@@ -143,6 +143,10 @@ function open(cipher: AuthCipher, row: Row, key: StoreSecret): string | null {
   }
 }
 
+/** What a message of the store is checked with (71-store-orders criterion 1). */
+export const openReceiveSecret = (cipher: AuthCipher, row: Row) =>
+  open(cipher, row, 'receiveSecret');
+
 const view = (r: Row): StoreView => ({
   id: r.id,
   baseUrl: r.baseUrl,
@@ -300,6 +304,7 @@ export async function updateStore(
       // after the lock: a sale that began in the other store is always older than this
       ...(moved ? { siteSince: sql`clock_timestamp()`, limits: null } : {}),
       ...NO_HOLD,
+      ...(addressChanged || typed.receiveSecret ? { refusedAt: null, refusedCode: null } : {}),
       ...(addressChanged || typed.readKey
         ? { checkedAt: null, checkCode: null, storeName: null }
         : {}),

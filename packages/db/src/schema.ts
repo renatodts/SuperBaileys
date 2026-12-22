@@ -320,6 +320,8 @@ export const contacts = pgTable(
     savedName: text('saved_name'),
     /** The name the person uses on WhatsApp, kept also when `name` is another one. */
     pushName: text('push_name'),
+    /** `store`: made by an order of the company's store (71-store-orders criterion 11). */
+    source: text('source'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -925,6 +927,9 @@ export const stores = pgTable(
     holdUntil: timestamp('hold_until', { withTimezone: true }),
     holdCount: integer('hold_count').notNull().default(0),
     holdCode: text('hold_code'),
+    /** The last message of the store that was not accepted (71-store-orders criterion 6). */
+    refusedAt: timestamp('refused_at', { withTimezone: true }),
+    refusedCode: text('refused_code'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1004,6 +1009,43 @@ export const dealSales = pgTable(
   (t) => [
     index('deal_sales_due_idx').on(t.storeId, t.nextAt).where(sql`settled_version < version`),
     index('deal_sales_link_idx').on(t.companyId, t.linkHash),
+  ],
+);
+
+/**
+ * An order of the store, as its newest message told it (71-store-orders, AD-090). `number` counts within
+ * `origin`: another store at the same connection has its own.
+ */
+export const storeOrders = pgTable(
+  'store_orders',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    storeId: uuid('store_id').notNull(),
+    origin: text('origin').notNull(),
+    number: bigint('number', { mode: 'number' }).notNull(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    /** As sent: a deal's id, that may be deleted or never ours. Always read with the company. */
+    saleId: text('sale_id'),
+    /** Null: never linked (`contact_via` null too), or its contact was deleted. */
+    contactId: uuid('contact_id'),
+    /** `contact`, `sale`, `phone`, `email`, `created` or `person`. */
+    contactVia: text('contact_via'),
+    status: text('status').notNull(),
+    withdrawalAskedAt: timestamp('withdrawal_asked_at', { withTimezone: true }),
+    /** Money came in at some moment, whatever the status is now. */
+    wasPaid: boolean('was_paid').notNull(),
+    orderedAt: timestamp('ordered_at', { withTimezone: true }).notNull(),
+    /** What only a screen reads: `StoreOrder` of the store contract. */
+    data: jsonb('data').notNull(),
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('store_orders_number_key').on(t.storeId, t.origin, t.number),
+    index('store_orders_contact_idx').on(t.contactId, t.orderedAt),
+    index('store_orders_sale_idx').on(t.companyId, t.saleId),
+    index('store_orders_company_idx').on(t.companyId, t.orderedAt),
   ],
 );
 

@@ -22,6 +22,8 @@ export const realtimeEventSchema = z
       // 57-inbox-replies door 4: who views a conversation changed; the customer is typing
       'viewing',
       'typing',
+      // 71-store-orders door 4: an order of the store arrived or was linked to a contact
+      'order',
     ]),
     conversationId: z.string().uuid().optional(),
     /** 08-crm door 3: a contact, its tags or its fields changed (absent after an import). */

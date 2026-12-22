@@ -55,6 +55,7 @@ export * as schema from './schema.js';
 export * from './signature.js';
 export * from './special.js';
 export * from './start-conversation.js';
+export * from './store-orders.js';
 export * from './stores.js';
 export * from './tag-similar.js';
 export * from './tag-suggestions.js';

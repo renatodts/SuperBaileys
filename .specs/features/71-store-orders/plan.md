@@ -178,7 +178,8 @@ sequenceDiagram
 20. The page "Store orders", in Sales for every member of a company with a store, lists the company's orders, with the
     filter "Without contact" and its count, and "Choose contact". It and all the lists stay when the store is off.
 21. The deal's "Store" section shows the order of its sale: a paid one first, then one waiting for payment, then
-    a canceled one that had been paid, then the newest, among the orders of the store's present address. When an order of the deal arrives while it is open, the
+    a canceled one that had been paid, then the newest, among those that arrived since the sale began in its
+    store. When an order of the deal arrives while it is open, the
     sale's state is read from the store again.
 22. Everything updates by itself when an order arrives, is linked or its contact is merged.
 
