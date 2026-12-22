@@ -5,8 +5,11 @@ authorization of 2026-12-20. Conditions: 1 (guide without the repository) by 7 a
 files, tested) by 12; 3 (`next` to `stable`) by 13; 4 (local changes) by 10; 5 (update from the version before, in CI) to
 the Backlog as an idea; 6 (README) by 10. Only the owner: public packages, the next version, who gets access
 **Settled mid-build:** none
-**Review:** sent at the merge of `main` that follows c06783e
-**Fix pass:** <pending>
+**Review:** sent at 58f6526 - 2 high, 1 medium, 2 low, see [review.md](review.md)
+**Fix pass:** done - all five: `restore` refuses a folder that is not the install's own when the server has data of that name, and
+reads the backup whole beside the live data before it replaces it (1, 2); `update` pulls every image of the new compose before
+anything stops (3); `init` takes the files of the version it installs (4); a channel written by hand becomes an exact version (5).
+Of the notes: a backup carries `docker-compose.override.yml`, a failed step inside it stops the update, quotes in `.env`
 **Break the plan:** round 1 - critical: 2, high: 4, all taken - C1 a second install took over the first, same project name:
 `init` refuses and takes a name (8); C2 packages inherit the repository's access, and adding an agency there would give it the
 code: the owner's steps in the guide (4); H1 mixed versions after a failed pull: exact version in `.env`, all pulled first, api
@@ -49,8 +52,8 @@ commands, and updates with one.
 | Storage and bandwidth of ghcr.io are free, private too; a change is announced a month before                                       | doc         | https://docs.github.com/en/billing/concepts/product-billing/github-packages                                     |
 | A new package is private; public cannot be undone; a person can get Read on one package                                            | doc         | https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility  |
 | Pulling needs a classic token with `read:packages`; a workflow's own token may push                                                | doc         | https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry |
-| The job's token may create the packages from the self-hosted runner                                                                | sandbox     | trial run before the merge, see `Trial`                                                                         |
-| The runner's Docker (1 GiB of memory, no root) packages and runs the seven services                                                | sandbox     | locally they take about 730 MiB; trial run before the merge                                                     |
+| The job's token may create the packages from the self-hosted runner                                                                | sandbox     | 2026-12-22, run 51178809482, see `Trial`                                                                        |
+| The runner's Docker (1 GiB of memory, no root) packages and runs the seven services                                                | sandbox     | 2026-12-22, run 51178809482; locally they take about 730 MiB                                                    |
 | `--build-context build=<folder>` replaces the stage `build` of the Dockerfile                                                      | sandbox     | 2026-12-22, buildx 0.39: the four images built and installed                                                    |
 | Release API: `target_commitish` is unused when the tag exists; workflow files can need a permission that Actions tokens never have | doc         | https://docs.github.com/en/rest/releases/releases - that it caused the 403 of `v1.0.0` is likely, not proven    |
 
@@ -103,7 +106,8 @@ States: none - the packages only gain tags; a tag or package that was removed is
 ## Trial
 
 Before the merge, a temporary commit on the topic branch lets the job push the tag `trial` once, to prove the
-token, the runner and the pull; it is reverted. The private tag `trial` stays, no document names it.
+token, the runner and the pull; it is reverted. Done 2026-12-22 (run 51178809482): built, installed, restored and
+pushed from the runner in four minutes; a package or tag that is missing answers "not found"; a visitor gets 401. The private tag `trial` stays, no document names it.
 
 ## Criteria
 
@@ -173,7 +177,7 @@ None left open: the product-owner proxy ruled on all six questions.
 
 - Q1 to Q6, product-owner proxy, 2026-12-22: "APPROVED WITH CONDITIONS": candidates that only make images approved; private, Read per package approved; x86-64 only
   approved; no images of `v1.0.0` approved; trial push approved, "tag `trial` only, no channel moved, temporary commit reverted
-  before merge"; images after production approved
+  before merge"; images after production approved - criteria 1, 2, 4, Out of scope
 
 ## Differences from the source
 

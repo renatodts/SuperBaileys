@@ -47,6 +47,8 @@ case "$1 $2" in
   'push -q') echo "$SHA $VERSION" > "$(file "$3")" ;;
   'pull -q') [ -f "$(file "$3")" ] ;;
   'image inspect') read -r _ version < "$(file "$5")"; echo "$version" ;;
+  'run --rm') [ -z "\${FILES:-}" ] || tar -c -C "$FILES" . ;;
+  'compose --project-directory') [ -z "\${NO_INFRA:-}" ] ;;
   'volume inspect') [[ " \${VOLUMES:-} " == *" $3 "* ]] ;;
 esac
 `;
@@ -198,7 +200,7 @@ describe('with a fake registry', () => {
     const run = (args: string[], extra: Record<string, string> = {}) => {
       const r = spawnSync('bash', [join(dir, 'superbaileys.sh'), ...args], {
         encoding: 'utf8',
-        env: env(extra),
+        env: env({ FILES: join(root, 'infra/install'), ...extra }),
       });
       return { code: r.status, out: r.stdout + r.stderr };
     };
@@ -221,7 +223,7 @@ describe('with a fake registry', () => {
     });
 
     it('init writes the exact version and a different secret for each GENERATE', () => {
-      expect(run(['init'])).toMatchObject({ code: 0 });
+      expect(run(['init'])).toMatchObject({ code: 0, out: expect.stringContaining('Made .env') });
       const s = settings();
       expect(s.SUPERBAILEYS_VERSION).toBe('v1.2.0');
       const secrets = Object.values(s).filter((v) => /^[0-9a-f]{64}$/.test(v as string));
@@ -254,8 +256,26 @@ describe('with a fake registry', () => {
       const missing = run(['update', 'v1.3.0']);
       expect(missing).toMatchObject({ code: 1 });
       expect(missing.out).toContain('Nothing was changed');
+      // the four are there, but not the Postgres, Redis or S3 of the new compose (review finding 3)
+      for (const app of APPS) writeFileSync(join(dir, `${app}:v1.3.0`), 'c v1.3.0\n');
+      expect(run(['update', 'v1.3.0'], { NO_INFRA: 'yes' }).out).toContain('Nothing was changed');
       expect(settings().SUPERBAILEYS_VERSION).toBe('v1.3.0-rc.1');
-      expect(calls()).not.toContain('compose');
+      expect(calls()).not.toMatch(/^compose (stop|up|down|run)/m);
+    });
+
+    it('init takes the files of the version it installs (review finding 4)', () => {
+      const compose = join(dir, 'docker-compose.yml');
+      writeFileSync(compose, 'of another version\n');
+      run(['init', 'v1.2.0']);
+      expect(readFileSync(compose, 'utf8')).toBe(read('infra/install/docker-compose.yml'));
+    });
+
+    it('a channel in .env becomes the version it has here (review finding 5)', () => {
+      run(['init']);
+      const file = join(dir, '.env');
+      writeFileSync(file, readFileSync(file, 'utf8').replace('=v1.2.0', '=stable'));
+      expect(run(['update', 'stable']).out).toContain('v1.2.0 runs already');
+      expect(settings().SUPERBAILEYS_VERSION).toBe('v1.2.0');
     });
 
     it('restore refuses the backup of another install', () => {
@@ -265,8 +285,13 @@ describe('with a fake registry', () => {
       for (const f of ['database.dump', 'files.tar']) writeFileSync(join(other, f), '');
       writeFileSync(join(other, '.env'), 'POSTGRES_PASSWORD=x\n');
       expect(run(['restore', other]).out).toContain('of another install');
+      // no .env here, but the server runs an install of that name (review finding 1)
+      rmSync(join(dir, '.env'));
+      const live = run(['restore', other], { VOLUMES: 'superbaileys_pgdata' });
+      expect(live.out).toContain('already has the data of an install named superbaileys');
+      expect(existsSync(join(dir, '.env'))).toBe(false);
       expect(run(['restore', 'nowhere']).out).toContain('Name the folder of a backup');
-      expect(calls()).not.toContain('compose');
+      expect(calls()).not.toMatch(/^compose/m);
     });
   });
 });

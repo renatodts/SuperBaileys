@@ -47,7 +47,7 @@ restore. It travels inside the api image with the other files of the install, so
 repository. LiteLLM is not part of that install.
 
 **Move an install that compiles here to the images**: in a new folder take the files as the guide says and put
-your `.env` there, with `SUPERBAILEYS_VERSION` (never older than the code you run) and
+your `.env` there, with `SUPERBAILEYS_VERSION` (an exact version, never older than the code you run) and
 `COMPOSE_PROJECT_NAME=superbaileys` added. Stop the old one with `docker compose down`, never with `-v`, which
 deletes the data, and run `./superbaileys.sh start`. The volumes are the same.
 
