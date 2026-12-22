@@ -1,4 +1,4 @@
-# One image per app: docker build --target <api|worker|wa-gateway|web|web-coolify> .
+# One image per app: docker build --target <api|worker|wa-gateway|web|web-coolify|web-coolify-dev> .
 FROM node:24-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH NEXT_TELEMETRY_DISABLED=1
 RUN corepack enable
@@ -82,3 +82,22 @@ LABEL traefik.http.services.superbaileys-hooks.loadbalancer.server.port="3000" \
   traefik.http.routers.superbaileys-hooks-http.middlewares="superbaileys-hooks-https" \
   traefik.http.routers.superbaileys-hooks-http.service="superbaileys-hooks" \
   traefik.http.routers.superbaileys-hooks-http.observability.accesslogs="false"
+
+# web of the dev environment on the same Coolify server (AD-085). Traefik joins routers and services of
+# the same name from different containers, and the routes above match every host, so dev has its own
+# names, only its own hosts and a higher priority. Never build dev from `web-coolify`.
+FROM web AS web-coolify-dev
+LABEL traefik.http.services.superbaileys-dev-hooks.loadbalancer.server.port="3000" \
+  traefik.http.routers.superbaileys-dev-hooks.rule="HostRegexp(`^(superbaileys|painel)-dev[.]`) && PathRegexp(`^/api/hooks/[0-9a-fA-F-]{36}/`)" \
+  traefik.http.routers.superbaileys-dev-hooks.priority="200000" \
+  traefik.http.routers.superbaileys-dev-hooks.entrypoints="https" \
+  traefik.http.routers.superbaileys-dev-hooks.tls="true" \
+  traefik.http.routers.superbaileys-dev-hooks.service="superbaileys-dev-hooks" \
+  traefik.http.routers.superbaileys-dev-hooks.observability.accesslogs="false" \
+  traefik.http.middlewares.superbaileys-dev-hooks-https.redirectscheme.scheme="https" \
+  traefik.http.routers.superbaileys-dev-hooks-http.rule="HostRegexp(`^(superbaileys|painel)-dev[.]`) && PathRegexp(`^/api/hooks/[0-9a-fA-F-]{36}/`)" \
+  traefik.http.routers.superbaileys-dev-hooks-http.priority="200000" \
+  traefik.http.routers.superbaileys-dev-hooks-http.entrypoints="http" \
+  traefik.http.routers.superbaileys-dev-hooks-http.middlewares="superbaileys-dev-hooks-https" \
+  traefik.http.routers.superbaileys-dev-hooks-http.service="superbaileys-dev-hooks" \
+  traefik.http.routers.superbaileys-dev-hooks-http.observability.accesslogs="false"
