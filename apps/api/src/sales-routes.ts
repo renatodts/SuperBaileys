@@ -1,11 +1,13 @@
 import {
   companyAssignees,
+  companyStoreToRead,
   createDeal,
   createField,
   createPipeline,
   createStage,
   type DealChanged,
   dealActivity,
+  dealForm,
   deleteDeal,
   deleteField,
   deletePipeline,
@@ -18,7 +20,9 @@ import {
   listPipelines,
   listStages,
   pipelineUsage,
+  prepareDeal,
   sendsSales,
+  termsPower,
   updateDeal,
   updateField,
   updatePipeline,
@@ -28,6 +32,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { type CrmRouteContext, companyQuery, fieldBody, fieldPatch } from './crm-routes.js';
 import type { Auth } from './session.js';
+import { type StoreReadContext, storeCatalog, storeSnapshot } from './store-read.js';
+import { pickedItems, terms } from './store-routes.js';
 
 // Sales funnel routes (09-sales, AD-029). Rules live in `@superbaileys/db` deals.ts; these only
 // parse, scope (AD-018) and publish realtime kind `deal` after the commit (door 2).
@@ -58,6 +64,10 @@ const dealsQuery = z
     ...filters,
   })
   .refine((q) => !!q.stageId !== !!q.contactId);
+const fieldValues = z.record(
+  z.string().max(40),
+  z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()]),
+);
 const newDeal = z
   .object({
     contactId: uuid,
@@ -69,6 +79,12 @@ const newDeal = z
     // 63-sales-pipelines criteria 8, 9
     pipelineId: uuid.optional(),
     expectedCloseOn: day.optional(),
+    // 84-new-deal-form criteria 3 to 7
+    requestId: uuid.optional(),
+    fields: fieldValues.optional(),
+    items: pickedItems.optional(),
+    terms: terms.optional(),
+    won: z.boolean().optional(),
   })
   .strict();
 const dealPatch = z
@@ -84,12 +100,7 @@ const dealPatch = z
     after: uuid.nullable().optional(),
     // 63-sales-pipelines criteria 9, 13
     expectedCloseOn: day.optional(),
-    fields: z
-      .record(
-        z.string().max(40),
-        z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()]),
-      )
-      .optional(),
+    fields: fieldValues.optional(),
   })
   .strict();
 const newPipeline = z.object({ companyId: uuid, name: z.string().max(1000) }).strict();
@@ -109,6 +120,10 @@ const stagePatch = z
     after: uuid.nullable().optional(),
   })
   .strict();
+// a deal's field may show in the form of a new deal (84-new-deal-form criterion 14)
+const showOnCreate = z.boolean().optional();
+const dealFieldBody = fieldBody.extend({ showOnCreate });
+const dealFieldPatch = fieldPatch.extend({ showOnCreate });
 const activityQuery = z.object({ before: uuid.optional() });
 
 /** Drops undefined keys, so `exactOptionalPropertyTypes` holds and absent means "unchanged". */
@@ -120,7 +135,8 @@ const defined = <T extends Record<string, unknown>>(o: T) =>
 export function registerSalesRoutes(
   app: FastifyInstance,
   // `hint`: a won, reopened or deleted deal may be news for its store (70-store-sale-link)
-  c: CrmRouteContext & { hint?: () => void },
+  // `store`: how to read it for a new deal; absent when the installation has no stores
+  c: CrmRouteContext & { hint?: () => void; store?: StoreReadContext | undefined },
 ): void {
   const { authed, scoped, idParam } = c;
 
@@ -140,6 +156,11 @@ export function registerSalesRoutes(
           ...(ch.contactId ? { contactId: ch.contactId } : {}),
         })
       : Promise.resolve();
+
+  /** After the commit; the sweep of the worker finds it anyway. */
+  const tellStore = async (auth: Auth, ch: DealChanged | null) => {
+    if (c.hint && ch && (await scoped(auth, (tx) => sendsSales(tx, ch.companyId)))) c.hint();
+  };
 
   // the default funnel's stages, read by the panel of the previous release (57-flow-deal-step 2)
   app.get(
@@ -201,8 +222,15 @@ export function registerSalesRoutes(
     '/deals',
     authed(async (req, reply, auth) => {
       const body = parse(newDeal, req.body);
-      const ch = await scoped(auth, (tx) => createDeal(tx, auth.actor, defined(body)));
+      const input = defined(body);
+      const { store } = c;
+      if (body.items?.length && !store) throw new InboxError(409, 'store_off');
+      const toRead =
+        store && (await scoped(auth, (tx) => prepareDeal(tx, auth.actor, store.cipher, input)));
+      const snap = store && toRead ? await storeSnapshot(store, toRead) : null;
+      const ch = await scoped(auth, (tx) => createDeal(tx, auth.actor, input, snap));
       await changed(ch);
+      if (body.won) await tellStore(auth, ch);
       return reply.code(201).send({ id: ch.dealId });
     }),
   );
@@ -213,11 +241,6 @@ export function registerSalesRoutes(
       scoped(auth, (tx) => getDeal(tx, auth.actor, idParam(req))),
     ),
   );
-
-  /** After the commit; the sweep of the worker finds it anyway. */
-  const tellStore = async (auth: Auth, ch: DealChanged | null) => {
-    if (c.hint && ch && (await scoped(auth, (tx) => sendsSales(tx, ch.companyId)))) c.hint();
-  };
 
   app.patch(
     '/deals/:id',
@@ -247,6 +270,29 @@ export function registerSalesRoutes(
     authed(async (req, _reply, auth) => {
       const q = parse(activityQuery, req.query);
       return scoped(auth, (tx) => dealActivity(tx, auth.actor, idParam(req), q.before));
+    }),
+  );
+
+  // what the form of a new deal shows (84-new-deal-form criteria 1, 2)
+  app.get(
+    '/companies/:id/deal-form',
+    authed(async (req, _reply, auth) =>
+      scoped(auth, (tx) => dealForm(tx, auth.actor, idParam(req))),
+    ),
+  );
+
+  app.get(
+    '/companies/:id/store-products',
+    authed(async (req, _reply, auth) => {
+      const { store } = c;
+      if (!store) throw new InboxError(409, 'store_off');
+      const toRead = await scoped(auth, (tx) =>
+        companyStoreToRead(tx, auth.actor, store.cipher, idParam(req)),
+      );
+      const catalog = await storeCatalog(store, toRead, (fn) => scoped(auth, fn));
+      // after the read, which may have changed the store's limit
+      const can = await scoped(auth, (tx) => termsPower(tx, auth.actor, toRead.companyId));
+      return { ...catalog, can };
     }),
   );
 
@@ -316,8 +362,8 @@ export function registerSalesRoutes(
   app.post(
     '/deal-fields',
     authed(async (req, reply, auth) => {
-      const body = parse(fieldBody, req.body);
-      const field = await scoped(auth, (tx) => createField(tx, auth.actor, body, 'deal'));
+      const body = parse(dealFieldBody, req.body);
+      const field = await scoped(auth, (tx) => createField(tx, auth.actor, defined(body), 'deal'));
       await changed({ agencyId: auth.access.ctx?.agencyId ?? '', companyId: field.companyId });
       return reply.code(201).send(field);
     }),
@@ -327,7 +373,7 @@ export function registerSalesRoutes(
     '/deal-fields/:id',
     authed(async (req, _reply, auth) => {
       const id = idParam(req);
-      const body = parse(fieldPatch, req.body);
+      const body = parse(dealFieldPatch, req.body);
       await changed(
         await scoped(auth, (tx) => updateField(tx, id, auth.actor, defined(body), 'deal')),
       );

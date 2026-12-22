@@ -3,6 +3,7 @@
 import { Menu, SidePanel, SortableList, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
+import { personLabel } from '../../lib/crm';
 import {
   type Board,
   type BoardStage,
@@ -25,8 +26,9 @@ import { usePhone } from '../phone';
 import { ConfirmButton, ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
 import { useCardDrag } from './board-drag';
-import { DealSummary, NewDealDialog, personLabel } from './deals';
+import { DealSummary } from './deals';
 import { FunnelManager, useFunnelChoice } from './funnels';
+import { NewDealDialog } from './new-deal';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -413,10 +415,9 @@ export function SalesBoard({
             userId={me.user.id}
             pipelineId={board?.pipeline.id}
             onClose={() => setCreating(false)}
-            onCreated={(_id, pipelineId) => {
-              setCreating(false);
-              // the new deal is on screen: open deals, in its funnel
-              if (status !== 'open') setStatus('open');
+            onCreated={(pipelineId, created) => {
+              // the new deal is on screen: with those of its result, in its funnel
+              if (status !== created) setStatus(created);
               setPayment(null);
               if (board && pipelineId && pipelineId !== board.pipeline.id) openFunnel(pipelineId);
               else void loadRef.current();

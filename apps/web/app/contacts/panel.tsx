@@ -7,6 +7,7 @@ import { ConversationBot } from '../bots/conversation-bot';
 import { AiAutofillSwitch, BotSwitch } from '../bots/switch';
 import { useRealtime } from '../chrome';
 import { useT } from '../i18n';
+import { dialogOpen } from '../keys';
 import { ContactDeals } from '../sales/deals';
 import { Icon } from '../visual';
 import { FieldsEditor } from './fields';
@@ -59,7 +60,8 @@ export function ContactPanel({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      // a dialog opened from here (a new deal) closes itself, and may ask first (84-new-deal-form 13)
+      if (e.key === 'Escape' && !dialogOpen()) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

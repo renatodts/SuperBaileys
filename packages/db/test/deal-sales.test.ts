@@ -5,6 +5,7 @@ import type { AiActor } from '../src/ai.js';
 import { contextOf } from '../src/bot-ai.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import { mergeContacts, previewMerge } from '../src/contact-merge.js';
+import { createDeal } from '../src/deal-create.js';
 import { prepareDealItems, setDealItems } from '../src/deal-items.js';
 import {
   applySaleAnswer,
@@ -26,7 +27,7 @@ import {
   storesToSend,
 } from '../src/deal-sales.js';
 import { type DealTerms, setDealTerms } from '../src/deal-terms.js';
-import { createDeal, dealActivity, deleteDeal, getDeal, updateDeal } from '../src/deals.js';
+import { dealActivity, deleteDeal, getDeal, updateDeal } from '../src/deals.js';
 import type { Actor } from '../src/inbox.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
 import {

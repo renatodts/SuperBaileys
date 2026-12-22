@@ -24,6 +24,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/sales/funnels.tsx` - the company's funnels: read, picked, remembered and managed (AD-082)
 - `app/c/[id]/` - the address a store keeps for a contact: opens the latest conversation (AD-097)
 - `app/sales/store/` - the company's online store; `app/sales/[id]/products.tsx` - its products on a deal; rules and texts in `lib/store.ts` (AD-088) and, for its contacts, `lib/store-contacts.ts` (AD-092); its events and check in `lib/store-events.ts` (AD-093)
+- `app/sales/new-deal.tsx` - the one form of a new deal, on the board, in the chat and on a contact; rules in `lib/new-deal.ts` (AD-104). It shares `pick-list.tsx`, `terms-fields.tsx` and `app/contacts/field-input.tsx` with the deal page
 - `app/sales/[id]/sale.tsx` and `terms.tsx` - a won deal in the store, its link, discount and shipping; texts in `lib/sale.ts` (AD-089)
 - `app/sales/orders.tsx` - the store's orders, read by the conversation, the contact, the deal and `/sales/orders`; texts in `lib/orders.ts` (AD-090)
 - `app/contacts/suggested-tags.tsx` - suggested tags and similar tags to join (AD-083); texts in `lib/crm.ts`

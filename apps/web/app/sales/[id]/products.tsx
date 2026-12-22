@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { ApiError, api } from '../../../lib/client';
 import type { Translate } from '../../../lib/i18n';
 import { type DealSale, isOrdered, receivedWarning, saleTotal } from '../../../lib/sale';
@@ -10,7 +9,6 @@ import {
   hasNewPrices,
   itemsTotal,
   latestCatalog,
-  maxUnits,
   pickBody,
   pickRows,
   pricesText,
@@ -20,17 +18,13 @@ import {
   refreshBody,
   rowPrice,
   type StoreCatalog,
-  searchRows,
-  stockText,
   storeErrorText,
   unitsOf,
 } from '../../../lib/store';
 import { useT } from '../../i18n';
 import { ErrorLine, Modal } from '../../ui';
+import { PickList } from '../pick-list';
 import { TermsDialog } from './terms';
-
-/** Rows drawn at once; the search finds the others. */
-const ROWS_SHOWN = 100;
 
 const errorOf = (tr: Translate, err: unknown) =>
   err instanceof ApiError ? storeErrorText(tr, err.code, err.body) : storeErrorText(tr, undefined);
@@ -250,7 +244,6 @@ function PickDialog({
   const [unread, setUnread] = useState<string | null>(null);
   const [reading, setReading] = useState(true);
   const [picked, setPicked] = useState<Record<string, number>>({});
-  const [q, setQ] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -271,7 +264,6 @@ function PickDialog({
   }, [read]);
 
   const rows = pickRows(base, catalog);
-  const found = searchRows(rows, q);
   const total = itemsTotal(
     rows.map((r) => {
       const quantity = unitsOf(r, picked);
@@ -279,16 +271,6 @@ function PickDialog({
     }),
   );
   const pick = (variantId: string, n: number) => setPicked((p) => ({ ...p, [variantId]: n }));
-  const search = useRef<HTMLInputElement>(null);
-  /** A button may go or be disabled by its own click: the focus stays in the row (criterion 14). */
-  function press(e: React.MouseEvent<HTMLButtonElement>, variantId: string, n: number) {
-    const button = e.currentTarget;
-    const row = button.closest('li');
-    flushSync(() => pick(variantId, n));
-    if (button.isConnected && !button.disabled) return;
-    const left = [...(row?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
-    (left.at(-1) ?? search.current)?.focus();
-  }
 
   async function save() {
     if (saving) return;
@@ -347,63 +329,8 @@ function PickDialog({
               {unread} {base.length > 0 && tr('store.onlyFewer')}
             </p>
           )}
-          {rows.length > 0 && (
-            <input
-              ref={search}
-              type="search"
-              aria-label={tr('store.search')}
-              placeholder={tr('store.search')}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-          )}
+          <PickList rows={rows} catalog={catalog} picked={picked} disabled={saving} onPick={pick} />
           {!unread && rows.length === 0 && <p className="empty">{tr('store.noProductsInStore')}</p>}
-          {rows.length > 0 && found.length === 0 && (
-            <p className="empty">{tr('store.noneFound')}</p>
-          )}
-          <ul className="product-list pick-list">
-            {found.slice(0, ROWS_SHOWN).map((r) => {
-              const units = unitsOf(r, picked);
-              const max = maxUnits(r, catalog);
-              const name = productLabel(r);
-              const stock = catalog ? stockText(tr, r.product ?? undefined) : '';
-              return (
-                <li key={r.variantId}>
-                  <div className="product-name">
-                    <span>{name}</span>
-                    <span className="muted">
-                      {units > 0
-                        ? `${units} × ${moneyLabel(tr, rowPrice(r, units))} = ${moneyLabel(tr, units * rowPrice(r, units))}`
-                        : moneyLabel(tr, rowPrice(r, units))}
-                      {stock && ` · ${stock}`}
-                    </span>
-                  </div>
-                  {units === 0 ? (
-                    <button
-                      type="button"
-                      aria-label={tr('store.addName', { name })}
-                      disabled={saving || max < 1}
-                      onClick={(e) => press(e, r.variantId, 1)}
-                    >
-                      {tr('store.add')}
-                    </button>
-                  ) : (
-                    <Units
-                      name={name}
-                      units={units}
-                      max={max}
-                      disabled={saving}
-                      onChange={(n) => pick(r.variantId, n)}
-                      onPress={(e, n) => press(e, r.variantId, n)}
-                    />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          {found.length > ROWS_SHOWN && (
-            <p className="muted">{tr('store.showing', { n: ROWS_SHOWN, total: found.length })}</p>
-          )}
           {base.length === 0 && deal.valueCents !== null && total > 0 && (
             <p className="muted">
               {tr('store.replacesValue', { value: moneyLabel(tr, deal.valueCents) })}
@@ -413,57 +340,5 @@ function PickDialog({
         </>
       )}
     </Modal>
-  );
-}
-
-function Units({
-  name,
-  units,
-  max,
-  disabled,
-  onChange,
-  onPress,
-}: {
-  name: string;
-  units: number;
-  max: number;
-  disabled: boolean;
-  onChange: (n: number) => void;
-  onPress: (e: React.MouseEvent<HTMLButtonElement>, n: number) => void;
-}) {
-  const tr = useT();
-  // what is being typed, also empty for a moment
-  const [text, setText] = useState<string | null>(null);
-  return (
-    <div className="units">
-      <button
-        type="button"
-        aria-label={units === 1 ? tr('store.remove', { name }) : tr('store.less', { name })}
-        disabled={disabled}
-        onClick={(e) => onPress(e, units - 1)}
-      >
-        −
-      </button>
-      <input
-        inputMode="numeric"
-        aria-label={tr('store.quantityOf', { name })}
-        value={text ?? units}
-        onBlur={() => setText(null)}
-        onChange={(e) => {
-          const digits = e.target.value.replace(/\D/g, '').slice(0, 7);
-          setText(digits);
-          const n = Number(digits);
-          if (n >= 1) onChange(Math.min(n, Math.max(max, 1)));
-        }}
-      />
-      <button
-        type="button"
-        aria-label={tr('store.more', { name })}
-        disabled={disabled || units >= max}
-        onClick={(e) => onPress(e, units + 1)}
-      >
-        +
-      </button>
-    </div>
   );
 }

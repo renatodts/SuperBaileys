@@ -11,7 +11,8 @@ import {
   previewMerge,
 } from '../src/contact-merge.js';
 import { contactActivity, createField, getContact, updateContact } from '../src/contacts.js';
-import { createDeal } from '../src/deals.js';
+import { createDeal } from '../src/deal-create.js';
+
 import { ensureGroup, nameBook } from '../src/groups.js';
 import { type Actor, getConversation, ingestInbound, listMessages } from '../src/inbox.js';
 import { phoneKey } from '../src/phone.js';

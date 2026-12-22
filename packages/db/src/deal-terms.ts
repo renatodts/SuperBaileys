@@ -133,6 +133,28 @@ export const termChanges = (from: DealTerms, to: DealTerms) =>
       .map((k) => [k, { from: from[k], to: to[k] }]),
   );
 
+/** What a sale of these products is worth with these terms, or why this person may not set them. */
+export function checkTerms(
+  sum: number,
+  next: DealTerms,
+  now: DealTerms,
+  power: TermsPower,
+): number {
+  if (next.receivedCents !== now.receivedCents && !power.receive) {
+    throw new InboxError(403, 'received_locked');
+  }
+  for (const key of ['discountCents', 'shippingCents', 'receivedCents'] as const) {
+    if (!isCents(next[key])) throw invalid('amount');
+  }
+  const max = maxDiscount(sum, power.discountPercent);
+  if (next.discountCents > max && next.discountCents !== now.discountCents) {
+    throw invalid('discount_too_high', { max });
+  }
+  const valueCents = saleValue(sum, next);
+  if (valueCents > DEAL_VALUE_MAX) throw invalid('amount');
+  return valueCents;
+}
+
 /** `PUT /deals/:id/terms` (criteria 5-7). Null when nothing changed. */
 export async function setDealTerms(
   tx: Tx,
@@ -154,19 +176,8 @@ export async function setDealTerms(
   if (Object.keys(changes).length === 0) return null;
   const power = await termsPower(tx, actor, d.companyId);
   assertUnlocked(d, power);
-  if (next.receivedCents !== now.receivedCents && !power.receive) {
-    throw new InboxError(403, 'received_locked');
-  }
-  for (const key of ['discountCents', 'shippingCents', 'receivedCents'] as const) {
-    if (!isCents(next[key])) throw invalid('amount');
-  }
   const sum = itemsSum(d, items, await currentSale(tx, dealId));
-  const max = maxDiscount(sum, power.discountPercent);
-  if (next.discountCents > max && next.discountCents !== now.discountCents) {
-    throw invalid('discount_too_high', { max });
-  }
-  const valueCents = saleValue(sum, next);
-  if (valueCents > DEAL_VALUE_MAX) throw invalid('amount');
+  const valueCents = checkTerms(sum, next, now, power);
   await tx
     .update(deals)
     .set({ ...next, valueCents, updatedAt: new Date() })

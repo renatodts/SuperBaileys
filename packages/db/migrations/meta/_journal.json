@@ -470,6 +470,13 @@
       "when": 1797976519889,
       "tag": "0066_store_link_sent",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797978093066,
+      "tag": "0067_new_deal_form",
+      "breakpoints": true
     }
   ]
 }

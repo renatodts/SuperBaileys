@@ -2,7 +2,8 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type DbHandle, type Tx } from '../src/client.js';
 import { createField, deleteField, listFields, updateField } from '../src/contacts.js';
-import { checkDay, createDeal, getBoard, getDeal, isLate, updateDeal } from '../src/deals.js';
+import { createDeal } from '../src/deal-create.js';
+import { checkDay, getBoard, getDeal, isLate, updateDeal } from '../src/deals.js';
 import type { Actor } from '../src/inbox.js';
 import {
   companyFunnels,
