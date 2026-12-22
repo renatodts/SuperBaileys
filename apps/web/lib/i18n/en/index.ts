@@ -20,6 +20,7 @@ import { profile } from './profile';
 import { proposal } from './proposal';
 import { queues } from './queues';
 import { reports } from './reports';
+import { sale } from './sale';
 import { sales } from './sales';
 import { server } from './server';
 import { shell } from './shell';
@@ -54,6 +55,7 @@ export const en = {
   proposal,
   queues,
   reports,
+  sale,
   sales,
   server,
   shell,

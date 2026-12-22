@@ -412,6 +412,9 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
     case 'deal.status':
     case 'deal.update':
     case 'deal.items':
+    case 'deal.terms':
+    case 'deal.link_renew':
+    case 'deal.link_send':
     case 'deal.delete':
       return dealActivityText(tr, {
         id: item.id,
@@ -564,6 +567,9 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
     case 'store.update':
     case 'store.on':
     case 'store.off':
+    case 'store.sending_on':
+    case 'store.sending_off':
+    case 'store.rules':
       return storeAuditText(tr, item.action, who, d, where);
     case 'http_credential.create':
       return tr('accounts.whoCreatedTheCredentialNameHost', {

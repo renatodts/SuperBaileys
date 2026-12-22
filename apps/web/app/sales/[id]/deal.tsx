@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { dateTimeText } from '../../../lib/dates';
+import { closingNotes } from '../../../lib/sale';
 import {
   type DealActivity,
   type DealDetail,
@@ -24,6 +25,7 @@ import { Icon } from '../../visual';
 import { personLabel } from '../deals';
 import { StageOptions } from '../funnels';
 import { ProductsSection } from './products';
+import { checkBeforeWinning, NotesDialog, SaleSection, useSale } from './sale';
 
 /** The deal page (09-sales criteria 14, 18-22, 31, 32). */
 export function DealView({ me, id }: { me: Me; id: string }) {
@@ -47,6 +49,7 @@ export function DealView({ me, id }: { me: Me; id: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+  const reload = useCallback(() => void load(), [load]);
 
   useRealtime(
     (e) => {
@@ -78,7 +81,7 @@ export function DealView({ me, id }: { me: Me; id: string }) {
             {tr('common.loading')}
           </p>
         )}
-        {deal && <DealBody deal={deal} version={version} reload={() => void load()} />}
+        {deal && <DealBody deal={deal} version={version} reload={reload} />}
       </main>
     </div>
   );
@@ -127,6 +130,19 @@ function DealBody({
   const [losing, setLosing] = useState(false);
   const patch = (body: Record<string, unknown>) =>
     run(() => api(`/deals/${deal.id}`, { method: 'PATCH', body }));
+  // 70-store-sale-link: the sale in the store, and what to say before the deal changes it
+  const read = useSale(deal, version, reload);
+  const [checking, setChecking] = useState(false);
+  const [asking, setAsking] = useState<{ to: 'won' | 'open'; notes: string[] } | null>(null);
+  const winning = asking?.to === 'won';
+  const closing = closingNotes(tr, deal, read.sale);
+  async function win() {
+    setChecking(true);
+    const notes = await checkBeforeWinning(tr, deal);
+    setChecking(false);
+    if (notes.length > 0) setAsking({ to: 'won', notes });
+    else await patch({ status: 'won' });
+  }
 
   return (
     <>
@@ -199,17 +215,25 @@ function DealBody({
               <button
                 type="button"
                 className="primary"
-                disabled={busy}
-                onClick={() => void patch({ status: 'won' })}
+                disabled={busy || checking}
+                onClick={() => void win()}
               >
-                {tr('sales.won2')}
+                {checking ? tr('sale.checking') : tr('sales.won2')}
               </button>
-              <button type="button" disabled={busy} onClick={() => setLosing(true)}>
+              <button type="button" disabled={busy || checking} onClick={() => setLosing(true)}>
                 {tr('sales.lost2')}
               </button>
             </>
           ) : (
-            <button type="button" disabled={busy} onClick={() => void patch({ status: 'open' })}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                closing.length > 0
+                  ? setAsking({ to: 'open', notes: closing })
+                  : void patch({ status: 'open' })
+              }
+            >
               {tr('sales.reopen')}
             </button>
           )}
@@ -228,7 +252,8 @@ function DealBody({
         />
       </section>
 
-      <ProductsSection deal={deal} reload={reload} />
+      <ProductsSection deal={deal} sale={read.sale} reload={reload} />
+      <SaleSection deal={deal} read={read} reload={reload} />
 
       <section aria-label={tr('sales.dealFields')}>
         <h2>{tr('sales.fields')}</h2>
@@ -257,7 +282,10 @@ function DealBody({
         <section className="danger-zone" aria-label={tr('sales.deleteDeal')}>
           <ConfirmButton
             label={tr('common.delete')}
-            question={tr('sales.deleteTheDealDealItsHistory', { deal: deal.title })}
+            question={[
+              tr('sales.deleteTheDealDealItsHistory', { deal: deal.title }),
+              ...closing,
+            ].join(' ')}
             confirmLabel={tr('sales.deleteDeal')}
             onConfirm={async () => {
               const ok = await run(() => api(`/deals/${deal.id}`, { method: 'DELETE' }));
@@ -267,8 +295,24 @@ function DealBody({
         </section>
       )}
 
+      {asking && (
+        <NotesDialog
+          title={winning ? tr('sale.winTitle') : tr('sale.reopenTitle')}
+          notes={asking.notes}
+          confirm={winning ? tr('sale.winAnyway') : tr('sales.reopen')}
+          cancel={winning ? tr('sale.goBack') : tr('common.cancel')}
+          danger={!winning}
+          busy={busy}
+          onClose={() => setAsking(null)}
+          onConfirm={async () => {
+            await patch({ status: asking.to });
+            setAsking(null);
+          }}
+        />
+      )}
       {losing && (
         <LostDialog
+          notes={closing}
           onClose={() => setLosing(false)}
           onConfirm={async (reason) => {
             const ok = await patch({ status: 'lost', ...(reason ? { lostReason: reason } : {}) });
@@ -375,9 +419,12 @@ function DealForm({
 }
 
 function LostDialog({
+  notes,
   onClose,
   onConfirm,
 }: {
+  /** What losing it does to its sale in the store (70-store-sale-link criterion 30). */
+  notes: string[];
   onClose: () => void;
   onConfirm: (reason: string) => Promise<void>;
 }) {
@@ -393,6 +440,9 @@ function LostDialog({
         }}
       >
         <h2>{tr('sales.markAsLost')}</h2>
+        {notes.map((n) => (
+          <p key={n}>{n}</p>
+        ))}
         <label>
           {tr('sales.reason')}
           <input

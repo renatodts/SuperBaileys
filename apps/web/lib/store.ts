@@ -14,6 +14,15 @@ export interface StoreView {
   active: boolean;
   secrets: Record<StoreSecret, boolean>;
   check: { at: string; code: string | null; name: string | null } | null;
+  /** Won deals in the store (70-store-sale-link S1). */
+  sales: {
+    sending: boolean;
+    agentDiscountPercent: number;
+    agentsMarkReceived: boolean;
+    emailField: string | null;
+    /** The store's own limit; null until a good read says it. */
+    maxDiscountPercent: number | null;
+  };
 }
 
 export type StoreTest =
@@ -33,6 +42,21 @@ export interface DealProduct {
 export interface DealProducts {
   store: { name: string | null } | null;
   items: DealProduct[];
+  terms: DealTerms;
+  /** What this person may do to the terms. */
+  can: { discountPercent: number; receive: boolean };
+  /** Won deals go to the store. */
+  sending: boolean;
+  /** The store was, or is being, told about this deal. */
+  hasSale: boolean;
+}
+
+export interface DealTerms {
+  discountCents: number;
+  /** Null: none agreed, the customer chooses it in the store; 0: free. */
+  shippingCents: number | null;
+  /** Null: not received. */
+  receivedCents: number | null;
 }
 
 export interface StoreProduct {
@@ -137,6 +161,8 @@ export function checkText(
 }
 
 function invalidStoreText(tr: Translate, body: Record<string, unknown>): string {
+  if (body.field === 'agentDiscountPercent') return tr('sale.invalidPercent');
+  if (body.field === 'emailField') return tr('sale.invalidEmailField');
   const key = body.field as StoreSecret;
   const field = secretLabels(tr)[key];
   if (!field) return tr('store.invalidAddress');
@@ -162,6 +188,8 @@ function invalidItemsText(tr: Translate, body: Record<string, unknown>): string 
       return tr('store.itemSoldOut', { name });
     case 'short_stock':
       return max === 1 ? tr('store.itemShortOne', { name }) : tr('store.itemShort', { name, max });
+    case 'discount_too_high':
+      return tr('sale.tooMuchDiscount', { max: moneyLabel(tr, max) });
     case 'value_too_high':
       return tr('store.valueTooHigh');
     default:
@@ -193,6 +221,12 @@ export function storeErrorText(
       return storeFailureText(tr, body.code);
     case 'store_off':
       return tr('store.storeOff');
+    case 'store_secret_required':
+      return tr('sale.secretRequired');
+    case 'received_locked':
+      return tr('sale.receivedLocked');
+    case 'sale_ordered':
+      return tr('sale.ordered');
     case 'items_changed':
       return tr('store.itemsChanged');
     case 'deal_closed':
@@ -208,6 +242,22 @@ export function storeErrorText(
   }
 }
 
+/** The rules of the sales that changed (70-store-sale-link criterion 4). */
+function rulesText(tr: Translate, detail: Record<string, unknown>): string {
+  const changes = (detail.changes ?? {}) as Record<string, { from: unknown; to: unknown }>;
+  return Object.entries(changes)
+    .map(([key, { from, to }]) => {
+      if (key === 'agentDiscountPercent') {
+        return tr('sale.ruleDiscount', { from: Number(from), to: Number(to) });
+      }
+      if (key === 'agentsMarkReceived')
+        return tr(to ? 'sale.ruleReceiveOn' : 'sale.ruleReceiveOff');
+      const name = (v: unknown) => (v ? String(v) : tr('sale.noField'));
+      return tr('sale.ruleEmail', { from: name(from), to: name(to) });
+    })
+    .join('; ');
+}
+
 /** What an audit row of the store says (criterion 7). */
 export function storeAuditText(
   tr: Translate,
@@ -220,6 +270,11 @@ export function storeAuditText(
   if (action === 'store.create') return tr('store.createdStore', { who, address, where });
   if (action === 'store.on') return tr('store.turnedOn', { who, address, where });
   if (action === 'store.off') return tr('store.turnedOff', { who, address, where });
+  if (action === 'store.sending_on') return tr('sale.startedSending', { who, address, where });
+  if (action === 'store.sending_off') return tr('sale.stoppedSending', { who, address, where });
+  if (action === 'store.rules') {
+    return tr('sale.changedRules', { who, parts: rulesText(tr, detail), where });
+  }
   const names: Record<string, string> = {
     ...secretLabels(tr),
     baseUrl: tr('store.addressPart'),
