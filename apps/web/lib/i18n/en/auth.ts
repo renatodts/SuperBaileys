@@ -29,4 +29,5 @@ export const auth = {
   installationCode: 'Installation code',
   yourCompanysName: "Your company's name",
   serviceStatus: 'Service status',
+  youAlreadyHaveAnAccountPassword: 'You already have an account. Enter its password to accept.',
 } as const;

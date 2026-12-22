@@ -125,7 +125,7 @@ export function accountErrorText(
     case 'domains_disabled':
       return tr('accounts.domainRegistrationIsTurnedOffAsk');
     case 'domain_limit':
-      return tr('accounts.yourAgencyHasChangedDomainsToo', { day: dayText(tr, body.retryAt) });
+      return tr('accounts.theDomainChangedTooManyTimes', { day: dayText(tr, body.retryAt) });
     case 'domain_in_use':
       return tr('accounts.youAreUsingThisDomainRight');
     case 'invalid_domain':
@@ -210,6 +210,32 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
       return tr('accounts.whoVerifiedTheDomainDomain', { who, domain: s('domain') });
     case 'agency.domain_cancelled':
       return tr('accounts.whoCanceledTheRegistrationOfThe', { who, domain: s('domain') });
+    case 'company.branding_updated':
+      return tr('accounts.whoChangedTheBrandOfCompany', { who, company: s('company') });
+    case 'company.domain_set': {
+      const to = d.to ? String(d.to) : null;
+      return to
+        ? tr('accounts.whoSetTheDomainOfCompanyTo', { who, company: s('company'), to })
+        : tr('accounts.whoRemovedTheDomainOfCompany', { who, company: s('company') });
+    }
+    case 'company.domain_requested':
+      return tr('accounts.whoRegisteredTheDomainForCompany', {
+        who,
+        domain: s('domain'),
+        company: s('company'),
+      });
+    case 'company.domain_verified':
+      return tr('accounts.whoVerifiedTheDomainForCompany', {
+        who,
+        domain: s('domain'),
+        company: s('company'),
+      });
+    case 'company.domain_cancelled':
+      return tr('accounts.whoCanceledTheDomainForCompany', {
+        who,
+        domain: s('domain'),
+        company: s('company'),
+      });
     case 'agency.blocked':
       return tr('accounts.whoBlockedTheAgencyName', { who, name: s('name') });
     case 'agency.unblocked':

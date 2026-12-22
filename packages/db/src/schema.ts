@@ -120,12 +120,17 @@ export const companies = pgTable(
     aiAutofill: boolean('ai_autofill').notNull().default(true),
     /** The agency's first company (45-default-org door 1): at most one per agency. */
     isDefault: boolean('is_default').notNull().default(false),
+    /** The company's own brand and host (80-company-brand door 1), the same shapes as the agency's. */
+    branding: jsonb('branding').notNull().default(sql`'{}'::jsonb`),
+    domain: text('domain'),
+    domainSetup: jsonb('domain_setup'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index('companies_agency_idx').on(t.agencyId),
     uniqueIndex('companies_default_key').on(t.agencyId).where(sql`${t.isDefault}`),
+    uniqueIndex('companies_domain_key').on(sql`lower(${t.domain})`),
   ],
 );
 
@@ -270,6 +275,11 @@ export const waAuthKeys = pgTable(
 export const userSessions = pgTable(
   'user_sessions',
   {
+    /**
+     * Set when the session began on a company's domain (80-company-brand door 5): it is worth
+     * nothing on any other host, whoever answers for that domain later.
+     */
+    companyId: uuid('company_id').references(() => companies.id, { onDelete: 'cascade' }),
     id: id(),
     userId: uuid('user_id')
       .notNull()

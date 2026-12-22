@@ -30,4 +30,5 @@ export const auth: Record<keyof typeof en, string> = {
   installationCode: 'Código de instalação',
   yourCompanysName: 'Nome da sua empresa',
   serviceStatus: 'Status dos serviços',
+  youAlreadyHaveAnAccountPassword: 'Você já tem uma conta. Digite a senha dela para aceitar.',
 };

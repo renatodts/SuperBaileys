@@ -4,6 +4,8 @@ import type { Me } from './types';
 
 export interface Brand {
   agencyId: string | null;
+  /** The company whose brand it is, or null when it is the agency's (80-company-brand). */
+  companyId: string | null;
   appName: string;
   color: string;
   logoUrl: string | null;
@@ -12,6 +14,7 @@ export interface Brand {
 
 export const DEFAULT_BRAND: Brand = {
   agencyId: null,
+  companyId: null,
   appName: 'SuperBaileys',
   color: '#12805c',
   logoUrl: null,
@@ -26,6 +29,7 @@ export function brandOrDefault(raw: unknown): Brand {
   const r = raw as Partial<Brand>;
   return {
     agencyId: typeof r.agencyId === 'string' ? r.agencyId : null,
+    companyId: typeof r.companyId === 'string' ? r.companyId : null,
     appName: typeof r.appName === 'string' && r.appName.trim() ? r.appName : DEFAULT_BRAND.appName,
     color: typeof r.color === 'string' && HEX.test(r.color) ? r.color : DEFAULT_BRAND.color,
     logoUrl:
@@ -48,7 +52,7 @@ export function weakColor(hex: string): string {
 export const brandVars = (b: Brand) =>
   ({ '--brand': b.color, '--brand-weak': weakColor(b.color) }) as Record<string, string>;
 
-/** The same link on the agency's own domain (criteria 20, 24), or null. */
+/** The same link on a company's or the agency's own domain (criteria 20, 24), or null. */
 export function domainLink(domain: string | null | undefined, url: string): string | null {
   if (!domain) return null;
   try {
@@ -60,7 +64,7 @@ export function domainLink(domain: string | null | undefined, url: string): stri
   }
 }
 
-export const domainLinkLabel = (tr: Translate) => tr('shell.onTheAgencysDomainOnceDns');
+export const domainLinkLabel = (tr: Translate) => tr('shell.onTheCustomDomainOnceDns');
 
 /**
  * A master whose agency has no active company: `canWork` lets them in, but a page that opens on a

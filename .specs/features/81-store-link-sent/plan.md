@@ -44,7 +44,7 @@ In the store's panel nobody can tell whether the customer already has the link, 
 
 - Both kinds of message carry the sale in their payload: `payload.sale`, the deal's id. `sendSaleLink` writes it, and `requestMessage`
   when `purpose` is `sale_link` and there is a `saleId`.
-- Migration 0065: `deal_sales.link_sent_at`, `deal_sales.quiet_version` (nullable, additive); trigger `messages_sale_link_sent` after update of `status` on
+- Migration 0066: `deal_sales.link_sent_at`, `deal_sales.quiet_version` (nullable, additive); trigger `messages_sale_link_sent` after update of `status` on
   `messages`, when the payload has `sale`: from pending or failed to sent, delivered or read. It updates the won sale of the same company:
   `link_sent_at = clock_timestamp()`, version + 1, new message id, due now. `track_deal_sale` clears both when a sale starts over in
   another store.

@@ -74,4 +74,12 @@ export const team: Record<keyof typeof en, string> = {
   noLogoTheAppNameIs: 'Sem logo. O nome do app aparece sozinho.',
   uploadLogo: 'Enviar logo',
   pngJpegOrWebpOfUp: 'PNG, JPEG ou WebP de até 512 KB.',
+  brandOf: 'Marca de',
+  agencyDefault: 'Padrão da agência',
+  companyBrandNote: 'O que esta empresa não definir segue a marca da agência.',
+  agencyBrandNote:
+    'Vale para as empresas sem marca própria e para quem trabalha em mais de uma empresa.',
+  noLogoOfItsOwn: 'Sem logo próprio. Aparecem o nome e o logo da agência.',
+  removeTheCompanyLogo: 'Remover o logo desta empresa?',
+  couldntLoadTheBrand: 'Não foi possível carregar a marca. Atualize a página.',
 };
