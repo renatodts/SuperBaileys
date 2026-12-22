@@ -44,6 +44,7 @@ export * from './rls-coverage.js';
 export * from './roles.js';
 export * as schema from './schema.js';
 export * from './signature.js';
+export * from './special.js';
 export * from './tenant.js';
 export * from './transcription.js';
 export * from './viewing.js';

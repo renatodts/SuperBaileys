@@ -1258,3 +1258,18 @@ describe('33-bot-fixes-reports S2: per-agent re-entry window', () => {
     ).toBe(true);
   });
 });
+
+describe('special messages (61-special-messages criterion 5)', () => {
+  it('a message only the phone shows starts no bot turn', async () => {
+    const { e, out } = await customer('', {
+      kind: 'other',
+      text: undefined,
+      special: { type: 'phone_only' },
+    });
+    expect(out).toMatchObject({ sends: [], changed: null });
+    const [m] = await withSystem(owner.db, (tx) =>
+      tx.select().from(messages).where(eq(messages.waMessageId, e.waMessageId)),
+    );
+    expect(m?.botTurnAt).toBeNull();
+  });
+});

@@ -354,6 +354,12 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
     the number, send it a photo from the other phone and connect it again: if the photo
     shows as unavailable, press the button to download it with WhatsApp open on the business phone.
     Report whether the video played and whether the photo came back.
+15. Special messages: from the other phone send the test number a location with a name, a contact card
+    and a poll. In the panel each shows as a card, and voting on the poll from either phone changes
+    the count. Then make a company's official WhatsApp account write to the test number (a menu with
+    buttons or a list, and a login code): the options show in the message, and the code has a button
+    that copies it. A code can say that it is only visible on the phone: some companies hide it from
+    linked devices. Report any message that still shows as unsupported.
 
 ## Continuous deployment (Coolify)
 

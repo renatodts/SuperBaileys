@@ -1,0 +1,63 @@
+// Special messages in the bubble (61-special-messages). Pure, covered by test/special.test.ts.
+
+export interface MenuAction {
+  type: 'reply' | 'url' | 'call' | 'copy';
+  text: string;
+  value?: string;
+}
+
+export interface MenuCard {
+  title?: string;
+  body?: string;
+  footer?: string;
+  actions?: MenuAction[];
+}
+
+export type Special =
+  | (MenuCard & {
+      type: 'menu';
+      menuLabel?: string;
+      sections?: { title?: string; rows: { title: string; description?: string }[] }[];
+      cards?: MenuCard[];
+    })
+  | { type: 'poll'; question: string; options: string[]; multiple: boolean; votes?: number[] }
+  | {
+      type: 'event';
+      name: string;
+      description?: string;
+      place?: string;
+      startsAt?: string;
+      endsAt?: string;
+      link?: string;
+      canceled?: boolean;
+    }
+  | { type: 'contacts'; contacts: { name: string; phones: string[] }[] }
+  | { type: 'choice'; description: string }
+  | { type: 'phone_only' };
+
+/** The card says it all, so the equivalent text is not repeated under it. */
+export const replacesText = (s: Special | null | undefined): boolean =>
+  !!s && s.type !== 'choice' && s.type !== 'phone_only';
+
+/** An address the panel may open: only http(s), shown by its host (criterion 2). */
+export function safeLink(value: string | undefined): { href: string; host: string } | null {
+  if (!value) return null;
+  try {
+    const u = new URL(value);
+    return u.protocol === 'http:' || u.protocol === 'https:'
+      ? { href: u.href, host: u.host }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export const votesText = (n: number) => (n === 1 ? '1 voto' : `${n} votos`);
+
+/** "22/12/2026, 14:00" or "22/12/2026, 14:00 até 22/12/2026, 15:00", in the reader's time zone. */
+export function eventWhen(startsAt: string | undefined, endsAt: string | undefined): string | null {
+  if (!startsAt) return null;
+  const at = (iso: string) =>
+    new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  return endsAt ? `${at(startsAt)} até ${at(endsAt)}` : at(startsAt);
+}

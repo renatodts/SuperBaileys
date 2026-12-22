@@ -64,14 +64,14 @@ sequenceDiagram
   G->>K: 8. wa-message-update (media stored in S3)
 ```
 
-1. `src/normalize.ts` keeps one-to-one chats and groups and builds the event; a group message carries its author (`sender`) and its mentions (AD-043) and goes to `wa-group-inbound` instead, so busy groups never delay one-to-one chats.
+1. `src/normalize.ts` keeps one-to-one chats and groups and builds the event; a group message carries its author (`sender`) and its mentions (AD-043) and goes to `wa-group-inbound` instead, so busy groups never delay one-to-one chats. `src/special.ts` turns menus, codes, polls, events and contact cards into an equivalent text plus `payload.special` for the bubble (AD-080).
 2. Published with `WA_EVENT_JOB_OPTIONS` (8 attempts, AD-014); the consumer runs with concurrency 1 (AD-013).
 3. Idempotent on the WhatsApp message id; the bot entry rule runs here too (see below).
 4. Ids only, never content (AD-016).
 5. The api filters by the session's agency and companies.
 6. The browser reads the data through normal routes.
 7. AD-019: the gateway holding the number downloads; a delayed `wa-media-expiry` job marks it failed after 24 h. A person can ask for a file again (`POST /messages/:id/media/fetch`, AD-077): 3 attempts and a 15 min expiry.
-8. Status changes (sent, delivered, read, media ready) all come back as `wa-message-update`.
+8. Status changes (sent, delivered, read, media ready) all come back as `wa-message-update`. So do edits, deletions and poll votes (`poll_vote`): the gateway decrypts each vote and `applyPollVote` keeps one per voter in `payload.votes` (AD-080).
 
 History (AD-045) takes a lane of its own: the gateway turns every `messaging-history.set` into per-chat batches on `wa-history-inbound`, and an attendant's scroll to the top (or the number's "recent history" button) queues `wa-history-<numberId>`, which the lock holder answers one request at a time, paced in Redis. Its progress (AD-047) is read, never steered: the worker counts what each batch inserted on `wa_numbers`, the gateway writes why a request waits to `wa:history-wait:<numberId>` and its limits to `wa:history-limits`, and `GET /numbers/history-progress` feeds the Numbers page, which refetches on the realtime kind `history`. Synced messages carry `payload.history`: they never run the bot or send a read receipt, and wake a conversation only when a customer message is newer than what is stored and under 24 h old.
 

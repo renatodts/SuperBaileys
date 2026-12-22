@@ -1,4 +1,4 @@
-import { isGroupJid, MAX_MENTIONS } from '@superbaileys/shared';
+import { isGroupJid, MAX_MENTIONS, pollText, type WaSpecial } from '@superbaileys/shared';
 import {
   and,
   asc,
@@ -52,6 +52,14 @@ import {
   waNumbers,
 } from './schema.js';
 import { activeSignature, signed, unsigned } from './signature.js';
+import {
+  applyVote,
+  type PollVoteInput,
+  type SpecialView,
+  type StoredVotes,
+  specialView,
+  votePreview,
+} from './special.js';
 import { withTenant } from './tenant.js';
 import {
   canTranscribe,
@@ -103,6 +111,7 @@ export interface MessageContent {
   text?: string | null;
   caption?: string | null;
   media?: { fileName?: string; seconds?: number } | null;
+  special?: { type: string } | null | undefined;
 }
 
 /** One line for a message: its text, else its caption, else a label of its kind (criterion 15). */
@@ -113,7 +122,9 @@ export function previewOf(m: MessageContent): string {
     label = `[Áudio ${duration(m.media.seconds)}]`;
   }
   if (m.kind === 'document' && m.media?.fileName) label = `${label} ${m.media.fileName}`;
-  if (m.kind === 'contact' && m.text) label = `${label} ${m.text}`;
+  // seen only on the phone (61-special-messages criterion 5)
+  if (m.special?.type === 'phone_only') return '[Veja no celular]';
+  if ((m.kind === 'contact' || m.kind === 'location') && m.text) label = `${label} ${m.text}`;
   const extra = m.caption ?? '';
   return (extra ? `${label} ${extra}` : label).slice(0, 120);
 }
@@ -134,6 +145,8 @@ export interface InboundMessage extends InboxTenant {
   caption?: string | undefined;
   media?: Record<string, unknown> | undefined;
   location?: { latitude: number; longitude: number } | undefined;
+  /** 61-special-messages: the structure of a menu, poll, event or contact card. */
+  special?: WaSpecial | undefined;
   quotedId?: string | undefined;
   /** 14-forwarded: WhatsApp's forwarding score, stored as `payload.forwarded`. */
   forwardingScore?: number | undefined;
@@ -166,6 +179,92 @@ async function withoutSignature(tx: Tx, where: SQL | undefined, text: string | u
   if (text === undefined) return null;
   const [m] = await tx.select({ payload: messages.payload }).from(messages).where(where);
   return unsigned((m?.payload as { signature?: unknown } | undefined)?.signature, text);
+}
+
+/**
+ * What an edit writes: the text, or the caption of a message with a file, and the structure of a
+ * special message, replaced or removed (61-special-messages criterion 11).
+ */
+async function editedContent(tx: Tx, where: SQL | undefined, e: MessageUpdate) {
+  const text = await withoutSignature(tx, where, e.text);
+  const [m] = await tx
+    .select({ payload: messages.payload })
+    .from(messages)
+    .where(where)
+    .for('update');
+  const { special: _old, ...rest } = (m?.payload ?? {}) as Record<string, unknown>;
+  const payload = e.special ? { ...rest, special: e.special } : rest;
+  return rest.media
+    ? { payload: { ...payload, caption: text ?? undefined }, editedAt: new Date() }
+    : { payload, text, editedAt: new Date() };
+}
+
+/** A vote in a poll (61-special-messages criteria 15, 16). */
+async function applyPollVote(
+  tx: Tx,
+  e: MessageUpdate,
+  vote: PollVoteInput,
+  where: SQL | undefined,
+  now: Date,
+): Promise<Changed | 'missing' | null> {
+  const [m] = await tx
+    .select({
+      id: messages.id,
+      conversationId: messages.conversationId,
+      direction: messages.direction,
+      payload: messages.payload,
+      deletedAt: messages.deletedAt,
+    })
+    .from(messages)
+    .where(where)
+    .for('update');
+  if (!m) return 'missing';
+  const p = m.payload as { special?: WaSpecial; votes?: StoredVotes };
+  if (m.deletedAt || p.special?.type !== 'poll') return null;
+  const next = applyVote(p.special, p.votes ?? {}, vote);
+  if (!next) return null;
+  await tx
+    .update(messages)
+    .set({ payload: sql`${messages.payload} || ${JSON.stringify({ votes: next.votes })}::jsonb` })
+    .where(eq(messages.id, m.id));
+  const result = { agencyId: e.agencyId, companyId: e.companyId, conversationId: m.conversationId };
+  // Only the customer of a one-to-one chat answers the business with a vote.
+  if (vote.voter !== 'contact' || m.direction !== 'out') return result;
+  const [c] = await tx
+    .select({
+      preview: conversations.lastMessagePreview,
+      queueId: waNumbers.queueId,
+    })
+    .from(conversations)
+    .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
+    .where(eq(conversations.id, m.conversationId))
+    .for('update', { of: conversations });
+  if (!c) return result;
+  const preview = next.options.length
+    ? votePreview(next.options)
+    : previewOf({ kind: 'text', text: pollText(p.special) });
+  if (next.previous) {
+    const old = next.previous.options;
+    if (old.length && c.preview === votePreview(old)) {
+      await tx
+        .update(conversations)
+        .set({ lastMessagePreview: preview, updatedAt: now })
+        .where(eq(conversations.id, m.conversationId));
+    }
+    return result;
+  }
+  const at = new Date(vote.at);
+  if (!next.options.length || at.getTime() < now.getTime() - HISTORY_WAKE_MS) return result;
+  await tx
+    .update(conversations)
+    .set({
+      lastMessageAt: sql`greatest(${conversations.lastMessageAt}, ${at.toISOString()}::timestamptz)`,
+      lastMessagePreview: sql`case when ${conversations.lastMessageAt} <= ${at.toISOString()}::timestamptz then ${preview} else ${conversations.lastMessagePreview} end`,
+      updatedAt: now,
+      ...customerWakes(c.queueId),
+    })
+    .where(eq(conversations.id, m.conversationId));
+  return result;
 }
 
 async function editedPreview(
@@ -369,6 +468,26 @@ export interface HistoryMode {
 export const HISTORY_WAKE_MS = 24 * 3600 * 1000;
 
 /**
+ * What news from the customer changes in the conversation: one unread, and a resolved one waits
+ * again. A message and the first vote in a poll (61-special-messages criterion 16) share it.
+ */
+const customerWakes = (queueId: string | null) => ({
+  unreadCount: sql`${conversations.unreadCount} + 1`,
+  // A new customer message reopens a resolved conversation (criterion 11).
+  status: sql`case when ${conversations.status} = 'resolved' then 'waiting'::conversation_status else ${conversations.status} end`,
+  ownerType: sql`case when ${conversations.status} = 'resolved' then 'none'::owner_type else ${conversations.ownerType} end`,
+  ownerUserId: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.ownerUserId} end`,
+  resolvedAt: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.resolvedAt} end`,
+  // A reopened conversation lets the bot answer again (11-bot criterion 14).
+  botHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.botHold} end`,
+  // The number's queue on a reopening, or when nobody has it and it has none
+  // (58-inbox-queues criterion 3).
+  queueId: sql`case when ${conversations.status} = 'resolved' then ${queueId}::uuid when ${conversations.ownerType} <> 'user' then coalesce(${conversations.queueId}, ${queueId}::uuid) else ${conversations.queueId} end`,
+  queueHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.queueHold} end`,
+  queueSkipUserId: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.queueSkipUserId} end`,
+});
+
+/**
  * Stores one `wa.message.inbound` (criteria 9-11, 22). Idempotent on `(number, waMessageId)`.
  * Returns what changed, or null when the number no longer exists or the chat is not 1:1.
  * With `history`, the message comes from WhatsApp's history (26-history-sync): marked
@@ -437,6 +556,7 @@ export async function ingestInboundTx(
     text: group ? await previewMentions(tx, group.id, e.text, e.mentions) : e.text,
     caption: group ? await previewMentions(tx, group.id, e.caption, e.mentions) : e.caption,
     media: e.media as MessageContent['media'],
+    special: e.special,
   });
   const who = group && !e.fromMe ? await senderLabel(tx, e.companyId, group, e) : null;
   const preview = (who ? `${who}: ${basePreview}` : basePreview).slice(0, 120);
@@ -501,6 +621,7 @@ export async function ingestInboundTx(
     if (e.quotedParticipant) payload.quotedParticipant = e.quotedParticipant;
   }
   if (e.location) payload.location = e.location;
+  if (e.special) payload.special = e.special;
   if (e.quotedId) payload.quotedId = e.quotedId;
   if (e.forwardingScore && e.forwardingScore > 0) payload.forwarded = { score: e.forwardingScore };
   const inserted = await tx
@@ -535,21 +656,7 @@ export async function ingestInboundTx(
         : !wakes
           ? // Group chatter: counted, but a resolved group stays resolved (criteria 8, 37).
             { unreadCount: sql`${conversations.unreadCount} + 1` }
-          : {
-              unreadCount: sql`${conversations.unreadCount} + 1`,
-              // A new customer message reopens a resolved conversation (criterion 11).
-              status: sql`case when ${conversations.status} = 'resolved' then 'waiting'::conversation_status else ${conversations.status} end`,
-              ownerType: sql`case when ${conversations.status} = 'resolved' then 'none'::owner_type else ${conversations.ownerType} end`,
-              ownerUserId: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.ownerUserId} end`,
-              resolvedAt: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.resolvedAt} end`,
-              // A reopened conversation lets the bot answer again (11-bot criterion 14).
-              botHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.botHold} end`,
-              // The number's queue on a reopening, or when nobody has it and it has none
-              // (58-inbox-queues criterion 3).
-              queueId: sql`case when ${conversations.status} = 'resolved' then ${number.queueId}::uuid when ${conversations.ownerType} <> 'user' then coalesce(${conversations.queueId}, ${number.queueId}::uuid) else ${conversations.queueId} end`,
-              queueHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.queueHold} end`,
-              queueSkipUserId: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.queueSkipUserId} end`,
-            }),
+          : customerWakes(number.queueId)),
     })
     .where(eq(conversations.id, conversation.id));
   return { agencyId: e.agencyId, companyId: e.companyId, conversationId: conversation.id };
@@ -563,12 +670,24 @@ export interface MessageUpdate extends InboxTenant {
   waMessageId?: string | undefined;
   chatJid?: string | undefined;
   fromMe?: boolean | undefined;
-  change: 'sent' | 'delivered' | 'read' | 'played' | 'failed' | 'edited' | 'deleted' | 'reaction';
+  change:
+    | 'sent'
+    | 'delivered'
+    | 'read'
+    | 'played'
+    | 'failed'
+    | 'edited'
+    | 'deleted'
+    | 'reaction'
+    | 'poll_vote';
   text?: string | undefined;
   emoji?: string | undefined;
   reactorJid?: string | undefined;
   reason?: string | undefined;
   clientMessageId?: string | undefined;
+  /** `edited`: the new structure; absent when the edited message has none. */
+  special?: WaSpecial | undefined;
+  vote?: PollVoteInput | undefined;
 }
 
 /** Status order; `failed` only ever replaces `pending` (criterion 20). */
@@ -659,15 +778,19 @@ export async function applyMessageUpdate(
       case 'edited':
         rows = await tx
           .update(messages)
-          .set({ text: await withoutSignature(tx, byWa, e.text), editedAt: new Date() })
+          .set(await editedContent(tx, byWa, e))
           .where(byWa)
           .returning(ret);
         break;
       case 'deleted':
         // deleted for everyone leaves no copy of its transcript (27-audio-transcription Must never)
+        // nor of a card's content (61-special-messages criterion 10)
         rows = await tx
           .update(messages)
-          .set({ deletedAt: new Date(), payload: sql`${messages.payload} - 'transcript'` })
+          .set({
+            deletedAt: new Date(),
+            payload: sql`${messages.payload} - 'transcript' - 'special' - 'votes'`,
+          })
           .where(byWa)
           .returning(ret);
         break;
@@ -679,6 +802,8 @@ export async function applyMessageUpdate(
         rows = await tx.update(messages).set({ payload: value }).where(byWa).returning(ret);
         break;
       }
+      case 'poll_vote':
+        return e.vote ? applyPollVote(tx, e, e.vote, byWa, new Date()) : null;
       default:
         return null;
     }
@@ -1857,6 +1982,8 @@ export interface TimelineItem {
   /** Criterion 23: "Transcrever" or "Tentar de novo" may be offered. */
   canTranscribe: boolean;
   location: { latitude: number; longitude: number } | null;
+  /** 61-special-messages: a menu, poll (with its votes), event, contact card or phone-only notice. */
+  special: SpecialView | null;
   quoted: { id: string; text: string | null } | null;
   /** 14-forwarded: WhatsApp marked it forwarded; `many` from a score of 5 ("com frequência"). */
   forwarded: { many: boolean } | null;
@@ -2038,6 +2165,7 @@ export async function listMessages(
           : null,
       canTranscribe: transcribing && canTranscribe(m.kind, m.payload, deleted),
       location: p.location ?? null,
+      special: specialView(m.payload, deleted),
       quoted: p.quotedId
         ? {
             id: q?.id ?? p.quotedId,
