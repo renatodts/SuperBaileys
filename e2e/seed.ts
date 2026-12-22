@@ -6,6 +6,7 @@ import { createDb, hashPassword, schema, withSystem } from '@superbaileys/db';
 import {
   E2E_EMAIL,
   E2E_MASTER_EMAIL,
+  E2E_NEW_MASTER_EMAIL,
   E2E_PASSWORD,
   E2E_SUPER_EMAIL,
   FIELD_LABELS,
@@ -46,6 +47,17 @@ try {
       .insert(schema.users)
       .values({ name: 'Sara', email: E2E_SUPER_EMAIL, passwordHash: hash, isSuperAdmin: true });
     await tx.insert(schema.agencyMembers).values({ agencyId: agency.id, userId: mara.id });
+    // an agency just created, with a master and no company
+    const [empty] = await tx
+      .insert(schema.agencies)
+      .values({ name: 'Agência Nova', slug: 'e2e-nova' })
+      .returning();
+    const [nina] = await tx
+      .insert(schema.users)
+      .values({ name: 'Nina', email: E2E_NEW_MASTER_EMAIL, passwordHash: hash })
+      .returning();
+    if (!empty || !nina) throw new Error('seed');
+    await tx.insert(schema.agencyMembers).values({ agencyId: empty.id, userId: nina.id });
     await tx.insert(schema.companyMembers).values([
       { agencyId: agency.id, companyId: main.id, userId: ana.id, role: 'admin' },
       { agencyId: agency.id, companyId: other.id, userId: ana.id, role: 'admin' },

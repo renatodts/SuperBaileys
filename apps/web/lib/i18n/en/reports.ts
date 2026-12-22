@@ -24,7 +24,6 @@ export const reports = {
   entryFlow: 'Entry flow',
   finalFlow: 'Final flow',
   companyDayToDay2: '{company}: {day} to {day2} (',
-  noCompaniesToShow: 'No companies to show.',
   couldntLoadTheReport: "Couldn't load the report.",
   noBotRunsInThisPeriod: 'No bot runs in this period.',
 } as const;

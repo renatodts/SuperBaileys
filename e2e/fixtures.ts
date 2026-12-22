@@ -6,6 +6,8 @@ export const E2E_EMAIL = 'ana@e2e.test';
 export const E2E_PASSWORD = 'e2e-password-123';
 /** An agency master (13-ai-agents): only masters see "Conexões de IA". */
 export const E2E_MASTER_EMAIL = 'mara@e2e.test';
+/** The master of a second agency that has no company yet. */
+export const E2E_NEW_MASTER_EMAIL = 'nina@e2e.test';
 /** The instance's super-admin (18-ai-tools): Admin › IA. */
 export const E2E_SUPER_EMAIL = 'sara@e2e.test';
 
