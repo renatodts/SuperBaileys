@@ -11,7 +11,7 @@ import {
   builderErrorText,
   choicesActive,
   emptySession,
-  GREETING,
+  greetings,
   hasProposal,
   type Line,
   lastApplyText,
@@ -29,8 +29,8 @@ import {
   stepTitle,
   type TurnResult,
   transcript,
-  UNSAVED_TEXT,
   undoQuestion,
+  unsavedText,
   withApplied,
   withResult,
   withTurn,
@@ -40,7 +40,10 @@ import {
 import { positionsFor } from '../../lib/canvas';
 import { ApiError, api } from '../../lib/client';
 import { restoreText } from '../../lib/composer';
+import type { Translate } from '../../lib/i18n';
+import { type Dropped, proposalField, proposalLines, proposalText } from '../../lib/proposal';
 import type { Me } from '../../lib/types';
+import { useT } from '../i18n';
 import { ConfirmButton } from '../ui';
 import { Icon } from '../visual';
 
@@ -55,10 +58,10 @@ const FlowCanvas = dynamic(() => import('./[id]/canvas').then((m) => m.FlowCanva
 const POLL_MS = 1000;
 const tabStore = () => (typeof window === 'undefined' ? null : window.sessionStorage);
 
-const failText = (err: unknown) =>
+const failText = (tr: Translate, err: unknown) =>
   err instanceof ApiError
-    ? builderErrorText(err.code, err.body)
-    : 'Sem conexão com o servidor. Tente de novo.';
+    ? builderErrorText(tr, err.code, err.body)
+    : tr('builder.noConnectionToTheServerTry');
 
 function useSheet(): boolean {
   const [sheet, setSheet] = useState(false);
@@ -74,9 +77,10 @@ function useSheet(): boolean {
 
 /** "✦ Usar o builder" (criterion 1): shown only to people who can manage the company's bots. */
 export function BuilderButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+  const tr = useT();
   return (
     <button type="button" className="builder-open" aria-expanded={open} onClick={onOpen}>
-      <Icon name="spark" size={16} /> Usar o builder
+      <Icon name="spark" size={16} /> {tr('builder.useTheBuilder')}
     </button>
   );
 }
@@ -103,6 +107,7 @@ export interface BuilderHostProps {
 
 /** The page's content with the builder beside it (a sheet on a phone). */
 export function BuilderHost(props: BuilderHostProps) {
+  const tr = useT();
   const { me, companyId, focus, dirty = false, open, onOpenChange, onStored, onShowFlow } = props;
   const sheet = useSheet();
   const key = sessionKey(me.user.id, companyId);
@@ -125,9 +130,9 @@ export function BuilderHost(props: BuilderHostProps) {
   keyNow.current = key;
 
   useEffect(() => {
-    setHeld({ key, s: resumed(readSession(tabStore(), key)) });
+    setHeld({ key, s: resumed(tr, readSession(tabStore(), key)) });
     setError(null);
-  }, [key]);
+  }, [key, tr]);
   useEffect(() => {
     if (held) writeSession(tabStore(), held.key, held.s);
   }, [held]);
@@ -147,9 +152,9 @@ export function BuilderHost(props: BuilderHostProps) {
       const next = await api<BuilderState>(`/bot-builder?companyId=${companyId}`);
       if (companyNow.current === companyId) setLoaded({ companyId, state: next });
     } catch (err) {
-      if (companyNow.current === companyId) setError(failText(err));
+      if (companyNow.current === companyId) setError(failText(tr, err));
     }
-  }, [companyId]);
+  }, [companyId, tr]);
   useEffect(() => {
     if (open && companyId) void refresh();
   }, [open, companyId, refresh]);
@@ -171,14 +176,14 @@ export function BuilderHost(props: BuilderHostProps) {
         );
         if (!live) return;
         if (r.status === 'done') {
-          update((x) => (x.turnId === turnId ? withResult(x, r.result) : x));
+          update((x) => (x.turnId === turnId ? withResult(tr, x, r.result) : x));
           return;
         }
       } catch (err) {
         if (!live) return;
         // gone: the api restarted (criterion 5); anything else is a hiccup of the network
         if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
-          update((x) => (x.turnId === turnId ? lost(x) : x));
+          update((x) => (x.turnId === turnId ? lost(tr, x) : x));
           return;
         }
       }
@@ -189,7 +194,7 @@ export function BuilderHost(props: BuilderHostProps) {
       live = false;
       clearTimeout(timer);
     };
-  }, [turnId, update]);
+  }, [turnId, update, tr]);
 
   const changed = useRef(props.onProposalChange);
   changed.current = props.onProposalChange;
@@ -228,7 +233,7 @@ export function BuilderHost(props: BuilderHostProps) {
       update((x) => withTurn(x, r.turnId));
     } catch (err) {
       undo();
-      if (keyNow.current === key) setError(failText(err));
+      if (keyNow.current === key) setError(failText(tr, err));
       // the chosen pair stopped being offered: read the list again and fall back (criterion 3)
       if (err instanceof ApiError && err.code === 'invalid_model') {
         update((x) => ({ ...x, model: null }));
@@ -285,11 +290,11 @@ export function BuilderHost(props: BuilderHostProps) {
         method: 'POST',
         body: { companyId, draft: s.draft },
       });
-      update((x) => withApplied(x, r.items));
+      update((x) => withApplied(tr, x, r.items));
       await onStored(r.items, false);
       void refresh();
     } catch (err) {
-      setError(failText(err));
+      setError(failText(tr, err));
       if (err instanceof ApiError && err.code === 'already_applied') {
         update((x) => ({ ...x, draft: null, preview: null }));
         await onStored([], false);
@@ -307,14 +312,14 @@ export function BuilderHost(props: BuilderHostProps) {
     setStoring(true);
     setError(null);
     try {
-      const r = await api<{ items: AppliedItem[]; dropped: string[] }>(
+      const r = await api<{ items: AppliedItem[]; dropped: Dropped[] }>(
         `/bot-builder/applies/${id}/undo`,
         { method: 'POST' },
       );
-      update((x) => withUndone(x, r.dropped));
+      update((x) => withUndone(tr, x, r.dropped));
       await onStored(r.items, true);
     } catch (err) {
-      setError(failText(err));
+      setError(failText(tr, err));
     } finally {
       setBusy(false);
       setStoring(false);
@@ -350,9 +355,13 @@ export function BuilderHost(props: BuilderHostProps) {
         {open && !sheet && preview}
         {props.children}
       </div>
-      <SidePanel open={open} onClose={() => onOpenChange(false)} title="Builder">
-        <div className="builder-lines" role="log" aria-label="Conversa com o builder">
-          <p className="tline bot">{GREETING[focus?.kind ?? 'list']}</p>
+      <SidePanel open={open} onClose={() => onOpenChange(false)} title={tr('builder.builder')}>
+        <div
+          className="builder-lines"
+          role="log"
+          aria-label={tr('builder.conversationWithTheBuilder')}
+        >
+          <p className="tline bot">{greetings(tr)[focus?.kind ?? 'list']}</p>
           {s?.lines.map((l, i) => (
             <Bubble
               // the list only grows at its end
@@ -364,7 +373,7 @@ export function BuilderHost(props: BuilderHostProps) {
               onRetry={retry}
             />
           ))}
-          {turnId && <p className="tline system">Pensando…</p>}
+          {turnId && <p className="tline system">{tr('builder.thinking')}</p>}
           <div ref={end} />
         </div>
         {open && sheet && preview}
@@ -373,11 +382,11 @@ export function BuilderHost(props: BuilderHostProps) {
             {error}
           </p>
         )}
-        {dirty && <p className="notice">{UNSAVED_TEXT}</p>}
+        {dirty && <p className="notice">{unsavedText(tr)}</p>}
         {state && !model && (
           <p className="notice">
-            {noModelText(me.isMaster)}{' '}
-            {me.isMaster && <a href="/bots/connections">Abrir Conexões de IA</a>}
+            {noModelText(tr, me.isMaster)}{' '}
+            {me.isMaster && <a href="/bots/connections">{tr('builder.openAiConnections')}</a>}
           </p>
         )}
         <form
@@ -390,8 +399,8 @@ export function BuilderHost(props: BuilderHostProps) {
           <textarea
             ref={box}
             rows={3}
-            aria-label="Mensagem para o builder"
-            placeholder="Mensagem para o builder"
+            aria-label={tr('builder.messageToTheBuilder')}
+            placeholder={tr('builder.messageToTheBuilder')}
             value={text}
             maxLength={MESSAGE_MAX}
             onChange={(e) => setText(e.target.value)}
@@ -404,7 +413,7 @@ export function BuilderHost(props: BuilderHostProps) {
           />
           <div className="row-actions">
             <button type="submit" className="primary" disabled={blocked || !text.trim()}>
-              Enviar
+              {tr('common.send')}
             </button>
             {s && s.lines.length > 0 && (
               <NewConversation
@@ -420,7 +429,7 @@ export function BuilderHost(props: BuilderHostProps) {
         </form>
         {state && state.models.length > 1 && model && (
           <label className="builder-model">
-            Modelo
+            {tr('common.model')}
             <select
               value={`${model.connectionId} ${model.model}`}
               onChange={(e) => {
@@ -445,11 +454,11 @@ export function BuilderHost(props: BuilderHostProps) {
         )}
         {state?.lastApply && !hasProposal(s ?? emptySession()) && (
           <div className="builder-undo">
-            <p className="muted">{lastApplyText(state.lastApply)}</p>
+            <p className="muted">{lastApplyText(tr, state.lastApply)}</p>
             {!busy && !dirty && (
               <ConfirmButton
-                label="Desfazer"
-                question={undoQuestion(state.lastApply.items)}
+                label={tr('builder.undo')}
+                question={undoQuestion(tr, state.lastApply.items)}
                 onConfirm={() => undoNow((state.lastApply as { id: string }).id)}
               />
             )}
@@ -458,8 +467,8 @@ export function BuilderHost(props: BuilderHostProps) {
       </SidePanel>
       {shown?.flow && (
         <Modal
-          label={`Prévia de ${shown.name}`}
-          title={`Prévia de ${shown.name}`}
+          label={tr('builder.previewOfShown', { shown: shown.name })}
+          title={tr('builder.previewOfShown', { shown: shown.name })}
           size="wide"
           onClose={() => setShown(null)}
         >
@@ -483,6 +492,7 @@ function Bubble({
   onChoice: (c: string) => void;
   onRetry: () => void;
 }) {
+  const tr = useT();
   const cls = line.who === 'user' ? 'customer' : line.who === 'builder' ? 'bot' : 'system';
   return (
     <div className={`tline ${cls}`}>
@@ -508,7 +518,7 @@ function Bubble({
       {line.retry && canRetry && (
         <div className="builder-choices">
           <button type="button" onClick={onRetry}>
-            Tentar de novo
+            {tr('common.tryAgain')}
           </button>
         </div>
       )}
@@ -525,18 +535,19 @@ function NewConversation({
   disabled: boolean;
   onNew: () => void;
 }) {
+  const tr = useT();
   if (disabled || !ask) {
     return (
       <button type="button" disabled={disabled} onClick={onNew}>
-        Nova conversa
+        {tr('builder.newConversation')}
       </button>
     );
   }
   return (
     <ConfirmButton
-      label="Nova conversa"
-      question="Começar outra conversa? A proposta atual será descartada."
-      confirmLabel="Começar outra"
+      label={tr('builder.newConversation')}
+      question={tr('builder.startAnotherConversationTheCurrentProposal')}
+      confirmLabel={tr('builder.startAnother')}
       onConfirm={onNew}
     />
   );
@@ -558,96 +569,116 @@ function PreviewCard({
   onDiscard: () => void;
   onShow: (item: PreviewItem) => void;
 }) {
+  const tr = useT();
   return (
-    <section className="builder-preview" aria-label="Prévia das mudanças">
-      <h2>Prévia das mudanças</h2>
+    <section className="builder-preview" aria-label={tr('builder.previewOfTheChanges')}>
+      <h2>{tr('builder.previewOfTheChanges')}</h2>
       <ul className="builder-items">
         {preview.items.map((i) => (
           <li key={i.id}>
             <PreviewRow item={i} onShow={onShow} />
           </li>
         ))}
-        {preview.warnings.map((w) => (
-          <li key={w} className="builder-warning">
-            <span aria-hidden="true">⚠</span> <span className="sr">Atenção: </span>
-            {w}
-          </li>
-        ))}
+        {preview.warnings
+          .map((w) => proposalText(tr, w))
+          .map((w) => (
+            <li key={w} className="builder-warning">
+              <span aria-hidden="true">⚠</span>{' '}
+              <span className="sr">{tr('builder.attention')} </span>
+              {w}
+            </li>
+          ))}
       </ul>
       <div className="row-actions">
         {preview.items.length > 0 && (
           <button type="button" className="primary" disabled={!canApply} onClick={onApply}>
-            Aplicar
+            {tr('common.apply')}
           </button>
         )}
         <button type="button" disabled={!canDiscard} onClick={onDiscard}>
-          Descartar
+          {tr('builder.discard')}
         </button>
       </div>
-      <p className="muted">Nada é salvo antes de você aplicar.</p>
+      <p className="muted">{tr('builder.nothingIsSavedUntilYouApply')}</p>
     </section>
   );
 }
 
 function PreviewRow({ item, onShow }: { item: PreviewItem; onShow: (item: PreviewItem) => void }) {
-  const kind = item.kind === 'flow' ? 'Fluxo' : 'Agente de IA';
+  const tr = useT();
+  const kind = item.kind === 'flow' ? tr('common.flow') : tr('builder.aiAgent');
   return (
     <>
       <div className="builder-item-head">
         <strong className={item.isNew ? 'builder-new' : 'builder-changed'}>
           <span aria-hidden="true">{item.isNew ? '+' : '~'}</span> {kind} “{item.name}”
-          <span className="muted"> {item.isNew ? 'será criado' : 'vai mudar'}</span>
+          <span className="muted">
+            {' '}
+            {item.isNew ? tr('builder.willBeCreated') : tr('builder.willChange')}
+          </span>
         </strong>
         {item.flow && (
           <button type="button" onClick={() => onShow(item)}>
-            Ver no canvas
+            {tr('builder.seeOnTheCanvas')}
           </button>
         )}
       </div>
       <ul className="builder-changes">
         {item.settings.map((x) => (
-          <li key={x.label}>
-            {x.label}: {x.before !== null && <del>{x.before || 'vazio'}</del>}{' '}
-            <ins>{x.after || 'vazio'}</ins>
+          <li key={x.field}>
+            {proposalField(tr, x.field)}:{' '}
+            {x.before !== null && <del>{proposalText(tr, x.before) || tr('common.empty')}</del>}{' '}
+            <ins>{proposalText(tr, x.after) || tr('common.empty')}</ins>
           </li>
         ))}
         {item.lists.map((l) => (
-          <li key={l.label}>
-            {l.label}:{' '}
-            {[...l.added.map((n) => `+ ${n}`), ...l.removed.map((n) => `− ${n}`)].join(', ')}
+          <li key={l.field}>
+            {proposalField(tr, l.field)}:{' '}
+            {[
+              ...l.added.map((n) => `+ ${proposalText(tr, n)}`),
+              ...l.removed.map((n) => `− ${proposalText(tr, n)}`),
+            ].join(', ')}
           </li>
         ))}
         {item.instructions && (
           <li>
-            Instruções
+            {tr('builder.instructions')}
             <details>
-              <summary>Ver texto</summary>
+              <summary>{tr('builder.seeText')}</summary>
               {item.instructions.before !== null && (
                 <>
-                  <h3>Hoje</h3>
-                  <p className="builder-text">{item.instructions.before || 'Sem instruções'}</p>
+                  <h3>{tr('builder.today')}</h3>
+                  <p className="builder-text">
+                    {item.instructions.before || tr('builder.noInstructions')}
+                  </p>
                 </>
               )}
-              <h3>Novo</h3>
-              <p className="builder-text">{item.instructions.after || 'Sem instruções'}</p>
+              <h3>{tr('builder.new2')}</h3>
+              <p className="builder-text">
+                {item.instructions.after || tr('builder.noInstructions')}
+              </p>
             </details>
           </li>
         )}
         {item.steps.map((x) => (
           <li key={x.id}>
-            {stepTitle(x)}
+            {stepTitle(tr, x)}
             <details>
-              <summary>Ver passo</summary>
+              <summary>{tr('builder.seeStep')}</summary>
               {x.before !== null && (
                 <>
-                  <h3>Hoje</h3>
-                  <p className="builder-text">{x.before || 'Sem texto'}</p>
+                  <h3>{tr('builder.today')}</h3>
+                  <p className="builder-text">
+                    {proposalLines(tr, x.before) || tr('builder.noText')}
+                  </p>
                 </>
               )}
               {x.after !== null && (
                 <>
-                  <h3>Novo</h3>
-                  <p className="builder-text">{x.after || 'Sem texto'}</p>
+                  <h3>{tr('builder.new2')}</h3>
+                  <p className="builder-text">
+                    {proposalLines(tr, x.after) || tr('builder.noText')}
+                  </p>
                 </>
               )}
             </details>
@@ -671,12 +702,13 @@ export function ProposalBoard({
   /** The positions on screen; else the stored ones. */
   layout?: PreviewItem['layout'];
 }) {
+  const tr = useT();
   const flow = item.flow;
   const positions = useMemo(
-    () => (flow ? positionsFor(flow, layout ?? item.layout) : {}),
-    [flow, layout, item.layout],
+    () => (flow ? positionsFor(tr, flow, layout ?? item.layout) : {}),
+    [flow, layout, item.layout, tr],
   );
-  const light = useMemo(() => proposalLight(item), [item]);
+  const light = useMemo(() => proposalLight(tr, item), [item, tr]);
   if (!flow) return null;
   return (
     <FlowCanvas
@@ -685,7 +717,7 @@ export function ProposalBoard({
       onChange={nothing}
       problems={[]}
       names={{ agents: names, flows: names, tags: names, stages: names, pipelines: names }}
-      entryText="Gatilho"
+      entryText={tr('builder.trigger')}
       canManage={false}
       highlight={null}
       proposal={light}

@@ -6,6 +6,7 @@ import { ApiError, api } from '../../../lib/client';
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
 import { useCompanyChoice } from '../../company-choice';
+import { rich, useT } from '../../i18n';
 import { ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
 import { BotTabs } from '../tabs';
@@ -13,6 +14,7 @@ import { CompanyAutofill } from './autofill';
 
 /** "Bots › Agentes de IA" (13-ai-agents criteria 16, 17): the company's AI agents. */
 export function AiAgentList({ me }: { me: Me }) {
+  const tr = useT();
   const companies = me.companies
     .filter((c) => c.role === 'admin' || me.isMaster)
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
@@ -54,6 +56,7 @@ export function AiAgentList({ me }: { me: Me }) {
     } catch (err) {
       setError(
         aiErrorText(
+          tr,
           err instanceof ApiError ? err.code : undefined,
           err instanceof ApiError ? err.body : {},
           'agent',
@@ -68,15 +71,12 @@ export function AiAgentList({ me }: { me: Me }) {
     <div className="app">
       <TopBar me={me} current="bots" />
       <main className="page bots ai-page">
-        <h1>Bots</h1>
+        <h1>{tr('common.bots')}</h1>
         <BotTabs me={me} current="ai">
-          <p className="muted">
-            Agentes que conversam com um modelo de IA, com instruções próprias. Use-os na etapa Chat
-            com IA dos fluxos.
-          </p>
+          <p className="muted">{tr('ai.agentsThatTalkUsingAnAi')}</p>
           {companies.length > 1 && (
             <label className="company-pick">
-              Empresa
+              {tr('common.company')}
               <select value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
                 {companies.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -91,57 +91,63 @@ export function AiAgentList({ me }: { me: Me }) {
             <p className="notice">
               {me.isMaster ? (
                 <>
-                  Nenhuma conexão de IA ainda. <a href="/bots/connections">Adicionar conexão</a>
+                  {rich(
+                    tr,
+                    'ai.noAiConnectionsYetAddConnection',
+                    {},
+                    { a: (c) => <a href="/bots/connections">{c}</a> },
+                  )}
                 </>
               ) : (
-                'Peça ao master da agência para adicionar uma conexão de IA.'
+                tr('ai.askTheAgencyMasterToAdd')
               )}
             </p>
           ) : (
-            <form className="inline" onSubmit={create} aria-label="Novo agente de IA">
+            <form className="inline" onSubmit={create} aria-label={tr('ai.newAiAgent')}>
               <label>
-                Nome do agente
+                {tr('ai.agentName')}
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Ex.: Vendas"
+                  placeholder={tr('common.eGSales')}
                   maxLength={60}
                   required
                 />
               </label>
               <button className="primary" type="submit" disabled={connections === null}>
                 <Icon name="plus" />
-                Novo agente
+
+                {tr('ai.newAgent')}
               </button>
             </form>
           )}
           <ErrorLine error={error} />
           {failed ? (
-            <p className="empty">Não foi possível carregar os agentes de IA.</p>
+            <p className="empty">{tr('ai.couldntLoadTheAiAgents')}</p>
           ) : list === null ? (
-            <p className="empty">Carregando…</p>
+            <p className="empty">{tr('common.loading')}</p>
           ) : list.length === 0 ? (
             <p className="empty">
               <Icon name="bot" size={28} />
-              <strong>Nenhum agente de IA ainda.</strong>
+              <strong>{tr('ai.noAiAgentsYet')}</strong>
             </p>
           ) : (
             <table>
               <thead>
                 <tr>
-                  <th>Agente</th>
-                  <th>Conexão</th>
-                  <th>Modelo</th>
+                  <th>{tr('ai.agent')}</th>
+                  <th>{tr('common.connection')}</th>
+                  <th>{tr('common.model')}</th>
                 </tr>
               </thead>
               <tbody>
                 {list.map((a) => (
                   <tr key={a.id}>
-                    <td data-label="Agente">
+                    <td data-label={tr('ai.agent')}>
                       <a href={`/bots/ai/${a.id}`}>{a.name}</a>
                     </td>
-                    <td data-label="Conexão">{a.connection.name}</td>
-                    <td data-label="Modelo">{a.model || '-'}</td>
+                    <td data-label={tr('common.connection')}>{a.connection.name}</td>
+                    <td data-label={tr('common.model')}>{a.model || '-'}</td>
                   </tr>
                 ))}
               </tbody>

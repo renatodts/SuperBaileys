@@ -2,9 +2,10 @@
 
 import { Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
-import { BOT_ON_RESOLVE_LABEL, botBlockedText } from '../../lib/bots';
+import { botBlockedText, botOnResolveLabels } from '../../lib/bots';
 import { api } from '../../lib/client';
 import type { ConversationBot as Bot, BotOnResolve } from '../../lib/types';
+import { useT } from '../i18n';
 
 /**
  * "Bot nesta conversa" and "Ao resolver" in the chat's contact panel (12-bot-resolve criteria
@@ -25,6 +26,7 @@ export function ConversationBot({
   onPrefChange: (v: BotOnResolve) => void;
   onChanged: () => void;
 }) {
+  const tr = useT();
   const [on, setOn] = useState(!bot.off);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +41,7 @@ export function ConversationBot({
       onChanged();
     } catch {
       setOn(!next);
-      setError('Não foi possível salvar.');
+      setError(tr('common.couldntSave'));
     } finally {
       setBusy(false);
     }
@@ -53,26 +55,26 @@ export function ConversationBot({
       await api('/me/preferences', { method: 'PATCH', body: { botOnResolve: next } });
     } catch {
       onPrefChange(before);
-      setError('Não foi possível salvar.');
+      setError(tr('common.couldntSave'));
     }
   }
 
-  const blocked = on ? botBlockedText(bot, ownerType) : null;
+  const blocked = on ? botBlockedText(tr, bot, ownerType) : null;
   return (
     <div className="bot-switch">
       <Switch
-        label="Bot nesta conversa"
+        label={tr('bots.botInThisConversation')}
         checked={on}
         busy={busy}
         onChange={(next) => void toggle(next)}
       />
       {blocked && <span className="muted">{blocked}</span>}
       <label className="bot-pref">
-        Ao resolver
+        {tr('bots.whenResolving')}
         <select value={pref} onChange={(e) => void choose(e.target.value as BotOnResolve)}>
-          {(Object.keys(BOT_ON_RESOLVE_LABEL) as BotOnResolve[]).map((k) => (
+          {(Object.keys(botOnResolveLabels(tr)) as BotOnResolve[]).map((k) => (
             <option key={k} value={k}>
-              {BOT_ON_RESOLVE_LABEL[k]}
+              {botOnResolveLabels(tr)[k]}
             </option>
           ))}
         </select>

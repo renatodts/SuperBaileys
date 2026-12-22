@@ -88,7 +88,7 @@ test('the group bot is picked and saved in the group panel (25-group-bots criter
   const section = panel.getByRole('region', { name: 'Bot no grupo' });
   await expect(section.getByText(/o fluxo não lê nem salva dados do CRM/)).toBeVisible();
   await section.getByLabel('Fluxo').selectOption({ label: `${name} (desligado)` });
-  await section.getByLabel('Palavras-chave (opcional)').fill('preço, horário');
+  await section.getByLabel('Palavras-chave').fill('preço, horário');
   await section.getByLabel('Todos menos estes').check();
   await section.getByLabel('Beto Silva').check();
   await section.getByRole('button', { name: 'Salvar' }).click();

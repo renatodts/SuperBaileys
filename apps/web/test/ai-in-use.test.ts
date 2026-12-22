@@ -1,45 +1,59 @@
 import { describe, expect, it } from 'vitest';
 import { aiErrorText, inUseText } from '../lib/ai';
+import { en, pt } from './tr';
 
 // 46-aiconn-delete criterion 9 and PO condition 1: the 409 reads right in every case.
 describe('connection_in_use text', () => {
   const a = (name: string, company: string) => ({ name, company });
   it('one agent', () => {
-    expect(inUseText({ agents: 1, agentNames: [a('Vendas', 'Loja X')] })).toBe(
+    expect(inUseText(pt, { agents: 1, agentNames: [a('Vendas', 'Loja X')] })).toBe(
       'Em uso pelo agente Vendas (Loja X). Troque a conexão antes de excluir.',
     );
   });
   it('several agents', () => {
-    expect(inUseText({ agents: 3, agentNames: [a('A', 'X'), a('B', 'X'), a('C', 'Y')] })).toBe(
+    expect(inUseText(pt, { agents: 3, agentNames: [a('A', 'X'), a('B', 'X'), a('C', 'Y')] })).toBe(
       'Em uso pelos agentes A (X), B (X) e C (Y). Troque a conexão antes de excluir.',
     );
   });
   it('companies only, one and several', () => {
-    expect(inUseText({ agents: 0, transcriptions: 1, companies: ['Loja X'] })).toBe(
+    expect(inUseText(pt, { agents: 0, transcriptions: 1, companies: ['Loja X'] })).toBe(
       'Em uso pela transcrição de áudio de Loja X. Troque a conexão antes de excluir.',
     );
-    expect(inUseText({ agents: 0, transcriptions: 2, companies: ['Loja X', 'Loja Y'] })).toBe(
+    expect(inUseText(pt, { agents: 0, transcriptions: 2, companies: ['Loja X', 'Loja Y'] })).toBe(
       'Em uso pela transcrição de áudio de Loja X e Loja Y. Troque a conexão antes de excluir.',
     );
+  });
+  it('joins the two holders in the language shown', () => {
+    const body = {
+      agents: 1,
+      agentNames: [a('Lia', 'Acme')],
+      transcriptions: 1,
+      companies: ['Acme'],
+    };
+    expect(inUseText(pt, body)).toContain('Lia (Acme) e pela transcrição');
+    expect(inUseText(en, body)).toBe(
+      'In use by the agent Lia (Acme) and by the audio transcription of Acme. Change the connection before deleting it.',
+    );
+    expect(inUseText(en, { ...body, agents: 3 })).toContain('; and by the audio transcription');
   });
   it('both, with "e mais N"', () => {
     const names = Array.from({ length: 10 }, (_, i) => a(`A${i}`, 'X'));
     expect(
-      inUseText({ agents: 12, agentNames: names, transcriptions: 1, companies: ['Loja Y'] }),
+      inUseText(pt, { agents: 12, agentNames: names, transcriptions: 1, companies: ['Loja Y'] }),
     ).toBe(
       `Em uso pelos agentes ${names.map((n) => `${n.name} (X)`).join(', ')} e mais 2; e pela transcrição de áudio de Loja Y. Troque a conexão antes de excluir.`,
     );
   });
   it('an older api body with counts only', () => {
-    expect(inUseText({ agents: 2 })).toBe(
+    expect(inUseText(pt, { agents: 2 })).toBe(
       'Em uso por 2 agentes. Troque a conexão antes de excluir.',
     );
-    expect(inUseText({ agents: 0, transcriptions: 1 })).toBe(
+    expect(inUseText(pt, { agents: 0, transcriptions: 1 })).toBe(
       'Em uso pela transcrição de áudio de 1 empresa. Troque a conexão antes de excluir.',
     );
   });
   it('an archived company says what to do', () => {
-    expect(aiErrorText('connection_in_use', { agents: 1, hidden: true }, 'connection')).toBe(
+    expect(aiErrorText(pt, 'connection_in_use', { agents: 1, hidden: true }, 'connection')).toBe(
       'Ainda em uso numa empresa arquivada. Desarquive a empresa, troque a conexão dela e tente de novo.',
     );
   });

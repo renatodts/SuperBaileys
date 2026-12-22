@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { charsText, kbErrorText, usageText } from '../lib/knowledge';
+import { pt } from './tr';
 
 // 36-knowledge-base criteria 1 and 21: the usage line and an error text for every api code.
 
 describe('knowledge texts', () => {
   it('writes the usage line in Portuguese', () => {
     expect(
-      usageText({ documents: 12, chars: 48_000, maxDocuments: 200, maxChars: 2_000_000 }),
+      usageText(pt, { documents: 12, chars: 48_000, maxDocuments: 200, maxChars: 2_000_000 }),
     ).toBe('12 de 200 documentos · 48.000 de 2.000.000 caracteres');
-    expect(charsText(1)).toBe('1 caractere');
-    expect(charsText(1200)).toBe('1.200 caracteres');
+    expect(charsText(pt, 1)).toBe('1 caractere');
+    expect(charsText(pt, 1200)).toBe('1.200 caracteres');
   });
 
   it('has a text for every code the api answers', () => {
@@ -28,8 +29,8 @@ describe('knowledge texts', () => {
       'page_no_text',
       'page_unreadable',
     ];
-    const fallback = kbErrorText(undefined);
-    for (const c of codes) expect(kbErrorText(c)).not.toBe(fallback);
-    expect(kbErrorText(undefined, 413)).toContain('10 MB');
+    const fallback = kbErrorText(pt, undefined);
+    for (const c of codes) expect(kbErrorText(pt, c)).not.toBe(fallback);
+    expect(kbErrorText(pt, undefined, 413)).toContain('10 MB');
   });
 });

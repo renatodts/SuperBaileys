@@ -1,0 +1,36 @@
+'use client';
+
+import { createContext, useContext } from 'react';
+
+/**
+ * The few words the shared components say by themselves (65-i18n-web, AD-084). The app gives them
+ * in the person's language with `UiTextProvider`; without one they are in English.
+ */
+export interface UiText {
+  close: string;
+  remove: (label: string) => string;
+  reorder: (name: string) => string;
+  /** What a screen reader hears while a row of a `SortableList` moves with the keyboard. */
+  picked: (name: string) => string;
+  dropped: (name: string, at: number, count: number) => string;
+  position: (at: number, count: number) => string;
+  moveCanceled: string;
+  listChanged: string;
+}
+
+const ENGLISH: UiText = {
+  close: 'Close',
+  remove: (label) => `Remove ${label}`,
+  reorder: (name) => `Reorder ${name}`,
+  picked: (name) =>
+    `Moving ${name}. Use the arrows to move and Space or Enter to drop. Esc cancels.`,
+  dropped: (name, at, count) => `${name} dropped at position ${at} of ${count}.`,
+  position: (at, count) => `Position ${at} of ${count}.`,
+  moveCanceled: 'Move canceled.',
+  listChanged: 'The list changed. Move canceled.',
+};
+
+const UiTextContext = createContext<UiText>(ENGLISH);
+
+export const UiTextProvider = UiTextContext.Provider;
+export const useUiText = (): UiText => useContext(UiTextContext);

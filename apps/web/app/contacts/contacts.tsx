@@ -11,6 +11,7 @@ import {
 } from '../../lib/crm';
 import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
+import { useT } from '../i18n';
 import { Tabs } from '../ui';
 import { ExportButton } from './export';
 import { FieldsAdmin } from './fields';
@@ -23,27 +24,28 @@ type Tab = 'contacts' | 'tags' | 'suggested' | 'fields' | 'duplicates';
 
 /** "Contatos" (08-crm S1-S3, S5): the list, and for admins the tags and fields tabs. */
 export function Contacts({ me }: { me: Me }) {
+  const tr = useT();
   const managed = me.companies.filter((c) => c.role === 'admin');
   const [tab, setTab] = useState<Tab>('contacts');
   // who a suggested tag is about, in the list's own filter (64-tag-suggestions criterion 8)
   const [suggestion, setSuggestion] = useState<SuggestionFilter | null>(null);
   const clearSuggestion = useCallback(() => setSuggestion(null), []);
-  const tabs: { id: Tab; label: string }[] = [{ id: 'contacts', label: 'Contatos' }];
+  const tabs: { id: Tab; label: string }[] = [{ id: 'contacts', label: tr('contacts.contacts') }];
   // Criterion 14: only company admins and masters see the definition tabs.
   if (managed.length > 0) {
     tabs.push(
-      { id: 'tags', label: 'Etiquetas' },
-      { id: 'suggested', label: 'Etiquetas sugeridas' },
-      { id: 'fields', label: 'Campos' },
-      { id: 'duplicates', label: 'Duplicados' },
+      { id: 'tags', label: tr('contacts.tags') },
+      { id: 'suggested', label: tr('contacts.suggestedTags') },
+      { id: 'fields', label: tr('contacts.fields') },
+      { id: 'duplicates', label: tr('contacts.duplicates') },
     );
   }
   return (
     <div className="app">
       <TopBar me={me} current="contacts" />
       <main className="page contacts">
-        <h1>Contatos</h1>
-        <p className="muted">Os clientes das suas empresas, com etiquetas, campos e histórico.</p>
+        <h1>{tr('contacts.contacts')}</h1>
+        <p className="muted">{tr('contacts.theCustomersOfYourCompaniesWith')}</p>
         {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
         {tab === 'contacts' && (
           <ContactList
@@ -95,6 +97,7 @@ function ContactList({
   suggestion: SuggestionFilter | null;
   onSuggestionGone: () => void;
 }) {
+  const tr = useT();
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [companyId, setCompanyId] = useState(suggestion?.companyId ?? '');
@@ -150,7 +153,7 @@ function ContactList({
   const searching = query.trim() !== '' || tagId !== '' || companyId !== '' || !!suggestion;
 
   return (
-    <section aria-label="Lista de contatos">
+    <section aria-label={tr('contacts.contactList')}>
       <div className="row-actions contact-actions">
         <NewContactButton companies={me.companies} userId={me.user.id} />
         {/* Criterion 32: agents never see the import. */}
@@ -168,15 +171,15 @@ function ContactList({
       <div className="contact-filters">
         <input
           type="search"
-          aria-label="Buscar contatos"
-          placeholder="Buscar por nome ou telefone"
+          aria-label={tr('contacts.searchContacts')}
+          placeholder={tr('contacts.searchByNameOrPhone')}
           value={q}
           maxLength={100}
           onChange={(e) => setQ(e.target.value)}
         />
         {manyCompanies && (
           <select
-            aria-label="Empresa"
+            aria-label={tr('common.company')}
             value={companyId}
             onChange={(e) => {
               setCompanyId(e.target.value);
@@ -185,7 +188,7 @@ function ContactList({
               setPage(1);
             }}
           >
-            <option value="">Todas as empresas</option>
+            <option value="">{tr('contacts.allCompanies')}</option>
             {me.companies.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -195,14 +198,14 @@ function ContactList({
         )}
         {tags && tags.length > 0 && (
           <select
-            aria-label="Etiqueta"
+            aria-label={tr('common.tag')}
             value={tagId}
             onChange={(e) => {
               setTagId(e.target.value);
               setPage(1);
             }}
           >
-            <option value="">Todas as etiquetas</option>
+            <option value="">{tr('contacts.allTags')}</option>
             {tags.map((t) => (
               <option key={t.id} value={t.id}>
                 {manyCompanies && !companyId
@@ -216,10 +219,12 @@ function ContactList({
       {suggestion && (
         <p className="chips list-filter">
           <span className="chip">
-            Etiqueta sugerida: {suggestion.name}
+            {tr('contacts.suggestedTagSuggestion', { suggestion: suggestion.name })}
             <button
               type="button"
-              aria-label={`Tirar o filtro da etiqueta sugerida ${suggestion.name}`}
+              aria-label={tr('contacts.removeTheFilterOfTheSuggested', {
+                suggestion: suggestion.name,
+              })}
               onClick={() => {
                 setPage(1);
                 onSuggestionGone();
@@ -232,20 +237,20 @@ function ContactList({
       )}
       {failed && (
         <p className="error" role="alert">
-          Não foi possível carregar os contatos.{' '}
+          {tr('contacts.couldntLoadTheContacts')}{' '}
           <button type="button" onClick={() => void load()}>
-            Tentar de novo
+            {tr('common.tryAgain')}
           </button>
         </p>
       )}
       {!data && !failed && (
         <p className="muted" aria-busy="true">
-          Carregando contatos…
+          {tr('contacts.loadingContacts')}
         </p>
       )}
       {data && data.total === 0 && (
         <p className="empty">
-          {searching ? 'Nenhum contato encontrado.' : 'Nenhum contato ainda.'}
+          {searching ? tr('contacts.noContactsFound') : tr('contacts.noContactsYet')}
         </p>
       )}
       {data && data.total > 0 && (
@@ -254,19 +259,19 @@ function ContactList({
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Nome</th>
-                  <th scope="col">Telefone</th>
-                  {manyCompanies && <th scope="col">Empresa</th>}
-                  <th scope="col">Etiquetas</th>
+                  <th scope="col">{tr('common.name')}</th>
+                  <th scope="col">{tr('contacts.phone')}</th>
+                  {manyCompanies && <th scope="col">{tr('common.company')}</th>}
+                  <th scope="col">{tr('contacts.tags')}</th>
                 </tr>
               </thead>
               <tbody>
                 {data.items.map((c) => (
                   <tr key={c.id}>
                     <td>
-                      <a href={`/contacts/${c.id}`}>{contactName(c.name)}</a>
+                      <a href={`/contacts/${c.id}`}>{contactName(tr, c.name)}</a>
                     </td>
-                    <td className="nowrap">{phoneLabel(c.phone)}</td>
+                    <td className="nowrap">{phoneLabel(tr, c.phone)}</td>
                     {manyCompanies && <td>{c.company.name}</td>}
                     <td>
                       <TagChips tags={c.tags} />
@@ -278,15 +283,15 @@ function ContactList({
           </div>
           <div className="pager">
             <span className="muted">
-              Mostrando {from}-{to} de {data.total}
+              {tr('contacts.showingFromToOfTotal', { from, to, total: data.total })}
             </span>
             {data.total > data.pageSize && (
               <span className="row-actions">
                 <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-                  Anterior
+                  {tr('contacts.previous')}
                 </button>
                 <button type="button" disabled={to >= data.total} onClick={() => setPage(page + 1)}>
-                  Próxima
+                  {tr('contacts.next')}
                 </button>
               </span>
             )}

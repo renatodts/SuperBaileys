@@ -1,0 +1,64 @@
+import { accounts } from './accounts';
+import { admin } from './admin';
+import { ai } from './ai';
+import { auth } from './auth';
+import { bots } from './bots';
+import { builder } from './builder';
+import { chat } from './chat';
+import { common } from './common';
+import { connections } from './connections';
+import { contacts } from './contacts';
+import { credentials } from './credentials';
+import { domains } from './domains';
+import { flow } from './flow';
+import { groups } from './groups';
+import { inbox } from './inbox';
+import { knowledge } from './knowledge';
+import { mcp } from './mcp';
+import { numbers } from './numbers';
+import { profile } from './profile';
+import { proposal } from './proposal';
+import { queues } from './queues';
+import { reports } from './reports';
+import { sales } from './sales';
+import { server } from './server';
+import { shell } from './shell';
+import { skills } from './skills';
+import { team } from './team';
+import { transcription } from './transcription';
+import { ui } from './ui';
+import { webhooks } from './webhooks';
+
+/** The English texts of the panel, by screen area; the keys every other language must have. */
+export const en = {
+  accounts,
+  admin,
+  ai,
+  auth,
+  bots,
+  builder,
+  chat,
+  common,
+  connections,
+  contacts,
+  credentials,
+  domains,
+  flow,
+  groups,
+  inbox,
+  knowledge,
+  mcp,
+  numbers,
+  profile,
+  proposal,
+  queues,
+  reports,
+  sales,
+  server,
+  shell,
+  skills,
+  team,
+  transcription,
+  ui,
+  webhooks,
+};

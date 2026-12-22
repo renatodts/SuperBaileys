@@ -28,6 +28,11 @@ the agent's.
 **Signature.** In **My profile** each agent can sign their messages: the customer reads the name in
 bold above the text and the captions of files. Internal notes and voice notes are not signed.
 
+**Language.** The panel is in English and Portuguese. In **My profile → Language** each person picks
+one, or **Automatic** to follow the browser: Portuguese when the browser prefers it, English
+otherwise. The choice changes only that person's panel; messages to customers, bots and what AI
+agents read stay as they were written.
+
 **Who is there.** The conversation's header names the colleagues who have it open right now. On
 numbers where an admin turned on **Show when the customer is typing** (Numbers, on the number's
 card), it also shows the customer typing or recording. It is off by default: while a conversation of

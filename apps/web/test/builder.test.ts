@@ -26,6 +26,7 @@ import {
   withUndone,
   writeSession,
 } from '../lib/builder';
+import { en, pt } from './tr';
 
 // 50-bot-builder: the panel's conversation, storage and words (criteria 3-5, 10-14, 16-21).
 
@@ -110,37 +111,39 @@ describe('the conversation', () => {
 
   it('keeps the proposal on screen when a turn fails or is lost', () => {
     const s: Session = { ...emptySession(), lines: [user('a')], draft, preview, turnId: 't' };
-    const failed = withResult(s, { error: { code: 'ai_timeout' }, draft, preview: null });
+    const failed = withResult(pt, s, { error: { code: 'ai_timeout' }, draft, preview: null });
     expect(failed).toMatchObject({ draft, preview, turnId: null });
     expect(failed.lines.at(-1)).toMatchObject({ who: 'system', retry: true });
-    expect(lost(s)).toMatchObject({ draft, preview, turnId: null });
+    expect(lost(pt, s)).toMatchObject({ draft, preview, turnId: null });
     // a turn that ended well decides what is proposed
-    expect(withResult(s, { reply: 'ok', draft: none, preview: null }).preview).toBeNull();
+    expect(withResult(pt, s, { reply: 'ok', draft: none, preview: null }).preview).toBeNull();
   });
 
   it('offers "Tentar de novo" for a message whose turn never came, and takes it back', () => {
-    const s = resumed({ ...emptySession(), lines: [user('a')] });
+    const s = resumed(pt, { ...emptySession(), lines: [user('a')] });
     expect(s.lines.at(-1)).toMatchObject({ retry: true });
     expect(withTurn(s, 't')).toMatchObject({ turnId: 't', lines: [user('a')] });
-    expect(resumed({ ...emptySession(), lines: [user('a')], turnId: 't' }).turnId).toBe('t');
+    expect(resumed(pt, { ...emptySession(), lines: [user('a')], turnId: 't' }).turnId).toBe('t');
   });
 
   it('links what was applied, and drops the links on undo', () => {
     const s = { ...emptySession(), lines: [user('a')], draft, preview };
     const flow = { kind: 'flow' as const, id: 'f', name: 'Loja', created: true };
     const agent = { kind: 'agent' as const, id: 'g', name: 'Lia', created: false };
-    const applied = withApplied(s, [flow, agent]);
+    const applied = withApplied(pt, s, [flow, agent]);
     expect(applied).toMatchObject({ draft: null, preview: null });
     expect(applied.lines.at(-1)?.links?.map((l) => l.href)).toEqual(['/bots/f', '/bots/ai/g']);
     expect(applied.lines.at(-1)?.text).toContain('Escolha este bot na página Números');
-    expect(withApplied(s, [agent]).lines.at(-1)?.text).toBe('Mudanças aplicadas.');
-    const undone = withUndone(applied, ['Lia: Etiqueta “VIP”']);
+    expect(withApplied(pt, s, [agent]).lines.at(-1)?.text).toBe('Mudanças aplicadas.');
+    const undone = withUndone(pt, applied, [{ name: 'Lia', kinds: ['tags', 'mcpTools'] }]);
     expect(undone.lines.at(-2)?.links).toEqual([]);
-    expect(undone.lines.at(-1)?.text).toContain('ficaram de fora: Lia: Etiqueta “VIP”');
-    expect(undoQuestion([flow, agent])).toBe(
+    // the language can change between the two
+    expect(withUndone(en, applied, []).lines.at(-2)?.links).toEqual([]);
+    expect(undone.lines.at(-1)?.text).toContain('ficaram de fora: Lia: Etiquetas, Ferramentas MCP');
+    expect(undoQuestion(pt, [flow, agent])).toBe(
       'Desfazer a última aplicação? Serão excluídos: Loja. Voltam ao que eram: Lia.',
     );
-    expect(undoQuestion([flow])).toBe('Desfazer a última aplicação? Serão excluídos: Loja.');
+    expect(undoQuestion(pt, [flow])).toBe('Desfazer a última aplicação? Serão excluídos: Loja.');
   });
 });
 
@@ -161,27 +164,27 @@ describe('models and words', () => {
   });
 
   it('names what is in the way', () => {
-    expect(builderErrorText('builder_stale', { item: 'Lia' })).toBe(
+    expect(builderErrorText(pt, 'builder_stale', { item: 'Lia' })).toBe(
       '“Lia” mudou depois desta prévia. Peça ao builder para refazer a proposta.',
     );
-    expect(builderErrorText('undo_blocked', { items: ['Loja'] })).toBe(
+    expect(builderErrorText(pt, 'undo_blocked', { items: ['Loja'] })).toBe(
       'Não dá para desfazer: “Loja” mudou ou está em uso desde a aplicação.',
     );
-    expect(builderErrorText('undo_blocked', { items: ['A', 'B', 'C'] })).toContain(
+    expect(builderErrorText(pt, 'undo_blocked', { items: ['A', 'B', 'C'] })).toContain(
       '“A”, “B” e “C” mudaram ou estão em uso',
     );
-    expect(builderErrorText('undo_blocked', { items: [] })).toBe(
+    expect(builderErrorText(pt, 'undo_blocked', { items: [] })).toBe(
       'Não dá mais para desfazer esta aplicação.',
     );
     expect(
-      builderErrorText('invalid_flow', {
+      builderErrorText(pt, 'invalid_flow', {
         item: 'Loja',
         problems: [{ code: 'missing_tag', stepId: 'marca' }],
       }),
     ).toContain('Passo marca:');
-    expect(turnErrorText({ code: 'builder_limit' })).toContain('dividir em partes');
+    expect(turnErrorText(pt, { code: 'builder_limit' })).toContain('dividir em partes');
     // a builder call may take longer than the 60 seconds the shared text names
-    expect(turnErrorText({ code: 'ai_timeout' })).not.toContain('60');
+    expect(turnErrorText(pt, { code: 'ai_timeout' })).not.toContain('60');
   });
 });
 
@@ -194,8 +197,8 @@ it('lights new and changed blocks with their arrows (criterion 13)', () => {
     settings: [],
     lists: [],
     steps: [
-      { id: 'oi', type: 'message', change: 'changed', before: 'a', after: 'b' },
-      { id: 'velho', type: 'message', change: 'removed', before: 'a', after: null },
+      { id: 'oi', type: 'message', change: 'changed', before: ['a'], after: ['b'] },
+      { id: 'velho', type: 'message', change: 'removed', before: ['a'], after: null },
     ],
     flow: {
       version: 2,
@@ -206,10 +209,10 @@ it('lights new and changed blocks with their arrows (criterion 13)', () => {
       },
     },
   };
-  expect(proposalLight(item)).toEqual({
+  expect(proposalLight(pt, item)).toEqual({
     kind: 'proposal',
     nodes: ['oi'],
     edges: [expect.stringMatching(/^oi:/)],
   });
-  expect(item.steps.map(stepTitle)[1]).toMatch(/^− .* velho \(sai\)$/);
+  expect(item.steps.map((s) => stepTitle(pt, s))[1]).toMatch(/^− .* velho \(sai\)$/);
 });

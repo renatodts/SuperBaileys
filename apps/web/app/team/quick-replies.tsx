@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
+import type { Translate } from '../../lib/i18n';
 import {
   QUICK_TEXT_MAX,
   type QuickReply,
@@ -10,11 +11,12 @@ import {
 } from '../../lib/quick-replies';
 import type { Me } from '../../lib/types';
 import { useCompanyChoice } from '../company-choice';
+import { useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
 
-const errorOf = (err: unknown) =>
-  quickReplyErrorText(err instanceof ApiError ? err.code : undefined);
+const errorOf = (tr: Translate, err: unknown) =>
+  quickReplyErrorText(tr, err instanceof ApiError ? err.code : undefined);
 
 /** "Respostas rápidas" (57-inbox-replies criterion 5): company admins and masters. */
 export function QuickRepliesAdmin({
@@ -24,6 +26,7 @@ export function QuickRepliesAdmin({
   companies: Me['companies'];
   userId: string;
 }) {
+  const tr = useT();
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const [list, setList] = useState<QuickReply[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -54,19 +57,17 @@ export function QuickRepliesAdmin({
       await api(`/quick-replies/${id}`, { method: 'DELETE' });
       await load();
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     }
   }
 
   return (
-    <section aria-label="Respostas rápidas da empresa">
-      <p className="muted">
-        Textos prontos para a equipe usar nas conversas, digitando / na caixa de mensagem.
-      </p>
+    <section aria-label={tr('queues.companyQuickReplies')}>
+      <p className="muted">{tr('queues.readyMadeTextsForTheTeam')}</p>
       <div className="contact-filters">
         {companies.length > 1 && (
           <select
-            aria-label="Empresa"
+            aria-label={tr('common.company')}
             value={companyId}
             onChange={(e) => setCompanyId(e.target.value)}
           >
@@ -79,30 +80,31 @@ export function QuickRepliesAdmin({
         )}
         <button className="primary" type="button" onClick={() => setEditing('new')}>
           <Icon name="plus" />
-          Nova resposta
+
+          {tr('queues.newReply')}
         </button>
       </div>
       <ErrorLine error={error} />
       {failed ? (
         <div className="empty">
-          <p>Não foi possível carregar as respostas rápidas.</p>
+          <p>{tr('queues.couldntLoadTheQuickReplies')}</p>
           <button type="button" onClick={() => void load()}>
-            Tentar de novo
+            {tr('common.tryAgain')}
           </button>
         </div>
       ) : list === null ? (
-        <p className="muted">Carregando respostas rápidas…</p>
+        <p className="muted">{tr('queues.loadingQuickReplies')}</p>
       ) : list.length === 0 ? (
-        <p className="empty">Nenhuma resposta rápida ainda.</p>
+        <p className="empty">{tr('queues.noQuickRepliesYet')}</p>
       ) : (
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
-                <th scope="col">Atalho</th>
-                <th scope="col">Texto</th>
+                <th scope="col">{tr('queues.shortcut')}</th>
+                <th scope="col">{tr('common.text')}</th>
                 <th scope="col">
-                  <span className="sr">Ações</span>
+                  <span className="sr">{tr('common.actions')}</span>
                 </th>
               </tr>
             </thead>
@@ -115,14 +117,14 @@ export function QuickRepliesAdmin({
                     <span className="row-actions">
                       <button
                         type="button"
-                        aria-label={`Editar /${r.shortcut}`}
+                        aria-label={tr('queues.editShortcut', { shortcut: r.shortcut })}
                         onClick={() => setEditing(r)}
                       >
-                        Editar
+                        {tr('common.edit')}
                       </button>
                       <ConfirmButton
-                        label="Excluir"
-                        question={`Excluir a resposta /${r.shortcut}?`}
+                        label={tr('common.delete')}
+                        question={tr('queues.deleteTheReplyShortcut', { shortcut: r.shortcut })}
                         onConfirm={() => remove(r.id)}
                       />
                     </span>
@@ -159,9 +161,12 @@ function ReplyDialog({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const tr = useT();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const title = reply ? `Editar /${reply.shortcut}` : 'Nova resposta rápida';
+  const title = reply
+    ? tr('queues.editShortcut', { shortcut: reply.shortcut })
+    : tr('queues.newQuickReply');
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -174,7 +179,7 @@ function ReplyDialog({
       if (reply) await api(`/quick-replies/${reply.id}`, { method: 'PATCH', body });
       else await api('/quick-replies', { method: 'POST', body: { companyId, ...body } });
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
       setBusy(false);
       return;
     }
@@ -189,41 +194,39 @@ function ReplyDialog({
       footer={
         <>
           <button className="primary" type="submit" form="quick-reply" disabled={busy}>
-            Salvar
+            {tr('common.save')}
           </button>
           <button type="button" onClick={onClose}>
-            Cancelar
+            {tr('common.cancel')}
           </button>
         </>
       }
     >
       <form id="quick-reply" className="stack" onSubmit={save} aria-label={title}>
         <label>
-          Atalho
+          {tr('queues.shortcut')}
           <input
             name="shortcut"
             required
             maxLength={SHORTCUT_MAX + 1}
             defaultValue={reply?.shortcut ?? ''}
-            placeholder="Ex.: horario"
+            placeholder={tr('queues.eGHours')}
             autoCapitalize="none"
             autoComplete="off"
           />
         </label>
         <label>
-          Texto
+          {tr('common.text')}
           <textarea
             name="text"
             required
             rows={6}
             maxLength={QUICK_TEXT_MAX}
             defaultValue={reply?.text ?? ''}
-            placeholder="Ex.: Olá, {{nome}}! Atendemos de segunda a sexta, das 8h às 18h."
+            placeholder={tr('queues.eGHelloNomeWeAre')}
           />
         </label>
-        <p className="muted">
-          Use {'{{nome}}'} para o nome do cliente e {'{{atendente}}'} para o de quem atende.
-        </p>
+        <p className="muted">{tr('queues.useNomeForTheCustomersName')}</p>
         <ErrorLine error={error} />
       </form>
     </Modal>

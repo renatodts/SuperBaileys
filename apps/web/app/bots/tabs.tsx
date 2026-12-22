@@ -1,6 +1,7 @@
 import { SectionNav } from '@superbaileys/ui';
 import type { ReactNode } from 'react';
 import type { Me } from '../../lib/types';
+import { useT } from '../i18n';
 
 /**
  * The sections of "Bots" (13-ai-agents criterion 30): flows, AI agents, skills (18-ai-tools), knowledge base (36), MCPs (35), credentials (51), reports (33), transcription (27) and, for masters, connections.
@@ -24,32 +25,33 @@ export function BotTabs({
     | 'transcription'
     | 'connections';
 }) {
+  const tr = useT();
   const tabs = [
-    { id: 'flows', label: 'Fluxos', href: '/bots' },
-    { id: 'ai', label: 'Agentes de IA', href: '/bots/ai' },
-    { id: 'skills', label: 'Skills', href: '/bots/skills' },
+    { id: 'flows', label: tr('bots.flows'), href: '/bots' },
+    { id: 'ai', label: tr('common.aiAgents'), href: '/bots/ai' },
+    { id: 'skills', label: tr('bots.skills'), href: '/bots/skills' },
     // 36-knowledge-base criterion 1: company admins and masters, like Skills' page
     ...(me.canManageTeam
-      ? [{ id: 'knowledge', label: 'Base de conhecimento', href: '/bots/knowledge' }]
+      ? [{ id: 'knowledge', label: tr('bots.knowledgeBase'), href: '/bots/knowledge' }]
       : []),
     // 35-mcp-servers criterion 1: company admins and masters, like Skills' page
-    ...(me.canManageTeam ? [{ id: 'mcp', label: 'MCPs', href: '/bots/mcp' }] : []),
+    ...(me.canManageTeam ? [{ id: 'mcp', label: tr('bots.mcps'), href: '/bots/mcp' }] : []),
     // 51-http-integrations criterion 1: the same people as "MCPs"
     ...(me.canManageTeam
-      ? [{ id: 'credentials', label: 'Credenciais', href: '/bots/credentials' }]
+      ? [{ id: 'credentials', label: tr('common.credentials'), href: '/bots/credentials' }]
       : []),
     // 33-bot-fixes-reports criterion 18: the same people as "Fluxos"
-    { id: 'reports', label: 'Relatórios', href: '/bots/reports' },
+    { id: 'reports', label: tr('bots.reports'), href: '/bots/reports' },
     // 27-audio-transcription criterion 1: company admins and masters, like AI agents
     ...(me.canManageTeam
-      ? [{ id: 'transcription', label: 'Transcrição', href: '/bots/transcription' }]
+      ? [{ id: 'transcription', label: tr('bots.transcription'), href: '/bots/transcription' }]
       : []),
     ...(me.isMaster
-      ? [{ id: 'connections', label: 'Conexões de IA', href: '/bots/connections' }]
+      ? [{ id: 'connections', label: tr('bots.aiConnections'), href: '/bots/connections' }]
       : []),
   ];
   return (
-    <SectionNav label="Bots" items={tabs} current={current}>
+    <SectionNav label={tr('common.bots')} items={tabs} current={current}>
       {children}
     </SectionNav>
   );

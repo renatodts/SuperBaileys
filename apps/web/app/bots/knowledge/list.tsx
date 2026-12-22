@@ -2,23 +2,26 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, uploadFile } from '../../../lib/client';
+import { dateTimeText, numberText } from '../../../lib/dates';
+import type { Translate } from '../../../lib/i18n';
 import {
   charsText,
-  EMPTY_TEXT,
+  emptyText,
   KB_CONTENT_MAX,
   KB_PDF_MAX_BYTES,
   KB_TITLE_MAX,
   type KbDocumentDetail,
   type KbList,
   kbErrorText,
-  PDF_REPLACE,
-  QUOTE_WARNING,
-  SOURCE_LABEL,
+  pdfReplace,
+  quoteWarning,
+  sourceLabels,
   usageText,
 } from '../../../lib/knowledge';
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
 import { useCompanyChoice } from '../../company-choice';
+import { useT } from '../../i18n';
 import { ConfirmButton, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
 import { BotTabs } from '../tabs';
@@ -29,14 +32,12 @@ type Mode =
   | { kind: 'page' }
   | { kind: 'view'; doc: KbDocumentDetail };
 
-const errorOf = (err: unknown) =>
-  err instanceof ApiError ? kbErrorText(err.code, err.status) : kbErrorText(undefined);
-
-const when = (iso: string) =>
-  new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const errorOf = (tr: Translate, err: unknown) =>
+  err instanceof ApiError ? kbErrorText(tr, err.code, err.status) : kbErrorText(tr, undefined);
 
 /** "Bots › Base de conhecimento" (36-knowledge-base criteria 1, 2, 6, 7, 16, 19, 20). */
 export function KnowledgeList({ me }: { me: Me }) {
+  const tr = useT();
   const companies = me.companies
     .filter((c) => c.role === 'admin' || me.isMaster)
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
@@ -75,7 +76,7 @@ export function KnowledgeList({ me }: { me: Me }) {
     try {
       setMode({ kind: 'view', doc: await api<KbDocumentDetail>(`/kb/documents/${id}`) });
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     }
   }
 
@@ -83,17 +84,17 @@ export function KnowledgeList({ me }: { me: Me }) {
     setError(null);
     setNotice(null);
     if (file.size > KB_PDF_MAX_BYTES) {
-      setError(kbErrorText(undefined, 413));
+      setError(kbErrorText(tr, undefined, 413));
       return;
     }
-    setBusy('Lendo o PDF…');
+    setBusy(tr('knowledge.readingThePdf'));
     try {
       const blob =
         file.type === 'application/pdf' ? file : new Blob([file], { type: 'application/pdf' });
       await uploadFile('/kb/documents/pdf', blob, { companyId, fileName: file.name });
-      await done('PDF adicionado.');
+      await done(tr('knowledge.pdfAdded'));
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     } finally {
       setBusy(null);
       if (fileRef.current) fileRef.current.value = '';
@@ -103,17 +104,17 @@ export function KnowledgeList({ me }: { me: Me }) {
   async function refresh(id: string) {
     setError(null);
     setNotice(null);
-    setBusy('Lendo a página…');
+    setBusy(tr('knowledge.readingThePage'));
     try {
       const doc = await api<KbDocumentDetail>(`/kb/documents/${id}/refresh`, {
         method: 'POST',
         body: {},
       });
       await load();
-      setNotice('Página atualizada.');
+      setNotice(tr('knowledge.pageRefreshed'));
       if (mode.kind === 'view') setMode({ kind: 'view', doc });
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     } finally {
       setBusy(null);
     }
@@ -124,9 +125,9 @@ export function KnowledgeList({ me }: { me: Me }) {
     setNotice(null);
     try {
       await api(`/kb/documents/${id}`, { method: 'DELETE' });
-      await done('Documento excluído.');
+      await done(tr('knowledge.documentDeleted'));
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     }
   }
 
@@ -134,18 +135,15 @@ export function KnowledgeList({ me }: { me: Me }) {
     <div className="app">
       <TopBar me={me} current="bots" />
       <main className="page bots ai-page skills-page kb-page">
-        <h1>Bots</h1>
+        <h1>{tr('common.bots')}</h1>
         <BotTabs me={me} current="knowledge">
-          <p className="muted">
-            Documentos que os agentes de IA consultam com a ferramenta Buscar na base: políticas,
-            preços, catálogo, perguntas frequentes. Ligue a ferramenta na página de cada agente.
-          </p>
+          <p className="muted">{tr('knowledge.documentsThatAiAgentsLookUp')}</p>
           <p className="kb-warning" role="note">
-            {QUOTE_WARNING}
+            {quoteWarning(tr)}
           </p>
           {companies.length > 1 && (
             <label className="company-pick">
-              Empresa
+              {tr('common.company')}
               <select
                 value={companyId}
                 onChange={(e) => {
@@ -165,14 +163,14 @@ export function KnowledgeList({ me }: { me: Me }) {
             <TextForm
               doc={mode.doc}
               companyId={companyId}
-              onSaved={() => done('Salvo.')}
+              onSaved={() => done(tr('common.saved'))}
               onCancel={() => setMode({ kind: 'list' })}
             />
           )}
           {mode.kind === 'page' && (
             <PageForm
               companyId={companyId}
-              onSaved={() => done('Página adicionada.')}
+              onSaved={() => done(tr('knowledge.pageAdded'))}
               onCancel={() => setMode({ kind: 'list' })}
             />
           )}
@@ -180,12 +178,12 @@ export function KnowledgeList({ me }: { me: Me }) {
             <section className="bot-box kb-view" aria-label={mode.doc.title}>
               <h2>{mode.doc.title}</h2>
               <p className="muted">
-                {SOURCE_LABEL[mode.doc.source]} · {charsText(mode.doc.chars)}
+                {sourceLabels(tr)[mode.doc.source]} · {charsText(tr, mode.doc.chars)}
                 {mode.doc.url ? ` · ${mode.doc.url}` : ''}
                 {mode.doc.fileName ? ` · ${mode.doc.fileName}` : ''}
-                {mode.doc.truncated ? ' · cortado em 200.000 caracteres' : ''}
+                {mode.doc.truncated ? tr('knowledge.cutAt200000Characters') : ''}
               </p>
-              {mode.doc.source === 'pdf' && <p className="muted">{PDF_REPLACE}</p>}
+              {mode.doc.source === 'pdf' && <p className="muted">{pdfReplace(tr)}</p>}
               <pre className="kb-content">{mode.doc.content}</pre>
               <div className="row-actions">
                 <button
@@ -193,7 +191,7 @@ export function KnowledgeList({ me }: { me: Me }) {
                   className="primary"
                   onClick={() => setMode({ kind: 'text', doc: mode.doc })}
                 >
-                  {mode.doc.source === 'text' ? 'Editar' : 'Renomear'}
+                  {mode.doc.source === 'text' ? tr('common.edit') : tr('knowledge.rename')}
                 </button>
                 {mode.doc.source === 'page' && (
                   <button
@@ -201,11 +199,11 @@ export function KnowledgeList({ me }: { me: Me }) {
                     disabled={busy !== null}
                     onClick={() => void refresh(mode.doc.id)}
                   >
-                    Atualizar
+                    {tr('knowledge.refresh')}
                   </button>
                 )}
                 <button type="button" onClick={() => setMode({ kind: 'list' })}>
-                  Fechar
+                  {tr('common.close')}
                 </button>
               </div>
             </section>
@@ -218,10 +216,11 @@ export function KnowledgeList({ me }: { me: Me }) {
                 onClick={() => setMode({ kind: 'text', doc: null })}
               >
                 <Icon name="plus" />
-                Adicionar texto
+
+                {tr('knowledge.addText')}
               </button>
               <label className={`button${busy ? ' disabled' : ''}`}>
-                Enviar PDF
+                {tr('knowledge.uploadPdf')}
                 <input
                   ref={fileRef}
                   type="file"
@@ -235,7 +234,7 @@ export function KnowledgeList({ me }: { me: Me }) {
                 />
               </label>
               <button type="button" onClick={() => setMode({ kind: 'page' })}>
-                Importar página
+                {tr('knowledge.importPage')}
               </button>
             </div>
           )}
@@ -251,47 +250,47 @@ export function KnowledgeList({ me }: { me: Me }) {
           )}
           <ErrorLine error={error} />
           {failed ? (
-            <p className="empty">Não foi possível carregar a base de conhecimento.</p>
+            <p className="empty">{tr('knowledge.couldntLoadTheKnowledgeBase')}</p>
           ) : list === null ? (
-            <p className="empty">Carregando…</p>
+            <p className="empty">{tr('common.loading')}</p>
           ) : (
             <>
-              <p className="muted kb-usage">{usageText(list.usage)}</p>
+              <p className="muted kb-usage">{usageText(tr, list.usage)}</p>
               {list.documents.length === 0 ? (
-                <p className="empty">{EMPTY_TEXT}</p>
+                <p className="empty">{emptyText(tr)}</p>
               ) : (
-                <table aria-label="Documentos da base de conhecimento">
+                <table aria-label={tr('knowledge.knowledgeBaseDocuments')}>
                   <thead>
                     <tr>
-                      <th>Documento</th>
-                      <th>Origem</th>
-                      <th>Tamanho</th>
-                      <th>Atualizado</th>
-                      <th aria-label="Ações" />
+                      <th>{tr('common.document')}</th>
+                      <th>{tr('knowledge.source')}</th>
+                      <th>{tr('common.size')}</th>
+                      <th>{tr('knowledge.updated')}</th>
+                      <th aria-label={tr('common.actions')} />
                     </tr>
                   </thead>
                   <tbody>
                     {list.documents.map((d) => (
                       <tr key={d.id}>
-                        <td data-label="Documento">
+                        <td data-label={tr('common.document')}>
                           <button type="button" className="link" onClick={() => void open(d.id)}>
                             {d.title}
                           </button>
                         </td>
-                        <td data-label="Origem">{SOURCE_LABEL[d.source]}</td>
-                        <td data-label="Tamanho">
-                          {charsText(d.chars)}
+                        <td data-label={tr('knowledge.source')}>{sourceLabels(tr)[d.source]}</td>
+                        <td data-label={tr('common.size')}>
+                          {charsText(tr, d.chars)}
                           {d.truncated && (
-                            <span className="muted"> · cortado em 200.000 caracteres</span>
+                            <span className="muted"> {tr('knowledge.cutAt200000Characters2')}</span>
                           )}
                         </td>
-                        <td data-label="Atualizado">
-                          {when(d.updatedAt)}
+                        <td data-label={tr('knowledge.updated')}>
+                          {dateTimeText(tr, d.updatedAt)}
                           {d.updatedBy ? ` · ${d.updatedBy}` : ''}
                         </td>
-                        <td data-label="Ações" className="row-actions">
+                        <td data-label={tr('common.actions')} className="row-actions">
                           <button type="button" onClick={() => void open(d.id)}>
-                            Abrir
+                            {tr('knowledge.open')}
                           </button>
                           {d.source === 'page' && (
                             <button
@@ -299,12 +298,12 @@ export function KnowledgeList({ me }: { me: Me }) {
                               disabled={busy !== null}
                               onClick={() => void refresh(d.id)}
                             >
-                              Atualizar
+                              {tr('knowledge.refresh')}
                             </button>
                           )}
                           <ConfirmButton
-                            label="Excluir"
-                            question={`Excluir o documento ${d.title}? Os agentes deixam de consultá-lo.`}
+                            label={tr('common.delete')}
+                            question={tr('knowledge.deleteTheDocumentDAgentsStop', { d: d.title })}
                             onConfirm={() => remove(d.id)}
                           />
                         </td>
@@ -333,12 +332,17 @@ function TextForm({
   onSaved: () => Promise<void>;
   onCancel: () => void;
 }) {
+  const tr = useT();
   const textOnly = !doc || doc.source === 'text';
   const [title, setTitle] = useState(doc?.title ?? '');
   const [content, setContent] = useState(doc?.content ?? '');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const label = doc ? (textOnly ? 'Editar texto' : 'Renomear documento') : 'Novo texto';
+  const label = doc
+    ? textOnly
+      ? tr('knowledge.editText')
+      : tr('knowledge.renameDocument')
+    : tr('knowledge.newText');
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -356,7 +360,7 @@ function TextForm({
       }
       await onSaved();
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     } finally {
       setSaving(false);
     }
@@ -366,21 +370,21 @@ function TextForm({
     <form className="bot-box skill-form" onSubmit={submit} aria-label={label}>
       <h2>{label}</h2>
       <p className="kb-warning" role="note">
-        {QUOTE_WARNING}
+        {quoteWarning(tr)}
       </p>
       <label>
-        Título
+        {tr('common.title')}
         <input
           value={title}
           maxLength={KB_TITLE_MAX}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Ex.: Política de trocas"
+          placeholder={tr('knowledge.eGExchangePolicy')}
           required
         />
       </label>
       {textOnly && (
         <label>
-          Conteúdo
+          {tr('knowledge.content')}
           <textarea
             value={content}
             maxLength={KB_CONTENT_MAX}
@@ -389,17 +393,17 @@ function TextForm({
             required
           />
           <span className="muted counter" aria-live="polite">
-            {content.length.toLocaleString('pt-BR')} / {KB_CONTENT_MAX.toLocaleString('pt-BR')}
+            {numberText(tr, content.length)} / {numberText(tr, KB_CONTENT_MAX)}
           </span>
         </label>
       )}
       <ErrorLine error={error} />
       <div className="row-actions">
         <button type="submit" className="primary">
-          {saving ? 'Salvando…' : 'Salvar'}
+          {saving ? tr('common.saving') : tr('common.save')}
         </button>
         <button type="button" onClick={onCancel}>
-          Cancelar
+          {tr('common.cancel')}
         </button>
       </div>
     </form>
@@ -416,6 +420,7 @@ function PageForm({
   onSaved: () => Promise<void>;
   onCancel: () => void;
 }) {
+  const tr = useT();
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -433,44 +438,44 @@ function PageForm({
       });
       await onSaved();
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <form className="bot-box skill-form" onSubmit={submit} aria-label="Importar página">
-      <h2>Importar página</h2>
+    <form className="bot-box skill-form" onSubmit={submit} aria-label={tr('knowledge.importPage')}>
+      <h2>{tr('knowledge.importPage')}</h2>
       <p className="kb-warning" role="note">
-        {QUOTE_WARNING}
+        {quoteWarning(tr)}
       </p>
       <label>
-        Endereço
+        {tr('knowledge.address')}
         <input
           type="url"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://www.sualoja.com.br/trocas"
+          placeholder={tr('knowledge.httpsWwwYourstoreComExchanges')}
           required
         />
       </label>
       <label>
-        Título (opcional)
+        {tr('common.title')}
         <input
           value={title}
           maxLength={KB_TITLE_MAX}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Usa o título da página"
+          placeholder={tr('knowledge.usesThePageTitle')}
         />
       </label>
       <ErrorLine error={error} />
       <div className="row-actions">
         <button type="submit" className="primary">
-          {saving ? 'Lendo a página…' : 'Importar'}
+          {saving ? tr('knowledge.readingThePage') : tr('knowledge.import')}
         </button>
         <button type="button" onClick={onCancel}>
-          Cancelar
+          {tr('common.cancel')}
         </button>
       </div>
     </form>

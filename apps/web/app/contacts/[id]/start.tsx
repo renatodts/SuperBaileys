@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import type { ContactDetail } from '../../../lib/crm';
 import { useNumbers } from '../../chrome';
+import { rich, useT } from '../../i18n';
 import { ErrorLine, Modal } from '../../ui';
 import { Icon } from '../../visual';
 import { errorOf } from '../tags';
@@ -13,6 +14,7 @@ import { errorOf } from '../tags';
  * numbers. Nothing is sent; the attendant writes the first message in the inbox.
  */
 export function StartConversation({ contact }: { contact: ContactDetail }) {
+  const tr = useT();
   const { numbers } = useNumbers();
   const [choosing, setChoosing] = useState(false);
   const [picked, setPicked] = useState('');
@@ -38,7 +40,7 @@ export function StartConversation({ contact }: { contact: ContactDetail }) {
       });
       window.location.href = `/?c=${r.id}`;
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
       if (err instanceof ApiError && err.code === 'contact_exists') {
         setHolder(String(err.body.contactId ?? ''));
       }
@@ -62,7 +64,7 @@ export function StartConversation({ contact }: { contact: ContactDetail }) {
       <ErrorLine error={error} />
       {holder && (
         <p>
-          <a href={`/contacts/${holder}`}>Abrir o outro contato</a>
+          <a href={`/contacts/${holder}`}>{tr('contacts.openTheOtherContact')}</a>
         </p>
       )}
     </>
@@ -76,18 +78,23 @@ export function StartConversation({ contact }: { contact: ContactDetail }) {
         onClick={press}
       >
         <Icon name="chat" />
-        {busy ? 'Abrindo…' : 'Iniciar conversa'}
+        {busy ? tr('contacts.opening') : tr('contacts.startConversation')}
       </button>
       {numbers && usable.length === 0 && (
         <p className="muted">
-          Conecte um número da empresa em <a href="/numbers">Números</a> para iniciar a conversa.
+          {rich(
+            tr,
+            'contacts.connectOneOfTheCompanysNumbers',
+            {},
+            { a: (c) => <a href="/numbers">{c}</a> },
+          )}
         </p>
       )}
       {!choosing && problem}
       {choosing && (
         <Modal
-          label="Iniciar conversa"
-          title="Iniciar conversa"
+          label={tr('contacts.startConversation')}
+          title={tr('contacts.startConversation')}
           onClose={() => setChoosing(false)}
           footer={
             <>
@@ -97,17 +104,17 @@ export function StartConversation({ contact }: { contact: ContactDetail }) {
                 disabled={busy || !picked}
                 onClick={() => void start(picked)}
               >
-                {busy ? 'Abrindo…' : 'Abrir conversa'}
+                {busy ? tr('contacts.opening') : tr('contacts.openConversation')}
               </button>
               <button type="button" onClick={() => setChoosing(false)}>
-                Cancelar
+                {tr('common.cancel')}
               </button>
             </>
           }
         >
           <div className="stack">
             <label>
-              Número da empresa
+              {tr('contacts.companyNumber')}
               <select value={picked} onChange={(e) => setPicked(e.target.value)}>
                 {usable.map((n) => (
                   <option key={n.id} value={n.id}>

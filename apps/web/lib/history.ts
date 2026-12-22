@@ -3,6 +3,9 @@
  * state itself is decided by the api (`historyProgressOf` in `@superbaileys/db`); this only words it.
  */
 
+import { timeText } from './dates';
+import type { Translate } from './i18n';
+
 export type HistoryProgressState = 'none' | 'running' | 'waiting' | 'paused' | 'done' | 'error';
 
 export interface HistoryProgress {
@@ -20,52 +23,63 @@ export interface HistoryProgress {
   nextWindowAt: string | null;
 }
 
-export const HISTORY_PROGRESS_ERROR = 'Não foi possível carregar o progresso do histórico.';
+export const historyProgressError = (tr: Translate) => tr('numbers.couldntLoadTheHistoryProgress');
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-export function historyStateText(p: HistoryProgress): string {
+export function historyStateText(tr: Translate, p: HistoryProgress): string {
   switch (p.state) {
     case 'running':
-      return 'Sincronizando…';
+      return tr('numbers.syncing');
     case 'waiting':
-      return `Em espera: limite por hora atingido (${p.requestsUsed} de ${p.waitCap ?? p.requestsPerHour} pedidos)`;
+      return tr('numbers.waitingHourlyLimitReachedRequestsusedOf', {
+        requestsUsed: p.requestsUsed,
+        waitCap: p.waitCap ?? p.requestsPerHour,
+      });
     case 'paused':
-      return 'Pausada: número desconectado';
+      return tr('numbers.pausedNumberDisconnected');
     case 'done':
-      return 'Concluída';
+      return tr('numbers.finished');
     case 'error':
-      return 'Concluída com falhas';
+      return tr('numbers.finishedWithFailures');
     default:
-      return 'Nenhum histórico sincronizado ainda';
+      return tr('numbers.noHistorySyncedYet');
   }
 }
 
 /** "<n> conversas · <m> mensagens trazidas", singular for 1 (criterion 18). */
-export const historyBroughtText = (p: Pick<HistoryProgress, 'conversations' | 'messages'>) =>
-  `${plural(p.conversations, 'conversa', 'conversas')} · ${plural(p.messages, 'mensagem trazida', 'mensagens trazidas')}`;
+export const historyBroughtText = (
+  tr: Translate,
+  p: Pick<HistoryProgress, 'conversations' | 'messages'>,
+) => tr('numbers.broughtSoFar', { conversations: p.conversations, messages: p.messages });
 
 /** "Pedidos na última hora: <used> de <per hour>", in the "Detalhes" dialog (48-screen-layout). */
-export const historyRequestsText = (p: Pick<HistoryProgress, 'requestsUsed' | 'requestsPerHour'>) =>
-  `Pedidos na última hora: ${p.requestsUsed} de ${p.requestsPerHour}`;
+export const historyRequestsText = (
+  tr: Translate,
+  p: Pick<HistoryProgress, 'requestsUsed' | 'requestsPerHour'>,
+) =>
+  tr('numbers.requestsInTheLastHourRequestsused', {
+    requestsUsed: p.requestsUsed,
+    requestsPerHour: p.requestsPerHour,
+  });
 
 /** The number card's one history line: "Histórico: <state> · <n conversas>" (criterion 15). */
-export const historyLineText = (p: HistoryProgress) =>
-  `Histórico: ${historyStateText(p)} · ${plural(p.conversations, 'conversa', 'conversas')}`;
+export const historyLineText = (tr: Translate, p: HistoryProgress) =>
+  tr('numbers.historyHistorystateConversationsConversation', {
+    historyState: historyStateText(tr, p),
+    conversations: p.conversations,
+  });
 
-export const historyPendingText = (n: number) => `${plural(n, 'conversa', 'conversas')} na fila`;
+export const historyPendingText = (tr: Translate, n: number) =>
+  tr('numbers.nConversationInTheQueue', { n });
 
-export const historyFailedText = (n: number) =>
-  `${plural(n, 'conversa', 'conversas')} sem resposta do celular nas últimas 24 h`;
+export const historyFailedText = (tr: Translate, n: number) =>
+  tr('numbers.nConversationWithoutAnAnswerFrom', { n });
 
-export const historyFailedHint = (canManage: boolean) =>
-  canManage
-    ? 'Confira se o celular está ligado e com internet e peça de novo em Sincronizar histórico recente.'
-    : 'Confira se o celular está ligado e com internet';
+export const historyFailedHint = (tr: Translate, canManage: boolean) =>
+  canManage ? tr('numbers.checkThatThePhoneIsOn') : tr('numbers.checkThatThePhoneIsOn2');
 
 /** "Retoma às HH:MM", in the browser's local time (criterion 13). */
-export const historyResumeText = (iso: string) =>
-  `Retoma às ${new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+export const historyResumeText = (tr: Translate, iso: string) =>
+  tr('numbers.resumesAtTime', { time: timeText(tr, iso) });
 
 /** Whether the page keeps refetching every 30 s (criterion 15). */
 export const historyLive = (p: Pick<HistoryProgress, 'state'>) =>

@@ -1,5 +1,7 @@
 // An agency's own domain in Team > Branding (52-agency-domains). Pure, so the tests reach it.
 
+import type { Translate } from './i18n';
+
 export type DomainStatus = 'pending' | 'verified' | 'active' | 'error';
 export interface DomainRecord {
   type: 'TXT' | 'CNAME' | 'A';
@@ -28,51 +30,54 @@ export interface DomainView {
   } | null;
 }
 
-export const DOMAIN_STATUS: Record<DomainStatus, { label: string; tone: '' | 'warn' | 'neutral' }> =
-  {
-    pending: { label: 'Pendente', tone: 'neutral' },
-    verified: { label: 'Verificado', tone: 'neutral' },
-    active: { label: 'Certificado ativo', tone: '' },
-    error: { label: 'Erro', tone: 'warn' },
-  };
+export const domainStatuss = (
+  tr: Translate,
+): Record<DomainStatus, { label: string; tone: '' | 'warn' | 'neutral' }> => ({
+  pending: { label: tr('domains.pending'), tone: 'neutral' },
+  verified: { label: tr('domains.verified'), tone: 'neutral' },
+  active: { label: tr('domains.certificateActive'), tone: '' },
+  error: { label: tr('domains.error'), tone: 'warn' },
+});
 
 /** One line per problem, saying what to fix (criterion 16). */
-export function domainProblemText(problem: string, found: string[] = []): string {
+export function domainProblemText(tr: Translate, problem: string, found: string[] = []): string {
   switch (problem) {
     case 'lookup_failed':
-      return 'Não conseguimos consultar o DNS agora. Vamos tentar de novo em instantes.';
+      return tr('domains.weCouldntLookUpTheDns');
     case 'taken':
-      return 'Outra agência já usa este domínio. Peça ao administrador da instância para liberar.';
+      return tr('domains.anotherAgencyAlreadyUsesThisDomain');
     case 'txt_missing':
-      return 'Ainda não encontramos o registro TXT.';
+      return tr('domains.weHaventFoundTheTxtRecord');
     case 'txt_wrong':
-      return 'O registro TXT existe, mas com outro valor. Copie o valor de novo.';
+      return tr('domains.theTxtRecordExistsButWith');
     case 'address_missing':
-      return 'O domínio ainda não aponta para nenhum lugar. Crie o registro CNAME ou o A.';
+      return tr('domains.theDomainDoesntPointAnywhereYet');
     case 'address_elsewhere':
-      return `O domínio aponta para outro endereço${found.length ? ` (${found.join(', ')})` : ''}. Troque pelo valor indicado e apague os registros antigos deste nome.`;
+      return tr('domains.theDomainPointsToAnotherAddress', {
+        found: found.length ? ` (${found.join(', ')})` : '',
+      });
     case 'address_extra_v6':
-      return 'Há um registro AAAA apontando para outro lugar. Apague o AAAA deste nome.';
+      return tr('domains.thereIsAnAaaaRecordPointing');
     case 'address_proxied':
-      return 'O proxy do Cloudflare está ligado neste nome. Deixe o registro como "Somente DNS" (nuvem cinza).';
+      return tr('domains.theCloudflareProxyIsOnFor');
     case 'certificate':
-      return 'O endereço responde, mas ainda sem um certificado válido. Se continuar assim, fale com o administrador da instância.';
+      return tr('domains.theAddressAnswersButStillWithout');
     case 'unreachable':
-      return 'O endereço não respondeu por HTTPS. Se continuar assim, fale com o administrador da instância.';
+      return tr('domains.theAddressDidntAnswerOverHttps');
     case 'other_site':
-      return 'O endereço abre outro site, não o painel da sua agência. Confira para onde ele aponta.';
+      return tr('domains.theAddressOpensAnotherSiteNot');
     default:
-      return 'Algo deu errado com este domínio. Verifique de novo em alguns minutos.';
+      return tr('domains.somethingWentWrongWithThisDomain');
   }
 }
 
 /** What happens next, under the status of a domain being set up (criterion 15). */
-export function domainNextStep(status: DomainStatus): string | null {
+export function domainNextStep(tr: Translate, status: DomainStatus): string | null {
   if (status === 'pending') {
-    return 'O DNS pode levar algumas horas para atualizar. Você pode fechar esta página, mas volte aqui depois para concluir.';
+    return tr('domains.dnsCanTakeAFewHours');
   }
   if (status === 'verified') {
-    return 'O DNS está certo. Estamos ativando o HTTPS, o que costuma levar alguns minutos. Mantenha esta página aberta.';
+    return tr('domains.theDnsIsRightWeAre');
   }
   return null;
 }

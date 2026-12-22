@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { brandVars } from '../lib/brand';
-import { loadBrand } from '../lib/server';
+import { loadBrand, loadLocale } from '../lib/server';
 import { BrandProvider } from './brand';
+import { I18nProvider } from './i18n';
 import '@superbaileys/ui/card.css';
 import '@superbaileys/ui/chips.css';
 import '@superbaileys/ui/drawer.css';
@@ -27,11 +28,13 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const brand = await loadBrand();
+  const [brand, { locale, saved }] = await Promise.all([loadBrand(), loadLocale()]);
   return (
-    <html lang="pt-BR" style={brandVars(brand)}>
+    <html lang={locale} style={brandVars(brand)}>
       <body>
-        <BrandProvider brand={brand}>{children}</BrandProvider>
+        <I18nProvider locale={locale} saved={saved}>
+          <BrandProvider brand={brand}>{children}</BrandProvider>
+        </I18nProvider>
       </body>
     </html>
   );

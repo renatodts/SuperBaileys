@@ -138,6 +138,34 @@ describe('concurrent boots (criterion 24)', () => {
   });
 });
 
+describe('panel language (65-i18n-web criterion 2a)', () => {
+  it('keeps Portuguese for accounts that existed, and leaves new ones unset', async () => {
+    const db = await createTestDatabase({ migrate: false });
+    dbs.push(db);
+    const dir = mkdtempSync(join(tmpdir(), 'sb-migrations-'));
+    cpSync(defaultMigrationsDir, dir, { recursive: true });
+    const journalPath = join(dir, 'meta', '_journal.json');
+    const journal = JSON.parse(readFileSync(journalPath, 'utf8'));
+    journal.entries = journal.entries.filter((e: { idx: number }) => e.idx < 53);
+    writeFileSync(journalPath, JSON.stringify(journal));
+    await runMigrations(db.ownerUrl, dir);
+    const sql = postgres(db.ownerUrl, { max: 1, onnotice: () => {} });
+    try {
+      await sql`insert into users (name, email, password_hash) values ('Old', 'old@x.com', 'x')`;
+      await runMigrations(db.ownerUrl);
+      await sql`insert into users (name, email, password_hash) values ('New', 'new@x.com', 'x')`;
+      const rows = await sql`select name, locale from users order by email desc`;
+      expect(rows.map((r) => [r.name, r.locale])).toEqual([
+        ['Old', 'pt-BR'],
+        ['New', null],
+      ]);
+      await expect(sql`update users set locale = 'fr'`).rejects.toThrow('users_locale_check');
+    } finally {
+      await sql.end();
+    }
+  });
+});
+
 describe('rls coverage (criterion 22)', () => {
   it('the shipped schema has no gap', async () => {
     const db = await createTestDatabase();

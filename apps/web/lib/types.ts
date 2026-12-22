@@ -1,3 +1,4 @@
+import type { Locale } from './i18n/locale';
 import type { Special } from './special';
 
 export interface Me {
@@ -18,6 +19,8 @@ export interface Me {
     signature?: string | null;
     /** 58-inbox-queues criterion 18 */
     receiving?: boolean;
+    /** 65-i18n-web criterion 3; null follows the browser. */
+    locale?: Locale | null;
   };
 }
 

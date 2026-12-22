@@ -75,6 +75,7 @@ export interface McpToolView {
   usable: boolean;
   /** Why it cannot be ticked (criterion 11). */
   reason?: string;
+  reasonCode?: McpReason;
 }
 
 export interface McpServerView {
@@ -98,10 +99,14 @@ const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 const aadOf = (kind: McpKind, id: string) =>
   `${kind === 'company' ? 'mcp_servers' : 'ai_global_mcp_servers'}:${id}:headers`;
 
-export const TOOL_REASON = {
+/** Why a tool can't be used; the panel says it by its code (65-i18n-web criterion 10). */
+export const MCP_REASON = {
   schema: 'O servidor não descreveu os argumentos desta ferramenta de um jeito que a IA aceite',
   name: 'Nome longo demais para a IA',
+  hidden: 'Escondido pela agência',
+  gone: 'Não existe mais no servidor; descubra as ferramentas de novo',
 } as const;
+export type McpReason = keyof typeof MCP_REASON;
 
 function cleanName(raw: unknown): string {
   if (typeof raw !== 'string') throw bad();
@@ -188,18 +193,18 @@ function headersOrEmpty(cipher: AuthCipher, kind: McpKind, id: string, value: Bu
 }
 
 export function toolView(serverId: string, global: boolean, t: McpToolRow): McpToolView {
-  const reason = t.unusable
-    ? TOOL_REASON.schema
+  const reasonCode = t.unusable
+    ? 'schema'
     : mcpModelName(serverId, global, t.name)
       ? undefined
-      : TOOL_REASON.name;
+      : 'name';
   return {
     name: t.name,
     title: t.title,
     description: t.description,
     readOnly: t.readOnly,
-    usable: !reason,
-    ...(reason ? { reason } : {}),
+    usable: !reasonCode,
+    ...(reasonCode ? { reason: MCP_REASON[reasonCode], reasonCode } : {}),
   };
 }
 
@@ -879,6 +884,7 @@ export interface McpPickView extends McpPick {
   label: string;
   available: boolean;
   reason?: string;
+  reasonCode?: McpReason;
 }
 
 /**
@@ -1020,11 +1026,6 @@ export async function agentMcpPicks(tx: Tx, agentId: string): Promise<McpPick[]>
   }));
 }
 
-export const PICK_REASON = {
-  hidden: 'Escondido pela agência',
-  gone: 'Não existe mais no servidor; descubra as ferramentas de novo',
-} as const;
-
 /** The picks as the agent page shows them (criteria 12, 27): available or why not. */
 export async function agentMcpView(
   tx: Tx,
@@ -1036,19 +1037,13 @@ export async function agentMcpView(
     const s = servers.get(`${p.global}:${p.serverId}`);
     const t = s?.tools.find((x) => x.name === p.tool);
     const v = t ? toolView(p.serverId, p.global, t) : null;
-    const reason = !s
-      ? PICK_REASON.gone
-      : s.hidden
-        ? PICK_REASON.hidden
-        : !v
-          ? PICK_REASON.gone
-          : v.reason;
+    const reasonCode = !s ? 'gone' : s.hidden ? 'hidden' : !v ? 'gone' : v.reasonCode;
     return {
       ...p,
       serverName: s?.name ?? '',
       label: mcpLabel(s?.name ?? '', { name: p.tool, title: t?.title ?? null }),
-      available: !reason,
-      ...(reason ? { reason } : {}),
+      available: !reasonCode,
+      ...(reasonCode ? { reason: MCP_REASON[reasonCode], reasonCode } : {}),
     };
   });
 }

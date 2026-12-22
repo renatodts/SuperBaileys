@@ -8,6 +8,7 @@ import {
   looksLikeRoot,
   needsCheck,
 } from '../lib/domains';
+import { pt } from './tr';
 
 describe('own domain texts (52-agency-domains S3)', () => {
   it('every problem of the api has its own line (criterion 16)', () => {
@@ -18,9 +19,11 @@ describe('own domain texts (52-agency-domains S3)', () => {
     const union = /export type DomainProblem =([^;]+);/.exec(source)?.[1] ?? '';
     const codes = [...union.matchAll(/'([a-z0-9_]+)'/g)].map((m) => String(m[1]));
     expect(codes).toHaveLength(11);
-    const texts = codes.map((c) => domainProblemText(c));
-    expect(new Set([...texts, domainProblemText('?')]).size).toBe(12);
-    expect(domainProblemText('address_elsewhere', ['198.51.100.1'])).toContain('(198.51.100.1)');
+    const texts = codes.map((c) => domainProblemText(pt, c));
+    expect(new Set([...texts, domainProblemText(pt, '?')]).size).toBe(12);
+    expect(domainProblemText(pt, 'address_elsewhere', ['198.51.100.1'])).toContain(
+      '(198.51.100.1)',
+    );
   });
   it('warns on the address of the site, not on a subdomain (criterion 14)', () => {
     for (const d of ['agencia.com', 'Agencia.com.br ', 'agencia.adv.br', 'agencia.pro.br']) {
@@ -42,11 +45,11 @@ describe('own domain texts (52-agency-domains S3)', () => {
     expect(needsCheck(v({}))).toBe(false);
     expect(needsCheck(v({ live: { ...live, problems: [] } }))).toBe(false);
     expect(needsCheck(v({ live: { ...live, status: 'error', problems: [] } }))).toBe(true);
-    expect(domainNextStep('pending')).toContain('volte aqui');
-    expect(domainNextStep('error')).toBeNull();
+    expect(domainNextStep(pt, 'pending')).toContain('volte aqui');
+    expect(domainNextStep(pt, 'error')).toBeNull();
   });
   it('the limit says when to try again (criterion 8)', () => {
-    const text = accountErrorText('domain_limit', { retryAt: '2026-12-28T15:00:00Z' });
+    const text = accountErrorText(pt, 'domain_limit', { retryAt: '2026-12-28T15:00:00Z' });
     expect(text).toMatch(/a partir de 28\/12 às \d{2}:\d{2}\.$/);
   });
 });

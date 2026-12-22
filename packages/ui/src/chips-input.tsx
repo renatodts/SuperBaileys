@@ -21,6 +21,7 @@ import {
   splitAll,
   splitDraft,
 } from './chips';
+import { useUiText } from './text';
 
 export interface ChipsInputProps {
   /** Accessible name of the text box (the field's label text). */
@@ -63,6 +64,7 @@ export function ChipsInput({
   id,
   describedBy,
 }: ChipsInputProps) {
+  const words = useUiText();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -184,7 +186,7 @@ export function ChipsInput({
               <span className="ui-chip-label">{c.label}</span>
               <button
                 type="button"
-                aria-label={`Remover ${c.label}`}
+                aria-label={words.remove(c.label)}
                 disabled={disabled}
                 onClick={(e) => {
                   e.stopPropagation();

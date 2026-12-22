@@ -7,13 +7,14 @@ import {
   type Flow,
   newStepId,
   removeStep,
-  STEP_LABEL,
   type Step,
   type StepType,
   siteOf,
+  stepLabels,
   unreachableSteps,
 } from './bots';
 import { dealPreview } from './deal-step';
+import type { Translate } from './i18n';
 
 /** The fixed "Gatilho" block's id; also its key in the stored layout (door 1). */
 export const TRIGGER_ID = '$trigger';
@@ -58,7 +59,7 @@ export interface Output {
 export const edgeId = (source: string, handle: string) => `${source}:${handle}`;
 
 /** The outputs of a step, one per handle, in the order the block lists them (criterion 2). */
-export function outputsOf(step: Step): Output[] {
+export function outputsOf(tr: Translate, step: Step): Output[] {
   const to = (t: string | undefined) => (t ? t : undefined);
   switch (step.type) {
     case 'message':
@@ -68,8 +69,8 @@ export function outputsOf(step: Step): Output[] {
       return [
         {
           handle: 'next',
-          label: 'Próximo',
-          emptyLabel: 'Fim do fluxo (atendente assume)',
+          label: tr('flow.next'),
+          emptyLabel: tr('flow.endOfTheFlowAttendantTakes'),
           target: to(step.next),
           required: false,
         },
@@ -77,27 +78,27 @@ export function outputsOf(step: Step): Output[] {
     case 'menu':
       return step.options.map((o, i) => ({
         handle: `opt:${i}`,
-        label: `${i + 1}. ${o.label.trim() || 'Opção'}`,
+        label: `${i + 1}. ${o.label.trim() || tr('flow.option')}`,
         target: to(o.next),
         required: true,
       }));
     case 'condition':
       return [
-        { handle: 'yes', label: 'Sim', target: to(step.yes), required: true },
-        { handle: 'no', label: 'Não', target: to(step.no), required: true },
+        { handle: 'yes', label: tr('common.yes'), target: to(step.yes), required: true },
+        { handle: 'no', label: tr('common.no'), target: to(step.no), required: true },
       ];
     case 'ai':
       return [
         ...step.routes.map((r, i) => ({
           handle: `route:${i}`,
-          label: r.name.trim() || `Rota ${i + 1}`,
+          label: r.name.trim() || tr('flow.routeI', { i: i + 1 }),
           target: to(r.next),
           required: true,
         })),
         {
           handle: 'nodecision',
-          label: 'Sem decisão',
-          emptyLabel: 'Sem decisão → atendente',
+          label: tr('flow.noDecision'),
+          emptyLabel: tr('flow.noDecisionAttendant'),
           target: to(step.noDecision),
           required: false,
         },
@@ -106,15 +107,15 @@ export function outputsOf(step: Step): Output[] {
       return [
         {
           handle: 'next',
-          label: 'Deu certo',
-          emptyLabel: 'Fim do fluxo (atendente assume)',
+          label: tr('flow.succeeded'),
+          emptyLabel: tr('flow.endOfTheFlowAttendantTakes'),
           target: to(step.next),
           required: false,
         },
         {
           handle: 'error',
-          label: 'Deu erro',
-          emptyLabel: 'Atendente assume',
+          label: tr('flow.failed'),
+          emptyLabel: tr('flow.attendantTakesOver'),
           target: to(step.error),
           required: false,
         },
@@ -133,8 +134,8 @@ const HEAD_H = 64;
 const ROW_H = 28;
 
 /** The size a block is drawn at (the CSS honours it), so a layout can avoid overlaps. */
-export function blockSize(step: Step): { w: number; h: number } {
-  const rows = outputsOf(step).length + (step.type === 'ai' ? 1 : 0);
+export function blockSize(tr: Translate, step: Step): { w: number; h: number } {
+  const rows = outputsOf(tr, step).length + (step.type === 'ai' ? 1 : 0);
   return {
     w: step.type === 'ai' ? ROUTER_WIDTH : BLOCK_WIDTH,
     h: HEAD_H + Math.max(rows, 0) * ROW_H + 12,
@@ -147,10 +148,15 @@ const LINE_H = 22;
  * A block's size with the warning lines it shows ("Nenhum bloco leva a este.", "Escolha para
  * onde vai"); `orphans` comes from unreachableSteps (review 3).
  */
-export function stepSize(flow: Flow, id: string, orphans: Set<string>): { w: number; h: number } {
+export function stepSize(
+  tr: Translate,
+  flow: Flow,
+  id: string,
+  orphans: Set<string>,
+): { w: number; h: number } {
   const step = flow.steps[id] as Step;
-  const size = blockSize(step);
-  const lines = (orphans.has(id) ? 1 : 0) + (missingOutputs(step) ? 1 : 0);
+  const size = blockSize(tr, step);
+  const lines = (orphans.has(id) ? 1 : 0) + (missingOutputs(tr, step) ? 1 : 0);
   return { w: size.w, h: size.h + lines * LINE_H };
 }
 
@@ -164,7 +170,7 @@ const ROW_GAP = 44;
  * Columns by distance from the start, left to right; steps no path reaches in a last column;
  * the trigger left of the start (criterion 4).
  */
-export function autoLayout(flow: Flow, heights: Heights = {}): Positions {
+export function autoLayout(tr: Translate, flow: Flow, heights: Heights = {}): Positions {
   const orphans = new Set(unreachableSteps(flow));
   const depth = new Map<string, number>();
   const order: string[] = [];
@@ -174,7 +180,7 @@ export function autoLayout(flow: Flow, heights: Heights = {}): Positions {
     while (queue.length > 0) {
       const id = queue.shift() as string;
       order.push(id);
-      for (const o of outputsOf(flow.steps[id] as Step)) {
+      for (const o of outputsOf(tr, flow.steps[id] as Step)) {
         if (o.target && flow.steps[o.target] && !depth.has(o.target)) {
           depth.set(o.target, (depth.get(id) ?? 0) + 1);
           queue.push(o.target);
@@ -203,7 +209,7 @@ export function autoLayout(flow: Flow, heights: Heights = {}): Positions {
     let y = 0;
     let width = 0;
     for (const id of col) {
-      const size = stepSize(flow, id, orphans);
+      const size = stepSize(tr, flow, id, orphans);
       out[id] = { x, y };
       y += Math.max(size.h, heights[id] ?? 0) + ROW_GAP;
       width = Math.max(width, size.w);
@@ -215,25 +221,31 @@ export function autoLayout(flow: Flow, heights: Heights = {}): Positions {
   return out;
 }
 
-const sizeOf = (flow: Flow, id: string, orphans: Set<string>) =>
-  id === TRIGGER_ID ? TRIGGER_SIZE : stepSize(flow, id, orphans);
+const sizeOf = (tr: Translate, flow: Flow, id: string, orphans: Set<string>) =>
+  id === TRIGGER_ID ? TRIGGER_SIZE : stepSize(tr, flow, id, orphans);
 
 function overlaps(a: Point, as: { w: number; h: number }, b: Point, bs: { w: number; h: number }) {
   return a.x < b.x + bs.w && b.x < a.x + as.w && a.y < b.y + bs.h && b.y < a.y + as.h;
 }
 
 /** The nearest place at or below `at` where a block of `id` overlaps no other (criterion 6). */
-export function freeSpot(flow: Flow, positions: Positions, id: string, at: Point): Point {
+export function freeSpot(
+  tr: Translate,
+  flow: Flow,
+  positions: Positions,
+  id: string,
+  at: Point,
+): Point {
   const orphans = new Set(unreachableSteps(flow));
-  const size = sizeOf(flow, id, orphans);
+  const size = sizeOf(tr, flow, id, orphans);
   const others = Object.entries(positions).filter(
     ([k]) => k !== id && (k === TRIGGER_ID || flow.steps[k]),
   );
   const p = { x: Math.round(at.x), y: Math.round(at.y) };
   for (let i = 0; i < 400; i++) {
-    const hit = others.find(([k, q]) => overlaps(p, size, q, sizeOf(flow, k, orphans)));
+    const hit = others.find(([k, q]) => overlaps(p, size, q, sizeOf(tr, flow, k, orphans)));
     if (!hit) return p;
-    p.y = hit[1].y + sizeOf(flow, hit[0], orphans).h + ROW_GAP;
+    p.y = hit[1].y + sizeOf(tr, flow, hit[0], orphans).h + ROW_GAP;
   }
   return p;
 }
@@ -242,14 +254,18 @@ export function freeSpot(flow: Flow, positions: Positions, id: string, at: Point
  * Where each block is drawn: the stored position of each current step and the trigger, and a
  * free spot near its automatic place for the others (criteria 4, 14).
  */
-export function positionsFor(flow: Flow, layout: FlowLayout | null | undefined): Positions {
-  const auto = autoLayout(flow);
+export function positionsFor(
+  tr: Translate,
+  flow: Flow,
+  layout: FlowLayout | null | undefined,
+): Positions {
+  const auto = autoLayout(tr, flow);
   const stored = layout?.nodes ?? {};
   const keep = Object.entries(stored).filter(([k]) => k === TRIGGER_ID || flow.steps[k]);
   if (keep.length === 0) return auto;
   const out: Positions = Object.fromEntries(keep.map(([k, p]) => [k, { x: p.x, y: p.y }]));
   for (const id of [TRIGGER_ID, ...Object.keys(flow.steps)]) {
-    if (!Object.hasOwn(out, id)) out[id] = freeSpot(flow, out, id, auto[id] as Point);
+    if (!Object.hasOwn(out, id)) out[id] = freeSpot(tr, flow, out, id, auto[id] as Point);
   }
   return out;
 }
@@ -340,6 +356,7 @@ function setOutput(step: Step, handle: string, target: string): Step {
 
 /** A new block of `type` near `at` (criterion 6); the first step of an empty flow is the start. */
 export function addBlock(
+  tr: Translate,
   flow: Flow,
   positions: Positions,
   type: StepType,
@@ -351,7 +368,7 @@ export function addBlock(
     start: flow.steps[flow.start] ? flow.start : id,
     steps: { ...flow.steps, [id]: blankStep(type) },
   };
-  const p = freeSpot(next, positions, id, at);
+  const p = freeSpot(tr, next, positions, id, at);
   return { flow: next, positions: { ...positions, [id]: p }, id };
 }
 
@@ -369,7 +386,7 @@ export function removeBlock(
  * What a test path lights (criterion 11): every block of the path that is still a step, and the
  * arrow each entry left by when that output still exists and points somewhere.
  */
-export function pathLight(flow: Flow, path: Visit[]): Highlight {
+export function pathLight(tr: Translate, flow: Flow, path: Visit[]): Highlight {
   const nodes = new Set<string>();
   const edges = new Set<string>();
   for (const v of path) {
@@ -377,7 +394,7 @@ export function pathLight(flow: Flow, path: Visit[]): Highlight {
     if (!step) continue;
     nodes.add(v.id);
     if (!v.via) continue;
-    const out = outputsOf(step).find((o) => o.handle === v.via);
+    const out = outputsOf(tr, step).find((o) => o.handle === v.via);
     if (out?.target && flow.steps[out.target]) edges.add(edgeId(v.id, v.via));
   }
   return { kind: 'test', nodes: [...nodes], edges: [...edges] };
@@ -394,6 +411,7 @@ export function waitingStep(
 
 /** A one-line preview of a block's content. */
 export function previewOf(
+  tr: Translate,
   step: Step,
   names: { agents: Names; flows: Names; tags: Names; stages: Names; pipelines: Names },
 ): string {
@@ -410,33 +428,38 @@ export function previewOf(
     case 'end':
       return cut(step.text ?? '');
     case 'condition':
-      return conditionText(step.when, names.tags);
+      return conditionText(tr, step.when, names.tags);
     case 'tag':
-      return step.tagId ? (names.tags[step.tagId] ?? 'Etiqueta não encontrada') : '';
+      return step.tagId ? (names.tags[step.tagId] ?? tr('flow.tagNotFound')) : '';
     case 'ai':
       return cut(step.goal);
     case 'bridge':
-      return step.flowId ? (names.flows[step.flowId] ?? 'Fluxo não encontrado') : '';
+      return step.flowId ? (names.flows[step.flowId] ?? tr('flow.flowNotFound')) : '';
     case 'http':
       return siteOf(step.url) ? cut(`${step.method} ${siteOf(step.url)}`) : '';
     case 'deal':
-      return cut(dealPreview(step, names.stages, names.pipelines));
+      return cut(dealPreview(tr, step, names.stages, names.pipelines));
   }
 }
 
 export type Names = Record<string, string>;
 
-function conditionText(w: Extract<Step, { type: 'condition' }>['when'], tags: Names): string {
-  if (w.source === 'tag') return w.key ? `Tem a etiqueta ${tags[w.key] ?? '?'}` : '';
-  const what = w.source === 'name' ? 'Nome' : w.key || '?';
-  if (w.op === 'filled') return `${what} está preenchido`;
-  const op = w.op === 'contains' ? 'contém' : 'é igual a';
+function conditionText(
+  tr: Translate,
+  w: Extract<Step, { type: 'condition' }>['when'],
+  tags: Names,
+): string {
+  if (w.source === 'tag')
+    return w.key ? tr('flow.hasTheTagTags', { tags: tags[w.key] ?? '?' }) : '';
+  const what = w.source === 'name' ? tr('common.name') : w.key || '?';
+  if (w.op === 'filled') return tr('flow.whatIsFilledIn', { what });
+  const op = w.op === 'contains' ? tr('flow.contains') : tr('flow.isEqualTo');
   return `${what} ${op} ${w.value ?? ''}`.trim();
 }
 
 /** Outputs that must point somewhere and do not ("Escolha para onde vai", criterion 1). */
-export function missingOutputs(step: Step): boolean {
-  return outputsOf(step).some((o) => o.required && !o.target);
+export function missingOutputs(tr: Translate, step: Step): boolean {
+  return outputsOf(tr, step).some((o) => o.required && !o.target);
 }
 
 /** The arrow is a bridge to another agent or flow: drawn dashed (criterion 2). */
@@ -447,29 +470,30 @@ export function isBridgeArrow(flow: Flow, source: string, target: string): boole
 }
 
 /** The accessible description of a block: one line per output (criterion 1). */
-export function blockDescription(flow: Flow, id: string): string {
+export function blockDescription(tr: Translate, flow: Flow, id: string): string {
   const step = flow.steps[id];
   if (!step) return '';
-  const lines = outputsOf(step).map(
-    (o) => `${o.label} → ${o.target ?? (o.emptyLabel ?? 'escolha para onde vai').toLowerCase()}`,
+  const lines = outputsOf(tr, step).map(
+    (o) =>
+      `${o.label} → ${o.target ?? (o.emptyLabel ?? tr('flow.chooseWhereItGoes')).toLowerCase()}`,
   );
-  if (step.type === 'ai') lines.push('Atendente: sempre disponível');
+  if (step.type === 'ai') lines.push(tr('flow.attendantAlwaysAvailable'));
   return lines.join('; ');
 }
 
 /** The palette, in the order the approved prototype lists it (criterion 6). */
-export const PALETTE: { type: StepType; label: string }[] = [
-  { type: 'message', label: STEP_LABEL.message },
-  { type: 'question', label: STEP_LABEL.question },
-  { type: 'menu', label: STEP_LABEL.menu },
-  { type: 'ai', label: STEP_LABEL.ai },
-  { type: 'condition', label: STEP_LABEL.condition },
-  { type: 'http', label: STEP_LABEL.http },
-  { type: 'tag', label: STEP_LABEL.tag },
-  { type: 'deal', label: STEP_LABEL.deal },
-  { type: 'handoff', label: STEP_LABEL.handoff },
-  { type: 'end', label: STEP_LABEL.end },
-  { type: 'bridge', label: STEP_LABEL.bridge },
+export const stepPalette = (tr: Translate): { type: StepType; label: string }[] => [
+  { type: 'message', label: stepLabels(tr).message },
+  { type: 'question', label: stepLabels(tr).question },
+  { type: 'menu', label: stepLabels(tr).menu },
+  { type: 'ai', label: stepLabels(tr).ai },
+  { type: 'condition', label: stepLabels(tr).condition },
+  { type: 'http', label: stepLabels(tr).http },
+  { type: 'tag', label: stepLabels(tr).tag },
+  { type: 'deal', label: stepLabels(tr).deal },
+  { type: 'handoff', label: stepLabels(tr).handoff },
+  { type: 'end', label: stepLabels(tr).end },
+  { type: 'bridge', label: stepLabels(tr).bridge },
 ];
 
 export { unreachableSteps };

@@ -540,7 +540,7 @@ describe('undo', () => {
     );
     await inX((tx) => tx.delete(tags).where(eq(tags.id, gone?.id as string)));
     const r = await inX((tx) => undoApply(tx, actor, applyId));
-    expect(r.dropped).toEqual(['Lia: etiquetas']);
+    expect(r.dropped).toEqual([{ name: 'Lia', kinds: ['tags'] }]);
     expect(await flowRow(flow)).toMatchObject({ name: 'Bot', flow: before?.flow, layout });
     expect(await agentRow(agent)).toMatchObject({
       instructions: 'Venda.',

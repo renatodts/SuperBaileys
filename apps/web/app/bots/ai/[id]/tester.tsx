@@ -3,7 +3,10 @@
 import { useState } from 'react';
 import { aiErrorText, aiFailureText, type ChatResult, toolLineText } from '../../../../lib/ai';
 import { ApiError, api } from '../../../../lib/client';
+import { numberText } from '../../../../lib/dates';
+import type { Translate } from '../../../../lib/i18n';
 import type { McpPick } from '../../../../lib/mcp';
+import { useT } from '../../../i18n';
 
 interface Line {
   who: 'bot' | 'customer' | 'system' | 'tool';
@@ -27,9 +30,8 @@ export interface AgentDraft {
   mcpTools: McpPick[];
 }
 
-const LENGTH_TEXT =
-  'O limite de tokens acabou antes da resposta. Aumente o máximo de tokens do agente.';
-const NO_TEXT = '(o modelo não respondeu com texto)';
+const lengthText = (tr: Translate) => tr('ai.theTokenLimitRanOutBefore');
+const noAnswerText = (tr: Translate) => tr('ai.theModelDidntAnswerWithText');
 
 /** "Testar" (13-ai-agents criteria 22-27): the draft as it is on screen; the transcript stays in the page. */
 export function AiTester({
@@ -44,6 +46,7 @@ export function AiTester({
   draft: AgentDraft | null;
   problem: string | null;
 }) {
+  const tr = useT();
   const [lines, setLines] = useState<Line[]>([]);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState('');
@@ -72,26 +75,36 @@ export function AiTester({
         const reply = r.reply.trim()
           ? r.reply
           : r.finishReason === 'length'
-            ? LENGTH_TEXT
-            : NO_TEXT;
-        const seconds = (r.durationMs / 1000).toLocaleString('pt-BR', {
+            ? lengthText(tr)
+            : noAnswerText(tr);
+        const seconds = numberText(tr, r.durationMs / 1000, {
           maximumFractionDigits: 1,
         });
-        const used: Line[] = (r.tools ?? []).map((t) => ({ who: 'tool', text: toolLineText(t) }));
+        const used: Line[] = (r.tools ?? []).map((t) => ({
+          who: 'tool',
+          text: toolLineText(tr, t),
+        }));
         setLines((l) => [
           ...l,
           ...used,
           {
             who: r.reply.trim() ? 'bot' : 'system',
             text: reply,
-            meta: `${r.promptTokens} + ${r.completionTokens} tokens · ${seconds} s`,
+            meta: tr('ai.prompttokensCompletiontokensTokensSecondsS', {
+              promptTokens: r.promptTokens,
+              completionTokens: r.completionTokens,
+              seconds,
+            }),
           },
         ]);
         // an empty reply is not sent back to the model as an assistant turn
         setTurns(r.reply.trim() ? [...asked, { role: 'assistant', content: r.reply }] : asked);
       } else {
-        const used: Line[] = (r.tools ?? []).map((t) => ({ who: 'tool', text: toolLineText(t) }));
-        setLines((l) => [...l, ...used, { who: 'system', text: aiFailureText(r) }]);
+        const used: Line[] = (r.tools ?? []).map((t) => ({
+          who: 'tool',
+          text: toolLineText(tr, t),
+        }));
+        setLines((l) => [...l, ...used, { who: 'system', text: aiFailureText(tr, r) }]);
         setTurns(asked);
       }
     } catch (err) {
@@ -99,6 +112,7 @@ export function AiTester({
       setText(input);
       setError(
         aiErrorText(
+          tr,
           err instanceof ApiError ? err.code : undefined,
           err instanceof ApiError ? err.body : {},
           'agent',
@@ -110,9 +124,9 @@ export function AiTester({
   }
 
   return (
-    <aside className="tester" aria-label="Testar">
+    <aside className="tester" aria-label={tr('common.test')}>
       <header>
-        <h2>Testar</h2>
+        <h2>{tr('common.test')}</h2>
         <button
           type="button"
           disabled={busy || lines.length === 0}
@@ -122,12 +136,10 @@ export function AiTester({
             setError(null);
           }}
         >
-          Recomeçar
+          {tr('ai.startOver')}
         </button>
       </header>
-      <p className="muted">
-        Conversa com o agente como está na tela, sem salvar. Cada mensagem usa tokens da conexão.
-      </p>
+      <p className="muted">{tr('ai.talksToTheAgentAsIt')}</p>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -140,19 +152,19 @@ export function AiTester({
             {l.meta && <small className="tline-meta">{l.meta}</small>}
           </div>
         ))}
-        {busy && <div className="tline system">Pensando…</div>}
+        {busy && <div className="tline system">{tr('ai.thinking')}</div>}
       </div>
       <form onSubmit={send} className="tester-input">
         <input
-          aria-label="Mensagem do cliente"
+          aria-label={tr('ai.customerMessage')}
           value={text}
           maxLength={4000}
-          placeholder="Escreva como o cliente"
+          placeholder={tr('ai.writeAsTheCustomer')}
           disabled={busy}
           onChange={(e) => setText(e.target.value)}
         />
         <button type="submit" disabled={busy || !text.trim()}>
-          Enviar
+          {tr('common.send')}
         </button>
       </form>
     </aside>

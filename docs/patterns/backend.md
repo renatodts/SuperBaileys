@@ -33,7 +33,8 @@ Copy `apps/api/src/sales-routes.ts`. The shape:
    `TenantContext` (AD-018). Master management routes use the manage scope (AD-024).
 3. Refuse with `throw new InboxError(status, code)`: an id the caller cannot see is 404
    `not_found`; one they see but may not act on is 403. Codes are snake case English; the web maps
-   each to Portuguese (`apps/web/lib/<area>.ts` `<area>ErrorText`).
+   each to a text in the person's language (`apps/web/lib/<area>.ts` `<area>ErrorText`). Any other
+   text written for the panel goes out with a code and its values, never alone (AD-084).
 4. The error handler answers `{ error: code, ...detail }`; never a stack or a query.
 5. Non-GET routes need the `x-sb-csrf: 1` header (hook in `routes.ts`, AD-017): nothing to add.
 6. After the commit, publish a realtime event (below). Register the file in `routes.ts`.
@@ -85,8 +86,8 @@ the data listens and refetches. A failed publish never fails the request (routes
 Every configuration or account change writes one `audit()` row in the same transaction
 (`packages/db/src/accounts.ts`), action `<entity>.<verb>` (AD-025). `audit()` drops `detail` keys
 matching token, code, password or hash; still never put secrets or message text there. Put in
-`detail` what the sentence needs (a name, `from`/`to`). Add the Portuguese sentence to
-`auditSentence` in `apps/web/lib/accounts.ts`; `apps/web/test/audit-sentences.test.ts` fails on an
+`detail` what the sentence needs (a name, `from`/`to`). Add the sentence, in both
+languages, to `auditSentence` in `apps/web/lib/accounts.ts`; `apps/web/test/audit-sentences.test.ts` fails on an
 action without one.
 
 ## Lists and paging

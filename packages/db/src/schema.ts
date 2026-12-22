@@ -81,6 +81,8 @@ export const users = pgTable(
     signature: text('signature'),
     /** "Receber conversas" (58-inbox-queues criterion 18): off, round-robin gives them nothing. */
     receiving: boolean('receiving').notNull().default(true),
+    /** The panel's language (65-i18n-web door 1, AD-084); null follows the browser. */
+    locale: text('locale', { enum: ['en', 'pt-BR'] }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

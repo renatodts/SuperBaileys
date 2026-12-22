@@ -18,6 +18,8 @@ Shared React components of the panel (AD-054, AD-057), consumed by `apps/web` as
   optional suggestions, restricted picks that keep DB ids, per-chip validation; rules in `src/chips.ts`
 - `Menu` (`src/menu.tsx`): a button that opens a popover menu of actions and toggles, keyboard
   rules shared with chips (`listMove` in `src/chips.ts`)
+- `UiTextProvider` (`src/text.tsx`): the few words the components say, English unless the app gives
+  its own (`apps/web/app/i18n.tsx` does, AD-084)
 
 Each has a `.css` file exported as `@superbaileys/ui/<name>.css` and imported once in
 `apps/web/app/layout.tsx`. `apps/web/app/ui.tsx` re-exports `Modal` for older imports. The rest of

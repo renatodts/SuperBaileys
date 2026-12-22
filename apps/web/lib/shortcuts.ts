@@ -2,6 +2,8 @@
 // the app answers is listed here once: the dispatchers, the tooltips and the "Atalhos de teclado"
 // dialog all read this file, so a key is never bound twice or shown wrong. Pure, so it is tested.
 
+import type { Translate } from './i18n';
+
 export type ShortcutId =
   | 'send'
   | 'newline'
@@ -16,7 +18,7 @@ export type ShortcutId =
   | 'help'
   | 'board-delete-arrow';
 
-export type ShortcutGroup = 'Mensagem' | 'Gravação' | 'Conversas' | 'Fluxo';
+export type ShortcutGroup = 'message' | 'recording' | 'conversations' | 'flow';
 
 /**
  * When a shortcut is live: `idle` (not recording), `recording`, or `always`. Two shortcuts may
@@ -36,7 +38,6 @@ export interface Keys {
 
 export interface Shortcut {
   id: ShortcutId;
-  label: string;
   group: ShortcutGroup;
   when: ShortcutWhen;
   keys: Keys;
@@ -51,88 +52,77 @@ export interface Shortcut {
 export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: 'send',
-    label: 'Enviar',
-    group: 'Mensagem',
+    group: 'message',
     when: 'idle',
     keys: { key: 'Enter' },
     handled: 'native',
   },
   {
     id: 'newline',
-    label: 'Nova linha',
-    group: 'Mensagem',
+    group: 'message',
     when: 'idle',
     keys: { shift: true, key: 'Enter' },
     handled: 'native',
   },
   {
     id: 'cancel-reply',
-    label: 'Cancelar resposta',
-    group: 'Mensagem',
+    group: 'message',
     when: 'idle',
     keys: { key: 'Escape' },
     handled: 'dispatch',
   },
   {
     id: 'attach',
-    label: 'Anexar arquivo',
-    group: 'Mensagem',
+    group: 'message',
     when: 'idle',
     keys: { alt: true, code: 'KeyA' },
     handled: 'dispatch',
   },
   {
     id: 'focus-box',
-    label: 'Ir para a caixa de mensagem',
-    group: 'Mensagem',
+    group: 'message',
     when: 'idle',
     keys: { alt: true, code: 'KeyM' },
     handled: 'dispatch',
   },
   {
     id: 'record',
-    label: 'Gravar áudio',
-    group: 'Gravação',
+    group: 'recording',
     when: 'idle',
     keys: { alt: true, code: 'KeyR' },
     handled: 'dispatch',
   },
   {
     id: 'send-voice',
-    label: 'Enviar áudio',
-    group: 'Gravação',
+    group: 'recording',
     when: 'recording',
     keys: { key: 'Enter' },
     handled: 'native',
   },
   {
     id: 'cancel-recording',
-    label: 'Cancelar gravação',
-    group: 'Gravação',
+    group: 'recording',
     when: 'recording',
     keys: { key: 'Escape' },
     handled: 'dispatch',
   },
   {
     id: 'next-conversation',
-    label: 'Próxima conversa',
-    group: 'Conversas',
+    group: 'conversations',
     when: 'idle',
     keys: { alt: true, code: 'ArrowDown' },
     handled: 'dispatch',
   },
   {
     id: 'prev-conversation',
-    label: 'Conversa anterior',
-    group: 'Conversas',
+    group: 'conversations',
     when: 'idle',
     keys: { alt: true, code: 'ArrowUp' },
     handled: 'dispatch',
   },
   {
     id: 'help',
-    label: 'Atalhos de teclado',
-    group: 'Conversas',
+    group: 'conversations',
     when: 'always',
     keys: { key: '?' },
     handled: 'dispatch',
@@ -140,8 +130,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     // the flow canvas (49-flow-canvas criterion 8): the board handles it; Backspace too, for a Mac
     id: 'board-delete-arrow',
-    label: 'Apagar a seta selecionada',
-    group: 'Fluxo',
+    group: 'flow',
     when: 'always',
     keys: { key: 'Delete' },
     handled: 'native',
@@ -149,11 +138,33 @@ export const SHORTCUTS: readonly Shortcut[] = [
 ];
 
 export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
-  'Mensagem',
-  'Gravação',
-  'Conversas',
-  'Fluxo',
+  'message',
+  'recording',
+  'conversations',
+  'flow',
 ];
+
+export const shortcutLabels = (tr: Translate): Record<ShortcutId, string> => ({
+  send: tr('common.send'),
+  newline: tr('inbox.newLine'),
+  'cancel-reply': tr('inbox.cancelReply'),
+  attach: tr('inbox.attachFile'),
+  'focus-box': tr('inbox.goToTheMessageBox'),
+  record: tr('inbox.recordAudio'),
+  'send-voice': tr('inbox.sendAudio'),
+  'cancel-recording': tr('inbox.cancelRecording'),
+  'next-conversation': tr('inbox.nextConversation'),
+  'prev-conversation': tr('inbox.previousConversation'),
+  help: tr('inbox.keyboardShortcuts'),
+  'board-delete-arrow': tr('inbox.deleteTheSelectedArrow'),
+});
+
+export const groupLabels = (tr: Translate): Record<ShortcutGroup, string> => ({
+  message: tr('inbox.message'),
+  recording: tr('inbox.recording'),
+  conversations: tr('common.conversations'),
+  flow: tr('common.flow'),
+});
 
 export function shortcut(id: ShortcutId): Shortcut {
   const s = SHORTCUTS.find((x) => x.id === id);

@@ -1,3 +1,4 @@
+import type { Translate } from './i18n';
 import type { Me } from './types';
 
 // Quick replies (57-inbox-replies S1): what `/` lists in the message box and what a pick inserts.
@@ -87,20 +88,20 @@ export function slashSend(s: {
   return s.options > 0 ? 'pick' : 'send';
 }
 
-export function quickReplyErrorText(code: string | undefined): string {
+export function quickReplyErrorText(tr: Translate, code: string | undefined): string {
   switch (code) {
     case 'invalid_quick_reply':
-      return 'Use um atalho de até 30 letras, números, - ou _, sem espaços, e um texto de até 4096 caracteres.';
+      return tr('inbox.useAShortcutOfUpTo');
     case 'name_taken':
-      return 'Já existe uma resposta com esse atalho.';
+      return tr('inbox.aReplyWithThisShortcutAlready');
     case 'limit_reached':
-      return 'Esta empresa já tem 200 respostas rápidas. Exclua alguma para criar outra.';
+      return tr('inbox.thisCompanyAlreadyHas200Quick');
     case 'forbidden':
-      return 'Você não tem permissão para isso.';
+      return tr('common.youDontHavePermissionToDo');
     case 'not_found':
-      return 'Essa resposta não existe mais. Atualize a página.';
+      return tr('inbox.thisReplyNoLongerExistsRefresh');
     default:
-      return 'Algo deu errado. Tente de novo.';
+      return tr('common.somethingWentWrongTryAgain');
   }
 }
 

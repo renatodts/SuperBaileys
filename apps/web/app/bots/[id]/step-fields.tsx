@@ -3,15 +3,17 @@
 import { Switch } from '@superbaileys/ui';
 import {
   blankStep,
-  PROBLEM_TEXT,
   type Problem,
-  STEP_LABEL,
+  problemTexts,
   type Step,
   type StepType,
+  stepLabels,
 } from '../../../lib/bots';
 import type { Credential } from '../../../lib/credentials';
 import type { FieldDef, TagDef } from '../../../lib/crm';
 import type { Funnel } from '../../../lib/sales';
+import { useT } from '../../i18n';
+import { Hint } from '../../ui';
 import { AiStepFields, BridgeFields, type Choice } from './ai-step';
 import { DealStepFields } from './deal-step';
 import { HttpStepFields } from './http-step';
@@ -22,7 +24,7 @@ function NextSelect({
   ids,
   self,
   optional,
-  empty = 'Fim do fluxo (atendente assume)',
+  empty,
   onChange,
 }: {
   label: string;
@@ -34,11 +36,14 @@ function NextSelect({
   empty?: string;
   onChange: (v: string) => void;
 }) {
+  const tr = useT();
   return (
     <label>
       {label}
       <select value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{optional ? empty : 'Escolha um passo'}</option>
+        <option value="">
+          {optional ? (empty ?? tr('flow.endOfTheFlowAttendantTakes')) : tr('flow.chooseAStep')}
+        </option>
         {ids
           .filter((i) => i !== self)
           .map((i) => (
@@ -92,6 +97,7 @@ export function StepFields({
   onRemove: () => void;
   readOnly?: boolean;
 }) {
+  const tr = useT();
   const text = (
     label: string,
     value: string | undefined,
@@ -105,52 +111,54 @@ export function StepFields({
         maxLength={4096}
         value={value ?? ''}
         required={required}
+        aria-describedby={required ? undefined : `${id}-text-help`}
         onChange={(e) => set(e.target.value)}
       />
+      {!required && <Hint id={`${id}-text-help`}>{tr('common.optional')}</Hint>}
     </label>
   );
   return (
     <fieldset className="step-fields" disabled={readOnly}>
-      <legend className="sr">Passo {id}</legend>
+      <legend className="sr">{tr('flow.stepId', { id })}</legend>
       <header>
         {isStart ? (
-          <span className="badge">Início</span>
+          <span className="badge">{tr('flow.start2')}</span>
         ) : (
           <button type="button" className="link" onClick={onStart}>
-            Começar aqui
+            {tr('flow.startHere')}
           </button>
         )}
         <select
-          aria-label="Tipo do passo"
+          aria-label={tr('flow.stepType')}
           value={step.type}
           onChange={(e) => onChange(blankStep(e.target.value as StepType, step))}
         >
-          {(Object.keys(STEP_LABEL) as StepType[]).map((t) => (
+          {(Object.keys(stepLabels(tr)) as StepType[]).map((t) => (
             <option key={t} value={t}>
-              {STEP_LABEL[t]}
+              {stepLabels(tr)[t]}
             </option>
           ))}
         </select>
         <button type="button" className="link" onClick={onRemove}>
-          Remover
+          {tr('flow.remove')}
         </button>
       </header>
       {unreachable && (
         <p className="step-warn" role="status">
-          Nenhum bloco leva a este.
+          {tr('flow.noBlockLeadsToThisOne')}
         </p>
       )}
       {problems.map((p) => (
         <p key={p.code} className="error">
-          {PROBLEM_TEXT[p.code] ?? p.code}
+          {problemTexts(tr)[p.code] ?? p.code}
         </p>
       ))}
       <div className="bot-grid">
         {step.type === 'message' && (
           <>
-            {text('Texto', step.text, true, (v) => onChange({ ...step, text: v }))}
+            {text(tr('common.text'), step.text, true, (v) => onChange({ ...step, text: v }))}
             <NextSelect
-              label="Vai para"
+              label={tr('flow.goesTo')}
               value={step.next}
               ids={ids}
               self={id}
@@ -161,16 +169,16 @@ export function StepFields({
         )}
         {step.type === 'menu' && (
           <>
-            {text('Pergunta do menu', step.text, true, (v) => onChange({ ...step, text: v }))}
+            {text(tr('flow.menuQuestion'), step.text, true, (v) => onChange({ ...step, text: v }))}
             <div className="wide options">
               {step.options.map((o, i) => (
                 <div className="option" key={`${id}-${i.toString()}`}>
                   <span className="muted">{i + 1}.</span>
                   <input
-                    aria-label={`Opção ${i + 1}`}
+                    aria-label={tr('flow.optionI', { i: i + 1 })}
                     value={o.label}
                     maxLength={60}
-                    placeholder="Texto da opção"
+                    placeholder={tr('flow.optionText')}
                     onChange={(e) =>
                       onChange({
                         ...step,
@@ -181,7 +189,7 @@ export function StepFields({
                     }
                   />
                   <NextSelect
-                    label="Vai para"
+                    label={tr('flow.goesTo')}
                     value={o.next}
                     ids={ids}
                     self={id}
@@ -200,7 +208,7 @@ export function StepFields({
                       onChange({ ...step, options: step.options.filter((_, j) => j !== i) })
                     }
                   >
-                    Remover opção
+                    {tr('flow.removeOption')}
                   </button>
                 </div>
               ))}
@@ -211,20 +219,20 @@ export function StepFields({
                     onChange({ ...step, options: [...step.options, { label: '', next: '' }] })
                   }
                 >
-                  Adicionar opção
+                  {tr('flow.addOption')}
                 </button>
               )}
             </div>
-            {text('Resposta quando o cliente erra a opção (opcional)', step.invalid, false, (v) =>
+            {text(tr('flow.answerWhenTheCustomerPicksA'), step.invalid, false, (v) =>
               onChange({ ...step, invalid: v }),
             )}
           </>
         )}
         {step.type === 'question' && (
           <>
-            {text('Pergunta', step.text, true, (v) => onChange({ ...step, text: v }))}
+            {text(tr('common.question'), step.text, true, (v) => onChange({ ...step, text: v }))}
             <label>
-              Guardar a resposta em
+              {tr('flow.saveTheAnswerIn')}
               <select
                 value={
                   step.save.to === 'field'
@@ -246,19 +254,20 @@ export function StepFields({
                   });
                 }}
               >
-                <option value="name">Nome do contato</option>
+                <option value="name">{tr('flow.contactsName')}</option>
                 {fields.map((f) => (
                   <option key={f.key} value={`field:${f.key}`}>
-                    Campo: {f.label}
+                    {tr('flow.fieldF', { f: f.label })}
                   </option>
                 ))}
-                <option value="var">Variável do atendimento</option>
+                <option value="var">{tr('flow.serviceVariable')}</option>
               </select>
             </label>
             {step.save.to === 'var' && (
               <label>
-                Nome da variável (use {'{{nome_da_variavel}}'} nos textos)
+                {tr('flow.variableName')}
                 <input
+                  aria-describedby={`${id}-var-help`}
                   value={step.save.name}
                   maxLength={40}
                   pattern="[a-z][a-z0-9_]*"
@@ -266,10 +275,11 @@ export function StepFields({
                     onChange({ ...step, save: { to: 'var', name: e.target.value.toLowerCase() } })
                   }
                 />
+                <Hint id={`${id}-var-help`}>{tr('flow.useVariableNameInTheTexts')} </Hint>
               </label>
             )}
             <NextSelect
-              label="Vai para"
+              label={tr('flow.goesTo')}
               value={step.next}
               ids={ids}
               self={id}
@@ -281,7 +291,7 @@ export function StepFields({
         {step.type === 'condition' && (
           <>
             <label>
-              Verificar
+              {tr('flow.check')}
               <select
                 value={step.when.source}
                 onChange={(e) => {
@@ -297,15 +307,15 @@ export function StepFields({
                   });
                 }}
               >
-                <option value="var">Variável</option>
-                <option value="field">Campo do contato</option>
-                <option value="name">Nome do contato</option>
-                <option value="tag">Etiqueta do contato</option>
+                <option value="var">{tr('flow.variable')}</option>
+                <option value="field">{tr('flow.contactField')}</option>
+                <option value="name">{tr('flow.contactsName')}</option>
+                <option value="tag">{tr('flow.contactTag')}</option>
               </select>
             </label>
             {step.when.source === 'var' && (
               <label>
-                Variável
+                {tr('flow.variable')}
                 <input
                   value={step.when.key ?? ''}
                   onChange={(e) =>
@@ -316,14 +326,14 @@ export function StepFields({
             )}
             {step.when.source === 'field' && (
               <label>
-                Campo
+                {tr('flow.field')}
                 <select
                   value={step.when.key ?? ''}
                   onChange={(e) =>
                     onChange({ ...step, when: { ...step.when, key: e.target.value } })
                   }
                 >
-                  <option value="">Escolha</option>
+                  <option value="">{tr('flow.choose')}</option>
                   {fields.map((f) => (
                     <option key={f.key} value={f.key}>
                       {f.label}
@@ -334,7 +344,7 @@ export function StepFields({
             )}
             {step.when.source === 'tag' ? (
               <label>
-                Tem a etiqueta
+                {tr('flow.hasTheTag')}
                 <select
                   value={step.when.key ?? ''}
                   onChange={(e) =>
@@ -344,7 +354,7 @@ export function StepFields({
                     })
                   }
                 >
-                  <option value="">Escolha</option>
+                  <option value="">{tr('flow.choose')}</option>
                   {tags.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}
@@ -355,7 +365,7 @@ export function StepFields({
             ) : (
               <>
                 <label>
-                  Regra
+                  {tr('flow.rule')}
                   <select
                     value={step.when.op}
                     onChange={(e) =>
@@ -368,14 +378,14 @@ export function StepFields({
                       })
                     }
                   >
-                    <option value="equals">é igual a</option>
-                    <option value="contains">contém</option>
-                    <option value="filled">está preenchido</option>
+                    <option value="equals">{tr('flow.isEqualTo')}</option>
+                    <option value="contains">{tr('flow.contains')}</option>
+                    <option value="filled">{tr('flow.isFilledIn')}</option>
                   </select>
                 </label>
                 {step.when.op !== 'filled' && (
                   <label>
-                    Valor
+                    {tr('common.value')}
                     <input
                       value={step.when.value ?? ''}
                       maxLength={200}
@@ -388,14 +398,14 @@ export function StepFields({
               </>
             )}
             <NextSelect
-              label="Se sim, vai para"
+              label={tr('flow.ifYesGoesTo')}
               value={step.yes}
               ids={ids}
               self={id}
               onChange={(v) => onChange({ ...step, yes: v })}
             />
             <NextSelect
-              label="Se não, vai para"
+              label={tr('flow.ifNoGoesTo')}
               value={step.no}
               ids={ids}
               self={id}
@@ -406,12 +416,12 @@ export function StepFields({
         {step.type === 'tag' && (
           <>
             <label>
-              Adicionar a etiqueta
+              {tr('flow.addTheTag')}
               <select
                 value={step.tagId}
                 onChange={(e) => onChange({ ...step, tagId: e.target.value })}
               >
-                <option value="">Escolha</option>
+                <option value="">{tr('flow.choose')}</option>
                 {tags.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
@@ -420,7 +430,7 @@ export function StepFields({
               </select>
             </label>
             <NextSelect
-              label="Vai para"
+              label={tr('flow.goesTo')}
               value={step.next}
               ids={ids}
               self={id}
@@ -444,7 +454,7 @@ export function StepFields({
           <>
             <HttpStepFields step={step} credentials={credentials} onChange={onChange} />
             <NextSelect
-              label="Deu certo, vai para"
+              label={tr('flow.succeededGoesTo')}
               value={step.next}
               ids={ids}
               self={id}
@@ -452,12 +462,12 @@ export function StepFields({
               onChange={(v) => onChange({ ...step, next: v })}
             />
             <NextSelect
-              label="Deu erro, vai para"
+              label={tr('flow.failedGoesTo')}
               value={step.error}
               ids={ids}
               self={id}
               optional
-              empty="Atendente assume"
+              empty={tr('flow.attendantTakesOver')}
               onChange={(v) => onChange({ ...step, error: v })}
             />
           </>
@@ -466,7 +476,7 @@ export function StepFields({
           <>
             <DealStepFields step={step} funnels={funnels} aiAgents={aiAgents} onChange={onChange} />
             <NextSelect
-              label="Vai para"
+              label={tr('flow.goesTo')}
               value={step.next}
               ids={ids}
               self={id}
@@ -476,16 +486,16 @@ export function StepFields({
           </>
         )}
         {step.type === 'handoff' &&
-          text('Mensagem antes de transferir (opcional)', step.text, false, (v) =>
+          text(tr('flow.messageBeforeTransferring'), step.text, false, (v) =>
             onChange({ ...step, text: v }),
           )}
         {step.type === 'end' && (
           <>
-            {text('Mensagem de despedida (opcional)', step.text, false, (v) =>
+            {text(tr('flow.goodbyeMessage'), step.text, false, (v) =>
               onChange({ ...step, text: v }),
             )}
             <Switch
-              label="Resolver a conversa"
+              label={tr('flow.resolveTheConversation')}
               checked={step.resolve === true}
               onChange={(next) => onChange({ ...step, resolve: next })}
             />

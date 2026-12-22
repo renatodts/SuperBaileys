@@ -682,6 +682,13 @@ const publicItem = ({ kind, id, name, created }: AppliedItem): AppliedItem => ({
 
 // ------------------------------------------------------------------ undo (criteria 21-23)
 
+type DroppedKind = 'skills' | 'fields' | 'tags' | 'mcpTools';
+/** What an undo could not bring back to an agent, because it no longer exists. */
+export interface Dropped {
+  name: string;
+  kinds: DroppedKind[];
+}
+
 /** The stored picks that still exist, so a restored agent is savable; the rest is named. */
 async function restorable(
   tx: Tx,
@@ -689,9 +696,9 @@ async function restorable(
   companyId: string,
   row: AgentRow,
   before: Record<string, unknown>,
-): Promise<{ patch: AiAgentPatch; dropped: string[] }> {
+): Promise<{ patch: AiAgentPatch; dropped: DroppedKind[] }> {
   const patch = { ...before } as AiAgentPatch;
-  const dropped: string[] = [];
+  const dropped: DroppedKind[] = [];
   if (patch.skillIds?.length) {
     const own = await tx
       .select({ id: aiSkills.id })
@@ -725,8 +732,8 @@ async function restorable(
       fields: patch.crm.fields.filter((k) => keys.has(k)),
       tags: patch.crm.tags.filter((t) => ids.has(t)),
     };
-    if (crm.fields.length < patch.crm.fields.length) dropped.push('campos');
-    if (crm.tags.length < patch.crm.tags.length) dropped.push('etiquetas');
+    if (crm.fields.length < patch.crm.fields.length) dropped.push('fields');
+    if (crm.tags.length < patch.crm.tags.length) dropped.push('tags');
     patch.crm = crm;
   }
   if (patch.mcpTools?.length) {
@@ -735,7 +742,7 @@ async function restorable(
     const kept: BuilderMcpPick[] = views
       .filter((v) => v.available || current.has(mcpKey(v)))
       .map((v) => ({ serverId: v.serverId, global: v.global, tool: v.tool }));
-    if (kept.length < patch.mcpTools.length) dropped.push('ferramentas MCP');
+    if (kept.length < patch.mcpTools.length) dropped.push('mcpTools');
     patch.mcpTools = kept;
   }
   return { patch, dropped };
@@ -746,7 +753,7 @@ async function undoStored(
   a: AiActor,
   companyId: string,
   items: StoredItem[],
-): Promise<string[]> {
+): Promise<Dropped[]> {
   await tx
     .select({ id: companies.id })
     .from(companies)
@@ -813,7 +820,7 @@ async function undoStored(
       .where(eq(table.id, i.id));
   }
 
-  const dropped: string[] = [];
+  const dropped: Dropped[] = [];
   const restore = async (i: StoredItem, fn: () => Promise<unknown>) => {
     try {
       await fn();
@@ -828,7 +835,7 @@ async function undoStored(
     const before = i.before;
     await restore(i, async () => {
       const r = await restorable(tx, a, companyId, rows.agents.get(i.id) as AgentRow, before);
-      if (r.dropped.length > 0) dropped.push(`${i.name}: ${r.dropped.join(', ')}`);
+      if (r.dropped.length > 0) dropped.push({ name: i.name, kinds: r.dropped });
       await updateAiAgent(tx, a, i.id, r.patch);
     });
   }
@@ -918,7 +925,7 @@ export async function undoApply(
   tx: Tx,
   a: AiActor,
   id: string,
-): Promise<{ companyId: string; items: AppliedItem[]; dropped: string[] }> {
+): Promise<{ companyId: string; items: AppliedItem[]; dropped: Dropped[] }> {
   const [found] = await tx
     .select({ companyId: botBuilderApplies.companyId })
     .from(botBuilderApplies)

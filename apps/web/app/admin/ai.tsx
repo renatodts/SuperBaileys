@@ -3,7 +3,9 @@
 import { Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
+import type { Translate } from '../../lib/i18n';
 import type { McpServer } from '../../lib/mcp';
+import { searchFailure } from '../../lib/server-text';
 import {
   deleteQuestion,
   type SkillDetail,
@@ -11,6 +13,7 @@ import {
   type SkillItem,
   sizeText,
 } from '../../lib/skills';
+import { useT } from '../i18n';
 import { McpServerPanel } from '../mcp-servers';
 import { SkillForm } from '../skill-form';
 import { ConfirmButton, ErrorLine } from '../ui';
@@ -37,25 +40,26 @@ type SearchTest =
   | { ok: true; results: { title: string; url: string }[] }
   | { ok: false; code: string; text: string };
 
-const DEFAULT_TOOLS = [
-  ['data_hora', 'Data e hora'],
-  ['calculadora', 'Calculadora'],
-  ['ler_pagina', 'Ler página'],
-  ['buscar_na_web', 'Busca na web'],
-  ['buscar_na_base', 'Buscar na base'],
-] as const;
+const defaultTools = (tr: Translate) =>
+  [
+    ['data_hora', tr('admin.dateAndTime')],
+    ['calculadora', tr('admin.calculator')],
+    ['ler_pagina', tr('admin.readPage')],
+    ['buscar_na_web', tr('admin.webSearch')],
+    ['buscar_na_base', tr('admin.searchTheKnowledgeBase')],
+  ] as const;
 
-const ERRORS: Record<string, string> = {
-  invalid_settings: 'Confira os campos: Tavily precisa de uma chave e os limites são números.',
-  invalid_url:
-    'Endereço do SearXNG inválido: use https (http só para um host listado em AI_PRIVATE_HOSTS).',
-  test_rate_limited: 'Muitos testes seguidos. Espere um minuto.',
-};
+const errorTexts = (tr: Translate): Record<string, string> => ({
+  invalid_settings: tr('admin.checkTheFieldsTavilyNeedsA'),
+  invalid_url: tr('admin.invalidSearxngAddressUseHttpsHttp'),
+  test_rate_limited: tr('admin.tooManyTestsInARow'),
+});
 
-const errorOf = (err: unknown) =>
-  (err instanceof ApiError && err.code && ERRORS[err.code]) || 'Não foi possível salvar.';
+const errorOf = (tr: Translate, err: unknown) =>
+  (err instanceof ApiError && err.code && errorTexts(tr)[err.code]) || tr('common.couldntSave');
 
 export function AdminAiTab() {
+  const tr = useT();
   const [data, setData] = useState<AdminAi | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
@@ -69,8 +73,8 @@ export function AdminAiTab() {
   useEffect(() => {
     void load();
   }, [load]);
-  if (failed) return <p className="empty">Não foi possível carregar as configurações de IA.</p>;
-  if (!data) return <p className="empty">Carregando…</p>;
+  if (failed) return <p className="empty">{tr('admin.couldntLoadTheAiSettings')}</p>;
+  if (!data) return <p className="empty">{tr('common.loading')}</p>;
   return (
     <div className="admin-ai">
       <DefaultTools data={data} onSaved={setData} />
@@ -82,6 +86,7 @@ export function AdminAiTab() {
 }
 
 function DefaultTools({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => void }) {
+  const tr = useT();
   const [off, setOff] = useState<string[]>(data.disabledTools);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -92,14 +97,14 @@ function DefaultTools({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) 
       onSaved(await api<AdminAi>('/admin/ai', { method: 'PATCH', body: { disabledTools: off } }));
       setSaved(true);
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     }
   }
   return (
-    <section className="bot-box" aria-label="Ferramentas padrão">
-      <h2>Ferramentas padrão</h2>
-      <p className="muted">Disponíveis para os agentes de IA de todas as agências.</p>
-      {DEFAULT_TOOLS.map(([id, label]) => (
+    <section className="bot-box" aria-label={tr('common.defaultTools')}>
+      <h2>{tr('common.defaultTools')}</h2>
+      <p className="muted">{tr('admin.availableToTheAiAgentsOf')}</p>
+      {defaultTools(tr).map(([id, label]) => (
         <Switch
           key={id}
           className="tool-row"
@@ -111,11 +116,11 @@ function DefaultTools({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) 
       <ErrorLine error={error} />
       <div className="row-actions">
         <button type="button" className="primary" onClick={() => void save()}>
-          Salvar
+          {tr('common.save')}
         </button>
         {saved && (
           <span className="muted" role="status">
-            Salvo.
+            {tr('common.saved')}
           </span>
         )}
       </div>
@@ -124,6 +129,7 @@ function DefaultTools({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) 
 }
 
 function WebSearch({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => void }) {
+  const tr = useT();
   const s = data.search;
   const [provider, setProvider] = useState<Provider>(s.provider ?? 'none');
   const [key, setKey] = useState('');
@@ -143,7 +149,7 @@ function WebSearch({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => 
     const d = Number(daily);
     const m = Number(monthly);
     if (!Number.isInteger(d) || !Number.isInteger(m) || d < 0 || m < 0) {
-      setError(ERRORS.invalid_settings as string);
+      setError(errorTexts(tr).invalid_settings as string);
       return;
     }
     const search: Record<string, unknown> = { provider, dailyPerCompany: d, monthlyInstance: m };
@@ -156,7 +162,7 @@ function WebSearch({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => 
       setUrl(next.search.url ?? '');
       setSaved(true);
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     }
   }
 
@@ -168,58 +174,57 @@ function WebSearch({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => 
     try {
       setTest(await api<SearchTest>('/admin/ai/search-test', { method: 'POST', body: { query } }));
     } catch (err) {
-      setTest({ ok: false, code: 'error', text: errorOf(err) });
+      setTest({ ok: false, code: 'error', text: errorOf(tr, err) });
     } finally {
       setTesting(false);
     }
   }
 
   return (
-    <section className="bot-box" aria-label="Busca na web">
-      <h2>Busca na web</h2>
-      <p className="muted">
-        Sem provedor, a ferramenta "Busca na web" fica indisponível para todos. O Tavily tem plano
-        grátis de 1.000 buscas por mês; o SearXNG é instalado por você e não custa nada.
-      </p>
-      <form className="bot-grid" onSubmit={save} aria-label="Provedor de busca">
+    <section className="bot-box" aria-label={tr('admin.webSearch')}>
+      <h2>{tr('admin.webSearch')}</h2>
+      <p className="muted">{tr('admin.withoutAProviderTheWebSearch')}</p>
+      <form className="bot-grid" onSubmit={save} aria-label={tr('admin.searchProvider')}>
         <label>
-          Provedor
+          {tr('admin.provider')}
           <select value={provider} onChange={(e) => setProvider(e.target.value as Provider)}>
-            <option value="none">Nenhum</option>
-            <option value="tavily">Tavily (plano grátis)</option>
-            <option value="searxng">SearXNG (próprio)</option>
+            <option value="none">{tr('admin.none')}</option>
+            <option value="tavily">Tavily</option>
+            <option value="searxng">SearXNG</option>
           </select>
         </label>
         {provider === 'tavily' && (
           <label>
-            Chave da API
+            {tr('admin.apiKey')}
             <input
               type="password"
               autoComplete="off"
               value={key}
               onChange={(e) => setKey(e.target.value)}
               placeholder={
-                s.provider === 'tavily' && s.keyHint ? `termina em ${s.keyHint}` : 'tvly-...'
+                s.provider === 'tavily' && s.keyHint
+                  ? tr('admin.endsInKeyhint', { keyHint: s.keyHint })
+                  : 'tvly-...'
               }
             />
             {s.provider === 'tavily' && s.keyHint && (
-              <span className="muted">Deixe em branco para manter a chave salva.</span>
+              <span className="muted">{tr('admin.leaveBlankToKeepTheSaved')}</span>
             )}
           </label>
         )}
         {provider === 'searxng' && (
           <label>
-            Endereço do SearXNG
+            {tr('admin.searxngAddress')}
             <input
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://busca.exemplo.com"
+              placeholder={tr('admin.httpsSearchExampleCom')}
               inputMode="url"
             />
           </label>
         )}
         <label>
-          Buscas por dia por empresa
+          {tr('admin.searchesADayPerCompany')}
           <input
             value={daily}
             onChange={(e) => setDaily(e.target.value)}
@@ -228,7 +233,7 @@ function WebSearch({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => 
           />
         </label>
         <label>
-          Buscas por mês na instalação
+          {tr('admin.searchesAMonthInTheInstallation')}
           <input
             value={monthly}
             onChange={(e) => setMonthly(e.target.value)}
@@ -239,33 +244,33 @@ function WebSearch({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => 
         <ErrorLine error={error} />
         <div className="row-actions">
           <button type="submit" className="primary">
-            Salvar
+            {tr('common.save')}
           </button>
           {saved && (
             <span className="muted" role="status">
-              Salvo.
+              {tr('common.saved')}
             </span>
           )}
         </div>
       </form>
-      <form className="inline" onSubmit={runTest} aria-label="Testar busca">
+      <form className="inline" onSubmit={runTest} aria-label={tr('admin.testSearch')}>
         <label>
-          Testar busca
+          {tr('admin.testSearch')}
           <input
             value={query}
             maxLength={300}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ex.: previsão do tempo em São Paulo"
+            placeholder={tr('admin.eGWeatherForecastInLondon')}
           />
         </label>
         <button type="submit" disabled={!data.search.provider}>
-          {testing ? 'Buscando…' : 'Testar busca'}
+          {testing ? tr('admin.searching') : tr('admin.testSearch')}
         </button>
       </form>
       {test &&
         (test.ok ? (
-          <ol className="search-results" aria-label="Resultados">
-            {test.results.length === 0 && <li>Nenhum resultado.</li>}
+          <ol className="search-results" aria-label={tr('admin.results')}>
+            {test.results.length === 0 && <li>{tr('admin.noResults')}</li>}
             {test.results.map((r) => (
               <li key={r.url}>
                 <b>{r.title || r.url}</b>
@@ -275,7 +280,7 @@ function WebSearch({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => 
           </ol>
         ) : (
           <p className="error" role="alert">
-            {test.text}
+            {searchFailure(tr, test)}
           </p>
         ))}
     </section>
@@ -285,6 +290,7 @@ function WebSearch({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => 
 const EMPTY: SkillDraft = { name: '', when: '', content: '' };
 
 function GlobalSkills({ skills, reload }: { skills: SkillItem[]; reload: () => Promise<void> }) {
+  const tr = useT();
   const [editing, setEditing] = useState<{ id: string | null; draft: SkillDraft } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -294,7 +300,7 @@ function GlobalSkills({ skills, reload }: { skills: SkillItem[]; reload: () => P
       const d = await api<SkillDetail>(`/admin/ai/skills/${id}`);
       setEditing({ id, draft: { name: d.name, when: d.when, content: d.content } });
     } catch {
-      setError('Não foi possível abrir a skill.');
+      setError(tr('admin.couldntOpenTheSkill'));
     }
   }
 
@@ -311,20 +317,18 @@ function GlobalSkills({ skills, reload }: { skills: SkillItem[]; reload: () => P
       await api(`/admin/ai/skills/${id}`, { method: 'DELETE' });
       await reload();
     } catch {
-      setError('Não foi possível excluir a skill.');
+      setError(tr('admin.couldntDeleteTheSkill'));
     }
   }
 
   return (
-    <section className="bot-box" aria-label="Skills globais">
-      <h2>Skills globais</h2>
-      <p className="muted">
-        Toda empresa vê estas skills na página dos seus agentes de IA e escolhe se usa.
-      </p>
+    <section className="bot-box" aria-label={tr('admin.globalSkills')}>
+      <h2>{tr('admin.globalSkills')}</h2>
+      <p className="muted">{tr('admin.everyCompanySeesTheseSkillsOn')}</p>
       {editing ? (
         <SkillForm
           key={editing.id ?? 'new'}
-          title={editing.id ? 'Editar skill global' : 'Nova skill global'}
+          title={editing.id ? tr('admin.editGlobalSkill') : tr('admin.newGlobalSkill')}
           initial={editing.draft}
           onSave={save}
           onCancel={() => setEditing(null)}
@@ -337,38 +341,39 @@ function GlobalSkills({ skills, reload }: { skills: SkillItem[]; reload: () => P
             onClick={() => setEditing({ id: null, draft: EMPTY })}
           >
             <Icon name="plus" />
-            Nova skill
+
+            {tr('admin.newSkill')}
           </button>
         </div>
       )}
       <ErrorLine error={error} />
       {skills.length === 0 ? (
-        <p className="muted">Nenhuma skill global ainda.</p>
+        <p className="muted">{tr('admin.noGlobalSkillsYet')}</p>
       ) : (
-        <table aria-label="Skills globais">
+        <table aria-label={tr('admin.globalSkills')}>
           <thead>
             <tr>
-              <th>Skill</th>
-              <th>Quando usar</th>
-              <th>Tamanho</th>
-              <th>Agentes</th>
-              <th aria-label="Ações" />
+              <th>{tr('admin.skill')}</th>
+              <th>{tr('common.whenToUse')}</th>
+              <th>{tr('common.size')}</th>
+              <th>{tr('admin.agents')}</th>
+              <th aria-label={tr('common.actions')} />
             </tr>
           </thead>
           <tbody>
             {skills.map((s) => (
               <tr key={s.id}>
-                <td data-label="Skill">{s.name}</td>
-                <td data-label="Quando usar">{s.when}</td>
-                <td data-label="Tamanho">{sizeText(s.size)}</td>
-                <td data-label="Agentes">{s.agents}</td>
-                <td data-label="Ações" className="row-actions">
+                <td data-label={tr('admin.skill')}>{s.name}</td>
+                <td data-label={tr('common.whenToUse')}>{s.when}</td>
+                <td data-label={tr('common.size')}>{sizeText(tr, s.size)}</td>
+                <td data-label={tr('admin.agents')}>{s.agents}</td>
+                <td data-label={tr('common.actions')} className="row-actions">
                   <button type="button" onClick={() => void open(s.id)}>
-                    Editar
+                    {tr('common.edit')}
                   </button>
                   <ConfirmButton
-                    label="Excluir"
-                    question={deleteQuestion(s.name, s.agents)}
+                    label={tr('common.delete')}
+                    question={deleteQuestion(tr, s.name, s.agents)}
                     onConfirm={() => remove(s.id)}
                   />
                 </td>
@@ -383,6 +388,7 @@ function GlobalSkills({ skills, reload }: { skills: SkillItem[]; reload: () => P
 
 /** "Servidores MCP globais" (35-mcp-servers criteria 23, 24, 24a): offered to every agency. */
 function GlobalMcp() {
+  const tr = useT();
   const [items, setItems] = useState<McpServer[] | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
@@ -397,16 +403,13 @@ function GlobalMcp() {
     void load();
   }, [load]);
   return (
-    <section className="bot-box mcp-page" aria-label="Servidores MCP globais">
-      <h2>Servidores MCP globais</h2>
-      <p className="muted">
-        Toda agência vê estes servidores e suas ferramentas, sem o endereço nem os cabeçalhos, e
-        pode escondê-los. No "Testar" dos agentes as ferramentas globais só são simuladas.
-      </p>
+    <section className="bot-box mcp-page" aria-label={tr('admin.globalMcpServers')}>
+      <h2>{tr('admin.globalMcpServers')}</h2>
+      <p className="muted">{tr('admin.everyAgencySeesTheseServersAnd')}</p>
       {failed ? (
-        <p className="muted">Não foi possível carregar os servidores MCP globais.</p>
+        <p className="muted">{tr('admin.couldntLoadTheGlobalMcpServers')}</p>
       ) : items === null ? (
-        <p className="muted">Carregando…</p>
+        <p className="muted">{tr('common.loading')}</p>
       ) : (
         <McpServerPanel items={items} base="/admin/ai/mcp" global onChanged={load} />
       )}

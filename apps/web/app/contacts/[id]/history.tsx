@@ -8,8 +8,10 @@ import {
   type ContactConversation,
   statusLabel,
 } from '../../../lib/crm';
+import { dateTimeText } from '../../../lib/dates';
 import { timeLabel } from '../../../lib/format';
 import type { TimelineItem } from '../../../lib/types';
+import { useT } from '../../i18n';
 import { Bubble } from '../../inbox';
 
 /**
@@ -23,19 +25,21 @@ export function ConversationHistory({
   conversations: ContactConversation[];
   version: number;
 }) {
+  const tr = useT();
   const [open, setOpen] = useState<string | null>(conversations[0]?.id ?? null);
-  if (conversations.length === 0) return <p className="empty">Nenhuma conversa ainda.</p>;
+  if (conversations.length === 0)
+    return <p className="empty">{tr('contacts.noConversationsYet')}</p>;
   return (
     <div className="history">
       <ul className="history-list">
         {conversations.map((cv) => (
           <li key={cv.id} aria-current={cv.id === open}>
             <button type="button" className="link history-pick" onClick={() => setOpen(cv.id)}>
-              <strong>{cv.number.label}</strong> · {statusLabel(cv)}
+              <strong>{cv.number.label}</strong> · {statusLabel(tr, cv)}
             </button>
-            <span className="muted"> · {timeLabel(cv.lastMessageAt)}</span>
+            <span className="muted"> · {timeLabel(tr, cv.lastMessageAt)}</span>
             {cv.preview && <div className="muted preview">{cv.preview}</div>}
-            <a href={`/?c=${cv.id}`}>Abrir na caixa de entrada</a>
+            <a href={`/?c=${cv.id}`}>{tr('contacts.openInTheInbox')}</a>
           </li>
         ))}
       </ul>
@@ -51,6 +55,7 @@ function ReadOnlyTimeline({
   conversationId: string;
   version: number;
 }) {
+  const tr = useT();
   const [items, setItems] = useState<TimelineItem[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -89,19 +94,19 @@ function ReadOnlyTimeline({
   }
 
   return (
-    <section className="timeline readonly" aria-label="Mensagens da conversa">
+    <section className="timeline readonly" aria-label={tr('contacts.conversationMessages')}>
       {failed && (
         <p className="error" role="alert">
-          Não foi possível carregar as mensagens.
+          {tr('contacts.couldntLoadTheMessages')}
         </p>
       )}
-      {!items && !failed && <p className="muted">Carregando mensagens…</p>}
+      {!items && !failed && <p className="muted">{tr('contacts.loadingMessages')}</p>}
       {hasMore && (
         <button type="button" onClick={() => void older()} style={{ alignSelf: 'center' }}>
-          Carregar anteriores
+          {tr('contacts.loadEarlier')}
         </button>
       )}
-      {items?.length === 0 && <p className="muted">Sem mensagens.</p>}
+      {items?.length === 0 && <p className="muted">{tr('contacts.noMessages')}</p>}
       {items?.map((m) => (
         <Bubble key={m.id} m={m} />
       ))}
@@ -111,6 +116,7 @@ function ReadOnlyTimeline({
 
 /** Who changed the contact, newest first, 50 at a time (criterion 30). */
 export function Activity({ contactId, version }: { contactId: string; version: number }) {
+  const tr = useT();
   const [items, setItems] = useState<ActivityItem[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
 
@@ -140,26 +146,23 @@ export function Activity({ contactId, version }: { contactId: string; version: n
     setNext(page.nextCursor);
   }
 
-  if (!items) return <p className="muted">Carregando atividade…</p>;
-  if (items.length === 0) return <p className="muted">Nenhuma alteração registrada.</p>;
+  if (!items) return <p className="muted">{tr('contacts.loadingActivity')}</p>;
+  if (items.length === 0) return <p className="muted">{tr('contacts.noChangesRecorded')}</p>;
   return (
     <>
       <ul className="activity">
         {items.map((a) => (
           <li key={a.id}>
-            <span>{activityText(a)}</span>
+            <span>{activityText(tr, a)}</span>
             <time className="muted" dateTime={a.createdAt}>
-              {new Date(a.createdAt).toLocaleString('pt-BR', {
-                dateStyle: 'short',
-                timeStyle: 'short',
-              })}
+              {dateTimeText(tr, a.createdAt)}
             </time>
           </li>
         ))}
       </ul>
       {next && (
         <button type="button" onClick={() => void more()}>
-          Carregar mais
+          {tr('common.loadMore')}
         </button>
       )}
     </>

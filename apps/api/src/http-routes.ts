@@ -137,6 +137,8 @@ export function registerHttpRoutes(app: FastifyInstance, c: HttpRouteContext): v
           ok: answer.ok,
           ...(answer.status !== undefined ? { status: answer.status } : {}),
           ...(answer.ok ? {} : { message: httpFailureText(answer.code, answer.status) }),
+          // the panel says it in the reader's language (65-i18n-web criterion 10)
+          ...(answer.code ? { code: answer.code } : {}),
           durationMs: answer.durationMs,
           saved,
           preview: answer.text.slice(0, TEST_PREVIEW_MAX),

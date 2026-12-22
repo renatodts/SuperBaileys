@@ -116,7 +116,7 @@ test.describe('S2: deals in the conversation', () => {
     await expect(form.getByText('Renato Cliente')).toBeVisible();
     const title = `Kit presente ${test.info().project.name}`;
     await form.getByLabel('Título').fill(title);
-    await form.getByLabel('Valor (R$)').fill('180,00');
+    await form.getByLabel('Valor').fill('180,00');
     await expect(
       form.getByLabel('Etapa').locator('option', { hasText: 'Só da outra' }),
     ).toHaveCount(0);

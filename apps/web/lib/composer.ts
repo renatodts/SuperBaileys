@@ -1,4 +1,5 @@
 // The composer's single primary button (10-chat-voice-deals S1). Pure, so the rule is tested.
+import type { Translate } from './i18n';
 import { remainingText } from './shortcuts';
 
 export type RecorderState = 'idle' | 'starting' | 'recording';
@@ -36,12 +37,12 @@ export function composerDisabled(s: {
   return s.action === 'send-voice' && s.recorder === 'starting';
 }
 
-export const COMPOSER_LABEL: Record<ComposerAction, string> = {
-  note: 'Salvar nota',
-  send: 'Enviar',
-  record: 'Gravar áudio',
-  'send-voice': 'Enviar',
-};
+export const composerLabels = (tr: Translate): Record<ComposerAction, string> => ({
+  note: tr('inbox.saveNote'),
+  send: tr('common.send'),
+  record: tr('inbox.recordAudio'),
+  'send-voice': tr('common.send'),
+});
 
 /**
  * What a text send posts (17-chat-focus-keys fix pass, review finding 1). After a send failed with

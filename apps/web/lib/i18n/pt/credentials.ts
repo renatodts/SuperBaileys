@@ -1,0 +1,37 @@
+import type { credentials as en } from '../en/credentials';
+
+export const credentials: Record<keyof typeof en, string> = {
+  apiKey: 'Chave de API',
+  bearerToken: 'Token Bearer',
+  userAndPassword: 'Usuário e senha',
+  enterANameOfUpTo: 'Informe um nome de até 60 caracteres.',
+  enterTheSystemsAddressLikeApi: 'Informe o endereço do sistema, como api.loja.com.br.',
+  enterTheHeaderNameLikeX: 'Informe o nome do cabeçalho, como X-Api-Key.',
+  checkTheKeyOrPasswordIt:
+    'Confira a chave ou senha: ela precisa ter pelo menos 4 caracteres, sem acentos nem quebras de linha.',
+  enterTheKeyOrPasswordAgain: 'Informe a chave ou senha de novo.',
+  aCredentialWithThisNameAlready: 'Já existe uma credencial com esse nome.',
+  limitOf50CredentialsReached: 'Limite de 50 credenciais atingido.',
+  credentialNotFound: 'Credencial não encontrada.',
+  noFlowUsesIt: 'Nenhum fluxo usa',
+  usedIn1Flow: 'Usada em 1 fluxo',
+  editCredential: 'Editar credencial',
+  newCredential: 'Nova credencial',
+  eGStoreOrders: 'Ex.: Pedidos da loja',
+  apiStoreCom: 'api.loja.com.br',
+  key: 'Chave',
+  token: 'Token',
+  user: 'Usuário',
+  leaveBlankToKeepTheCurrent: 'Deixe em branco para manter o atual.',
+  afterYouSaveThisValueIsnt: 'Depois de salvar, este valor não aparece mais.',
+  thisCredentialIsInUseIn:
+    'Esta credencial está em uso nestes fluxos: {flowNames}. Troque a credencial neles antes.',
+  usedInNFlows: 'Usada em {n} fluxos',
+  deleteC: 'Excluir "{c}"?',
+  systemAddress: 'Endereço do sistema',
+  theCredentialIsOnlySentTo: 'A credencial só é enviada para este endereço.',
+  headerName: 'Nome do cabeçalho',
+  keepHereTheAccessToThe: 'Guarde aqui os acessos aos sistemas que seus fluxos consultam.',
+  couldntLoadTheCredentials: 'Não foi possível carregar as credenciais.',
+  noCredentials: 'Nenhuma credencial.',
+};

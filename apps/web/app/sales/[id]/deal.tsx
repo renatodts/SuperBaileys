@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
+import { dateTimeText } from '../../../lib/dates';
 import {
-  DEAL_STATUS_LABEL,
   type DealActivity,
   type DealDetail,
   dayLabel,
   dealActivityText,
   dealChanges,
+  dealStatusLabels,
   moneyInput,
   moneyLabel,
   parseMoney,
@@ -17,13 +18,15 @@ import {
 import type { Me } from '../../../lib/types';
 import { TopBar, useRealtime } from '../../chrome';
 import { FieldsEditor } from '../../contacts/fields';
-import { ConfirmButton, ErrorLine, Modal } from '../../ui';
+import { useT } from '../../i18n';
+import { ConfirmButton, ErrorLine, Hint, Modal } from '../../ui';
 import { Icon } from '../../visual';
 import { personLabel } from '../deals';
 import { StageOptions } from '../funnels';
 
 /** The deal page (09-sales criteria 14, 18-22, 31, 32). */
 export function DealView({ me, id }: { me: Me; id: string }) {
+  const tr = useT();
   const [deal, setDeal] = useState<DealDetail | null>(null);
   const [missing, setMissing] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -57,21 +60,21 @@ export function DealView({ me, id }: { me: Me; id: string }) {
       <main className="page deal-page">
         <p>
           <a href="/sales" className="back-link">
-            <Icon name="back" size={16} /> Vendas
+            <Icon name="back" size={16} /> {tr('sales.sales')}
           </a>
         </p>
-        {missing && <p className="empty">Negócio não encontrado.</p>}
+        {missing && <p className="empty">{tr('sales.dealNotFound')}</p>}
         {failed && (
           <p className="error" role="alert">
-            Não foi possível carregar o negócio.{' '}
+            {tr('sales.couldntLoadTheDeal')}{' '}
             <button type="button" onClick={() => void load()}>
-              Tentar de novo
+              {tr('common.tryAgain')}
             </button>
           </p>
         )}
         {!deal && !missing && !failed && (
           <p className="muted" aria-busy="true">
-            Carregando…
+            {tr('common.loading')}
           </p>
         )}
         {deal && <DealBody deal={deal} version={version} reload={() => void load()} />}
@@ -81,6 +84,7 @@ export function DealView({ me, id }: { me: Me; id: string }) {
 }
 
 function useAction(reload: () => void) {
+  const tr = useT();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   async function run(fn: () => Promise<unknown>): Promise<boolean> {
@@ -92,7 +96,9 @@ function useAction(reload: () => void) {
       return true;
     } catch (err) {
       setError(
-        err instanceof ApiError ? salesErrorText(err.code, err.body) : salesErrorText(undefined),
+        err instanceof ApiError
+          ? salesErrorText(tr, err.code, err.body)
+          : salesErrorText(tr, undefined),
       );
       // a stage or funnel that is gone leaves the select with the ones there are now
       if (err instanceof ApiError && ['stage_gone', 'invalid_stage'].includes(err.code ?? '')) {
@@ -106,9 +112,6 @@ function useAction(reload: () => void) {
   return { error, setError, busy, run };
 }
 
-const dateLabel = (iso: string) =>
-  new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-
 function DealBody({
   deal,
   version,
@@ -118,6 +121,7 @@ function DealBody({
   version: number;
   reload: () => void;
 }) {
+  const tr = useT();
   const { error, setError, busy, run } = useAction(reload);
   const [losing, setLosing] = useState(false);
   const patch = (body: Record<string, unknown>) =>
@@ -129,59 +133,59 @@ function DealBody({
         <div>
           <h1>{deal.title}</h1>
           <p className="muted">
-            {deal.company.name} · {DEAL_STATUS_LABEL[deal.status]}
+            {deal.company.name} · {dealStatusLabels(tr)[deal.status]}
             {deal.status === 'lost' && deal.lostReason ? `: ${deal.lostReason}` : ''}
           </p>
         </div>
         <span className="deal-meta">
-          {deal.late && <span className="chip deal-late">Atrasado</span>}
-          <span className={`chip deal-${deal.status}`}>{DEAL_STATUS_LABEL[deal.status]}</span>
+          {deal.late && <span className="chip deal-late">{tr('sales.late')}</span>}
+          <span className={`chip deal-${deal.status}`}>{dealStatusLabels(tr)[deal.status]}</span>
         </span>
       </div>
       <dl className="field-list deal-facts">
-        <dt>Contato</dt>
+        <dt>{tr('common.contact')}</dt>
         <dd>
-          <a href={`/contacts/${deal.contact.id}`}>{personLabel(deal.contact)}</a>
+          <a href={`/contacts/${deal.contact.id}`}>{personLabel(tr, deal.contact)}</a>
         </dd>
-        <dt>Conversa</dt>
+        <dt>{tr('common.conversation')}</dt>
         <dd>
           {deal.conversationId ? (
-            <a href={`/?c=${deal.conversationId}`}>Abrir na caixa de entrada</a>
+            <a href={`/?c=${deal.conversationId}`}>{tr('sales.openInTheInbox')}</a>
           ) : (
-            <span className="muted">Nenhuma</span>
+            <span className="muted">{tr('common.none')}</span>
           )}
         </dd>
         {deal.pipelines.length > 1 && (
           <>
-            <dt>Funil</dt>
+            <dt>{tr('sales.pipeline')}</dt>
             <dd>{deal.pipeline.name}</dd>
           </>
         )}
-        <dt>Valor</dt>
-        <dd>{moneyLabel(deal.valueCents)}</dd>
+        <dt>{tr('common.value')}</dt>
+        <dd>{moneyLabel(tr, deal.valueCents)}</dd>
         {deal.expectedCloseOn && (
           <>
-            <dt>Previsão de fechamento</dt>
-            <dd>{dayLabel(deal.expectedCloseOn)}</dd>
+            <dt>{tr('sales.expectedCloseDate2')}</dt>
+            <dd>{dayLabel(tr, deal.expectedCloseOn)}</dd>
           </>
         )}
-        <dt>Criado em</dt>
-        <dd>{dateLabel(deal.createdAt)}</dd>
+        <dt>{tr('sales.createdOn')}</dt>
+        <dd>{dateTimeText(tr, deal.createdAt)}</dd>
         {deal.closedAt && (
           <>
-            <dt>{deal.status === 'won' ? 'Ganho em' : 'Perdido em'}</dt>
-            <dd>{dateLabel(deal.closedAt)}</dd>
+            <dt>{deal.status === 'won' ? tr('sales.wonOn') : tr('sales.lostOn')}</dt>
+            <dd>{dateTimeText(tr, deal.closedAt)}</dd>
           </>
         )}
       </dl>
 
-      <section aria-label="Etapa e resultado">
-        <h2>Etapa</h2>
+      <section aria-label={tr('sales.stageAndResult')}>
+        <h2>{tr('sales.stage')}</h2>
         <div className="row-actions deal-actions">
           <label>
-            <span className="sr">Etapa</span>
+            <span className="sr">{tr('sales.stage')}</span>
             <select
-              aria-label="Etapa"
+              aria-label={tr('sales.stage')}
               value={deal.stage.id}
               disabled={busy}
               onChange={(e) => void patch({ stageId: e.target.value })}
@@ -197,23 +201,23 @@ function DealBody({
                 disabled={busy}
                 onClick={() => void patch({ status: 'won' })}
               >
-                Ganho
+                {tr('sales.won2')}
               </button>
               <button type="button" disabled={busy} onClick={() => setLosing(true)}>
-                Perdido
+                {tr('sales.lost2')}
               </button>
             </>
           ) : (
             <button type="button" disabled={busy} onClick={() => void patch({ status: 'open' })}>
-              Reabrir
+              {tr('sales.reopen')}
             </button>
           )}
         </div>
       </section>
       <ErrorLine error={error} />
 
-      <section aria-label="Dados do negócio">
-        <h2>Dados</h2>
+      <section aria-label={tr('sales.dealData')}>
+        <h2>{tr('sales.data')}</h2>
         <DealForm
           key={`${deal.title}|${deal.valueCents}|${deal.owner?.id ?? ''}|${deal.expectedCloseOn ?? ''}`}
           deal={deal}
@@ -223,8 +227,8 @@ function DealBody({
         />
       </section>
 
-      <section aria-label="Campos do negócio">
-        <h2>Campos</h2>
+      <section aria-label={tr('sales.dealFields')}>
+        <h2>{tr('sales.fields')}</h2>
         <FieldsEditor
           owner="deal"
           id={deal.id}
@@ -234,22 +238,24 @@ function DealBody({
         />
         {deal.canManage && deal.definitions.length === 0 && (
           <p>
-            <a href={`/sales/fields?companyId=${deal.company.id}`}>Criar campos do negócio</a>
+            <a href={`/sales/fields?companyId=${deal.company.id}`}>
+              {tr('sales.createDealFields')}
+            </a>
           </p>
         )}
       </section>
 
-      <section aria-label="Histórico">
-        <h2>Histórico</h2>
+      <section aria-label={tr('sales.history')}>
+        <h2>{tr('sales.history')}</h2>
         <History dealId={deal.id} version={version} />
       </section>
 
       {deal.canDelete && (
-        <section className="danger-zone" aria-label="Excluir negócio">
+        <section className="danger-zone" aria-label={tr('sales.deleteDeal')}>
           <ConfirmButton
-            label="Excluir"
-            question={`Excluir o negócio "${deal.title}"? O histórico dele some junto.`}
-            confirmLabel="Excluir negócio"
+            label={tr('common.delete')}
+            question={tr('sales.deleteTheDealDealItsHistory', { deal: deal.title })}
+            confirmLabel={tr('sales.deleteDeal')}
             onConfirm={async () => {
               const ok = await run(() => api(`/deals/${deal.id}`, { method: 'DELETE' }));
               if (ok) window.location.href = '/sales';
@@ -282,15 +288,19 @@ function DealForm({
   onInvalid: (msg: string) => void;
   busy: boolean;
 }) {
+  const tr = useT();
   const [title, setTitle] = useState(deal.title);
-  const [value, setValue] = useState(moneyInput(deal.valueCents));
+  const [value, setValue] = useState(moneyInput(tr, deal.valueCents));
   const [ownerId, setOwnerId] = useState(deal.owner?.id ?? '');
   const [closeOn, setCloseOn] = useState(deal.expectedCloseOn ?? '');
 
   // Criterion 32: a former member stays selectable as the current owner, marked.
   const options = [...deal.assignees];
   if (deal.owner && !deal.owner.active) {
-    options.unshift({ id: deal.owner.id, name: `${deal.owner.name} (sem acesso)` });
+    options.unshift({
+      id: deal.owner.id,
+      name: tr('sales.ownerNoAccess', { owner: deal.owner.name }),
+    });
   }
 
   return (
@@ -298,9 +308,9 @@ function DealForm({
       className="inline deal-form-inline"
       onSubmit={(e) => {
         e.preventDefault();
-        const money = parseMoney(value);
-        if (!money.ok) return onInvalid('Valor inválido. Use, por exemplo, 1.234,56.');
-        if (!title.trim()) return onInvalid('Dê um título ao negócio.');
+        const money = parseMoney(tr, value);
+        if (!money.ok) return onInvalid(tr('sales.invalidValueUseForExample1'));
+        if (!title.trim()) return onInvalid(tr('sales.giveTheDealATitle'));
         const body = dealChanges(
           {
             title: deal.title,
@@ -320,22 +330,24 @@ function DealForm({
       }}
     >
       <label>
-        Título
+        {tr('common.title')}
         <input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
       </label>
       <label>
-        Valor (R$)
+        {tr('common.value')}
         <input
+          aria-describedby="deal-value-help"
           inputMode="decimal"
-          placeholder="0,00"
+          placeholder={tr('sales.n000')}
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />
+        <Hint id="deal-value-help">{tr('sales.inReais')}</Hint>
       </label>
       <label>
-        Responsável
+        {tr('sales.owner2')}
         <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
-          <option value="">Sem responsável</option>
+          <option value="">{tr('sales.noOwner')}</option>
           {options.map((u) => (
             <option key={u.id} value={u.id}>
               {u.name}
@@ -344,11 +356,11 @@ function DealForm({
         </select>
       </label>
       <label>
-        Previsão de fechamento
+        {tr('sales.expectedCloseDate2')}
         <input type="date" value={closeOn} onChange={(e) => setCloseOn(e.target.value)} />
       </label>
       <button type="submit" disabled={busy}>
-        Salvar
+        {tr('common.save')}
       </button>
     </form>
   );
@@ -361,9 +373,10 @@ function LostDialog({
   onClose: () => void;
   onConfirm: (reason: string) => Promise<void>;
 }) {
+  const tr = useT();
   const [reason, setReason] = useState('');
   return (
-    <Modal label="Marcar como perdido" onClose={onClose}>
+    <Modal label={tr('sales.markAsLost')} onClose={onClose}>
       <form
         className="deal-form"
         onSubmit={(e) => {
@@ -371,17 +384,23 @@ function LostDialog({
           void onConfirm(reason.trim());
         }}
       >
-        <h2>Marcar como perdido</h2>
+        <h2>{tr('sales.markAsLost')}</h2>
         <label>
-          Motivo (opcional)
-          <input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
+          {tr('sales.reason')}
+          <input
+            aria-describedby="lost-reason-help"
+            value={reason}
+            maxLength={200}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <Hint id="lost-reason-help">{tr('common.optional')}</Hint>
         </label>
         <div className="row-actions">
           <button type="submit" className="danger">
-            Marcar como perdido
+            {tr('sales.markAsLost')}
           </button>
           <button type="button" onClick={onClose}>
-            Cancelar
+            {tr('common.cancel')}
           </button>
         </div>
       </form>
@@ -390,6 +409,7 @@ function LostDialog({
 }
 
 function History({ dealId, version }: { dealId: string; version: number }) {
+  const tr = useT();
   const [items, setItems] = useState<DealActivity[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -414,22 +434,22 @@ function History({ dealId, version }: { dealId: string; version: number }) {
     setNext(r.nextCursor);
   }
 
-  if (failed) return <p className="error">Não foi possível carregar o histórico.</p>;
-  if (!items) return <p className="muted">Carregando…</p>;
-  if (items.length === 0) return <p className="empty">Nada ainda.</p>;
+  if (failed) return <p className="error">{tr('sales.couldntLoadTheHistory')}</p>;
+  if (!items) return <p className="muted">{tr('common.loading')}</p>;
+  if (items.length === 0) return <p className="empty">{tr('sales.nothingYet')}</p>;
   return (
     <>
       <ul className="activity">
         {items.map((a) => (
           <li key={a.id}>
-            <span>{dealActivityText(a)}</span>
-            <span className="muted nowrap">{dateLabel(a.createdAt)}</span>
+            <span>{dealActivityText(tr, a)}</span>
+            <span className="muted nowrap">{dateTimeText(tr, a.createdAt)}</span>
           </li>
         ))}
       </ul>
       {next && (
         <button type="button" onClick={() => void more()}>
-          Carregar mais
+          {tr('common.loadMore')}
         </button>
       )}
     </>

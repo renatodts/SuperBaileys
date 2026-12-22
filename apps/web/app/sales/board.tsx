@@ -10,14 +10,15 @@ import {
   type DealStatus,
   type FunnelCount,
   moneyLabel,
-  STATUS_FILTERS,
   salesErrorText,
   salesFilterCount,
   salesFiltersLabel,
+  statusFilters,
 } from '../../lib/sales';
 import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
+import { useT } from '../i18n';
 import { usePhone } from '../phone';
 import { ConfirmButton, ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
@@ -40,6 +41,7 @@ export function SalesBoard({
   /** The funnel a link opens (63-sales-pipelines criterion 5). */
   pipeline?: string | undefined;
 }) {
+  const tr = useT();
   const companies = [...me.companies].sort(
     (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
   );
@@ -54,11 +56,15 @@ export function SalesBoard({
   useEffect(() => {
     if (!contact || contact.label !== null) return;
     void api<{ name: string | null; phone: string | null }>(`/contacts/${contact.id}`)
-      .then((c) => setContact((x) => (x?.id === contact.id ? { ...x, label: personLabel(c) } : x)))
+      .then((c) =>
+        setContact((x) => (x?.id === contact.id ? { ...x, label: personLabel(tr, c) } : x)),
+      )
       .catch(() =>
-        setContact((x) => (x?.id === contact.id ? { ...x, label: 'contato indisponível' } : x)),
+        setContact((x) =>
+          x?.id === contact.id ? { ...x, label: tr('sales.contactUnavailable') } : x,
+        ),
       );
-  }, [contact]);
+  }, [contact, tr]);
   const [status, setStatus] = useState<DealStatus>('open');
   const [mine, setMine] = useState(false);
   const [q, setQ] = useState('');
@@ -166,7 +172,7 @@ export function SalesBoard({
           : b,
       );
     } catch {
-      setError('Não foi possível carregar mais negócios.');
+      setError(tr('sales.couldntLoadMoreDeals'));
     }
   }
 
@@ -188,7 +194,7 @@ export function SalesBoard({
     <>
       {companies.length > 1 && (
         <select
-          aria-label="Empresa"
+          aria-label={tr('common.company')}
           value={companyId}
           onChange={(e) => {
             setBoard(null);
@@ -205,8 +211,8 @@ export function SalesBoard({
         </select>
       )}
       <fieldset className="tabs status-filter">
-        <legend className="sr">Status</legend>
-        {STATUS_FILTERS.map((s) => (
+        <legend className="sr">{tr('common.status')}</legend>
+        {statusFilters(tr).map((s) => (
           <button
             key={s.id}
             type="button"
@@ -217,7 +223,7 @@ export function SalesBoard({
           </button>
         ))}
       </fieldset>
-      <Switch label="Meus negócios" checked={mine} onChange={setMine} />
+      <Switch label={tr('sales.myDeals')} checked={mine} onChange={setMine} />
     </>
   );
 
@@ -234,11 +240,11 @@ export function SalesBoard({
 
   const canManage = me.companies.some((c) => c.id === companyId && c.role === 'admin');
   const manage = [
-    { id: 'funnels', label: 'Funis', onSelect: () => setManaging(true) },
-    { id: 'stages', label: 'Editar etapas', onSelect: () => setEditing(true) },
+    { id: 'funnels', label: tr('sales.pipelines'), onSelect: () => setManaging(true) },
+    { id: 'stages', label: tr('sales.editStages'), onSelect: () => setEditing(true) },
     {
       id: 'fields',
-      label: 'Campos do negócio',
+      label: tr('sales.dealFields'),
       onSelect: () => {
         window.location.href = `/sales/fields?companyId=${companyId}`;
       },
@@ -251,13 +257,13 @@ export function SalesBoard({
       <main className="page sales">
         <div className="sales-head">
           <div>
-            <h1>Vendas</h1>
-            <p className="muted">Os negócios da empresa, etapa por etapa.</p>
+            <h1>{tr('sales.sales')}</h1>
+            <p className="muted">{tr('sales.theCompanysDealsStageByStage')}</p>
           </div>
           <div className="row-actions">
             {canManage &&
               (phone ? (
-                <Menu label="Mais opções" items={manage} />
+                <Menu label={tr('sales.moreOptions')} items={manage} />
               ) : (
                 manage.map((m) => (
                   <button key={m.id} type="button" onClick={m.onSelect}>
@@ -266,14 +272,14 @@ export function SalesBoard({
                 ))
               ))}
             <button type="button" className="primary" onClick={() => setCreating(true)}>
-              <Icon name="plus" size={16} /> Novo negócio
+              <Icon name="plus" size={16} /> {tr('sales.newDeal')}
             </button>
           </div>
         </div>
         <div className="contact-filters sales-filters">
           {funnels.length > 1 && (
             <select
-              aria-label="Funil"
+              aria-label={tr('sales.pipeline')}
               className="funnel-select"
               value={funnelId ?? funnels.find((p) => p.isDefault)?.id}
               onChange={(e) => openFunnel(e.target.value)}
@@ -287,8 +293,8 @@ export function SalesBoard({
           )}
           <input
             type="search"
-            aria-label="Buscar negócios"
-            placeholder="Buscar por título, contato ou telefone"
+            aria-label={tr('sales.searchDeals')}
+            placeholder={tr('sales.searchByTitleContactOrPhone')}
             value={q}
             maxLength={100}
             onChange={(e) => setQ(e.target.value)}
@@ -296,14 +302,14 @@ export function SalesBoard({
           {phone ? (
             <button type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(true)}>
               <Icon name="filter" size={16} />
-              {salesFiltersLabel(salesFilterCount({ status, mine }))}
+              {salesFiltersLabel(tr, salesFilterCount({ status, mine }))}
             </button>
           ) : (
             filterControls
           )}
           {contact && (
             <span className="chip contact-filter">
-              Contato: {contact.label ?? '…'}
+              {tr('sales.contactContact', { contact: contact.label ?? '…' })}
               <button
                 type="button"
                 className="link"
@@ -312,34 +318,38 @@ export function SalesBoard({
                   history.replaceState(null, '', `/sales?companyId=${companyId}`);
                 }}
               >
-                Limpar
+                {tr('sales.clear')}
               </button>
             </span>
           )}
         </div>
         {phone && (
-          <SidePanel open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filtros">
+          <SidePanel
+            open={filtersOpen}
+            onClose={() => setFiltersOpen(false)}
+            title={tr('sales.filters')}
+          >
             <div className="sales-filter-panel">{filterControls}</div>
           </SidePanel>
         )}
         <ErrorLine error={error} />
         {failed && (
           <p className="error" role="alert">
-            Não foi possível carregar o funil.{' '}
+            {tr('sales.couldntLoadThePipeline')}{' '}
             <button type="button" onClick={() => void loadRef.current()}>
-              Tentar de novo
+              {tr('common.tryAgain')}
             </button>
           </p>
         )}
         {!board && !failed && (
           <p className="muted" aria-busy="true">
-            Carregando…
+            {tr('common.loading')}
           </p>
         )}
         {board && (
           <section className="kanban" aria-label={board.pipeline.name} ref={kanban}>
             <p id="card-move-help" className="sr">
-              Arraste pela alça ou use Espaço e as setas para mover o negócio.
+              {tr('sales.dragByTheHandleOrUse')}
             </p>
             <p className="sr" aria-live="assertive">
               {cards.announce}
@@ -406,21 +416,22 @@ function Column({
   onBlur: (id: string, e: React.FocusEvent<HTMLButtonElement>) => void;
   onMore: () => void;
 }) {
+  const tr = useT();
   return (
     <section className="column" aria-label={stage.name}>
       <header>
         <h2>{stage.name}</h2>
         <span className="column-count">{stage.count}</span>
-        <span className="column-total">{moneyLabel(stage.valueCents)}</span>
+        <span className="column-total">{moneyLabel(tr, stage.valueCents)}</span>
       </header>
       <ol className="cards">
-        {stage.items.length === 0 && <li className="empty">Nenhum negócio</li>}
+        {stage.items.length === 0 && <li className="empty">{tr('sales.noDeals')}</li>}
         {stage.items.map((d) => (
           <li key={d.id} data-deal={d.id} className={dragging === d.id ? 'card dragging' : 'card'}>
             <button
               type="button"
               className="card-handle"
-              aria-label={`Mover ${d.title}`}
+              aria-label={tr('sales.moveD', { d: d.title })}
               aria-describedby="card-move-help"
               data-card-handle={d.id}
               ref={stopTouch}
@@ -438,7 +449,7 @@ function Column({
       </ol>
       {stage.hasMore && (
         <button type="button" className="more" onClick={onMore}>
-          Carregar mais
+          {tr('common.loadMore')}
         </button>
       )}
     </section>
@@ -460,6 +471,7 @@ function StageEditor({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const tr = useT();
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [names, setNames] = useState<Record<string, string>>({});
@@ -472,19 +484,21 @@ function StageEditor({
       return true;
     } catch (err) {
       setError(
-        err instanceof ApiError ? salesErrorText(err.code, err.body) : salesErrorText(undefined),
+        err instanceof ApiError
+          ? salesErrorText(tr, err.code, err.body)
+          : salesErrorText(tr, undefined),
       );
       return false;
     }
   }
 
   return (
-    <Modal label="Etapas do funil" title="Etapas do funil" onClose={onClose}>
+    <Modal label={tr('sales.pipelineStages')} title={tr('sales.pipelineStages')} onClose={onClose}>
       {board.pipelines.length > 1 && <p className="muted">{board.pipeline.name}</p>}
       {/* 41-base-components criteria 1-4: drag a handle (mouse, finger or keyboard), one move at a time */}
       <SortableList
         className="stage-list"
-        label="Etapas do funil"
+        label={tr('sales.pipelineStages')}
         items={board.stages}
         getId={(s) => s.id}
         getLabel={(s) => s.name}
@@ -495,7 +509,7 @@ function StageEditor({
           <>
             {handle}
             <input
-              aria-label={`Nome da etapa ${s.name}`}
+              aria-label={tr('sales.nameOfTheStageS', { s: s.name })}
               value={names[s.id] ?? s.name}
               maxLength={40}
               onChange={(e) => setNames({ ...names, [s.id]: e.target.value })}
@@ -511,8 +525,8 @@ function StageEditor({
               }}
             />
             <ConfirmButton
-              label="Excluir"
-              question={`Excluir a etapa "${s.name}"? Só é possível sem negócios nela.`}
+              label={tr('common.delete')}
+              question={tr('sales.deleteTheStageSItIs', { s: s.name })}
               onConfirm={async () => {
                 await run(() => api(`/stages/${s.id}`, { method: 'DELETE' }));
               }}
@@ -534,10 +548,10 @@ function StageEditor({
         }}
       >
         <label>
-          Nova etapa
+          {tr('sales.newStage')}
           <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
         </label>
-        <button type="submit">Adicionar</button>
+        <button type="submit">{tr('sales.add')}</button>
       </form>
       <ErrorLine error={error} />
     </Modal>

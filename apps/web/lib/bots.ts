@@ -3,6 +3,8 @@
 
 import type { ToolLine } from './ai';
 import { cleanDeal, type SimDeal } from './deal-step';
+import type { Translate } from './i18n';
+import { httpFailure } from './server-text';
 
 export type EntryMode = 'always' | 'off_hours' | 'after_minutes';
 
@@ -197,6 +199,7 @@ export interface SimHttpCall {
   sent: boolean;
   ok: boolean;
   status?: number;
+  code?: string;
   message?: string;
   durationMs: number;
   saved: Record<string, string>;
@@ -206,56 +209,62 @@ export interface SimHttpCall {
 export type SimHttpResult = SimResult & { call: SimHttpCall };
 
 /** "GET api.loja.com: 200 em 120 ms" */
-export function httpCallText(c: SimHttpCall): string {
+export function httpCallText(tr: Translate, c: SimHttpCall): string {
   const what = `${c.method} ${c.site}`;
-  if (c.ok && !c.sent) return `${what}: resposta simulada`;
-  if (c.message) return `${what}: ${c.message}`;
-  return `${what}: ${c.status ?? 'ok'} em ${c.durationMs} ms`;
+  if (c.ok && !c.sent) return tr('bots.whatSimulatedResponse', { what });
+  if (!c.ok) return `${what}: ${httpFailure(tr, c)}`;
+  return tr('bots.whatStatusInDurationmsMs', {
+    what,
+    status: c.status ?? 'ok',
+    durationMs: c.durationMs,
+  });
 }
 
-export const ENTRY_LABEL: Record<EntryMode, string> = {
-  always: 'Sempre',
-  off_hours: 'Só fora do horário de atendimento',
-  after_minutes: 'Após X minutos sem resposta humana',
-};
+export const entryLabels = (tr: Translate): Record<EntryMode, string> => ({
+  always: tr('bots.always'),
+  off_hours: tr('bots.onlyOutsideBusinessHours'),
+  after_minutes: tr('bots.afterXMinutesWithoutAHuman'),
+});
 
-export const STEP_LABEL: Record<StepType, string> = {
-  message: 'Mensagem',
-  menu: 'Menu',
-  question: 'Pergunta',
-  condition: 'Condição',
-  tag: 'Etiqueta',
-  handoff: 'Transferir para atendente',
-  end: 'Encerrar',
-  ai: 'Chat com IA',
-  bridge: 'Ir para outro bot',
-  http: 'Requisição HTTP',
-  deal: 'Negócio',
-};
+export const stepLabels = (tr: Translate): Record<StepType, string> => ({
+  message: tr('bots.message'),
+  menu: tr('bots.menu'),
+  question: tr('common.question'),
+  condition: tr('bots.condition'),
+  tag: tr('common.tag'),
+  handoff: tr('bots.transferToAttendant'),
+  end: tr('bots.end'),
+  ai: tr('bots.aiChat'),
+  bridge: tr('bots.goToAnotherBot'),
+  http: tr('bots.httpRequest'),
+  deal: tr('bots.deal'),
+});
 
 /** Words of the end reasons (criterion 31); the api writes the codes. */
-export const END_REASON: Record<string, string> = {
-  handoff: 'transferiu para atendente',
-  customer_asked: 'cliente pediu atendente',
-  limit: 'limite de mensagens',
-  human: 'atendente assumiu',
-  flow_changed: 'fluxo alterado',
-  agent_off: 'agente desligado',
-  invalid_answer: 'respostas inválidas',
-  loop: 'laço no fluxo',
-  end: 'encerrou o atendimento',
-  idle: 'cliente sem resposta',
-  conversation_off: 'bot desligado na conversa',
-  ai_error: 'a IA não respondeu',
-  ai_budget: 'limite de tokens da IA',
-  http_error: 'a requisição HTTP falhou',
-};
+export const endReasons = (tr: Translate): Record<string, string> => ({
+  handoff: tr('bots.transferredToAnAttendant'),
+  customer_asked: tr('bots.customerAskedForAnAttendant'),
+  limit: tr('bots.messageLimit'),
+  human: tr('bots.attendantTookOver'),
+  flow_changed: tr('bots.flowChanged'),
+  agent_off: tr('bots.agentTurnedOff'),
+  invalid_answer: tr('bots.invalidAnswers'),
+  loop: tr('bots.loopInTheFlow'),
+  end: tr('bots.endedTheService'),
+  idle: tr('bots.customerDidntAnswer'),
+  conversation_off: tr('bots.botTurnedOffInTheConversation'),
+  ai_error: tr('bots.theAiDidntAnswer'),
+  ai_budget: tr('bots.aiTokenLimit'),
+  http_error: tr('bots.theHttpRequestFailed'),
+});
 
 /** A row of "Bots > Relatórios" (33-bot-fixes-reports S3); `GET /bot-reports` computes it. */
 export interface BotReportRow {
   agentId: string | null;
   name: string;
   deleted: boolean;
+  /** Not even its name is left. */
+  unnamed?: boolean;
   runs: number;
   finished: number;
   handedOff: number;
@@ -277,14 +286,14 @@ export interface BotReport {
 }
 
 /** The report's columns, in order, with their Portuguese headers (criterion 18). */
-export const REPORT_COLUMNS: { key: keyof BotReportRow; label: string }[] = [
-  { key: 'runs', label: 'Execuções' },
-  { key: 'finished', label: 'Concluídas' },
-  { key: 'handedOff', label: 'Transferidas' },
-  { key: 'failed', label: 'Sem resposta ou erro' },
-  { key: 'human', label: 'Atendente assumiu' },
-  { key: 'stopped', label: 'Interrompidas' },
-  { key: 'active', label: 'Em andamento' },
+export const reportColumns = (tr: Translate): { key: keyof BotReportRow; label: string }[] => [
+  { key: 'runs', label: tr('bots.runs') },
+  { key: 'finished', label: tr('bots.completed') },
+  { key: 'handedOff', label: tr('bots.transferred') },
+  { key: 'failed', label: tr('bots.noAnswerOrError') },
+  { key: 'human', label: tr('bots.attendantTookOver2') },
+  { key: 'stopped', label: tr('bots.interrupted') },
+  { key: 'active', label: tr('bots.inProgress') },
 ];
 
 /** "01/12/2026" from `2026-12-01`. */
@@ -294,47 +303,44 @@ export function dayLabel(iso: string): string {
 }
 
 /** The end reasons of a row with their words, most first (criterion 20). */
-export function reasonLines(row: BotReportRow): { reason: string; text: string; n: number }[] {
+export function reasonLines(
+  tr: Translate,
+  row: BotReportRow,
+): { reason: string; text: string; n: number }[] {
   return Object.entries(row.reasons)
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .map(([reason, n]) => ({ reason, text: END_REASON[reason] ?? reason, n }));
+    .map(([reason, n]) => ({ reason, text: endReasons(tr)[reason] ?? reason, n }));
 }
 
-export const PROBLEM_TEXT: Record<string, string> = {
-  invalid_shape: 'Passo incompleto.',
-  missing_start: 'Escolha o passo de início.',
-  missing_step: '"Vai para" aponta para um passo que não existe.',
-  invalid_step_id: 'Nome de passo inválido.',
-  too_many_steps: 'O fluxo pode ter no máximo 100 passos.',
-  no_steps: 'Adicione pelo menos um passo.',
-  text_too_long: 'O texto pode ter no máximo 4096 caracteres.',
-  empty_text: 'Escreva o texto deste passo.',
-  invalid_options: 'O menu precisa de 1 a 10 opções, cada uma com até 60 caracteres.',
-  invalid_condition: 'Complete a condição.',
-  invalid_variable: 'Nome de variável inválido.',
-  invalid_ai_step:
-    'Escolha o objetivo (até 2000 caracteres) e um máximo de respostas da IA entre 1 e 50.',
-  invalid_route:
-    'Cada rota precisa de um nome com letras minúsculas, números e _ (não "atendente" nem "sem_decisao"), único, com "Quando usar" de até 300 caracteres e até 5 campos; no máximo 10 rotas.',
-  missing_agent: 'Escolha um agente de IA desta empresa.',
-  missing_flow: 'Escolha outro fluxo desta empresa.',
-  missing_tag: 'Escolha uma etiqueta que exista.',
-  missing_field: 'Escolha um campo que exista.',
-  invalid_http_url:
-    'Use um endereço que comece com https:// e o site do sistema, sem usuário e senha, com até 2.000 caracteres. Variáveis só valem depois do site.',
-  invalid_http_body: 'O corpo precisa ser um JSON válido com até 8.000 caracteres.',
-  invalid_http_header:
-    'Confira os cabeçalhos: algum nome é inválido, repetido ou reservado. Para chaves e senhas, use uma credencial.',
-  invalid_http_save:
-    'Confira "Salvar da resposta": use campos como pedido.status e variáveis com letras minúsculas, números e _, sem repetir.',
-  missing_credential: 'Escolha uma credencial que exista.',
-  credential_host: 'A credencial é de outro sistema. Escolha a do site do endereço.',
-  invalid_deal_step:
-    'Escreva o título do negócio. Cada texto pode ter até 500 caracteres e cada orientação para a IA, até 200.',
-  missing_stage: 'Escolha uma etapa do funil que exista.',
-  missing_pipeline: 'Escolha um funil que exista.',
-};
+export const problemTexts = (tr: Translate): Record<string, string> => ({
+  invalid_shape: tr('bots.incompleteStep'),
+  missing_start: tr('bots.chooseTheStartingStep'),
+  missing_step: tr('bots.goesToPointsToAStep'),
+  invalid_step_id: tr('bots.invalidStepName'),
+  too_many_steps: tr('bots.theFlowCanHaveAtMost'),
+  no_steps: tr('bots.addAtLeastOneStep'),
+  text_too_long: tr('bots.theTextCanHaveAtMost'),
+  empty_text: tr('bots.writeTheTextOfThisStep'),
+  invalid_options: tr('bots.theMenuNeeds1To10'),
+  invalid_condition: tr('bots.completeTheCondition'),
+  invalid_variable: tr('bots.invalidVariableName'),
+  invalid_ai_step: tr('bots.enterTheGoalUpTo2000'),
+  invalid_route: tr('bots.eachRouteNeedsAUniqueName'),
+  missing_agent: tr('bots.chooseOneOfThisCompanysAi'),
+  missing_flow: tr('bots.chooseAnotherFlowOfThisCompany'),
+  missing_tag: tr('bots.chooseATagThatExists'),
+  missing_field: tr('bots.chooseAFieldThatExists'),
+  invalid_http_url: tr('bots.useAnAddressThatStartsWith'),
+  invalid_http_body: tr('bots.theBodyMustBeValidJson'),
+  invalid_http_header: tr('bots.checkTheHeadersANameIs'),
+  invalid_http_save: tr('bots.checkSaveFromTheResponseUse'),
+  missing_credential: tr('bots.chooseACredentialThatExists'),
+  credential_host: tr('bots.theCredentialBelongsToAnotherSystem'),
+  invalid_deal_step: tr('bots.writeTheDealTitleEachText'),
+  missing_stage: tr('bots.chooseAPipelineStageThatExists'),
+  missing_pipeline: tr('bots.chooseAPipelineThatExists'),
+});
 
 /** Route names as the model sees them (`route_<name>`): lower case, digits and `_`. */
 export const ROUTE_NAME = /^[a-z][a-z0-9_]{0,29}$/;
@@ -350,14 +356,14 @@ export function parseFields(input: string): { name: string }[] {
 
 export const fieldsText = (r: AiRoute) => (r.fields ?? []).map((f) => f.name).join(', ');
 
-export const WEEKDAYS: { key: string; label: string }[] = [
-  { key: '1', label: 'Segunda' },
-  { key: '2', label: 'Terça' },
-  { key: '3', label: 'Quarta' },
-  { key: '4', label: 'Quinta' },
-  { key: '5', label: 'Sexta' },
-  { key: '6', label: 'Sábado' },
-  { key: '0', label: 'Domingo' },
+export const weekdays = (tr: Translate): { key: string; label: string }[] => [
+  { key: '1', label: tr('bots.monday') },
+  { key: '2', label: tr('bots.tuesday') },
+  { key: '3', label: tr('bots.wednesday') },
+  { key: '4', label: tr('bots.thursday') },
+  { key: '5', label: tr('bots.friday') },
+  { key: '6', label: tr('bots.saturday') },
+  { key: '0', label: tr('bots.sunday') },
 ];
 
 /** "08:00-12:00, 13:00-18:00" -> ranges; null when a range is malformed. Empty = closed. */
@@ -379,14 +385,14 @@ export function parseRanges(input: string): string[] | null {
 export const rangesText = (r: string[] | undefined) => (r ?? []).join(', ');
 
 /** The one opening-hours error (48-screen-layout PO condition 2). */
-export const HOURS_FORMAT_TEXT = 'Use o formato 08:00-18:00.';
+export const hoursFormatText = (tr: Translate) => tr('bots.useTheFormat080018');
 
 /** At most four ranges a day (the limit of `parseRanges`). */
 export const RANGES_MAX = 4;
 
 /** The error of one opening-hours chip, or null when it is a valid range (criterion 8). */
-export function rangeError(label: string): string | null {
-  return parseRanges(label)?.length === 1 ? null : HOURS_FORMAT_TEXT;
+export function rangeError(tr: Translate, label: string): string | null {
+  return parseRanges(label)?.length === 1 ? null : hoursFormatText(tr);
 }
 
 /** "atendente, humano" -> trimmed, deduplicated keywords. */
@@ -566,43 +572,45 @@ export function resolveChoice(
 
 /** Why the bot cannot answer this conversation right now (criterion 12a), or null. */
 export function botBlockedText(
+  tr: Translate,
   bot: { available: boolean; contactDisabled: boolean },
   ownerType: 'none' | 'user' | 'bot',
 ): string | null {
-  if (!bot.available) return 'Nenhum bot ativo neste número.';
-  if (bot.contactDisabled) return 'O contato está marcado como Não usar bot.';
-  if (ownerType === 'user') return 'Um atendente está com a conversa.';
+  if (!bot.available) return tr('bots.noActiveBotOnThisNumber');
+  if (bot.contactDisabled) return tr('bots.theContactIsMarkedAsDont');
+  if (ownerType === 'user') return tr('bots.anAttendantHasThisConversation');
   return null;
 }
 
-export const BOT_ON_RESOLVE_LABEL: Record<'ask' | 'on' | 'off', string> = {
-  ask: 'Perguntar',
-  on: 'Sempre ligar o bot',
-  off: 'Sempre desligar o bot',
-};
+export const botOnResolveLabels = (tr: Translate): Record<'ask' | 'on' | 'off', string> => ({
+  ask: tr('bots.ask'),
+  on: tr('bots.alwaysTurnTheBotOn'),
+  off: tr('bots.alwaysTurnTheBotOff'),
+});
 
-export function entrySummary(e: AgentEntry): string {
-  if (e.mode === 'after_minutes') return `Após ${e.minutes ?? 5} min sem resposta humana`;
-  return ENTRY_LABEL[e.mode];
+export function entrySummary(tr: Translate, e: AgentEntry): string {
+  if (e.mode === 'after_minutes')
+    return tr('bots.afterMinutesMinWithoutAHuman', { minutes: e.minutes ?? 5 });
+  return entryLabels(tr)[e.mode];
 }
 
-export function botErrorText(code: string | undefined): string {
+export function botErrorText(tr: Translate, code: string | undefined): string {
   switch (code) {
     case 'invalid_flow':
-      return 'O fluxo tem problemas: veja os passos marcados.';
+      return tr('bots.theFlowHasProblemsSeeThe');
     case 'invalid_reentry':
-      return 'Informe de 1 a 168 horas, em número inteiro.';
+      return tr('bots.enter1To168HoursAs');
     case 'invalid_reply_delay':
-      return 'Informe a espera de 1 a 120 segundos, em número inteiro, com o início menor ou igual ao fim.';
+      return tr('bots.enterAWaitOf1To');
     case 'limit_reached':
-      return 'A empresa já tem 20 agentes.';
+      return tr('bots.theCompanyAlreadyHas20Agents');
     case 'forbidden':
-      return 'Só administradores da empresa podem alterar bots.';
+      return tr('bots.onlyCompanyAdminsCanChangeBots');
     case 'not_found':
-      return 'Agente não encontrado.';
+      return tr('bots.agentNotFound');
     case 'invalid_request':
-      return 'Confira os campos: algum valor é inválido.';
+      return tr('common.checkTheFieldsAValueIs');
     default:
-      return 'Não foi possível salvar. Tente de novo.';
+      return tr('common.couldntSaveTryAgain');
   }
 }

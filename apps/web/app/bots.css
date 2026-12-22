@@ -17,6 +17,10 @@
   gap: 14px 18px;
   align-items: end;
 }
+/* with a hint under a field, the row lines up by its labels */
+.bot-grid:has(> label > small) {
+  align-items: start;
+}
 .bot-grid .wide {
   grid-column: 1 / -1;
 }

@@ -1,4 +1,9 @@
 import { type FieldDef, type FieldType, fieldValueLabel } from './crm';
+import { numberText, storedDayText } from './dates';
+import type { Translate } from './i18n';
+import { decimalMark, plainNumber } from './i18n/numbers';
+import { joinNames } from './join-names';
+import { yesNoText } from './server-text';
 
 // Sales funnel (09-sales) browser-side types and presentation helpers. Rules stay in the api.
 
@@ -85,10 +90,10 @@ export interface DealActivity {
   createdAt: string;
 }
 
-export const STATUS_FILTERS: { id: DealStatus; label: string }[] = [
-  { id: 'open', label: 'Abertos' },
-  { id: 'won', label: 'Ganhos' },
-  { id: 'lost', label: 'Perdidos' },
+export const statusFilters = (tr: Translate): { id: DealStatus; label: string }[] => [
+  { id: 'open', label: tr('sales.open') },
+  { id: 'won', label: tr('sales.won') },
+  { id: 'lost', label: tr('sales.lost') },
 ];
 
 /** Filters that differ from the board's default (open deals of everyone), for "Filtros · n" (48-screen-layout 20). */
@@ -96,30 +101,31 @@ export function salesFilterCount(f: { status: DealStatus; mine: boolean }): numb
   return (f.status !== 'open' ? 1 : 0) + (f.mine ? 1 : 0);
 }
 
-export const salesFiltersLabel = (n: number) => (n > 0 ? `Filtros · ${n}` : 'Filtros');
+export const salesFiltersLabel = (tr: Translate, n: number) =>
+  n > 0 ? tr('sales.filtersN', { n }) : tr('sales.filters');
 
-export const DEAL_STATUS_LABEL: Record<DealStatus, string> = {
-  open: 'Aberto',
-  won: 'Ganho',
-  lost: 'Perdido',
-};
+export const dealStatusLabels = (tr: Translate): Record<DealStatus, string> => ({
+  open: tr('sales.open2'),
+  won: tr('sales.won2'),
+  lost: tr('sales.lost2'),
+});
 
 export const VALUE_MAX_CENTS = 99_999_999_999;
 
-const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-
 /** "R$ 1.234,56" (criterion 3); no value shows a dash. */
-export function moneyLabel(cents: number | null): string {
+export function moneyLabel(tr: Translate, cents: number | null): string {
   if (cents === null) return '—';
-  return brl.format(cents / 100).replace(/\u00a0/g, ' ');
+  return numberText(tr, cents / 100, { style: 'currency', currency: 'BRL' });
 }
 
 /** The value as typed in the form: "1234,56", or '' for none. */
-export function moneyInput(cents: number | null): string {
+export function moneyInput(tr: Translate, cents: number | null): string {
   if (cents === null) return '';
   const reais = Math.floor(cents / 100);
   const rest = cents % 100;
-  return rest === 0 ? String(reais) : `${reais},${String(rest).padStart(2, '0')}`;
+  return rest === 0
+    ? String(reais)
+    : `${reais}${decimalMark(tr.locale)}${String(rest).padStart(2, '0')}`;
 }
 
 /**
@@ -127,12 +133,15 @@ export function moneyInput(cents: number | null): string {
  * and "R$ 1.234,56" are 123456; '' is null (no value); anything else (three decimals, a
  * negative, letters, over R$ 999.999.999,99) is an error.
  */
-export function parseMoney(raw: string): { ok: true; cents: number | null } | { ok: false } {
+export function parseMoney(
+  tr: Translate,
+  raw: string,
+): { ok: true; cents: number | null } | { ok: false } {
   const s = raw.replace(/^\s*R\$\s*/i, '').trim();
   if (s === '') return { ok: true, cents: null };
-  const m = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/.exec(s);
+  const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(plainNumber(s, tr.locale) ?? '');
   if (!m) return { ok: false };
-  const reais = Number((m[1] ?? '').replace(/\./g, ''));
+  const reais = Number(m[1]);
   const frac = (m[2] ?? '').padEnd(2, '0');
   const cents = reais * 100 + Number(frac || '0');
   if (!Number.isSafeInteger(cents) || cents > VALUE_MAX_CENTS) return { ok: false };
@@ -140,12 +149,15 @@ export function parseMoney(raw: string): { ok: true; cents: number | null } | { 
 }
 
 /** "28/02/2027" of a stored day. */
-export const dayLabel = (day: string): string => day.split('-').reverse().join('/');
+export const dayLabel = (tr: Translate, day: string): string => storedDayText(tr, day);
 
 /** The expected close date in words, also when it has passed (63-sales-pipelines criterion 9). */
-export const closeDateLabel = (d: { expectedCloseOn: string | null; late: boolean }): string =>
+export const closeDateLabel = (
+  tr: Translate,
+  d: { expectedCloseOn: string | null; late: boolean },
+): string =>
   d.expectedCloseOn
-    ? `${d.late ? 'Atrasado, previsto para' : 'Previsão:'} ${dayLabel(d.expectedCloseOn)}`
+    ? `${d.late ? tr('sales.lateExpectedOn') : tr('sales.expectedOn')} ${dayLabel(tr, d.expectedCloseOn)}`
     : '';
 
 /** "Pós-venda · Novo", or the stage alone in a company with one funnel (criterion 7). */
@@ -174,142 +186,187 @@ export function keepPlace(
   return { pipelineId: p?.id ?? '', stageId: s?.id ?? '' };
 }
 
-const statusWord = (s: unknown) =>
-  s === 'won' ? 'ganho' : s === 'lost' ? 'perdido' : s === 'open' ? 'aberto' : String(s);
+const statusWord = (tr: Translate, s: unknown) =>
+  s === 'won'
+    ? tr('sales.won3')
+    : s === 'lost'
+      ? tr('sales.lost3')
+      : s === 'open'
+        ? tr('sales.open3')
+        : String(s);
 
-const FIELD_LABEL: Record<string, string> = {
-  title: 'título',
-  valueCents: 'valor',
-  owner: 'responsável',
-  conversation: 'conversa',
-  lostReason: 'motivo da perda',
-  expectedCloseOn: 'previsão de fechamento',
-};
+const fieldLabels = (tr: Translate): Record<string, string> => ({
+  title: tr('sales.title'),
+  valueCents: tr('sales.value'),
+  owner: tr('sales.owner'),
+  conversation: tr('sales.conversation'),
+  lostReason: tr('sales.reasonForLoss'),
+  expectedCloseOn: tr('sales.expectedCloseDate'),
+});
 
-function changeValue(field: string, v: unknown): string {
-  if (v === null || v === undefined || v === '') return 'vazio';
-  if (field === 'valueCents') return moneyLabel(Number(v));
-  if (field === 'conversation') return 'conversa';
-  if (field === 'expectedCloseOn') return dayLabel(String(v));
+function changeValue(tr: Translate, field: string, v: unknown): string {
+  if (v === null || v === undefined || v === '') return tr('common.empty');
+  if (field === 'valueCents') return moneyLabel(tr, Number(v));
+  if (field === 'conversation') return tr('sales.conversation');
+  if (field === 'expectedCloseOn') return dayLabel(tr, String(v));
   return String(v);
 }
 
 /** The value of one of the company's own deal fields, as text, whatever its options are now. */
-function fieldText(type: FieldType, v: unknown): string {
-  if (typeof v === 'string' && type !== 'date') return v || 'vazio';
-  return fieldValueLabel({ type, options: [] } as unknown as FieldDef, v) || 'vazio';
+function fieldText(tr: Translate, type: FieldType, v: unknown): string {
+  if (type === 'boolean' && v) return yesNoText(tr, String(v));
+  if (typeof v === 'string' && type !== 'date') return v || tr('common.empty');
+  return fieldValueLabel(tr, { type, options: [] } as unknown as FieldDef, v) || tr('common.empty');
 }
 
 /** One history line in Portuguese (criterion 22). */
-export function dealActivityText(a: DealActivity): string {
+export function dealActivityText(tr: Translate, a: DealActivity): string {
   const d = a.detail;
   switch (a.action) {
     case 'deal.create':
-      return `${a.actorName} criou o negócio em ${String(d.stage ?? '')}${d.pipeline ? ` (funil ${String(d.pipeline)})` : ''}`;
+      return tr('sales.actornameCreatedTheDealInStage', {
+        actorName: a.actorName,
+        stage: String(d.stage ?? ''),
+        pipeline: d.pipeline ? tr('sales.pipelinePipeline', { pipeline: String(d.pipeline) }) : '',
+      });
     case 'deal.move':
       return d.toPipeline
-        ? `${a.actorName} moveu de ${String(d.from ?? '')} (funil ${String(d.fromPipeline ?? '')}) para ${String(d.to ?? '')} (funil ${String(d.toPipeline)})`
-        : `${a.actorName} moveu de ${String(d.from ?? '')} para ${String(d.to ?? '')}`;
+        ? tr('sales.actornameMovedItFromFromPipeline', {
+            actorName: a.actorName,
+            from: String(d.from ?? ''),
+            fromPipeline: String(d.fromPipeline ?? ''),
+            to: String(d.to ?? ''),
+            toPipeline: String(d.toPipeline),
+          })
+        : tr('sales.actornameMovedItFromFromTo', {
+            actorName: a.actorName,
+            from: String(d.from ?? ''),
+            to: String(d.to ?? ''),
+          });
     case 'deal.status': {
-      if (d.to === 'open') return `${a.actorName} reabriu o negócio`;
+      if (d.to === 'open') return tr('sales.actornameReopenedTheDeal', { actorName: a.actorName });
       const reason = d.reason ? `: ${String(d.reason)}` : '';
-      return `${a.actorName} marcou como ${statusWord(d.to)}${reason}`;
+      return tr('sales.actornameMarkedItAsStatuswordReason', {
+        actorName: a.actorName,
+        statusWord: statusWord(tr, d.to),
+        reason,
+      });
     }
     case 'deal.update': {
       // a field of the company, by its label and in quotes: never read as a built-in one (63, 13)
       if (typeof d.field === 'string') {
-        const show = (v: unknown) => fieldText(d.type as FieldType, v);
-        return `${a.actorName} alterou o campo "${d.field}" de ${show(d.from)} para ${show(d.to)}`;
+        const show = (v: unknown) => fieldText(tr, d.type as FieldType, v);
+        return tr('sales.actornameChangedTheFieldFieldFrom', {
+          actorName: a.actorName,
+          field: d.field,
+          show: show(d.from),
+          show2: show(d.to),
+        });
       }
       const changes = (d.changes ?? {}) as Record<string, { from: unknown; to: unknown }>;
-      const parts = Object.entries(changes).map(
-        ([k, c]) =>
-          `${FIELD_LABEL[k] ?? k} de ${changeValue(k, c.from)} para ${changeValue(k, c.to)}`,
+      const parts = Object.entries(changes).map(([k, c]) =>
+        tr('sales.fieldlabelFromChangevalueToChangevalue2', {
+          fieldlabel: fieldLabels(tr)[k] ?? k,
+          changeValue: changeValue(tr, k, c.from),
+          changeValue2: changeValue(tr, k, c.to),
+        }),
       );
-      return `${a.actorName} alterou ${parts.join('; ')}`;
+      return tr('sales.actornameChangedParts', { actorName: a.actorName, parts: parts.join('; ') });
     }
     case 'deal.delete':
-      return `${a.actorName} excluiu o negócio`;
+      return tr('sales.actornameDeletedTheDeal', { actorName: a.actorName });
     default:
       return `${a.actorName}: ${a.action}`;
   }
 }
 
 /** "2 negócios abertos, 1 ganho e 3 perdidos", without the zeros. */
-export function dealCountsText(n: { open?: unknown; won?: unknown; lost?: unknown }): string {
-  const parts = (
-    [
-      [Number(n.open ?? 0), 'aberto'],
-      [Number(n.won ?? 0), 'ganho'],
-      [Number(n.lost ?? 0), 'perdido'],
-    ] as const
-  ).filter(([count]) => count > 0);
-  return parts
-    .map(([count, word], i) => {
-      const plural = count === 1 ? '' : 's';
-      return `${count} ${i === 0 ? `negócio${plural} ` : ''}${word}${plural}`;
-    })
-    .join(', ')
-    .replace(/, ([^,]*)$/, ' e $1');
+export function dealCountsText(
+  tr: Translate,
+  n: { open?: unknown; won?: unknown; lost?: unknown },
+): string {
+  const open = Number(n.open ?? 0);
+  const won = Number(n.won ?? 0);
+  const lost = Number(n.lost ?? 0);
+  // the first part names what is counted: "2 open deals, 1 won and 3 lost"
+  const wonText =
+    open > 0
+      ? `${won} ${won === 1 ? tr('sales.won3') : 'ganhos'}`
+      : `${won} ${won === 1 ? tr('sales.wonDeal') : tr('sales.wonDeals')}`;
+  const lostText =
+    open > 0 || won > 0
+      ? `${lost} ${lost === 1 ? tr('sales.lost3') : 'perdidos'}`
+      : `${lost} ${lost === 1 ? tr('sales.lostDeal') : tr('sales.lostDeals')}`;
+  return joinNames(tr, [
+    ...(open > 0 ? [`${open} ${open === 1 ? tr('sales.openDeal') : tr('sales.openDeals')}`] : []),
+    ...(won > 0 ? [wonText] : []),
+    ...(lost > 0 ? [lostText] : []),
+  ]);
 }
 
 /** What the question before a funnel's deletion says (63-sales-pipelines criterion 4a). */
-export function deleteFunnelText(name: string, flows: string[]): string {
+export function deleteFunnelText(tr: Translate, name: string, flows: string[]): string {
   const used =
-    flows.length > 0 ? ` Bots que criam negócios nele: ${flows.join(', ')}. Revise-os depois.` : '';
-  return `Excluir o funil "${name}" e as etapas dele?${used}`;
+    flows.length > 0 ? tr('sales.botsThatCreateDealsInIt', { flows: flows.join(', ') }) : '';
+  return tr('sales.deleteThePipelineNameAndIts', { name, used });
 }
 
 /** The api's error codes as the funnel screens show them. */
-export function salesErrorText(code: string | undefined, body?: Record<string, unknown>): string {
+export function salesErrorText(
+  tr: Translate,
+  code: string | undefined,
+  body?: Record<string, unknown>,
+): string {
   switch (code) {
     case 'invalid_owner':
-      return 'Escolha um responsável que atende esta empresa.';
+      return tr('sales.chooseAnOwnerWhoServesThis');
     case 'invalid_conversation':
-      return 'A conversa não é deste contato.';
+      return tr('sales.theConversationIsntFromThisContact');
     case 'invalid_stage':
     case 'stage_gone':
-      return 'Essa etapa não existe mais. Escolha outra.';
+      return tr('sales.thisStageNoLongerExistsChoose');
     case 'invalid_pipeline':
     case 'pipeline_not_found':
-      return 'Esse funil não existe mais. Escolha outro.';
+      return tr('sales.thisPipelineNoLongerExistsChoose');
     case 'pipeline_exists':
-      return 'Já existe um funil com esse nome.';
+      return tr('sales.aPipelineWithThisNameAlready');
     case 'default_pipeline':
-      return 'O funil padrão não pode ser excluído. Escolha outro como padrão antes.';
+      return tr('sales.theDefaultPipelineCantBeDeleted');
     case 'pipeline_not_empty':
-      return `Este funil tem ${dealCountsText(body ?? {})}. Mova ou exclua esses negócios antes de excluir o funil.`;
+      return tr('sales.thisPipelineHasDealcountsMoveOr', {
+        dealCounts: dealCountsText(tr, body ?? {}),
+      });
     case 'invalid_field':
-      return `Valor inválido em ${String(body?.label ?? body?.key ?? 'um campo')}.`;
+      return tr('sales.invalidValueInBody', {
+        body: String(body?.label ?? body?.key ?? tr('sales.aField')),
+      });
     case 'field_exists':
-      return 'Já existe um campo com essa chave nesta empresa.';
+      return tr('sales.aFieldWithThisKeyAlready');
     case 'invalid_transition':
-      return 'Reabra o negócio antes de mudar o resultado.';
+      return tr('sales.reopenTheDealBeforeChangingIts');
     case 'stage_exists':
-      return 'Já existe uma etapa com esse nome.';
+      return tr('sales.aStageWithThisNameAlready');
     case 'stage_not_empty': {
       const n = Number(body?.count ?? 0);
-      return n === 1
-        ? 'Mova o negócio desta etapa antes de excluí-la.'
-        : `Mova os ${n} negócios desta etapa antes de excluí-la.`;
+      return n === 1 ? tr('sales.moveTheDealOutOfThis') : tr('sales.moveTheNDealsOfThis', { n });
     }
     case 'last_stage':
-      return 'O funil precisa de pelo menos uma etapa.';
+      return tr('sales.thePipelineNeedsAtLeastOne');
     // 41-base-components criterion 4 (AD-057)
     case 'order_changed':
-      return 'A lista mudou enquanto você movia o item. Confira a ordem e tente de novo.';
+      return tr('sales.theListChangedWhileYouWere');
     case 'limit_reached':
-      if (body?.limit === 'pipelines') return 'A empresa já tem o máximo de 10 funis.';
-      if (body?.limit === 'fields') return 'Limite de 50 campos por empresa atingido.';
-      return 'O funil já tem o máximo de 20 etapas.';
+      if (body?.limit === 'pipelines') return tr('sales.theCompanyAlreadyHasTheMaximum');
+      if (body?.limit === 'fields') return tr('sales.limitOf50FieldsPerCompany');
+      return tr('sales.thePipelineAlreadyHasTheMaximum');
     case 'forbidden':
-      return 'Só administradores podem fazer isso.';
+      return tr('sales.onlyAdminsCanDoThis');
     case 'not_found':
-      return 'Não encontrado. Ele pode ter sido excluído.';
+      return tr('sales.notFoundItMayHaveBeen');
     case 'invalid_request':
-      return 'Confira os dados e tente de novo.';
+      return tr('sales.checkTheDataAndTryAgain');
     default:
-      return 'Algo deu errado. Tente de novo.';
+      return tr('common.somethingWentWrongTryAgain');
   }
 }
 
@@ -334,8 +391,8 @@ export function dealChanges(
 }
 
 /** A card drop the api refused (48-screen-layout criterion 34). */
-export const CARD_MOVE_ERROR = 'Não foi possível mover o negócio.';
-export const CARD_ORDER_CHANGED = 'A ordem mudou. Tente de novo.';
+export const cardMoveError = (tr: Translate) => tr('sales.theDealCouldntBeMoved');
+export const cardOrderChanged = (tr: Translate) => tr('sales.theOrderChangedTryAgain');
 
 /**
  * The board with a card placed at `index` of a stage (48-screen-layout criteria 34, 35): the
@@ -378,8 +435,14 @@ export function cardSpot(
 }
 
 /** The live region while a card is picked with the keys (criterion 35), without gendered words. */
-export function cardMoveText(title: string, stage: string, index: number, count: number): string {
-  return `Movendo ${title}. Etapa ${stage}, posição ${index + 1} de ${count}.`;
+export function cardMoveText(
+  tr: Translate,
+  title: string,
+  stage: string,
+  index: number,
+  count: number,
+): string {
+  return tr('sales.movingTitleStageStagePositionIndex', { title, stage, index: index + 1, count });
 }
 
 /**

@@ -6,18 +6,21 @@ import {
   aiFailureText,
   type Connection,
   formatTokens,
-  LGPD_NOTICE,
-  monthLabel,
+  lgpdNotice,
   type Preset,
   parseBudget,
   type TestResult,
   type UsageRow,
 } from '../../../lib/ai';
 import { ApiError, api } from '../../../lib/client';
+import { monthLabel } from '../../../lib/dates';
+import type { Translate } from '../../../lib/i18n';
+import { addressExample, providerName } from '../../../lib/server-text';
 import { minutesUsed } from '../../../lib/transcription';
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
-import { ConfirmButton, ErrorLine } from '../../ui';
+import { useT } from '../../i18n';
+import { ConfirmButton, ErrorLine, Hint } from '../../ui';
 import { Icon } from '../../visual';
 import { BotTabs } from '../tabs';
 import { AgencyTools } from './agency-tools';
@@ -34,27 +37,28 @@ interface Form {
   hasKey: boolean;
 }
 
-const blank = (preset?: Preset): Form => ({
+const blank = (tr: Translate, preset?: Preset): Form => ({
   id: null,
   name: preset && preset.id !== 'custom' ? preset.label : '',
   preset: preset?.id ?? 'openai',
   baseUrl: preset?.baseUrl ?? '',
   apiKey: '',
   defaultModel: '',
-  budget: formatTokens(2_000_000),
+  budget: formatTokens(tr, 2_000_000),
   audioMinutes: '300',
   hasKey: false,
 });
 
-const keyLabel = (c: Connection) =>
+const keyLabel = (tr: Translate, c: Connection) =>
   c.keyState === 'unreadable'
-    ? 'Chave ilegível, informe de novo'
+    ? tr('connections.unreadableKeyEnterItAgain')
     : c.keyState === 'ok'
-      ? `Chave ••••${c.keyHint ?? ''}`
-      : 'Sem chave';
+      ? tr('connections.keyKeyhint', { keyHint: c.keyHint ?? '' })
+      : tr('connections.noKey');
 
 /** "Bots › Conexões de IA" (13-ai-agents S1, S4): masters only. */
 export function Connections({ me }: { me: Me }) {
+  const tr = useT();
   const [presets, setPresets] = useState<Preset[]>([]);
   const [list, setList] = useState<Connection[] | null>(null);
   const [usage, setUsage] = useState<{ month: string; rows: UsageRow[] } | null>(null);
@@ -98,7 +102,7 @@ export function Connections({ me }: { me: Me }) {
       baseUrl: c.baseUrl,
       apiKey: '',
       defaultModel: c.defaultModel ?? '',
-      budget: formatTokens(c.monthlyTokensPerCompany),
+      budget: formatTokens(tr, c.monthlyTokensPerCompany),
       audioMinutes: String(c.monthlyAudioMinutesPerCompany),
       hasKey: c.keyState !== 'none',
     });
@@ -109,15 +113,15 @@ export function Connections({ me }: { me: Me }) {
     if (!form) return;
     setError(null);
     setNotice(null);
-    const budget = parseBudget(form.budget);
+    const budget = parseBudget(tr, form.budget);
     if (budget === undefined) {
-      setError(aiErrorText('invalid_budget', {}, 'connection'));
+      setError(aiErrorText(tr, 'invalid_budget', {}, 'connection'));
       return;
     }
     // empty keeps the stored value (27-audio-transcription criterion 25)
-    const audio = form.audioMinutes.trim() === '' ? undefined : parseBudget(form.audioMinutes);
+    const audio = form.audioMinutes.trim() === '' ? undefined : parseBudget(tr, form.audioMinutes);
     if (form.audioMinutes.trim() !== '' && (audio === undefined || audio > 100_000)) {
-      setError(aiErrorText('invalid_audio_minutes', {}, 'connection'));
+      setError(aiErrorText(tr, 'invalid_audio_minutes', {}, 'connection'));
       return;
     }
     const audioPart = audio === undefined ? {} : { monthlyAudioMinutesPerCompany: audio };
@@ -136,9 +140,7 @@ export function Connections({ me }: { me: Me }) {
           },
         });
         setNotice(
-          saved.keyDropped
-            ? 'A chave foi removida porque o endereço mudou. Informe a chave de novo.'
-            : 'Salvo.',
+          saved.keyDropped ? tr('connections.theKeyWasRemovedBecauseThe') : tr('common.saved'),
         );
       } else {
         await api<Connection>('/ai-connections', {
@@ -153,13 +155,14 @@ export function Connections({ me }: { me: Me }) {
             ...audioPart,
           },
         });
-        setNotice('Conexão adicionada.');
+        setNotice(tr('connections.connectionAdded'));
       }
       setForm(null);
       await load();
     } catch (err) {
       setError(
         aiErrorText(
+          tr,
           err instanceof ApiError ? err.code : undefined,
           err instanceof ApiError ? err.body : {},
           'connection',
@@ -175,10 +178,10 @@ export function Connections({ me }: { me: Me }) {
     try {
       await api(`/ai-connections/${id}`, { method: 'PATCH', body: { apiKey: null } });
       setForm(null);
-      setNotice('Chave removida.');
+      setNotice(tr('connections.keyRemoved'));
       await load();
     } catch (err) {
-      setError(aiErrorText(err instanceof ApiError ? err.code : undefined, {}, 'connection'));
+      setError(aiErrorText(tr, err instanceof ApiError ? err.code : undefined, {}, 'connection'));
     }
   }
 
@@ -191,6 +194,7 @@ export function Connections({ me }: { me: Me }) {
     } catch (err) {
       setError(
         aiErrorText(
+          tr,
           err instanceof ApiError ? err.code : undefined,
           err instanceof ApiError ? err.body : {},
           'connection',
@@ -200,21 +204,24 @@ export function Connections({ me }: { me: Me }) {
   }
 
   async function test(c: Connection) {
-    setTests((t) => ({ ...t, [c.id]: { busy: true, text: 'Testando…', ok: true } }));
+    setTests((t) => ({ ...t, [c.id]: { busy: true, text: tr('connections.testing'), ok: true } }));
     try {
       const r = await api<TestResult>(`/ai-connections/${c.id}/test`, { method: 'POST' });
       const text = r.ok
         ? r.via === 'chat'
-          ? 'Conectado (o provedor não lista modelos).'
-          : `Conectado. ${r.count} modelos disponíveis.${r.models.length ? ` ${r.models.join(', ')}` : ''}`
-        : aiFailureText(r);
+          ? tr('connections.connectedTheProviderDoesntListModels')
+          : tr('connections.connectedCountModelsAvailableModels', {
+              count: r.count,
+              models: r.models.length ? ` ${r.models.join(', ')}` : '',
+            })
+        : aiFailureText(tr, r);
       setTests((t) => ({ ...t, [c.id]: { busy: false, text, ok: r.ok } }));
     } catch (err) {
       setTests((t) => ({
         ...t,
         [c.id]: {
           busy: false,
-          text: aiErrorText(err instanceof ApiError ? err.code : undefined, {}, 'connection'),
+          text: aiErrorText(tr, err instanceof ApiError ? err.code : undefined, {}, 'connection'),
           ok: false,
         },
       }));
@@ -225,23 +232,21 @@ export function Connections({ me }: { me: Me }) {
     <div className="app">
       <TopBar me={me} current="bots" />
       <main className="page bots ai-page">
-        <h1>Bots</h1>
+        <h1>{tr('common.bots')}</h1>
         <BotTabs me={me} current="connections">
-          <p className="muted">
-            Provedores de IA da agência, com a chave da agência. Os agentes de IA de todas as
-            empresas escolhem uma destas conexões.
-          </p>
+          <p className="muted">{tr('connections.theAgencysAiProvidersWithThe')}</p>
           {!form && (
             <button
               type="button"
               className="primary"
               onClick={() => {
                 setNotice(null);
-                setForm(blank(presetOf('openai')));
+                setForm(blank(tr, presetOf('openai')));
               }}
             >
               <Icon name="plus" />
-              Nova conexão
+
+              {tr('connections.newConnection')}
             </button>
           )}
           <ErrorLine error={error} />
@@ -252,11 +257,17 @@ export function Connections({ me }: { me: Me }) {
           )}
 
           {form && (
-            <form className="bot-box ai-form" onSubmit={save} aria-label="Conexão de IA">
-              <h2>{form.id ? 'Editar conexão' : 'Nova conexão'}</h2>
+            <form
+              className="bot-box ai-form"
+              onSubmit={save}
+              aria-label={tr('connections.aiConnection')}
+            >
+              <h2>
+                {form.id ? tr('connections.editConnection') : tr('connections.newConnection')}
+              </h2>
               <div className="bot-grid">
                 <label>
-                  Provedor
+                  {tr('connections.provider')}
                   <select
                     value={form.preset}
                     disabled={form.id !== null}
@@ -277,13 +288,13 @@ export function Connections({ me }: { me: Me }) {
                   >
                     {presets.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.label}
+                        {providerName(tr, p)}
                       </option>
                     ))}
                   </select>
                 </label>
                 <label>
-                  Nome
+                  {tr('common.name')}
                   <input
                     value={form.name}
                     maxLength={60}
@@ -292,42 +303,50 @@ export function Connections({ me }: { me: Me }) {
                   />
                 </label>
                 <label className="wide">
-                  Endereço base (compatível com OpenAI)
+                  {tr('connections.baseUrl')}
                   <input
+                    aria-describedby="base-url-help"
                     value={form.baseUrl}
                     maxLength={300}
                     required
-                    placeholder={presetOf(form.preset)?.baseUrlHint ?? 'https://'}
+                    placeholder={addressExample(tr, presetOf(form.preset)?.baseUrlHint)}
                     onChange={(e) => setForm({ ...form, baseUrl: e.target.value })}
                   />
-                  {form.preset === 'cloudflare' && (
-                    <span className="muted">
-                      O ID da conta aparece na página inicial da sua conta Cloudflare. A chave é um
-                      token de API com permissão de Workers AI.
-                    </span>
-                  )}
+                  <Hint id="base-url-help">
+                    {form.preset === 'cloudflare'
+                      ? tr('connections.putYourCloudflareAccountIdInside')
+                      : form.preset === 'custom'
+                        ? tr('connections.itMustBeOpenaiCompatible')
+                        : tr('connections.alreadyFilledInForThisProvider')}
+                  </Hint>
                 </label>
                 <label className="wide">
-                  Chave da API
+                  {tr('connections.apiKey')}
                   <input
+                    aria-describedby={form.preset === 'cloudflare' ? 'api-key-help' : undefined}
                     type="password"
                     autoComplete="off"
                     value={form.apiKey}
                     maxLength={500}
-                    placeholder={form.hasKey ? 'Deixe vazio para manter a chave atual' : ''}
+                    placeholder={form.hasKey ? tr('connections.leaveBlankToKeepTheCurrent') : ''}
                     onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
                   />
+                  {form.preset === 'cloudflare' && (
+                    <Hint id="api-key-help">{tr('connections.useAnApiTokenWithThe')}</Hint>
+                  )}
                 </label>
                 <label>
-                  Modelo padrão (opcional)
+                  {tr('connections.defaultModel')}
                   <input
+                    aria-describedby="default-model-help"
                     value={form.defaultModel}
                     maxLength={200}
                     onChange={(e) => setForm({ ...form, defaultModel: e.target.value })}
                   />
+                  <Hint id="default-model-help">{tr('common.optional')}</Hint>
                 </label>
                 <label>
-                  Limite mensal de tokens por empresa
+                  {tr('connections.monthlyTokenLimitPerCompany')}
                   <input
                     inputMode="numeric"
                     value={form.budget}
@@ -335,7 +354,7 @@ export function Connections({ me }: { me: Me }) {
                   />
                 </label>
                 <label>
-                  Minutos de áudio por empresa/mês
+                  {tr('connections.audioMinutesPerCompanyAMonth')}
                   <input
                     inputMode="numeric"
                     value={form.audioMinutes}
@@ -343,17 +362,17 @@ export function Connections({ me }: { me: Me }) {
                   />
                 </label>
               </div>
-              <p className="muted">{LGPD_NOTICE}</p>
+              <p className="muted">{lgpdNotice(tr)}</p>
               <div className="row-actions">
                 <button type="submit" className="primary" disabled={busy}>
-                  Salvar
+                  {tr('common.save')}
                 </button>
                 <button type="button" onClick={() => setForm(null)}>
-                  Cancelar
+                  {tr('common.cancel')}
                 </button>
                 {form.id && form.hasKey && (
                   <button type="button" onClick={() => void removeKey(form.id as string)}>
-                    Remover chave
+                    {tr('connections.removeKey')}
                   </button>
                 )}
               </div>
@@ -361,13 +380,13 @@ export function Connections({ me }: { me: Me }) {
           )}
 
           {failed ? (
-            <p className="empty">Não foi possível carregar as conexões.</p>
+            <p className="empty">{tr('connections.couldntLoadTheConnections')}</p>
           ) : list === null ? (
-            <p className="empty">Carregando…</p>
+            <p className="empty">{tr('common.loading')}</p>
           ) : list.length === 0 ? (
             <p className="empty">
               <Icon name="bot" size={28} />
-              <strong>Nenhuma conexão de IA ainda.</strong>
+              <strong>{tr('connections.noAiConnectionsYet')}</strong>
             </p>
           ) : (
             <ul className="ai-list">
@@ -377,9 +396,17 @@ export function Connections({ me }: { me: Me }) {
                     <div>
                       <strong>{c.name}</strong>
                       <p className="muted">
-                        {presetOf(c.preset)?.label ?? c.preset} · {keyLabel(c)}
-                        {c.defaultModel ? ` · modelo padrão ${c.defaultModel}` : ''} ·{' '}
-                        {c.agents === 1 ? '1 agente' : `${c.agents} agentes`}
+                        {providerName(tr, presetOf(c.preset) ?? { id: c.preset, label: c.preset })}{' '}
+                        · {keyLabel(tr, c)}
+                        {c.defaultModel
+                          ? tr('connections.defaultModelDefaultmodel', {
+                              defaultModel: c.defaultModel,
+                            })
+                          : ''}{' '}
+                        ·{' '}
+                        {c.agents === 1
+                          ? tr('connections.n1Agent')
+                          : tr('connections.agentsAgents', { agents: c.agents })}
                       </p>
                       <p className="muted ai-url">{c.baseUrl}</p>
                     </div>
@@ -389,15 +416,15 @@ export function Connections({ me }: { me: Me }) {
                         disabled={tests[c.id]?.busy}
                         onClick={() => void test(c)}
                       >
-                        Testar
+                        {tr('common.test')}
                       </button>
                       <button type="button" onClick={() => edit(c)}>
-                        Editar
+                        {tr('common.edit')}
                       </button>
                       <ConfirmButton
-                        label="Excluir"
-                        question={`Excluir a conexão ${c.name}?`}
-                        confirmLabel="Excluir"
+                        label={tr('common.delete')}
+                        question={tr('connections.deleteTheConnectionC', { c: c.name })}
+                        confirmLabel={tr('common.delete')}
                         onConfirm={() => remove(c)}
                       />
                     </div>
@@ -415,40 +442,55 @@ export function Connections({ me }: { me: Me }) {
           <AgencyTools />
 
           {usage && (
-            <section className="bot-box" aria-label="Uso">
-              <h2>Uso em {monthLabel(usage.month)}</h2>
+            <section className="bot-box" aria-label={tr('connections.usage')}>
+              <h2>{tr('connections.usageInMonth', { month: monthLabel(tr, usage.month) })}</h2>
               {usage.rows.length === 0 ? (
-                <p className="muted">Nenhum uso neste mês.</p>
+                <p className="muted">{tr('connections.noUsageThisMonth')}</p>
               ) : (
                 <div className="scroll-x">
                   <table>
                     <thead>
                       <tr>
-                        <th>Empresa</th>
-                        <th>Conexão</th>
-                        <th>Chamadas</th>
-                        <th>Tokens de entrada</th>
-                        <th>Tokens de saída</th>
-                        <th>Do limite</th>
-                        <th>Áudio transcrito</th>
+                        <th>{tr('common.company')}</th>
+                        <th>{tr('common.connection')}</th>
+                        <th>{tr('connections.calls')}</th>
+                        <th>{tr('connections.inputTokens')}</th>
+                        <th>{tr('connections.outputTokens')}</th>
+                        <th>{tr('connections.ofTheLimit')}</th>
+                        <th>{tr('connections.transcribedAudio')}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {usage.rows.map((r) => (
                         <tr key={`${r.companyId}:${r.connectionId ?? '-'}`}>
-                          <td data-label="Empresa">{r.companyName}</td>
-                          <td data-label="Conexão">{r.connectionName ?? 'Conexão excluída'}</td>
-                          <td data-label="Chamadas">{formatTokens(r.calls)}</td>
-                          <td data-label="Entrada">{formatTokens(r.promptTokens)}</td>
-                          <td data-label="Saída">{formatTokens(r.completionTokens)}</td>
-                          <td data-label="Do limite">
+                          <td data-label={tr('common.company')}>{r.companyName}</td>
+                          <td data-label={tr('common.connection')}>
+                            {r.connectionName ?? tr('connections.deletedConnection')}
+                          </td>
+                          <td data-label={tr('connections.calls')}>{formatTokens(tr, r.calls)}</td>
+                          <td data-label={tr('connections.input')}>
+                            {formatTokens(tr, r.promptTokens)}
+                          </td>
+                          <td data-label={tr('connections.output')}>
+                            {formatTokens(tr, r.completionTokens)}
+                          </td>
+                          <td data-label={tr('connections.ofTheLimit')}>
                             {r.budget === null
                               ? '-'
-                              : `${formatTokens(r.promptTokens + r.completionTokens)} de ${formatTokens(r.budget)}`}
+                              : tr('connections.formattokensOfFormattokens2', {
+                                  formatTokens: formatTokens(
+                                    tr,
+                                    r.promptTokens + r.completionTokens,
+                                  ),
+                                  formatTokens2: formatTokens(tr, r.budget),
+                                })}
                           </td>
-                          <td data-label="Áudio transcrito">
+                          <td data-label={tr('connections.transcribedAudio')}>
                             {r.audioSeconds > 0 || r.audioLimitMinutes !== null
-                              ? `${minutesUsed(r.audioSeconds)} de ${r.audioLimitMinutes ?? '-'} min`
+                              ? tr('connections.minutesusedOfAudiolimitminutesMin', {
+                                  minutesUsed: minutesUsed(r.audioSeconds),
+                                  audioLimitMinutes: r.audioLimitMinutes ?? '-',
+                                })
                               : '-'}
                           </td>
                         </tr>

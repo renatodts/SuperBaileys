@@ -891,9 +891,14 @@ describe('S5: CSV import, new and deleted contacts', () => {
       company: { id: id.x, name: 'Padaria' },
     });
     expect(report.skipped).toEqual([
-      { line: 5, reason: 'telefone repetido (linha 2)' },
-      { line: 6, reason: 'telefone inválido' },
-      { line: 7, reason: 'valor inválido em Plano contratado' },
+      { line: 5, reason: 'telefone repetido (linha 2)', code: 'repeated', first: 2 },
+      { line: 6, reason: 'telefone inválido', code: 'phone' },
+      {
+        line: 7,
+        reason: 'valor inválido em Plano contratado',
+        code: 'field',
+        field: 'Plano contratado',
+      },
     ]);
     expect((await contactsOfX()).length).toBe(before);
     expect(await auditOf('contacts.import')).toHaveLength(0);

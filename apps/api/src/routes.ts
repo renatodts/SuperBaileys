@@ -17,6 +17,7 @@ import {
   findUserByEmail,
   getBotOnResolvePreference,
   getConversation,
+  getLocalePreference,
   getMarkReadPreference,
   getNumber,
   getReceivingPreference,
@@ -37,6 +38,8 @@ import {
   loadAccess,
   markRead,
   numbersHistory,
+  PANEL_LOCALES,
+  type PanelLocale,
   pickHistoryConversations,
   postMessage,
   releaseConversation,
@@ -46,6 +49,7 @@ import {
   saveGroupBot,
   setBotOnResolvePreference,
   setConversationBot,
+  setLocalePreference,
   setMarkReadPreference,
   setNumberDesiredState,
   setNumberQueue,
@@ -192,6 +196,7 @@ function meOf(
     signMessages: boolean;
     signature: string | null;
     receiving: boolean;
+    locale: PanelLocale | null;
   },
   defaults: readonly string[] = [],
 ) {
@@ -221,6 +226,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         botOnResolve: await getBotOnResolvePreference(db, auth.session.user.id),
         ...(await getSignaturePreference(db, auth.session.user.id)),
         receiving: await getReceivingPreference(db, auth.session.user.id),
+        locale: await getLocalePreference(db, auth.session.user.id),
       },
       auth.access.ctx ? await withTenant(db, auth.access.ctx, (tx) => defaultCompanyIds(tx)) : [],
     );
@@ -340,6 +346,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
           signature: z.string().max(200).nullable().optional(),
           // 58-inbox-queues criterion 18
           receiving: z.boolean().optional(),
+          // 65-i18n-web criterion 3; null follows the browser
+          locale: z.enum(PANEL_LOCALES).nullable().optional(),
         })
         .strict()
         .refine((b) => Object.values(b).some((v) => v !== undefined))
@@ -359,6 +367,9 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       }
       if (body.data.receiving !== undefined) {
         await setReceivingPreference(db, userId, body.data.receiving);
+      }
+      if (body.data.locale !== undefined) {
+        await setLocalePreference(db, userId, body.data.locale);
       }
       return me(auth);
     }),

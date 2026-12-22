@@ -1,6 +1,8 @@
 // What may be attached to a message and how each file goes (59-inbox-media-v2 criteria 11-13, 17,
 // 18). Pure, so the rules are tested; the sending itself is in `outbox.ts`.
+
 import { UPLOAD_MAX_BYTES } from './format';
+import type { Translate } from './i18n';
 
 export type SendAs = 'image' | 'sticker' | 'video' | 'audio' | 'document';
 
@@ -14,13 +16,13 @@ const baseType = (type: string) => type.split(';')[0]?.trim().toLowerCase() ?? '
 
 export const isPicture = (type: string): boolean => PICTURES.has(baseType(type));
 
-export const SEND_AS_LABEL: Record<SendAs, string> = {
-  image: 'Foto',
-  sticker: 'Figurinha',
-  video: 'Vídeo',
-  audio: 'Áudio',
-  document: 'Documento',
-};
+export const sendAsLabels = (tr: Translate): Record<SendAs, string> => ({
+  image: tr('chat.photo'),
+  sticker: tr('chat.sticker2'),
+  video: tr('chat.video2'),
+  audio: tr('chat.audio2'),
+  document: tr('common.document'),
+});
 
 /** The ways a file may go; the first one is preselected, and a sticker never is (criterion 12). */
 export function sendOptions(type: string): SendAs[] {
@@ -62,6 +64,7 @@ export function captionIndex(
 
 /** Splits what was picked, pasted or dropped into what stays and one message about the rest. */
 export function acceptFiles<F extends { name: string; size: number }>(
+  tr: Translate,
   already: number,
   incoming: readonly F[],
   folders = 0,
@@ -79,19 +82,21 @@ export function acceptFiles<F extends { name: string; size: number }>(
   const parts: string[] = [];
   const say = (names: string[], why: string) => {
     if (names.length) {
-      parts.push(`${names.length === 1 ? names[0] : `${names.length} arquivos`} (${why})`);
+      parts.push(
+        `${names.length === 1 ? names[0] : tr('chat.namesFiles', { names: names.length })} (${why})`,
+      );
     }
   };
-  say(big, 'acima de 16 MB');
-  say(empty, 'sem conteúdo');
-  say(over, `limite de ${MAX_FILES} arquivos por envio`);
+  say(big, tr('chat.over16Mb'));
+  say(empty, tr('chat.empty'));
+  say(over, tr('chat.limitOfMaxfilesFilesAtA', { maxfiles: MAX_FILES }));
   if (folders) {
-    parts.push(`${folders === 1 ? 'uma pasta' : `${folders} pastas`} (escolha os arquivos dela)`);
+    parts.push(tr('chat.aFolderChooseTheFilesInside', { folders }));
   }
   const left = big.length + empty.length + over.length + folders;
   return {
     files,
-    message: left ? `${left === 1 ? 'Ficou' : 'Ficaram'} de fora: ${parts.join('; ')}.` : null,
+    message: left ? tr('chat.leftOutParts', { left, parts: parts.join('; ') }) : null,
   };
 }
 
@@ -130,23 +135,28 @@ export function droppedFiles(t: Transfer): { files: File[]; folders: number } {
 }
 
 /** Why nothing may be attached now (criteria 16-18): `line` is null when it needs no words. */
-export function attachBlock(s: {
-  noteMode: boolean;
-  canReply: boolean;
-  recording: boolean;
-  sending: boolean;
-  dialog: boolean;
-}): { line: string | null } | null {
+export function attachBlock(
+  tr: Translate,
+  s: {
+    noteMode: boolean;
+    canReply: boolean;
+    recording: boolean;
+    sending: boolean;
+    dialog: boolean;
+  },
+): { line: string | null } | null {
   if (s.dialog || s.recording || s.sending) return { line: null };
-  if (s.noteMode)
-    return { line: 'Uma nota interna não leva arquivos. Desligue a nota para anexar.' };
-  if (!s.canReply)
-    return { line: 'Você não pode responder esta conversa, então nada foi anexado.' };
+  if (s.noteMode) return { line: tr('chat.anInternalNoteCantCarryFiles') };
+  if (!s.canReply) return { line: tr('chat.youCantReplyToThisConversation') };
   return null;
 }
 
 /** The line of a running batch (criterion 16). */
-export function batchText(s: { at: number; of: number; waiting: boolean }): string {
-  if (s.at > s.of) return 'Enviando a mensagem…';
-  return `Enviando ${s.at} de ${s.of}${s.waiting ? ': esperando a conversão' : '…'}`;
+export function batchText(tr: Translate, s: { at: number; of: number; waiting: boolean }): string {
+  if (s.at > s.of) return tr('chat.sendingTheMessage');
+  return tr('chat.sendingAtOfOfValue', {
+    at: s.at,
+    of: s.of,
+    value: s.waiting ? tr('chat.waitingForTheConversion') : '…',
+  });
 }

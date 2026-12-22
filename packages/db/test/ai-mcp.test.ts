@@ -366,7 +366,7 @@ describe('discovery state (criteria 5, 8, 11a)', () => {
     const list = await inX((tx) => listMcpServers(tx, adminX(), id.x));
     const tools = list.items.find((i) => i.id === item.id)?.tools ?? [];
     expect(tools.map((t) => t.usable)).toEqual([true, false, false]);
-    expect(tools[1]?.reason).toContain('longo');
+    expect(tools[1]?.reasonCode).toBe('name');
     await inX((tx) => deleteMcpServer(tx, adminX(), item.id));
   });
 });
@@ -538,7 +538,7 @@ describe('agent picks and a turn (criteria 12, 13, 25, 27)', () => {
     setup = await inX((tx) => mcpSetup(tx, agent, picks));
     expect(setup.entries.map((e) => e.tool)).toEqual(['consultar', 'reservar']);
     const view = await inX((tx) => agentMcpView(tx, agent, picks));
-    expect(view[2]).toMatchObject({ available: false, reason: 'Escondido pela agência' });
+    expect(view[2]).toMatchObject({ available: false, reasonCode: 'hidden' });
     await inAgency((tx) => setHidden(tx, master(), { mcp: [], skills: [], tools: [] }));
     expect((await inX((tx) => mcpSetup(tx, agent, picks))).entries).toHaveLength(3);
 

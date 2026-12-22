@@ -15,6 +15,8 @@ import {
   togglePick,
   toolLabel,
 } from '../../../../lib/mcp';
+import { toolReason } from '../../../../lib/server-text';
+import { rich, useT } from '../../../i18n';
 
 // "Ferramentas MCP" of the agent page (35-mcp-servers criteria 12, 19, 27): each company server
 // and each global server the agency did not hide, its tools as checkboxes. Rules stay in the api.
@@ -31,6 +33,7 @@ export function AgentMcpTools({
   saved: McpPickView[];
   onChange: (v: McpPick[]) => void;
 }) {
+  const tr = useT();
   const [lists, setLists] = useState<McpLists | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -57,33 +60,33 @@ export function AgentMcpTools({
   const orphans = saved.filter((p) => !listed.has(pickKey(p)) && ticked.has(pickKey(p)));
 
   return (
-    <Card title="Ferramentas MCP" className="agent-card agent-mcp">
+    <Card title={tr('mcp.mcpTools')} className="agent-card agent-mcp">
       <p className="muted">
-        Ferramentas de servidores MCP cadastrados em <a href="/bots/mcp">Bots › MCPs</a>. Até{' '}
-        {MCP_TOOLS_PER_AGENT}. O servidor recebe o que o agente enviar, inclusive dados que o
-        cliente informou.
+        {rich(
+          tr,
+          'mcp.toolsOfTheMcpServersRegistered',
+          { mcptoolsperagent: MCP_TOOLS_PER_AGENT },
+          { a: (c) => <a href="/bots/mcp">{c}</a> },
+        )}
       </p>
-      <p className="muted">
-        Com Simular atendente ligado, uma ação “Depois do envio” só acontece se a resposta do bot
-        for enviada; “Na hora” acontece mesmo se a resposta for reavaliada.
-      </p>
-      {failed && <p className="muted">Não foi possível carregar os servidores MCP.</p>}
+      <p className="muted">{tr('mcp.withSimulateAnAttendantOnAn')}</p>
+      {failed && <p className="muted">{tr('mcp.couldntLoadTheMcpServers')}</p>}
       {lists && servers.length === 0 && (
         <p className="muted">
-          Nenhum servidor MCP. Cadastre um na aba <a href="/bots/mcp">MCPs</a>.
+          {rich(tr, 'mcp.noMcpServersRegisterOneIn', {}, { a: (c) => <a href="/bots/mcp">{c}</a> })}
         </p>
       )}
       {servers.map((s) => {
-        const status = mcpStatusText(s.status);
+        const status = mcpStatusText(tr, s.status);
         return (
           <fieldset key={`${s.global}:${s.id}`} className="tool-group">
             <legend>
               {s.name}
-              {s.global && <span className="chip">global</span>}
+              {s.global && <span className="chip">{tr('mcp.global')}</span>}
             </legend>
-            {s.hidden && <p className="tool-reason">Escondido pela agência</p>}
+            {s.hidden && <p className="tool-reason">{tr('mcp.hiddenByTheAgency')}</p>}
             {status && s.status !== 'ok' && <p className="tool-reason">{status}</p>}
-            {s.tools.length === 0 && <p className="muted">Nenhuma ferramenta descoberta.</p>}
+            {s.tools.length === 0 && <p className="muted">{tr('mcp.noToolsDiscovered')}</p>}
             {s.tools.map((t) => {
               const p = { serverId: s.id, global: s.global, tool: t.name };
               const on = ticked.has(pickKey(p));
@@ -96,14 +99,14 @@ export function AgentMcpTools({
                     label={
                       <>
                         <b>{toolLabel(t)}</b>
-                        {t.readOnly && <span className="chip">Somente leitura</span>}
+                        {t.readOnly && <span className="chip">{tr('mcp.readOnly')}</span>}
                       </>
                     }
                     description={
                       t.description || !t.usable ? (
                         <>
                           {t.description}
-                          {!t.usable && <span className="tool-reason">{t.reason}</span>}
+                          {!t.usable && <span className="tool-reason">{toolReason(tr, t)}</span>}
                         </>
                       ) : undefined
                     }
@@ -113,15 +116,15 @@ export function AgentMcpTools({
                   />
                   {on && !t.readOnly && (
                     <label className="run-mode">
-                      Executar
+                      {tr('mcp.run')}
                       <select
                         value={mode}
                         onChange={(e) =>
                           onChange(setRunMode(value, p, e.target.value as McpRunMode))
                         }
                       >
-                        <option value="now">Na hora</option>
-                        <option value="after_send">Depois do envio</option>
+                        <option value="now">{tr('mcp.rightAway')}</option>
+                        <option value="after_send">{tr('mcp.afterSending')}</option>
                       </select>
                     </label>
                   )}
@@ -133,13 +136,13 @@ export function AgentMcpTools({
       })}
       {orphans.length > 0 && (
         <fieldset className="tool-group">
-          <legend>Indisponíveis</legend>
+          <legend>{tr('mcp.unavailable')}</legend>
           {orphans.map((p) => (
             <Switch
               key={pickKey(p)}
               className="tool-row unavailable"
               label={<b>{p.label}</b>}
-              description={<span className="tool-reason">{p.reason}</span>}
+              description={<span className="tool-reason">{toolReason(tr, p)}</span>}
               checked
               onChange={(next) => onChange(togglePick(value, p, next))}
             />

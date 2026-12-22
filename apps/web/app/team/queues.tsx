@@ -3,6 +3,7 @@
 import { type Chip, ChipsInput, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
+import type { Translate } from '../../lib/i18n';
 import {
   MAX_OPEN_DEFAULT,
   MAX_OPEN_LIMIT,
@@ -13,13 +14,16 @@ import {
 } from '../../lib/queues';
 import type { Me } from '../../lib/types';
 import { useCompanyChoice } from '../company-choice';
+import { useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
 
-const errorOf = (err: unknown) => queueErrorText(err instanceof ApiError ? err.code : undefined);
+const errorOf = (tr: Translate, err: unknown) =>
+  queueErrorText(tr, err instanceof ApiError ? err.code : undefined);
 
 /** "Filas" (58-inbox-queues criterion 1): company admins and masters. */
 export function QueuesAdmin({ companies, userId }: { companies: Me['companies']; userId: string }) {
+  const tr = useT();
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const [list, setList] = useState<Queue[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -50,20 +54,20 @@ export function QueuesAdmin({ companies, userId }: { companies: Me['companies'];
       await api(`/queues/${id}`, { method: 'DELETE' });
       await load();
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     }
   }
 
   return (
-    <section aria-label="Filas da empresa">
+    <section aria-label={tr('queues.companyQueues')}>
       <p className="muted">
-        Separe as conversas por setor. Escolha a fila de cada número em{' '}
-        <a href="/numbers">Números</a>.
+        {tr('queues.separateConversationsByDepartmentChooseThe')}{' '}
+        <a href="/numbers">{tr('common.numbers')}</a>.
       </p>
       <div className="contact-filters">
         {companies.length > 1 && (
           <select
-            aria-label="Empresa"
+            aria-label={tr('common.company')}
             value={companyId}
             onChange={(e) => setCompanyId(e.target.value)}
           >
@@ -76,32 +80,33 @@ export function QueuesAdmin({ companies, userId }: { companies: Me['companies'];
         )}
         <button className="primary" type="button" onClick={() => setEditing('new')}>
           <Icon name="plus" />
-          Nova fila
+
+          {tr('queues.newQueue')}
         </button>
       </div>
       <ErrorLine error={error} />
       {failed ? (
         <div className="empty">
-          <p>Não foi possível carregar as filas.</p>
+          <p>{tr('queues.couldntLoadTheQueues')}</p>
           <button type="button" onClick={() => void load()}>
-            Tentar de novo
+            {tr('common.tryAgain')}
           </button>
         </div>
       ) : list === null ? (
-        <p className="muted">Carregando filas…</p>
+        <p className="muted">{tr('queues.loadingQueues')}</p>
       ) : list.length === 0 ? (
-        <p className="empty">Nenhuma fila ainda.</p>
+        <p className="empty">{tr('queues.noQueuesYet')}</p>
       ) : (
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
-                <th scope="col">Fila</th>
-                <th scope="col">Distribuição</th>
-                <th scope="col">Pessoas</th>
-                <th scope="col">Números</th>
+                <th scope="col">{tr('common.queue')}</th>
+                <th scope="col">{tr('queues.distribution')}</th>
+                <th scope="col">{tr('common.people')}</th>
+                <th scope="col">{tr('common.numbers')}</th>
                 <th scope="col">
-                  <span className="sr">Ações</span>
+                  <span className="sr">{tr('common.actions')}</span>
                 </th>
               </tr>
             </thead>
@@ -109,21 +114,21 @@ export function QueuesAdmin({ companies, userId }: { companies: Me['companies'];
               {list.map((q) => (
                 <tr key={q.id}>
                   <td>{q.name}</td>
-                  <td>{q.autoAssign ? 'Automática' : 'Manual'}</td>
-                  <td>{q.members.map((m) => m.name).join(', ') || 'Sem pessoas'}</td>
-                  <td>{q.numbers.map((n) => n.label).join(', ') || 'Sem números'}</td>
+                  <td>{q.autoAssign ? tr('queues.automatic') : tr('queues.manual')}</td>
+                  <td>{q.members.map((m) => m.name).join(', ') || tr('queues.noPeople')}</td>
+                  <td>{q.numbers.map((n) => n.label).join(', ') || tr('queues.noNumbers')}</td>
                   <td>
                     <span className="row-actions">
                       <button
                         type="button"
-                        aria-label={`Editar ${q.name}`}
+                        aria-label={tr('queues.editQ', { q: q.name })}
                         onClick={() => setEditing(q)}
                       >
-                        Editar
+                        {tr('common.edit')}
                       </button>
                       <ConfirmButton
-                        label="Excluir"
-                        question={`Excluir a fila ${q.name}? As conversas dela ficam sem fila.`}
+                        label={tr('common.delete')}
+                        question={tr('queues.deleteTheQueueQItsConversations', { q: q.name })}
                         onConfirm={() => remove(q.id)}
                       />
                     </span>
@@ -160,12 +165,13 @@ function QueueDialog({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const tr = useT();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [auto, setAuto] = useState(queue?.autoAssign ?? false);
   const [people, setPeople] = useState<Chip[] | null>(null);
   const [members, setMembers] = useState<Chip[]>([]);
-  const title = queue ? `Editar ${queue.name}` : 'Nova fila';
+  const title = queue ? tr('queues.editQueue', { queue: queue.name }) : tr('queues.newQueue');
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the members of the queue it opened with
   useEffect(() => {
@@ -178,13 +184,13 @@ function QueueDialog({
         setMembers(all.filter((p) => queue?.members.some((m) => m.id === p.id)));
       },
       (err) => {
-        if (!gone) setError(errorOf(err));
+        if (!gone) setError(errorOf(tr, err));
       },
     );
     return () => {
       gone = true;
     };
-  }, [companyId]);
+  }, [companyId, tr]);
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -202,7 +208,7 @@ function QueueDialog({
       if (queue) await api(`/queues/${queue.id}`, { method: 'PATCH', body });
       else await api('/queues', { method: 'POST', body: { companyId, ...body } });
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
       setBusy(false);
       return;
     }
@@ -217,31 +223,31 @@ function QueueDialog({
       footer={
         <>
           <button className="primary" type="submit" form="queue" disabled={busy || !people}>
-            Salvar
+            {tr('common.save')}
           </button>
           <button type="button" onClick={onClose}>
-            Cancelar
+            {tr('common.cancel')}
           </button>
         </>
       }
     >
       <form id="queue" className="stack" onSubmit={save} aria-label={title}>
         <label>
-          Nome
+          {tr('common.name')}
           <input
             name="name"
             required
             maxLength={QUEUE_NAME_MAX}
             defaultValue={queue?.name ?? ''}
-            placeholder="Ex.: Vendas"
+            placeholder={tr('common.eGSales')}
             autoComplete="off"
           />
         </label>
         <div>
-          <span className="field-label">Pessoas</span>
+          <span className="field-label">{tr('common.people')}</span>
           <ChipsInput
-            label="Pessoas"
-            placeholder="Adicionar pessoa"
+            label={tr('common.people')}
+            placeholder={tr('queues.addPerson')}
             restricted
             suggestions={people ?? []}
             items={members}
@@ -250,14 +256,14 @@ function QueueDialog({
           />
         </div>
         <Switch
-          label="Distribuir automaticamente"
-          description="Cada conversa nova vai para uma das pessoas da fila que estão com o painel em uso, em rodízio."
+          label={tr('queues.distributeAutomatically')}
+          description={tr('queues.eachNewConversationGoesToOne')}
           checked={auto}
           onChange={setAuto}
         />
         {auto && (
           <label>
-            Limite de conversas abertas por pessoa
+            {tr('queues.limitOfOpenConversationsPerPerson')}
             <input
               name="maxOpen"
               type="number"
