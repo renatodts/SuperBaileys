@@ -12,6 +12,7 @@ What an online store answers so that a company can connect it to SuperBaileys, v
 | [The sale](#the-sale)                         | its state, its link and its problems        |
 | [GET /sales/{id}](#get-salesid)               | the same sale, asked at any moment          |
 | [Orders](#orders)                             | what the store tells about its orders       |
+| [GET /orders](#get-orders)                    | the orders again, for the daily check       |
 | [Reading what changed](#reading-what-changed) | what the store asks to catch up             |
 | [Trying again](#trying-again)                 | what is repeated, when, and what is not     |
 | [Errors](#errors)                             | what the panel says for each answer         |
@@ -31,7 +32,7 @@ An admin types the store's base address in **Sales → Store**, for example
 `GET`, `Accept: application/json` and `Authorization: Bearer <the store's read key>`, and sends signed
 messages with `POST`, only over `https`. It follows no redirect, waits 15 seconds and reads at most 2 MB.
 
-Reading needs only the read key. Won deals and the contacts who bought are sent once the admin also turns on
+Reading needs only the read key, also the daily check of the [orders](#get-orders). Won deals and the contacts who bought are sent once the admin also turns on
 **Send sales and contacts to the store**, which needs the secret of what we send. [Orders](#orders) arrive while the store is on, which needs the
 secret of what the store sends. The store [reads what changed](#reading-what-changed) with our read key, saved on
 the same page. The two signing
@@ -292,6 +293,31 @@ not listed here answers 200 and changes nothing.
 
 The store tries again for 3 days, with the same `webhook-id` and a new timestamp and signature.
 
+## GET /orders
+
+SuperBaileys checks the orders once a day, so one whose message was lost is still found. It asks what changed since
+the last time, with the store's read key:
+
+```http
+GET https://store.example/api/integration/orders?after=1042
+Authorization: Bearer <the store's read key>
+```
+
+```json
+{ "orders": [{ "number": 1042, "version": 4, "test": false }], "next": "1043" }
+```
+
+- Each order has the same form as `data` of [`order.changed`](#orders), shortened above, as it is now. The oldest change
+  comes first, and at most 100.
+- `next` is a text of up to 500 characters that SuperBaileys keeps and gives back in `after`. Without `after` the reading
+  starts from the beginning, with every order the store has. When nothing is new, `orders` is empty.
+- SuperBaileys asks again until `orders` is empty. It reads the first time when the store is turned on, then once a day,
+  when an admin presses **Check now**, and once a week from the beginning, which finds what a point cannot.
+- An order is applied by the same rules as its message, so repeating one is harmless. One that is no order, or of the other
+  environment, is skipped and shown to the admin.
+- A 400 to a point that the store does not know makes the reading start from the beginning. Any other failure is
+  tried again after 1, 2, 4 minutes up to one hour, from the same point, and never holds the sales or the contacts.
+
 ## Reading what changed
 
 A message can be lost: the store was down for more than 3 days, or had a wrong secret. So the store also asks, every 10
@@ -377,7 +403,7 @@ pnpm store:sim
 It prints an address, a read key, the two signing secrets and our read key to type in **Sales → Store**. In `.env` the api and the worker need
 `STORE_MODE=test` and `STORE_SIM_HOSTS=127.0.0.1`. Tests start the same store
 (`@superbaileys/store/sim`) and make it slow, silent, wrong, change its
-prices, refuse one sale, or have a sale paid or its link expired.
+prices, refuse one sale, have a sale paid or its link expired, or keep an order that was never told.
 
 To receive its orders, start it again with a port and the address that the panel shows:
 `pnpm store:sim 3900 http://localhost:3000/api/stores/<id>/events`. Then opening the purchase link pays the

@@ -13,9 +13,10 @@ page open during a large check did not update (8). "Try again" also ends the wai
 
 **Settled mid-build:** none
 
-**Side effects check:** (pending)
+**Side effects check:** every row of the table below checked against the code: tenant isolation, access, error texts, queue, realtime,
+migration, merge, screen, copy, logs (ids, codes and counts); contact data noted for the erasure item
 
-**Docs check:** (pending)
+**Docs check:** store contract, user guide (with how to turn the store on and off), architecture, decisions, STATE, AGENTS of db, shared, store, api, worker, web, e2e
 
 **Review:** (pending)
 
