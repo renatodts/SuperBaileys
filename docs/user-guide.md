@@ -229,8 +229,48 @@ if one was refused, why.
   somebody chooses one.
 - An order never changes a deal or sends a message. On the board, **Won** deals have the filters **Not paid
   yet** and **Paid and canceled later**.
-- Orders that have not changed since the store was connected do not appear yet, and one that changed while the
-  store was off, or not answering, for more than 3 days shows only at its next change.
+- Once a day the panel checks the orders with the store and brings what is missing or old, including the orders from
+  before the connection, which come when the store is turned on. **Sales → Store** says when the last check was and how
+  many orders it corrected, and **Check now** makes one at once. A check never brings back a contact you deleted: that
+  order waits in **Without contact**.
+
+### Events of your online store
+
+**Sales → Store** ends with the latest events, and **See all events** lists what was sent to the store and what came from
+it in the last 30 days: when, what, which deal, contact or order, how it ended and, for a failure, why. It shows no customer
+data and no purchase link. Only admins see it.
+
+- **Only failures** hides what went well.
+- **Try again** is on what still waits, or stopped after 3 days, and on a check that failed. It sends that one now.
+- What the store **refused** has no button: correct the deal or the contact, and it goes again by itself.
+- What the store sent and was not taken, the store sends again by itself. **Check now** brings the order too.
+
+### Turn the online store on and off
+
+Whoever takes care of the store gives you its address and its read key. The two secrets and the other key are made once, by
+either side, and typed on both. Never send them by chat or e-mail; use a password manager.
+
+| Field in **Sales → Store**         | What it is for                                     | On the store's side it is              |
+| ---------------------------------- | -------------------------------------------------- | -------------------------------------- |
+| **Store address**                  | where the store answers                            | its own address, up to the integration |
+| **Store's read key**               | reading products, sales and orders                 | the key that opens its reading         |
+| **Secret of what we send**         | proves that a sale or contact came from this panel | the secret of what it receives         |
+| **Secret of what the store sends** | proves that an order came from the store           | the secret of what it sends            |
+| **Our read key**                   | lets the store read the changes it missed          | the key it reads this panel with       |
+
+The page also shows two addresses to give the store: where it sends the orders (card **Orders**) and where it reads the
+changes (card **Contacts**).
+
+1. Fill in the fields and press **Save**, then **Test connection**.
+2. **Store on**: products in deals, orders arriving and the daily check. The orders the store already has come now, and
+   buyers nobody knew become contacts. Nothing is sent to the store yet.
+3. **Send sales and contacts to the store**: deals won from now on, and those who bought. Nothing is ever sent to a
+   customer by itself.
+4. Look at **Latest events**: there should be a check that ended well and, after the first won deal, a sale.
+
+To stop, turn off **Send sales and contacts to the store**, and only what is sent stops; or turn off **Store on**, and everything
+stops: products, sending, orders and the check. What was saved stays. When it is on again, the orders missed meanwhile come
+with the check. A changed address turns the store off until you turn it on again.
 
 ## Bots and AI agents
 
