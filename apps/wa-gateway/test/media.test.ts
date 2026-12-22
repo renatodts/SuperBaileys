@@ -7,8 +7,10 @@ import {
   type MediaStore,
   mediaJobId,
   receivedMediaKey,
+  videoThumbKey,
   type WaMediaFetch,
   waMediaQueueName,
+  waSendQueueName,
 } from '@superbaileys/shared';
 import { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
@@ -168,7 +170,7 @@ describe('S1: the gateway fetches a received file (criteria 2, 4, 6)', () => {
     await addJob(job);
     await waitFor(() => mediaUpdates(job.waMessageId).length === 1);
     expect(called).toBe(false);
-    expect(mediaUpdates(job.waMessageId)[0]?.media).toEqual({
+    expect(mediaUpdates(job.waMessageId)[0]?.media).toMatchObject({
       status: 'failed',
       reason: 'too_large',
     });
@@ -184,7 +186,7 @@ describe('S1: the gateway fetches a received file (criteria 2, 4, 6)', () => {
     const job = await storeInbound(n, { fileLength: undefined });
     await addJob(job, 3);
     await waitFor(() => mediaUpdates(job.waMessageId).length === 1);
-    expect(mediaUpdates(job.waMessageId)[0]?.media).toEqual({
+    expect(mediaUpdates(job.waMessageId)[0]?.media).toMatchObject({
       status: 'failed',
       reason: 'too_large',
     });
@@ -232,7 +234,7 @@ describe('S1: the gateway fetches a received file (criteria 2, 4, 6)', () => {
     await addJob(second);
     // the queue is not blocked: both end
     await waitFor(() => mediaUpdates(second.waMessageId).length === 1);
-    expect(mediaUpdates(first.waMessageId)[0]?.media).toEqual({
+    expect(mediaUpdates(first.waMessageId)[0]?.media).toMatchObject({
       status: 'failed',
       reason: 'expired',
     });
@@ -258,7 +260,7 @@ describe('S1: the gateway fetches a received file (criteria 2, 4, 6)', () => {
     const job = await storeInbound(n);
     await addJob(job, 2);
     await waitFor(() => mediaUpdates(job.waMessageId).length === 1);
-    expect(mediaUpdates(job.waMessageId)[0]?.media).toEqual({
+    expect(mediaUpdates(job.waMessageId)[0]?.media).toMatchObject({
       status: 'failed',
       reason: 'download_error',
     });
@@ -289,7 +291,34 @@ describe('S1: the gateway fetches a received file (criteria 2, 4, 6)', () => {
       numberId: n.id,
       waMessageId: deleted.waMessageId,
     });
-    expect(state).toEqual({ status: 'pending', deleted: true });
+    expect(state).toEqual({ status: 'pending', deleted: true, requestedAt: null });
+  });
+
+  it('a job older than the last request of a person is left to the newer one (59: 5)', async () => {
+    let calls = 0;
+    const { n } = await setup(async () => {
+      calls++;
+      return IMAGE;
+    });
+    const old = await storeInbound(n);
+    const [row] = await withSystem(h.owner.db, (tx) =>
+      tx.select().from(schema.messages).where(eq(schema.messages.waMessageId, old.waMessageId)),
+    );
+    const payload = row?.payload as { media: object };
+    const requestedAt = new Date(Date.parse(old.at) + 1000).toISOString();
+    await withSystem(h.owner.db, (tx) =>
+      tx
+        .update(schema.messages)
+        .set({ payload: { ...payload, media: { ...payload.media, requestedAt } } })
+        .where(eq(schema.messages.waMessageId, old.waMessageId)),
+    );
+    await addJob(old);
+    const other = await storeInbound(n);
+    await addJob(other);
+    await waitFor(() => mediaUpdates(other.waMessageId).length === 1);
+    expect(mediaUpdates(old.waMessageId)).toHaveLength(0);
+    expect(calls).toBe(1);
+    expect(mediaUpdates(other.waMessageId)[0]?.media?.askedAt).toBe(other.at);
   });
 });
 
@@ -355,6 +384,57 @@ describe('S3: sending a file (criterion 20)', () => {
         f,
       ),
     ).toEqual({ document: f, mimetype: 'application/pdf', fileName: 'nota.pdf', caption: 'segue' });
+    // 59-inbox-media-v2 criterion 10
+    const video = {
+      ...base,
+      text: 'olha',
+      media: { key: 'k', kind: 'video' as const, mimetype: 'video/mp4' },
+    };
+    expect(sendContent(video, f, Buffer.from('jpg'))).toEqual({
+      video: f,
+      mimetype: 'video/mp4',
+      caption: 'olha',
+      jpegThumbnail: Buffer.from('jpg').toString('base64'),
+    });
+    expect(sendContent(video, f)).toEqual({ video: f, mimetype: 'video/mp4', caption: 'olha' });
+    expect(
+      sendContent({ ...base, media: { key: 'k', kind: 'sticker', mimetype: 'image/webp' } }, f),
+    ).toEqual({ sticker: f, mimetype: 'image/webp' });
+  });
+
+  it('sends a video with the thumbnail stored beside it, and reports a job it cannot read (59: 10, 20)', async () => {
+    const { n, sock, store } = await setup(async () => IMAGE);
+    sock.open();
+    await waitFor(() => h.publisher.statusesOf(n.id).includes('connected'));
+    await store.put('media/v1', Buffer.from('mp4'), 'video/mp4');
+    await store.put(videoThumbKey('media/v1'), Buffer.from('jpg'), 'image/jpeg');
+    const ref = { numberId: n.id, agencyId: n.agencyId, companyId: n.companyId };
+    const sent = await enqueueSend(
+      h.redis,
+      {
+        ...ref,
+        to: '5511888887777',
+        media: { key: 'media/v1', kind: 'video', mimetype: 'video/mp4' },
+      },
+      { prefix: h.prefix },
+    );
+    const updatesOf = (id: string) => h.publisher.updates.filter((u) => u.clientMessageId === id);
+    await waitFor(() => updatesOf(sent.clientMessageId).length === 1);
+    expect(sock.sent[0]?.content).toMatchObject({
+      video: Buffer.from('mp4'),
+      jpegThumbnail: Buffer.from('jpg').toString('base64'),
+    });
+    // a job of a later version, with a kind this gateway does not know
+    const later = { ...sent, clientMessageId: randomUUID(), media: { key: 'k', kind: 'hologram' } };
+    const q = new Queue(waSendQueueName(n.id), { connection: h.redis, prefix: h.prefix });
+    await q.add('wa.message.send', later);
+    await waitFor(() => updatesOf(later.clientMessageId).length === 1);
+    await q.close();
+    expect(updatesOf(later.clientMessageId)[0]).toMatchObject({
+      change: 'failed',
+      reason: 'unsupported_message',
+    });
+    expect(sock.sent).toHaveLength(1);
   });
 
   it('sends the stored file, and fails media_missing when the object is gone', async () => {
