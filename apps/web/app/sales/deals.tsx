@@ -331,7 +331,8 @@ export function NewDealDialog({
           title: title.trim(),
           valueCents: money.cents,
           ...(conversationId ? { conversationId } : {}),
-          ...(place.stageId ? place : {}),
+          // without the list of funnels, still the one the form was opened from
+          ...(place.stageId ? place : onScreen ? { pipelineId: onScreen } : {}),
           // without the list of people, the api keeps the person as the owner
           ...(people.length > 0 ? { ownerUserId: ownerId || null } : {}),
           expectedCloseOn: closeOn || null,

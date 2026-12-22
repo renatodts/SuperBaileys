@@ -234,7 +234,7 @@ function DealBody({
         />
         {deal.canManage && deal.definitions.length === 0 && (
           <p>
-            <a href="/sales/fields">Criar campos do negócio</a>
+            <a href={`/sales/fields?companyId=${deal.company.id}`}>Criar campos do negócio</a>
           </p>
         )}
       </section>

@@ -114,6 +114,7 @@ export function SalesBoard({
     }
   }, [companyId, funnelId, forget, filterParams]);
 
+  // what runs later reads the funnel on screen by then, not the one it started with
   loadRef.current = load;
   useEffect(() => {
     void load();
@@ -129,12 +130,12 @@ export function SalesBoard({
       const later = () => {
         pending.current = setTimeout(() => {
           if (cardBusy.current) later();
-          else void load();
+          else void loadRef.current();
         }, 200);
       };
       later();
     },
-    () => void load(),
+    () => void loadRef.current(),
   );
 
   async function more(stage: BoardStage) {
@@ -176,7 +177,7 @@ export function SalesBoard({
     setBoard,
     kanban,
     onError: setError,
-    reload: () => void load(),
+    reload: () => void loadRef.current(),
     active: cardBusy,
   });
 
@@ -239,7 +240,7 @@ export function SalesBoard({
       id: 'fields',
       label: 'Campos do negócio',
       onSelect: () => {
-        window.location.href = '/sales/fields';
+        window.location.href = `/sales/fields?companyId=${companyId}`;
       },
     },
   ];
@@ -325,7 +326,7 @@ export function SalesBoard({
         {failed && (
           <p className="error" role="alert">
             Não foi possível carregar o funil.{' '}
-            <button type="button" onClick={() => void load()}>
+            <button type="button" onClick={() => void loadRef.current()}>
               Tentar de novo
             </button>
           </p>
@@ -367,7 +368,7 @@ export function SalesBoard({
               // the new deal is on screen: open deals, in its funnel
               if (status !== 'open') setStatus('open');
               if (board && pipelineId && pipelineId !== board.pipeline.id) openFunnel(pipelineId);
-              else void load();
+              else void loadRef.current();
             }}
           />
         )}
@@ -375,14 +376,14 @@ export function SalesBoard({
           <FunnelManager
             companyId={companyId}
             onClose={() => setManaging(false)}
-            onChanged={() => void load()}
+            onChanged={() => void loadRef.current()}
           />
         )}
         {editing && board && (
           <StageEditor
             board={board}
             onClose={() => setEditing(false)}
-            onChanged={() => void load()}
+            onChanged={() => void loadRef.current()}
           />
         )}
       </main>

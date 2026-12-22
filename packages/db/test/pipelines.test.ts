@@ -14,6 +14,7 @@ import {
   lockStage,
   pipelineUsage,
   updatePipeline,
+  updateStage,
 } from '../src/pipelines.js';
 import {
   agencies,
@@ -578,6 +579,23 @@ describe('deal fields (12-14)', () => {
         (tx) => updateDeal(tx, actor, d, { fields: { a: '3' } }),
       ),
     ).toEqual(['ok', 'invalid_field']);
+  });
+
+  it('a deletion while stages are put in another order never deadlocks (14)', async () => {
+    const pipelineId = (await funnels())[0]?.id as string;
+    // the stage with the highest id goes first: the reorder locks the others after it
+    const ids = [0, 1, 2].map((i) => stageOf(pipelineId, i));
+    const last = (await Promise.all(ids)).sort().at(-1) as string;
+    for (let i = 0; i < 5; i++) {
+      const f = await field(`o${i}`);
+      const reorder = (after: string | null) => (tx: Tx) => updateStage(tx, actor, last, { after });
+      const [first] = (await Promise.all(ids)).sort();
+      expect(
+        await race(reorder(i % 2 ? (first as string) : null), (tx) =>
+          deleteField(tx, f.id, actor, 'deal'),
+        ),
+      ).toEqual(['ok', 'ok']);
+    }
   });
 
   it('a deletion and card moves at once never deadlock (14)', async () => {

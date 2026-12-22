@@ -292,13 +292,16 @@ export function FieldsAdmin({
   companies,
   userId,
   owner = 'contact',
+  wanted,
 }: {
   companies: Me['companies'];
   userId: string;
   owner?: FieldOwner;
+  /** The company the link comes from. */
+  wanted?: string | undefined;
 }) {
   const words = OWNERS[owner];
-  const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
+  const [companyId, setCompanyId] = useCompanyChoice(userId, companies, wanted);
   const { fields, reload } = useFields(companyId, owner);
   const [error, setError] = useState<string | null>(null);
   const [label, setLabel] = useState('');

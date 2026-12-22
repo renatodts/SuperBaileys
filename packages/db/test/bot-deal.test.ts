@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import type { Flow, RunState } from '@superbaileys/bot-engine';
 import { asc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { commitCrmCall, type DeferredCrm, dryRunCrmTool, runCrmTool } from '../src/ai-crm.js';
+import {
+  type CrmOutcome,
+  commitCrmCall,
+  type DeferredCrm,
+  dryRunCrmTool,
+  runCrmTool,
+} from '../src/ai-crm.js';
 import { botOnInbound } from '../src/bot.js';
 import {
   createAgent,
@@ -938,6 +944,93 @@ describe('several funnels (63-sales-pipelines 11, 15-18b)', () => {
       ]);
     });
 
+    /** What the worker keeps of a dry run (apps/worker/src/bot-ai.ts). */
+    const kept = (d: DeferredCrm, r: CrmOutcome): DeferredCrm => ({
+      ...d,
+      ...(r.pipelineId ? { pipelineId: r.pipelineId } : {}),
+      ...(r.deal ? { deal: r.deal } : {}),
+    });
+
+    it('two deals alike in one stage are told apart by a number that is accepted', async () => {
+      const { c, tool } = await talk();
+      const stageId = await stageIn(main, 'Novo');
+      for (const title of ['Gêmeo', 'Gêmeo']) {
+        await inX((tx) =>
+          createDeal(tx, actor, {
+            contactId: c.contactId as string,
+            conversationId: c.id,
+            title,
+            valueCents: null,
+            ownerUserId: null,
+            stageId,
+          }),
+        );
+      }
+      expect(await tool('mover_negocio', { negocio: 'Gêmeo', etapa: 'Proposta' })).toBe(
+        'erro: diga qual negócio, com o texto exato. Abertos: Gêmeo (funil Funil de vendas, etapa Novo, 1º); Gêmeo (funil Funil de vendas, etapa Novo, 2º)',
+      );
+      const rows = await dealsOf(c.id);
+      const older = rows.reduce((a, b) => (a.d.createdAt <= b.d.createdAt ? a : b)).d.id;
+      expect(
+        await tool('mover_negocio', {
+          negocio: 'Gêmeo (funil Funil de vendas, etapa Novo, 2º)',
+          etapa: 'Proposta',
+        }),
+      ).toBe('feito: Negócio Gêmeo movido para Proposta');
+      expect((await dealsOf(c.id)).find((x) => x.d.id === older)?.stage).toBe('Novo');
+      expect((await dealsOf(c.id)).filter((x) => x.stage === 'Proposta')).toHaveLength(1);
+    });
+
+    it('a deferred move acts on the deal the AI saw, and only while it is there (18a, 18b)', async () => {
+      const { c, ref, call, tool } = await talk();
+      const side = await add('Zeta');
+      await tool('criar_negocio', { titulo: 'V' });
+      const [seen] = await dealsOf(c.id);
+      const id = seen?.d.id as string;
+      const defer = async (list: DeferredCrm[], d: DeferredCrm) => {
+        const r = await dryRunCrmTool(app.db, ref, call, d.tool, d.args, list);
+        expect(r.ok).toBe(true);
+        list.push(kept(d, r));
+      };
+      const commit = (d: DeferredCrm | undefined) =>
+        inX((tx) => commitCrmCall(tx, ref, call, d as DeferredCrm));
+      // two moves of one deal, and a deal of the same turn moved right after
+      const chain: DeferredCrm[] = [];
+      await defer(chain, {
+        tool: 'mover_negocio',
+        args: { negocio: 'V', etapa: 'Novo', funil: 'Zeta' },
+      });
+      await defer(chain, {
+        tool: 'mover_negocio',
+        args: { negocio: 'V (funil Zeta, etapa Novo)', etapa: 'Qualificação' },
+      });
+      await defer(chain, { tool: 'criar_negocio', args: { titulo: 'W' } });
+      await defer(chain, { tool: 'mover_negocio', args: { negocio: 'W', etapa: 'Proposta' } });
+      // both the funnel's name and the default change before the reply leaves
+      await inX((tx) => updatePipeline(tx, actor, side, { name: 'Zeta 2', isDefault: true }));
+      for (const d of chain) expect(await commit(d)).toMatchObject({ ok: true });
+      expect((await places(c.id)).sort()).toEqual([
+        ['V', 'Zeta 2', 'Qualificação'],
+        ['W', 'Funil de vendas', 'Proposta'],
+      ]);
+      // a person moves it to another funnel that has the stage the AI asked for
+      const late: DeferredCrm[] = [];
+      await defer(late, { tool: 'mover_negocio', args: { negocio: 'V', etapa: 'Proposta' } });
+      const theirs = await stageIn(main, 'Novo');
+      await inX((tx) => updateDeal(tx, actor, id, { stageId: theirs }));
+      expect((await commit(late[0])).content).toBe(
+        'erro: a equipe acabou de mudar este negócio: V (funil Funil de vendas, etapa Novo)',
+      );
+      await inX((tx) => updateDeal(tx, actor, id, { status: 'won' }));
+      expect((await commit(late[0])).content).toMatch(/ele não está mais aberto$/);
+      expect((await places(c.id)).find((x) => x[0] === 'V')).toEqual([
+        'V',
+        'Funil de vendas',
+        'Novo',
+      ]);
+      await inX((tx) => updatePipeline(tx, actor, main, { isDefault: true }));
+    });
+
     it('a deferred write keeps its funnel through a rename and a deletion (18a)', async () => {
       const { c, ref, call, tool } = await talk();
       await tool('criar_negocio', { titulo: 'Já existe' });
@@ -954,7 +1047,7 @@ describe('several funnels (63-sales-pipelines 11, 15-18b)', () => {
       for (const d of asked) {
         const r = await dryRunCrmTool(app.db, ref, call, d.tool, d.args, list);
         expect(r).toMatchObject({ ok: true, pipelineId: target });
-        list.push({ ...d, pipelineId: r.pipelineId as string });
+        list.push(kept(d, r));
       }
       expect(await places(c.id)).toHaveLength(1);
       const commit = (d?: DeferredCrm) =>

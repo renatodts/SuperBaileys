@@ -6,6 +6,8 @@
 **Settled mid-build:** the panel's admin actions of Sales became a menu on a phone (guideline 10); creating a deal in another funnel than the one on screen opens that funnel; the flow editor of the first merge already lists the stages of every funnel, so a picked one always has its name - reversible, no criterion changes
 **Side effects check:** audit sentences, tenant isolation, access, error texts, realtime, migration, screens, copy, contact data (`deals.custom_fields`, for `lgpd`), docs, decisions (AD-082) - gaps found and fixed: the audit test reads only literal actions, so `deal_field.*` got its own cases
 **Docs check:** STATE AD-082, decisions, architecture data model, user guide, AGENTS of packages/db, packages/bot-engine and e2e - none left
+**Review:** fresh sub-agent, no critical finding, 1 high, 5 medium, 4 low: [review.md](review.md)
+**Fix pass:** all ten fixed. A deferred AI write keeps the deal's id, funnel and the stage it was seen in
 
 ## Problem
 

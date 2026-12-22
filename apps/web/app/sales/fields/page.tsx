@@ -7,7 +7,12 @@ import { Icon } from '../../visual';
 export const dynamic = 'force-dynamic';
 
 /** The company's own deal fields (63-sales-pipelines criterion 12): admins and masters only. */
-export default async function DealFieldsPage() {
+export default async function DealFieldsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { companyId } = await searchParams;
   const me = await requireMe();
   const managed = me.companies.filter((c) => c.role === 'admin');
   if (managed.length === 0) redirect('/sales');
@@ -22,7 +27,12 @@ export default async function DealFieldsPage() {
         </p>
         <h1>Campos do negócio</h1>
         <p className="muted">As informações que a sua empresa guarda em cada negócio.</p>
-        <FieldsAdmin companies={managed} userId={me.user.id} owner="deal" />
+        <FieldsAdmin
+          companies={managed}
+          userId={me.user.id}
+          owner="deal"
+          wanted={typeof companyId === 'string' ? companyId : undefined}
+        />
       </main>
     </div>
   );

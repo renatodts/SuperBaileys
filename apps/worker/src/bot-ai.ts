@@ -251,6 +251,7 @@ export async function processBotAi(
               tool,
               args,
               ...(r.pipelineId ? { pipelineId: r.pipelineId } : {}),
+              ...(r.deal ? { deal: r.deal } : {}),
             });
           }
           return r;

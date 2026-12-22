@@ -25,6 +25,7 @@ import {
   cardMoveText,
   cardSpot,
   placeCard,
+  salesErrorText,
 } from '../../lib/sales';
 
 const PICK_HINT = ' Setas movem, Espaço solta, Esc cancela.';
@@ -165,8 +166,13 @@ export function useCardDrag({
       } catch (err) {
         if (d.mode === 'key') refocus.current = d.id;
         setBoard(d.origin);
-        if (err instanceof ApiError && err.code === 'order_changed') {
+        const code = err instanceof ApiError ? err.code : undefined;
+        if (code === 'order_changed') {
           onError(CARD_ORDER_CHANGED);
+          reload();
+        } else if (code === 'stage_gone' || code === 'invalid_stage') {
+          // the column was deleted meanwhile: show the ones there are (63-sales-pipelines 10)
+          onError(salesErrorText(code));
           reload();
         } else {
           onError(CARD_MOVE_ERROR);
