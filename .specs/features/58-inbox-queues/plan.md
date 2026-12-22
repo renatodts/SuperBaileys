@@ -1,11 +1,11 @@
 # Queues with round-robin in the shared inbox
 
 **Approved**: 2026-12-21 - product-owner proxy sub-agent: "APPROVE with conditions" - 1 carried by criterion 20, 2 by 23, 3 by Out of scope, 4 by building after 57; Q6 decided by Renato (filter only) - Approved by proxy under Renato's standing authorization of 2026-12-20
-**Settled mid-build:** none
-**Review:** pending
-**Fix pass:** pending
-**Side effects check:** pending
-**Docs check:** pending
+**Settled mid-build:** the online set is one per agency (`inbox:online:<agencyId>`), so using the panel in one agency does not count in another; `GET /queues` without a company answers every visible one, with `mine` and `full` for the switch (criteria 18, 23); a conversation the business reopens through a webhook also takes the number's queue; answering counts as opening (criterion 20)
+**Review:** done - fresh sub-agent, 2026-12-21, on 55ee3f6: 1 high, 3 medium, see `review.md`
+**Fix pass:** done - (1) one sweep per agency, so one turn and one unopened count across companies; (2) a phone answer keeps the bot held after a take-back; (3) `queue_hold` keeps the bot held when a transferred conversation is given back; (4) members compared by id. Notes also fixed: a removed person's unopened conversation gets its earlier hold back, switching the bot on wins over an earlier hold, the inbox filter resets with the last queue, no "create queue" link when the queues failed to load. Other notes left as they are
+**Side effects check:** done - audit sentences for queue.* and number.queue; RLS and composite keys on both tables, covered by the rls check; error texts; `inbox-distribute` in architecture; realtime `conversation` after each commit; migration 0047 additive; screens at both sizes in `e2e/tests/queues.spec.ts`
+**Docs check:** done - user guide (queues, automatic distribution), architecture, AD-076, STATE, AGENTS of db, api, worker, shared and e2e
 **Break the plan:** round 1, fresh sub-agent, 2026-12-21 - 1 critical, 4 high, all fixed: an open tab counted as a person (10, 20), a planned bot goodbye was cancelled (13), chats answered on the phone were handed out (21), the first person in got the whole backlog (22), a late message beat the bot (13)
 
 ## Problem
@@ -120,9 +120,9 @@ flowchart TD
 17. A queue SHALL not change who sees or takes a conversation.
 18. WHEN someone belongs to a queue with round-robin THEN the inbox SHALL show a "Receive conversations" switch; off keeps what they have.
 19. Archived companies and blocked agencies SHALL not be distributed.
-20. IF the person round-robin chose has not opened the conversation in 5 min THEN it SHALL return to its queue, free for anyone and for the next available member but not that one, with a line in the timeline; the bot is held only if it was held before the assignment.
+20. IF the person round-robin chose has not opened the conversation in 5 min THEN it SHALL return to its queue, free for anyone and for the next available member but not that one, with a line in the timeline; the bot is held only if it was held before the assignment or somebody answered on the business phone meanwhile.
 21. IF the last customer-visible message came from the business phone THEN it SHALL not be distributed until the customer writes again.
-22. One sweep SHALL give at most one conversation per person, and none to who holds 3 given by round-robin and not opened yet.
+22. One sweep SHALL give at most one conversation per person, and none to who holds 3 given by round-robin and not opened yet, both counted over every company of the agency.
 23. WHEN a person is at the open limit of a round-robin queue of theirs THEN the inbox SHALL say, beside "Receive conversations", that new ones stop until they resolve some.
 
 ## Out of scope

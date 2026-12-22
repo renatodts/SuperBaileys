@@ -3,6 +3,7 @@ import {
   deleteQuickReply,
   InboxError,
   listQuickReplies,
+  openedByOwner,
   updateQuickReply,
   viewerNames,
   viewingTarget,
@@ -93,7 +94,12 @@ export function registerInboxToolsRoutes(app: FastifyInstance, c: InboxToolsCont
     authed(async (req, _reply, auth) => {
       const id = idParam(req);
       const { tab } = parse(tabBody, req.body);
-      const target = await scoped(auth, (tx) => viewingTarget(tx, id, auth.actor));
+      const target = await scoped(auth, async (tx) => {
+        const t = await viewingTarget(tx, id, auth.actor);
+        // given by round-robin and now on its owner's screen (58-inbox-queues criterion 20)
+        await openedByOwner(tx, id, auth.actor.id);
+        return t;
+      });
       const now = Date.now();
       const key = viewingKey(id);
       const me = auth.actor.id;

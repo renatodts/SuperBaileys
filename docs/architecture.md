@@ -80,6 +80,16 @@ as `wa.group.update` on `wa-group-update` (on session open, on group events and 
 message of an unknown group) into `packages/db/src/groups.ts`; group images and stickers download at
 once, other group files only when an agent asks for them (AD-043).
 
+### Inbox queues (AD-076)
+
+A conversation that starts waiting takes its number's queue in the same transaction. Every 10 s the
+`inbox-distribute` job (`apps/worker/src/inbox-distribute.ts`) asks `queues_to_distribute()` which
+companies have work, reads who is using the panel from Redis (`inbox:online:<agencyId>`, renewed by
+`POST /me/presence`), and `distributeAgency` (`packages/db/src/queues.ts`) gives each waiting
+one-to-one conversation to a person, one transaction each. A bot entry rule comes first: a customer
+message the bot has not looked at yet, or a bot message still planned, keeps the conversation out
+of the sweep. What its new owner does not open in 5 minutes goes back to the queue.
+
 ## Outbound send
 
 ```mermaid
@@ -178,6 +188,7 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `bot-http`               | apps/worker                                                         | apps/worker (5 per company)   |
 | `bot-hooks`              | apps/api, apps/wa-gateway (lookup answer), apps/worker (late close) | apps/worker                   |
 | `wa-lookup-<numberId>`   | apps/worker (webhook to a new phone)                                | apps/wa-gateway (lock holder) |
+| `inbox-distribute`       | apps/worker (scheduler, every 10 s)                                 | apps/worker (concurrency 1)   |
 | `transcribe`             | apps/worker (stored audio), apps/api                                | apps/worker (2 per company)   |
 
 ## Data model

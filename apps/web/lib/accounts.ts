@@ -165,6 +165,11 @@ export function auditSentence(item: AuditItem): string {
   const who = item.actorName;
   const s = (k: string) => String(d[k] ?? '');
   const where = d.companyName ? ` em ${s('companyName')}` : '';
+  const names = (k: string) => {
+    const list = d[k];
+    if (!Array.isArray(list)) return '';
+    return list.length ? ` (pessoas: ${list.join(', ')})` : ' (sem pessoas)';
+  };
   switch (item.action) {
     case 'setup.completed':
       return `${who} concluiu a primeira instalação`;
@@ -226,6 +231,19 @@ export function auditSentence(item: AuditItem): string {
       return `${who} alterou a resposta rápida /${s('shortcut')}`;
     case 'quick_reply.deleted':
       return `${who} excluiu a resposta rápida /${s('shortcut')}`;
+    // 58-inbox-queues criterion 2
+    case 'queue.created':
+      return `${who} criou a fila ${s('name')}${names('members')}`;
+    case 'queue.updated':
+      return d.from
+        ? `${who} renomeou a fila ${s('from')} para ${s('name')}${names('members')}`
+        : `${who} alterou a fila ${s('name')}${names('members')}`;
+    case 'queue.deleted':
+      return `${who} excluiu a fila ${s('name')}`;
+    case 'number.queue':
+      return d.queueName
+        ? `${who} colocou o número ${s('label')} na fila ${s('queueName')}`
+        : `${who} tirou o número ${s('label')} da fila`;
     case 'number.typing':
       return `${who} ${d.on ? 'ligou' : 'desligou'} o aviso de cliente digitando no número ${s('label')}`;
     case 'number.created':
