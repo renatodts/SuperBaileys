@@ -540,12 +540,23 @@ describe('replies and notes (criteria 16-19, 23, 31)', () => {
     expect(again.send).toMatchObject({ poll: clean });
     expect(again.send).not.toHaveProperty('text');
     await expect(post({ poll: undefined, text: 'oi' })).rejects.toMatchObject({ status: 409 });
+    // the other way round, and a conversation somebody else answers
+    const textId = randomUUID();
+    await post({ poll: undefined, text: 'oi', clientMessageId: textId });
+    await expect(post({ clientMessageId: textId })).rejects.toMatchObject({ status: 409 });
+    const bruno = await actorOf(id.bruno, 'Bruno');
+    await expect(
+      asUser(id.bruno, (tx) =>
+        postMessage(tx, cid, bruno.actor, { text: '', clientMessageId: randomUUID(), poll }),
+      ),
+    ).rejects.toMatchObject({ status: 409, code: 'not_owner' });
+    await post({ clientMessageId: randomUUID() });
     expect(await conv(cid)).toMatchObject({
       ownerUserId: id.ana,
       lastMessagePreview: 'Enquete: Dia?\n- Seg\n- Ter',
     });
     const [item] = (await asUser(id.ana, (tx) => listMessages(tx, cid))).items.filter(
-      (m) => m.direction === 'out',
+      (m) => m.direction === 'out' && m.special,
     );
     expect(item).toMatchObject({ kind: 'text', special: { ...clean, votes: [0, 0] } });
   });

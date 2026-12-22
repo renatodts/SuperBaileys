@@ -22,6 +22,7 @@ import { resolveChoice } from '../lib/bots';
 import { ApiError, api, uploadFile } from '../lib/client';
 import {
   COMPOSER_LABEL,
+  ContentId,
   composerAction,
   composerDisabled,
   keepIdAfter,
@@ -1335,6 +1336,8 @@ function Chat({
   const [quickClosed, setQuickClosed] = useState<string | null>(null);
   const [picker, setPicker] = useState(false);
   const [polling, setPolling] = useState(false);
+  // outlives the dialog: the same poll written again after no answer keeps its id
+  const pollIds = useRef(new ContentId());
   const quickState = quick.list ? 'ready' : quick.failed ? 'failed' : 'loading';
   const slash = noteMode || boxDisabled || quickClosed === text ? null : quickQuery(text);
   const slashOptions = slash !== null && !picker ? quickOptions(quick.list ?? [], slash) : [];
@@ -1991,9 +1994,12 @@ function Chat({
       {polling && (
         <PollDialog
           conversationId={id}
+          ids={pollIds.current}
           onClose={() => setPolling(false)}
           onSent={() => {
-            setPolling(false);
+            // closed first: the dialog hands focus to its button, then the box takes it
+            flushSync(() => setPolling(false));
+            focusBox('if-allowed');
             onChanged();
             void refresh();
           }}

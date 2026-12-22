@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ContentId } from '../lib/composer';
-import { answerError, readyPoll } from '../lib/poll';
+import { pollProblem, readyPoll } from '../lib/poll';
 
 describe('poll dialog (62-special-messages criterion 12)', () => {
   const poll = { question: ' Dia? ', options: [' Seg', 'Ter ', ' '], multiple: false };
@@ -18,17 +18,22 @@ describe('poll dialog (62-special-messages criterion 12)', () => {
     ]) {
       expect(readyPoll({ ...poll, ...bad })).toBeNull();
     }
-    expect(answerError('x'.repeat(100))).toBeNull();
+    // different words stay different, and what is wrong is named
+    expect(readyPoll({ ...poll, options: ['Avó', 'Avô', 'sim', 'Sim'] })).not.toBeNull();
+    expect(pollProblem({ ...poll, options: ['Seg', 'Seg '] })).toContain('repetida');
+    expect(pollProblem({ ...poll, options: ['Seg', ''] })).toContain('2 respostas');
+    expect(pollProblem({ ...poll, question: ' ' })).toContain('pergunta');
+    expect(pollProblem(poll)).toBeNull();
   });
 
   it('keeps the id of the same poll after no answer, never for another one', () => {
     let n = 0;
     const ids = new ContentId(() => `id${++n}`);
     expect([ids.of(poll), ids.of({ ...poll })]).toEqual(['id1', 'id1']);
-    ids.failed(true);
+    ids.done(true);
     expect(ids.of(poll)).toBe('id1');
     expect(ids.of({ ...poll, multiple: true })).toBe('id2');
-    ids.failed(false);
+    ids.done(false);
     expect(ids.of({ ...poll, multiple: true })).toBe('id3');
   });
 });

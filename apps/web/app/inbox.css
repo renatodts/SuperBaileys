@@ -1085,9 +1085,23 @@ button.link {
     white-space: nowrap;
   }
 }
-/* Room for a few answers from the start: a dialog that grows when the last one becomes a chip
-   would move the switch from under the press. */
-.poll-answers .ui-chips-field {
-  align-content: flex-start;
-  min-height: 92px;
+.poll-answers {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.poll-answers > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.poll-answers input {
+  flex: 1;
+  min-width: 0;
+}
+.poll-answers > button {
+  justify-self: start;
 }
