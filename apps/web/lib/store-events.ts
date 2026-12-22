@@ -141,9 +141,9 @@ function nextOf(tr: Translate, e: StoreEvent): string[] {
   }
   if (e.byCheck) return [];
   if (e.type === 'changes.refused') return [tr('storeEvents.readerRepeats')];
-  // the store repeats whatever was not taken, but what is wrong in itself (criterion 15)
+  // what is wrong in itself has to change in the store first (criterion 15)
   const wrong = e.code === 'too_large' || (e.type === 'order.changed' && e.result === 'refused');
-  return [tr(wrong ? 'storeEvents.storeStops' : 'storeEvents.storeRepeats')];
+  return [tr(wrong ? 'storeEvents.storeCorrects' : 'storeEvents.storeRepeats')];
 }
 
 /** The line under an event: the reason, how many times, and what comes next (criteria 14, 15). */

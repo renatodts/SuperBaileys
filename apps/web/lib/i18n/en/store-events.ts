@@ -46,8 +46,8 @@ export const storeEvents = {
   correctIt: 'Correct it and it is sent again by itself.',
   storeRepeats:
     'The store sends it again by itself, and "Check now" on the store page brings the order.',
-  storeStops:
-    'The store does not send it again. Once it is corrected there, the check brings the order.',
+  storeCorrects:
+    'It has to be corrected in the store. After that, the store or the check brings the order.',
   readerRepeats: 'The store reads again by itself.',
   foundNone: 'No order was missing.',
   foundOne: '1 order corrected.',
