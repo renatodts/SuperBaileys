@@ -82,7 +82,7 @@ Read the rows that match your change, in order, and nothing else until you need 
   push the topic branch and open a PR with a summary and test results.
 - Wait for `pr-checks`, address review comments and leave the merge to a maintainer.
   After a merge into `main`, check `verify`, `e2e` and `deploy-dev` in the `ci` run for the merged commit.
-- A merge reaches only the dev environment. Production changes only with a version tag (AD-085), and
+- A merge reaches only the dev environment. Production changes only with a version tag (AD-085), which also publishes images (AD-103), and
   each version needs the repository owner's go-ahead: `docs/self-hosting.md#releasing-a-version`.
 - Factory threads also keep the progress dashboard file `factory/status.json` and the dashboard
   Backlog item current (rules in the project's factory README, outside this repository).
@@ -108,4 +108,4 @@ Read the rows that match your change, in order, and nothing else until you need 
 | `e2e`                 | browser tests; `e2e/AGENTS.md`                                                       |
 | `docs/`               | user, hosting and development guides, architecture, decisions and patterns           |
 | `.specs/`             | TLC Spec Lean: `STATE.md` (decisions), `ui-guidelines.md`, `features/<nn>-<name>/`   |
-| `infra/`              | Coolify stacks, LiteLLM config, health check, SeaweedFS entrypoint                   |
+| `infra/`              | Coolify stacks, LiteLLM config, health check, images of a version, their install     |

@@ -129,6 +129,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-097 - The store gets, with a contact, `https://<panel>/c/<contact>`, which opens the latest conversation; its domain is the one the store calls with a good signature, applied by the sender
 - AD-098 - A message the store's panel asks for: one for each `requestId`, 200 always once written, result written only by a trigger, links hidden from the models by hash, test stores only to listed numbers
 - AD-099 - A sale the store's panel asks for: applied once by `requestId`, against the version that last changed what is sold (`changed_version`); `renewed_at` only by a click; a loss leaves a reopened deal open
+- AD-101 - `linkSentAt` of a sale is written by a trigger when the message with `payload.sale` leaves; `quiet_version` keeps the store's answer good meanwhile
 - AD-061 - Deleting an AI connection: only agents and switched-on transcription settings hold it (409 names them); switched-off settings are cleared; lock order connection then settings
 - AD-062 - Panel controls: `Switch` instead of checkboxes (toolbar mode buttons use `aria-pressed`), `ChipsInput` for lists (separators per field, restricted picks keep ids), `Menu`; company pickers remember the last company per user
 - AD-064 - Manual deal order: `deals.position` double, midpoint moves, renumber under 1e-9, new deals on top, `PATCH {after}` 409 `order_changed`, no audit inside a stage
@@ -148,4 +149,5 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-040 - Browser tests run in CI job `e2e` and gate the deploy; deploy only the tested commit (amended: production only by version, below in Infra)
 - AD-049 - Deploy pins each Coolify app's `git_commit_sha` to the tested commit; api first, then the other three together (amended: production only by version, below in Infra)
 - AD-085 - Production only by version tag `vX.Y.Z`; `main` deploys to an isolated dev environment; `deploy.sh` strict for versions, `release-gate.sh`
+- AD-103 - Images of each version on ghcr.io, private, after production runs it: `vX.Y.Z`, `stable`, `next`; candidates get images only; `infra/install` made from the root compose
 - AD-091 - Self-hosted CI runner: `CI_RUNNER` and `DEPLOY_RUNNER` pick the machine of tests and of deploys (production too), unset means GitHub's; isolated Linux containers, private repository only

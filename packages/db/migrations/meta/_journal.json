@@ -463,6 +463,13 @@
       "when": 1797975524873,
       "tag": "0065_company_brand",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1797976519889,
+      "tag": "0066_store_link_sent",
+      "breakpoints": true
     }
   ]
 }

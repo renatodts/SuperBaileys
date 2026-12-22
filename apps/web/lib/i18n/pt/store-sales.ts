@@ -3,6 +3,7 @@ import type { storeSales as en } from '../en/store-sales';
 export const storeSales: Record<keyof typeof en, string> = {
   askedBy: 'Pedida pela loja, por {name}',
   lostBy: 'A loja desistiu da venda, por {name}',
+  linkSentBy: 'Link enviado pela loja, por {who}, em {time}.',
   asked: 'Venda pedida pela loja',
   lossAsked: 'Desistência de venda pedida pela loja',
   createdWon: '{actorName} criou o negócio em {stage}{pipeline}, já ganho',

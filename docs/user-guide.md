@@ -243,7 +243,8 @@ goes to the store, and the deal page shows a **Store** section with the purchase
 sale: waiting for the customer, paying, paid with the order's number, or canceled. Deals won before are never
 sent; reopen one and win it again to send it.
 
-- **Send on WhatsApp** sends the link to the customer in one click. Nothing is sent by itself.
+- **Send on WhatsApp** sends the link to the customer in one click. Nothing is sent by itself. The page says who sent it last, also when it was the store,
+  and the store sees when it left.
 - Before winning, the panel compares prices and stock with the store and shows what changed. The store always
   charges its own price.
 - An expired link has **Renew link**: the address stays the same, and the prices are updated.

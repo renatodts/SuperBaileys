@@ -119,7 +119,8 @@ with the secret of what we send: `webhook-id`, `webhook-timestamp` (seconds) and
     "discountCents": 1000,
     "shippingCents": 1500,
     "received": false,
-    "renewedAt": null
+    "renewedAt": null,
+    "linkSentAt": null
   }
 }
 ```
@@ -135,6 +136,9 @@ with the secret of what we send: `webhook-id`, `webhook-timestamp` (seconds) and
 - The message never carries a price: the store charges its own.
 - `renewedAt` is when somebody last asked for a new link, here or in the store's panel, or `null`. It stays in the versions after
   that. A contact that was corrected or joined to another does not change it.
+- `linkSentAt` is when the link last left by WhatsApp from here, by "Send on WhatsApp" or by a [message of the store](#messages-the-store-asks-for)
+  with `purpose: "sale_link"` and the `saleId`, or `null`. It is written when the message leaves, not at the click. A link that somebody copied and pasted
+  is not counted. A version that changes only `linkSentAt` keeps link, prices and term, and is never `pending`.
 - `requestId` is the last [request of the store](#sales-the-store-asks-for) applied to the sale. A sale that began here has none.
 
 The **commercial fields** are `items` (in any order), `discountCents`, `shippingCents`, `received` and
@@ -356,7 +360,7 @@ is asked at the same address as the [orders](#orders), signed the same way:
 - The contact is found by `id`, then by `whatsapp`, with or without the ninth digit; else it is created. When the two disagree, it
   goes to the number of our contact. Nothing we already know is replaced.
 - `requestedBy` is shown only to our team, in the conversation. `requestedById`, up to 100 characters, `saleId` and
-  `orderNumber` are kept for the record, and may be left out.
+  `orderNumber` are kept for the record, and may be left out; with `sale_link`, `saleId` is what sets `linkSentAt` of the sale.
 - It goes by the number of the contact's latest conversation. Without one, by the number an admin chose in **Sales → Store**.
   If that number is disconnected nothing is sent, and no other is used.
 
@@ -458,8 +462,8 @@ same address, signed the same way, with the same rules of `requestId`, `timestam
 
 - It replaces products, discount, shipping and money received, always makes a new version and sets `renewedAt`. The contact is filled, never
   changed.
-- When products, discount, shipping, money received or the status changed after `saleVersion`, it is 422 `sale_changed`. A new contact or a
-  new link does not count.
+- When products, discount, shipping, money received or the status changed after `saleVersion`, it is 422 `sale_changed`. A new contact, a
+  new link or a send of it does not count.
 - No stock refuses it, and a product that was already in the sale may be gone from the store.
 - `receivedCents` is kept as it came.
 
