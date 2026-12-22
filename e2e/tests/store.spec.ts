@@ -242,7 +242,7 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
   const s = seeded();
   const { companyId } = s;
   const project = test.info().project.name;
-  const contactId = s.starts[project];
+  const contactId = s.buyers[project];
   if (!contactId) throw new Error('no contact seeded');
   const call = async <T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH', path: string, data?: object) => {
     const r = await page.request.fetch(`/api${path}`, {
@@ -358,7 +358,7 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await section.getByRole('button', { name: 'Copiar link' }).click();
     await expect(section.getByText('Link copiado.')).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
-    await expect(section.getByText(`Para Elisa Pronta ${project}`)).toBeVisible();
+    await expect(section.getByText(`Para Bruna Compra ${project}`)).toBeVisible();
     await section.getByRole('button', { name: 'Enviar no WhatsApp' }).dblclick();
     await expect(section.getByText(/Enviado por Ana em/)).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('deal.png'), fullPage: true });
