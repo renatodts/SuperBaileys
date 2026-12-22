@@ -119,7 +119,6 @@ export const sales = {
   inReais: 'In reais.',
   owner2: 'Owner',
   expectedCloseDate2: 'Expected close date',
-  createDeal: 'Create deal',
   noContactsFound: 'No contacts found.',
   noDealsYet: 'No deals yet.',
   seeAllInThePipeline: 'See all in the pipeline',

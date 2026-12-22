@@ -120,7 +120,6 @@ export const sales: Record<keyof typeof en, string> = {
   inReais: 'Em reais.',
   owner2: 'Responsável',
   expectedCloseDate2: 'Previsão de fechamento',
-  createDeal: 'Criar negócio',
   noContactsFound: 'Nenhum contato encontrado.',
   noDealsYet: 'Nenhum negócio ainda.',
   seeAllInThePipeline: 'Ver todos no funil',

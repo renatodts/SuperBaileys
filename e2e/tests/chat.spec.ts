@@ -115,12 +115,13 @@ test.describe('S2: deals in the conversation', () => {
     const form = page.getByRole('dialog', { name: 'Novo negócio' });
     await expect(form.getByText('Renato Cliente')).toBeVisible();
     const title = `Kit presente ${test.info().project.name}`;
+    await form.getByText(/ · sem previsão$/).click();
     await form.getByLabel('Título').fill(title);
     await form.getByLabel('Valor').fill('180,00');
     await expect(
       form.getByLabel('Etapa').locator('option', { hasText: 'Só da outra' }),
     ).toHaveCount(0);
-    await form.getByRole('button', { name: 'Criar negócio' }).click();
+    await form.getByRole('button', { name: 'Salvar no funil' }).click();
     await expect(form).toHaveCount(0);
     if ((page.viewportSize()?.width ?? 1280) > 820) {
       const header = page.getByRole('region', { name: 'Conversa' }).locator('header').first();

@@ -27,6 +27,7 @@ export * from './contact-names.js';
 export * from './contact-photo.js';
 export * from './contacts.js';
 export * from './contacts-csv.js';
+export * from './deal-create.js';
 export * from './deal-items.js';
 export * from './deal-sales.js';
 export * from './deal-terms.js';

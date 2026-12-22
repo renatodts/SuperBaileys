@@ -3,6 +3,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AiActor } from '../src/ai.js';
 import { createDb, type DbHandle } from '../src/client.js';
+import { createDeal } from '../src/deal-create.js';
 import {
   type DealItemsInput,
   dealStore,
@@ -10,7 +11,7 @@ import {
   type StoreSnapshot,
   setDealItems,
 } from '../src/deal-items.js';
-import { createDeal, dealActivity, deleteDeal, getDeal, updateDeal } from '../src/deals.js';
+import { dealActivity, deleteDeal, getDeal, updateDeal } from '../src/deals.js';
 import type { Actor } from '../src/inbox.js';
 import { findRlsGaps } from '../src/rls-coverage.js';
 import {

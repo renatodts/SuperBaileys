@@ -206,19 +206,29 @@ lists tags that look alike, checked once a day: join them, which moves the conta
 agents to the tag that stays and cannot be undone, or keep them apart.
 
 **Sales** tracks deals on a Kanban board. The default stages are New, Qualification, Proposal
-and Negotiation. Each company can edit its stages. Create a deal from the conversation header,
-assign an owner, an expected close date and a value in BRL; an open deal whose date has passed is
-marked as late. Drag a card by its handle to change its place or
+and Negotiation. Each company can edit its stages. An open deal whose expected close date has passed is marked as late. Drag a card by its handle to change its place or
 stage (or focus the handle, press Space and use the arrow keys); new deals start at the top.
 Each deal keeps its contact, optional conversation, change history and reason for winning or
 losing.
+
+**New deal** opens the same form on the board, in the conversation and on a contact. Type the value in BRL or,
+with an [online store](#products-of-your-online-store) connected, pick its products; then add a discount,
+shipping or money received, and fill in the company's own fields. The title, funnel, stage, owner and date
+come filled in, on one line that opens to change them. The form ends in one of two ways:
+
+- **Save in the pipeline** keeps the deal open.
+- **Close sale** creates it already won. With products, and the store taking sales, the button also gets the
+  purchase link, which shows in the same place, ready to send. Nothing is sent by itself.
+
+If the store does not answer, the form asks only for the value and says why.
 
 A company with more than one sales process can have up to 10 funnels, each with its own stages.
 Company admins create, rename, order and delete them under **Funis** and choose the default one,
 where deals start when nobody picks a funnel. With two or more, the board has a funnel selector, and
 a deal moves to another funnel by picking one of its stages in the chat or on the deal page. A funnel
 that has deals, open or closed, cannot be deleted. Admins also define the company's own deal fields
-(**Campos do negócio**), separate from the contact fields and filled on the deal page.
+(**Campos do negócio**), separate from the contact fields and filled on the deal page. A field with **Show when creating** on, as each one
+starts, is also in the form of a new deal; none is required.
 
 ### Products of your online store
 

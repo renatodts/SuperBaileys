@@ -22,13 +22,13 @@ import {
 import { fieldsToSend, invalidFieldText } from '../../lib/field-input';
 import type { Translate } from '../../lib/i18n';
 import { numberInput } from '../../lib/i18n/numbers';
-import { STORED } from '../../lib/server-text';
 import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { rich, useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Hint, Modal } from '../ui';
 import { Icon } from '../visual';
+import { FieldInput } from './field-input';
 import { errorOf } from './tags';
 
 type CompanyField = FieldDef & { companyId: string; uses: number };
@@ -89,19 +89,6 @@ const inputValue = (tr: Translate, v: unknown) =>
         ? numberInput(v, tr.locale)
         : String(v);
 
-const INPUT_MODE: Partial<Record<FieldDef['type'], 'decimal' | 'email' | 'url'>> = {
-  number: 'decimal',
-  money: 'decimal',
-  email: 'email',
-  url: 'url',
-};
-const placeholders = (tr: Translate): Partial<Record<FieldDef['type'], string>> => ({
-  money: tr('contacts.n000'),
-  email: tr('contacts.nameCompanyCom'),
-  url: tr('contacts.wwwCompanyCom'),
-});
-const MAX_LENGTH: Partial<Record<FieldDef['type'], number>> = { text: 500, url: 500, email: 254 };
-
 /** A value as read: a link opens in a new tab, with no access to the panel. */
 function FieldText({ def, value }: { def: FieldDef; value: unknown }) {
   const tr = useT();
@@ -114,37 +101,6 @@ function FieldText({ def, value }: { def: FieldDef; value: unknown }) {
     );
   }
   return fieldValueLabel(tr, def, value) || <span className="muted">—</span>;
-}
-
-/** Several choices as switches; one the company removed stays until it is turned off. */
-function Choices({
-  def,
-  value,
-  onChange,
-}: {
-  def: FieldDef;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const tr = useT();
-  const picked = value ? value.split('\n') : [];
-  const removed = picked.filter((p) => !def.options.includes(p));
-  const all = [...def.options, ...removed];
-  return (
-    <fieldset className="choices">
-      <legend>{def.label}</legend>
-      {all.map((o) => (
-        <Switch
-          key={o}
-          label={removed.includes(o) ? tr('contacts.oOptionRemoved', { o }) : o}
-          checked={picked.includes(o)}
-          onChange={(on) =>
-            onChange(all.filter((x) => (x === o ? on : picked.includes(x))).join('\n'))
-          }
-        />
-      ))}
-    </fieldset>
-  );
 }
 
 /**
@@ -250,50 +206,15 @@ export function FieldsEditor({
 
   return frame(
     <form className="field-form" onSubmit={save} aria-label={tr('contacts.editFields')}>
-      {definitions.map((d) => {
-        const value = draft[d.key] ?? '';
-        const set = (v: string) => setDraft((prev) => ({ ...prev, [d.key]: v }));
-        const inputId = `field-${id}-${d.key}`;
-        return (
-          <div key={d.id} className="field">
-            {d.type === 'multiselect' ? (
-              <Choices def={d} value={value} onChange={set} />
-            ) : (
-              <label htmlFor={inputId}>{d.label}</label>
-            )}
-            {d.type === 'multiselect' ? null : d.type === 'select' || d.type === 'boolean' ? (
-              <select id={inputId} value={value} onChange={(e) => set(e.target.value)}>
-                <option value="">—</option>
-                {d.type === 'select' && value && !d.options.includes(value) && (
-                  <option value={value}>{tr('contacts.valueOptionRemoved', { value })} </option>
-                )}
-                {d.type === 'boolean' ? (
-                  <>
-                    <option value={STORED.yes}>{tr('common.yes')}</option>
-                    <option value={STORED.no}>{tr('common.no')}</option>
-                  </>
-                ) : (
-                  d.options.map((o) => (
-                    <option key={o} value={o}>
-                      {o}
-                    </option>
-                  ))
-                )}
-              </select>
-            ) : (
-              <input
-                id={inputId}
-                type={d.type === 'date' ? 'date' : 'text'}
-                inputMode={INPUT_MODE[d.type]}
-                placeholder={placeholders(tr)[d.type]}
-                maxLength={MAX_LENGTH[d.type] ?? 40}
-                value={value}
-                onChange={(e) => set(e.target.value)}
-              />
-            )}
-          </div>
-        );
-      })}
+      {definitions.map((d) => (
+        <FieldInput
+          key={d.id}
+          def={d}
+          inputId={`field-${id}-${d.key}`}
+          value={draft[d.key] ?? ''}
+          onChange={(v) => setDraft((prev) => ({ ...prev, [d.key]: v }))}
+        />
+      ))}
       <ErrorLine error={error} />
       <div className="row-actions">
         <button className="primary" type="submit" disabled={busy}>
@@ -309,6 +230,27 @@ export function FieldsEditor({
 
 /** A select field's options may hold commas ("Campinas, SP"): only a line break splits them (break H4). */
 const OPTION_SEPARATORS = ['\n'];
+
+/** A field of an api that does not say it shows, as every one did before (84-new-deal-form). */
+const shows = (f: FieldDef) => f.showOnCreate !== false;
+
+function ShowOnCreate({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const tr = useT();
+  return (
+    <Switch
+      label={tr('newDeal.showOnCreate')}
+      description={tr('newDeal.showOnCreateHint')}
+      checked={checked}
+      onChange={onChange}
+    />
+  );
+}
 
 /** The company's fields (criteria 22-25): company admins and masters only. */
 export function FieldsAdmin({
@@ -333,25 +275,28 @@ export function FieldsAdmin({
   const [keyTouched, setKeyTouched] = useState(false);
   const [type, setType] = useState<FieldDef['type']>('text');
   const [options, setOptions] = useState<string[]>([]);
+  const [show, setShow] = useState(true);
   // "Novo campo" in a dialog (48-screen-layout criterion 18)
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   // the field open in the side panel and its form (41-base-components criterion 9)
   const [editing, setEditing] = useState<string | null>(null);
-  const [draft, setDraft] = useState<{ label: string; options: string[] }>({
+  const [draft, setDraft] = useState<{ label: string; options: string[]; show: boolean }>({
     label: '',
     options: [],
+    show: true,
   });
   const [askDiscard, setAskDiscard] = useState<string | null>(null);
   const editingField = fields?.find((f) => f.id === editing) ?? null;
   const dirty =
     !!editingField &&
     (draft.label !== editingField.label ||
+      draft.show !== shows(editingField) ||
       (hasOptions(editingField.type) &&
         draft.options.join('\n') !== editingField.options.join('\n')));
 
   function openEditor(f: CompanyField) {
-    setDraft({ label: f.label, options: f.options });
+    setDraft({ label: f.label, options: f.options, show: shows(f) });
     setEditing(f.id);
   }
 
@@ -387,6 +332,7 @@ export function FieldsAdmin({
           label,
           type,
           ...(hasOptions(type) ? { options } : {}),
+          ...(owner === 'deal' ? { showOnCreate: show } : {}),
         },
       }),
     );
@@ -402,6 +348,7 @@ export function FieldsAdmin({
     setKeyTouched(false);
     setOptions([]);
     setType('text');
+    setShow(true);
   }
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
@@ -414,6 +361,7 @@ export function FieldsAdmin({
         body: {
           label: draft.label,
           ...(hasOptions(f.type) ? { options: draft.options } : {}),
+          ...(owner === 'deal' ? { showOnCreate: draft.show } : {}),
         },
       }),
     );
@@ -515,6 +463,7 @@ export function FieldsAdmin({
                 />
               </div>
             )}
+            {owner === 'deal' && <ShowOnCreate checked={show} onChange={setShow} />}
             <ErrorLine error={error} />
           </form>
         </Modal>
@@ -642,6 +591,12 @@ export function FieldsAdmin({
                       onChange={(items) => setDraft((d) => ({ ...d, options: chipLabels(items) }))}
                     />
                   </div>
+                )}
+                {owner === 'deal' && (
+                  <ShowOnCreate
+                    checked={draft.show}
+                    onChange={(on) => setDraft((d) => ({ ...d, show: on }))}
+                  />
                 )}
               </form>
             )}

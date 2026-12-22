@@ -93,6 +93,9 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     await form.getByRole('searchbox', { name: 'Buscar contato' }).fill(tag);
     await form.getByRole('button', { name: `${tag} cliente` }).click();
     const title = `${tag} contrato`;
+    // where it goes comes filled in, folded under one line that says it (84-new-deal-form 10)
+    await form.getByText('Pós-venda · Novo · Ana · sem previsão').click();
+    await expect(form.getByLabel('Título')).toHaveValue(`${tag} cliente`);
     await form.getByLabel('Título').fill(title);
     const funnel = form.getByRole('combobox', { name: 'Funil' });
     await expect(funnel.locator('option:checked')).toHaveText('Pós-venda');
@@ -103,7 +106,7 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     await form.getByLabel('Etapa').selectOption({ label: 'Proposta' });
     await form.getByLabel('Previsão de fechamento').fill('2020-02-29');
     await expect(form.getByLabel('Título')).toHaveValue(title);
-    await form.getByRole('button', { name: 'Criar negócio' }).click();
+    await form.getByRole('button', { name: 'Salvar no funil' }).click();
     await expect(form).toHaveCount(0);
 
     const card = page.getByRole('region', { name: 'Proposta' }).locator('.card');
@@ -210,12 +213,13 @@ test('the chat creates and moves a deal in another funnel (5a, 7, 8)', async ({ 
     await dialog.getByRole('button', { name: 'Novo negócio' }).click();
     const form = page.getByRole('dialog', { name: 'Novo negócio' });
     // from the chat it starts in the default funnel
+    await form.getByText(/^Funil de vendas · .* · sem previsão$/).click();
     const funnel = form.getByRole('combobox', { name: 'Funil' });
     await expect(funnel.locator('option:checked')).toHaveText('Funil de vendas');
     await funnel.selectOption({ label: 'Renovação' });
     await form.getByLabel('Título').fill(tag);
     await form.getByLabel('Responsável').selectOption({ label: 'Sem responsável' });
-    await form.getByRole('button', { name: 'Criar negócio' }).click();
+    await form.getByRole('button', { name: 'Salvar no funil' }).click();
     const row = dialog.locator('.chat-deal-list li').filter({ hasText: tag });
     await expect(row.getByText('Renovação', { exact: true })).toBeVisible();
     await expect(row.getByText('Sem responsável')).toBeVisible();

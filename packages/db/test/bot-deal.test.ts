@@ -22,7 +22,8 @@ import { insertBotDeal } from '../src/bot-deal.js';
 import { applyDealFill } from '../src/bot-deal-ai.js';
 import { botSayStep } from '../src/bot-say.js';
 import { createDb, type DbHandle } from '../src/client.js';
-import { createDeal, updateDeal } from '../src/deals.js';
+import { createDeal } from '../src/deal-create.js';
+import { updateDeal } from '../src/deals.js';
 import { type Actor, type InboundMessage, ingestInbound, takeConversation } from '../src/inbox.js';
 import {
   companyFunnels,

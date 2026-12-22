@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { dateTimeText } from '../../lib/dates';
+import type { PickedContact } from '../../lib/new-deal';
 import {
   buyerText,
   hasMoreOrders,
@@ -20,7 +21,8 @@ import { moneyLabel } from '../../lib/sales';
 import { useRealtime } from '../chrome';
 import { useT } from '../i18n';
 import { ErrorLine, Modal } from '../ui';
-import { ContactPicker, MoreDeals, type PickedContact, useMoreFocus } from './deals';
+import { ContactPicker } from './contact-picker';
+import { MoreDeals, useMoreFocus } from './deals';
 
 // The store's orders (71-store-orders S3), in the conversation, on the contact, on the deal and on the
 // company's page.

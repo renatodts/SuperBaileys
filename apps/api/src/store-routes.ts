@@ -13,8 +13,6 @@ import {
   recordStoreCheck,
   requestOrdersCheck,
   retryStoreSales,
-  type StoreToRead,
-  saveStoreLimits,
   setDealItems,
   setDealTerms,
   startSending,
@@ -27,40 +25,33 @@ import {
   updateStoreMessageRules,
   updateStoreRules,
 } from '@superbaileys/db';
-import { readStore, type StoreMode, type StoreRead } from '@superbaileys/store';
 import type { FastifyInstance } from 'fastify';
-import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import { actorOf, withinRate } from './ai-routes.js';
 import type { CrmRouteContext } from './crm-routes.js';
 import { registerSaleRoutes } from './sale-routes.js';
 import { registerStoreEventRoutes } from './store-event-routes.js';
+import {
+  STORE_TESTS_PER_MINUTE,
+  type StoreReadContext,
+  storeCatalog,
+  storeReader,
+  storeSnapshot,
+} from './store-read.js';
 
 // The company's online store and its products on a deal (69-store-products, AD-088). Rules live in
 // `@superbaileys/db`; the store is read here, outside any transaction, and nothing it answers is
 // logged: a failed read is a code.
 
 export interface StoreRouteContext
-  extends Pick<CrmRouteContext, 'authed' | 'scoped' | 'idParam' | 'publish'> {
-  redis: Redis;
-  /** HKDF info `stores/v1`. */
-  cipher: AuthCipher;
-  /** `STORE_MODE` and `STORE_SIM_HOSTS`. */
-  mode: StoreMode;
-  simHosts: readonly string[];
-  /** Tests only: a shorter wait for the store. */
-  timeoutMs?: number | undefined;
+  extends Pick<CrmRouteContext, 'authed' | 'scoped' | 'idParam' | 'publish'>,
+    StoreReadContext {
   /** Won deals wait in the database: this asks the worker to look now (70-store-sale-link). */
   hint: () => void;
   /** The same for the check of the orders (73-store-check). */
   hintCheck: () => void;
   queuePrefix?: string | undefined;
 }
-
-/** Reads of a company's store a minute, one count for each use (criteria 8, 21). */
-export const STORE_TESTS_PER_MINUTE = 20;
-export const STORE_READS_PER_MINUTE = 60;
-export const STORE_SAVES_PER_MINUTE = 60;
 
 const uuid = z.string().uuid();
 const secret = z.string().max(2000).optional();
@@ -80,12 +71,13 @@ const activeBody = z.object({ active: z.boolean() }).strict();
 const variantId = z.string().min(1).max(200);
 const quantity = z.number().int().min(1).max(1_000_000);
 const cents = z.number().int().min(0).max(99_999_999_999);
+export const pickedItems = z
+  .array(z.object({ variantId, quantity, seenPriceCents: cents.optional() }).strict())
+  .max(1000);
 const itemsBody = z
   .object({
     base: z.array(z.object({ variantId, quantity, priceCents: cents }).strict()).max(1000),
-    items: z
-      .array(z.object({ variantId, quantity, seenPriceCents: cents.optional() }).strict())
-      .max(1000),
+    items: pickedItems,
     refresh: z.boolean().optional(),
   })
   .strict();
@@ -107,7 +99,7 @@ const messagesBody = z
   .partial()
   .strict();
 const sendingBody = z.object({ sending: z.boolean() }).strict();
-const terms = z
+export const terms = z
   .object({
     discountCents: cents,
     shippingCents: cents.nullable(),
@@ -115,8 +107,6 @@ const terms = z
   })
   .strict();
 const termsBody = z.object({ base: terms, terms }).strict();
-
-type Read = StoreRead | { ok: false; code: 'key_unreadable' };
 
 export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext): void {
   const { authed, scoped, idParam, cipher, redis } = c;
@@ -127,24 +117,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
     return parsed.data;
   };
 
-  const read = async (s: StoreToRead, use: string, limit: number): Promise<Read> => {
-    if (!(await withinRate(redis, `store:${use}:${s.companyId}`, limit))) {
-      throw new InboxError(429, 'store_rate_limited');
-    }
-    if (s.readKey === null) return { ok: false, code: 'key_unreadable' };
-    return readStore(
-      { baseUrl: s.baseUrl, readKey: s.readKey },
-      {
-        mode: c.mode,
-        simHosts: c.simHosts,
-        ...(c.timeoutMs !== undefined ? { timeoutMs: c.timeoutMs } : {}),
-      },
-    );
-  };
-  const need = (r: Read) => {
-    if (!r.ok) throw new InboxError(503, 'store_unavailable', { code: r.code });
-    return r;
-  };
+  const read = storeReader(c);
 
   /** Deal pages show or hide the products section (criterion 12). */
   const storeChanged = (agencyId: string, companyId: string) =>
@@ -339,15 +312,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
     '/deals/:id/store-products',
     authed(async (req, _reply, auth) => {
       const store = await scoped(auth, (tx) => dealStore(tx, auth.actor, cipher, idParam(req)));
-      const r = need(await read(store, 'read', STORE_READS_PER_MINUTE));
-      // the discount an admin may give follows the store's limit (70-store-sale-link criterion 5)
-      await scoped(auth, (tx) => saveStoreLimits(tx, store, r.info));
-      return {
-        store: { name: r.info.name },
-        limits: r.info.limits,
-        products: r.products,
-        readAt: new Date().toISOString(),
-      };
+      return storeCatalog(c, store, (fn) => scoped(auth, fn));
     }),
   );
 
@@ -357,8 +322,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
       const input = parse(itemsBody, req.body);
       const id = idParam(req);
       const store = await scoped(auth, (tx) => prepareDealItems(tx, auth.actor, cipher, id, input));
-      const r = store && need(await read(store, 'save', STORE_SAVES_PER_MINUTE));
-      const snap = r && { store, limits: r.info.limits, products: r.products };
+      const snap = store && (await storeSnapshot(c, store));
       const ch = await scoped(auth, (tx) => setDealItems(tx, auth.actor, id, input, snap));
       await dealChanged(ch);
       if (ch) c.hint();

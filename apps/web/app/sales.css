@@ -632,3 +632,97 @@ fieldset.status-filter {
 .events-page .store-event-list {
   margin-top: 16px;
 }
+
+/* The form of a new deal (84-new-deal-form) */
+.modal-foot:has(.new-deal-foot) {
+  position: sticky;
+  bottom: -26px;
+  margin: 0 -26px -26px;
+  padding: 14px 26px 20px;
+  background: var(--solid);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 24px 24px;
+}
+.new-deal-foot {
+  flex: 1;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.new-deal-foot .error,
+.new-deal-total,
+.new-deal-products h3 {
+  margin: 0;
+}
+.new-deal-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.new-deal-total strong {
+  font-size: 19px;
+  white-space: nowrap;
+}
+.new-deal-buttons {
+  display: flex;
+  gap: 8px;
+}
+.new-deal-buttons [aria-disabled="true"] {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+.new-deal-buttons .primary {
+  flex: 1;
+}
+.new-deal-products {
+  display: grid;
+  gap: 8px;
+}
+.new-deal-products > .link {
+  justify-self: start;
+}
+.new-deal-products .pick-list {
+  max-height: min(280px, 36vh);
+}
+.new-deal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.new-deal-grid :is(input:not([type="checkbox"]), select) {
+  width: 100%;
+}
+.new-deal-grid > :is(.ui-switch, .product-mark),
+.new-deal-grid .field:has(.choices) {
+  grid-column: 1 / -1;
+}
+/* a line of text that opens, not the app's button-like summary */
+.new-deal-place > summary {
+  display: list-item;
+  min-height: 0;
+  padding: 10px 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+  font-weight: 400;
+  text-align: left;
+}
+.new-deal-place > summary:hover {
+  background: none;
+  color: var(--ink);
+}
+#new-deal p {
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .new-deal-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .new-deal-buttons {
+    flex-direction: column-reverse;
+  }
+}

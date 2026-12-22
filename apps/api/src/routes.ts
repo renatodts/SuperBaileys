@@ -972,7 +972,14 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   const hintCheck = () => {
     hintStoreCheck(redis, { prefix: deps.queuePrefix }).catch(() => undefined);
   };
-  registerSalesRoutes(app, { authed, scoped, idParam, publish, hint });
+  registerSalesRoutes(app, {
+    authed,
+    scoped,
+    idParam,
+    publish,
+    hint,
+    store: deps.store && { redis, ...deps.store },
+  });
   if (deps.store) {
     registerStoreRoutes(app, {
       authed,

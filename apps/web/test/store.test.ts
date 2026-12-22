@@ -64,7 +64,7 @@ const product = (variantId: string, over: Partial<StoreProduct> = {}): StoreProd
 });
 const catalog = (...products: StoreProduct[]): StoreCatalog => ({
   store: { name: 'Example' },
-  limits: { maxItems: 20, maxQuantity: 10 },
+  limits: { maxItems: 20, maxQuantity: 10, maxDiscountPercent: 50 },
   products,
   readAt: '2026-12-22T12:00:00.000Z',
 });
