@@ -96,7 +96,7 @@ async function serveStore(
 
   const store = await inTenant((tx) => storeForSweep(tx, o.cipher, ref.storeId));
   if (!store) return;
-  const hold = async (code: string, t?: SaleTicket) => {
+  const hold = async (code: string, t?: SaleTicket | ContactTicket) => {
     await inTenant((tx) => holdStore(tx, store, code, t));
     o.onHold?.(store.id, code);
     await changed();
@@ -163,7 +163,7 @@ async function serveStore(
     // too many at once is a matter of the contacts, a wrong secret is one of the whole store
     const tooMany = r.code === 'rate_limited';
     if (r.store && !tooMany) {
-      await hold(r.code);
+      await hold(r.code, t);
       return false;
     }
     await contactFailed(t, r);
