@@ -1,4 +1,5 @@
 import {
+  hearPanel,
   InboxError,
   linkOrder,
   listOrders,
@@ -16,6 +17,7 @@ import { readOrderEvent, verifyMessage } from '@superbaileys/store';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { withinRate } from './ai-routes.js';
+import { calledOrigin } from './session.js';
 import type { StoreRouteContext } from './store-routes.js';
 
 // Orders of the company's store (71-store-orders, AD-090): the public address the store calls, and what
@@ -167,6 +169,10 @@ export function registerOrderRoutes(
         );
         if (!signed) return refuse({ status: 401, code: 'bad_signature' });
         message = header('webhook-id');
+        const origin = await calledOrigin(c.db, req, tenant.agencyId);
+        if (origin && origin !== store.panelHeard) {
+          await inTenant((tx) => hearPanel(tx, id, origin, 'message'));
+        }
         if (!store.active) return refuse({ status: 503, code: 'store_off' });
         const event = readOrderEvent(parseJson(body), c.simHosts);
         if (!event.ok) return refuse({ status: 400, code: 'invalid_order', field: event.field });

@@ -234,6 +234,8 @@ the page.
   contacts are told too. To have the store forget somebody, delete the contact here.
 - **Sales → Store** shows, under **Contacts**, how many the store has, how many wait and which ones it did not accept:
   correct the contact and it goes again.
+- With each contact goes a link to their conversation here, so the store's team opens it with one click, after signing in.
+  Only who may see the conversation gets in. A contact without a conversation has no link.
 - The same card has the address where the store reads the changes it missed, with **Our read key**, and when it last did.
 
 ### Orders of your online store

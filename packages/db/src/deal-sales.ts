@@ -19,7 +19,7 @@ import {
   storeContacts,
   stores,
 } from './schema.js';
-import { type ContactTicket, contactView } from './store-contacts.js';
+import { type ContactTicket, contactData, contactView, type StoreEyes } from './store-contacts.js';
 import { noteWaiting } from './store-events.js';
 import {
   CONTACTS,
@@ -133,10 +133,10 @@ export interface SaleTicket {
 }
 
 /** The message of a sale as it is now. */
-export async function saleEvent(tx: Tx, r: SaleRow, emailField: string | null): Promise<SaleEvent> {
+export async function saleEvent(tx: Tx, r: SaleRow, s: StoreEyes): Promise<SaleEvent> {
   if (!r.won) return { type: 'sale.lost', data: { id: r.dealId, version: r.version } };
   const [found] = await tx
-    .select({ deal: deals, view: contactView(emailField) })
+    .select({ deal: deals, view: contactView(s) })
     .from(deals)
     .innerJoin(contacts, eq(contacts.id, deals.contactId))
     .where(eq(deals.id, r.dealId));
@@ -148,12 +148,7 @@ export async function saleEvent(tx: Tx, r: SaleRow, emailField: string | null): 
     data: {
       id: r.dealId,
       version: r.version,
-      contact: {
-        id: d.contactId,
-        name: view.name,
-        whatsapp: view.whatsapp,
-        email: view.email,
-      },
+      contact: { id: d.contactId, ...contactData(view) },
       items: items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
       discountCents: d.discountCents,
       ...(d.shippingCents !== null ? { shippingCents: d.shippingCents } : {}),
@@ -256,7 +251,7 @@ export async function claimSale(tx: Tx, store: StoreToRead): Promise<SaleTicket 
     .then((rows) => rows.map((x) => x.deal_sales));
   if (!r) return null;
   // read after the lock: a change of the deal waits for it to write its version
-  const event = await saleEvent(tx, r, s.emailField);
+  const event = await saleEvent(tx, r, s);
   await tx
     .update(dealSales)
     .set({ triedAt: sql`clock_timestamp()`, nextAt: later(LEASE_MS) })

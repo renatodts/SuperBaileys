@@ -8,7 +8,7 @@ import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
 import { companies, customFields, dealSales, stores } from './schema.js';
 import { CHECK_NOW, NEW_ADDRESS } from './store-check.js';
-import { retellEmails } from './store-contacts.js';
+import { retellContacts } from './store-contacts.js';
 import { CONTACTS, TRY_NOW, unsettled } from './store-outbox.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
@@ -151,9 +151,10 @@ export async function storeToFeed(
   tx: Tx,
   cipher: AuthCipher,
   id: string,
-): Promise<{ active: boolean; feedKey: string | null } | null> {
+): Promise<{ active: boolean; feedKey: string | null; panelHeard: string | null } | null> {
   const [row] = await tx.select().from(stores).where(eq(stores.id, id));
-  return row ? { active: row.active, feedKey: open(cipher, row, 'feedKey') } : null;
+  if (!row) return null;
+  return { active: row.active, feedKey: open(cipher, row, 'feedKey'), panelHeard: row.panelHeard };
 }
 
 /** What a message of the store is checked with (71-store-orders criterion 1). */
@@ -504,7 +505,7 @@ export async function updateStoreRules(
     .set({ ...next, updatedAt: new Date() })
     .where(eq(stores.id, id))
     .returning();
-  if (next.emailField !== now.emailField) await retellEmails(tx, id, row.companyId);
+  if (next.emailField !== now.emailField) await retellContacts(tx, id, row.companyId);
   await audit(tx, a, {
     agencyId: row.agencyId,
     companyId: row.companyId,
@@ -600,10 +601,13 @@ export const lockOwnStore = lockStore;
 /** What a message to the store needs; a secret is null when it can no longer be opened. */
 export interface StoreToSend extends StoreToRead {
   sendSecret: string | null;
+  /** The store calls another domain now: its contacts are to be told again (AD-097). */
+  panelMoved: boolean;
 }
 
 export const toSend = (cipher: AuthCipher, row: Row): StoreToSend => ({
   ...toRead(cipher, row),
+  panelMoved: row.panelHeard !== row.panelOrigin,
   sendSecret: open(cipher, row, 'sendSecret'),
 });
 
