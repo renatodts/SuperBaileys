@@ -111,7 +111,7 @@ beforeAll(async () => {
     const [nx, ny, nw] = await tx
       .insert(schema.waNumbers)
       .values([
-        { agencyId: a.id, companyId: x.id, label: 'Balcão' },
+        { agencyId: a.id, companyId: x.id, label: 'Balcão', status: 'connected' },
         { agencyId: a.id, companyId: y.id, label: 'Oficina' },
         { agencyId: a2.id, companyId: w.id, label: 'Loja' },
       ])
@@ -874,6 +874,8 @@ describe('24-wa-groups: group routes (criteria 13, 17, 20, 25, 30)', () => {
     expect(res.json()).toEqual({ status: 'pending' });
     const jobs = await q.getJobs(['waiting', 'delayed', 'prioritized']);
     expect(jobs.length).toBe(before + 1);
+    // asked by a person: it gives up in about two minutes (59-inbox-media-v2 criterion 6)
+    expect(jobs.at(-1)?.opts).toMatchObject({ attempts: 3, backoff: { delay: 10_000 } });
     expect(jobs.find((j) => j.data.participant === ANA_LID)?.data).toMatchObject({
       chatJid: GROUP,
       directPath: '/g/p',

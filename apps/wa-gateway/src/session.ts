@@ -13,6 +13,7 @@ import {
   publishRealtime,
   receivedMediaKey,
   toRecipientJid,
+  videoThumbKey,
   WA_HISTORY_KEYS,
   WA_KEYS,
   WA_LOOKUP_MAX_AGE_MS,
@@ -38,6 +39,7 @@ import {
   waReadQueueName,
   waReadSchema,
   waSendQueueName,
+  waSendRefSchema,
   waSendSchema,
 } from '@superbaileys/shared';
 import {
@@ -598,7 +600,23 @@ export class Session {
 
   private async processSend(job: Job, token?: string): Promise<void> {
     const parsed = waSendSchema.safeParse(job.data);
-    if (!parsed.success) throw new UnrecoverableError('invalid wa.message.send payload');
+    if (!parsed.success) {
+      // A job newer than this gateway (59-inbox-media-v2 criterion 20): say it failed, or the
+      // message would read as "sending" forever.
+      const ref = waSendRefSchema.safeParse(job.data);
+      if (!ref.success) throw new UnrecoverableError('invalid wa.message.send payload');
+      this.log.warn({ clientMessageId: ref.data.clientMessageId }, 'send job not understood');
+      return this.deps.publisher.update({
+        type: 'wa.message.update',
+        numberId: ref.data.numberId,
+        agencyId: ref.data.agencyId,
+        companyId: ref.data.companyId,
+        clientMessageId: ref.data.clientMessageId,
+        at: new Date().toISOString(),
+        change: 'failed',
+        reason: 'unsupported_message',
+      });
+    }
     const m = parsed.data;
     const base = {
       numberId: m.numberId,
@@ -659,7 +677,10 @@ export class Session {
         await this.deps.redis.del(key);
         return failed('media_missing');
       }
-      content = sendContent(m, file);
+      // A video without its thumbnail still goes, only without the preview (criterion 10).
+      const thumb =
+        m.media.kind === 'video' ? await this.readSendMedia(videoThumbKey(m.media.key)) : null;
+      content = sendContent(m, file, thumb);
     } else {
       content = { text: m.text ?? '' };
     }
@@ -1150,6 +1171,8 @@ export class Session {
     };
     const state = await mediaStateOf(this.deps.db, ref);
     if (!state || state.deleted || state.status !== 'pending') return;
+    // asked for again after this job: the newer job does the work (59-inbox-media-v2 criterion 5)
+    if (state.requestedAt && Date.parse(f.at) < Date.parse(state.requestedAt)) return;
     const report = (m: {
       status: 'stored' | 'failed';
       key?: string;
@@ -1166,7 +1189,7 @@ export class Session {
         chatJid: f.chatJid,
         fromMe: f.fromMe,
         change: 'media',
-        media: m,
+        media: { ...m, askedAt: f.at },
       });
     if (f.fileLength !== undefined && f.fileLength > media.maxBytes) {
       return report({ status: 'failed', reason: 'too_large' });
@@ -1247,7 +1270,8 @@ export class Session {
     try {
       const jobs = await queue.getJobs(['waiting', 'delayed', 'prioritized', 'waiting-children']);
       for (const job of jobs) {
-        const parsed = waSendSchema.safeParse(job.data);
+        // only the ids: a job of a later version is reported too (59-inbox-media-v2 criterion 20)
+        const parsed = waSendRefSchema.safeParse(job.data);
         await job.remove().catch(() => undefined);
         if (!parsed.success) continue;
         await this.deps.publisher.update({
@@ -1415,13 +1439,27 @@ export class Session {
 }
 
 /** The Baileys content for a send job with a file (04-inbox-media criterion 20, door 3). */
-export function sendContent(m: WaSend, file: Buffer): AnyMessageContent {
+export function sendContent(
+  m: WaSend,
+  file: Buffer,
+  thumb: Buffer | null = null,
+): AnyMessageContent {
   const media = m.media;
   if (!media) return { text: m.text ?? '' };
   const caption = m.text ? { caption: m.text } : {};
   switch (media.kind) {
     case 'image':
       return { image: file, mimetype: media.mimetype, ...caption };
+    case 'video':
+      // With a thumbnail Baileys needs no ffmpeg and reads duration and size from the mp4 itself.
+      return {
+        video: file,
+        mimetype: media.mimetype,
+        ...(thumb ? { jpegThumbnail: thumb.toString('base64') } : {}),
+        ...caption,
+      };
+    case 'sticker':
+      return { sticker: file, mimetype: media.mimetype };
     case 'audio':
       return {
         audio: file,

@@ -77,8 +77,10 @@ Sessions last 30 days. Ten failed attempts per address and email, or 30 per emai
 login for 15 minutes.
 
 The gateway stores incoming images, audio, videos, documents and stickers in S3. Files above
-`WA_MEDIA_MAX_MB` (64 MB by default) and downloads still pending after 24 hours appear as
-unavailable. The API checks access to the conversation before serving media. Images display
+`WA_MEDIA_MAX_MB` (64 MB by default) and downloads still pending after 24 hours (15 minutes when an agent asked) appear as
+unavailable. While the file's keys are stored, the chat offers a button to download it or to try
+again: the gateway asks WhatsApp and, when the file already left its servers, the business phone,
+which must be online. The number must be connected. The API checks access to the conversation before serving media. Images display
 inline, audio and video play in the chat, and documents are available for download.
 
 Agents can attach images, documents and audio up to 16 MB, add captions to images and documents,

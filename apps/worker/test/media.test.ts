@@ -11,6 +11,7 @@ import {
 } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import {
+  enqueueMediaFetch,
   MEDIA_QUEUES,
   mediaExpiryJobId,
   mediaJobId,
@@ -295,12 +296,18 @@ describe('S1: the worker records the gateway result (criteria 3, 5)', () => {
     };
     const p = await byWa(pending.waMessageId);
     const s = await byWa(stored.waMessageId);
-    expect(p?.media).toEqual({ status: 'pending', mimetype: 'image/jpeg', size: 100 });
+    expect(p?.media).toEqual({
+      status: 'pending',
+      mimetype: 'image/jpeg',
+      size: 100,
+      canFetch: false,
+    });
     expect(s?.media).toEqual({
       status: 'stored',
       mimetype: 'image/jpeg',
       size: 4,
       url: `/api/messages/${s?.id}/media`,
+      canFetch: false,
     });
     expect(JSON.stringify(page)).not.toMatch(/mediaKey|directPath|"key"/);
     await withSystem(owner.db, (tx) =>
@@ -329,6 +336,53 @@ describe('S5: pending media expire after 24 h (criterion 24)', () => {
     expect(await mediaOf(e.waMessageId)).toMatchObject({ status: 'failed', reason: 'expired' });
     expect(await mediaQ.getJob(mediaJobId(number.id, e.waMessageId))).toBeUndefined();
     expect(events).toHaveLength(1);
+  });
+
+  it('the expiry of a request made by a person removes its own job, and an old failure leaves a newer request (59: 5)', async () => {
+    const e = inbound();
+    await processWaInbound(app.db, e, realtime, media());
+    const fetch = {
+      type: 'wa.media.fetch' as const,
+      ...tenant(),
+      at: new Date().toISOString(),
+      waMessageId: e.waMessageId,
+      chatJid: e.chatJid,
+      fromMe: false,
+      kind: 'image' as const,
+      directPath: '/v/p',
+      mediaKey: 'a2V5',
+    };
+    await enqueueMediaFetch(redis, fetch, { prefix, attempt: 'one' });
+    const asked = mediaJobId(number.id, e.waMessageId, 'one');
+    expect(await mediaQ.getJob(asked)).toBeTruthy();
+    const exp = await expiryQ.getJob(`${mediaExpiryJobId(number.id, e.waMessageId)}-one`);
+    expect(exp?.opts.delay).toBe(15 * 60_000);
+    expect(await processMediaExpiry(app.db, redis, exp?.data, { prefix })).toBe(true);
+    expect(await mediaQ.getJob(asked)).toBeUndefined();
+
+    // asked again: what the first job reports late changes nothing, its own failure does
+    const [row] = await withSystem(owner.db, (tx) =>
+      tx.select().from(schema.messages).where(eq(schema.messages.waMessageId, e.waMessageId)),
+    );
+    const payload = row?.payload as { media: object };
+    const requestedAt = new Date(Date.parse(fetch.at) + 5_000).toISOString();
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(schema.messages)
+        .set({
+          payload: { ...payload, media: { ...payload.media, status: 'pending', requestedAt } },
+        })
+        .where(eq(schema.messages.waMessageId, e.waMessageId)),
+    );
+    const failed = (askedAt: string) =>
+      processWaUpdate(
+        app.db,
+        update(e.waMessageId, { status: 'failed', reason: 'download_error', askedAt }),
+      );
+    await failed(fetch.at);
+    expect((await mediaOf(e.waMessageId))?.status).toBe('pending');
+    await failed(requestedAt);
+    expect((await mediaOf(e.waMessageId))?.status).toBe('failed');
   });
 
   it('leaves a stored media as it is', async () => {
