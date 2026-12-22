@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import type { DealFill, DealStep, Step } from '../../../lib/bots';
-import { dealUsesAi } from '../../../lib/deal-step';
+import { blankFill, dealFunnel, dealUsesAi, withFunnel, withStage } from '../../../lib/deal-step';
 import type { Funnel } from '../../../lib/sales';
 import { StageOptions } from '../../sales/funnels';
 import type { Choice } from './ai-step';
@@ -44,9 +44,6 @@ function FillInput({
   );
 }
 
-const blankFill = (from: string): DealFill =>
-  from === 'ai' ? { from: 'ai' } : { from: 'text', text: '' };
-
 /** "Negócio" (57-flow-deal-step criterion 2), without its "Vai para" field. */
 export function DealStepFields({
   step,
@@ -61,12 +58,15 @@ export function DealStepFields({
 }) {
   const { value, stage } = step;
   const picked = stage?.from === 'stage' ? stage.id : '';
-  function setStage(v: string) {
-    const { stage: _old, ...rest } = step;
-    if (!v) onChange(rest);
-    else if (v === '$text' || v === '$ai') onChange({ ...rest, stage: blankFill(v.slice(1)) });
-    else onChange({ ...rest, stage: { from: 'stage', id: v } });
-  }
+  // 63-sales-pipelines criteria 15, 16; every company has a funnel, so none means not read yet
+  const loaded = funnels.length > 0;
+  const several = funnels.length > 1;
+  const pipelineId = dealFunnel(step, funnels);
+  const known = funnels.some((p) => p.id === pipelineId);
+  const shown = known
+    ? funnels.filter((p) => p.id === pipelineId)
+    : funnels.filter((p) => p.isDefault || !several);
+  const setStage = (v: string) => onChange(withStage(step, v, funnels));
   function setValue(v: string) {
     const { value: _old, ...rest } = step;
     onChange(v ? { ...rest, value: blankFill(v) } : rest);
@@ -109,16 +109,35 @@ export function DealStepFields({
           onChange={(v) => onChange({ ...step, value: v })}
         />
       )}
+      {(several || (loaded && step.pipelineId && !known)) && (
+        <label>
+          Funil
+          <select value={pipelineId} onChange={(e) => onChange(withFunnel(step, e.target.value))}>
+            <option value="">Funil padrão</option>
+            {pipelineId && !known && <option value={pipelineId}>Funil não encontrado</option>}
+            {funnels.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label>
         Etapa do funil
         <select
+          disabled={!loaded}
           value={!stage ? '' : stage.from === 'stage' ? stage.id : `$${stage.from}`}
           onChange={(e) => setStage(e.target.value)}
         >
           <option value="">Primeira etapa</option>
           <StageOptions
-            funnels={funnels}
-            current={picked ? { id: picked, name: 'Etapa não encontrada' } : undefined}
+            funnels={shown}
+            current={
+              picked
+                ? { id: picked, name: loaded ? 'Etapa não encontrada' : 'Etapa escolhida' }
+                : undefined
+            }
           />
           <option value="$text">{WRITTEN}</option>
           <option value="$ai">{BY_AI}</option>

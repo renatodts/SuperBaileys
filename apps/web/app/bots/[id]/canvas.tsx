@@ -169,7 +169,7 @@ export interface FlowCanvasProps {
   positions: Positions;
   onChange: (flow: Flow, positions: Positions) => void;
   problems: Problem[];
-  names: { agents: Names; flows: Names; tags: Names; stages: Names };
+  names: { agents: Names; flows: Names; tags: Names; stages: Names; pipelines: Names };
   entryText: string;
   canManage: boolean;
   /** "Testar" lit path, or a Builder proposal later (criteria 11, 12). */
