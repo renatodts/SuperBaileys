@@ -56,6 +56,7 @@ import {
   runContext,
   servingAgent,
   simulationOf,
+  stateNow,
 } from './bot.js';
 import { type SimInput, type SimState, simFlow } from './bot-agents.js';
 import { type FillCall, fillAgent, fillRequest, prepareFill } from './bot-deal-ai.js';
@@ -176,7 +177,7 @@ async function endThroughAttendant(
   reason: BotEndReason,
   errorCode?: string,
 ): Promise<BotOutcome> {
-  const state = run.state as RunState;
+  const state = await stateNow(tx, run);
   const answers = errorCode
     ? [...state.answers, { question: 'Erro da IA', answer: AI_ERROR_TEXT[errorCode] ?? errorCode }]
     : state.answers;

@@ -187,6 +187,8 @@ export interface BuilderCatalog {
   pipelines: { id: string; name: string; isDefault: boolean }[];
   /** Every funnel's stages, in order; a funnel's first is where a deal starts. */
   stages: { id: string; name: string; pipelineId: string }[];
+  /** Inbox queues, by name (74-flow-queue-step criterion 12). */
+  queues: { id: string; name: string }[];
   documents: string[];
   numbers: string[];
   /** The credential vault as names (51-http-integrations criterion 33): never a secret or its parts. */
@@ -207,6 +209,7 @@ export interface Aliases {
   credentials: Map<string, string>;
   stages: Map<string, string>;
   pipelines: Map<string, string>;
+  queues: Map<string, string>;
   /** Kinds whose list was cut in the prompt, with the full size. */
   cut: { label: string; total: number }[];
 }
@@ -307,6 +310,7 @@ export function builderView(
       credentials: number('K', cat.credentials, (c) => c.id),
       stages: number('E', cat.stages, (s) => s.id),
       pipelines: number('V', cat.pipelines, (p) => p.id),
+      queues: number('Q', cat.queues, (q) => q.id),
       cut,
     },
   };
@@ -370,6 +374,7 @@ interface NameBook {
   credential: (id: string) => PreviewText;
   stage: (id: string) => PreviewText;
   pipeline: (id: string) => PreviewText;
+  queue: (id: string) => PreviewText;
 }
 const GONE: PreviewText = { code: 'gone' };
 
@@ -406,6 +411,7 @@ function nameBook(cat: BuilderCatalog, draft: BuilderDraft): NameBook {
         : cat.stages,
     ),
     pipeline,
+    queue: of(cat.queues),
   };
 }
 
@@ -430,7 +436,10 @@ function stepForModel(step: Step, v: BuilderView, draft: BuilderDraft): Record<s
         ...step,
         agentId:
           v.aliases.agents.get(step.agentId) ?? newAliases(draft, 'agent').get(step.agentId) ?? '?',
+        ...(step.queueId ? { queueId: aliasOr(v.aliases.queues, step.queueId) } : {}),
       };
+    case 'queue':
+      return { ...step, queueId: aliasOr(v.aliases.queues, step.queueId) };
     case 'bridge':
       return {
         ...step,
@@ -619,6 +628,10 @@ export function builderPrompt(
           cat.stages.map((s) => `${aliases.stages.get(s.id)} "${one(s.name, 60)}"`),
         ),
     lines(
+      'Filas de atendimento',
+      cat.queues.map((q) => `${aliases.queues.get(q.id)} "${one(q.name, 60)}"`),
+    ),
+    lines(
       'Documentos da base de conhecimento',
       v.documents.map((d) => one(d, 120)),
     ),
@@ -685,11 +698,12 @@ const STEP_DOC = `Passos: cada um com "id" (letras minúsculas, números, - e _)
 - question: {text, save:{to:"name"} ou {to:"field", key} ou {to:"var", name}, next}
 - condition: {when:{source:"var"|"field"|"name"|"tag", key, op:"equals"|"contains"|"filled"|"has_tag", value}, yes, no}. Para tag use op "has_tag" e key com a etiqueta (T1).
 - tag: {tagId:"T1", next}
-- ai: {agentId:"A1" ou "novo:apelido", goal, opening, routes:[{name, when, fields:[{name, about}], next}], maxTurns, noDecision}. name da rota: letras minúsculas, números e _ (nunca "atendente": o cliente sempre pode chamar um atendente).
+- ai: {agentId:"A1" ou "novo:apelido", goal, opening, routes:[{name, when, fields:[{name, about}], next}], maxTurns, noDecision, queueId}. name da rota: letras minúsculas, números e _ (nunca "atendente": o cliente sempre pode chamar um atendente). queueId ("Q1", opcional) é a fila em que o cliente espera quando este chat passa para um atendente; ao mudar o passo, repita a queueId que ele já tem. Uma rota também pode ir para um passo queue.
 - http: {method:"GET"|"POST"|"PUT"|"PATCH"|"DELETE", url, credentialId:"K1", headers:[{name, value}], body, save:[{path, name}], next, error}. Chama outro sistema: url com https; body é um texto JSON (não em GET); save guarda partes da resposta JSON em variáveis (path "pedido.itens.0.nome"); next se der certo, error se der erro. {{variavel}} vale em url (depois do endereço do sistema), headers e body.
 - deal: {title:{from:"text", text} ou {from:"ai", about}, value, pipelineId, stage, agentId, next}. Cria um negócio do cliente no funil de vendas. value (em reais, opcional) tem o mesmo formato de title. stage é {from:"stage", id:"E1"}, ou {from:"text", text} com o nome da etapa, ou {from:"ai", about}; sem stage, vai para a primeira etapa. pipelineId ("V1") escolhe o funil, só quando a empresa tem vários; sem ele, vale o funil da etapa E escolhida ou, sem ela, o padrão. A etapa é sempre do mesmo funil. "ai" deixa a IA achar o dado na conversa, "about" diz o que procurar, e exige agentId ("A1" ou "novo:apelido"). Um dado que já está em variável vai em text, como "Pedido {{produto}}".
 - bridge: {flowId:"F1" ou "novo:apelido"} (continua em outro fluxo)
 - handoff: {text} (chama um atendente)
+- queue: {queueId:"Q1", text} (passa a conversa para uma fila de atendimento; text é o aviso ao cliente, opcional)
 - end: {text, resolve} (encerra; resolve true conclui a conversa)
 Nos textos, {{nome}} é o nome do cliente e {{variavel}} uma resposta salva.`;
 
@@ -853,11 +867,12 @@ const STEP_KEYS: Record<Step['type'], string[]> = {
   question: ['text', 'save', 'next'],
   condition: ['when', 'yes', 'no'],
   tag: ['tagId', 'next'],
-  ai: ['agentId', 'goal', 'opening', 'routes', 'maxTurns', 'noDecision'],
+  ai: ['agentId', 'goal', 'opening', 'routes', 'maxTurns', 'noDecision', 'queueId'],
   bridge: ['flowId'],
   deal: ['title', 'value', 'pipelineId', 'stage', 'agentId', 'next'],
   http: ['method', 'url', 'credentialId', 'headers', 'body', 'save', 'next', 'error'],
   handoff: ['text'],
+  queue: ['queueId', 'text'],
   end: ['text', 'resolve'],
 };
 
@@ -876,9 +891,11 @@ function tidyStep(raw: Record<string, unknown>): Record<string, unknown> | null 
     'error',
     'agentId',
     'pipelineId',
+    'queueId',
   ])
     if (out[k] === '') delete out[k];
-  if ((type === 'handoff' || type === 'end') && out.text === '') delete out.text;
+  if ((type === 'handoff' || type === 'queue' || type === 'end') && out.text === '')
+    delete out.text;
   if (type === 'menu') {
     out.options = list(raw.options).map((o) => (isObj(o) ? only(o, ['label', 'next']) : o));
   }
@@ -973,6 +990,7 @@ export function mergeProposal(
     credential: reverse(v.aliases.credentials),
     stage: reverse(v.aliases.stages),
     pipeline: reverse(v.aliases.pipelines),
+    queue: reverse(v.aliases.queues),
   };
   const known = (m: Map<string, string>) => [...m.keys()].slice(0, 30).join(', ') || 'nenhum';
 
@@ -1104,6 +1122,20 @@ export function mergeProposal(
           continue;
         }
         if (tidy.type === 'ai') tidy.agentId = ref('agent', tidy.agentId, where);
+        if (tidy.type === 'queue' || (tidy.type === 'ai' && tidy.queueId !== undefined)) {
+          const id = ids.queue.get(
+            String(tidy.queueId ?? '')
+              .trim()
+              .toUpperCase(),
+          );
+          if (!id) {
+            errors.push(
+              `${where}: fila "${clip(String(tidy.queueId ?? ''), 60)}" não existe. Existentes: ${known(ids.queue)}`,
+            );
+            continue;
+          }
+          tidy.queueId = id;
+        }
         if (tidy.type === 'deal') {
           if (tidy.agentId !== undefined) tidy.agentId = ref('agent', tidy.agentId, where);
           if (tidy.pipelineId !== undefined) {
@@ -1396,6 +1428,7 @@ export function problemForModel(p: Problem): string {
       'o Negócio precisa de title; textos de até 500 caracteres e "about" de até 200',
     missing_stage: 'a etapa não existe nesse funil',
     missing_pipeline: 'o funil não existe',
+    missing_queue: 'a fila não existe',
   };
   return `${at}${text[p.code]}`;
 }
@@ -1529,6 +1562,7 @@ export function stepText(step: Step, n: NameBook): PreviewText[] {
           ? [line('maxReplies', { count: String(step.maxTurns) })]
           : []),
         ...(step.noDecision ? [line('noDecision', undefined, step.noDecision)] : []),
+        ...(step.queueId ? [line('attendantQueue', { queue: n.queue(step.queueId) })] : []),
       ];
     case 'http':
       return [
@@ -1575,6 +1609,8 @@ export function stepText(step: Step, n: NameBook): PreviewText[] {
       return [line('continuesIn', { flow: n.flow(step.flowId) })];
     case 'handoff':
       return step.text ? [step.text] : [];
+    case 'queue':
+      return [...(step.text ? [step.text] : []), line('toQueue', { queue: n.queue(step.queueId) })];
     case 'end':
       return [...(step.text ? [step.text] : []), ...(step.resolve ? [line('resolves')] : [])];
   }
@@ -1801,6 +1837,9 @@ export function builderPreview(cat: BuilderCatalog, draft: BuilderDraft): Builde
         named(st.credentialId, n.credential(st.credentialId));
       }
       if (st.type === 'ai') named(st.agentId, n.agent(st.agentId));
+      if ((st.type === 'ai' || st.type === 'queue') && st.queueId) {
+        named(st.queueId, n.queue(st.queueId));
+      }
       if (st.type === 'deal') {
         if (st.agentId) named(st.agentId, n.agent(st.agentId));
         if (st.stage?.from === 'stage') named(st.stage.id, n.stage(st.stage.id));

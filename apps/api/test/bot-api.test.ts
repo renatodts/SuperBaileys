@@ -284,6 +284,44 @@ describe('bot agents through the api', () => {
     }
   });
 
+  it('"Testar" keeps the queue between turns and the queues tell their flows (74-flow-queue-step 11, 13)', async () => {
+    const bruno = await as('bruno');
+    const made = await bruno.post('/queues', {
+      companyId: id.x,
+      name: 'Suporte',
+      autoAssign: false,
+      maxOpen: 20,
+      memberIds: [],
+    });
+    expect(made.statusCode).toBe(201);
+    const queueId = made.json().id;
+    const flow = {
+      version: 2,
+      start: 'p',
+      steps: {
+        p: { type: 'question', text: 'Nome?', save: { to: 'var', name: 'n' }, next: 'f' },
+        f: { type: 'queue', queueId },
+      },
+    };
+    const first = await bruno.post('/bot-agents/simulate', { companyId: id.x, flow });
+    const state = first.json().state;
+    // a state that already carries a queue, as an AI chat's does
+    const r = await bruno.post('/bot-agents/simulate', {
+      companyId: id.x,
+      flow,
+      state: { ...state, run: { ...state.run, queueId } },
+      text: 'Bia',
+    });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().ended).toEqual({ reason: 'handoff', queue: 'Suporte' });
+    const bot = (await bruno.post('/bot-agents', { companyId: id.x, name: 'Fila' })).json().id;
+    expect((await bruno.patch(`/bot-agents/${bot}`, { flow })).statusCode).toBe(200);
+    const list = (await bruno.get(`/queues?companyId=${id.x}`)).json();
+    expect(list).toMatchObject([{ id: queueId, flows: ['Fila'] }]);
+    await bruno.del(`/bot-agents/${bot}`);
+    expect((await bruno.del(`/queues/${queueId}`)).statusCode).toBeLessThan(300);
+  });
+
   it('"Testar" runs the edited flow and writes nothing; attendants 403 (33, 34, 37)', async () => {
     const bruno = await as('bruno');
     const flow = (await bruno.get(`/bot-agents/${agentId}`)).json().flow;

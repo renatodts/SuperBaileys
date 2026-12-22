@@ -14,7 +14,7 @@ import type { FieldDef, TagDef } from '../../../lib/crm';
 import type { Funnel } from '../../../lib/sales';
 import { useT } from '../../i18n';
 import { Hint } from '../../ui';
-import { AiStepFields, BridgeFields, type Choice } from './ai-step';
+import { AiStepFields, BridgeFields, type Choice, QueueSelect } from './ai-step';
 import { DealStepFields } from './deal-step';
 import { HttpStepFields } from './http-step';
 
@@ -72,6 +72,7 @@ export function StepFields({
   flows,
   credentials,
   funnels,
+  queues,
   maxMessages,
   problems,
   onChange,
@@ -90,6 +91,7 @@ export function StepFields({
   flows: Choice[];
   credentials: Pick<Credential, 'id' | 'name' | 'host'>[];
   funnels: Funnel[];
+  queues: Choice[];
   maxMessages: number;
   problems: Problem[];
   onChange: (s: Step) => void;
@@ -445,6 +447,7 @@ export function StepFields({
             step={step}
             ids={ids}
             aiAgents={aiAgents}
+            queues={queues}
             maxMessages={maxMessages}
             onChange={onChange}
           />
@@ -489,6 +492,22 @@ export function StepFields({
           text(tr('flow.messageBeforeTransferring'), step.text, false, (v) =>
             onChange({ ...step, text: v }),
           )}
+        {step.type === 'queue' && (
+          <>
+            <QueueSelect
+              id={id}
+              label={tr('common.queue')}
+              value={step.queueId}
+              queues={queues}
+              empty={tr('flow.choose')}
+              hint={tr('flow.ifNobodyIsAvailableTheCustomer')}
+              onChange={(v) => onChange({ ...step, queueId: v })}
+            />
+            {text(tr('flow.messageBeforeTransferring'), step.text, false, (v) =>
+              onChange({ ...step, text: v }),
+            )}
+          </>
+        )}
         {step.type === 'end' && (
           <>
             {text(tr('flow.goodbyeMessage'), step.text, false, (v) =>

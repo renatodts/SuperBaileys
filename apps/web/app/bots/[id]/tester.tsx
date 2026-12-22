@@ -5,7 +5,7 @@ import { aiErrorText, aiFailureText, toolLineText } from '../../../lib/ai';
 import {
   botErrorText,
   cleanFlow,
-  endReasons,
+  endText,
   type Flow,
   httpCallText,
   type Problem,
@@ -94,7 +94,11 @@ export function Tester({
           {
             who: 'system',
             text: tr('flow.botLeftEndreason', {
-              endreason: endReasons(tr)[r.ended.reason] ?? r.ended.reason,
+              endreason:
+                endText(tr, r.ended.reason, {
+                  queueName: r.ended.queue,
+                  queueGone: r.ended.queueGone,
+                }) ?? r.ended.reason,
             }),
           },
         ]

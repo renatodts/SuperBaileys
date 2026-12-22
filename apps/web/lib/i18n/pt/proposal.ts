@@ -49,6 +49,8 @@ export const proposal: Record<keyof typeof en, string> = {
   dealStage: 'Etapa: {stage}',
   firstStage: 'primeira do funil',
   goesOn: 'Segue',
+  toQueue: 'Para a fila {queue}',
+  attendantQueue: 'Ao passar para atendente: fila {queue}',
   continuesIn: 'Continua em {flow}',
   resolves: 'Conclui a conversa',
   seconds: '{min} a {max} s',

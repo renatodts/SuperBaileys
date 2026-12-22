@@ -66,6 +66,11 @@ export interface McpSchedule {
 type RunStateWithPending = RunState & {
   pending?: PendingTurn;
   reevaluations?: number;
+  /**
+   * What an ending turn whose goodbye never left had chosen, null for no queue; only `botOnIdle`
+   * reads it (74-flow-queue-step criterion 7).
+   */
+  droppedQueueId?: string | null;
   /** The `bot.mcp` a commit asked for, so a retried send step asks again (review 1). */
   mcpOwed?: McpSchedule;
 };
@@ -84,12 +89,25 @@ export const pendingOf = (state: unknown): PendingTurn | null =>
 export const reevaluationsOf = (state: unknown): number =>
   (state as RunStateWithPending | null)?.reevaluations ?? 0;
 
+/**
+ * The queue an ending turn chose while its goodbye waits or after it was dropped: null when it
+ * chose none, undefined when no such turn is left (74-flow-queue-step criterion 7).
+ */
+export function chosenQueueOf(state: unknown): string | null | undefined {
+  const p = pendingOf(state);
+  if (p) return p.end ? (p.next.queueId ?? null) : undefined;
+  return (state as RunStateWithPending | null)?.droppedQueueId;
+}
+
 /** The state without its pending turn (and, on a commit, without the re-evaluation count). */
 export function withoutPending(state: RunState, resetCount = false): RunState {
-  const { pending: _p, reevaluations, ...rest } = state as RunStateWithPending;
-  return (
-    resetCount || reevaluations === undefined ? rest : { ...rest, reevaluations }
-  ) as RunState;
+  const { pending: _p, reevaluations, droppedQueueId, ...rest } = state as RunStateWithPending;
+  if (resetCount) return rest;
+  return {
+    ...rest,
+    ...(reevaluations === undefined ? {} : { reevaluations }),
+    ...(droppedQueueId === undefined ? {} : { droppedQueueId }),
+  } as RunState;
 }
 
 /**
@@ -109,9 +127,13 @@ export async function dropPending(
   const p = run ? pendingOf(run.state) : null;
   if (!run || !p) return false;
   if (turnIds && !turnIds.includes(p.turnId)) return false;
+  const { droppedQueueId: _old, ...rest } = withoutPending(
+    run.state as RunState,
+  ) as RunStateWithPending;
+  const droppedQueueId = chosenQueueOf(run.state);
   await tx
     .update(botRuns)
-    .set({ state: withoutPending(run.state as RunState) })
+    .set({ state: { ...rest, ...(droppedQueueId === undefined ? {} : { droppedQueueId }) } })
     .where(eq(botRuns.id, run.id));
   return true;
 }
