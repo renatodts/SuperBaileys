@@ -24,8 +24,8 @@ import { type CrmCall, commitCrmCall, type DeferredCrm, lockForWrites } from './
 import { isAutomatic, notAutomatic } from './automatic.js';
 import { applyDeals } from './bot-deal.js';
 import {
+  chosenQueueOf,
   type DeferredMcp,
-  droppedQueueOf,
   type McpSchedule,
   type PendingTurn,
   pendingOf,
@@ -327,6 +327,16 @@ export async function queueAtEnd(
   return q ?? 'gone';
 }
 
+/** The stored state of a run, with the queue its step has in the flow as it is now (74 criterion 8). */
+export async function stateNow(tx: Tx, run: Run): Promise<RunState> {
+  const state = run.state as RunState;
+  const [agent] = run.agentId
+    ? await tx.select().from(botAgents).where(eq(botAgents.id, run.agentId))
+    : [];
+  const current = agent ? await flowOfRun(tx, run, agent) : null;
+  return current ? withStepQueue(current.flow, state) : state;
+}
+
 /** Whether the customer said something in this webhook run that got no answer (51 criterion 32). */
 async function unanswered(tx: Tx, c: Conversation, run: Run, state: RunState): Promise<boolean> {
   if (state.missed) return true;
@@ -362,7 +372,11 @@ export async function endRun(
   options: { resolve?: boolean; state?: RunState; keepPlanned?: boolean } = {},
 ): Promise<boolean> {
   // an ended run owes no pending actions (56-bot-reevaluate criterion 3)
-  const state = withoutPending(options.state ?? (run.state as RunState), true);
+  const state = withoutPending(
+    options.state ??
+      (NO_QUEUE_REASONS.has(reason) ? (run.state as RunState) : await stateNow(tx, run)),
+    true,
+  );
   const now = new Date();
   // only a run still active ends (33-bot-fixes-reports criterion 7): a caller holding a stale row
   // writes no second summary, `bot_end` or conversation change
@@ -864,10 +878,10 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   // (43-bot-typing criterion 6c)
   if (input.forced === 'customer_asked') {
     // the queue the flow had already chosen, while its goodbye waited (74 criterion 7)
-    const p = pendingOf(run.state);
-    if (p) {
+    const chosen = pendingOf(run.state) ? chosenQueueOf(run.state) : undefined;
+    if (chosen !== undefined) {
       const { queueId: _q, ...state } = result.state;
-      result = { ...result, state: p.next.queueId ? { ...state, queueId: p.next.queueId } : state };
+      result = { ...result, state: chosen ? { ...state, queueId: chosen } : state };
     }
     await cancelSays(tx, c.id);
   }
@@ -2022,10 +2036,15 @@ export async function botOnIdle(appDb: Db, ref: IdleRef): Promise<BotOutcome> {
       return none();
     }
     // a goodbye that never left had already chosen the queue (74-flow-queue-step criterion 7)
-    const queueId = droppedQueueOf(run.state);
-    await endRun(tx, c, run, 'idle', {
-      state: { ...(run.state as RunState), ...(queueId ? { queueId } : {}) },
-    });
+    const chosen = chosenQueueOf(run.state);
+    const { queueId: _q, ...state } = run.state as RunState;
+    await endRun(
+      tx,
+      c,
+      run,
+      'idle',
+      chosen === undefined ? {} : { state: chosen ? { ...state, queueId: chosen } : state },
+    );
     return { ...none(), changed: changedOf(c) };
   });
 }

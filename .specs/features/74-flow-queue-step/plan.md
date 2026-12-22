@@ -2,6 +2,8 @@
 
 **Approved**: Approved by proxy under Renato's standing authorization of 2026-12-20 (product-owner proxy, 2026-12-22), with the four conditions under "Answers"
 **Break the plan:** one round, 0 critical, 2 high, 5 medium, 3 low; all settled in the criteria below. High: a group has its own hold rule (9); a handoff word during a planned transfer lost the queue (7). Medium: a goodbye that expired (7); silence only when the conversation is left waiting (8); an empty queue id (3); the builder's keys, aliases and preview (12); an AI chat whose queue was edited meanwhile (8)
+**Review:** [review.md](review.md), 1 medium and 4 low
+**Fix pass:** every finding fixed. A run ended outside a turn reads the queue from the flow as it is now (`stateNow`), for every reason of criterion 8; a step that is no longer an AI chat has no queue; silence uses what the unsent goodbye had chosen, also "no queue"; the AD-094 row is complete. From the notes: a handoff word during a planned AI reply reads the current flow, and the group's limit and resolved silence have tests. Kept: a handoff word after an expired goodbye uses no queue (criterion 7), and the builder's `?` for deleted items, which is the same for tags and agents
 
 ## Problem
 

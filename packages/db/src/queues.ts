@@ -136,7 +136,7 @@ export async function listQueues(
       Number(r.n),
     ]),
   );
-  // the delete question names them (74-flow-queue-step criterion 14)
+  // the delete question names them (74-flow-queue-step criterion 13)
   const bots = companyId
     ? await tx
         .select({ name: botAgents.name, flow: botAgents.flow })

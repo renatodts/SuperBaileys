@@ -92,7 +92,10 @@ describe('the queue of an AI chat (8)', () => {
     const before = at(chat());
     expect(withStepQueue(chat({ queueId: HELP }), before).queueId).toBe(HELP);
     expect(withStepQueue(chat({ queueId: undefined }), before)).not.toHaveProperty('queueId');
-    const elsewhere = { ...before, stepId: 'm' };
-    expect(withStepQueue(chat(), elsewhere)).toBe(elsewhere);
+    // the step is no longer an AI chat, or no longer there
+    expect(withStepQueue(chat(), { ...before, stepId: 'm' })).not.toHaveProperty('queueId');
+    expect(withStepQueue(chat(), { ...before, stepId: 'x' })).not.toHaveProperty('queueId');
+    // a run past its last step keeps the one it ended with
+    expect(withStepQueue(chat(), { ...before, stepId: null }).queueId).toBe(SALES);
   });
 });

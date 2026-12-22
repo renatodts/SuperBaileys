@@ -66,8 +66,11 @@ export interface McpSchedule {
 type RunStateWithPending = RunState & {
   pending?: PendingTurn;
   reevaluations?: number;
-  /** The queue of a turn whose goodbye never left; only `botOnIdle` reads it (74 criterion 7). */
-  droppedQueueId?: string;
+  /**
+   * What an ending turn whose goodbye never left had chosen, null for no queue; only `botOnIdle`
+   * reads it (74-flow-queue-step criterion 7).
+   */
+  droppedQueueId?: string | null;
   /** The `bot.mcp` a commit asked for, so a retried send step asks again (review 1). */
   mcpOwed?: McpSchedule;
 };
@@ -86,8 +89,15 @@ export const pendingOf = (state: unknown): PendingTurn | null =>
 export const reevaluationsOf = (state: unknown): number =>
   (state as RunStateWithPending | null)?.reevaluations ?? 0;
 
-export const droppedQueueOf = (state: unknown): string | null =>
-  (state as RunStateWithPending | null)?.droppedQueueId ?? null;
+/**
+ * The queue an ending turn chose while its goodbye waits or after it was dropped: null when it
+ * chose none, undefined when no such turn is left (74-flow-queue-step criterion 7).
+ */
+export function chosenQueueOf(state: unknown): string | null | undefined {
+  const p = pendingOf(state);
+  if (p) return p.end ? (p.next.queueId ?? null) : undefined;
+  return (state as RunStateWithPending | null)?.droppedQueueId;
+}
 
 /** The state without its pending turn (and, on a commit, without the re-evaluation count). */
 export function withoutPending(state: RunState, resetCount = false): RunState {
@@ -120,10 +130,10 @@ export async function dropPending(
   const { droppedQueueId: _old, ...rest } = withoutPending(
     run.state as RunState,
   ) as RunStateWithPending;
-  const droppedQueueId = p.end ? p.next.queueId : undefined;
+  const droppedQueueId = chosenQueueOf(run.state);
   await tx
     .update(botRuns)
-    .set({ state: { ...rest, ...(droppedQueueId ? { droppedQueueId } : {}) } })
+    .set({ state: { ...rest, ...(droppedQueueId === undefined ? {} : { droppedQueueId }) } })
     .where(eq(botRuns.id, run.id));
   return true;
 }
