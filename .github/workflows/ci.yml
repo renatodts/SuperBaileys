@@ -1,14 +1,20 @@
 # The full checks, then a deploy (AD-085): a push to main goes to the dev environment, a version tag
 # (v1.2.3) to production. Pull requests use pr.yml. A manual run only tests, except on main, where it
-# also deploys dev.
+# also deploys dev, and with `images` it builds and installs the images of a version without publishing them.
+# A release candidate (v1.2.3-rc.1) is tested and gets images (AD-099), and is never deployed.
 # Where jobs run (AD-091): the repository variables CI_RUNNER and DEPLOY_RUNNER name a self-hosted
 # runner, for production too; without them, GitHub's own machines. docs/self-hosted-runner.md
 name: ci
 on:
   push:
     branches: [main]
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"]
   workflow_dispatch:
+    inputs:
+      images:
+        description: Also build and install the Docker images (nothing is published)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -157,10 +163,11 @@ jobs:
           fi
           APP_VERSION="dev-${EXPECTED_SHA::7}" infra/coolify/deploy.sh
 
-  # Only a pushed version tag reaches production. A run on main or by hand skips this job.
+  # Only a pushed version tag reaches production. A run on main or by hand, or of a release candidate,
+  # skips this job.
   deploy-production:
     needs: [verify, e2e]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
     runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 45
     # As in deploy-dev.
@@ -197,6 +204,58 @@ jobs:
           fi
           infra/coolify/deploy.sh
 
+  # The images of a version for installs that do not compile (AD-099), private on ghcr.io: `<app>:v1.2.3`, and
+  # the channels `stable` and `next`. A version gets them only after production runs it, a release candidate
+  # after the tests. Independent of the job `release`. It needs Docker, which the deploy runner lacks.
+  images:
+    needs: [verify, e2e, deploy-production]
+    if: >-
+      !cancelled() && needs.verify.result == 'success' && needs.e2e.result == 'success' &&
+      (needs.deploy-production.outputs.deployed == 'true' ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-rc.')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.images))
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PREFIX: ghcr.io/${{ github.repository_owner }}/superbaileys-
+      SHA: ${{ github.sha }}
+      SOURCE: ${{ github.server_url }}/${{ github.repository }}
+      VERSION: ${{ github.event_name == 'push' && github.ref_name || format('test-{0}', github.sha) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # publish.sh checks that the tag is on main
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build
+        run: infra/images/build.sh
+      - name: Install them in an empty folder
+        run: infra/images/smoke.sh
+      - name: Publish
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A self-hosted runner keeps its home: the sign-in stays out of it.
+          DOCKER_CONFIG=$(mktemp -d)
+          export DOCKER_CONFIG
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          infra/images/publish.sh
+      - name: Remove the images from this machine
+        if: always()
+        run: |
+          for app in api worker wa-gateway web; do
+            docker image rm -f "$PREFIX$app:$VERSION" "superbaileys-build:$app" || true
+          done
+
   # The GitHub Release exists only for a version that is running in production.
   release:
     needs: [deploy-production]
@@ -219,8 +278,10 @@ jobs:
           case "$code" in
             200) echo "The release $TAG already exists." ;;
             404)
+              # No target_commitish: the tag exists, so GitHub has no use for it, and with it a token of
+              # Actions may be refused when the workflow files of that commit are not those of main.
               api --fail-with-body -o release.json -X POST "$url" \
-                -d "$(jq -n --arg tag "$TAG" --arg sha "$GITHUB_SHA" '{tag_name: $tag, target_commitish: $sha, name: $tag, generate_release_notes: true}')" ||
+                -d "$(jq -n --arg tag "$TAG" '{tag_name: $tag, name: $tag, generate_release_notes: true}')" ||
                 { echo "::error::the release was not created: $(jq -r '.message // empty' release.json)"; exit 1; }
               jq -r .html_url release.json
               ;;
