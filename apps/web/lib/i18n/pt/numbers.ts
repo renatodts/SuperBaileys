@@ -69,4 +69,5 @@ export const numbers: Record<keyof typeof en, string> = {
   sync: 'Sincronizar',
   broughtSoFar:
     '{conversations, plural, one {# conversa} other {# conversas}} · {messages, plural, one {# mensagem trazida} other {# mensagens trazidas}}',
+  inTheQueueAnswers: 'Na fila {queue}, quem atende é {bot}.',
 };

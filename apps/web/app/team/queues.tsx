@@ -2,6 +2,7 @@
 
 import { type Chip, ChipsInput, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { AgentList } from '../../lib/bots';
 import { ApiError, api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
 import { joinNames } from '../../lib/join-names';
@@ -11,12 +12,13 @@ import {
   peopleChips,
   QUEUE_NAME_MAX,
   type Queue,
+  queueBotHint,
   queueErrorText,
 } from '../../lib/queues';
 import type { Me } from '../../lib/types';
 import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
-import { ConfirmButton, ErrorLine, Modal } from '../ui';
+import { ConfirmButton, ErrorLine, Hint, Modal } from '../ui';
 import { Icon } from '../visual';
 
 const errorOf = (tr: Translate, err: unknown) =>
@@ -106,6 +108,7 @@ export function QueuesAdmin({ companies, userId }: { companies: Me['companies'];
                 <th scope="col">{tr('queues.distribution')}</th>
                 <th scope="col">{tr('common.people')}</th>
                 <th scope="col">{tr('common.numbers')}</th>
+                <th scope="col">{tr('common.bot')}</th>
                 <th scope="col">
                   <span className="sr">{tr('common.actions')}</span>
                 </th>
@@ -118,6 +121,18 @@ export function QueuesAdmin({ companies, userId }: { companies: Me['companies'];
                   <td>{q.autoAssign ? tr('queues.automatic') : tr('queues.manual')}</td>
                   <td>{q.members.map((m) => m.name).join(', ') || tr('queues.noPeople')}</td>
                   <td>{q.numbers.map((n) => n.label).join(', ') || tr('queues.noNumbers')}</td>
+                  <td>
+                    {q.bot ? (
+                      <>
+                        <a href={`/bots/${q.bot.id}`}>{q.bot.name}</a>{' '}
+                        {!q.bot.active && (
+                          <span className="badge neutral">{tr('common.inactive')}</span>
+                        )}
+                      </>
+                    ) : (
+                      tr('queues.noBot')
+                    )}
+                  </td>
                   <td>
                     <span className="row-actions">
                       <button
@@ -179,6 +194,11 @@ function QueueDialog({
   const [auto, setAuto] = useState(queue?.autoAssign ?? false);
   const [people, setPeople] = useState<Chip[] | null>(null);
   const [members, setMembers] = useState<Chip[]>([]);
+  // the queue's own bot shows, and stays picked, before the others arrive
+  const [bots, setBots] = useState<{ id: string; name: string; active: boolean }[]>(
+    queue?.bot ? [queue.bot] : [],
+  );
+  const [botId, setBotId] = useState(queue?.bot?.id ?? '');
   const title = queue ? tr('queues.editQueue', { queue: queue.name }) : tr('queues.newQueue');
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the members of the queue it opened with
@@ -190,6 +210,14 @@ function QueueDialog({
         const all = peopleChips(r);
         setPeople(all);
         setMembers(all.filter((p) => queue?.members.some((m) => m.id === p.id)));
+      },
+      (err) => {
+        if (!gone) setError(errorOf(tr, err));
+      },
+    );
+    api<AgentList>(`/bot-agents?companyId=${companyId}`).then(
+      (r) => {
+        if (!gone) setBots(r.items);
       },
       (err) => {
         if (!gone) setError(errorOf(tr, err));
@@ -209,6 +237,8 @@ function QueueDialog({
       autoAssign: auto,
       maxOpen: auto ? Number(f.get('maxOpen')) : (queue?.maxOpen ?? MAX_OPEN_DEFAULT),
       memberIds: members.flatMap((m) => (m.id ? [m.id] : [])),
+      // only a choice made here: somebody else may have changed it meanwhile
+      ...(botId === (queue?.bot?.id ?? '') ? {} : { botAgentId: botId || null }),
     };
     setBusy(true);
     setError(null);
@@ -263,6 +293,28 @@ function QueueDialog({
             disabled={!people}
           />
         </div>
+        <label>
+          {tr('common.bot')}
+          <select
+            value={botId}
+            onChange={(e) => setBotId(e.target.value)}
+            aria-describedby="queue-bot-help"
+          >
+            <option value="">{tr('queues.noBot')}</option>
+            {bots.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+          <Hint id="queue-bot-help">
+            {queueBotHint(
+              tr,
+              bots.find((b) => b.id === botId),
+              queue?.numbers ?? [],
+            )}
+          </Hint>
+        </label>
         <Switch
           label={tr('queues.distributeAutomatically')}
           description={tr('queues.eachNewConversationGoesToOne')}

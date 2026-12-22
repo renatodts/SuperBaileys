@@ -150,4 +150,5 @@ export const chat = {
   addAnswer: 'Add answer',
   thisMessageCanOnlyBeSeen: 'This message can only be seen on the phone.',
   pollValue: 'Poll · {value}',
+  botStartedInQueue: '{botName} started answering in the queue {queue}',
 } as const;

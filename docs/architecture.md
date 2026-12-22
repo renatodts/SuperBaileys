@@ -96,6 +96,13 @@ A flow picks the queue too (AD-094): the `queue` step, or the `queueId` of an `a
 `bot_runs.state.queueId`, and `endRun` (`packages/db/src/bot.ts`) writes it on the conversation when
 the run leaves it waiting. The distribution above then applies unchanged.
 
+A queue may have its own bot (AD-095, `queues.bot_agent_id`, rules in `packages/db/src/queue-bot.ts`).
+It goes before the number's in `servingBot`. A move by the `queue` step or by a person writes an
+entry, `conversations.queue_bot_at`; the same 10 s sweep asks `queue_bot_entries()` for the ones due
+and queues one `bot.enter` job per entry on `bot-events`, where `botOnEnter` starts the run. A
+customer who writes first starts it at once. Taking, answering, resolving or moving the conversation
+drops the entry.
+
 ## Outbound send
 
 ```mermaid
@@ -195,7 +202,7 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `wa-history-<numberId>`  | apps/api                                                            | apps/wa-gateway (lock holder) |
 | `wa-history-inbound`     | apps/wa-gateway                                                     | apps/worker (concurrency 1)   |
 | `wa-contact-names`       | apps/wa-gateway                                                     | apps/worker (concurrency 1)   |
-| `bot-events`             | apps/worker                                                         | apps/worker                   |
+| `bot-events`             | apps/worker (incl. `bot.enter` from the queues' sweep)              | apps/worker                   |
 | `wa-presence-<numberId>` | apps/worker (bot `bot.say`), apps/api (typing watch, AD-075)        | apps/wa-gateway (lock holder) |
 | `bot-ai`                 | apps/worker                                                         | apps/worker                   |
 | `bot-http`               | apps/worker                                                         | apps/worker (5 per company)   |

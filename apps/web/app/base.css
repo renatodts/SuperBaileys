@@ -563,3 +563,9 @@ img.avatar.photo {
     transition: none;
   }
 }
+
+/* a choice with a line under its name (75-queue-bot) */
+.modal button.two-line {
+  flex-direction: column;
+  gap: 2px;
+}

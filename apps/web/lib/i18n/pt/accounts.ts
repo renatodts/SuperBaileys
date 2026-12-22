@@ -200,4 +200,6 @@ export const accounts: Record<keyof typeof en, string> = {
   whoDeletedTheGlobalMcpServer: '{who} excluiu o servidor MCP global {name}',
   whoChangedWhatTheAgencyHides: '{who} alterou o que a agência esconde dos agentes de IA',
   whoChangedTheInstallationsAiSettings: '{who} alterou as configurações de IA da instalação',
+  withTheBot: '{text}, com o bot {bot}',
+  withNoBot: '{text}, sem bot',
 };

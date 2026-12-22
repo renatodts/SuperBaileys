@@ -16,15 +16,15 @@ When this ships, an admin picks a bot in the queue's form; the triage flow sends
 
 ## Must never
 
-| Must never                                                       | Mechanism                                                                                                                                                                 | Criterion |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| Two bots pass a customer between them for ever                   | an entry gives one run; a bot never re-enters by its own transfer; at most 3 runs of queue bots per conversation in 24 h may come before another bot's transfer starts one | 10, 11    |
-| A customer who asked for a person gets another bot               | only the "Transfer to queue" block starts a queue's bot; a handoff word, the AI chat's own queue, silence and failures hold the conversation for a person                  | 6         |
+| Must never                                                        | Mechanism                                                                                                                                                                  | Criterion |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| Two bots pass a customer between them for ever                    | an entry gives one run; a bot never re-enters by its own transfer; at most 3 runs of queue bots per conversation in 24 h may come before another bot's transfer starts one | 10, 11    |
+| A customer who asked for a person gets another bot                | only the "Transfer to queue" block starts a queue's bot; a handoff word, the AI chat's own queue, silence and failures hold the conversation for a person                  | 6         |
 | The bot answers over a person, or after one took the conversation | the entry is taken under the conversation's lock and re-checks waiting, no owner, no hold, not switched off; `setOwner` drops it                                           | 5, 7      |
-| Saving a queue's bot writes to everybody waiting there           | only what enters afterwards starts a bot; who already waits is answered, if not held, when they write                                                                     | 4         |
-| A stopped worker writes to customers hours later                 | an entry older than 24 h, or of a customer silent for 24 h, starts nothing by itself                                                                                        | 5         |
-| The entry is lost or doubled in a crash                          | the entry is a column written with the move; the sweep queues a job with a fixed id, and its retry resumes the stored run instead of starting another                     | 8         |
-| A queue uses another company's bot                               | composite foreign key and the check on save                                                                                                                               | 1         |
+| Saving a queue's bot writes to everybody waiting there            | only what enters afterwards starts a bot; who already waits is answered, if not held, when they write                                                                      | 4         |
+| A stopped worker writes to customers hours later                  | an entry older than 24 h, or of a customer silent for 24 h, starts nothing by itself                                                                                       | 5         |
+| The entry is lost or doubled in a crash                           | the entry is a column written with the move; the sweep queues a job with a fixed id, and its retry resumes the stored run instead of starting another                      | 8         |
+| A queue uses another company's bot                                | composite foreign key and the check on save                                                                                                                                | 1         |
 
 ## Shape
 
@@ -63,11 +63,11 @@ flowchart LR
    `handoff` with it makes an entry.
 7. Lock order: company (`FOR NO KEY UPDATE`), flow, conversations by id, queue.
 
-| One-way door | Literal shape                                                                                                                                                                                                                                             | Alternative rejected                                                                                                                      |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Columns   | `queues.bot_agent_id`, `queues.bot_linked_at`, `bot_runs.queue_id`, `conversations.queue_bot_at`, all nullable; `bot_runs_trigger` CHECK gains `queue`; both references are composite and set null                                                                                                                                          | a table of links: a queue has one bot                                                                                                     |
-| 2. Entry     | state on the conversation plus a sweep                                                                                                                                                                                                                    | a job from each of the ten places that end a run: one forgotten, or one crash, and the customer waits with no bot and no trace of it      |
-| 3. API       | `botAgentId` (uuid or null) optional on `POST`/`PATCH /queues`; `GET /queues` returns `bot: {id, name, active} \| null`; `GET /bot-agents` and `/bot-agents/:id` return `queues: [{id, name}]`; `GET /numbers` unchanged; 422 `invalid_agent`                | a separate route as the number has: the queue already has one form with one save                                                          |
+| One-way door | Literal shape                                                                                                                                                                                                                                 | Alternative rejected                                                                                                                 |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 1. Columns   | `queues.bot_agent_id`, `queues.bot_linked_at`, `bot_runs.queue_id`, `conversations.queue_bot_at`, all nullable; `bot_runs_trigger` CHECK gains `queue`; both references are composite and set null                                            | a table of links: a queue has one bot                                                                                                |
+| 2. Entry     | state on the conversation plus a sweep                                                                                                                                                                                                        | a job from each of the ten places that end a run: one forgotten, or one crash, and the customer waits with no bot and no trace of it |
+| 3. API       | `botAgentId` (uuid or null) optional on `POST`/`PATCH /queues`; `GET /queues` returns `bot: {id, name, active} \| null`; `GET /bot-agents` and `/bot-agents/:id` return `queues: [{id, name}]`; `GET /numbers` unchanged; 422 `invalid_agent` | a separate route as the number has: the queue already has one form with one save                                                     |
 
 ## Criteria
 
@@ -130,27 +130,30 @@ flowchart LR
 
 ## Out of scope
 
-| Excluded                                              | Why                                         |
-| ----------------------------------------------------- | ------------------------------------------- |
-| more than one bot per number                          | the item says the number's choice stays     |
-| the builder linking a bot to a queue                  | it links none to a number either            |
-| a queue's bot in groups                               | groups choose their own flow (AD-044)       |
+| Excluded                             | Why                                     |
+| ------------------------------------ | --------------------------------------- |
+| more than one bot per number         | the item says the number's choice stays |
+| the builder linking a bot to a queue | it links none to a number either        |
+| a queue's bot in groups              | groups choose their own flow (AD-044)   |
 
 ## Side effects
 
-| Item             | Applies? | Where                                                          |
-| ---------------- | -------- | -------------------------------------------------------------- |
-| Audit sentence   | yes      | 1; `queue.created`/`.updated` say the bot                      |
-| Tenant isolation | yes      | 1; composite keys                                              |
-| Access           | existing | the queue's own (company admin)                                |
-| Error texts      | yes      | `invalid_agent` in the queue's form                            |
-| Queue or job     | yes      | `bot.enter` on `bot-events`; retry in 8                        |
-| Realtime         | yes      | the run's own `message` event; `numbers` screens reload        |
+| Item             | Applies? | Where                                                                                |
+| ---------------- | -------- | ------------------------------------------------------------------------------------ |
+| Audit sentence   | yes      | 1; `queue.created`/`.updated` say the bot                                            |
+| Tenant isolation | yes      | 1; composite keys                                                                    |
+| Access           | existing | the queue's own (company admin)                                                      |
+| Error texts      | yes      | `invalid_agent` in the queue's form                                                  |
+| Queue or job     | yes      | `bot.enter` on `bot-events`; retry in 8                                              |
+| Realtime         | yes      | the run's own `message` event; `numbers` screens reload                              |
 | Migration        | yes      | additive; an old worker ends a `queue` run as `agent_off` in the seconds of a deploy |
-| Screen, copy     | yes      | 13, both languages and sizes, e2e                              |
-| WhatsApp         | yes      | a bot writes first after a transfer; told to Renato            |
-| Contact data     | no       | ids only                                                       |
-| Decisions        | yes      | AD-095                                                         |
+| Screen, copy     | yes      | 13, both languages and sizes, e2e                                                    |
+| WhatsApp         | yes      | a bot writes first after a transfer; told to Renato                                  |
+| Contact data     | no       | ids only                                                                             |
+| Decisions        | yes      | AD-095                                                                               |
+
+**Side effects check:** every row walked against the diff: audit (both sentences say the bot, only when it changed), tenant isolation (composite keys, save checks the company, the definer function returns ids only), error texts, job (one id per entry, retry, no payload text), realtime (runs ended by a change of the queue tell the open chats), migration (additive), screens in both languages and sizes, contact merge (an entry is kept only where nothing keeps bots out) and erasure (no new text about a contact). No gap left
+**Docs check:** user guide (queues, bots), architecture (inbox queues, queues table), decisions, STATE, AGENTS of bot-engine, db, worker and shared; no env var, route or queue name added
 
 ## Answers (product-owner proxy, 2026-12-22)
 

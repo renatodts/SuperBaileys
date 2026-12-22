@@ -318,6 +318,22 @@ describe('bot agents through the api', () => {
     expect((await bruno.patch(`/bot-agents/${bot}`, { flow })).statusCode).toBe(200);
     const list = (await bruno.get(`/queues?companyId=${id.x}`)).json();
     expect(list).toMatchObject([{ id: queueId, flows: ['Fila'] }]);
+    // the bot of a queue (75-queue-bot criterion 1)
+    const patch = (botAgentId: unknown) => bruno.patch(`/queues/${queueId}`, { botAgentId });
+    expect((await patch(bot)).json()).toMatchObject({
+      id: queueId,
+      bot: { id: bot, name: 'Fila', active: false, entryMode: 'always' },
+    });
+    const bots = (await bruno.get(`/bot-agents?companyId=${id.x}`)).json().items;
+    expect(bots.find((b: { id: string }) => b.id === bot).queues).toEqual([
+      { id: queueId, name: 'Suporte' },
+    ]);
+    const lost = await patch('00000000-0000-4000-8000-00000000dead');
+    expect([lost.statusCode, lost.json().error]).toEqual([422, 'invalid_agent']);
+    expect((await patch('x')).statusCode).toBe(400);
+    // a change that says nothing of the bot keeps it
+    expect((await bruno.patch(`/queues/${queueId}`, { maxOpen: 5 })).json().bot.id).toBe(bot);
+    expect((await patch(null)).json().bot).toBeNull();
     await bruno.del(`/bot-agents/${bot}`);
     expect((await bruno.del(`/queues/${queueId}`)).statusCode).toBeLessThan(300);
   });

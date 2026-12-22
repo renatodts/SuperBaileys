@@ -123,6 +123,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-092 - Contacts of the store: who bought, version by database triggers after the sales in `store-send`; the store reads changes at `GET /api/stores/{id}/changes`, positions given by the reader
 - AD-093 - Daily check of a store's orders (`store-check`, by a point, weekly from the start) and `store_events`, 30 days of what went and came, ids and codes only
 - AD-094 - A flow hands over to an inbox queue: `queue` step and `queueId` of the `ai` step, carried in the run's state, applied only by `endRun`, held as a person's transfer
+- AD-095 - A queue's own bot: goes before the number's, one entry (`queue_bot_at`) gives one run, only the `queue` step or a person's transfer makes one, at most 3 runs in 24 h between bots
 - AD-061 - Deleting an AI connection: only agents and switched-on transcription settings hold it (409 names them); switched-off settings are cleared; lock order connection then settings
 - AD-062 - Panel controls: `Switch` instead of checkboxes (toolbar mode buttons use `aria-pressed`), `ChipsInput` for lists (separators per field, restricted picks keep ids), `Menu`; company pickers remember the last company per user
 - AD-064 - Manual deal order: `deals.position` double, midpoint moves, renumber under 1e-9, new deals on top, `PATCH {after}` 409 `order_changed`, no audit inside a stage

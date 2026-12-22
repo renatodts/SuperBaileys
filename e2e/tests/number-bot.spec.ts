@@ -33,7 +33,7 @@ test('picks, changes and removes the bot of a number on its card (1, 7, 8, 9)', 
   // unused: the page says so and has no control that links numbers
   await page.goto(`/bots/${botId}`);
   const uses = page.getByRole('region', { name: 'Onde está em uso' });
-  await expect(uses).toContainText('Nenhum número ou grupo usa este bot.');
+  await expect(uses).toContainText('Nenhum número, fila ou grupo usa este bot.');
   await expect(uses.getByRole('switch')).toHaveCount(0);
   await expect(uses.getByRole('button')).toHaveCount(0);
   await uses.getByRole('link', { name: 'Ir para Números' }).click();

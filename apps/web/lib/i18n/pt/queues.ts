@@ -46,4 +46,15 @@ export const queues: Record<keyof typeof en, string> = {
   shortcut: 'Atalho',
   useNomeForTheCustomersName:
     'Use {{nome}} para o nome do cliente e {{atendente}} para o de quem atende.',
+  botAnswersUntil: 'O bot {bot} atende o cliente até alguém assumir.',
+  botAnswersOffHours:
+    'O bot {bot} atende o cliente fora do horário de atendimento, até alguém assumir.',
+  botAnswersAfter: 'O bot {bot} atende o cliente depois de {minutes} min, se ninguém assumir.',
+  botHintNone: 'Opcional. Um bot que atende quem entra nesta fila até alguém assumir.',
+  botHintPicked:
+    'Atende quem entra na fila até alguém assumir. Quem já está esperando não recebe mensagem.',
+  botHintInstead: 'Nesta fila, ele atende no lugar do bot de: {numbers}.',
+  botHintOff: 'Este bot está desligado: até você ligar, o bot do número pode atender.',
+  botNoLongerExists: 'Esse bot não existe mais. Escolha outro.',
+  noBot: 'Sem bot',
 };

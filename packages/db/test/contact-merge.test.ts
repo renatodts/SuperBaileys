@@ -394,6 +394,14 @@ describe('conversations (criteria 5, 6, 9, 11, 25)', () => {
     expect(await conv(stay)).toMatchObject({ contactId: a, unreadCount: 2 });
   });
 
+  it('an entry in a queue stays only where nothing keeps bots out (75-queue-bot 10)', async () => {
+    const queueBotAt = new Date();
+    const free = await two();
+    await setConv(free.v2, { queueBotAt });
+    await merge(free.a, free.b);
+    expect(await conv(free.v2)).toMatchObject({ queueBotAt, botHold: false });
+  });
+
   it('ends the bot of the one that goes; the other bot stays unless a switch is off', async () => {
     const start = (conversationId: string) =>
       system(async (tx) => {

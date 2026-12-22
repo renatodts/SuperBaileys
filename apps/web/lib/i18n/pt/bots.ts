@@ -122,4 +122,6 @@ export const bots: Record<keyof typeof en, string> = {
   couldntLoadTheBots: 'Não foi possível carregar os bots.',
   createAnAgentBuildTheFlow: 'Crie um agente, monte o fluxo e escolha-o na página Números.',
   noAgentsYet: 'Nenhum agente ainda.',
+  queueBotLimit:
+    '{reason}. O bot desta fila já atendeu 3 vezes em 24 horas, então uma pessoa precisa atender',
 };
