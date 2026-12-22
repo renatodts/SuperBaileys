@@ -133,6 +133,12 @@ export class FakeSocket implements SocketLike {
     this.wire.push(state);
   }
 
+  /** Presence subscriptions (57-inbox-replies). */
+  subscribed: string[] = [];
+  async presenceSubscribe(jid: string): Promise<void> {
+    this.subscribed.push(jid);
+  }
+
   /** LIDs Baileys knows by phone JID (AD-068). */
   lids: Record<string, string> = {};
   async lidOf(jid: string): Promise<string | null> {

@@ -75,6 +75,9 @@ export const users = pgTable(
     botOnResolve: text('bot_on_resolve', { enum: ['ask', 'on', 'off'] })
       .notNull()
       .default('ask'),
+    /** Sign the texts this person sends (57-inbox-replies door 2); null signature = their name. */
+    signMessages: boolean('sign_messages').notNull().default(false),
+    signature: text('signature'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -193,6 +196,11 @@ export const waNumbers = pgTable(
     historyConversations: integer('history_conversations').notNull().default(0),
     /** When the last history batch stored something on this number. */
     historyLastAt: timestamp('history_last_at', { withTimezone: true }),
+    /**
+     * Show when the customer is typing (57-inbox-replies door 3): keeps the number online while a
+     * conversation is open, which can silence the business phone, so an admin switches it on.
+     */
+    showTyping: boolean('show_typing').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -957,6 +965,21 @@ export const aiSkills = pgTable(
     uniqueIndex('ai_skills_name_key').on(t.companyId, t.name),
     uniqueIndex('ai_skills_id_tenant_key').on(t.id, t.agencyId, t.companyId),
   ],
+);
+
+/** Saved answers of a company, inserted with `/` (57-inbox-replies door 1). */
+export const quickReplies = pgTable(
+  'quick_replies',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    shortcut: text('shortcut').notNull(),
+    text: text('text').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('quick_replies_shortcut_key').on(t.companyId, sql`lower(${t.shortcut})`)],
 );
 
 /** Skills published by the super-admin for every agency (criterion 28); no tenant. */

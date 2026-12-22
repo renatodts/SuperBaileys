@@ -106,4 +106,44 @@ describe('OnlineKeeper (AD-068)', () => {
     expect(await k.touch()).toBe(false);
     expect(wire).toHaveLength(2);
   });
+
+  // 57-inbox-replies criteria 20-22, 24
+  it('a hold keeps it online past the idle time and the cap, then ends offline', async () => {
+    vi.useFakeTimers();
+    const { k, wire } = keeper();
+    for (let t = 0; t < 300_000; t += 20_000) {
+      expect(await k.hold(45_000)).toBe(true);
+      await vi.advanceTimersByTimeAsync(20_000);
+    }
+    expect(wire).toEqual(['available']);
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(wire).toEqual(['available', 'unavailable']);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('bot typing during a hold keeps its idle time, and its cap, after the hold ends', async () => {
+    vi.useFakeTimers();
+    const { k, wire } = keeper();
+    await k.hold(45_000);
+    await vi.advanceTimersByTimeAsync(40_000);
+    await k.touch();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(k.isOnline).toBe(true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(wire).toEqual(['available', 'unavailable']);
+    await k.hold(1_000);
+    for (let t = 0; t < 121_000; t += 10_000) {
+      await k.touch();
+      await vi.advanceTimersByTimeAsync(10_000);
+    }
+    expect(wire).toEqual(['available', 'unavailable', 'available', 'unavailable']);
+  });
+
+  it('a hold that cannot go online answers false and does not retry by itself', async () => {
+    vi.useFakeTimers();
+    const { k, wire } = keeper({ fail: () => true });
+    expect(await k.hold(45_000)).toBe(false);
+    expect(wire).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

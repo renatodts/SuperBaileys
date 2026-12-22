@@ -36,6 +36,8 @@ export interface SocketLike {
   readMessages(keys: WAMessageKey[]): Promise<void>;
   /** A chat state in one chat (43-bot-typing criterion 13). */
   sendPresenceUpdate(state: 'composing' | 'paused', jid: string): Promise<void>;
+  /** Asks for one person's presence (57-inbox-replies): their chat states need the number online. */
+  presenceSubscribe(jid: string): Promise<void>;
   /**
    * The LID Baileys knows for a phone JID, or null (AD-068): WhatsApp shows a chat state sent
    * to the phone JID nowhere, only one sent to the contact's LID (tested 2026-12-21).
@@ -47,7 +49,7 @@ export interface SocketLike {
    */
   lookupPhone(phone: string): Promise<{ jid: string; lid: string | null } | null>;
   /**
-   * The number-wide presence, used only by the bot-typing keeper (AD-068, src/online.ts).
+   * The number-wide presence, used only by the online keeper (AD-068, src/online.ts).
    * Throws when Baileys would ignore it (no push name yet), so the keeper fails closed.
    */
   setOnline(state: 'available' | 'unavailable'): Promise<void>;
@@ -132,6 +134,7 @@ export const baileysSocketFactory: SocketFactory = ({
     updateMediaMessage: (message) => sock.updateMediaMessage(message),
     readMessages: (keys) => sock.readMessages(keys),
     sendPresenceUpdate: (state, jid) => sock.sendPresenceUpdate(state, jid),
+    presenceSubscribe: (jid) => sock.presenceSubscribe(jid),
     lidOf: async (jid) => (await sock.signalRepository.lidMapping.getLIDForPN(jid)) ?? null,
     lookupPhone: (phone) => lookupPhone(sock, phone),
     setOnline: async (state) => {

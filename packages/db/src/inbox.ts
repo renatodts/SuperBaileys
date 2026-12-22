@@ -1,5 +1,18 @@
 import { isGroupJid, MAX_MENTIONS } from '@superbaileys/shared';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { CompanyRole } from './auth.js';
 import { endRunForConversationOff, endRunForHuman } from './bot.js';
@@ -34,6 +47,7 @@ import {
   waGroups,
   waNumbers,
 } from './schema.js';
+import { activeSignature, signed, unsigned } from './signature.js';
 import { withTenant } from './tenant.js';
 import {
   canTranscribe,
@@ -143,6 +157,13 @@ export function groupWakes(
  * The preview of an edited message: in a group, the sender's name first and the mentions by name,
  * as when it arrived (24-wa-groups criterion 5, 44-mention-preview criterion 1).
  */
+/** An edited text as typed: the signature line the customer reads is kept out (57 criterion 14). */
+async function withoutSignature(tx: Tx, where: SQL | undefined, text: string | undefined) {
+  if (text === undefined) return null;
+  const [m] = await tx.select({ payload: messages.payload }).from(messages).where(where);
+  return unsigned((m?.payload as { signature?: unknown } | undefined)?.signature, text);
+}
+
 async function editedPreview(
   tx: Tx,
   m: { conversationId: string; direction: string; payload: unknown },
@@ -596,7 +617,7 @@ export async function applyMessageUpdate(
       case 'edited':
         rows = await tx
           .update(messages)
-          .set({ text: e.text ?? null, editedAt: new Date() })
+          .set({ text: await withoutSignature(tx, byWa, e.text), editedAt: new Date() })
           .where(byWa)
           .returning(ret);
         break;
@@ -633,7 +654,13 @@ export async function applyMessageUpdate(
         .where(byWa);
       if (m) {
         const preview =
-          e.change === 'deleted' ? 'Mensagem apagada' : await editedPreview(tx, m, e.text ?? '');
+          e.change === 'deleted'
+            ? 'Mensagem apagada'
+            : await editedPreview(
+                tx,
+                m,
+                unsigned((m.payload as { signature?: unknown }).signature, e.text ?? ''),
+              );
         await tx
           .update(conversations)
           .set({ lastMessagePreview: preview })
@@ -1295,6 +1322,7 @@ export async function postMessage(
       caption?: string;
       media?: OutgoingMedia & { status?: string };
       mentions?: string[];
+      signature?: string;
     };
     // One id is one message: a text and a file never share it (break H4).
     if (!!stored.media !== !!media || existing.direction === 'internal') {
@@ -1317,7 +1345,7 @@ export async function postMessage(
               agencyId: c.agencyId,
               companyId: c.companyId,
               to,
-              ...(caption ? { text: caption } : {}),
+              ...(caption ? { text: signed(stored.signature, caption) } : {}),
               clientMessageId: input.clientMessageId,
               ...(quoted.quoted ? { quoted: quoted.quoted } : {}),
               ...(stored.mentions?.length ? { mentions: stored.mentions } : {}),
@@ -1414,6 +1442,10 @@ export async function postMessage(
     };
     if (text) payload.caption = text;
   }
+  // The signature goes with the message, so a repeat sends the same text (57 criteria 10-13). An
+  // audio shows no caption, so it carries none.
+  const signature = text && media?.kind !== 'audio' ? await activeSignature(tx, actor.id) : null;
+  if (signature) payload.signature = signature;
   const [row] = await tx
     .insert(messages)
     .values({
@@ -1461,7 +1493,7 @@ export async function postMessage(
       agencyId: c.agencyId,
       companyId: c.companyId,
       to,
-      ...(text ? { text } : {}),
+      ...(text ? { text: signed(signature, text) } : {}),
       clientMessageId: input.clientMessageId,
       ...(quoted ? { quoted } : {}),
       ...(mentions.length ? { mentions } : {}),
@@ -1723,6 +1755,8 @@ export interface TimelineItem {
   mentions: { jid: string; user: string; name: string }[];
   /** Group only: the message mentions the business, everyone, or replies to it. */
   callsBusiness: boolean;
+  /** 57-inbox-replies criterion 14: the customer reads the author's signature above it. */
+  signed: boolean;
   /** 43-bot-typing criterion 14: a planned bot message's typing and send times, while planned. */
   botSay: { typingAt: string; dueAt: string } | null;
   createdAt: string;
@@ -1851,6 +1885,8 @@ export async function listMessages(
       event?: string;
       /** 16-ai-step criterion 24: the AI agent that wrote a bot message */
       aiAgentName?: string;
+      /** 57-inbox-replies: the signature the customer reads above the text */
+      signature?: string;
       /** 34-ai-extra-tools criterion 5: an AI agent's note, signed when it was written */
       aiNote?: boolean;
       flowName?: string;
@@ -1896,6 +1932,7 @@ export async function listMessages(
           }
         : null,
       forwarded: p.forwarded ? { many: (p.forwarded.score ?? 1) >= FORWARDED_MANY_SCORE } : null,
+      signed: m.direction === 'out' && typeof p.signature === 'string',
       status: m.status,
       failureReason: m.failureReason,
       editedAt: m.editedAt?.toISOString() ?? null,

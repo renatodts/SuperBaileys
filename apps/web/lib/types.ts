@@ -8,7 +8,13 @@ export interface Me {
   /** Master, or admin of at least one company (05-accounts criterion 7). */
   canManageTeam: boolean;
   /** "Marcar como lida" (07-read-receipts criterion 2). */
-  preferences?: { markReadOnWhatsApp: boolean; botOnResolve?: BotOnResolve };
+  preferences?: {
+    markReadOnWhatsApp: boolean;
+    botOnResolve?: BotOnResolve;
+    /** 57-inbox-replies criterion 10; a null signature is the person's name */
+    signMessages?: boolean;
+    signature?: string | null;
+  };
 }
 
 /** "Ao resolver" (12-bot-resolve criterion 5). */
@@ -119,6 +125,8 @@ export interface TimelineItem {
   sender: { jid: string; name: string } | null;
   mentions: { jid: string; user: string; name: string }[];
   callsBusiness: boolean;
+  /** 57-inbox-replies criterion 14 */
+  signed?: boolean;
   createdAt: string;
 }
 
@@ -162,6 +170,8 @@ export interface NumberItem {
   lastSeenAt: string | null;
   problem: boolean;
   canManage: boolean;
+  /** Show when the customer is typing (57-inbox-replies criterion 20) */
+  showTyping?: boolean;
   /** The flow agent answering on it (11-bot criterion 6). */
   botAgent?: { id: string; name: string; active: boolean } | null;
 }

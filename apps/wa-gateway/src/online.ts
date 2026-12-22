@@ -1,5 +1,6 @@
 /**
- * The number's own online state, for bot typing only (AD-068, fixes 43-bot-typing).
+ * The number's own online state: for bot typing (AD-068, fixes 43-bot-typing), and while an
+ * attendant watches for the customer typing on a number whose admin allowed it (57-inbox-replies).
  *
  * WhatsApp shows a chat's "typing…" only while the sender is `available`. The gateway stays
  * offline otherwise (markOnlineOnConnect false, AD-027) so the business phone keeps its push
@@ -29,6 +30,8 @@ export class OnlineKeeper {
   private online = false;
   private idle: NodeJS.Timeout | undefined;
   private cap: NodeJS.Timeout | undefined;
+  /** Running while a typing watch holds the number online: neither idle nor the cap ends it. */
+  private held: NodeJS.Timeout | undefined;
   private failedAt = Number.NEGATIVE_INFINITY;
   /** When the cap last took the number offline: it stays offline for an idle period. */
   private cappedAt = Number.NEGATIVE_INFINITY;
@@ -58,19 +61,56 @@ export class OnlineKeeper {
     if (this.closed) return false;
     if (!this.online) {
       // Concurrent chats share one `available` call.
-      this.going ??= this.goOnline().finally(() => {
-        this.going = undefined;
-      });
-      if (!(await this.going)) return false;
-      if (this.closed) return false;
+      if (!(await this.beOnline('bot_typing'))) return false;
     }
-    if (this.idle) clearTimeout(this.idle);
-    this.idle = setTimeout(() => void this.offline('idle'), this.idleMs);
-    this.idle.unref();
+    this.startIdle();
     return true;
   }
 
-  private async goOnline(): Promise<boolean> {
+  /**
+   * Stay online for `ms` from now, longer with each call (57-inbox-replies criteria 20-22). False
+   * when the number could not go online: the caller drops the watch.
+   */
+  async hold(ms: number): Promise<boolean> {
+    if (this.closed) return false;
+    if (!this.online && !(await this.beOnline('typing_watch'))) return false;
+    if (this.held) clearTimeout(this.held);
+    this.held = setTimeout(() => {
+      this.held = undefined;
+      // Bot typing still under way keeps its own idle period and cap.
+      if (this.idle) this.startCap();
+      else void this.offline('watch_end');
+    }, ms);
+    this.held.unref();
+    return true;
+  }
+
+  private async beOnline(reason: string): Promise<boolean> {
+    this.going ??= this.goOnline(reason).finally(() => {
+      this.going = undefined;
+    });
+    return (await this.going) && !this.closed;
+  }
+
+  private startIdle(): void {
+    if (this.idle) clearTimeout(this.idle);
+    this.idle = setTimeout(() => {
+      this.idle = undefined;
+      if (!this.held) void this.offline('idle');
+    }, this.idleMs);
+    this.idle.unref();
+  }
+
+  private startCap(): void {
+    if (this.cap) clearTimeout(this.cap);
+    this.cap = setTimeout(() => {
+      this.cap = undefined;
+      if (!this.held) void this.offline('cap');
+    }, this.capMs);
+    this.cap.unref();
+  }
+
+  private async goOnline(reason: string): Promise<boolean> {
     if (this.now() - this.failedAt < this.backoffMs) return false;
     // After the cap, offline for at least an idle period even if typing goes on.
     if (this.now() - this.cappedAt < this.idleMs) return false;
@@ -87,9 +127,8 @@ export class OnlineKeeper {
       return false;
     }
     this.online = true;
-    this.o.log('presence online', 'bot_typing');
-    this.cap = setTimeout(() => void this.offline('cap'), this.capMs);
-    this.cap.unref();
+    this.o.log('presence online', reason);
+    this.startCap();
     return true;
   }
 
@@ -109,8 +148,7 @@ export class OnlineKeeper {
       this.o.log('presence offline failed', failureCode(err));
       if (was) {
         this.online = true;
-        this.idle = setTimeout(() => void this.offline('idle'), this.idleMs);
-        this.idle.unref();
+        this.startIdle();
       }
     }
   }
@@ -126,8 +164,10 @@ export class OnlineKeeper {
   private clearTimers(): void {
     if (this.idle) clearTimeout(this.idle);
     if (this.cap) clearTimeout(this.cap);
+    if (this.held) clearTimeout(this.held);
     this.idle = undefined;
     this.cap = undefined;
+    this.held = undefined;
   }
 }
 
