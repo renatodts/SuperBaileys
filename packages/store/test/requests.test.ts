@@ -11,12 +11,17 @@ const read = (over: Record<string, unknown> = {}, timestamp: unknown = at) =>
 describe('message.requested', () => {
   it('keeps the text as it came and the time of the click', () => {
     const text = '  *Oi*\n\nlinha  ';
-    const r = read({ text, extra: 1, requestId: 'ABCDEF00-0000-4000-8000-000000000001' });
+    const r = read({
+      text,
+      extra: 1,
+      requestId: 'ABCDEF00-0000-4000-8000-000000000001',
+      saleId: 'ABC',
+    });
     expect(r).toMatchObject({
       ok: true,
       request: {
         askedAt: new Date('2026-12-22T15:00:00Z'),
-        data: { text, requestId: 'abcdef00-0000-4000-8000-000000000001' },
+        data: { text, requestId: 'abcdef00-0000-4000-8000-000000000001', saleId: 'abc' },
       },
     });
     expect(read({ text: 'a'.repeat(4096) }).ok).toBe(true);

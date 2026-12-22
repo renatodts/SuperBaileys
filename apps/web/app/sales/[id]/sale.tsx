@@ -183,7 +183,10 @@ export function SaleSection({
           )}
           {sale.sent && (
             <p className="sale-muted">
-              {tr('sale.sentBy', { who: sale.sent.by, time: dateTimeText(tr, sale.sent.at) })}{' '}
+              {tr(sale.sent.store ? 'storeSales.linkSentBy' : 'sale.sentBy', {
+                who: sale.sent.by,
+                time: dateTimeText(tr, sale.sent.at),
+              })}{' '}
               {sale.sent.conversationId && (
                 <a href={`/?c=${sale.sent.conversationId}`}>{tr('sale.openConversation')}</a>
               )}

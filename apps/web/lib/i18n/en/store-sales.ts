@@ -1,6 +1,7 @@
 export const storeSales = {
   askedBy: 'Asked for by the store, by {name}',
   lostBy: 'Given up by the store, by {name}',
+  linkSentBy: 'Link sent by the store, by {who}, at {time}.',
   asked: 'Sale asked for by the store',
   lossAsked: 'End of a sale asked for by the store',
   createdWon: '{actorName} created the deal in {stage}{pipeline}, already won',
