@@ -6,6 +6,7 @@ import type { Me } from '../../lib/types';
 import { useT } from '../i18n';
 import { NoCompany } from '../ui';
 import { Icon } from '../visual';
+import type { Agency } from './agency';
 import type { OneTimeLink } from './link-holder';
 
 // What the tabs of Settings share (82-settings-page): the page's state, the place of a tab's main
@@ -21,6 +22,17 @@ export interface Company {
   linkDomain: string | null;
 }
 
+/** The agencies of the installation, for the super-admin in the Agency category. */
+export interface AgencyChoice {
+  /** Null until read. */
+  list: Agency[] | null;
+  failed: boolean;
+  picked: Agency | null;
+  reload: () => Promise<void>;
+  /** Shows an agency; one the person works in (`own`) also becomes the active one of the panel. */
+  pick: (id: string, own?: boolean) => Promise<void>;
+}
+
 export interface SettingsView {
   me: Me;
   setMe: (me: Me) => void;
@@ -32,6 +44,7 @@ export interface SettingsView {
   companiesFailed: boolean;
   reloadCompanies: () => Promise<void>;
   agencyDomain: string | null;
+  agencies: AgencyChoice;
   /** Shows a one-time link at the top of the page until it is closed. */
   showLink: (link: OneTimeLink) => void;
   /** Where the tab's main action goes, at the end of the row of tabs. */

@@ -91,7 +91,7 @@ test('the old addresses lead to the new places (4)', async ({ page }) => {
   }
   await login(page, E2E_SUPER_EMAIL);
   await page.goto('/admin');
-  await expect(page).toHaveURL(/\/settings\/platform(\?|$)/);
+  await expect(page).toHaveURL(/\/settings\/agency(\?|$)/);
 });
 
 test('the address keeps the tab and the company (6)', async ({ page }) => {
@@ -265,7 +265,8 @@ const TABS: [who: string, section: string, tabs: string[]][] = [
   [E2E_MASTER_EMAIL, 'service', ['queues', 'quick-replies']],
   [E2E_MASTER_EMAIL, 'brand', ['brand', 'domain']],
   [E2E_MASTER_EMAIL, 'agency', ['companies', 'masters', 'audit']],
-  [E2E_SUPER_EMAIL, 'platform', ['agencies', 'accounts', 'ai', 'audit']],
+  [E2E_SUPER_EMAIL, 'agency', ['details']],
+  [E2E_SUPER_EMAIL, 'platform', ['accounts', 'ai', 'audit']],
 ];
 
 test('every tab fits the screen (7)', async ({ page }) => {
@@ -277,7 +278,7 @@ test('every tab fits the screen (7)', async ({ page }) => {
       await page.goto(`/settings/${section}?tab=${tab}`);
       await page.waitForLoadState('networkidle');
       await expect(page.locator('.settings-tab')).not.toBeEmpty();
-      await check(page, `${section}-${tab}`);
+      await check(page, `${email === E2E_SUPER_EMAIL ? 'super-' : ''}${section}-${tab}`);
     }
   }
 });

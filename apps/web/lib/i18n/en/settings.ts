@@ -15,7 +15,7 @@ export const settings = {
   companies: 'Companies',
   masters: 'Masters',
   platform: 'Platform',
-  agencies: 'Agencies',
+  limits: 'Limits',
   accounts: 'Accounts',
   ai: 'AI',
   allCompanies: 'All companies',
