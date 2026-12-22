@@ -135,7 +135,12 @@ export const newSale = (over: Record<string, unknown> = {}) => ({
   requestId: crypto.randomUUID(),
   saleId: null,
   saleVersion: null,
-  contact: { id: null, name: 'Marina Site', whatsapp: '5548988887777', email: 'marina@site.example' },
+  contact: {
+    id: null,
+    name: 'Marina Site',
+    whatsapp: '5548988887777',
+    email: 'marina@site.example',
+  },
   items: [{ variantId: '11111111-1111-4111-8111-111111111111', quantity: 1 }],
   discountCents: 0,
   shippingCents: null,

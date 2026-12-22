@@ -48,6 +48,8 @@ const KINDS: Record<string, MessageKey> = {
   'order.changed': 'storeEvents.order',
   'message.refused': 'storeEvents.message',
   'message.requested': 'storeMessages.asked',
+  'sale.requested': 'storeSales.asked',
+  'sale.loss_requested': 'storeSales.lossAsked',
   'message.changed': 'storeMessages.result',
   'changes.refused': 'storeEvents.reading',
   'orders.check': 'storeEvents.ordersCheck',
@@ -55,6 +57,8 @@ const KINDS: Record<string, MessageKey> = {
 export const eventTitle = (tr: Translate, e: StoreEvent): string =>
   tr(KINDS[e.type] ?? 'storeEvents.title');
 
+/** Somebody clicked in the store's panel, and read there why it did not work. */
+const isAsked = (e: StoreEvent) => e.type.endsWith('requested');
 const isCheck = (e: StoreEvent) => e.type === 'orders.check';
 
 export const eventWay = (tr: Translate, e: StoreEvent): string =>
@@ -127,7 +131,7 @@ function reasonOf(tr: Translate, e: StoreEvent): string {
     if (e.type === 'message.changed') return tr('storeMessages.refusedResult');
     return refusalText(tr, { code, field: e.field, product: null });
   }
-  const asked = e.type === 'message.requested' ? askedFailureText(tr, code) : null;
+  const asked = isAsked(e) ? askedFailureText(tr, code, e.type) : null;
   if (asked) return asked;
   if (code === 'busy') return tr('storeEvents.busyHere');
   if (Object.hasOwn(OURS, code)) return checkFailureText(tr, code);
@@ -154,7 +158,7 @@ function nextOf(tr: Translate, e: StoreEvent): string[] {
     return e.result === 'refused' ? [tr('storeEvents.correctIt')] : [];
   }
   if (e.byCheck) return [];
-  if (e.type === 'message.requested') return [tr('storeMessages.storeSaysWhy')];
+  if (isAsked(e)) return [tr('storeMessages.storeSaysWhy')];
   if (e.type === 'changes.refused') return [tr('storeEvents.readerRepeats')];
   // what is wrong in itself has to change in the store first (criterion 15)
   const wrong = e.code === 'too_large' || (e.type === 'order.changed' && e.result === 'refused');

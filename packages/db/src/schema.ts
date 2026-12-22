@@ -1057,6 +1057,13 @@ export const dealSales = pgTable(
     /** SHA-256 of the link, to find it in a text without opening it. */
     linkHash: text('link_hash'),
     answeredAt: timestamp('answered_at', { withTimezone: true }),
+    /** The last request of the store's panel applied to it (79-store-sales); none when it began here. */
+    requestId: uuid('request_id'),
+    /** When somebody last asked for a new link. */
+    renewedAt: timestamp('renewed_at', { withTimezone: true }),
+    /** As `shape`, without the contact; `changed_version` is the version that last changed it. */
+    termsShape: text('terms_shape'),
+    changedVersion: integer('changed_version').notNull().default(1),
     ...feedColumns(),
   },
   (t) => [
@@ -1149,6 +1156,32 @@ export const storeMessages = pgTable(
     index('store_messages_due_idx').on(t.storeId, t.nextAt).where(sql`settled_version < version`),
     index('store_messages_waiting_idx').on(t.expiresAt).where(sql`status = 'queued'`),
     index('store_messages_links_idx').on(t.companyId).where(sql`link_hashes <> '{}'`),
+  ],
+);
+
+/**
+ * A sale, or the end of one, that somebody asked for in the store's panel (79-store-sales): one row for each
+ * request that was applied. It outlives its deal, so a repeat never makes another.
+ */
+export const storeRequests = pgTable(
+  'store_requests',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    storeId: uuid('store_id').notNull(),
+    requestId: uuid('request_id').notNull(),
+    /** `create`, `change` or `loss`. */
+    kind: text('kind').notNull(),
+    dealId: uuid('deal_id').notNull(),
+    requestedBy: text('requested_by').notNull(),
+    /** The store's own id of who clicked; never read here. */
+    requestedById: text('requested_by_id'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('store_requests_request_key').on(t.storeId, t.requestId),
+    index('store_requests_deal_idx').on(t.dealId, t.createdAt),
   ],
 );
 

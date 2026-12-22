@@ -1,4 +1,5 @@
 import {
+  type DealChanged,
   InboxError,
   linkOrder,
   listOrders,
@@ -18,7 +19,13 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { withinRate } from './ai-routes.js';
 import { learnPanel } from './store-panel.js';
-import { REQUEST_MESSAGES, sendRequested, writeRequested } from './store-requests.js';
+import {
+  lossRequested,
+  refusalMessage,
+  saleRequested,
+  sendRequested,
+  writeRequested,
+} from './store-requests.js';
 import type { StoreRouteContext } from './store-routes.js';
 
 // Orders of the company's store (71-store-orders, AD-090): the public address the store calls, and what
@@ -50,6 +57,8 @@ type Refusal = {
   status: number;
   code: string;
   field?: string;
+  /** For the words of the refusal; never kept. */
+  product?: string;
   note?: boolean;
   /** The order, when it is known which one it is. */
   number?: number;
@@ -147,7 +156,7 @@ export function registerOrderRoutes(
             // strangers move no screen: anybody can call this address
             if (message !== null) await eventsChanged(tenant);
           }
-          const said = r.status === 422 ? { message: REQUEST_MESSAGES[r.code] ?? r.code } : {};
+          const said = r.status === 422 ? { message: refusalMessage(r.code, r.product) } : {};
           return reply
             .code(r.status)
             .send({ error: r.code, ...said, ...(r.field ? { field: r.field } : {}) });
@@ -197,29 +206,80 @@ export function registerOrderRoutes(
             answerByMs: c.answerByMs,
             onError: (code: string) => c.log.warn({ storeId: id, code }, 'store request'),
           };
-          let r: Awaited<ReturnType<typeof writeRequested>>;
-          try {
-            r = await writeRequested(ask, request);
-          } catch (err) {
+          /** What refused it: nothing was written. Anything else is a failure of ours. */
+          const refusalOf = (err: unknown) => {
             const of = { note: false, asked: request.type };
             if (err instanceof InboxError) {
-              // a contact that changed under our feet: the next try finds it as it is
+              // what changed under our feet: the next try finds it as it is
               if (err.status !== 422 && err.status !== 503) {
                 return refuse({ status: 503, code: 'busy', ...of });
               }
-              const field = (err.detail as { field?: string } | undefined)?.field;
+              const { field, product } = (err.detail ?? {}) as { field?: string; product?: string };
               return refuse({
                 status: err.status,
                 code: err.code,
                 ...of,
                 ...(field ? { field } : {}),
+                ...(product ? { product } : {}),
               });
             }
-            if (BUSY.includes(databaseCode(err)))
+            if (BUSY.includes(databaseCode(err))) {
               return refuse({ status: 503, code: 'busy', ...of });
+            }
             throw err;
+          };
+          const seen = message;
+          /** From here on it is done: whatever fails, the store hears that (78-store-messages criterion 1). */
+          const keepEvent = (known: boolean, recordId: string, version?: number) =>
+            inTenant(async (tx) => {
+              await tx.execute(sql`select set_config('lock_timeout', '500ms', true)`);
+              const result = known ? ('known' as const) : ('done' as const);
+              await noteReceived(tx, of, seen, { type: request.type, result, recordId, version });
+            }).catch(() => ask.onError('event_not_kept'));
+          const sold = async (r: { changed: DealChanged | null; createdContact?: boolean }) => {
+            if (!r.changed) return;
+            c.hint();
+            const { contactId } = r.changed;
+            if (r.createdContact && contactId) {
+              await c.publish({ ...tenant, kind: 'contact', contactId });
+            }
+            await c.publish({ ...r.changed, kind: 'deal' });
+          };
+
+          if (request.type === 'sale.requested') {
+            const client = { mode: c.mode, simHosts: c.simHosts };
+            let r: Awaited<ReturnType<typeof saleRequested>>;
+            try {
+              r = await saleRequested(ask, { cipher: c.cipher, client }, request);
+            } catch (err) {
+              return refusalOf(err);
+            }
+            if (r.kind === 'refused') {
+              // our version went above the store's: it hears of it now
+              c.hint();
+              return refuse({ status: 422, code: r.code, note: false, asked: request.type });
+            }
+            await Promise.all([soon(sold(r)), keepEvent(r.known, r.dealId, r.sale.version)]);
+            await soon(eventsChanged(tenant));
+            return { sale: r.sale };
           }
-          // from here on it exists: whatever fails, the store hears that (78-store-messages criterion 1)
+          if (request.type === 'sale.loss_requested') {
+            let r: Awaited<ReturnType<typeof lossRequested>>;
+            try {
+              r = await lossRequested(ask, request);
+            } catch (err) {
+              return refusalOf(err);
+            }
+            await Promise.all([soon(sold(r)), keepEvent(r.known, r.dealId)]);
+            await soon(eventsChanged(tenant));
+            return { applied: true };
+          }
+          let r: Awaited<ReturnType<typeof writeRequested>>;
+          try {
+            r = await writeRequested(ask, request);
+          } catch (err) {
+            return refusalOf(err);
+          }
           const { message: made } = r;
           const screens = async () => {
             if (r.known || !made.changed) return;
@@ -231,13 +291,8 @@ export function registerOrderRoutes(
             }
           };
           const told = soon(screens());
-          const seen = message;
           const { status, error } = await sendRequested(ask, made, r.send);
-          await inTenant(async (tx) => {
-            await tx.execute(sql`select set_config('lock_timeout', '500ms', true)`);
-            const result = r.known ? ('known' as const) : ('done' as const);
-            await noteReceived(tx, of, seen, { type: request.type, result, recordId: made.id });
-          }).catch(() => ask.onError('event_not_kept'));
+          await keepEvent(r.known, made.id);
           await Promise.all([told, soon(eventsChanged(tenant))]);
           return {
             status,
