@@ -15,11 +15,14 @@ findings 1 to 6 taken
   answer that has the sale (9); a refunded order does not hold the sale (10); the database's clock (11); one deadline (13).
 - Known (12): a "Renew link" made by the version before this one, during the deploy, has no `renewedAt`; clicking again fixes it.
 
-**Settled mid-build:** none
+**Settled mid-build:** the kind of a request is `create`, `change` or `loss` in one column; the panel's reason of a loss is a fixed text in Portuguese,
+as the other texts kept with a deal.
 
-**Side effects check:** pending
+**Side effects check:** walked. Gaps fixed: "Try again" locked the deal before the store; the simulated store renewed for any new version; the list of
+tables in the tests.
 
-**Docs check:** pending
+**Docs check:** `store-contract.md` (new section, `renewedAt`, `requestId`, simulated store), `user-guide.md` (new section), `decisions.md`, STATE,
+the AGENTS of db and e2e.
 
 **Review:** pending
 
@@ -30,17 +33,17 @@ ships, their click in the store's panel makes the won deal here, the store gets 
 
 ## Must never
 
-| Must never                                                       | Mechanism                                                                                                                | Criterion |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------- |
-| One click makes two sales                                        | `store_requests` is unique by store and `requestId`, written with the deal; looked up again under the contacts' lock       | 2         |
-| A click over an old screen undoes what somebody changed here     | `saleVersion` against `deal_sales.changed_version`, under the deal's lock                                                | 5         |
-| A repeat of what worked sounds like a conflict                   | the `requestId` is looked up before anything else                                                                        | 2, 5      |
-| Something is done and the store hears that it was not            | every refusal comes before the transaction commits; screens, events and the sweep after it cannot change the answer      | 1         |
-| A paid order's sale is changed or lost                           | the state the store told and its order, both looked at under the lock                                                    | 7, 8      |
-| An expired link renews because of a contact                      | `renewed_at` changes only by a request applied and by "Renew link"                                                       | 6         |
-| A message, a bot or an owner comes with the sale                 | the deal is written directly, without owner or conversation; nothing of the inbox is called                              | 3         |
-| The store is never told of a loss of a sale it learned by answer | the sale made by a request counts as told (`tried_at`), and so does its contact                                          | 8         |
-| One company reads or changes another's deal                      | the tenant of the store address, forced RLS, deal looked up by company                                                   | 1         |
+| Must never                                                       | Mechanism                                                                                                            | Criterion |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------- |
+| One click makes two sales                                        | `store_requests` is unique by store and `requestId`, written with the deal; looked up again under the contacts' lock | 2         |
+| A click over an old screen undoes what somebody changed here     | `saleVersion` against `deal_sales.changed_version`, under the deal's lock                                            | 5         |
+| A repeat of what worked sounds like a conflict                   | the `requestId` is looked up before anything else                                                                    | 2, 5      |
+| Something is done and the store hears that it was not            | every refusal comes before the transaction commits; screens, events and the sweep after it cannot change the answer  | 1         |
+| A paid order's sale is changed or lost                           | the state the store told and its order, both looked at under the lock                                                | 7, 8      |
+| An expired link renews because of a contact                      | `renewed_at` changes only by a request applied and by "Renew link"                                                   | 6         |
+| A message, a bot or an owner comes with the sale                 | the deal is written directly, without owner or conversation; nothing of the inbox is called                          | 3         |
+| The store is never told of a loss of a sale it learned by answer | the sale made by a request counts as told (`tried_at`), and so does its contact                                      | 8         |
+| One company reads or changes another's deal                      | the tenant of the store address, forced RLS, deal looked up by company                                               | 1         |
 
 ## Shape
 
