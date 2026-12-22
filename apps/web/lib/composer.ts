@@ -123,6 +123,27 @@ export class SendIds {
   }
 }
 
+/**
+ * The id of a send made in a dialog: the same content after a kept failure gets its id back, so a
+ * retry never sends it twice (62-special-messages criterion 13).
+ */
+export class ContentId {
+  private last: { content: string; id: string } | null = null;
+
+  constructor(private readonly newId: () => string = () => crypto.randomUUID()) {}
+
+  of(content: unknown): string {
+    const key = JSON.stringify(content);
+    if (this.last?.content !== key) this.last = { content: key, id: this.newId() };
+    return this.last.id;
+  }
+
+  /** After a failure: `keep` when nobody knows whether it was stored. */
+  failed(keep: boolean): void {
+    if (!keep) this.last = null;
+  }
+}
+
 /** Whether a failed send keeps its id for a retry: a 5xx or no answer at all (17, 32). */
 export function keepIdAfter(err: unknown): boolean {
   const status = (err as { status?: unknown } | null)?.status;

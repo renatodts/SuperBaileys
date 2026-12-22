@@ -28,6 +28,7 @@ const paths = {
   forward: 'M14 5l7 7-7 7M21 12h-9q-8 0-9 8',
   forwardMany: 'M10 5l7 7-7 7M15 5l7 7-7 7M17 12h-6q-7 0-8 8',
   bolt: 'M13 2 5 14h6l-1 8 8-12h-6Z',
+  poll: 'M5 20V10M12 20V4M19 20v-7',
   spark: 'M12 3q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9Z',
   bot: 'M5 8h14q2 0 2 2v8q0 2-2 2H5q-2 0-2-2v-8q0-2 2-2ZM12 8V4m-1 0h2M9 13h.01M15 13h.01M9 17h6',
 };

@@ -131,6 +131,7 @@ import { GroupPanel } from './group-panel';
 import { dialogOpen, placeOf, ShortcutsDialog, Tip } from './keys';
 import { useOwnTyping } from './own-typing';
 import { usePhone } from './phone';
+import { PollDialog } from './poll-dialog';
 import { QuickReplyList, QuickReplyPicker, useQuickReplies } from './quick-replies';
 import { ChatDeals } from './sales/chat-deals';
 import { SpecialCard } from './special-card';
@@ -1333,6 +1334,7 @@ function Chat({
   const [quickIndex, setQuickIndex] = useState(0);
   const [quickClosed, setQuickClosed] = useState<string | null>(null);
   const [picker, setPicker] = useState(false);
+  const [polling, setPolling] = useState(false);
   const quickState = quick.list ? 'ready' : quick.failed ? 'failed' : 'loading';
   const slash = noteMode || boxDisabled || quickClosed === text ? null : quickQuery(text);
   const slashOptions = slash !== null && !picker ? quickOptions(quick.list ?? [], slash) : [];
@@ -1886,6 +1888,17 @@ function Chat({
                   <Icon name="attach" />
                 </button>
               </Tip>
+              <Tip label="Enquete">
+                <button
+                  type="button"
+                  aria-label="Enquete"
+                  aria-haspopup="dialog"
+                  disabled={!mayAttach}
+                  onClick={() => setPolling(true)}
+                >
+                  <Icon name="poll" />
+                </button>
+              </Tip>
               <Tip label="Respostas rápidas: digite / na mensagem">
                 <button
                   type="button"
@@ -1962,7 +1975,11 @@ function Chat({
               aria-keyshortcuts={ariaKeys(PRIMARY_TIP[action].shortcut)}
               onClick={primary}
             >
-              {action !== 'record' && COMPOSER_LABEL[action]}
+              {action !== 'record' && (
+                <span className={action === 'send' ? 'send-label' : undefined}>
+                  {COMPOSER_LABEL[action]}
+                </span>
+              )}
               <Icon
                 name={action === 'note' ? 'lock' : action === 'record' ? 'mic' : 'send'}
                 size={16}
@@ -1971,6 +1988,17 @@ function Chat({
           </Tip>
         </div>
       </div>
+      {polling && (
+        <PollDialog
+          conversationId={id}
+          onClose={() => setPolling(false)}
+          onSent={() => {
+            setPolling(false);
+            onChanged();
+            void refresh();
+          }}
+        />
+      )}
       {askBot && detail.bot && (
         <ResolveBotDialog
           off={detail.bot.off}

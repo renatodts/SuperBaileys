@@ -364,7 +364,9 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
     the count. Then make a company's official WhatsApp account write to the test number (a menu with
     buttons or a list, and a login code): the options show in the message, and the code has a button
     that copies it. A code can say that it is only visible on the phone: some companies hide it from
-    linked devices. Report any message that still shows as unsupported.
+    linked devices. Last, send a poll from the panel (the button beside the attach button), vote on the
+    other phone and look at the count in the panel. Report any message that still shows as unsupported
+    and whether the vote arrived.
 
 ## Continuous deployment (Coolify)
 

@@ -181,6 +181,8 @@ export function errorText(code: string | undefined, ownerName?: string | null): 
       return 'Só administradores podem enviar mensagens neste grupo.';
     case 'invalid_mentions':
       return 'Alguém mencionado não está no grupo. Escolha de novo pela lista do @.';
+    case 'invalid_poll':
+      return 'Escreva a pergunta e de 2 a 12 respostas diferentes, com até 100 letras cada.';
     case 'group_conversation':
       return 'Em grupos, o bot é escolhido no painel do grupo.';
     case 'invalid_group_bot':
