@@ -1,7 +1,7 @@
 # Special messages in the inbox: menus, codes, polls, locations and contact cards
 
 **Approved**: 2026-12-22 - product-owner proxy sub-agent: "APPROVE with conditions" - the six are carried by criteria 10, 16, 17, 18 and Out of scope - Approved by proxy under Renato's standing authorization of 2026-12-20
-**Settled mid-build:** none
+**Settled mid-build:** criterion 17, 2026-12-22 - release 2 merges before a real phone received a poll and returned a vote; decided by the project's coordinator (not by Renato), because the button is easy to take back and earlier inbox features went live the same way. The real-phone poll test (self-hosting step 16) is still open
 **Review:** release 1 sent at 609ecae ; release 2 at c335031 - review.md
 **Fix pass:** release 1 done - all nine findings fixed (1 high, 2 medium, 6 low); release 2 done - all seven (1 high, 3 medium, 3 low)
 **Side effects check:** release 1: access (no new route), realtime, queues (doors 1, 3, 4), migration (none), screen, copy, previews, bots, AI, deletion, WhatsApp behaviour, contact data, docs, decisions - found: a deleted message kept its transcript, now removed; contact data goes to the `lgpd` backlog item at the merge
