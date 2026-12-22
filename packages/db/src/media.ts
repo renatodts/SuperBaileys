@@ -112,15 +112,20 @@ const byWa = (r: MediaRef) =>
 export async function mediaStateOf(
   appDb: Db,
   r: MediaRef,
-): Promise<{ status: MediaStatusView; deleted: boolean } | null> {
+): Promise<{ status: MediaStatusView; deleted: boolean; requestedAt: string | null } | null> {
   return withTenant(appDb, { agencyId: r.agencyId, companyIds: [r.companyId] }, async (tx) => {
     const [row] = await tx
       .select({ payload: messages.payload, deletedAt: messages.deletedAt })
       .from(messages)
       .where(byWa(r));
     if (!row) return null;
-    const media = (row.payload as { media?: { status?: StoredMediaStatus } }).media;
-    return { status: media?.status ?? 'unavailable', deleted: !!row.deletedAt };
+    const media = (row.payload as { media?: { status?: StoredMediaStatus; requestedAt?: string } })
+      .media;
+    return {
+      status: media?.status ?? 'unavailable',
+      deleted: !!row.deletedAt,
+      requestedAt: media?.requestedAt ?? null,
+    };
   });
 }
 
@@ -130,8 +135,8 @@ export interface MediaResult extends MediaRef {
   size?: number | undefined;
   reason?: string | undefined;
   /**
-   * When the request an expiry belongs to was made (ISO). A file asked for again after it is left
-   * alone (59-inbox-media-v2 criterion 5).
+   * When the request this failure belongs to was made (ISO). A file asked for again after it is
+   * left alone (59-inbox-media-v2 criterion 5).
    */
   requestedBy?: string | undefined;
 }

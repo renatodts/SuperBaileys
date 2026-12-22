@@ -299,6 +299,26 @@ describe('59-inbox-media-v2: asking WhatsApp for a file again (criteria 1-3, 5)'
     });
   });
 
+  it('a file the business sent from its phone is asked for in the chat it was sent to', async () => {
+    const lid = `${jidSeq()}@lid`;
+    await ingestInbound(app.db, m(lid, { chatJidAlt: `${jidSeq()}@s.whatsapp.net` }));
+    const e = m(lid, { kind: 'image', text: undefined, media: FILE, fromMe: true });
+    await ingestInbound(app.db, e);
+    const [row] = await sys((tx) =>
+      tx.select().from(messages).where(eq(messages.waMessageId, e.waMessageId)),
+    );
+    const p = row?.payload as { media: object; chatJid?: string };
+    expect(p.chatJid).toBeUndefined();
+    await sys((tx) =>
+      tx
+        .update(messages)
+        .set({ payload: { ...p, media: { ...p.media, status: 'failed', reason: 'expired' } } })
+        .where(eq(messages.id, row?.id ?? '')),
+    );
+    const job = await tenant((tx) => requestMediaFetch(tx, row?.id ?? ''));
+    expect(job).toMatchObject({ chatJid: lid, fromMe: true });
+  });
+
   it('a file stored before the media feature (no status) can be asked for; without keys it cannot', async () => {
     const old = await received(FILE, { status: undefined });
     expect(await old.view()).toMatchObject({ status: 'unavailable', canFetch: true });

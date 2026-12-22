@@ -563,6 +563,7 @@ export async function requestMediaFetch(tx: Tx, messageId: string): Promise<OnDe
   const m = row.m;
   const p = m.payload as {
     chatJid?: string;
+    mediaChatJid?: string;
     history?: boolean;
     sender?: { jid?: string };
     media?: {
@@ -591,7 +592,7 @@ export async function requestMediaFetch(tx: Tx, messageId: string): Promise<OnDe
     ? (await tx.select({ jid: waGroups.jid }).from(waGroups).where(eq(waGroups.id, row.groupId)))[0]
         ?.jid
     : // the address the message came on: the phone finds it there, not under the other form
-      (p.chatJid ?? (await contactChatJid(tx, row.contactId)));
+      (p.chatJid ?? p.mediaChatJid ?? (await contactChatJid(tx, row.contactId)));
   if (!chatJid) throw new InboxError(409, 'not_on_demand');
   const { reason: _reason, ...rest } = media;
   await tx
