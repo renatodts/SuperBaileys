@@ -41,7 +41,7 @@ shows in Admin and in the health answers, and each version has a GitHub Release 
 ## Shape
 
 1. Push to `main` -> `ci.yml`: `verify` and `e2e` (exist) -> `deploy-dev` (new; environment
-   `development`, secret `DEVOPS_DEV_TOKEN`) -> `deploy.sh` with the dev app uuids and
+   `development`, secret `DEVOPS_TOKEN`) -> `deploy.sh` with the dev app uuids and
    `APP_VERSION=dev-<sha7>`. No token: notice, skip.
 2. Push of a tag `v[0-9]+.[0-9]+.[0-9]+` -> the same `verify` and `e2e` on the tag's commit ->
    `deploy-production` (was `deploy`; environment `production`, secret `DEVOPS_TOKEN`) ->
@@ -103,6 +103,6 @@ gets `main`); copying production data to dev; choosing versions automatically.
    merge: `main` stops deploying to production, which stays at its pinned commit. Dev deploys start
    when its token exists.
 2. Renato, once: the DNS record of the dev domain; a Coolify token limited to the four dev apps, saved
-   as secret `DEVOPS_DEV_TOKEN` of the GitHub environment `development`; and in the environment
+   as secret `DEVOPS_TOKEN` of the GitHub environment `development`; and in the environment
    `production` a tag rule `v*` in place of the branch rule `main`.
 3. The first version waits for Renato's go-ahead.
