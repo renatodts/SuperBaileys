@@ -27,6 +27,7 @@ export default async function SettingsPage({
       section={section}
       tab={tabOf(current, one(query.tab))}
       company={one(query.company) ?? null}
+      agency={one(query.agency) ?? null}
       version={(section === 'platform' && process.env.APP_VERSION) || null}
     />
   );

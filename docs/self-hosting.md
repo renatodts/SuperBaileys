@@ -79,7 +79,7 @@ Agencies managing several clients can create one company per client and assign a
 3. If you work with others, invite them in **Settings → People**. Add companies in **Settings → Agency**
    when you need to keep client conversations and contacts separate.
 
-To give another agency its own workspace, choose **Settings → Platform → New agency**. Invite
+To give another agency its own workspace, choose **Settings → Agency → New agency**. Invite
 its first master or select yourself as master to skip the invitation.
 
 If you set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (at least 12 characters) before first
@@ -232,7 +232,7 @@ domains keep working while the edge runs. Before removing the edge, add each liv
 **Domains added by hand before** keep their certificate in the current proxy and need no change. To
 move one to the edge, remove it from the proxy; the edge gets a certificate on the next visit.
 
-The super-admin's **Settings → Platform → Agencies → (the agency) → Custom domain** field still sets a domain at once,
+The super-admin's **Settings → Agency → (the agency) → Details → Custom domain** field still sets a domain at once,
 without the TXT proof.
 
 ### Domains by hand
@@ -242,7 +242,7 @@ without the TXT proof.
 
 For each agency domain, the operator:
 
-1. **Settings → Platform → Agencies → (the agency) → Custom domain**: enter the host only (no `https://`, no path)
+1. **Settings → Agency → (the agency) → Details → Custom domain**: enter the host only (no `https://`, no path)
    and save. You cannot use the host you are on now; the main host never belongs to an agency.
 2. **DNS (the agency does this, in its own DNS)**: an `A` record from the domain to the server's
    public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a

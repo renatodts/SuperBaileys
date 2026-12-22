@@ -3,20 +3,28 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/client';
 import { managedCompanies } from '../../lib/quick-replies';
-import { offersAll, type SectionId, settingsSections } from '../../lib/settings';
+import {
+  AGENCY_DETAILS,
+  offersAll,
+  type SectionId,
+  settingsSections,
+  tabOf,
+} from '../../lib/settings';
 import type { Me } from '../../lib/types';
 import { AuditList } from '../audit';
 import { TopBar } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
 import { OnceLink, Tabs } from '../ui';
+import { AgencyDetails } from './agency';
+import { useAgencyChoice } from './agency-choice';
 import { Brand, Domain } from './brand';
 import { Companies } from './companies';
 import { type OneTimeLink, useHeldLink } from './link-holder';
 import { SettingsDrawer, SettingsMenu } from './menu';
 import { type Company, InCompany, SettingsContext, type SettingsView } from './parts';
 import { Invitations, Masters, Team } from './people';
-import { Accounts, Agencies } from './platform';
+import { Accounts } from './platform';
 import { PlatformAi } from './platform-ai';
 import { Details, Password, Signature } from './profile';
 import { QueuesAdmin } from './queues';
@@ -36,12 +44,12 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
   },
   brand: { brand: () => <Brand />, domain: () => <Domain /> },
   agency: {
+    [AGENCY_DETAILS]: () => <AgencyDetails />,
     companies: () => <Companies />,
     masters: () => <Masters />,
     audit: () => <AuditList path="/account/audit" showAgency={false} />,
   },
   platform: {
-    agencies: () => <Agencies />,
     accounts: () => <Accounts />,
     ai: () => <PlatformAi />,
     audit: () => <AuditList path="/admin/audit" showAgency />,
@@ -54,6 +62,7 @@ export function Settings({
   section: sectionId,
   tab: firstTab,
   company: wanted,
+  agency: wantedAgency,
   version,
 }: {
   me: Me;
@@ -61,6 +70,8 @@ export function Settings({
   tab: string;
   /** The company of the link, or a master's extra option (`all`, `agency`). */
   company: string | null;
+  /** The agency of the link, for the super-admin. */
+  agency: string | null;
   version: string | null;
 }) {
   const tr = useT();
@@ -71,8 +82,14 @@ export function Settings({
   const me = edited ?? initial;
   const sections = settingsSections(tr, me);
   // the page's guard already checked it
-  const section = sections.find((s) => s.id === sectionId) ?? sections[0];
-  const [tab, setTab] = useState(firstTab);
+  const found = sections.find((s) => s.id === sectionId) ?? sections[0];
+  const agencies = useAgencyChoice(me, sectionId === 'agency' && me.isSuperAdmin, wantedAgency);
+  const section =
+    found && agencies.foreign
+      ? { ...found, tabs: found.tabs.filter((t) => t.id === AGENCY_DETAILS) }
+      : found;
+  const [wantedTab, setTab] = useState(firstTab);
+  const tab = section ? tabOf(section, wantedTab) : '';
   const [link, setLink] = useHeldLink();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -81,7 +98,7 @@ export function Settings({
   const [companies, setCompanies] = useState<Company[] | null>(null);
   const [companiesFailed, setCompaniesFailed] = useState(false);
   const [agencyDomain, setAgencyDomain] = useState<string | null>(null);
-  const reads = sectionId === 'people' || sectionId === 'agency';
+  const reads = sectionId === 'people' || (sectionId === 'agency' && me.isMaster);
   const reloadCompanies = useCallback(async () => {
     const r = await api<Company[]>('/account/companies').catch(() => null);
     if (r) setCompanies(r);
@@ -120,9 +137,13 @@ export function Settings({
   const settled = !section?.company || place !== '';
   useEffect(() => {
     if (!settled) return;
-    const q = new URLSearchParams({ tab, ...(place ? { company: place } : {}) });
+    const q = new URLSearchParams({
+      tab,
+      ...(place ? { company: place } : {}),
+      ...(agencies.id ? { agency: agencies.id } : {}),
+    });
     window.history.replaceState(null, '', `/settings/${sectionId}?${q}`);
-  }, [settled, sectionId, tab, place]);
+  }, [settled, sectionId, tab, place, agencies.id]);
 
   const showLink = useCallback(
     (l: OneTimeLink) => {
@@ -141,10 +162,21 @@ export function Settings({
       companiesFailed,
       reloadCompanies,
       agencyDomain,
+      agencies,
       showLink,
       slot,
     }),
-    [me, companyId, companies, companiesFailed, reloadCompanies, agencyDomain, showLink, slot],
+    [
+      me,
+      companyId,
+      companies,
+      companiesFailed,
+      reloadCompanies,
+      agencyDomain,
+      agencies,
+      showLink,
+      slot,
+    ],
   );
 
   if (!section) return null;
@@ -175,6 +207,21 @@ export function Settings({
                     {options.map((o) => (
                       <option key={o.id} value={o.id}>
                         {o.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {agencies.list && agencies.list.length > 1 && (
+                <label>
+                  {tr('common.agency')}
+                  <select
+                    value={agencies.id ?? ''}
+                    onChange={(e) => void agencies.pick(e.target.value)}
+                  >
+                    {agencies.list.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.status === 'blocked' ? `${a.name} · ${tr('admin.blocked')}` : a.name}
                       </option>
                     ))}
                   </select>

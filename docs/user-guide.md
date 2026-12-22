@@ -149,11 +149,12 @@ or PNG, as a photo) on the next press.
 | People           | the team and the invitations                           | masters and company admins    |
 | Service          | queues and quick replies                               | masters and company admins    |
 | Brand and domain | the look of the panel and its own address              | masters and company admins    |
-| Agency           | companies, masters and the audit log                   | masters                       |
-| Platform         | agencies, accounts, AI and the audit log of everything | the super-admin               |
+| Agency           | companies, masters and the audit log                   | masters; the super-admin too  |
+| Platform         | accounts, AI and the audit log of everything           | the super-admin               |
 
 People, Service, and Brand and domain show one company at a time, picked at the top. In People a
-master can also pick **All companies**. Old links to Team, Admin and the profile open the new place.
+master can also pick **All companies**. In Agency the super-admin picks the agency at the top, edits it in
+**Details** and adds one with **New agency**; its companies, masters and audit log show when they are also its master. Old links to Team, Admin and the profile open the new place.
 
 ## Brand and domain of a company
 

@@ -150,6 +150,22 @@ Data: none - screens only. States: none - nothing moves through states.
 17. My profile: Details has name, language and the e-mail; Signature and Password as today. The page keeps today's behaviour after each save.
 18. Every text SHALL be in both catalogs; every screen SHALL work at 1280x800 and 390x844 with no sideways scroll.
 
+### S5: Agencies in the Agency category (amendment, 2026-12-22)
+
+Renato, after using it: "Join Agencies (tab in Platform) in the Agency tab, with a selector and a New agency
+button, similar to New company" (translated). Where this and 1, 3, 4 or 16 disagree, this wins.
+
+19. The Agency category SHALL also be of the super-admin, with a first tab Details that only they see: name, identifier,
+    usage, limits, domain, state with block or unblock, and "New agency" beside the tabs. Platform keeps Accounts, AI and
+    the audit log. A super-admin with no team opens in Agency, and so does `/admin`.
+20. With more than one agency, a picker at the top SHALL choose it, blocked ones marked; the choice is in the
+    address as `agency`. An agency the person works in becomes the active one, as in the top bar, so Companies,
+    Masters and Audit log are always of the agency that the picker names.
+21. An agency that the super-admin does not work in SHALL show Details alone, with the link for a new master: being
+    super-admin opens no agency's companies or people (05-accounts, Must never). Where they are its master, the Masters
+    tab invites and that link is not shown.
+22. A new agency SHALL be the one on screen after it is created; its invitation link stays at the top.
+
 ## Inventory
 
 Every action of the old pages and where it is now.
@@ -162,7 +178,7 @@ Every action of the old pages and where it is now.
 | Team > Queues, Quick replies: add, edit, delete                                                                    | Service                                            | 14        |
 | Team > Brand: name, colour, logo, remove logo, back to default; domain                                             | Brand and domain                                   | 15        |
 | Team > Audit log                                                                                                   | Agency > Audit log                                 | 13        |
-| Admin > Agencies: add, edit, limits, domain, master link, block                                                    | Platform > Agencies                                | 16        |
+| Admin > Agencies: add, edit, limits, domain, master link, block                                                    | Agency > Details                                   | 19 to 22  |
 | Admin > People: search, password link                                                                              | Platform > Accounts                                | 16        |
 | Admin > AI: default tools, web search and its test, skills, MCP                                                    | Platform > AI                                      | 16        |
 | Admin > Audit log, version                                                                                         | Platform                                           | 13, 16    |
