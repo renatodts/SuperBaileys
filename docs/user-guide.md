@@ -177,7 +177,28 @@ gives, **Test connection**, then **Store on**. Any store that answers the
 With the store on, an open deal has a **Products** section. **Choose products** lists what the store sells
 with the price and stock of that moment; the deal's value becomes the total and is no longer typed. Later
 the deal page marks a price that changed in the store, or a product that sold out, and
-**Update prices** brings the current ones. Nothing about the deal is sent to the store.
+**Update prices** brings the current ones.
+
+**Discount, shipping and payment** completes the amount of a deal with products: the discount, the shipping
+agreed with the customer (blank leaves the choice to them, 0 is free) and the money already received outside
+the store. An agent gives up to the discount the company allows, 10% at first, and only an admin marks money
+as received, unless the company lets agents do it.
+
+### Purchase link of a won deal
+
+An admin turns on **Send won deals to the store** in **Sales → Store**. From then on a deal won with products
+goes to the store, and the deal page shows a **Store** section with the purchase link and the state of the
+sale: waiting for the customer, paying, paid with the order's number, or canceled. Deals won before are never
+sent; reopen one and win it again to send it.
+
+- **Send on WhatsApp** sends the link to the customer in one click. Nothing is sent by itself.
+- Before winning, the panel compares prices and stock with the store and shows what changed. The store always
+  charges its own price.
+- An expired link has **Renew link**: the address stays the same, and the prices are updated.
+- A change of products or amounts goes to the store by itself, until the order is paid. Reopening, losing or
+  deleting the deal makes the link stop working, so the page asks first.
+- If the store is down, the sale waits and is sent again by itself for 3 days. Then it stops, and
+  **Try again** on the deal or on the store page sends it.
 
 ## Bots and AI agents
 

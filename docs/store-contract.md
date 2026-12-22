@@ -7,6 +7,10 @@ What an online store answers so that a company can connect it to SuperBaileys, v
 | [How it works](#how-it-works)       | who calls whom, and the keys                |
 | [GET /info](#get-info)              | the store, its limits, whether it is a test |
 | [GET /products](#get-products)      | what can be sold now, and for how much      |
+| [POST /events](#post-events)        | a sale is won, changes or is lost           |
+| [The sale](#the-sale)               | its state, its link and its problems        |
+| [GET /sales/{id}](#get-salesid)     | the same sale, asked at any moment          |
+| [Trying again](#trying-again)       | what is repeated, when, and what is not     |
 | [Errors](#errors)                   | what the panel says for each answer         |
 | [Test stores](#test-stores)         | which install talks to which store          |
 | [Simulated store](#simulated-store) | develop without a real store                |
@@ -17,15 +21,16 @@ What an online store answers so that a company can connect it to SuperBaileys, v
 Any store can be connected: a store with its own developers answers these routes, and a closed
 platform needs a small translator in front of it that does. SuperBaileys has no code for any store
 in particular. The store owns products, prices, stock, limits and orders; SuperBaileys owns contacts
-and deals, reads the store's data and never writes it.
+and deals, and tells the store which deals were won.
 
 An admin types the store's base address in **Sales → Store**, for example
-`https://store.example/api/integration`; the routes below come after it. SuperBaileys calls with
-`GET`, `Accept: application/json` and `Authorization: Bearer <the store's read key>`, only over
-`https`. It follows no redirect, waits 15 seconds and reads at most 2 MB.
+`https://store.example/api/integration`; the routes below come after it. SuperBaileys reads with
+`GET`, `Accept: application/json` and `Authorization: Bearer <the store's read key>`, and sends signed
+messages with `POST`, only over `https`. It follows no redirect, waits 15 seconds and reads at most 2 MB.
 
-This version only reads. Signed notices of won deals, orders and the reading of changes come in later
-versions of SuperBaileys, and their three secrets can already be saved on the same page. The two signing
+Reading needs only the read key. Won deals are sent once the admin also turns on **Send won deals to the
+store**, which needs the secret of what we send. Orders and the reading of changes come in later versions
+of SuperBaileys, and their two secrets can already be saved on the same page. The two signing
 secrets are written `whsec_` and the base64 of 24 to 64 random bytes, as in
 [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md);
 the two read keys have 16 to 500 characters without spaces. All four are different.
@@ -76,7 +81,125 @@ missing or wrong field makes the whole answer invalid.
 The panel reads both routes when somebody picks products and again when they save, so a price is
 never older than the save.
 
+## POST /events
+
+One message for each version of a sale, signed as
+[Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md)
+with the secret of what we send: `webhook-id`, `webhook-timestamp` (seconds) and
+`webhook-signature: v1,<base64 of HMAC-SHA256 over "{id}.{timestamp}.{body}">`. The key is the base64 after
+`whsec_`, decoded, and the store refuses with 401 a signature that is wrong or older than 5 minutes.
+
+```json
+{
+  "type": "sale.won",
+  "timestamp": "2026-12-22T12:00:00.000Z",
+  "data": {
+    "id": "5b8f3c52-6a1e-4a55-8f1b-0b6f2f3c9f11",
+    "version": 3,
+    "contact": { "id": "f2b1…", "name": "Ana Souza", "whatsapp": "5548999990000", "email": null },
+    "items": [{ "variantId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10", "quantity": 2 }],
+    "discountCents": 1000,
+    "shippingCents": 1500,
+    "received": false
+  }
+}
+```
+
+- `sale.won` is sent when a deal with products is won, and again at each change of its contact, products,
+  discount, shipping or money received. `sale.lost` carries only `id` and `version`: the deal was reopened,
+  lost, deleted or left without products. It may be won again later.
+- `version` grows with each change and may skip numbers. A version equal to or below the one the store has
+  changes nothing and answers 200 with `"applied": false`.
+- `name`, `whatsapp` and `email` may be `null`; `contact.id` may be one the store never saw.
+- `shippingCents` is left out when none was agreed: the customer chooses and pays it. `0` is free.
+- With `received: true` comes `receivedCents`, which must be the products - discount + agreed shipping.
+- The message never carries a price: the store charges its own.
+
+The **commercial fields** are `items` (in any order), `discountCents`, `shippingCents`, `received` and
+`receivedCents`. What the store does with a new version depends on what changed since the last one it
+accepted:
+
+| What changed                                      | What the store does                                        |
+| ------------------------------------------------- | ---------------------------------------------------------- |
+| only `contact`                                    | keeps prices, link and its term; checks no limit again     |
+| nothing, and the link still works                 | answers with the same link                                 |
+| nothing, same `contact.id`, and the link expired  | renews the link and the prices                             |
+| a commercial field, before it is paid             | renews the link and the prices                             |
+| a commercial field, after it is paid              | keeps the order and reports `changed_after_order`          |
+
+While `received` is `true`, each product that was in the last accepted version keeps the price it had there,
+also when its quantity changes or the link expired.
+
+The answer is 200 with `applied` and the sale:
+
+```json
+{
+  "applied": true,
+  "sale": {
+    "id": "5b8f3c52-6a1e-4a55-8f1b-0b6f2f3c9f11",
+    "version": 3,
+    "state": "waiting",
+    "pending": false,
+    "link": "https://store.example/venda/…#…",
+    "order": null,
+    "received": false,
+    "itemsCents": 13000,
+    "discountCents": 1000,
+    "problem": null
+  }
+}
+```
+
+A `sale.lost` of a sale the store never saw may answer without `sale`.
+
+## The sale
+
+| `state`    | Means                                   |
+| ---------- | --------------------------------------- |
+| `waiting`  | the customer has not bought yet         |
+| `paying`   | there is an order waiting for a payment |
+| `ordered`  | it is paid; `order` has the number      |
+| `canceled` | the sale was lost                       |
+
+| `problem`             | Means                                                         |
+| --------------------- | ------------------------------------------------------------- |
+| `sold_out`            | a product ran out                                             |
+| `not_for_sale`        | a product is not sold any more, or the store is paused        |
+| `link_expired`        | the days of the link passed                                   |
+| `changed_after_order` | the sale changed or was lost after it was paid; the order stays |
+| `refund_due`          | the sale was lost with the money received                     |
+
+- `pending: true` says that the customer is paying the version before: the store applies the new one by
+  itself if they do not finish. Nothing is sent again.
+- A sale has one `link` for its whole life. A renewal, or winning it again, makes the same address work.
+- A state or problem not listed here is accepted and shown in general words.
+
+The link is a key: whoever has it opens the purchase. SuperBaileys keeps it encrypted, shows it only to who
+may see the deal, hides it from the AI models and never writes it in a log.
+
+## GET /sales/{id}
+
+The same object of `sale` above, as it is now, or 404 if the store never had it. The panel asks when somebody
+opens a deal that was sent.
+
+## Trying again
+
+| Answer                        | What SuperBaileys does                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------ |
+| 200                           | done                                                                                 |
+| 400 `{ "error", "field" }`    | never repeats this version; shows what to correct, by `field` (`data.items.0.variantId`) |
+| 413 (more than 64 KB)         | never repeats this version                                                           |
+| 401, 403 or 429               | waits and tries the whole store again                                                |
+| 404, 5xx, silence, a redirect | waits and tries this sale again; a second sale failing makes the whole store wait    |
+
+The waits are 1, 2, 4, 8 minutes up to one hour, with the same `webhook-id` and a new timestamp and
+signature. After 3 days the sale stops, visible, until somebody presses **Try again**. A sale that changes
+meanwhile is sent only in its newest version, with a new `webhook-id`. Before sending, each round reads
+`GET /info`, and nothing goes to a store of the other environment, contract or currency.
+
 ## Errors
+
+What the panel says when it cannot read the store:
 
 | Answer                        | What the panel says                        |
 | ----------------------------- | ------------------------------------------ |
@@ -98,9 +221,10 @@ only to stores with `"test": false`. It is checked on every read, so the two nev
 pnpm store:sim
 ```
 
-It prints an address and a read key to type in **Sales → Store**. In `.env` the api needs
+It prints an address, a read key and a signing secret to type in **Sales → Store**. In `.env` the api and the worker need
 `STORE_MODE=test` and `STORE_SIM_HOSTS=127.0.0.1`. Tests start the same store
-(`@superbaileys/store/sim`) and make it slow, silent, wrong or change its prices.
+(`@superbaileys/store/sim`) and make it slow, silent, wrong, change its
+prices, refuse one sale, or have a sale paid or its link expired.
 
 ## Changing it
 

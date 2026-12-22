@@ -1,20 +1,22 @@
 # packages/store
 
-Reads a company's online store by the neutral store contract, and simulates one. No store's name,
+Reads a company's online store and tells it the won deals by the neutral store contract, and simulates one. No store's name,
 rule or limit belongs here (AD-088).
 
 ## Entry files
 
 - `src/contract.ts` - entry `@superbaileys/store/contract`: zod schemas and types of the store's answers, no network client
 - `src/client.ts` - `readStore`: data and products of this moment through `sendHttp` of `packages/ai`, or a failure code; refuses the other environment, contract or currency on every read
-- `src/sim.ts` - entry `@superbaileys/store/sim`: the simulated store of the tests and of `pnpm store:sim` (`src/sim-cli.ts`)
+- `src/sale.ts` - `sendSaleEvent` (signed) and `readSale`: the store's answer, a refusal that is never repeated, or a failure code
+- `src/sim.ts` - entry `@superbaileys/store/sim`: the simulated store of the tests and of `pnpm store:sim` (`src/sim-cli.ts`); `src/sim-sales.ts` - what it does with a sale
 
-The connection and the products of a deal are rules of `packages/db` (`stores.ts`, `deal-items.ts`),
+The connection, the products and the sale of a deal are rules of `packages/db` (`stores.ts`, `deal-items.ts`, `deal-sales.ts`),
 which takes only types from here.
 
 ## Rules that bind it
 
 - AD-088 - the contract, who may change it, `STORE_MODE`
+- AD-089 - what is sent, when it is repeated, and the link
 - AD-034, AD-066 - every call goes through the guard of `packages/ai`, without redirects
 - Index and full text: [decisions](../../docs/decisions.md)
 

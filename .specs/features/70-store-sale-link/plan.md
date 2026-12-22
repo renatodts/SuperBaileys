@@ -131,6 +131,7 @@ stateDiagram-v2
 | ----------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PATCH /stores/:id/sales`     | company admin, master | view; `agentDiscountPercent`, `agentsMarkReceived`, `emailField`; 400 `invalid_store` `{field}`                                                                |
 | `POST /stores/:id/sending`    | same                  | view; turning on: 409 `store_off`, `store_secret_required`, `store_check_failed` `{code}`, `store_changed`                                                     |
+| `POST /stores/:id/retry`      | company admin, master | `{ id }`: every sale that waits is tried now, those of deleted deals too                                                                                       |
 | `PUT /deals/:id/terms`        | member                | `{ id }`; 409 `terms_changed`, `deal_closed`, `no_products`, `sale_ordered`; 422 `invalid_terms` `{reason, max?}`; 403 `received_locked`                       |
 | `GET /deals/:id/sale`         | member                | `{ sale: view or null }`, the only answer with the link                                                                                                        |
 | `POST /deals/:id/sale/refresh` | member               | reads the sale in the store, then the same; 409 `store_off`; 503 `store_unavailable`; 429                                                                      |
