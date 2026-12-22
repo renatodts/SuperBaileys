@@ -1,6 +1,6 @@
 'use client';
 
-import { Menu, type MenuItem, Switch } from '@superbaileys/ui';
+import { Menu, type MenuItem, SidePanel, Switch } from '@superbaileys/ui';
 import {
   useCallback,
   useEffect,
@@ -61,6 +61,7 @@ import {
   picksIn,
 } from '../lib/groups';
 import type { Translate } from '../lib/i18n';
+import { ordersCountLabel, storeName } from '../lib/orders';
 import {
   type Draft,
   inFront,
@@ -137,6 +138,7 @@ import { usePhone } from './phone';
 import { PollDialog } from './poll-dialog';
 import { QuickReplyList, QuickReplyPicker, useQuickReplies } from './quick-replies';
 import { ChatDeals } from './sales/chat-deals';
+import { OrderList, useOrders } from './sales/orders';
 import { SpecialCard } from './special-card';
 import { Modal } from './ui';
 import { Icon, QuietScene } from './visual';
@@ -360,7 +362,7 @@ export function Inbox({ me }: { me: Me }) {
         return;
       }
       // a deal change never touches the conversation list (09-sales criterion 15a, break H2)
-      if (e.kind === 'deal') return;
+      if (e.kind === 'deal' || e.kind === 'order') return;
       // sync progress is for the Numbers page only (28-history-progress criterion 8)
       if (e.kind === 'history') return;
       if (pending.current) clearTimeout(pending.current);
@@ -666,6 +668,8 @@ function Chat({
 }) {
   const tr = useT();
   const [detail, setDetail] = useState<Detail | null>(null);
+  const contactId = detail?.contact?.id;
+  const orders = useOrders(contactId ? { contactId } : null);
   const [messages, setMessages] = useState<TimelineItem[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -687,6 +691,9 @@ function Chat({
   const presence = useChatPresence(id);
   const [panel, setPanel] = useState(false);
   const closePanel = useCallback(() => setPanel(false), []);
+  // 71-store-orders criteria 15, 16: the contact's orders, beside the messages
+  const [ordersOpen, setOrdersOpen] = useState(false);
+  const closeOrders = useCallback(() => setOrdersOpen(false), []);
   // Group mentions (24-wa-groups criterion 17): participants for the `@` list, what was picked.
   const [people, setPeople] = useState<GroupPanelData['participants']>([]);
   const picked = useRef<PickedMention[]>([]);
@@ -1475,6 +1482,18 @@ function Chat({
   // every other one, in today's order, and "Marcar como lida" in "Mais opções".
   const phonePrimary = actions.find((a) => a.primary) ?? actions.find((a) => a.resolves);
   const phoneMenu: MenuItem[] = [];
+  // one panel at a time over the messages
+  const togglePanel = () => {
+    setOrdersOpen(false);
+    setPanel((v) => !v);
+  };
+  const toggleOrders = (open: boolean) => {
+    if (open) setPanel(false);
+    setOrdersOpen(open);
+  };
+  const activeOrders = orders.page?.active ?? 0;
+  const hasOrders = (orders.page?.total ?? 0) > 0;
+  const ordersLabel = ordersCountLabel(tr, activeOrders);
   if (detail?.contact) {
     phoneMenu.push({
       id: 'deals',
@@ -1482,11 +1501,14 @@ function Chat({
       onSelect: () => setDealsOpen(true),
     });
   }
+  if (hasOrders) {
+    phoneMenu.push({ id: 'orders', label: ordersLabel, onSelect: () => toggleOrders(true) });
+  }
   if (detail) {
     phoneMenu.push({
       id: 'panel',
       label: detail.group ? tr('common.group') : tr('common.contact'),
-      onSelect: () => setPanel((v) => !v),
+      onSelect: togglePanel,
     });
   }
   for (const a of actions) {
@@ -1628,10 +1650,27 @@ function Chat({
                 conversationId={detail.id}
               />
             )}
+            {hasOrders && (
+              <button
+                type="button"
+                className={ordersOpen ? 'chat-deals-button pressed' : 'chat-deals-button'}
+                aria-expanded={ordersOpen}
+                aria-label={ordersLabel}
+                onClick={() => toggleOrders(!ordersOpen)}
+              >
+                <Icon name="box" size={16} />
+                <span className="chat-deals-word">{tr('orders.orders')}</span>
+                {activeOrders > 0 && (
+                  <span className="count-badge" aria-hidden="true">
+                    {activeOrders}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               type="button"
               aria-expanded={panel}
-              onClick={() => setPanel((v) => !v)}
+              onClick={togglePanel}
               className={panel ? 'pressed' : undefined}
             >
               <Icon name="contacts" size={16} />
@@ -2087,6 +2126,16 @@ function Chat({
             {tr('common.cancel')}
           </button>
         </Modal>
+      )}
+      {(hasOrders || ordersOpen) && (
+        <SidePanel open={ordersOpen} onClose={closeOrders} title={storeName(tr, orders.page)}>
+          <OrderList
+            orders={orders}
+            companyId={detail.company.id}
+            newTab
+            empty={tr('orders.noOrders')}
+          />
+        </SidePanel>
       )}
     </section>
   );

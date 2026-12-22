@@ -10,6 +10,7 @@ What an online store answers so that a company can connect it to SuperBaileys, v
 | [POST /events](#post-events)        | a sale is won, changes or is lost           |
 | [The sale](#the-sale)               | its state, its link and its problems        |
 | [GET /sales/{id}](#get-salesid)     | the same sale, asked at any moment          |
+| [Orders](#orders)                   | what the store tells about its orders       |
 | [Trying again](#trying-again)       | what is repeated, when, and what is not     |
 | [Errors](#errors)                   | what the panel says for each answer         |
 | [Test stores](#test-stores)         | which install talks to which store          |
@@ -29,8 +30,9 @@ An admin types the store's base address in **Sales → Store**, for example
 messages with `POST`, only over `https`. It follows no redirect, waits 15 seconds and reads at most 2 MB.
 
 Reading needs only the read key. Won deals are sent once the admin also turns on **Send won deals to the
-store**, which needs the secret of what we send. Orders and the reading of changes come in later versions
-of SuperBaileys, and their two secrets can already be saved on the same page. The two signing
+store**, which needs the secret of what we send. [Orders](#orders) arrive while the store is on, which needs the
+secret of what the store sends. The reading of changes comes in a later version of SuperBaileys, and its key can
+already be saved on the same page. The two signing
 secrets are written `whsec_` and the base64 of 24 to 64 random bytes, as in
 [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md);
 the two read keys have 16 to 500 characters without spaces. All four are different.
@@ -182,7 +184,88 @@ may see the deal, hides it from the AI models and never writes it in a log.
 The same object of `sale` above, as it is now, or 404 if the store never had it. The panel asks when somebody
 opens a deal that was sent.
 
+## Orders
+
+The store tells every order it has, of a won deal or bought by anybody on its site, each time one changes. It
+sends to the address shown in **Sales → Store**, `https://<panel>/api/stores/{id}/events`, signed as in
+[POST /events](#post-events) but with the secret of what the store sends. `webhook-signature` may have several
+signatures separated by spaces, and one that matches is enough; the clock may differ by 5 minutes at most.
+
+```json
+{
+  "type": "order.changed",
+  "timestamp": "2026-12-22T12:00:00.000Z",
+  "data": {
+    "number": 1042,
+    "version": 4,
+    "test": false,
+    "saleId": "5b8f3c52-6a1e-4a55-8f1b-0b6f2f3c9f11",
+    "contactId": "f2b1…",
+    "status": "paid",
+    "stage": "sent",
+    "createdAt": "2026-12-20T15:00:00.000Z",
+    "paidAt": "2026-12-20T15:04:00.000Z",
+    "customer": { "name": "Ana Souza", "whatsapp": "5548999990000", "email": "ana@example.com" },
+    "items": [
+      {
+        "variantId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10",
+        "name": "T-shirt",
+        "variant": "M",
+        "quantity": 2,
+        "priceCents": 6500
+      }
+    ],
+    "itemsCents": 13000,
+    "discountCents": 1000,
+    "shippingCents": 1500,
+    "totalCents": 13500,
+    "payment": "pix",
+    "delivery": "carrier",
+    "tracking": {
+      "carrier": "Example Post",
+      "code": "AB123",
+      "url": "https://carrier.example/AB123"
+    },
+    "withdrawalAskedAt": null,
+    "refund": null,
+    "panelUrl": "https://store.example/admin/orders/1042"
+  }
+}
+```
+
+- `number` identifies the order in its store. `version` grows with each change and may skip numbers: only a greater
+  one is applied, so repeated and late messages are harmless.
+- `saleId` is the `id` of the sale it came from, and `contactId` the contact of SuperBaileys, or `null`.
+- `status` is `awaiting_payment`, `paid`, `expired` or `canceled`. `stage` counts only while it is paid: `paid`,
+  `preparing`, `sent`, `undelivered` or `delivered`.
+- `payment` is `pix`, `card` or `outside` (received outside the store); `delivery` is `carrier` or `pickup`.
+- `withdrawalAskedAt` says that somebody gave up on a paid order: it shows as being canceled.
+- `refund` is `{ "state": "waiting" | "done", "cents": 4250 }`, and may be a part of the total.
+- `panelUrl` is where the store's own team opens the order. It and `tracking.url` are shown only with `https`.
+- Never send a document number, an address of the customer or a key of the order.
+
+Without `number`, `version`, `test`, `status` or `createdAt` it is no order and gets a 400. Any other field that is
+missing, wrong or too long is kept empty or cut, and a word not listed here is shown in general words. A `type`
+not listed here answers 200 and changes nothing.
+
+| Answer                                      | Means                                                  | The store          |
+| ------------------------------------------- | ------------------------------------------------------ | ------------------ |
+| 200 `{ "applied": true }`                   | stored                                                 | is done            |
+| 200 `{ "applied": false }`                  | this version, or a newer one, is already here          | is done            |
+| 400 `{ "error": "invalid_order", "field" }` | not an order; `field` says where (`data.version`)      | does not repeat it |
+| 400 `{ "error": "wrong_environment" }`      | a test order in production, or the other way around    | does not repeat it |
+| 401 `no_secret`, `bad_signature`            | no secret saved, or the signature or the time is wrong | tries again        |
+| 404                                         | there is no store at this address                      | tries again        |
+| 413                                         | more than 64 KB                                        | does not repeat it |
+| 429 `rate_limited`                          | more than 300 messages in a minute                     | tries again        |
+| 503 `store_off`, `store_changed`, `busy`    | off, changed meanwhile, or busy with the contacts      | tries again        |
+| 5xx, silence                                | it failed here                                         | tries again        |
+
+The store tries again for 3 days, with the same `webhook-id` and a new timestamp and signature.
+
 ## Trying again
+
+What SuperBaileys does with the answers to the sales it sends:
 
 | Answer                        | What SuperBaileys does                                                                   |
 | ----------------------------- | ---------------------------------------------------------------------------------------- |
@@ -221,10 +304,14 @@ only to stores with `"test": false`. It is checked on every read, so the two nev
 pnpm store:sim
 ```
 
-It prints an address, a read key and a signing secret to type in **Sales → Store**. In `.env` the api and the worker need
+It prints an address, a read key and the two signing secrets to type in **Sales → Store**. In `.env` the api and the worker need
 `STORE_MODE=test` and `STORE_SIM_HOSTS=127.0.0.1`. Tests start the same store
 (`@superbaileys/store/sim`) and make it slow, silent, wrong, change its
 prices, refuse one sale, or have a sale paid or its link expired.
+
+To receive its orders, start it again with a port and the address that the panel shows:
+`pnpm store:sim 3900 http://localhost:3000/api/stores/<id>/events`. Then opening the purchase link pays the
+sale, and `/comprar` buys on its site; both tell the order.
 
 ## Changing it
 

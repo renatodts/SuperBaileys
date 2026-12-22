@@ -37,6 +37,8 @@ import {
   users,
 } from './schema.js';
 
+import { companyStore, type DealPayment, paymentSql } from './store-orders.js';
+
 // Sales funnel (09-sales, AD-029): every rule that decides what a user sees or may change lives
 // here, so the db and api tests reach it. Routes call these inside `withTenant` (RLS, AD-003).
 // Nothing here touches a queue or a conversation (criterion 35).
@@ -72,6 +74,8 @@ export interface DealFilters {
   q?: string;
   /** Only deals of this contact (10-chat-voice-deals criterion 13a): by id, never by text. */
   contact?: string;
+  /** Won deals of the store not paid yet, or paid and canceled later (71-store-orders 23-25). */
+  payment?: DealPayment;
 }
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -121,6 +125,7 @@ function filterSql(f: DealFilters) {
   if (f.status) conds.push(sql`d.status = ${f.status}`);
   if (f.ownerId) conds.push(sql`d.owner_user_id = ${f.ownerId}::uuid`);
   if (f.contact) conds.push(sql`d.contact_id = ${f.contact}::uuid`);
+  if (f.payment) conds.push(paymentSql(f.payment));
   const q = (f.q ?? '').trim();
   if (q) {
     const like = `%${escapeLike(fold(q))}%`;
@@ -211,6 +216,8 @@ export async function getBoard(
   pipelines: { id: string; name: string; isDefault: boolean; count: number }[];
   stages: BoardStage[];
   canManage: boolean;
+  /** The company has a store: its orders and their filters show (71-store-orders criterion 26). */
+  store: boolean;
 }> {
   assertMember(actor, companyId);
   const [co] = await tx
@@ -275,6 +282,7 @@ export async function getBoard(
       };
     }),
     canManage: canManageCrm(actor, companyId),
+    store: (await companyStore(tx, companyId)) !== null,
   };
 }
 

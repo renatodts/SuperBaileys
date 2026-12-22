@@ -1,14 +1,17 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { StoreInfo, StoreProduct } from './contract.js';
+import { verifyMessage } from './sale.js';
+import { newOrder, orderOfSale, type SimOrder, sendOrder } from './sim-orders.js';
 import {
   applySaleEvent,
   EVENT_BODY_MAX,
   type SimEvent,
   type SimSale,
   simSaleView,
-  validSignature,
 } from './sim-sales.js';
+
+export { SIM_RECEIVE_SECRET, type SimOrder, sendOrder } from './sim-orders.js';
 
 // A simulated store (69-store-products criterion 1): it answers the store contract, so tests and
 // development never wait for a real store. `state` changes it while it runs.
@@ -101,7 +104,11 @@ export interface SimStore {
   events: SimEvent[];
   sales: Map<string, SimSale>;
   /** The customer pays the sale: it becomes an order. */
-  pay: (id: string) => void;
+  pay: (id: string) => SimOrder;
+  /** An order bought on the site; with the number of one there is, its next version. */
+  order: (over?: Partial<SimOrder>) => SimOrder;
+  /** By number, the newest version of each. */
+  orders: Map<number, SimOrder>;
   /** The sale's link runs out. */
   expire: (id: string) => void;
   reset: () => void;
@@ -118,17 +125,34 @@ async function bodyOf(req: IncomingMessage): Promise<string | null> {
   return size > EVENT_BODY_MAX ? null : Buffer.concat(chunks).toString('utf8');
 }
 
-export async function startSimStore(o: { port?: number } = {}): Promise<SimStore> {
+/**
+ * `notify` is where orders are told, for development: opening a sale's link pays it, and `/comprar` buys
+ * on the site.
+ */
+export async function startSimStore(
+  o: { port?: number; notify?: string | undefined } = {},
+): Promise<SimStore> {
+  let origin = '';
   const sim: Omit<SimStore, 'baseUrl' | 'close'> = {
     state: simState(),
     requests: [],
     events: [],
     sales: new Map(),
+    orders: new Map(),
+    order(over = {}) {
+      const old = over.number === undefined ? undefined : sim.orders.get(over.number);
+      const next = old
+        ? { ...old, version: old.version + 1, ...over }
+        : newOrder(over.number ?? 5001 + sim.orders.size, origin, over);
+      sim.orders.set(next.number, next);
+      return next;
+    },
     pay(id) {
       const s = sim.sales.get(id);
       if (!s?.terms) throw new Error(`no sale ${id}`);
       Object.assign(s, { order: 1000 + sim.sales.size, paid: s.terms, paying: false });
       if (s.waiting) Object.assign(s, { terms: s.waiting, accepted: s.version, waiting: null });
+      return sim.order(orderOfSale(s, sim.state.products, origin));
     },
     expire(id) {
       const s = sim.sales.get(id);
@@ -140,6 +164,7 @@ export async function startSimStore(o: { port?: number } = {}): Promise<SimStore
       sim.requests.length = 0;
       sim.events.length = 0;
       sim.sales.clear();
+      sim.orders.clear();
     },
   };
   const server: Server = createServer(async (req, res) => {
@@ -165,7 +190,7 @@ export async function startSimStore(o: { port?: number } = {}): Promise<SimStore
       const body = await bodyOf(req);
       if (body === null) return send(413, { error: 'too_large' });
       const header = (name: string) => String(req.headers[name] ?? '');
-      const signed = validSignature(
+      const signed = verifyMessage(
         sendSecret,
         {
           id: header('webhook-id'),
@@ -186,6 +211,13 @@ export async function startSimStore(o: { port?: number } = {}): Promise<SimStore
       const nowMs = Date.now();
       return send(...applySaleEvent(sim.sales, event, { info, products, origin, nowMs }));
     }
+    const bought = o.notify && req.method === 'GET' && /^\/(venda\/([^/]+)|comprar)$/.exec(path);
+    if (o.notify && bought) {
+      const id = bought[2] && decodeURIComponent(bought[2]);
+      if (id && !sim.sales.has(id)) return send(404, { error: 'not_found' });
+      const order = id ? sim.pay(id) : sim.order({ status: 'paid', stage: 'paid' });
+      return send(200, { paid: order.number, told: await sendOrder(o.notify, order) });
+    }
     if (req.headers.authorization !== `Bearer ${readKey}`) {
       return send(401, { error: 'unauthorized' });
     }
@@ -203,8 +235,9 @@ export async function startSimStore(o: { port?: number } = {}): Promise<SimStore
     server.listen(o.port ?? 0, '127.0.0.1', resolve);
   });
   const { port } = server.address() as AddressInfo;
+  origin = `http://127.0.0.1:${port}`;
   return Object.assign(sim, {
-    baseUrl: `http://127.0.0.1:${port}${SIM_PATH}`,
+    baseUrl: `${origin}${SIM_PATH}`,
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve());
