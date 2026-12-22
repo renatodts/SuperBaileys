@@ -200,6 +200,24 @@ sent; reopen one and win it again to send it.
 - If the store is down, the sale waits and is sent again by itself for 3 days. Then it stops, and
   **Try again** on the deal or on the store page sends it.
 
+### Orders of your online store
+
+With the store on and its sending secret saved, every order of the store arrives by itself, also those bought
+directly on its site. **Sales → Store** shows the address to give the store, when the last order arrived and,
+if one was refused, why.
+
+- A conversation whose contact has orders shows **Orders**, with how many are in progress (on a phone, in
+  **More options**). It opens the orders beside the messages: products, total, payment, delivery, tracking and
+  **Open in the store**. The contact's page and the deal that was sold show them too.
+- An order finds its contact by the sale, the phone or the e-mail. When nobody matches, a contact is created and
+  says **Came from the store**. **Change contact** corrects a wrong one.
+- **Sales → Store orders** lists all of them. Those without a valid phone wait in **Without contact** until
+  somebody chooses one.
+- An order never changes a deal or sends a message. On the board, **Won** deals have the filters **Not paid
+  yet** and **Paid and canceled later**.
+- Orders that have not changed since the store was connected do not appear yet, and one that changed while the
+  store was off, or not answering, for more than 3 days shows only at its next change.
+
 ## Bots and AI agents
 
 Bots are optional. A bot can reply until a person takes ownership of the conversation.
