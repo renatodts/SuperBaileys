@@ -130,6 +130,22 @@ export const newMessage = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+/** `data` of `sale.requested` as somebody of the store asks it (79-store-sales). */
+export const newSale = (over: Record<string, unknown> = {}) => ({
+  requestId: crypto.randomUUID(),
+  saleId: null,
+  saleVersion: null,
+  contact: { id: null, name: 'Marina Site', whatsapp: '5548988887777', email: 'marina@site.example' },
+  items: [{ variantId: '11111111-1111-4111-8111-111111111111', quantity: 1 }],
+  discountCents: 0,
+  shippingCents: null,
+  received: false,
+  receivedCents: null,
+  requestedBy: 'Bia',
+  requestedById: 'user_1',
+  ...over,
+});
+
 /** Tells `to` (the address on the store page) about an order, or about anything else. */
 export async function sendOrder(
   to: string,

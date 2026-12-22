@@ -102,6 +102,10 @@ export interface SaleWon {
   shippingCents?: number;
   received: boolean;
   receivedCents?: number;
+  /** The last request of the store applied to it; a sale that began here has none (79-store-sales). */
+  requestId?: string;
+  /** When somebody last asked for a new link: only a change of it renews one that expired. */
+  renewedAt: string | null;
 }
 
 export type SaleEvent =
@@ -269,7 +273,7 @@ export function readListedOrder(data: unknown, simHosts: readonly string[] = [])
   return { ...read, number: number.success ? number.data : null };
 }
 
-// ------------------------------------------------------------------ what the store asks (78-store-messages)
+// ------------------------------------------------------------------ what the store asks (78-store-messages, 79-store-sales)
 
 export const MESSAGE_PURPOSES = [
   'sale_link',
@@ -316,12 +320,71 @@ export const messageRequestSchema = requestSchema.extend({
 });
 export type MessageRequest = z.infer<typeof messageRequestSchema>;
 
-export interface StoreRequest {
-  type: 'message.requested';
+const cents = z.number().int().min(0).max(CENTS_MAX);
+
+export const saleRequestSchema = requestSchema
+  .extend({
+    /** Null: a new sale. */
+    saleId: orNull(words(200)).transform((s) => s?.toLowerCase() ?? null),
+    /** The newest version on the screen where somebody clicked. */
+    saleVersion: orNull(z.number().int().min(1).max(2_000_000_000)),
+    contact: z.object({
+      id: orNull(words(200)),
+      name: orNull(words(120)).transform((s) => (s && line(s, 120)) || null),
+      whatsapp: orNull(words(40)).transform((s) => s?.trim() || null),
+      email: orNull(words(254)).transform((s) => s?.trim() || null),
+    }),
+    items: z
+      .array(
+        z.object({
+          variantId: words(200).min(1),
+          quantity: z.number().int().min(1).max(1_000_000),
+        }),
+      )
+      .min(1)
+      .max(1000),
+    discountCents: cents,
+    shippingCents: orNull(cents),
+    received: z.boolean(),
+    receivedCents: orNull(cents),
+  })
+  .superRefine((d, ctx) => {
+    const wrong = (...path: (string | number)[]) =>
+      ctx.addIssue({ code: 'custom', path, message: 'invalid' });
+    if (d.saleId !== null && d.saleVersion === null) wrong('saleVersion');
+    if (d.received && d.receivedCents === null) wrong('receivedCents');
+    const seen = new Set<string>();
+    for (const [n, i] of d.items.entries()) {
+      if (seen.has(i.variantId)) wrong('items', n, 'variantId');
+      seen.add(i.variantId);
+    }
+  })
+  .transform((d) => ({ ...d, receivedCents: d.received ? d.receivedCents : null }));
+export type SaleRequest = z.infer<typeof saleRequestSchema>;
+
+export const lossRequestSchema = requestSchema.extend({
+  saleId: words(200)
+    .min(1)
+    .transform((s) => s.toLowerCase()),
+});
+export type LossRequest = z.infer<typeof lossRequestSchema>;
+
+const REQUESTS = {
+  'message.requested': messageRequestSchema,
+  'sale.requested': saleRequestSchema,
+  'sale.loss_requested': lossRequestSchema,
+} as const;
+type RequestType = keyof typeof REQUESTS;
+type RequestOf<T extends RequestType> = {
+  type: T;
   /** When somebody clicked: the same in every attempt. */
   askedAt: Date;
-  data: MessageRequest;
-}
+  data: z.infer<(typeof REQUESTS)[T]>;
+};
+export type StoreMessageRequest = RequestOf<'message.requested'>;
+export type StoreSaleRequest = RequestOf<'sale.requested'>;
+export type StoreLossRequest = RequestOf<'sale.loss_requested'>;
+export type StoreRequest = StoreMessageRequest | StoreSaleRequest | StoreLossRequest;
 
 export type RequestRead =
   | { ok: true; request: StoreRequest }
@@ -334,17 +397,18 @@ export function readRequest(message: unknown): RequestRead {
   const envelope = z
     .object({ type: z.string(), timestamp: z.unknown().optional(), data: z.unknown().optional() })
     .safeParse(message);
-  if (!envelope.success || envelope.data.type !== 'message.requested') {
+  if (!envelope.success || !Object.hasOwn(REQUESTS, envelope.data.type)) {
     return { ok: true, request: null };
   }
-  const type = envelope.data.type;
+  const type = envelope.data.type as RequestType;
   const askedAt = time.safeParse(envelope.data.timestamp);
   if (!askedAt.success) return { ok: false, type, field: 'timestamp' };
-  const data = messageRequestSchema.safeParse(envelope.data.data);
+  const data = REQUESTS[type].safeParse(envelope.data.data);
   if (!data.success) {
     return { ok: false, type, field: ['data', ...(data.error.issues[0]?.path ?? [])].join('.') };
   }
-  return { ok: true, request: { type, askedAt: new Date(askedAt.data), data: data.data } };
+  const request = { type, askedAt: new Date(askedAt.data), data: data.data } as StoreRequest;
+  return { ok: true, request };
 }
 
 /** What became of a message, for the store that asked for it. */

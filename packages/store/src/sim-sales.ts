@@ -134,7 +134,12 @@ export function applySaleEvent(
   if (!won.contact?.id) return invalid('data.contact.id');
   const same = old?.terms && !old.lost && commercial(old.terms) === commercial(won);
   const valid = old && old.expiresAt > o.nowMs;
-  const renews = !old || !same || (!valid && old.terms?.contact.id === won.contact.id);
+  // only somebody's click renews an expired link; before `renewedAt` any new version did
+  const asked =
+    won.renewedAt === undefined
+      ? old?.terms?.contact.id === won.contact.id
+      : won.renewedAt !== null && won.renewedAt !== (old?.terms?.renewedAt ?? null);
+  const renews = !old || !same || (!valid && asked);
   if (old && (old.order !== null || !renews)) {
     // a paid order stays as it is; another contact alone changes no price and no term
     Object.assign(old, { version: won.version, accepted: won.version, lost: false, terms: won });
