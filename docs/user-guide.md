@@ -232,8 +232,8 @@ if one was refused, why.
   yet** and **Paid and canceled later**.
 - Once a day the panel checks the orders with the store and brings what is missing or old, including the orders from
   before the connection, which come when the store is turned on. **Sales → Store** says when the last check was and how
-  many orders it corrected, and **Check now** makes one at once. A check never brings back a contact you deleted: that
-  order waits in **Without contact**.
+  many orders it corrected, and **Check now** makes one at once. A check does not bring back a contact
+  you deleted when an order of theirs was already here: the new one waits in **Without contact**.
 
 ### Events of your online store
 
@@ -251,13 +251,13 @@ data and no purchase link. Only admins see it.
 Whoever takes care of the store gives you its address and its read key. The two secrets and the other key are made once, by
 either side, and typed on both. Never send them by chat or e-mail; use a password manager.
 
-| Field in **Sales → Store**         | What it is for                                     | On the store's side it is              |
-| ---------------------------------- | -------------------------------------------------- | -------------------------------------- |
-| **Store address**                  | where the store answers                            | its own address, up to the integration |
-| **Store's read key**               | reading products, sales and orders                 | the key that opens its reading         |
-| **Secret of what we send**         | proves that a sale or contact came from this panel | the secret of what it receives         |
-| **Secret of what the store sends** | proves that an order came from the store           | the secret of what it sends            |
-| **Our read key**                   | lets the store read the changes it missed          | the key it reads this panel with       |
+| Field in **Sales → Store**         | What it is for                                     | On the store's side it is                                                        |
+| ---------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------- |
+| **Store address**                  | where the store answers                            | its own address, up to the integration (`https://store.example/api/integration`) |
+| **Store's read key**               | reading products, sales and orders                 | the key that opens its reading                                                   |
+| **Secret of what we send**         | proves that a sale or contact came from this panel | the secret of what it receives                                                   |
+| **Secret of what the store sends** | proves that an order came from the store           | the secret of what it sends                                                      |
+| **Our read key**                   | lets the store read the changes it missed          | the key it reads this panel with                                                 |
 
 The page also shows two addresses to give the store: where it sends the orders (card **Orders**) and where it reads the
 changes (card **Contacts**).

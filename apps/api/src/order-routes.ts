@@ -129,7 +129,7 @@ export function registerOrderRoutes(
           if (r.note !== false) await inTenant((tx) => noteStoreRefusal(tx, id, r.code));
           if (r.status !== 429) {
             const { code, field, number, version } = r;
-            // the store repeats all but these two (73-store-check criterion 11)
+            // these two are wrong in themselves: repeating them changes nothing (73-store-check criterion 11)
             const result = r.status === 400 || r.status === 413 ? 'refused' : 'failed';
             await inTenant((tx) =>
               message === null

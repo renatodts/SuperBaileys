@@ -297,6 +297,20 @@ describe('the address the store calls', () => {
     expect([retry.status, retry.body]).toEqual([409, { error: 'cannot_retry' }]);
   });
 
+  it('takes an order corrected under the id of the one it refused, which the store repeats', async () => {
+    const o = sim.order({ saleId: 'simulada-1', contactId: 'simulado-1' });
+    const again = { id: 'same' };
+    for (let i = 0; i < 2; i++) {
+      expect((await send({ ...o, version: 'x' }, again)).status).toBe(400);
+    }
+    expect(await send(o, again)).toEqual({ status: 200, body: { applied: true } });
+    const bruno = await as('Bruno');
+    const list = (await bruno('GET', `/store-events?companyId=${id.x}`)).body.items;
+    expect(list).toMatchObject([{ result: 'done', code: null, number: o.number, count: 3 }]);
+    // ids that are not ours refuse nothing
+    expect(await stored()).toMatchObject([{ number: o.number, saleId: 'simulada-1' }]);
+  });
+
   it('checks the orders when an admin asks, and only a store that is on (73-store-check 8)', async () => {
     const bruno = await as('Bruno');
     const ana = await as('Ana');
