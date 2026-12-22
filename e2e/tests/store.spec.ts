@@ -373,6 +373,19 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
       .click();
     await expect(terms).toHaveCount(0);
 
+    // paid elsewhere meanwhile: what is typed stays and the refusal is said (85-deal-page criterion 9)
+    await products.getByRole('button', { name: 'Mudar produtos e valores' }).click();
+    await terms.getByLabel('Desconto').fill('1');
+    await page.route('**/terms', (route) =>
+      route.fulfill({ status: 409, json: { error: 'sale_ordered' } }),
+    );
+    await terms.getByRole('button', { name: 'Salvar' }).click();
+    await expect(terms.getByRole('alert')).toContainText('O pedido está pago');
+    await expect(terms.getByLabel('Desconto')).toHaveValue('1');
+    await page.unroute('**/terms');
+    await terms.getByRole('button', { name: 'Cancelar' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Descartar' }).click();
+
     // copied, and sent in one click to the contact named beside it (criteria 23, 24)
     const url = await link.inputValue();
     await page

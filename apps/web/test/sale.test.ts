@@ -212,6 +212,14 @@ describe('the sale in words (19)', () => {
     });
   });
 
+  it('keeps the state and the order beside a problem, which takes the title', () => {
+    const paid = { state: 'ordered', orderNumber: '12', problem: 'changed_after_order' };
+    expect(texts(sale(paid))).toMatchObject({
+      state: 'Pago. Pedido 12.',
+      problem: expect.stringContaining('mudou depois de paga'),
+    });
+  });
+
   it('shows both sums only when they differ', () => {
     expect(texts(sale())).not.toHaveProperty('sum');
     expect(texts(sale({ itemsCents: 2500 })).sum).toBe(

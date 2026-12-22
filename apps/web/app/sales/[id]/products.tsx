@@ -30,6 +30,7 @@ import {
   refreshBody,
   rowPrice,
   type StoreCatalog,
+  storeErrorText,
   unitsOf,
 } from '../../../lib/store';
 import { DiscardDialog } from '../../discard';
@@ -39,7 +40,7 @@ import { PickList } from '../pick-list';
 import { TermsFields } from '../terms-fields';
 
 const errorOf = (tr: Translate, err: unknown) =>
-  err instanceof ApiError ? saleErrorText(tr, err.code, err.body) : saleErrorText(tr, undefined);
+  err instanceof ApiError ? storeErrorText(tr, err.code, err.body) : storeErrorText(tr, undefined);
 const reasonOf = (err: unknown) =>
   err instanceof ApiError && err.code === 'invalid_items' ? err.body.reason : undefined;
 
@@ -229,8 +230,8 @@ function Amount({ label, value }: { label: string; value: string }) {
 /** Products, discount, shipping and money received, saved together (criteria 1, 9). */
 function SaleDialog({
   deal,
-  picks,
-  amounts,
+  picks: mayPick,
+  amounts: mayPrice,
   onCatalog,
   onClose,
   onSaved,
@@ -247,6 +248,8 @@ function SaleDialog({
   const tr = useT();
   // as they were when it opened: a live refresh never changes them under the person
   const [base, setBase] = useState(deal.products);
+  // so do its fields: what can no longer change is refused by the api, never dropped without a word
+  const [{ picks, amounts }] = useState({ picks: mayPick, amounts: mayPrice });
   const [catalog, setCatalog] = useState<StoreCatalog | null>(null);
   const [unread, setUnread] = useState<string | null>(null);
   const [reading, setReading] = useState(picks);
@@ -268,11 +271,9 @@ function SaleDialog({
       setReading(false);
     }
   }, [deal.id, onCatalog, tr]);
-  // once: what may change can change under the open dialog
-  const reads = useRef(picks);
   useEffect(() => {
-    if (reads.current) void read();
-  }, [read]);
+    if (picks) void read();
+  }, [picks, read]);
 
   const rows = pickRows(base.items, catalog);
   const chosen = rows.flatMap((r) => {
@@ -302,8 +303,10 @@ function SaleDialog({
       } else await api(`/deals/${deal.id}/terms`, { method: 'PUT', body: next });
       onSaved();
     } catch (err) {
-      setError(errorOf(tr, err));
-      const code = err instanceof ApiError ? err.code : undefined;
+      const { code, body } = err instanceof ApiError ? err : { code: undefined, body: {} };
+      // the products need an open deal, the amounts one that is not lost: each says its own
+      const closed = changed && code === 'deal_closed';
+      setError(closed ? storeErrorText(tr, code) : saleErrorText(tr, code, body));
       if (code === 'items_changed' || code === 'terms_changed') {
         // what was picked and typed stays, over what the deal has now
         await api<DealDetail>(`/deals/${deal.id}`)
