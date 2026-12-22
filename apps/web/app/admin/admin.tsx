@@ -82,7 +82,7 @@ function LimitInputs({ limits }: { limits?: Limits }) {
 }
 
 /** The super-admin panel (05-accounts S1, S2, criteria 4, 5, 9-12, 30, 33). */
-export function Admin({ me }: { me: Me }) {
+export function Admin({ me, version }: { me: Me; version: string | null }) {
   const tr = useT();
   const [tab, setTab] = useState<'agencies' | 'people' | 'ai' | 'audit'>('agencies');
   return (
@@ -104,6 +104,7 @@ export function Admin({ me }: { me: Me }) {
         {tab === 'people' && <People />}
         {tab === 'ai' && <AdminAiTab />}
         {tab === 'audit' && <AuditList path="/admin/audit" showAgency />}
+        {version && <p className="muted">{tr('admin.version', { version })}</p>}
       </main>
     </div>
   );

@@ -18,7 +18,9 @@ Agents follow the same process; their reading order is in [AGENTS.md](AGENTS.md)
    conversation is resolved.
 
 After a merge into `main`, the `ci` workflow runs the full suite (`verify`) and the browser
-tests (`e2e`). Production deploys only when both pass, and only the commit they tested (AD-040).
+tests (`e2e`). When both pass, the commit they tested goes to the dev environment (AD-040). Production
+receives only versions: a maintainer [releases one](docs/self-hosting.md#releasing-a-version) with a
+tag `vX.Y.Z` (AD-085).
 
 ## Checks on every pull request
 
@@ -63,6 +65,6 @@ feature/a --PR--> main
 | `main`                    | pull request, 1 approval, stale approvals dismissed, conversations resolved, `pr-checks` passing on an up-to-date branch; no force push, no deletion |
 | `release/**`, `hotfix/**` | pull request, 1 approval, `pr-checks` passing; no force push, no deletion; creating the branch needs no checks                                       |
 | any other branch          | free for anyone with write access: create, push, rebase, force push, delete                                                                          |
-| tags                      | created, moved and deleted by administrators only                                                                                                    |
+| tags                      | created, moved and deleted by administrators only; `vX.Y.Z` deploys to production                                                                    |
 
 Write access comes only from repository roles: contributors without it work from a fork.

@@ -12,17 +12,17 @@ Which test layer a rule belongs in, what each layer needs running, and how to ru
 
 ## Layers
 
-| Layer      | Where                                                                                          | Covers                                                                                                     |
-| ---------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Rules      | `packages/db/test/*.test.ts`                                                                   | every domain rule against a real Postgres with RLS, a fresh database per file (`@superbaileys/db/testing`) |
-| Pure logic | `packages/bot-engine/test`, `packages/ai/test`, `packages/config/test`, `packages/shared/test` | flows, prompts, tools, guard, config, schemas; no services (ai uses local fake servers)                    |
-| api        | `apps/api/test/*-api.test.ts`                                                                  | routes through `app.inject`: status codes, error codes, tenancy, realtime publishes                        |
-| worker     | `apps/worker/test`                                                                             | `process*` consumers with a test database and a realtime recorder; retries                                 |
-| gateway    | `apps/wa-gateway/test`                                                                         | sessions with the FakeSocket harness `test/harness.ts` (WhatsApp is unreachable from the sandbox)          |
-| web        | `apps/web/test`                                                                                | pure `lib/` logic (texts, shortcuts, formatting); SSR of a component when needed                           |
-| docs       | `scripts/docs/docs.test.ts`                                                                    | `pnpm docs:check`: links, anchors, AGENTS.md coverage, decisions index, architecture names                 |
-| CI scripts | `scripts/ci/ci.test.ts`, fake Coolify `scripts/ci/fake-curl.sh`                                | `pnpm ci:check`: `deploy.sh` pins and deploys only the tested commit, flaky summary (AD-040, AD-049)       |
-| browser    | `e2e/tests/*.spec.ts`                                                                          | screens end to end at 1280x800 and 390x844 (AD-031); CI job `e2e` gates the deploy (AD-040)                |
+| Layer      | Where                                                                                          | Covers                                                                                                                                                       |
+| ---------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Rules      | `packages/db/test/*.test.ts`                                                                   | every domain rule against a real Postgres with RLS, a fresh database per file (`@superbaileys/db/testing`)                                                   |
+| Pure logic | `packages/bot-engine/test`, `packages/ai/test`, `packages/config/test`, `packages/shared/test` | flows, prompts, tools, guard, config, schemas; no services (ai uses local fake servers)                                                                      |
+| api        | `apps/api/test/*-api.test.ts`                                                                  | routes through `app.inject`: status codes, error codes, tenancy, realtime publishes                                                                          |
+| worker     | `apps/worker/test`                                                                             | `process*` consumers with a test database and a realtime recorder; retries                                                                                   |
+| gateway    | `apps/wa-gateway/test`                                                                         | sessions with the FakeSocket harness `test/harness.ts` (WhatsApp is unreachable from the sandbox)                                                            |
+| web        | `apps/web/test`                                                                                | pure `lib/` logic (texts, shortcuts, formatting); SSR of a component when needed                                                                             |
+| docs       | `scripts/docs/docs.test.ts`                                                                    | `pnpm docs:check`: links, anchors, AGENTS.md coverage, decisions index, architecture names                                                                   |
+| CI scripts | `scripts/ci/ci.test.ts`, fake Coolify `scripts/ci/fake-curl.sh`                                | `pnpm ci:check`: `deploy.sh` pins and deploys only the tested commit, `release-gate.sh` and which run deploys where (AD-085), flaky summary (AD-040, AD-049) |
+| browser    | `e2e/tests/*.spec.ts`                                                                          | screens end to end at 1280x800 and 390x844 (AD-031); CI job `e2e` gates the deploy (AD-040)                                                                  |
 
 ## Services for tests
 
@@ -55,7 +55,7 @@ same job twice.
   builds, in parallel with `e2e`. Merging into an intermediate branch does not deploy.
 - Everything before pushing a topic branch: `pnpm verify` (lint, typecheck, tests, build, CI script tests, docs check)
 - Browser: `pnpm e2e` (`E2E_SKIP_BUILD=1` reuses the build; `-g "<title>"` filters); CI runs it on
-  every push to `main` and a red test stops the deploy; a failed run keeps screenshots and traces
+  every push to `main` and every version tag, and a red test stops the deploy; a failed run keeps screenshots and traces
   in the artifact `e2e-results`
 - Database test files run one at a time (`fileParallelism: false`); `pnpm test` runs packages
   one at a time too (`--concurrency=1`).

@@ -173,11 +173,11 @@ Traefik 3.8 and Coolify 4.7.13.
 4. **Check** that the panel's own host still opens, and that `https://<target host>` is refused
    (it has no certificate, which is right).
 5. **Panel**: set `CUSTOM_DOMAIN_TARGET` to the target host on the `superbaileys-api` application and
-   deploy it through CI. The card in **Team → Branding** now offers registration.
+   press **Redeploy** there (it rebuilds the version in production). The card in **Team → Branding** now offers registration.
 
 </details>
 
-**Turn it off**: clear `CUSTOM_DOMAIN_TARGET` and deploy the api. Registration disappears; live
+**Turn it off**: clear `CUSTOM_DOMAIN_TARGET` and redeploy the api in Coolify. Registration disappears; live
 domains keep working while the edge runs. Before removing the edge, add each live domain by hand;
 on Coolify, turn the default redirect back on last.
 
@@ -205,10 +205,9 @@ For each agency domain, the operator:
 3. **Coolify**: in the `superbaileys-web` application's **Domains**, add `https://<domain>`
    next to the existing ones (comma separated). Let's Encrypt validates over HTTP, so the DNS of
    step 2 must already resolve and ports 80/443 must be open.
-4. **Redeploy**: Coolify applies domains only when the web app is deployed. Run the `ci` workflow
-   by hand (Actions > ci > Run workflow on `main`) once `main` is green, so the `deploy` job
-   deploys a tested commit; do not press Coolify's own Deploy button. The panel stays up (rolling
-   update) and WhatsApp numbers move to the new gateway by themselves, without QR.
+4. **Redeploy**: Coolify applies domains only when the web app is deployed. Press **Redeploy** on
+   `superbaileys-web` in Coolify: the app is pinned, so it rebuilds the version already in production
+   (check that its Git Commit SHA is a commit, not `HEAD`). The panel stays up (rolling update).
 5. Open `https://<domain>/login`: it should show the agency's logo and name.
 
 Removing the domain in Admin stops the pin at once; remove it from Coolify at the next deploy.
@@ -370,6 +369,9 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
 
 ## Continuous deployment (Coolify)
 
+A merge into `main` updates the [dev environment](#dev-environment); production changes only with a
+[version](#releasing-a-version) (AD-085).
+
 Production runs on Coolify as five resources, because Coolify's Docker Compose build pack
 stops and removes every container of a compose app before it starts the new ones: one stack would
 take the whole panel down on each deploy.
@@ -392,7 +394,8 @@ take the whole panel down on each deploy.
   Redis lock, so WhatsApp never sees two sessions; the old gateway frees its locks and the new
   one takes the numbers at once, without QR. The worker never overlaps; jobs wait in Redis.
 - Migrations run while the previous release still serves: keep them backward compatible (add first,
-  remove in a later release).
+  remove in a later **version**: one version carries many merges, and an add and its remove merged
+  apart would still reach production together).
 - Network: every resource is on the Coolify destination `superbaileys` (a Docker network of its own),
   where the apps reach `postgres`, `redis`, `s3` and `api` (the api app's network alias). Apps on it
   need no published port; only web has domains.
@@ -405,21 +408,24 @@ take the whole panel down on each deploy.
   `infra/seaweedfs-entrypoint.sh` from the repository.
 - Leave Coolify's own automatic deploy off (no GitHub App webhook), so a push never deploys before
   CI passes.
-- CI: every push to `main` runs the `ci` workflow; after `verify` and the browser tests (`e2e`) pass,
-  the `deploy` job runs `infra/coolify/deploy.sh`, which deploys only the commit the run tested (when
-  `main` has moved on before it starts, it stops, and the newer run deploys): api first (it waits for that deployment to finish), then web, worker and
+- CI: a push to `main` and a version tag both run the `ci` workflow; after `verify` and the browser
+  tests (`e2e`) pass, `deploy-dev` or `deploy-production` runs `infra/coolify/deploy.sh`, which deploys
+  only the commit the run tested (when `main` has moved on before a dev deploy starts, it stops, and
+  the newer run deploys; a version tag that moved is an error): api first (it waits for that deployment to finish), then web, worker and
   wa-gateway. The app uuids are in `ci.yml`. GitHub settings: variable `DEVOPS_URL` (the
-  panel's base URL) and secret `DEVOPS_TOKEN`. Without them the job skips with a notice.
+  panel's base URL), secret `DEVOPS_TOKEN` in the environment `production` and `DEVOPS_DEV_TOKEN` in
+  the environment `development`. Without them a dev deploy is skipped with a warning and a version fails.
+  The environment `production` must allow deployments from tags `v*` only.
 - The token (Coolify: Keys & Tokens, API Tokens): permissions `read`, `deploy` and `write` only, limited
   to the four resources `superbaileys-api`, `superbaileys-web`, `superbaileys-worker` and
-  `superbaileys-wa-gateway` (uuids in `ci.yml`; never the infra app `superbaileys`). Without `read` the order is not enforced.
+  `superbaileys-wa-gateway` (uuids in `ci.yml`; never the infra app `superbaileys`). Without `read` a deploy stops after the api.
 - Commit pinning: before queueing an app the script sets its Git Commit SHA to the tested commit
   (the api first; the other three only after the api finished at it), so Coolify checks out exactly that
   commit and all four apps end on it, however many pushes follow. The apps stay pinned: **Redeploy in
-  Coolify rebuilds the last tested commit, not the newest `main`**; to ship newer code, merge a pull request into `main`.
-  Without `write` the job warns and builds the head of `main` while every app's Git Commit SHA
+  Coolify rebuilds the last tested commit, not the newest `main`**; to ship newer code, release a version.
+  Without `write` a version fails with nothing deployed; a dev deploy warns and builds the head of `main` while every app's Git Commit SHA
   is `HEAD`, and fails red once an app is pinned, because a deploy would rebuild the old commit.
-- Undo the pinning: in Coolify set Git Commit SHA back to `HEAD` on the four apps (Configuration,
+- Undo the pinning (never needed to release; on `HEAD` a Redeploy would build the untested `main`): in Coolify set Git Commit SHA back to `HEAD` on the four apps (Configuration,
   General, Git Source) before reverting the script; reverting the script alone keeps rebuilding the
   last pin.
 - Run by hand without `EXPECTED_SHA`, the script pins nothing: each app builds its current Git Commit
@@ -427,3 +433,43 @@ take the whole panel down on each deploy.
 - `/docker-compose.yml` stays the all-in-one install for a plain Docker host.
 
 </details>
+
+### Dev environment
+
+The Coolify environment **development** of the same project holds a second installation, on the same
+server: `superbaileys-dev` (`/infra/coolify/infra.dev.yml`), `superbaileys-dev-api`,
+`superbaileys-dev-web`, `superbaileys-dev-worker` and `superbaileys-dev-wa-gateway`. Every merge into
+`main` deploys there.
+
+- It shares nothing with production: own Docker network (`superbaileys-dev`), volumes, accounts and
+  secrets (shared variables of that environment). Never copy production data or keys into it, and link
+  only test WhatsApp numbers.
+- The web app builds the target `web-coolify-dev`, never `web-coolify`: the Traefik routes of
+  `web-coolify` match every host, so a second app with them would take production's webhooks. Its
+  webhook route names the dev hosts one by one; a new dev host is added there and in the app's Domains.
+- Every container has a memory limit and a lower CPU share. Builds have no limit.
+- On an empty dev database, open `/setup` on the dev host once; the code is in the api's log.
+
+### Releasing a version
+
+Versions are `vX.Y.Z`: Z for fixes, Y for features, X for an update that needs manual steps from
+operators. There are no release candidates: dev already has what the next version will contain.
+
+1. Try the change in dev and check that the `ci` run of the commit on `main` is green.
+2. Look at the migrations since the last version:
+   `git diff --stat <last tag>..<commit> -- packages/db/migrations`. A column or table may be dropped
+   or renamed only when the version already in production no longer uses it.
+3. An administrator creates the tag on that commit: `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`,
+   one tag at a time. Do not draft the Release on GitHub: it would be public before the tests and the
+   deploy; the run creates it.
+4. The `ci` run of the tag tests the commit again, checks the version (`infra/coolify/release-gate.sh`:
+   on `main`, highest version), deploys the four apps and creates the GitHub Release with notes when it
+   does not exist. The version shows at the end of **Admin** and in each container's `/health`.
+
+A red run means production may still be on the previous version, or partly updated: read which app failed
+and rerun the failed jobs, or fix and release the next patch.
+
+**Undo a version**: revert the change on `main` and release the next patch. Migrations only go forward,
+so an older tag is refused. In an emergency use Coolify's **Rollback** on the affected app, only when no
+migration of the bad version removed something the old code needs; the version shown then stays that of
+the bad one until the next release (or change `APP_VERSION` on the app).

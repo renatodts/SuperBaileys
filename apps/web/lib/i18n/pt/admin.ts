@@ -88,4 +88,5 @@ export const admin: Record<keyof typeof en, string> = {
   search: 'Buscar',
   superAdmin: 'Super-admin',
   generateNewPasswordLink: 'Gerar link de nova senha',
+  version: 'Versão {version}',
 };
