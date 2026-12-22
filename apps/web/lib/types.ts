@@ -14,6 +14,8 @@ export interface Me {
     /** 57-inbox-replies criterion 10; a null signature is the person's name */
     signMessages?: boolean;
     signature?: string | null;
+    /** 58-inbox-queues criterion 18 */
+    receiving?: boolean;
   };
 }
 
@@ -55,6 +57,8 @@ export interface ConversationItem {
   lastMessageAt: string;
   preview: string | null;
   unreadCount: number;
+  /** 58-inbox-queues criterion 7 */
+  queue?: { id: string; name: string } | null;
 }
 
 export interface CanAct {
@@ -63,6 +67,8 @@ export interface CanAct {
   transfer: boolean;
   release: boolean;
   resolve: boolean;
+  /** Move to a queue (58-inbox-queues criterion 5) */
+  queue?: boolean;
 }
 
 export interface TimelineItem {
@@ -103,6 +109,8 @@ export interface TimelineItem {
     event?: string;
     actorName?: string;
     targetName?: string;
+    /** 58-inbox-queues `queue`, `assign` and `unattended` */
+    queueName?: string;
     /** 11-bot `bot_start` / `bot_end` */
     agentName?: string;
     reason?: string;
@@ -176,6 +184,8 @@ export interface NumberItem {
   canManage: boolean;
   /** Show when the customer is typing (57-inbox-replies criterion 20) */
   showTyping?: boolean;
+  /** Where its new conversations wait (58-inbox-queues criterion 3) */
+  queueId?: string | null;
   /** The flow agent answering on it (11-bot criterion 6). */
   botAgent?: { id: string; name: string; active: boolean } | null;
 }

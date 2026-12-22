@@ -11,7 +11,7 @@ with `down -v` on every exit), seeds a test agency and runs the specs.
 - `seed.ts` - agency, companies and data; `fixtures.ts` names the users (`ana@`, `mara@`, `sara@e2e.test`)
 - `playwright.config.ts` - the two projects (desktop, phone), CI-only retry, trace and reporters
 - `ci-summary.mjs` - CI only: flaky tests to a warning and the job summary
-- `tests/*.spec.ts` - chat, keys, ai, ai-step, ai-tools, ai-extra, mcp, knowledge, groups, history, reports, team, accounts, transcription, drawer, components, bot-typing, controls, board, canvas, builder, domains, number-bot, inbox-tools
+- `tests/*.spec.ts` - chat, keys, ai, ai-step, ai-tools, ai-extra, mcp, knowledge, groups, history, reports, team, accounts, transcription, drawer, components, bot-typing, controls, board, canvas, builder, domains, number-bot, inbox-tools, queues
 
 ## Rules that bind it
 

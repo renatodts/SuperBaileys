@@ -1680,6 +1680,12 @@ export async function botOnInbound(
       }
       if (!c.botHold) {
         await tx.update(conversations).set({ botHold: true }).where(eq(conversations.id, c.id));
+      } else if (c.autoAssignedAt && !c.autoAssignedHold) {
+        // held also if round-robin takes it back (58-inbox-queues criterion 20)
+        await tx
+          .update(conversations)
+          .set({ autoAssignedHold: true })
+          .where(eq(conversations.id, c.id));
       }
       return none();
     }

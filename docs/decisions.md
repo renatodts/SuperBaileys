@@ -78,6 +78,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-077 - Inbox media, second round: one rule for files that can be asked for again, video and sticker sends, the thumbnail stored beside a sent video, contracts that reach the gateway first
 - AD-074 - The bot marks the customer's messages read right before it answers: at its first "typing…", or before the reply without "Simular atendente"
 - AD-075 - Quick replies, signature, who is viewing; the customer's typing is watched only on numbers an admin opted in, because the number stays online meanwhile
+- AD-076 - Inbox queues: a filter, never a permission; round-robin by a sweep every 10 s that gives waiting conversations to who is using the panel and takes back what nobody opened
 - AD-060 - Default agency and company: `is_default` flags, created or joined by `/setup`, marked by migration 0038, order and label only; `masterSelf` on agency creation; one card for one item
 
 ## CRM and sales

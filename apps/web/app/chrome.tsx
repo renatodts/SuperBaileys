@@ -8,6 +8,7 @@ import { activeAgencyName, navItems } from '../lib/nav';
 import type { Me, NumberItem } from '../lib/types';
 import type { Typing } from '../lib/viewing';
 import { BrandMark, useBrand } from './brand';
+import { usePanelPresence } from './panel-presence';
 import { Avatar, Icon } from './visual';
 
 export interface RealtimeEvent {
@@ -85,6 +86,7 @@ export function TopBar({
   current: 'inbox' | 'contacts' | 'sales' | 'numbers' | 'bots' | 'team' | 'admin' | 'profile';
 }) {
   const brand = useBrand();
+  usePanelPresence();
   const items = navItems(me);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);

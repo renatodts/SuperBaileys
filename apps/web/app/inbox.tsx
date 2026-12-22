@@ -46,6 +46,15 @@ import {
   participantsLabel,
 } from '../lib/groups';
 import {
+  fullText,
+  keepFilter,
+  type Queue,
+  type QueueFilter,
+  queueLabel,
+  queuesOf,
+  receivesByTurns,
+} from '../lib/queues';
+import {
   fillReply,
   insertReply,
   type QuickReply,
@@ -150,14 +159,49 @@ export function Inbox({ me }: { me: Me }) {
   const [markRead, setMarkRead] = useState(me.preferences?.markReadOnWhatsApp ?? false);
   const [botPref, setBotPref] = useState<BotOnResolve>(me.preferences?.botOnResolve ?? 'ask');
 
+  // Queues (58-inbox-queues criteria 7, 18, 23): the filter, and who receives by round-robin.
+  const [queues, setQueues] = useState<Queue[]>([]);
+  const [queuesLoaded, setQueuesLoaded] = useState(false);
+  const [queue, setQueue] = useState<QueueFilter>('');
+  const [receiving, setReceiving] = useState(me.preferences?.receiving ?? true);
+  const [savingReceiving, setSavingReceiving] = useState(false);
+  const [receivingError, setReceivingError] = useState(false);
+  const loadQueues = useCallback(async () => {
+    const r = await api<Queue[]>('/queues').catch(() => null);
+    if (!r) return;
+    setQueues(r);
+    setQueuesLoaded(true);
+  }, []);
+  useEffect(() => {
+    void loadQueues();
+  }, [loadQueues]);
+  const offered = queuesOf(queues, companyId);
+  // a queue deleted, or of another company: the filter goes back to every conversation
+  useEffect(() => {
+    if (queuesLoaded) setQueue((f) => keepFilter(f, queues, companyId));
+  }, [queues, queuesLoaded, companyId]);
+  async function toggleReceiving(on: boolean) {
+    setSavingReceiving(true);
+    setReceivingError(false);
+    try {
+      await api('/me/preferences', { method: 'PATCH', body: { receiving: on } });
+      setReceiving(on);
+    } catch {
+      setReceivingError(true);
+    } finally {
+      setSavingReceiving(false);
+    }
+  }
+
   const query = useCallback(
     (cursor?: string) => {
       const p = new URLSearchParams({ view });
       if (companyId) p.set('companyId', companyId);
+      if (queue) p.set('queue', queue);
       if (cursor) p.set('cursor', cursor);
       return `/conversations?${p}`;
     },
-    [view, companyId],
+    [view, companyId, queue],
   );
 
   const loadList = useCallback(async () => {
@@ -190,6 +234,8 @@ export function Inbox({ me }: { me: Me }) {
 
   // Live: refetch the first page (debounced) and the open conversation when it changed.
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const receives = useRef(false);
+  receives.current = receivesByTurns(queues);
   const onEvent = useCallback(
     (e: RealtimeEvent) => {
       // who is viewing and the customer typing are for the open conversation only (57)
@@ -204,15 +250,20 @@ export function Inbox({ me }: { me: Me }) {
       // sync progress is for the Numbers page only (28-history-progress criterion 8)
       if (e.kind === 'history') return;
       if (pending.current) clearTimeout(pending.current);
-      pending.current = setTimeout(() => void loadList(), 150);
+      pending.current = setTimeout(() => {
+        void loadList();
+        // my open conversations changed: maybe I reached the limit, or left it (criterion 23)
+        if (receives.current) void loadQueues();
+      }, 150);
       if (e.conversationId && e.conversationId === selected) chatRef.current?.refresh();
       // a CRM edit (08-crm criterion 11) may have renamed the open conversation's contact
       if (e.kind === 'contact' && selected) chatRef.current?.refresh();
     },
-    [loadList, reloadNumbers, selected],
+    [loadList, loadQueues, reloadNumbers, selected],
   );
   useRealtime(onEvent, () => {
     void loadList();
+    void loadQueues();
     chatRef.current?.refresh();
   });
 
@@ -279,6 +330,33 @@ export function Inbox({ me }: { me: Me }) {
                 ))}
               </select>
             )}
+            {offered.length > 0 && (
+              <select aria-label="Fila" value={queue} onChange={(e) => setQueue(e.target.value)}>
+                <option value="">Todas as filas</option>
+                <option value="mine">Minhas filas</option>
+                <option value="none">Sem fila</option>
+                {offered.map((q) => (
+                  <option key={q.id} value={q.id}>
+                    {queueLabel(q, offered, me.companies)}
+                  </option>
+                ))}
+              </select>
+            )}
+            {receivesByTurns(queues) && (
+              <div className="receiving">
+                <Switch
+                  label="Receber conversas"
+                  checked={receiving}
+                  busy={savingReceiving}
+                  onChange={(on) => void toggleReceiving(on)}
+                />
+                <p className="muted" role="status">
+                  {receivingError
+                    ? 'Não foi possível salvar. Tente de novo.'
+                    : fullText(queues, receiving)}
+                </p>
+              </div>
+            )}
           </div>
           {noAccess ? (
             <p className="empty">Sem acesso a nenhuma empresa.</p>
@@ -307,7 +385,7 @@ export function Inbox({ me }: { me: Me }) {
                   }[view]
                 }
               </strong>
-              {view === 'all' && !companyId ? (
+              {view === 'all' && !companyId && !queue ? (
                 numbers?.length === 0 ? (
                   <a href="/numbers">Ver números de WhatsApp</a>
                 ) : (
@@ -319,6 +397,7 @@ export function Inbox({ me }: { me: Me }) {
                   onClick={() => {
                     setView('all');
                     setCompanyId('');
+                    setQueue('');
                   }}
                 >
                   Ver todas as conversas
@@ -347,6 +426,7 @@ export function Inbox({ me }: { me: Me }) {
                     <span className="meta">
                       <span className="tag">{c.company.name}</span>
                       <span>{c.number.label}</span>
+                      {c.queue && <span>· {c.queue.name}</span>}
                       <span>· {c.owner.name ?? STATUS_LABEL[c.status]}</span>
                       {c.unreadCount > 0 && (
                         <span className="unread" title={`${c.unreadCount} não lidas`}>
@@ -372,6 +452,7 @@ export function Inbox({ me }: { me: Me }) {
             key={selected}
             id={selected}
             me={me}
+            queues={queues}
             markRead={markRead}
             onMarkReadChange={setMarkRead}
             botPref={botPref}
@@ -403,6 +484,7 @@ export function Inbox({ me }: { me: Me }) {
 function Chat({
   id,
   me,
+  queues,
   markRead,
   onMarkReadChange,
   botPref,
@@ -414,6 +496,7 @@ function Chat({
 }: {
   id: string;
   me: Me;
+  queues: Queue[];
   markRead: boolean;
   onMarkReadChange: (on: boolean) => void;
   botPref: BotOnResolve;
@@ -434,7 +517,10 @@ function Chat({
   const [text, setText] = useState('');
   const [noteMode, setNoteMode] = useState(false);
   const [replyTo, setReplyTo] = useState<TimelineItem | null>(null);
-  const [transferring, setTransferring] = useState<{ id: string; name: string }[] | null>(null);
+  const [transferring, setTransferring] = useState<{
+    people: { id: string; name: string }[];
+    queues: { id: string; name: string }[];
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [askBot, setAskBot] = useState(false);
   const presence = useChatPresence(id);
@@ -691,7 +777,15 @@ function Chat({
   }
 
   async function openTransfer() {
-    setTransferring(await api<{ id: string; name: string }[]>(`/conversations/${id}/assignees`));
+    setError(null);
+    try {
+      const people = can?.transfer
+        ? await api<{ id: string; name: string }[]>(`/conversations/${id}/assignees`)
+        : [];
+      setTransferring({ people, queues: moveTo });
+    } catch (err) {
+      setError(errorText(err instanceof ApiError ? err.code : undefined));
+    }
   }
 
   // each route keeps its own clientMessageId (32-chat-deals-ids criteria 4-7)
@@ -973,6 +1067,14 @@ function Chat({
   }
 
   const can = detail?.canAct;
+  // 58-inbox-queues criterion 5: the other queues of the company; the same one is "Devolver"
+  const moveTo = can?.queue
+    ? queues.filter(
+        (q) =>
+          q.companyId === detail?.company.id &&
+          !(detail?.status === 'waiting' && q.id === detail.queue?.id),
+      )
+    : [];
   const boxDisabled = recorder !== 'idle' || (!noteMode && (!can?.reply || !!blocked));
   const options: MentionOption[] =
     mention && isGroup && !noteMode ? mentionOptions(people, mention.query) : [];
@@ -1093,7 +1195,8 @@ function Chat({
         primary: true,
       });
     }
-    if (can.transfer) list.push({ label: 'Transferir', run: () => void openTransfer() });
+    if (can.transfer || moveTo.length > 0)
+      list.push({ label: 'Transferir', run: () => void openTransfer() });
     if (can.release) list.push({ label: 'Devolver', run: () => void act('release') });
     if (can.resolve) list.push({ label: 'Resolver', run: resolve });
     return list;
@@ -1179,7 +1282,9 @@ function Chat({
             {typing ? ' · ' : ''}
             {detail.group ? `${participantsLabel(detail.group.size)} · ` : ''}
             {detail.contact?.phone ? `+${detail.contact.phone} · ` : ''}
-            {detail.company.name} · {detail.number.label} <span className="owner">{ownerLine}</span>
+            {detail.company.name} · {detail.number.label}
+            {detail.queue ? ` · Fila ${detail.queue.name}` : ''}{' '}
+            <span className="owner">{ownerLine}</span>
           </div>
           <div className="viewers" role="status">
             {viewing}
@@ -1595,8 +1700,25 @@ function Chat({
       )}
       {transferring && (
         <Modal label="Transferir conversa" onClose={() => setTransferring(null)}>
-          <strong>Transferir para</strong>
-          {transferring
+          {transferring.queues.length > 0 && <strong>Transferir para a fila</strong>}
+          {transferring.queues.map((q) => (
+            <button
+              key={q.id}
+              type="button"
+              onClick={() => {
+                setTransferring(null);
+                void act('queue', { queueId: q.id });
+              }}
+            >
+              {q.name}
+            </button>
+          ))}
+          {can?.transfer && (
+            <strong>
+              {transferring.queues.length > 0 ? 'Transferir para a pessoa' : 'Transferir para'}
+            </strong>
+          )}
+          {transferring.people
             .filter((u) => u.id !== detail.owner.id)
             .map((u) => (
               <button

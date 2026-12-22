@@ -46,6 +46,13 @@ export function eventText(e: TimelineItem['event']): string {
       return `${actor} transferiu para ${e.targetName ?? 'outro atendente'}`;
     case 'release':
       return `${actor} devolveu para a fila`;
+    // 58-inbox-queues criteria 5, 16, 20
+    case 'queue':
+      return `${actor} transferiu para a fila ${e.queueName ?? ''}`;
+    case 'assign':
+      return `${e.targetName ?? 'Alguém'} recebeu a conversa pela fila ${e.queueName ?? ''}`;
+    case 'unattended':
+      return `${e.targetName ?? 'A pessoa'} não abriu a conversa, que voltou para a fila`;
     case 'resolve':
       return `${actor} resolveu a conversa`;
     // 12-bot-resolve criterion 16
@@ -181,6 +188,8 @@ export function errorText(code: string | undefined, ownerName?: string | null): 
       return 'Você não tem permissão para isso.';
     case 'invalid_assignee':
       return 'Essa pessoa não atende esta empresa.';
+    case 'invalid_queue':
+      return 'Essa fila não existe mais. Atualize a página.';
     case 'not_open':
       return 'A conversa não está em atendimento.';
     case 'already_resolved':
