@@ -7,7 +7,7 @@ fix_pass_sha: 18909ed03225dc02795d1dd31ecd963ba060a5cb
 problems were confirmed by a probe: one breaks the reply to Q6, one loses a write that criterion 13 keeps, one leaves part of criterion 12 undone.
 
 How it was checked: the whole diff after 011c0d1 read against the request, the plan's criteria, `## Must never` and `## Answers`, and AD-072,
-AD-073, AD-082 and AD-105 (now AD-106); four throwaway tests on the real Postgres, in a copy of the repository outside it. The screens were judged by
+AD-073, AD-082 and AD-105 (now AD-107); four throwaway tests on the real Postgres, in a copy of the repository outside it. The screens were judged by
 their code only, never opened. The project's own suites and `pnpm e2e` were not run.
 
 ## Findings
