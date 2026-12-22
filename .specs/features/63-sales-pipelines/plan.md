@@ -3,6 +3,10 @@
 **Approved**: 2026-12-22 - product-owner proxy sub-agent: "APPROVE with conditions" - 1 carried by criterion 7, 2 by 4, 3 by 4a, 4 by 18, 5 by 9, 6 by 8, 7 by 9 - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Break the plan:** round 1, fresh sub-agent, 2026-12-22 - critical: 0, high: 6, medium: 6, all fixed - H1 a bot deal lost when its funnel goes while it waits: one resolver in a loop that checks the lock (11, 15); H2 a deferred AI deal dropped after a rename: the funnel's id is kept (18a); H3 an old worker refuses a whole flow with the new key: two merges, readers first (Delivery); H4 which funnel an old step means: precedence written down (15, 16); H5 the AI moves the wrong deal of two with one title: refused, with a way to name it (18); H6 the AI undoes a colleague's move: the deal is read again under its lock (18b); M1 `stage_gone` against `invalid_stage` (Surface); M2 a funnel created before the default one (2); M3 a deal field deleted during a save (14); M4 gone funnel, late answers and the chat link (5, 5a); M5 whose day it is (9); M6 texts (13, side effects)
 
+**Settled mid-build:** the panel's admin actions of Sales became a menu on a phone (guideline 10); creating a deal in another funnel than the one on screen opens that funnel; the flow editor of the first merge already lists the stages of every funnel, so a picked one always has its name - reversible, no criterion changes
+**Side effects check:** audit sentences, tenant isolation, access, error texts, realtime, migration, screens, copy, contact data (`deals.custom_fields`, for `lgpd`), docs, decisions (AD-082) - gaps found and fixed: the audit test reads only literal actions, so `deal_field.*` got its own cases
+**Docs check:** STATE AD-082, decisions, architecture data model, user guide, AGENTS of packages/db, packages/bot-engine and e2e - none left
+
 ## Problem
 
 A company sells in more than one way (new sales, renewals, after-sales), but the panel has one
