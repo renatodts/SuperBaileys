@@ -206,10 +206,8 @@ export function BotReports({ me }: { me: Me }) {
               {report.company.timezone})
             </p>
           )}
-          {!companyId ? (
-            <p className="empty">{tr('reports.noCompaniesToShow')}</p>
-          ) : report === null ? (
-            loading ? (
+          {report === null ? (
+            loading || !companyId ? (
               <p className="empty">{tr('common.loading')}</p>
             ) : (
               <p className="empty">{tr('reports.couldntLoadTheReport')}</p>

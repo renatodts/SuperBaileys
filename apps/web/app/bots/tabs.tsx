@@ -1,10 +1,13 @@
 import { SectionNav } from '@superbaileys/ui';
 import type { ReactNode } from 'react';
+import { lacksCompany } from '../../lib/brand';
 import type { Me } from '../../lib/types';
 import { useT } from '../i18n';
+import { NoCompany } from '../ui';
 
 /**
  * The sections of "Bots" (13-ai-agents criterion 30): flows, AI agents, skills (18-ai-tools), knowledge base (36), MCPs (35), credentials (51), reports (33), transcription (27) and, for masters, connections.
+ * Every section but the agency's connections belongs to a company, so without one it says so.
  * Shown by `SectionNav` beside the page content (41-base-components criterion 11).
  */
 export function BotTabs({
@@ -52,7 +55,7 @@ export function BotTabs({
   ];
   return (
     <SectionNav label={tr('common.bots')} items={tabs} current={current}>
-      {children}
+      {current !== 'connections' && lacksCompany(me) ? <NoCompany /> : children}
     </SectionNav>
   );
 }

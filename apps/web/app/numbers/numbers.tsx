@@ -4,6 +4,7 @@ import { Card, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { accountErrorText } from '../../lib/accounts';
 import type { AgentList } from '../../lib/bots';
+import { lacksCompany } from '../../lib/brand';
 import { ApiError, api } from '../../lib/client';
 import { errorText, numberStatusLabel, timeLabel } from '../../lib/format';
 import {
@@ -24,7 +25,7 @@ import type { Me, NumberItem } from '../../lib/types';
 import { NumbersBanner, TopBar, useNumbers, useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
-import { ErrorLine, Modal, useRunner } from '../ui';
+import { ErrorLine, Modal, NoCompany, useRunner } from '../ui';
 import { Icon } from '../visual';
 
 export function Numbers({ me }: { me: Me }) {
@@ -128,7 +129,9 @@ export function Numbers({ me }: { me: Me }) {
             {error}
           </p>
         )}
-        {failed ? (
+        {lacksCompany(me) ? (
+          <NoCompany />
+        ) : failed ? (
           <p className="empty">{tr('numbers.couldntLoadTheNumbers')}</p>
         ) : numbers === null ? (
           <p className="empty">{tr('common.loading')}</p>

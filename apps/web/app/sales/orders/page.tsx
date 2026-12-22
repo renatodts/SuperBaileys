@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation';
-import { canWork } from '../../../lib/brand';
+import { canWork, lacksCompany } from '../../../lib/brand';
 import { getT, requireMe } from '../../../lib/server';
 import { TopBar } from '../../chrome';
+import { NoCompany } from '../../ui';
 import { Icon } from '../../visual';
 import { CompanyOrders } from './company-orders';
 
@@ -28,11 +29,15 @@ export default async function StoreOrdersPage({
         </p>
         <h1>{tr('orders.storeOrders')}</h1>
         <p className="muted">{tr('orders.about')}</p>
-        <CompanyOrders
-          companies={me.companies}
-          userId={me.user.id}
-          wanted={typeof companyId === 'string' ? companyId : undefined}
-        />
+        {lacksCompany(me) ? (
+          <NoCompany />
+        ) : (
+          <CompanyOrders
+            companies={me.companies}
+            userId={me.user.id}
+            wanted={typeof companyId === 'string' ? companyId : undefined}
+          />
+        )}
       </main>
     </div>
   );
