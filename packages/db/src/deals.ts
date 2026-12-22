@@ -13,6 +13,7 @@ import {
   toDef,
 } from './contacts.js';
 import { dealProducts, hasDealItems } from './deal-items.js';
+import { termChanges, termsOf, termsOnStatus } from './deal-terms.js';
 import { parseFieldValue, sameValue } from './field-values.js';
 import { type Actor, InboxError, listCompanyAssignees } from './inbox.js';
 import {
@@ -558,9 +559,16 @@ const dealFieldRows = (tx: Tx, companyId: string) =>
 /** `GET /deals/:id` (criteria 14, 32). */
 export async function getDeal(tx: Tx, actor: Actor, id: string) {
   const [row] = await tx.execute<
-    DealRow & { created_at: string | Date; custom_fields: unknown }
+    DealRow & {
+      created_at: string | Date;
+      custom_fields: unknown;
+      discount_cents: string | number;
+      shipping_cents: string | number | null;
+      received_cents: string | number | null;
+    }
   >(sql`
     select ${DEAL_COLUMNS}, d.created_at, d.lost_reason, d.company_id, d.custom_fields,
+      d.discount_cents, d.shipping_cents, d.received_cents,
       co.name as company_name
     from ${DEAL_FROM}
     where d.id = ${id}::uuid
@@ -583,7 +591,13 @@ export async function getDeal(tx: Tx, actor: Actor, id: string) {
     pipelines: funnels,
     fields: row.custom_fields as Record<string, unknown>,
     // 69-store-products: from the database alone, the store is read apart (criterion 20)
-    products: await dealProducts(tx, companyId, id),
+    products: await dealProducts(tx, actor, {
+      id,
+      companyId,
+      discountCents: Number(row.discount_cents),
+      shippingCents: row.shipping_cents === null ? null : Number(row.shipping_cents),
+      receivedCents: row.received_cents === null ? null : Number(row.received_cents),
+    }),
     definitions: (await dealFieldRows(tx, companyId)).map((f) => toDef(f)),
     canManage: canManageCrm(actor, companyId),
     assignees,
@@ -757,6 +771,18 @@ export async function updateDeal(
       action: 'deal.status',
       detail: { from: d.status, to: patch.status, ...(reason ? { reason } : {}) },
     });
+    // 70-store-sale-link: what winning or reopening does to a deal with products
+    const after = await termsOnStatus(tx, d, patch.status);
+    if (after) {
+      Object.assign(set, after);
+      const terms = termChanges(termsOf(d), termsOf({ ...d, ...after }));
+      const valueCents = { from: d.valueCents, to: after.valueCents };
+      if (Object.keys(terms).length) {
+        rows.push({ action: 'deal.terms', detail: { changes: terms, valueCents } });
+      } else if (valueCents.from !== valueCents.to) {
+        rows.push({ action: 'deal.update', detail: { changes: { valueCents } } });
+      }
+    }
   } else if (reason !== undefined && reason !== d.lostReason) {
     set.lostReason = reason;
     rows.push({
