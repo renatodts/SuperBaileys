@@ -44,3 +44,7 @@ the bubble, AI context of deleted messages.
 | 5   | low      | a 13th answer was left out without a word                                         | no field beyond 12                                                                         |
 | 6   | low      | focus after a send went to the poll button                                        | the message box                                                                            |
 | 7   | low      | no tests for a refusal by the api, another owner, or an id already used by a text | added; the group rules are the ones every reply shares (`packages/db/test/groups.test.ts`) |
+
+Seen while testing, not part of this feature: `components.spec.ts` "reorders contact fields" failed twice in
+local full runs and passed 12 of 12 alone, on this branch and on `main`. It presses Space while the
+previous move is still being saved, and the list takes one move at a time.
