@@ -24,8 +24,17 @@ import {
 } from './deal-terms.js';
 import { LOST_REASON_MAX } from './deals.js';
 import { InboxError } from './inbox.js';
+import { jidDigits, phoneKey } from './phone.js';
 import type { DealChanged } from './pipelines.js';
-import { dealItems, dealSales, deals, storeContacts, storeRequests, stores } from './schema.js';
+import {
+  contacts,
+  dealItems,
+  dealSales,
+  deals,
+  storeContacts,
+  storeRequests,
+  stores,
+} from './schema.js';
 import { type StoreToReceive, saleOrderState } from './store-orders.js';
 import { patience, TRY_NOW } from './store-outbox.js';
 import {
@@ -33,6 +42,7 @@ import {
   contactByPhone,
   contactsByEmail,
   createBuyer,
+  emailFields,
   fillContact,
   lockContacts,
   storeLabel,
@@ -138,7 +148,9 @@ export async function planSale(
   cipher: AuthCipher,
   seen: StoreToReceive,
   { data }: StoreSaleRequest,
+  o: { until: number },
 ): Promise<AppliedSale | { kind: 'read'; store: StoreToRead }> {
+  await patience(tx, o.until);
   const [s] = await tx.select().from(stores).where(eq(stores.id, seen.id));
   if (!s?.active || s.revision !== seen.revision) throw new InboxError(503, 'store_changed');
   const known = await knownSale(tx, s, data.requestId);
@@ -161,10 +173,12 @@ export async function applySale(
   snap: StoreSnapshot,
   o: { until: number },
 ): Promise<AppliedSale | RefusedSale> {
-  await patience(tx, o.until);
+  const wait = () => patience(tx, o.until);
+  await wait();
   const s = await holdStore(tx, seen);
-  await patience(tx, o.until);
+  await wait();
   await lockContacts(tx, s.companyId);
+  await wait();
   const known = await knownSale(tx, s, data.requestId);
   if (known) return known;
   assertSending(s);
@@ -178,6 +192,7 @@ export async function applySale(
     const terms = termsFor(items, data, snap);
     const who = await buyerOf(tx, s, data.contact);
     createdContact = who.created;
+    await wait();
     const { agencyId, companyId } = s;
     const made = await createWonDeal(tx, by, {
       agencyId,
@@ -189,7 +204,7 @@ export async function applySale(
     });
     dealId = made.dealId;
     changed = made;
-    await patience(tx, o.until);
+    await wait();
     await writeVersion(tx);
     await tx
       .update(dealSales)
@@ -197,8 +212,7 @@ export async function applySale(
       .set({ requestId: data.requestId, triedAt: sql`clock_timestamp()` })
       .where(eq(dealSales.dealId, dealId));
   } else {
-    await patience(tx, o.until);
-    const { d, r } = await saleOf(tx, s, data.saleId, true);
+    const { d, r } = await saleOf(tx, s, data.saleId, wait);
     const deal = await assertChangeable(tx, d, r);
     const version = data.saleVersion ?? 0;
     if (version > r.version) {
@@ -207,7 +221,13 @@ export async function applySale(
       const above = version + 1;
       await tx
         .update(dealSales)
-        .set({ ...TRY_NOW, version: above, changedVersion: above, messageId: randomUUID() })
+        .set({
+          ...TRY_NOW,
+          version: above,
+          changedVersion: above,
+          messageId: randomUUID(),
+          triedAt: r.triedAt ?? sql`clock_timestamp()`,
+        })
         .where(eq(dealSales.dealId, r.dealId));
       return { kind: 'refused', code: 'sale_changed' };
     }
@@ -215,9 +235,10 @@ export async function applySale(
     const rows = await itemRows(tx, deal.id);
     const items = priced(rows, data, snap);
     const terms = termsFor(items, data, snap);
+    await wait();
     await fillBuyer(tx, s, deal, data.contact);
     await changeDeal(tx, by, deal, rows, items, terms);
-    await patience(tx, o.until);
+    await wait();
     await writeVersion(tx);
     const [now] = await tx.select().from(dealSales).where(eq(dealSales.dealId, deal.id));
     await tx
@@ -275,8 +296,7 @@ export async function applyLoss(
   await lockContacts(tx, s.companyId);
   const meanwhile = await known();
   if (meanwhile) return meanwhile;
-  await patience(tx, o.until);
-  const { d, r } = await saleOf(tx, s, data.saleId, true);
+  const { d, r } = await saleOf(tx, s, data.saleId, () => patience(tx, o.until));
   await keepRequest(tx, s, data, 'loss', r.dealId);
   if (!d || d.status === 'lost') return { known: false, dealId: r.dealId, changed: null };
   const by = askedBy(s, data);
@@ -302,7 +322,8 @@ export async function applyLoss(
     .update(deals)
     .set({
       status: 'lost',
-      closedAt: sql`clock_timestamp()`,
+      // the time of the request's row: the page tells this end from a later one (criterion 10)
+      closedAt: sql`now()`,
       lostReason: reason,
       ...(rows.length ? { valueCents: saleValue(sumOfItems(rows), d) } : {}),
       updatedAt: new Date(),
@@ -331,14 +352,17 @@ const askedBy = (s: StoreRow, data: { requestedBy: string }) => ({
   name: `${data.requestedBy} (${storeLabel(s)})`,
 });
 
-async function saleOf(tx: Tx, s: StoreRow, saleId: string, lock = false) {
+/** `lock` runs before each lock; absent, the sale is only looked at. */
+async function saleOf(tx: Tx, s: StoreRow, saleId: string, lock?: () => Promise<void>) {
   if (!UUID.test(saleId)) throw refused('sale_not_found', 'data.saleId');
   const deal = tx
     .select()
     .from(deals)
     .where(and(eq(deals.id, saleId), eq(deals.companyId, s.companyId)));
+  await lock?.();
   const [d] = lock ? await deal.for('update') : await deal;
   if (lock) {
+    await lock();
     await tx
       .select({ id: dealSales.dealId })
       .from(dealSales)
@@ -512,13 +536,27 @@ async function buyerOf(tx: Tx, s: StoreRow, c: Person): Promise<{ id: string; cr
     if (two && !phone) throw refused('ambiguous_contact', 'data.contact.email');
     if (one && !two) id = one;
   }
-  if (!id) return { id: await createBuyer(tx, s, { ...c, phone }), created: true };
+  if (!id) {
+    // an address the company's field does not take says nobody
+    const known = phone || c.name || Object.keys(await emailFields(tx, s, c.email)).length;
+    if (!known) throw refused('invalid', c.email ? 'data.contact.email' : 'data.contact');
+    return { id: await createBuyer(tx, s, { ...c, phone }), created: true };
+  }
   await fillContact(tx, s, id, { ...c, phone });
   return { id, created: false };
 }
 
 /** The buyer of a sale never changes; what the request says of somebody else is not written on them. */
 async function fillBuyer(tx: Tx, s: StoreRow, d: DealRow, c: Person): Promise<void> {
-  if (c.id && (await contactById(tx, s.companyId, c.id)) !== d.contactId) return;
-  await fillContact(tx, s, d.contactId, { ...c, phone: storePhone(c.whatsapp) });
+  const phone = storePhone(c.whatsapp);
+  if (c.id) {
+    if ((await contactById(tx, s.companyId, c.id)) !== d.contactId) return;
+  } else if (phone) {
+    const [buyer] = await tx.select().from(contacts).where(eq(contacts.id, d.contactId));
+    const theirs = buyer?.phone ?? jidDigits(buyer?.jid);
+    if (theirs && phoneKey(theirs) !== phoneKey(phone)) return;
+    const holder = await contactByPhone(tx, s.companyId, phone);
+    if (holder && holder !== d.contactId) return;
+  }
+  await fillContact(tx, s, d.contactId, { ...c, phone });
 }

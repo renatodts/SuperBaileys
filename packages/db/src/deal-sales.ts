@@ -51,7 +51,7 @@ import type { AuthCipher } from './wa-crypto.js';
 
 // A won deal in the company's store (70-store-sale-link S3 and S4, AD-089). The trigger
 // `track_deal_sale` writes what must be told; here it is taken, sent, answered and shown. Locks: the
-// deal, then its sale; the store before both, or shared after the deal.
+// deal, then its sale; the store, shared, before both or between them.
 // The link is a key: only `dealSale` and `sendSaleLink` open it, and nothing here logs it.
 
 type SaleRow = typeof dealSales.$inferSelect;
@@ -641,8 +641,15 @@ export async function dealSale(
   const asked = await tx
     .select({ kind: storeRequests.kind, by: storeRequests.requestedBy })
     .from(storeRequests)
-    .where(and(eq(storeRequests.dealId, dealId), inArray(storeRequests.kind, ['create', 'loss'])))
-    .orderBy(desc(storeRequests.createdAt), desc(storeRequests.id));
+    .innerJoin(deals, eq(deals.id, storeRequests.dealId))
+    .where(
+      and(
+        eq(storeRequests.dealId, dealId),
+        // the request that ended it is of the same moment; another end is somebody else's
+        sql`(${storeRequests.kind} = 'create' or (${storeRequests.kind} = 'loss'
+          and ${deals.status} = 'lost' and ${deals.closedAt} = ${storeRequests.createdAt}))`,
+      ),
+    );
   const askedTo = (kind: string) => asked.find((a) => a.kind === kind)?.by ?? null;
   // a sale the store was never asked about waits like the others while the store is held (19)
   const held = !settledOf(r) && !!s?.holdUntil && s.holdUntil > new Date();
@@ -664,7 +671,7 @@ export async function dealSale(
       : null;
   return {
     won: r.won,
-    asked: { created: askedTo('create'), lost: d.status === 'lost' ? askedTo('loss') : null },
+    asked: { created: askedTo('create'), lost: askedTo('loss') },
     status,
     code,
     field: r.field,
@@ -760,11 +767,17 @@ export async function renewSale(tx: Tx, actor: Actor, dealId: string): Promise<D
   return changedOf(d);
 }
 
-/** "Try again" of a deal that was given up (criterion 14): the store stops being waited for too. */
-export async function retrySale(tx: Tx, actor: Actor, dealId: string): Promise<DealChanged> {
-  // the store before the deal, as a request of its panel takes them (79-store-sales)
+/**
+ * The store of a deal stops being waited for. In a transaction of its own, before `retrySale`: a deal may be
+ * locked before its store, or after it (79-store-sales), only while nobody changes the store.
+ */
+export async function stopWaiting(tx: Tx, actor: Actor, dealId: string): Promise<void> {
   const { companyId } = await dealOf(tx, actor, dealId);
   await tx.update(stores).set(NO_HOLD).where(eq(stores.companyId, companyId));
+}
+
+/** "Try again" of a deal that was given up (criterion 14), after `stopWaiting`. */
+export async function retrySale(tx: Tx, actor: Actor, dealId: string): Promise<DealChanged> {
   const { d, r } = await lockSale(tx, actor, dealId);
   if (!r || settledOf(r) || r.nextAt !== null) throw new InboxError(409, 'cannot_retry');
   await tx.update(dealSales).set(TRY_NOW).where(eq(dealSales.dealId, dealId));

@@ -7,6 +7,7 @@ import {
   retrySale,
   saleToRefresh,
   sendSaleLink,
+  stopWaiting,
 } from '@superbaileys/db';
 import { enqueueSend } from '@superbaileys/shared';
 import { readSale } from '@superbaileys/store';
@@ -89,6 +90,7 @@ export function registerSaleRoutes(
     '/deals/:id/sale/retry',
     authed(async (req, _reply, auth) => {
       const id = idParam(req);
+      await scoped(auth, (tx) => stopWaiting(tx, auth.actor, id));
       const ch = await scoped(auth, async (tx) => {
         const done = await retrySale(tx, auth.actor, id);
         await limit('retry', done.companyId, SALE_RETRIES_PER_MINUTE);

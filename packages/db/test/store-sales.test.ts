@@ -7,7 +7,14 @@ import {
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { titleOfItems } from '../src/deal-create.js';
-import { applySaleAnswer, claimSale, dealSale, renewSale, retrySale } from '../src/deal-sales.js';
+import {
+  applySaleAnswer,
+  claimSale,
+  dealSale,
+  renewSale,
+  retrySale,
+  stopWaiting,
+} from '../src/deal-sales.js';
 import { dealActivity, updateDeal } from '../src/deals.js';
 import {
   auditLog,
@@ -83,10 +90,10 @@ const seen = () =>
 async function ask(d: Data, o: { until?: number } = {}) {
   const request = read('sale.requested', d) as StoreSaleRequest;
   const s = await seen();
-  const plan = await f.inX((tx) => planSale(tx, cipher, s, request));
+  const until = o.until ?? Date.now() + 5000;
+  const plan = await f.inX((tx) => planSale(tx, cipher, s, request, { until: Date.now() + 5000 }));
   if (plan.kind === 'done') return plan;
   const snap = { store: plan.store, limits, products };
-  const until = o.until ?? Date.now() + 5000;
   return f.inX((tx) => applySale(tx, s, request, snap, { until }));
 }
 async function done(d: Data) {
@@ -247,8 +254,11 @@ describe('a new sale', () => {
     await expect(ask(of({ email: 'a@x.test' }))).rejects.toMatchObject(
       code('invalid', 'data.contact.email'),
     );
-    await nothing();
     await f.setStore({ emailField: 'mail' });
+    await expect(ask(of({ email: 'not one' }))).rejects.toMatchObject(
+      code('invalid', 'data.contact.email'),
+    );
+    await nothing();
     await f.contact({ customFields: { mail: 'a@x.test' } });
     await f.contact({ customFields: { mail: 'a@x.test' } });
     await expect(ask(of({ email: 'a@x.test' }))).rejects.toMatchObject(code('ambiguous_contact'));
@@ -439,6 +449,10 @@ describe('a change of a sale', () => {
     const rows = await all();
     expect(rows.contacts.find((c) => c.id === ana)?.customFields).toEqual({});
     expect(rows.contacts.find((c) => c.id === bruno)?.customFields).toEqual({});
+    // a phone that is not hers says the same, with or without a contact that has it
+    const other = { id: null, name: 'B', whatsapp: '5548999992222', email: 'b@x.test' };
+    await done(change(dealId, 1, { contact: other }));
+    expect((await all()).contacts.find((c) => c.id === ana)?.customFields).toEqual({});
     const r = await done(change(dealId, 1, { contact: { ...person, email: 'ana@x.test' } }));
     expect(r.sale.contact).toMatchObject({ id: ana, name: 'Ana', email: 'ana@x.test' });
   });
@@ -515,7 +529,9 @@ describe('a change of a sale', () => {
       const version = (await f.sale(dealId))?.version ?? 0;
       const [a, b] = await Promise.allSettled([
         ask(change(dealId, version)),
-        f.inX((tx) => retrySale(tx, f.admin, dealId)),
+        f
+          .inX((tx) => stopWaiting(tx, f.admin, dealId))
+          .then(() => f.inX((tx) => retrySale(tx, f.admin, dealId))),
       ]);
       expect(a.status).toBe('fulfilled');
       if (b.status === 'rejected') expect(b.reason).toMatchObject({ code: 'cannot_retry' });
@@ -574,6 +590,13 @@ describe('the end of a sale', () => {
     expect(page?.asked).toEqual({ created: 'Bia', lost: null });
     const lost = await f.inX((tx) => dealSale(tx, f.admin, cipher, dealId));
     expect(lost?.asked).toEqual({ created: null, lost: 'Bia' });
+    // ended by somebody here, whatever the store asked before or after it
+    await f.inX((tx) => updateDeal(tx, f.admin, dealId, { status: 'open' }));
+    await lose(dealId);
+    await f.inX((tx) => updateDeal(tx, f.admin, dealId, { status: 'lost' }));
+    await lose(dealId);
+    const ours = await f.inX((tx) => dealSale(tx, f.admin, cipher, dealId));
+    expect(ours?.asked).toEqual({ created: null, lost: null });
   });
 });
 

@@ -363,8 +363,10 @@ describe('a sale the store asks for (79-store-sales)', () => {
 
   it('writes nothing while the store does not answer (9)', async () => {
     const d = newSale();
-    sim.state.fault = 500;
-    expect(await sale(d)).toEqual({ status: 503, body: { error: 'store_unavailable' } });
+    for (const fault of [500, 'silent', 'garbage'] as const) {
+      sim.state.fault = fault;
+      expect(await sale(d)).toEqual({ status: 503, body: { error: 'store_unavailable' } });
+    }
     const left = await withSystem(owner.db, async (tx) => [
       ...(await tx.select().from(schema.contacts)),
       ...(await tx.select().from(schema.storeRequests)),

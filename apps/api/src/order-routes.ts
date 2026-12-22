@@ -247,7 +247,8 @@ export function registerOrderRoutes(
           };
 
           if (request.type === 'sale.requested') {
-            const client = { mode: c.mode, simHosts: c.simHosts };
+            const { mode, simHosts, timeoutMs } = c;
+            const client = { mode, simHosts, ...(timeoutMs === undefined ? {} : { timeoutMs }) };
             let r: Awaited<ReturnType<typeof saleRequested>>;
             try {
               r = await saleRequested(ask, { cipher: c.cipher, client }, request);

@@ -24,7 +24,7 @@ tables in the tests.
 **Docs check:** `store-contract.md` (new section, `renewedAt`, `requestId`, simulated store), `user-guide.md` (new section), `decisions.md`, STATE,
 the AGENTS of db and e2e.
 
-**Review:** pending
+**Review:** `review.md`, seven findings, none critical or high; six fixed, one accepted.
 
 ## Problem
 
