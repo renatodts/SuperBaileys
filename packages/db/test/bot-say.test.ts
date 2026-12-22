@@ -195,7 +195,7 @@ beforeEach(async () => {
   );
 });
 
-function inbound(text: string): InboundMessage {
+function inbound(text: string, over: Partial<InboundMessage> = {}): InboundMessage {
   return {
     agencyId: id.agency,
     companyId: id.x,
@@ -207,11 +207,12 @@ function inbound(text: string): InboundMessage {
     timestamp: Math.floor(Date.now() / 1000),
     kind: 'text',
     text,
+    ...over,
   };
 }
 
-async function customer(text: string) {
-  const e = inbound(text);
+async function customer(text: string, over: Partial<InboundMessage> = {}) {
+  const e = inbound(text, over);
   await ingestInbound(app.db, e);
   return { e, out: await botOnInbound(app.db, { ...e }) };
 }
@@ -500,6 +501,19 @@ describe('S2: a person or a switch stops a planned reply (criteria 9-12a)', () =
       }),
     );
     expect((await botSayStep(app.db, say(c, m.id, 'send'))).kind).toBe('cancelled');
+  });
+
+  it('an automatic reply after the plan lets it leave (67, criteria 3, 4)', async () => {
+    await customer('oi');
+    const c = await conv();
+    const [m] = planned(await botMessages(c.id));
+    if (!m) throw new Error('no plan');
+    await customer('Obrigado pelo contato!', {
+      fromMe: true,
+      automatic: true,
+      timestamp: Math.floor(Date.now() / 1000) + 2,
+    });
+    expect((await botSayStep(app.db, say(c, m.id, 'send'))).kind).not.toBe('cancelled');
   });
 
   it('a send step far past its time fails the message as expired (criterion 12a)', async () => {

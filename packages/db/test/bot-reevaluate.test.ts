@@ -422,6 +422,19 @@ describe('S2: a customer message re-evaluates a planned AI reply (6-9)', () => {
     expect(p.kind).toBe('call');
   });
 
+  it('the AI reads an automatic greeting before the words it answers (67, criterion 5)', async () => {
+    await customer('oi');
+    await ingestInbound(app.db, {
+      ...inbound('Obrigado pelo contato!'),
+      fromMe: true,
+      automatic: true,
+      timestamp: Math.floor(Date.now() / 1000) + 1,
+    });
+    const c = await conv();
+    const ctx = await inX((tx) => contextOf(tx, c.id));
+    expect(ctx.slice(-2).map((m) => m.text)).toEqual(['Obrigado pelo contato!', 'oi']);
+  });
+
   it('after a message left, the customer message waits for the commit instead (7)', async () => {
     await aiAnswers('quero comprar', {
       choice: {

@@ -116,6 +116,7 @@ export const inbox = {
   transferToTheQueue: 'Transfer to the queue',
   internalNote2: 'Internal note ·',
   sentFromThePhone: 'Sent from the phone',
+  automaticReply: 'WhatsApp automatic reply',
   edited: 'edited',
   transcribing: 'Transcribing…',
   seeMore: 'See more',

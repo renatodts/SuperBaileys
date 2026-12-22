@@ -1,5 +1,6 @@
 import { and, asc, count, eq, inArray, isNotNull, lte, ne, notInArray, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
+import { notAutomatic } from './automatic.js';
 import { SAY_OVERDUE_MS } from './bot-say.js';
 import type { Db, Tx } from './client.js';
 import { assertCanManage, assertMember, CONTROL_CHARS } from './contacts.js';
@@ -599,7 +600,7 @@ async function giveNext(
       -- answered on the business phone (criterion 21)
       and coalesce((
         select m.author_type <> 'phone' from messages m
-        where m.conversation_id = c.id and m.direction <> 'internal'
+        where m.conversation_id = c.id and m.direction <> 'internal' and ${notAutomatic(sql`m.payload`)}
         order by m.created_at desc, m.id desc limit 1), true)
     order by c.last_message_at, c.id
     limit 1 for update of c skip locked`);

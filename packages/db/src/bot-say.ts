@@ -1,4 +1,5 @@
 import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { notAutomatic } from './automatic.js';
 import { type BotOutcome, type BotSend, none, owedSchedule } from './bot.js';
 import { commitPending, dropPending, mcpOwedOf, pendingOf } from './bot-pending.js';
 import type { Db, Tx } from './client.js';
@@ -273,6 +274,7 @@ async function guard(
         eq(messages.conversationId, c.id),
         eq(messages.direction, 'out'),
         inArray(messages.authorType, ['user', 'phone']),
+        notAutomatic(),
         gt(messages.createdAt, new Date(plan.plannedAt)),
       ),
     )
