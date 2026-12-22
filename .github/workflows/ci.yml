@@ -2,7 +2,7 @@
 # (v1.2.3) to production. Pull requests use pr.yml. A manual run only tests, except on main, where it
 # also deploys dev.
 # Where jobs run (AD-091): the repository variables CI_RUNNER and DEPLOY_RUNNER name a self-hosted
-# runner; without them, and always for production, GitHub's own machines. docs/self-hosted-runner.md
+# runner, for production too; without them, GitHub's own machines. docs/self-hosted-runner.md
 name: ci
 on:
   push:
@@ -158,8 +158,7 @@ jobs:
   deploy-production:
     needs: [verify, e2e]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    # Always a fresh GitHub machine: any branch can run code on a self-hosted one (AD-091).
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 45
     concurrency:
       group: deploy-production
@@ -198,7 +197,7 @@ jobs:
   release:
     needs: [deploy-production]
     if: needs.deploy-production.outputs.deployed == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: write
@@ -209,8 +208,17 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "The release $TAG already exists."
-          else
-            gh release create "$TAG" --verify-tag --generate-notes --title "$TAG"
-          fi
+          # curl and jq: the self-hosted runner has no gh
+          api() { curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
+          url="$GITHUB_API_URL/repos/$GH_REPO/releases"
+          code=$(api -o /dev/null -w '%{http_code}' "$url/tags/$TAG")
+          case "$code" in
+            200) echo "The release $TAG already exists." ;;
+            404)
+              api --fail-with-body -o release.json -X POST "$url" \
+                -d "$(jq -n --arg tag "$TAG" '{tag_name: $tag, name: $tag, generate_release_notes: true}')" ||
+                { echo "::error::the release was not created: $(jq -r '.message // empty' release.json)"; exit 1; }
+              jq -r .html_url release.json
+              ;;
+            *) echo "::error::reading the release answered HTTP $code"; exit 1 ;;
+          esac
