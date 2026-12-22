@@ -6,20 +6,20 @@ import {
   type AgentDetail,
   botErrorText,
   cleanFlow,
-  ENTRY_LABEL,
   type EntryMode,
+  entryLabels,
   type Flow,
-  HOURS_FORMAT_TEXT,
-  PROBLEM_TEXT,
+  hoursFormatText,
   type Problem,
   parseKeywords,
   parseRanges,
+  problemTexts,
   RANGES_MAX,
   rangeError,
   type SimState,
   type Step,
   unreachableSteps,
-  WEEKDAYS,
+  weekdays,
 } from '../../../lib/bots';
 import type { Preview, PreviewItem } from '../../../lib/builder';
 import {
@@ -36,11 +36,13 @@ import {
 import { ApiError, api } from '../../../lib/client';
 import type { Credential } from '../../../lib/credentials';
 import type { FieldDef, TagDef } from '../../../lib/crm';
+import type { Translate } from '../../../lib/i18n';
 import { type Funnel, stageNames } from '../../../lib/sales';
 import type { Me } from '../../../lib/types';
 import { deletedWithFlow, type Webhook } from '../../../lib/webhooks';
 import { TopBar } from '../../chrome';
-import { ConfirmButton, ErrorLine } from '../../ui';
+import { useT } from '../../i18n';
+import { ConfirmButton, ErrorLine, Hint } from '../../ui';
 import { Icon } from '../../visual';
 import { BuilderButton, BuilderHost, ProposalBoard } from '../builder';
 import type { Choice } from './ai-step';
@@ -66,15 +68,15 @@ interface Draft {
   positions: Positions;
 }
 
-function draftOf(a: AgentDetail): Draft {
+function draftOf(tr: Translate, a: AgentDetail): Draft {
   return {
     name: a.name,
     flow: structuredClone(a.flow),
-    positions: positionsFor(a.flow, a.layout),
+    positions: positionsFor(tr, a.flow, a.layout),
     mode: a.entry.mode,
     minutes: String(a.entry.minutes ?? 5),
     timezone: a.entry.timezone,
-    hours: Object.fromEntries(WEEKDAYS.map((d) => [d.key, a.entry.hours[d.key] ?? []])),
+    hours: Object.fromEntries(weekdays(tr).map((d) => [d.key, a.entry.hours[d.key] ?? []])),
     maxMessages: String(a.maxMessages),
     reentryHours: String(a.reentryHours),
     simulate: a.simulate.on,
@@ -92,6 +94,7 @@ const orderedIds = (flow: Flow) => [
 
 /** The agent's page (11-bot criteria 3-6, 23, 32-34): settings, where it is in use, the flow and "Testar". */
 export function AgentEditor({ me, id }: { me: Me; id: string }) {
+  const tr = useT();
   const [agent, setAgent] = useState<AgentDetail | null>(null);
   const [failed, setFailed] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -133,7 +136,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     try {
       const a = await api<AgentDetail>(`/bot-agents/${id}`);
       setAgent(a);
-      const d = draftOf(a);
+      const d = draftOf(tr, a);
       setDraft(d);
       setSaved(d);
       savedLayout.current = layoutOf(d.flow, d.positions);
@@ -165,7 +168,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     } catch {
       setFailed(true);
     }
-  }, [id]);
+  }, [id, tr]);
 
   useEffect(() => {
     void load();
@@ -179,9 +182,9 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const hoursProblem = useMemo(
     () =>
       draft
-        ? WEEKDAYS.some((d) => parseRanges((draft.hours[d.key] ?? []).join(',')) === null)
+        ? weekdays(tr).some((d) => parseRanges((draft.hours[d.key] ?? []).join(',')) === null)
         : false,
-    [draft],
+    [draft, tr],
   );
 
   if (failed) {
@@ -189,7 +192,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       <div className="app">
         <TopBar me={me} current="bots" />
         <main className="page">
-          <p className="empty">Não foi possível carregar o agente.</p>
+          <p className="empty">{tr('flow.couldntLoadTheAgent')}</p>
         </main>
       </div>
     );
@@ -199,7 +202,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       <div className="app">
         <TopBar me={me} current="bots" />
         <main className="page">
-          <p className="empty">Carregando…</p>
+          <p className="empty">{tr('common.loading')}</p>
         </main>
       </div>
     );
@@ -234,7 +237,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       if (err instanceof ApiError && err.code === 'invalid_flow') {
         setProblems((err.body.problems as Problem[] | undefined) ?? []);
       }
-      setError(botErrorText(err instanceof ApiError ? err.code : undefined));
+      setError(botErrorText(tr, err instanceof ApiError ? err.code : undefined));
     } finally {
       setBusy(false);
     }
@@ -243,10 +246,10 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   async function save() {
     if (!draft) return;
     const hours: Record<string, string[]> = {};
-    for (const d of WEEKDAYS) {
+    for (const d of weekdays(tr)) {
       const r = parseRanges((draft.hours[d.key] ?? []).join(','));
       if (r === null) {
-        setError(HOURS_FORMAT_TEXT);
+        setError(hoursFormatText(tr));
         return;
       }
       if (r.length > 0) hours[d.key] = r;
@@ -288,7 +291,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setSaved(draft);
       const a = await api<AgentDetail>(`/bot-agents/${id}`);
       setAgent(a);
-    }, 'Salvo.');
+    }, tr('common.saved'));
   }
 
   async function setActive(active: boolean) {
@@ -297,7 +300,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
         await api(`/bot-agents/${id}`, { method: 'PATCH', body: { active } });
         setAgent({ ...agent, active } as AgentDetail);
       },
-      active ? 'Agente ativado.' : 'Agente desativado.',
+      active ? tr('flow.agentTurnedOn') : tr('flow.agentTurnedOff'),
     );
   }
 
@@ -305,7 +308,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     await run(async () => {
       await api(`/bot-agents/${id}`, { method: 'DELETE' });
       window.location.href = '/bots';
-    }, 'Excluído.');
+    }, tr('flow.deleted'));
   }
 
   const ids = orderedIds(draft.flow);
@@ -318,7 +321,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     stages: stageNames(funnels),
     pipelines: nameOf(funnels.length > 1 ? funnels : funnels.map((p) => ({ ...p, name: '' }))),
   };
-  const light = testPath.length ? pathLight(draft.flow, testPath) : null;
+  const light = testPath.length ? pathLight(tr, draft.flow, testPath) : null;
   const waiting = waitingStep(draft.flow, testState);
   const orphans = unreachableSteps(draft.flow);
   const canManage = agent.canManage;
@@ -335,14 +338,14 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       <TopBar me={me} current="bots" />
       <main className="page bot-editor">
         <a className="back-link" href="/bots">
-          <Icon name="back" size={16} /> Bots
+          <Icon name="back" size={16} /> {tr('common.bots')}
         </a>
         <div className="sales-head">
           <div>
             <h1>{agent.name}</h1>
             <p className="muted">
               <span className={agent.active ? 'badge' : 'badge neutral'}>
-                {agent.active ? 'Ativo' : 'Inativo'}
+                {agent.active ? tr('common.active') : tr('common.inactive')}
               </span>
             </p>
           </div>
@@ -356,13 +359,13 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 }}
               />
               <Switch
-                label="Ativo"
+                label={tr('common.active')}
                 checked={agent.active}
                 busy={busy}
                 onChange={(next) => void setActive(next)}
               />
               <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
-                Salvar
+                {tr('common.save')}
               </button>
             </div>
           )}
@@ -401,11 +404,11 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
             </p>
           )}
 
-          <section className="bot-box" aria-label="Configuração">
-            <h2>Configuração</h2>
+          <section className="bot-box" aria-label={tr('flow.settings')}>
+            <h2>{tr('flow.settings')}</h2>
             <div className="bot-grid">
               <label>
-                Nome
+                {tr('common.name')}
                 <input
                   value={draft.name}
                   maxLength={60}
@@ -413,21 +416,21 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 />
               </label>
               <label>
-                Quando entra
+                {tr('flow.whenItStepsIn')}
                 <select
                   value={draft.mode}
                   onChange={(e) => set({ mode: e.target.value as EntryMode })}
                 >
-                  {(Object.keys(ENTRY_LABEL) as EntryMode[]).map((m) => (
+                  {(Object.keys(entryLabels(tr)) as EntryMode[]).map((m) => (
                     <option key={m} value={m}>
-                      {ENTRY_LABEL[m]}
+                      {entryLabels(tr)[m]}
                     </option>
                   ))}
                 </select>
               </label>
               {draft.mode === 'after_minutes' && (
                 <label>
-                  Minutos sem resposta
+                  {tr('flow.minutesWithoutAReply')}
                   <input
                     type="number"
                     min={1}
@@ -438,7 +441,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 </label>
               )}
               <label>
-                Limite de mensagens do bot por atendimento
+                {tr('flow.botMessageLimitPerService')}
                 <input
                   type="number"
                   min={1}
@@ -448,7 +451,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 />
               </label>
               <label>
-                Voltar a atender depois de (horas)
+                {tr('flow.answerAgainAfter')}
                 <input
                   type="number"
                   min={1}
@@ -459,27 +462,25 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                   aria-describedby="reentry-help"
                 />
                 <small id="reentry-help" className="muted">
-                  Depois que o bot termina um atendimento, ele só volta a atender a mesma conversa
-                  após esse tempo.
+                  {tr('flow.inHoursAfterTheBotFinishes')}
                 </small>
               </label>
               <div className="wide simulate">
                 <Switch
-                  label="Simular atendente"
+                  label={tr('flow.simulateAnAttendant')}
                   checked={draft.simulate}
                   onChange={(next) => set({ simulate: next })}
                   describedBy="simulate-help"
                 />
                 <small id="simulate-help" className="muted">
-                  Responde com uma pausa e mostra “digitando…” antes de cada mensagem, como uma
-                  pessoa. Enquanto digita, o número aparece online e o celular pode não receber
-                  notificações por alguns segundos.
+                  {tr('flow.answersAfterAPauseAndShows')}
                 </small>
                 {draft.simulate && (
                   <div className="simulate-range">
                     <label>
-                      Esperar de (segundos)
+                      {tr('flow.waitAtLeast')}
                       <input
+                        aria-describedby="delay-help"
                         type="number"
                         min={1}
                         max={120}
@@ -489,8 +490,9 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                       />
                     </label>
                     <label>
-                      até (segundos)
+                      {tr('flow.waitAtMost')}
                       <input
+                        aria-describedby="delay-help"
                         type="number"
                         min={1}
                         max={120}
@@ -499,30 +501,31 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                         onChange={(e) => set({ delayMax: e.target.value })}
                       />
                     </label>
+                    <Hint id="delay-help">{tr('flow.inSeconds')}</Hint>
                   </div>
                 )}
               </div>
               <div className="wide chips-field">
-                <span className="field-label">Palavras que chamam um atendente</span>
+                <span className="field-label">{tr('flow.wordsThatCallAnAttendant')}</span>
                 <ChipsInput
-                  label="Palavras que chamam um atendente"
+                  label={tr('flow.wordsThatCallAnAttendant')}
                   items={chipsOf(draft.keywords)}
                   onChange={(items) => set({ keywords: chipLabels(items) })}
-                  placeholder="atendente, humano, pessoa"
+                  placeholder={tr('flow.attendantHumanPerson')}
                 />
               </div>
             </div>
             {draft.mode === 'off_hours' && (
-              <fieldset className="hours">
-                <legend>Horário de atendimento (o bot entra fora dele)</legend>
+              <fieldset className="hours" aria-describedby="hours-help">
+                <legend>{tr('flow.businessHours')}</legend>
                 <label>
-                  Fuso horário
+                  {tr('flow.timeZone')}
                   <input
                     value={draft.timezone}
                     onChange={(e) => set({ timezone: e.target.value })}
                   />
                 </label>
-                {WEEKDAYS.map((d) => {
+                {weekdays(tr).map((d) => {
                   return (
                     <div key={d.key} className="chips-field">
                       <span className="field-label">{d.label}</span>
@@ -532,28 +535,25 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                         onChange={(items) =>
                           set({ hours: { ...draft.hours, [d.key]: chipLabels(items) } })
                         }
-                        placeholder="Fechado"
-                        validate={rangeError}
+                        placeholder={tr('flow.closed')}
+                        validate={(label) => rangeError(tr, label)}
                         max={RANGES_MAX}
                       />
                     </div>
                   );
                 })}
-                <p className="muted">
-                  Ex.: 08:00-12:00 e 13:00-18:00. Um dia em branco fica fechado o dia todo.
+                <p id="hours-help" className="muted">
+                  {tr('flow.theBotAnswersOutsideTheseHours')}
                 </p>
-                {hoursProblem && <p className="error">Confira os horários marcados.</p>}
+                {hoursProblem && <p className="error">{tr('flow.checkTheMarkedHours')}</p>}
               </fieldset>
             )}
           </section>
 
-          <section className="bot-box" aria-label="Onde está em uso">
-            <h2>Onde está em uso</h2>
+          <section className="bot-box" aria-label={tr('flow.whereItIsInUse')}>
+            <h2>{tr('flow.whereItIsInUse')}</h2>
             {agent.numbers.length + agent.groups.length === 0 ? (
-              <p className="muted">
-                Nenhum número ou grupo usa este bot. Escolha-o em um número para ele começar a
-                atender.
-              </p>
+              <p className="muted">{tr('flow.noNumberOrGroupUsesThis')}</p>
             ) : (
               <ul className="bot-uses">
                 {agent.numbers.map((n) => (
@@ -564,27 +564,27 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 {agent.groups.map((g) => (
                   <li key={g.conversationId}>
                     <Icon name="team" size={16} />{' '}
-                    <a href={`/?c=${g.conversationId}`}>{g.name ?? 'Grupo'}</a>
+                    <a href={`/?c=${g.conversationId}`}>{g.name ?? tr('common.group')}</a>
                   </li>
                 ))}
               </ul>
             )}
-            <a href="/numbers">Ir para Números</a>
+            <a href="/numbers">{tr('flow.goToNumbers')}</a>
           </section>
 
-          <section className="flow" aria-label="Fluxo" id="flow-board">
-            <h2>Fluxo</h2>
+          <section className="flow" aria-label={tr('common.flow')} id="flow-board">
+            <h2>{tr('common.flow')}</h2>
             {flowProblems.map((p) => (
               <p key={p.code} className="error">
-                {PROBLEM_TEXT[p.code] ?? p.code}
+                {problemTexts(tr)[p.code] ?? p.code}
               </p>
             ))}
             {proposed && (
               <>
                 <div className="builder-bar" role="status">
-                  <strong>Prévia do builder</strong>
+                  <strong>{tr('flow.builderPreview')}</strong>
                   <button type="button" onClick={() => setProposed(null)}>
-                    Voltar ao meu fluxo
+                    {tr('flow.backToMyFlow')}
                   </button>
                 </div>
                 <ProposalBoard
@@ -602,7 +602,9 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 onChange={(f, p) => setFlow(f, p)}
                 problems={problems}
                 names={names}
-                entryText={`Quando entra: ${ENTRY_LABEL[draft.mode]}`}
+                entryText={tr('flow.whenItStepsInEntrylabel', {
+                  entrylabel: entryLabels(tr)[draft.mode],
+                })}
                 canManage={canManage}
                 highlight={light}
                 waiting={waiting}
@@ -636,27 +638,27 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 trigger={
                   <>
                     <fieldset className="step-fields" disabled={!canManage}>
-                      <legend className="sr">Gatilho</legend>
+                      <legend className="sr">{tr('flow.trigger')}</legend>
                       <label>
-                        Quando entra
+                        {tr('flow.whenItStepsIn')}
                         <select
                           value={draft.mode}
                           onChange={(e) => set({ mode: e.target.value as EntryMode })}
                         >
-                          {(Object.keys(ENTRY_LABEL) as EntryMode[]).map((m) => (
+                          {(Object.keys(entryLabels(tr)) as EntryMode[]).map((m) => (
                             <option key={m} value={m}>
-                              {ENTRY_LABEL[m]}
+                              {entryLabels(tr)[m]}
                             </option>
                           ))}
                         </select>
                       </label>
                       <label>
-                        Começa em
+                        {tr('flow.startsAt')}
                         <select
                           value={draft.flow.steps[draft.flow.start] ? draft.flow.start : ''}
                           onChange={(e) => setFlow({ ...draft.flow, start: e.target.value })}
                         >
-                          <option value="">Escolha um passo</option>
+                          <option value="">{tr('flow.chooseAStep')}</option>
                           {ids.map((i) => (
                             <option key={i} value={i}>
                               {i}
@@ -694,17 +696,19 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
           </section>
 
           {canManage && (
-            <section aria-label="Excluir agente" className="danger-zone">
-              <h2>Excluir agente</h2>
-              <p className="muted">
-                Os números e grupos ficam sem bot e as conversas em andamento vão para "Aguardando".
-              </p>
+            <section aria-label={tr('flow.deleteAgent')} className="danger-zone">
+              <h2>{tr('flow.deleteAgent')}</h2>
+              <p className="muted">{tr('flow.theNumbersAndGroupsAreLeft')}</p>
               <ConfirmButton
-                label="Excluir agente"
-                question={`Excluir o agente ${agent.name}? Isso não pode ser desfeito.${deletedWithFlow(
-                  Array.isArray(webhooks) ? webhooks.map((w) => w.name) : [],
-                )}`}
-                confirmLabel="Excluir"
+                label={tr('flow.deleteAgent')}
+                question={tr('flow.deleteTheAgentAgentThisCant', {
+                  agent: agent.name,
+                  deletedWithFlow: deletedWithFlow(
+                    tr,
+                    Array.isArray(webhooks) ? webhooks.map((w) => w.name) : [],
+                  ),
+                })}
+                confirmLabel={tr('common.delete')}
                 onConfirm={remove}
               />
             </section>

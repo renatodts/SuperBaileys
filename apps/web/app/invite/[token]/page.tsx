@@ -1,12 +1,13 @@
 'use client';
 
 import { use, useEffect, useState } from 'react';
-import { accountErrorText, INVITE_GONE, type InviteRole, ROLE_LABEL } from '../../../lib/accounts';
+import { accountErrorText, type InviteRole, inviteGone, roleLabels } from '../../../lib/accounts';
 import { type Brand, brandOrDefault, brandVars } from '../../../lib/brand';
 import { clearSessions } from '../../../lib/builder';
 import { ApiError, api } from '../../../lib/client';
 import { BrandMark } from '../../brand';
-import { ErrorLine, useRunner } from '../../ui';
+import { rich, useT } from '../../i18n';
+import { ErrorLine, Hint, useRunner } from '../../ui';
 
 interface InvitationView {
   /** 06-white-label criterion 23: the invited agency's brand. */
@@ -24,6 +25,7 @@ interface MeLite {
 
 /** The invite page (05-accounts criteria 6, 25, 26). */
 export default function InvitePage({ params }: { params: Promise<{ token: string }> }) {
+  const tr = useT();
   const { token } = use(params);
   const [view, setView] = useState<InvitationView | null>(null);
   const [gone, setGone] = useState<string | null>(null);
@@ -36,15 +38,15 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
       .catch((err) => {
         setGone(
           err instanceof ApiError && err.status === 404
-            ? INVITE_GONE
-            : accountErrorText(err instanceof ApiError ? err.code : undefined),
+            ? inviteGone(tr)
+            : accountErrorText(tr, err instanceof ApiError ? err.code : undefined),
         );
       });
     // a plain fetch: a 401 here only means "not logged in"
     fetch('/api/me', { cache: 'no-store' })
       .then(async (r) => setMe(r.ok ? ((await r.json()) as MeLite) : null))
       .catch(() => setMe(null));
-  }, [token]);
+  }, [token, tr]);
 
   async function accept(body: Record<string, string>) {
     const ok = await run(() =>
@@ -64,7 +66,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
       <main className="login">
         <form onSubmit={(e) => e.preventDefault()}>
           <BrandMark size="login" />
-          <h1>Convite</h1>
+          <h1>{tr('auth.invitation')}</h1>
           <p>{gone}</p>
         </form>
       </main>
@@ -78,11 +80,17 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
   const header = (
     <>
       <BrandMark brand={brand} size="login" />
-      <h1>Convite para {where}</h1>
+      <h1>{tr('auth.invitationToWhere', { where })}</h1>
       <p>
-        Papel: <strong>{ROLE_LABEL[view.role]}</strong>
+        {rich(
+          tr,
+          'auth.roleRolelabel',
+          { rolelabel: roleLabels(tr)[view.role] },
+          { b: (c) => <strong>{c}</strong> },
+        )}
         <br />
-        E-mail: <strong>{view.email}</strong>
+
+        {rich(tr, 'auth.emailEmail', { email: view.email }, { b: (c) => <strong>{c}</strong> })}
       </p>
     </>
   );
@@ -100,23 +108,25 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
           {header}
           {!me && (
             <>
-              <p>Você já tem uma conta. Entre para aceitar.</p>
-              <a href={`/login?next=${encodeURIComponent(`/invite/${token}`)}`}>Entrar</a>
+              <p>{tr('auth.youAlreadyHaveAnAccountSign')}</p>
+              <a href={`/login?next=${encodeURIComponent(`/invite/${token}`)}`}>
+                {tr('auth.signIn')}
+              </a>
             </>
           )}
           {me && !sameAccount && (
             <>
               <p className="error">
-                Este convite é para {view.email}. Saia e entre com essa conta.
+                {tr('auth.thisInvitationIsForEmailSign', { email: view.email })}
               </p>
               <button type="button" onClick={() => void logout()}>
-                Sair
+                {tr('common.signOut')}
               </button>
             </>
           )}
           {sameAccount && (
             <button className="primary" type="submit" disabled={busy}>
-              Aceitar convite
+              {tr('auth.acceptInvitation')}
             </button>
           )}
           <ErrorLine error={error} />
@@ -140,29 +150,31 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
         {header}
         {me && (
           <p className="error">
-            Este convite é para {view.email}. Saia e entre com essa conta.{' '}
+            {tr('auth.thisInvitationIsForEmailSign', { email: view.email })}{' '}
             <button type="button" onClick={() => void logout()}>
-              Sair
+              {tr('common.signOut')}
             </button>
           </p>
         )}
         <label>
-          Seu nome
+          {tr('auth.yourName')}
           <input name="name" required maxLength={80} autoComplete="name" />
         </label>
         <label>
-          Crie uma senha (mínimo 12 caracteres)
+          {tr('auth.createAPassword')}
           <input
             name="password"
             type="password"
             required
             minLength={12}
             autoComplete="new-password"
+            aria-describedby="password-help"
           />
+          <Hint id="password-help">{tr('auth.atLeast12Characters')}</Hint>
         </label>
         <ErrorLine error={error} />
         <button className="primary" type="submit" disabled={busy || !!me}>
-          {busy ? 'Entrando…' : 'Aceitar convite'}
+          {busy ? tr('auth.signingIn') : tr('auth.acceptInvitation')}
         </button>
       </form>
     </main>

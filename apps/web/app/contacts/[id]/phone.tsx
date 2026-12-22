@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { type ContactDetail, phoneLabel } from '../../../lib/crm';
+import { useT } from '../../i18n';
 import { ErrorLine } from '../../ui';
 import { MergeDialog } from '../merge';
 import { errorOf } from '../tags';
@@ -15,6 +16,7 @@ export function PhoneLine({
   contact: ContactDetail;
   onChange: (c: ContactDetail) => void;
 }) {
+  const tr = useT();
   const [editing, setEditing] = useState(false);
   const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +26,7 @@ export function PhoneLine({
 
   function open(on: boolean) {
     setEditing(on);
-    setPhone(contact.phone ? phoneLabel(contact.phone) : '');
+    setPhone(contact.phone ? phoneLabel(tr, contact.phone) : '');
     setError(null);
     setHolder(null);
   }
@@ -40,7 +42,7 @@ export function PhoneLine({
       );
       setEditing(false);
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
       if (err instanceof ApiError && err.code === 'contact_exists') {
         setHolder(String(err.body.contactId ?? ''));
       }
@@ -52,18 +54,18 @@ export function PhoneLine({
   if (!editing) {
     return (
       <>
-        {phoneLabel(contact.phone)}{' '}
+        {phoneLabel(tr, contact.phone)}{' '}
         <button type="button" className="link" onClick={() => open(true)}>
-          {contact.phone ? 'Editar telefone' : 'Adicionar telefone'}
+          {contact.phone ? tr('contacts.editPhone') : tr('contacts.addPhone')}
         </button>
       </>
     );
   }
   return (
     <>
-      <form className="inline" onSubmit={save} aria-label="Editar telefone">
+      <form className="inline" onSubmit={save} aria-label={tr('contacts.editPhone')}>
         <label>
-          Telefone
+          {tr('contacts.phone')}
           <input
             type="tel"
             value={phone}
@@ -75,22 +77,22 @@ export function PhoneLine({
           />
         </label>
         <button className="primary" type="submit" disabled={busy}>
-          Salvar
+          {tr('common.save')}
         </button>
         <button type="button" onClick={() => open(false)}>
-          Cancelar
+          {tr('common.cancel')}
         </button>
       </form>
       {contact.phoneOfWhatsApp && (
-        <p className="muted">Este número vem do WhatsApp: você só pode pôr ou tirar o 9.</p>
+        <p className="muted">{tr('contacts.thisNumberComesFromWhatsappYou')}</p>
       )}
       <ErrorLine error={error} />
       {holder && (
         <p className="row-actions">
-          <a href={`/contacts/${holder}`}>Abrir contato</a>
+          <a href={`/contacts/${holder}`}>{tr('contacts.openContact')}</a>
           {contact.canManage && (
             <button type="button" onClick={() => setMerging(true)}>
-              Mesclar os dois
+              {tr('contacts.mergeTheTwo')}
             </button>
           )}
         </p>

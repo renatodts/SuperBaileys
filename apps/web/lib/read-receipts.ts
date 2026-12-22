@@ -1,3 +1,4 @@
+import type { Translate } from './i18n';
 /**
  * "Marcar como lida" in the panel (07-read-receipts). The api decides who may mark on WhatsApp;
  * the panel only decides when the conversation counts as read: open on screen, tab visible.
@@ -23,12 +24,12 @@ export function shouldCallRead(o: {
   return o.visible && (o.unreadCount > 0 || o.whatsappUnread > 0);
 }
 
-export const MARK_READ_LABEL = 'Marcar como lida';
+export const markReadLabel = (tr: Translate) => tr('inbox.markAsRead');
 /** Beside the switch on a conversation the viewer is not handling. */
-export const MARK_READ_HINT = 'Vale para os seus atendimentos.';
+export const markReadHint = (tr: Translate) => tr('inbox.appliesToTheConversationsYouHandle');
 /** The same hint inside the label of the phone menu item, where a tooltip never shows. */
-export const MARK_READ_LABEL_ELSEWHERE = 'Marcar como lida nos meus atendimentos';
-export const MARK_READ_SAVE_ERROR = 'Não foi possível salvar. Tente de novo.';
+export const markReadLabelElsewhere = (tr: Translate) => tr('inbox.markAsReadInTheConversations');
+export const markReadSaveError = (tr: Translate) => tr('common.couldntSaveTryAgain');
 
 /**
  * After a failed `/read`, live refreshes (the api's own event among them) do not call it again

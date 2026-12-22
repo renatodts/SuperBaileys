@@ -3,12 +3,15 @@
 import { useState } from 'react';
 import { ApiError, api, uploadFile } from '../../lib/client';
 import { crmErrorText, type ImportReport } from '../../lib/crm';
+import type { Translate } from '../../lib/i18n';
+import { skippedReason } from '../../lib/server-text';
 import type { Me } from '../../lib/types';
 import { useCompanyChoice } from '../company-choice';
+import { useT } from '../i18n';
 import { ErrorLine, Modal } from '../ui';
 import { errorOf } from './tags';
 
-export const FOREIGN_HINT = 'Números de outros países precisam começar com + e o código do país.';
+export const foreignHint = (tr: Translate) => tr('contacts.numbersFromOtherCountriesNeedTo');
 
 /** The company picker of the two panels: hidden when there is only one choice. */
 function CompanyPick({
@@ -22,10 +25,11 @@ function CompanyPick({
   onChange: (v: string) => void;
   id: string;
 }) {
+  const tr = useT();
   if (companies.length <= 1) return null;
   return (
     <label htmlFor={id}>
-      Empresa
+      {tr('common.company')}
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
         {companies.map((c) => (
           <option key={c.id} value={c.id}>
@@ -39,37 +43,51 @@ function CompanyPick({
 
 /** Report of a dry or real run (criterion 32). */
 function ReportView({ report, done }: { report: ImportReport; done: boolean }) {
+  const tr = useT();
   return (
     <div className="import-report" aria-live="polite">
       <h3>
-        {done ? 'Importação concluída' : 'Prévia'} em {report.company.name}
+        {tr('contacts.valueInCompany', {
+          value: done ? tr('contacts.importFinished') : tr('contacts.preview'),
+          company: report.company.name,
+        })}
       </h3>
       <p>
-        {report.rows} {report.rows === 1 ? 'linha' : 'linhas'}: {report.created}{' '}
-        {report.created === 1 ? 'novo' : 'novos'}, {report.updated}{' '}
-        {report.updated === 1 ? 'atualizado' : 'atualizados'}, {report.skippedCount}{' '}
-        {report.skippedCount === 1 ? 'ignorado' : 'ignorados'}
+        {tr('contacts.importSummary', {
+          rows: report.rows,
+          created: report.created,
+          updated: report.updated,
+          skipped: report.skippedCount,
+        })}
       </p>
       {report.newTags.length > 0 && (
         <p>
-          {done ? 'Etiquetas criadas' : 'Etiquetas a criar'}: {report.newTags.join(', ')}
+          {done ? tr('contacts.tagsCreated') : tr('contacts.tagsToCreate')}:{' '}
+          {report.newTags.join(', ')}
         </p>
       )}
       {report.unknownColumns.length > 0 && (
-        <p className="muted">Colunas ignoradas: {report.unknownColumns.join(', ')}</p>
+        <p className="muted">
+          {tr('contacts.ignoredColumnsUnknowncolumns', {
+            unknownColumns: report.unknownColumns.join(', '),
+          })}
+        </p>
       )}
       {report.skipped.length > 0 && (
         <details open={!done}>
           <summary>
-            Linhas ignoradas
+            {tr('contacts.skippedRows')}
             {report.skippedCount > report.skipped.length
-              ? ` (as primeiras ${report.skipped.length} de ${report.skippedCount})`
+              ? tr('contacts.theFirstSkippedOfSkippedcount', {
+                  skipped: report.skipped.length,
+                  skippedCount: report.skippedCount,
+                })
               : ''}
           </summary>
           <ul className="skipped-list">
             {report.skipped.map((s) => (
               <li key={s.line}>
-                Linha {s.line}: {s.reason}
+                {tr('contacts.rowLineReason', { line: s.line, reason: skippedReason(tr, s) })}
               </li>
             ))}
           </ul>
@@ -87,6 +105,7 @@ export function ImportButton({
   companies: Me['companies'];
   userId: string;
 }) {
+  const tr = useT();
   const [open, setOpen] = useState(false);
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const [file, setFile] = useState<File | null>(null);
@@ -118,10 +137,10 @@ export function ImportButton({
       // Criterion 39: a failed confirmed run wrote nothing.
       setError(
         known
-          ? errorOf(err)
+          ? errorOf(tr, err)
           : dryRun
-            ? crmErrorText(undefined)
-            : 'A importação falhou. Nada foi gravado.',
+            ? crmErrorText(tr, undefined)
+            : tr('contacts.theImportFailedNothingWasSaved'),
       );
     } finally {
       setBusy(false);
@@ -132,17 +151,17 @@ export function ImportButton({
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}>
-        Importar CSV
+        {tr('contacts.importCsv')}
       </button>
       {open && (
         <Modal
-          label="Importar CSV"
+          label={tr('contacts.importCsv')}
           onClose={() => {
             setOpen(false);
             reset();
           }}
         >
-          <h2>Importar CSV</h2>
+          <h2>{tr('contacts.importCsv')}</h2>
           {!result && (
             <form
               className="field-form"
@@ -161,7 +180,7 @@ export function ImportButton({
                 }}
               />
               <label htmlFor="import-file">
-                Arquivo CSV
+                {tr('contacts.csvFile')}
                 <input
                   id="import-file"
                   type="file"
@@ -174,13 +193,14 @@ export function ImportButton({
                 />
               </label>
               <p className="muted">
-                Colunas reconhecidas: nome, telefone (ou celular, whatsapp), etiquetas e os campos
-                da empresa. {FOREIGN_HINT}
+                {tr('contacts.recognizedColumnsNomeNameTelefonePhone', {
+                  foreignhint: foreignHint(tr),
+                })}
               </p>
               {!preview && (
                 <div className="row-actions">
                   <button type="submit" className="primary" disabled={!file || busy}>
-                    {busy ? 'Lendo…' : 'Ver prévia'}
+                    {busy ? tr('contacts.reading') : tr('contacts.seePreview')}
                   </button>
                 </div>
               )}
@@ -198,11 +218,14 @@ export function ImportButton({
                   onClick={() => void send(false)}
                 >
                   {busy
-                    ? 'Importando…'
-                    : `Importar ${toWrite} ${toWrite === 1 ? 'contato' : 'contatos'} em ${preview.company.name}`}
+                    ? tr('contacts.importing')
+                    : tr('contacts.importTowriteContactIntoCompany', {
+                        toWrite,
+                        company: preview.company.name,
+                      })}
                 </button>
                 <button type="button" onClick={reset}>
-                  Cancelar
+                  {tr('common.cancel')}
                 </button>
               </div>
             </>
@@ -218,7 +241,7 @@ export function ImportButton({
                     reset();
                   }}
                 >
-                  Fechar
+                  {tr('common.close')}
                 </button>
               </div>
             </>
@@ -237,6 +260,7 @@ export function NewContactButton({
   companies: Me['companies'];
   userId: string;
 }) {
+  const tr = useT();
   const [open, setOpen] = useState(false);
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const [name, setName] = useState('');
@@ -256,7 +280,7 @@ export function NewContactButton({
       });
       window.location.href = `/contacts/${id}`;
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
       if (err instanceof ApiError && err.code === 'contact_exists') {
         setExisting(String(err.body.contactId ?? ''));
       }
@@ -267,11 +291,11 @@ export function NewContactButton({
   return (
     <>
       <button type="button" className="primary" onClick={() => setOpen(true)}>
-        Novo contato
+        {tr('contacts.newContact')}
       </button>
       {open && (
-        <Modal label="Novo contato" onClose={() => setOpen(false)}>
-          <h2>Novo contato</h2>
+        <Modal label={tr('contacts.newContact')} onClose={() => setOpen(false)}>
+          <h2>{tr('contacts.newContact')}</h2>
           <form
             className="field-form"
             onSubmit={(e) => {
@@ -286,7 +310,7 @@ export function NewContactButton({
               onChange={setCompanyId}
             />
             <label htmlFor="new-contact-name">
-              Nome
+              {tr('common.name')}
               <input
                 id="new-contact-name"
                 value={name}
@@ -295,7 +319,7 @@ export function NewContactButton({
               />
             </label>
             <label htmlFor="new-contact-phone">
-              Telefone
+              {tr('contacts.phone')}
               <input
                 id="new-contact-phone"
                 type="tel"
@@ -306,19 +330,19 @@ export function NewContactButton({
                 onChange={(e) => setPhone(e.target.value)}
               />
             </label>
-            <p className="muted">{FOREIGN_HINT}</p>
+            <p className="muted">{foreignHint(tr)}</p>
             <ErrorLine error={error} />
             {existing && (
               <p>
-                <a href={`/contacts/${existing}`}>Abrir contato</a>
+                <a href={`/contacts/${existing}`}>{tr('contacts.openContact')}</a>
               </p>
             )}
             <div className="row-actions">
               <button type="submit" className="primary" disabled={busy || !phone.trim()}>
-                {busy ? 'Salvando…' : 'Criar contato'}
+                {busy ? tr('common.saving') : tr('contacts.createContact')}
               </button>
               <button type="button" onClick={() => setOpen(false)}>
-                Cancelar
+                {tr('common.cancel')}
               </button>
             </div>
           </form>

@@ -45,6 +45,8 @@ export interface ReportRow {
   agentId: string | null;
   name: string;
   deleted: boolean;
+  /** Not even a name is left of it: the panel says so (65-i18n-web criterion 10). */
+  unnamed?: true;
   runs: number;
   finished: number;
   handedOff: number;
@@ -200,7 +202,10 @@ export async function botReport(
     } else if (r.key && by === 'end') {
       // the run ended in a flow that was deleted since
       groupKey = `gone:${r.key}`;
-      row = groups.get(groupKey) ?? emptyRow(null, 'Fluxo excluído', true);
+      row = groups.get(groupKey) ?? {
+        ...emptyRow(null, 'Fluxo excluído', true),
+        unnamed: true,
+      };
     } else {
       // the agent was deleted: its runs keep the name they were stored with
       groupKey = `name:${r.agentName}`;

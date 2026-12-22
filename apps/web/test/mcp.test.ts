@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { draftBody, headerLine, mcpErrorText, mcpStatusText } from '../lib/mcp';
+import { pt } from './tr';
 
 // 35-mcp-servers criteria 2, 8, 9, 10: the texts and the request body of Bots › MCPs.
 
 describe('MCP texts', () => {
   it('shows each status code as a sentence (8)', () => {
-    expect(mcpStatusText('ok')).toBeNull();
-    expect(mcpStatusText(null)).toBe('Ferramentas ainda não descobertas.');
-    expect(mcpStatusText('never')).toContain('descubra de novo');
-    expect(mcpStatusText('mcp_http_502')).toBe('O servidor respondeu 502.');
+    expect(mcpStatusText(pt, 'ok')).toBeNull();
+    expect(mcpStatusText(pt, null)).toBe('Ferramentas ainda não descobertas.');
+    expect(mcpStatusText(pt, 'never')).toContain('descubra de novo');
+    expect(mcpStatusText(pt, 'mcp_http_502')).toBe('O servidor respondeu 502.');
     for (const c of [
       'mcp_unauthorized',
       'mcp_timeout',
@@ -19,7 +20,7 @@ describe('MCP texts', () => {
       'mcp_too_large',
       'mcp_key_unreadable',
     ]) {
-      expect(mcpStatusText(c)).not.toBe('Não foi possível descobrir as ferramentas.');
+      expect(mcpStatusText(pt, c)).not.toBe('Não foi possível descobrir as ferramentas.');
     }
   });
 
@@ -34,7 +35,7 @@ describe('MCP texts', () => {
       'invalid_hidden',
       'invalid_mcp_tools',
     ]) {
-      expect(mcpErrorText(c)).not.toBe(mcpErrorText(undefined));
+      expect(mcpErrorText(pt, c)).not.toBe(mcpErrorText(pt, undefined));
     }
   });
 

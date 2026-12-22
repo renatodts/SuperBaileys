@@ -11,7 +11,7 @@ import {
 } from './flow.js';
 import { httpSiteOf } from './http.js';
 import { clip } from './text.js';
-import { isToolId, TOOLS } from './tools.js';
+import { isToolId } from './tools.js';
 
 // The bot builder's rules (50-bot-builder): what the model is told, how a `propor` call becomes a
 // draft, and what the person reads before "Aplicar". Pure: the catalog, the trial and the apply
@@ -360,24 +360,25 @@ export function agentAfter(cat: BuilderCatalog, item: AgentItem): AgentSettings 
 // ------------------------------------------------------------------ names
 
 interface NameBook {
-  flow: (id: string) => string;
-  agent: (id: string) => string;
-  tag: (id: string) => string;
-  skill: (id: string) => string;
-  mcp: (p: BuilderMcpPick) => string;
-  field: (key: string) => string;
-  connection: (id: string) => string;
-  credential: (id: string) => string;
-  stage: (id: string) => string;
-  pipeline: (id: string) => string;
+  flow: (id: string) => PreviewText;
+  agent: (id: string) => PreviewText;
+  tag: (id: string) => PreviewText;
+  skill: (id: string) => PreviewText;
+  mcp: (p: BuilderMcpPick) => PreviewText;
+  field: (key: string) => PreviewText;
+  connection: (id: string) => PreviewText;
+  credential: (id: string) => PreviewText;
+  stage: (id: string) => PreviewText;
+  pipeline: (id: string) => PreviewText;
 }
-const GONE = 'item que não existe mais';
+const GONE: PreviewText = { code: 'gone' };
 
 function nameBook(cat: BuilderCatalog, draft: BuilderDraft): NameBook {
   const proposed = new Map(draft.items.map((i) => [i.id, i.patch.name]));
   const of = (list: { id: string; name: string }[]) => {
     const m = new Map(list.map((x) => [x.id, x.name]));
-    return (id: string) => proposed.get(id) ?? m.get(id) ?? cat.hiddenNames[id] ?? GONE;
+    return (id: string): PreviewText =>
+      proposed.get(id) ?? m.get(id) ?? cat.hiddenNames[id] ?? GONE;
   };
   const mcp = new Map(cat.mcp.map((p) => [mcpKey(p), p.label]));
   const field = new Map(cat.fields.map((f) => [f.key, f.label]));
@@ -385,19 +386,23 @@ function nameBook(cat: BuilderCatalog, draft: BuilderDraft): NameBook {
   // blank for the only funnel: its name is said only when there are several (AD-082)
   const several = cat.pipelines.length > 1;
   const pipeline = of(several ? cat.pipelines : cat.pipelines.map((p) => ({ ...p, name: '' })));
+  const pipelineName = new Map(cat.pipelines.map((p) => [p.id, p.name]));
   return {
     flow: of(cat.flows),
     agent: of(cat.agents),
     tag: of(cat.tags),
     skill: of(cat.skills),
     mcp: (p) => mcp.get(mcpKey(p)) ?? cat.hiddenNames[mcpKey(p)] ?? clip(p.tool, 60),
-    field: (k) => (k === 'nome' ? 'Nome' : (field.get(k) ?? k)),
-    connection: (id) => conn.get(id) ?? cat.hiddenNames[id] ?? 'outra conexão',
+    field: (k) => (k === 'nome' ? { code: 'name' } : (field.get(k) ?? k)),
+    connection: (id) => conn.get(id) ?? cat.hiddenNames[id] ?? { code: 'otherConnection' },
     credential: of(cat.credentials),
     // the stage's funnel is said only when there are several
     stage: of(
       several
-        ? cat.stages.map((s) => ({ id: s.id, name: `${pipeline(s.pipelineId)} · ${s.name}` }))
+        ? cat.stages.map((s) => ({
+            id: s.id,
+            name: `${pipelineName.get(s.pipelineId) ?? '?'} · ${s.name}`,
+          }))
         : cat.stages,
     ),
     pipeline,
@@ -1397,22 +1402,31 @@ export function problemForModel(p: Problem): string {
 
 // ------------------------------------------------------------------ the preview (criterion 11)
 
+/**
+ * One text of the preview: words written by a person or the model, or a code the panel says in the
+ * reader's language (65-i18n-web criterion 10). `next` is the step it leads to.
+ */
+export type PreviewText =
+  string | { code: string; values?: Record<string, PreviewText | PreviewText[]>; next?: string };
+
 export interface PreviewSetting {
-  label: string;
-  before: string | null;
-  after: string;
+  /** What changed: the panel has a label for each. */
+  field: string;
+  before: PreviewText | null;
+  after: PreviewText;
 }
 export interface PreviewList {
-  label: string;
-  added: string[];
-  removed: string[];
+  field: string;
+  added: PreviewText[];
+  removed: PreviewText[];
 }
 export interface PreviewStep {
   id: string;
   type: Step['type'];
   change: 'added' | 'changed' | 'removed';
-  before: string | null;
-  after: string | null;
+  /** One entry per line. */
+  before: PreviewText[] | null;
+  after: PreviewText[] | null;
 }
 export interface PreviewItem {
   kind: BuilderKind;
@@ -1429,108 +1443,140 @@ export interface PreviewItem {
 }
 export interface BuilderPreview {
   items: PreviewItem[];
-  warnings: string[];
+  warnings: PreviewText[];
   /** Names of what the proposed flows point at (AI agents, flows, tags), by id. */
   names: Record<string, string>;
 }
 
-const DAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-
-function entryText(e: BuilderEntry): string {
-  if (e.mode === 'always') return 'Sempre';
-  if (e.mode === 'after_minutes') return `Se ninguém responder em ${e.minutes ?? 5} min`;
-  const hours = Object.entries(e.hours)
-    .filter(([, xs]) => xs.length > 0)
-    .map(([d, xs]) => `${DAYS[Number(d)] ?? d} ${xs.join(' e ')}`);
-  return `Fora do horário (${hours.join(', ') || 'sem horário de atendimento'})`;
+function entryText(e: BuilderEntry): PreviewText {
+  if (e.mode === 'always') return { code: 'always' };
+  if (e.mode === 'after_minutes') {
+    return { code: 'afterMinutes', values: { minutes: String(e.minutes ?? 5) } };
+  }
+  const hours = Object.entries(e.hours).flatMap(([day, xs]) =>
+    xs.map((time) => ({ code: 'dayHours', values: { day: { code: `day${day}` }, time } })),
+  );
+  return hours.length > 0
+    ? { code: 'outsideHours', values: { hours } }
+    : { code: 'outsideNoHours' };
 }
 
 /** Everything a step says and does, so nothing in it is applied unread. */
-export function stepText(step: Step, n: NameBook): string {
-  const to = (id: string | undefined) => (id ? ` → ${id}` : '');
+export function stepText(step: Step, n: NameBook): PreviewText[] {
+  const line = (
+    code: string,
+    values?: Record<string, PreviewText | PreviewText[]>,
+    next?: string,
+  ): PreviewText => ({
+    code,
+    ...(values ? { values } : {}),
+    ...(next ? { next } : {}),
+  });
+  const name: PreviewText = { code: 'name' };
   switch (step.type) {
     case 'message':
-      return `${step.text}${to(step.next)}`;
+      return [line('text', { text: step.text }, step.next)];
     case 'question': {
       const where =
         step.save.to === 'name'
-          ? 'Nome'
+          ? name
           : step.save.to === 'field'
             ? n.field(step.save.key)
             : step.save.name;
-      return `${step.text}\nGuarda em: ${where}${to(step.next)}`;
+      return [step.text, line('savesTo', { where }, step.next)];
     }
     case 'menu':
       return [
         step.text,
-        ...step.options.map((o, i) => `${i + 1}. ${o.label}${to(o.next)}`),
-        ...(step.invalid ? [`Opção inválida: ${step.invalid}`] : []),
-      ].join('\n');
+        ...step.options.map((o, i) =>
+          line('option', { number: String(i + 1), label: o.label }, o.next),
+        ),
+        ...(step.invalid ? [line('invalidOption', { text: step.invalid })] : []),
+      ];
     case 'condition': {
       const w = step.when;
+      const what =
+        w.source === 'name' ? name : w.source === 'field' ? n.field(w.key ?? '') : (w.key ?? '');
       const rule =
         w.source === 'tag'
-          ? `Tem a etiqueta ${n.tag(w.key ?? '')}`
-          : `${w.source === 'name' ? 'Nome' : w.source === 'field' ? n.field(w.key ?? '') : (w.key ?? '')} ${
-              w.op === 'filled'
-                ? 'está preenchido'
-                : `${w.op === 'contains' ? 'contém' : 'é igual a'} ${w.value ?? ''}`
-            }`;
-      return `${rule}\nSim${to(step.yes)}\nNão${to(step.no)}`;
+          ? line('hasTag', { tag: n.tag(w.key ?? '') })
+          : w.op === 'filled'
+            ? line('isFilled', { what })
+            : line(w.op === 'contains' ? 'contains' : 'isEqual', { what, value: w.value ?? '' });
+      return [rule, line('yes', undefined, step.yes), line('no', undefined, step.no)];
     }
     case 'tag':
-      return `${n.tag(step.tagId)}${to(step.next)}`;
+      return [line('text', { text: n.tag(step.tagId) }, step.next)];
     case 'ai':
       return [
-        `Agente: ${n.agent(step.agentId)}`,
-        `Objetivo: ${step.goal}`,
-        ...(step.opening ? [`Abertura: ${step.opening}`] : []),
-        ...step.routes.map(
-          (r) =>
-            `Rota ${r.name}: ${r.when}${
-              r.fields?.length
-                ? ` (coleta ${r.fields.map((f) => (f.about ? `${f.name}: ${f.about}` : f.name)).join('; ')})`
-                : ''
-            }${to(r.next)}`,
+        line('agent', { agent: n.agent(step.agentId) }),
+        line('goal', { goal: step.goal }),
+        ...(step.opening ? [line('opening', { text: step.opening })] : []),
+        ...step.routes.map((r) =>
+          r.fields?.length
+            ? line(
+                'routeWithFields',
+                {
+                  name: r.name,
+                  when: r.when,
+                  fields: r.fields.map((f) => (f.about ? `${f.name}: ${f.about}` : f.name)),
+                },
+                r.next,
+              )
+            : line('route', { name: r.name, when: r.when }, r.next),
         ),
-        ...(step.maxTurns !== undefined ? [`Máximo de respostas: ${step.maxTurns}`] : []),
-        ...(step.noDecision ? [`Sem decisão${to(step.noDecision)}`] : []),
-      ].join('\n');
+        ...(step.maxTurns !== undefined
+          ? [line('maxReplies', { count: String(step.maxTurns) })]
+          : []),
+        ...(step.noDecision ? [line('noDecision', undefined, step.noDecision)] : []),
+      ];
     case 'http':
       return [
         `${step.method} ${step.url}`,
-        ...(step.credentialId ? [`Credencial: ${n.credential(step.credentialId)}`] : []),
-        ...(step.headers ?? []).map((h) => `Cabeçalho ${h.name}: ${h.value}`),
-        ...(step.body ? [`Corpo: ${step.body}`] : []),
-        ...(step.save ?? []).map((x) => `Salva ${x.path || 'a resposta inteira'} em ${x.name}`),
-        `Deu certo${to(step.next)}`,
-        `Deu erro${to(step.error)}`,
-      ].join('\n');
+        ...(step.credentialId
+          ? [line('credential', { name: n.credential(step.credentialId) })]
+          : []),
+        ...(step.headers ?? []).map((h) => line('header', { name: h.name, value: h.value })),
+        ...(step.body ? [line('body', { body: step.body })] : []),
+        ...(step.save ?? []).map((x) =>
+          x.path
+            ? line('savesPath', { path: x.path, name: x.name })
+            : line('savesAnswer', { name: x.name }),
+        ),
+        line('worked', undefined, step.next),
+        line('failed', undefined, step.error),
+      ];
     case 'deal': {
-      const fill = (f: DealFill) =>
-        f.from === 'ai' ? `a IA preenche${f.about ? ` (${f.about})` : ''}` : f.text;
+      const fill = (f: DealFill): PreviewText =>
+        f.from !== 'ai'
+          ? f.text
+          : f.about
+            ? line('aiFillsAbout', { about: f.about })
+            : line('aiFills');
       const stage = step.stage;
       return [
-        `Título: ${fill(step.title)}`,
-        ...(step.value ? [`Valor: ${fill(step.value)}`] : []),
+        line('dealTitle', { text: fill(step.title) }),
+        ...(step.value ? [line('dealValue', { text: fill(step.value) })] : []),
         ...(step.pipelineId && stage?.from !== 'stage' && n.pipeline(step.pipelineId)
-          ? [`Funil: ${n.pipeline(step.pipelineId)}`]
+          ? [line('dealPipeline', { name: n.pipeline(step.pipelineId) })]
           : []),
-        `Etapa: ${
-          !stage ? 'primeira do funil' : stage.from === 'stage' ? n.stage(stage.id) : fill(stage)
-        }`,
-        ...(step.agentId ? [`Agente: ${n.agent(step.agentId)}`] : []),
-        `Segue${to(step.next)}`,
-      ].join('\n');
+        line('dealStage', {
+          stage: !stage
+            ? line('firstStage')
+            : stage.from === 'stage'
+              ? n.stage(stage.id)
+              : fill(stage),
+        }),
+        ...(step.agentId ? [line('agent', { agent: n.agent(step.agentId) })] : []),
+        line('goesOn', undefined, step.next),
+      ];
     }
     case 'bridge':
-      return `Continua em ${n.flow(step.flowId)}`;
+      return [line('continuesIn', { flow: n.flow(step.flowId) })];
     case 'handoff':
-      return step.text ?? '';
+      return step.text ? [step.text] : [];
     case 'end':
-      return [step.text ?? '', ...(step.resolve ? ['Conclui a conversa'] : [])]
-        .filter(Boolean)
-        .join('\n');
+      return [...(step.text ? [step.text] : []), ...(step.resolve ? [line('resolves')] : [])];
   }
 }
 
@@ -1544,31 +1590,33 @@ function flowPreview(cat: BuilderCatalog, item: FlowItem, n: NameBook): PreviewI
   const before = item.isNew ? null : (cat.flows.find((f) => f.id === item.id)?.settings ?? null);
   const after = flowAfter(cat, item);
   const settings: PreviewSetting[] = [];
-  const row = (label: string, get: (x: FlowSettings) => string, touched: boolean) => {
+  const row = (field: string, get: (x: FlowSettings) => PreviewText, touched: boolean) => {
     const b = before ? get(before) : null;
     const a = get(after);
-    if (touched && a !== b) settings.push({ label, before: b, after: a });
+    if (touched && canon(a) !== canon(b)) settings.push({ field, before: b, after: a });
   };
   const p = item.patch;
-  if (before) row('Nome', (x) => x.name, p.name !== undefined);
-  row('Quando atende', (x) => entryText(x.entry), p.entry !== undefined);
-  row('Limite de mensagens', (x) => String(x.maxMessages), p.maxMessages !== undefined);
-  row('Voltar a atender depois de', (x) => `${x.reentryHours} h`, p.reentryHours !== undefined);
+  if (before) row('name', (x) => x.name, p.name !== undefined);
+  row('trigger', (x) => entryText(x.entry), p.entry !== undefined);
+  row('maxMessages', (x) => String(x.maxMessages), p.maxMessages !== undefined);
+  row('reentry', (x) => `${x.reentryHours} h`, p.reentryHours !== undefined);
   row(
-    'Simular atendente',
-    (x) => (x.simulate.on ? `${x.simulate.minSeconds} a ${x.simulate.maxSeconds} s` : 'Desligado'),
+    'simulate',
+    (x) =>
+      x.simulate.on
+        ? {
+            code: 'seconds',
+            values: { min: String(x.simulate.minSeconds), max: String(x.simulate.maxSeconds) },
+          }
+        : { code: 'off' },
     p.simulate !== undefined,
   );
-  row(
-    'Palavras que chamam atendente',
-    (x) => x.handoffKeywords.join(', '),
-    p.handoffKeywords !== undefined,
-  );
+  row('handoffKeywords', (x) => x.handoffKeywords.join(', '), p.handoffKeywords !== undefined);
   const steps: PreviewStep[] = [];
   if (p.flow) {
     const old = before?.flow.steps ?? {};
     if (before && before.flow.start !== after.flow.start) {
-      settings.push({ label: 'Passo inicial', before: before.flow.start, after: after.flow.start });
+      settings.push({ field: 'start', before: before.flow.start, after: after.flow.start });
     }
     for (const [id, step] of Object.entries(after.flow.steps)) {
       const was = Object.hasOwn(old, id) ? old[id] : undefined;
@@ -1611,38 +1659,41 @@ function agentPreview(cat: BuilderCatalog, item: AgentItem, n: NameBook): Previe
   const before = item.isNew ? null : (cat.agents.find((a) => a.id === item.id)?.settings ?? null);
   const after = agentAfter(cat, item);
   const settings: PreviewSetting[] = [];
-  const row = (label: string, get: (x: AgentSettings) => string, always = false) => {
+  const row = (field: string, get: (x: AgentSettings) => PreviewText, always = false) => {
     const b = before ? get(before) : null;
     const a = get(after);
-    if (before ? a !== b : always) settings.push({ label, before: b, after: a });
+    if (before ? canon(a) !== canon(b) : always) settings.push({ field, before: b, after: a });
   };
-  if (before) row('Nome', (x) => x.name);
-  row('Modelo', (x) => `${x.model} (${n.connection(x.connectionId)})`, true);
+  if (before) row('name', (x) => x.name);
   row(
-    'Temperatura',
-    (x) => (x.temperature === null ? 'Padrão do modelo' : String(x.temperature)),
+    'model',
+    (x) => ({
+      code: 'modelOf',
+      values: { model: x.model, connection: n.connection(x.connectionId) },
+    }),
+    true,
+  );
+  row(
+    'temperature',
+    (x) => (x.temperature === null ? { code: 'modelDefault' } : String(x.temperature)),
     after.temperature !== null,
   );
-  row(
-    'Tamanho máximo da resposta',
-    (x) => `${x.maxTokens} tokens`,
-    item.patch.maxTokens !== undefined,
-  );
+  row('maxTokens', (x) => `${x.maxTokens} tokens`, item.patch.maxTokens !== undefined);
   const lists: PreviewList[] = [];
-  const diff = (label: string, b: string[], a: string[], show: (k: string) => string) => {
+  const diff = (field: string, b: string[], a: string[], show: (k: string) => PreviewText) => {
     const added = a.filter((x) => !b.includes(x)).map(show);
     const removed = b.filter((x) => !a.includes(x)).map(show);
-    if (added.length || removed.length) lists.push({ label, added, removed });
+    if (added.length || removed.length) lists.push({ field, added, removed });
   };
   const b = before ?? newAgent();
-  diff('Ferramentas', b.tools, after.tools, (t) => (isToolId(t) ? TOOLS[t].label : t));
-  diff('Skills', b.skillIds, after.skillIds, n.skill);
+  diff('tools', b.tools, after.tools, (id) => ({ code: 'tool', values: { id } }));
+  diff('skills', b.skillIds, after.skillIds, n.skill);
   const byKey = new Map([...b.mcpTools, ...after.mcpTools].map((x) => [mcpKey(x), x]));
-  diff('Ferramentas MCP', b.mcpTools.map(mcpKey), after.mcpTools.map(mcpKey), (k) =>
+  diff('mcpTools', b.mcpTools.map(mcpKey), after.mcpTools.map(mcpKey), (k) =>
     n.mcp(byKey.get(k) as BuilderMcpPick),
   );
-  diff('Campos', b.crm.fields, after.crm.fields, n.field);
-  diff('Etiquetas', b.crm.tags, after.crm.tags, n.tag);
+  diff('fields', b.crm.fields, after.crm.fields, n.field);
+  diff('tags', b.crm.tags, after.crm.tags, n.tag);
   const changedText = after.instructions !== (before?.instructions ?? '');
   return {
     kind: 'agent',
@@ -1699,33 +1750,32 @@ export function builderPreview(cat: BuilderCatalog, draft: BuilderDraft): Builde
   const items = draft.items.map((i) =>
     i.kind === 'flow' ? flowPreview(cat, i, n) : agentPreview(cat, i, n),
   );
-  const warnings = [...draft.missing];
+  // what the model says is missing is its own text; the rest are codes
+  const warnings: PreviewText[] = [...new Set(draft.missing)];
+  const warn = (code: string, values: Record<string, PreviewText | PreviewText[]>) =>
+    warnings.push({ code, values });
   const live = liveIds(cat, draft);
   for (const i of draft.items) {
-    const q = `“${i.kind === 'flow' ? n.flow(i.id) : n.agent(i.id)}”`;
+    const name = i.kind === 'flow' ? n.flow(i.id) : n.agent(i.id);
     if (i.kind === 'agent') {
       const after = agentAfter(cat, i);
       if (after.tools.includes('buscar_na_base') && cat.documents.length === 0) {
-        warnings.push(`O agente ${q} busca na base, mas ainda não há documentos.`);
+        warn('noDocuments', { name });
       }
       if (!i.isNew) {
         const users = cat.flows.filter(
           (f) => edgesOf(f.settings.flow).includes(i.id) && !draft.items.some((d) => d.id === f.id),
         );
         if (users.length > 0) {
-          warnings.push(`O agente ${q} também é usado em: ${users.map((f) => f.name).join(', ')}.`);
+          warn('alsoUsedIn', { name, flows: users.map((f) => f.name) });
         }
       }
       if (live.has(i.id)) {
-        warnings.push(`Há bot ativo com o agente ${q}: as mudanças valem assim que você aplicar.`);
+        warn('agentIsLive', { name });
       }
     } else if (live.has(i.id)) {
       const active = cat.flows.find((f) => f.id === i.id)?.active;
-      warnings.push(
-        active
-          ? `${q}: este bot está ativo: as mudanças valem assim que você aplicar.`
-          : `${q} é usado por um bot ativo: vale assim que você aplicar.`,
-      );
+      warn(active ? 'flowIsLive' : 'usedByLive', { name });
     }
   }
   // a changed flow that calls another system says so (51-http-integrations criterion 33)
@@ -1737,27 +1787,31 @@ export function builderPreview(cat: BuilderCatalog, draft: BuilderDraft): Builde
       }),
     );
     if (sites.size > 0) {
-      warnings.push(`“${i.name}” envia dados para outro sistema: ${[...sites].join(', ')}.`);
+      warn('sendsData', { name: i.name, sites: [...sites] });
     }
   }
   const names: Record<string, string> = {};
+  /** What is gone has no name: the board says so itself. */
+  const named = (id: string, name: PreviewText) => {
+    if (typeof name === 'string') names[id] = name;
+  };
   for (const i of items) {
     for (const st of Object.values(i.flow?.steps ?? {})) {
       if (st.type === 'http' && st.credentialId) {
-        names[st.credentialId] = n.credential(st.credentialId);
+        named(st.credentialId, n.credential(st.credentialId));
       }
-      if (st.type === 'ai') names[st.agentId] = n.agent(st.agentId);
+      if (st.type === 'ai') named(st.agentId, n.agent(st.agentId));
       if (st.type === 'deal') {
-        if (st.agentId) names[st.agentId] = n.agent(st.agentId);
-        if (st.stage?.from === 'stage') names[st.stage.id] = n.stage(st.stage.id);
-        if (st.pipelineId) names[st.pipelineId] = n.pipeline(st.pipelineId);
+        if (st.agentId) named(st.agentId, n.agent(st.agentId));
+        if (st.stage?.from === 'stage') named(st.stage.id, n.stage(st.stage.id));
+        if (st.pipelineId) named(st.pipelineId, n.pipeline(st.pipelineId));
       }
-      if (st.type === 'bridge') names[st.flowId] = n.flow(st.flowId);
-      if (st.type === 'tag') names[st.tagId] = n.tag(st.tagId);
+      if (st.type === 'bridge') named(st.flowId, n.flow(st.flowId));
+      if (st.type === 'tag') named(st.tagId, n.tag(st.tagId));
       if (st.type === 'condition' && st.when.source === 'tag' && st.when.key) {
-        names[st.when.key] = n.tag(st.when.key);
+        named(st.when.key, n.tag(st.when.key));
       }
     }
   }
-  return { items, warnings: [...new Set(warnings)], names };
+  return { items, warnings, names };
 }

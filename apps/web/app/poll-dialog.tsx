@@ -7,6 +7,7 @@ import { ApiError, api } from '../lib/client';
 import { type ContentId, keepIdAfter } from '../lib/composer';
 import { errorText } from '../lib/format';
 import { ANSWER_MAX, ANSWERS_MAX, pollProblem, QUESTION_MAX, readyPoll } from '../lib/poll';
+import { useT } from './i18n';
 import { ErrorLine } from './ui';
 import { Icon } from './visual';
 
@@ -26,6 +27,7 @@ export function PollDialog({
   onClose: () => void;
   onSent: () => void;
 }) {
+  const tr = useT();
   const [question, setQuestion] = useState('');
   const [answers, setAnswers] = useState([
     { key: 0, text: '' },
@@ -59,9 +61,9 @@ export function PollDialog({
     e.preventDefault();
     if (sending.current) return;
     const draft = { question, options: answers.map((a) => a.text), multiple };
-    const poll = readyPoll(draft);
+    const poll = readyPoll(tr, draft);
     if (!poll) {
-      setError(pollProblem(draft));
+      setError(pollProblem(tr, draft));
       return;
     }
     sending.current = true;
@@ -76,8 +78,8 @@ export function PollDialog({
       ids.done(keepIdAfter(err));
       setError(
         err instanceof ApiError
-          ? errorText(err.code, err.body.ownerName as string | undefined)
-          : errorText(undefined),
+          ? errorText(tr, err.code, err.body.ownerName as string | undefined)
+          : errorText(tr, undefined),
       );
       sending.current = false;
       setBusy(false);
@@ -93,37 +95,43 @@ export function PollDialog({
 
   return (
     <Modal
-      label="Enquete"
-      title="Enquete"
+      label={tr('chat.poll')}
+      title={tr('chat.poll')}
       onClose={close}
       footer={
         <>
           <button className="primary" type="submit" form="poll-create" disabled={busy}>
-            {busy ? 'Enviando…' : 'Enviar enquete'}
+            {busy ? tr('chat.sending2') : tr('chat.sendPoll')}
           </button>
           <button type="button" disabled={busy} onClick={close}>
-            Cancelar
+            {tr('common.cancel')}
           </button>
         </>
       }
     >
-      <form id="poll-create" className="stack" onSubmit={send} aria-label="Enquete" noValidate>
+      <form
+        id="poll-create"
+        className="stack"
+        onSubmit={send}
+        aria-label={tr('chat.poll')}
+        noValidate
+      >
         <label>
-          Pergunta
+          {tr('common.question')}
           <input
             maxLength={QUESTION_MAX}
             value={question}
-            placeholder="Ex.: Qual dia é melhor?"
+            placeholder={tr('chat.eGWhichDayIsBest')}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => onEnter(e, -1)}
           />
         </label>
         <fieldset className="poll-answers" ref={fields}>
-          <legend className="field-label">Respostas</legend>
+          <legend className="field-label">{tr('chat.answers')}</legend>
           {answers.map((a, i) => (
             <div key={a.key}>
               <input
-                aria-label={`Resposta ${i + 1}`}
+                aria-label={tr('chat.answerI', { i: i + 1 })}
                 maxLength={ANSWER_MAX}
                 value={a.text}
                 onChange={(e) =>
@@ -137,7 +145,7 @@ export function PollDialog({
                 <button
                   type="button"
                   className="link"
-                  aria-label={`Remover resposta ${i + 1}`}
+                  aria-label={tr('chat.removeAnswerI', { i: i + 1 })}
                   onClick={() => {
                     flushSync(() => setAnswers(answers.filter((x) => x.key !== a.key)));
                     field(Math.max(0, i - 1))?.focus();
@@ -150,11 +158,11 @@ export function PollDialog({
           ))}
           {answers.length < ANSWERS_MAX && (
             <button type="button" className="link" onClick={add}>
-              Adicionar resposta
+              {tr('chat.addAnswer')}
             </button>
           )}
         </fieldset>
-        <Switch label="Permitir várias respostas" checked={multiple} onChange={setMultiple} />
+        <Switch label={tr('chat.allowSeveralAnswers')} checked={multiple} onChange={setMultiple} />
         <ErrorLine error={error} />
       </form>
     </Modal>

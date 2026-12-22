@@ -1,6 +1,7 @@
 // The "Negócio" step (57-flow-deal-step) in words: the canvas block, "Testar" and the history.
 
 import type { DealFill, DealStep } from './bots';
+import type { Translate } from './i18n';
 import { type Funnel, moneyLabel } from './sales';
 
 /** A deal "Testar" would create. */
@@ -13,57 +14,73 @@ export interface SimDeal {
   notes: string[];
 }
 
-const NOTE_TEXT: Record<string, string> = {
-  title: 'sem título, foi usado um padrão',
-  value: 'valor não reconhecido',
-  pipeline: 'funil não encontrado, foi usado o padrão',
-  stage: 'etapa não encontrada, foi usada a primeira',
-  ai_empty: 'a IA não encontrou os dados',
-  ai_limit: 'limite de uso da IA neste atendimento',
-  message_limit: 'limite de mensagens do atendimento',
-  ai_budget: 'limite de tokens da IA',
-  missing_agent: 'agente de IA não encontrado',
-  no_model: 'o agente de IA não tem modelo',
-};
+const noteTexts = (tr: Translate): Record<string, string> => ({
+  title: tr('flow.noTitleADefaultWasUsed'),
+  value: tr('flow.valueNotRecognized'),
+  pipeline: tr('flow.pipelineNotFoundTheDefaultWas'),
+  stage: tr('flow.stageNotFoundTheFirstOne'),
+  ai_empty: tr('flow.theAiDidntFindTheData'),
+  ai_limit: tr('flow.aiUsageLimitInThisService'),
+  message_limit: tr('flow.messageLimitOfTheService'),
+  ai_budget: tr('flow.aiTokenLimit'),
+  missing_agent: tr('flow.aiAgentNotFound'),
+  no_model: tr('flow.theAiAgentHasNoModel'),
+});
 /** What was left out of a deal; any other code is a failure of the AI call. */
-const notesText = (notes: readonly string[] | undefined): string =>
+const notesText = (tr: Translate, notes: readonly string[] | undefined): string =>
   notes?.length
-    ? ` (${[...new Set(notes.map((n) => NOTE_TEXT[n] ?? 'a IA não respondeu'))].join('; ')})`
+    ? ` (${[...new Set(notes.map((n) => noteTexts(tr)[n] ?? tr('flow.theAiDidntAnswer')))].join('; ')})`
     : '';
 
-const SKIP_TEXT: Record<string, string> = {
-  duplicate: 'o cliente já tem um negócio aberto com este título',
-  limit: 'limite de negócios deste atendimento',
-  no_stage: 'o funil não tem etapas',
-  failed: 'não foi possível salvar',
-};
+const skipTexts = (tr: Translate): Record<string, string> => ({
+  duplicate: tr('flow.theCustomerAlreadyHasAnOpen'),
+  limit: tr('flow.dealLimitOfThisService'),
+  no_stage: tr('flow.thePipelineHasNoStages'),
+  failed: tr('flow.itCouldntBeSaved'),
+});
 
 const place = (
+  tr: Translate,
   stage: string | null | undefined,
   valueCents: number | null | undefined,
   pipeline: string | undefined,
 ) =>
-  `${stage ? ` na etapa ${stage}${pipeline ? ` do funil ${pipeline}` : ''}` : ''}${
-    valueCents === null || valueCents === undefined ? '' : `, ${moneyLabel(valueCents)}`
+  `${stage ? tr('flow.inTheStageStagePipeline', { stage, pipeline: pipeline ? tr('flow.ofThePipelinePipeline', { pipeline }) : '' }) : ''}${
+    valueCents === null || valueCents === undefined ? '' : `, ${moneyLabel(tr, valueCents)}`
   }`;
 
 /** "Criaria o negócio Fone X2 na etapa Novo, R$ 349,90" (criterion 13). */
-export const simDealText = (d: SimDeal): string =>
-  `Criaria o negócio ${d.title}${place(d.stage, d.valueCents, d.pipeline)}${notesText(d.notes)}`;
+export const simDealText = (tr: Translate, d: SimDeal): string =>
+  tr('flow.wouldCreateTheDealDPlace', {
+    d: d.title,
+    place: place(tr, d.stage, d.valueCents, d.pipeline),
+    notes: notesText(tr, d.notes),
+  });
 
 /** The history line of a deal step (criterion 12), after the bot's name. */
-export function dealEventText(e: {
-  title?: string;
-  stage?: string;
-  pipeline?: string;
-  valueCents?: number;
-  skipped?: string;
-  notes?: string[];
-}): string {
+export function dealEventText(
+  tr: Translate,
+  e: {
+    title?: string;
+    stage?: string;
+    pipeline?: string;
+    valueCents?: number;
+    skipped?: string;
+    notes?: string[];
+  },
+): string {
   if (e.skipped) {
-    return `não criou o negócio ${e.title ?? ''}: ${SKIP_TEXT[e.skipped] ?? SKIP_TEXT.failed}${notesText(e.notes)}`;
+    return tr('flow.didntCreateTheDealESkiptext', {
+      e: e.title ?? '',
+      skiptext: skipTexts(tr)[e.skipped] ?? skipTexts(tr).failed,
+      notes: notesText(tr, e.notes),
+    });
   }
-  return `criou o negócio ${e.title ?? ''}${place(e.stage, e.valueCents, e.pipeline)}${notesText(e.notes)}`;
+  return tr('flow.createdTheDealEPlaceNotes', {
+    e: e.title ?? '',
+    place: place(tr, e.stage, e.valueCents, e.pipeline),
+    notes: notesText(tr, e.notes),
+  });
 }
 
 const isAi = (f: { from: string } | undefined) => f?.from === 'ai';
@@ -134,19 +151,21 @@ export function cleanDeal(s: DealStep): DealStep {
  * the only funnel has a blank name in `pipelines`, and none is there before the list arrives.
  */
 export function dealPreview(
+  tr: Translate,
   s: DealStep,
   stages: Record<string, string>,
   pipelines: Record<string, string>,
 ): string {
-  const show = (f: DealFill, what: string) => (f.from === 'ai' ? `${what} pela IA` : f.text.trim());
+  const show = (f: DealFill, what: string) =>
+    f.from === 'ai' ? tr('flow.whatByAi', { what }) : f.text.trim();
   const stage = !s.stage
     ? ''
     : s.stage.from === 'stage'
-      ? (stages[s.stage.id] ?? 'Etapa não encontrada')
-      : show(s.stage, 'etapa');
+      ? (stages[s.stage.id] ?? tr('flow.stageNotFound'))
+      : show(s.stage, tr('flow.stage'));
   const pipeline =
     s.pipelineId && s.stage?.from !== 'stage' && Object.keys(pipelines).length > 0
-      ? (pipelines[s.pipelineId] ?? 'Funil não encontrado')
+      ? (pipelines[s.pipelineId] ?? tr('flow.pipelineNotFound'))
       : '';
-  return [show(s.title, 'Título'), pipeline, stage].filter(Boolean).join(' · ');
+  return [show(s.title, tr('common.title')), pipeline, stage].filter(Boolean).join(' · ');
 }

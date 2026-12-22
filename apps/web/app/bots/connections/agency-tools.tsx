@@ -4,6 +4,8 @@ import { Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { api } from '../../../lib/client';
 import { type AgencyToolItem, setHiddenItem } from '../../../lib/mcp';
+import { toolAbout, toolName, toolReason } from '../../../lib/server-text';
+import { useT } from '../../i18n';
 import { ErrorLine } from '../../ui';
 
 /**
@@ -12,6 +14,7 @@ import { ErrorLine } from '../../ui';
  * each agent's page.
  */
 export function AgencyTools() {
+  const tr = useT();
   const [items, setItems] = useState<AgencyToolItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -31,29 +34,30 @@ export function AgencyTools() {
       const h = await setHiddenItem(api, 'tools', id, !show);
       setItems((prev) => prev?.map((t) => ({ ...t, hidden: h.tools.includes(t.id) })) ?? prev);
     } catch {
-      setError('Não foi possível salvar. Tente de novo.');
+      setError(tr('common.couldntSaveTryAgain'));
     } finally {
       setBusy(null);
     }
   }
 
   return (
-    <section className="bot-box agency-tools" aria-label="Ferramentas padrão da agência">
-      <h2>Ferramentas padrão</h2>
-      <p className="muted">
-        Escolha as ferramentas padrão que os agentes de IA das empresas da agência podem usar.
-      </p>
-      <ErrorLine error={failed ? 'Não foi possível carregar as ferramentas.' : null} />
-      {!failed && !items && <p className="muted">Carregando ferramentas…</p>}
+    <section
+      className="bot-box agency-tools"
+      aria-label={tr('connections.defaultToolsOfTheAgency')}
+    >
+      <h2>{tr('common.defaultTools')}</h2>
+      <p className="muted">{tr('connections.chooseTheDefaultToolsThatThe')}</p>
+      <ErrorLine error={failed ? tr('connections.couldntLoadTheTools') : null} />
+      {!failed && !items && <p className="muted">{tr('connections.loadingTools')}</p>}
       {items?.map((t) => (
         <Switch
           key={t.id}
           className="tool-row"
-          label={<b>{t.label}</b>}
+          label={<b>{toolName(tr, t)}</b>}
           description={
             <>
-              {t.about}
-              {t.reason && <span className="tool-reason">{t.reason}</span>}
+              {toolAbout(tr, t)}
+              {t.reason && <span className="tool-reason">{toolReason(tr, t)}</span>}
             </>
           }
           checked={!t.hidden}

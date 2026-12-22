@@ -15,7 +15,10 @@ export const isLocale = (v: unknown): v is Locale => LOCALES.includes(v as Local
 export function fromAcceptLanguage(header: string | null | undefined): Locale {
   let best: { locale: Locale; q: number } | null = null;
   for (const part of (header ?? '').split(',').slice(0, 50)) {
-    const [tag = '', ...params] = part.trim().toLowerCase().split(/\s*;\s*/);
+    const [tag = '', ...params] = part
+      .trim()
+      .toLowerCase()
+      .split(/\s*;\s*/);
     const primary = tag.split('-')[0];
     const locale = primary === 'pt' ? 'pt-BR' : primary === 'en' ? 'en' : null;
     if (!locale) continue;

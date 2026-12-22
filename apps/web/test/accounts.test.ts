@@ -17,31 +17,32 @@ import {
   usageText,
 } from '../lib/accounts';
 import { forward } from '../lib/proxy';
+import { pt } from './tr';
 
 describe('account wording (05-accounts)', () => {
   it('usage against limits (criterion 4)', () => {
-    expect(usageText(3, 5)).toBe('3 / 5');
-    expect(usageText(2, undefined)).toBe('2 / sem limite');
-    expect(usageText(0, 0)).toBe('0 / 0');
+    expect(usageText(pt, 3, 5)).toBe('3 / 5');
+    expect(usageText(pt, 2, undefined)).toBe('2 / sem limite');
+    expect(usageText(pt, 0, 0)).toBe('0 / 0');
   });
 
   it('limit messages (criteria 13, 14)', () => {
-    expect(limitText('companies', 2)).toBe(
+    expect(limitText(pt, 'companies', 2)).toBe(
       'Limite de empresas atingido (2). Fale com o administrador da plataforma.',
     );
-    expect(accountErrorText('limit_reached', { limit: 'numbers', max: 1 })).toBe(
+    expect(accountErrorText(pt, 'limit_reached', { limit: 'numbers', max: 1 })).toBe(
       'Limite de números atingido (1). Fale com o administrador da plataforma.',
     );
   });
 
   it('error sentences the plan quotes (criteria 5, 19, 23, 25, 26)', () => {
-    expect(accountErrorText('slug_taken')).toBe('Este identificador já está em uso');
-    expect(accountErrorText('already_member')).toBe('Essa pessoa já tem esse acesso.');
-    expect(accountErrorText('last_master')).toBe('A agência precisa de pelo menos um master.');
-    expect(accountErrorText('expired')).toBe(
+    expect(accountErrorText(pt, 'slug_taken')).toBe('Este identificador já está em uso');
+    expect(accountErrorText(pt, 'already_member')).toBe('Essa pessoa já tem esse acesso.');
+    expect(accountErrorText(pt, 'last_master')).toBe('A agência precisa de pelo menos um master.');
+    expect(accountErrorText(pt, 'expired')).toBe(
       'Este convite expirou, já foi usado ou foi cancelado. Peça um novo a quem convidou você.',
     );
-    expect(accountErrorText('wrong_account', { email: 'a@b.com' })).toBe(
+    expect(accountErrorText(pt, 'wrong_account', { email: 'a@b.com' })).toBe(
       'Este convite é para a@b.com. Saia e entre com essa conta.',
     );
   });
@@ -77,7 +78,7 @@ describe('account wording (05-accounts)', () => {
       targetId: null,
     };
     expect(
-      auditSentence({
+      auditSentence(pt, {
         ...base,
         actorName: 'Ana',
         action: 'invitation.created',
@@ -85,14 +86,14 @@ describe('account wording (05-accounts)', () => {
       }),
     ).toBe('Ana convidou bruno@ex.com como Atendente em Loja Centro');
     expect(
-      auditSentence({
+      auditSentence(pt, {
         ...base,
         actorName: 'Ana',
         action: 'company.renamed',
         detail: { from: 'A', to: 'B' },
       }),
     ).toBe('Ana renomeou a empresa A para B');
-    expect(auditTime('2026-12-20T17:05:00Z')).toBe('20/12/2026, 14:05');
+    expect(auditTime(pt, '2026-12-20T17:05:00Z')).toBe('20/12/2026, 14:05');
   });
 });
 
@@ -124,26 +125,26 @@ describe('proxy methods (criterion 35, break H3)', () => {
 describe('29-accounts-security wording', () => {
   it('role labels in the super-admin lookup, unknown codes as they are (criterion 16)', () => {
     expect(
-      rolesText([
+      rolesText(pt, [
         { name: 'Agência Alfa', roles: ['agent'] },
         { name: 'Beta', roles: ['master', 'admin'] },
         { name: 'Gama', roles: ['owner'] },
       ]),
     ).toBe('Agência Alfa (Atendente); Beta (Master da agência, Admin da empresa); Gama (owner)');
-    expect(rolesText([])).toBe('');
+    expect(rolesText(pt, [])).toBe('');
   });
 
   it('texts for the new codes (criteria 7, 14)', () => {
-    expect(accountErrorText('agency_blocked')).toBe(
+    expect(accountErrorText(pt, 'agency_blocked')).toBe(
       'Este convite não pode ser aceito agora porque a agência está bloqueada. Fale com quem convidou você.',
     );
-    expect(accountErrorText('company_archived')).toBe(
+    expect(accountErrorText(pt, 'company_archived')).toBe(
       'Este convite não pode ser aceito agora porque a empresa foi arquivada. Fale com quem convidou você.',
     );
-    expect(accountErrorText('last_admin')).toBe(
+    expect(accountErrorText(pt, 'last_admin')).toBe(
       'Esta empresa precisa de pelo menos um admin. Peça ao master da agência para tornar outra pessoa admin primeiro.',
     );
-    expect(accountErrorText('too_many_attempts')).toBe(
+    expect(accountErrorText(pt, 'too_many_attempts')).toBe(
       'Muitas tentativas. Tente de novo em alguns minutos.',
     );
   });

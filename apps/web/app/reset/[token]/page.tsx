@@ -4,10 +4,12 @@ import { use, useEffect, useState } from 'react';
 import { accountErrorText } from '../../../lib/accounts';
 import { ApiError, api } from '../../../lib/client';
 import { BrandMark } from '../../brand';
-import { ErrorLine, useRunner } from '../../ui';
+import { rich, useT } from '../../i18n';
+import { ErrorLine, Hint, useRunner } from '../../ui';
 
 /** Password reset link (05-accounts criterion 30). */
 export default function ResetPage({ params }: { params: Promise<{ token: string }> }) {
+  const tr = useT();
   const { token } = use(params);
   const [email, setEmail] = useState<string | null>(null);
   const [gone, setGone] = useState<string | null>(null);
@@ -19,11 +21,11 @@ export default function ResetPage({ params }: { params: Promise<{ token: string 
       .catch((err) =>
         setGone(
           err instanceof ApiError && err.status !== 404
-            ? 'Este link expirou ou já foi usado. Peça um novo.'
-            : accountErrorText('not_found'),
+            ? tr('auth.thisLinkHasExpiredOrWas')
+            : accountErrorText(tr, 'not_found'),
         ),
       );
-  }, [token]);
+  }, [token, tr]);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -43,26 +45,26 @@ export default function ResetPage({ params }: { params: Promise<{ token: string 
     <main className="login">
       <form onSubmit={submit}>
         <BrandMark size="login" />
-        <h1>Nova senha</h1>
+        <h1>{tr('auth.newPassword')}</h1>
         {gone && <p>{gone}</p>}
         {email && (
           <>
-            <p>
-              Conta: <strong>{email}</strong>
-            </p>
+            <p>{rich(tr, 'auth.accountEmail', { email }, { b: (c) => <strong>{c}</strong> })}</p>
             <label>
-              Nova senha (mínimo 12 caracteres)
+              {tr('auth.newPassword')}
               <input
                 name="password"
                 type="password"
                 required
                 minLength={12}
                 autoComplete="new-password"
+                aria-describedby="password-help"
               />
+              <Hint id="password-help">{tr('auth.atLeast12Characters')}</Hint>
             </label>
             <ErrorLine error={error} />
             <button className="primary" type="submit" disabled={busy}>
-              Salvar senha
+              {tr('auth.savePassword')}
             </button>
           </>
         )}

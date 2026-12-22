@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { activeAgencyName, navItems } from '../lib/nav';
+import { pt } from './tr';
 
 const agent = {
   activeAgencyId: 'a1',
@@ -8,7 +9,7 @@ const agent = {
   isSuperAdmin: false,
   canManageTeam: false,
 };
-const labels = (me: Parameters<typeof navItems>[0]) => navItems(me).map((i) => i.label);
+const labels = (me: Parameters<typeof navItems>[1]) => navItems(pt, me).map((i) => i.label);
 
 describe('navItems (37-mobile-drawer criterion 15)', () => {
   it('gives an agent the four working pages', () => {
@@ -35,7 +36,7 @@ describe('navItems (37-mobile-drawer criterion 15)', () => {
       'Admin',
     ]);
     expect(
-      navItems({ ...agent, canManageTeam: true, isSuperAdmin: true }).map((i) => i.href),
+      navItems(pt, { ...agent, canManageTeam: true, isSuperAdmin: true }).map((i) => i.href),
     ).toEqual(['/', '/contacts', '/sales', '/numbers', '/bots', '/team', '/admin']);
   });
   it('gives a super-admin with no membership only Admin', () => {

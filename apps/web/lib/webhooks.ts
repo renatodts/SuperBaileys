@@ -1,6 +1,8 @@
 // Webhooks of a flow (51-http-integrations S3): the shapes of `/bot-agents/:id/webhooks` and the
 // Portuguese text of what the api answers. The address is only known right after it is made.
 
+import type { Translate } from './i18n';
+
 export const WEBHOOK_NAME_MAX = 60;
 export const WEBHOOK_VARS_MAX = 20;
 export const WEBHOOKS_PER_FLOW = 10;
@@ -108,92 +110,98 @@ const define = (o: object, key: string, value: unknown) =>
   Object.defineProperty(o, key, { value, enumerable: true, configurable: true, writable: true });
 
 /** What the other system should send (criterion 22), made from the chosen paths. */
-export function webhookExample(w: Pick<Webhook, 'phonePath' | 'namePath' | 'vars'>): string {
+export function webhookExample(
+  tr: Translate,
+  w: Pick<Webhook, 'phonePath' | 'namePath' | 'vars'>,
+): string {
   const root: Record<string, unknown> = {};
   put(root, w.phonePath, '11987654321');
-  if (w.namePath) put(root, w.namePath, 'Maria Souza');
-  for (const v of w.vars) if (v.path) put(root, v.path, `valor de ${v.name}`);
+  if (w.namePath) put(root, w.namePath, tr('webhooks.marySmith'));
+  for (const v of w.vars) if (v.path) put(root, v.path, tr('webhooks.valueOfV', { v: v.name }));
   return JSON.stringify(root, null, 2);
 }
 
-const REASON: Record<string, string> = {
-  expired: 'demorou demais',
-  webhook_gone: 'o webhook foi excluído',
-  webhook_off: 'o webhook está desligado',
-  flow_off: 'o fluxo está desligado',
-  flow_invalid: 'o fluxo tem um erro',
-  number_off: 'o número está desconectado',
-  own_number: 'o telefone é o do próprio número',
-  contact_off: 'o contato está marcado para não usar bot',
-  new_not_allowed: 'a pessoa nunca escreveu para este número',
-  new_limit: 'limite diário de contatos novos',
-  not_on_whatsapp: 'o telefone não está no WhatsApp',
-  lookup_failed: 'não foi possível confirmar o telefone',
-  busy: 'a conversa está em andamento',
-  bot_off: 'o bot está desligado nesta conversa',
-  human_recent: 'alguém da equipe escreveu há pouco',
-  too_many: 'limite diário desta conversa',
-  failed: 'houve uma falha',
-  too_large: 'conteúdo grande demais',
-  invalid_signature: 'assinatura inválida',
-  invalid_json: 'o conteúdo não é JSON',
-  invalid_phone: 'telefone não encontrado ou inválido',
-  rate_limited: 'muitas chamadas por minuto',
-};
+const reasonTexts = (tr: Translate): Record<string, string> => ({
+  expired: tr('webhooks.itTookTooLong'),
+  webhook_gone: tr('webhooks.theWebhookWasDeleted'),
+  webhook_off: tr('webhooks.theWebhookIsOff'),
+  flow_off: tr('webhooks.theFlowIsOff'),
+  flow_invalid: tr('webhooks.theFlowHasAnError'),
+  number_off: tr('webhooks.theNumberIsDisconnected'),
+  own_number: tr('webhooks.thePhoneIsTheNumbersOwn'),
+  contact_off: tr('webhooks.theContactIsMarkedNotTo'),
+  new_not_allowed: tr('webhooks.thePersonHasNeverWrittenTo'),
+  new_limit: tr('webhooks.dailyLimitOfNewContacts'),
+  not_on_whatsapp: tr('webhooks.thePhoneIsntOnWhatsapp'),
+  lookup_failed: tr('webhooks.thePhoneCouldntBeConfirmed'),
+  busy: tr('webhooks.theConversationIsInProgress'),
+  bot_off: tr('webhooks.theBotIsOffInThis'),
+  human_recent: tr('webhooks.someoneFromTheTeamWroteRecently'),
+  too_many: tr('webhooks.dailyLimitOfThisConversation'),
+  failed: tr('webhooks.thereWasAFailure'),
+  too_large: tr('webhooks.contentTooBig'),
+  invalid_signature: tr('webhooks.invalidSignature'),
+  invalid_json: tr('webhooks.theContentIsntJson'),
+  invalid_phone: tr('webhooks.phoneNotFoundOrInvalid'),
+  rate_limited: tr('webhooks.tooManyCallsAMinute'),
+});
 
 /** One call in words (criterion 31). */
-export function callText(c: Pick<WebhookCall, 'status' | 'reason'>): string {
-  const why = c.reason ? `: ${REASON[c.reason] ?? 'motivo desconhecido'}` : '';
+export function callText(tr: Translate, c: Pick<WebhookCall, 'status' | 'reason'>): string {
+  const why = c.reason ? `: ${reasonTexts(tr)[c.reason] ?? tr('webhooks.unknownReason')}` : '';
   switch (c.status) {
     case 'started':
-      return 'Iniciou';
+      return tr('webhooks.started');
     case 'repeated':
-      return 'Repetido';
+      return tr('webhooks.repeated');
     case 'refused':
-      return `Recusado${why}`;
+      return tr('webhooks.refusedWhy', { why });
     case 'pending':
-      return 'Em andamento';
+      return tr('webhooks.inProgress');
     default:
-      return `Não iniciou${why}`;
+      return tr('webhooks.didntStartWhy', { why });
   }
 }
 
-const FIELD_TEXT: Record<string, string> = {
-  name: 'Informe um nome de até 60 caracteres.',
-  numberId: 'Escolha um número da empresa.',
-  phonePath: 'Informe o campo do telefone, como cliente.telefone.',
-  namePath: 'Confira o campo do nome, como cliente.nome.',
-  vars: 'Confira as variáveis: cada uma precisa de um campo e de um nome próprio, com letras minúsculas, números e _.',
-  signHeader: 'Informe o nome do cabeçalho da assinatura, como X-Hub-Signature-256.',
-  signSecret: 'Informe o segredo da assinatura, com pelo menos 4 caracteres e sem acentos.',
-};
+const fieldTexts = (tr: Translate): Record<string, string> => ({
+  name: tr('webhooks.enterANameOfUpTo'),
+  numberId: tr('webhooks.chooseOneOfTheCompanysNumbers'),
+  phonePath: tr('webhooks.enterThePhoneFieldLikeCustomer'),
+  namePath: tr('webhooks.checkTheNameFieldLikeCustomer'),
+  vars: tr('webhooks.checkTheVariablesEachOneNeeds'),
+  signHeader: tr('webhooks.enterTheNameOfTheSignature'),
+  signSecret: tr('webhooks.enterTheSignatureSecretWithAt'),
+});
 
 export function webhookErrorText(
+  tr: Translate,
   code: string | undefined,
   body: Record<string, unknown> = {},
 ): string {
   switch (code) {
     case 'invalid_webhook':
-      return FIELD_TEXT[String(body.field)] ?? 'Confira os campos: algum valor é inválido.';
+      return fieldTexts(tr)[String(body.field)] ?? tr('common.checkTheFieldsAValueIs');
     case 'invalid_request':
-      return 'Confira os campos: algum valor é inválido.';
+      return tr('common.checkTheFieldsAValueIs');
     case 'name_taken':
-      return 'Este fluxo já tem um webhook com esse nome.';
+      return tr('webhooks.thisFlowAlreadyHasAWebhook');
     case 'too_many_webhooks':
-      return `Limite de ${WEBHOOKS_PER_FLOW} webhooks por fluxo atingido.`;
+      return tr('webhooks.limitOfWebhooksperflowWebhooksPerFlow', {
+        webhooksperflow: WEBHOOKS_PER_FLOW,
+      });
     case 'forbidden':
-      return 'Você não tem permissão para isso.';
+      return tr('common.youDontHavePermissionToDo');
     case 'not_found':
-      return 'Webhook não encontrado.';
+      return tr('webhooks.webhookNotFound');
     default:
-      return 'Não foi possível concluir. Tente de novo.';
+      return tr('common.couldntFinishTryAgain');
   }
 }
 
 /** The end of the question that deletes a flow: the webhooks that go with it (criterion 37). */
-export const deletedWithFlow = (names: string[]): string =>
+export const deletedWithFlow = (tr: Translate, names: string[]): string =>
   names.length === 0
     ? ''
     : names.length === 1
-      ? ` O webhook ${names[0]} também será excluído.`
-      : ` Os webhooks ${names.join(', ')} também serão excluídos.`;
+      ? tr('webhooks.theWebhookNamesWillAlsoBe', { names: names[0] })
+      : tr('webhooks.theWebhooksNamesWillAlsoBe', { names: names.join(', ') });

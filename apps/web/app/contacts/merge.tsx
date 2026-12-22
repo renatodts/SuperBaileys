@@ -18,6 +18,7 @@ import {
 import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
+import { rich, useT } from '../i18n';
 import { ErrorLine, Modal } from '../ui';
 import { errorOf } from './tags';
 
@@ -38,11 +39,17 @@ export function MergeDialog({
   onClose: () => void;
   onMerged: (keptId: string) => void;
 }) {
+  const tr = useT();
   const [pair, setPair] = useState<{ keep: string; other: string } | null>(
     given ? { keep: contactId, other: given } : null,
   );
   return (
-    <Modal label="Mesclar contatos" title="Mesclar contatos" size="wide" onClose={onClose}>
+    <Modal
+      label={tr('contacts.mergeContacts')}
+      title={tr('contacts.mergeContacts')}
+      size="wide"
+      onClose={onClose}
+    >
       {pair ? (
         <Compare
           pair={pair}
@@ -70,6 +77,7 @@ function PickContact({
   except: string;
   onPick: (id: string) => void;
 }) {
+  const tr = useT();
   const [q, setQ] = useState('');
   const [found, setFound] = useState<ContactItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -84,20 +92,20 @@ function PickContact({
         setFound(page.items.filter((c) => c.id !== except).slice(0, 8));
         setError(null);
       } catch (err) {
-        if (live) setError(errorOf(err));
+        if (live) setError(errorOf(tr, err));
       }
     }, 250);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [q, companyId, except]);
+  }, [q, companyId, except, tr]);
   return (
     <div className="merge-pick">
       <input
         type="search"
-        aria-label="Buscar o outro contato"
-        placeholder="Buscar por nome ou telefone"
+        aria-label={tr('contacts.findTheOtherContact')}
+        placeholder={tr('contacts.searchByNameOrPhone')}
         value={q}
         maxLength={100}
         onChange={(e) => setQ(e.target.value)}
@@ -105,17 +113,17 @@ function PickContact({
       <ErrorLine error={error} />
       {found === null && !error && (
         <p className="muted" aria-busy="true">
-          Carregando contatos…
+          {tr('contacts.loadingContacts')}
         </p>
       )}
-      {found?.length === 0 && <p className="empty">Nenhum contato encontrado.</p>}
+      {found?.length === 0 && <p className="empty">{tr('contacts.noContactsFound')}</p>}
       {found && found.length > 0 && (
         <ul className="merge-list">
           {found.map((c) => (
             <li key={c.id}>
               <button type="button" onClick={() => onPick(c.id)}>
-                <strong>{contactName(c.name)}</strong>
-                <span className="muted">{phoneLabel(c.phone)}</span>
+                <strong>{contactName(tr, c.name)}</strong>
+                <span className="muted">{phoneLabel(tr, c.phone)}</span>
               </button>
             </li>
           ))}
@@ -136,6 +144,7 @@ function Compare({
   onBack: (() => void) | undefined;
   onMerged: (keptId: string) => void;
 }) {
+  const tr = useT();
   const { keep, other } = pair;
   const [preview, setPreview] = useState<MergePreview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -145,10 +154,10 @@ function Compare({
       setPreview(await api<MergePreview>(`/contacts/${keep}/merge/${other}`));
       return true;
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
       return false;
     }
-  }, [keep, other]);
+  }, [keep, other, tr]);
   useEffect(() => {
     setError(null);
     void load();
@@ -170,7 +179,7 @@ function Compare({
     } catch (err) {
       // the dialog shows what is true now, and asks again (criterion 24)
       if (err instanceof ApiError && err.code === 'contact_changed') await load();
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
       setBusy(false);
     }
   }
@@ -180,7 +189,7 @@ function Compare({
       <ErrorLine error={error} />
     ) : (
       <p className="muted" aria-busy="true">
-        Comparando…
+        {tr('contacts.comparing')}
       </p>
     );
   }
@@ -189,38 +198,44 @@ function Compare({
   return (
     <>
       <fieldset className="merge-sides" disabled={busy}>
-        <legend>Qual contato fica?</legend>
+        <legend>{tr('contacts.whichContactStays')}</legend>
         {sides.map((s) => (
           <Side key={s.id} side={s} chosen={s.id === keep} onChoose={onSwap} />
         ))}
       </fieldset>
       {current?.refusal ? (
         <p className="error" role="alert">
-          Estes contatos usam contas diferentes do WhatsApp e não podem ser mesclados.
+          {tr('contacts.theseContactsUseDifferentWhatsappAccounts')}
         </p>
       ) : (
         <div className="merge-result" aria-busy={!current}>
           <p>
-            Vai ficar: <strong>{contactName(preview.result.name)}</strong>,{' '}
-            {phoneLabel(preview.result.phone)}
-            {preview.result.tags.length > 0 && `, etiquetas ${preview.result.tags.join(', ')}`}
+            {rich(
+              tr,
+              'contacts.staysContactname',
+              { contactName: contactName(tr, preview.result.name) },
+              { b: (c) => <strong>{c}</strong> },
+            )}{' '}
+            {phoneLabel(tr, preview.result.phone)}
+            {preview.result.tags.length > 0 &&
+              tr('contacts.tagsTags', { tags: preview.result.tags.join(', ') })}
           </p>
           {preview.lost.length > 0 && (
             <>
-              <p>Não vai ficar no contato:</p>
+              <p>{tr('contacts.wontStayInTheContact')}</p>
               <ul>
                 {preview.lost.map((l, i) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: one field may lose two values
-                  <li key={i}>{lostText(l)}</li>
+                  <li key={i}>{lostText(tr, l)}</li>
                 ))}
               </ul>
             </>
           )}
           {preview.joined.map((j) => (
-            <p key={j.number}>{joinedText(j)}</p>
+            <p key={j.number}>{joinedText(tr, j)}</p>
           ))}
           <p>
-            <strong>A mesclagem não pode ser desfeita.</strong>
+            <strong>{tr('contacts.mergingCantBeUndone')}</strong>
           </p>
         </div>
       )}
@@ -233,12 +248,12 @@ function Compare({
             disabled={busy || !current}
             onClick={() => void merge()}
           >
-            {busy ? 'Mesclando…' : 'Mesclar contatos'}
+            {busy ? tr('contacts.merging') : tr('contacts.mergeContacts')}
           </button>
         )}
         {onBack && (
           <button type="button" disabled={busy} onClick={onBack}>
-            Escolher outro
+            {tr('contacts.chooseAnother')}
           </button>
         )}
       </div>
@@ -255,13 +270,14 @@ function Side({
   chosen: boolean;
   onChoose: () => void;
 }) {
+  const tr = useT();
   return (
     <label className="merge-side">
       <input type="radio" name="merge-keep" checked={chosen} onChange={onChoose} />
       <span>
-        <strong>{contactName(side.name)}</strong>
-        <span>{phoneLabel(side.phone)}</span>
-        <span className="muted">{mergeSideText(side)}</span>
+        <strong>{contactName(tr, side.name)}</strong>
+        <span>{phoneLabel(tr, side.phone)}</span>
+        <span className="muted">{mergeSideText(tr, side)}</span>
         {side.tags.length > 0 && <span className="muted">{side.tags.join(', ')}</span>}
       </span>
     </label>
@@ -270,11 +286,12 @@ function Side({
 
 /** "Mesclar com outro contato" on the contact's page (criterion 1). */
 export function MergeButton({ contactId, companyId }: { contactId: string; companyId: string }) {
+  const tr = useT();
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}>
-        Mesclar com outro contato
+        {tr('contacts.mergeWithAnotherContact')}
       </button>
       {open && (
         <MergeDialog
@@ -292,6 +309,7 @@ export function MergeButton({ contactId, companyId }: { contactId: string; compa
 
 /** The "Duplicados" tab (criteria 14-16): company admins and masters only. */
 export function Duplicates({ companies, userId }: { companies: Me['companies']; userId: string }) {
+  const tr = useT();
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const [data, setData] = useState<{ items: DuplicatePair[]; more: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -304,9 +322,9 @@ export function Duplicates({ companies, userId }: { companies: Me['companies']; 
       setData(await api(`/contacts/duplicates?companyId=${encodeURIComponent(companyId)}`));
       setError(null);
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     }
-  }, [companyId]);
+  }, [companyId, tr]);
   useEffect(() => {
     setData(null);
     void load();
@@ -327,18 +345,18 @@ export function Duplicates({ companies, userId }: { companies: Me['companies']; 
       });
       await load();
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <section aria-label="Contatos duplicados">
+    <section aria-label={tr('contacts.duplicateContacts')}>
       {companies.length > 1 && (
         <div className="contact-filters">
           <select
-            aria-label="Empresa"
+            aria-label={tr('common.company')}
             value={companyId}
             onChange={(e) => setCompanyId(e.target.value)}
           >
@@ -353,10 +371,10 @@ export function Duplicates({ companies, userId }: { companies: Me['companies']; 
       <ErrorLine error={error} />
       {!data && !error && (
         <p className="muted" aria-busy="true">
-          Procurando duplicados…
+          {tr('contacts.lookingForDuplicates')}
         </p>
       )}
-      {data?.items.length === 0 && <p className="empty">Nenhum contato duplicado.</p>}
+      {data?.items.length === 0 && <p className="empty">{tr('contacts.noDuplicateContacts')}</p>}
       {data && data.items.length > 0 && (
         <ul className="history-list duplicates">
           {data.items.map((p) => (
@@ -364,27 +382,25 @@ export function Duplicates({ companies, userId }: { companies: Me['companies']; 
               <div className="duplicate-pair">
                 {[p.a, p.b].map((c) => (
                   <a key={c.id} href={`/contacts/${c.id}`}>
-                    <strong>{contactName(c.name)}</strong>
-                    <span className="muted">{phoneLabel(c.phone)}</span>
+                    <strong>{contactName(tr, c.name)}</strong>
+                    <span className="muted">{phoneLabel(tr, c.phone)}</span>
                   </a>
                 ))}
               </div>
-              <span className="chip">{duplicateReason(p.reason)}</span>
+              <span className="chip">{duplicateReason(tr, p.reason)}</span>
               <div className="row-actions">
                 <button type="button" className="primary" onClick={() => setComparing(p)}>
-                  Comparar
+                  {tr('contacts.compare')}
                 </button>
                 <button type="button" disabled={busy} onClick={() => void dismiss(p)}>
-                  Não são a mesma pessoa
+                  {tr('contacts.theyArentTheSamePerson')}
                 </button>
               </div>
             </li>
           ))}
         </ul>
       )}
-      {data?.more && (
-        <p className="muted">Há mais duplicados. Eles aparecem aqui conforme você resolve estes.</p>
-      )}
+      {data?.more && <p className="muted">{tr('contacts.thereAreMoreDuplicatesTheyShow')}</p>}
       {comparing && (
         <MergeDialog
           contactId={comparing.a.id}

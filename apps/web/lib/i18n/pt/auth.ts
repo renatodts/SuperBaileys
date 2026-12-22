@@ -1,0 +1,33 @@
+import type { auth as en } from '../en/auth';
+
+export const auth: Record<keyof typeof en, string> = {
+  signingIn: 'Entrando…',
+  acceptInvitation: 'Aceitar convite',
+  passwordChangedSignInWithThe: 'Senha alterada. Entre com a nova senha.',
+  tooManyAttemptsTryAgainIn: 'Muitas tentativas. Tente de novo em alguns minutos.',
+  incorrectEmailOrPassword: 'E-mail ou senha incorretos.',
+  couldntSignInRightNowTry: 'Não foi possível entrar agora. Tente de novo.',
+  signIn: 'Entrar',
+  thisLinkHasExpiredOrWas: 'Este link expirou ou já foi usado. Peça um novo.',
+  creating: 'Criando…',
+  createSuperAdmin: 'Criar super-admin',
+  invitation: 'Convite',
+  invitationToWhere: 'Convite para {where}',
+  roleRolelabel: 'Papel: <b>{rolelabel}</b>',
+  emailEmail: 'E-mail: <b>{email}</b>',
+  youAlreadyHaveAnAccountSign: 'Você já tem uma conta. Entre para aceitar.',
+  thisInvitationIsForEmailSign: 'Este convite é para {email}. Saia e entre com essa conta.',
+  yourName: 'Seu nome',
+  createAPassword: 'Crie uma senha',
+  atLeast12Characters: 'Pelo menos 12 caracteres.',
+  firstInstallationSetUpTheSuper: 'Primeira instalação? Configure o super-admin',
+  newPassword: 'Nova senha',
+  accountEmail: 'Conta: <b>{email}</b>',
+  savePassword: 'Salvar senha',
+  firstInstallation: 'Primeira instalação',
+  createTheSuperAdminAccountOf:
+    'Crie a conta de super-admin desta instalação. O código de instalação aparece no log da api (linha <code>first-install</code>).',
+  installationCode: 'Código de instalação',
+  yourCompanysName: 'Nome da sua empresa',
+  serviceStatus: 'Status dos serviços',
+};

@@ -2,7 +2,8 @@
 // `{name}` is a value and `{n, plural, one {# contact} other {# contacts}}` picks by number (`#` is
 // the number); `<b>...</b>` marks a part the screen wraps in an element (`rich` in `app/i18n.tsx`).
 
-export type Values = Record<string, string | number>;
+/** An empty value (`null`, `undefined`) shows nothing. */
+export type Values = Record<string, string | number | null | undefined>;
 
 export type Part =
   | { type: 'text'; text: string }
@@ -38,7 +39,12 @@ export function parseMessage(s: string, count?: string): Part[] {
     if (ch === '#' && count) {
       flush();
       out.push({ type: 'value', name: count });
-    } else if (ch === '{') {
+    } else if (s.startsWith('{{', i) && /^\{\{[\w.]+\}\}/.test(s.slice(i))) {
+      // `{{nome}}` is what a person types in a bot's text, shown as it is
+      const end = s.indexOf('}}', i) + 2;
+      text += s.slice(i, end);
+      i = end - 1;
+    } else if (ch === '{' && /^\{\w+\s*[,}]/.test(s.slice(i))) {
       flush();
       const end = closing(s, i);
       const body = s.slice(i + 1, end);
@@ -82,15 +88,19 @@ const fill = (parts: Part[], values: Values): string =>
     })
     .join('');
 
-export const formatMessage = (message: string, values: Values = {}): string =>
-  message.includes('{') ? fill(partsOf(message), values) : message;
+/** Without values a text is shown as written, so an example of JSON or `{{nome}}` stays whole. */
+export const formatMessage = (message: string, values?: Values): string =>
+  values && message.includes('{') ? fill(partsOf(message), values) : message;
 
-/** Names a text needs, sorted: both catalogs must ask for the same ones (criterion 7). */
+/**
+ * The values a text shows and the parts it marks, sorted: both catalogs must have the same ones
+ * (criterion 7). A number that only picks between forms is not one: a language may need no forms.
+ */
 export function placeholders(message: string): string[] {
   const names = new Set<string>();
   const walk = (parts: Part[]) => {
     for (const p of parts) {
-      if (p.type !== 'text') names.add(p.name);
+      if (p.type === 'value') names.add(p.name);
       if (p.type === 'plural') {
         walk(p.one);
         walk(p.other);

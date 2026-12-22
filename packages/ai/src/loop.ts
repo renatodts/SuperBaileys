@@ -31,6 +31,8 @@ export interface ToolRun {
   content: string;
   ok: boolean;
   simulated?: boolean;
+  /** What a simulated call was asked, for the person who tests. */
+  args?: Record<string, string>;
   /** Stop the turn now: its answer must be discarded (18-ai-tools criterion 14). */
   stop?: boolean;
   /** End the turn after this call when no other call of the same answer follows it. */
@@ -41,6 +43,7 @@ export interface ToolTrace {
   name: string;
   ok: boolean;
   simulated: boolean;
+  args?: Record<string, string>;
   content: string;
 }
 
@@ -239,6 +242,7 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
           name: call.function.name,
           ok: r.ok,
           simulated: r.simulated ?? false,
+          ...(r.args ? { args: r.args } : {}),
           content: r.content,
         });
         if (r.stop || (r.stopLast && call === sent.at(-1)))

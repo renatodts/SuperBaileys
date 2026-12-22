@@ -10,6 +10,7 @@ import {
   queuesOf,
   receivesByTurns,
 } from '../lib/queues';
+import { pt } from './tr';
 
 // 58-inbox-queues: the rules behind the inbox filter, the switch and the lines it writes.
 
@@ -56,9 +57,9 @@ describe('receiving (criteria 18, 23)', () => {
     expect(receivesByTurns([queue('a', 'x', { mine: true, autoAssign: false })])).toBe(false);
     const mine = [queue('a', 'x', { mine: true, full: true })];
     expect(receivesByTurns(mine)).toBe(true);
-    expect(fullText(mine, true)).toContain('limite');
-    expect(fullText(mine, false)).toBeNull();
-    expect(fullText(list, true)).toBeNull();
+    expect(fullText(pt, mine, true)).toContain('limite');
+    expect(fullText(pt, mine, false)).toBeNull();
+    expect(fullText(pt, list, true)).toBeNull();
   });
 });
 
@@ -75,13 +76,13 @@ it('two people with one name can both be picked', () => {
 
 it('timeline and audit say what happened (criteria 2, 5, 16, 20)', () => {
   const q = { queueName: 'Vendas', targetName: 'Ana' };
-  expect(eventText({ event: 'queue', actorName: 'Bia', ...q })).toBe(
+  expect(eventText(pt, { event: 'queue', actorName: 'Bia', ...q })).toBe(
     'Bia transferiu para a fila Vendas',
   );
-  expect(eventText({ event: 'assign', ...q })).toBe('Ana recebeu a conversa pela fila Vendas');
-  expect(eventText({ event: 'unattended', ...q })).toContain('voltou para a fila');
+  expect(eventText(pt, { event: 'assign', ...q })).toBe('Ana recebeu a conversa pela fila Vendas');
+  expect(eventText(pt, { event: 'unattended', ...q })).toContain('voltou para a fila');
   const said = (action: string, detail: Record<string, unknown>) =>
-    auditSentence({ action, actorName: 'Bia', detail } as unknown as AuditItem);
+    auditSentence(pt, { action, actorName: 'Bia', detail } as unknown as AuditItem);
   expect(said('queue.created', { name: 'Vendas', members: ['Ana', 'Rui'] })).toBe(
     'Bia criou a fila Vendas (pessoas: Ana, Rui)',
   );

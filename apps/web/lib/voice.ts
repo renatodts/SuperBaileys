@@ -24,8 +24,6 @@ export interface VoiceDeps {
   now(): number;
 }
 
-export const MIC_UNAVAILABLE = 'Microfone indisponível';
-
 export const VOICE_TYPES = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4'];
 
 /**
@@ -47,7 +45,8 @@ export class VoiceSession {
     private deps: VoiceDeps,
     private events: {
       onChange: (state: RecorderState) => void;
-      onError: (text: string | null) => void;
+      /** Whether the microphone could not be opened, at each start. */
+      onError: (unavailable: boolean) => void;
       onSend: (blob: Blob, target: string) => void;
     },
   ) {}
@@ -61,7 +60,7 @@ export class VoiceSession {
     // a second press while the microphone opens or records does nothing (criterion 3a)
     if (this.state !== 'idle' || this.disposed) return;
     const run = ++this.run;
-    this.events.onError(null);
+    this.events.onError(false);
     this.set('starting');
     let stream: StreamLike;
     try {
@@ -69,7 +68,7 @@ export class VoiceSession {
     } catch {
       if (run === this.run && !this.disposed) {
         this.set('idle');
-        this.events.onError(MIC_UNAVAILABLE);
+        this.events.onError(true);
       }
       return;
     }
@@ -84,7 +83,7 @@ export class VoiceSession {
     } catch {
       for (const t of stream.getTracks()) t.stop();
       this.set('idle');
-      this.events.onError(MIC_UNAVAILABLE);
+      this.events.onError(true);
       return;
     }
     this.stream = stream;

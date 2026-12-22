@@ -35,3 +35,9 @@ export function numberToSend(raw: string, locale: Locale): string | null {
   if (v === '' || locale === 'pt-BR') return v;
   return plainNumber(v, locale);
 }
+
+/** A whole number, with or without thousands marks; `undefined` when it is something else. */
+export function wholeNumber(raw: string, locale: Locale): number | undefined {
+  const digits = locale === 'en' ? plainNumber(raw, locale) : raw.replace(/\./g, '');
+  return digits && /^\d+$/.test(digits) ? Number(digits) : undefined;
+}

@@ -1,0 +1,45 @@
+import type { transcription as en } from '../en/transcription';
+
+export const transcription: Record<keyof typeof en, string> = {
+  audioFormatNotSupported: 'Formato de áudio não suportado.',
+  audioTooLongOver10Minutes: 'Áudio longo demais (mais de 10 minutos ou 25 MB).',
+  thisMonthsTranscriptionMinutesAreUsed: 'O limite de minutos de transcrição deste mês acabou.',
+  transcriptionWasTurnedOff: 'A transcrição foi desligada.',
+  noSpeechWasFoundInThe: 'Não foi encontrada fala no áudio.',
+  theTranscriptionTookTooLong: 'A transcrição demorou demais.',
+  theAiConnectionRefusedTheKey: 'A conexão de IA recusou a chave.',
+  theTranscriptionModelWasntFoundIn: 'O modelo de transcrição não foi encontrado nesta conexão.',
+  theProvidersFreeQuotaIsUsed: 'A cota gratuita do provedor acabou por hoje; tente amanhã.',
+  theProviderIsLimitingCallsTry: 'O provedor está limitando as chamadas; tente mais tarde.',
+  theProviderTookTooLongTo: 'O provedor demorou demais para responder.',
+  couldntReachTheProvider: 'Não foi possível falar com o provedor.',
+  theAudioFileIsntAvailable: 'O arquivo do áudio não está disponível.',
+  theProviderRefusedTheAudio: 'O provedor recusou o áudio.',
+  thisAudioIsAlreadyBeingTranscribed: 'Este áudio já está sendo transcrito.',
+  thisAudioHasAlreadyBeenTranscribed: 'Este áudio já foi transcrito.',
+  audioTranscriptionIsOffForThis: 'A transcrição de áudio está desligada para esta empresa.',
+  onlyAudioCanBeTranscribed: 'Só áudios podem ser transcritos.',
+  downloadTheAudioBeforeTranscribingIt: 'Baixe o áudio antes de transcrever.',
+  audioTooLongToTranscribeOver:
+    'Áudio longo demais para transcrever (mais de 10 minutos ou 25 MB).',
+  enterTheTranscriptionModel: 'Informe o modelo de transcrição.',
+  chooseAnAiConnection: 'Escolha uma conexão de IA.',
+  aiConnectionNotFound: 'Conexão de IA não encontrada.',
+  invalidModel: 'Modelo inválido.',
+  notFound: 'Não encontrado.',
+  couldntLoadTheTranscriptionSettings: 'Não foi possível carregar a transcrição.',
+  audioTranscription: 'Transcrição de áudio',
+  transcribeAudio: 'Transcrever áudios',
+  doesntTranscribeAudio: ' (não transcreve áudio)',
+  eGWhisperLargeV3Turbo: 'ex.: whisper-large-v3-turbo',
+  receivedAndSentAudioBecomesText:
+    'Áudios recebidos e enviados viram texto embaixo do player, e os agentes de IA leem o que o cliente falou.',
+  noAiConnectionsYet: 'Nenhuma conexão de IA ainda.',
+  addConnection: 'Adicionar conexão',
+  askAMasterToCreateAn: 'Peça a um master para criar uma conexão de IA.',
+  thisProviderDoesntOfferAudioTranscription:
+    'Este provedor não oferece transcrição de áudio. Use OpenAI, Groq, Mistral AI, Cloudflare Workers AI, LiteLLM ou um servidor compatível.',
+  theCompanysAudioIsSentTo:
+    'Os áudios da empresa são enviados ao provedor da conexão escolhida para virar texto.',
+  usedThisMonthMinutesusedOfLimitminutes: 'Usados este mês: {minutesUsed} de {limitMinutes} min',
+};

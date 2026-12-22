@@ -1,0 +1,72 @@
+import type { numbers as en } from '../en/numbers';
+
+export const numbers: Record<keyof typeof en, string> = {
+  couldntLoadTheHistoryProgress: 'Não foi possível carregar o progresso do histórico.',
+  syncing: 'Sincronizando…',
+  pausedNumberDisconnected: 'Pausada: número desconectado',
+  finished: 'Concluída',
+  finishedWithFailures: 'Concluída com falhas',
+  noHistorySyncedYet: 'Nenhum histórico sincronizado ainda',
+  checkThatThePhoneIsOn:
+    'Confira se o celular está ligado e com internet e peça de novo em Sincronizar histórico recente.',
+  checkThatThePhoneIsOn2: 'Confira se o celular está ligado e com internet',
+  noBot: 'Sem bot',
+  changeBot: 'Trocar bot',
+  chooseBot: 'Escolher bot',
+  noQueue: 'Sem fila',
+  showWhenTheCustomerIsTyping: 'Mostrar quando o cliente está digitando',
+  withAConversationOpenInThe:
+    'Com uma conversa aberta no painel, o celular pode parar de avisar mensagens novas.',
+  historyLoading: 'Histórico: carregando…',
+  historySync: 'Sincronização do histórico',
+  newNumber: 'Novo número',
+  couldntLoadTheBots: 'Não foi possível carregar os bots.',
+  connectNumber: 'Conectar número',
+  connected: 'Conectado!',
+  scanTheQrWithWhatsappOn: 'Escaneie o QR com o WhatsApp do celular',
+  noConversationsToSync: 'Nenhuma conversa para sincronizar.',
+  syncRecentHistory: 'Sincronizar histórico recente',
+  waitingHourlyLimitReachedRequestsusedOf:
+    'Em espera: limite por hora atingido ({requestsUsed} de {waitCap} pedidos)',
+  requestsInTheLastHourRequestsused: 'Pedidos na última hora: {requestsUsed} de {requestsPerHour}',
+  historyHistorystateConversationsConversation:
+    'Histórico: {historyState} · {conversations} {conversations, plural, one {conversa} other {conversas}}',
+  nConversationInTheQueue: '{n} {n, plural, one {conversa} other {conversas}} na fila',
+  nConversationWithoutAnAnswerFrom:
+    '{n} {n, plural, one {conversa} other {conversas}} sem resposta do celular nas últimas 24 h',
+  resumesAtTime: 'Retoma às {time}',
+  queueN: 'Fila: {n}',
+  historySyncShown: 'Sincronização do histórico: {shown}',
+  botOfTheNumberNumber: 'Bot do número: {number}',
+  fInactive: '{f} (inativo)',
+  queuedConversationInTheSyncQueue:
+    '{queued} {queued, plural, one {conversa} other {conversas}} na fila de sincronização.',
+  whatsappNumbers: 'Números de WhatsApp',
+  followTheConnectionAndTheLast: 'Acompanhe a conexão e a última atividade de cada número.',
+  couldntLoadTheNumbers: 'Não foi possível carregar os números.',
+  noNumbersRegistered: 'Nenhum número cadastrado.',
+  connect: 'Conectar',
+  stop: 'Parar',
+  phone: 'Telefone',
+  createQueue: 'Criar fila',
+  lastActivity: 'Última atividade',
+  details: 'Detalhes',
+  addNumber: 'Adicionar número',
+  numberNickname: 'Apelido do número',
+  thisCompanyHasNoBotsYet: 'Esta empresa ainda não tem bots.',
+  createABot: 'Criar um bot',
+  turnOffTheGreetingAndAway:
+    'Desative a saudação e a mensagem de ausência do app WhatsApp Business neste número para o bot não ser interrompido.',
+  whatsappLinkedDevicesLinkADevice: 'WhatsApp → Aparelhos conectados → Conectar um aparelho.',
+  statusNumberstatus: 'Status: {numberStatus}…',
+  syncRecentHistoryNumber: 'Sincronizar histórico recente: {number}',
+  fetchesOlderMessagesOfRecentConversations:
+    'Busca mensagens mais antigas das conversas recentes. Para o número não parecer automação, o WhatsApp é consultado aos poucos, uma conversa por vez.',
+  period: 'Período',
+  last7Days: 'Últimos 7 dias',
+  last30Days: 'Últimos 30 dias',
+  last90Days: 'Últimos 90 dias',
+  sync: 'Sincronizar',
+  broughtSoFar:
+    '{conversations, plural, one {# conversa} other {# conversas}} · {messages, plural, one {# mensagem trazida} other {# mensagens trazidas}}',
+};

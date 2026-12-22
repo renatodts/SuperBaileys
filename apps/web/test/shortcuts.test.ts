@@ -13,7 +13,9 @@ import {
   remainingText,
   SHORTCUTS,
   shortcutAllowed,
+  shortcutLabels,
 } from '../lib/shortcuts';
+import { pt } from './tr';
 
 // 17-chat-focus-keys: the registry and the rules behind focus and shortcuts.
 
@@ -59,11 +61,11 @@ describe('registry rules (criterion 16)', () => {
 
   it('has unique ids and Portuguese labels', () => {
     expect(new Set(SHORTCUTS.map((s) => s.id)).size).toBe(SHORTCUTS.length);
-    expect(SHORTCUTS.find((s) => s.id === 'record')?.label).toBe('Gravar áudio');
+    expect(shortcutLabels(pt).record).toBe('Gravar áudio');
   });
 
   it('has no shortcut for Nota interna, Assumir, Transferir or Resolver (Out of scope)', () => {
-    const labels = SHORTCUTS.map((s) => s.label.toLowerCase()).join(' ');
+    const labels = Object.values(shortcutLabels(pt)).join(' ').toLowerCase();
     for (const w of ['nota', 'assumir', 'transferir', 'resolver']) expect(labels).not.toContain(w);
   });
 });

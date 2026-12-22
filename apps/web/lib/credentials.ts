@@ -1,15 +1,17 @@
 // The credential vault (51-http-integrations S1): the shapes of `/http-credentials` and the
 // Portuguese text of what it answers. A saved secret never comes back, so a form never holds it.
 
+import type { Translate } from './i18n';
+
 export const CREDENTIAL_NAME_MAX = 60;
 
 export type CredentialKind = 'header' | 'bearer' | 'basic';
 
-export const KIND_LABEL: Record<CredentialKind, string> = {
-  header: 'Chave de API',
-  bearer: 'Token Bearer',
-  basic: 'Usuário e senha',
-};
+export const kindLabels = (tr: Translate): Record<CredentialKind, string> => ({
+  header: tr('credentials.apiKey'),
+  bearer: tr('credentials.bearerToken'),
+  basic: tr('credentials.userAndPassword'),
+});
 
 export interface Credential {
   id: string;
@@ -68,42 +70,46 @@ export function credentialBody(d: CredentialDraft): Record<string, unknown> {
   };
 }
 
-const FIELD_TEXT: Record<string, string> = {
-  name: 'Informe um nome de até 60 caracteres.',
-  host: 'Informe o endereço do sistema, como api.loja.com.br.',
-  headerName: 'Informe o nome do cabeçalho, como X-Api-Key.',
-  secret:
-    'Confira a chave ou senha: ela precisa ter pelo menos 4 caracteres, sem acentos nem quebras de linha.',
-};
+const fieldTexts = (tr: Translate): Record<string, string> => ({
+  name: tr('credentials.enterANameOfUpTo'),
+  host: tr('credentials.enterTheSystemsAddressLikeApi'),
+  headerName: tr('credentials.enterTheHeaderNameLikeX'),
+  secret: tr('credentials.checkTheKeyOrPasswordIt'),
+});
 
 const flowNames = (body: Record<string, unknown>) =>
   Array.isArray(body.flows) ? body.flows.map(String).join(', ') : '';
 
 export function credentialErrorText(
+  tr: Translate,
   code: string | undefined,
   body: Record<string, unknown> = {},
 ): string {
   switch (code) {
     case 'invalid_credential':
-      return FIELD_TEXT[String(body.field)] ?? 'Confira os campos: algum valor é inválido.';
+      return fieldTexts(tr)[String(body.field)] ?? tr('common.checkTheFieldsAValueIs');
     case 'secret_required':
-      return 'Informe a chave ou senha de novo.';
+      return tr('credentials.enterTheKeyOrPasswordAgain');
     case 'name_taken':
-      return 'Já existe uma credencial com esse nome.';
+      return tr('credentials.aCredentialWithThisNameAlready');
     case 'too_many_credentials':
-      return 'Limite de 50 credenciais atingido.';
+      return tr('credentials.limitOf50CredentialsReached');
     case 'credential_in_use':
-      return `Esta credencial está em uso nestes fluxos: ${flowNames(body)}. Troque a credencial neles antes.`;
+      return tr('credentials.thisCredentialIsInUseIn', { flowNames: flowNames(body) });
     case 'invalid_request':
-      return 'Confira os campos: algum valor é inválido.';
+      return tr('common.checkTheFieldsAValueIs');
     case 'forbidden':
-      return 'Você não tem permissão para isso.';
+      return tr('common.youDontHavePermissionToDo');
     case 'not_found':
-      return 'Credencial não encontrada.';
+      return tr('credentials.credentialNotFound');
     default:
-      return 'Não foi possível concluir. Tente de novo.';
+      return tr('common.couldntFinishTryAgain');
   }
 }
 
-export const usesText = (n: number): string =>
-  n === 0 ? 'Nenhum fluxo usa' : n === 1 ? 'Usada em 1 fluxo' : `Usada em ${n} fluxos`;
+export const usesText = (tr: Translate, n: number): string =>
+  n === 0
+    ? tr('credentials.noFlowUsesIt')
+    : n === 1
+      ? tr('credentials.usedIn1Flow')
+      : tr('credentials.usedInNFlows', { n });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { servesTranscription, suggestedModel } from '../lib/transcription';
+import { pt } from './tr';
 
 // 39-mistral-preset criterion 6: the transcription form's suggestion for a Mistral connection.
 
@@ -22,9 +23,9 @@ describe('Cloudflare Workers AI (42-cloudflare-preset criterion 9)', () => {
     expect(suggestedModel('cloudflare')).toBe('@cf/openai/whisper-large-v3-turbo');
     expect(servesTranscription('cloudflare')).toBe(true);
     const { transcriptReasonText } = await import('../lib/transcription');
-    expect(transcriptReasonText('ai_quota_exhausted')).toContain('cota gratuita');
+    expect(transcriptReasonText(pt, 'ai_quota_exhausted')).toContain('cota gratuita');
     const { aiErrorText } = await import('../lib/ai');
-    expect(aiErrorText('cloudflare_account_url', {}, 'connection')).toContain(
+    expect(aiErrorText(pt, 'cloudflare_account_url', {}, 'connection')).toContain(
       '/accounts/<ID da conta>/ai/v1',
     );
   });

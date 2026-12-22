@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../lib/client';
+import { numberText } from '../lib/dates';
 import {
   SKILL_CONTENT_MAX,
   SKILL_NAME_MAX,
@@ -9,7 +10,8 @@ import {
   type SkillDraft,
   skillErrorText,
 } from '../lib/skills';
-import { ErrorLine } from './ui';
+import { useT } from './i18n';
+import { ErrorLine, Hint } from './ui';
 
 // The skill editor of Bots › Skills and Admin › IA (18-ai-tools criteria 21, 28, 35): "Nome",
 // "Quando usar" and "Conteúdo" with a counter. Focus goes to "Nome" on open, not on a phone.
@@ -25,6 +27,7 @@ export function SkillForm({
   onSave: (d: SkillDraft) => Promise<void>;
   onCancel: () => void;
 }) {
+  const tr = useT();
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -43,7 +46,7 @@ export function SkillForm({
     try {
       await onSave(draft);
     } catch (err) {
-      setError(skillErrorText(err instanceof ApiError ? err.code : undefined));
+      setError(skillErrorText(tr, err instanceof ApiError ? err.code : undefined));
     } finally {
       setSaving(false);
     }
@@ -54,47 +57,48 @@ export function SkillForm({
     <form className="bot-box skill-form" onSubmit={submit} aria-label={title}>
       <h2>{title}</h2>
       <label>
-        Nome
+        {tr('common.name')}
         <input
           ref={nameRef}
           value={draft.name}
           maxLength={SKILL_NAME_MAX}
           onChange={(e) => set({ name: e.target.value })}
-          placeholder="Ex.: Política de entrega"
+          placeholder={tr('skills.eGDeliveryPolicy')}
           required
         />
       </label>
       <label>
-        Quando usar
+        {tr('common.whenToUse')}
         <input
           value={draft.when}
           maxLength={SKILL_WHEN_MAX}
           onChange={(e) => set({ when: e.target.value })}
-          placeholder="Ex.: quando o cliente perguntar sobre prazo ou frete"
+          placeholder={tr('skills.eGWhenTheCustomerAsks')}
           required
         />
       </label>
       <label>
-        Conteúdo (Markdown)
+        {tr('skills.content')}
         <textarea
+          aria-describedby="skill-content-help"
           value={draft.content}
           maxLength={SKILL_CONTENT_MAX}
           rows={12}
           onChange={(e) => set({ content: e.target.value })}
           required
         />
+        <Hint id="skill-content-help">{tr('skills.acceptsMarkdown')}</Hint>
         <span className="muted counter" aria-live="polite">
-          {draft.content.length.toLocaleString('pt-BR')} /{' '}
-          {SKILL_CONTENT_MAX.toLocaleString('pt-BR')}
+          {numberText(tr, draft.content.length)} / {numberText(tr, SKILL_CONTENT_MAX)}
         </span>
       </label>
       <ErrorLine error={error} />
       <div className="row-actions">
         <button type="submit" className="primary">
-          {saving ? 'Salvando…' : 'Salvar'}
+          {saving ? tr('common.saving') : tr('common.save')}
         </button>
         <button type="button" onClick={onCancel}>
-          Cancelar
+          {tr('common.cancel')}
         </button>
       </div>
     </form>

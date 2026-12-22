@@ -13,6 +13,7 @@ import {
   useState,
 } from 'react';
 import { afterOf, autoScrollStep, dragStarted, dropIndex, keyMove, moveItem } from './sort';
+import { useUiText } from './text';
 
 export interface SortableRow {
   /** The drag handle to place in the row: a button that drags by pointer and by keyboard. */
@@ -109,6 +110,9 @@ export function SortableList<T>({
   disabled = false,
   label,
 }: SortableListProps<T>) {
+  const words = useUiText();
+  const wordsRef = useRef(words);
+  wordsRef.current = words;
   const ids = items.map(getId);
   const idsKey = ids.join('\n');
   /** The order shown while a move is being saved, or null to show `items`. */
@@ -134,14 +138,14 @@ export function SortableList<T>({
   const shown = pick ? moveItem(base, pick.from, pick.to) : base;
 
   // A reload of the list ends what was shown for a pending move and cancels a keyboard pick
-  // (criterion 3: "A lista mudou. Movimento cancelado.").
+  // (criterion 3, and says so).
   useEffect(() => {
     // the reload of our own move shows what was already on screen: nothing changed for the user
     const ours = pendingRef.current?.join('\n') === idsKey;
     setPending(null);
     if (pickRef.current && !ours) {
       setPick(null);
-      setLive('A lista mudou. Movimento cancelado.');
+      setLive(wordsRef.current.listChanged);
     }
   }, [idsKey]);
 
@@ -313,9 +317,7 @@ export function SortableList<T>({
       if (from < 0) return;
       refocus.current = id;
       setPick({ id, from, to: from });
-      setLive(
-        `Movendo ${name}. Use as setas para mover e Espaço ou Enter para soltar. Esc cancela.`,
-      );
+      setLive(words.picked(name));
       return;
     }
     if (e.key === 'Escape') {
@@ -324,13 +326,13 @@ export function SortableList<T>({
       e.stopPropagation();
       refocus.current = null;
       setPick(null);
-      setLive('Movimento cancelado.');
+      setLive(words.moveCanceled);
       return;
     }
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
       setPick(null);
-      setLive(`${name} solta na posição ${p.to + 1} de ${count}.`);
+      setLive(words.dropped(name, p.to + 1, count));
       void save(p.id, p.from, p.to);
       return;
     }
@@ -338,7 +340,7 @@ export function SortableList<T>({
     if (to === null) return;
     e.preventDefault();
     setPick({ ...p, to });
-    setLive(`Posição ${to + 1} de ${count}.`);
+    setLive(words.position(to + 1, count));
   }
 
   function onBlur(id: string, e: FocusEvent<HTMLButtonElement>) {
@@ -347,7 +349,7 @@ export function SortableList<T>({
     if (p?.id === id && e.relatedTarget && e.relatedTarget !== e.currentTarget) {
       refocus.current = null;
       setPick(null);
-      setLive('Movimento cancelado.');
+      setLive(words.moveCanceled);
     }
   }
 
@@ -378,7 +380,7 @@ export function SortableList<T>({
               type="button"
               ref={setHandleRef(id)}
               className="sort-handle"
-              aria-label={`Reordenar ${name}`}
+              aria-label={words.reorder(name)}
               aria-pressed={pick?.id === id ? true : undefined}
               aria-disabled={disabled || undefined}
               data-sort-handle={id}

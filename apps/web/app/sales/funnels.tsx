@@ -3,6 +3,7 @@
 import { SortableList } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
+import type { Translate } from '../../lib/i18n';
 import {
   dealCountsText,
   deleteFunnelText,
@@ -11,6 +12,7 @@ import {
   salesErrorText,
 } from '../../lib/sales';
 import { useRealtime } from '../chrome';
+import { useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Modal } from '../ui';
 
 // The company's funnels in the panel (63-sales-pipelines): read, picked, remembered and managed.
@@ -119,8 +121,8 @@ export function useFunnelChoice(userId: string, companyId: string, link: string 
   };
 }
 
-const errorOf = (err: unknown) =>
-  err instanceof ApiError ? salesErrorText(err.code, err.body) : salesErrorText(undefined);
+const errorOf = (tr: Translate, err: unknown) =>
+  err instanceof ApiError ? salesErrorText(tr, err.code, err.body) : salesErrorText(tr, undefined);
 
 /** "Funis" (criteria 2-4a): admins and masters only; the api checks the role too. */
 export function FunnelManager({
@@ -132,6 +134,7 @@ export function FunnelManager({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const tr = useT();
   const { funnels, reload } = useFunnels(companyId);
   const [error, setError] = useState<string | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
@@ -146,7 +149,7 @@ export function FunnelManager({
       onChanged();
       return true;
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
       // somebody else may have changed the list meanwhile
       void reload();
       return false;
@@ -172,27 +175,32 @@ export function FunnelManager({
         deals: { open: number; won: number; lost: number };
         flows: string[];
       }>(`/pipelines/${funnel.id}/usage`);
-      if (dealCountsText(u.deals)) {
-        return setError(`${funnel.name}: ${salesErrorText('pipeline_not_empty', u.deals)}`);
+      if (dealCountsText(tr, u.deals)) {
+        return setError(`${funnel.name}: ${salesErrorText(tr, 'pipeline_not_empty', u.deals)}`);
       }
       setAsking({ funnel, flows: u.flows });
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
       void reload();
     }
   }
 
   return (
-    <Modal label="Funis" title="Funis" size="wide" onClose={onClose}>
+    <Modal
+      label={tr('sales.pipelines')}
+      title={tr('sales.pipelines')}
+      size="wide"
+      onClose={onClose}
+    >
       {!funnels && (
         <p className="muted" aria-busy="true">
-          Carregando…
+          {tr('common.loading')}
         </p>
       )}
       {funnels && (
         <SortableList
           className="stage-list funnel-list"
-          label="Funis"
+          label={tr('sales.pipelines')}
           items={funnels}
           getId={(p) => p.id}
           getLabel={(p) => p.name}
@@ -203,19 +211,19 @@ export function FunnelManager({
             <>
               {handle}
               <input
-                aria-label={`Nome do funil ${p.name}`}
+                aria-label={tr('sales.nameOfThePipelineP', { p: p.name })}
                 value={names[p.id] ?? p.name}
                 maxLength={40}
                 onChange={(e) => setNames({ ...names, [p.id]: e.target.value })}
                 onBlur={() => rename(p)}
               />
               {p.isDefault ? (
-                <span className="chip">Padrão</span>
+                <span className="chip">{tr('sales.default')}</span>
               ) : (
                 <span className="row-actions">
                   <ConfirmButton
-                    label="Tornar padrão"
-                    question={`Tornar "${p.name}" o funil padrão? Os negócios ficam onde estão. Bots sem funil escolhido passam a usar este.`}
+                    label={tr('sales.makeDefault')}
+                    question={tr('sales.makePTheDefaultPipelineDeals', { p: p.name })}
                     onConfirm={async () => {
                       await run(() =>
                         api(`/pipelines/${p.id}`, { method: 'PATCH', body: { isDefault: true } }),
@@ -224,10 +232,10 @@ export function FunnelManager({
                   />
                   <button
                     type="button"
-                    aria-label={`Excluir ${p.name}`}
+                    aria-label={tr('sales.deleteP', { p: p.name })}
                     onClick={() => void askDelete(p)}
                   >
-                    Excluir
+                    {tr('common.delete')}
                   </button>
                 </span>
               )}
@@ -249,15 +257,19 @@ export function FunnelManager({
         }}
       >
         <label>
-          Novo funil
+          {tr('sales.newPipeline')}
           <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
         </label>
-        <button type="submit">Adicionar</button>
+        <button type="submit">{tr('sales.add')}</button>
       </form>
       <ErrorLine error={error} />
       {asking && (
-        <Modal label="Excluir funil" title="Excluir funil" onClose={() => setAsking(null)}>
-          <p>{deleteFunnelText(asking.funnel.name, asking.flows)}</p>
+        <Modal
+          label={tr('sales.deletePipeline')}
+          title={tr('sales.deletePipeline')}
+          onClose={() => setAsking(null)}
+        >
+          <p>{deleteFunnelText(tr, asking.funnel.name, asking.flows)}</p>
           <div className="row-actions">
             <button
               type="button"
@@ -268,10 +280,10 @@ export function FunnelManager({
                 void run(() => api(`/pipelines/${id}`, { method: 'DELETE' }));
               }}
             >
-              Excluir
+              {tr('common.delete')}
             </button>
             <button type="button" onClick={() => setAsking(null)}>
-              Cancelar
+              {tr('common.cancel')}
             </button>
           </div>
         </Modal>
