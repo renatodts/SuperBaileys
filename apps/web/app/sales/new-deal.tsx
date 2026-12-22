@@ -37,9 +37,10 @@ import {
 import { randomId } from '../chat-presence';
 import { useRealtime } from '../chrome';
 import { FieldInput } from '../contacts/field-input';
+import { DiscardDialog } from '../discard';
 import { rich, useT } from '../i18n';
 import { ErrorLine, Hint, Modal } from '../ui';
-import { SaleSection, useSale } from './[id]/sale';
+import { NextStep, useSale } from './[id]/step';
 import { ContactPicker } from './contact-picker';
 import { useFunnels } from './funnels';
 import { PickList } from './pick-list';
@@ -473,23 +474,11 @@ export function NewDealDialog({
         </details>
       </form>
       {asking && (
-        <Modal
-          label={tr('contacts.discardTheChanges')}
-          title={tr('contacts.discardTheChanges')}
-          onClose={() => setAsking(false)}
-          footer={
-            <>
-              <button type="button" className="danger" onClick={onClose}>
-                {tr('contacts.discard')}
-              </button>
-              <button type="button" onClick={() => setAsking(false)}>
-                {tr('contacts.keepEditing')}
-              </button>
-            </>
-          }
-        >
-          <p>{tr('newDeal.discard')}</p>
-        </Modal>
+        <DiscardDialog
+          text={tr('newDeal.discard')}
+          onDiscard={onClose}
+          onKeep={() => setAsking(false)}
+        />
       )}
     </Modal>
   );
@@ -573,5 +562,5 @@ function CreatedDialog({
 
 function CreatedSale(p: { deal: DealDetail; version: number; reload: () => void }) {
   const read = useSale(p.deal, p.version, p.reload);
-  return <SaleSection deal={p.deal} read={read} reload={p.reload} />;
+  return <NextStep deal={p.deal} read={read} reload={p.reload} />;
 }

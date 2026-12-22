@@ -193,8 +193,10 @@ async function items(
   next: [variant: string, quantity: number, price?: number][],
   who: Actor = agent,
   d = dealId,
+  over?: Partial<DealTerms>,
 ) {
-  const base = (await dealNow(d)).products.items.map((i) => ({
+  const now = (await dealNow(d)).products;
+  const base = now.items.map((i) => ({
     variantId: i.variantId,
     quantity: i.quantity,
     priceCents: i.priceCents,
@@ -206,6 +208,7 @@ async function items(
       quantity,
       seenPriceCents: price ?? 1000,
     })),
+    ...(over ? { terms: { base: now.terms, terms: { ...now.terms, ...over } } } : {}),
   };
   const store = await inX((tx) => prepareDealItems(tx, who, cipher, d, body));
   const products = next.map(([v, , price]) => product(v, price));
@@ -463,6 +466,86 @@ describe('discount, shipping and money received (S2)', () => {
     await items([]);
     const d = await dealNow();
     expect([d.valueCents, d.products.terms.discountCents]).toEqual([null, 0]);
+  });
+});
+
+describe('products and terms in one save (85-deal-page 1, 2)', () => {
+  const both = (
+    next: [string, number, number?][],
+    over: Partial<DealTerms>,
+    who: Actor = agent,
+    d = dealId,
+  ) => items(next, who, d, over);
+
+  it('is one version of a won sale and one line of history', async () => {
+    await win();
+    const before = (await versionOf()) as number;
+    const lines = async () => (await inX((tx) => dealActivity(tx, agent, dealId))).items;
+    const had = (await lines()).length;
+    await both([['a', 5]], { discountCents: 500, shippingCents: 300 });
+    expect(await versionOf()).toBe(before + 1);
+    const d = await dealNow();
+    expect([d.valueCents, d.products.terms.discountCents]).toEqual([4800, 500]);
+    const now = await lines();
+    expect(now).toHaveLength(had + 1);
+    expect(now[0]).toMatchObject({
+      action: 'deal.items',
+      detail: { terms: { discountCents: { from: 0, to: 500 }, shippingCents: { to: 300 } } },
+    });
+  });
+
+  it('checks the discount against the new sum, and writes nothing when it is refused', async () => {
+    await items([['a', 5]]);
+    // 10% of 5000 is the agent's; of 1000 it is 100
+    await expect(both([['a', 1]], { discountCents: 500 })).rejects.toMatchObject({
+      code: 'invalid_terms',
+      detail: { reason: 'discount_too_high', max: 100 },
+    });
+    await both([['a', 5]], { discountCents: 500 });
+    // one nobody touched follows the rule of the products
+    await expect(both([['a', 1]], { shippingCents: 5 })).rejects.toMatchObject({
+      code: 'invalid_items',
+      detail: { reason: 'discount_too_high' },
+    });
+    await expect(both([['a', 6]], { receivedCents: 5500 })).rejects.toMatchObject({
+      code: 'received_locked',
+    });
+    expect((await dealNow()).products.items[0]?.quantity).toBe(5);
+    await both([['a', 1]], { discountCents: 100 });
+    expect((await dealNow()).valueCents).toBe(900);
+  });
+
+  it('refuses terms that somebody changed, and terms of no product', async () => {
+    await items([['a', 2]]);
+    const base = (await dealNow()).products;
+    await terms({ shippingCents: 5 });
+    const body = {
+      base: base.items.map(({ variantId, quantity, priceCents }) => ({
+        variantId,
+        quantity,
+        priceCents,
+      })),
+      items: [{ variantId: 'a', quantity: 1 }],
+      terms: { base: base.terms, terms: { ...base.terms, shippingCents: 9 as number | null } },
+    };
+    const save = (b: typeof body) => inX((tx) => setDealItems(tx, agent, dealId, b, null));
+    await expect(save(body)).rejects.toMatchObject({ code: 'terms_changed' });
+    const now = (await dealNow()).products.terms;
+    await expect(
+      save({ ...body, items: [], terms: { base: now, terms: now } }),
+    ).rejects.toMatchObject({ code: 'no_products' });
+    expect((await dealNow()).products.items[0]?.quantity).toBe(2);
+  });
+
+  it('with the same products is a save of the terms, also where products no longer change', async () => {
+    await items([['a', 2]]);
+    await asOwner((tx) => tx.update(stores).set({ sending: false }).where(eq(stores.id, storeId)));
+    await status('won');
+    await expect(both([['a', 1]], { shippingCents: 7 })).rejects.toMatchObject({
+      code: 'deal_closed',
+    });
+    await both([['a', 2]], { shippingCents: 7 });
+    expect((await dealNow()).valueCents).toBe(2007);
   });
 });
 
@@ -952,8 +1035,15 @@ describe('the link to the customer (S4)', () => {
     expect(await sent()).toHaveLength(1);
     expect(await view()).toMatchObject({
       to: { name: 'Cx', conversationId: c },
-      sent: { by: 'Ana', conversationId: c },
+      sent: { by: 'Ana', conversationId: c, old: false },
     });
+    // whoever may not answer there cannot send it, and knows who does (85-deal-page 4)
+    expect((await view())?.to.heldBy).toBeNull();
+    expect((await view(bia))?.to.heldBy).toBe('Ana');
+    // renewed or won again after it was sent, the customer should hear of it
+    await make({ renewedAt: new Date(Date.now() + 1000) });
+    expect((await view())?.sent?.old).toBe(true);
+    await make({ renewedAt: null });
     const log = await inX((tx) => dealActivity(tx, agent, dealId));
     expect(log.items.filter((l) => l.action === 'deal.link_send')).toHaveLength(1);
     expect(JSON.stringify(log)).not.toContain('key-of-the-link');
