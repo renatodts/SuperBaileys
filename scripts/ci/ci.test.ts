@@ -441,6 +441,7 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
   it('main deploys the dev apps with the dev token only', () => {
     const dev = job('deploy-dev');
     expect(dev).toContain("if: github.ref == 'refs/heads/main'");
+    expect(dev).toContain('needs: [verify, e2e]');
     expect(dev).toContain('environment: development');
     expect(dev).toContain('secrets.DEVOPS_DEV_TOKEN');
     expect(dev).not.toContain('secrets.DEVOPS_TOKEN');
@@ -451,6 +452,8 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
     expect(prod).toContain(
       "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')",
     );
+    expect(ci).toContain('tags: ["v[0-9]+.[0-9]+.[0-9]+"]');
+    expect(prod).toContain('needs: [verify, e2e]');
     expect(prod).toContain('environment: production');
     expect(prod).toMatch(/EXPECTED_REF: \$\{\{ github\.ref \}\}/);
     expect(prod.indexOf('release-gate.sh')).toBeLessThan(prod.indexOf('deploy.sh'));
@@ -461,7 +464,12 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
     const dev = uuids(job('deploy-dev'));
     const prod = uuids(job('deploy-production'));
     expect(new Set(dev).size).toBe(4);
-    expect(new Set(prod).size).toBe(4);
+    expect(prod).toEqual([
+      'zm8n6umblcrh2fwc63kovgsy',
+      'z3qlfy72byg0qoa6q5xhrlei',
+      'igbi1jm7jbemui1w0cod9gcz',
+      '55imqmqvimbkmdw4t7jrqccq',
+    ]);
     expect(dev.filter((u) => prod.includes(u))).toEqual([]);
   });
 
@@ -477,7 +485,14 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
     expect([...dev].filter((n) => prod.has(n))).toEqual([]);
     const rules = [...stage('web-coolify-dev').matchAll(/\.rule="([^"]*)"/g)].map((m) => m[1]);
     expect(rules).toHaveLength(2);
-    for (const rule of rules) expect(rule).toMatch(/^HostRegexp\(/);
+    for (const rule of rules) {
+      // exact dev hosts only: this route outranks production's
+      const [hosts = '', path] = (rule ?? '').split(' && ');
+      expect(hosts).toMatch(
+        /^\(Host\(`[a-z]+-dev\.[a-z.]+`\)( \|\| Host\(`[a-z]+-dev\.[a-z.]+`\))*\)$/,
+      );
+      expect(path).toMatch(/^PathRegexp\(/);
+    }
   });
 });
 

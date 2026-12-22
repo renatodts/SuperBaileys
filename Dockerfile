@@ -88,14 +88,14 @@ LABEL traefik.http.services.superbaileys-hooks.loadbalancer.server.port="3000" \
 # names, only its own hosts and a higher priority. Never build dev from `web-coolify`.
 FROM web AS web-coolify-dev
 LABEL traefik.http.services.superbaileys-dev-hooks.loadbalancer.server.port="3000" \
-  traefik.http.routers.superbaileys-dev-hooks.rule="HostRegexp(`^(superbaileys|painel)-dev[.]`) && PathRegexp(`^/api/hooks/[0-9a-fA-F-]{36}/`)" \
+  traefik.http.routers.superbaileys-dev-hooks.rule="(Host(`superbaileys-dev.criadordetecnologia.com.br`) || Host(`painel-dev.criadordetecnologia.com.br`) || Host(`painel-dev.romantize.com`)) && PathRegexp(`^/api/hooks/[0-9a-fA-F-]{36}/`)" \
   traefik.http.routers.superbaileys-dev-hooks.priority="200000" \
   traefik.http.routers.superbaileys-dev-hooks.entrypoints="https" \
   traefik.http.routers.superbaileys-dev-hooks.tls="true" \
   traefik.http.routers.superbaileys-dev-hooks.service="superbaileys-dev-hooks" \
   traefik.http.routers.superbaileys-dev-hooks.observability.accesslogs="false" \
   traefik.http.middlewares.superbaileys-dev-hooks-https.redirectscheme.scheme="https" \
-  traefik.http.routers.superbaileys-dev-hooks-http.rule="HostRegexp(`^(superbaileys|painel)-dev[.]`) && PathRegexp(`^/api/hooks/[0-9a-fA-F-]{36}/`)" \
+  traefik.http.routers.superbaileys-dev-hooks-http.rule="(Host(`superbaileys-dev.criadordetecnologia.com.br`) || Host(`painel-dev.criadordetecnologia.com.br`) || Host(`painel-dev.romantize.com`)) && PathRegexp(`^/api/hooks/[0-9a-fA-F-]{36}/`)" \
   traefik.http.routers.superbaileys-dev-hooks-http.priority="200000" \
   traefik.http.routers.superbaileys-dev-hooks-http.entrypoints="http" \
   traefik.http.routers.superbaileys-dev-hooks-http.middlewares="superbaileys-dev-hooks-https" \
