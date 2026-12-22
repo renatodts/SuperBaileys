@@ -62,6 +62,7 @@ import { type FillCall, fillAgent, fillRequest, prepareFill } from './bot-deal-a
 import type { DeferredMcp } from './bot-pending.js';
 import { notStruck } from './bot-say.js';
 import type { Db, Tx } from './client.js';
+import { hideSaleLinks } from './deal-sales.js';
 import { aiCallsSpent, groupContextRows, participantName, participantPhone } from './group-bots.js';
 import { NIL_UUID } from './groups.js';
 import { InboxError, type InboxTenant } from './inbox.js';
@@ -436,7 +437,13 @@ export async function prepareAiTurn(
         model: aiAgent.model,
         ...agentTemperature(aiAgent, link.conn.preset),
         maxTokens: aiAgent.maxTokens,
-        messages: aiMessages(aiAgent.instructions, step, state.vars, context, t.extras),
+        messages: aiMessages(
+          aiAgent.instructions,
+          step,
+          await hideSaleLinks(tx, c.companyId, state.vars),
+          context,
+          t.extras,
+        ),
         tools: [...routeTools(step), ...t.specs],
         offered: t.offered,
         skills: t.skills,
@@ -477,6 +484,7 @@ function asContext(
 export async function contextOf(tx: Tx, conversationId: string): Promise<ContextMessage[]> {
   const rows = await tx
     .select({
+      companyId: messages.companyId,
       direction: messages.direction,
       kind: messages.kind,
       text: messages.text,
@@ -499,7 +507,9 @@ export async function contextOf(tx: Tx, conversationId: string): Promise<Context
       desc(messages.id),
     )
     .limit(30);
-  return beforeTheirWords(rows.reverse()).map(asContext);
+  const context = beforeTheirWords(rows.reverse()).map(asContext);
+  // a purchase link opens the purchase to whoever has it (70-store-sale-link criterion 27)
+  return rows[0] ? hideSaleLinks(tx, rows[0].companyId, context) : context;
 }
 
 /**
@@ -522,7 +532,7 @@ function beforeTheirWords<T extends { direction: string; payload: unknown }>(row
 
 /** A group turn's context (25-group-bots criterion 27): only what this run consumed and sent. */
 async function groupContextOf(tx: Tx, c: Conversation, run: Run): Promise<ContextMessage[]> {
-  return (await groupContextRows(tx, c, run)).map(asContext);
+  return hideSaleLinks(tx, c.companyId, (await groupContextRows(tx, c, run)).map(asContext));
 }
 
 export interface BotUsage {

@@ -859,6 +859,12 @@ export const deals = pgTable(
     expectedCloseOn: date('expected_close_on', { mode: 'string' }),
     /** Values by `deal_fields.key`. */
     customFields: jsonb('custom_fields').notNull().default(sql`'{}'::jsonb`),
+    /** Off the products' sum, in cents (70-store-sale-link door 4). */
+    discountCents: bigint('discount_cents', { mode: 'number' }).notNull().default(0),
+    /** Agreed shipping; null = none agreed, the customer chooses it in the store; 0 = free. */
+    shippingCents: bigint('shipping_cents', { mode: 'number' }),
+    /** Money that already came in outside the store; null = not received. */
+    receivedCents: bigint('received_cents', { mode: 'number' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -903,6 +909,22 @@ export const stores = pgTable(
     storeName: text('store_name'),
     /** Grows with every change but a check: a read that began before one is thrown away. */
     revision: integer('revision').notNull().default(1),
+    /** Won deals are sent to the store (70-store-sale-link S1); deals won before `sending_since` never. */
+    sending: boolean('sending').notNull().default(false),
+    sendingSince: timestamp('sending_since', { withTimezone: true }),
+    /** When the store at this origin was connected: sales and prices from before are of another. */
+    siteSince: timestamp('site_since', { withTimezone: true }).notNull().defaultNow(),
+    /** The limits of the last good read of the store. */
+    limits: jsonb('limits'),
+    /** The largest discount an agent gives; an admin goes up to the store's own limit. */
+    agentDiscountPercent: integer('agent_discount_percent').notNull().default(10),
+    agentsMarkReceived: boolean('agents_mark_received').notNull().default(false),
+    /** Key of the contact field sent as the e-mail; null = no e-mail is sent. */
+    emailField: text('email_field'),
+    /** The whole store waits until then, after `hold_count` failures in a row of the store itself. */
+    holdUntil: timestamp('hold_until', { withTimezone: true }),
+    holdCount: integer('hold_count').notNull().default(0),
+    holdCode: text('hold_code'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -932,6 +954,57 @@ export const dealItems = pgTable(
     pricedAt: timestamp('priced_at', { withTimezone: true }).notNull(),
   },
   (t) => [uniqueIndex('deal_items_variant_key').on(t.dealId, t.storeId, t.variantId)],
+);
+
+/**
+ * A deal as the store knows it (70-store-sale-link doors 2 and 3): what must be told, how the last try
+ * went and what the store answered. The trigger `track_deal_sale` writes it in the transaction of
+ * the change, so it is the outbox too. No FK to `deals`: the store must hear that a deal was deleted.
+ */
+export const dealSales = pgTable(
+  'deal_sales',
+  {
+    dealId: uuid('deal_id').primaryKey(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    storeId: uuid('store_id').notNull(),
+    /** Grows with every change the store must see. */
+    version: integer('version').notNull().default(1),
+    /** Hash of what the store sees of the deal; `lost` when it is not a sale. */
+    shape: text('shape').notNull(),
+    won: boolean('won').notNull(),
+    /** Up to where the store answered for good, a refusal included. */
+    settledVersion: integer('settled_version').notNull().default(0),
+    /** The newest version of an answer of the store. */
+    acceptedVersion: integer('accepted_version').notNull().default(0),
+    /** The message of `version`, the same in every attempt. */
+    messageId: uuid('message_id').notNull().defaultRandom(),
+    attempts: integer('attempts').notNull().default(0),
+    /** When it may be tried; null = given up, until somebody presses "Try again". */
+    nextAt: timestamp('next_at', { withTimezone: true }).defaultNow(),
+    failingSince: timestamp('failing_since', { withTimezone: true }),
+    /** A request left, so the store may know this sale; never cleared for the same store. */
+    triedAt: timestamp('tried_at', { withTimezone: true }),
+    /** Why it waits, was given up or was refused. */
+    code: text('code'),
+    field: text('field'),
+    /** When this sale began in the store of that moment (compared with `stores.site_since`). */
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    state: text('state'),
+    problem: text('problem'),
+    pending: boolean('pending').notNull().default(false),
+    orderNumber: text('order_number'),
+    itemsCents: bigint('items_cents', { mode: 'number' }),
+    /** Whoever has it opens the purchase: sealed, AAD `deal_sales:<deal>:link`. */
+    link: bytea('link'),
+    /** SHA-256 of the link, to find it in a text without opening it. */
+    linkHash: text('link_hash'),
+    answeredAt: timestamp('answered_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('deal_sales_due_idx').on(t.storeId, t.nextAt).where(sql`settled_version < version`),
+    index('deal_sales_link_idx').on(t.companyId, t.linkHash),
+  ],
 );
 
 // Bot by flow (11-bot door 1, AD-032). RLS and composite tenant FKs live in the hand-written

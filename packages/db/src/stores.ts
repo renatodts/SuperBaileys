@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { AiError, normalizeBaseUrl } from '@superbaileys/ai/rules';
-import { and, eq } from 'drizzle-orm';
+import type { StoreLimits } from '@superbaileys/store/contract';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { AiActor } from './ai.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
-import { companies, stores } from './schema.js';
+import { companies, customFields, dealSales, stores } from './schema.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
 // The online store of a company (69-store-products S2, AD-088): its address and four secrets.
@@ -40,6 +41,19 @@ export interface StoreView {
   secrets: Record<StoreSecret, boolean>;
   /** Null until this address and key are tested; `code` null when the store answered well. */
   check: { at: string; code: string | null; name: string | null } | null;
+  /** Won deals in the store, and who may do what (70-store-sale-link S1). */
+  sales: StoreRules & {
+    sending: boolean;
+    /** The store's own limit; null until a good read says it. */
+    maxDiscountPercent: number | null;
+  };
+}
+
+export interface StoreRules {
+  agentDiscountPercent: number;
+  agentsMarkReceived: boolean;
+  /** Key of the contact field sent as the e-mail; null sends none. */
+  emailField: string | null;
 }
 
 /** What a read of the store needs; `readKey` null when it can no longer be opened. */
@@ -52,7 +66,8 @@ export interface StoreToRead {
 }
 
 /** The end of a read of the store, as a check records it. */
-export type StoreCheck = { ok: true; name: string } | { ok: false; code: string };
+export type StoreCheck =
+  { ok: true; name: string; limits?: StoreLimits | undefined } | { ok: false; code: string };
 
 type Row = typeof stores.$inferSelect;
 type Secrets = Partial<Record<StoreSecret, string>>;
@@ -141,7 +156,29 @@ const view = (r: Row): StoreView => ({
   check: r.checkedAt
     ? { at: r.checkedAt.toISOString(), code: r.checkCode, name: r.storeName }
     : null,
+  sales: {
+    sending: r.sending,
+    agentDiscountPercent: r.agentDiscountPercent,
+    agentsMarkReceived: r.agentsMarkReceived,
+    emailField: r.emailField,
+    maxDiscountPercent: limitsOf(r)?.maxDiscountPercent ?? null,
+  },
 });
+
+/** The limits of the last good read of the store. */
+export const limitsOf = (r: Pick<Row, 'limits'>) => r.limits as StoreLimits | null;
+
+/** A store that failed is tried at once again: somebody changed something, or it answered. */
+export const NO_HOLD = { holdUntil: null, holdCount: 0, holdCode: null } as const;
+
+/**
+ * No won deal is sent from now on. A sale of which no request ever left is forgotten; one the store
+ * may know stays, to catch up if sending is turned on again (70-store-sale-link criterion 2).
+ */
+async function stopSending(tx: Tx, storeId: string): Promise<{ sending: false }> {
+  await tx.delete(dealSales).where(and(eq(dealSales.storeId, storeId), isNull(dealSales.triedAt)));
+  return { sending: false };
+}
 
 // ------------------------------------------------------------------ the connection
 
@@ -256,7 +293,10 @@ export async function updateStore(
         }),
       ),
       ...Object.fromEntries(cleared.map((key) => [key, null])),
-      ...(addressChanged ? { active: false } : {}),
+      ...(addressChanged ? { active: false, ...(await stopSending(tx, id)) } : {}),
+      // after the lock: a sale that began in the other store is always older than this
+      ...(moved ? { siteSince: sql`clock_timestamp()`, limits: null } : {}),
+      ...NO_HOLD,
       ...(addressChanged || typed.readKey
         ? { checkedAt: null, checkCode: null, storeName: null }
         : {}),
@@ -319,6 +359,7 @@ const checkSet = (c: StoreCheck) => ({
   checkedAt: new Date(),
   checkCode: c.ok ? null : c.code,
   storeName: c.ok ? c.name : null,
+  ...(c.ok && c.limits ? { limits: c.limits } : {}),
 });
 
 /** Keeps the result of a test, unless the connection changed since it began (criteria 5, 8). */
@@ -344,10 +385,11 @@ export async function turnStoreOn(
   a: AiActor,
   read: StoreToRead,
   name: string,
+  limits?: StoreLimits,
 ): Promise<StoreView> {
   const row = await lockStore(tx, a, read.id);
   if (row.revision !== read.revision) throw new InboxError(409, 'store_changed');
-  return setActive(tx, a, row, true, checkSet({ ok: true, name }));
+  return setActive(tx, a, row, true, checkSet({ ok: true, name, limits }));
 }
 
 /** Turning off always works (criterion 10). */
@@ -369,6 +411,7 @@ async function setActive(
     .set({
       ...set,
       ...(changes ? { active, revision: row.revision + 1, updatedAt: new Date() } : {}),
+      ...(changes && !active ? await stopSending(tx, row.id) : {}),
     })
     .where(eq(stores.id, row.id))
     .returning();
@@ -383,4 +426,150 @@ async function setActive(
     });
   }
   return view(after as Row);
+}
+
+// ------------------------------------------------------------------ won deals (70-store-sale-link S1)
+
+/** `PATCH /stores/:id/sales` (criterion 4). */
+export async function updateStoreRules(
+  tx: Tx,
+  a: AiActor,
+  id: string,
+  input: { [K in keyof StoreRules]?: StoreRules[K] | undefined },
+): Promise<StoreView> {
+  const row = await lockStore(tx, a, id);
+  const percent = input.agentDiscountPercent;
+  if (percent !== undefined && !(Number.isInteger(percent) && percent >= 0 && percent <= 100)) {
+    throw bad('agentDiscountPercent');
+  }
+  if (input.emailField) {
+    const [field] = await tx
+      .select({ type: customFields.type })
+      .from(customFields)
+      .where(
+        and(eq(customFields.companyId, row.companyId), eq(customFields.key, input.emailField)),
+      );
+    if (field?.type !== 'email') throw bad('emailField');
+  }
+  const now: StoreRules = {
+    agentDiscountPercent: row.agentDiscountPercent,
+    agentsMarkReceived: row.agentsMarkReceived,
+    emailField: row.emailField,
+  };
+  const next: StoreRules = {
+    agentDiscountPercent: percent ?? now.agentDiscountPercent,
+    agentsMarkReceived: input.agentsMarkReceived ?? now.agentsMarkReceived,
+    emailField: input.emailField === undefined ? now.emailField : input.emailField,
+  };
+  const changes = Object.fromEntries(
+    (Object.keys(next) as (keyof StoreRules)[])
+      .filter((k) => next[k] !== now[k])
+      .map((k) => [k, { from: now[k], to: next[k] }]),
+  );
+  if (Object.keys(changes).length === 0) return view(row);
+  const [after] = await tx
+    .update(stores)
+    .set({ ...next, updatedAt: new Date() })
+    .where(eq(stores.id, id))
+    .returning();
+  await audit(tx, a, {
+    agencyId: row.agencyId,
+    companyId: row.companyId,
+    action: 'store.rules',
+    targetType: 'store',
+    targetId: id,
+    detail: { changes },
+  });
+  return view(after as Row);
+}
+
+/** Refuses early what `startSending` would, before the store is read. */
+function assertCanSend(row: Row): void {
+  if (!row.active) throw new InboxError(409, 'store_off');
+  if (!row.sendSecret) throw new InboxError(409, 'store_secret_required');
+}
+
+/** What turning sending on reads the store with (criterion 1). */
+export async function storeToStart(
+  tx: Tx,
+  a: AiActor,
+  cipher: AuthCipher,
+  id: string,
+): Promise<StoreToRead> {
+  const row = await lockStore(tx, a, id);
+  assertCanSend(row);
+  if (!open(cipher, row, 'sendSecret')) throw new InboxError(409, 'store_secret_required');
+  return toRead(cipher, row);
+}
+
+/** Deals won from this moment on are sent (criteria 1, 2). */
+export async function startSending(
+  tx: Tx,
+  a: AiActor,
+  read: StoreToRead,
+  info: { name: string; limits: StoreLimits },
+): Promise<StoreView> {
+  const row = await lockStore(tx, a, read.id);
+  if (row.revision !== read.revision) throw new InboxError(409, 'store_changed');
+  assertCanSend(row);
+  const [after] = await tx
+    .update(stores)
+    .set({
+      ...checkSet({ ok: true, ...info }),
+      ...NO_HOLD,
+      ...(row.sending
+        ? {}
+        : { sending: true, sendingSince: sql`clock_timestamp()`, updatedAt: new Date() }),
+    })
+    .where(eq(stores.id, row.id))
+    .returning();
+  if (!row.sending) await auditSending(tx, a, row, 'store.sending_on');
+  return view(after as Row);
+}
+
+export async function endSending(tx: Tx, a: AiActor, id: string): Promise<StoreView> {
+  const row = await lockStore(tx, a, id);
+  if (!row.sending) return view(row);
+  const [after] = await tx
+    .update(stores)
+    .set({ ...(await stopSending(tx, id)), updatedAt: new Date() })
+    .where(eq(stores.id, id))
+    .returning();
+  await auditSending(tx, a, row, 'store.sending_off');
+  return view(after as Row);
+}
+
+const auditSending = (tx: Tx, a: AiActor, row: Row, action: string) =>
+  audit(tx, a, {
+    agencyId: row.agencyId,
+    companyId: row.companyId,
+    action,
+    targetType: 'store',
+    targetId: row.id,
+    detail: { address: row.baseUrl },
+  });
+
+/** The admin's lock on a store of theirs, for `retryStoreSales`. */
+export const lockOwnStore = lockStore;
+
+/** What a message to the store needs; a secret is null when it can no longer be opened. */
+export interface StoreToSend extends StoreToRead {
+  sendSecret: string | null;
+}
+
+export const toSend = (cipher: AuthCipher, row: Row): StoreToSend => ({
+  ...toRead(cipher, row),
+  sendSecret: open(cipher, row, 'sendSecret'),
+});
+
+export const sealLink = (cipher: AuthCipher, dealId: string, link: string) =>
+  cipher.encrypt(Buffer.from(link, 'utf8'), `deal_sales:${dealId}:link`);
+
+export function openLink(cipher: AuthCipher, dealId: string, sealed: Buffer): string | null {
+  try {
+    return cipher.decrypt(sealed, `deal_sales:${dealId}:link`).toString('utf8');
+  } catch (err) {
+    if (err instanceof AuthKeyUnreadableError) return null;
+    throw err;
+  }
 }
