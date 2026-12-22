@@ -178,6 +178,7 @@ describe('preference (criterion 2)', () => {
       botOnResolve: 'ask',
       signMessages: false,
       signature: null,
+      receiving: true,
     });
     const res = await ana.patch('/me/preferences', { markReadOnWhatsApp: true });
     expect(res.statusCode).toBe(200);

@@ -330,6 +330,13 @@
       "when": 1797894588653,
       "tag": "0046_inbox_replies",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797896751536,
+      "tag": "0047_inbox_queues",
+      "breakpoints": true
     }
   ]
 }

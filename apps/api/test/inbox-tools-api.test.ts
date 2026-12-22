@@ -1,4 +1,5 @@
-// 57-inbox-replies through the api: quick replies, signature, who is viewing, customer typing.
+// 57-inbox-replies through the api: quick replies, signature, who is viewing, customer typing;
+// and the queues of 58-inbox-queues.
 
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
@@ -11,6 +12,7 @@ import {
 } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import {
+  panelOnline,
   REALTIME_CHANNEL,
   type RealtimeEvent,
   waPresenceQueueName,
@@ -433,5 +435,102 @@ describe('customer typing (criteria 20, 21)', () => {
         jids: [expect.stringMatching(/@s\.whatsapp\.net$/)],
       }),
     ]);
+  });
+});
+
+describe('queues (58-inbox-queues)', () => {
+  it('admins write them, members read and filter, a conversation moves to one', async () => {
+    const carla = api(await login('carla'));
+    const ana = api(await login('ana'));
+    const body = {
+      companyId: id.x,
+      name: 'Vendas',
+      autoAssign: false,
+      maxOpen: 20,
+      memberIds: [id.ana],
+    };
+    expect((await ana.post('/queues', body)).statusCode).toBe(403);
+    expect((await ana.get(`/queues/assignees?companyId=${id.x}`)).statusCode).toBe(403);
+    const people = (await carla.get(`/queues/assignees?companyId=${id.x}`)).json();
+    expect(people.map((p: { name: string }) => p.name)).toEqual(['Ana', 'Bruno', 'Carla']);
+    const made = await carla.post('/queues', body);
+    expect(made.statusCode).toBe(201);
+    const q = made.json();
+    expect(q).toMatchObject({
+      name: 'Vendas',
+      members: [{ id: id.ana, name: 'Ana' }],
+      mine: false,
+    });
+    expect((await carla.post('/queues', body)).json().error).toBe('name_taken');
+    const bad = await carla.patch(`/queues/${q.id}`, { maxOpen: 0 });
+    expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_queue']);
+    expect((await carla.post('/queues', { ...body, companyId: id.y })).statusCode).toBe(404);
+    // the inbox asks with no company
+    expect((await ana.get('/queues')).json()).toMatchObject([
+      { id: q.id, mine: true, full: false },
+    ]);
+    expect((await ana.get(`/queues?companyId=${id.y}`)).statusCode).toBe(404);
+
+    const c = await newConversation();
+    const { result: moved, seen } = await events(() =>
+      ana.post(`/conversations/${c}/queue`, { queueId: q.id }),
+    );
+    expect(moved.json()).toMatchObject({ status: 'waiting', queue: { id: q.id, name: 'Vendas' } });
+    expect(seen).toMatchObject([{ kind: 'conversation', conversationId: c }]);
+    const wrong = await ana.post(`/conversations/${c}/queue`, { queueId: randomUUID() });
+    expect([wrong.statusCode, wrong.json().error]).toEqual([422, 'invalid_queue']);
+    for (const queue of [q.id, 'mine']) {
+      const list = (await ana.get(`/conversations?view=all&queue=${queue}`)).json();
+      expect(list.items.map((i: { id: string }) => i.id)).toEqual([c]);
+    }
+    const none = (await ana.get('/conversations?view=all&queue=none')).json();
+    expect(none.items.map((i: { id: string }) => i.id)).not.toContain(c);
+    expect((await ana.get('/conversations?queue=other')).statusCode).toBe(400);
+
+    expect((await ana.patch(`/numbers/${id.nx}`, { queueId: q.id })).statusCode).toBe(403);
+    expect((await carla.patch(`/numbers/${id.nx}`, {})).statusCode).toBe(400);
+    expect((await carla.patch(`/numbers/${id.nx}`, { queueId: q.id })).statusCode).toBe(200);
+    const numbers = (await ana.get('/numbers')).json();
+    expect(numbers.find((n: { id: string }) => n.id === id.nx).queueId).toBe(q.id);
+    expect((await auditOf('number.queue')).map((r) => r.detail)).toEqual([
+      { label: 'Balcão', queueName: 'Vendas' },
+    ]);
+    expect((await carla.del(`/queues/${q.id}`)).statusCode).toBe(204);
+    expect((await ana.get(`/conversations/${c}`)).json().queue).toBeNull();
+  });
+
+  it('presence counts in the active agency; the switch is per person', async () => {
+    const ana = api(await login('ana'));
+    const me = (await ana.get('/me')).json();
+    expect(me.preferences.receiving).toBe(true);
+    expect((await ana.post('/me/presence')).statusCode).toBe(204);
+    expect(await panelOnline(redis, me.activeAgencyId)).toEqual([id.ana]);
+    expect(await panelOnline(redis, me.activeAgencyId, Date.now() + 61_000)).toEqual([]);
+    const off = await ana.patch('/me/preferences', { receiving: false });
+    expect(off.json().preferences.receiving).toBe(false);
+    await ana.patch('/me/preferences', { receiving: true });
+  });
+
+  it("the owner's viewing keeps a conversation round-robin gave; a colleague's does not", async () => {
+    const ana = api(await login('ana'));
+    const bruno = api(await login('bruno'));
+    const c = await newConversation();
+    await ana.post(`/conversations/${c}/take`);
+    const stamp = async () =>
+      (
+        await withSystem(owner.db, (tx) =>
+          tx.select().from(schema.conversations).where(eq(schema.conversations.id, c)),
+        )
+      )[0]?.autoAssignedAt;
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(schema.conversations)
+        .set({ autoAssignedAt: new Date() })
+        .where(eq(schema.conversations.id, c)),
+    );
+    await bruno.post(`/conversations/${c}/viewing`, { tab: randomUUID() });
+    expect(await stamp()).toBeInstanceOf(Date);
+    await ana.post(`/conversations/${c}/viewing`, { tab: randomUUID() });
+    expect(await stamp()).toBeNull();
   });
 });

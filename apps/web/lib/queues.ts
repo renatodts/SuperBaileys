@@ -1,0 +1,92 @@
+// Queues of the inbox (58-inbox-queues). Pure rules of the screens; the api checks them again.
+
+export interface Queue {
+  id: string;
+  companyId: string;
+  name: string;
+  /** Round-robin: free conversations go to who is available. */
+  autoAssign: boolean;
+  maxOpen: number;
+  members: { id: string; name: string }[];
+  numbers: { id: string; label: string }[];
+  /** I work in it. */
+  mine: boolean;
+  /** I am at its limit of open conversations (criterion 23). */
+  full: boolean;
+}
+
+export const QUEUE_NAME_MAX = 60;
+export const MAX_OPEN_DEFAULT = 20;
+export const MAX_OPEN_LIMIT = 200;
+/** The panel says somebody is using it this often (criterion 10). */
+export const PRESENCE_BEAT_MS = 25_000;
+
+/** The inbox's queue filter: '' is every conversation. */
+export type QueueFilter = '' | 'mine' | 'none' | (string & {});
+
+/** The queues the filter offers for the company picked, or for all of them (criterion 7). */
+export const queuesOf = (queues: readonly Queue[], companyId: string): Queue[] =>
+  queues.filter((q) => !companyId || q.companyId === companyId);
+
+/** Changing the company keeps a filter that still means something there. */
+export function keepFilter(
+  filter: QueueFilter,
+  queues: readonly Queue[],
+  companyId: string,
+): QueueFilter {
+  const offered = queuesOf(queues, companyId);
+  if (offered.length === 0) return '';
+  if (filter === '' || filter === 'mine' || filter === 'none') return filter;
+  return offered.some((q) => q.id === filter) ? filter : '';
+}
+
+/** Queues of two companies may share a name: with more than one in the list, it says whose. */
+export function queueLabel(
+  q: Queue,
+  offered: readonly Queue[],
+  companies: readonly { id: string; name: string }[],
+): string {
+  if (offered.every((o) => o.companyId === q.companyId)) return q.name;
+  const co = companies.find((c) => c.id === q.companyId)?.name;
+  return co ? `${q.name} · ${co}` : q.name;
+}
+
+/** "Receber conversas" shows to who is in a queue with round-robin (criterion 18). */
+export const receivesByTurns = (queues: readonly Queue[]): boolean =>
+  queues.some((q) => q.mine && q.autoAssign);
+
+/** Said beside the switch at the open limit (criterion 23). */
+export function fullText(queues: readonly Queue[], receiving: boolean): string | null {
+  if (!receiving || !queues.some((q) => q.full)) return null;
+  return 'Você está no limite de conversas abertas. Resolva algumas para receber novas.';
+}
+
+/** People as chips; two with one name get a number, so each can be picked. */
+export function peopleChips(people: readonly { id: string; name: string }[]) {
+  const seen = new Map<string, number>();
+  return people.map((p) => {
+    const key = p.name.trim().toLowerCase();
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    return { id: p.id, label: n > 1 ? `${p.name} (${n})` : p.name };
+  });
+}
+
+export function queueErrorText(code: string | undefined): string {
+  switch (code) {
+    case 'invalid_queue':
+      return `Use um nome de até ${QUEUE_NAME_MAX} caracteres e um limite de 1 a ${MAX_OPEN_LIMIT} conversas.`;
+    case 'invalid_assignee':
+      return 'Uma das pessoas não atende mais esta empresa. Atualize a página.';
+    case 'name_taken':
+      return 'Já existe uma fila com esse nome.';
+    case 'limit_reached':
+      return 'Esta empresa já tem 50 filas. Exclua alguma para criar outra.';
+    case 'forbidden':
+      return 'Você não tem permissão para isso.';
+    case 'not_found':
+      return 'Essa fila não existe mais. Atualize a página.';
+    default:
+      return 'Não foi possível concluir. Tente de novo.';
+  }
+}
