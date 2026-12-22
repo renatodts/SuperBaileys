@@ -24,6 +24,7 @@ import { sales } from './sales';
 import { server } from './server';
 import { shell } from './shell';
 import { skills } from './skills';
+import { store } from './store';
 import { team } from './team';
 import { transcription } from './transcription';
 import { ui } from './ui';
@@ -57,6 +58,7 @@ export const en = {
   server,
   shell,
   skills,
+  store,
   team,
   transcription,
   ui,

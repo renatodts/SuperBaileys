@@ -158,7 +158,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
       const check = r.ok ? { ok: true as const, name: r.info.name } : r;
       const view = await scoped(auth, (tx) => recordStoreCheck(tx, a, store, check));
       return r.ok
-        ? { ok: true, name: r.info.name, products: r.products.length, view }
+        ? { ok: true, name: r.info.name, test: r.info.test, products: r.products.length, view }
         : { ok: false, code: r.code, view };
     }),
   );

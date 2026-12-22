@@ -207,6 +207,7 @@ describe('the store of a company', () => {
     expect(await test()).toMatchObject({
       ok: true,
       name: 'Loja Simulada',
+      test: true,
       products: 5,
       view: { check: { code: null, name: 'Loja Simulada' } },
     });
