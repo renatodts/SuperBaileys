@@ -5,6 +5,7 @@ Install SuperBaileys, connect a test number and manage access for yourself, a bu
 | Section                                                                 | What                                       |
 | ----------------------------------------------------------------------- | ------------------------------------------ |
 | [Install (self-hosted)](#install-self-hosted)                           | Docker Compose and first sign-in           |
+| [Install from published images](#install-from-published-images)         | Install and update without compiling       |
 | [First conversation](#first-conversation)                               | Work on your own or invite a team          |
 | [Accounts and access](#accounts-and-access)                             | Roles, invitations and the accounts CLI    |
 | [Webhooks and access logs](#webhooks-and-access-logs)                   | Keep webhook addresses out of proxy logs   |
@@ -36,6 +37,32 @@ The API runs migrations and creates the restricted database role `superbaileys_a
 Only the web service publishes a host port (`WEB_PORT`, default `3000`). It proxies `/api/*`
 to the API. For public access, terminate TLS at a reverse proxy and set `X-Forwarded-Proto: https`
 so the session cookie is `Secure`.
+
+## Install from published images
+
+Each version is published as four private images, so a server installs and updates SuperBaileys without the
+source code and without compiling (AD-099). The guide for whoever installs is
+[`infra/install/README.md`](../infra/install/README.md): install, versions and channels, update, back up and
+restore. It travels inside the api image with the other files of the install, so they need no access to this
+repository. LiteLLM is not part of that install.
+
+**Move an install that compiles here to the images**: in a new folder take the files as the guide says and put
+your `.env` there, with `SUPERBAILEYS_VERSION` (never older than the code you run) and
+`COMPOSE_PROJECT_NAME=superbaileys` added. Stop the old one with `docker compose down`, never with `-v`, which
+deletes the data, and run `./superbaileys.sh start`. The volumes are the same.
+
+### Give someone access to the images
+
+Once for each of the four packages (`superbaileys-api`, `superbaileys-worker`, `superbaileys-wa-gateway`,
+`superbaileys-web`), the owner opens **Package settings** on GitHub:
+
+1. Under **Manage Actions access**, add this repository with the role **Write**, or the next version cannot publish.
+2. Under **Manage access**, turn off the access inherited from the repository.
+
+Then, for each person, in each package: **Manage access** → invite with the role **Read**. Never add them to the
+repository instead: that gives the source code, with write access, and code execution on the
+[runner](self-hosted-runner.md#security). Send them the first two steps of the guide. A package that is made public can never be
+private again.
 
 ## First conversation
 
@@ -467,7 +494,11 @@ server: `superbaileys-dev` (`/infra/coolify/infra.dev.yml`), `superbaileys-dev-a
 ### Releasing a version
 
 Versions are `vX.Y.Z`: Z for fixes, Y for features, X for an update that needs manual steps from
-operators. There are no release candidates: dev already has what the next version will contain.
+operators, written in the last section of [`infra/install/README.md`](../infra/install/README.md) before the tag.
+
+A release candidate, `vX.Y.Z-rc.N`, is optional: its tag runs the tests and publishes
+[images](#install-from-published-images) for test installs (channel `next`), and deploys nothing. Dev already
+has what the next version will contain.
 
 1. Try the change in dev and check that the `ci` run of the commit on `main` is green.
 2. Look at the migrations since the last version:
@@ -478,12 +509,13 @@ operators. There are no release candidates: dev already has what the next versio
    deploy; the run creates it.
 4. The `ci` run of the tag tests the commit again, checks the version (`infra/coolify/release-gate.sh`:
    on `main`, highest version), deploys the four apps and creates the GitHub Release with notes when it
-   does not exist. The version shows at the end of **Admin** and in each container's `/health`.
+   does not exist. The job `images` then builds the images, installs them in an empty folder and publishes them
+   as `vX.Y.Z`, `stable` and `next`; if only it fails, production is fine: rerun it. The version shows at the end of **Admin** and in each container's `/health`.
 
 A red run means production may still be on the previous version, or partly updated: read which app failed
 and rerun the failed jobs, or fix and release the next patch.
 
 **Undo a version**: revert the change on `main` and release the next patch. Migrations only go forward,
-so an older tag is refused. In an emergency use Coolify's **Rollback** on the affected app, only when no
+so an older tag is refused. Never delete the tag of a published version. In an emergency use Coolify's **Rollback** on the affected app, only when no
 migration of the bad version removed something the old code needs; the version shown then stays that of
 the bad one until the next release (or change `APP_VERSION` on the app).

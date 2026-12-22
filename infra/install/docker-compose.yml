@@ -1,0 +1,231 @@
+# SuperBaileys from published images: nothing is compiled. The guide is README.md, in this folder.
+# Made by infra/install/generate.mjs from the root docker-compose.yml: change that one, not this one. On a server,
+# put changes in docker-compose.override.yml: an update replaces this file.
+# Needs Docker Compose 2.23.1 or newer, on Linux x86-64.
+# Only web (host port WEB_PORT, default 3000) is published; browsers reach the api through it. The api
+# migrates the database on boot, before the other services start.
+name: superbaileys
+x-app-env: &app-env
+  NODE_ENV: production
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  APP_SECRET: ${APP_SECRET:-${SERVICE_HEX_64_APPSECRET}}
+  REDIS_URL: redis://:${REDIS_PASSWORD:-${SERVICE_HEX_32_REDIS}}@redis:6379
+  DATABASE_URL: postgres://superbaileys_app:${APP_DB_PASSWORD:-${SERVICE_HEX_32_APPDB}}@postgres:5432/${POSTGRES_DB:-superbaileys}
+x-node-health: &node-health
+  interval: 5s
+  timeout: 4s
+  retries: 30
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-superbaileys}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-${SERVICE_HEX_32_POSTGRES}}
+      POSTGRES_DB: ${POSTGRES_DB:-superbaileys}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["sh", "-c", 'exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes']
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-${SERVICE_HEX_32_REDIS}}
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep PONG']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  s3:
+    image: chrislusf/seaweedfs:4.58
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-${SERVICE_HEX_32_S3ACCESS}}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-${SERVICE_HEX_64_S3SECRET}}
+    configs: [{ source: s3-entrypoint, target: /entrypoint.sh }]
+    volumes: [s3data:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+  api:
+    image: ${IMAGE_PREFIX:-ghcr.io/renatodts/superbaileys-}api:${SUPERBAILEYS_VERSION:?set it in .env}
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      DATABASE_OWNER_URL: postgres://${POSTGRES_USER:-superbaileys}:${POSTGRES_PASSWORD:-${SERVICE_HEX_32_POSTGRES}}@postgres:5432/${POSTGRES_DB:-superbaileys}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-${SERVICE_HEX_32_APPDB}}
+      S3_ENDPOINT: http://s3:8333
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-superbaileys}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-${SERVICE_HEX_32_S3ACCESS}}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-${SERVICE_HEX_64_S3SECRET}}
+      SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-}
+      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
+      FFMPEG_TIMEOUT_MS: ${FFMPEG_TIMEOUT_MS:-30000}
+      FFMPEG_CONCURRENCY: ${FFMPEG_CONCURRENCY:-2}
+      AI_PRIVATE_HOSTS: ${AI_PRIVATE_HOSTS:-}
+      AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-60000}
+      CUSTOM_DOMAIN_TARGET: ${CUSTOM_DOMAIN_TARGET:-}
+      STORE_MODE: ${STORE_MODE:-production}
+      STORE_SIM_HOSTS: ${STORE_SIM_HOSTS:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      s3: { condition: service_healthy }
+    healthcheck:
+      <<: *node-health
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+  worker:
+    image: ${IMAGE_PREFIX:-ghcr.io/renatodts/superbaileys-}worker:${SUPERBAILEYS_VERSION:?set it in .env}
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      WA_MEDIA_MAX_MB: ${WA_MEDIA_MAX_MB:-64}
+      AI_PRIVATE_HOSTS: ${AI_PRIVATE_HOSTS:-}
+      AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-60000}
+      # the same as the api's: the worker sends the won deals (70-store-sale-link)
+      STORE_MODE: ${STORE_MODE:-production}
+      STORE_SIM_HOSTS: ${STORE_SIM_HOSTS:-}
+      # the transcribe job reads stored audio (27-audio-transcription)
+      S3_ENDPOINT: http://s3:8333
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-superbaileys}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-${SERVICE_HEX_32_S3ACCESS}}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-${SERVICE_HEX_64_S3SECRET}}
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      <<: *node-health
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+  wa-gateway:
+    image: ${IMAGE_PREFIX:-ghcr.io/renatodts/superbaileys-}wa-gateway:${SUPERBAILEYS_VERSION:?set it in .env}
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      WA_SEND_PER_MINUTE: ${WA_SEND_PER_MINUTE:-20}
+      WA_HISTORY_PER_CHAT: ${WA_HISTORY_PER_CHAT:-30}
+      WA_HISTORY_INTERVAL_S: ${WA_HISTORY_INTERVAL_S:-15}
+      WA_HISTORY_PER_HOUR: ${WA_HISTORY_PER_HOUR:-40}
+      WA_HISTORY_TIMEOUT_S: ${WA_HISTORY_TIMEOUT_S:-45}
+      WA_RECONCILE_MS: ${WA_RECONCILE_MS:-10000}
+      # received media are downloaded by the gateway and stored in S3 (AD-019)
+      S3_ENDPOINT: http://s3:8333
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-superbaileys}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-${SERVICE_HEX_32_S3ACCESS}}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-${SERVICE_HEX_64_S3SECRET}}
+      WA_MEDIA_MAX_MB: ${WA_MEDIA_MAX_MB:-64}
+      WA_MEDIA_CONCURRENCY: ${WA_MEDIA_CONCURRENCY:-2}
+    # the api migrates the database and creates the app role the gateway connects as
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      <<: *node-health
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3003/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+  web:
+    image: ${IMAGE_PREFIX:-ghcr.io/renatodts/superbaileys-}web:${SUPERBAILEYS_VERSION:?set it in .env}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_URL: http://api:3001
+    ports: ["${WEB_PORT:-3000}:3000"]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      <<: *node-health
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+  # Optional TLS edge (52-agency-domains, AD-067): starts only with `--profile domains`. It takes ports
+  # 80 and 443, serves PANEL_DOMAIN and gets certificates by itself for the agencies' domains.
+  edge:
+    image: caddy:2.11.9-alpine
+    profiles: ["domains"]
+    restart: unless-stopped
+    environment:
+      PANEL_DOMAIN: ${PANEL_DOMAIN:-localhost}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    configs: [{ source: edge-caddyfile, target: /etc/caddy/Caddyfile }]
+    volumes: [edgedata:/data]
+    depends_on:
+      web: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 443"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+volumes:
+  pgdata: {}
+  redisdata: {}
+  s3data: {}
+  # the edge's certificates: losing it means asking for every one again
+  edgedata: {}
+configs:
+  s3-entrypoint:
+    content: |
+      #!/bin/sh
+      # Writes the S3 identity from env, then starts a single-node SeaweedFS with the S3 gateway.
+      set -eu
+      : "$${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}"
+      : "$${S3_SECRET_KEY:?S3_SECRET_KEY is required}"
+      cat > /tmp/s3.json <<JSON
+      {"identities":[{"name":"superbaileys","credentials":[{"accessKey":"$${S3_ACCESS_KEY}","secretKey":"$${S3_SECRET_KEY}"}],"actions":["Admin","Read","Write","List","Tagging"]}]}
+      JSON
+      # -ip.bind=0.0.0.0: on Coolify the container sits on two networks and the apps reach it over the
+      # second one (AD-030); without it SeaweedFS listens only on the first interface it finds.
+      # Every bucket takes several volumes of this size from the free disk; CI runners have little disk,
+      # so CI sets a smaller size (a full disk answers InternalError on writes).
+      exec weed server -dir=/data -ip.bind=0.0.0.0 -s3 -s3.port=8333 -s3.config=/tmp/s3.json \
+        -master.volumeSizeLimitMB="$${S3_VOLUME_SIZE_MB:-1024}" -volume.max=0
+  edge-caddyfile:
+    content: |
+      # TLS edge of a plain Docker install (compose profile `domains`, AD-067): serves the panel's own
+      # host and every agency domain the api allows. A certificate is requested on the first visit, only
+      # after `ask` answers 200: the domain was verified in the panel and its agency is active.
+      {
+      	admin off
+      	on_demand_tls {
+      		ask http://api:3001/internal/tls-allowed
+      	}
+      }
+
+      {$$PANEL_DOMAIN:localhost} {
+      	reverse_proxy web:3000
+      }
+
+      https:// {
+      	tls {
+      		on_demand
+      	}
+      	reverse_proxy web:3000
+      }
