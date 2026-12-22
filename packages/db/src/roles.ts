@@ -40,6 +40,8 @@ export async function ensureAppRole(ownerUrl: string, password: string): Promise
       // Public brand reads (06-white-label door 3): agency id and brand JSON only.
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION branding_for_host(text) TO ${APP_ROLE}`);
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION branding_for_agency(uuid) TO ${APP_ROLE}`);
+      await tx.unsafe(`GRANT EXECUTE ON FUNCTION panel_for_host(text) TO ${APP_ROLE}`);
+      await tx.unsafe(`GRANT EXECUTE ON FUNCTION panel_for_company(uuid) TO ${APP_ROLE}`);
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION tls_allowed_for_host(text) TO ${APP_ROLE}`);
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION webhook_for_call(uuid) TO ${APP_ROLE}`);
       // Companies with round-robin work (58-inbox-queues door 2): ids only.

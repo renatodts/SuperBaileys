@@ -3,7 +3,7 @@ import {
   acceptInvitation,
   addMaster,
   audit,
-  brandOfAgency,
+  brandOfPanel,
   changeOwnPassword,
   checkPassword,
   completeSetup,
@@ -13,9 +13,11 @@ import {
   createMemberReset,
   createSession,
   type Db,
+  findUserByEmail,
   findUserForAdmin,
   getAgencyItem,
   InboxError,
+  type InvitationView,
   insertInvitation,
   insertReset,
   isEmail,
@@ -24,11 +26,11 @@ import {
   listCompanies,
   listInvitations,
   listMembers,
-  loadAccess,
   type Manager,
   manageCtx,
   managerOf,
   normEmail,
+  type PanelPin,
   removeMaster,
   removeMember,
   renameCompany,
@@ -62,7 +64,9 @@ import {
   clientIp,
   hostPin,
   isHttps,
+  isThrottled,
   recordFailure,
+  requestAccess,
   requestHost,
   returnPasswordChangeAttempt,
   sessionCookie,
@@ -118,16 +122,20 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     userId: string,
     agencyId: string | null,
   ) => {
-    const access = await loadAccess(db, userId, agencyId);
-    const { token } = await createSession(db, userId, access.activeAgencyId);
-    reply.header('set-cookie', sessionCookie(token, isHttps(req)));
     const [u] = await db.select().from(schema.users).where(eq(schema.users.id, userId));
     if (!u) throw new InboxError(404, 'not_found');
+    const r = await requestAccess(db, req, u, agencyId);
+    if (!r) throw new InboxError(404, 'not_found');
+    const { access, pin, isSuperAdmin } = r;
+    const companyId = pin?.companyId ?? null;
+    const { token } = await createSession(db, userId, access.activeAgencyId, undefined, companyId);
+    reply.header('set-cookie', sessionCookie(token, isHttps(req)));
     const session = {
       id: '',
       user: { id: u.id, name: u.name, email: u.email },
-      isSuperAdmin: u.isSuperAdmin,
+      isSuperAdmin,
       activeAgencyId: access.activeAgencyId,
+      companyId,
       expiresAt: new Date(),
     };
     return c.meOf({ session, access, actor: actorFor(session, access) });
@@ -421,17 +429,37 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
 
   // ---------------------------------------------------------------- invitations (S5)
 
-  // 06-white-label criterion 18b: on an agency's domain, another agency's invitation is not found.
-  const pinnedOk = async (req: FastifyRequest, agencyId: string) => {
-    const pinned = await hostPin(db, req);
-    if (pinned && pinned !== agencyId) throw new InboxError(404, 'not_found');
+  // 06-white-label criterion 18b, 78-company-brand 8: on a domain, an invitation of another agency
+  // or company (or of a master, on a company's) is not found.
+  const pinnedOk = (pin: PanelPin | null, view: InvitationView) => {
+    if (
+      pin &&
+      (view.agencyId !== pin.agencyId || (pin.companyId && view.companyId !== pin.companyId))
+    ) {
+      throw new InboxError(404, 'not_found');
+    }
+  };
+
+  /** The account behind an e-mail and its password, under the login's own limits. */
+  const passwordUser = async (req: FastifyRequest, email: string, pass: string) => {
+    const ip = clientIp(req);
+    if (await isThrottled(redis, ip, email)) throw new InboxError(429, 'too_many_attempts');
+    const u = await findUserByEmail(db, email);
+    if (!u || !(await verifyPassword(pass, u.passwordHash))) {
+      await recordFailure(redis, ip, email);
+      throw new InboxError(403, 'invalid_credentials');
+    }
+    return { id: u.id, email: u.email };
   };
 
   app.get('/invitations/:token', async (req) => {
     const view = await sys((tx) => viewInvitation(tx, tokenParam(req)));
-    await pinnedOk(req, view.agencyId);
-    // criterion 23: the invite page shows the invited agency's brand
-    return { ...view, brand: await brandOfAgency(db, view.agencyId) };
+    const pin = await hostPin(db, req);
+    pinnedOk(pin, view);
+    // criterion 23: the invite page shows the brand of who invites
+    // `passwordHere`: signing in on this domain comes only after accepting, so the page asks for the
+    // password of an account that exists (break H3 of 78)
+    return { ...view, brand: await brandOfPanel(db, view), passwordHere: pin !== null };
   });
 
   app.post('/invitations/:token/accept', async (req, reply) => {
@@ -440,14 +468,17 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
       req,
     );
     const auth = await authenticate(db, req);
-    const sessionUser = auth ? { id: auth.session.user.id, email: auth.session.user.email } : null;
-    const pinned = await hostPin(db, req);
-    const r = await sys(async (tx) => {
-      if (pinned) {
-        // check before accepting, so nothing is created for another agency's token (18b)
-        const view = await viewInvitation(tx, tokenParam(req));
-        if (view.agencyId !== pinned) throw new InboxError(404, 'not_found');
+    let sessionUser = auth ? { id: auth.session.user.id, email: auth.session.user.email } : null;
+    const pin = await hostPin(db, req);
+    if (pin) {
+      // check before accepting, so nothing is created for another panel's token (18b)
+      const view = await sys((tx) => viewInvitation(tx, tokenParam(req)));
+      pinnedOk(pin, view);
+      if (!sessionUser && view.accountExists && b.password) {
+        sessionUser = await passwordUser(req, view.email, b.password);
       }
+    }
+    const r = await sys(async (tx) => {
       return acceptInvitation(tx, tokenParam(req), {
         sessionUser,
         ...(b.name !== undefined ? { name: b.name } : {}),
@@ -456,8 +487,10 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     });
     if (auth) {
       await setSessionAgency(db, auth.session.id, r.agencyId);
-      const access = await loadAccess(db, auth.session.user.id, r.agencyId);
-      return c.meOf({ ...auth, access, actor: actorFor(auth.session, access) });
+      const user = { id: auth.session.user.id, isSuperAdmin: auth.session.isSuperAdmin };
+      const now = await requestAccess(db, req, user, r.agencyId);
+      if (!now) throw new InboxError(404, 'not_found');
+      return c.meOf({ ...auth, access: now.access, actor: actorFor(auth.session, now.access) });
     }
     return startSession(req, reply, r.userId, r.agencyId);
   });

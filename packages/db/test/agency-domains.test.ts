@@ -5,7 +5,7 @@ import {
   addressResult,
   claimDomain,
   domainView,
-  getAgencyDomain,
+  getPanelDomain,
   nameInZone,
   recordClaimDns,
   recordClaimHttps,
@@ -14,7 +14,7 @@ import {
   tlsAllowed,
   txtResult,
 } from '../src/agency-domains.js';
-import { pinnedAgency, setAgencyDomain } from '../src/branding.js';
+import { pinnedPanel, setAgencyDomain } from '../src/branding.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import { InboxError } from '../src/inbox.js';
 import { agencies, agencyMembers, auditLog, users } from '../src/schema.js';
@@ -48,7 +48,7 @@ async function err(p: Promise<unknown>): Promise<string> {
 }
 const claim = (m: Manager, domain: string, token: string, extra: { requestHost?: string } = {}) =>
   as(m, (tx) =>
-    claimDomain(tx, m, {
+    claimDomain(tx, m, null, {
       domain,
       token,
       zone: null,
@@ -63,7 +63,7 @@ const good = (token: string) => ({
   target: TARGET.addresses,
 });
 const view = async (m: Manager, now?: Date) =>
-  domainView(await as(m, (tx) => getAgencyDomain(tx, m)), TARGET, now);
+  domainView(await as(m, (tx) => getPanelDomain(tx, m, null)), TARGET, now);
 const actions = async (m: Manager) =>
   (
     await owner.db
@@ -74,8 +74,8 @@ const actions = async (m: Manager) =>
   ).map((r) => r.action);
 async function golive(m: Manager, domain: string, token: string) {
   await claim(m, domain, token);
-  await as(m, (tx) => recordClaimDns(tx, m, { domain, token }, good(token)));
-  await as(m, (tx) => recordClaimHttps(tx, m, { domain, token }, 'ok'));
+  await as(m, (tx) => recordClaimDns(tx, m, null, { domain, token }, good(token)));
+  await as(m, (tx) => recordClaimHttps(tx, m, null, { domain, token }, 'ok'));
 }
 async function reset() {
   await owner.db.update(agencies).set({ domain: null, domainSetup: null, status: 'active' });
@@ -144,11 +144,11 @@ describe('claim to live (criteria 1, 3, 7, 10, 11)', () => {
       ['CNAME', d, TARGET.host],
       ['A', d, '203.0.113.7'],
     ]);
-    expect(await pinnedAgency(app.db, d)).toBeNull();
+    expect(await pinnedPanel(app.db, d)).toBeNull();
     expect(await tlsAllowed(app.db, d)).toBe(false);
 
-    const dns = (l: Parameters<typeof recordClaimDns>[3]) =>
-      as(mA, (tx) => recordClaimDns(tx, mA, of, l, T0));
+    const dns = (l: Parameters<typeof recordClaimDns>[4]) =>
+      as(mA, (tx) => recordClaimDns(tx, mA, null, of, l, T0));
     expect(await dns({ ...good('t1'), addresses: ['198.51.100.1'] })).toBe(false);
     expect((await view(mA)).claim).toMatchObject({
       status: 'pending',
@@ -164,9 +164,9 @@ describe('claim to live (criteria 1, 3, 7, 10, 11)', () => {
     expect(await dns(good('t1'))).toBe(true);
     expect((await view(mA, later(1000))).claim).toMatchObject({ status: 'verified', problems: [] });
     expect(await tlsAllowed(app.db, 'PAINEL.sol.com.br')).toBe(true);
-    expect(await pinnedAgency(app.db, d)).toBeNull();
+    expect(await pinnedPanel(app.db, d)).toBeNull();
 
-    await as(mA, (tx) => recordClaimHttps(tx, mA, of, 'certificate', later(1000)));
+    await as(mA, (tx) => recordClaimHttps(tx, mA, null, of, 'certificate', later(1000)));
     expect((await view(mA, later(9 * 60_000))).claim).toMatchObject({
       status: 'verified',
       problems: [],
@@ -176,9 +176,9 @@ describe('claim to live (criteria 1, 3, 7, 10, 11)', () => {
       problems: ['certificate'],
     });
 
-    await as(mA, (tx) => recordClaimHttps(tx, mA, of, 'ok'));
+    await as(mA, (tx) => recordClaimHttps(tx, mA, null, of, 'ok'));
     expect(await view(mA)).toMatchObject({ claim: null, live: { domain: d, status: 'active' } });
-    expect(await pinnedAgency(app.db, d)).toBe(mA.agencyId);
+    expect(await pinnedPanel(app.db, d)).toEqual({ agencyId: mA.agencyId, companyId: null });
     expect(await actions(mA)).toEqual([
       'agency.domain_requested',
       'agency.domain_verified',
@@ -189,16 +189,16 @@ describe('claim to live (criteria 1, 3, 7, 10, 11)', () => {
   it('a result applies only to the claim it was made for (break C2)', async () => {
     await reset();
     await claim(mA, 'x.evil.com', 'slow');
-    await as(mA, (tx) => removeDomain(tx, mA, 'x.evil.com', ''));
+    await as(mA, (tx) => removeDomain(tx, mA, null, 'x.evil.com', ''));
     await claim(mA, 'app.victim.com', 'other');
     const of = { domain: 'x.evil.com', token: 'slow' };
-    expect(await as(mA, (tx) => recordClaimDns(tx, mA, of, good('slow')))).toBe(false);
-    await as(mA, (tx) => recordClaimHttps(tx, mA, of, 'ok'));
+    expect(await as(mA, (tx) => recordClaimDns(tx, mA, null, of, good('slow')))).toBe(false);
+    await as(mA, (tx) => recordClaimHttps(tx, mA, null, of, 'ok'));
     expect(await tlsAllowed(app.db, 'app.victim.com')).toBe(false);
     expect(await view(mA)).toMatchObject({ live: null, claim: { status: 'pending' } });
     // an unverified claim never goes live on HTTPS alone
     const own = { domain: 'app.victim.com', token: 'other' };
-    await as(mA, (tx) => recordClaimHttps(tx, mA, own, 'ok'));
+    await as(mA, (tx) => recordClaimHttps(tx, mA, null, own, 'ok'));
     expect((await view(mA)).live).toBeNull();
   });
 
@@ -207,17 +207,20 @@ describe('claim to live (criteria 1, 3, 7, 10, 11)', () => {
     await golive(mA, 'old.sol.com.br', 'o');
     const of = { domain: 'new.sol.com.br', token: 'n' };
     await claim(mA, of.domain, of.token);
-    await as(mA, (tx) => recordClaimDns(tx, mA, of, good('n')));
-    await as(mA, (tx) => recordClaimHttps(tx, mA, of, 'unreachable'));
-    expect(await pinnedAgency(app.db, 'old.sol.com.br')).toBe(mA.agencyId);
+    await as(mA, (tx) => recordClaimDns(tx, mA, null, of, good('n')));
+    await as(mA, (tx) => recordClaimHttps(tx, mA, null, of, 'unreachable'));
+    expect(await pinnedPanel(app.db, 'old.sol.com.br')).toEqual({
+      agencyId: mA.agencyId,
+      companyId: null,
+    });
     expect(await tlsAllowed(app.db, 'old.sol.com.br')).toBe(true);
     expect((await view(mA)).live?.domain).toBe('old.sol.com.br');
     // the records went wrong after the verification: HTTPS alone does not switch
-    await as(mA, (tx) => recordClaimDns(tx, mA, of, { ...good('n'), txt: [] }));
-    await as(mA, (tx) => recordClaimHttps(tx, mA, of, 'ok'));
+    await as(mA, (tx) => recordClaimDns(tx, mA, null, of, { ...good('n'), txt: [] }));
+    await as(mA, (tx) => recordClaimHttps(tx, mA, null, of, 'ok'));
     expect((await view(mA)).live?.domain).toBe('old.sol.com.br');
-    await as(mA, (tx) => recordClaimDns(tx, mA, of, good('n')));
-    await as(mA, (tx) => recordClaimHttps(tx, mA, of, 'ok'));
+    await as(mA, (tx) => recordClaimDns(tx, mA, null, of, good('n')));
+    await as(mA, (tx) => recordClaimHttps(tx, mA, null, of, 'ok'));
     expect((await view(mA)).live?.domain).toBe('new.sol.com.br');
     expect(await tlsAllowed(app.db, 'old.sol.com.br')).toBe(false);
   });
@@ -230,22 +233,25 @@ describe('refusals (criteria 5, 6, 8, 18)', () => {
     expect(await err(claim(mA, 'LUA.example.org', 'a'))).toBe('409 domain_taken');
     const of = { domain: 'race.example.org', token: 'a' };
     await claim(mA, of.domain, of.token);
-    await as(mA, (tx) => recordClaimDns(tx, mA, of, good('a')));
+    await as(mA, (tx) => recordClaimDns(tx, mA, null, of, good('a')));
     await sys((tx) => setAgencyDomain(tx, SUPER, mB.agencyId, of.domain, 'app.example.com'));
-    await as(mA, (tx) => recordClaimHttps(tx, mA, of, 'ok'));
+    await as(mA, (tx) => recordClaimHttps(tx, mA, null, of, 'ok'));
     expect(await view(mA)).toMatchObject({
       live: null,
       claim: { status: 'error', problems: ['taken'] },
     });
     // the real probe sees the other agency's brand there (review finding 2)
     const later = new Date(Date.now() + 11 * 60_000);
-    await as(mA, (tx) => recordClaimHttps(tx, mA, of, 'other_site', later));
-    const row = await as(mA, (tx) => getAgencyDomain(tx, mA));
+    await as(mA, (tx) => recordClaimHttps(tx, mA, null, of, 'other_site', later));
+    const row = await as(mA, (tx) => getPanelDomain(tx, mA, null));
     expect(domainView(row, TARGET, later).claim).toMatchObject({
       status: 'error',
       problems: ['taken'],
     });
-    expect(await pinnedAgency(app.db, of.domain)).toBe(mB.agencyId);
+    expect(await pinnedPanel(app.db, of.domain)).toEqual({
+      agencyId: mB.agencyId,
+      companyId: null,
+    });
   });
   it('the host in use, the target and a non-master', async () => {
     await reset();
@@ -276,7 +282,7 @@ describe('refusals (criteria 5, 6, 8, 18)', () => {
     await golive(mA, 'a.sol.com.br', 'a');
     await claim(mA, 'b.sol.com.br', 'b');
     const rm = (d: string, host = 'app.example.com') =>
-      err(as(mA, (tx) => removeDomain(tx, mA, d, host)));
+      err(as(mA, (tx) => removeDomain(tx, mA, null, d, host)));
     expect(await rm('c.sol.com.br')).toBe('404 not_found');
     expect(await rm('a.sol.com.br', 'a.sol.com.br:443')).toBe('422 domain_in_use');
     expect(await rm('b.sol.com.br')).toBe('ok');
@@ -298,11 +304,11 @@ describe('the operator and the edge (criteria 2, 10, 11)', () => {
       live: { domain: 'op.sol.com.br', status: 'verified' },
     });
     expect(await tlsAllowed(app.db, 'op.sol.com.br')).toBe(true);
-    await as(mA, (tx) => recordLiveHttps(tx, mA, 'op.sol.com.br', 'other_site'));
-    await as(mA, (tx) => recordLiveHttps(tx, mA, 'gone.sol.com.br', 'ok'));
+    await as(mA, (tx) => recordLiveHttps(tx, mA, null, 'op.sol.com.br', 'other_site'));
+    await as(mA, (tx) => recordLiveHttps(tx, mA, null, 'gone.sol.com.br', 'ok'));
     expect((await view(mA)).live).toMatchObject({ status: 'error', problems: ['other_site'] });
     // with the feature off the live domain still shows, the claim does not
-    const row = await as(mA, (tx) => getAgencyDomain(tx, mA));
+    const row = await as(mA, (tx) => getPanelDomain(tx, mA, null));
     expect(domainView(row, null)).toMatchObject({ enabled: false, claim: null });
     expect(domainView(row, null).live?.domain).toBe('op.sol.com.br');
   });

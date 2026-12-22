@@ -123,26 +123,44 @@ Both go in the api and in the worker, which sends the won deals. The secrets of 
 
 ## Agency domain (white-label)
 
-Each agency's master sets the app name, a main colour and a logo in **Team → Branding**; the panel,
-the login, the page title and the favicon follow them. An agency can also have its own domain (for
-example `panel.agency.example.com`): the login page there shows the agency's brand, only that
-agency's people can log in there, and invite links get a second copy on that domain.
+Each company has its own app name, main colour, logo and domain, set in **Team → Branding** by a
+master or an admin of that company. The agency has them too, set by its masters: they are the default
+for what a company leaves unset. The panel, the login, the page title and the favicon follow them.
 
-There are two ways to give an agency its domain:
+| Where people open the panel | Brand                                                                                                | Who signs in and what they see                                                  |
+| --------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| A company's domain          | the company's, already on the login page                                                             | that company's people and the agency's masters; everyone sees only that company |
+| The agency's domain         | the agency's; after login, the company's for people who work in one company only                     | the agency's people, with all their companies                                   |
+| The main address            | the product's; after login, the company's for people who work in one company only, else the agency's | everyone. Masters manage the agency here or on its domain, never on a company's |
 
-| Way                                       | Who does the work                           | Needs                                                |
-| ----------------------------------------- | ------------------------------------------- | ---------------------------------------------------- |
-| [From the panel](#domains-from-the-panel) | the agency's master, in **Team → Branding** | the TLS edge and `CUSTOM_DOMAIN_TARGET`, set up once |
-| [By hand](#domains-by-hand)               | the operator, for each domain               | access to the proxy                                  |
+A login made on a company's domain works only there. Invite links get a second copy on the company's
+domain, or on the agency's when the company has none.
+
+To move a domain from the agency to a company, remove it from the agency, on another address than
+the domain itself, and register it for the company with the new TXT record. It opens nothing in
+between, so do it when nobody is working.
+
+An archived company keeps its domain: nobody signs in there and it gets no certificate. To free the
+domain, unarchive the company and remove it.
+
+Whoever controls the DNS of a domain controls what opens on it. Register only domains of clients you
+trust, because masters type their passwords there too.
+
+There are two ways to set a domain:
+
+| Way                                       | For                    | Who does the work                                       | Needs                                                |
+| ----------------------------------------- | ---------------------- | ------------------------------------------------------- | ---------------------------------------------------- |
+| [From the panel](#domains-from-the-panel) | a company or an agency | a master or the company's admin, in **Team → Branding** | the TLS edge and `CUSTOM_DOMAIN_TARGET`, set up once |
+| [By hand](#domains-by-hand)               | an agency              | the operator, for each domain                           | access to the proxy                                  |
 
 ### Domains from the panel
 
-The master registers the domain, copies a TXT record (proof of control) and a CNAME or A record,
-and follows the status: pending, verified, certificate active or error. The panel checks while that
+They register the domain, copy a TXT record (proof of control) and a CNAME or A record,
+and follow the status: pending, verified, certificate active or error. The panel checks while that
 page is open. The domain replaces the current one only when HTTPS answers on it. The certificate
 comes from the TLS edge, a [Caddy](https://caddyserver.com) that gets one on the first visit to a
-host, only after the api confirms that the domain is verified and its agency active. An agency can
-verify at most five domains in seven days.
+host, only after the api confirms that the domain is verified and its agency and company active. An
+agency, and each company, can verify at most five domains in seven days.
 
 Both setups need a **target host**, such as `clients.example.com`: an `A` record to the server's
 public IP, **DNS-only** (not behind Cloudflare's proxy, which would answer error 1014 to other

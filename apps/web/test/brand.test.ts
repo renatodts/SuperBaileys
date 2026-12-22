@@ -17,6 +17,7 @@ describe('brand helpers (06-white-label)', () => {
     ).toEqual({ ...DEFAULT_BRAND, appName: 'Sol' });
     const ok = {
       agencyId: 'a',
+      companyId: 'c',
       appName: 'Sol',
       color: '#0b5cad',
       logoUrl: '/api/branding/logo/a?v=1',
@@ -59,7 +60,7 @@ describe('brand helpers (06-white-label)', () => {
 
   it('has wording for the new error codes and audit rows (criteria 4, 10, 16)', () => {
     expect(accountErrorText(pt, 'domain_taken')).toBe(
-      'Este domínio já é de outra agência. Peça ao administrador da instância para liberar.',
+      'Este domínio já está em uso por uma agência ou empresa. Remova-o de lá primeiro ou fale com o administrador da instância.',
     );
     expect(accountErrorText(pt, 'domain_in_use')).toBe('Você está usando este domínio agora.');
     expect(accountErrorText(pt, 'invalid_domain')).toBe('Domínio inválido.');
@@ -80,6 +81,16 @@ describe('brand helpers (06-white-label)', () => {
     ).toBe('Ana definiu o domínio próprio x.com');
     expect(auditSentence(pt, { ...row, action: 'agency.branding_updated', detail: {} })).toBe(
       'Ana alterou a marca da agência',
+    );
+    // 78-company-brand: the company by name
+    const company = (action: string, detail: Record<string, unknown>) =>
+      auditSentence(pt, { ...row, action, detail: { company: 'Loja', ...detail } });
+    expect(company('company.branding_updated', {})).toBe('Ana alterou a marca da empresa Loja');
+    expect(company('company.domain_set', { to: 'x.com' })).toBe(
+      'Ana definiu o domínio próprio da empresa Loja: x.com',
+    );
+    expect(company('company.domain_set', { to: null })).toBe(
+      'Ana removeu o domínio próprio da empresa Loja',
     );
   });
 });

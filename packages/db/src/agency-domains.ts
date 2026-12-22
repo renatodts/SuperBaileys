@@ -1,14 +1,25 @@
 import { BlockList, isIP } from 'node:net';
 import { and, asc, eq, gt, sql } from 'drizzle-orm';
-import { audit, lockAgency, type Manager } from './accounts.js';
-import { brandForHost, hostOf, normalizeDomain, writeAgencyDomain } from './branding.js';
+import { audit, type Manager } from './accounts.js';
+import {
+  hostOf,
+  normalizeDomain,
+  type PanelCompany,
+  type PanelRecord,
+  panelForHost,
+  panelRecord,
+  panelTarget,
+  writePanel,
+  writePanelDomain,
+} from './branding.js';
 import type { Db, Tx } from './client.js';
 import { InboxError } from './inbox.js';
-import { agencies, auditLog } from './schema.js';
+import { auditLog } from './schema.js';
 
 // An agency's own domain from the panel (52-agency-domains, AD-067). `agencies.domain` stays the
 // host that pins the agency (AD-026); a claim lives beside it in `agencies.domain_setup` and
-// becomes that domain only with the TXT proof, the right address and a working HTTPS.
+// becomes that domain only with the TXT proof, the right address and a working HTTPS. A company has
+// the same two columns and the same rules (78-company-brand, AD-098).
 
 export const TXT_LABEL = '_superbaileys';
 /** How long a verified claim may be without HTTPS before it counts as an error (criterion 10). */
@@ -28,7 +39,7 @@ export interface DomainCheck {
   found?: string[] | undefined;
   lookupFailed?: boolean | undefined;
   https?: HttpsResult | undefined;
-  /** It proved itself, but another agency went live with it first. */
+  /** It proved itself, but another agency or company went live with it first. */
   taken?: boolean | undefined;
 }
 export interface DomainClaim {
@@ -259,36 +270,21 @@ export function domainView(
   };
 }
 
-function requireMaster(m: Manager): void {
-  if (!m.isMaster) throw new InboxError(403, 'forbidden');
-}
+const store = (tx: Tx, p: PanelRecord, setup: DomainSetup) =>
+  writePanel(tx, p, { domainSetup: setup.claim || setup.live ? setup : null });
 
-const store = (tx: Tx, agencyId: string, setup: DomainSetup) =>
-  tx
-    .update(agencies)
-    .set({ domainSetup: setup.claim || setup.live ? setup : null, updatedAt: new Date() })
-    .where(eq(agencies.id, agencyId));
-
-export interface AgencyDomainRow {
-  domain: string | null;
-  domainSetup: unknown;
-}
-
-/** Run inside `withTenant(manageCtx(m))`, like every function below that takes a manager. */
-export async function getAgencyDomain(tx: Tx, m: Manager): Promise<AgencyDomainRow> {
-  requireMaster(m);
-  const [row] = await tx
-    .select({ domain: agencies.domain, domainSetup: agencies.domainSetup })
-    .from(agencies)
-    .where(eq(agencies.id, m.agencyId));
-  if (!row) throw new InboxError(404, 'not_found');
-  return row;
-}
+/**
+ * Run inside `withTenant(manageCtx(m))`, like every function below that takes a manager.
+ * `companyId` says whose domain: a company's, or the agency's when null.
+ */
+export const getPanelDomain = (tx: Tx, m: Manager, companyId: PanelCompany): Promise<PanelRecord> =>
+  panelRecord(tx, m, companyId);
 
 /** Registers a domain; nothing public changes (criteria 1, 5, 6, 8). */
 export async function claimDomain(
   tx: Tx,
   m: Manager,
+  companyId: PanelCompany,
   input: {
     domain: string;
     token: string;
@@ -298,23 +294,25 @@ export async function claimDomain(
     now?: Date;
   },
 ): Promise<void> {
-  requireMaster(m);
   const domain = normalizeDomain(input.domain);
   const now = input.now ?? new Date();
-  const a = await lockAgency(tx, m.agencyId);
-  const setup = readDomainSetup(a.domainSetup);
-  if (a.domain === domain || setup.claim?.domain === domain) return;
+  const p = await panelRecord(tx, m, companyId, true);
+  const setup = readDomainSetup(p.domainSetup);
+  if (p.domain === domain || setup.claim?.domain === domain) return;
   if (domain === hostOf(input.requestHost) || domain === hostOf(input.targetHost)) {
     throw new InboxError(422, 'domain_in_use');
   }
-  if (await brandForHost(tx, domain)) throw new InboxError(409, 'domain_taken');
+  if (await panelForHost(tx, domain)) throw new InboxError(409, 'domain_taken');
   const recent = await tx
     .select({ at: auditLog.createdAt })
     .from(auditLog)
     .where(
       and(
         eq(auditLog.agencyId, m.agencyId),
-        eq(auditLog.action, 'agency.domain_verified'),
+        // counted apart for the agency and for each company
+        companyId
+          ? and(eq(auditLog.companyId, companyId), eq(auditLog.action, 'company.domain_verified'))
+          : eq(auditLog.action, 'agency.domain_verified'),
         gt(auditLog.createdAt, new Date(now.getTime() - LIMIT_WINDOW_MS)),
       ),
     )
@@ -326,24 +324,25 @@ export async function claimDomain(
     });
   }
   setup.claim = { domain, token: input.token, zone: input.zone, at: now.toISOString() };
-  await store(tx, m.agencyId, setup);
+  await store(tx, p, setup);
   await audit(tx, m, {
-    agencyId: m.agencyId,
-    action: 'agency.domain_requested',
-    targetType: 'agency',
-    targetId: m.agencyId,
-    detail: { domain },
+    ...panelTarget(p, { domain }),
+    action: companyId ? 'company.domain_requested' : 'agency.domain_requested',
   });
 }
 
 /** The claim read under the lock, only while it is still the one that was looked up (break C2). */
-async function lockedClaim(tx: Tx, m: Manager, of: { domain: string; token: string }) {
-  requireMaster(m);
-  const a = await lockAgency(tx, m.agencyId);
-  const setup = readDomainSetup(a.domainSetup);
+async function lockedClaim(
+  tx: Tx,
+  m: Manager,
+  companyId: PanelCompany,
+  of: { domain: string; token: string },
+) {
+  const p = await panelRecord(tx, m, companyId, true);
+  const setup = readDomainSetup(p.domainSetup);
   const claim = setup.claim;
   if (!claim || claim.domain !== of.domain || claim.token !== of.token) return null;
-  return { a, setup, claim };
+  return { p, setup, claim };
 }
 
 /**
@@ -353,13 +352,14 @@ async function lockedClaim(tx: Tx, m: Manager, of: { domain: string; token: stri
 export async function recordClaimDns(
   tx: Tx,
   m: Manager,
+  companyId: PanelCompany,
   of: { domain: string; token: string },
   lookup: { txt: string[]; addresses: string[]; target: string[] } | null,
   now: Date = new Date(),
 ): Promise<boolean> {
-  const r = await lockedClaim(tx, m, of);
+  const r = await lockedClaim(tx, m, companyId, of);
   if (!r) return false;
-  const { claim, setup } = r;
+  const { p, claim, setup } = r;
   const { lookupFailed: _, ...before } = claim.check ?? { at: '' };
   claim.check = lookup
     ? {
@@ -373,14 +373,11 @@ export async function recordClaimDns(
   if (!claim.verifiedAt && claim.check.txt === 'ok' && claim.check.address === 'ok') {
     claim.verifiedAt = now.toISOString();
     await audit(tx, m, {
-      agencyId: m.agencyId,
-      action: 'agency.domain_verified',
-      targetType: 'agency',
-      targetId: m.agencyId,
-      detail: { domain: claim.domain },
+      ...panelTarget(p, { domain: claim.domain }),
+      action: companyId ? 'company.domain_verified' : 'agency.domain_verified',
     });
   }
-  await store(tx, m.agencyId, setup);
+  await store(tx, p, setup);
   return claim.verifiedAt !== undefined;
 }
 
@@ -391,80 +388,79 @@ export async function recordClaimDns(
 export async function recordClaimHttps(
   tx: Tx,
   m: Manager,
+  companyId: PanelCompany,
   of: { domain: string; token: string },
   https: HttpsResult,
   now: Date = new Date(),
 ): Promise<void> {
-  const r = await lockedClaim(tx, m, of);
+  const r = await lockedClaim(tx, m, companyId, of);
   if (!r?.claim.verifiedAt) return;
-  const { a, claim, setup } = r;
+  const { p, claim, setup } = r;
   const at = now.toISOString();
   const { taken: _, ...before } = claim.check ?? { at };
   claim.check = { ...before, at, https };
   if (https === 'ok' && claim.check.txt === 'ok' && claim.check.address === 'ok') {
-    if (await writeAgencyDomain(tx, m.agencyId, claim.domain)) {
-      await store(tx, m.agencyId, { live: { domain: claim.domain, check: { at, https } } });
+    if (await writePanelDomain(tx, p, claim.domain)) {
+      await store(tx, p, { live: { domain: claim.domain, check: { at, https } } });
       await audit(tx, m, {
-        agencyId: m.agencyId,
-        action: 'agency.domain_set',
-        targetType: 'agency',
-        targetId: m.agencyId,
-        detail: { from: a.domain ?? null, to: claim.domain },
+        ...panelTarget(p, { from: p.domain ?? null, to: claim.domain }),
+        action: companyId ? 'company.domain_set' : 'agency.domain_set',
       });
       return;
     }
     claim.check.taken = true;
-  } else if (https === 'other_site' && (await brandForHost(tx, claim.domain))) {
-    // the panel answers there, with the brand of the agency that went live first
+  } else if (https === 'other_site' && (await panelForHost(tx, claim.domain))) {
+    // the panel answers there, with the brand of the one that went live first
     claim.check.taken = true;
   }
-  await store(tx, m.agencyId, setup);
+  await store(tx, p, setup);
 }
 
 /** The HTTPS state of the live domain, whoever set it (criterion 10). */
 export async function recordLiveHttps(
   tx: Tx,
   m: Manager,
+  companyId: PanelCompany,
   domain: string,
   https: HttpsResult,
   now: Date = new Date(),
 ): Promise<void> {
-  requireMaster(m);
-  const a = await lockAgency(tx, m.agencyId);
-  if (a.domain !== domain) return;
-  const setup = readDomainSetup(a.domainSetup);
+  const p = await panelRecord(tx, m, companyId, true);
+  if (p.domain !== domain) return;
+  const setup = readDomainSetup(p.domainSetup);
   setup.live = { domain, check: { at: now.toISOString(), https } };
-  await store(tx, m.agencyId, setup);
+  await store(tx, p, setup);
 }
 
 /** Cancels the claim or removes the live domain, whichever has this name (criterion 18). */
 export async function removeDomain(
   tx: Tx,
   m: Manager,
+  companyId: PanelCompany,
   input: string,
   requestHost: string,
 ): Promise<void> {
-  requireMaster(m);
   const domain = normalizeDomain(input);
-  const a = await lockAgency(tx, m.agencyId);
-  const setup = readDomainSetup(a.domainSetup);
-  const target = { agencyId: m.agencyId, targetType: 'agency', targetId: m.agencyId };
-  if (a.domain === domain) {
+  const p = await panelRecord(tx, m, companyId, true);
+  const setup = readDomainSetup(p.domainSetup);
+  if (p.domain === domain) {
     if (domain === hostOf(requestHost)) throw new InboxError(422, 'domain_in_use');
     delete setup.live;
-    await writeAgencyDomain(tx, m.agencyId, null);
-    await store(tx, m.agencyId, setup);
+    await writePanelDomain(tx, p, null);
+    await store(tx, p, setup);
     await audit(tx, m, {
-      ...target,
-      action: 'agency.domain_set',
-      detail: { from: domain, to: null },
+      ...panelTarget(p, { from: domain, to: null }),
+      action: companyId ? 'company.domain_set' : 'agency.domain_set',
     });
     return;
   }
   if (setup.claim?.domain !== domain) throw new InboxError(404, 'not_found');
   delete setup.claim;
-  await store(tx, m.agencyId, setup);
-  await audit(tx, m, { ...target, action: 'agency.domain_cancelled', detail: { domain } });
+  await store(tx, p, setup);
+  await audit(tx, m, {
+    ...panelTarget(p, { domain }),
+    action: companyId ? 'company.domain_cancelled' : 'agency.domain_cancelled',
+  });
 }
 
 /** Whether the TLS edge may issue a certificate for this host (criterion 11, door 3). */

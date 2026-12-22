@@ -4,7 +4,8 @@ import {
   type Db,
   hostOf,
   loadAccess,
-  pinnedAgency,
+  type PanelPin,
+  pinnedPanel,
   resolveSession,
   roleIn,
   type Session,
@@ -22,16 +23,34 @@ export interface Auth {
   session: Session;
   access: Access;
   actor: Actor;
-  /** The agency the request's host belongs to (06-white-label, AD-026), or null. */
-  pinnedAgencyId?: string | null;
+  /** What the request's host belongs to (AD-026, AD-098), or null on the main host. */
+  pin?: PanelPin | null;
 }
 
 /** The host the browser used, as the web proxy reports it (06-white-label criterion 25). */
 export const requestHost = (req: FastifyRequest) =>
   hostOf(String(req.headers['x-forwarded-host'] ?? ''));
 
-/** The agency the request's host pins to, or null on the main host. */
-export const hostPin = (db: Db, req: FastifyRequest) => pinnedAgency(db, requestHost(req));
+/** The agency, and maybe the company, the request's host pins to; null on the main host. */
+export const hostPin = (db: Db, req: FastifyRequest) => pinnedPanel(db, requestHost(req));
+
+/**
+ * What a user may do on this request's host: the only way to an `Access` in the api (AD-098). On an
+ * agency's domain it only ever runs in that agency (break H1 of 06). On a company's domain it is
+ * that company alone, and nobody is a master or super-admin there. Null when the host is not theirs.
+ */
+export async function requestAccess(
+  db: Db,
+  req: FastifyRequest,
+  user: { id: string; isSuperAdmin: boolean },
+  preferredAgencyId: string | null,
+): Promise<{ access: Access; pin: PanelPin | null; isSuperAdmin: boolean } | null> {
+  const pin = await hostPin(db, req);
+  const company = pin?.companyId ? { agencyId: pin.agencyId, companyId: pin.companyId } : null;
+  const access = await loadAccess(db, user.id, pin?.agencyId ?? preferredAgencyId, company);
+  if (pin && access.activeAgencyId !== pin.agencyId) return null;
+  return { access, pin, isSuperAdmin: user.isSuperAdmin && !company };
+}
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -82,14 +101,21 @@ export function actorFor(session: Session, access: Access): Actor {
 export async function authenticate(db: Db, req: FastifyRequest): Promise<Auth | null> {
   const token = readCookie(req.headers.cookie, COOKIE);
   if (!token) return null;
-  const session = await resolveSession(db, token);
-  if (!session) return null;
-  // On an agency's domain the session only ever runs in that agency; a session that lost it
-  // (agency blocked, membership removed) is logged out there, never moved to another (break H1).
-  const pinned = await hostPin(db, req);
-  const access = await loadAccess(db, session.user.id, pinned ?? session.activeAgencyId);
-  if (pinned && access.activeAgencyId !== pinned) return null;
-  return { session, access, actor: actorFor(session, access), pinnedAgencyId: pinned };
+  const found = await resolveSession(db, token);
+  if (!found) return null;
+  // A session that lost the agency or company of this host (blocked, archived, membership removed)
+  // is logged out here, never moved to another (break H1 of 06).
+  const r = await requestAccess(
+    db,
+    req,
+    { id: found.user.id, isSuperAdmin: found.isSuperAdmin },
+    found.activeAgencyId,
+  );
+  // Whoever controls a company's DNS could collect the cookies of its domain, so a session is worth
+  // something only on the kind of host it began on, and a company's only on that company's (AD-098).
+  if (!r || (r.pin?.companyId ?? null) !== found.companyId) return null;
+  const session = { ...found, isSuperAdmin: r.isSuperAdmin };
+  return { session, access: r.access, actor: actorFor(session, r.access), pin: r.pin };
 }
 
 export function unauthenticated(reply: FastifyReply) {

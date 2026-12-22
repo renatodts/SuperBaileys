@@ -1,4 +1,4 @@
-import { canWork } from './brand';
+import { type Brand, canWork } from './brand';
 import type { Translate } from './i18n';
 import type { Me } from './types';
 
@@ -41,7 +41,19 @@ export function navItems(tr: Translate, me: NavMe): NavItem[] {
   return items;
 }
 
-/** The name of the agency the user works in, shown at the top of the phone drawer (criterion 21). */
+/**
+ * The name at the top of the phone drawer (criterion 21): the agency's, or on a custom domain with
+ * a company's brand the company's (78-company-brand criterion 14).
+ */
+export function placeName(
+  me: Pick<Me, 'agencies' | 'activeAgencyId' | 'companies'>,
+  brand: Pick<Brand, 'pinned' | 'companyId'>,
+): string | null {
+  const company = brand.pinned && me.companies.find((c) => c.id === brand.companyId);
+  return company ? company.name : activeAgencyName(me);
+}
+
+/** The name of the agency the user works in. */
 export function activeAgencyName(me: Pick<Me, 'agencies' | 'activeAgencyId'>): string | null {
   return me.agencies.find((a) => a.id === me.activeAgencyId)?.name ?? null;
 }
