@@ -33,21 +33,6 @@ export const requestHost = (req: FastifyRequest) =>
 /** The agency the request's host pins to, or null on the main host. */
 export const hostPin = (db: Db, req: FastifyRequest) => pinnedAgency(db, requestHost(req));
 
-/**
- * Where a store reached this panel, for the addresses it is given (77-store-conversation-link criterion
- * 3): only over https, and never a domain of another agency.
- */
-export async function calledOrigin(
-  db: Db,
-  req: FastifyRequest,
-  agencyId: string,
-): Promise<string | null> {
-  const host = requestHost(req);
-  if (!isHttps(req) || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) return null;
-  const pinned = await pinnedAgency(db, host);
-  return pinned === null || pinned === agencyId ? `https://${host}` : null;
-}
-
 declare module 'fastify' {
   interface FastifyRequest {
     auth?: Auth;

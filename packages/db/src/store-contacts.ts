@@ -1,5 +1,5 @@
 import type { ContactData, ContactEvent } from '@superbaileys/store/contract';
-import { and, asc, eq, isNull, lte, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, lte, or, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from './client.js';
 import { contacts, storeContacts, stores } from './schema.js';
 import { noteWaiting } from './store-events.js';
@@ -235,17 +235,14 @@ export async function hearPanel(
   origin: string,
   by: 'message' | 'reading',
 ): Promise<void> {
-  await tx
-    .update(stores)
-    .set({ panelHeard: origin })
-    .where(
-      and(
-        eq(stores.id, storeId),
-        by === 'message'
-          ? sql`${stores.panelHeard} is distinct from ${origin}`
-          : isNull(stores.panelHeard),
-      ),
-    );
+  // whoever holds the store is changing it: the next call teaches, this one never waits
+  const [s] = await tx
+    .select({ heard: stores.panelHeard })
+    .from(stores)
+    .where(eq(stores.id, storeId))
+    .for('no key update', { skipLocked: true });
+  if (!s || s.heard === origin || (by === 'reading' && s.heard !== null)) return;
+  await tx.update(stores).set({ panelHeard: origin }).where(eq(stores.id, storeId));
 }
 
 /** How long a new domain waits for who is changing contacts, before the next sweep tries again. */
