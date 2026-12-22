@@ -44,6 +44,8 @@ export async function ensureAppRole(ownerUrl: string, password: string): Promise
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION webhook_for_call(uuid) TO ${APP_ROLE}`);
       // Companies with round-robin work (58-inbox-queues door 2): ids only.
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION queues_to_distribute() TO ${APP_ROLE}`);
+      // Stores with a won deal to send (70-store-sale-link): ids only.
+      await tx.unsafe(`GRANT EXECUTE ON FUNCTION stores_to_send() TO ${APP_ROLE}`);
       // Companies whose tags the daily job compares (64-tag-suggestions): ids only.
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION companies_with_tags() TO ${APP_ROLE}`);
       // The audit log is append-only for the runtime role (AD-025), also after the grant above.

@@ -3,16 +3,24 @@ import {
   createStore,
   type DealChanged,
   dealStore,
+  endSending,
   getStore,
   InboxError,
   prepareDealItems,
   recordStoreCheck,
+  retryStoreSales,
   type StoreToRead,
+  saveStoreLimits,
   setDealItems,
+  setDealTerms,
+  startSending,
+  storeQueue,
+  storeToStart,
   storeToTest,
   turnStoreOff,
   turnStoreOn,
   updateStore,
+  updateStoreRules,
 } from '@superbaileys/db';
 import { readStore, type StoreMode, type StoreRead } from '@superbaileys/store';
 import type { FastifyInstance } from 'fastify';
@@ -20,6 +28,7 @@ import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import { actorOf, withinRate } from './ai-routes.js';
 import type { CrmRouteContext } from './crm-routes.js';
+import { registerSaleRoutes } from './sale-routes.js';
 
 // The company's online store and its products on a deal (69-store-products, AD-088). Rules live in
 // `@superbaileys/db`; the store is read here, outside any transaction, and nothing it answers is
@@ -35,6 +44,9 @@ export interface StoreRouteContext
   simHosts: readonly string[];
   /** Tests only: a shorter wait for the store. */
   timeoutMs?: number | undefined;
+  /** Won deals wait in the database: this asks the worker to look now (70-store-sale-link). */
+  hint: () => void;
+  queuePrefix?: string | undefined;
 }
 
 /** Reads of a company's store a minute, one count for each use (criteria 8, 21). */
@@ -69,6 +81,24 @@ const itemsBody = z
     refresh: z.boolean().optional(),
   })
   .strict();
+
+const rulesBody = z
+  .object({
+    agentDiscountPercent: z.number(),
+    agentsMarkReceived: z.boolean(),
+    emailField: z.string().max(40).nullable(),
+  })
+  .partial()
+  .strict();
+const sendingBody = z.object({ sending: z.boolean() }).strict();
+const terms = z
+  .object({
+    discountCents: cents,
+    shippingCents: cents.nullable(),
+    receivedCents: cents.nullable(),
+  })
+  .strict();
+const termsBody = z.object({ base: terms, terms }).strict();
 
 type Read = StoreRead | { ok: false; code: 'key_unreadable' };
 
@@ -120,9 +150,10 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
     '/stores',
     authed(async (req, _reply, auth) => {
       const { companyId } = parse(listQuery, req.query);
-      return scoped(auth, async (tx) => ({
-        store: await getStore(tx, actorOf(auth), companyId),
-      }));
+      return scoped(auth, async (tx) => {
+        const store = await getStore(tx, actorOf(auth), companyId);
+        return { store, queue: store && (await storeQueue(tx, store.id)) };
+      });
     }),
   );
 
@@ -146,6 +177,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
         companyId: (await storeToTest(tx, a, cipher, id)).companyId,
       }));
       await storeChanged(a.agencyId, companyId);
+      c.hint();
       return view;
     }),
   );
@@ -156,7 +188,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
       const a = actorOf(auth);
       const store = await scoped(auth, (tx) => storeToTest(tx, a, cipher, idParam(req)));
       const r = await read(store, 'test', STORE_TESTS_PER_MINUTE);
-      const check = r.ok ? { ok: true as const, name: r.info.name } : r;
+      const check = r.ok ? { ok: true as const, name: r.info.name, limits: r.info.limits } : r;
       const view = await scoped(auth, (tx) => recordStoreCheck(tx, a, store, check));
       return r.ok
         ? { ok: true, name: r.info.name, test: r.info.test, products: r.products.length, view }
@@ -176,13 +208,70 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
           await scoped(auth, (tx) => recordStoreCheck(tx, a, store, r));
           throw new InboxError(409, 'store_check_failed', { code: r.code });
         }
-        const view = await scoped(auth, (tx) => turnStoreOn(tx, a, store, r.info.name));
+        const view = await scoped(auth, (tx) =>
+          turnStoreOn(tx, a, store, r.info.name, r.info.limits),
+        );
         await storeChanged(a.agencyId, store.companyId);
         return view;
       }
       const view = await scoped(auth, (tx) => turnStoreOff(tx, a, store.id));
       await storeChanged(a.agencyId, store.companyId);
       return view;
+    }),
+  );
+
+  // ---------------------------------------------------------------- won deals (70-store-sale-link S1)
+
+  app.patch(
+    '/stores/:id/sales',
+    authed(async (req, _reply, auth) => {
+      const input = parse(rulesBody, req.body);
+      const a = actorOf(auth);
+      const id = idParam(req);
+      const { view, companyId } = await scoped(auth, async (tx) => ({
+        view: await updateStoreRules(tx, a, id, input),
+        companyId: (await storeToTest(tx, a, cipher, id)).companyId,
+      }));
+      await storeChanged(a.agencyId, companyId);
+      return view;
+    }),
+  );
+
+  app.post(
+    '/stores/:id/sending',
+    authed(async (req, _reply, auth) => {
+      const { sending } = parse(sendingBody, req.body);
+      const a = actorOf(auth);
+      const id = idParam(req);
+      if (!sending) {
+        const { view, companyId } = await scoped(auth, async (tx) => ({
+          view: await endSending(tx, a, id),
+          companyId: (await storeToTest(tx, a, cipher, id)).companyId,
+        }));
+        await storeChanged(a.agencyId, companyId);
+        return view;
+      }
+      const store = await scoped(auth, (tx) => storeToStart(tx, a, cipher, id));
+      const r = await read(store, 'test', STORE_TESTS_PER_MINUTE);
+      if (!r.ok) {
+        await scoped(auth, (tx) => recordStoreCheck(tx, a, store, r));
+        throw new InboxError(409, 'store_check_failed', { code: r.code });
+      }
+      const view = await scoped(auth, (tx) => startSending(tx, a, store, r.info));
+      await storeChanged(a.agencyId, store.companyId);
+      c.hint();
+      return view;
+    }),
+  );
+
+  app.post(
+    '/stores/:id/retry',
+    authed(async (req, _reply, auth) => {
+      const a = actorOf(auth);
+      const s = await scoped(auth, (tx) => retryStoreSales(tx, a, idParam(req)));
+      await storeChanged(a.agencyId, s.companyId);
+      c.hint();
+      return { id: s.storeId };
     }),
   );
 
@@ -193,6 +282,8 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
     authed(async (req, _reply, auth) => {
       const store = await scoped(auth, (tx) => dealStore(tx, auth.actor, cipher, idParam(req)));
       const r = need(await read(store, 'read', STORE_READS_PER_MINUTE));
+      // the discount an admin may give follows the store's limit (70-store-sale-link criterion 5)
+      await scoped(auth, (tx) => saveStoreLimits(tx, store, r.info));
       return {
         store: { name: r.info.name },
         limits: r.info.limits,
@@ -212,7 +303,22 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
       const snap = r && { store, limits: r.info.limits, products: r.products };
       const ch = await scoped(auth, (tx) => setDealItems(tx, auth.actor, id, input, snap));
       await dealChanged(ch);
+      if (ch) c.hint();
       return { id };
     }),
   );
+
+  app.put(
+    '/deals/:id/terms',
+    authed(async (req, _reply, auth) => {
+      const input = parse(termsBody, req.body);
+      const id = idParam(req);
+      const ch = await scoped(auth, (tx) => setDealTerms(tx, auth.actor, id, input));
+      await dealChanged(ch);
+      if (ch) c.hint();
+      return { id };
+    }),
+  );
+
+  registerSaleRoutes(app, { ...c, dealChanged });
 }

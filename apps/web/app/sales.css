@@ -470,10 +470,50 @@ fieldset.status-filter {
   display: grid;
   gap: 14px;
 }
-.store-form label {
+.store-form label:not(.ui-switch) {
   display: grid;
   gap: 4px;
 }
 .store-check-failed {
   color: var(--alert);
+}
+
+/* A won deal in the store (70-store-sale-link) */
+.sale-strong {
+  font-weight: 600;
+}
+.sale-alert {
+  color: var(--alert);
+}
+.sale-muted {
+  color: var(--muted);
+  font-size: 14px;
+}
+.deal-sale p {
+  margin-block: 6px;
+}
+.sale-link {
+  display: grid;
+  gap: 4px;
+  max-width: 560px;
+  margin-block: 10px;
+}
+.sale-link input {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.deal-sale .row-actions {
+  align-items: center;
+}
+.sale-notes {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+}
+.sale-percent {
+  max-width: 90px;
+}
+.store-page .ui-card .store-form {
+  margin-top: 14px;
 }

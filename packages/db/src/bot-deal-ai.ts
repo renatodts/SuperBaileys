@@ -39,6 +39,7 @@ import {
   type Prepared,
 } from './bot-ai.js';
 import type { Db, Tx } from './client.js';
+import { hideSaleLinks } from './deal-sales.js';
 import { companyFunnels } from './pipelines.js';
 import { aiAgents, aiUsage, deals } from './schema.js';
 import { withTenant } from './tenant.js';
@@ -215,7 +216,7 @@ export async function prepareFill(
       stepId: state.stepId as string,
       aiAgent,
       conn: link.conn,
-      vars: state.vars,
+      vars: await hideSaleLinks(tx, c.companyId, state.vars),
       context: await contextOf(tx, c.id),
       contactId: c.contactId,
     }),

@@ -76,6 +76,7 @@ describe('runMigrations (criterion 8)', () => {
       'custom_fields',
       'deal_fields',
       'deal_items',
+      'deal_sales',
       'deals',
       'http_credentials',
       'invitations',

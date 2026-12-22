@@ -69,6 +69,7 @@ import {
   enqueueHistoryFetch,
   enqueueRead,
   enqueueSend,
+  hintStoreSend,
   historyJobsQueued,
   MAX_MENTIONS,
   publishRealtime,
@@ -956,9 +957,22 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     log: app.log,
   });
   registerQueueRoutes(app, { authed, scoped, idParam, publish, redis });
-  registerSalesRoutes(app, { authed, scoped, idParam, publish });
+  // the sweep of the worker is the guarantee: a hint that fails only makes the store wait for it
+  const hint = () => {
+    hintStoreSend(redis, { prefix: deps.queuePrefix }).catch(() => undefined);
+  };
+  registerSalesRoutes(app, { authed, scoped, idParam, publish, hint });
   if (deps.store) {
-    registerStoreRoutes(app, { authed, scoped, idParam, publish, redis, ...deps.store });
+    registerStoreRoutes(app, {
+      authed,
+      scoped,
+      idParam,
+      publish,
+      redis,
+      hint,
+      queuePrefix: deps.queuePrefix,
+      ...deps.store,
+    });
   }
   registerBotRoutes(app, { authed, scoped, idParam, publish });
   registerTranscriptionRoutes(app, {

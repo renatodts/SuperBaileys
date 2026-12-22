@@ -568,6 +568,23 @@ try {
         .returning();
       starts[project] = c?.id as string;
     }
+    // 70-store-sale-link: who gets a purchase link, apart from the ones above that a spec deletes
+    const buyers: Record<string, string> = {};
+    for (const [i, project] of ['desktop', 'phone'].entries()) {
+      const phone = `554893618130${i}`;
+      const [c] = await tx
+        .insert(schema.contacts)
+        .values({
+          agencyId: agency.id,
+          companyId: main.id,
+          name: `Bruna Compra ${project}`,
+          phone,
+          jid: `${phone}@s.whatsapp.net`,
+          waIdAsked: true,
+        })
+        .returning();
+      buyers[project] = c?.id as string;
+    }
     // 64-tag-suggestions: a suggested tag, a second one to discard and two similar tags, for each
     // viewport. The spec deletes the tags it leaves.
     const suggestions: Record<string, string> = {};
@@ -741,6 +758,7 @@ try {
     );
     return {
       starts,
+      buyers,
       twins,
       suggestions,
       specialConversationId: conversation7.id,

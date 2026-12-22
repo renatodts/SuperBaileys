@@ -204,6 +204,9 @@ importers:
       '@superbaileys/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@superbaileys/store':
+        specifier: workspace:*
+        version: link:../../packages/store
       tsup:
         specifier: ^9.0.0
         version: 9.0.0(postcss@8.5.35)(tsx@4.23.16)(typescript@5.9.3)

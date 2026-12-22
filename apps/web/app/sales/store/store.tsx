@@ -4,6 +4,7 @@ import { Card, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import type { PickableCompany } from '../../../lib/company-choice';
+import type { StoreQueue } from '../../../lib/sale';
 import {
   checkText,
   STORE_SECRETS,
@@ -17,6 +18,7 @@ import {
 import { useCompanyChoice } from '../../company-choice';
 import { useT } from '../../i18n';
 import { ErrorLine, Hint } from '../../ui';
+import { SalesCard } from './sales-card';
 
 interface Company extends PickableCompany {
   name: string;
@@ -35,6 +37,7 @@ export function StoreSettings({
   const tr = useT();
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies, wanted);
   const [store, setStore] = useState<StoreView | null | undefined>(undefined);
+  const [queue, setQueue] = useState<StoreQueue | null>(null);
   const [failed, setFailed] = useState(false);
   const shown = useRef(companyId);
   shown.current = companyId;
@@ -42,9 +45,12 @@ export function StoreSettings({
   const load = useCallback(async () => {
     if (!companyId) return;
     try {
-      const r = await api<{ store: StoreView | null }>(`/stores?companyId=${companyId}`);
+      const r = await api<{ store: StoreView | null; queue: StoreQueue | null }>(
+        `/stores?companyId=${companyId}`,
+      );
       if (shown.current !== companyId) return;
       setStore(r.store);
+      setQueue(r.queue);
       setFailed(false);
     } catch {
       if (shown.current === companyId) setFailed(true);
@@ -88,6 +94,7 @@ export function StoreSettings({
           key={companyId}
           companyId={companyId}
           store={store}
+          queue={queue}
           onStore={(id, s) => {
             // an answer that arrives after the company was changed belongs to the other one
             if (shown.current === id) setStore(s);
@@ -109,11 +116,13 @@ const NO_SECRETS: Record<StoreSecret, string> = {
 function Connection({
   companyId,
   store,
+  queue,
   onStore,
   reload,
 }: {
   companyId: string;
   store: StoreView | null;
+  queue: StoreQueue | null;
   onStore: (companyId: string, s: StoreView) => void;
   reload: () => Promise<void>;
 }) {
@@ -152,6 +161,8 @@ function Connection({
       setSecrets(NO_SECRETS);
       setTested(null);
       setSaved(true);
+      // a new address or key may stop or free what waits to be sent
+      await reload();
     } catch (err) {
       setSaveError(errorOf(err));
     } finally {
@@ -182,6 +193,8 @@ function Connection({
         companyId,
         await api<StoreView>(`/stores/${current.id}/active`, { method: 'POST', body: { active } }),
       );
+      // off also stops the sales, and drops those that never left
+      await reload();
     } catch (err) {
       setStateError(errorOf(err));
       // the api kept the failed check, or somebody changed the connection
@@ -271,6 +284,15 @@ function Connection({
           />
           <ErrorLine error={stateError} />
         </Card>
+      )}
+      {store && (
+        <SalesCard
+          companyId={companyId}
+          store={store}
+          queue={queue}
+          onStore={(s) => onStore(companyId, s)}
+          reload={reload}
+        />
       )}
     </>
   );

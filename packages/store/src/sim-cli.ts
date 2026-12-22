@@ -1,4 +1,4 @@
-import { SIM_READ_KEY, startSimStore } from './sim.js';
+import { SIM_READ_KEY, SIM_SEND_SECRET, startSimStore } from './sim.js';
 
 // `pnpm store:sim [port]`: a simulated store for development (docs/store-contract.md).
 
@@ -10,4 +10,5 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 const sim = await startSimStore({ port });
 console.log(`Simulated store: ${sim.baseUrl}`);
 console.log(`Store read key:  ${SIM_READ_KEY}`);
-console.log('The api needs STORE_MODE=test and STORE_SIM_HOSTS=127.0.0.1');
+console.log(`Secret of what we send: ${SIM_SEND_SECRET}`);
+console.log('The api and the worker need STORE_MODE=test and STORE_SIM_HOSTS=127.0.0.1');
