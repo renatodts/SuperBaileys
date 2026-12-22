@@ -9,6 +9,7 @@ import {
 } from '@superbaileys/db';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { withinRate } from './ai-routes.js';
+import { learnPanel } from './store-panel.js';
 import type { StoreRouteContext } from './store-routes.js';
 
 // What changed in contacts and sales, read by the company's store (72-store-contacts S4, AD-092). A
@@ -54,6 +55,7 @@ export function registerFeedRoutes(
     };
     if (!store?.feedKey) return stranger('no_key');
     if (!sameKey(bearer(req.headers.authorization), store.feedKey)) return stranger('bad_key');
+    await learnPanel(c, req, { ...tenant, storeId: id, panelHeard: store.panelHeard }, 'reading');
     if (!store.active) return refuse(503, 'store_off');
     const { after } = req.query as { after?: unknown };
     if (after !== undefined && typeof after !== 'string') return refuse(400, 'invalid_after');

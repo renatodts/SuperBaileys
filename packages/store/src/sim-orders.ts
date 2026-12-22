@@ -106,6 +106,8 @@ export function orderOfSale(
 }
 
 export interface SendOptions {
+  /** What a proxy in front of the panel adds. */
+  headers?: Record<string, string>;
   secret?: string;
   /** The same id is the same message, sent again. */
   id?: string;
@@ -135,6 +137,7 @@ export async function sendOrder(
       'webhook-id': id,
       'webhook-timestamp': String(timestamp),
       'webhook-signature': signMessage(o.secret ?? SIM_RECEIVE_SECRET, id, timestamp, body),
+      ...o.headers,
     },
     body,
   });

@@ -651,9 +651,9 @@ export function auditTime(tr: Translate, iso: string): string {
   return dateTimeText(tr, iso, { timeZone: 'America/Sao_Paulo' });
 }
 
-/** Where the login page may send the user back to (an invite page only). */
+/** Where the login page may send the user back to: an invite, or a store's link to a conversation. */
 export function safeNext(next: string | null): string {
-  return next && /^\/invite\/[A-Za-z0-9_-]{1,128}$/.test(next) ? next : '/';
+  return next && /^\/(invite\/[A-Za-z0-9_-]{1,128}|c\/[0-9a-f-]{36})$/.test(next) ? next : '/';
 }
 
 // ------------------------------------------------------------------ progressive display (45-default-org)

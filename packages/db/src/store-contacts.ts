@@ -25,13 +25,27 @@ const BUSY_MS = 5000;
 /** Refused contacts the store page names (criterion 12). */
 const REFUSED_SHOWN = 5;
 
+/** What decides how the store sees a contact, of its row in `stores`. */
+export type StoreEyes = Pick<typeof stores.$inferSelect, 'emailField' | 'panelOrigin'>;
+/** The address is left out while there is none, so what was told before it existed keeps its hash. */
+type ContactView = Omit<ContactData, 'conversationUrl'> & { conversationUrl?: string };
+
 /** What the store gets of a contact, read from the row `contacts` of the query. */
-export const contactView = (emailField: string | null) =>
-  sql<ContactData>`store_contact_view(${contacts}, ${emailField}::text)`;
+export const contactView = (s: StoreEyes) =>
+  sql<ContactView>`store_contact_view(${contacts}, ${s.emailField}::text, ${s.panelOrigin}::text)`;
+
+/** A contact in the form it leaves in. */
+export const contactData = (view: ContactView): ContactData => ({
+  name: view.name,
+  whatsapp: view.whatsapp,
+  email: view.email,
+  conversationUrl: view.conversationUrl ?? null,
+});
 
 /** The hash of what leaves now of the row's contact, so the next change is compared with it. */
-export const shapeNow = (emailField: string | null) =>
-  sql`(select md5(store_contact_view(c, ${emailField}::text)::text) from contacts c where c.id = contact_id)`;
+export const shapeNow = (s: StoreEyes) =>
+  sql`(select md5(store_contact_view(c, ${s.emailField}::text, ${s.panelOrigin}::text)::text)
+    from contacts c where c.id = contact_id)`;
 
 /**
  * The store may know them, or they fit now (criteria 1, 10): a row whose person never left and no longer
@@ -46,13 +60,12 @@ export const ofPresentStore: SQL = sql`${storeContacts.startedAt} >= (
 
 export const contactEvent = (
   r: Pick<typeof storeContacts.$inferSelect, 'contactId' | 'version' | 'deleted'>,
-  view: ContactData | null,
+  view: ContactView | null,
 ): ContactEvent => {
   const id = { id: r.contactId, version: r.version };
   if (r.deleted) return { type: 'contact.deleted', data: id };
   if (!view) throw new Error('contact of the store without its data');
-  const { name, whatsapp, email } = view;
-  return { type: 'contact.changed', data: { ...id, name, whatsapp, email } };
+  return { type: 'contact.changed', data: { ...id, ...contactData(view) } };
 };
 
 /** One version of one contact, taken to be sent. */
@@ -102,12 +115,12 @@ export async function claimContact(
     .for('update', { skipLocked: true });
   if (!r) return null;
   const mine = eq(storeContacts.contactId, r.contactId);
-  let view: ContactData | null = null;
+  let view: ContactView | null = null;
   if (!r.deleted) {
     // a change under way may not have seen this row, and would then leave no version: what it writes
     // is waited for, so it is in what leaves (criterion 8)
     const [c] = await tx
-      .select({ view: contactView(s.emailField) })
+      .select({ view: contactView(s) })
       .from(contacts)
       .where(eq(contacts.id, r.contactId))
       .for('share', { skipLocked: true });
@@ -125,7 +138,7 @@ export async function claimContact(
     .set({
       triedAt: sql`coalesce(${storeContacts.triedAt}, clock_timestamp())`,
       nextAt: later(LEASE_MS),
-      ...(view ? { shape: shapeNow(s.emailField) } : {}),
+      ...(view ? { shape: shapeNow(s) } : {}),
     })
     .where(mine);
   const { contactId, version, messageId } = r;
@@ -184,8 +197,11 @@ export async function releaseContacts(tx: Tx, storeId: string): Promise<void> {
     .where(and(eq(stores.id, storeId), sql`${stores.contactsHoldCount} > 0`));
 }
 
-/** A new choice of the e-mail field changes what the store sees of whoever has one (criterion 5). */
-export async function retellEmails(tx: Tx, storeId: string, companyId: string): Promise<void> {
+/**
+ * A new choice of the e-mail field, or a new domain, changes what the store sees of whoever has an e-mail
+ * or a conversation (criterion 5): those are told again.
+ */
+export async function retellContacts(tx: Tx, storeId: string, companyId: string): Promise<void> {
   // joining and importing contacts change several of these rows at once: one of them at a time
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${companyId}`}))`);
   // a contact changed meanwhile by somebody who still sees the old choice is waited for, and one that
@@ -202,11 +218,58 @@ export async function retellEmails(tx: Tx, storeId: string, companyId: string): 
       next_at = clock_timestamp(), failing_since = null, code = null, field = null
     from stores s
       cross join lateral (
-        select c.id, md5(store_contact_view(c, s.email_field)::text) as shape
+        select c.id, md5(store_contact_view(c, s.email_field, s.panel_origin)::text) as shape
         from contacts c where c.company_id = s.company_id
       ) n
     where s.id = ${storeId}::uuid and t.store_id = s.id and t.contact_id = n.id
       and t.started_at >= s.site_since and t.shape <> n.shape`);
+}
+
+/**
+ * The store called us at this address, with a good signature: the conversations it is given open there
+ * (77-store-conversation-link criterion 3). A call with our read key counts only while no message came.
+ */
+export async function hearPanel(
+  tx: Tx,
+  storeId: string,
+  origin: string,
+  by: 'message' | 'reading',
+): Promise<void> {
+  // whoever holds the store is changing it: the next call teaches, this one never waits
+  const [s] = await tx
+    .select({ heard: stores.panelHeard })
+    .from(stores)
+    .where(eq(stores.id, storeId))
+    .for('no key update', { skipLocked: true });
+  if (!s || s.heard === origin || (by === 'reading' && s.heard !== null)) return;
+  await tx.update(stores).set({ panelHeard: origin }).where(eq(stores.id, storeId));
+}
+
+/** How long a new domain waits for who is changing contacts, before the next sweep tries again. */
+const RETELL_WAIT = '3s';
+
+/**
+ * Tells again, with the domain the store calls now, the contacts who have a conversation. Only the
+ * sender does it, so a sender of the version before never settles an address it does not know. False
+ * while somebody works on many contacts: an order must not wait for the store that is held here.
+ */
+export async function applyPanel(tx: Tx, storeId: string, companyId: string): Promise<boolean> {
+  await tx.execute(sql`select set_config('lock_timeout', ${RETELL_WAIT}, true)`);
+  await tx
+    .select({ id: stores.id })
+    .from(stores)
+    .where(eq(stores.id, storeId))
+    .for('no key update');
+  const [free] = await tx.execute<{ ok: boolean }>(
+    sql`select pg_try_advisory_xact_lock(hashtext(${`contacts:${companyId}`})) as ok`,
+  );
+  if (!free?.ok) return false;
+  await tx
+    .update(stores)
+    .set({ panelOrigin: sql`${stores.panelHeard}` })
+    .where(eq(stores.id, storeId));
+  await retellContacts(tx, storeId, companyId);
+  return true;
 }
 
 export interface StoreContacts {
