@@ -1,6 +1,8 @@
 import {
+  cleanText,
   isGroupJid,
   MAX_MENTIONS,
+  storable,
   type WaInbound,
   type WaMessageUpdate,
 } from '@superbaileys/shared';
@@ -18,6 +20,7 @@ import {
   type WAMessageKey,
   type WAMessageUpdate,
 } from 'baileys';
+import { readSpecial } from './special.js';
 
 export interface NumberContext {
   numberId: string;
@@ -75,6 +78,16 @@ const b64 = (v: Uint8Array | null | undefined) =>
 const clean = <T extends Record<string, unknown>>(o: T): T =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null)) as T;
 
+/** Every string of an event as Postgres takes it: one bad name must not lose the message (62, 9). */
+function storableAll<T>(v: T): T {
+  if (typeof v === 'string') return storable(v) as T;
+  if (Array.isArray(v)) return v.map(storableAll) as T;
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, storableAll(x)])) as T;
+  }
+  return v;
+}
+
 /** Content types that are not a message a person reads: protocol, reactions, addons, key exchange. */
 const NOT_A_MESSAGE = new Set<string>([
   'protocolMessage',
@@ -87,6 +100,17 @@ const NOT_A_MESSAGE = new Set<string>([
   'messageContextInfo',
   // edits and other changes newer clients send encrypted: never a message of their own
   'secretEncryptedMessage',
+  // an album's header (its photos come on their own), pins, comments, and key or history exchange
+  // (62-special-messages criterion 8)
+  'albumMessage',
+  'pinInChatMessage',
+  'encCommentMessage',
+  'pollAddOptionMessage',
+  'scheduledCallEditMessage',
+  'stickerSyncRmrMessage',
+  'messageHistoryBundle',
+  'messageHistoryNotice',
+  'fastRatchetKeySenderKeyDistributionMessage',
 ]);
 
 /**
@@ -101,55 +125,19 @@ function isEditCarrier(m: proto.IMessage | null | undefined): boolean {
   return type === proto.Message.ProtocolMessage.Type.MESSAGE_EDIT;
 }
 
-/**
- * Turns one `messages.upsert` message into a `wa.message.inbound` event (criterion 22), or null
- * when it is not a one-to-one message someone reads.
- */
-export function toInbound(
-  ctx: NumberContext,
-  msg: WAMessage,
-  upsertType: string,
-  now = new Date(),
-  self?: SelfIds,
-): WaInbound | null {
-  const key = msg.key;
-  if (!key?.id || !isSupportedChat(key.remoteJid)) return null;
-  const group = isGroupJid(key.remoteJid);
-  // A group message names its author; without one it can't be attributed (criterion 2).
-  if (group && !key.fromMe && !key.participant) return null;
-  if (isEditCarrier(msg.message)) return null;
-  const content = normalizeMessageContent(msg.message);
-  if (isEditCarrier(content)) return null;
-  const type = getContentType(content ?? undefined);
-  if (!content || !type || NOT_A_MESSAGE.has(type)) return null;
+/** What a message says, whatever its type (62-special-messages): new messages and edits read it. */
+interface Content
+  extends Pick<WaInbound, 'kind' | 'text' | 'caption' | 'media' | 'location' | 'special'> {
+  contextInfo: proto.IContextInfo | null | undefined;
+}
 
-  const base = {
-    type: 'wa.message.inbound' as const,
-    ...ctx,
-    at: now.toISOString(),
-    waMessageId: key.id,
-    chatJid: key.remoteJid,
-    fromMe: !!key.fromMe,
-    timestamp: toNumber(msg.messageTimestamp) ?? Math.floor(now.getTime() / 1000),
-    offline: upsertType === 'append',
-  };
-  const extra: Partial<WaInbound> = clean({
-    chatJidAlt: group ? undefined : ((key as WAMessageKey).remoteJidAlt ?? undefined),
-    pushName: msg.pushName ?? undefined,
-  });
-  if (group && key.participant) {
-    extra.sender = clean({
-      jid: bareJid(key.participant) ?? key.participant,
-      altJid: bareJid((key as WAMessageKey).participantAlt) ?? undefined,
-      pushName: key.fromMe ? undefined : (msg.pushName ?? undefined),
-    });
-  }
-
+function readContent(content: proto.IMessage): Content {
   let kind: WaInbound['kind'] = 'other';
   let text: string | undefined;
   let caption: string | undefined;
   let media: WaInbound['media'];
   let location: WaInbound['location'];
+  let special: WaInbound['special'];
   let contextInfo: proto.IContextInfo | null | undefined;
 
   const mediaOf = (m: {
@@ -171,6 +159,7 @@ export function toInbound(
       mediaKey: b64(m.mediaKey),
     });
 
+  const type = getContentType(content);
   switch (type) {
     case 'conversation':
       kind = 'text';
@@ -189,8 +178,9 @@ export function toInbound(
       contextInfo = m.contextInfo;
       break;
     }
-    case 'videoMessage': {
-      const m = content.videoMessage as proto.Message.IVideoMessage;
+    case 'videoMessage':
+    case 'ptvMessage': {
+      const m = (content.videoMessage ?? content.ptvMessage) as proto.Message.IVideoMessage;
       kind = 'video';
       caption = m.caption ?? undefined;
       media = mediaOf(m);
@@ -221,31 +211,131 @@ export function toInbound(
     }
     case 'locationMessage':
     case 'liveLocationMessage': {
-      const m = (content.locationMessage ?? content.liveLocationMessage) as {
-        degreesLatitude?: number | null;
-        degreesLongitude?: number | null;
-        contextInfo?: proto.IContextInfo | null;
-      };
-      kind = 'location';
-      location = { latitude: m.degreesLatitude ?? 0, longitude: m.degreesLongitude ?? 0 };
+      const m = (content.locationMessage ??
+        content.liveLocationMessage ??
+        {}) as proto.Message.ILocationMessage & proto.Message.ILiveLocationMessage;
+      const at = { latitude: m.degreesLatitude ?? 0, longitude: m.degreesLongitude ?? 0 };
+      const real = Number.isFinite(at.latitude) && Number.isFinite(at.longitude);
+      if (real) location = at;
+      // the place, or what the person wrote on a live location (62 criterion 6)
+      text =
+        [m.name, m.address, m.caption ?? m.comment]
+          .map((t) => cleanText(t, 300))
+          .filter(Boolean)
+          .join('\n') || undefined;
+      kind = real ? 'location' : text ? 'text' : 'other';
       contextInfo = m.contextInfo;
       break;
     }
-    case 'contactMessage':
-    case 'contactsArrayMessage':
-      kind = 'contact';
-      text =
-        content.contactMessage?.displayName ??
-        content.contactsArrayMessage?.displayName ??
-        undefined;
-      contextInfo =
-        content.contactMessage?.contextInfo ?? content.contactsArrayMessage?.contextInfo;
+    case undefined:
       break;
-    default:
-      kind = 'other';
+    default: {
+      const s = readSpecial(type, content);
+      if (!s) break;
+      const file = s.file && readContent(s.file);
+      if (file?.media) {
+        kind = file.kind;
+        media = file.media;
+        caption = s.text;
+      } else {
+        text = s.text;
+        if (type === 'contactMessage' || type === 'contactsArrayMessage') kind = 'contact';
+        else if (text) kind = 'text';
+      }
+      special = s.special;
+      contextInfo = s.contextInfo;
+    }
+  }
+  return { kind, text, caption, media, location, special, contextInfo };
+}
+
+/** The same, for a message nobody could read: it is stored as unsupported, never lost (62, 9). */
+function safeContent(content: proto.IMessage): Content {
+  try {
+    return readContent(content);
+  } catch {
+    return {
+      kind: 'other',
+      text: undefined,
+      caption: undefined,
+      media: undefined,
+      location: undefined,
+      special: undefined,
+      contextInfo: undefined,
+    };
+  }
+}
+
+/** Opens the containers Baileys does not (62 criterion 8): `{someMessage: {message: ...}}`. */
+function unwrap(message: proto.IMessage | null | undefined): proto.IMessage | undefined {
+  let content = normalizeMessageContent(message);
+  for (let i = 0; i < 5 && content; i++) {
+    if (isEditCarrier(content)) return content;
+    const type = getContentType(content);
+    const inner = type && (content[type] as { message?: unknown } | null | undefined)?.message;
+    if (!inner || typeof inner !== 'object') return content;
+    const opened = normalizeMessageContent(inner as proto.IMessage);
+    // an empty container is still a message: it is stored as unsupported
+    if (!getContentType(opened)) return content;
+    content = opened;
+  }
+  return content;
+}
+
+/** A message WhatsApp keeps on the phone reaches us as a stub that names the reason (62, 5). */
+const isRestrictedStub = (msg: WAMessage) =>
+  !msg.message &&
+  msg.messageStubType === proto.WebMessageInfo.StubType.CIPHERTEXT &&
+  ['sender_drop', 'hosted'].includes(msg.messageStubParameters?.[1] ?? '');
+
+/**
+ * Turns one `messages.upsert` message into a `wa.message.inbound` event (criterion 22), or null
+ * when it is not a one-to-one message someone reads.
+ */
+export function toInbound(
+  ctx: NumberContext,
+  msg: WAMessage,
+  upsertType: string,
+  now = new Date(),
+  self?: SelfIds,
+): WaInbound | null {
+  const key = msg.key;
+  if (!key?.id || !isSupportedChat(key.remoteJid)) return null;
+  const group = isGroupJid(key.remoteJid);
+  // A group message names its author; without one it can't be attributed (criterion 2).
+  if (group && !key.fromMe && !key.participant) return null;
+  if (isEditCarrier(msg.message)) return null;
+  const restricted = isRestrictedStub(msg);
+  const content = restricted ? { placeholderMessage: {} } : unwrap(msg.message);
+  if (isEditCarrier(content)) return null;
+  const type = getContentType(content ?? undefined);
+  if (!content || !type || NOT_A_MESSAGE.has(type)) return null;
+
+  const base = {
+    type: 'wa.message.inbound' as const,
+    ...ctx,
+    at: now.toISOString(),
+    waMessageId: key.id,
+    chatJid: key.remoteJid,
+    fromMe: !!key.fromMe,
+    timestamp: toNumber(msg.messageTimestamp) ?? Math.floor(now.getTime() / 1000),
+    offline: upsertType === 'append',
+  };
+  const extra: Partial<WaInbound> = clean({
+    chatJidAlt: group ? undefined : ((key as WAMessageKey).remoteJidAlt ?? undefined),
+    pushName: msg.pushName ?? undefined,
+  });
+  if (group && key.participant) {
+    extra.sender = clean({
+      jid: bareJid(key.participant) ?? key.participant,
+      altJid: bareJid((key as WAMessageKey).participantAlt) ?? undefined,
+      pushName: key.fromMe ? undefined : (msg.pushName ?? undefined),
+    });
   }
 
-  return {
+  const { kind, text, caption, media, location, special, contextInfo } = safeContent(content);
+
+  return storableAll({
     ...base,
     ...extra,
     kind,
@@ -254,11 +344,12 @@ export function toInbound(
       caption,
       media: media && Object.keys(media).length > 0 ? media : undefined,
       location,
+      special,
       quotedId: contextInfo?.stanzaId ?? undefined,
       forwardingScore: forwardingScoreOf(contextInfo),
     }),
     ...(group ? groupContext(contextInfo, self) : {}),
-  };
+  });
 }
 
 /** Mentions and reply-to of a group message (criterion 16). */
@@ -318,15 +409,17 @@ export function toUpdates(
   if (change) out.push({ ...base, change });
   const edited = u.update.message?.editedMessage?.message;
   if (edited) {
-    const c = normalizeMessageContent(edited);
-    const text =
-      c?.conversation ??
-      c?.extendedTextMessage?.text ??
-      c?.imageMessage?.caption ??
-      c?.videoMessage?.caption ??
-      c?.documentMessage?.caption ??
-      undefined;
-    out.push({ ...base, change: 'edited', ...clean({ text }) });
+    const c = unwrap(edited);
+    const read = c ? safeContent(c) : undefined;
+    const text = read?.text ?? read?.caption;
+    // an edit nobody can read leaves the message as it is (62 criterion 11)
+    if (text !== undefined || read?.special) {
+      out.push({
+        ...base,
+        change: 'edited',
+        ...storableAll(clean({ text, special: read?.special })),
+      });
+    }
   }
   if (
     u.update.message === null &&
@@ -358,5 +451,48 @@ export function toReaction(
     change: 'reaction',
     emoji: r.reaction.text ?? '',
     ...clean({ reactorJid: reactor }),
+  };
+}
+
+/** A vote as the socket read it: the poll, and the SHA-256 of each chosen option. */
+export interface PollVote {
+  pollId: string;
+  pollFromMe: boolean;
+  hashes: string[];
+  atMs: number | undefined;
+}
+
+/** Whether the message is a vote in a poll (62 criterion 15). */
+export const isPollVote = (msg: WAMessage) => !!unwrap(msg.message)?.pollUpdateMessage;
+
+/** Turns a vote into a `poll_vote` update; one voter is one person, whatever id they use. */
+export function toPollVote(
+  ctx: NumberContext,
+  msg: WAMessage,
+  vote: PollVote,
+  now = new Date(),
+): WaMessageUpdate | null {
+  const key = msg.key as WAMessageKey;
+  if (!isSupportedChat(key?.remoteJid)) return null;
+  const member = isGroupJid(key.remoteJid) ? bareJid(key.participant) : 'contact';
+  const voter = key.fromMe ? 'me' : member;
+  if (!voter) return null;
+  const sent = vote.atMs ?? (toNumber(msg.messageTimestamp) ?? 0) * 1000;
+  const alt = voter === member && member !== 'contact' ? bareJid(key.participantAlt) : undefined;
+  return {
+    type: 'wa.message.update',
+    ...ctx,
+    at: now.toISOString(),
+    waMessageId: vote.pollId,
+    chatJid: key.remoteJid,
+    fromMe: vote.pollFromMe,
+    change: 'poll_vote',
+    vote: clean({
+      voter,
+      voterAlt: alt,
+      hashes: vote.hashes,
+      // a voter's clock ahead of ours must not block their next vote
+      at: new Date(sent > 0 ? Math.min(sent, now.getTime()) : now.getTime()).toISOString(),
+    }),
   };
 }

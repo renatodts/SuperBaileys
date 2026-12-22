@@ -73,6 +73,7 @@ import {
   waGroups,
   waNumbers,
 } from './schema.js';
+import { isPhoneOnly } from './special.js';
 import { withTenant } from './tenant.js';
 
 // Bot by flow (11-bot, AD-032): the entry rule, ownership, limits and persistence of a run. The
@@ -1519,6 +1520,8 @@ async function groupOnInbound(
     return { ...none(), changed: changedOf(c) };
   }
   if (msg.direction !== 'in') return none();
+  // only the phone shows it: the notice is not an answer (62-special-messages criterion 5)
+  if (isPhoneOnly(msg.payload)) return none();
   if (msg.botTurnAt) return retryConsumed(tx, c, msg, ref, g.jid);
 
   const payload = msg.payload as GroupPayload;
@@ -1682,6 +1685,8 @@ export async function botOnInbound(
       return none();
     }
     if (msg.direction !== 'in') return none();
+    // only the phone shows it: the notice is not an answer (62-special-messages criterion 5)
+    if (isPhoneOnly(msg.payload)) return none();
 
     // A retry of a message the bot already consumed (criterion 19).
     if (msg.botTurnAt) {

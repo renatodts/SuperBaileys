@@ -40,6 +40,8 @@ export interface Seeded {
   /** 32-chat-deals-ids: a contact the test gives 55 deals (52 open) */
   manyDealsContactId: string;
   manyDealsConversationId: string;
+  /** 62-special-messages: a menu, a code, a list, a contact card, a poll and a hidden message */
+  specialConversationId: string;
   /** 60-contact-merge: one customer as two contacts, by Playwright project */
   twins: Record<string, { contactA: string; contactB: string; conversationA: string }>;
   /** 61-crm-tools: a contact ready to start a conversation with, by Playwright project */

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type ConnectionOptions, Queue } from 'bullmq';
 import { z } from 'zod';
+import { waPollSchema, waSpecialSchema } from './special.js';
 
 /**
  * WhatsApp event contracts (AD-011). The gateway only translates WhatsApp into these events and
@@ -137,6 +138,8 @@ export const waInboundSchema = z.object({
     })
     .optional(),
   location: z.object({ latitude: z.number(), longitude: z.number() }).optional(),
+  /** Menus, polls, contact cards (AD-081); a bad one parses as absent, never drops the message. */
+  special: waSpecialSchema.optional().catch(undefined),
   quotedId: z.string().optional(),
   /** WhatsApp's forwarding score (14-forwarded); a bad value parses as absent, never drops the message. */
   forwardingScore: z.number().int().positive().optional().catch(undefined),
@@ -174,6 +177,8 @@ export const WA_MESSAGE_CHANGES = [
   'reaction',
   /** The gateway stored (or failed to store) a received file (04-inbox-media door 2). */
   'media',
+  /** Someone voted in a poll (62-special-messages door 3). */
+  'poll_vote',
 ] as const;
 
 export const waMessageUpdateSchema = z.object({
@@ -189,6 +194,19 @@ export const waMessageUpdateSchema = z.object({
   reactorJid: z.string().optional(),
   reason: z.string().optional(),
   clientMessageId: uuid.optional(),
+  /** `edited`: the new structure of a special message. */
+  special: waSpecialSchema.optional().catch(undefined),
+  vote: z
+    .object({
+      /** `me` (the business), `contact` (the customer of a one-to-one chat) or a group member's id. */
+      voter: z.string().min(1),
+      /** A group member's other id (phone or LID). */
+      voterAlt: z.string().min(1).optional(),
+      /** SHA-256 (hex) of each chosen option's name; empty when the vote was removed. */
+      hashes: z.array(z.string().length(64)).max(100),
+      at: iso,
+    })
+    .optional(),
   media: z
     .object({
       status: z.enum(['stored', 'failed']),
@@ -231,6 +249,8 @@ export const waSendSchema = z
       .optional(),
     /** In a group: the JIDs the text mentions (24-wa-groups door 4). */
     mentions: z.array(z.string().min(1)).max(MAX_MENTIONS).optional(),
+    /** A poll to send, without `text`, so a gateway that does not know it reports a failure. */
+    poll: waPollSchema.optional(),
     /** A file in S3 to send (04-inbox-media door 3). */
     media: z
       .object({
@@ -244,7 +264,7 @@ export const waSendSchema = z
       .optional(),
     expiresAt: iso,
   })
-  .refine((m) => m.media !== undefined || m.text !== undefined, {
+  .refine((m) => m.media !== undefined || m.poll !== undefined || m.text !== undefined, {
     message: 'text_required',
     path: ['text'],
   });
@@ -279,8 +299,9 @@ export interface EnqueueSendInput {
   agencyId: string;
   companyId: string;
   to: string;
-  /** Required unless `media` is set; then it is the caption. */
+  /** Required unless `media` or `poll` is set; with `media` it is the caption. */
   text?: string;
+  poll?: WaSend['poll'];
   media?: WaSend['media'];
   quotedId?: string;
   quoted?: { id: string; fromMe: boolean; text: string; participant?: string };
@@ -318,6 +339,7 @@ export async function enqueueSend(
     to: input.to,
     text: input.text,
     media: input.media,
+    ...(input.poll ? { poll: input.poll } : {}),
     quotedId: input.quotedId ?? input.quoted?.id,
     quoted: input.quoted,
     ...(input.mentions?.length ? { mentions: input.mentions } : {}),

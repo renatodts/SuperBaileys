@@ -86,6 +86,13 @@ again: the gateway asks WhatsApp and, when the file already left its servers, th
 which must be online. The number must be connected. The API checks access to the conversation before serving media. Images display
 inline, audio and video play in the chat, and documents are available for download.
 
+Menus with buttons or lists, polls, events, places and contact cards show in the chat as cards. Their
+options are read-only: answer by typing. A code sent with a copy option has a **Copy code** button,
+and a card shows each phone with its own copy button. Poll votes update as they arrive, and a
+customer's first vote brings the conversation back as a new message would. Some companies hide a
+message from linked devices: the chat then says that it can only be seen on the phone. The panel
+does not send buttons or lists, because WhatsApp accepts them only from its Business API.
+
 Agents attach up to 10 files per send, 16 MB each, with the attach button, by pasting them in the
 message box or by dropping them on the conversation. The list above **Send** shows each file with
 a way to remove it and, where there is a choice, how it goes: photo, sticker or document; video or

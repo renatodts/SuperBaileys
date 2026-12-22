@@ -568,9 +568,130 @@ try {
         .returning();
       starts[project] = c?.id as string;
     }
+    // 62-special-messages: menus, codes, a contact card and polls, four days old for the same reason
+    const [contact7] = await tx
+      .insert(schema.contacts)
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        name: 'Loja dos Cartões',
+        phone: '554893618130',
+        jid: '554893618130@s.whatsapp.net',
+      })
+      .returning();
+    if (!contact7) throw new Error('seed');
+    const specialAt = Date.now() - 4 * 24 * 3_600_000;
+    const [conversation7] = await tx
+      .insert(schema.conversations)
+      .values({
+        agencyId: agency.id,
+        companyId: main.id,
+        waNumberId: number.id,
+        contactId: contact7.id,
+        status: 'open',
+        ownerType: 'user',
+        ownerUserId: ana.id,
+        lastMessagePreview: '[Veja no celular]',
+        lastMessageAt: new Date(specialAt + 60_000),
+      })
+      .returning();
+    if (!conversation7) throw new Error('seed');
+    const specials: {
+      kind: 'text' | 'contact' | 'other';
+      text: string | null;
+      payload: Record<string, unknown>;
+    }[] = [
+      {
+        kind: 'text',
+        text: 'Pedido 123\nComo quer seguir?\nEquipe da loja\nFalar com vendas\nVer o pedido: https://loja.example/pedido/123\nPerigo: javascript:alert(1)',
+        payload: {
+          special: {
+            type: 'menu',
+            title: 'Pedido 123',
+            body: 'Como quer seguir?',
+            footer: 'Equipe da loja',
+            actions: [
+              { type: 'reply', text: 'Falar com vendas' },
+              { type: 'url', text: 'Ver o pedido', value: 'https://loja.example/pedido/123' },
+              { type: 'url', text: 'Perigo', value: 'javascript:alert(1)' },
+            ],
+          },
+        },
+      },
+      {
+        kind: 'text',
+        text: 'Seu código de acesso é 482913\nCopiar código: 482913',
+        payload: {
+          special: {
+            type: 'menu',
+            body: 'Seu código de acesso é 482913',
+            actions: [{ type: 'copy', text: 'Copiar código', value: '482913' }],
+          },
+        },
+      },
+      {
+        kind: 'text',
+        text: 'Escolha um horário\nManhã\n- 9h\n- 10h',
+        payload: {
+          special: {
+            type: 'menu',
+            body: 'Escolha um horário',
+            menuLabel: 'Ver horários',
+            sections: [
+              {
+                title: 'Manhã',
+                rows: [{ title: '9h', description: 'Com a Bia' }, { title: '10h' }],
+              },
+            ],
+          },
+        },
+      },
+      {
+        kind: 'contact',
+        text: 'Bia Entregas: +55 48 99999-0001',
+        payload: {
+          special: {
+            type: 'contacts',
+            contacts: [{ name: 'Bia Entregas', phones: ['+55 48 99999-0001'] }],
+          },
+        },
+      },
+      {
+        kind: 'text',
+        text: 'Enquete: Qual dia é melhor?\n- Segunda\n- Terça',
+        payload: {
+          special: {
+            type: 'poll',
+            question: 'Qual dia é melhor?',
+            options: ['Segunda', 'Terça'],
+            multiple: false,
+          },
+          votes: {
+            me: { options: ['Terça'], at: new Date(specialAt).toISOString() },
+            contact: { options: ['Terça'], at: new Date(specialAt).toISOString() },
+          },
+        },
+      },
+      { kind: 'other', text: null, payload: { special: { type: 'phone_only' } } },
+    ];
+    await tx.insert(schema.messages).values(
+      specials.map((m, i) => ({
+        agencyId: agency.id,
+        companyId: main.id,
+        conversationId: conversation7.id,
+        waNumberId: number.id,
+        waMessageId: `E2E-SPECIAL-${i}`,
+        direction: 'in' as const,
+        authorType: 'contact' as const,
+        ...m,
+        waTimestamp: new Date(specialAt + i * 1000),
+        createdAt: new Date(specialAt + i * 1000),
+      })),
+    );
     return {
       starts,
       twins,
+      specialConversationId: conversation7.id,
       manyDealsContactId: contact5.id,
       manyDealsConversationId: conversation5.id,
       audioConversationId: conversation4.id,

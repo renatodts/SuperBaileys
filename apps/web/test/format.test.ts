@@ -35,7 +35,8 @@ describe('panel wording (03-inbox)', () => {
     );
     expect(kindLabel({ kind: 'image', media: null })).toBe('[Imagem]');
     expect(kindLabel({ kind: 'sticker', media: null })).toBe('[Figurinha]');
-    expect(kindLabel({ kind: 'contact', media: null })).toBe('[Mensagem não suportada]');
+    expect(kindLabel({ kind: 'contact', media: null })).toBe('[Contato]');
+    expect(kindLabel({ kind: 'other', media: null })).toBe('[Mensagem não suportada]');
     expect(kindLabel({ kind: 'text', media: null })).toBeNull();
   });
 

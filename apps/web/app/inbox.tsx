@@ -105,6 +105,7 @@ import {
   neighbourConversation,
   shortcutAllowed,
 } from '../lib/shortcuts';
+import { replacesText } from '../lib/special';
 import { transcriptionErrorText, transcriptReasonText } from '../lib/transcription';
 import type {
   BotOnResolve,
@@ -132,6 +133,7 @@ import { useOwnTyping } from './own-typing';
 import { usePhone } from './phone';
 import { QuickReplyList, QuickReplyPicker, useQuickReplies } from './quick-replies';
 import { ChatDeals } from './sales/chat-deals';
+import { SpecialCard } from './special-card';
 import { Modal } from './ui';
 import { Icon, QuietScene } from './visual';
 
@@ -2101,8 +2103,9 @@ export function Bubble({
               {m.location.latitude.toFixed(5)}, {m.location.longitude.toFixed(5)}
             </a>
           )}
-          {m.text && m.kind !== 'contact' && <MentionText text={m.text} m={m} />}
-          {m.caption && <MentionText text={m.caption} m={m} />}
+          {m.text && !replacesText(m.special) && <MentionText text={m.text} m={m} />}
+          {m.special && <SpecialCard s={m.special} />}
+          {m.caption && !replacesText(m.special) && <MentionText text={m.caption} m={m} />}
         </>
       )}
       {m.reactions.length > 0 && (

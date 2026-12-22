@@ -359,6 +359,12 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
     colleague's phone. Send a message, let them answer: it lands in the same conversation. Do the same
     with a phone without WhatsApp: the panel says so. Then open the contact of somebody with a public
     photo: within a few seconds it shows on the page and in the chat. Report what did not match.
+16. Special messages: from the other phone send the test number a location with a name, a contact card
+    and a poll. In the panel each shows as a card, and voting on the poll from either phone changes
+    the count. Then make a company's official WhatsApp account write to the test number (a menu with
+    buttons or a list, and a login code): the options show in the message, and the code has a button
+    that copies it. A code can say that it is only visible on the phone: some companies hide it from
+    linked devices. Report any message that still shows as unsupported.
 
 ## Continuous deployment (Coolify)
 

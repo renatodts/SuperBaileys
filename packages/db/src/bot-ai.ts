@@ -452,6 +452,23 @@ export async function prepareAiTurn(
   });
 }
 
+/** One stored message for the model; a deleted one says only that (62-special-messages criterion 10). */
+function asContext(
+  m: Pick<typeof messages.$inferSelect, 'direction' | 'kind' | 'text' | 'payload' | 'deletedAt'>,
+): ContextMessage {
+  const direction = m.direction as 'in' | 'out';
+  if (m.deletedAt) return { direction, kind: 'text', text: '[mensagem apagada]' };
+  const p = m.payload as { caption?: string; location?: ContextMessage['location'] } | null;
+  return {
+    direction,
+    kind: m.kind,
+    text: m.text,
+    caption: p?.caption ?? null,
+    transcript: transcriptText(m.kind, m.payload, false),
+    ...(p?.location ? { location: p.location } : {}),
+  };
+}
+
 /**
  * The conversation as the model may see it (criteria 10, 11): only this conversation's
  * customer-visible messages (`in`, `out`; never `internal`), the last 30, oldest first.
@@ -481,24 +498,12 @@ export async function contextOf(tx: Tx, conversationId: string): Promise<Context
       desc(messages.id),
     )
     .limit(30);
-  return rows.reverse().map((m) => ({
-    direction: m.direction as 'in' | 'out',
-    kind: m.kind,
-    text: m.text,
-    caption: (m.payload as { caption?: string } | null)?.caption ?? null,
-    transcript: transcriptText(m.kind, m.payload, !!m.deletedAt),
-  }));
+  return rows.reverse().map(asContext);
 }
 
 /** A group turn's context (25-group-bots criterion 27): only what this run consumed and sent. */
 async function groupContextOf(tx: Tx, c: Conversation, run: Run): Promise<ContextMessage[]> {
-  return (await groupContextRows(tx, c, run)).map((m) => ({
-    direction: m.direction as 'in' | 'out',
-    kind: m.kind,
-    text: m.text,
-    caption: (m.payload as { caption?: string } | null)?.caption ?? null,
-    transcript: transcriptText(m.kind, m.payload, !!m.deletedAt),
-  }));
+  return (await groupContextRows(tx, c, run)).map(asContext);
 }
 
 export interface BotUsage {

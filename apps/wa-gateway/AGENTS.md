@@ -18,6 +18,7 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 - `src/socket.ts` - the only `baileys` import; tests swap in a fake
 - `src/normalize.ts` - WhatsApp message to inbound event (one-to-one chats and groups, with the
   group author and mentions)
+- `src/special.ts` - menus, codes, polls, events, contact cards to an equivalent text plus `special` (AD-081)
 - `src/groups.ts` - group events to `wa.group.update`, the in-memory group cache (AD-043)
 - `src/publisher.ts` - publishes `wa-session-status`, `wa-inbound`, `wa-group-inbound`,
   `wa-message-update`, `wa-group-update`, `wa-history-inbound`, and lookup answers to `bot-hooks`
@@ -33,6 +34,7 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 - AD-011 - event contracts, at-most-once sends, `emitOwnEvents: false`
 - AD-019, AD-020 - media fetched here, stored at the AD-020 key layout
 - AD-059, AD-068 - presence: chat states (`composing`, `paused`) to one chat; the number `available` only around bot typing or a typing watch of an opted-in number (`src/online.ts`, AD-075)
+- AD-081 - every WhatsApp string stored passes `cleanText`; votes come from `messages.upsert`, never `messages.update`
 - AD-043 - groups: author in `sender`, metadata never stored here, one fetch per group an hour
 - AD-045 - history: never the full sync; on-demand requests paced per number in Redis
 - 47-history-teardown - a history request cut by a teardown or a socket drop is handed back to its queue with the forms it asked (`asked` on the job), never published as `timeout`
