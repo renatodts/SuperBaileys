@@ -178,12 +178,16 @@ export function closingNotes(
 /** Why the store did not take the sale: two keys are used here, so neither is blamed alone. */
 export function sendFailureText(tr: Translate, code: string | null): string {
   if (code === null) return '';
-  if (code === 'unauthorized') return tr('sale.refusedKeys');
+  if (code === 'unauthorized' || code === 'bad_signature') return tr('sale.refusedKeys');
+  if (code === 'rate_limited') return tr('store.busy');
   if (code === 'key_unreadable') return tr('sale.unreadableKeys');
   return storeFailureText(tr, code);
 }
 
-function refusalText(tr: Translate, sale: DealSale): string {
+export function refusalText(
+  tr: Translate,
+  sale: Pick<DealSale, 'code' | 'field' | 'product'>,
+): string {
   const field = (sale.field ?? '').replace(/^data\./, '');
   if (sale.product) return tr('sale.refusedProduct', { name: sale.product });
   const at = (name: string) => field === name || field.startsWith(`${name}.`);

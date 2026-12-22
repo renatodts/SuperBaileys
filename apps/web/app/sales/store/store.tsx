@@ -17,11 +17,13 @@ import {
   storeErrorText,
 } from '../../../lib/store';
 import type { StoreContacts } from '../../../lib/store-contacts';
+import type { CheckStatus } from '../../../lib/store-events';
 import { useRealtime } from '../../chrome';
 import { useCompanyChoice } from '../../company-choice';
 import { useT } from '../../i18n';
 import { ErrorLine, Hint } from '../../ui';
 import { ContactsCard } from './contacts-card';
+import { EventsCard } from './events-card';
 import { OrdersCard } from './orders-card';
 import { SalesCard } from './sales-card';
 
@@ -45,6 +47,7 @@ export function StoreSettings({
   const [queue, setQueue] = useState<StoreQueue | null>(null);
   const [orders, setOrders] = useState<OrdersStatus | null>(null);
   const [contacts, setContacts] = useState<StoreContacts | null>(null);
+  const [check, setCheck] = useState<CheckStatus | null>(null);
   const [failed, setFailed] = useState(false);
   const shown = useRef(companyId);
   shown.current = companyId;
@@ -59,11 +62,13 @@ export function StoreSettings({
         queue: StoreQueue | null;
         contacts: StoreContacts | null;
         orders: OrdersStatus | null;
+        check: CheckStatus | null;
       }>(`/stores?companyId=${companyId}`);
       if (ticket !== latest.current) return;
       setStore(r.store);
       setQueue(r.queue);
       setOrders(r.orders);
+      setCheck(r.check);
       setContacts(r.contacts);
       setFailed(false);
     } catch {
@@ -122,6 +127,7 @@ export function StoreSettings({
           queue={queue}
           orders={orders}
           contacts={contacts}
+          check={check}
           onStore={(id, s) => {
             // an answer that arrives after the company was changed belongs to the other one
             if (shown.current === id) setStore(s);
@@ -146,6 +152,7 @@ function Connection({
   queue,
   orders,
   contacts,
+  check,
   onStore,
   reload,
 }: {
@@ -154,6 +161,7 @@ function Connection({
   queue: StoreQueue | null;
   orders: OrdersStatus | null;
   contacts: StoreContacts | null;
+  check: CheckStatus | null;
   onStore: (companyId: string, s: StoreView) => void;
   reload: () => Promise<void>;
 }) {
@@ -326,7 +334,16 @@ function Connection({
         />
       )}
       {store && <ContactsCard store={store} contacts={contacts} reload={reload} />}
-      {store && <OrdersCard companyId={companyId} store={store} orders={orders} />}
+      {store && (
+        <OrdersCard
+          companyId={companyId}
+          store={store}
+          orders={orders}
+          check={check}
+          reload={reload}
+        />
+      )}
+      {store && <EventsCard companyId={companyId} />}
     </>
   );
 }

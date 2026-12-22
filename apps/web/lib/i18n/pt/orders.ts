@@ -60,7 +60,7 @@ export const orders: Record<keyof typeof en, string> = {
   storeOff: 'A loja está desligada, por isso os pedidos não são recebidos.',
   noSecret: 'Para receber pedidos, preencha e salve o segredo do que a loja envia.',
   lastOrder: 'Último pedido recebido em {time}.',
-  noneArrived: 'Nenhum pedido chegou ainda.',
+  noneArrived: 'A loja ainda não enviou nenhum pedido.',
   lastRefused: 'Um pedido foi recusado em {time}. {reason}',
   refusedTooLarge: 'Era grande demais.',
   refusedNoSecret: 'O segredo do que a loja envia não estava preenchido.',

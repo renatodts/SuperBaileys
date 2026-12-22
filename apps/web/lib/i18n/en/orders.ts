@@ -61,7 +61,7 @@ export const orders = {
   storeOff: 'The store is off, so its orders are not received.',
   noSecret: 'To receive orders, fill in and save the secret of what the store sends.',
   lastOrder: 'Last order received on {time}.',
-  noneArrived: 'No order has arrived yet.',
+  noneArrived: 'The store has not sent an order yet.',
   lastRefused: 'An order was refused on {time}. {reason}',
   refusedTooLarge: 'It was too large.',
   refusedNoSecret: 'The secret of what the store sends was not filled in.',
