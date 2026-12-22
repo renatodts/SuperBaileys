@@ -1,5 +1,5 @@
 {
-  "id": "5e79da07-1623-4de8-9c0d-152cf4336299",
+  "id": "96b71f13-06f6-4f16-adac-526b584a02ea",
   "prevId": "6855fb37-4a87-4345-9313-6e76969b831e",
   "version": "7",
   "dialect": "postgresql",
@@ -2595,6 +2595,25 @@
           "notNull": true,
           "default": false
         },
+        "branding": {
+          "name": "branding",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "domain": {
+          "name": "domain",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "domain_setup": {
+          "name": "domain_setup",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2638,6 +2657,21 @@
           ],
           "isUnique": true,
           "where": "\"companies\".\"is_default\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "companies_domain_key": {
+          "name": "companies_domain_key",
+          "columns": [
+            {
+              "expression": "lower(\"domain\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -4158,18 +4192,6 @@
         "renewed_at": {
           "name": "renewed_at",
           "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "link_sent_at": {
-          "name": "link_sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quiet_version": {
-          "name": "quiet_version",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
@@ -6855,28 +6877,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "store_messages_sale_idx": {
-          "name": "store_messages_sale_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "sale_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "sale_id is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {},
@@ -8002,6 +8002,12 @@
       "name": "user_sessions",
       "schema": "",
       "columns": {
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "id": {
           "name": "id",
           "type": "uuid",
@@ -8081,6 +8087,19 @@
         }
       },
       "foreignKeys": {
+        "user_sessions_company_id_companies_id_fk": {
+          "name": "user_sessions_company_id_companies_id_fk",
+          "tableFrom": "user_sessions",
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
         "user_sessions_user_id_users_id_fk": {
           "name": "user_sessions_user_id_users_id_fk",
           "tableFrom": "user_sessions",

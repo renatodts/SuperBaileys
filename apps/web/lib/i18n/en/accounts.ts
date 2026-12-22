@@ -32,7 +32,7 @@ export const accounts = {
   anotherEmail: 'another email',
   checkTheFieldsAndTryAgain: 'Check the fields and try again.',
   thisDomainAlreadyBelongsToAnother:
-    'This domain already belongs to another agency. Ask the instance administrator to release it.',
+    'This domain is already in use by an agency or a company. Remove it there first, or talk to the instance administrator.',
   domainRegistrationIsTurnedOffAsk:
     'Domain registration is turned off. Ask the instance administrator.',
   youAreUsingThisDomainRight: 'You are using this domain right now.',
@@ -55,8 +55,7 @@ export const accounts = {
   daymonthAtTime: '{dayMonth} at {time}',
   thisInvitationIsForEmailSign:
     'This invitation is for {email}. Sign out and sign in with that account.',
-  yourAgencyHasChangedDomainsToo:
-    'Your agency has changed domains too many times. Try again from {day}.',
+  theDomainChangedTooManyTimes: 'The domain has been changed too many times. Try again from {day}.',
   inCompanyname: ' in {companyName}',
   peopleList: ' (people: {list})',
   whoCompletedTheFirstInstallation: '{who} completed the first installation',
@@ -202,4 +201,12 @@ export const accounts = {
   whoChangedTheInstallationsAiSettings: "{who} changed the installation's AI settings",
   withTheBot: '{text}, with the bot {bot}',
   withNoBot: '{text}, with no bot',
+  whoChangedTheBrandOfCompany: '{who} changed the brand of the company {company}',
+  whoSetTheDomainOfCompanyTo: '{who} set the custom domain of the company {company} to {to}',
+  whoRemovedTheDomainOfCompany: '{who} removed the custom domain of the company {company}',
+  whoRegisteredTheDomainForCompany:
+    '{who} registered the domain {domain} for the company {company}',
+  whoVerifiedTheDomainForCompany: '{who} verified the domain {domain} of the company {company}',
+  whoCanceledTheDomainForCompany:
+    '{who} canceled the registration of the domain {domain} of the company {company}',
 } as const;

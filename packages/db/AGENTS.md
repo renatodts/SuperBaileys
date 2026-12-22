@@ -11,7 +11,7 @@ all call these functions, so a rule is written once and tested here.
 - `src/roles.ts`, `src/migrate.ts`, `src/rls-coverage.ts` - runtime role, migrations, RLS gap finder
 - `src/accounts.ts` - agencies, companies, members, invitations, `audit()` rows
 - `src/inbox.ts` - conversations, messages, `InboxError`; `src/wa.ts` - numbers and WhatsApp events
-- `src/branding.ts` - brand and host pin (AD-026); `src/agency-domains.ts` - a master's domain: claim, DNS and HTTPS results, the edge's permission (AD-067)
+- `src/branding.ts` - brand and host pin of an agency or a company (AD-026, AD-100: `companyId` null means the agency's); `src/agency-domains.ts` - their domains: claim, DNS and HTTPS results, the edge's permission (AD-067)
 - `src/groups.ts` - WhatsApp groups, participants, sender names, mention names for the chat list preview (`previewMentions`, same token rule as the timeline chips), which group media waits for a click (AD-043)
 - `src/history.ts` - synced history batches, the older-history request state and anchor (AD-045), the number's history counters and `historyProgressOf` (AD-047)
 - `src/transcription.ts` - per-company transcription setting, `payload.transcript` states, queueing, audio budget, the AI turn's audio wait (AD-046)

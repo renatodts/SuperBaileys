@@ -35,7 +35,6 @@ import {
   listConversations,
   listMessages,
   listNumbers,
-  loadAccess,
   markRead,
   numbersHistory,
   PANEL_LOCALES,
@@ -113,10 +112,10 @@ import {
   type Auth,
   authenticate,
   clientIp,
-  hostPin,
   isHttps,
   isThrottled,
   recordFailure,
+  requestAccess,
   sessionCookie,
   unauthenticated,
 } from './session.js';
@@ -312,22 +311,24 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       await recordFailure(redis, ip, email);
       return reply.code(401).send({ error: 'invalid_credentials' });
     }
-    // 06-white-label criterion 18: on an agency's domain only that agency's people get in, with
+    // 06-white-label criterion 18, 80-company-brand 6: on a domain only its people get in, with
     // the same answer as a wrong password for everyone else.
-    const pinned = await hostPin(db, req);
-    const access = await loadAccess(db, user.id, pinned);
-    if (pinned && access.activeAgencyId !== pinned) {
+    const r = await requestAccess(db, req, user, null);
+    if (!r) {
       await recordFailure(redis, ip, email);
       return reply.code(401).send({ error: 'invalid_credentials' });
     }
-    const { token } = await createSession(db, user.id, access.activeAgencyId);
+    const { access, pin, isSuperAdmin } = r;
+    const companyId = pin?.companyId ?? null;
+    const { token } = await createSession(db, user.id, access.activeAgencyId, undefined, companyId);
     await auditLogin(db, user, access.activeAgencyId);
     reply.header('set-cookie', sessionCookie(token, isHttps(req)));
     const session = {
       id: '',
       user: { id: user.id, name: user.name, email: user.email },
-      isSuperAdmin: user.isSuperAdmin,
+      isSuperAdmin,
       activeAgencyId: access.activeAgencyId,
+      companyId,
       expiresAt: new Date(),
     };
     return me({ session, access, actor: { id: user.id, name: user.name, roleIn: () => null } });
@@ -397,13 +398,15 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       if (
         !body.success ||
         !auth.access.agencies.some((a) => a.id === body.data.agencyId) ||
-        (auth.pinnedAgencyId && auth.pinnedAgencyId !== body.data.agencyId)
+        (auth.pin && auth.pin.agencyId !== body.data.agencyId)
       ) {
         return reply.code(404).send({ error: 'not_found' });
       }
       await setSessionAgency(db, auth.session.id, body.data.agencyId);
-      const access = await loadAccess(db, auth.session.user.id, body.data.agencyId);
-      return me({ ...auth, access });
+      const user = { id: auth.session.user.id, isSuperAdmin: auth.session.isSuperAdmin };
+      const r = await requestAccess(db, req, user, body.data.agencyId);
+      if (!r) return unauthenticated(reply);
+      return me({ ...auth, access: r.access });
     }),
   );
 

@@ -18,8 +18,20 @@ import { ConfirmButton, ErrorLine, Modal, useRunner } from '../ui';
 
 const CHECK_EVERY_MS = 15_000;
 
-/** "Domínio próprio" (52-agency-domains S3): register, follow the DNS and the HTTPS, remove. */
-export function DomainCard({ onLive }: { onLive: (domain: string | null) => void }) {
+/**
+ * "Domínio próprio" (52-agency-domains S3): register, follow the DNS and the HTTPS, remove. `base`
+ * is `/account` for the agency or `/account/companies/<id>` (80-company-brand); give it as the key
+ * too, so that another place starts clean.
+ */
+export function DomainCard({
+  base,
+  company,
+  onLive,
+}: {
+  base: string;
+  company: boolean;
+  onLive: (domain: string | null) => void;
+}) {
   const tr = useT();
   const [view, setView] = useState<DomainView | null>(null);
   const [adding, setAdding] = useState(false);
@@ -42,7 +54,7 @@ export function DomainCard({ onLive }: { onLive: (domain: string | null) => void
     const at = edits.current;
     setChecking(true);
     try {
-      const v = await api<DomainView>('/account/domain/check', { method: 'POST' });
+      const v = await api<DomainView>(`${base}/domain/check`, { method: 'POST' });
       if (at === edits.current) show(v);
     } catch {
       // the last state stays; the next check tries again
@@ -50,11 +62,11 @@ export function DomainCard({ onLive }: { onLive: (domain: string | null) => void
       inFlight.current = false;
       setChecking(false);
     }
-  }, [show]);
+  }, [base, show]);
 
   useEffect(() => {
     let gone = false;
-    api<DomainView>('/account/domain')
+    api<DomainView>(`${base}/domain`)
       .then((v) => {
         if (gone) return;
         show(v);
@@ -66,7 +78,7 @@ export function DomainCard({ onLive }: { onLive: (domain: string | null) => void
     return () => {
       gone = true;
     };
-  }, [check, show, setError, tr]);
+  }, [base, check, show, setError, tr]);
 
   const pending = needsCheck(view);
   useEffect(() => {
@@ -86,7 +98,7 @@ export function DomainCard({ onLive }: { onLive: (domain: string | null) => void
   }
   const remove = (domain: string) =>
     change(() =>
-      api<DomainView>(`/account/domain/${encodeURIComponent(domain)}`, { method: 'DELETE' }),
+      api<DomainView>(`${base}/domain/${encodeURIComponent(domain)}`, { method: 'DELETE' }),
     );
 
   if (!view) {
@@ -100,7 +112,7 @@ export function DomainCard({ onLive }: { onLive: (domain: string | null) => void
   return (
     <Card
       title={tr('domains.customDomain')}
-      description={tr('domains.thePanelAtYourAgencysAddress')}
+      description={tr('domains.thePanelAtYourOwnAddress')}
       className="domain-card"
       actions={
         enabled && !claim ? (
@@ -111,6 +123,9 @@ export function DomainCard({ onLive }: { onLive: (domain: string | null) => void
       }
     >
       {!adding && <ErrorLine error={error} />}
+      {company && (enabled || live) && (
+        <p className="muted">{tr('domains.whoSignsInOnACompanyDomain')}</p>
+      )}
       {live && (
         <CardSection>
           <p className="domain-line">
@@ -140,7 +155,9 @@ export function DomainCard({ onLive }: { onLive: (domain: string | null) => void
         <p className="muted">
           {enabled
             ? tr('domains.noDomainRegistered')
-            : tr('domains.noDomainAskTheInstanceAdministrator')}
+            : company
+              ? tr('domains.companyDomainsUnavailable')
+              : tr('domains.noDomainAskTheInstanceAdministrator')}
         </p>
       )}
       {claim && (
@@ -176,7 +193,7 @@ export function DomainCard({ onLive }: { onLive: (domain: string | null) => void
           }}
           onSave={async (domain) => {
             const ok = await change(() =>
-              api<DomainView>('/account/domain', { method: 'PUT', body: { domain } }),
+              api<DomainView>(`${base}/domain`, { method: 'PUT', body: { domain } }),
             );
             if (ok) setAdding(false);
           }}
@@ -332,7 +349,7 @@ function AddDomain({
           <input
             value={domain}
             onChange={(e) => setDomain(e.target.value)}
-            placeholder={tr('domains.panelYouragencyCom')}
+            placeholder={tr('domains.panelYourcompanyCom')}
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
@@ -340,7 +357,7 @@ function AddDomain({
             maxLength={253}
             required
           />
-          <span className="muted">{tr('domains.useASubdomainLikePanelYouragency')}</span>
+          <span className="muted">{tr('domains.useASubdomainLikePanelYourcompany')}</span>
         </label>
         {looksLikeRoot(domain) && (
           <p className="domain-warn">{tr('domains.thisLooksLikeYourSitesAddress')}</p>

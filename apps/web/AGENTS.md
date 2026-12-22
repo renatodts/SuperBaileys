@@ -36,7 +36,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
   shortcuts only in `lib/shortcuts.ts`, tooltips via `Tip`, tokens from `base.css`
 - AD-017 - the browser talks only to `/api`; `api()` sends `x-sb-csrf: 1`
 - AD-016 - realtime: listen to `/api/events`, refetch on the event's ids
-- AD-026 - white-label: brand from the host
+- AD-026, AD-100 - white-label: brand from the host, then from the only company of who is signed in
 - AD-054 - shared components come from `packages/ui`; phone navigation is the drawer
 - Index and full text: [decisions](../../docs/decisions.md)
 
