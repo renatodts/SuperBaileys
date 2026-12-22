@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { clearSessions } from '../lib/builder';
 import { api } from '../lib/client';
 import { activeAgencyName, navItems } from '../lib/nav';
+import { listenRealtime } from '../lib/realtime';
 import type { Me, NumberItem } from '../lib/types';
 import type { Typing } from '../lib/viewing';
 import { BrandMark, useBrand } from './brand';
@@ -30,49 +31,20 @@ export interface RealtimeEvent {
   typing?: Typing;
 }
 
-/** Live changes from `GET /api/events` (AD-016); reconnects after a drop and after an error answer. */
+/** Live changes from `GET /api/events` (AD-016), over the page's one stream. */
 export function useRealtime(onEvent: (e: RealtimeEvent) => void, onReconnect?: () => void) {
   const handler = useRef(onEvent);
   handler.current = onEvent;
   const reconnect = useRef(onReconnect);
   reconnect.current = onReconnect;
-  useEffect(() => {
-    let source: EventSource | undefined;
-    let opened = false;
-    let retryMs = 1000;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let done = false;
-    const open = () => {
-      const es = new EventSource('/api/events');
-      source = es;
-      es.addEventListener('change', (msg) => {
-        try {
-          handler.current(JSON.parse((msg as MessageEvent).data) as RealtimeEvent);
-        } catch {
-          // ignore a malformed event
-        }
-      });
-      // after a drop, refetch what may have changed meanwhile
-      es.onopen = () => {
-        if (opened) reconnect.current?.();
-        opened = true;
-        retryMs = 1000;
-      };
-      // The browser retries a dropped stream by itself, but gives up for good after an error
-      // answer (a 502 while the api is being replaced, AD-030): open a new one, with backoff.
-      es.onerror = () => {
-        if (es.readyState !== EventSource.CLOSED || done) return;
-        timer = setTimeout(open, retryMs);
-        retryMs = Math.min(retryMs * 2, 30_000);
-      };
-    };
-    open();
-    return () => {
-      done = true;
-      if (timer) clearTimeout(timer);
-      source?.close();
-    };
-  }, []);
+  useEffect(
+    () =>
+      listenRealtime({
+        event: (e) => handler.current(e as RealtimeEvent),
+        reconnect: () => reconnect.current?.(),
+      }),
+    [],
+  );
 }
 
 /** The phone layout of the top bar: the drawer replaces the bottom bar (AD-054). */

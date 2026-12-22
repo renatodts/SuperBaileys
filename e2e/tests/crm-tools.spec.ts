@@ -155,4 +155,10 @@ test('a conversation starts from the contact and is found by its tag (1, 3, 4, 1
   await expect(list).toContainText('Elisa Pronta');
   await noSideScroll(page);
   await page.screenshot({ path: info.outputPath('tag-filter.png') });
+
+  // nobody wrote: the contact goes away with its empty conversation (5a), and so does what the
+  // other specs would find on top of the list
+  const deleted = await page.request.delete(`/api/contacts/${known}`, { headers: CSRF });
+  expect(deleted.status()).toBe(204);
+  expect((await page.request.delete(`/api/tags/${tag.id}`, { headers: CSRF })).ok()).toBe(true);
 });

@@ -1,6 +1,7 @@
 // 61-crm-tools: conversations started from a contact, the export, the tag filter of the inbox, the
 // photo's bookkeeping and the new field types where they are stored.
 
+import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pickedNames } from '../src/ai-crm.js';
@@ -24,6 +25,7 @@ import {
   ingestInbound,
   listConversations,
   listMessages,
+  postMessage,
 } from '../src/inbox.js';
 import { distributeAgency } from '../src/queues.js';
 import {
@@ -320,6 +322,40 @@ describe('S1: start a conversation', () => {
     await expect(inX((tx) => deleteContact(tx, shown, admin))).rejects.toEqual(
       code('contact_has_history'),
     );
+  });
+});
+
+describe('review finding 1: a message being sent while the contact changes', () => {
+  it.each<[string, (c: string) => Promise<unknown>, string]>([
+    [
+      'correcting the phone',
+      (c) => inX((tx) => updateContact(tx, c, ana, { phone: '11 91111-2222' })),
+      'phone_of_whatsapp',
+    ],
+    ['deleting', (c) => inX((tx) => deleteContact(tx, c, admin)), 'contact_has_history'],
+  ])('%s waits and is refused; the message stays', async (_name, change, refused) => {
+    const c = await contact({ phone: PHONE });
+    const r = await start(c, ana, found);
+    if (r.kind !== 'done') throw new Error('asked');
+    let written = () => {};
+    const inFlight = new Promise<void>((done) => {
+      written = done;
+    });
+    const sending = inX(async (tx) => {
+      await postMessage(tx, r.id, ana, {
+        clientMessageId: randomUUID(),
+        text: 'Bom dia',
+      });
+      written();
+      await new Promise((done) => setTimeout(done, 300));
+    });
+    await inFlight;
+    await expect(change(c)).rejects.toEqual(code(refused));
+    await sending;
+    const kept = await system((tx) =>
+      tx.select().from(messages).where(eq(messages.text, 'Bom dia')),
+    );
+    expect(kept).toHaveLength(1);
   });
 });
 

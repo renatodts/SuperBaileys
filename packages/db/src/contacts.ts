@@ -38,7 +38,7 @@ import {
   users,
   waNumbers,
 } from './schema.js';
-import { dropLooseIds, idsAreLoose } from './start-conversation.js';
+import { dropLooseIds, idsAreLoose, lockConversations } from './start-conversation.js';
 import { CONTROL_CHARS, fold } from './text.js';
 
 export { CONTROL_CHARS, fold };
@@ -360,6 +360,7 @@ export async function updateContact(
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext(${`contacts:${before.companyId}`}))`,
     );
+    await lockConversations(tx, id);
   }
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, id)).for('update');
   if (!c) throw new InboxError(404, 'not_found', await movedTo(tx, 'contact', id));
@@ -1337,6 +1338,11 @@ async function hasDeals(tx: Tx, contactId: string): Promise<boolean> {
 }
 
 export async function deleteContact(tx: Tx, id: string, actor: Actor): Promise<ContactChanged> {
+  const { c: before } = await loadContact(tx, id);
+  assertCanManage(actor, before.companyId);
+  // no conversation is started meanwhile, and a message being written is waited for
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${before.companyId}`}))`);
+  await lockConversations(tx, id);
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, id)).for('update');
   if (!c) throw new InboxError(404, 'not_found');
   assertCanManage(actor, c.companyId);

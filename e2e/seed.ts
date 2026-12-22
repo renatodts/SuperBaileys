@@ -560,6 +560,8 @@ try {
           name: `Elisa Pronta ${project}`,
           phone,
           jid: `${phone}@s.whatsapp.net`,
+          // nobody talked to it yet, so the test can delete it with its conversation
+          waIdAsked: true,
           photoKey: 'e2e',
           photoCheckedAt: new Date(),
         })
