@@ -77,6 +77,8 @@ services:
       AI_PRIVATE_HOSTS: ${AI_PRIVATE_HOSTS:-}
       AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-60000}
       CUSTOM_DOMAIN_TARGET: ${CUSTOM_DOMAIN_TARGET:-}
+      STORE_MODE: ${STORE_MODE:-production}
+      STORE_SIM_HOSTS: ${STORE_SIM_HOSTS:-}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

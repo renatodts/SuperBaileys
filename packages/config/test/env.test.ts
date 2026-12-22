@@ -93,6 +93,15 @@ describe('loadConfig in production (criterion 6)', () => {
     expect(plain.variables).toEqual(['POSTGRES_PASSWORD']);
   });
 
+  it('takes simulated stores only in a test install (69-store-products criterion 11)', () => {
+    const sims = { ...prodEnv, STORE_SIM_HOSTS: '127.0.0.1' };
+    expect(configErrorOf(() => loadConfig(apiSchema, sims)).variables).toEqual(['STORE_SIM_HOSTS']);
+    expect(loadConfig(apiSchema, { ...sims, STORE_MODE: 'test' }).STORE_SIM_HOSTS).toBe(
+      '127.0.0.1',
+    );
+    expect(loadConfig(apiSchema, prodEnv).STORE_MODE).toBe('production');
+  });
+
   it('rejects a Redis URL with no password', () => {
     const err = configErrorOf(() =>
       loadConfig(apiSchema, { ...prodEnv, REDIS_URL: 'redis://redis:6379' }),
