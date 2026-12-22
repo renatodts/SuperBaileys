@@ -164,19 +164,19 @@ export async function saleRequested(
   o: { cipher: AuthCipher; client: StoreClientOptions },
   request: StoreSaleRequest,
 ): Promise<AppliedSale | RefusedSale> {
-  const plan = await c.inTenant((tx) => planSale(tx, o.cipher, c.store, request));
+  const until = c.arrivedAt + SALE_BY_MS;
+  const plan = await c.inTenant((tx) => planSale(tx, o.cipher, c.store, request, { until }));
   if (plan.kind === 'done') return plan;
   const { baseUrl, readKey } = plan.store;
   const read =
     readKey === null
       ? { ok: false as const, code: 'key_unreadable' }
-      : await readStore({ baseUrl, readKey }, { ...o.client, timeoutMs: STORE_READ_MS });
+      : await readStore({ baseUrl, readKey }, { timeoutMs: STORE_READ_MS, ...o.client });
   if (!read.ok) {
     c.onError(read.code);
     throw new InboxError(503, 'store_unavailable');
   }
   const snap = { store: plan.store, limits: read.info.limits, products: read.products };
-  const until = c.arrivedAt + SALE_BY_MS;
   return c.inTenant((tx) => applySale(tx, c.store, request, snap, { until }));
 }
 
