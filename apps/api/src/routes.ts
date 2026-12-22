@@ -69,6 +69,7 @@ import {
   MAX_MENTIONS,
   publishRealtime,
   type RealtimeEvent,
+  s3MediaStore,
   WA_HISTORY_DEFAULT_LIMITS,
   WA_HISTORY_KEYS,
   WA_KEYS,
@@ -86,6 +87,7 @@ import { createTestToolIo } from './ai-web-io.js';
 import { registerBotRoutes } from './bot-routes.js';
 import { registerBrandingRoutes } from './branding-routes.js';
 import { registerBuilderRoutes } from './builder-routes.js';
+import { registerContactToolsRoutes } from './contact-tools-routes.js';
 import { registerCrmRoutes } from './crm-routes.js';
 import { createDomainNet, type DomainNet } from './domain-net.js';
 import { registerDomainRoutes } from './domain-routes.js';
@@ -123,6 +125,8 @@ export interface InboxDeps {
   ownerDb?: Db;
   /** How long queuing a read receipt may take before `/read` answers 503 (07 criterion 10). */
   queueTimeoutMs?: number;
+  /** How long a person waits for WhatsApp to answer the api (61-crm-tools); shorter in tests. */
+  askWaitMs?: number;
   /** S3 and ffmpeg for inbox media (04-inbox-media); absent in tests that do not need them. */
   media?: MediaDeps;
   /** Agency domains (52-agency-domains): `CUSTOM_DOMAIN_TARGET`, and the network in tests. */
@@ -163,6 +167,8 @@ const listQuery = z.object({
   companyId: uuid.optional(),
   /** 58-inbox-queues criterion 7 */
   queue: z.union([uuid, z.enum(['mine', 'none'])]).optional(),
+  /** 61-crm-tools criterion 12 */
+  tagId: uuid.optional(),
   cursor: z.string().max(200).optional(),
 });
 const postBody = z.object({
@@ -386,6 +392,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
           userId: auth.session.user.id,
           ...(q.data.companyId ? { companyId: q.data.companyId } : {}),
           ...(q.data.queue ? { queue: q.data.queue } : {}),
+          ...(q.data.tagId ? { tagId: q.data.tagId } : {}),
           ...(q.data.cursor ? { cursor: q.data.cursor } : {}),
         }),
       );
@@ -899,7 +906,22 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     net: deps.domains?.net ?? createDomainNet(),
   });
 
-  registerCrmRoutes(app, { authed, scoped, idParam, publish });
+  const photos = deps.media ? s3MediaStore(deps.media.s3, deps.media.bucket) : null;
+  const crm = {
+    authed,
+    scoped,
+    idParam,
+    publish,
+    removePhoto: photos ? (key: string) => photos.delete(key).catch(() => undefined) : undefined,
+  };
+  registerCrmRoutes(app, crm);
+  registerContactToolsRoutes(app, {
+    ...crm,
+    redis,
+    queuePrefix: deps.queuePrefix,
+    media: deps.media,
+    askWaitMs: deps.askWaitMs,
+  });
   registerInboxToolsRoutes(app, {
     authed,
     scoped,

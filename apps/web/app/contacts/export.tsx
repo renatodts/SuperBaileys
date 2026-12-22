@@ -1,0 +1,154 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { api, downloadFile } from '../../lib/client';
+import { type ContactPage, exportFileName, exportNotes } from '../../lib/crm';
+import type { Me } from '../../lib/types';
+import { ErrorLine, Modal } from '../ui';
+import { errorOf } from './tags';
+
+/**
+ * "Exportar CSV" (61-crm-tools criteria 8-11): says which company, how many contacts and which
+ * filters before the file is made, and what the import needs to read it back.
+ */
+export function ExportButton({
+  companies,
+  companyId,
+  q,
+  tag,
+}: {
+  companies: Me['companies'];
+  /** The list's company; '' when it shows every company. */
+  companyId: string;
+  q: string;
+  tag: { id: string; name: string; companyId: string } | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const only = companies.length === 1 ? (companies[0]?.id ?? '') : '';
+  const [picked, setPicked] = useState('');
+  const [total, setTotal] = useState<number | null>(null);
+  const [size, setSize] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const company = companies.find((c) => c.id === picked);
+  const search = q.trim();
+  const tagId = tag && tag.companyId === picked ? tag.id : '';
+
+  useEffect(() => {
+    if (!open || !picked) return;
+    let gone = false;
+    setTotal(null);
+    setSize(null);
+    setError(null);
+    const p = new URLSearchParams({ companyId: picked });
+    if (search) p.set('q', search);
+    if (tagId) p.set('tagId', tagId);
+    api<ContactPage>(`/contacts?${p}`)
+      .then((r) => !gone && setTotal(r.total))
+      .catch((err: unknown) => !gone && setError(errorOf(err)));
+    return () => {
+      gone = true;
+    };
+  }, [open, picked, search, tagId]);
+
+  function start() {
+    // "todas as empresas" asks for one; a tag already says which
+    const wanted = companyId || tag?.companyId || only;
+    setPicked(companies.some((c) => c.id === wanted) ? wanted : '');
+    setSize(null);
+    setError(null);
+    setOpen(true);
+  }
+
+  async function download() {
+    if (!company) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setSize(
+        await downloadFile(
+          '/contacts/export',
+          {
+            companyId: company.id,
+            ...(search ? { q: search } : {}),
+            ...(tagId ? { tagId } : {}),
+          },
+          exportFileName(company.name, new Date()),
+        ),
+      );
+    } catch (err) {
+      setError(errorOf(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" onClick={start}>
+        Exportar CSV
+      </button>
+      {open && (
+        <Modal
+          label="Exportar CSV"
+          title="Exportar CSV"
+          onClose={() => setOpen(false)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="primary"
+                disabled={!company || !total || busy}
+                onClick={() => void download()}
+              >
+                {busy ? 'Exportando…' : 'Baixar arquivo'}
+              </button>
+              <button type="button" onClick={() => setOpen(false)}>
+                Fechar
+              </button>
+            </>
+          }
+        >
+          <div className="stack">
+            {companies.length > 1 && (
+              <label>
+                Empresa
+                <select value={picked} onChange={(e) => setPicked(e.target.value)}>
+                  <option value="">Escolha a empresa</option>
+                  {companies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {company && (
+              <div aria-live="polite">
+                {total === null ? (
+                  !error && <p className="muted">Contando os contatos…</p>
+                ) : (
+                  <p>
+                    <strong>
+                      {total.toLocaleString('pt-BR')} {total === 1 ? 'contato' : 'contatos'}
+                    </strong>{' '}
+                    de {company.name}
+                    {search && <>, com a busca “{search}”</>}
+                    {tagId && <>, com a etiqueta {tag?.name}</>}.
+                  </p>
+                )}
+                {exportNotes(total ?? 0, size).map((n) => (
+                  <p key={n} className="muted">
+                    {n}
+                  </p>
+                ))}
+                {size !== null && <p>Arquivo baixado.</p>}
+              </div>
+            )}
+            <ErrorLine error={error} />
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}

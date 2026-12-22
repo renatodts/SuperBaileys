@@ -1,8 +1,26 @@
+import { normaliseAnswer, shownText } from '@superbaileys/bot-engine';
 import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { audit } from './accounts.js';
 import type { Tx } from './client.js';
-import { decodeCsv, IMPORT_MAX_BYTES, mapColumns, parseCsv, splitTags } from './contacts-csv.js';
+import { photoVersion } from './contact-photo.js';
+import {
+  contactsCsv,
+  decodeCsv,
+  IMPORT_MAX_BYTES,
+  mapColumns,
+  parseCsv,
+  plainCell,
+  splitTags,
+} from './contacts-csv.js';
+import {
+  type FieldType,
+  type FieldValue,
+  hasOptions,
+  optionsOf,
+  parseFieldValue,
+  sameValue,
+} from './field-values.js';
 import { type Actor, InboxError } from './inbox.js';
 import { dropTypedIds, movedTo } from './merged.js';
 import { placeAfter } from './order.js';
@@ -20,6 +38,10 @@ import {
   users,
   waNumbers,
 } from './schema.js';
+import { dropLooseIds, idsAreLoose } from './start-conversation.js';
+import { CONTROL_CHARS, fold } from './text.js';
+
+export { CONTROL_CHARS, fold };
 
 // CRM (08-crm, AD-028): every rule that decides what a user sees or may change lives here, so the
 // tests reach it. Routes call these inside `withTenant` (RLS, AD-003, AD-018).
@@ -32,15 +54,6 @@ export const AUDIT_VALUE_MAX = 200;
 const FOLD_FROM = 'áàâãäåéèêëíìîïóòôõöúùûüçñýÿ';
 const FOLD_TO = 'aaaaaaeeeeiiiiooooouuuucnyy';
 export const foldSql = (col: unknown) => sql`translate(lower(${col}), ${FOLD_FROM}, ${FOLD_TO})`;
-
-/** The same folding in TypeScript (CSV headers, tag names). */
-export function fold(s: string): string {
-  return s
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
-}
 
 /** Admin of the company or agency master (masters' `roleIn` is `admin`). PO Q1. */
 export function canManageCrm(actor: Actor, companyId: string): boolean {
@@ -58,8 +71,10 @@ export function assertMember(actor: Actor, companyId: string): void {
   if (!actor.roleIn(companyId)) throw new InboxError(404, 'not_found');
 }
 
-export const cut = (v: unknown): unknown =>
-  typeof v === 'string' && v.length > AUDIT_VALUE_MAX ? v.slice(0, AUDIT_VALUE_MAX) : v;
+export const cut = (raw: unknown): unknown => {
+  const v = Array.isArray(raw) ? shownText(raw) : raw;
+  return typeof v === 'string' && v.length > AUDIT_VALUE_MAX ? v.slice(0, AUDIT_VALUE_MAX) : v;
+};
 
 export interface TagView {
   id: string;
@@ -80,6 +95,8 @@ export interface ContactChanged {
   agencyId: string;
   companyId: string;
   contactId: string;
+  /** A stored photo nothing shows any more, to delete after the commit (61-crm-tools S4). */
+  removedPhoto?: string | null;
 }
 
 async function tagsOf(tx: Tx, contactIds: string[]): Promise<Map<string, TagView[]>> {
@@ -107,15 +124,13 @@ async function tagsOf(tx: Tx, contactIds: string[]): Promise<Map<string, TagView
   return out;
 }
 
-/**
- * The contacts list (criteria 2-7, 21): name A-Z ignoring case and accents, unnamed last by phone,
- * ties by id; search on the name or, with 3+ digits, on the phone; optional company and tag.
- */
-export async function listContacts(
-  tx: Tx,
-  input: { companyId?: string; q?: string; tagId?: string; page?: number },
-): Promise<{ items: ContactItem[]; total: number; page: number; pageSize: number }> {
-  const page = Math.max(1, Math.floor(input.page ?? 1));
+export interface ContactFilter {
+  companyId?: string;
+  q?: string;
+  tagId?: string;
+}
+
+function contactFilter(input: ContactFilter) {
   const conds = [];
   if (input.companyId) conds.push(eq(contacts.companyId, input.companyId));
   const q = (input.q ?? '').trim();
@@ -131,7 +146,26 @@ export async function listContacts(
       sql`exists (select 1 from contact_tags ct where ct.contact_id = ${contacts.id} and ct.tag_id = ${input.tagId}::uuid)`,
     );
   }
-  const where = conds.length ? and(...conds) : undefined;
+  return conds.length ? and(...conds) : undefined;
+}
+
+const contactOrder = () => [
+  sql`(${contacts.name} is null or btrim(${contacts.name}) = '')`,
+  foldSql(contacts.name),
+  sql`${contacts.phone} nulls last`,
+  asc(contacts.id),
+];
+
+/**
+ * The contacts list (criteria 2-7, 21): name A-Z ignoring case and accents, unnamed last by phone,
+ * ties by id; search on the name or, with 3+ digits, on the phone; optional company and tag.
+ */
+export async function listContacts(
+  tx: Tx,
+  input: ContactFilter & { page?: number },
+): Promise<{ items: ContactItem[]; total: number; page: number; pageSize: number }> {
+  const page = Math.max(1, Math.floor(input.page ?? 1));
+  const where = contactFilter(input);
   const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(contacts).where(where);
   const rows = await tx
     .select({
@@ -146,12 +180,7 @@ export async function listContacts(
     .from(contacts)
     .innerJoin(companies, eq(companies.id, contacts.companyId))
     .where(where)
-    .orderBy(
-      sql`(${contacts.name} is null or btrim(${contacts.name}) = '')`,
-      foldSql(contacts.name),
-      sql`${contacts.phone} nulls last`,
-      asc(contacts.id),
-    )
+    .orderBy(...contactOrder())
     .limit(CONTACT_PAGE)
     .offset((page - 1) * CONTACT_PAGE);
   const tags = await tagsOf(
@@ -218,14 +247,17 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     .orderBy(desc(conversations.lastMessageAt), desc(conversations.id));
   const tags = await tagsOf(tx, [id]);
   const definitions = await listFields(tx, c.companyId);
+  const loose = await idsAreLoose(tx, c);
   return {
     id: c.id,
     company: { id: c.companyId, name: companyName },
     name: c.name,
     phone: c.phone,
     onWhatsApp: !!(c.jid || c.lid),
+    /** Changes with the WhatsApp photo; null = none (61-crm-tools criterion 13). */
+    photo: photoVersion(c),
     /** The phone is the number WhatsApp shows, so only its form can change (60 criterion 19). */
-    phoneOfWhatsApp: jidDigits(c.jid) !== null,
+    phoneOfWhatsApp: jidDigits(c.jid) !== null && !loose,
     /** "Não usar bot" (11-bot criterion 30). */
     botDisabled: c.botDisabled,
     /** 34-ai-extra-tools criteria 8, 8a: the contact's own switch and the company's. */
@@ -237,9 +269,7 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     canManage: canManageCrm(actor, c.companyId),
     canDelete:
       canManageCrm(actor, c.companyId) &&
-      !c.jid &&
-      !c.lid &&
-      convs.length === 0 &&
+      (loose || (!c.jid && !c.lid && convs.length === 0)) &&
       !(await hasDeals(tx, id)),
     conversations: convs.map(
       (r): ContactConversation => ({
@@ -259,10 +289,6 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
 }
 
 /** Trimmed name of 1-120 characters, or null for an empty one (criterion 9). */
-/** Control characters (NUL above all, which Postgres refuses in text) are never stored. */
-// biome-ignore lint/suspicious/noControlCharactersInRegex: finding control characters is the point
-export const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
-
 export function cleanName(raw: string | null): string | null {
   if (raw === null) return null;
   const name = raw.trim();
@@ -340,6 +366,7 @@ export async function updateContact(
   assertMember(actor, c.companyId);
   const changes: { field: string; from: unknown; to: unknown }[] = [];
   const set: Partial<typeof contacts.$inferInsert> = {};
+  let removedPhoto: string | null = null;
   if (patch.name !== undefined) {
     const name = cleanName(patch.name);
     if (name !== c.name) {
@@ -348,8 +375,14 @@ export async function updateContact(
     }
   }
   if (patch.phone !== undefined) {
-    const phone = await newPhone(tx, c, patch.phone);
+    // a number mistyped before a conversation was started from it can still be corrected
+    const loose = await idsAreLoose(tx, c);
+    const phone = await newPhone(tx, loose ? { ...c, jid: null, lid: null } : c, patch.phone);
     if (phone !== c.phone) {
+      if (loose && (!phone || phoneKey(phone) !== phoneKey(c.phone ?? ''))) {
+        await dropLooseIds(tx, id);
+        removedPhoto = c.photoKey;
+      }
       set.phone = phone;
       changes.push({ field: 'Telefone', from: c.phone, to: phone });
       await dropTypedIds(tx, id, phone);
@@ -365,10 +398,10 @@ export async function updateContact(
     for (const [key, raw] of Object.entries(patch.fields)) {
       const def = defs.find((d) => d.key === key);
       if (!def) throw new InboxError(422, 'invalid_field', { key });
-      const parsed = parseFieldValue(toDef(def), raw);
-      if (!parsed.ok) throw new InboxError(422, 'invalid_field', { key, label: def.label });
       const before = next[key] ?? null;
-      if (before === parsed.value) continue;
+      const parsed = parseFieldValue(toDef(def), raw, before);
+      if (!parsed.ok) throw new InboxError(422, 'invalid_field', { key, label: def.label });
+      if (sameValue(before, parsed.value)) continue;
       if (parsed.value === null) delete next[key];
       else next[key] = parsed.value;
       changes.push({ field: def.label, from: cut(before), to: cut(parsed.value) });
@@ -389,7 +422,7 @@ export async function updateContact(
     targetId: id,
     detail: { changes },
   });
-  return { agencyId: c.agencyId, companyId: c.companyId, contactId: id };
+  return { agencyId: c.agencyId, companyId: c.companyId, contactId: id, removedPhoto };
 }
 
 export interface ActivityItem {
@@ -686,11 +719,9 @@ export async function setContactTag(
 
 export const FIELD_LIMIT = 50;
 export const FIELD_LABEL_MAX = 40;
-export const FIELD_TEXT_MAX = 500;
 export const FIELD_OPTIONS_MAX = 50;
 export const FIELD_OPTION_MAX = 60;
 export const FIELD_KEY = /^[a-z][a-z0-9_]{0,39}$/;
-export type FieldType = 'text' | 'number' | 'date' | 'select';
 
 export interface FieldDef {
   id: string;
@@ -712,7 +743,7 @@ function cleanLabel(raw: string): string {
 }
 
 function cleanOptions(type: FieldType, raw: string[] | undefined): string[] {
-  if (type !== 'select') {
+  if (!hasOptions(type)) {
     if (raw && raw.length > 0) throw new InboxError(400, 'invalid_request');
     return [];
   }
@@ -731,51 +762,13 @@ function cleanOptions(type: FieldType, raw: string[] | undefined): string[] {
   return options;
 }
 
-const isRealDate = (s: string) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (!m) return false;
-  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
-  return d.toISOString().slice(0, 10) === s;
-};
-
-/**
- * A field value as stored (criterion 26): text trimmed <= 500, number from `.` or `,` decimals
- * (no thousands separators), a real `YYYY-MM-DD` date, a list option; null or '' removes it.
- * Throws `invalid` for anything else.
- */
-export function parseFieldValue(
-  def: Pick<FieldDef, 'type' | 'options'>,
-  raw: unknown,
-): { ok: true; value: string | number | null } | { ok: false } {
-  if (raw === null || raw === undefined) return { ok: true, value: null };
-  if (typeof raw === 'number') {
-    return def.type === 'number' && Number.isFinite(raw) ? { ok: true, value: raw } : { ok: false };
-  }
-  if (typeof raw !== 'string') return { ok: false };
-  const v = raw.trim();
-  if (v === '') return { ok: true, value: null };
-  if (CONTROL_CHARS.test(v)) return { ok: false };
-  switch (def.type) {
-    case 'text':
-      return v.length <= FIELD_TEXT_MAX ? { ok: true, value: v } : { ok: false };
-    case 'number': {
-      if (!/^-?\d{1,15}([.,]\d{1,10})?$/.test(v)) return { ok: false };
-      return { ok: true, value: Number(v.replace(',', '.')) };
-    }
-    case 'date':
-      return isRealDate(v) ? { ok: true, value: v } : { ok: false };
-    case 'select':
-      return def.options.includes(v) ? { ok: true, value: v } : { ok: false };
-  }
-}
-
 const toDef = (f: typeof customFields.$inferSelect, contactsCount = 0): FieldDef => ({
   id: f.id,
   companyId: f.companyId,
   key: f.key,
   label: f.label,
   type: f.type,
-  options: Array.isArray(f.options) ? (f.options as string[]) : [],
+  options: optionsOf(f),
   position: f.position,
   contacts: contactsCount,
 });
@@ -977,6 +970,60 @@ export interface ImportReport {
 }
 
 export const SKIPPED_LISTED = 100;
+export const EXPORT_MAX_ROWS = 50_000;
+
+/**
+ * The company's contacts as a CSV the import reads back, with the list's search, tag and order
+ * (61-crm-tools criteria 8-11). The audit row says how many left, never what was searched.
+ */
+export async function exportContacts(
+  tx: Tx,
+  actor: Actor,
+  input: { companyId: string; q?: string | undefined; tagId?: string | undefined },
+): Promise<string> {
+  assertCanManage(actor, input.companyId);
+  const co = await companyOf(tx, input.companyId);
+  const filter: ContactFilter = {
+    companyId: co.id,
+    ...(input.q?.trim() ? { q: input.q } : {}),
+    ...(input.tagId ? { tagId: input.tagId } : {}),
+  };
+  const rows = await tx
+    .select({
+      name: contacts.name,
+      phone: contacts.phone,
+      fields: contacts.customFields,
+      tags: sql<string[]>`coalesce((
+        select jsonb_agg(t.name order by ${foldSql(sql`t.name`)}, t.id)
+        from contact_tags ct join tags t on t.id = ct.tag_id
+        where ct.contact_id = contacts.id
+      ), '[]'::jsonb)`,
+    })
+    .from(contacts)
+    .where(contactFilter(filter))
+    .orderBy(...contactOrder())
+    .limit(EXPORT_MAX_ROWS + 1);
+  if (rows.length > EXPORT_MAX_ROWS) {
+    throw new InboxError(422, 'too_many_rows', { max: EXPORT_MAX_ROWS });
+  }
+  const defs = await tx
+    .select({ key: customFields.key, label: customFields.label })
+    .from(customFields)
+    .where(eq(customFields.companyId, co.id))
+    .orderBy(asc(customFields.position), asc(customFields.id));
+  await audit(tx, actor, {
+    agencyId: co.agencyId,
+    companyId: co.id,
+    action: 'contacts.export',
+    targetType: 'company',
+    targetId: co.id,
+    detail: { count: rows.length, search: !!filter.q, tag: !!filter.tagId },
+  });
+  return contactsCsv(
+    rows.map((r) => ({ ...r, fields: r.fields as Record<string, unknown> })),
+    defs,
+  );
+}
 
 /** Company contacts by phone and jid digits, each under its Brazilian variants too. */
 async function phoneIndex(tx: Tx, companyId: string) {
@@ -1015,7 +1062,7 @@ interface PlannedRow {
   phone: string;
   name: string | null;
   tags: string[];
-  fields: Record<string, string | number>;
+  fields: Record<string, FieldValue>;
   existing: { id: string; name: string | null; customFields: unknown } | undefined;
 }
 
@@ -1065,7 +1112,7 @@ export async function importContacts(
   const planned: PlannedRow[] = [];
   for (const row of rows) {
     const cell = (col: number | null | undefined) =>
-      col === null || col === undefined ? '' : (row.cells[col] ?? '').trim();
+      col === null || col === undefined ? '' : plainCell((row.cells[col] ?? '').trim());
     let phone: string | null = null;
     for (const col of cols.phones) {
       phone = normalizePhone(cell(col));
@@ -1082,13 +1129,17 @@ export async function importContacts(
       skipped.push({ line: row.line, reason: `telefone repetido (linha ${dup})` });
       continue;
     }
-    const fields: Record<string, string | number> = {};
+    const existing = findByPhone(index, phone);
+    const held = (existing?.customFields ?? {}) as Record<string, unknown>;
+    const fields: Record<string, FieldValue> = {};
     let badField: string | null = null;
     for (const [key, col] of cols.fields) {
       const raw = cell(col);
       if (!raw) continue;
       const def = defs.find((d) => d.key === key) as FieldDef;
-      const parsed = parseFieldValue(def, raw);
+      // a spreadsheet that opened the file writes a date as DD/MM/AAAA
+      const text = def.type === 'date' ? normaliseAnswer(raw) : raw;
+      const parsed = parseFieldValue(def, text, held[key]);
       if (!parsed.ok) {
         badField = def.label;
         break;
@@ -1114,7 +1165,6 @@ export async function importContacts(
     let name = cell(cols.name) || null;
     if (name && name.length > NAME_MAX) name = name.slice(0, NAME_MAX).trim();
     seen.set(phone, row.line);
-    const existing = findByPhone(index, phone);
     planned.push({ line: row.line, phone, name, tags: rowTags, fields, existing });
   }
   if (newTags.size > 0 && existingTags.length + newTags.size > TAG_LIMIT) {
@@ -1290,8 +1340,11 @@ export async function deleteContact(tx: Tx, id: string, actor: Actor): Promise<C
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, id)).for('update');
   if (!c) throw new InboxError(404, 'not_found');
   assertCanManage(actor, c.companyId);
-  if (await hasHistory(tx, c)) throw new InboxError(409, 'contact_has_history');
+  if (!(await idsAreLoose(tx, c)) && (await hasHistory(tx, c)))
+    throw new InboxError(409, 'contact_has_history');
   if (await hasDeals(tx, c.id)) throw new InboxError(409, 'contact_has_deals');
+  // only the empty conversations of a contact nobody talked to are left here
+  await tx.delete(conversations).where(eq(conversations.contactId, id));
   await tx.delete(contacts).where(eq(contacts.id, id));
   await audit(tx, actor, {
     agencyId: c.agencyId,
@@ -1301,5 +1354,5 @@ export async function deleteContact(tx: Tx, id: string, actor: Actor): Promise<C
     targetId: id,
     detail: { name: c.name, phone: c.phone },
   });
-  return { agencyId: c.agencyId, companyId: c.companyId, contactId: id };
+  return { agencyId: c.agencyId, companyId: c.companyId, contactId: id, removedPhoto: c.photoKey };
 }

@@ -106,8 +106,19 @@ or PNG, as a photo) on the next press.
 
 **Contacts** creates a customer record for each company when the first message arrives. Agents
 can also add contacts manually or preview a CSV import before applying it. Matching records are
-updated in place. Open the contact beside a chat to edit tags and custom fields (text, number, date
-or list); the contact's page also edits the name and phone number. The history records each change.
+updated in place. Open the contact beside a chat to edit tags and custom fields (text, number, date,
+a list with one or several choices, yes or no, e-mail, link or an amount in reais); the contact's
+page also edits the name and phone number. The history records each change. The contact's WhatsApp
+photo shows beside the name when the person lets others see it.
+
+**Start a conversation** on the contact's page opens a chat on one of the company's connected
+numbers; nothing is sent until you write. A phone that never wrote is checked on WhatsApp first, up
+to 50 new phones a day per number. In the inbox, the tag filter shows only conversations of contacts
+with that tag.
+
+Company admins and masters can export one company's contacts as a CSV file, with the search and tag
+of the list. The file opens in Excel and can be imported again, up to 10,000 rows at a time;
+contacts without a phone are in the file but the import skips them.
 
 The same customer can end up as two contacts, for example after an import. A company admin finds the
 likely pairs under **Contacts**, tab "Duplicates", or opens a contact and chooses to merge it with

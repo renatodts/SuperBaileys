@@ -254,6 +254,14 @@ export function auditSentence(item: AuditItem): string {
     // 08-crm
     case 'contacts.import':
       return `${who} importou ${s('fileName') || 'um CSV'}: ${s('created')} novos, ${s('updated')} atualizados, ${s('skipped')} ignorados`;
+    // 61-crm-tools
+    case 'contacts.export': {
+      const n = Number(d.count ?? 0);
+      const part = [d.search && 'busca', d.tag && 'etiqueta'].filter(Boolean).join(' e ');
+      return `${who} exportou ${n} ${n === 1 ? 'contato' : 'contatos'}${part ? ` (com filtro de ${part})` : ''}`;
+    }
+    case 'conversation.start':
+      return `${who} iniciou uma conversa com ${s('contact') || 'um contato'} pelo número ${s('number')}`;
     case 'contact.create':
       return `${who} criou um contato`;
     case 'contact.update':

@@ -382,6 +382,8 @@ export interface Merged extends ContactChanged {
   removedId: string;
   /** The other contact had deals: the board shows them under the kept one now. */
   dealsMoved: boolean;
+  /** The removed contact's stored photo (61-crm-tools criterion 16). */
+  removedPhoto: string | null;
   conversations: Changed[];
 }
 
@@ -446,6 +448,12 @@ export async function mergeContacts(
       ...plan.set,
       botDisabled: keep.botDisabled || other.botDisabled,
       aiAutofillOff: keep.aiAutofillOff || other.aiAutofillOff,
+      // an id WhatsApp showed on either side makes the pair's ids certain (61-crm-tools door 5)
+      waIdAsked:
+        [keep, other].some((c) => c.waIdAsked) &&
+        [keep, other].every((c) => c.waIdAsked || (!c.jid && !c.lid)),
+      // the kept photo stays and is asked again (61-crm-tools criterion 16)
+      photoCheckedAt: null,
       createdAt: other.createdAt < keep.createdAt ? other.createdAt : keep.createdAt,
       updatedAt: new Date(),
     })
@@ -484,6 +492,7 @@ export async function mergeContacts(
     contactId: keepId,
     removedId: otherId,
     dealsMoved: movedDeals.length > 0,
+    removedPhoto: other.photoKey,
     conversations: [...touched].map((conversationId) => ({ agencyId, companyId, conversationId })),
   };
 }
