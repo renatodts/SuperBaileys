@@ -316,6 +316,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     flows: nameOf(flows),
     tags: nameOf(tags),
     stages: stageNames(funnels),
+    pipelines: nameOf(funnels.length > 1 ? funnels : funnels.map((p) => ({ ...p, name: '' }))),
   };
   const light = testPath.length ? pathLight(draft.flow, testPath) : null;
   const waiting = waitingStep(draft.flow, testState);
