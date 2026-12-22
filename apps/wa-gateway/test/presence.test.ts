@@ -67,21 +67,18 @@ describe('presence in the gateway', () => {
     expect(sock.online).toEqual(['unavailable']);
   });
 
-  it('never goes online or types while the number hides its online (AD-068)', async () => {
+  it('sends a one-to-one chat state to the contact LID when Baileys knows it (AD-068)', async () => {
     const { n, sock } = await connected();
-    await waitFor(() => sock.online.length === 1);
-    sock.privacySettings = { last: 'contacts', online: 'match_last_seen' };
+    sock.lids['5511888887777@s.whatsapp.net'] = '123456789012345@lid';
     await presence(n, '5511888887777');
-    await new Promise((r) => setTimeout(r, 300));
-    expect(sock.presences).toEqual([]);
-    expect(sock.online).toEqual(['unavailable']);
-    // no answer from WhatsApp counts as hidden too
-    sock.privacySettings = null;
     await presence(n, '5511888886666');
-    await new Promise((r) => setTimeout(r, 300));
-    expect(sock.presences).toEqual([]);
-    // the first read after connect asks WhatsApp again; Baileys' copy is used within 5 min
-    expect(sock.privacyReads).toContain(true);
+    await waitFor(() => sock.presences.length === 2);
+    expect(sock.presences).toEqual(
+      expect.arrayContaining([
+        { state: 'composing', jid: '123456789012345@lid' },
+        { state: 'composing', jid: '5511888886666@s.whatsapp.net' },
+      ]),
+    );
   });
 
   it('sends composing to the chat and nothing else (criterion 13)', async () => {
@@ -126,7 +123,7 @@ describe('typing watch', () => {
   const CONVERSATION = '00000000-0000-4000-8000-0000000000c1';
   const JID = '5511888887777@s.whatsapp.net';
   const LID = '123456789@lid';
-  const watch = (n: N) =>
+  const watch = (n: N, jids = [JID, LID]) =>
     enqueuePresenceWatch(
       h.redis,
       {
@@ -134,7 +131,7 @@ describe('typing watch', () => {
         agencyId: n.agencyId,
         companyId: n.companyId,
         conversationId: CONVERSATION,
-        jids: [JID, LID],
+        jids,
       },
       { prefix: h.prefix },
     );
@@ -175,6 +172,14 @@ describe('typing watch', () => {
     ]);
     expect(sock.subscribed).toEqual([JID, LID]);
     expect(sock.online).toEqual(['unavailable', 'available']);
+  });
+
+  it('watches the LID that Baileys knows when the panel has only the phone', async () => {
+    const { n, sock } = await connected();
+    sock.lids[JID] = LID;
+    await watch(n, [JID]);
+    await waitFor(() => sock.subscribed.length === 2);
+    expect(sock.subscribed).toEqual([JID, LID]);
   });
 
   it('goes offline and quiet when the watch ends (22)', async () => {

@@ -2,7 +2,7 @@ import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { type BotOutcome, type BotSend, none, owedSchedule } from './bot.js';
 import { commitPending, dropPending, mcpOwedOf, pendingOf } from './bot-pending.js';
 import type { Db, Tx } from './client.js';
-import type { Changed, InboxTenant } from './inbox.js';
+import { type Changed, type InboxTenant, type ReadReceipts, takeBotReadReceipts } from './inbox.js';
 import {
   botAgents,
   botRuns,
@@ -234,8 +234,15 @@ export interface SayRef extends InboxTenant {
 export type SayOutcome =
   | { kind: 'none' }
   | { kind: 'cancelled'; changed: Changed; presence: PresenceTarget | null }
-  | { kind: 'presence'; presence: PresenceTarget }
-  | { kind: 'send'; send: BotSend; changed: Changed; outcome: BotOutcome | null };
+  | { kind: 'presence'; presence: PresenceTarget; read: ReadReceipts | null }
+  | {
+      kind: 'send';
+      send: BotSend;
+      changed: Changed;
+      outcome: BotOutcome | null;
+      /** Read receipts to queue first (AD-074): none left when the typing step read them. */
+      read?: ReadReceipts | null;
+    };
 
 export interface PresenceTarget extends InboxTenant {
   numberId: string;
@@ -350,8 +357,12 @@ export async function botSayStep(
     if (ref.step === 'typing') {
       // a late typing step after its message is due does nothing (the send step follows)
       if (now.getTime() >= Date.parse(plan.dueAt)) return { kind: 'none' };
-      return { kind: 'presence', presence: { ...tenant, numberId: c.waNumberId, to } };
+      // a person reads before typing: the customer's messages so far (AD-074)
+      const read = await takeBotReadReceipts(tx, c.id, { before: new Date(plan.plannedAt) });
+      return { kind: 'presence', presence: { ...tenant, numberId: c.waNumberId, to }, read };
     }
+    // a typing step that never ran is read now, before a commit can end the run (AD-074)
+    const read = await takeBotReadReceipts(tx, c.id, { before: new Date(plan.plannedAt) });
     // claim the message and, when it was the turn's last one waiting, commit the turn's actions
     // in the same transaction, before the send is queued (56-bot-reevaluate criterion 2)
     await tx
@@ -367,7 +378,7 @@ export async function botSayStep(
       )
       .limit(1);
     const outcome = !left && runId ? await commitPending(tx, c, runId, plan.turnId) : null;
-    return { kind: 'send', changed, send: sendOf(to), outcome };
+    return { kind: 'send', changed, send: sendOf(to), outcome, read };
   });
 }
 
