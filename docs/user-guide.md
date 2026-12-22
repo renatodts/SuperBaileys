@@ -34,6 +34,9 @@ card), it also shows the customer typing or recording. It is off by default: whi
 that number is open, WhatsApp sees the number online and the business phone may stop notifying new
 messages. It ends when nobody is looking, or after five minutes without using the page.
 
+**Your typing.** While you write a message in a conversation you are answering, the customer sees
+"typing…" on their phone, and the message box says so. Notes and blank text never show it.
+
 **Queues** split a company's conversations by department. Company admins create them in
 **Team → Queues**, pick who works in each, and choose the queue of a number on its card in
 **Numbers**: new conversations of that number, and resolved ones a customer reopens, wait there. In

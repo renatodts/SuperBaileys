@@ -3,7 +3,7 @@ import { audit } from './accounts.js';
 import type { Tx } from './client.js';
 import { assertCanManage } from './contacts.js';
 import { type Actor, InboxError } from './inbox.js';
-import { contacts, conversations, users, waNumbers } from './schema.js';
+import { contacts, conversations, users, waGroups, waNumbers } from './schema.js';
 
 // Who is viewing a conversation and whether the customer is typing (57-inbox-replies S3, S4).
 
@@ -39,6 +39,56 @@ export async function viewingTarget(tx: Tx, id: string, actor: Actor): Promise<V
     companyId: row.companyId,
     watch: watchable ? { numberId: row.numberId, jids } : null,
   };
+}
+
+/** Where an attendant's own "typing…" goes (AD-077), or null when it should not go at all. */
+export interface TypingTarget {
+  agencyId: string;
+  companyId: string;
+  numberId: string;
+  to: string;
+}
+
+/**
+ * The attendant typing in the message box (AD-077, Renato 2026-12-21): the customer sees
+ * "typing…" only from somebody who could answer now: never while the bot or another person owns
+ * the conversation, a resolved one, or a number that is not connected. 404 when the actor
+ * cannot see it.
+ */
+export async function typingTarget(
+  tx: Tx,
+  id: string,
+  actor: Actor,
+  /** `paused` only takes back a "typing…" already out: allowed whoever owns the chat now. */
+  state: 'composing' | 'paused' = 'composing',
+): Promise<TypingTarget | null> {
+  const [row] = await tx
+    .select({
+      agencyId: conversations.agencyId,
+      companyId: conversations.companyId,
+      status: conversations.status,
+      ownerType: conversations.ownerType,
+      ownerUserId: conversations.ownerUserId,
+      numberId: waNumbers.id,
+      numberStatus: waNumbers.status,
+      jid: contacts.jid,
+      lid: contacts.lid,
+      groupJid: waGroups.jid,
+    })
+    .from(conversations)
+    .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
+    .leftJoin(contacts, eq(contacts.id, conversations.contactId))
+    .leftJoin(waGroups, eq(waGroups.id, conversations.groupId))
+    .where(eq(conversations.id, id));
+  if (!row || !actor.roleIn(row.companyId)) throw new InboxError(404, 'not_found');
+  if (row.numberStatus !== 'connected') return null;
+  if (state === 'composing') {
+    if (row.status === 'resolved' || row.ownerType === 'bot') return null;
+    if (row.ownerType === 'user' && row.ownerUserId !== actor.id) return null;
+  }
+  const to = row.groupJid ?? row.lid ?? row.jid;
+  if (!to) return null;
+  return { agencyId: row.agencyId, companyId: row.companyId, numberId: row.numberId, to };
 }
 
 /** Names of the people viewing, A-Z. */

@@ -438,6 +438,59 @@ describe('customer typing (criteria 20, 21)', () => {
   });
 });
 
+describe('attendant typing (AD-077)', () => {
+  it('shows the customer "typing…" from whoever could answer, renewed at most every 4 s', async () => {
+    const ana = api(await login('ana'));
+    const c = await newConversation(id.nx);
+    const type = (state: string) => ana.post(`/conversations/${c}/typing`, { state });
+    const q = new Queue(waPresenceQueueName(id.nx), { connection: redis, prefix });
+    // a number that is not connected sends nothing
+    expect((await type('composing')).json()).toEqual({ sent: false });
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(schema.waNumbers)
+        .set({ status: 'connected' })
+        .where(eq(schema.waNumbers.id, id.nx)),
+    );
+    expect((await type('composing')).json()).toEqual({ sent: true });
+    expect((await type('composing')).json()).toEqual({ sent: true });
+    expect((await type('paused')).json()).toEqual({ sent: false });
+    const jobs = (await q.getJobs()).map((j) => j.data);
+    expect(jobs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'wa.presence',
+          state: 'composing',
+          to: expect.stringMatching(/@s\.whatsapp\.net$/),
+        }),
+        expect.objectContaining({ type: 'wa.presence', state: 'paused' }),
+      ]),
+    );
+    expect(jobs).toHaveLength(2);
+    // never over the bot or another person
+    for (const set of [
+      { ownerType: 'bot' as const, ownerUserId: null },
+      { ownerType: 'user' as const, ownerUserId: id.bruno },
+    ]) {
+      await withSystem(owner.db, (tx) =>
+        tx.update(schema.conversations).set(set).where(eq(schema.conversations.id, c)),
+      );
+      await redis.del(`inbox:typing:${c}:${id.ana}`);
+      expect((await type('composing')).json()).toEqual({ sent: false });
+    }
+    expect(await q.count()).toBe(2);
+    // a "paused" still takes back what is out, whoever owns it now
+    await type('paused');
+    expect(await q.count()).toBe(3);
+    await q.close();
+    expect((await type('typing')).statusCode).toBe(400);
+    const other = await newConversation(id.ny, id.y);
+    expect(
+      (await ana.post(`/conversations/${other}/typing`, { state: 'composing' })).statusCode,
+    ).toBe(404);
+  });
+});
+
 describe('queues (58-inbox-queues)', () => {
   it('admins write them, members read and filter, a conversation moves to one', async () => {
     const carla = api(await login('carla'));
