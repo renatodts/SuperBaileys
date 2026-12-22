@@ -796,8 +796,8 @@ describe("the AI's tools (8, 10-14)", () => {
         expect(await commit(list[0])).toMatchObject({ ok: true });
         expect(await only()).toMatchObject({ stageId, customFields: { cep: 'novo' } });
       } finally {
-        await asOwner((tx) => tx.delete(deals).where(eq(deals.pipelineId, other.id)));
-        await inX((tx) => deletePipeline(tx, actor, other.id));
+        await asOwner((tx) => tx.delete(deals).where(eq(deals.pipelineId, other.pipelineId)));
+        await inX((tx) => deletePipeline(tx, actor, other.pipelineId));
       }
     });
 
