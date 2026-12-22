@@ -1,7 +1,7 @@
 import { dateTimeText } from './dates';
 import { errorText } from './format';
 import type { MessageKey, Translate } from './i18n';
-import { type DealStatus, moneyLabel, parseMoney } from './sales';
+import { type DealStatus, moneyInput, moneyLabel, parseMoney } from './sales';
 import {
   type DealProduct,
   type DealProducts,
@@ -83,6 +83,26 @@ export function readTerms(
   const received = parseMoney(tr, typed.received.amount);
   if (!received.ok || received.cents === null) return wrong('sale.receivedAmount');
   return { ok: true, terms: { ...terms, receivedCents: received.cents } };
+}
+
+/** How the amounts of a deal are typed when the dialog opens. */
+export const typedOf = (tr: Translate, t: DealTerms): TypedTerms => ({
+  discount: t.discountCents === 0 ? '' : moneyInput(tr, t.discountCents),
+  shipping: moneyInput(tr, t.shippingCents),
+  received: t.receivedCents === null ? null : { amount: moneyInput(tr, t.receivedCents) },
+});
+
+/**
+ * Somebody saved other amounts while the dialog was open: what the person changed stays, and the rest
+ * shows what the deal has now, so saving again never undoes what they did not see (criterion 7).
+ */
+export function mergeTyped(typed: TypedTerms, before: TypedTerms, now: TypedTerms): TypedTerms {
+  const same = (k: keyof TypedTerms) => JSON.stringify(typed[k]) === JSON.stringify(before[k]);
+  return {
+    discount: same('discount') ? now.discount : typed.discount,
+    shipping: same('shipping') ? now.shipping : typed.shipping,
+    received: same('received') ? now.received : typed.received,
+  };
 }
 
 /** The warning of a received amount that is not the one the store expects (criterion 6). */

@@ -16,6 +16,7 @@ import {
   pricesText,
   productLabel,
   productMarks,
+  productsSum,
   refreshBody,
   rowPrice,
   type StoreCatalog,
@@ -49,7 +50,8 @@ export function ProductsSection({
   reload: () => void;
 }) {
   const tr = useT();
-  const { store, items, terms, can, hasSale } = deal.products;
+  const { store, items, terms, can, hasSale, storeCents } = deal.products;
+  const sum = productsSum(deal.products);
   const [read, setRead] = useState<StoreCatalog | null>(null);
   const setCatalog = useCallback((c: StoreCatalog) => setRead((a) => latestCatalog(a, c)), []);
   // nothing to compare with once the store is off
@@ -68,7 +70,7 @@ export function ProductsSection({
   const prices = changes && deal.status !== 'lost' && !!store && items.length > 0;
   const plain =
     terms.discountCents === 0 && terms.shippingCents === null && terms.receivedCents === null;
-  const warning = receivedWarning(tr, itemsTotal(items), terms);
+  const warning = receivedWarning(tr, sum, terms);
 
   // criterion 20: once per page open, never on a live refresh
   const compared = useRef(false);
@@ -129,7 +131,12 @@ export function ProductsSection({
                 <strong className="nowrap">{moneyLabel(tr, i.priceCents * i.quantity)}</strong>
               </li>
             ))}
-            {!plain && <Amount label={tr('sale.sum')} value={moneyLabel(tr, itemsTotal(items))} />}
+            {(!plain || storeCents !== null) && (
+              <Amount
+                label={storeCents === null ? tr('sale.sum') : tr('sale.sumInStore')}
+                value={moneyLabel(tr, sum)}
+              />
+            )}
             {terms.discountCents > 0 && (
               <Amount
                 label={tr('sale.discount')}
@@ -148,9 +155,7 @@ export function ProductsSection({
             )}
             <li className="product-total">
               <span>{tr('store.total')}</span>
-              <strong className="nowrap">
-                {moneyLabel(tr, saleTotal(itemsTotal(items), terms))}
-              </strong>
+              <strong className="nowrap">{moneyLabel(tr, saleTotal(sum, terms))}</strong>
             </li>
             {terms.receivedCents !== null && (
               <Amount label={tr('sale.received')} value={moneyLabel(tr, terms.receivedCents)} />

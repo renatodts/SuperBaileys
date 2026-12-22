@@ -20,9 +20,12 @@ the merge: `STORE_MODE=test` in the dev worker
 **Docs check:** store contract, user guide, self-hosting, architecture, decisions, STATE, and the `AGENTS.md` of
 db, store, shared, worker, web and e2e - events, answers, retries, queue, table and screens added
 
-**Review:** sent at 0918ff7
+**Review:** sent at 0918ff7; fresh sub-agent, 2026-12-22 - critical: 0, high: 1, medium: 3, low: 4 (`review.md`)
 
-**Fix pass:** pending
+**Fix pass:** done - all eight fixed, with tests: money received and the discount count by the store's sum while it
+is of the same products; the terms dialog keeps only what the person changed; a sale won while the store is held
+says why it waits; the link is hidden in any spelling; stopped sales counted once; no wait shown nor time counted
+while sending is off; an old failed read goes away. Of the notes, the store page now says that sending is off
 
 ## Problem
 

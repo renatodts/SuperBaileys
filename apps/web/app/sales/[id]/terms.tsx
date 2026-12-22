@@ -5,14 +5,16 @@ import { useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import {
   discountLimit,
+  mergeTyped,
   readTerms,
   receivedWarning,
   saleErrorText,
   saleTotal,
   type TypedTerms,
+  typedOf,
 } from '../../../lib/sale';
 import { type DealDetail, moneyInput, moneyLabel } from '../../../lib/sales';
-import { itemsTotal } from '../../../lib/store';
+import { productsSum } from '../../../lib/store';
 import { useT } from '../../i18n';
 import { ErrorLine, Hint, Modal } from '../../ui';
 
@@ -30,11 +32,7 @@ export function TermsDialog({
   // as they were when it opened: a live refresh never changes them under the person
   const [base, setBase] = useState(deal.products);
   const { can, terms } = base;
-  const [typed, setTyped] = useState<TypedTerms>({
-    discount: terms.discountCents === 0 ? '' : moneyInput(tr, terms.discountCents),
-    shipping: moneyInput(tr, terms.shippingCents),
-    received: terms.receivedCents === null ? null : { amount: moneyInput(tr, terms.receivedCents) },
-  });
+  const [typed, setTyped] = useState<TypedTerms>(() => typedOf(tr, terms));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -42,7 +40,7 @@ export function TermsDialog({
     setTyped(next);
     setError(null);
   };
-  const sum = itemsTotal(base.items);
+  const sum = productsSum(base);
   const read = readTerms(tr, typed, sum);
   const total = read.ok ? saleTotal(sum, read.terms) : null;
   const warning = read.ok ? receivedWarning(tr, sum, read.terms) : null;
@@ -63,9 +61,13 @@ export function TermsDialog({
       const known = err instanceof ApiError;
       setError(known ? saleErrorText(tr, err.code, err.body) : saleErrorText(tr, undefined));
       if (known && err.code === 'terms_changed') {
-        // what was typed stays, over the amounts the deal has now (criterion 7)
+        // what was typed stays, over the amounts the deal has now
         await api<DealDetail>(`/deals/${deal.id}`)
-          .then((d) => setBase(d.products))
+          .then((d) => {
+            const now = typedOf(tr, d.products.terms);
+            setTyped((t) => mergeTyped(t, typedOf(tr, terms), now));
+            setBase(d.products);
+          })
           .catch(() => undefined);
       }
       setSaving(false);

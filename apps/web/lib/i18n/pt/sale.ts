@@ -4,6 +4,7 @@ export const sale: Record<keyof typeof en, string> = {
   title: 'Vendas',
   send: 'Enviar negócios ganhos para a loja',
   sendHint: 'O negócio ganho com produtos vai para a loja, que devolve o link de compra.',
+  notSending: 'A loja está ligada, mas os negócios ganhos não estão sendo enviados.',
   sendOffTitle: 'Parar de enviar vendas',
   sendOffQuestion:
     'Os negócios ganhos a partir de agora não vão para a loja. Os links já criados continuam valendo lá.',
@@ -32,6 +33,7 @@ export const sale: Record<keyof typeof en, string> = {
   shipping: 'Frete combinado',
   received: 'Dinheiro já recebido',
   sum: 'Produtos',
+  sumInStore: 'Produtos, pelo preço da loja',
   terms: 'Desconto, frete e pagamento',
   discountHint: 'Até {max} ({percent}%).',
   shippingHint: 'Deixe em branco para o cliente escolher na loja. 0 é frete grátis.',

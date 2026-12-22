@@ -247,7 +247,11 @@ export async function claimSale(tx: Tx, store: StoreToRead): Promise<SaleTicket 
   };
 }
 
-const hashOf = (link: string) => createHash('sha256').update(link).digest('hex');
+/** The same for every way people write one address: with or without `https://`, in capitals. */
+const hashOf = (link: string) =>
+  createHash('sha256')
+    .update(link.replace(/^https?:\/\//i, '').replace(/^[^/]*/, (host) => host.toLowerCase()))
+    .digest('hex');
 
 /**
  * What the store answered (criteria 18, 25): `sent` is the ticket of an event, null for a read. The
@@ -318,7 +322,13 @@ export async function applySaleAnswer(
           problem: sale.problem,
           pending: sale.pending,
           orderNumber: sale.order,
-          itemsCents: sale.itemsCents,
+          // what the store charges for the products as they are here, or nothing: a change of them
+          // clears it, and only the answer to the newest version says it again
+          itemsCents: !r.won
+            ? null
+            : sale.version === r.version && !sale.pending
+              ? sale.itemsCents
+              : r.itemsCents,
           link: sale.link === null ? null : sealLink(cipher, r.dealId, sale.link),
           // the last one stays known, so a conversation that has it still hides it
           ...(sale.link === null ? {} : { linkHash: hashOf(sale.link) }),
@@ -330,6 +340,7 @@ export async function applySaleAnswer(
           problem: null,
           pending: false,
           orderNumber: null,
+          itemsCents: null,
           link: null,
           answeredAt: o.askedAt,
         };
@@ -470,7 +481,7 @@ export interface StoreQueue {
 export async function storeQueue(tx: Tx, storeId: string): Promise<StoreQueue> {
   const [n] = await tx
     .select({
-      waiting: sql<number>`count(*)::int`,
+      waiting: sql<number>`(count(*) filter (where ${dealSales.nextAt} is not null))::int`,
       givenUp: sql<number>`(count(*) filter (where ${dealSales.nextAt} is null))::int`,
     })
     .from(dealSales)
@@ -611,6 +622,7 @@ export async function dealSale(
     .select({
       on: sql<boolean>`${stores.active} and ${stores.sending}`,
       holdUntil: stores.holdUntil,
+      holdCode: stores.holdCode,
     })
     .from(stores)
     .where(eq(stores.id, r.storeId));
@@ -627,6 +639,9 @@ export async function dealSale(
     )
     .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
     .limit(1);
+  // a sale the store was never asked about waits like the others while the store is held (19)
+  const held = !settledOf(r) && !!s?.holdUntil && s.holdUntil > new Date();
+  const code = r.code ?? (held ? (s?.holdCode ?? null) : null);
   const status: SaleStatus = refusedOf(r)
     ? 'refused'
     : settledOf(r)
@@ -635,7 +650,7 @@ export async function dealSale(
         ? 'off'
         : r.nextAt === null
           ? 'given_up'
-          : r.code
+          : code
             ? 'waiting'
             : 'sending';
   const next =
@@ -645,7 +660,7 @@ export async function dealSale(
   return {
     won: r.won,
     status,
-    code: r.code,
+    code,
     field: r.field,
     product: await productAt(tx, r),
     nextAt: next?.toISOString() ?? null,
@@ -796,24 +811,19 @@ export async function sendSaleLink(
 // ------------------------------------------------------------------ what a model reads (criterion 27)
 
 export const HIDDEN_LINK = '[link de compra]';
-const URLS = /https?:\/\/[^\s<>"'`]+/gi;
-/** What a sentence puts right after an address. */
-const TAIL = /[.,;:!?)\]}*_~]$/;
+const URLS = /(?:https?:\/\/)?[a-z0-9.-]{1,253}(?::\d{1,5})?\/[^\s<>"'`]+/gi;
+/** What a sentence puts right after an address, with or without a space. */
+const TAIL = /[.,;:!?()[\]{}*_~|]/g;
 
 /** An address and the shorter ones it may be, when the text goes on right after it. */
-function readings(url: string): string[] {
-  const out = [url];
-  let cut = url;
-  while (TAIL.test(cut) && out.length < 8) {
-    cut = cut.slice(0, -1);
-    out.push(cut);
-  }
-  return out;
-}
+const readings = (url: string): string[] => [
+  url,
+  ...[...url.matchAll(TAIL)].slice(-100).map((m) => url.slice(0, m.index)),
+];
 
 /** Replaces the company's purchase links in every text of `value`, whoever wrote them there. */
 export async function hideSaleLinks<T>(tx: Tx, companyId: string, value: T): Promise<T> {
-  const found = new Map<string, string>();
+  const found = new Map<string, Set<string>>();
   const walk = (v: unknown, change: (s: string) => string): unknown => {
     if (typeof v === 'string') return change(v);
     if (Array.isArray(v)) return v.map((x) => walk(x, change));
@@ -824,7 +834,10 @@ export async function hideSaleLinks<T>(tx: Tx, companyId: string, value: T): Pro
   };
   walk(value, (s) => {
     for (const url of s.match(URLS) ?? []) {
-      for (const reading of readings(url)) found.set(hashOf(reading), reading);
+      for (const reading of readings(url)) {
+        const hash = hashOf(reading);
+        found.set(hash, (found.get(hash) ?? new Set()).add(reading));
+      }
     }
     return s;
   });
@@ -834,8 +847,7 @@ export async function hideSaleLinks<T>(tx: Tx, companyId: string, value: T): Pro
     .from(dealSales)
     .where(and(eq(dealSales.companyId, companyId), inArray(dealSales.linkHash, [...found.keys()])));
   const links = known
-    .map((k) => found.get(k.hash ?? ''))
-    .filter((l): l is string => l !== undefined)
+    .flatMap((k) => [...(found.get(k.hash ?? '') ?? [])])
     .sort((a, b) => b.length - a.length);
   if (links.length === 0) return value;
   return walk(value, (s) => links.reduce((out, l) => out.replaceAll(l, HIDDEN_LINK), s)) as T;
