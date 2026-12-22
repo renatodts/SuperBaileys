@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeAgencyName, navItems } from '../lib/nav';
+import { activeAgencyName, navItems, placeName } from '../lib/nav';
 import { pt } from './tr';
 
 const agent = {
@@ -68,5 +68,18 @@ describe('activeAgencyName (criterion 21)', () => {
     ];
     expect(activeAgencyName({ agencies, activeAgencyId: 'a2' })).toBe('Agência Norte');
     expect(activeAgencyName({ agencies, activeAgencyId: null })).toBeNull();
+  });
+});
+
+describe('placeName (78-company-brand criterion 14)', () => {
+  it('names the company only on a domain with its brand', () => {
+    const me = {
+      agencies: [{ id: 'a', name: 'Agência' }],
+      activeAgencyId: 'a',
+      companies: [{ id: 'c', name: 'Loja', role: 'agent' as const }],
+    };
+    expect(placeName(me, { pinned: true, companyId: 'c' })).toBe('Loja');
+    expect(placeName(me, { pinned: true, companyId: null })).toBe('Agência');
+    expect(placeName(me, { pinned: false, companyId: 'c' })).toBe('Agência');
   });
 });

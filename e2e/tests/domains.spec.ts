@@ -3,6 +3,7 @@ import { E2E_MASTER_EMAIL, E2E_PASSWORD } from '../fixtures.js';
 
 // 52-agency-domains S3: the "Domínio próprio" card of Equipe › Marca. The target host of the e2e
 // api never resolves, so a real check stays pending; the later states come from stubbed answers.
+// The tab opens on a company (78-company-brand); company-brand.spec.ts covers the picker.
 
 test.beforeEach(async ({ page }) => {
   const res = await page.request.post('/api/auth/login', {
@@ -87,7 +88,7 @@ test('follows a replacement until it is live (criteria 7, 16, 17)', async ({ pag
     })),
   };
   let answer: object = { enabled: true, live, claim: null };
-  await page.route('**/api/account/domain**', async (route) => {
+  await page.route('**/api/account/companies/*/domain**', async (route) => {
     if (route.request().method() === 'PUT') answer = { enabled: true, live, claim };
     await route.fulfill({ json: answer });
   });
@@ -95,7 +96,7 @@ test('follows a replacement until it is live (criteria 7, 16, 17)', async ({ pag
   await expect(card.getByText('Certificado ativo')).toBeVisible();
   await card.getByRole('button', { name: 'Trocar domínio' }).click();
   const dialog = page.getByRole('dialog', { name: 'Trocar domínio' });
-  await expect(dialog.getByText(/deixa de ser o painel da sua agência/)).toBeVisible();
+  await expect(dialog.getByText(/deixa de abrir o seu painel/)).toBeVisible();
   await dialog.getByRole('textbox', { name: 'Domínio' }).fill('painel.novo.com.br');
   await dialog.getByRole('button', { name: 'Continuar' }).click();
   await expect(card.getByText('Ainda não encontramos o registro TXT.')).toBeVisible();
@@ -116,10 +117,10 @@ test('follows a replacement until it is live (criteria 7, 16, 17)', async ({ pag
 });
 
 test('off: the domain is read-only (criterion 2)', async ({ page }) => {
-  await page.route('**/api/account/domain**', (route) =>
+  await page.route('**/api/account/companies/*/domain**', (route) =>
     route.fulfill({ json: { enabled: false, live: null, claim: null } }),
   );
   const card = await openCard(page);
-  await expect(card.getByText(/Peça ao administrador da instância/)).toBeVisible();
+  await expect(card.getByText(/ainda não está disponível nesta instalação/)).toBeVisible();
   await expect(card.getByRole('button')).toHaveCount(0);
 });

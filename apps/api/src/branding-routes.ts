@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import {
-  brandForAgency,
+  brandCompany,
   clearLogo,
   type Db,
   getBrandingSettings,
@@ -11,11 +11,10 @@ import {
   logoKey,
   type Manager,
   manageCtx,
-  managerOf,
-  readBranding,
   resolveBrand,
   setLogo,
   sniffImage,
+  storedLogo,
   type Tx,
   updateBranding,
   withTenant,
@@ -23,10 +22,12 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { MediaDeps } from './media-routes.js';
+import { PANEL_BASES, panelManaging } from './panel-routes.js';
 import { type Auth, authenticate, requestHost } from './session.js';
 
-// White-label (06-white-label, AD-026): the public brand of a request, the master's "Marca"
-// settings and the logo file. Rules live in `@superbaileys/db` branding.ts.
+// White-label (06-white-label, AD-026): the public brand of a request, the "Marca" settings of the
+// agency and of each company (78-company-brand, AD-098) and the logo files. Rules live in
+// `@superbaileys/db` branding.ts.
 
 export interface BrandingRouteContext {
   db: Db;
@@ -54,11 +55,12 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
     return brandOfRequest(db, req);
   });
 
-  app.get('/branding/logo/:agencyId', async (req, reply) => {
-    const agencyId = String((req.params as { agencyId?: string }).agencyId ?? '');
-    const row = await brandForAgency(db, agencyId);
-    const logo = row ? readBranding(row.branding).logo : undefined;
-    if (!row || !logo || !media) throw new InboxError(404, 'not_found');
+  const sendLogo = async (
+    reply: FastifyReply,
+    of: { agencyId: string } | { companyId: string },
+  ) => {
+    const logo = await storedLogo(db, of);
+    if (!logo || !media) throw new InboxError(404, 'not_found');
     let body: Readable;
     try {
       const res = await media.s3.send(
@@ -75,37 +77,18 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
       .header('x-content-type-options', 'nosniff')
       .header('content-security-policy', 'sandbox')
       .send(body);
-  });
+  };
+  app.get('/branding/logo/:agencyId', async (req, reply) =>
+    sendLogo(reply, { agencyId: String((req.params as { agencyId?: string }).agencyId ?? '') }),
+  );
+  app.get('/branding/logo/company/:companyId', async (req, reply) =>
+    sendLogo(reply, { companyId: String((req.params as { companyId?: string }).companyId ?? '') }),
+  );
 
-  // --------------------------------------------------------------- master settings (S1, S2)
+  // --------------------------------------------------------------- settings (S1, S2; 77 S1)
 
-  const mastering = <T>(fn: (req: FastifyRequest, reply: FastifyReply, m: Manager) => Promise<T>) =>
-    authed(async (req, reply, auth) => {
-      const m = managerOf(auth.access, auth.session.user);
-      if (!m?.isMaster) throw new InboxError(403, 'forbidden');
-      return fn(req, reply, m);
-    });
+  const managing = panelManaging(db, authed);
   const as = <T>(m: Manager, fn: (tx: Tx) => Promise<T>) => withTenant(db, manageCtx(m), fn);
-
-  app.get(
-    '/account/branding',
-    mastering(async (_req, _reply, m) => as(m, (tx) => getBrandingSettings(tx, m))),
-  );
-
-  app.patch(
-    '/account/branding',
-    mastering(async (req, _reply, m) => {
-      const parsed = settingsBody.safeParse(req.body ?? {});
-      if (!parsed.success) throw new InboxError(400, 'invalid_request');
-      const b = parsed.data;
-      return as(m, (tx) =>
-        updateBranding(tx, m, {
-          ...(b.appName !== undefined ? { appName: b.appName } : {}),
-          ...(b.color !== undefined ? { color: b.color } : {}),
-        }),
-      );
-    }),
-  );
 
   const dropObject = async (key: string | null) => {
     if (!key || !media) return;
@@ -116,45 +99,74 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
     }
   };
 
-  app.register(async (scope) => {
-    // The body is the image itself, whatever its declared type (criterion 10 sniffs it).
-    scope.removeAllContentTypeParsers();
-    scope.addContentTypeParser(
-      '*',
-      { parseAs: 'buffer', bodyLimit: LOGO_MAX_BYTES },
-      (_req, body, done) => done(null, body),
+  for (const base of PANEL_BASES) {
+    app.get(
+      `${base}/branding`,
+      managing(async (_req, _reply, m, companyId) =>
+        as(m, (tx) => getBrandingSettings(tx, m, companyId)),
+      ),
     );
-    scope.put(
-      '/account/branding/logo',
-      { bodyLimit: LOGO_MAX_BYTES },
-      mastering(async (req, _reply, m) => {
-        const data = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-        const type = sniffImage(data);
-        if (!type) throw new InboxError(415, 'unsupported_image');
-        if (!media) throw new InboxError(503, 'storage_unavailable');
-        const key = logoKey(m.agencyId, randomUUID());
-        try {
-          await media.s3.send(
-            new PutObjectCommand({ Bucket: media.bucket, Key: key, Body: data, ContentType: type }),
-          );
-        } catch {
-          throw new InboxError(503, 'storage_unavailable');
-        }
-        const r = await as(m, (tx) => setLogo(tx, m, { key, type }));
+
+    app.patch(
+      `${base}/branding`,
+      managing(async (req, _reply, m, companyId) => {
+        const parsed = settingsBody.safeParse(req.body ?? {});
+        if (!parsed.success) throw new InboxError(400, 'invalid_request');
+        const b = parsed.data;
+        return as(m, (tx) =>
+          updateBranding(tx, m, companyId, {
+            ...(b.appName !== undefined ? { appName: b.appName } : {}),
+            ...(b.color !== undefined ? { color: b.color } : {}),
+          }),
+        );
+      }),
+    );
+
+    app.register(async (scope) => {
+      // The body is the image itself, whatever its declared type (criterion 10 sniffs it).
+      scope.removeAllContentTypeParsers();
+      scope.addContentTypeParser(
+        '*',
+        { parseAs: 'buffer', bodyLimit: LOGO_MAX_BYTES },
+        (_req, body, done) => done(null, body),
+      );
+      scope.put(
+        `${base}/branding/logo`,
+        { bodyLimit: LOGO_MAX_BYTES },
+        managing(async (req, _reply, m, companyId) => {
+          const data = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+          const type = sniffImage(data);
+          if (!type) throw new InboxError(415, 'unsupported_image');
+          if (!media) throw new InboxError(503, 'storage_unavailable');
+          const key = logoKey(m.agencyId, companyId, randomUUID());
+          try {
+            await media.s3.send(
+              new PutObjectCommand({
+                Bucket: media.bucket,
+                Key: key,
+                Body: data,
+                ContentType: type,
+              }),
+            );
+          } catch {
+            throw new InboxError(503, 'storage_unavailable');
+          }
+          const r = await as(m, (tx) => setLogo(tx, m, companyId, { key, type }));
+          await dropObject(r.previousKey);
+          return r.settings;
+        }),
+      );
+    });
+
+    app.delete(
+      `${base}/branding/logo`,
+      managing(async (_req, _reply, m, companyId) => {
+        const r = await as(m, (tx) => clearLogo(tx, m, companyId));
         await dropObject(r.previousKey);
         return r.settings;
       }),
     );
-  });
-
-  app.delete(
-    '/account/branding/logo',
-    mastering(async (_req, _reply, m) => {
-      const r = await as(m, (tx) => clearLogo(tx, m));
-      await dropObject(r.previousKey);
-      return r.settings;
-    }),
-  );
+  }
 }
 
 /** The brand a request gets (criteria 1, 2, 17); a broken session counts as none. */
@@ -163,5 +175,6 @@ export async function brandOfRequest(db: Db, req: FastifyRequest) {
   return resolveBrand(db, {
     host: requestHost(req),
     activeAgencyId: auth?.access.activeAgencyId ?? null,
+    companyId: auth ? brandCompany(auth.access) : null,
   });
 }

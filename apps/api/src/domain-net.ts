@@ -4,7 +4,7 @@ import { guardedLookup, isBlockedAddress } from '@superbaileys/ai';
 import type { HttpsResult } from '@superbaileys/db';
 import { Agent, fetch } from 'undici';
 
-// What the outside says about an agency's domain (52-agency-domains criteria 9, 10): its DNS,
+// What the outside says about a panel's own domain (52-agency-domains criteria 9, 10): its DNS,
 // asked to the zone's own name servers so that a record looked up before it exists is not
 // remembered as missing by a resolver in between, and whether HTTPS on it answers as this panel.
 
@@ -23,7 +23,7 @@ export interface DomainNet {
   probe(domain: string, answer: BrandCheck, addresses?: string[]): Promise<HttpsResult>;
 }
 /** Whether a `GET /branding` body is the expected panel's. */
-export type BrandCheck = (body: { agencyId: string | null }) => boolean;
+export type BrandCheck = (body: { agencyId: string | null; companyId: string | null }) => boolean;
 
 /** The part of `dns.promises.Resolver` used here, so tests can answer. */
 export type DnsResolver = Pick<
@@ -181,7 +181,8 @@ export function createDomainNet(o: DomainNetOptions = {}): DomainNet {
         if (!body || typeof body.pinned !== 'boolean' || (id !== null && typeof id !== 'string')) {
           return 'other_site';
         }
-        return answer({ agencyId: id }) ? 'ok' : 'other_site';
+        const companyId = typeof body.companyId === 'string' ? body.companyId : null;
+        return answer({ agencyId: id, companyId }) ? 'ok' : 'other_site';
       } catch (err) {
         const code = String((err as { cause?: { code?: string } }).cause?.code ?? '');
         return /CERT|SSL|TLS|SIGNATURE|EPROTO/.test(code) && code !== 'UND_ERR_CONNECT_TIMEOUT'

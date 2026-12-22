@@ -21,6 +21,8 @@ export interface Session {
   /** Read on every request, so turning it off takes effect at once (05-accounts criterion 3). */
   isSuperAdmin: boolean;
   activeAgencyId: string | null;
+  /** The company whose domain it began on; it only works there (AD-098). */
+  companyId: string | null;
   expiresAt: Date;
 }
 
@@ -70,6 +72,7 @@ export async function createSession(
   userId: string,
   activeAgencyId: string | null,
   now = new Date(),
+  companyId: string | null = null,
 ): Promise<{ token: string; expiresAt: Date }> {
   const token = newSessionToken();
   const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
@@ -77,6 +80,7 @@ export async function createSession(
     userId,
     tokenHash: hashToken(token),
     activeAgencyId,
+    companyId,
     createdAt: now,
     expiresAt,
     lastSeenAt: now,
@@ -95,6 +99,7 @@ export async function resolveSession(
     .select({
       id: userSessions.id,
       activeAgencyId: userSessions.activeAgencyId,
+      companyId: userSessions.companyId,
       expiresAt: userSessions.expiresAt,
       userId: users.id,
       name: users.name,
@@ -110,6 +115,7 @@ export async function resolveSession(
     user: { id: row.userId, name: row.name, email: row.email },
     isSuperAdmin: row.isSuperAdmin,
     activeAgencyId: row.activeAgencyId,
+    companyId: row.companyId,
     expiresAt: row.expiresAt,
   };
 }
@@ -129,6 +135,14 @@ export async function setSessionAgency(
     .where(eq(userSessions.id, sessionId));
 }
 
+const noAccess = (): Access => ({
+  agencies: [],
+  activeAgencyId: null,
+  isMaster: false,
+  companies: [],
+  ctx: null,
+});
+
 interface AccessRow {
   agency_id: string;
   agency_name: string;
@@ -141,11 +155,15 @@ interface AccessRow {
  * What a user may see right now (criterion 4, AD-018), from `user_access()`: only active
  * agencies and companies. `preferredAgencyId` wins when the user still belongs to it, else the
  * first agency by name.
+ *
+ * With `only` (a company's domain, 78-company-brand criterion 7) it is that company or nothing: no
+ * other company or agency is named, and a master is an admin of that company, not of the agency.
  */
 export async function loadAccess(
   appDb: Db,
   userId: string,
   preferredAgencyId: string | null,
+  only: { agencyId: string; companyId: string } | null = null,
 ): Promise<Access> {
   const rows = (await appDb.execute<Record<string, unknown>>(
     sql`select * from user_access(${userId}::uuid)`,
@@ -155,13 +173,10 @@ export async function loadAccess(
   const agencyList = [...agencyNames]
     .map(([id, name]) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const preferred = only ? only.agencyId : preferredAgencyId;
   const activeAgencyId =
-    preferredAgencyId && agencyNames.has(preferredAgencyId)
-      ? preferredAgencyId
-      : (agencyList[0]?.id ?? null);
-  if (!activeAgencyId) {
-    return { agencies: [], activeAgencyId: null, isMaster: false, companies: [], ctx: null };
-  }
+    preferred && agencyNames.has(preferred) ? preferred : only ? null : (agencyList[0]?.id ?? null);
+  if (!activeAgencyId) return noAccess();
   const mine = rows.filter((r) => r.agency_id === activeAgencyId);
   const isMaster = mine.some((r) => r.role === 'master');
   let list: AccessCompany[];
@@ -182,6 +197,17 @@ export async function loadAccess(
         role: r.role as CompanyRole,
       }))
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  }
+  if (only) {
+    const company = list.find((c) => c.id === only.companyId);
+    if (!company) return noAccess();
+    return {
+      agencies: agencyList.filter((a) => a.id === activeAgencyId),
+      activeAgencyId,
+      isMaster: false,
+      companies: [company],
+      ctx: { agencyId: activeAgencyId, companyIds: [company.id] },
+    };
   }
   // Masters get the explicit list of active companies too, never '*': an archived company's
   // conversations stay hidden (review finding 2).
