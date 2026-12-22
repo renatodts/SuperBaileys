@@ -586,6 +586,68 @@ export const contactTags = pgTable(
 );
 
 /**
+ * A tag name the AI suggested and what the team decided (64-tag-suggestions door 1, AD-083);
+ * `tagId` only when applied: the tag it became, or the one its tag was joined into. Tenant keys,
+ * checks and RLS are hand-written in the migration.
+ */
+export const tagSuggestions = pgTable(
+  'tag_suggestions',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    name: text('name').notNull(),
+    /** `tagKey` of the name: spellings of one name share it. */
+    nameKey: text('name_key').notNull(),
+    status: text('status').$type<'open' | 'applied' | 'dismissed'>().notNull().default('open'),
+    dismissedAt: timestamp('dismissed_at', { withTimezone: true }),
+    tagId: uuid('tag_id'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('tag_suggestions_company_key').on(t.companyId, t.nameKey),
+    uniqueIndex('tag_suggestions_id_tenant_key').on(t.id, t.agencyId, t.companyId),
+    index('tag_suggestions_tag_idx').on(t.tagId),
+  ],
+);
+
+export const tagSuggestionContacts = pgTable(
+  'tag_suggestion_contacts',
+  {
+    suggestionId: uuid('suggestion_id').notNull(),
+    contactId: uuid('contact_id').notNull(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.suggestionId, t.contactId] }),
+    index('tag_suggestion_contacts_contact_idx').on(t.contactId),
+  ],
+);
+
+/** Two tags that look alike, found by the daily job (64-tag-suggestions door 2); `tagA < tagB`. */
+export const tagMergeSuggestions = pgTable(
+  'tag_merge_suggestions',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    tagA: uuid('tag_a').notNull(),
+    tagB: uuid('tag_b').notNull(),
+    reason: text('reason').$type<'spelling' | 'words'>().notNull(),
+    status: text('status').$type<'open' | 'dismissed'>().notNull().default('open'),
+    dismissedAt: timestamp('dismissed_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('tag_merge_suggestions_pair_key').on(t.tagA, t.tagB),
+    index('tag_merge_suggestions_b_idx').on(t.tagB),
+    index('tag_merge_suggestions_company_idx').on(t.companyId),
+  ],
+);
+
+/**
  * Other WhatsApp ids a contact answers to after a merge (60-contact-merge door 1, AD-079): the
  * losing `jid`/`lid` of a joined contact. `seen` is false for an id made from the phone an admin
  * joined to a LID-only contact, which WhatsApp never showed for that person.

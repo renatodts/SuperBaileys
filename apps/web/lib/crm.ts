@@ -228,6 +228,76 @@ export function joinedText(j: MergePreview['joined'][number]): string {
     : `${base}. ${j.loses} deixa de atender.`;
 }
 
+// Tags the AI suggests and similar tags to join (64-tag-suggestions).
+
+export interface SuggestedTag {
+  id: string;
+  name: string;
+  contacts: number;
+}
+
+export interface PairTag extends TagDef {
+  /** Names of the flows and AI agents that use it. */
+  flows: string[];
+  agents: string[];
+}
+
+export interface TagPair {
+  id: string;
+  reason: 'spelling' | 'words';
+  tags: [PairTag, PairTag];
+  /** Contacts that have both. */
+  both: number;
+}
+
+export interface TagSuggestions {
+  names: SuggestedTag[];
+  full: boolean;
+  pairs: TagPair[];
+}
+
+/** The contacts list showing who a suggested name is about. */
+export interface SuggestionFilter {
+  id: string;
+  name: string;
+  companyId: string;
+}
+
+export const contactCount = (n: number) => count(n, 'contato', 'contatos');
+
+export const pairReason = (r: TagPair['reason']) =>
+  ({ spelling: 'Escrita parecida', words: 'Palavras em comum' })[r];
+
+/** What starts using the tag that stays, one line for each kind. */
+export function pairUseText(t: Pick<PairTag, 'name' | 'flows' | 'agents'>): string[] {
+  const line = (names: string[], one: string, many: string) =>
+    names.length === 0
+      ? []
+      : [
+          `${names.length === 1 ? one : many} ${names.join(', ')} ${
+            names.length === 1 ? 'passa' : 'passam'
+          } a usar a etiqueta que fica.`,
+        ];
+  return [...line(t.flows, 'O bot', 'Os bots'), ...line(t.agents, 'O agente', 'Os agentes')];
+}
+
+/** Whether two names are one tag for the api: case, accents and spaces aside. */
+export function sameTagName(a: string, b: string): boolean {
+  return foldTag(a) === foldTag(b);
+}
+const foldTag = (s: string) =>
+  s.normalize('NFD').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** `crmErrorText` for the suggestions tab, where what was not found is a suggestion. */
+export function suggestionErrorText(
+  code: string | undefined,
+  body?: Record<string, unknown>,
+): string {
+  if (code === 'not_found') return 'Esta sugestão já foi resolvida.';
+  if (code === 'tags_changed') return 'As etiquetas mudaram enquanto isso. Tente de novo.';
+  return crmErrorText(code, body);
+}
+
 /** One sentence per activity row (criterion 30). */
 export function activityText(a: ActivityItem): string {
   const d = a.detail;

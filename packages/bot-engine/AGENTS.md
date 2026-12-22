@@ -23,7 +23,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 
 - AD-032 - flow JSON v1, condition branches `yes`/`no`
 - AD-036 - flow JSON v2 (`ai`, `bridge`), routes as tools, limits per turn
-- AD-038 - tool ids and limits; AD-051 - `nota_interna`, `AUTOFILL_TOOLS`; AD-053 - `buscar_na_base` (stable id and argument)
+- AD-038 - tool ids and limits; AD-051 - `nota_interna`, `AUTOFILL_TOOLS`; AD-053 - `buscar_na_base` (stable id and argument); AD-083 - `sugerir_etiqueta` only suggests
 - AD-041 - tool and route ids, labels and descriptions the model reads are product text: keep them
 - Index and full text: [decisions](../../docs/decisions.md)
 

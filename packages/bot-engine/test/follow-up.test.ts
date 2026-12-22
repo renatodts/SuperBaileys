@@ -81,6 +81,7 @@ describe('the bot follow-up (criteria 4, 5)', () => {
     const said = says('Vou verificar, um momento.');
     expect(ask(said, [])).toContain('MANTER');
     expect(ask(said, [{ name: 'salvar_campo' }, { name: 'carregar_skill' }])).not.toBeNull();
+    expect(ask(said, [{ name: 'sugerir_etiqueta' }])).not.toBeNull();
     expect(ask(said, [{ name: 'criar_negocio' }])).toBeNull();
     expect(ask(said, [{ name: 'mcp_loja_reservar' }])).toBeNull();
     expect(ask(says('Custa R$ 10.'), [])).toBeNull();

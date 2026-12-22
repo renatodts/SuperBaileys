@@ -10,8 +10,11 @@ import {
   fieldValueLabel,
   joinedText,
   keyFromLabel,
+  pairUseText,
   phoneLabel,
+  sameTagName,
   statusLabel,
+  suggestionErrorText,
   webLink,
 } from '../lib/crm';
 
@@ -234,5 +237,28 @@ describe('export (61-crm-tools criteria 8, 11)', () => {
   it('explains a file with too many contacts by its limit', () => {
     expect(crmErrorText('too_many_rows', { max: 50_000 })).toContain('mais de 50.000 contatos');
     expect(crmErrorText('too_many_rows')).toContain('10.000 linhas');
+  });
+});
+
+describe('suggested and similar tags (64-tag-suggestions)', () => {
+  it('knows the name of an existing tag as the api does (9)', () => {
+    expect(sameTagName(' Reclamação  grave', 'reclamacao GRAVE')).toBe(true);
+    expect(sameTagName('VIP', 'Vips')).toBe(false);
+  });
+
+  it('says what starts using the tag that stays (13)', () => {
+    expect(pairUseText({ name: 'Vips', flows: [], agents: [] })).toEqual([]);
+    expect(pairUseText({ name: 'Vips', flows: ['Principal'], agents: ['Ana', 'Bia'] })).toEqual([
+      'O bot Principal passa a usar a etiqueta que fica.',
+      'Os agentes Ana, Bia passam a usar a etiqueta que fica.',
+    ]);
+  });
+
+  it('names a decided suggestion and falls back to the CRM texts', () => {
+    expect(suggestionErrorText('not_found')).toBe('Esta sugestão já foi resolvida.');
+    expect(suggestionErrorText('tags_changed')).toContain('Tente de novo');
+    expect(suggestionErrorText('limit_reached')).toBe(
+      'Limite de 100 etiquetas por empresa atingido.',
+    );
   });
 });

@@ -23,6 +23,7 @@ import { mcpTurnOptions } from './bot-mcp.js';
 import { createAudioToMp3 } from './ffmpeg.js';
 import { startInboxDistributeWorker } from './inbox-distribute.js';
 import { startSystemWorker } from './system.js';
+import { startTagSimilarWorker } from './tag-similar.js';
 import { createTranscribeClient, startTranscribeWorker, TranscribeRetry } from './transcribe.js';
 import { redisRealtime, startWaWorkers } from './wa.js';
 
@@ -160,6 +161,23 @@ runMain(logger, async () => {
     if (r.assigned || r.returned) logger.info({ queue: distributeWorker.name, ...r }, 'processed');
   });
 
+  // Tags that look alike (64-tag-suggestions): counts and company ids only.
+  const similarWorker = await startTagSimilarWorker(db.db, {
+    redis,
+    realtime: redisRealtime(redis),
+    onError: (companyId, err) =>
+      logger.warn({ companyId, code: errorCode(err) }, 'comparing tags failed'),
+  });
+  similarWorker.on('failed', (job, err) =>
+    logger.warn(
+      { queue: similarWorker.name, jobId: job?.id, err: err?.name, code: errorCode(err) },
+      'job failed',
+    ),
+  );
+  similarWorker.on('completed', (_job, r) =>
+    logger.info({ queue: similarWorker.name, ...r }, 'processed'),
+  );
+
   // Audio transcription (27-audio-transcription): ids, codes, seconds and durations only (criterion 22).
   const { S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY } = config;
   const store: MediaStore =
@@ -213,9 +231,15 @@ runMain(logger, async () => {
     health.close();
     await worker.close();
     await Promise.all(
-      [...waWorkers, aiWorker, httpWorker, hooksWorker, distributeWorker, transcribeWorker].map(
-        (w) => w.close(),
-      ),
+      [
+        ...waWorkers,
+        aiWorker,
+        httpWorker,
+        hooksWorker,
+        distributeWorker,
+        similarWorker,
+        transcribeWorker,
+      ].map((w) => w.close()),
     );
     await db.close();
     redis.disconnect();

@@ -428,6 +428,12 @@ export async function mergeContacts(
     on conflict do nothing
   `);
   await tx.execute(sql`
+    insert into tag_suggestion_contacts (suggestion_id, contact_id, agency_id, company_id, created_at)
+    select suggestion_id, ${keepId}::uuid, agency_id, company_id, created_at
+    from tag_suggestion_contacts where contact_id = ${otherId}::uuid
+    on conflict do nothing
+  `);
+  await tx.execute(sql`
     insert into contact_distinct (contact_a, contact_b, agency_id, company_id, created_by, created_at)
     select least(x.id, ${keepId}::uuid), greatest(x.id, ${keepId}::uuid), agency_id, company_id, created_by, created_at
     from contact_distinct d,

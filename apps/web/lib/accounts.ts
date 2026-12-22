@@ -287,6 +287,19 @@ export function auditSentence(item: AuditItem): string {
       return `${who} alterou uma etiqueta`;
     case 'tag.delete':
       return `${who} excluiu a etiqueta ${s('name')}`;
+    // 64-tag-suggestions
+    case 'tag.suggestion_apply': {
+      const n = Number(d.contacts ?? 0);
+      return `${who} aplicou a etiqueta sugerida ${s('name')} em ${n} ${n === 1 ? 'contato' : 'contatos'}`;
+    }
+    case 'tag.suggestion_dismiss':
+      return `${who} descartou a etiqueta sugerida ${s('name')}`;
+    case 'tag.merge':
+      return `${who} juntou a etiqueta ${s('other')} em ${s('name')}`;
+    case 'tag.keep_apart':
+      return `${who} manteve separadas as etiquetas ${
+        Array.isArray(d.names) ? d.names.map(String).join(' e ') : ''
+      }`;
     case 'custom_field.create':
       return `${who} criou o campo ${s('label')}`;
     case 'custom_field.update':
