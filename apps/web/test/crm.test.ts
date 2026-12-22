@@ -3,12 +3,16 @@ import {
   activityText,
   changedFields,
   contactName,
+  crmErrorText,
+  exportFileName,
+  exportNotes,
   type FieldDef,
   fieldValueLabel,
   joinedText,
   keyFromLabel,
   phoneLabel,
   statusLabel,
+  webLink,
 } from '../lib/crm';
 
 // 08-crm presentation helpers (criteria 2, 8, 22, 24, 28, 30).
@@ -181,5 +185,54 @@ describe('joinedText (60-contact-merge criterion 1)', () => {
     expect(joinedText({ ...j, owner: 'Bia', loses: 'Ana' })).toBe(
       'As duas conversas do número Loja viram uma, com Bia. Ana deixa de atender.',
     );
+  });
+});
+
+describe('new field types (61-crm-tools criterion 17)', () => {
+  const def = (type: FieldDef['type'], options: string[] = []): FieldDef => ({
+    id: 'f',
+    key: 'k',
+    label: 'K',
+    type,
+    options,
+    position: 0,
+  });
+
+  it('shows amounts, lists and removed choices in words', () => {
+    expect(fieldValueLabel(def('money'), 1234.5).replace(/\s/g, ' ')).toBe('R$ 1.234,50');
+    expect(fieldValueLabel(def('multiselect', ['A', 'B']), ['A', 'C'])).toBe(
+      'A, C (opção removida)',
+    );
+    expect(fieldValueLabel(def('boolean'), 'Sim')).toBe('Sim');
+    expect(fieldValueLabel(def('multiselect', ['A']), undefined)).toBe('');
+  });
+
+  it('links only to web addresses', () => {
+    expect(webLink('https://a.com')).toBe('https://a.com');
+    for (const bad of ['javascript:alert(1)', 'data:text/html,x', '//a.com', 'a.com', 3, null]) {
+      expect(webLink(bad)).toBeNull();
+    }
+  });
+});
+
+describe('export (61-crm-tools criteria 8, 11)', () => {
+  it('names the file by company and day', () => {
+    const day = new Date(2026, 11, 2);
+    expect(exportFileName('Padaria São João', day)).toBe(
+      'contatos-padaria-sao-joao-2026-12-02.csv',
+    );
+    expect(exportFileName('🍞', day)).toBe('contatos-empresa-2026-12-02.csv');
+  });
+
+  it('says what the import cannot take back', () => {
+    expect(exportNotes(0, null)).toEqual([]);
+    expect(exportNotes(10_000, 5 * 1024 * 1024)).toHaveLength(1);
+    expect(exportNotes(10_001, null)).toHaveLength(2);
+    expect(exportNotes(10, 5 * 1024 * 1024 + 1)).toHaveLength(2);
+  });
+
+  it('explains a file with too many contacts by its limit', () => {
+    expect(crmErrorText('too_many_rows', { max: 50_000 })).toContain('mais de 50.000 contatos');
+    expect(crmErrorText('too_many_rows')).toContain('10.000 linhas');
   });
 });

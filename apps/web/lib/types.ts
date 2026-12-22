@@ -43,7 +43,13 @@ export interface ConversationItem {
   company: { id: string; name: string };
   number: { id: string; label: string };
   /** Null for a group conversation (24-wa-groups). */
-  contact: { id: string; name: string | null; phone: string | null } | null;
+  contact: {
+    id: string;
+    name: string | null;
+    phone: string | null;
+    /** Version of the WhatsApp photo (61-crm-tools criterion 13). */
+    photo?: string | null;
+  } | null;
   group: {
     id: string;
     subject: string | null;

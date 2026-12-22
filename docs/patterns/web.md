@@ -68,7 +68,8 @@ How the panel's code is put together; look, focus, keyboard and tooltips are in 
 ## Realtime on a screen
 
 Use `useRealtime(onEvent, onReconnect)` from `app/chrome.tsx` (one `EventSource` on
-`/api/events`, event name `change`, reopened with backoff after an error). Refetch by the event's
+`/api/events` for the whole page in `lib/realtime.ts`, event name `change`, reopened with backoff
+after an error; never open another one: over HTTP/1.1 a browser has six connections per host). Refetch by the event's
 `kind` and ids; events carry no data (AD-016). Pass `onReconnect` to refetch what may have
 changed while the stream was down.
 

@@ -312,6 +312,9 @@ option {
   font-weight: 600;
   letter-spacing: 0;
 }
+img.avatar.photo {
+  object-fit: cover;
+}
 .topbar > nav {
   display: grid;
   gap: 4px;

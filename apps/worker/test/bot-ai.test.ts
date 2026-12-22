@@ -753,7 +753,7 @@ describe('CRM tools in the worker (18-ai-tools S2)', () => {
       const res = toolResults(1);
       expect(res[0]).toBe('erro: valor inválido');
       expect(res[4]).toBe('erro: limite de negócios desta conversa atingido');
-      expect(res[5]).toBe('erro: valor inválido para Data de nascimento');
+      expect(res[5]).toBe('erro: valor inválido para Data de nascimento. Use uma data AAAA-MM-DD');
       expect(res[6]).toBe('erro: campo não disponível. Campos: Data de nascimento');
       const ds = await withSystem(owner.db, (tx) =>
         tx.select().from(schema.deals).where(eq(schema.deals.createdByRunId, job.runId)),

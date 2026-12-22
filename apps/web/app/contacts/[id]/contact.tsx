@@ -9,12 +9,15 @@ import { AiAutofillSwitch, BotSwitch } from '../../bots/switch';
 import { TopBar, useRealtime } from '../../chrome';
 import { ContactDeals } from '../../sales/deals';
 import { ConfirmButton, ErrorLine } from '../../ui';
-import { Avatar, Icon } from '../../visual';
+import { Icon } from '../../visual';
+import { ContactAvatar } from '../avatar';
 import { FieldsEditor } from '../fields';
 import { MergeButton } from '../merge';
+import { photoSrc, usePhotoCheck } from '../photo';
 import { TagEditor } from '../tags';
 import { Activity, ConversationHistory } from './history';
 import { PhoneLine } from './phone';
+import { StartConversation } from './start';
 
 /** The contact page (08-crm criteria 8-12, 28, 31). */
 export function ContactView({ me, id }: { me: Me; id: string }) {
@@ -189,6 +192,7 @@ function NameHeader({
   const [name, setName] = useState(contact.name ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  usePhotoCheck(contact.id);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -208,7 +212,7 @@ function NameHeader({
 
   return (
     <header className="contact-head">
-      <Avatar name={contactName(contact.name)} />
+      <ContactAvatar name={contactName(contact.name)} photo={photoSrc(contact)} />
       <div>
         {editing ? (
           <form className="inline" onSubmit={save} aria-label="Editar nome">
@@ -258,6 +262,7 @@ function NameHeader({
           {contact.company.name} ·{' '}
           {contact.onWhatsApp ? 'No WhatsApp' : 'Ainda não conversou pelo WhatsApp'}
         </p>
+        <StartConversation contact={contact} />
         {contact.canManage && <MergeButton contactId={contact.id} companyId={contact.company.id} />}
       </div>
     </header>

@@ -122,7 +122,10 @@ import { browserVoiceDeps, VoiceSession } from '../lib/voice';
 import { AttachmentList } from './attachment-list';
 import { useChatPresence } from './chat-presence';
 import { NumbersBanner, type RealtimeEvent, TopBar, useNumbers, useRealtime } from './chrome';
+import { ContactAvatar } from './contacts/avatar';
 import { ContactPanel } from './contacts/panel';
+import { photoSrc, usePhotoCheck } from './contacts/photo';
+import { useTags } from './contacts/tags';
 import { GroupPanel } from './group-panel';
 import { dialogOpen, placeOf, ShortcutsDialog, Tip } from './keys';
 import { useOwnTyping } from './own-typing';
@@ -130,7 +133,7 @@ import { usePhone } from './phone';
 import { QuickReplyList, QuickReplyPicker, useQuickReplies } from './quick-replies';
 import { ChatDeals } from './sales/chat-deals';
 import { Modal } from './ui';
-import { Avatar, Icon, QuietScene } from './visual';
+import { Icon, QuietScene } from './visual';
 
 /** What the inbox may ask the open conversation (refresh; whether Alt+↑/↓ may leave it). */
 type ChatHandle = {
@@ -274,6 +277,14 @@ export function Inbox({ me }: { me: Me }) {
   useEffect(() => {
     if (queuesLoaded) setQueue((f) => keepFilter(f, queues, companyId));
   }, [queues, queuesLoaded, companyId]);
+  // Tag filter (61-crm-tools criterion 12): a tag deleted, or of another company, filters no more
+  const [tagId, setTagId] = useState('');
+  const { tags } = useTags(companyId || null);
+  useEffect(() => {
+    if (tags) setTagId((t) => (tags.some((x) => x.id === t) ? t : ''));
+  }, [tags]);
+  // a group has no tag: its view does not offer the filter
+  const tag = view === 'groups' ? '' : tagId;
   async function toggleReceiving(on: boolean) {
     setSavingReceiving(true);
     setReceivingError(false);
@@ -292,10 +303,11 @@ export function Inbox({ me }: { me: Me }) {
       const p = new URLSearchParams({ view });
       if (companyId) p.set('companyId', companyId);
       if (queue) p.set('queue', queue);
+      if (tag) p.set('tagId', tag);
       if (cursor) p.set('cursor', cursor);
       return `/conversations?${p}`;
     },
-    [view, companyId, queue],
+    [view, companyId, queue, tag],
   );
 
   const loadList = useCallback(async () => {
@@ -446,6 +458,20 @@ export function Inbox({ me }: { me: Me }) {
                 ))}
               </select>
             )}
+            {view !== 'groups' && tags && tags.length > 0 && (
+              <select
+                aria-label="Etiqueta"
+                value={tagId}
+                onChange={(e) => setTagId(e.target.value)}
+              >
+                <option value="">Todas as etiquetas</option>
+                {tags.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {queueLabel(t, tags, me.companies)}
+                  </option>
+                ))}
+              </select>
+            )}
             {receivesByTurns(queues) && (
               <div className="receiving">
                 <Switch
@@ -489,7 +515,7 @@ export function Inbox({ me }: { me: Me }) {
                   }[view]
                 }
               </strong>
-              {view === 'all' && !companyId && !queue ? (
+              {view === 'all' && !companyId && !queue && !tag ? (
                 numbers?.length === 0 ? (
                   <a href="/numbers">Ver números de WhatsApp</a>
                 ) : (
@@ -502,6 +528,7 @@ export function Inbox({ me }: { me: Me }) {
                     setView('all');
                     setCompanyId('');
                     setQueue('');
+                    setTagId('');
                   }}
                 >
                   Ver todas as conversas
@@ -518,7 +545,7 @@ export function Inbox({ me }: { me: Me }) {
                     aria-current={c.id === selected}
                     onClick={() => setSelected(c.id)}
                   >
-                    <Avatar name={conversationLabel(c)} />
+                    <ContactAvatar name={conversationLabel(c)} photo={photoSrc(c.contact)} />
                     <span className="row1">
                       <span className="name">
                         {conversationLabel(c)}
@@ -920,6 +947,7 @@ function Chat({
   const fileInput = useRef<HTMLInputElement | null>(null);
 
   // The files of this conversation (59-inbox-media-v2): the list and the batch live in the outbox.
+  usePhotoCheck(detail?.contact?.id);
   const draft = useSyncExternalStore(
     outbox.subscribe,
     () => outbox.get(id),
@@ -1496,7 +1524,7 @@ function Chat({
           <Icon name="back" />
           <span className="sr">Conversas</span>
         </button>
-        <Avatar name={conversationLabel(detail)} />
+        <ContactAvatar name={conversationLabel(detail)} photo={photoSrc(detail.contact)} />
         <div className="contact">
           <h2>
             {conversationLabel(detail)}{' '}
