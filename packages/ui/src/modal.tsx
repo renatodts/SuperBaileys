@@ -42,7 +42,11 @@ export function Modal({ label, onClose, title, footer, size = 'normal', children
       ref={ref}
       aria-label={title ? undefined : label}
       aria-labelledby={title ? titleId : undefined}
-      onCancel={onClose}
+      onCancel={(e) => {
+        // `onClose` may refuse (a send is running): the owner removes the dialog, not the browser
+        e.preventDefault();
+        onClose();
+      }}
     >
       {title !== undefined && (
         <header className="modal-head">

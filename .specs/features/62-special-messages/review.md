@@ -28,3 +28,23 @@ the bubble, AI context of deleted messages.
 
 - the "copy failed" state of a button; live update of a vote count in the browser (the realtime event is the ordinary `message` one)
 - real WhatsApp payloads of menus and sign-in codes: self-hosting real-phone step
+
+# Review: special messages, release 2 (sending polls)
+
+**Verdict: changes needed in the dialog; no defect in the database, api or queue.** Fresh sub-agent, 2026-12-22, on c335031 (before the pull request). The dialog was driven in a browser with a stubbed api.
+
+## Findings and fix pass
+
+| #   | Severity | Finding                                                                           | Fix                                                                                        |
+| --- | -------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| 1   | high     | Enter in the empty answers box sent the poll while it was still being written     | Enter only walks the fields; only the button sends; browser test                           |
+| 2   | medium   | an answer of 70 characters made the dialog scroll sideways                        | one field per answer instead of chips; browser test with 100 characters                    |
+| 3   | medium   | closing during a send lost a new poll, or could send the same one twice           | the dialog stays while it sends, Esc included; the id of the same poll outlives it         |
+| 4   | medium   | chips dropped answers that differ only by accent or case                          | one field per answer; the comparison is exact                                              |
+| 5   | low      | a 13th answer was left out without a word                                         | no field beyond 12                                                                         |
+| 6   | low      | focus after a send went to the poll button                                        | the message box                                                                            |
+| 7   | low      | no tests for a refusal by the api, another owner, or an id already used by a text | added; the group rules are the ones every reply shares (`packages/db/test/groups.test.ts`) |
+
+Seen while testing, not part of this feature: `components.spec.ts` "reorders contact fields" failed twice in
+local full runs and passed 12 of 12 alone, on this branch and on `main`. It presses Space while the
+previous move is still being saved, and the list takes one move at a time.
