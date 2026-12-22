@@ -108,6 +108,7 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     sim.state.info.test = false;
     await toggle.click();
     await expect(connection.getByRole('alert')).toContainText('não é do mesmo ambiente');
+    await expect(connection.getByRole('status')).toContainText('não é do mesmo ambiente');
     await expect(toggle).not.toBeChecked();
     sim.reset();
     await connection.getByRole('button', { name: 'Testar conexão' }).click();
@@ -133,6 +134,11 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     const more = dialog.getByRole('button', { name: 'Um a mais de Camiseta básica (G)' });
     await more.click();
     await expect(more).toBeDisabled();
+    // the focus stays in the row when its button can no longer be pressed
+    await expect(
+      dialog.getByRole('button', { name: 'Um a menos de Camiseta básica (G)' }),
+    ).toBeFocused();
+    await expect(dialog.getByText(/2 × R\$\s?69,00 = R\$\s?138,00/)).toBeVisible();
     await dialog.getByRole('searchbox').fill('');
     await dialog.getByRole('button', { name: 'Adicionar Caneca de cerâmica (300 ml)' }).click();
     await dialog.getByLabel('Quantidade de Caneca de cerâmica (300 ml)').fill('3');
@@ -166,18 +172,52 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     await expect(page.locator('.deal-facts')).toContainText(money('303,00'));
     await expect(section.getByText(/Agora R\$/)).toHaveCount(0);
 
+    // the store is read once for the page, not again when the deal changes elsewhere (criterion 20)
+    await page.reload();
+    await expect(section.getByText('Só resta 1')).toBeVisible();
+    const reads = sim.requests.length;
+    const api = (path: string, method: 'PATCH' | 'PUT', data: object) =>
+      page.request.fetch(`/api/deals/${deal.id}${path}`, { method, headers: CSRF, data });
+    await api('', 'PATCH', { title: `${tag} renomeada` });
+    await expect(page.getByRole('heading', { name: `${tag} renomeada` })).toBeVisible();
+    expect(sim.requests.length).toBe(reads);
+
+    // somebody takes a product out while the dialog is open: what was picked stays (criterion 16)
+    await section.getByRole('button', { name: 'Escolher produtos' }).click();
+    await dialog.getByRole('button', { name: 'Adicionar Camiseta básica (M)' }).click();
+    const { products } = (await (await page.request.get(`/api/deals/${deal.id}`)).json()) as {
+      products: { items: { variantId: string; quantity: number; priceCents: number }[] };
+    };
+    const base = products.items.map(({ variantId, quantity, priceCents }) => ({
+      variantId,
+      quantity,
+      priceCents,
+    }));
+    const fewer = base.map(({ variantId, quantity }) => ({
+      variantId,
+      quantity: variantId === mug.variantId ? 2 : quantity,
+    }));
+    expect((await api('/items', 'PUT', { base, items: fewer })).status()).toBe(200);
+    await dialog.getByRole('button', { name: 'Salvar' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('Alguém mudou os produtos');
+    await expect(dialog.getByLabel('Quantidade de Camiseta básica (M)')).toHaveValue('1');
+    await expect(dialog.getByLabel('Quantidade de Caneca de cerâmica (300 ml)')).toHaveValue('2');
+    await dialog.getByRole('button', { name: 'Salvar' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('.deal-facts')).toContainText(money('313,00'));
+
     // the store is down: the deal stays, says why, and products can still go (criteria 17, 20)
     sim.state.fault = 503;
     await page.reload();
     await expect(section.getByText(/A loja está com problemas/)).toBeVisible();
-    await expect(section.getByRole('listitem')).toHaveCount(3);
+    await expect(section.getByRole('listitem')).toHaveCount(4);
     await section.getByRole('button', { name: 'Escolher produtos' }).click();
     await expect(dialog.getByText(/Ainda dá para tirar produtos/)).toBeVisible();
     await dialog.getByRole('button', { name: 'Um a menos de Camiseta básica (G)' }).click();
     await dialog.getByRole('button', { name: 'Remover Camiseta básica (G)' }).click();
     await dialog.getByRole('button', { name: 'Salvar' }).click();
-    await expect(section.getByRole('listitem')).toHaveCount(2);
-    await expect(page.locator('.deal-facts')).toContainText(money('165,00'));
+    await expect(section.getByRole('listitem')).toHaveCount(3);
+    await expect(page.locator('.deal-facts')).toContainText(money('175,00'));
 
     // a won deal keeps them and does not change them (criterion 19)
     await page.getByRole('button', { name: 'Ganho', exact: true }).click();

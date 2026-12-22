@@ -7,6 +7,7 @@ import {
   type StoreProduct,
   storeInfoSchema,
   storeProductsSchema,
+  storeVersionSchema,
 } from './contract.js';
 
 /** Largest answer of a store: some thousands of products. */
@@ -89,6 +90,10 @@ async function read<S extends z.ZodTypeAny>(
   } catch {
     return { ok: false, code: 'invalid_answer' };
   }
+  const version = storeVersionSchema.safeParse(json);
+  if (version.success && version.data.contract !== STORE_CONTRACT) {
+    return { ok: false, code: 'other_contract' };
+  }
   const parsed = schema.safeParse(json);
   return parsed.success ? { ok: true, data: parsed.data } : { ok: false, code: 'invalid_answer' };
 }
@@ -103,8 +108,6 @@ export async function readStore(store: StoreAccess, o: StoreClientOptions): Prom
     read(store, '/products', storeProductsSchema, o),
   ]);
   if (!info.ok) return info;
-  // before the products: a store of another version may write them in another way
-  if (info.data.contract !== STORE_CONTRACT) return { ok: false, code: 'other_contract' };
   if (info.data.test !== (o.mode === 'test')) return { ok: false, code: 'other_environment' };
   if (info.data.currency !== STORE_CURRENCY) return { ok: false, code: 'other_currency' };
   if (!list.ok) return list;

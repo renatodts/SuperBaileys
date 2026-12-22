@@ -6,6 +6,7 @@ import {
   type DealProduct,
   hasNewPrices,
   itemsTotal,
+  latestCatalog,
   maxUnits,
   movesStore,
   pickBody,
@@ -73,11 +74,16 @@ describe('the store page', () => {
   it('puts the last test in words (8, 9)', () => {
     expect(checkText(en, null)).toBe('Not tested yet.');
     const good = { at: '2026-12-22T12:00:00.000Z', code: null, name: 'Example' };
-    expect(checkText(en, good, { products: 1, test: true })).toMatch(
+    const now = { ok: true, name: 'Example', products: 1, test: true, view: saved } as const;
+    expect(checkText(en, good, now)).toMatch(
       /^Example answered with 1 product\. It is a test store\. Tested on /,
     );
-    expect(checkText(en, good, { products: 5, test: false })).toMatch(
+    expect(checkText(en, good, { ...now, products: 5, test: false })).toMatch(
       /^Example answered with 5 products\. Tested on /,
+    );
+    // the connection changed during the test: its answer is shown all the same (5)
+    expect(checkText(en, null, { ok: false, code: 'timeout', view: saved })).toBe(
+      storeFailureText(en, 'timeout'),
     );
     expect(checkText(pt, { ...good, code: 'unauthorized', name: null })).toMatch(/recusou a chave/);
   });
@@ -199,6 +205,18 @@ describe('the products of a deal', () => {
     });
   });
 
+  it('says nothing about a product priced after the store was read (20)', () => {
+    const c = catalog(product('a', { priceCents: 1200 }));
+    const later = { pricedAt: '2026-12-22T12:00:01.000Z' };
+    expect(productMarks(en, item('a', later), c)).toEqual([]);
+    expect(productMarks(en, item('new', later), c)).toEqual([]);
+    expect(hasNewPrices([item('a', later)], c)).toBe(false);
+    const newer = { ...c, readAt: '2026-12-22T12:00:05.000Z' };
+    expect(latestCatalog(newer, c)).toBe(newer);
+    expect(latestCatalog(c, newer)).toBe(newer);
+    expect(latestCatalog(null, c)).toBe(c);
+  });
+
   it('puts stock and the age of the prices in words (13, 20)', () => {
     expect(stockText(en, product('a'))).toBe('');
     expect(stockText(en, product('a', { available: 1 }))).toBe('1 left');
@@ -262,6 +280,9 @@ describe('the history (7, 19)', () => {
     );
     expect(text('store.update', { changed: ['baseUrl', 'feedKey'], turnedOff: true })).toBe(
       'Ana changed the store (address, Our read key), which was turned off',
+    );
+    expect(text('store.update', { changed: ['baseUrl'], cleared: ['feedKey'] })).toBe(
+      'Ana changed the store (address; Our read key cleared)',
     );
   });
 });

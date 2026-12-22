@@ -54,6 +54,7 @@ const storeBody = z
   })
   .strict();
 const newStore = storeBody.extend({ companyId: uuid }).strict();
+const storePatch = storeBody.partial({ baseUrl: true }).strict();
 const listQuery = z.object({ companyId: uuid });
 const activeBody = z.object({ active: z.boolean() }).strict();
 const variantId = z.string().min(1).max(200);
@@ -137,7 +138,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
   app.patch(
     '/stores/:id',
     authed(async (req, _reply, auth) => {
-      const input = parse(storeBody, req.body);
+      const input = parse(storePatch, req.body);
       const id = idParam(req);
       const a = actorOf(auth);
       const { view, companyId } = await scoped(auth, async (tx) => ({

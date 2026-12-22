@@ -1,12 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ApiError, api } from '../../../lib/client';
 import type { Translate } from '../../../lib/i18n';
 import { type DealDetail, moneyLabel } from '../../../lib/sales';
 import {
   hasNewPrices,
   itemsTotal,
+  latestCatalog,
   maxUnits,
   pickBody,
   pickRows,
@@ -38,7 +40,10 @@ const readCatalog = (dealId: string) => api<StoreCatalog>(`/deals/${dealId}/stor
 export function ProductsSection({ deal, reload }: { deal: DealDetail; reload: () => void }) {
   const tr = useT();
   const { store, items } = deal.products;
-  const [catalog, setCatalog] = useState<StoreCatalog | null>(null);
+  const [read, setRead] = useState<StoreCatalog | null>(null);
+  const setCatalog = useCallback((c: StoreCatalog) => setRead((a) => latestCatalog(a, c)), []);
+  // nothing to compare with once the store is off
+  const catalog = store ? read : null;
   const [unread, setUnread] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,27 +59,28 @@ export function ProductsSection({ deal, reload }: { deal: DealDetail; reload: ()
     readCatalog(deal.id)
       .then(setCatalog)
       .catch((err) => setUnread(errorOf(tr, err)));
-  }, [compares, deal.id, tr]);
+  }, [compares, deal.id, tr, setCatalog]);
 
   if (!store && items.length === 0) return null;
 
   async function updatePrices(seen: StoreCatalog) {
     setBusy(true);
     setError(null);
+    let again = true;
     try {
       await api(`/deals/${deal.id}/items`, { method: 'PUT', body: refreshBody(items, seen) });
     } catch (err) {
       setError(errorOf(tr, err));
-      // the prices on screen are old: show the ones there are now
-      if (reasonOf(err) === 'price_changed') {
-        await readCatalog(deal.id)
-          .then(setCatalog)
-          .catch(() => undefined);
-      }
-    } finally {
-      setBusy(false);
-      reload();
+      again = reasonOf(err) === 'price_changed';
     }
+    // the marks and prices on screen are of before the save: show the ones there are now
+    if (again) {
+      await readCatalog(deal.id)
+        .then(setCatalog)
+        .catch(() => undefined);
+    }
+    setBusy(false);
+    reload();
   }
 
   return (
@@ -192,6 +198,16 @@ function PickDialog({
     }),
   );
   const pick = (variantId: string, n: number) => setPicked((p) => ({ ...p, [variantId]: n }));
+  const search = useRef<HTMLInputElement>(null);
+  /** A button may go or be disabled by its own click: the focus stays in the row (criterion 14). */
+  function press(e: React.MouseEvent<HTMLButtonElement>, variantId: string, n: number) {
+    const button = e.currentTarget;
+    const row = button.closest('li');
+    flushSync(() => pick(variantId, n));
+    if (button.isConnected && !button.disabled) return;
+    const left = [...(row?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
+    (left.at(-1) ?? search.current)?.focus();
+  }
 
   async function save() {
     if (saving) return;
@@ -252,6 +268,7 @@ function PickDialog({
           )}
           {rows.length > 0 && (
             <input
+              ref={search}
               type="search"
               aria-label={tr('store.search')}
               placeholder={tr('store.search')}
@@ -274,7 +291,9 @@ function PickDialog({
                   <div className="product-name">
                     <span>{name}</span>
                     <span className="muted">
-                      {moneyLabel(tr, rowPrice(r, units))}
+                      {units > 0
+                        ? `${units} × ${moneyLabel(tr, rowPrice(r, units))} = ${moneyLabel(tr, units * rowPrice(r, units))}`
+                        : moneyLabel(tr, rowPrice(r, units))}
                       {stock && ` · ${stock}`}
                     </span>
                   </div>
@@ -283,7 +302,7 @@ function PickDialog({
                       type="button"
                       aria-label={tr('store.addName', { name })}
                       disabled={saving || max < 1}
-                      onClick={() => pick(r.variantId, 1)}
+                      onClick={(e) => press(e, r.variantId, 1)}
                     >
                       {tr('store.add')}
                     </button>
@@ -294,6 +313,7 @@ function PickDialog({
                       max={max}
                       disabled={saving}
                       onChange={(n) => pick(r.variantId, n)}
+                      onPress={(e, n) => press(e, r.variantId, n)}
                     />
                   )}
                 </li>
@@ -321,12 +341,14 @@ function Units({
   max,
   disabled,
   onChange,
+  onPress,
 }: {
   name: string;
   units: number;
   max: number;
   disabled: boolean;
   onChange: (n: number) => void;
+  onPress: (e: React.MouseEvent<HTMLButtonElement>, n: number) => void;
 }) {
   const tr = useT();
   // what is being typed, also empty for a moment
@@ -337,7 +359,7 @@ function Units({
         type="button"
         aria-label={units === 1 ? tr('store.remove', { name }) : tr('store.less', { name })}
         disabled={disabled}
-        onClick={() => onChange(units - 1)}
+        onClick={(e) => onPress(e, units - 1)}
       >
         −
       </button>
@@ -357,7 +379,7 @@ function Units({
         type="button"
         aria-label={tr('store.more', { name })}
         disabled={disabled || units >= max}
-        onClick={() => onChange(units + 1)}
+        onClick={(e) => onPress(e, units + 1)}
       >
         +
       </button>

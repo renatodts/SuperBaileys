@@ -91,6 +91,13 @@ describe('readStore', () => {
     expect(live).toEqual({ ok: false, code: 'other_environment' });
     sim.state.info.contract = '2';
     expect(await read()).toEqual({ ok: false, code: 'other_contract' });
+    // also when that version writes the rest in another way
+    sim.state.info = { contract: '2', shop: 'x' } as unknown as typeof sim.state.info;
+    expect(await read()).toEqual({ ok: false, code: 'other_contract' });
+    sim.reset();
+    // what a database text cannot hold
+    sim.state.info.name = 'a\u0000b';
+    expect(await read()).toEqual({ ok: false, code: 'invalid_answer' });
     sim.reset();
     sim.state.info.currency = 'USD';
     expect(await read()).toEqual({ ok: false, code: 'other_currency' });
