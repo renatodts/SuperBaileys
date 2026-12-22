@@ -1,8 +1,8 @@
 # Lightweight checks for every pull request, whatever its base branch (AD-002, AD-042):
 # main, a release or hotfix branch, or the parent branch of a stacked PR. Fork PRs run here too.
 # Uses `pull_request`, never `pull_request_target`: contributor code runs with a read-only token,
-# no secrets, no environment and no persisted Git credentials. The full suite and the production
-# deploy stay in ci.yml, which runs only on main.
+# no secrets, no environment and no persisted Git credentials. The full suite and the
+# deploys stay in ci.yml, which runs on main and on version tags (AD-085).
 name: Pull request
 on:
   pull_request:
