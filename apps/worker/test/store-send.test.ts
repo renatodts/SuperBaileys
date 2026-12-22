@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   createDb,
   createSecretCipher,
@@ -491,6 +491,70 @@ describe('the contacts who bought (72-store-contacts S3)', () => {
   });
 });
 
+describe('what became of the messages a store asked for (78-store-messages 8)', () => {
+  const requestId = '00000000-0000-4000-8000-000000000001';
+  /** One that already ended, with nobody told. */
+  const ended = (over: Partial<typeof schema.storeMessages.$inferInsert> = {}) =>
+    asOwner(async (tx) => {
+      await tx.insert(schema.storeMessages).values({
+        agencyId: id.agency,
+        companyId: id.x,
+        storeId,
+        requestId,
+        chatMessageId: randomUUID(),
+        purpose: 'other',
+        requestedBy: 'Bia',
+        status: 'failed',
+        error: 'expired',
+        version: 2,
+        nextAt: new Date(0),
+        expiresAt: new Date(),
+        ...over,
+      });
+    });
+  const tell = (since: Date | null) =>
+    asOwner((tx) =>
+      tx
+        .update(schema.stores)
+        .set({ tellMessagesSince: since })
+        .where(eq(schema.stores.id, storeId)),
+    );
+  const again = () => asOwner((tx) => tx.update(schema.storeMessages).set({ nextAt: new Date(0) }));
+
+  it('is told once, only with the switch on, also while won deals are not sent', async () => {
+    await inAgency((tx) => endSending(tx, admin, storeId));
+    await ended();
+    expect((await sweep()).sent).toBe(0);
+    await tell(new Date(Date.now() - 60_000));
+    expect(await sweep()).toEqual({ sent: 1, refused: 0, failed: 0 });
+    expect(sim.messages.get(requestId)).toEqual({ status: 'failed', error: 'expired' });
+    await again();
+    expect((await sweep()).sent).toBe(0);
+    const { items } = await inAgency((tx) => listStoreEvents(tx, admin, id.x));
+    expect(items[0]).toMatchObject({ type: 'message.changed', direction: 'out', result: 'done' });
+  });
+
+  it('is tried again when the store fails, and can be asked for by hand', async () => {
+    await tell(new Date(Date.now() - 60_000));
+    await ended();
+    sim.state.fault = 500;
+    await sweep();
+    sim.state.fault = 'none';
+    await free();
+    await again();
+    expect((await sweep()).sent).toBe(1);
+    expect(sim.messages.size).toBe(1);
+  });
+
+  it('too many of them do not make the store wait', async () => {
+    await tell(new Date(Date.now() - 60_000));
+    await ended();
+    sim.state.messageFault = 429;
+    expect((await sweep()).failed).toBe(1);
+    expect((await storeRow())?.holdUntil).toBeNull();
+  });
+});
+
 describe('the queue', () => {
   it('a hint sends at once, and one scheduler sweeps (11)', async () => {
     const quiet = { ...options, everyMs: 3_600_000 };
@@ -505,4 +569,49 @@ describe('the queue', () => {
     await q.close();
     expect(await asOwner((tx) => tx.execute(sql`select 1 from deal_sales`))).toHaveLength(1);
   });
+});
+
+it('tells again who has a conversation when the store calls another domain (77 criterion 3)', async () => {
+  const [pipelineId, stageId, contactId] = id.stage[id.x] as [string, string, string];
+  const of = { agencyId: id.agency, companyId: id.x };
+  await asOwner(async (tx) => {
+    const [n] = await tx
+      .insert(schema.waNumbers)
+      .values({ ...of, label: 'N' })
+      .returning();
+    await tx.insert(schema.conversations).values({ ...of, waNumberId: n?.id as string, contactId });
+    const [d] = await tx
+      .insert(schema.deals)
+      .values({
+        ...of,
+        contactId,
+        pipelineId,
+        stageId,
+        title: 'D',
+        status: 'won',
+        closedAt: new Date(),
+      })
+      .returning();
+    await tx.insert(schema.dealItems).values({
+      ...of,
+      dealId: d?.id as string,
+      storeId,
+      variantId: SHIRT?.variantId as string,
+      name: 'Shirt',
+      priceCents: 1000,
+      quantity: 1,
+      position: 0,
+      pricedAt: new Date(),
+    });
+  });
+  const urls = () =>
+    sim.events
+      .filter((e) => e.type === 'contact.changed')
+      .map((e) => (e.data as { conversationUrl?: string | null }).conversationUrl);
+  await sweep();
+  expect(urls()).toEqual([null]);
+  await asOwner((tx) => tx.update(schema.stores).set({ panelHeard: 'https://panel.example' }));
+  await sweep();
+  await sweep();
+  expect(urls()).toEqual([null, `https://panel.example/c/${contactId}`]);
 });

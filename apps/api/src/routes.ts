@@ -136,6 +136,8 @@ export interface InboxDeps {
   queueTimeoutMs?: number;
   /** How long a person waits for WhatsApp to answer the api (61-crm-tools); shorter in tests. */
   askWaitMs?: number;
+  /** Tests only: how long the store waits for what became of a message it asked for. */
+  answerByMs?: number;
   /** S3 and ffmpeg for inbox media (04-inbox-media); absent in tests that do not need them. */
   media?: MediaDeps;
   /** Agency domains (52-agency-domains): `CUSTOM_DOMAIN_TARGET`, and the network in tests. */
@@ -309,7 +311,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       await recordFailure(redis, ip, email);
       return reply.code(401).send({ error: 'invalid_credentials' });
     }
-    // 06-white-label criterion 18, 78-company-brand 6: on a domain only its people get in, with
+    // 06-white-label criterion 18, 80-company-brand 6: on a domain only its people get in, with
     // the same answer as a wrong password for everyone else.
     const r = await requestAccess(db, req, user, null);
     if (!r) {
@@ -994,6 +996,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       hintCheck,
       db,
       log: app.log,
+      queuePrefix: deps.queuePrefix,
+      answerByMs: deps.answerByMs,
       ...deps.store,
     });
   }

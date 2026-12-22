@@ -9,7 +9,7 @@ import { ConfirmButton, ErrorLine, Hint, useRunner } from '../ui';
 import { DomainCard } from './domain-card';
 import { useSettings } from './parts';
 
-// Brand and domain (06-white-label, 78-company-brand; 79-settings-page criterion 15): of the picked
+// Brand and domain (06-white-label, 80-company-brand; 82-settings-page criterion 15): of the picked
 // company or, for a master, the agency's default (`companyId` null).
 
 interface BrandingSettings {
@@ -107,7 +107,7 @@ function BrandForm({
   }
 
   const own = !!(settings.appName || settings.color || (companyId && settings.logoUrl));
-  // name and logo go together (AD-098): a company with neither shows the agency's
+  // name and logo go together (AD-100): a company with neither shows the agency's
   const agencyLogo = appName.trim() ? null : settings.inherited.logoUrl;
   const preview: Look = {
     ...DEFAULT_BRAND,

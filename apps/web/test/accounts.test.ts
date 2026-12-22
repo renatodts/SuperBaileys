@@ -55,6 +55,10 @@ describe('account wording (05-accounts)', () => {
   it('links and the login return path (criterion 26)', () => {
     expect(inviteLink('https://painel.x', 'abc')).toBe('https://painel.x/invite/abc');
     expect(safeNext('/invite/abc_DEF-1')).toBe('/invite/abc_DEF-1');
+    const link = '/c/5b8f3c52-6a1e-4a55-8f1b-0b6f2f3c9f11';
+    expect(safeNext(link)).toBe(link);
+    expect(safeNext(`/${link}`)).toBe('/');
+    expect(safeNext(`${link}/../../admin`)).toBe('/');
     expect(safeNext('https://evil.com')).toBe('/');
     expect(safeNext('//evil.com/invite/x')).toBe('/');
     expect(safeNext(null)).toBe('/');

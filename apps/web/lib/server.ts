@@ -24,15 +24,20 @@ const fetchMe = cache(async (): Promise<Response | null> => {
   });
 });
 
-/** Server-side: the logged-in user, or a redirect to /login (criterion 14). */
-export async function requireMe(): Promise<Me> {
+/**
+ * Server-side: the logged-in user, or a redirect to /login (criterion 14). `back` is where signing in
+ * returns to; only what `safeNext` accepts works.
+ */
+export async function requireMe(back?: string): Promise<Me> {
   let res: Response | null;
   try {
     res = await fetchMe();
   } catch {
     throw new Error('api unreachable');
   }
-  if (!res || res.status === 401) redirect('/login');
+  if (!res || res.status === 401) {
+    redirect(back ? `/login?next=${encodeURIComponent(back)}` : '/login');
+  }
   if (!res.ok) throw new Error(`api answered ${res.status}`);
   // a copy: the layout reads the same answer for the language
   return (await res.clone().json()) as Me;

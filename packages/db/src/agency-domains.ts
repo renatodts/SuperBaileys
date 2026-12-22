@@ -19,7 +19,7 @@ import { auditLog } from './schema.js';
 // An agency's own domain from the panel (52-agency-domains, AD-067). `agencies.domain` stays the
 // host that pins the agency (AD-026); a claim lives beside it in `agencies.domain_setup` and
 // becomes that domain only with the TXT proof, the right address and a working HTTPS. A company has
-// the same two columns and the same rules (78-company-brand, AD-098).
+// the same two columns and the same rules (80-company-brand, AD-100).
 
 export const TXT_LABEL = '_superbaileys';
 /** How long a verified claim may be without HTTPS before it counts as an error (criterion 10). */

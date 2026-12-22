@@ -142,6 +142,12 @@ export function SaleSection({
       )}
       {sale && (
         <>
+          {sale.asked.created && (
+            <p className="sale-muted">{tr('storeSales.askedBy', { name: sale.asked.created })}</p>
+          )}
+          {sale.asked.lost && (
+            <p className="sale-muted">{tr('storeSales.lostBy', { name: sale.asked.lost })}</p>
+          )}
           <div role="status">
             {saleLines(tr, sale, products.items).map((l) => (
               <p key={l.key} className={l.tone && `sale-${l.tone}`}>

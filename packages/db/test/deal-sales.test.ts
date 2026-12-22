@@ -626,7 +626,13 @@ describe('the queue (S3)', () => {
       data: {
         id: dealId,
         version: 1,
-        contact: { id: other, name: 'Lu', whatsapp: '5511988887777', email: null },
+        contact: {
+          id: other,
+          name: 'Lu',
+          whatsapp: '5511988887777',
+          email: null,
+          conversationUrl: null,
+        },
         items: [
           { variantId: 'b', quantity: 1 },
           { variantId: 'a', quantity: 2 },
@@ -634,6 +640,7 @@ describe('the queue (S3)', () => {
         discountCents: 100,
         shippingCents: 0,
         received: true,
+        renewedAt: null,
         receivedCents: 2900,
       },
     });

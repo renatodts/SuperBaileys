@@ -1,4 +1,4 @@
-// The settings page (79-settings-page, AD-099): its categories, who sees each one, and where the old
+// The settings page (82-settings-page, AD-102): its categories, who sees each one, and where the old
 // addresses go. Pure, so the tests reach them; the api refuses on its own.
 
 import type { Translate } from './i18n';

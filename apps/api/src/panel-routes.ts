@@ -11,8 +11,8 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Auth } from './session.js';
 
-// Brand and domain have the same routes for the agency and for each company (78-company-brand,
-// AD-098): the address says whose they are.
+// Brand and domain have the same routes for the agency and for each company (80-company-brand,
+// AD-100): the address says whose they are.
 
 export const PANEL_BASES = ['/account', '/account/companies/:id'] as const;
 

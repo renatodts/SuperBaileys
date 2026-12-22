@@ -16,7 +16,7 @@ import { AddButton, Rows } from './parts';
 const errorOf = (tr: Translate, err: unknown) =>
   quickReplyErrorText(tr, err instanceof ApiError ? err.code : undefined);
 
-/** Service › Quick replies (57-inbox-replies criterion 5, 79-settings-page criterion 14). */
+/** Service › Quick replies (57-inbox-replies criterion 5, 82-settings-page criterion 14). */
 export function QuickRepliesAdmin({ companyId }: { companyId: string }) {
   const tr = useT();
   const [list, setList] = useState<QuickReply[] | null>(null);

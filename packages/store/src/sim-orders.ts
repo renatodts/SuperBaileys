@@ -106,12 +106,50 @@ export function orderOfSale(
 }
 
 export interface SendOptions {
+  /** What a proxy in front of the panel adds. */
+  headers?: Record<string, string>;
   secret?: string;
   /** The same id is the same message, sent again. */
   id?: string;
   at?: Date;
+  /** When somebody clicked, in the body; the same in every attempt. */
+  askedAt?: Date;
   type?: string;
 }
+
+/** `data` of `message.requested` as somebody of the store asks it (78-store-messages). */
+export const newMessage = (over: Record<string, unknown> = {}) => ({
+  requestId: crypto.randomUUID(),
+  contact: { id: null, name: 'Marina Site', whatsapp: '5548988887777' },
+  text: 'Oi, Marina! O seu pedido já pode ser retirado.',
+  purpose: 'pickup',
+  saleId: null,
+  orderNumber: 5001,
+  requestedBy: 'Bia',
+  requestedById: 'user_1',
+  ...over,
+});
+
+/** `data` of `sale.requested` as somebody of the store asks it (79-store-sales). */
+export const newSale = (over: Record<string, unknown> = {}) => ({
+  requestId: crypto.randomUUID(),
+  saleId: null,
+  saleVersion: null,
+  contact: {
+    id: null,
+    name: 'Marina Site',
+    whatsapp: '5548988887777',
+    email: 'marina@site.example',
+  },
+  items: [{ variantId: '11111111-1111-4111-8111-111111111111', quantity: 1 }],
+  discountCents: 0,
+  shippingCents: null,
+  received: false,
+  receivedCents: null,
+  requestedBy: 'Bia',
+  requestedById: 'user_1',
+  ...over,
+});
 
 /** Tells `to` (the address on the store page) about an order, or about anything else. */
 export async function sendOrder(
@@ -124,7 +162,7 @@ export async function sendOrder(
   const timestamp = Math.floor(at.getTime() / 1000);
   const body = JSON.stringify({
     type: o.type ?? 'order.changed',
-    timestamp: at.toISOString(),
+    timestamp: (o.askedAt ?? at).toISOString(),
     data,
   });
   const res = await fetch(to, {
@@ -135,6 +173,7 @@ export async function sendOrder(
       'webhook-id': id,
       'webhook-timestamp': String(timestamp),
       'webhook-signature': signMessage(o.secret ?? SIM_RECEIVE_SECRET, id, timestamp, body),
+      ...o.headers,
     },
     body,
   });

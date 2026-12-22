@@ -35,7 +35,7 @@ import {
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
-// 78-company-brand: the brand and domain of a company, with the agency's as the default.
+// 80-company-brand: the brand and domain of a company, with the agency's as the default.
 
 let tdb: TestDatabase;
 let owner: DbHandle;

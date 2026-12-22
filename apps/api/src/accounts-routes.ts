@@ -429,7 +429,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
 
   // ---------------------------------------------------------------- invitations (S5)
 
-  // 06-white-label criterion 18b, 78-company-brand 8: on a domain, an invitation of another agency
+  // 06-white-label criterion 18b, 80-company-brand 8: on a domain, an invitation of another agency
   // or company (or of a master, on a company's) is not found.
   const pinnedOk = (pin: PanelPin | null, view: InvitationView) => {
     if (
@@ -458,7 +458,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     pinnedOk(pin, view);
     // criterion 23: the invite page shows the brand of who invites
     // `passwordHere`: signing in on this domain comes only after accepting, so the page asks for the
-    // password of an account that exists (break H3 of 78)
+    // password of an account that exists (break H3 of 80)
     return { ...view, brand: await brandOfPanel(db, view), passwordHere: pin !== null };
   });
 

@@ -23,6 +23,7 @@ import { startBotHooksWorker } from './bot-hooks.js';
 import { startBotHttpWorker } from './bot-http.js';
 import { mcpTurnOptions } from './bot-mcp.js';
 import { createAudioToMp3 } from './ffmpeg.js';
+import { createPhotoReader } from './images.js';
 import { startInboxDistributeWorker } from './inbox-distribute.js';
 import { startStoreCheckWorker } from './store-check.js';
 import { startStoreSendWorker } from './store-send.js';
@@ -81,6 +82,26 @@ runMain(logger, async () => {
     });
   }
 
+  // Files of the messages: photos for the AI (76-ai-vision) and audios to transcribe (27).
+  const { S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY } = config;
+  const store: MediaStore =
+    S3_ENDPOINT && S3_BUCKET && S3_ACCESS_KEY && S3_SECRET_KEY
+      ? s3MediaStore(
+          createS3({
+            endpoint: S3_ENDPOINT,
+            region: config.S3_REGION ?? 'us-east-1',
+            accessKey: S3_ACCESS_KEY,
+            secretKey: S3_SECRET_KEY,
+          }),
+          S3_BUCKET,
+        )
+      : { put: async () => undefined, get: async () => null, delete: async () => undefined };
+  if (!S3_ENDPOINT || !S3_BUCKET || !S3_ACCESS_KEY || !S3_SECRET_KEY) {
+    logger.warn(
+      'S3 is not configured: transcriptions fail as media_not_stored, the AI sees no photo',
+    );
+  }
+
   // "Chat com IA" turns (16-ai-step): ids, outcome codes and token counts only (criterion 22).
   const aiWorker = startBotAiWorker(db.db, {
     redis,
@@ -88,6 +109,7 @@ runMain(logger, async () => {
     realtime: redisRealtime(redis),
     cipher: createSecretCipher(config.APP_SECRET, 'ai_connections/v1'),
     client: createBotAiClient(config.AI_PRIVATE_HOSTS, config.AI_TIMEOUT_MS),
+    readPhoto: createPhotoReader(store),
     // 18-ai-tools: the CRM tools run on the db; pages and search reach out through the guard
     tools: webTools({
       redis,
@@ -228,22 +250,6 @@ runMain(logger, async () => {
   );
 
   // Audio transcription (27-audio-transcription): ids, codes, seconds and durations only (criterion 22).
-  const { S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY } = config;
-  const store: MediaStore =
-    S3_ENDPOINT && S3_BUCKET && S3_ACCESS_KEY && S3_SECRET_KEY
-      ? s3MediaStore(
-          createS3({
-            endpoint: S3_ENDPOINT,
-            region: config.S3_REGION ?? 'us-east-1',
-            accessKey: S3_ACCESS_KEY,
-            secretKey: S3_SECRET_KEY,
-          }),
-          S3_BUCKET,
-        )
-      : { put: async () => undefined, get: async () => null, delete: async () => undefined };
-  if (!S3_ENDPOINT || !S3_BUCKET || !S3_ACCESS_KEY || !S3_SECRET_KEY) {
-    logger.warn('S3 is not configured: transcriptions fail as media_not_stored');
-  }
   const transcribeWorker = startTranscribeWorker(db.db, {
     redis,
     realtime: redisRealtime(redis),

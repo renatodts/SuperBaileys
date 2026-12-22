@@ -12,6 +12,7 @@ import {
   type ContactEvent,
   contactEventAnswerSchema,
   isLink,
+  type MessageEvent,
   refusalSchema,
   type SaleEvent,
   type StoreSale,
@@ -111,7 +112,7 @@ function failed(a: HttpAnswer): SendFailed {
 function post(
   store: { baseUrl: string; sendSecret: string },
   messageId: string,
-  event: SaleEvent | ContactEvent,
+  event: SaleEvent | ContactEvent | MessageEvent,
   o: StoreClientOptions,
   now: Date,
 ): Promise<HttpAnswer> {
@@ -164,11 +165,14 @@ export async function sendSaleEvent(
   return { ok: true, applied, sale: good };
 }
 
-/** Tells the store about somebody who bought (72-store-contacts S3). */
+/**
+ * Tells the store about somebody who bought (72-store-contacts S3), or what became of a message it asked
+ * for (78-store-messages).
+ */
 export async function sendContactEvent(
   store: { baseUrl: string; sendSecret: string },
   messageId: string,
-  event: ContactEvent,
+  event: ContactEvent | MessageEvent,
   o: StoreClientOptions,
   now = new Date(),
 ): Promise<ContactSent> {

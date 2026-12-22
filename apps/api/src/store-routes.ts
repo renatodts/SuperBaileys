@@ -24,6 +24,7 @@ import {
   turnStoreOff,
   turnStoreOn,
   updateStore,
+  updateStoreMessageRules,
   updateStoreRules,
 } from '@superbaileys/db';
 import { readStore, type StoreMode, type StoreRead } from '@superbaileys/store';
@@ -97,6 +98,14 @@ const rulesBody = z
   })
   .partial()
   .strict();
+const messagesBody = z
+  .object({
+    defaultNumberId: uuid.nullable(),
+    testNumbers: z.array(z.string().max(40)).max(200),
+    tellMessages: z.boolean(),
+  })
+  .partial()
+  .strict();
 const sendingBody = z.object({ sending: z.boolean() }).strict();
 const terms = z
   .object({
@@ -161,6 +170,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
         const store = await getStore(tx, actorOf(auth), companyId);
         return {
           store,
+          mode: c.mode,
           queue: store && (await storeQueue(tx, store.id)),
           contacts: store && (await contactsOfStore(tx, store.id)),
           orders: store && (await ordersStatus(tx, actorOf(auth), companyId)),
@@ -245,6 +255,22 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
       const id = idParam(req);
       const { view, companyId } = await scoped(auth, async (tx) => ({
         view: await updateStoreRules(tx, a, id, input),
+        companyId: (await storeToTest(tx, a, cipher, id)).companyId,
+      }));
+      await storeChanged(a.agencyId, companyId);
+      return view;
+    }),
+  );
+
+  // what the store's panel may ask (78-store-messages)
+  app.patch(
+    '/stores/:id/messages',
+    authed(async (req, _reply, auth) => {
+      const input = parse(messagesBody, req.body);
+      const a = actorOf(auth);
+      const id = idParam(req);
+      const { view, companyId } = await scoped(auth, async (tx) => ({
+        view: await updateStoreMessageRules(tx, a, cipher, id, input),
         companyId: (await storeToTest(tx, a, cipher, id)).companyId,
       }));
       await storeChanged(a.agencyId, companyId);

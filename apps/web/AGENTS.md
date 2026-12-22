@@ -9,7 +9,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/<route>/page.tsx` - routes: `/` (inbox), `/contacts`, `/sales` (and `fields`, `store`, `orders`), `/bots` (and `ai`,
   `connections`, `credentials`, `skills`, `knowledge`, `mcp`, `reports`, `transcription`), `/numbers`, `/settings/[section]`, `/status`, `/setup`,
   `/login`, `/invite/[token]`, `/reset/[token]`
-- `app/settings/` - the settings page (AD-099): `settings.tsx` is the shell and its `TABS`, `parts.tsx` what the tabs
+- `app/settings/` - the settings page (AD-102): `settings.tsx` is the shell and its `TABS`, `parts.tsx` what the tabs
   share (`useSettings`, `Rows`, `TabAction`); the categories in `lib/settings.ts`. A new one is an entry in each.
   `/team`, `/admin` and `/profile` only redirect to it
 - `app/api/[...path]/route.ts` - the proxy to `API_INTERNAL_URL` (AD-017)
@@ -22,6 +22,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/attachment-list.tsx` - the files to send; rules in `lib/attachments.ts`, the batch in `lib/outbox.ts` (AD-077)
 - `app/special-card.tsx` - menus, codes, polls and contact cards in a bubble; rules in `lib/special.ts` (AD-081); `app/poll-dialog.tsx` - sending a poll, rules in `lib/poll.ts`
 - `app/sales/funnels.tsx` - the company's funnels: read, picked, remembered and managed (AD-082)
+- `app/c/[id]/` - the address a store keeps for a contact: opens the latest conversation (AD-097)
 - `app/sales/store/` - the company's online store; `app/sales/[id]/products.tsx` - its products on a deal; rules and texts in `lib/store.ts` (AD-088) and, for its contacts, `lib/store-contacts.ts` (AD-092); its events and check in `lib/store-events.ts` (AD-093)
 - `app/sales/[id]/sale.tsx` and `terms.tsx` - a won deal in the store, its link, discount and shipping; texts in `lib/sale.ts` (AD-089)
 - `app/sales/orders.tsx` - the store's orders, read by the conversation, the contact, the deal and `/sales/orders`; texts in `lib/orders.ts` (AD-090)
@@ -38,8 +39,8 @@ through the api (`lib/server.ts`); client components call the api through the `/
   shortcuts only in `lib/shortcuts.ts`, tooltips via `Tip`, tokens from `base.css`
 - AD-017 - the browser talks only to `/api`; `api()` sends `x-sb-csrf: 1`
 - AD-016 - realtime: listen to `/api/events`, refetch on the event's ids
-- AD-026, AD-098 - white-label: brand from the host, then from the only company of who is signed in
-- AD-099 - what a person configures goes in a category of Settings, one company at a time
+- AD-026, AD-100 - white-label: brand from the host, then from the only company of who is signed in
+- AD-102 - what a person configures goes in a category of Settings, one company at a time
 - AD-054 - shared components come from `packages/ui`; phone navigation is the drawer
 - Index and full text: [decisions](../../docs/decisions.md)
 

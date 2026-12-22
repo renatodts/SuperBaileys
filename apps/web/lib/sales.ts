@@ -298,7 +298,7 @@ export function dealActivityText(tr: Translate, a: DealActivity): string {
   const d = a.detail;
   switch (a.action) {
     case 'deal.create':
-      return tr('sales.actornameCreatedTheDealInStage', {
+      return tr(d.won ? 'storeSales.createdWon' : 'sales.actornameCreatedTheDealInStage', {
         actorName: a.actorName,
         stage: String(d.stage ?? ''),
         pipeline: d.pipeline ? tr('sales.pipelinePipeline', { pipeline: String(d.pipeline) }) : '',
@@ -355,6 +355,8 @@ export function dealActivityText(tr: Translate, a: DealActivity): string {
         parts: termParts(tr, d.changes).join('; '),
         ...valueChange(tr, d),
       });
+    case 'deal.store_loss':
+      return tr('storeSales.gaveUp', { actorName: a.actorName });
     case 'deal.link_renew':
       return tr('sale.renewedLink', { who: a.actorName });
     case 'deal.link_send':

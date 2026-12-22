@@ -27,6 +27,9 @@ export interface Connection {
   monthlyTokensPerCompany: number;
   /** 27-audio-transcription criterion 25 */
   monthlyAudioMinutesPerCompany: number;
+  /** 76-ai-vision: models that accept images, marked by a master and declared by the provider. */
+  imageModels: string[];
+  knownImageModels: string[];
   agents: number;
   updatedAt: string;
   keyDropped?: boolean;
@@ -36,7 +39,16 @@ export interface ConnectionChoice {
   id: string;
   name: string;
   preset: string;
+  imageModels: string[];
+  knownImageModels: string[];
 }
+
+/** Whether photos reach this model (76-ai-vision criterion 3); `said` is a newer provider's answer. */
+export const seesImages = (
+  model: string,
+  c: Pick<ConnectionChoice, 'imageModels' | 'knownImageModels'>,
+  said: string[] | null,
+): boolean => c.imageModels.includes(model) || (said ?? c.knownImageModels).includes(model);
 
 export interface UsageRow {
   companyId: string;
@@ -76,6 +88,8 @@ export interface AiAgentDetail {
   skillIds: string[];
   /** 35-mcp-servers: ticked MCP tools, each available or why not. */
   mcpTools: McpPickView[];
+  /** 76-ai-vision criterion 1 */
+  readImages: boolean;
   updatedAt: string;
 }
 
@@ -246,6 +260,8 @@ export function aiErrorText(
       return tr('ai.theMonthlyLimitGoesFrom0');
     case 'invalid_audio_minutes':
       return tr('ai.theAudioLimitGoesFrom0');
+    case 'invalid_image_models':
+      return tr('ai.markUpTo50ModelsThatAccept');
     case 'invalid_model':
       return tr('ai.enterTheModelUpTo200');
     case 'invalid_instructions':

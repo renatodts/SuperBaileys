@@ -147,14 +147,77 @@ describe('client against a fake provider', () => {
   });
 
   it('lists models sorted, with the key only in the Authorization header (criteria 7, 37)', async () => {
-    expect(await ai().listModels(conn())).toEqual(['a-model', 'b-model']);
+    expect(await ai().describeModels(conn({ preset: 'openai' }))).toEqual({
+      models: ['a-model', 'b-model'],
+      images: null,
+    });
     const last = p.requests.at(-1);
     expect(last?.headers.authorization).toBe('Bearer sk-test-SECRET-1234');
     expect(last?.body).toBe('');
   });
 
+  it('says which models accept images, as each provider writes it (76-ai-vision criterion 11)', async () => {
+    const images = async (preset: string, data: object[]) => {
+      p.on('/models', { json: { data } });
+      return (await ai().describeModels(conn({ preset }))).images;
+    };
+    try {
+      expect(
+        await images('openrouter', [
+          { id: 'b/see', architecture: { input_modalities: ['text', 'image'] } },
+          { id: 'a/see', architecture: { input_modalities: ['image'] } },
+          { id: 'blind', architecture: { input_modalities: ['text'] } },
+        ]),
+      ).toEqual(['a/see', 'b/see']);
+      expect(
+        await images('mistral', [
+          { id: 'pixtral', capabilities: { vision: true } },
+          { id: 'codestral', capabilities: { vision: false } },
+        ]),
+      ).toEqual(['pixtral']);
+      expect(
+        await images('anthropic', [
+          { id: 'claude', capabilities: { image_input: { supported: true } } },
+          { id: 'old', capabilities: { image_input: { supported: false } } },
+        ]),
+      ).toEqual(['claude']);
+      // all of them said no: known, and none; nobody said: not known
+      expect(await images('mistral', [{ id: 'x', capabilities: { vision: false } }])).toEqual([]);
+      expect(await images('openai', [{ id: 'gpt-4o' }])).toBeNull();
+    } finally {
+      p.reset('/models');
+    }
+  });
+
+  it('asks LiteLLM in its own route; another server there does not say (76-ai-vision 11)', async () => {
+    const images = async (preset: string) => (await ai().describeModels(conn({ preset }))).images;
+    try {
+      const info = (model_name: string, supports_vision: unknown) => ({
+        model_name,
+        model_info: { supports_vision },
+      });
+      p.on('/model/info', { json: { data: [info('gpt', true), info('emb', null)] } });
+      expect(await images('litellm')).toEqual(['gpt']);
+      expect(await images('custom')).toEqual(['gpt']);
+      const before = p.requests.length;
+      expect(await images('openai')).toBeNull();
+      expect(p.requests.slice(before).map((r) => r.url)).toEqual(['/v1/models']);
+      p.on('/model/info', { json: { data: [info('gpt', null)] } });
+      expect(await images('litellm')).toBeNull();
+      for (const status of [401, 404, 500]) {
+        p.on('/model/info', { status, json: {} });
+        expect(await ai().describeModels(conn())).toEqual({
+          models: ['a-model', 'b-model'],
+          images: null,
+        });
+      }
+    } finally {
+      p.reset('/model/info');
+    }
+  });
+
   it('sends the Anthropic headers for the Anthropic preset', async () => {
-    await ai().listModels(conn({ preset: 'anthropic' }));
+    await ai().describeModels(conn({ preset: 'anthropic' }));
     const h = p.requests.at(-1)?.headers;
     expect(h?.['x-api-key']).toBe('sk-test-SECRET-1234');
     expect(h?.['anthropic-version']).toBe('2023-06-01');
@@ -246,17 +309,17 @@ describe('client against a fake provider', () => {
 
   it('a missing models list is ai_models_unavailable, but 401/403/429 stay themselves (criterion 7)', async () => {
     p.on('/models', { status: 404, json: { error: { message: 'no' } } });
-    expect(await codeOf(ai().listModels(conn()))).toBe('ai_models_unavailable');
+    expect(await codeOf(ai().describeModels(conn()))).toBe('ai_models_unavailable');
     p.on('/models', { status: 400, json: { error: { message: 'bad' } } });
-    expect(await codeOf(ai().listModels(conn()))).toBe('ai_models_unavailable');
+    expect(await codeOf(ai().describeModels(conn()))).toBe('ai_models_unavailable');
     p.on('/models', { status: 401, json: {} });
-    expect(await codeOf(ai().listModels(conn()))).toBe('ai_auth');
+    expect(await codeOf(ai().describeModels(conn()))).toBe('ai_auth');
   });
 
   it('refuses unlisted private hosts before connecting (criterion 8)', async () => {
     const before = p.requests.length;
     const guarded = createAiClient({ privateHosts: [], timeoutMs: 1000 });
-    expect(await codeOf(guarded.listModels(conn()))).toBe('blocked_url');
+    expect(await codeOf(guarded.describeModels(conn()))).toBe('blocked_url');
     // A name that passes the literal check but resolves to loopback: refused by the lookup.
     const port = new URL(p.url).port;
     const rebind = ((
@@ -273,7 +336,7 @@ describe('client against a fake provider', () => {
       dispatcher: createGuardedAgent([], rebind),
     });
     const evil = { ...conn(), baseUrl: `https://evil.example:${port}/v1` };
-    expect(await codeOf(viaDns.listModels(evil))).toBe('blocked_url');
+    expect(await codeOf(viaDns.describeModels(evil))).toBe('blocked_url');
     expect(p.requests.length).toBe(before);
   });
 
@@ -281,7 +344,7 @@ describe('client against a fake provider', () => {
     const dead = createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 1000 });
     expect(
       await codeOf(
-        dead.listModels({ preset: 'custom', baseUrl: 'http://127.0.0.1:1/v1', apiKey: null }),
+        dead.describeModels({ preset: 'custom', baseUrl: 'http://127.0.0.1:1/v1', apiKey: null }),
       ),
     ).toBe('ai_unreachable');
   });
@@ -644,7 +707,7 @@ describe('Cloudflare Workers AI preset (42-cloudflare-preset criteria 1-6)', () 
         ],
       },
     });
-    expect(await ai().listModels(conn())).toEqual([
+    expect((await ai().describeModels(conn())).models).toEqual([
       '@cf/meta/llama-3.1-8b-instruct',
       '@cf/openai/whisper-large-v3-turbo',
     ]);

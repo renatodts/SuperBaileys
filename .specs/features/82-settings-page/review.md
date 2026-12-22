@@ -1,6 +1,6 @@
 verified_sha: 49e9e4ebbbcbac287b75f755ad28b34df3a8b6bf
 
-# Review: 79-settings-page
+# Review: 82-settings-page
 
 **Verdict: approved with fixes.** Fix 1 before the merge: a press on a list row does not open it. No
 access escape was found, no action of the Inventory is missing, and every tab starts clean when the
@@ -131,7 +131,7 @@ claims come from reading the code.
 
 - `plan.md` has no `**Docs check:**` or `**Side effects check:**` line, which `AGENTS.md` rules 3 and
   4 ask for before the review.
-- The AD-099 row of `.specs/STATE.md` has one column fewer than the others: the reason is missing, so
+- The AD-102 row of `.specs/STATE.md` has one column fewer than the others: the reason is missing, so
   its status and date sit under the wrong titles.
 - `.domain-card` keeps `margin-top: 24px` inside a grid that already has an 18 px gap.
 - Comments in `apps/api/src` still say "Admin › IA" (`routes.ts:158`, `ai-admin-routes.ts:25`,

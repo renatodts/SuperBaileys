@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_MASTER_EMAIL, E2E_PASSWORD, E2E_SUPER_EMAIL, seeded } from '../fixtures.js';
 
-// 79-settings-page: one page with a menu of categories, a company at the top and tabs.
+// 82-settings-page: one page with a menu of categories, a company at the top and tabs.
 
 const CSRF = { 'x-sb-csrf': '1' };
 const s = seeded();

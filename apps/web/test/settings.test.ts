@@ -21,7 +21,7 @@ const admin = { ...attendant, canManageTeam: true };
 const master = { ...admin, isMaster: true };
 const ids = (me: typeof attendant) => settingsSections(pt, me).map((s) => s.id);
 
-describe('the categories of Settings (79-settings-page criterion 2)', () => {
+describe('the categories of Settings (82-settings-page criterion 2)', () => {
   it('follow what the person can manage', () => {
     expect(ids(attendant)).toEqual(['profile']);
     expect(ids(admin)).toEqual(['profile', 'people', 'service', 'brand']);

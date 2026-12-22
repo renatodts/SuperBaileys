@@ -96,7 +96,7 @@ function usageLine(tr: Translate, a: Agency): string {
     .join(' · ');
 }
 
-/** Platform › Agencies (05-accounts criteria 4, 5, 9-11; 79-settings-page criterion 16). */
+/** Platform › Agencies (05-accounts criteria 4, 5, 9-11; 82-settings-page criterion 16). */
 export function Agencies() {
   const tr = useT();
   const { showLink } = useSettings();

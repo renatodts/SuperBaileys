@@ -17,7 +17,7 @@ interface InvitationView {
   role: InviteRole;
   email: string;
   accountExists: boolean;
-  /** On a company's or agency's domain the account's password goes here (78-company-brand). */
+  /** On a company's or agency's domain the account's password goes here (80-company-brand). */
   passwordHere?: boolean;
 }
 

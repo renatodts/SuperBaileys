@@ -448,6 +448,7 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
     case 'deal.update':
     case 'deal.items':
     case 'deal.terms':
+    case 'deal.store_loss':
     case 'deal.link_renew':
     case 'deal.link_send':
     case 'deal.delete':
@@ -605,6 +606,7 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
     case 'store.sending_on':
     case 'store.sending_off':
     case 'store.rules':
+    case 'store.messages':
       return storeAuditText(tr, item.action, who, d, where);
     case 'http_credential.create':
       return tr('accounts.whoCreatedTheCredentialNameHost', {
@@ -647,9 +649,9 @@ export function auditTime(tr: Translate, iso: string): string {
   return dateTimeText(tr, iso, { timeZone: 'America/Sao_Paulo' });
 }
 
-/** Where the login page may send the user back to (an invite page only). */
+/** Where the login page may send the user back to: an invite, or a store's link to a conversation. */
 export function safeNext(next: string | null): string {
-  return next && /^\/invite\/[A-Za-z0-9_-]{1,128}$/.test(next) ? next : '/';
+  return next && /^\/(invite\/[A-Za-z0-9_-]{1,128}|c\/[0-9a-f-]{36})$/.test(next) ? next : '/';
 }
 
 /** Active companies a person is not in yet; empty hides "Add to a company" (45-default-org criterion 11). */
