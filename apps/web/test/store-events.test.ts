@@ -77,7 +77,7 @@ describe('an event', () => {
 
   it('says who sends again what the store sent (15)', () => {
     const again = 'A loja envia de novo sozinha';
-    const stops = 'A loja não envia de novo';
+    const stops = 'Precisa ser corrigido na loja';
     expect(eventDetail(pt, order({ result: 'failed', code: 'busy' }))).toContain(again);
     const bad = order({ result: 'refused', code: 'invalid_order' });
     expect(eventDetail(pt, bad)).toContain(stops);
