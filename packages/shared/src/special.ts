@@ -101,11 +101,18 @@ export const waSpecialSchema = z.discriminatedUnion('type', [
 ]);
 export type WaSpecial = z.infer<typeof waSpecialSchema>;
 
+/** One line somebody typed: storable, trimmed, not empty. */
+const line = (max: number) =>
+  z
+    .string()
+    .transform((s) => storable(s).trim())
+    .pipe(z.string().min(1).max(max));
+
 /** A poll to send (door 4): WhatsApp's own limits. */
 export const waPollSchema = z.object({
-  question: z.string().min(1).max(POLL_QUESTION_MAX),
+  question: line(POLL_QUESTION_MAX),
   options: z
-    .array(z.string().min(1).max(POLL_OPTION_MAX))
+    .array(line(POLL_OPTION_MAX))
     .min(POLL_OPTIONS_MIN)
     .max(POLL_OPTIONS_MAX)
     .refine((o) => new Set(o).size === o.length, 'repeated_option'),

@@ -1,4 +1,11 @@
-import { isGroupJid, MAX_MENTIONS, pollText, type WaSpecial } from '@superbaileys/shared';
+import {
+  isGroupJid,
+  MAX_MENTIONS,
+  pollText,
+  type WaPoll,
+  type WaSpecial,
+  waPollSchema,
+} from '@superbaileys/shared';
 import {
   and,
   asc,
@@ -1448,6 +1455,8 @@ export interface PostInput {
   note?: boolean | undefined;
   /** A file already put in S3 (04-inbox-media criterion 16). */
   media?: OutgoingMedia | undefined;
+  /** A poll instead of a text (62-special-messages criterion 13); checked here. */
+  poll?: unknown;
   /** Group only: participant JIDs the text mentions (24-wa-groups criterion 17). */
   mentions?: string[] | undefined;
   /** Group only: the attendant picked "Todos" (criterion 17). */
@@ -1471,6 +1480,8 @@ export interface SendRequest {
   to: string;
   /** The text, or a file's caption (absent when the file has none). */
   text?: string;
+  /** Instead of a text (62-special-messages criterion 13). */
+  poll?: WaPoll;
   clientMessageId: string;
   quoted?: { id: string; fromMe: boolean; text: string; participant?: string };
   /** Group only (24-wa-groups criterion 17). */
@@ -1497,6 +1508,16 @@ function sendMediaOf(m: OutgoingMedia): NonNullable<SendRequest['media']> {
   };
 }
 
+/** The poll of a send, trimmed, or 400 `invalid_poll` (62-special-messages criterion 13). */
+function pollOf(input: PostInput): WaPoll | null {
+  if (input.poll === undefined) return null;
+  const alone =
+    !input.note && !input.text && !input.media && !input.mentions?.length && !input.mentionAll;
+  const poll = waPollSchema.safeParse(input.poll);
+  if (!alone || !poll.success) throw new InboxError(400, 'invalid_poll');
+  return poll.data;
+}
+
 /** Longest quoted text sent to WhatsApp; the send contract allows 4096. */
 export const QUOTE_MAX = 1000;
 
@@ -1518,7 +1539,9 @@ export async function postMessage(
   actor: Actor,
   input: PostInput,
 ): Promise<PostResult> {
-  const text = input.text;
+  const poll = pollOf(input);
+  // what the panel, previews, bots and the AI read of a poll
+  const text = poll ? pollText(poll) : input.text;
   const media = input.media;
   if (media) {
     if (input.note || text.length > 1024) throw new InboxError(400, 'invalid_request');
@@ -1544,13 +1567,16 @@ export async function postMessage(
       media?: OutgoingMedia & { status?: string };
       mentions?: string[];
       signature?: string;
+      special?: WaSpecial;
     };
+    const storedPoll = stored.special?.type === 'poll' ? stored.special : null;
     // One id is one message: a text and a file never share it (break H4).
     if (!!stored.media !== !!media || existing.direction === 'internal') {
       if (!(existing.direction === 'internal' && input.note && !media)) {
         throw new InboxError(409, 'duplicate_client_message_id');
       }
     }
+    if (!!storedPoll !== !!poll) throw new InboxError(409, 'duplicate_client_message_id');
     const quoted = stored;
     const caption = stored.media ? stored.caption : (existing.text ?? '');
     const requeue = existing.direction === 'out' && existing.status === 'pending' && !!to;
@@ -1566,7 +1592,18 @@ export async function postMessage(
               agencyId: c.agencyId,
               companyId: c.companyId,
               to,
-              ...(caption ? { text: signed(stored.signature, caption) } : {}),
+              // a poll goes again as a poll, never as its text
+              ...(storedPoll
+                ? {
+                    poll: {
+                      question: storedPoll.question,
+                      options: storedPoll.options,
+                      multiple: storedPoll.multiple,
+                    },
+                  }
+                : caption
+                  ? { text: signed(stored.signature, caption) }
+                  : {}),
               clientMessageId: input.clientMessageId,
               ...(quoted.quoted ? { quoted: quoted.quoted } : {}),
               ...(stored.mentions?.length ? { mentions: stored.mentions } : {}),
@@ -1657,6 +1694,7 @@ export async function postMessage(
   const payload: Record<string, unknown> = quoted ? { quotedId: quoted.id, quoted } : {};
   if (mentions.length) payload.mentions = mentions;
   if (group && input.mentionAll) payload.mentionAll = true;
+  if (poll) payload.special = { type: 'poll', ...poll } satisfies WaSpecial;
   if (media) {
     payload.media = {
       status: 'stored',
@@ -1670,8 +1708,9 @@ export async function postMessage(
     if (text) payload.caption = text;
   }
   // The signature goes with the message, so a repeat sends the same text (57 criteria 10-13). An
-  // audio shows no caption, so it carries none.
-  const signature = text && media?.kind !== 'audio' ? await activeSignature(tx, actor.id) : null;
+  // audio shows no caption, so it carries none, and neither does a poll.
+  const signature =
+    text && !poll && media?.kind !== 'audio' ? await activeSignature(tx, actor.id) : null;
   if (signature) payload.signature = signature;
   const [row] = await tx
     .insert(messages)
@@ -1720,7 +1759,7 @@ export async function postMessage(
       agencyId: c.agencyId,
       companyId: c.companyId,
       to,
-      ...(text ? { text: signed(signature, text) } : {}),
+      ...(poll ? { poll } : text ? { text: signed(signature, text) } : {}),
       clientMessageId: input.clientMessageId,
       ...(quoted ? { quoted } : {}),
       ...(mentions.length ? { mentions } : {}),
