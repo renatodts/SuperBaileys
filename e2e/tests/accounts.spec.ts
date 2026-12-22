@@ -1,8 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_MASTER_EMAIL, E2E_PASSWORD, E2E_SUPER_EMAIL } from '../fixtures.js';
 
-// 45-default-org: one level shown as a card, management in dialogs. The seed has one agency
-// (the default) with two companies; nothing here changes the seed.
+// 45-default-org: one level shown as a card, management in dialogs. These tests
+// see one agency (the default) with two companies; nothing here changes the seed.
 
 const CSRF = { 'x-sb-csrf': '1' };
 
@@ -14,10 +14,24 @@ async function login(page: Page, email: string) {
   expect(res.status()).toBe(200);
 }
 
+// a list still being read when a test ends
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'wait' }));
+
+/** Hides the seed's agency with no company (no-company.spec), so Admin shows a single one. */
+async function oneAgency(page: Page) {
+  await page.route('**/api/admin/agencies', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const response = await route.fetch();
+    const all = (await response.json()) as { name: string }[];
+    await route.fulfill({ response, json: all.filter((a) => a.name !== 'Agência Nova') });
+  });
+}
+
 test('one agency is a card; "Nova agência" keeps the error inside the dialog (criteria 9, 12, 16)', async ({
   page,
 }) => {
   await login(page, E2E_SUPER_EMAIL);
+  await oneAgency(page);
   await page.goto('/admin');
   const card = page.getByRole('region', { name: 'Agência Agência E2E' });
   await expect(card).toBeVisible();
@@ -89,6 +103,7 @@ test('a refused block shows its error inside the agency panel (review F3, criter
   page,
 }) => {
   await login(page, E2E_SUPER_EMAIL);
+  await oneAgency(page);
   await page.route('**/api/admin/agencies/*/block', (route) =>
     route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"forbidden"}' }),
   );

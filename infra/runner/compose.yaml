@@ -45,9 +45,10 @@ services:
     memswap_limit: 1536m
     pids_limit: 4000
 
-  # Only what is on main, with the token of the dev environment. It has no Docker.
+  # Only main and version tags (deploy-guard.sh), with the tokens of dev and production. It has no Docker.
   deploy:
     <<: *runner
+    environment: { ACTIONS_RUNNER_HOOK_JOB_STARTED: /usr/local/bin/deploy-guard.sh }
     volumes: [deploy-home:/home/runner]
     networks: [deploy]
     dns: [1.1.1.1, 8.8.8.8]
