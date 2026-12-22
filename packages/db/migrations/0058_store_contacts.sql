@@ -7,6 +7,7 @@ CREATE TABLE "store_contacts" (
 	"shape" text NOT NULL,
 	"deleted" boolean DEFAULT false NOT NULL,
 	"settled_version" integer DEFAULT 0 NOT NULL,
+	"accepted_version" integer DEFAULT 0 NOT NULL,
 	"message_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"attempts" integer DEFAULT 0 NOT NULL,
 	"next_at" timestamp with time zone DEFAULT now(),
@@ -79,7 +80,8 @@ CREATE FUNCTION store_contact_fits(target_contact uuid, target_store uuid) RETUR
   $fn$;
 --> statement-breakpoint
 -- `why`: 'changed' (only a contact with a row), 'bought' (starts one if it fits), 'known' (the store may
--- have this person already, under this id or one merged into it). It locks rows of `store_contacts` only.
+-- have this person already, under this id or one merged into it). It locks rows of `store_contacts` only, and
+-- before it reads the store: a new choice of the e-mail field locks them too, so one always sees the other.
 CREATE FUNCTION track_store_contact(target uuid, company uuid, why text) RETURNS void
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = public, pg_temp
@@ -92,10 +94,11 @@ CREATE FUNCTION track_store_contact(target uuid, company uuid, why text) RETURNS
     v_current boolean;
     v_heir uuid;
   BEGIN
+    SELECT * INTO r FROM store_contacts WHERE contact_id = target FOR UPDATE;
+    v_current := FOUND;
     SELECT * INTO s FROM stores WHERE company_id = company ORDER BY created_at, id LIMIT 1;
     IF NOT FOUND THEN RETURN; END IF;
-    SELECT * INTO r FROM store_contacts WHERE contact_id = target FOR UPDATE;
-    v_current := FOUND AND r.store_id = s.id AND r.started_at >= s.site_since;
+    v_current := v_current AND r.store_id = s.id AND r.started_at >= s.site_since;
     IF why = 'changed' AND NOT v_current THEN RETURN; END IF;
     SELECT * INTO c FROM contacts WHERE id = target AND company_id = company;
     IF NOT FOUND THEN
@@ -129,7 +132,7 @@ CREATE FUNCTION track_store_contact(target uuid, company uuid, why text) RETURNS
       VALUES (target, c.agency_id, c.company_id, s.id, v_shape, clock_timestamp(), clock_timestamp(),
         CASE WHEN why = 'known' THEN clock_timestamp() END)
       ON CONFLICT (contact_id) DO UPDATE SET
-        store_id = EXCLUDED.store_id, version = t.version + 1, shape = EXCLUDED.shape,
+        store_id = EXCLUDED.store_id, version = t.version + 1, accepted_version = 0, shape = EXCLUDED.shape,
         message_id = gen_random_uuid(), attempts = 0, next_at = EXCLUDED.next_at,
         failing_since = NULL, tried_at = EXCLUDED.tried_at, code = NULL, field = NULL,
         started_at = EXCLUDED.started_at

@@ -1048,6 +1048,8 @@ export const storeContacts = pgTable(
     deleted: boolean('deleted').notNull().default(false),
     /** The queue, as in `deal_sales`. */
     settledVersion: integer('settled_version').notNull().default(0),
+    /** The newest one the store took; 0 while it has nothing of this contact. */
+    acceptedVersion: integer('accepted_version').notNull().default(0),
     messageId: uuid('message_id').notNull().defaultRandom(),
     attempts: integer('attempts').notNull().default(0),
     nextAt: timestamp('next_at', { withTimezone: true }).defaultNow(),

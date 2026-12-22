@@ -39,7 +39,10 @@ async function listAgain(tx: Tx, storeId: string, position: number): Promise<voi
   await tx.update(dealSales).set({ feedPosition: null }).where(eq(dealSales.storeId, storeId));
   await tx
     .update(storeContacts)
-    .set({ version: sql`${storeContacts.version} + ${RESTORED_VERSIONS}::int` })
+    .set({
+      version: sql`${storeContacts.version} + ${RESTORED_VERSIONS}::int`,
+      messageId: sql`gen_random_uuid()`,
+    })
     .where(eq(storeContacts.storeId, storeId));
 }
 
