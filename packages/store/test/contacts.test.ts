@@ -16,7 +16,15 @@ beforeEach(() => sim.reset());
 const o = { mode: 'test' as const, simHosts: ['127.0.0.1'], timeoutMs: 1000 };
 const changed = (version: number, over: object = {}): ContactEvent => ({
   type: 'contact.changed',
-  data: { id: 'c1', version, name: 'Ana', whatsapp: '5548999990000', email: null, ...over },
+  data: {
+    id: 'c1',
+    version,
+    name: 'Ana',
+    whatsapp: '5548999990000',
+    email: null,
+    conversationUrl: null,
+    ...over,
+  },
 });
 let n = 0;
 const send = (event: ContactEvent, sendSecret = SIM_SEND_SECRET) =>

@@ -27,7 +27,13 @@ const won = (over: Partial<SaleWon> = {}): SaleEvent => ({
   data: {
     id: 'deal-1',
     version: 1,
-    contact: { id: 'c1', name: 'Ana', whatsapp: '5548999990000', email: null },
+    contact: {
+      id: 'c1',
+      name: 'Ana',
+      whatsapp: '5548999990000',
+      email: null,
+      conversationUrl: null,
+    },
     items: [{ variantId: SHIRT, quantity: 2 }],
     discountCents: 1000,
     received: false,
@@ -169,7 +175,7 @@ describe('the rules of the simulated store (17)', () => {
   it('keeps price and link for another contact alone, renews them for the same one expired', async () => {
     const first = await sold(won());
     price(7000);
-    const contact = { id: 'c2', name: null, whatsapp: null, email: null };
+    const contact = { id: 'c2', name: null, whatsapp: null, email: null, conversationUrl: null };
     expect(await sold(won({ version: 2, contact }))).toMatchObject({ itemsCents: 13000 });
     sim.expire('deal-1');
     expect((await sold(won({ version: 2, contact }))).problem).toBe('link_expired');

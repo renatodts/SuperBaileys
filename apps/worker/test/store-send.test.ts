@@ -506,3 +506,48 @@ describe('the queue', () => {
     expect(await asOwner((tx) => tx.execute(sql`select 1 from deal_sales`))).toHaveLength(1);
   });
 });
+
+it('tells again who has a conversation when the store calls another domain (77 criterion 3)', async () => {
+  const [pipelineId, stageId, contactId] = id.stage[id.x] as [string, string, string];
+  const of = { agencyId: id.agency, companyId: id.x };
+  await asOwner(async (tx) => {
+    const [n] = await tx
+      .insert(schema.waNumbers)
+      .values({ ...of, label: 'N' })
+      .returning();
+    await tx.insert(schema.conversations).values({ ...of, waNumberId: n?.id as string, contactId });
+    const [d] = await tx
+      .insert(schema.deals)
+      .values({
+        ...of,
+        contactId,
+        pipelineId,
+        stageId,
+        title: 'D',
+        status: 'won',
+        closedAt: new Date(),
+      })
+      .returning();
+    await tx.insert(schema.dealItems).values({
+      ...of,
+      dealId: d?.id as string,
+      storeId,
+      variantId: SHIRT?.variantId as string,
+      name: 'Shirt',
+      priceCents: 1000,
+      quantity: 1,
+      position: 0,
+      pricedAt: new Date(),
+    });
+  });
+  const urls = () =>
+    sim.events
+      .filter((e) => e.type === 'contact.changed')
+      .map((e) => (e.data as { conversationUrl?: string | null }).conversationUrl);
+  await sweep();
+  expect(urls()).toEqual([null]);
+  await asOwner((tx) => tx.update(schema.stores).set({ panelHeard: 'https://panel.example' }));
+  await sweep();
+  await sweep();
+  expect(urls()).toEqual([null, `https://panel.example/c/${contactId}`]);
+});

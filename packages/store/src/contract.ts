@@ -113,6 +113,8 @@ export interface ContactData {
   name: string | null;
   whatsapp: string | null;
   email: string | null;
+  /** Opens the latest conversation here, after signing in; null while there is none. */
+  conversationUrl: string | null;
 }
 
 /** Somebody who bought, as told to the store (72-store-contacts). */

@@ -87,7 +87,7 @@ async function position(tx: Tx, s: typeof stores.$inferSelect): Promise<void> {
   if (people.length > 0) {
     await tx.execute(sql`
       update store_contacts t set tried_at = coalesce(t.tried_at, clock_timestamp()),
-        shape = coalesce(${shapeNow(s.emailField)}, t.shape)
+        shape = coalesce(${shapeNow(s)}, t.shape)
       where t.contact_id = any(${idList(people)}::uuid[])`);
   }
   // after the contacts: a sale goes only with a contact that is marked as known (criterion 10a)
@@ -132,7 +132,7 @@ async function pageAfter(tx: Tx, storeId: string, after: number): Promise<FeedPa
   const people = await tx
     .select({
       ...getTableColumns(storeContacts),
-      view: contactView(s.emailField),
+      view: contactView(s),
       here: contacts.id,
     })
     .from(storeContacts)
@@ -169,7 +169,7 @@ async function pageAfter(tx: Tx, storeId: string, after: number): Promise<FeedPa
     ...sales.map((r) => ({
       at: r.feedPosition ?? 0,
       when: r.changedAt,
-      event: () => saleEvent(tx, r, s.emailField),
+      event: () => saleEvent(tx, r, s),
     })),
   ]
     .sort((a, b) => a.at - b.at)

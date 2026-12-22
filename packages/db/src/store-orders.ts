@@ -43,6 +43,8 @@ export interface StoreToReceive {
   active: boolean;
   /** Null when there is none, or it can no longer be opened. */
   receiveSecret: string | null;
+  /** The domain it called last. */
+  panelHeard: string | null;
 }
 
 export async function storeToReceive(
@@ -53,7 +55,8 @@ export async function storeToReceive(
   const [s] = await tx.select().from(stores).where(eq(stores.id, id));
   if (!s) return null;
   const receiveSecret = openReceiveSecret(cipher, s);
-  return { id: s.id, revision: s.revision, active: s.active, receiveSecret };
+  const { revision, active, panelHeard } = s;
+  return { id: s.id, revision, active, receiveSecret, panelHeard };
 }
 
 /** The last message that was not accepted, for the store page (criterion 6). */

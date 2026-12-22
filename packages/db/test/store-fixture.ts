@@ -8,6 +8,7 @@ import {
   agencies,
   companies,
   contacts,
+  conversations,
   customFields,
   dealItems,
   dealSales,
@@ -17,6 +18,7 @@ import {
   storeContacts,
   stores,
   users,
+  waNumbers,
 } from '../src/schema.js';
 import { receiveOrder, storeToReceive } from '../src/store-orders.js';
 import { STORE_CIPHER_INFO } from '../src/stores.js';
@@ -180,6 +182,20 @@ export async function startFixture() {
       asOwner((tx) => tx.update(contacts).set(set).where(eq(contacts.id, contactId))),
     setStore: (set: Partial<typeof stores.$inferInsert>) =>
       asOwner((tx) => tx.update(stores).set(set).where(eq(stores.id, id.store))),
+    /** A conversation of the contact, on a number of its own. */
+    talk: (contactId: string) =>
+      asOwner(async (tx) => {
+        const of = { agencyId: id.agency, companyId: id.x };
+        const [n] = await tx
+          .insert(waNumbers)
+          .values({ ...of, label: 'N' })
+          .returning();
+        const [c] = await tx
+          .insert(conversations)
+          .values({ ...of, waNumberId: n?.id as string, contactId })
+          .returning();
+        return c?.id as string;
+      }),
     removeContact: (contactId: string) =>
       asOwner((tx) => tx.delete(contacts).where(eq(contacts.id, contactId))),
     row: async (contactId: string) =>
