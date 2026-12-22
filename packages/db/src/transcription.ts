@@ -3,6 +3,7 @@ import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { AiActor } from './ai.js';
 import { monthRange } from './ai.js';
+import { notAutomatic } from './automatic.js';
 import type { Db, Tx } from './client.js';
 import { type Changed, InboxError } from './inbox.js';
 import { aiConnections, aiTranscription, aiUsage, messages } from './schema.js';
@@ -675,6 +676,7 @@ export async function audioNotReady(
       and m.created_at > coalesce((
         select max(o.created_at) from messages o
         where o.conversation_id = ${conversationId} and o.direction = 'out'
+          and ${notAutomatic(sql`o.payload`)}
       ), '-infinity'::timestamptz)
       and (
         m.payload->'media'->>'status' = 'pending'
