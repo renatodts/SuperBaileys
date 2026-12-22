@@ -216,7 +216,7 @@ jobs:
             200) echo "The release $TAG already exists." ;;
             404)
               api --fail-with-body -o release.json -X POST "$url" \
-                -d "$(jq -n --arg tag "$TAG" '{tag_name: $tag, name: $tag, generate_release_notes: true}')" ||
+                -d "$(jq -n --arg tag "$TAG" --arg sha "$GITHUB_SHA" '{tag_name: $tag, target_commitish: $sha, name: $tag, generate_release_notes: true}')" ||
                 { echo "::error::the release was not created: $(jq -r '.message // empty' release.json)"; exit 1; }
               jq -r .html_url release.json
               ;;
