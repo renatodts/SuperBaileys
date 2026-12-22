@@ -177,8 +177,9 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   from the conversation. The deal is created after the bot's message is sent; when a value is not
   readable, a stage is gone or the AI does not answer, the deal is still created with the rest and
   the conversation's history says what was left out. With several funnels the block picks one;
-  otherwise it follows the default. The bot builder knows every funnel too. An open deal with the same title is not
-  repeated, and groups skip the block. "Testar" shows the deal it would create and creates none.
+  otherwise it follows the default. The bot builder knows every funnel too. An open deal with the
+  same title is not repeated, and groups skip the block. "Testar" shows the deal it would create and
+  creates none.
 - **Credentials** (`/bots/credentials`) keep the access to those systems: an API key in a header, a
   bearer token, or a user name and password. A company admin or a master saves them once; they are
   stored encrypted and never shown again, on screen or in logs. Each one belongs to a site and is

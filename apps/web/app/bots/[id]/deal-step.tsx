@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import type { DealFill, DealStep, Step } from '../../../lib/bots';
-import { dealUsesAi } from '../../../lib/deal-step';
+import { blankFill, dealFunnel, dealUsesAi, withFunnel, withStage } from '../../../lib/deal-step';
 import type { Funnel } from '../../../lib/sales';
 import { StageOptions } from '../../sales/funnels';
 import type { Choice } from './ai-step';
@@ -44,9 +44,6 @@ function FillInput({
   );
 }
 
-const blankFill = (from: string): DealFill =>
-  from === 'ai' ? { from: 'ai' } : { from: 'text', text: '' };
-
 /** "Negócio" (57-flow-deal-step criterion 2), without its "Vai para" field. */
 export function DealStepFields({
   step,
@@ -61,28 +58,15 @@ export function DealStepFields({
 }) {
   const { value, stage } = step;
   const picked = stage?.from === 'stage' ? stage.id : '';
-  // 63-sales-pipelines criteria 15, 16: a picked stage says its funnel, also in a flow saved before
+  // 63-sales-pipelines criteria 15, 16; every company has a funnel, so none means not read yet
+  const loaded = funnels.length > 0;
   const several = funnels.length > 1;
-  const pipelineId =
-    step.pipelineId || funnels.find((p) => p.stages.some((s) => s.id === picked))?.id || '';
+  const pipelineId = dealFunnel(step, funnels);
   const known = funnels.some((p) => p.id === pipelineId);
   const shown = known
     ? funnels.filter((p) => p.id === pipelineId)
     : funnels.filter((p) => p.isDefault || !several);
-  function setFunnel(id: string) {
-    const { pipelineId: _old, stage: was, ...rest } = step;
-    // a picked stage is of the funnel left behind; a written one is looked up in the new funnel
-    const kept = was && was.from !== 'stage' ? { stage: was } : {};
-    onChange({ ...rest, ...kept, ...(id ? { pipelineId: id } : {}) });
-  }
-  function setStage(v: string) {
-    const { stage: _old, ...others } = step;
-    const funnel = funnels.find((p) => p.stages.some((s) => s.id === v))?.id ?? pipelineId;
-    const rest = { ...others, ...(several && funnel ? { pipelineId: funnel } : {}) };
-    if (!v) onChange(rest);
-    else if (v === '$text' || v === '$ai') onChange({ ...rest, stage: blankFill(v.slice(1)) });
-    else onChange({ ...rest, stage: { from: 'stage', id: v } });
-  }
+  const setStage = (v: string) => onChange(withStage(step, v, funnels));
   function setValue(v: string) {
     const { value: _old, ...rest } = step;
     onChange(v ? { ...rest, value: blankFill(v) } : rest);
@@ -125,10 +109,10 @@ export function DealStepFields({
           onChange={(v) => onChange({ ...step, value: v })}
         />
       )}
-      {(several || (step.pipelineId && !known)) && (
+      {(several || (loaded && step.pipelineId && !known)) && (
         <label>
           Funil
-          <select value={pipelineId} onChange={(e) => setFunnel(e.target.value)}>
+          <select value={pipelineId} onChange={(e) => onChange(withFunnel(step, e.target.value))}>
             <option value="">Funil padrão</option>
             {pipelineId && !known && <option value={pipelineId}>Funil não encontrado</option>}
             {funnels.map((p) => (
@@ -142,13 +126,18 @@ export function DealStepFields({
       <label>
         Etapa do funil
         <select
+          disabled={!loaded}
           value={!stage ? '' : stage.from === 'stage' ? stage.id : `$${stage.from}`}
           onChange={(e) => setStage(e.target.value)}
         >
           <option value="">Primeira etapa</option>
           <StageOptions
             funnels={shown}
-            current={picked ? { id: picked, name: 'Etapa não encontrada' } : undefined}
+            current={
+              picked
+                ? { id: picked, name: loaded ? 'Etapa não encontrada' : 'Etapa escolhida' }
+                : undefined
+            }
           />
           <option value="$text">{WRITTEN}</option>
           <option value="$ai">{BY_AI}</option>
