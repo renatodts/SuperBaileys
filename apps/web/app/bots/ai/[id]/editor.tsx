@@ -1,6 +1,6 @@
 'use client';
 
-import { Card } from '@superbaileys/ui';
+import { Card, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
   type AiAgentDetail,
@@ -9,13 +9,14 @@ import {
   lgpdNotice,
   parseMaxTokens,
   parseTemperature,
+  seesImages,
 } from '../../../../lib/ai';
 import { ApiError, api } from '../../../../lib/client';
 import { numberText } from '../../../../lib/dates';
 import type { Translate } from '../../../../lib/i18n';
 import type { Me } from '../../../../lib/types';
 import { TopBar } from '../../../chrome';
-import { useT } from '../../../i18n';
+import { rich, useT } from '../../../i18n';
 import { ConfirmButton, ErrorLine, Hint } from '../../../ui';
 import { BuilderButton, BuilderHost } from '../../builder';
 import { AgentMcpTools } from './mcp';
@@ -31,6 +32,8 @@ export interface Draft {
   maxTokens: string;
   /** 18-ai-tools: tools, the CRM fields and tags they may use, skills. */
   choice: ToolChoice;
+  /** 76-ai-vision criterion 1 */
+  readImages: boolean;
 }
 
 const draftOf = (a: AiAgentDetail): Draft => ({
@@ -40,6 +43,7 @@ const draftOf = (a: AiAgentDetail): Draft => ({
   instructions: a.instructions,
   temperature: a.temperature === null ? '' : String(a.temperature),
   maxTokens: String(a.maxTokens),
+  readImages: a.readImages,
   choice: {
     tools: a.tools,
     crm: a.crm,
@@ -84,6 +88,8 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [connections, setConnections] = useState<ConnectionChoice[]>([]);
   const [models, setModels] = useState<string[] | null>(null);
+  /** What the provider just said about images, and which connection it was asked about. */
+  const [said, setSaid] = useState<{ connectionId: string; images: string[] } | null>(null);
   const [modelsFailed, setModelsFailed] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,11 +119,13 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
       setModels(null);
       setModelsFailed(null);
       try {
-        const r = await api<{ ok: true; models: string[] } | { ok: false; code: string }>(
-          `/ai-connections/${cid}/models`,
-        );
-        if (r.ok) setModels(r.models);
-        else setModelsFailed(modelsFailedText(tr));
+        const r = await api<
+          { ok: true; models: string[]; images: string[] | null } | { ok: false; code: string }
+        >(`/ai-connections/${cid}/models`);
+        if (r.ok) {
+          setModels(r.models);
+          if (r.images) setSaid({ connectionId: cid, images: r.images });
+        } else setModelsFailed(modelsFailedText(tr));
       } catch (err) {
         // a refusal of the api itself (429 models_rate_limited) says why (21 criterion 9)
         setModelsFailed(
@@ -184,6 +192,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
           crm: draft.choice.crm,
           skillIds: draft.choice.skillIds,
           mcpTools: draft.choice.mcpTools,
+          readImages: draft.readImages,
         },
       });
       setAgent(saved);
@@ -219,6 +228,12 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
   const listId = `models-${id}`;
   const checked = draftBody(tr, draft);
   const chosen = connections.find((c) => c.id === draft.connectionId);
+  const model = draft.model.trim();
+  const blind =
+    draft.readImages &&
+    model !== '' &&
+    chosen !== undefined &&
+    !seesImages(model, chosen, said?.connectionId === chosen.id ? said.images : null);
 
   return (
     <div className="app">
@@ -349,6 +364,23 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                     />
                   </label>
                 </div>
+                <Switch
+                  label={tr('ai.readImages')}
+                  description={tr('ai.thePhotosCustomersSendGoTo')}
+                  checked={draft.readImages}
+                  onChange={(readImages) => set({ readImages })}
+                />
+                <p className="muted" role="status">
+                  {blind &&
+                    (me.isMaster
+                      ? rich(
+                          tr,
+                          'ai.thisModelIsntMarkedMaster',
+                          {},
+                          { a: (c) => <a href="/bots/connections">{c}</a> },
+                        )
+                      : tr('ai.thisModelIsntMarkedAdmin'))}
+                </p>
                 <p className="muted">{lgpdNotice(tr)}</p>
               </Card>
               <AgentTools

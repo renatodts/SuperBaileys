@@ -99,6 +99,11 @@ test.beforeAll(async () => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
     req.on('end', () => {
+      // as most providers do: only LiteLLM knows the address that says which models accept images
+      if ((req.url ?? '').endsWith('/model/info')) {
+        res.writeHead(404).end();
+        return;
+      }
       res.writeHead(200, { 'content-type': 'application/json' });
       if ((req.url ?? '').endsWith('/models')) {
         res.end(JSON.stringify({ object: 'list', data: [] }));

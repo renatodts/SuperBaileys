@@ -783,3 +783,175 @@ describe('27-audio-transcription: the AI reads what the customer said (criteria 
     );
   });
 });
+
+describe('76-ai-vision: the photos of a turn (criteria 3, 4, 6, 8)', () => {
+  const vision = (agent: boolean, marked: string[], known: string[] = []) =>
+    withSystem(owner.db, async (tx) => {
+      await tx.update(aiAgents).set({ readImages: agent }).where(eq(aiAgents.id, id.ai));
+      await tx
+        .update(aiConnections)
+        .set({ imageModels: marked, knownImageModels: known })
+        .where(eq(aiConnections.id, id.conn));
+    });
+  beforeEach(() => vision(true, ['m1']));
+  afterAll(() => vision(false, []));
+
+  let shots = 0;
+  /** A customer photo whose file is in the state `media`, sent `secondsAgo`. */
+  async function photo(
+    caption: string,
+    media: Record<string, unknown> | 'pending' = {},
+    secondsAgo = 0,
+  ) {
+    const { e, out } = await customer('', {
+      kind: 'image',
+      text: null,
+      caption,
+      timestamp: Math.floor(Date.now() / 1000) - secondsAgo,
+      media: { mimetype: 'image/jpeg', directPath: '/x', mediaKey: 'k' },
+    } as never);
+    const key = `media/p${++shots}`;
+    if (media !== 'pending') {
+      await withSystem(owner.db, (tx) =>
+        tx
+          .update(messages)
+          .set({ payload: { caption, media: { status: 'stored', key, size: 1000, ...media } } })
+          .where(eq(messages.waMessageId, e.waMessageId)),
+      );
+    }
+    return { key, waMessageId: e.waMessageId, ref: out.schedule.ai && refOf(out.schedule.ai) };
+  }
+  const spend = (tokens: number) =>
+    recordBotUsage(app.db, {
+      agencyId: id.agency,
+      companyId: id.x,
+      aiAgentId: id.ai,
+      connectionId: id.conn,
+      runId: randomUUID(),
+      model: 'm1',
+      promptTokens: tokens,
+      completionTokens: 0,
+      durationMs: 1,
+      outcome: 'ok',
+    });
+  const callOf = async (ref: AiTurnRef | undefined | null) => {
+    const p = await prepareAiTurn(app.db, cipher, ref as AiTurnRef);
+    if (p.kind !== 'call') throw new Error(p.kind);
+    return p.call;
+  };
+  const keysOf = async (ref: AiTurnRef | undefined | null) =>
+    (await callOf(ref)).messages.flatMap((m) => (m.image ? [m.image] : []));
+  const asked = async (text: string) => {
+    const { out } = await customer(text);
+    return refOf(out.schedule.ai as never);
+  };
+  const reply = (ref: AiTurnRef, text: string) =>
+    applyAiTurn(
+      app.db,
+      ref,
+      { aiAgentName: 'Vendas', stepId: 'vendas' },
+      { choice: { kind: 'reply', text } },
+    );
+
+  it('goes with its marker and caption only when the switch and the model allow (3)', async () => {
+    const { ref, key } = await photo('quanto custa?');
+    const last = async () => (await callOf(ref)).messages.at(-1);
+    const marker = { role: 'user', content: '[imagem] quanto custa?' };
+    expect(await last()).toEqual({ ...marker, image: key });
+    await vision(false, ['m1'], ['m1']);
+    expect(await last()).toEqual(marker);
+    await vision(true, ['m1-mini'], ['m2']);
+    expect(await last()).toEqual(marker);
+    await vision(true, [], ['m1']);
+    expect(await last()).toEqual({ ...marker, image: key });
+  });
+
+  it('the 3 newest since the bot answered, then only the last one (4)', async () => {
+    const sent = [];
+    for (let i = 5; i > 0; i--) sent.push(await photo(`foto ${i}`, {}, i * 2));
+    const ref = sent.at(-1)?.ref;
+    expect(await keysOf(ref)).toEqual(sent.slice(-3).map((s) => s.key));
+    expect(
+      (await callOf(ref)).messages.filter((m) => m.content.startsWith('[imagem]')),
+    ).toHaveLength(5);
+    await reply(ref as AiTurnRef, 'São fones');
+    expect(await keysOf(await asked('quanto custa este?'))).toEqual([sent.at(-1)?.key]);
+  });
+
+  it('never a deleted one, a sticker, nor one a person already answered (4)', async () => {
+    const first = await photo('olha', {}, 60);
+    const c = await conv();
+    const person = (
+      over: Pick<typeof messages.$inferInsert, 'authorType' | 'authorUserId' | 'payload'>,
+    ) =>
+      withSystem(owner.db, (tx) =>
+        tx.insert(messages).values({
+          agencyId: id.agency,
+          companyId: id.x,
+          conversationId: c.id,
+          waNumberId: id.number,
+          direction: 'out',
+          kind: 'text',
+          text: 'Já respondo',
+          createdAt: new Date(Date.now() - 30_000),
+          ...over,
+        }),
+      );
+    // the app's own greeting is nobody's answer
+    await person({ payload: { automatic: true }, authorType: 'phone' });
+    expect(await keysOf(await asked('oi?'))).toEqual([first.key]);
+    await person({ authorType: 'user', authorUserId: id.user });
+    expect(await keysOf(await asked('oi?'))).toEqual([]);
+    const second = await photo('e esta');
+    expect(await keysOf(second.ref)).toEqual([second.key]);
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(messages)
+        .set({ deletedAt: new Date() })
+        .where(eq(messages.waMessageId, second.waMessageId)),
+    );
+    expect(await keysOf(second.ref)).toEqual([]);
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(messages)
+        .set({ deletedAt: null, kind: 'sticker' })
+        .where(eq(messages.waMessageId, second.waMessageId)),
+    );
+    expect(await keysOf(second.ref)).toEqual([]);
+  });
+
+  it('waits up to 30 s for one still downloading, then goes on with the marker (6)', async () => {
+    const { ref, waMessageId } = await photo('olha', 'pending');
+    expect((await prepareAiTurn(app.db, cipher, ref as AiTurnRef)).kind).toBe('wait');
+    const set = (v: Partial<typeof messages.$inferInsert>) =>
+      withSystem(owner.db, (tx) =>
+        tx.update(messages).set(v).where(eq(messages.waMessageId, waMessageId)),
+      );
+    await set({ createdAt: new Date(Date.now() - 31_000) });
+    expect((await callOf(ref)).messages.at(-1)).toEqual({ role: 'user', content: '[imagem] olha' });
+    await set({ createdAt: new Date(), payload: { media: { status: 'failed' } } });
+    expect(await keysOf(ref)).toEqual([]);
+    // nothing to wait for when the agent does not read photos
+    await set({ payload: { media: { status: 'pending' } } });
+    await vision(false, ['m1']);
+    expect(await keysOf(ref)).toEqual([]);
+  });
+
+  it('a file over 16 MB keeps its marker (5)', async () => {
+    const { ref } = await photo('olha', { size: 16 * 1024 * 1024 + 1 });
+    expect(await keysOf(ref)).toEqual([]);
+  });
+
+  it('none once 90% of the month is spent, and the turn goes on (8)', async () => {
+    const { ref, key } = await photo('olha');
+    const budget = 2_000_000;
+    const before = (await callOf(ref)).photoTokensLeft;
+    await spend(before - 1);
+    expect((await callOf(ref)).photoTokensLeft).toBe(1);
+    expect(await keysOf(ref)).toEqual([key]);
+    await spend(1);
+    expect(await keysOf(ref)).toEqual([]);
+    expect(before).toBeLessThanOrEqual(budget * 0.9);
+    await withSystem(owner.db, (tx) => tx.delete(aiUsage).where(eq(aiUsage.companyId, id.x)));
+  });
+});
