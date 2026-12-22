@@ -1,5 +1,5 @@
 verified_sha: bd99337d3f131e2e5b6065c829dd7c0e28de5562
-fix_pass_sha: pending
+fix_pass_sha: 3b1109403364714c50b6fb07b2884bbc908046dc
 
 # Review: the store's orders arrive and show in the conversation
 
