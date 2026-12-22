@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { crmErrorText } from '../lib/crm';
 import {
-  type Board,
   cardMoveText,
   cardSpot,
   closeDateLabel,
-  type DealItem,
   dealActivityText,
   dealChanges,
   dealCountsText,

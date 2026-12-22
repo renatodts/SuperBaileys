@@ -2,8 +2,8 @@
 
 **Approved**: 2026-12-22 - product-owner proxy sub-agent: "APPROVE with conditions" - 1 carried by criterion 4, 2 by 13, 3 by 16, 4 by 15, 5 by 17 and door 2, 6 by 17 and the delivery message, 7 by 7 and 8 - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** what the builder proposes goes out as codes with their values in place of ready lines, since a line written in Portuguese can't be told apart from text a person wrote; a proposal kept by an open tab from before the deploy is dropped and has to be asked again
-**Review:** sent at a93830f
-**Fix pass:** pending
+**Review:** changes needed at 9d2c7b3 - 1 high, 1 medium, 1 low and 4 notes, see [review.md](review.md)
+**Fix pass:** all three findings and three of the notes fixed: a contact's and a deal's own numbers and amounts are read in the language shown before they are sent (`lib/field-input.ts`); tool names and HTTP failures stored in a conversation's history are translated when shown; the joining words and the plurals of the remaining texts come from the catalogs; an undo in the builder clears the links whatever the language. The option that ends a flow keeps its detail, being a choice in a list
 **Break the plan:** round 1 - critical: 0, high: 2, both fixed - H1 many more texts the api writes for the panel (import refusals, conversation previews, proposal lines, history fields, search tests, simulated tools, a deleted flow, provider names, yes and no) were not named: each now has a way to be translated (10, Surface) and stored values are never replaced by their translation (9a); H2 people with an English browser who read Portuguese today would switch mid-shift: the migration saves Portuguese for everyone who already has an account (2a, door 1)
 
 ## Problem

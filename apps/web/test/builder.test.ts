@@ -26,7 +26,7 @@ import {
   withUndone,
   writeSession,
 } from '../lib/builder';
-import { pt } from './tr';
+import { en, pt } from './tr';
 
 // 50-bot-builder: the panel's conversation, storage and words (criteria 3-5, 10-14, 16-21).
 
@@ -137,6 +137,8 @@ describe('the conversation', () => {
     expect(withApplied(pt, s, [agent]).lines.at(-1)?.text).toBe('Mudanças aplicadas.');
     const undone = withUndone(pt, applied, [{ name: 'Lia', kinds: ['tags', 'mcpTools'] }]);
     expect(undone.lines.at(-2)?.links).toEqual([]);
+    // the language can change between the two
+    expect(withUndone(en, applied, []).lines.at(-2)?.links).toEqual([]);
     expect(undone.lines.at(-1)?.text).toContain('ficaram de fora: Lia: Etiquetas, Ferramentas MCP');
     expect(undoQuestion(pt, [flow, agent])).toBe(
       'Desfazer a última aplicação? Serão excluídos: Loja. Voltam ao que eram: Lia.',

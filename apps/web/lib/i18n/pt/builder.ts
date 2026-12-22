@@ -3,7 +3,6 @@ import type { builder as en } from '../en/builder';
 export const builder: Record<keyof typeof en, string> = {
   theBuilderStoppedBeforeFinishing: 'O builder parou antes de terminar.',
   chooseThisBotOnTheNumbers: ' Escolha este bot na página Números e ative-o quando estiver pronto.',
-  changesApplied: 'Mudanças aplicadas.',
   tellMeHowTheBotShould:
     'Conte como o bot deve atender. Eu monto a proposta e você revisa antes de aplicar.',
   whatDoYouWantToChange: 'O que você quer mudar neste fluxo?',

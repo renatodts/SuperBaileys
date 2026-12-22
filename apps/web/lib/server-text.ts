@@ -177,6 +177,25 @@ export const builderReply = (tr: Translate, r: { reply?: string; replyCode?: str
 
 // ------------------------------------------------------------------ stored texts
 
+/** The panel's text for a Portuguese one the database holds, or the same text when it is not ours. */
+const byStored = (tr: Translate, keys: readonly MessageKey[], text: string): string => {
+  const key = keys.find((k) => messageOf('pt-BR', k) === text);
+  return key ? tr(key) : text;
+};
+
+/** A tool in the history of a conversation, stored by its label; an MCP tool keeps its own. */
+export const storedToolName = (tr: Translate, label: string) =>
+  byStored(tr, [...Object.values(TOOL), 'server.loadSkill'], label);
+
+/** Why an HTTP call failed, in the history of a conversation. */
+export function storedHttpFailure(tr: Translate, text: string): string {
+  const status = /\d+/.exec(text)?.[0];
+  if (status && text === messageOf('pt-BR', 'server.httpStatus').replace('{status}', status)) {
+    return tr('server.httpStatus', { status });
+  }
+  return byStored(tr, [...Object.values(HTTP), 'server.httpFailed'], text);
+}
+
 /** A built-in field in a contact's history; a company's own field keeps its label. */
 export const fieldName = (tr: Translate, field: string) =>
   field === STORED.name ? tr('common.name') : field === STORED.phone ? tr('contacts.phone') : field;

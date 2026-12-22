@@ -86,4 +86,5 @@ export const server = {
   httpCredentialUnreadable: "The credential can't be read.",
   httpStatus: 'The system answered {status}.',
   httpFailed: 'The request failed.',
+  loadSkill: 'Load skill',
 } as const;

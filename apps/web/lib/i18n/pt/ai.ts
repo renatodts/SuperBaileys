@@ -83,7 +83,8 @@ export const ai: Record<keyof typeof en, string> = {
   byTheAudioTranscriptionOfTranscriptions:
     'pela transcrição de áudio de {transcriptions} {transcriptions, plural, one {empresa} other {empresas}}',
   inUsePartsChangeTheConnection: 'Em uso {parts}. Troque a conexão antes de excluir.',
-  usedInFlowsFlowSRemove: 'Usado em {flows} fluxo(s). Tire o agente das etapas antes de excluir.',
+  usedInFlowsFlowSRemove:
+    'Usado em {flows, plural, one {# fluxo} other {# fluxos}}. Tire o agente das etapas antes de excluir.',
   prompttokensCompletiontokensTokensSecondsS:
     '{promptTokens} + {completionTokens} tokens · {seconds} s',
   turnOnTheSkillsTheAgent: 'Ligue as skills que o agente pode consultar, até {skillsmax}.',
@@ -118,4 +119,6 @@ export const ai: Record<keyof typeof en, string> = {
   temperature: 'Temperatura',
   optionalFrom0To2: 'Opcional, de 0 a 2.',
   maximumTokensInTheAnswer: 'Máximo de tokens da resposta',
+  firstAndSecond: '{first} e {second}',
+  firstApartFromSecond: '{first}; e {second}',
 };

@@ -46,7 +46,6 @@ import {
   REEVALUATED,
   statusLabels,
   timeLabel,
-  UPLOAD_MAX_BYTES,
   views,
 } from '../lib/format';
 import {

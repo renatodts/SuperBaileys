@@ -279,4 +279,6 @@ export const contacts = {
   exportFileCompany: 'company',
   importSummary:
     '{rows, plural, one {# row} other {# rows}}: {created} new, {updated} updated, {skipped} skipped',
+  invalidNumberInLabel: 'Invalid value in {label}. Use, for example, 1,234.56.',
+  invalidAmountInLabel: 'Invalid value in {label}. Use, for example, 1,234.56.',
 } as const;

@@ -213,9 +213,15 @@ export function inUseText(tr: Translate, body: Record<string, unknown>): string 
     );
   }
   if (parts.length === 0) return tr('ai.thisConnectionIsStillInUse');
-  // after an "e mais N" a second "e" would run on: a semicolon separates the two holders
-  const sep = agents > agentNames.length && agentNames.length > 0 ? '; e ' : ' e ';
-  return tr('ai.inUsePartsChangeTheConnection', { parts: parts.join(sep) });
+  const [first = '', second] = parts;
+  // after an "and N more" a second "and" would run on: a semicolon separates the two holders
+  const join =
+    agents > agentNames.length && agentNames.length > 0
+      ? 'ai.firstApartFromSecond'
+      : 'ai.firstAndSecond';
+  return tr('ai.inUsePartsChangeTheConnection', {
+    parts: second === undefined ? first : tr(join, { first, second }),
+  });
 }
 
 /** The text of an api error code on these screens. */

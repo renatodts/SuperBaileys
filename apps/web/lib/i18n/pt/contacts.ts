@@ -281,4 +281,6 @@ export const contacts: Record<keyof typeof en, string> = {
   exportFileCompany: 'empresa',
   importSummary:
     '{rows, plural, one {# linha} other {# linhas}}: {created, plural, one {# novo} other {# novos}}, {updated, plural, one {# atualizado} other {# atualizados}}, {skipped, plural, one {# ignorado} other {# ignorados}}',
+  invalidNumberInLabel: 'Valor inválido em {label}. Use, por exemplo, 1234,56.',
+  invalidAmountInLabel: 'Valor inválido em {label}. Use, por exemplo, 1.234,56.',
 };

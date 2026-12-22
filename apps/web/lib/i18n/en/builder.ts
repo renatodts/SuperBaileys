@@ -2,7 +2,6 @@ export const builder = {
   theBuilderStoppedBeforeFinishing: 'The builder stopped before finishing.',
   chooseThisBotOnTheNumbers:
     ' Choose this bot on the Numbers page and turn it on when it is ready.',
-  changesApplied: 'Changes applied.',
   tellMeHowTheBotShould:
     'Tell me how the bot should serve customers. I put the proposal together and you review it before applying.',
   whatDoYouWantToChange: 'What do you want to change in this flow?',

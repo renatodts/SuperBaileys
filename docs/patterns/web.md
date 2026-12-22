@@ -51,7 +51,8 @@ How the panel's code is put together; look, focus, keyboard and tooltips are in 
 - Write the whole sentence as one key with its values and plurals
   (`{n, plural, one {# deal} other {# deals}}`); never glue translated pieces or compare a label
   to decide what to do. Dates and numbers come from `lib/dates.ts`, typed ones are read by
-  `lib/i18n/numbers.ts`.
+  `lib/i18n/numbers.ts` (a contact's or a deal's own fields by `lib/field-input.ts`): the api reads
+  numbers the Portuguese way, so typed text never goes to it as it is.
 - Not in the catalogs: what a customer receives, what the panel fills into a bot, what the model
   reads, and stored values. A stored word the panel shows (a yes/no answer, a preview such as an
   image's) is translated only when shown, by `lib/server-text.ts`.

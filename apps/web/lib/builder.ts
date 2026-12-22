@@ -250,14 +250,11 @@ export function withUndone(tr: Translate, s: Session, dropped: Dropped[]): Sessi
           dropped: dropped.map((d) => droppedText(tr, d)).join('; '),
         })
       : '';
-  const applied = new Set([tr('builder.changesApplied')]);
   return {
     ...s,
     lines: [
       // links to what was deleted would lead nowhere
-      ...s.lines.map((l) =>
-        l.links && [...applied].some((t) => l.text.startsWith(t)) ? { ...l, links: [] } : l,
-      ),
+      ...s.lines.map((l) => (l.links ? { ...l, links: [] } : l)),
       {
         who: 'system',
         text: tr('builder.changesUndoneGone', { gone }),
