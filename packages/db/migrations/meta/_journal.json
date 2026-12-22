@@ -421,6 +421,13 @@
       "when": 1797953387545,
       "tag": "0059_store_check",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797959987195,
+      "tag": "0060_queue_bot",
+      "breakpoints": true
     }
   ]
 }

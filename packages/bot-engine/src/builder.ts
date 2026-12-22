@@ -156,6 +156,8 @@ export interface CatalogFlow {
   active: boolean;
   updatedAt: string;
   numbers: string[];
+  /** Inbox queues it answers (75-queue-bot criterion 14). */
+  queues?: string[];
   /** Saved block positions, so the preview draws the board as it is (criterion 13). */
   layout?: unknown;
   settings: FlowSettings;
@@ -577,7 +579,7 @@ export function builderPrompt(
       'Fluxos (bots)',
       cat.flows.map((f) => {
         const uses = Object.values(f.settings.flow.steps ?? {}).length;
-        return `${aliases.flows.get(f.id)} "${one(f.name, 80)}" (${f.active ? 'ligado' : 'desligado'}, ${uses} passos${f.numbers.length ? `, números: ${f.numbers.map((n) => one(n, 60)).join(', ')}` : ''})`;
+        return `${aliases.flows.get(f.id)} "${one(f.name, 80)}" (${f.active ? 'ligado' : 'desligado'}, ${uses} passos${f.numbers.length ? `, números: ${f.numbers.map((n) => one(n, 60)).join(', ')}` : ''}${f.queues?.length ? `, atende as filas: ${f.queues.map((q) => one(q, 60)).join(', ')}` : ''})`;
       }),
     ),
     lines(
@@ -703,7 +705,7 @@ const STEP_DOC = `Passos: cada um com "id" (letras minúsculas, números, - e _)
 - deal: {title:{from:"text", text} ou {from:"ai", about}, value, pipelineId, stage, agentId, next}. Cria um negócio do cliente no funil de vendas. value (em reais, opcional) tem o mesmo formato de title. stage é {from:"stage", id:"E1"}, ou {from:"text", text} com o nome da etapa, ou {from:"ai", about}; sem stage, vai para a primeira etapa. pipelineId ("V1") escolhe o funil, só quando a empresa tem vários; sem ele, vale o funil da etapa E escolhida ou, sem ela, o padrão. A etapa é sempre do mesmo funil. "ai" deixa a IA achar o dado na conversa, "about" diz o que procurar, e exige agentId ("A1" ou "novo:apelido"). Um dado que já está em variável vai em text, como "Pedido {{produto}}".
 - bridge: {flowId:"F1" ou "novo:apelido"} (continua em outro fluxo)
 - handoff: {text} (chama um atendente)
-- queue: {queueId:"Q1", text} (passa a conversa para uma fila de atendimento; text é o aviso ao cliente, opcional)
+- queue: {queueId:"Q1", text} (passa a conversa para uma fila de atendimento; text é o aviso ao cliente, opcional; se a fila tem um bot, ele continua o atendimento)
 - end: {text, resolve} (encerra; resolve true conclui a conversa)
 Nos textos, {{nome}} é o nome do cliente e {{variavel}} uma resposta salva.`;
 

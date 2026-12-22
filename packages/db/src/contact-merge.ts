@@ -309,7 +309,7 @@ async function joinConversations(tx: Tx, actor: Actor, j: Join): Promise<void> {
   const newer = gone.lastMessageAt > stay.lastMessageAt ? gone : stay;
   const live = gone.status !== 'resolved';
   // a round-robin assignment keeps the hold from before it aside, for its take-back (60 F2)
-  const held = live && (gone.autoAssignedHold ?? gone.botHold);
+  const held = live && ((gone.autoAssignedHold ?? gone.botHold) || !!gone.queueBotAt);
   const since = [stay.botSince, gone.botSince].filter((d): d is Date => !!d);
   const asking = stay.historyState === 'requested';
   await tx
@@ -322,6 +322,8 @@ async function joinConversations(tx: Tx, actor: Actor, j: Join): Promise<void> {
       botHold: stay.botHold || held,
       ...(stay.autoAssignedAt ? { autoAssignedHold: !!stay.autoAssignedHold || held } : {}),
       queueHold: stay.queueHold || (live && gone.queueHold),
+      // the bot of its queue starts only where nothing keeps bots out (75-queue-bot)
+      ...(held || stay.botOff || gone.botOff ? { queueBotAt: null } : {}),
       botSince: since.sort((a, b) => b.getTime() - a.getTime())[0] ?? null,
       createdAt: gone.createdAt < stay.createdAt ? gone.createdAt : stay.createdAt,
       historyAnchor: stay.historyAnchor ?? gone.historyAnchor,

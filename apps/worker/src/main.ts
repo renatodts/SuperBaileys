@@ -162,7 +162,8 @@ runMain(logger, async () => {
     ),
   );
   distributeWorker.on('completed', (_job, r) => {
-    if (r.assigned || r.returned) logger.info({ queue: distributeWorker.name, ...r }, 'processed');
+    if (r.assigned || r.returned || r.bots)
+      logger.info({ queue: distributeWorker.name, ...r }, 'processed');
   });
 
   // Won deals to the companies' stores (70-store-sale-link): store ids, codes and counts only.

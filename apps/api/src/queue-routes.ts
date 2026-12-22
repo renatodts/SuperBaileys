@@ -28,10 +28,15 @@ const queuePatch = z
     autoAssign: z.boolean(),
     maxOpen: z.number(),
     memberIds: z.array(uuid).max(1000),
+    // the queue's bot (75-queue-bot): null for none
+    botAgentId: uuid.nullable(),
   })
   .partial()
   .strict();
-const queueBody = queuePatch.required().extend({ companyId: uuid }).strict();
+const queueBody = queuePatch
+  .required()
+  .extend({ companyId: uuid, botAgentId: uuid.nullable().optional() })
+  .strict();
 
 function parse<T extends z.ZodTypeAny>(schema: T, value: unknown, code: string): z.infer<T> {
   const parsed = schema.safeParse(value ?? {});
@@ -77,7 +82,9 @@ export function registerQueueRoutes(app: FastifyInstance, c: QueueRouteContext):
     authed(async (req, _reply, auth) => {
       const id = idParam(req);
       const body = parse(queuePatch, req.body, 'invalid_queue');
-      return scoped(auth, (tx) => updateQueue(tx, auth.actor, id, body));
+      const r = await scoped(auth, (tx) => updateQueue(tx, auth.actor, id, body));
+      for (const e of r.conversations) await c.publish({ ...e, kind: 'message' });
+      return r.queue;
     }),
   );
 
@@ -85,7 +92,8 @@ export function registerQueueRoutes(app: FastifyInstance, c: QueueRouteContext):
     '/queues/:id',
     authed(async (req, reply, auth) => {
       const id = idParam(req);
-      await scoped(auth, (tx) => deleteQueue(tx, auth.actor, id));
+      const ended = await scoped(auth, (tx) => deleteQueue(tx, auth.actor, id));
+      for (const e of ended) await c.publish({ ...e, kind: 'message' });
       return reply.code(204).send();
     }),
   );
