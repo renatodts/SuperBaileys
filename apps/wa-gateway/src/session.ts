@@ -91,9 +91,6 @@ import type { Publisher } from './publisher.js';
 import type { SocketFactory, SocketLike } from './socket.js';
 import { type TypingEvent, TypingWatches } from './typing.js';
 
-/** How long the number's privacy settings are trusted before WhatsApp is asked again (AD-068). */
-const PRIVACY_TTL_MS = 5 * 60_000;
-
 export interface SessionDeps {
   db: Db;
   cipher: AuthCipher;
@@ -573,21 +570,15 @@ export class Session {
     void this.online?.close(false);
     const sock = this.sock;
     if (!sock) return;
-    // read again at most every 5 min, so a change on the phone counts without a reconnect
-    let readAt = Number.NEGATIVE_INFINITY;
     const keeper = new OnlineKeeper({
       send: (state) => sock.setOnline(state),
       log: (msg, reason) => this.log.info({ reason }, msg),
-      privacy: () => {
-        const force = Date.now() - readAt > PRIVACY_TTL_MS;
-        if (force) readAt = Date.now();
-        return sock.privacy(force);
-      },
       ...this.deps.online,
     });
     this.online = keeper;
     void keeper.offline('connect');
-    // the setting that decides bot typing, in the log at each connect (values only, AD-006)
+    // the number's online privacy, in the log at each connect for support (values only, AD-006);
+    // it does not stop "typing…", which WhatsApp shows even with the online hidden
     sock.privacy(false).then(
       (p) => this.log.info({ online: p.online ?? null, last: p.last ?? null }, 'privacy'),
       () => this.log.info({ online: null, last: null }, 'privacy unknown'),
@@ -1012,7 +1003,10 @@ export class Session {
       return;
     }
     try {
-      await this.sock.sendPresenceUpdate(p.state, jid);
+      // a one-to-one chat state reaches the phone only through the contact's LID (AD-068);
+      // without a known LID it still goes to the phone JID
+      const to = jid.endsWith('@s.whatsapp.net') ? ((await this.lidOf(jid)) ?? jid) : jid;
+      await this.sock.sendPresenceUpdate(p.state, to);
     } catch (err) {
       this.log.info({ err: { message: (err as Error).message } }, 'presence failed');
     }
@@ -1035,19 +1029,30 @@ export class Session {
       this.log.info({ jobId: job.id, reason: 'offline' }, 'typing watch dropped');
       return;
     }
+    const jids = await this.withLids(w.jids);
     const isNew = this.typing.watch(
       w.conversationId,
-      w.jids,
+      jids,
       this.deps.typingWatchMs ?? WA_PRESENCE_WATCH_MS,
     );
     if (!isNew) return;
-    for (const jid of w.jids) {
+    for (const jid of jids) {
       try {
         await sock.presenceSubscribe(jid);
       } catch {
         this.log.info({ jobId: job.id }, 'presence subscribe failed');
       }
     }
+  }
+
+  /** Chat states travel on the contact's LID (AD-068), which the panel may not know yet. */
+  private async withLids(jids: string[]): Promise<string[]> {
+    const all = new Set(jids);
+    for (const jid of jids) {
+      const lid = jid.endsWith('@s.whatsapp.net') ? bareJid(await this.lidOf(jid)) : null;
+      if (lid) all.add(lid);
+    }
+    return [...all];
   }
 
   private publishTyping(event: TypingEvent): void {
@@ -1057,6 +1062,15 @@ export class Session {
       kind: 'typing',
       ...event,
     }).catch(() => this.log.info({}, 'publish typing failed'));
+  }
+
+  /** The contact's LID for a chat state, or null; a failed lookup never stops the typing. */
+  private async lidOf(jid: string): Promise<string | null> {
+    try {
+      return (await this.sock?.lidOf(jid)) ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /** Answers through `bot-hooks`; the phone is never logged (51-http-integrations criterion 34). */

@@ -39,6 +39,11 @@ export interface SocketLike {
   /** Asks for one person's presence (57-inbox-replies): their chat states need the number online. */
   presenceSubscribe(jid: string): Promise<void>;
   /**
+   * The LID Baileys knows for a phone JID, or null (AD-068): WhatsApp shows a chat state sent
+   * to the phone JID nowhere, only one sent to the contact's LID (tested 2026-12-21).
+   */
+  lidOf(jid: string): Promise<string | null>;
+  /**
    * WhatsApp's own ids of a phone (51-http-integrations door 6): null when it has no account.
    * Throws when WhatsApp did not answer.
    */
@@ -130,6 +135,7 @@ export const baileysSocketFactory: SocketFactory = ({
     readMessages: (keys) => sock.readMessages(keys),
     sendPresenceUpdate: (state, jid) => sock.sendPresenceUpdate(state, jid),
     presenceSubscribe: (jid) => sock.presenceSubscribe(jid),
+    lidOf: async (jid) => (await sock.signalRepository.lidMapping.getLIDForPN(jid)) ?? null,
     lookupPhone: (phone) => lookupPhone(sock, phone),
     setOnline: async (state) => {
       // Baileys only logs and returns without a push name: report it instead.
