@@ -26,6 +26,7 @@
     "@superbaileys/config": "workspace:*",
     "@superbaileys/db": "workspace:*",
     "@superbaileys/shared": "workspace:*",
+    "@superbaileys/store": "workspace:*",
     "tsup": "^9.0.0",
     "tsx": "^4.23.16"
   }
