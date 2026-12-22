@@ -1,0 +1,355 @@
+import { randomBytes } from 'node:crypto';
+import {
+  createDb,
+  createSecretCipher,
+  createStore,
+  type DbHandle,
+  dealSale,
+  endSending,
+  STORE_CIPHER_INFO,
+  schema,
+  startSending,
+  storeToStart,
+  storeToTest,
+  turnStoreOn,
+  updateDeal,
+  withSystem,
+  withTenant,
+} from '@superbaileys/db';
+import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import { hintStoreSend, type RealtimeEvent, STORE_SEND_QUEUE } from '@superbaileys/shared';
+import {
+  SIM_READ_KEY,
+  SIM_SEND_SECRET,
+  type SimStore,
+  simProducts,
+  startSimStore,
+} from '@superbaileys/store/sim';
+import { Queue, UnrecoverableError, type Worker } from 'bullmq';
+import { eq, sql } from 'drizzle-orm';
+import { Redis } from 'ioredis';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  processStoreSend,
+  type StoreSendOptions,
+  startStoreSendWorker,
+} from '../src/store-send.js';
+
+// 70-store-sale-link S3 from the database to the simulated store and back.
+
+const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
+const prefix = `test-${randomBytes(4).toString('hex')}`;
+const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+const cipher = createSecretCipher('x'.repeat(40), STORE_CIPHER_INFO);
+const [SHIRT] = simProducts();
+let tdb: TestDatabase;
+let owner: DbHandle;
+let app: DbHandle;
+let sim: SimStore;
+let other: SimStore;
+let worker: Worker | undefined;
+const id = { agency: '', x: '', y: '', stage: {} as Record<string, [string, string, string]> };
+const holds: string[] = [];
+const seen: RealtimeEvent[] = [];
+const options: StoreSendOptions = {
+  redis,
+  prefix,
+  cipher,
+  realtime: async (e) => {
+    seen.push(e);
+  },
+  store: { mode: 'test', simHosts: ['127.0.0.1'], timeoutMs: 300 },
+  onHold: (_id, code) => holds.push(code),
+  onError: (_id, err) => {
+    throw err;
+  },
+};
+const admin = {
+  id: '',
+  name: 'Ana',
+  agencyId: '',
+  isMaster: false,
+  roleIn: () => 'admin' as const,
+};
+const inAgency = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
+  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x, id.y] }, fn);
+const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
+const sweep = (over: Partial<StoreSendOptions> = {}) =>
+  processStoreSend(app.db, { type: 'store.send' }, { ...options, ...over });
+
+beforeAll(async () => {
+  [sim, other] = await Promise.all([startSimStore(), startSimStore()]);
+  tdb = await createTestDatabase();
+  owner = createDb(tdb.ownerUrl, { max: 2 });
+  app = createDb(tdb.appUrl, { max: 8 });
+  await asOwner(async (tx) => {
+    const [a] = await tx.insert(schema.agencies).values({ name: 'A', slug: 'a' }).returning();
+    if (!a) throw new Error('seed');
+    const [x, y] = await tx
+      .insert(schema.companies)
+      .values([
+        { agencyId: a.id, name: 'X' },
+        { agencyId: a.id, name: 'Y' },
+      ])
+      .returning();
+    const [ana] = await tx
+      .insert(schema.users)
+      .values({ name: 'Ana', email: 'ana@x.com', passwordHash: 'x' })
+      .returning();
+    if (!x || !y || !ana) throw new Error('seed');
+    for (const c of [x, y]) {
+      const of = { agencyId: a.id, companyId: c.id };
+      const [p] = await tx
+        .insert(schema.pipelines)
+        .values({ ...of, name: 'P', isDefault: true })
+        .returning();
+      const [s] = await tx
+        .insert(schema.stages)
+        .values({ ...of, pipelineId: p?.id as string, name: 'S', position: 0 })
+        .returning();
+      const [k] = await tx
+        .insert(schema.contacts)
+        .values({ ...of, name: 'Maria', phone: '5548999990000' })
+        .returning();
+      id.stage[c.id] = [p?.id as string, s?.id as string, k?.id as string];
+    }
+    Object.assign(id, { agency: a.id, x: x.id, y: y.id });
+    Object.assign(admin, { id: ana.id, agencyId: a.id });
+  });
+});
+afterAll(async () => {
+  await worker?.close();
+  const q = new Queue(STORE_SEND_QUEUE, { connection: redis, prefix });
+  await q.obliterate({ force: true });
+  await q.close();
+  redis.disconnect();
+  await Promise.all([sim.close(), other.close()]);
+  await app.close();
+  await owner.close();
+  await tdb.drop();
+});
+
+async function connect(companyId: string, to: SimStore): Promise<string> {
+  const o = { cipher, simHosts: ['127.0.0.1'] };
+  const s = await inAgency((tx) =>
+    createStore(tx, admin, o, companyId, {
+      baseUrl: to.baseUrl,
+      secrets: { readKey: SIM_READ_KEY, sendSecret: SIM_SEND_SECRET },
+    }),
+  );
+  const { info } = to.state;
+  const read = await inAgency((tx) => storeToTest(tx, admin, cipher, s.id));
+  await inAgency((tx) => turnStoreOn(tx, admin, read, info.name, info.limits));
+  const start = await inAgency((tx) => storeToStart(tx, admin, cipher, s.id));
+  await inAgency((tx) => startSending(tx, admin, start, info));
+  return s.id;
+}
+
+let storeId = '';
+beforeEach(async () => {
+  sim.reset();
+  other.reset();
+  holds.length = 0;
+  seen.length = 0;
+  await asOwner(async (tx) => {
+    await tx.delete(schema.deals);
+    await tx.delete(schema.stores);
+  });
+  storeId = await connect(id.x, sim);
+});
+
+/** A won deal with two shirts. */
+async function wonDeal(companyId = id.x, store = storeId): Promise<string> {
+  const [pipelineId, stageId, contactId] = id.stage[companyId] as [string, string, string];
+  const of = { agencyId: id.agency, companyId };
+  return inAgency(async (tx) => {
+    const [d] = await tx
+      .insert(schema.deals)
+      .values({ ...of, pipelineId, stageId, contactId, title: 'D', valueCents: 13_000 })
+      .returning();
+    const dealId = d?.id as string;
+    await tx.insert(schema.dealItems).values({
+      ...of,
+      dealId,
+      storeId: store,
+      variantId: SHIRT?.variantId as string,
+      name: 'Shirt',
+      priceCents: 6500,
+      quantity: 2,
+      position: 0,
+      pricedAt: new Date(),
+    });
+    await updateDeal(tx, admin, dealId, { status: 'won' });
+    return dealId;
+  });
+}
+const view = (dealId: string) => inAgency((tx) => dealSale(tx, admin, cipher, dealId));
+const due = () => asOwner((tx) => tx.update(schema.dealSales).set({ nextAt: new Date(0) }));
+const free = () => asOwner((tx) => tx.update(schema.stores).set({ holdUntil: new Date(0) }));
+const storeRow = async (s = storeId) =>
+  (await asOwner((tx) => tx.select().from(schema.stores).where(eq(schema.stores.id, s))))[0];
+
+describe('processStoreSend', () => {
+  it('refuses a job it does not know', async () => {
+    await expect(processStoreSend(app.db, { type: 'x' }, options)).rejects.toThrow(
+      UnrecoverableError,
+    );
+  });
+
+  it('takes a won deal to the store and brings the link, once (11, 13, 18)', async () => {
+    const d = await wonDeal();
+    expect(await sweep()).toEqual({ sent: 1, refused: 0, failed: 0 });
+    // who the store is comes before what it is told
+    expect(sim.requests.map((r) => r.split('/').pop())).toEqual(['info', 'events']);
+    expect(await view(d)).toMatchObject({ status: 'settled', state: 'waiting' });
+    expect((await view(d))?.link).toContain(`/venda/${d}#`);
+    expect(seen).toEqual([expect.objectContaining({ kind: 'deal', dealId: d, companyId: id.x })]);
+    expect(await sweep()).toEqual({ sent: 0, refused: 0, failed: 0 });
+    await inAgency((tx) => updateDeal(tx, admin, d, { status: 'open' }));
+    await sweep();
+    expect(sim.events.map((e) => [e.type, e.data.version])).toEqual([
+      ['sale.won', 1],
+      ['sale.lost', 2],
+    ]);
+  });
+
+  it('a worker killed after the store answered ends in the same state (16)', async () => {
+    const d = await wonDeal();
+    await expect(
+      processStoreSend(
+        app.db,
+        { type: 'store.send' },
+        {
+          ...options,
+          // the answer arrives and nothing of it is written
+          cipher: {
+            ...cipher,
+            encrypt: () => {
+              throw new Error('killed');
+            },
+          },
+          onError: () => undefined,
+        },
+      ),
+    ).resolves.toMatchObject({ failed: 1 });
+    expect(await view(d)).toMatchObject({ status: 'sending', link: null });
+    await due();
+    await sweep();
+    expect(await view(d)).toMatchObject({ status: 'settled', state: 'waiting' });
+    expect(new Set(sim.events.map((e) => e.messageId)).size).toBe(1);
+    expect(sim.sales.size).toBe(1);
+  });
+
+  it('two workers send each sale once (16)', async () => {
+    for (let i = 0; i < 6; i++) await wonDeal();
+    await Promise.all([sweep(), sweep()]);
+    expect(sim.events).toHaveLength(6);
+    expect(sim.sales.size).toBe(6);
+  });
+
+  it('tells nothing to a store of the other environment (13)', async () => {
+    const d = await wonDeal();
+    sim.state.info.test = false;
+    await sweep();
+    expect(sim.events).toEqual([]);
+    expect(holds).toEqual(['other_environment']);
+    expect(await view(d)).toMatchObject({ status: 'waiting', code: 'other_environment' });
+    // it waits, and the reason goes away when the store is right again
+    await sweep();
+    expect(sim.requests).toHaveLength(1);
+    sim.state.info.test = true;
+    await free();
+    await sweep();
+    expect(await view(d)).toMatchObject({ status: 'settled', code: null });
+    expect(await storeRow()).toMatchObject({ holdCount: 0, holdUntil: null, holdCode: null });
+  });
+
+  it('a refused sale does not stop the others (15)', async () => {
+    const bad = await wonDeal();
+    const good = await wonDeal();
+    sim.state.saleFaults = { [bad]: 400 };
+    expect(await sweep()).toEqual({ sent: 1, refused: 1, failed: 0 });
+    expect([(await view(bad))?.status, (await view(good))?.status]).toEqual(['refused', 'settled']);
+    await sweep();
+    expect(sim.events).toHaveLength(2);
+  });
+
+  it('one sale that fails waits alone, two make the store wait (14)', async () => {
+    const deals = [await wonDeal(), await wonDeal(), await wonDeal(), await wonDeal()];
+    const [first = '', second = ''] = deals;
+    sim.state.saleFaults = { [first]: 500 };
+    expect(await sweep()).toEqual({ sent: 3, refused: 0, failed: 1 });
+    expect(holds).toEqual([]);
+    expect(await view(first)).toMatchObject({ status: 'waiting', code: 'busy' });
+    sim.state.saleFaults = { [first]: 500, [second]: 'silent' };
+    await asOwner((tx) =>
+      tx.update(schema.dealSales).set({ settledVersion: 0, nextAt: new Date(0) }),
+    );
+    await sweep();
+    expect(holds).toHaveLength(1);
+  });
+
+  it.each([
+    [429, 'rate_limited'],
+    [401, 'bad_signature'],
+  ] as const)('a %s stops the whole store at the first sale (14)', async (fault, code) => {
+    const [a, b] = [await wonDeal(), await wonDeal()];
+    sim.state.saleFaults = { [a]: fault, [b]: fault };
+    await sweep();
+    expect(sim.events).toHaveLength(1);
+    expect(holds).toEqual([code]);
+    for (const d of [a, b]) expect(await view(d)).toMatchObject({ status: 'waiting', code });
+  });
+
+  it('a slow store does not hold the others, and has its time (14a)', async () => {
+    const slow = await wonDeal();
+    await wonDeal();
+    const y = await connect(id.y, other);
+    const quick = await wonDeal(id.y, y);
+    sim.state.delayMs = 150;
+    const long = { store: { ...options.store, timeoutMs: 2000 }, turnMs: 100 };
+    const both = sweep(long);
+    await expect.poll(() => view(quick), { timeout: 280 }).toMatchObject({ status: 'settled' });
+    await both;
+    // its turn ended after the first sale; the other goes in the next sweep
+    expect(sim.events).toHaveLength(1);
+    sim.state.delayMs = 0;
+    await sweep();
+    expect(sim.events).toHaveLength(2);
+    expect((await view(slow))?.status).toBe('settled');
+  });
+
+  it('sends nothing of a store that stopped sending or whose secret is unreadable (2)', async () => {
+    await wonDeal();
+    const lost = { ...options, cipher: createSecretCipher('z'.repeat(40), STORE_CIPHER_INFO) };
+    await processStoreSend(app.db, { type: 'store.send' }, lost);
+    expect(holds).toEqual(['key_unreadable']);
+    await free();
+    await inAgency((tx) => endSending(tx, admin, storeId));
+    await sweep();
+    expect(sim.requests).toEqual([]);
+  });
+
+  it('keeps the limits the store gives (4)', async () => {
+    await wonDeal();
+    sim.state.info.limits.maxDiscountPercent = 20;
+    await sweep();
+    expect((await storeRow())?.limits).toMatchObject({ maxDiscountPercent: 20 });
+  });
+});
+
+describe('the queue', () => {
+  it('a hint sends at once, and one scheduler sweeps (11)', async () => {
+    const quiet = { ...options, everyMs: 3_600_000 };
+    worker = await startStoreSendWorker(app.db, quiet);
+    await worker.waitUntilReady();
+    await new Promise((r) => setTimeout(r, 200));
+    const d = await wonDeal();
+    await hintStoreSend(redis, { prefix });
+    await expect.poll(async () => (await view(d))?.status, { timeout: 5000 }).toBe('settled');
+    const q = new Queue(STORE_SEND_QUEUE, { connection: redis, prefix });
+    expect(await q.getJobSchedulers()).toHaveLength(1);
+    await q.close();
+    expect(await asOwner((tx) => tx.execute(sql`select 1 from deal_sales`))).toHaveLength(1);
+  });
+});

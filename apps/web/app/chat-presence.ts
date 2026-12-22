@@ -6,8 +6,8 @@ import { TYPING_SHOWN_MS, type Typing, VIEWING_BEAT_MS } from '../lib/viewing';
 import type { RealtimeEvent } from './chrome';
 import { noteUse, pageInUse, whenUsed } from './in-use';
 
-/** A random id for this tab; `randomUUID` is missing on a plain-HTTP address. */
-function tabId(): string {
+/** A random id; `randomUUID` is missing on a plain-HTTP address. */
+export function randomId(): string {
   if (crypto.randomUUID) return crypto.randomUUID();
   const hex = [...crypto.getRandomValues(new Uint8Array(16))]
     .map((b) => b.toString(16).padStart(2, '0'))
@@ -26,7 +26,7 @@ export function useChatPresence(id: string) {
   const beatRef = useRef<() => void>(() => {});
 
   useEffect(() => {
-    const tab = tabId();
+    const tab = randomId();
     // the order of a beat and the leave after it must hold, or a ghost stays for a minute
     let last: Promise<unknown> = Promise.resolve();
     let here = false;

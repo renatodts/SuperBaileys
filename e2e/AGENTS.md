@@ -6,7 +6,7 @@ with `down -v` on every exit), seeds a test agency and runs the specs.
 
 ## Entry files
 
-- `run.mjs` - build, stack, seed, run, tear down; explicit environment, never `.env`
+- `run.mjs` - build, stack, seed, run, tear down; explicit environment, never `.env`. No gateway and no worker, except its `store-send` queue alone
 - `compose.e2e.yml` - Postgres, Redis, S3 of the e2e project
 - `seed.ts` - agency, companies and data; `fixtures.ts` names the users (`ana@`, `mara@`, `sara@e2e.test`)
 - `playwright.config.ts` - the two projects (desktop, phone), CI-only retry, trace and reporters

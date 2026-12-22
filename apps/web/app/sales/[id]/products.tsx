@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ApiError, api } from '../../../lib/client';
 import type { Translate } from '../../../lib/i18n';
+import { type DealSale, isOrdered, receivedWarning, saleTotal } from '../../../lib/sale';
 import { type DealDetail, moneyLabel } from '../../../lib/sales';
 import {
   hasNewPrices,
@@ -15,6 +16,7 @@ import {
   pricesText,
   productLabel,
   productMarks,
+  productsSum,
   refreshBody,
   rowPrice,
   type StoreCatalog,
@@ -25,6 +27,7 @@ import {
 } from '../../../lib/store';
 import { useT } from '../../i18n';
 import { ErrorLine, Modal } from '../../ui';
+import { TermsDialog } from './terms';
 
 /** Rows drawn at once; the search finds the others. */
 const ROWS_SHOWN = 100;
@@ -34,12 +37,21 @@ const errorOf = (tr: Translate, err: unknown) =>
 const reasonOf = (err: unknown) =>
   err instanceof ApiError && err.code === 'invalid_items' ? err.body.reason : undefined;
 
-const readCatalog = (dealId: string) => api<StoreCatalog>(`/deals/${dealId}/store-products`);
+export const readCatalog = (dealId: string) => api<StoreCatalog>(`/deals/${dealId}/store-products`);
 
 /** The store's products on a deal (69-store-products S3); nothing without a store or products. */
-export function ProductsSection({ deal, reload }: { deal: DealDetail; reload: () => void }) {
+export function ProductsSection({
+  deal,
+  sale,
+  reload,
+}: {
+  deal: DealDetail;
+  sale: DealSale | null;
+  reload: () => void;
+}) {
   const tr = useT();
-  const { store, items } = deal.products;
+  const { store, items, terms, can, hasSale, storeCents } = deal.products;
+  const sum = productsSum(deal.products);
   const [read, setRead] = useState<StoreCatalog | null>(null);
   const setCatalog = useCallback((c: StoreCatalog) => setRead((a) => latestCatalog(a, c)), []);
   // nothing to compare with once the store is off
@@ -48,7 +60,17 @@ export function ProductsSection({ deal, reload }: { deal: DealDetail; reload: ()
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [pricing, setPricing] = useState(false);
   const open = deal.status === 'open';
+  // 70-store-sale-link criteria 6, 7, 7a: what the api refuses is not offered
+  const ordered = isOrdered(sale);
+  const locked = terms.receivedCents !== null && !can.receive;
+  const changes = !ordered && !locked;
+  const picks = changes && (open || (deal.status === 'won' && hasSale));
+  const prices = changes && deal.status !== 'lost' && !!store && items.length > 0;
+  const plain =
+    terms.discountCents === 0 && terms.shippingCents === null && terms.receivedCents === null;
+  const warning = receivedWarning(tr, sum, terms);
 
   // criterion 20: once per page open, never on a live refresh
   const compared = useRef(false);
@@ -109,10 +131,35 @@ export function ProductsSection({ deal, reload }: { deal: DealDetail; reload: ()
                 <strong className="nowrap">{moneyLabel(tr, i.priceCents * i.quantity)}</strong>
               </li>
             ))}
+            {(!plain || storeCents !== null) && (
+              <Amount
+                label={storeCents === null ? tr('sale.sum') : tr('sale.sumInStore')}
+                value={moneyLabel(tr, sum)}
+              />
+            )}
+            {terms.discountCents > 0 && (
+              <Amount
+                label={tr('sale.discount')}
+                value={`− ${moneyLabel(tr, terms.discountCents)}`}
+              />
+            )}
+            {terms.shippingCents !== null && (
+              <Amount
+                label={tr('sale.shipping')}
+                value={
+                  terms.shippingCents === 0
+                    ? tr('sale.freeShipping')
+                    : moneyLabel(tr, terms.shippingCents)
+                }
+              />
+            )}
             <li className="product-total">
               <span>{tr('store.total')}</span>
-              <strong className="nowrap">{moneyLabel(tr, itemsTotal(items))}</strong>
+              <strong className="nowrap">{moneyLabel(tr, saleTotal(sum, terms))}</strong>
             </li>
+            {terms.receivedCents !== null && (
+              <Amount label={tr('sale.received')} value={moneyLabel(tr, terms.receivedCents)} />
+            )}
           </ul>
           <p className="muted">
             {pricesText(tr, items)}{' '}
@@ -120,19 +167,34 @@ export function ProductsSection({ deal, reload }: { deal: DealDetail; reload: ()
           </p>
         </>
       )}
-      {open ? (
+      {warning && <p className="product-mark">{warning}</p>}
+      {(picks || prices) && (
         <div className="row-actions">
-          <button type="button" disabled={busy} onClick={() => setPicking(true)}>
-            {store ? tr('store.chooseProducts') : tr('store.editProducts')}
-          </button>
-          {catalog && hasNewPrices(items, catalog) && (
+          {picks && (
+            <button type="button" disabled={busy} onClick={() => setPicking(true)}>
+              {store ? tr('store.chooseProducts') : tr('store.editProducts')}
+            </button>
+          )}
+          {prices && (
+            <button type="button" disabled={busy} onClick={() => setPricing(true)}>
+              {tr('sale.terms')}
+            </button>
+          )}
+          {picks && open && catalog && hasNewPrices(items, catalog) && (
             <button type="button" disabled={busy} onClick={() => void updatePrices(catalog)}>
               {tr('store.updatePrices')}
             </button>
           )}
         </div>
-      ) : (
-        <p className="muted">{tr('store.reopenToChange')}</p>
+      )}
+      {!picks && (
+        <p className="muted">
+          {ordered
+            ? tr('sale.ordered')
+            : locked
+              ? tr('sale.receivedLocked')
+              : tr('store.reopenToChange')}
+        </p>
       )}
       <ErrorLine error={error} />
       {picking && (
@@ -147,7 +209,26 @@ export function ProductsSection({ deal, reload }: { deal: DealDetail; reload: ()
           }}
         />
       )}
+      {pricing && (
+        <TermsDialog
+          deal={deal}
+          onClose={() => setPricing(false)}
+          onSaved={() => {
+            setPricing(false);
+            reload();
+          }}
+        />
+      )}
     </section>
+  );
+}
+
+function Amount({ label, value }: { label: string; value: string }) {
+  return (
+    <li>
+      <span>{label}</span>
+      <span className="nowrap">{value}</span>
+    </li>
   );
 }
 

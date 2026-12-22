@@ -161,7 +161,10 @@ describe('the store of a company', () => {
 
   it('is saved by an admin, off, and shows no secret (2, 3, 10)', async () => {
     const bruno = await as('Bruno');
-    expect((await bruno('GET', `/stores?companyId=${id.x}`)).body).toEqual({ store: null });
+    expect((await bruno('GET', `/stores?companyId=${id.x}`)).body).toEqual({
+      store: null,
+      queue: null,
+    });
     const made = await bruno('POST', '/stores', {
       companyId: id.x,
       baseUrl: `${sim.baseUrl}/`,

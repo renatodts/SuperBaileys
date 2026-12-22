@@ -28,6 +28,8 @@ export * from './contact-photo.js';
 export * from './contacts.js';
 export * from './contacts-csv.js';
 export * from './deal-items.js';
+export * from './deal-sales.js';
+export * from './deal-terms.js';
 export * from './deals.js';
 export * from './field-values.js';
 export * from './flow-layout.js';

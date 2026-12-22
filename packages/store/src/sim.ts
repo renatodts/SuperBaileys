@@ -1,19 +1,33 @@
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { StoreInfo, StoreProduct } from './contract.js';
+import {
+  applySaleEvent,
+  EVENT_BODY_MAX,
+  type SimEvent,
+  type SimSale,
+  simSaleView,
+  validSignature,
+} from './sim-sales.js';
 
 // A simulated store (69-store-products criterion 1): it answers the store contract, so tests and
 // development never wait for a real store. `state` changes it while it runs.
 
 export const SIM_READ_KEY = 'simulated-store-read-key';
+/** Checks what SuperBaileys sends; only of the simulated store, never of a real one. */
+export const SIM_SEND_SECRET = `whsec_${Buffer.from('simulated-store-send-secret-0001').toString('base64')}`;
 export const SIM_PATH = '/api/integration';
 
 export interface SimState {
   readKey: string;
+  /** Signs what the store receives. */
+  sendSecret: string;
   info: StoreInfo;
   products: StoreProduct[];
   /** What goes wrong on every request: nothing, no answer, an error status or a broken body. */
   fault: 'none' | 'silent' | 'garbage' | 'redirect' | number;
+  /** The same, for one sale's events only, by its id. */
+  saleFaults: Record<string, 'silent' | 'garbage' | number>;
   /** Waits this long before each answer. */
   delayMs: number;
 }
@@ -63,6 +77,7 @@ export const simProducts = (): StoreProduct[] => [
 
 export const simState = (): SimState => ({
   readKey: SIM_READ_KEY,
+  sendSecret: SIM_SEND_SECRET,
   info: {
     contract: '1',
     name: 'Loja Simulada',
@@ -72,6 +87,7 @@ export const simState = (): SimState => ({
   },
   products: simProducts(),
   fault: 'none',
+  saleFaults: {},
   delayMs: 0,
 });
 
@@ -81,24 +97,58 @@ export interface SimStore {
   state: SimState;
   /** Paths asked, in order. */
   requests: string[];
+  /** Events with a good signature, in order, repeated ones too. */
+  events: SimEvent[];
+  sales: Map<string, SimSale>;
+  /** The customer pays the sale: it becomes an order. */
+  pay: (id: string) => void;
+  /** The sale's link runs out. */
+  expire: (id: string) => void;
   reset: () => void;
   close: () => Promise<void>;
+}
+
+async function bodyOf(req: IncomingMessage): Promise<string | null> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size <= EVENT_BODY_MAX) chunks.push(chunk as Buffer);
+  }
+  return size > EVENT_BODY_MAX ? null : Buffer.concat(chunks).toString('utf8');
 }
 
 export async function startSimStore(o: { port?: number } = {}): Promise<SimStore> {
   const sim: Omit<SimStore, 'baseUrl' | 'close'> = {
     state: simState(),
     requests: [],
+    events: [],
+    sales: new Map(),
+    pay(id) {
+      const s = sim.sales.get(id);
+      if (!s?.terms) throw new Error(`no sale ${id}`);
+      Object.assign(s, { order: 1000 + sim.sales.size, paid: s.terms, paying: false });
+      if (s.waiting) Object.assign(s, { terms: s.waiting, accepted: s.version, waiting: null });
+    },
+    expire(id) {
+      const s = sim.sales.get(id);
+      if (!s) throw new Error(`no sale ${id}`);
+      s.expiresAt = 0;
+    },
     reset() {
       sim.state = simState();
       sim.requests.length = 0;
+      sim.events.length = 0;
+      sim.sales.clear();
     },
   };
   const server: Server = createServer(async (req, res) => {
     const path = (req.url ?? '').split('?')[0] ?? '';
     sim.requests.push(path);
     // what the store was when it was asked: a test may change it while the answer waits
-    const { fault, info, products, readKey, delayMs } = structuredClone(sim.state);
+    const { fault, info, products, readKey, sendSecret, saleFaults, delayMs } = structuredClone(
+      sim.state,
+    );
     if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
     if (fault === 'silent') return;
     const send = (status: number, body: unknown) => {
@@ -111,12 +161,41 @@ export async function startSimStore(o: { port?: number } = {}): Promise<SimStore
     }
     if (fault === 'garbage') return send(200, '<html>not json</html>');
     if (typeof fault === 'number') return send(fault, { error: 'simulated' });
+    if (path === `${SIM_PATH}/events` && req.method === 'POST') {
+      const body = await bodyOf(req);
+      if (body === null) return send(413, { error: 'too_large' });
+      const header = (name: string) => String(req.headers[name] ?? '');
+      const signed = validSignature(
+        sendSecret,
+        {
+          id: header('webhook-id'),
+          timestamp: header('webhook-timestamp'),
+          signature: header('webhook-signature'),
+        },
+        body,
+        Date.now(),
+      );
+      if (!signed) return send(401, { error: 'signature' });
+      const event = { ...JSON.parse(body), messageId: header('webhook-id') } as SimEvent;
+      sim.events.push(event);
+      const wrong = saleFaults[event.data?.id];
+      if (wrong === 'silent') return;
+      if (wrong === 'garbage') return send(200, '<html>not json</html>');
+      if (typeof wrong === 'number') return send(wrong, { error: 'simulated' });
+      const origin = `http://${req.headers.host}`;
+      const nowMs = Date.now();
+      return send(...applySaleEvent(sim.sales, event, { info, products, origin, nowMs }));
+    }
     if (req.headers.authorization !== `Bearer ${readKey}`) {
       return send(401, { error: 'unauthorized' });
     }
     if (req.method !== 'GET') return send(405, { error: 'method' });
     if (path === `${SIM_PATH}/info`) return send(200, info);
     if (path === `${SIM_PATH}/products`) return send(200, { products });
+    const sale = path.startsWith(`${SIM_PATH}/sales/`)
+      ? sim.sales.get(decodeURIComponent(path.slice(`${SIM_PATH}/sales/`.length)))
+      : undefined;
+    if (sale) return send(200, simSaleView(sale, products, Date.now()));
     send(404, { error: 'not_found' });
   });
   await new Promise<void>((resolve, reject) => {

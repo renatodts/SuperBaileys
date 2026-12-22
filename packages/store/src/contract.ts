@@ -49,3 +49,61 @@ export const storeProductsSchema = z.object({
     .array(storeProductSchema)
     .refine((list) => new Set(list.map((p) => p.variantId)).size === list.length),
 });
+
+/** The states and problems the panel has words for; a store may answer others. */
+export const SALE_STATES = ['waiting', 'paying', 'ordered', 'canceled'] as const;
+export const SALE_PROBLEMS = [
+  'sold_out',
+  'not_for_sale',
+  'link_expired',
+  'changed_after_order',
+  'refund_due',
+] as const;
+
+const word = z.string().min(1).max(60).refine(noNul);
+
+/** A sale as the store has it now: in the answer of an event and in `GET /sales/{id}`. */
+export const storeSaleSchema = z.object({
+  id: z.string().max(200),
+  version: z.number().int().min(1).max(2_000_000_000),
+  state: word,
+  /** The customer is paying: the store kept the new version and applies it if they do not. */
+  pending: z.boolean(),
+  /** Whoever has it opens the purchase: never in a log, an error or an event. */
+  link: z.string().max(2000).refine(noNul).nullable(),
+  order: z
+    .union([z.number().int(), z.string().min(1).max(60).refine(noNul)])
+    .nullable()
+    .transform((v) => (v === null ? null : String(v))),
+  received: z.boolean(),
+  itemsCents: z.number().int().min(0).max(CENTS_MAX),
+  discountCents: z.number().int().min(0).max(CENTS_MAX),
+  problem: word.nullable(),
+});
+export type StoreSale = z.infer<typeof storeSaleSchema>;
+
+export const saleEventAnswerSchema = z.object({
+  /** False when the store already had this version or a newer one. */
+  applied: z.boolean(),
+  sale: storeSaleSchema.nullish().transform((v) => v ?? null),
+});
+
+/** What a store says of a message it can never accept; a missing field is no reason to repeat it. */
+export const refusalSchema = z.object({ field: z.string().max(200).refine(noNul).optional() });
+
+/** A sale as it is told to the store. */
+export interface SaleWon {
+  id: string;
+  version: number;
+  contact: { id: string; name: string | null; whatsapp: string | null; email: string | null };
+  items: { variantId: string; quantity: number }[];
+  discountCents: number;
+  /** Left out when none was agreed: the customer chooses and pays it in the store. */
+  shippingCents?: number;
+  received: boolean;
+  receivedCents?: number;
+}
+
+export type SaleEvent =
+  | { type: 'sale.won'; data: SaleWon }
+  | { type: 'sale.lost'; data: { id: string; version: number } };

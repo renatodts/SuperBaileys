@@ -1,7 +1,8 @@
 // `pnpm e2e` (10-chat-voice-deals S3, criteria 16-16c): its own Postgres, Redis and S3 in the
 // compose project `superbaileys-e2e`, the built api and web on free ports with an explicit
 // environment (never `.env`), a seeded database, Playwright, then everything removed, also when a
-// test fails or the run is interrupted. Never starts wa-gateway or the worker.
+// test fails or the run is interrupted. Never starts wa-gateway or the worker: of its queues only
+// `store-send` runs, by itself.
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -144,6 +145,15 @@ try {
     console.error(api.output());
     throw e;
   });
+
+  // 70-store-sale-link: won deals reach the simulated store
+  start(
+    'store-send',
+    'node',
+    ['--import', 'tsx', 'test/serve-store-send.ts'],
+    apiEnv,
+    join(root, 'apps/worker'),
+  );
 
   log('seeding');
   const seed = spawnSync('node', ['--import', 'tsx', 'seed.ts'], {
