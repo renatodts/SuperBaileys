@@ -7,8 +7,8 @@
 - The import also takes dates as `DD/MM/YYYY`, the form a spreadsheet writes back (10).
 - Several choices use the panel's `Switch`, as every on/off option (AD-062).
 
-**Review:**
-**Fix pass:**
+**Review:** sent at 17f74b0
+**Fix pass:** done - correcting a phone or deleting a contact locks its conversations first, so a message being sent is kept and the change refused (finding 1); found by the full browser suite: every part of a screen opened its own `/events` stream and the tag filter took the last browser connection, so the page now shares one (`apps/web/lib/realtime.ts`)
 **Side effects check:** audit sentence, access, error texts, queue or job, realtime, migration, screen or control, copy, WhatsApp behaviour, contact data, logs, docs, decisions - found and fixed: the photo request held a browser connection for up to 30 s and would have delayed a deploy's shutdown; choices were bare checkboxes
 **Docs check:** user-guide, architecture, decisions, self-hosting (step 15), STATE, AGENTS.md of db, shared, bot-engine, wa-gateway, api, e2e
 **Break the plan:** round 1, fresh sub-agent, 2026-12-22 - critical: 2, high: 5, all fixed - C1 a looked-up id from a mistyped phone could not be undone: it can be, until a real message exists (5, 5a, door 5); C2 the holder check missed the ids a merge kept and the LID, and the 12 s wait: all are checked under the lock after re-reading (5); H1 one text form for all readers would break flows or HTTP: two named forms, each reader assigned (18, Shape 6); H2 and H3 the file did not import back: unambiguous headers, quoted tags, stored removed options accepted, limits said (10, 11); H4 photos starved lookups: a queue each and old jobs dropped (4, door 4); H5 photo queries had no limit: only contacts with a WhatsApp id, 300 a day per number (13)

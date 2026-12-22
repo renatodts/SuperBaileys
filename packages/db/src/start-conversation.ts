@@ -55,6 +55,18 @@ export async function idsAreLoose(tx: Tx, c: Contact): Promise<boolean> {
 }
 
 /** Forgets the ids that were asked for, with the conversations nobody used (criterion 5a). */
+/**
+ * Taken before the contact's row, as the inbox and the merge do: a message being written is seen by
+ * `idsAreLoose` instead of being erased with its conversation (review finding 1).
+ */
+export async function lockConversations(tx: Tx, contactId: string): Promise<void> {
+  await tx
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(eq(conversations.contactId, contactId))
+    .orderBy(conversations.id)
+    .for('update');
+}
 export async function dropLooseIds(tx: Tx, contactId: string): Promise<void> {
   await tx.delete(conversations).where(eq(conversations.contactId, contactId));
   await tx
