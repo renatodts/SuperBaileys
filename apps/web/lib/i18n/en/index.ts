@@ -28,6 +28,7 @@ import { shell } from './shell';
 import { skills } from './skills';
 import { store } from './store';
 import { storeContacts } from './store-contacts';
+import { storeEvents } from './store-events';
 import { team } from './team';
 import { transcription } from './transcription';
 import { ui } from './ui';
@@ -65,6 +66,7 @@ export const en = {
   skills,
   store,
   storeContacts,
+  storeEvents,
   team,
   transcription,
   ui,
