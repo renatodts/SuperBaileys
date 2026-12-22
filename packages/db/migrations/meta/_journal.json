@@ -428,6 +428,13 @@
       "when": 1797959987195,
       "tag": "0060_queue_bot",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797963278254,
+      "tag": "0061_ai_vision",
+      "breakpoints": true
     }
   ]
 }

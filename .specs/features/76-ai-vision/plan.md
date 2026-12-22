@@ -193,7 +193,7 @@ States: none - a photo's file states (pending, stored, failed) exist already and
 
 ## Assumptions
 
-none - every product choice is asked below
+none - every product choice is answered below
 
 **Open questions:** none - all resolved or logged above.
 

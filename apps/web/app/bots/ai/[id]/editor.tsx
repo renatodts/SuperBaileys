@@ -1,6 +1,6 @@
 'use client';
 
-import { Card } from '@superbaileys/ui';
+import { Card, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
   type AiAgentDetail,
@@ -31,6 +31,8 @@ export interface Draft {
   maxTokens: string;
   /** 18-ai-tools: tools, the CRM fields and tags they may use, skills. */
   choice: ToolChoice;
+  /** 76-ai-vision criterion 1 */
+  readImages: boolean;
 }
 
 const draftOf = (a: AiAgentDetail): Draft => ({
@@ -40,6 +42,7 @@ const draftOf = (a: AiAgentDetail): Draft => ({
   instructions: a.instructions,
   temperature: a.temperature === null ? '' : String(a.temperature),
   maxTokens: String(a.maxTokens),
+  readImages: a.readImages,
   choice: {
     tools: a.tools,
     crm: a.crm,
@@ -184,6 +187,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
           crm: draft.choice.crm,
           skillIds: draft.choice.skillIds,
           mcpTools: draft.choice.mcpTools,
+          readImages: draft.readImages,
         },
       });
       setAgent(saved);
@@ -349,6 +353,12 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                     />
                   </label>
                 </div>
+                <Switch
+                  label={tr('ai.readImages')}
+                  description={tr('ai.thePhotosCustomersSendGoTo')}
+                  checked={draft.readImages}
+                  onChange={(readImages) => set({ readImages })}
+                />
                 <p className="muted">{lgpdNotice(tr)}</p>
               </Card>
               <AgentTools

@@ -113,6 +113,8 @@ const connectionBody = z
     defaultModel: z.string().max(1000).nullable().optional(),
     monthlyTokensPerCompany: z.number().optional(),
     monthlyAudioMinutesPerCompany: z.number().optional(),
+    // the rule of the list answers for its size and names (76-ai-vision criterion 2)
+    imageModels: z.array(z.string().max(1000)).max(1000).optional(),
   })
   .strict();
 const connectionPatch = z
@@ -123,6 +125,8 @@ const connectionPatch = z
     defaultModel: z.string().max(1000).nullable().optional(),
     monthlyTokensPerCompany: z.number().optional(),
     monthlyAudioMinutesPerCompany: z.number().optional(),
+    // the rule of the list answers for its size and names (76-ai-vision criterion 2)
+    imageModels: z.array(z.string().max(1000)).max(1000).optional(),
   })
   .strict();
 const usageQuery = z.object({ month: z.string().max(7).optional() });
@@ -155,6 +159,7 @@ const agentPatch = z
       .optional(),
     skillIds: z.array(z.string().max(100)).max(100).optional(),
     mcpTools: z.array(mcpPick).max(200).optional(),
+    readImages: z.boolean().optional(),
   })
   .strict();
 const testBody = z

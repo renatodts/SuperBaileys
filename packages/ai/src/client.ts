@@ -8,12 +8,41 @@ import { wellFormedDeep } from './text.js';
 // OpenAI Chat Completions over guarded `fetch` (13-ai-agents door 3, AD-034). No vendor SDK:
 // LiteLLM, OpenRouter, OpenAI and the native compatibility layers all accept this wire format.
 
+/** A piece of a message that carries images; `url` is a base64 `data:` address (76-ai-vision). */
+export type ContentPart =
+  { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
+
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
-  content: string | null;
+  content: string | null | ContentPart[];
   tool_calls?: ToolCall[];
   tool_call_id?: string;
 }
+
+/** A user message with its text and one JPEG. */
+export const imageMessage = (text: string, jpeg: Buffer): ChatMessage => ({
+  role: 'user',
+  content: [
+    { type: 'text', text },
+    { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${jpeg.toString('base64')}` } },
+  ],
+});
+
+export const hasImages = (messages: readonly ChatMessage[]): boolean =>
+  messages.some(
+    (m) => Array.isArray(m.content) && m.content.some((part) => part.type === 'image_url'),
+  );
+
+/** The same messages with only their text, as if no image had been sent. */
+export const withoutImages = (messages: readonly ChatMessage[]): ChatMessage[] =>
+  messages.map((m) =>
+    Array.isArray(m.content)
+      ? {
+          ...m,
+          content: m.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join(''),
+        }
+      : m,
+  );
 
 export interface ToolSpec {
   name: string;
