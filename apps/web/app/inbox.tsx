@@ -1345,6 +1345,12 @@ function Chat({
           !(detail?.status === 'waiting' && q.id === detail.queue?.id),
       )
     : [];
+  // 75-queue-bot: a queue's bot stays out of groups and of who has bots off, and does not restart
+  const botMayAnswer = (queueId: string) =>
+    !isGroup &&
+    !detail?.bot?.off &&
+    !detail?.bot?.contactDisabled &&
+    !(detail?.owner.type === 'bot' && detail.queue?.id === queueId);
   const mayAttach =
     !noteMode && !!can?.reply && !blocked && recorder === 'idle' && !busy && !running;
   const boxDisabled = recorder !== 'idle' || (!noteMode && (!can?.reply || !!blocked));
@@ -2101,7 +2107,9 @@ function Chat({
               }}
             >
               {q.name}
-              {queueBotText(tr, q.bot) && <small>{queueBotText(tr, q.bot)}</small>}
+              {botMayAnswer(q.id) && queueBotText(tr, q.bot) && (
+                <small>{queueBotText(tr, q.bot)}</small>
+              )}
             </button>
           ))}
           {can?.transfer && (

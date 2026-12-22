@@ -206,7 +206,11 @@ beforeEach(async () => {
   await oldLinks();
 });
 
-async function customer(text: string, over: Partial<InboundMessage> = {}, now?: Date) {
+async function customer(
+  text: string,
+  over: Partial<InboundMessage> & { offline?: boolean } = {},
+  now?: Date,
+) {
   const e: InboundMessage = {
     agencyId: id.agency,
     companyId: id.x,
@@ -483,6 +487,37 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
     expect(await enter(at(18))).toEqual(['Qual produto?']);
   });
 
+  it('who asks for a person while it waits gets a person, whatever came after (6)', async () => {
+    const asks = async () => {
+      await triaged();
+      expect(texts(await customer('quero um atendente'))).toEqual([]);
+      expect(texts(await customer('por favor'))).toEqual([]);
+    };
+    await save(bot.seller, ask('Qual produto?', person), {
+      entry: { mode: 'after_minutes', minutes: 10 },
+    });
+    await asks();
+    const said = await enter(later(11 * MIN));
+    expect(said).toHaveLength(1);
+    expect(said[0]).not.toBe('Qual produto?');
+    expect(await conv()).toMatchObject({ ...waitingFor, botHold: true, queueBotAt: null });
+  });
+
+  it('a message of the offline batch that asks for a person is read too (6)', async () => {
+    await triaged();
+    expect(texts(await customer('atendente', { offline: true }))).toEqual([]);
+    expect(await enter()).not.toContain('Qual produto?');
+    expect(await conv()).toMatchObject({ ...waitingFor, botHold: true });
+  });
+
+  it('a job that runs a day late sends nothing (5)', async () => {
+    await triaged();
+    const [entry] = await due();
+    const o = await botOnEnter(app.db, entry as EnterRef, later(30 * HOUR));
+    expect(texts(o)).toEqual([]);
+    expect(await runs()).toHaveLength(1);
+  });
+
   it('after minutes: counted from the entry, a person may come first', async () => {
     await save(bot.seller, ask('Qual produto?', person), {
       entry: { mode: 'after_minutes', minutes: 10 },
@@ -607,6 +642,16 @@ describe("a flow's transfer (5, 6, 9-11)", () => {
     expect(texts(await customer('oi', {}, later(1_500)))).toEqual(['Qual produto?']);
     await customer('camisa', {}, later(1_600));
     expect(await conv()).toMatchObject({ queueId: twin, botHold: true, queueBotAt: null });
+  });
+
+  it('a flow the run continued in does not start again by its own transfer (10)', async () => {
+    await save(bot.seller, ask('Qual produto?', toQueue(sales)));
+    await save(bot.triage, ask('Seu nome?', { type: 'bridge', flowId: bot.seller }));
+    await customer('oi');
+    expect(texts(await customer('Bia'))).toEqual(['Qual produto?']);
+    await customer('camisa');
+    expect(await conv()).toMatchObject({ queueId: sales, botHold: true, queueBotAt: null });
+    expect(await enter()).toEqual([]);
   });
 
   it('two bots passing the customer to each other stop at three runs, and the line says so', async () => {

@@ -127,7 +127,7 @@ export interface TimelineItem {
     /** 58-inbox-queues `queue`, `assign` and `unattended`; 74-flow-queue-step `bot_end`; 75-queue-bot `bot_start` */
     queueName?: string;
     queueGone?: boolean;
-    /** 75-queue-bot: its bot answered this customer too often to come again now. */
+    /** 75-queue-bot: queue bots answered this customer too often to come again now. */
     queueBotLimit?: boolean;
     /** 11-bot `bot_start` / `bot_end` */
     agentName?: string;

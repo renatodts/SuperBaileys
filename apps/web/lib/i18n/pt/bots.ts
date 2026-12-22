@@ -123,5 +123,5 @@ export const bots: Record<keyof typeof en, string> = {
   createAnAgentBuildTheFlow: 'Crie um agente, monte o fluxo e escolha-o na página Números.',
   noAgentsYet: 'Nenhum agente ainda.',
   queueBotLimit:
-    '{reason}. O bot desta fila já atendeu 3 vezes em 24 horas, então uma pessoa precisa atender',
+    '{reason}. Os bots das filas já atenderam 3 vezes em 24 horas, então uma pessoa precisa atender',
 };

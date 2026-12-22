@@ -129,7 +129,7 @@ describe('the bot of a queue (75-queue-bot criterion 13)', () => {
     );
     const end = { event: 'bot_end', agentName: 'Lia', reason: 'handoff', queueName: 'Vendas' };
     expect(eventText(pt, { ...end, queueBotLimit: true })).toContain(
-      'transferiu para a fila Vendas. O bot desta fila já atendeu 3 vezes',
+      'transferiu para a fila Vendas. Os bots das filas já atenderam 3 vezes',
     );
   });
 });
