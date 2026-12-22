@@ -285,6 +285,16 @@ leaves from your number and shows in the conversation with **Sent by the store, 
   already receives this.
 - On a test panel the card also has **Test numbers**: only they receive.
 
+### Sales made in your online store's panel
+
+The store's team can also register a sale there. It becomes a won deal here, with no owner, in the first stage of your default pipeline,
+and its page says **Asked for by the store, by Bia**. Who bought is found among your contacts or created.
+
+- They can change the sale and give it up there too. The history of the deal says who it was.
+- If you changed the deal after they opened their screen, their change is refused and they are asked to look again.
+- A deal that you reopened stays open when they give the sale up. A sale whose order is paid no longer changes.
+- This needs the sending of won deals on.
+
 ### Events of your online store
 
 **Sales → Store** ends with the latest events, and **See all events** lists what was sent to the store and what came from

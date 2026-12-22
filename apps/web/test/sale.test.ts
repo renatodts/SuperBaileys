@@ -58,6 +58,7 @@ const catalog = (...products: StoreProduct[]): StoreCatalog => ({
 });
 const sale = (over: Partial<DealSale> = {}): DealSale => ({
   won: true,
+  asked: { created: null, lost: null },
   status: 'settled',
   code: null,
   field: null,

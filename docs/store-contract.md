@@ -13,6 +13,7 @@ What an online store answers so that a company can connect it to SuperBaileys, v
 | [GET /sales/{id}](#get-salesid)                             | the same sale, asked at any moment                      |
 | [Orders](#orders)                                           | what the store tells about its orders                   |
 | [Messages the store asks for](#messages-the-store-asks-for) | a WhatsApp message sent by a click in the store's panel |
+| [Sales the store asks for](#sales-the-store-asks-for)       | a sale made, changed or given up in the store's panel   |
 | [GET /orders](#get-orders)                                  | the orders again, for the daily check                   |
 | [Reading what changed](#reading-what-changed)               | what the store asks to catch up                         |
 | [Trying again](#trying-again)                               | what is repeated, when, and what is not                 |
@@ -117,7 +118,8 @@ with the secret of what we send: `webhook-id`, `webhook-timestamp` (seconds) and
     "items": [{ "variantId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10", "quantity": 2 }],
     "discountCents": 1000,
     "shippingCents": 1500,
-    "received": false
+    "received": false,
+    "renewedAt": null
   }
 }
 ```
@@ -131,18 +133,22 @@ with the secret of what we send: `webhook-id`, `webhook-timestamp` (seconds) and
 - `shippingCents` is left out when none was agreed: the customer chooses and pays it. `0` is free.
 - With `received: true` comes `receivedCents`, which must be the products - discount + agreed shipping.
 - The message never carries a price: the store charges its own.
+- `renewedAt` is when somebody last asked for a new link, here or in the store's panel, or `null`. It stays in the versions after
+  that. A contact that was corrected or joined to another does not change it.
+- `requestId` is the last [request of the store](#sales-the-store-asks-for) applied to the sale. A sale that began here has none.
 
 The **commercial fields** are `items` (in any order), `discountCents`, `shippingCents`, `received` and
 `receivedCents`. What the store does with a new version depends on what changed since the last one it
 accepted:
 
-| What changed                                     | What the store does                                    |
-| ------------------------------------------------ | ------------------------------------------------------ |
-| only `contact`                                   | keeps prices, link and its term; checks no limit again |
-| nothing, and the link still works                | answers with the same link                             |
-| nothing, same `contact.id`, and the link expired | renews the link and the prices                         |
-| a commercial field, before it is paid            | renews the link and the prices                         |
-| a commercial field, after it is paid             | keeps the order and reports `changed_after_order`      |
+| What changed                                   | What the store does                                    |
+| ---------------------------------------------- | ------------------------------------------------------ |
+| only `contact`                                 | keeps prices, link and its term; checks no limit again |
+| nothing, and the link still works              | answers with the same link                             |
+| nothing, another `renewedAt`, the link expired | renews the link and the prices                         |
+| nothing, same `renewedAt`, the link expired    | keeps everything: the link stays expired               |
+| a commercial field, before it is paid          | renews the link and the prices                         |
+| a commercial field, after it is paid           | keeps the order and reports `changed_after_order`      |
 
 While `received` is `true`, each product that was in the last accepted version keeps the price it had there,
 also when its quantity changes or the link expired.
@@ -408,6 +414,80 @@ What happens after the answer is told to the store's `POST /events`, signed and 
 answers 200 with `{ "applied": true }`. It is not in [what the store reads again](#reading-what-changed): asking the same
 `requestId` gives the state at any moment.
 
+## Sales the store asks for
+
+The store's team registers, changes or gives up a sale in the store's own panel, and it becomes a won deal here. It comes to the
+same address, signed the same way, with the same rules of `requestId`, `timestamp`, `requestedBy` and `requestedById` as the
+[messages](#messages-the-store-asks-for):
+
+```json
+{
+  "type": "sale.requested",
+  "timestamp": "2026-12-22T19:30:00.000Z",
+  "data": {
+    "requestId": "7f0c2b9e-6a51-4d0b-9a3e-2f4f5b1f9c11",
+    "saleId": null,
+    "saleVersion": null,
+    "contact": {
+      "id": null,
+      "name": "Olga Nery",
+      "whatsapp": "5548999990031",
+      "email": "olga@example.com"
+    },
+    "items": [{ "variantId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10", "quantity": 2 }],
+    "discountCents": 1000,
+    "shippingCents": 3000,
+    "received": false,
+    "receivedCents": null,
+    "requestedBy": "Bia",
+    "requestedById": "op_17"
+  }
+}
+```
+
+**A new sale** has `saleId: null`.
+
+- The contact is found by `id`, then by `whatsapp`, with or without the ninth digit, then by `email`; else it is created. Only what is
+  empty in it is filled. An `email` alone needs the e-mail field chosen on the store page.
+- The deal is won, has no owner, and is in the first stage of the default pipeline. No bot and no message comes from it.
+- The products, their names and prices come from `/info` and `/products`, which the store must be able to answer while it waits. The largest
+  discount is the one of `/info`; what an agent may do here does not count.
+- `sold_out` and `not_for_sale` only refuse a new sale with `received: false`. `available: null` never ends.
+
+**A change** has `saleId` and `saleVersion`, the newest version on the screen where somebody clicked.
+
+- It replaces products, discount, shipping and money received, always makes a new version and sets `renewedAt`. The contact is filled, never
+  changed.
+- When products, discount, shipping, money received or the status changed after `saleVersion`, it is 422 `sale_changed`. A new contact or a
+  new link does not count.
+- No stock refuses it, and a product that was already in the sale may be gone from the store.
+- `receivedCents` is kept as it came.
+
+It answers 200 with `{ "sale": … }`, the `data` that `sale.won` has. The `sale.won` goes by the queue too, and may arrive before the answer.
+The same `requestId` again answers the sale as it is now, also with an old `saleVersion`.
+
+**Giving up** is `sale.loss_requested`, with `requestId`, `saleId`, `requestedBy` and `requestedById`. It answers 200
+`{ "applied": true }`, also when the sale was already lost, and one `sale.lost` goes by the queue. A deal that somebody reopened here
+stays open. To undo it, reopen the deal here.
+
+| Answer                         | Means                                                    |
+| ------------------------------ | -------------------------------------------------------- |
+| 422 `invalid`                  | `field` is missing or wrong, or above a limit of `/info` |
+| 422 `sale_not_found`           | no sale of this store has this `saleId`                  |
+| 422 `sale_not_won`             | the deal was reopened, lost or deleted                   |
+| 422 `sale_changed`             | it changed after `saleVersion`: read it again            |
+| 422 `sale_already_paid`        | its order is paid                                        |
+| 422 `unknown_variant`          | the product is not in `/products`                        |
+| 422 `sold_out`, `not_for_sale` | see above; `message` names the product                   |
+| 422 `discount_too_high`        | above `maxDiscountPercent`                               |
+| 422 `ambiguous_contact`        | two contacts have this e-mail, and no `whatsapp` came    |
+| 503 `store_unavailable`        | `/info` or `/products` did not answer well in 5 seconds  |
+| 503 `store_off`                | the store, or the sending of won deals, is off           |
+| 503 `store_changed`, `busy`    | as for the orders                                        |
+| 401, 404, 413, 429             | as for the orders                                        |
+
+After any of these nothing was done, except after silence or a lost 200, when the same `requestId` tells.
+
 ## GET /orders
 
 SuperBaileys checks the orders once a day, so one whose message was lost is still found. It asks what changed since
@@ -529,7 +609,9 @@ prices, refuse one sale, have a sale paid or its link expired, or keep an order 
 
 To receive its orders, start it again with a port and the address that the panel shows:
 `pnpm store:sim 3900 http://localhost:3000/api/stores/<id>/events`. Then opening the purchase link pays the
-sale, and `/comprar` buys on its site; both tell the order. `/mensagem?para=<number>&texto=<text>` asks for a WhatsApp message. It also reads what changed here every 30 seconds.
+sale, and `/comprar` buys on its site; both tell the order. `/mensagem?para=<number>&texto=<text>` asks for a WhatsApp message.
+`/vender?para=<number>&nome=<name>` asks for a sale, with `venda=<id>&versao=<n>` it changes one, and with `desistir=<id>` it gives one
+up. It also reads what changed here every 30 seconds.
 
 ## Changing it
 

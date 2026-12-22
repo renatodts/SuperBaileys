@@ -1,6 +1,7 @@
 import { and, eq, lt, type SQL, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { Tx } from './client.js';
+import { InboxError } from './inbox.js';
 import { dealSales, storeContacts, storeMessages } from './schema.js';
 
 // What the outboxes to a store share (70-store-sale-link criteria 14-16, 72-store-contacts criterion 11,
@@ -88,4 +89,11 @@ export async function failMessage(
       nextAt: sql`case when ${givesUp(table)} then null else ${later(saleBackoffMs(attempts))} end`,
     })
     .where(eq(key, m.id));
+}
+
+/** One deadline for every lock: each gets what is left of it. */
+export async function patience(tx: Tx, until: number): Promise<void> {
+  const left = Math.ceil(until - Date.now());
+  if (left <= 0) throw new InboxError(503, 'busy');
+  await tx.execute(sql`select set_config('lock_timeout', ${`${left}ms`}, true)`);
 }

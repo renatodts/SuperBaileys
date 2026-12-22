@@ -449,6 +449,20 @@
       "when": 1797972489198,
       "tag": "0063_store_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797972552224,
+      "tag": "0064_store_sales_asked",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1797975524873,
+      "tag": "0065_company_brand",
+      "breakpoints": true
     }
   ]
 }
