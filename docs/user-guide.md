@@ -34,6 +34,29 @@ card), it also shows the customer typing or recording. It is off by default: whi
 that number is open, WhatsApp sees the number online and the business phone may stop notifying new
 messages. It ends when nobody is looking, or after five minutes without using the page.
 
+**Queues** split a company's conversations by department. Company admins create them in
+**Team → Queues**, pick who works in each, and choose the queue of a number on its card in
+**Numbers**: new conversations of that number, and resolved ones a customer reopens, wait there. In
+the inbox the queue filter shows one queue, **My queues** or **No queue**, and **Transfer** also
+lists the company's queues; a conversation moved to a queue waits for a person, without the bot,
+until somebody resolves it. A queue only filters: everyone in the company still sees and can take
+every conversation.
+
+<details>
+<summary>Automatic distribution of a queue</summary>
+
+With **Distribute automatically** on, a waiting conversation goes, within about ten seconds, to the
+person of the queue who has waited longest for one. Who takes part: people of the queue who left
+**Receive conversations** on in the inbox, are using the panel (an open tab nobody touches for five
+minutes does not count) and are below the queue's limit of open conversations. Each person gets one
+at a time and no more while three are not opened yet. A conversation not opened within five
+minutes returns to the queue for somebody else, and one that a person returns does not come back to
+them. The bot answers first when its rules let it in; a bot set to enter after some minutes enters
+only if nobody was available. Groups, and conversations answered on the business phone, are never
+distributed until the customer writes again.
+
+</details>
+
 **WhatsApp groups** the number is in show under **Groups**, with the author of each message and a
 side panel listing the participants. A group moves to the waiting queue only when a message
 mentions the business, mentions everyone or replies to one of your messages. Type `@` to mention a

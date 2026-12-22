@@ -42,6 +42,8 @@ import {
   contacts,
   conversations,
   messages,
+  queueMembers,
+  queues,
   users,
   waGroupParticipants,
   waGroups,
@@ -356,7 +358,7 @@ export async function ingestInboundTx(
 ): Promise<Changed | null> {
   const history = options.history;
   const [number] = await tx
-    .select({ id: waNumbers.id })
+    .select({ id: waNumbers.id, queueId: waNumbers.queueId })
     .from(waNumbers)
     .where(eq(waNumbers.id, e.numberId));
   if (!number) return null;
@@ -417,6 +419,7 @@ export async function ingestInboundTx(
       // A chat the business opened from the phone waits for the customer to answer; group
       // chatter starts resolved unless it calls for the business (criterion 7).
       status: wakes ? 'waiting' : 'resolved',
+      queueId: number.queueId,
       lastMessageAt: at,
       lastMessagePreview: preview,
     })
@@ -507,6 +510,11 @@ export async function ingestInboundTx(
               resolvedAt: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.resolvedAt} end`,
               // A reopened conversation lets the bot answer again (11-bot criterion 14).
               botHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.botHold} end`,
+              // The number's queue on a reopening, or when nobody has it and it has none
+              // (58-inbox-queues criterion 3).
+              queueId: sql`case when ${conversations.status} = 'resolved' then ${number.queueId}::uuid when ${conversations.ownerType} <> 'user' then coalesce(${conversations.queueId}, ${number.queueId}::uuid) else ${conversations.queueId} end`,
+              queueHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.queueHold} end`,
+              queueSkipUserId: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.queueSkipUserId} end`,
             }),
     })
     .where(eq(conversations.id, conversation.id));
@@ -691,6 +699,8 @@ export interface CanAct {
   transfer: boolean;
   release: boolean;
   resolve: boolean;
+  /** Move to a queue (58-inbox-queues criterion 5). */
+  queue: boolean;
 }
 
 export function canAct(c: OwnerState, me: string, role: CompanyRole): CanAct {
@@ -703,6 +713,7 @@ export function canAct(c: OwnerState, me: string, role: CompanyRole): CanAct {
     transfer: c.status === 'open' && manage,
     release: c.status === 'open' && manage,
     resolve: c.status !== 'resolved' && (manage || c.status === 'waiting'),
+    queue: c.status !== 'resolved' && (manage || !someoneElse),
   };
 }
 
@@ -729,7 +740,9 @@ async function lockConversation(tx: Tx, id: string) {
   return row;
 }
 
-function roleOf(actor: Actor, companyId: string): CompanyRole {
+export { lockConversation as lockInboxConversation };
+
+export function roleOf(actor: Actor, companyId: string): CompanyRole {
   const role = actor.roleIn(companyId);
   if (!role) throw new InboxError(404, 'not_found');
   return role;
@@ -741,14 +754,26 @@ async function ownerName(tx: Tx, userId: string | null): Promise<string | null> 
   return u?.name ?? null;
 }
 
-type HistoryEvent = 'take' | 'transfer' | 'release' | 'resolve' | 'bot_on' | 'bot_off';
+type HistoryEvent =
+  | 'take'
+  | 'transfer'
+  | 'release'
+  | 'resolve'
+  | 'bot_on'
+  | 'bot_off'
+  // 58-inbox-queues: moved to a queue; given by round-robin; taken back, nobody opened it
+  | 'queue'
+  | 'assign'
+  | 'unattended';
 
 export async function history(
   tx: Tx,
   c: typeof conversations.$inferSelect,
-  actor: Actor,
+  /** Null when the round-robin did it. */
+  actor: Actor | null,
   event: HistoryEvent,
   target?: { id: string; name: string },
+  queueName?: string | null,
 ) {
   await tx.insert(messages).values({
     agencyId: c.agencyId,
@@ -757,20 +782,20 @@ export async function history(
     waNumberId: c.waNumberId,
     direction: 'internal',
     authorType: 'system',
-    authorUserId: actor.id,
+    authorUserId: actor?.id ?? null,
     kind: 'event',
     // the real clock, so two events of one transaction keep their order in the timeline
     createdAt: sql`clock_timestamp()`,
     payload: {
       event,
-      actorId: actor.id,
-      actorName: actor.name,
+      ...(actor ? { actorId: actor.id, actorName: actor.name } : {}),
       ...(target ? { targetId: target.id, targetName: target.name } : {}),
+      ...(queueName ? { queueName } : {}),
     },
   });
 }
 
-const changed = (c: typeof conversations.$inferSelect): Changed => ({
+export const changed = (c: typeof conversations.$inferSelect): Changed => ({
   agencyId: c.agencyId,
   companyId: c.companyId,
   conversationId: c.id,
@@ -779,9 +804,10 @@ const changed = (c: typeof conversations.$inferSelect): Changed => ({
 /**
  * Every human ownership change goes through here (11-bot criteria 10, 11, 14): an active bot run
  * ends as `human` in the same transaction; a person taking the conversation holds the bot, a
- * release or a resolve lets it come back.
+ * release or a resolve lets it come back. Also the round-robin's memory of who had it
+ * (58-inbox-queues criteria 15, 20).
  */
-async function setOwner(
+export async function setOwner(
   tx: Tx,
   id: string,
   set: Partial<typeof conversations.$inferInsert>,
@@ -789,13 +815,28 @@ async function setOwner(
   // a person moved the conversation: the bot's planned messages never leave, even after its run
   // ended (a handoff farewell; 43-bot-typing criterion 9)
   await cancelSays(tx, id);
+  let hold: SQL | boolean | undefined;
   if (set.ownerType === 'user' || set.ownerType === 'none') {
     await endRunForHuman(tx, id);
-    set.botHold = set.ownerType === 'user';
+    // a release lets the bot back in, unless a person moved it to a queue (58 criterion 5)
+    const release = set.ownerType === 'none' && set.status === 'waiting';
+    hold = release ? sql`${conversations.queueHold}` : set.ownerType === 'user';
+    if (set.status === 'resolved') set.queueHold = false;
+    set.autoAssignedAt = null;
+    set.autoAssignedHold = null;
   }
+  const skip =
+    set.ownerType === 'none' && set.status === 'waiting'
+      ? sql`case when ${conversations.ownerType} = 'user' then ${conversations.ownerUserId} else ${conversations.queueSkipUserId} end`
+      : null;
   await tx
     .update(conversations)
-    .set({ ...set, updatedAt: new Date() })
+    .set({
+      ...set,
+      ...(hold === undefined ? {} : { botHold: hold }),
+      queueSkipUserId: skip,
+      updatedAt: new Date(),
+    })
     .where(eq(conversations.id, id));
 }
 
@@ -945,7 +986,14 @@ async function writeConversationBot(
     // taken after any run the caller ended, so that run does not close the window (break H3)
     await tx
       .update(conversations)
-      .set({ botOff: false, botHold: false, botSince: new Date() })
+      .set({
+        botOff: false,
+        botHold: false,
+        botSince: new Date(),
+        // what a person decides now wins over an earlier hold (58-inbox-queues)
+        queueHold: false,
+        autoAssignedHold: sql`case when ${conversations.autoAssignedAt} is null then null else false end`,
+      })
       .where(eq(conversations.id, c.id));
   } else {
     await endRunForConversationOff(tx, c.id);
@@ -1397,6 +1445,12 @@ export async function postMessage(
       resolvedAt: null,
     });
     await history(tx, c, actor, 'take');
+  } else if (c.autoAssignedAt) {
+    // answering is opening (58-inbox-queues criterion 20)
+    await tx
+      .update(conversations)
+      .set({ autoAssignedAt: null, autoAssignedHold: null })
+      .where(eq(conversations.id, id));
   }
 
   let quoted: SendRequest['quoted'];
@@ -1594,6 +1648,8 @@ export interface ConversationItem {
   lastMessageAt: string;
   preview: string | null;
   unreadCount: number;
+  /** 58-inbox-queues criterion 7 */
+  queue: { id: string; name: string } | null;
 }
 
 const owners = alias(users, 'owners');
@@ -1623,12 +1679,15 @@ function conversationSelect(tx: Tx) {
       lastMessageAt: conversations.lastMessageAt,
       preview: conversations.lastMessagePreview,
       unreadCount: conversations.unreadCount,
+      queueId: queues.id,
+      queueName: queues.name,
     })
     .from(conversations)
     .innerJoin(companies, eq(companies.id, conversations.companyId))
     .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
     .leftJoin(contacts, eq(contacts.id, conversations.contactId))
     .leftJoin(waGroups, eq(waGroups.id, conversations.groupId))
+    .leftJoin(queues, eq(queues.id, conversations.queueId))
     .leftJoin(owners, eq(owners.id, conversations.ownerUserId));
 }
 
@@ -1658,6 +1717,7 @@ const toItem = (r: Row): ConversationItem => ({
   lastMessageAt: r.lastMessageAt.toISOString(),
   preview: r.preview,
   unreadCount: r.unreadCount,
+  queue: r.queueId && r.queueName ? { id: r.queueId, name: r.queueName } : null,
 });
 
 export const PAGE = 50;
@@ -1675,7 +1735,14 @@ function decodeCursor(cursor: string): { at: Date; id: string } | null {
 /** The inbox list (criteria 12, 29): newest first, ties by id, 50 per page. */
 export async function listConversations(
   tx: Tx,
-  input: { view: InboxView; userId: string; companyId?: string; cursor?: string },
+  input: {
+    view: InboxView;
+    userId: string;
+    companyId?: string;
+    /** A queue's id, `mine` (queues the person is in) or `none` (58-inbox-queues criterion 7). */
+    queue?: string;
+    cursor?: string;
+  },
 ): Promise<{ items: ConversationItem[]; nextCursor: string | null }> {
   const conds = [];
   if (input.view === 'mine') {
@@ -1690,6 +1757,18 @@ export async function listConversations(
   else if (input.view === 'groups') conds.push(isNotNull(conversations.groupId));
   else conds.push(inArray(conversations.status, ['waiting', 'open']));
   if (input.companyId) conds.push(eq(conversations.companyId, input.companyId));
+  if (input.queue === 'none') conds.push(isNull(conversations.queueId));
+  else if (input.queue === 'mine') {
+    conds.push(
+      inArray(
+        conversations.queueId,
+        tx
+          .select({ id: queueMembers.queueId })
+          .from(queueMembers)
+          .where(eq(queueMembers.userId, input.userId)),
+      ),
+    );
+  } else if (input.queue) conds.push(eq(conversations.queueId, input.queue));
   if (input.cursor) {
     const c = decodeCursor(input.cursor);
     if (!c) throw new InboxError(400, 'invalid_request');

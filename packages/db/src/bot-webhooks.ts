@@ -787,6 +787,7 @@ export async function startWebhookCall(
         waNumberId: number.id,
         contactId: contact.id,
         status: 'resolved',
+        queueId: number.queueId,
         lastMessageAt: now,
         lastMessagePreview: '',
       })
@@ -829,6 +830,14 @@ export async function startWebhookCall(
       );
     if (n >= WEBHOOK_STARTS_PER_DAY) return skip('too_many');
 
+    // reopened by the business: it waits in the number's queue when the flow hands it over
+    // (58-inbox-queues criterion 3)
+    if (c.queueId !== number.queueId) {
+      await tx
+        .update(conversations)
+        .set({ queueId: number.queueId, queueSkipUserId: null })
+        .where(eq(conversations.id, c.id));
+    }
     const outcome = await startRun(tx, c, agent, contact, null, '', undefined, {
       name: w.name,
       vars: input.vars,

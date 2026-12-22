@@ -22,6 +22,7 @@ import { AuditList } from '../audit';
 import { TopBar } from '../chrome';
 import { ConfirmButton, ErrorLine, Modal, OnceLink, Tabs, useRunner } from '../ui';
 import { DomainCard } from './domain-card';
+import { QueuesAdmin } from './queues';
 import { QuickRepliesAdmin } from './quick-replies';
 
 interface Company {
@@ -48,7 +49,7 @@ interface Invitation {
   state: 'pending' | 'expired';
 }
 
-type Tab = 'companies' | 'people' | 'invitations' | 'quick-replies' | 'brand' | 'audit';
+type Tab = 'companies' | 'people' | 'invitations' | 'queues' | 'quick-replies' | 'brand' | 'audit';
 
 interface BrandingSettings {
   appName: string | null;
@@ -66,10 +67,11 @@ export function Team({ me }: { me: Me }) {
   const [settings, setSettings] = useState<BrandingSettings | null>(null);
   const { error, setError, busy, run } = useRunner();
 
-  // `/team?tab=quick-replies`: the message box links here (57-inbox-replies)
+  // `/team?tab=quick-replies`: the message box links here (57-inbox-replies); Numbers links to
+  // the queues (58-inbox-queues)
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get('tab');
-    if (wanted === 'quick-replies') setTab(wanted);
+    if (wanted === 'quick-replies' || wanted === 'queues') setTab(wanted);
   }, []);
 
   const loadCompanies = useCallback(async () => {
@@ -98,6 +100,7 @@ export function Team({ me }: { me: Me }) {
         { id: 'companies', label: 'Empresas' },
         { id: 'people', label: 'Pessoas' },
         { id: 'invitations', label: 'Convites' },
+        { id: 'queues', label: 'Filas' },
         { id: 'quick-replies', label: 'Respostas rápidas' },
         { id: 'brand', label: 'Marca' },
         { id: 'audit', label: 'Auditoria' },
@@ -105,6 +108,7 @@ export function Team({ me }: { me: Me }) {
     : [
         { id: 'people', label: 'Pessoas' },
         { id: 'invitations', label: 'Convites' },
+        { id: 'queues', label: 'Filas' },
         { id: 'quick-replies', label: 'Respostas rápidas' },
       ];
   const showInvite = (token: string) =>
@@ -149,6 +153,7 @@ export function Team({ me }: { me: Me }) {
           />
         )}
         {tab === 'invitations' && <Invitations run={run} onInvite={showInvite} />}
+        {tab === 'queues' && <QueuesAdmin companies={managedCompanies(me)} userId={me.user.id} />}
         {tab === 'quick-replies' && (
           <QuickRepliesAdmin companies={managedCompanies(me)} userId={me.user.id} />
         )}
