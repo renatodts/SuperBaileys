@@ -75,13 +75,12 @@ sudo rm -r /opt/superbaileys-runners /etc/systemd/system/superbaileys-runners{,-
 - They reach the internet, but not the PC, its local network, its VPN or each other: the rules are in
   `infra/runner/host.sh`, outside the containers, and the runners do not start without them. The public
   address of the home's router stays reachable, like for anyone on the internet.
-- Anyone who can push a branch can run code on them, and `sb-ci` keeps its home between jobs. Keep the
+- Anyone who can push a branch can run code on `sb-ci`, which keeps its home between jobs. Keep the
   repository private while the variables are set: a fork's pull request would run here too.
 - `sb-deploy` receives the tokens of dev and production, each limited to its own four apps, and keeps its
-  home between jobs. `infra/runner/deploy-guard.sh` refuses every job that is not of `main` or of a version
-  tag, so a branch that names `sb-deploy` in its workflow does not run there. It stops mistakes and ordinary
-  code, not someone determined with write access: give that access only to people you would trust with
-  production. The environment rules still decide which ref reads which token
+  home between jobs. `infra/runner/deploy-guard.sh` fails a job that is not of `main` or of a version tag
+  before its first step; only steps marked `always()` or `failure()` still run. It stops mistakes, not
+  someone determined with write access: give that access only to people you would trust with production. The environment rules still decide which ref reads which token
   ([setup](self-hosting.md#continuous-deployment-coolify)).
 
 ## When a job fails here only

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Before each job of the `deploy` runner: refuses a workflow of any ref but `main` and a version tag, so a
-# branch that names `sb-deploy` leaves nothing behind for a later deploy to run with its token. It is part
-# of the image, owned by root, so a job cannot change it.
+# Before each job of the `deploy` runner: fails the job of any ref but `main` and a version tag before its
+# first step, so a branch that names `sb-deploy` by mistake leaves nothing for a later deploy, which has a
+# token. Steps marked `always()` or `failure()` still run. It is part of the image, owned by root.
 case "${GITHUB_REF:-}" in
   refs/heads/main) exit 0 ;;
 esac
