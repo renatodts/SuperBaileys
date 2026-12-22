@@ -8,6 +8,7 @@ import {
   aiStepOf,
   aiTurn,
   type ContextMessage,
+  choosePhotos,
   clip,
   crmMemoryOf,
   type DealStep,
@@ -21,12 +22,13 @@ import {
   toolLabel,
   URLS_KEPT,
 } from '@superbaileys/bot-engine';
-import { and, count, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, lt, ne, sql } from 'drizzle-orm';
 import {
   type AiActor,
   type AiConfig,
   assertWithinBudget,
   MESSAGE_MAX,
+  readsImages,
   TRANSCRIPT_MAX,
   useConnection,
   usedThisMonth,
@@ -34,7 +36,7 @@ import {
 import { type CrmCall, type DeferredCrm, pickedNames } from './ai-crm.js';
 import { agentMcpPicks, type McpEntry, mcpSetup } from './ai-mcp.js';
 import { type AiSettingsRow, agentSkills, type LoadedSkill, toolSetup } from './ai-tools.js';
-import { isAutomatic } from './automatic.js';
+import { isAutomatic, notAutomatic } from './automatic.js';
 import {
   activeRun,
   agentServes,
@@ -87,6 +89,12 @@ import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
 /** Model calls per run, discarded answers included (criterion 20a, break H2). */
 export const AI_CALLS_PER_RUN = 60;
+/** Past this share of the month's tokens photos stay out of the calls (76-ai-vision criterion 8). */
+export const PHOTO_BUDGET_SHARE = 0.9;
+/** How long after its arrival a photo still downloading holds the turn (76-ai-vision criterion 6). */
+export const PHOTO_WAIT_MS = 30_000;
+/** A larger file keeps its marker (76-ai-vision criterion 5). */
+export const PHOTO_MAX_BYTES = 16 * 1024 * 1024;
 /** AI turns in a row with no customer message (criterion 20). */
 export const AI_CHAIN_MAX = 5;
 /** `ai_usage` rows older than this are deleted on write (criterion 23). */
@@ -144,11 +152,16 @@ export interface AiCall {
   mcp: McpEntry[];
   /** "Simular atendente" is on: tool writes wait for the reply (56-bot-reevaluate S3). */
   simulate?: boolean;
+  /**
+   * 76-ai-vision criterion 8: how many more tokens the company may spend this month before its
+   * photos stay out of the calls; `messages` name the photos in `image`.
+   */
+  photoTokensLeft: number;
 }
 
 export type Prepared =
   | { kind: 'skip' }
-  /** 27-audio-transcription criterion 19: a customer audio of this turn is not transcribed yet. */
+  /** A customer audio is not transcribed yet (27 criterion 19), or a photo not stored (76 criterion 6). */
   | { kind: 'wait' }
   | { kind: 'done'; outcome: BotOutcome }
   | { kind: 'call'; call: AiCall }
@@ -193,7 +206,7 @@ export async function agentConnection(
   cipher: AuthCipher,
   companyId: string,
   aiAgent: AiAgentRow,
-): Promise<{ conn: Connection } | { code: string }> {
+): Promise<{ conn: Connection; photoTokensLeft: number; readsImages: boolean } | { code: string }> {
   const [conn] = await tx
     .select()
     .from(aiConnections)
@@ -210,10 +223,13 @@ export async function agentConnection(
     }
   }
   const budget = conn.monthlyTokensPerCompany;
-  if (budget <= 0 || (await usedThisMonth(tx, companyId, conn.id)) >= budget) {
-    return { code: 'ai_budget' };
-  }
-  return { conn: { preset: conn.preset, baseUrl: conn.baseUrl, apiKey } };
+  const used = budget > 0 ? await usedThisMonth(tx, companyId, conn.id) : 0;
+  if (used >= budget) return { code: 'ai_budget' };
+  return {
+    conn: { preset: conn.preset, baseUrl: conn.baseUrl, apiKey },
+    photoTokensLeft: Math.ceil(budget * PHOTO_BUDGET_SHARE) - used,
+    readsImages: readsImages(aiAgent, conn),
+  };
 }
 
 /** The agent's temperature within what the provider takes; nothing when it uses the default. */
@@ -419,7 +435,13 @@ export async function prepareAiTurn(
           : await endThroughAttendant(tx, c, run, 'ai_error', link.code),
       );
     }
-    const context = group ? await groupContextOf(tx, c, run) : await contextOf(tx, c.id);
+    const rows = group ? await groupContextRows(tx, c, run) : await contextRows(tx, c.id);
+    const photos =
+      link.readsImages && link.photoTokensLeft > 0
+        ? await photosOf(tx, c.id, rows, { wait: !group })
+        : new Map<string, string>();
+    if (!photos) return { kind: 'wait' };
+    const context = await contextFrom(tx, c.companyId, rows, photos);
     const t = await turnTools(tx, aiAgent, c.companyId, state, {
       group: !!group,
       contactAutofillOff: contact?.aiAutofillOff === true,
@@ -443,7 +465,7 @@ export async function prepareAiTurn(
           step,
           await hideSaleLinks(tx, c.companyId, state.vars),
           context,
-          t.extras,
+          { ...t.extras, images: photos.size > 0 },
         ),
         tools: [...routeTools(step), ...t.specs],
         offered: t.offered,
@@ -456,6 +478,7 @@ export async function prepareAiTurn(
         settings: t.settings,
         mcp: t.mcp,
         simulate: (await simulationOf(tx, agent, state)) !== null,
+        photoTokensLeft: link.photoTokensLeft,
       },
     };
   });
@@ -483,8 +506,90 @@ function asContext(
  * customer-visible messages (`in`, `out`; never `internal`), the last 30, oldest first.
  */
 export async function contextOf(tx: Tx, conversationId: string): Promise<ContextMessage[]> {
+  const rows = await contextRows(tx, conversationId);
+  return rows[0] ? contextFrom(tx, rows[0].companyId, rows) : [];
+}
+
+type ContextRow = Pick<
+  typeof messages.$inferSelect,
+  'id' | 'authorType' | 'direction' | 'kind' | 'text' | 'payload' | 'deletedAt' | 'createdAt'
+>;
+
+/** The rows as the model reads them; `photos` are the storage keys of the ones it also sees. */
+async function contextFrom(
+  tx: Tx,
+  companyId: string,
+  rows: ContextRow[],
+  photos?: ReadonlyMap<string, string>,
+): Promise<ContextMessage[]> {
+  const context = rows.map((m) => {
+    const image = photos?.get(m.id);
+    return { ...asContext(m), ...(image ? { image } : {}) };
+  });
+  // a purchase link opens the purchase to whoever has it (70-store-sale-link criterion 27)
+  return hideSaleLinks(tx, companyId, context);
+}
+
+/**
+ * Storage keys of the photos this turn sends, by message (76-ai-vision criteria 4 to 6); null
+ * while one of them is still downloading and `wait` is on. One that cannot be read is left out
+ * and keeps its marker.
+ */
+async function photosOf(
+  tx: Tx,
+  conversationId: string,
+  rows: ContextRow[],
+  o: { wait: boolean },
+  now = new Date(),
+): Promise<Map<string, string> | null> {
+  const keys = new Map<string, string>();
+  const isPhoto = (m: ContextRow) => m.direction === 'in' && m.kind === 'image' && !m.deletedAt;
+  if (!rows.some(isPhoto)) return keys;
+  // whoever writes and is not the bot is a person, on the panel or on the phone; a group's rows
+  // hold only the participant and the bot, so the conversation itself is asked
+  const [person] = await tx
+    .select({ at: messages.createdAt })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, conversationId),
+        eq(messages.direction, 'out'),
+        ne(messages.authorType, 'bot'),
+        notAutomatic(),
+      ),
+    )
+    .orderBy(desc(messages.createdAt))
+    .limit(1);
+  const chosen = choosePhotos(
+    rows.map((m) => ({
+      id: m.id,
+      from: m.direction === 'in' ? 'customer' : m.authorType === 'bot' ? 'bot' : 'other',
+      photo: isPhoto(m),
+      at: m.createdAt,
+    })),
+    { now, personAt: person?.at ?? null },
+  );
+  for (const m of rows.filter((r) => chosen.includes(r.id))) {
+    const { media } = m.payload as { media?: { status?: string; key?: string; size?: number } };
+    if (media?.status === 'pending') {
+      if (o.wait && now.getTime() - m.createdAt.getTime() < PHOTO_WAIT_MS) return null;
+    } else if (
+      media?.status === 'stored' &&
+      typeof media.key === 'string' &&
+      (media.size ?? 0) <= PHOTO_MAX_BYTES
+    ) {
+      keys.set(m.id, media.key);
+    }
+  }
+  return keys;
+}
+
+async function contextRows(tx: Tx, conversationId: string) {
   const rows = await tx
     .select({
+      id: messages.id,
+      authorType: messages.authorType,
+      createdAt: messages.createdAt,
       companyId: messages.companyId,
       direction: messages.direction,
       kind: messages.kind,
@@ -508,9 +613,7 @@ export async function contextOf(tx: Tx, conversationId: string): Promise<Context
       desc(messages.id),
     )
     .limit(30);
-  const context = beforeTheirWords(rows.reverse()).map(asContext);
-  // a purchase link opens the purchase to whoever has it (70-store-sale-link criterion 27)
-  return rows[0] ? hideSaleLinks(tx, rows[0].companyId, context) : context;
+  return beforeTheirWords(rows.reverse());
 }
 
 /**
@@ -529,11 +632,6 @@ function beforeTheirWords<T extends { direction: string; payload: unknown }>(row
     ...tail.filter((m) => isAutomatic(m.payload)),
     ...tail.filter((m) => !isAutomatic(m.payload)),
   ];
-}
-
-/** A group turn's context (25-group-bots criterion 27): only what this run consumed and sent. */
-async function groupContextOf(tx: Tx, c: Conversation, run: Run): Promise<ContextMessage[]> {
-  return hideSaleLinks(tx, c.companyId, (await groupContextRows(tx, c, run)).map(asContext));
 }
 
 export interface BotUsage {
@@ -766,6 +864,8 @@ export async function prepareSimAi(
     privacy: null,
     settings: t.settings,
     mcp: t.mcp,
+    // "Testar" takes text only
+    photoTokensLeft: 0,
   };
 }
 
