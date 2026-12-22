@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { waSendSchema } from '@superbaileys/shared';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -955,5 +955,147 @@ describe('signed messages (57-inbox-replies criterion 14)', () => {
         .where(eq(messages.id, m?.id as string)),
     );
     expect(after?.text).toBe('depois');
+  });
+});
+
+describe('special messages (61-special-messages)', () => {
+  const poll = {
+    type: 'poll' as const,
+    question: 'Dia?',
+    options: ['Seg', 'Ter'],
+    multiple: false,
+  };
+  const text = 'Enquete: Dia?\n- Seg\n- Ter';
+  const hash = (s: string) => createHash('sha256').update(s).digest('hex');
+  let chat = 0;
+  const newChat = () => `55118${String(++chat).padStart(8, '0')}@s.whatsapp.net`;
+  const nowS = () => Math.floor(Date.now() / 1000);
+  const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+  const base = () => ({ agencyId: id.agencyA, companyId: id.x, numberId: id.nx1 });
+
+  async function store(over: Partial<InboundMessage>) {
+    const e = inbound({ chatJid: newChat(), timestamp: nowS() - 3600, ...over });
+    const r = await ingestInbound(app.db, e);
+    return { e, cid: r?.conversationId ?? '' };
+  }
+  const item = async (cid: string, i = 0) =>
+    (await asUser(id.ana, (tx) => listMessages(tx, cid))).items[i];
+  const vote = (
+    waMessageId: string,
+    options: string[],
+    at: string,
+    voter: { voter: string; voterAlt?: string } = { voter: 'contact' },
+  ) =>
+    applyMessageUpdate(app.db, {
+      ...base(),
+      waMessageId,
+      change: 'poll_vote',
+      vote: { ...voter, hashes: options.map(hash), at },
+    });
+  /** The business's poll in a resolved conversation nobody has unread. */
+  async function sentPoll() {
+    const { e, cid } = await store({ fromMe: true, kind: 'text', text, special: poll });
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(conversations)
+        .set({ status: 'resolved', unreadCount: 0 })
+        .where(eq(conversations.id, cid)),
+    );
+    return { id: e.waMessageId, cid };
+  }
+
+  it('stores a menu as a text with its structure, and removes both on deletion (1, 10)', async () => {
+    const special = {
+      type: 'menu' as const,
+      body: 'Oi 😀',
+      actions: [{ type: 'reply' as const, text: 'Sim' }],
+    };
+    const { e, cid } = await store({ text: 'Oi 😀\n- Sim', special });
+    expect(await item(cid)).toMatchObject({ kind: 'text', text: 'Oi 😀\n- Sim', special });
+    await applyMessageUpdate(app.db, {
+      ...base(),
+      waMessageId: e.waMessageId,
+      change: 'deleted',
+    });
+    expect(await item(cid)).toMatchObject({ text: null, special: null });
+    expect((await msgs(cid))[0]?.payload).not.toHaveProperty('special');
+  });
+
+  it('previews a place, a contact and what only the phone shows (5, 6)', () => {
+    expect(previewOf({ kind: 'location', text: 'Loja' })).toBe('[Localização] Loja');
+    expect(previewOf({ kind: 'contact', text: 'Ana: +55' })).toBe('[Contato] Ana: +55');
+    expect(previewOf({ kind: 'other', special: { type: 'phone_only' } })).toBe('[Veja no celular]');
+  });
+
+  it('an edit replaces the structure, or the caption of a menu with a picture (11)', async () => {
+    const menu = { type: 'menu' as const, body: 'a' };
+    const { e, cid } = await store({ kind: 'image', text: undefined, caption: 'a', special: menu });
+    const edit = (over: object) =>
+      applyMessageUpdate(app.db, {
+        ...base(),
+        waMessageId: e.waMessageId,
+        change: 'edited',
+        ...over,
+      });
+    // no file stored for this one: give it one
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(messages)
+        .set({ payload: { caption: 'a', special: menu, media: { mimetype: 'image/png' } } })
+        .where(eq(messages.waMessageId, e.waMessageId)),
+    );
+    await edit({ text: 'b', special: { type: 'menu', body: 'b' } });
+    expect(await item(cid)).toMatchObject({
+      text: null,
+      caption: 'b',
+      special: { type: 'menu', body: 'b' },
+    });
+    await edit({ text: 'c' });
+    expect(await item(cid)).toMatchObject({ caption: 'c', special: null });
+  });
+
+  it('counts one vote per voter, newest first, whatever the order they arrive in (15)', async () => {
+    const { e, cid } = await store({ text, special: poll });
+    const votes = async () =>
+      ((await item(cid))?.special as { votes?: number[] } | undefined)?.votes;
+    expect(await votes()).toEqual([0, 0]);
+    const first = ago(5);
+    expect(await vote(e.waMessageId, ['Ter'], first)).toMatchObject({ conversationId: cid });
+    expect(await vote(e.waMessageId, ['Seg'], ago(9))).toBeNull(); // older, retried late
+    expect(await vote(e.waMessageId, ['Ter'], first)).toBeNull(); // the same one again
+    expect(await votes()).toEqual([0, 1]);
+    await vote(e.waMessageId, ['Seg'], ago(5), { voter: 'me' });
+    await vote(e.waMessageId, ['Seg', 'Outra'], ago(4), { voter: '1@lid', voterAlt: '55@s' });
+    await vote(e.waMessageId, ['Ter'], ago(3), { voter: '55@s' }); // known by its other id
+    await vote(e.waMessageId, ['Ter'], ago(2), { voter: '55@s', voterAlt: '1@lid' });
+    expect(await votes()).toEqual([1, 2]);
+    await vote(e.waMessageId, [], ago(1));
+    await vote(e.waMessageId, ['Ter'], ago(2)); // cannot bring a removed vote back
+    expect(await votes()).toEqual([1, 1]);
+    expect((await conv(cid)).unreadCount).toBe(1); // only the message itself
+    expect(await vote('unknown', ['Ter'], ago(1))).toBe('missing');
+  });
+
+  it("the customer's first recent vote is news; a change is not (16)", async () => {
+    const p = await sentPoll();
+    await vote(p.id, ['Seg'], ago(5), { voter: 'me' });
+    expect(await conv(p.cid)).toMatchObject({ status: 'resolved', unreadCount: 0 });
+    await vote(p.id, ['Ter'], ago(4));
+    expect(await conv(p.cid)).toMatchObject({
+      status: 'waiting',
+      unreadCount: 1,
+      lastMessagePreview: 'Votou: Ter',
+    });
+    await vote(p.id, ['Seg'], ago(3));
+    expect(await conv(p.cid)).toMatchObject({ unreadCount: 1, lastMessagePreview: 'Votou: Seg' });
+    await vote(p.id, [], ago(2));
+    expect(await conv(p.cid)).toMatchObject({ unreadCount: 1, lastMessagePreview: text });
+  });
+
+  it('an old vote counts but wakes nothing (16)', async () => {
+    const p = await sentPoll();
+    await vote(p.id, ['Ter'], ago(25 * 60));
+    expect(await conv(p.cid)).toMatchObject({ status: 'resolved', unreadCount: 0 });
+    expect((await item(p.cid))?.special).toMatchObject({ votes: [0, 1] });
   });
 });

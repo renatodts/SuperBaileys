@@ -408,6 +408,46 @@
   color: var(--alert);
   font-size: 12px;
 }
+/* 61-special-messages: menus, polls, events and contact cards */
+.bubble .special {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: min(220px, 100%);
+  max-width: 360px;
+  overflow-wrap: anywhere;
+}
+.bubble .special ul {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+.bubble .special li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.bubble .special li.option {
+  justify-content: space-between;
+}
+.bubble .special .phone {
+  flex-basis: 100%;
+}
+.bubble .special .card-part {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.bubble .special code {
+  font-size: 15px;
+  user-select: all;
+}
+.bubble .special .muted {
+  font-size: 13px;
+}
 .event {
   align-self: center;
   text-align: center;

@@ -753,3 +753,52 @@ describe('24-wa-groups: groups in the session', () => {
     });
   });
 });
+
+describe('polls (61-special-messages criteria 14, 15)', () => {
+  const group = '120363000000000000@g.us';
+  it('sends a poll with one or any number of choices', async () => {
+    const { n, sock } = await startSession();
+    sock.open();
+    for (const multiple of [false, true]) {
+      await enqueueSend(
+        h.redis,
+        {
+          numberId: n.id,
+          agencyId: n.agencyId,
+          companyId: n.companyId,
+          to: '5511888887777',
+          poll: { question: 'Dia?', options: ['Seg', 'Ter'], multiple },
+        },
+        { prefix: h.prefix },
+      );
+    }
+    await waitFor(() => sock.sent.length === 2);
+    expect(sock.sent.map((s) => s.content)).toEqual([
+      { poll: { name: 'Dia?', values: ['Seg', 'Ter'], selectableCount: 1 } },
+      { poll: { name: 'Dia?', values: ['Seg', 'Ter'], selectableCount: 0 } },
+    ]);
+  });
+
+  it('publishes every vote of a burst, and no message for them', async () => {
+    const { n, sock } = await startSession();
+    sock.open();
+    const ids = ['V1', 'V2', 'V3', 'V4'];
+    for (const id of ids.slice(0, 3)) {
+      sock.votes[id] = { pollId: 'POLL', pollFromMe: true, hashes: ['a'.repeat(64)], atMs: 1e12 };
+    }
+    sock.emit('messages.upsert', {
+      type: 'append',
+      messages: ids.map((id, i) => ({
+        key: { id, remoteJid: group, participant: `55${i}@s.whatsapp.net` },
+        message: { pollUpdateMessage: {} },
+      })),
+    });
+    const votes = () =>
+      h.publisher.updates.filter((u) => u.numberId === n.id && u.change === 'poll_vote');
+    await waitFor(() => votes().length === 3);
+    expect(votes().map((u) => u.vote?.voter)).toEqual(
+      [0, 1, 2].map((i) => `55${i}@s.whatsapp.net`),
+    );
+    expect(h.publisher.inbound.some((e) => e.numberId === n.id)).toBe(false);
+  });
+});

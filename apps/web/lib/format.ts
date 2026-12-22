@@ -103,7 +103,10 @@ function duration(seconds: number): string {
 export function kindLabel(m: {
   kind: string;
   media?: { seconds?: number; fileName?: string } | null;
+  special?: { type: string } | null;
 }): string | null {
+  // its card says that only the phone shows it
+  if (m.special?.type === 'phone_only') return null;
   switch (m.kind) {
     case 'text':
     case 'note':
@@ -121,6 +124,8 @@ export function kindLabel(m: {
       return '[Figurinha]';
     case 'location':
       return '[Localização]';
+    case 'contact':
+      return '[Contato]';
     default:
       return '[Mensagem não suportada]';
   }

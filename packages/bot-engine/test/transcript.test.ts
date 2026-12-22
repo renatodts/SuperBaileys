@@ -27,3 +27,14 @@ describe('contextText of an audio', () => {
     ).toBe('[imagem] foto');
   });
 });
+
+describe('contextText of a place and a contact (61-special-messages criterion 10)', () => {
+  it('names them, with the coordinates of the place', () => {
+    const location = { latitude: -23.5, longitude: -46.6 };
+    const m = { direction: 'in' as const, text: 'Loja' };
+    expect(contextText({ ...m, kind: 'location', location })).toBe(
+      '[localização] (-23.5, -46.6) Loja',
+    );
+    expect(contextText({ ...m, kind: 'contact' })).toBe('[contato] Loja');
+  });
+});
