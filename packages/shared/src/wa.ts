@@ -163,6 +163,8 @@ export const waInboundSchema = z.object({
   repliesToMe: z.boolean().optional(),
   /** Author of the quoted message (`contextInfo.participant`). */
   quotedParticipant: z.string().optional(),
+  /** `fromMe` only: the Business app sent it by itself, a greeting or away message (AD-086). */
+  automatic: z.boolean().optional().catch(undefined),
 });
 export type WaInbound = z.infer<typeof waInboundSchema>;
 

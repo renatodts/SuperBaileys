@@ -155,6 +155,8 @@ export interface TimelineItem {
   callsBusiness: boolean;
   /** 57-inbox-replies criterion 14 */
   signed?: boolean;
+  /** 67-automatic-replies: a greeting or away message of the WhatsApp Business app. */
+  automatic?: boolean;
   createdAt: string;
 }
 

@@ -20,6 +20,7 @@ import {
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { type CrmCall, commitCrmCall, type DeferredCrm, lockForWrites } from './ai-crm.js';
+import { isAutomatic, notAutomatic } from './automatic.js';
 import { applyDeals } from './bot-deal.js';
 import {
   type DeferredMcp,
@@ -295,7 +296,9 @@ async function unanswered(tx: Tx, c: Conversation, run: Run, state: RunState): P
     const [m] = await tx
       .select({ at: messages.createdAt, turnAt: messages.botTurnAt })
       .from(messages)
-      .where(and(eq(messages.conversationId, c.id), eq(messages.direction, direction)))
+      .where(
+        and(eq(messages.conversationId, c.id), eq(messages.direction, direction), notAutomatic()),
+      )
       .orderBy(desc(messages.createdAt))
       .limit(1);
     return m;
@@ -569,6 +572,9 @@ export async function applyEffects(
     if (e.type === 'setName' && e.value !== c.name) {
       set.name = e.value.slice(0, 120);
       changes.push({ field: 'Nome', from: cut(c.name), to: cut(set.name) });
+    } else if (e.type === 'setName' && c.savedName) {
+      // the customer said the same name the phone had: it may be used with them (68 criterion 9)
+      await tx.update(contacts).set({ savedName: null }).where(eq(contacts.id, c.id));
     } else if (e.type === 'setField') {
       const [def] = await tx
         .select()
@@ -1327,6 +1333,7 @@ async function windowOpen(tx: Tx, c: Conversation, agent: Agent, at: Date): Prom
           ),
           and(
             eq(messages.authorType, 'phone'),
+            notAutomatic(),
             gte(messages.createdAt, since(BOT_HUMAN_REENTRY_MS, sinceSecond)),
           ),
         ),
@@ -1352,6 +1359,7 @@ async function humanWindowOpen(tx: Tx, c: Conversation, g: Group, at: Date): Pro
         eq(messages.conversationId, c.id),
         eq(messages.direction, 'out'),
         inArray(messages.authorType, ['user', 'phone']),
+        notAutomatic(),
         gte(messages.createdAt, since),
       ),
     )
@@ -1511,6 +1519,8 @@ async function groupOnInbound(
     .from(waGroups)
     .where(eq(waGroups.id, c.groupId ?? NIL_UUID));
   if (!g) return none();
+  // the Business app wrote it by itself: nobody took over (67-automatic-replies criterion 3)
+  if (isAutomatic(msg.payload)) return none();
   // A message from the business's phone ends the run, with no hold (criterion 17).
   if (msg.direction === 'out' && msg.authorType === 'phone') {
     const cancelled = await cancelSays(tx, c.id);
@@ -1664,6 +1674,8 @@ export async function botOnInbound(
     // A group answers only through its own flow (25-group-bots, AD-044).
     if (c.groupId) return groupOnInbound(tx, c, msg, ref, now);
 
+    // the Business app wrote it by itself: nobody took over (67-automatic-replies criterion 3)
+    if (isAutomatic(msg.payload)) return none();
     // A message typed on the business's phone (criterion 12, break H1).
     if (msg.direction === 'out' && msg.authorType === 'phone') {
       // the owner answered by hand: nothing the bot planned leaves (43-bot-typing criterion 9)
@@ -1890,6 +1902,7 @@ export async function botOnTimeout(
           eq(messages.conversationId, c.id),
           eq(messages.direction, 'out'),
           inArray(messages.authorType, ['user', 'phone']),
+          notAutomatic(),
           gt(messages.createdAt, trigger.createdAt),
         ),
       )

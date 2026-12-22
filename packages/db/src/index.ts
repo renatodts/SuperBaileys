@@ -7,6 +7,7 @@ export * from './ai-mcp-turn.js';
 export * from './ai-skills.js';
 export * from './ai-tools.js';
 export * from './auth.js';
+export * from './automatic.js';
 export * from './bootstrap.js';
 export * from './bot.js';
 export * from './bot-agents.js';

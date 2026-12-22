@@ -3,6 +3,7 @@
 # Records each call in $CALLS and keeps the apps' git_commit_sha under $STATE/pin-<uuid>.
 #   POST   .../deploy                 one deployment `d-<uuid>` per uuid; ON_DEPLOY runs after the first
 #   PATCH  .../applications/<uuid>    answers PATCH_CODE_<uuid> or PATCH_CODE (default 200); on 2xx stores the pin
+#   PATCH  .../applications/<uuid>/envs/bulk  answers ENV_CODE_<uuid> or ENV_CODE (default 201); stores version-<uuid>
 #   GET    .../applications/<uuid>    git_commit_sha: the stored pin, else INITIAL_PIN_<uuid>, else HEAD
 #   GET    .../deployments/d-<uuid>   DEPLOYMENT_READ_CODE (default 200), status DEPLOY_STATUS_<uuid> or
 #                                     finished, commit DEPLOYED_COMMIT_<uuid>, else the pin, else MAIN_HEAD
@@ -37,6 +38,16 @@ case "$method $url" in
     printf ']}'
     if [ -n "${ON_DEPLOY:-}" ] && [ ! -f "$CALLS.hooked" ]; then touch "$CALLS.hooked"; bash -c "$ON_DEPLOY"; fi
     exit 0
+    ;;
+  "PATCH "*/applications/*/envs/bulk)
+    u=${url%/envs/bulk}
+    u=${u##*/}
+    code=$(var ENV_CODE "$u" "${ENV_CODE:-201}")
+    if [[ "$code" == 2?? ]]; then
+      sed -E 's/.*"value":"([^"]*)".*/\1/' <<<"$body" > "$STATE/version-$u"
+    fi
+    echo '[]' > "$out"
+    printf '%s' "$code"
     ;;
   "PATCH "*/applications/*)
     u=${url##*/}

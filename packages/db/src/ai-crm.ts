@@ -253,6 +253,10 @@ async function saveField(w: WriteCtx, args: Record<string, string>): Promise<Crm
     if (!valor || valor.length > NAME_MAX || CONTROL_CHARS.test(valor)) {
       return err('erro: valor inválido para Nome');
     }
+    // the customer said it: from now on it is a name to use with them (68 criterion 9)
+    if (valor === c.name && c.savedName) {
+      await tx.update(contacts).set({ savedName: null }).where(eq(contacts.id, c.id));
+    }
     if (valor !== c.name) {
       await tx
         .update(contacts)

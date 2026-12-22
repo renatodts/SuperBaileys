@@ -42,6 +42,7 @@ import type { PollVote } from '../src/normalize.js';
 import type { Publisher } from '../src/publisher.js';
 import type { SessionDeps } from '../src/session.js';
 import type { SocketFactory, SocketLike, SocketOptions } from '../src/socket.js';
+import type { StanzaNote } from '../src/stanza.js';
 
 export const REDIS_URL =
   process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
@@ -67,6 +68,11 @@ export class FakeSocket implements SocketLike {
   /** Read receipts sent (07-read-receipts); `failNextRead` makes the next one throw. */
   reads: WAMessageKey[][] = [];
   failNextRead = false;
+  /** Stanza notes by message id (67-automatic-replies). */
+  stanzas = new Map<string, StanzaNote>();
+  stanzaOf(id: string): StanzaNote | undefined {
+    return this.stanzas.get(id);
+  }
   private seq = 0;
 
   constructor(readonly options: SocketOptions) {

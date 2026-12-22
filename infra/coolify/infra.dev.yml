@@ -1,0 +1,61 @@
+# Data services of the dev environment on Coolify (AD-085): the same as infra.yml, on their own
+# network, volumes and secrets, with memory limits because dev shares the server with production.
+# Test data only. Deployed by hand, only when this file changes.
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    mem_limit: 512m
+    cpu_shares: 256
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-superbaileys}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-${SERVICE_HEX_32_POSTGRES}}
+      POSTGRES_DB: ${POSTGRES_DB:-superbaileys}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [superbaileys-dev]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    mem_limit: 192m
+    cpu_shares: 256
+    command: ["sh", "-c", 'exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes']
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-${SERVICE_HEX_32_REDIS}}
+    volumes: [redisdata:/data]
+    networks: [superbaileys-dev]
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep PONG']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  s3:
+    image: chrislusf/seaweedfs:4.58
+    restart: unless-stopped
+    mem_limit: 512m
+    cpu_shares: 256
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-${SERVICE_HEX_32_S3ACCESS}}
+      S3_VOLUME_SIZE_MB: 128
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-${SERVICE_HEX_64_S3SECRET}}
+    volumes:
+      - ./infra/seaweedfs-entrypoint.sh:/entrypoint.sh:ro
+      - s3data:/data
+    networks: [superbaileys-dev]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+volumes:
+  pgdata: {}
+  redisdata: {}
+  s3data: {}
+networks:
+  superbaileys-dev:
+    external: true

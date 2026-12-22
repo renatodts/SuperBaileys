@@ -102,6 +102,49 @@ describe('S1: linking by QR and the session in Postgres', () => {
     expect(await h.redis.get(WA_KEYS.lock(n.id))).toBeNull();
   });
 
+  it('marks what the Business app sent by itself and logs names only (67, 1, 2)', async () => {
+    const { n, sock } = await startSession();
+    sock.open();
+    sock.stanzas.set('AUTO1', {
+      automatic: true,
+      shape: 'message[id] biz[auto_response]=greeting',
+    });
+    sock.stanzas.set('GAUTO', { automatic: true, shape: 'message[id] automated[]' });
+    sock.stanzas.set('IN9', { automatic: true, shape: 'message[id] automated[]' });
+    const own = { remoteJid: '5511888887777@s.whatsapp.net', fromMe: true };
+    const message = { conversation: 'SECRET GREETING' };
+    const at = { messageTimestamp: 1_800_000_000, message };
+    sock.emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        { key: { ...own, id: 'AUTO1' }, ...at },
+        { key: { ...own, id: 'TYPED1' }, ...at },
+        { key: { ...own, id: 'IN9', fromMe: false }, ...at },
+        {
+          key: {
+            id: 'GAUTO',
+            remoteJid: '120363000000000009@g.us',
+            participant: '5511999998888@s.whatsapp.net',
+            fromMe: true,
+          },
+          ...at,
+        },
+      ],
+    });
+    const mine = () => h.publisher.inbound.filter((e) => e.numberId === n.id);
+    await waitFor(() => mine().length === 4);
+    expect(mine().map((e) => [e.waMessageId, e.automatic])).toEqual([
+      ['AUTO1', true],
+      ['TYPED1', undefined],
+      ['IN9', undefined],
+      ['GAUTO', true],
+    ]);
+    const lines = h.logLines.filter((l) => l.includes('phone message'));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('biz[auto_response]=greeting');
+    expect(lines.join()).not.toMatch(/SECRET|5511888887777/);
+  });
+
   it('never logs a QR, pairing code or message text (criterion 8)', async () => {
     const { n, sock } = await startSession();
     sock.showQr('SECRET-QR-STRING');

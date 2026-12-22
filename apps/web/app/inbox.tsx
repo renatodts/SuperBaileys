@@ -2145,7 +2145,9 @@ export function Bubble({
         </div>
       )}
       {m.direction === 'out' && m.author.type === 'phone' && (
-        <div className="label">{tr('inbox.sentFromThePhone')}</div>
+        <div className="label">
+          {tr(m.automatic ? 'inbox.automaticReply' : 'inbox.sentFromThePhone')}
+        </div>
       )}
       {m.direction === 'out' && m.author.type === 'user' && m.author.name && (
         <div className="label">

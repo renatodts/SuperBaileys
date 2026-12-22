@@ -6971,6 +6971,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "names_forgotten_at": {
+          "name": "names_forgotten_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",

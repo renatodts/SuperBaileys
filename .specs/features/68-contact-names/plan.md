@@ -60,7 +60,7 @@ A name made only of digits and phone punctuation is not a name.
 | One-way door | Literal shape                                                                                                                                                                                                    | Alternative rejected                                                                                                                       |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | 1. directory | `wa_contact_names(number_id, wa_id, agency_id, company_id, alt_id, saved_name, push_name, updated_at)`, primary key `(number_id, wa_id)`, cascade from `wa_numbers`; `contacts.saved_name`, `contacts.push_name` | contacts for the whole address book: floods the CRM. Names only for contacts that exist: loses every name that arrives before its messages |
-| 2. marker    | `wa_numbers.contacts_read_at timestamptz null`                                                                                                                                                                   | Redis key: lost on a flush, asks WhatsApp again                                                                                            |
+| 2. marker    | `wa_numbers.contacts_read_at`, `wa_numbers.names_forgotten_at`, both `timestamptz null`                                                                                                                          | Redis key: lost on a flush, asks WhatsApp again                                                                                            |
 | 3. queue     | `wa-contact-names`, job `wa.contact.names` `{...tenant, at, entries: 1..200}`, `WA_EVENT_JOB_OPTIONS`                                                                                                            | a field on `wa.history.batch`: that lane is one chat per job                                                                               |
 
 ## Criteria
@@ -81,8 +81,8 @@ A name made only of digits and phone punctuation is not a name.
 
 ### S3: Privacy (P1)
 
-9. WHERE a contact's name is the address book's THEN bot texts, HTTP steps, the AI's contact tool and `{{nome}}` in quick replies SHALL use the person's own WhatsApp name, else none; a name typed in the panel or given to a bot is used as today. A live message SHALL keep the own name also for a contact that has a name.
-10. WHEN the number is unlinked THEN its stored names SHALL be deleted and the next link SHALL read the address book; names already on contacts stay.
+9. WHERE a contact's name is the address book's THEN bot texts, HTTP steps, the AI's contact tool and `{{nome}}` in quick replies SHALL use the person's own WhatsApp name, else none; a name typed in the panel or given to a bot is used as today, also when it equals the address book's. The title a new deal starts with follows the same rule, because the AI reads titles. A live message SHALL keep the own name also for a contact that has a name.
+10. WHEN the number is unlinked THEN its stored names SHALL be deleted and the next link SHALL read the address book; names already on contacts stay. A batch sent before the unlink and still queued SHALL store nothing.
 
 ## Side effects
 
@@ -94,6 +94,9 @@ A name made only of digits and phone punctuation is not a name.
 | WhatsApp behaviour          | yes      | one app state read per number; Real-phone check |
 | Contact data                | yes      | `wa_contact_names` noted for the LGPD item      |
 | Logs, Docs, Decisions       | yes      | criterion 8; architecture, AD-087               |
+
+**Side effects check:** tenant isolation, migration, queue, realtime, WhatsApp behaviour, contact data, logs, docs, decisions - the deal title (read by the AI) was missed, fixed after the review
+**Docs check:** architecture, user guide, self-hosting, decisions, `AGENTS.md` of the gateway, db and shared - all updated; the self-hosting text on when the address book is read was corrected after the review
 
 ## Real-phone check
 

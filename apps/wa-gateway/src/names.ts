@@ -51,9 +51,9 @@ export function namesOf(
     if (!waId || mine.has(waId)) continue;
     const other = isLid(waId) ? (personId(c.phoneNumber) ?? phones.get(waId)) : personId(c.lid);
     const altId = other && isLid(other) !== isLid(waId) && !mine.has(other) ? other : undefined;
-    // a username is what the person chose, not what the business saved
+    // Baileys puts the username where a chat has no name: neither saved nor a name to call them
     const saved = c.name === c.username ? undefined : nameIn(c.name);
-    const push = nameIn(c.notify) ?? nameIn(c.verifiedName) ?? nameIn(c.username);
+    const push = nameIn(c.notify) ?? nameIn(c.verifiedName);
     out.set(waId, {
       ...out.get(waId),
       waId,

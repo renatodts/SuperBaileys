@@ -27,7 +27,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-001 - Product-owner proxy answers product questions and approves plans for Renato
 - AD-002 - Required pull requests, review and fast checks before merge
 - AD-007 - One feature per thread; it updates `.specs/` and the dashboard, then stops
-- AD-042 - Repository governance: rulesets, branch rules, forks, production only from `main`
+- AD-042 - Repository governance: rulesets, branch rules, forks, production only from `main` (amended: production only by version, below in Infra)
 - AD-041 - Repository artifacts (code, docs, markdown, commits, sub-agent output) in English; customer and model text in Portuguese, the panel in English and Portuguese
 - AD-022 - Feature order after inbox media (history)
 - AD-023 - White-label as its own feature 06 (history)
@@ -79,7 +79,6 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-081 - Special messages (menus, codes, polls, contact cards): an ordinary kind with an equivalent text plus `payload.special` for the bubble; votes decrypted in the gateway; buttons and lists are never sent
 - AD-082 - Several sales funnels: the funnel follows the stage, one default, one rule for where a bot's deal lands, deal fields apart from contact fields, late by the company's day
 - AD-084 - The panel in English and Portuguese: one catalog per language in `apps/web/lib/i18n`, texts by key, the person's choice in `users.locale`, then the browser's language
-- AD-087 - Names of synced contacts: address book and own names in `wa_contact_names`, fill only what is missing, `customerName` for anything outside the panel
 - AD-083 - Tags: the AI only suggests, an admin applies or joins; names that look alike are found by rules, not a model; joining repoints every place that holds a tag id
 - AD-079 - A person may answer to several WhatsApp ids (`contact_wa_ids`); merging contacts: who may be joined, nothing lost, old ids lead to what remained
 - AD-080 - The api asks a number's gateway and waits (phone on WhatsApp, contact photo), with daily limits; ids from a typed phone are loose until a message; two text forms of a field value
@@ -116,6 +115,8 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-066 - HTTP step of flows: credential vault bound to a site, `bot-http` queue, guarded call without redirects, a call that may change data never sent twice
 - AD-069 - A number's one flow is chosen on the Numbers page (`PUT /numbers/:id/bot`); the flow's page only shows where it is in use
 - AD-070 - Webhooks that start a flow: one secret address each (hash stored), optional HMAC, `bot-hooks` queue, the webhook's flow serves its run, first contacts off by default and 20 a day per number
+- AD-086 - Automatic replies of WhatsApp Business: only WhatsApp's own stanza mark counts, `payload.automatic`, no rule reads them as a person
+- AD-087 - Names of synced contacts: address book and own names in `wa_contact_names`, fill only what is missing, `customerName` for anything outside the panel
 - AD-061 - Deleting an AI connection: only agents and switched-on transcription settings hold it (409 names them); switched-off settings are cleared; lock order connection then settings
 - AD-062 - Panel controls: `Switch` instead of checkboxes (toolbar mode buttons use `aria-pressed`), `ChipsInput` for lists (separators per field, restricted picks keep ids), `Menu`; company pickers remember the last company per user
 - AD-064 - Manual deal order: `deals.position` double, midpoint moves, renumber under 1e-9, new deals on top, `PATCH {after}` 409 `order_changed`, no audit inside a stage
@@ -128,8 +129,9 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 
 - AD-004 - Object storage is any S3-compatible store; compose ships SeaweedFS
 - AD-008 - Package, bundling, config, logging and queue conventions from the skeleton
-- AD-030 - Zero-downtime deploys: five Coolify resources, CI deploys api, web, worker, gateway
+- AD-030 - Zero-downtime deploys: five Coolify resources, CI deploys api, web, worker, gateway (amended: production only by version, below in Infra)
 - AD-031 - Browser e2e package `e2e/`, own compose project, two viewports
 - AD-039 - Agent docs: `AGENTS.md` per unit, `docs/`, `pnpm docs:check` in `pnpm verify`
-- AD-040 - Browser tests run in CI job `e2e` and gate the deploy; deploy only the tested commit
-- AD-049 - Deploy pins each Coolify app's `git_commit_sha` to the tested commit; api first, then the other three together
+- AD-040 - Browser tests run in CI job `e2e` and gate the deploy; deploy only the tested commit (amended: production only by version, below in Infra)
+- AD-049 - Deploy pins each Coolify app's `git_commit_sha` to the tested commit; api first, then the other three together (amended: production only by version, below in Infra)
+- AD-085 - Production only by version tag `vX.Y.Z`; `main` deploys to an isolated dev environment; `deploy.sh` strict for versions, `release-gate.sh`
