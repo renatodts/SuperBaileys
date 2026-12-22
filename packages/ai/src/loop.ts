@@ -1,4 +1,12 @@
-import type { AiClient, ChatMessage, ChatRequest, ChatResult, ToolCall } from './client.js';
+import {
+  type AiClient,
+  type ChatMessage,
+  type ChatRequest,
+  type ChatResult,
+  hasImages,
+  type ToolCall,
+  withoutImages,
+} from './client.js';
 import { AiError } from './errors.js';
 import type { Connection } from './presets.js';
 
@@ -9,7 +17,10 @@ import type { Connection } from './presets.js';
 export interface LoopLimits {
   /** Tool executions per turn (criterion 8). */
   toolCalls: number;
-  /** Model calls per turn, failures and empty answers included. */
+  /**
+   * Model calls per turn, failures and empty answers included; the one that repeats a refused
+   * request without its images may come after the limits (76-ai-vision criterion 7).
+   */
   modelCalls: number;
   /** The whole turn, checked before each model call. */
   deadlineMs: number;
@@ -63,6 +74,11 @@ export interface LoopInput {
   execute: (call: ToolCall) => Promise<ToolRun>;
   /** Before each model call: a code ends the turn as that error (a budget spent on the way). */
   beforeCall?: (tokens: number) => Promise<string | null>;
+  /**
+   * Before each model call that carries images: false sends it and the rest of the turn without
+   * them (76-ai-vision criterion 8).
+   */
+  imagesFit?: (tokens: number) => boolean;
   /** After each model call, ok or failed (one `ai_usage` row each). */
   onCall?: (usage: CallUsage) => Promise<void>;
   limits?: LoopLimits;
@@ -79,7 +95,12 @@ export interface LoopInput {
   followUpMs?: number;
 }
 
-export type LoopResult =
+export type LoopResult = LoopEnd & {
+  /** The turn went on without its images: refused by the provider, or no longer fitting. */
+  imagesDropped?: boolean;
+};
+
+type LoopEnd =
   | {
       kind: 'answer';
       answer: ChatResult;
@@ -110,7 +131,14 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
   const limits = input.limits ?? TURN_LIMITS;
   const now = input.now ?? Date.now;
   const started = now();
-  const messages: ChatMessage[] = [...input.request.messages];
+  let messages: ChatMessage[] = [...input.request.messages];
+  let imagesDropped = false;
+  /** A request with images just failed: the call without them is owed, past the limits too. */
+  let owed = false;
+  const dropImages = () => {
+    messages = withoutImages(messages);
+    imagesDropped = true;
+  };
   const tools: ToolTrace[] = [];
   let toolCount = 0;
   let calls = 0;
@@ -125,6 +153,7 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
   const done = <T extends object>(r: T) => ({
     ...r,
     ...(held ? { held, heldAt } : {}),
+    ...(imagesDropped ? { imagesDropped } : {}),
     tools,
     calls,
     tokens,
@@ -135,10 +164,14 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
 
   for (;;) {
     if (calls >= limits.modelCalls || now() - started > limits.deadlineMs) {
-      return kept() ?? done({ kind: 'error' as const, code: 'ai_timeout' });
+      if (!owed) return kept() ?? done({ kind: 'error' as const, code: 'ai_timeout' });
+      // the turn has no room left for a tool and its result: only an answer or a route
+      offerAll = false;
     }
+    owed = false;
     const refused = await input.beforeCall?.(tokens);
     if (refused) return kept() ?? done({ kind: 'error' as const, code: refused });
+    if (input.imagesFit && hasImages(messages) && !input.imagesFit(tokens)) dropImages();
     calls += 1;
     const t0 = now();
     let answer: ChatResult;
@@ -169,6 +202,13 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
         durationMs: now() - t0,
         outcome: err.code,
       });
+      // each provider refuses an image its own way, so anything but a refused key is asked again
+      // without them; it says nothing about the model (76-ai-vision criterion 7)
+      if (err.status !== 401 && hasImages(messages)) {
+        dropImages();
+        owed = true;
+        continue;
+      }
       const stands = kept();
       if (stands) return stands;
       failures += 1;

@@ -202,7 +202,8 @@ export async function pingS3(s3: S3Client): Promise<void> {
 /** The store the media code talks to; tests may pass a fake. */
 export interface MediaStore {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
-  get(key: string): Promise<Buffer | null>;
+  /** `signal` gives up on a slow read. */
+  get(key: string, signal?: AbortSignal): Promise<Buffer | null>;
   /** Gone or never there, both are fine. */
   delete(key: string): Promise<void>;
 }
@@ -214,9 +215,12 @@ export function s3MediaStore(s3: S3Client, bucket: string): MediaStore {
         new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }),
       );
     },
-    async get(key) {
+    async get(key, signal) {
       try {
-        const res = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+        const res = await s3.send(
+          new GetObjectCommand({ Bucket: bucket, Key: key }),
+          signal ? { abortSignal: signal } : {},
+        );
         if (!res.Body) return null;
         return Buffer.from(await res.Body.transformToByteArray());
       } catch (err) {
