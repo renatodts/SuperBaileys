@@ -13,16 +13,16 @@ Run the GitHub Actions jobs on the owner's Linux PC instead of GitHub's paid mac
 
 ## How it works
 
-| Container              | Repository variable that names it | Jobs                         | Has                                     | Limit                 |
-| ---------------------- | --------------------------------- | ---------------------------- | --------------------------------------- | --------------------- |
-| `ci` (`sb-ci`)         | `CI_RUNNER`                       | `pr-checks`, `verify`, `e2e` | Docker, FFmpeg, the browser's libraries | 8 processors, 4 GiB   |
-| `ci-docker`            | none                              | the containers of those jobs | a Docker of its own, run without root   | 4 processors, 1.5 GiB |
-| `deploy` (`sb-deploy`) | `DEPLOY_RUNNER`                   | `deploy-dev`                 | `curl`, `jq`; no Docker                 | 1 processor, 512 MiB  |
+| Container              | Repository variable that names it | Jobs                                         | Has                                                   | Limit                 |
+| ---------------------- | --------------------------------- | -------------------------------------------- | ----------------------------------------------------- | --------------------- |
+| `ci` (`sb-ci`)         | `CI_RUNNER`                       | `pr-checks`, `verify`, `e2e`                 | Docker, FFmpeg, the browser's libraries               | 8 processors, 4 GiB   |
+| `ci-docker`            | none                              | the containers of those jobs                 | a Docker of its own, run without root                 | 4 processors, 1.5 GiB |
+| `deploy` (`sb-deploy`) | `DEPLOY_RUNNER`                   | `deploy-dev`, `deploy-production`, `release` | `curl`, `jq`; no Docker, only `main` and version tags | 1 processor, 512 MiB  |
 
 - They run in the PC's Docker, from `infra/runner/compose.yaml`. Each runner takes one job at a time; the
   others wait in the queue.
-- An unset variable sends those jobs to `ubuntu-latest`. `deploy-production` and `release` always run
-  there, so a version still needs working GitHub Actions billing.
+- An unset variable sends those jobs to `ubuntu-latest`. With both set, a version reaches production
+  without GitHub's machines or their billing; while the PC is off, it waits.
 - The runner updates itself. Before each job, `ci` removes the containers and volumes an earlier job left.
 - There is no root and no `sudo` in a job. A system package goes into `infra/runner/Dockerfile`, and so do
   the browser's libraries of a new `@playwright/test` version: change it there too and run `setup.sh`.
@@ -75,12 +75,13 @@ sudo rm -r /opt/superbaileys-runners /etc/systemd/system/superbaileys-runners{,-
 - They reach the internet, but not the PC, its local network, its VPN or each other: the rules are in
   `infra/runner/host.sh`, outside the containers, and the runners do not start without them. The public
   address of the home's router stays reachable, like for anyone on the internet.
-- Anyone who can push a branch can run code on them, and `sb-ci` keeps its home between jobs. Keep the
+- Anyone who can push a branch can run code on `sb-ci`, which keeps its home between jobs. Keep the
   repository private while the variables are set: a fork's pull request would run here too.
-- The environment rules do not protect a token used on these machines: a branch can name `sb-deploy` in
-  its workflow, change the runner's files and read the `development` token in the next dev deploy. That
-  token reaches only the four dev apps. The production token never comes here, which is why
-  `deploy-production` stays on GitHub's machines ([setup](self-hosting.md#continuous-deployment-coolify)).
+- `sb-deploy` receives the tokens of dev and production, each limited to its own four apps, and keeps its
+  home between jobs. `infra/runner/deploy-guard.sh` fails a job that is not of `main` or of a version tag
+  before its first step; only steps marked `always()` or `failure()` still run. It stops mistakes, not
+  someone determined with write access: give that access only to people you would trust with production.
+  The environment rules still decide which ref reads which token ([setup](self-hosting.md#continuous-deployment-coolify)).
 
 ## When a job fails here only
 
