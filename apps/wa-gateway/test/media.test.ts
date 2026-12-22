@@ -7,8 +7,10 @@ import {
   type MediaStore,
   mediaJobId,
   receivedMediaKey,
+  videoThumbKey,
   type WaMediaFetch,
   waMediaQueueName,
+  waSendQueueName,
 } from '@superbaileys/shared';
 import { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
@@ -355,6 +357,57 @@ describe('S3: sending a file (criterion 20)', () => {
         f,
       ),
     ).toEqual({ document: f, mimetype: 'application/pdf', fileName: 'nota.pdf', caption: 'segue' });
+    // 59-inbox-media-v2 criterion 10
+    const video = {
+      ...base,
+      text: 'olha',
+      media: { key: 'k', kind: 'video' as const, mimetype: 'video/mp4' },
+    };
+    expect(sendContent(video, f, Buffer.from('jpg'))).toEqual({
+      video: f,
+      mimetype: 'video/mp4',
+      caption: 'olha',
+      jpegThumbnail: Buffer.from('jpg').toString('base64'),
+    });
+    expect(sendContent(video, f)).toEqual({ video: f, mimetype: 'video/mp4', caption: 'olha' });
+    expect(
+      sendContent({ ...base, media: { key: 'k', kind: 'sticker', mimetype: 'image/webp' } }, f),
+    ).toEqual({ sticker: f, mimetype: 'image/webp' });
+  });
+
+  it('sends a video with the thumbnail stored beside it, and reports a job it cannot read (59: 10, 20)', async () => {
+    const { n, sock, store } = await setup(async () => IMAGE);
+    sock.open();
+    await waitFor(() => h.publisher.statusesOf(n.id).includes('connected'));
+    await store.put('media/v1', Buffer.from('mp4'), 'video/mp4');
+    await store.put(videoThumbKey('media/v1'), Buffer.from('jpg'), 'image/jpeg');
+    const ref = { numberId: n.id, agencyId: n.agencyId, companyId: n.companyId };
+    const sent = await enqueueSend(
+      h.redis,
+      {
+        ...ref,
+        to: '5511888887777',
+        media: { key: 'media/v1', kind: 'video', mimetype: 'video/mp4' },
+      },
+      { prefix: h.prefix },
+    );
+    const updatesOf = (id: string) => h.publisher.updates.filter((u) => u.clientMessageId === id);
+    await waitFor(() => updatesOf(sent.clientMessageId).length === 1);
+    expect(sock.sent[0]?.content).toMatchObject({
+      video: Buffer.from('mp4'),
+      jpegThumbnail: Buffer.from('jpg').toString('base64'),
+    });
+    // a job of a later version, with a kind this gateway does not know
+    const later = { ...sent, clientMessageId: randomUUID(), media: { key: 'k', kind: 'hologram' } };
+    const q = new Queue(waSendQueueName(n.id), { connection: h.redis, prefix: h.prefix });
+    await q.add('wa.message.send', later);
+    await waitFor(() => updatesOf(later.clientMessageId).length === 1);
+    await q.close();
+    expect(updatesOf(later.clientMessageId)[0]).toMatchObject({
+      change: 'failed',
+      reason: 'unsupported_message',
+    });
+    expect(sock.sent).toHaveLength(1);
   });
 
   it('sends the stored file, and fails media_missing when the object is gone', async () => {

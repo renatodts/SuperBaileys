@@ -80,7 +80,11 @@ export interface TimelineItem {
     seconds?: number;
     size?: number;
     url?: string;
+    /** The file can be asked for: "Baixar" or "Tentar de novo" (59-inbox-media-v2). */
+    canFetch?: boolean;
   } | null;
+  /** The id a message sent from the panel was posted with; null for the others. */
+  clientMessageId?: string | null;
   /** 27-audio-transcription: the audio's transcript, null when none */
   transcript: { status: 'pending' | 'done' | 'failed'; text?: string; reason?: string } | null;
   canTranscribe: boolean;
