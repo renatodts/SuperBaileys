@@ -33,6 +33,29 @@ export async function api<T>(
   return body as T;
 }
 
+/** Asks for a file with a POST and hands it to the browser's downloads; returns its size. */
+export async function downloadFile(path: string, body: unknown, name: string): Promise<number> {
+  const res = await fetch(`/api${path}`, {
+    method: 'POST',
+    headers: { 'x-sb-csrf': '1', 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+  });
+  if (res.status === 401) window.location.href = '/login';
+  if (!res.ok) {
+    const problem = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    throw new ApiError(res.status, problem.error as string | undefined, problem);
+  }
+  const file = await res.blob();
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return file.size;
+}
+
 /** Sends a file as the raw request body (04-inbox-media `POST /conversations/:id/media`). */
 export async function uploadFile<T>(
   path: string,

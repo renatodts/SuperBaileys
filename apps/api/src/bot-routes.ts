@@ -90,7 +90,10 @@ export const simState = z
       httpVars: z.array(z.string().max(40)).max(500).optional(),
     }),
     name: z.string().max(120).nullable(),
-    fields: z.record(z.string().max(40), z.union([z.string().max(500), z.number()])),
+    fields: z.record(
+      z.string().max(40),
+      z.union([z.string().max(500), z.number(), z.array(z.string().max(60)).max(50)]),
+    ),
     tagIds: z.array(uuid).max(100),
     messagesSent: z.number().int().min(0).max(1000),
     ended: z.boolean(),

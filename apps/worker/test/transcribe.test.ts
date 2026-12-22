@@ -53,6 +53,9 @@ const store: MediaStore = {
     files.set(k, b);
   },
   get: async (k) => files.get(k) ?? null,
+  delete: async (k) => {
+    files.delete(k);
+  },
 };
 
 const options = (): TranscribeOptions => ({

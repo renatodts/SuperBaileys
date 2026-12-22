@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   CreateBucketCommand,
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
   ListBucketsCommand,
@@ -76,6 +77,10 @@ export const receivedMediaKey = (t: KeyTenant, waMessageId: string) =>
 /** S3 key of a file an agent sent (AD-020, door 1). */
 export const sentMediaKey = (t: KeyTenant, clientMessageId: string) =>
   `media/${t.agencyId}/${t.companyId}/${t.numberId}/out/${clientMessageId}`;
+
+/** S3 key of a contact's WhatsApp photo; the next one overwrites it (61-crm-tools door 1). */
+export const contactPhotoKey = (t: { agencyId: string; companyId: string }, contactId: string) =>
+  `contacts/${t.agencyId}/${t.companyId}/${contactId}`;
 
 /** S3 key of the small JPEG a sent video travels with (AD-077, 59-inbox-media-v2 door 2). */
 export const videoThumbKey = (sentKey: string) => `${sentKey}.thumb`;
@@ -198,6 +203,8 @@ export async function pingS3(s3: S3Client): Promise<void> {
 export interface MediaStore {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   get(key: string): Promise<Buffer | null>;
+  /** Gone or never there, both are fine. */
+  delete(key: string): Promise<void>;
 }
 
 export function s3MediaStore(s3: S3Client, bucket: string): MediaStore {
@@ -217,6 +224,9 @@ export function s3MediaStore(s3: S3Client, bucket: string): MediaStore {
         if (name === 'NoSuchKey' || name === 'NotFound') return null;
         throw err;
       }
+    },
+    async delete(key) {
+      await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
     },
   };
 }
