@@ -85,8 +85,10 @@ private. Old backups are never deleted: remove them yourself.
 ```
 
 goes back to that backup **and its version, and loses everything that came after it**. This is the only way to an
-older version, because an older one cannot read a newer database. It also works in a new folder on another server:
-take the files there, copy the backup and restore, without `init`. Stop the old server first: a number must not
+older version, because an older one cannot read a newer database. `.env` goes back too, so change a port or a domain
+again after it. A backup that cannot be read whole changes nothing. Restoring needs free disk for a second copy of
+the data. It also works in a new folder on another server: take the files there, copy the backup and restore,
+without `init`. Stop the old server first: a number must not
 run in two places. Messages that waited to be sent are dropped, and a number may ask to be linked again.
 
 ## Versions that need something from you

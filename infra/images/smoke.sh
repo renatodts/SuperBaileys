@@ -51,6 +51,14 @@ docker compose exec -T s3 sh -c 'echo 1 > /data/smoke' < /dev/null
 saved=$(./superbaileys.sh backup | tail -n 1)
 sql "update smoke set n = 2"
 docker compose exec -T s3 sh -c 'echo 2 > /data/smoke' < /dev/null
+# A damaged backup and a folder that is not this install's own change nothing.
+cp -r "$saved" damaged
+head -c 3000 "$saved/files.tar" > damaged/files.tar
+if ./superbaileys.sh restore damaged; then fail "a damaged backup was restored"; fi
+[ "$(sql 'select n from smoke')" = 2 ] || fail "a damaged backup changed the database"
+mkdir elsewhere
+cp superbaileys.sh docker-compose.yml elsewhere/
+if elsewhere/superbaileys.sh restore "$dir/$saved"; then fail "another folder restored over this install"; fi
 ./superbaileys.sh restore "$saved"
 healthy
 [ "$(sql 'select n from smoke')" = 1 ] || fail "the backup did not bring the database back"
