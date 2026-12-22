@@ -950,3 +950,182 @@ describe('S4: stages', () => {
     expect((await (await as('carla')).get(`/companies/${id.x}/assignees`)).statusCode).toBe(404);
   });
 });
+
+describe('several funnels, dates and deal fields (63-sales-pipelines)', () => {
+  let co = '';
+  let contact = '';
+  let main = '';
+  let second = '';
+
+  beforeAll(async () => {
+    await withSystem(owner.db, async (tx) => {
+      const [row] = await tx
+        .insert(schema.companies)
+        .values({ agencyId: id.agency, name: 'Vários' })
+        .returning();
+      co = row?.id ?? '';
+      await tx.insert(schema.companyMembers).values([
+        { agencyId: id.agency, companyId: co, userId: id.ana, role: 'agent' },
+        { agencyId: id.agency, companyId: co, userId: id.bruno, role: 'admin' },
+      ]);
+      const [k] = await tx
+        .insert(schema.contacts)
+        .values({ agencyId: id.agency, companyId: co, name: 'Vera' })
+        .returning();
+      contact = k?.id ?? '';
+    });
+    main = (await board('bruno', `?companyId=${co}`)).pipeline.id;
+  });
+
+  it('creates, changes and deletes funnels, with an event without ids (1-4, Surface)', async () => {
+    const bruno = await as('bruno');
+    events.length = 0;
+    const made = await bruno.post('/pipelines', { companyId: co, name: 'Pós-venda' });
+    expect(made.statusCode).toBe(201);
+    second = made.json().id;
+    await waitFor(() => events.length > 0);
+    expect(events).toEqual([expect.objectContaining({ kind: 'deal', companyId: co })]);
+    expect(events[0]?.dealId).toBeUndefined();
+    const again = await bruno.post('/pipelines', { companyId: co, name: 'pós-venda' });
+    expect([again.statusCode, again.json()]).toEqual([409, { error: 'pipeline_exists' }]);
+    for (const bad of [{ companyId: co }, { companyId: co, name: '' }]) {
+      expect((await bruno.post('/pipelines', bad)).statusCode).toBe(400);
+    }
+    expect((await bruno.patch(`/pipelines/${second}`, { name: 'Depois' })).statusCode).toBe(200);
+    // only "make it the default" exists
+    expect((await bruno.patch(`/pipelines/${main}`, { isDefault: false })).statusCode).toBe(400);
+    const gone = await bruno.patch(`/pipelines/${second}`, { after: id.x });
+    expect([gone.statusCode, gone.json()]).toEqual([409, { error: 'order_changed' }]);
+    const kept = await bruno.del(`/pipelines/${main}`);
+    expect([kept.statusCode, kept.json()]).toEqual([409, { error: 'default_pipeline' }]);
+
+    const d = await newDeal('ana', { contactId: contact, title: 'P', pipelineId: second });
+    const full = await bruno.del(`/pipelines/${second}`);
+    expect([full.statusCode, full.json()]).toEqual([
+      409,
+      { error: 'pipeline_not_empty', open: 1, won: 0, lost: 0 },
+    ]);
+    const usage = await bruno.get(`/pipelines/${second}/usage`);
+    expect(usage.json()).toEqual({ deals: { open: 1, won: 0, lost: 0 }, flows: [] });
+    expect((await bruno.del(`/deals/${d}`)).statusCode).toBe(204);
+  });
+
+  it('a member reads funnels and changes none; others see nothing (Surface)', async () => {
+    const ana = await as('ana');
+    const list = await ana.get(`/companies/${co}/pipelines`);
+    expect(list.json()).toMatchObject({
+      canManage: false,
+      pipelines: [
+        { id: main, isDefault: true, stages: [{ name: 'Novo' }, {}, {}, {}] },
+        { id: second, name: 'Depois', isDefault: false },
+      ],
+    });
+    const tries = (who: Awaited<ReturnType<typeof as>>) =>
+      Promise.all([
+        who.post('/pipelines', { companyId: co, name: 'N' }),
+        who.patch(`/pipelines/${second}`, { name: 'N' }),
+        who.del(`/pipelines/${second}`),
+        who.get(`/pipelines/${second}/usage`),
+        who.post('/deal-fields', { companyId: co, key: 'k', label: 'K', type: 'text' }),
+      ]).then((rs) => rs.map((r) => r.statusCode));
+    expect(await tries(ana)).toEqual([403, 403, 403, 403, 403]);
+    const carla = await as('carla');
+    expect(await tries(carla)).toEqual([404, 404, 404, 404, 404]);
+    expect((await carla.get(`/companies/${co}/pipelines`)).statusCode).toBe(404);
+    // the panel of the previous release still reads the default funnel's stages
+    expect((await ana.get(`/companies/${co}/stages`)).json().stages).toHaveLength(4);
+  });
+
+  it('the board and the new deal take a funnel, an owner and a date (5, 8, 9)', async () => {
+    const ana = await as('ana');
+    const d = await newDeal('ana', {
+      contactId: contact,
+      title: 'Com data',
+      pipelineId: second,
+      ownerUserId: id.bruno,
+      expectedCloseOn: '2020-02-29',
+    });
+    const b = (await ana.get(`/board?companyId=${co}&pipelineId=${second}`)).json();
+    expect(b.pipelines).toEqual([
+      { id: main, name: 'Funil de vendas', isDefault: true, count: 0 },
+      { id: second, name: 'Depois', isDefault: false, count: 1 },
+    ]);
+    expect(b.stages[0].items[0]).toMatchObject({
+      id: d,
+      pipeline: { id: second, name: 'Depois', isDefault: false },
+      expectedCloseOn: '2020-02-29',
+      late: true,
+      owner: { id: id.bruno },
+    });
+    const none = await ana.get(`/board?companyId=${co}&pipelineId=${id.x}`);
+    expect([none.statusCode, none.json()]).toEqual([404, { error: 'pipeline_not_found' }]);
+    const bad = async (over: object) => {
+      const r = await ana.post('/deals', { contactId: contact, title: 'T', ...over });
+      return [r.statusCode, r.json().error];
+    };
+    expect(await bad({ expectedCloseOn: '2027-02-30' })).toEqual([400, 'invalid_request']);
+    expect(await bad({ pipelineId: id.x })).toEqual([422, 'invalid_pipeline']);
+    expect(await bad({ pipelineId: main, stageId: b.stages[0].id })).toEqual([
+      422,
+      'invalid_pipeline',
+    ]);
+    const cleared = await ana.patch(`/deals/${d}`, { expectedCloseOn: null });
+    expect(cleared.statusCode).toBe(200);
+    expect((await ana.get(`/deals/${d}`)).json()).toMatchObject({
+      expectedCloseOn: null,
+      late: false,
+    });
+  });
+
+  it('deal fields: managed like contact fields, filled on the deal by any member (12-14)', async () => {
+    const bruno = await as('bruno');
+    const ana = await as('ana');
+    const body = { companyId: co, key: 'origem', label: 'Origem', type: 'select', options: ['A'] };
+    const f = await bruno.post('/deal-fields', body);
+    expect(f.statusCode).toBe(201);
+    const dup = await bruno.post('/deal-fields', body);
+    expect([dup.statusCode, dup.json()]).toEqual([409, { error: 'field_exists' }]);
+    const fid = f.json().id;
+    const patched = await bruno.patch(`/deal-fields/${fid}`, { options: ['A', 'B'] });
+    expect(patched.statusCode).toBe(200);
+    // key and type never change, and a contact route does not reach it
+    expect((await bruno.patch(`/deal-fields/${fid}`, { key: 'x' })).statusCode).toBe(400);
+    expect((await bruno.del(`/custom-fields/${fid}`)).statusCode).toBe(404);
+    const d = await newDeal('ana', { contactId: contact, title: 'Campos' });
+    expect((await ana.patch(`/deals/${d}`, { fields: { origem: 'B' } })).statusCode).toBe(200);
+    const wrong = await ana.patch(`/deals/${d}`, { fields: { origem: 'Z' } });
+    expect([wrong.statusCode, wrong.json()]).toEqual([
+      422,
+      { error: 'invalid_field', key: 'origem', label: 'Origem' },
+    ]);
+    expect((await ana.get(`/deals/${d}`)).json()).toMatchObject({
+      fields: { origem: 'B' },
+      definitions: [{ key: 'origem', type: 'select', options: ['A', 'B'] }],
+      canManage: false,
+    });
+    expect((await ana.get(`/deal-fields?companyId=${co}`)).json()).toMatchObject([{ uses: 1 }]);
+    expect((await ana.get(`/custom-fields?companyId=${co}`)).json()).toEqual([]);
+    expect((await bruno.del(`/deal-fields/${fid}`)).statusCode).toBe(204);
+    expect((await ana.get(`/deals/${d}`)).json()).toMatchObject({ fields: {}, definitions: [] });
+  });
+
+  it('a stage deleted at the same time as a deal is created never answers 500 (10)', async () => {
+    const bruno = await as('bruno');
+    const ana = await as('ana');
+    for (let i = 0; i < 10; i++) {
+      const s = await bruno.post('/stages', { pipelineId: main, name: `R${i}` });
+      const stageId = s.json().id;
+      const [made, gone] = await Promise.all([
+        ana.post('/deals', { contactId: contact, title: `R${i}`, stageId }),
+        bruno.del(`/stages/${stageId}`),
+      ]);
+      const got = [made.statusCode, gone.statusCode];
+      // the stage unknown when read is 422, gone once held is 409
+      expect([
+        [201, 409],
+        [409, 204],
+        [422, 204],
+      ]).toContainEqual(got);
+    }
+  });
+});

@@ -351,6 +351,20 @@
       "when": 1797900849579,
       "tag": "0049_crm_tools",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797905734787,
+      "tag": "0050_sales_pipelines",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797905735542,
+      "tag": "0051_sales_pipelines_rls",
+      "breakpoints": true
     }
   ]
 }

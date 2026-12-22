@@ -1574,6 +1574,7 @@ function Chat({
             <Menu label="Mais opções" items={phoneMenu} />
             {detail.contact && (
               <ChatDeals
+                userId={me.user.id}
                 contact={detail.contact}
                 companyId={detail.company.id}
                 conversationId={detail.id}
@@ -1600,6 +1601,7 @@ function Chat({
             </Tip>
             {detail.contact && (
               <ChatDeals
+                userId={me.user.id}
                 contact={detail.contact}
                 companyId={detail.company.id}
                 conversationId={detail.id}
@@ -1632,6 +1634,7 @@ function Chat({
       {panel && detail.group && <GroupPanel conversationId={detail.id} onClose={closePanel} />}
       {panel && detail.contact && (
         <ContactPanel
+          userId={me.user.id}
           contactId={detail.contact.id}
           conversationId={detail.id}
           {...(detail.bot

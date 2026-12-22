@@ -132,7 +132,12 @@ test.describe('S2: deals in the conversation', () => {
     const created = await page.request.get(`/api/deals?contactId=${s.contactId}`);
     const mine = (
       (await created.json()) as {
-        items: { id: string; title: string; conversationId: string | null }[];
+        items: {
+          id: string;
+          title: string;
+          conversationId: string | null;
+          pipeline: { id: string };
+        }[];
       }
     ).items.find((d) => d.title === title);
     expect(mine?.conversationId).toBe(s.conversationId);
@@ -161,7 +166,8 @@ test.describe('S2: deals in the conversation', () => {
     const funnel = again.getByRole('link', { name: 'Ver todos no funil' });
     await expect(funnel).toHaveAttribute(
       'href',
-      `/sales?companyId=${s.companyId}&contact=${s.contactId}`,
+      // in the funnel of the newest open deal (63-sales-pipelines criterion 5a)
+      `/sales?companyId=${s.companyId}&contact=${s.contactId}&pipeline=${mine?.pipeline.id}`,
     );
     const [tab] = await Promise.all([page.context().waitForEvent('page'), funnel.click()]);
     await tab.waitForLoadState();

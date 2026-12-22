@@ -59,6 +59,8 @@ export type Step =
       type: 'deal';
       title: DealFill;
       value?: DealFill;
+      /** Absent = the company's default funnel (63-sales-pipelines). */
+      pipelineId?: string;
       /** Absent = the funnel's first stage. */
       stage?: { from: 'stage'; id: string } | DealFill;
       /** Fills the fields left to the AI. */
@@ -331,6 +333,7 @@ export const PROBLEM_TEXT: Record<string, string> = {
   invalid_deal_step:
     'Escreva o título do negócio. Cada texto pode ter até 500 caracteres e cada orientação para a IA, até 200.',
   missing_stage: 'Escolha uma etapa do funil que exista.',
+  missing_pipeline: 'Escolha um funil que exista.',
 };
 
 /** Route names as the model sees them (`route_<name>`): lower case, digits and `_`. */

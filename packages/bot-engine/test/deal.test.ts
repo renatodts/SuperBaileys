@@ -8,7 +8,7 @@ import {
   dealStepProblems,
   dealTool,
   parseMoney,
-  pickStage,
+  pickPlace,
   readDealAnswer,
 } from '../src/deal.js';
 import { checkFlow, type Flow } from '../src/flow.js';
@@ -130,15 +130,54 @@ describe('values and titles (8, 8a)', () => {
   });
 
   it('matches a stage by id or by name without case or accents (6)', () => {
-    const stages = [
-      { id: 'a', name: 'Novo' },
-      { id: 'b', name: 'Negociação' },
-    ];
-    expect(pickStage(stages, null)).toEqual({ stage: stages[0], missed: false });
-    expect(pickStage(stages, { name: ' negociacao' })).toEqual({ stage: stages[1], missed: false });
-    expect(pickStage(stages, { id: 'b' })).toEqual({ stage: stages[1], missed: false });
-    expect(pickStage(stages, { id: 'x' })).toEqual({ stage: stages[0], missed: true });
-    expect(pickStage([], { name: 'Novo' }).stage).toBeNull();
+    const only = {
+      id: 'p',
+      name: 'Funil',
+      isDefault: true,
+      stages: [
+        { id: 'a', name: 'Novo' },
+        { id: 'b', name: 'Negociação' },
+      ],
+    };
+    const at = (stage: { id: string } | { name: string } | null) => {
+      const r = pickPlace([only], { stage });
+      return [r?.stage?.id, r?.missed];
+    };
+    expect(at(null)).toEqual(['a', []]);
+    expect(at({ name: ' negociacao' })).toEqual(['b', []]);
+    expect(at({ id: 'b' })).toEqual(['b', []]);
+    expect(at({ id: 'x' })).toEqual(['a', ['stage']]);
+    expect(pickPlace([{ ...only, stages: [] }], { stage: { name: 'Novo' } })?.stage).toBeNull();
+    expect(pickPlace([], { stage: null })).toBeNull();
+  });
+
+  it('picks the funnel: a picked stage first, then the funnel named, then the default (63: 15, 16)', () => {
+    const funnel = (id: string, isDefault: boolean) => ({
+      id,
+      name: id,
+      isDefault,
+      stages: [
+        { id: `${id}1`, name: 'Novo' },
+        { id: `${id}2`, name: 'Proposta' },
+      ],
+    });
+    const all = [funnel('a', false), funnel('b', true)];
+    const at = (wanted: Parameters<typeof pickPlace>[1]) => {
+      const r = pickPlace(all, wanted);
+      return [r?.funnel.id, r?.stage?.id, r?.missed];
+    };
+    expect(at({ stage: null })).toEqual(['b', 'b1', []]);
+    // picked in a funnel that is not the default any more
+    expect(at({ stage: { id: 'a2' } })).toEqual(['a', 'a2', []]);
+    expect(at({ stage: null, pipelineId: 'a' })).toEqual(['a', 'a1', []]);
+    expect(at({ stage: { name: 'proposta' }, pipelineId: 'a' })).toEqual(['a', 'a2', []]);
+    expect(at({ stage: { id: 'gone' }, pipelineId: 'a' })).toEqual(['a', 'a1', ['stage']]);
+    expect(at({ stage: null, pipelineId: 'gone' })).toEqual(['b', 'b1', ['pipeline']]);
+    expect(at({ stage: { name: 'Proposta' }, pipelineId: 'gone' })).toEqual([
+      'b',
+      'b2',
+      ['pipeline'],
+    ]);
   });
 });
 

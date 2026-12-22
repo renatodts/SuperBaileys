@@ -4,9 +4,13 @@ import {
   type Board,
   cardMoveText,
   cardSpot,
+  closeDateLabel,
   type DealItem,
   dealActivityText,
   dealChanges,
+  dealCountsText,
+  deleteFunnelText,
+  keepPlace,
   moneyInput,
   moneyLabel,
   parseMoney,
@@ -14,6 +18,8 @@ import {
   salesErrorText,
   salesFilterCount,
   salesFiltersLabel,
+  stageLabel,
+  stageNames,
 } from '../lib/sales';
 
 // 09-sales presentation helpers (criteria 3, 8, 13, 18, 22, 29).
@@ -88,7 +94,7 @@ describe('dealActivityText (criterion 22)', () => {
 
 describe('dealChanges (criterion 18)', () => {
   it('sends only what changed', () => {
-    const before = { title: 'A', valueCents: 100, ownerId: 'u1' };
+    const before = { title: 'A', valueCents: 100, ownerId: 'u1', expectedCloseOn: null };
     expect(dealChanges(before, { ...before })).toEqual({});
     expect(dealChanges(before, { ...before, title: ' A ' })).toEqual({});
     expect(dealChanges(before, { ...before, valueCents: null, ownerId: null })).toEqual({
@@ -156,6 +162,8 @@ describe('chat deals helpers', () => {
   it('links the funnel by company and contact id', async () => {
     const { funnelHref } = await import('../lib/sales');
     expect(funnelHref('k1', 'c1')).toBe('/sales?companyId=k1&contact=c1');
+    // 63-sales-pipelines criterion 5a
+    expect(funnelHref('k1', 'c1', 'p1')).toBe('/sales?companyId=k1&contact=c1&pipeline=p1');
   });
 
   it('starts on the address company only when it is one of the user companies', async () => {
@@ -225,5 +233,104 @@ describe('placeCard and cardSpot (48-screen-layout criteria 34, 35)', () => {
     expect(cardMoveText('Bolo', 'Proposta', 0, 3)).toBe(
       'Movendo Bolo. Etapa Proposta, posição 1 de 3.',
     );
+  });
+});
+
+describe('several funnels, dates and deal fields (63-sales-pipelines)', () => {
+  const funnel = (id: string, isDefault: boolean) => ({
+    id,
+    name: `F ${id}`,
+    isDefault,
+    stages: [
+      { id: `${id}1`, name: 'Novo' },
+      { id: `${id}2`, name: 'Proposta' },
+    ],
+  });
+  const both = [funnel('a', false), funnel('b', true)];
+  const row = (action: string, detail: Record<string, unknown>) =>
+    dealActivityText({ id: '1', action, actorName: 'Ana', detail, createdAt: '' });
+
+  it('names the funnel only in a company with several (1, 7)', () => {
+    const d = { stage: { id: 'a1', name: 'Novo' }, pipeline: funnel('a', true) };
+    expect(stageLabel(d, false)).toBe('Novo');
+    expect(stageLabel(d, true)).toBe('F a · Novo');
+    expect(stageNames([funnel('a', true)])).toEqual({ a1: 'Novo', a2: 'Proposta' });
+    expect(stageNames(both).b2).toBe('F b · Proposta');
+  });
+
+  it('a new deal keeps its funnel and stage while they exist (8, 10)', () => {
+    expect(keepPlace(both, {})).toEqual({ pipelineId: 'b', stageId: 'b1' });
+    expect(keepPlace(both, { pipelineId: 'a' })).toEqual({ pipelineId: 'a', stageId: 'a1' });
+    expect(keepPlace(both, { pipelineId: 'a', stageId: 'a2' })).toEqual({
+      pipelineId: 'a',
+      stageId: 'a2',
+    });
+    expect(keepPlace(both, { pipelineId: 'gone', stageId: 'x' })).toEqual({
+      pipelineId: 'b',
+      stageId: 'b1',
+    });
+    expect(keepPlace([], { pipelineId: 'a' })).toEqual({ pipelineId: '', stageId: '' });
+  });
+
+  it('says the date, and that it has passed, in words (9)', () => {
+    expect(closeDateLabel({ expectedCloseOn: '2027-02-28', late: false })).toBe(
+      'Previsão: 28/02/2027',
+    );
+    expect(closeDateLabel({ expectedCloseOn: '2027-02-28', late: true })).toBe(
+      'Atrasado, previsto para 28/02/2027',
+    );
+    expect(closeDateLabel({ expectedCloseOn: null, late: false })).toBe('');
+  });
+
+  it('writes the history of funnels, dates and fields (6, 9, 13)', () => {
+    expect(row('deal.create', { stage: 'Novo', pipeline: 'Pós-venda' })).toBe(
+      'Ana criou o negócio em Novo (funil Pós-venda)',
+    );
+    expect(
+      row('deal.move', { from: 'Novo', to: 'Novo', fromPipeline: 'Vendas', toPipeline: 'Pós' }),
+    ).toBe('Ana moveu de Novo (funil Vendas) para Novo (funil Pós)');
+    expect(
+      row('deal.update', { changes: { expectedCloseOn: { from: null, to: '2027-02-28' } } }),
+    ).toBe('Ana alterou previsão de fechamento de vazio para 28/02/2027');
+    const field = (type: string, from: unknown, to: unknown) =>
+      row('deal.update', { field: 'Título', type, from, to });
+    expect(field('text', null, 'C-1')).toBe('Ana alterou o campo "Título" de vazio para C-1');
+    expect(field('date', '2027-02-28', null)).toBe(
+      'Ana alterou o campo "Título" de 28/02/2027 para vazio',
+    );
+    expect(field('select', 'A', 'B')).toBe('Ana alterou o campo "Título" de A para B');
+    expect(field('money', null, 1234.5).replace(/\u00a0/g, ' ')).toContain('R$ 1.234,50');
+  });
+
+  it('says why a funnel is not deleted, and which bots use it (4, 4a)', () => {
+    expect(dealCountsText({ open: 2, won: 1, lost: 3 })).toBe(
+      '2 negócios abertos, 1 ganho e 3 perdidos',
+    );
+    expect(dealCountsText({ open: 0, won: 1, lost: 0 })).toBe('1 negócio ganho');
+    expect(dealCountsText({ open: 0, won: 0, lost: 0 })).toBe('');
+    expect(salesErrorText('pipeline_not_empty', { open: 1 })).toBe(
+      'Este funil tem 1 negócio aberto. Mova ou exclua esses negócios antes de excluir o funil.',
+    );
+    expect(deleteFunnelText('Pós', [])).toBe('Excluir o funil "Pós" e as etapas dele?');
+    expect(deleteFunnelText('Pós', ['A', 'B'])).toContain('Bots que criam negócios nele: A, B.');
+  });
+
+  it('has its own text for each limit and refusal', () => {
+    const limits = ['stages', 'pipelines', 'fields'].map((limit) =>
+      salesErrorText('limit_reached', { limit }),
+    );
+    expect(new Set(limits).size).toBe(3);
+    const generic = salesErrorText(undefined);
+    for (const code of [
+      'pipeline_exists',
+      'default_pipeline',
+      'pipeline_not_found',
+      'invalid_pipeline',
+      'stage_gone',
+      'invalid_field',
+      'field_exists',
+    ]) {
+      expect(salesErrorText(code)).not.toBe(generic);
+    }
   });
 });

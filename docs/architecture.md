@@ -229,6 +229,7 @@ erDiagram
   contacts ||--o{ contact_tags : tagged
   tags ||--o{ contact_tags : on
   companies ||--o{ custom_fields : defines
+  companies ||--o{ deal_fields : defines
   companies ||--o{ pipelines : has
   pipelines ||--o{ stages : has
   stages ||--o{ deals : holds

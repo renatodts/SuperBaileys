@@ -1,10 +1,11 @@
-import { type DealEffect, type Effect, foldName, pickStage } from '@superbaileys/bot-engine';
+import { type DealEffect, type Effect, foldName, pickPlace } from '@superbaileys/bot-engine';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { type BotEvent, event } from './bot.js';
 import type { Tx } from './client.js';
-import { ensurePipeline, lockStage, topPosition } from './deals.js';
-import { contacts, type conversations, deals, stages } from './schema.js';
+import { topPosition } from './deals.js';
+import { companyFunnels, lockStage } from './pipelines.js';
+import { contacts, type conversations, deals } from './schema.js';
 
 // Deals a bot creates (57-flow-deal-step, AD-073): the one insert shared by the "Negócio" step of a
 // flow and the AI's `criar_negocio` (18-ai-tools), so both follow the same caps and stage rules.
@@ -16,6 +17,8 @@ type Contact = typeof contacts.$inferSelect;
 type Conversation = typeof conversations.$inferSelect;
 
 export interface BotDeal {
+  /** Set when the deal was tried before and rolled back; absent: a new one. */
+  id?: string | undefined;
   contact: Pick<Contact, 'id' | 'agencyId' | 'companyId'>;
   conversationId: string;
   runId: string;
@@ -23,12 +26,39 @@ export interface BotDeal {
   title: string;
   valueCents: number | null;
   stage: DealEffect['stage'];
+  /** Absent: the company's default funnel. */
+  pipelineId?: string | undefined;
 }
 export type BotDealResult =
-  /** `stageMissed`: the stage asked for is not there, the funnel's first took its place. */
-  | { ok: true; dealId: string; stage: string; stageMissed: boolean }
+  | {
+      ok: true;
+      dealId: string;
+      pipelineId: string;
+      stage: string;
+      /** The funnel's name, when the company has two or more. */
+      pipeline?: string;
+      /** What was asked for and is not there; the default funnel or the first stage took its place. */
+      missed: ('pipeline' | 'stage')[];
+    }
   | { ok: false; why: 'limit' | 'no_stage' }
   | { ok: false; why: 'duplicate'; title: string };
+
+/**
+ * The stage a bot's deal goes to, locked. The stage or its funnel may be deleted while this waits for
+ * the lock: it then picks again from what is left (criterion 11).
+ */
+async function holdPlace(tx: Tx, companyId: string, wanted: Pick<BotDeal, 'stage' | 'pipelineId'>) {
+  for (let round = 0; round < 5; round++) {
+    const funnels = await companyFunnels(tx, companyId);
+    const { stage, pipelineId } = wanted;
+    const place = pickPlace(funnels, { stage, ...(pipelineId ? { pipelineId } : {}) });
+    if (!place?.stage) return null;
+    if (await lockStage(tx, place.stage.id)) {
+      return { ...place, stage: place.stage, several: funnels.length > 1 };
+    }
+  }
+  return null;
+}
 
 /**
  * Creates an open deal with no owner on top of its stage, audited as the bot (criteria 5, 6, 10).
@@ -41,38 +71,26 @@ export async function insertBotDeal(tx: Tx, d: BotDeal): Promise<BotDealResult> 
     .from(deals)
     .where(eq(deals.createdByRunId, d.runId));
   if (Number(n) >= DEALS_PER_RUN) return { ok: false, why: 'limit' };
+  const place = await holdPlace(tx, c.companyId, d);
+  if (!place) return { ok: false, why: 'no_stage' };
+  const { funnel, stage, several } = place;
+  // the same open title counts inside the funnel (63-sales-pipelines criterion 17)
   const open = await tx
     .select({ title: deals.title })
     .from(deals)
-    .where(and(eq(deals.contactId, c.id), eq(deals.status, 'open')))
+    .where(
+      and(eq(deals.contactId, c.id), eq(deals.pipelineId, funnel.id), eq(deals.status, 'open')),
+    )
     .orderBy(asc(deals.createdAt));
   const same = open.find((x) => foldName(x.title) === foldName(d.title));
   if (same) return { ok: false, why: 'duplicate', title: same.title };
-  const p = await ensurePipeline(tx, c.companyId);
-  const pick = async () =>
-    pickStage(
-      await tx
-        .select()
-        .from(stages)
-        .where(eq(stages.pipelineId, p.id))
-        .orderBy(asc(stages.position), asc(stages.id)),
-      d.stage,
-    );
-  let picked = await pick();
-  if (!picked.stage) return { ok: false, why: 'no_stage' };
-  await lockStage(tx, picked.stage.id);
-  // the stage may have been deleted while this waited for its lock
-  const locked = picked.stage.id;
-  picked = await pick();
-  if (!picked.stage) return { ok: false, why: 'no_stage' };
-  if (picked.stage.id !== locked) await lockStage(tx, picked.stage.id);
-  const stage = picked.stage;
   const [row] = await tx
     .insert(deals)
     .values({
+      ...(d.id ? { id: d.id } : {}),
       agencyId: c.agencyId,
       companyId: c.companyId,
-      pipelineId: p.id,
+      pipelineId: funnel.id,
       stageId: stage.id,
       contactId: c.id,
       conversationId: d.conversationId,
@@ -92,14 +110,26 @@ export async function insertBotDeal(tx: Tx, d: BotDeal): Promise<BotDealResult> 
     action: 'deal.create',
     targetType: 'deal',
     targetId: row.id,
-    detail: { title: d.title, stage: stage.name, valueCents: d.valueCents },
+    detail: {
+      title: d.title,
+      stage: stage.name,
+      valueCents: d.valueCents,
+      ...(several ? { pipeline: funnel.name } : {}),
+    },
   });
-  return { ok: true, dealId: row.id, stage: stage.name, stageMissed: picked.missed };
+  return {
+    ok: true,
+    dealId: row.id,
+    pipelineId: funnel.id,
+    stage: stage.name,
+    ...(several ? { pipeline: funnel.name } : {}),
+    missed: place.missed,
+  };
 }
 
 /** The line of a created deal among the run's actions (18-ai-tools criterion 17a). */
-export const dealActionText = (title: string, stage: string) =>
-  `Negócio criado: ${title} (etapa ${stage})`;
+export const dealActionText = (title: string, stage: string, pipeline?: string) =>
+  `Negócio criado: ${title} (${pipeline ? `funil ${pipeline}, ` : ''}etapa ${stage})`;
 
 const sqlCode = (err: unknown): string | undefined => {
   const e = err as { code?: string; cause?: { code?: string } };
@@ -147,16 +177,18 @@ export async function applyDeals(
           title: e.title,
           valueCents: e.valueCents,
           stage: e.stage,
+          pipelineId: e.pipelineId,
         }),
       );
       if (r.ok) {
         out.created.push({ dealId: r.dealId, contactId: contact.id });
-        out.actions.push(dealActionText(e.title, r.stage));
-        const notes = r.stageMissed ? [...e.notes, 'stage'] : e.notes;
+        out.actions.push(dealActionText(e.title, r.stage, r.pipeline));
+        const notes = [...e.notes, ...r.missed];
         line = {
           ...base,
           dealId: r.dealId,
           stage: r.stage,
+          ...(r.pipeline ? { pipeline: r.pipeline } : {}),
           ...(e.valueCents !== null ? { valueCents: e.valueCents } : {}),
           ...(notes.length > 0 ? { notes } : {}),
         };

@@ -32,8 +32,11 @@ import {
   contactTags,
   conversations,
   customFields,
+  dealFields,
   deals,
   mergedRecords,
+  pipelines,
+  stages,
   tags,
   users,
   waNumbers,
@@ -724,6 +727,20 @@ export const FIELD_OPTIONS_MAX = 50;
 export const FIELD_OPTION_MAX = 60;
 export const FIELD_KEY = /^[a-z][a-z0-9_]{0,39}$/;
 
+/**
+ * Whose fields: a contact's or a deal's (63-sales-pipelines criterion 12). Two tables with the same
+ * columns, so the second is typed as the first and the rules below are written once.
+ */
+export type FieldOwner = 'contact' | 'deal';
+const FIELD_TABLES = {
+  contact: { defs: customFields, holders: sql`contacts`, audit: 'custom_field' },
+  deal: {
+    defs: dealFields as unknown as typeof customFields,
+    holders: sql`deals`,
+    audit: 'deal_field',
+  },
+} as const;
+
 export interface FieldDef {
   id: string;
   companyId: string;
@@ -732,6 +749,9 @@ export interface FieldDef {
   type: FieldType;
   options: string[];
   position: number;
+  /** How many contacts or deals hold a value. */
+  uses: number;
+  /** Same number, under the name the panel of the previous release reads. */
   contacts: number;
 }
 
@@ -763,7 +783,7 @@ function cleanOptions(type: FieldType, raw: string[] | undefined): string[] {
   return options;
 }
 
-const toDef = (f: typeof customFields.$inferSelect, contactsCount = 0): FieldDef => ({
+export const toDef = (f: typeof customFields.$inferSelect, uses = 0): FieldDef => ({
   id: f.id,
   companyId: f.companyId,
   key: f.key,
@@ -771,20 +791,26 @@ const toDef = (f: typeof customFields.$inferSelect, contactsCount = 0): FieldDef
   type: f.type,
   options: optionsOf(f),
   position: f.position,
-  contacts: contactsCount,
+  uses,
+  contacts: uses,
 });
 
 /** Fields of one company (or every company in scope) in position order, with how many hold one. */
-export async function listFields(tx: Tx, companyId?: string): Promise<FieldDef[]> {
+export async function listFields(
+  tx: Tx,
+  companyId?: string,
+  on: FieldOwner = 'contact',
+): Promise<FieldDef[]> {
+  const { defs, holders } = FIELD_TABLES[on];
   const rows = await tx
     .select({
-      f: customFields,
-      contacts: sql<number>`(select count(*)::int from contacts k where k.company_id = ${customFields.companyId} and k.custom_fields ? ${customFields.key})`,
+      f: defs,
+      uses: sql<number>`(select count(*)::int from ${holders} k where k.company_id = ${defs.companyId} and k.custom_fields ? ${defs.key})`,
     })
-    .from(customFields)
-    .where(companyId ? eq(customFields.companyId, companyId) : undefined)
-    .orderBy(asc(customFields.companyId), asc(customFields.position), asc(customFields.id));
-  return rows.map((r) => toDef(r.f, r.contacts));
+    .from(defs)
+    .where(companyId ? eq(defs.companyId, companyId) : undefined)
+    .orderBy(asc(defs.companyId), asc(defs.position), asc(defs.id));
+  return rows.map((r) => toDef(r.f, r.uses));
 }
 
 export async function createField(
@@ -797,24 +823,28 @@ export async function createField(
     type: FieldType;
     options?: string[] | undefined;
   },
+  on: FieldOwner = 'contact',
 ): Promise<FieldDef> {
+  const { defs, audit: entity } = FIELD_TABLES[on];
   assertCanManage(actor, input.companyId);
   const co = await companyOf(tx, input.companyId);
   if (!FIELD_KEY.test(input.key)) throw new InboxError(400, 'invalid_request');
   const label = cleanLabel(input.label);
   const options = cleanOptions(input.type, input.options);
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`fields:${co.id}`}))`);
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${`${on === 'deal' ? 'deal-fields' : 'fields'}:${co.id}`}))`,
+  );
   const [n] = await tx
     .select({
       n: sql<number>`count(*)::int`,
-      max: sql<number>`coalesce(max(${customFields.position}), -1)::int`,
+      max: sql<number>`coalesce(max(${defs.position}), -1)::int`,
     })
-    .from(customFields)
-    .where(eq(customFields.companyId, co.id));
+    .from(defs)
+    .where(eq(defs.companyId, co.id));
   if ((n?.n ?? 0) >= FIELD_LIMIT) throw new InboxError(422, 'limit_reached', { limit: 'fields' });
   const f = await unique(tx, 'field_exists', async (sp) => {
     const [row] = await sp
-      .insert(customFields)
+      .insert(defs)
       .values({
         agencyId: co.agencyId,
         companyId: co.id,
@@ -831,16 +861,17 @@ export async function createField(
   await audit(tx, actor, {
     agencyId: co.agencyId,
     companyId: co.id,
-    action: 'custom_field.create',
-    targetType: 'custom_field',
+    action: `${entity}.create`,
+    targetType: entity,
     targetId: f.id,
     detail: { key: f.key, label, type: f.type },
   });
   return toDef(f);
 }
 
-async function loadField(tx: Tx, id: string) {
-  const [f] = await tx.select().from(customFields).where(eq(customFields.id, id)).for('update');
+async function loadField(tx: Tx, id: string, on: FieldOwner) {
+  const { defs } = FIELD_TABLES[on];
+  const [f] = await tx.select().from(defs).where(eq(defs.id, id)).for('update');
   if (!f) throw new InboxError(404, 'not_found');
   return f;
 }
@@ -851,10 +882,12 @@ export async function updateField(
   id: string,
   actor: Actor,
   patch: { label?: string; options?: string[]; move?: 'up' | 'down'; after?: string | null },
+  on: FieldOwner = 'contact',
 ): Promise<{ agencyId: string; companyId: string } | null> {
+  const { defs, audit: entity } = FIELD_TABLES[on];
   if (patch.move !== undefined && patch.after !== undefined)
     throw new InboxError(400, 'invalid_request');
-  const f = await loadField(tx, id);
+  const f = await loadField(tx, id, on);
   assertCanManage(actor, f.companyId);
   const set: Partial<typeof customFields.$inferInsert> = {};
   if (patch.label !== undefined) {
@@ -871,9 +904,9 @@ export async function updateField(
     // 41-base-components criterion 10 (AD-057): place right after a sibling, in the locked order
     const siblings = await tx
       .select()
-      .from(customFields)
-      .where(eq(customFields.companyId, f.companyId))
-      .orderBy(asc(customFields.position), asc(customFields.id))
+      .from(defs)
+      .where(eq(defs.companyId, f.companyId))
+      .orderBy(asc(defs.position), asc(defs.id))
       .for('update');
     const order = placeAfter(
       siblings.map((s) => s.id),
@@ -883,7 +916,7 @@ export async function updateField(
     if (order) {
       for (const [pos, fid] of order.entries()) {
         if (siblings.find((s) => s.id === fid)?.position !== pos)
-          await tx.update(customFields).set({ position: pos }).where(eq(customFields.id, fid));
+          await tx.update(defs).set({ position: pos }).where(eq(defs.id, fid));
       }
       afterKey =
         patch.after === null ? null : (siblings.find((s) => s.id === patch.after)?.key ?? null);
@@ -893,9 +926,9 @@ export async function updateField(
   if (patch.move) {
     const siblings = await tx
       .select()
-      .from(customFields)
-      .where(eq(customFields.companyId, f.companyId))
-      .orderBy(asc(customFields.position), asc(customFields.id))
+      .from(defs)
+      .where(eq(defs.companyId, f.companyId))
+      .orderBy(asc(defs.position), asc(defs.id))
       .for('update');
     const i = siblings.findIndex((s) => s.id === id);
     const j = patch.move === 'up' ? i - 1 : i + 1;
@@ -905,20 +938,20 @@ export async function updateField(
       const order = siblings.map((s) => s.id);
       [order[i], order[j]] = [order[j] as string, order[i] as string];
       for (const [pos, fid] of order.entries()) {
-        await tx.update(customFields).set({ position: pos }).where(eq(customFields.id, fid));
+        await tx.update(defs).set({ position: pos }).where(eq(defs.id, fid));
       }
       moved = true;
     }
   }
   if (Object.keys(set).length === 0 && !moved) return null;
   if (Object.keys(set).length > 0) {
-    await tx.update(customFields).set(set).where(eq(customFields.id, id));
+    await tx.update(defs).set(set).where(eq(defs.id, id));
   }
   await audit(tx, actor, {
     agencyId: f.agencyId,
     companyId: f.companyId,
-    action: 'custom_field.update',
-    targetType: 'custom_field',
+    action: `${entity}.update`,
+    targetType: entity,
     targetId: id,
     detail: {
       key: f.key,
@@ -930,29 +963,71 @@ export async function updateField(
   return { agencyId: f.agencyId, companyId: f.companyId };
 }
 
-/** Deletes the definition and its values on every contact of the company (criterion 25). */
+/**
+ * Every save of a deal's fields holds this company lock shared and a deletion holds it alone, so no
+ * save leaves a value of a field that is gone (63-sales-pipelines criterion 14). Taken before any row.
+ */
+export async function lockDealFields(tx: Tx, companyId: string, mode: 'save' | 'delete') {
+  const key = sql`hashtext(${`deal-field-values:${companyId}`})`;
+  await tx.execute(
+    mode === 'save'
+      ? sql`select pg_advisory_xact_lock_shared(${key})`
+      : sql`select pg_advisory_xact_lock(${key})`,
+  );
+}
+
+/**
+ * Then the company's funnels, which every change of their stages locks first, and its stages: a card
+ * move locks one before it renumbers its deals.
+ */
+async function lockForDealFieldDelete(tx: Tx, id: string, actor: Actor) {
+  const [seen] = await tx
+    .select({ companyId: dealFields.companyId })
+    .from(dealFields)
+    .where(eq(dealFields.id, id));
+  if (!seen) throw new InboxError(404, 'not_found');
+  assertCanManage(actor, seen.companyId);
+  await lockDealFields(tx, seen.companyId, 'delete');
+  await tx
+    .select({ id: pipelines.id })
+    .from(pipelines)
+    .where(eq(pipelines.companyId, seen.companyId))
+    .orderBy(asc(pipelines.id))
+    .for('update');
+  await tx
+    .select({ id: stages.id })
+    .from(stages)
+    .where(eq(stages.companyId, seen.companyId))
+    .orderBy(asc(stages.id))
+    .for('update');
+}
+
+/** Deletes the definition and its values on every contact (or deal) of the company (criterion 25). */
 export async function deleteField(
   tx: Tx,
   id: string,
   actor: Actor,
+  on: FieldOwner = 'contact',
 ): Promise<{ agencyId: string; companyId: string }> {
-  const f = await loadField(tx, id);
+  const { defs, holders, audit: entity } = FIELD_TABLES[on];
+  if (on === 'deal') await lockForDealFieldDelete(tx, id, actor);
+  const f = await loadField(tx, id, on);
   assertCanManage(actor, f.companyId);
-  const cleared = await tx
-    .update(contacts)
-    .set({ customFields: sql`${contacts.customFields} - ${f.key}::text` })
-    .where(and(eq(contacts.companyId, f.companyId), sql`${contacts.customFields} ? ${f.key}`))
-    .returning({ id: contacts.id });
-  await tx.delete(customFields).where(eq(customFields.id, id));
+  const cleared = await tx.execute(sql`
+    update ${holders} set custom_fields = custom_fields - ${f.key}::text
+    where company_id = ${f.companyId}::uuid and custom_fields ? ${f.key}
+    returning id
+  `);
+  await tx.delete(defs).where(eq(defs.id, id));
   // a field recreated later with the same key is not picked for the AI again (review 2)
-  await dropFromAgentCrm(tx, f.companyId, 'fields', f.key);
+  if (on === 'contact') await dropFromAgentCrm(tx, f.companyId, 'fields', f.key);
   await audit(tx, actor, {
     agencyId: f.agencyId,
     companyId: f.companyId,
-    action: 'custom_field.delete',
-    targetType: 'custom_field',
+    action: `${entity}.delete`,
+    targetType: entity,
     targetId: id,
-    detail: { key: f.key, label: f.label, contacts: cleared.length },
+    detail: { key: f.key, label: f.label, [on === 'deal' ? 'deals' : 'contacts']: cleared.length },
   });
   return { agencyId: f.agencyId, companyId: f.companyId };
 }

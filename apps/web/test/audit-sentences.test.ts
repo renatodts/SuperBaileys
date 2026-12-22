@@ -107,6 +107,30 @@ describe('Auditoria sentences', () => {
     expect(s('custom_field.update', { key: 'cidade', label: 'Cidade' })).toBe(
       'Renato alterou o campo cidade',
     );
+    // 63-sales-pipelines: funnels, and the deal fields, whose action is built from the owner's name
+    expect(s('pipeline.create', { name: 'Pós' })).toBe('Renato criou o funil Pós');
+    expect(s('pipeline.update', { from: 'Pós', to: 'Depois' })).toBe(
+      'Renato renomeou o funil Pós para Depois',
+    );
+    expect(s('pipeline.update', { name: 'Pós', after: null })).toBe(
+      'Renato mudou a ordem do funil Pós',
+    );
+    expect(s('pipeline.update', { name: 'Pós', isDefault: true })).toBe(
+      'Renato tornou o funil Pós o padrão',
+    );
+    expect(s('pipeline.delete', { name: 'Pós' })).toBe('Renato excluiu o funil Pós');
+    expect(s('deal_field.create', { key: 'k', label: 'Origem', type: 'text' })).toBe(
+      'Renato criou o campo de negócio Origem',
+    );
+    expect(s('deal_field.update', { key: 'k', after: null })).toBe(
+      'Renato mudou a ordem do campo de negócio k',
+    );
+    expect(s('deal_field.update', { key: 'k', label: 'X' })).toBe(
+      'Renato alterou o campo de negócio k',
+    );
+    expect(s('deal_field.delete', { key: 'k', label: 'Origem', deals: 2 })).toBe(
+      'Renato excluiu o campo de negócio Origem',
+    );
     expect(s('bot_agent.numbers', { name: 'Recepção', linked: ['Loja'], unlinked: [] })).toBe(
       'Renato mudou os números do bot Recepção: ligou Loja',
     );

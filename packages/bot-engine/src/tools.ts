@@ -211,6 +211,30 @@ export function toolSpec(id: ToolId): AiToolSpec {
   return { name: id, description: t.description, parameters: t.parameters };
 }
 
+/** The tools that name a funnel when the company has two or more (63-sales-pipelines door 5). */
+export const DEAL_TOOLS: readonly ToolId[] = ['criar_negocio', 'mover_negocio'];
+
+/** A deal tool with the company's funnels; with a single one it stays as it always was. */
+export function dealToolSpec(id: ToolId, funnels: readonly { name: string; isDefault: boolean }[]) {
+  const spec = toolSpec(id);
+  if (funnels.length < 2) return spec;
+  const names = funnels.map((f) => f.name);
+  const first = funnels.find((f) => f.isDefault)?.name ?? '';
+  const about =
+    id === 'criar_negocio'
+      ? `Funil do negócio. Sem ele, vai para "${first}".`
+      : 'Funil de destino, só para levar o negócio a outro funil. Sem ele, fica no funil em que está.';
+  const params = spec.parameters as { properties: Record<string, unknown> };
+  return {
+    ...spec,
+    description: `${spec.description} Funis da empresa: ${names.join(', ')}.`,
+    parameters: {
+      ...params,
+      properties: { ...params.properties, funil: { ...str(about), enum: names } },
+    },
+  };
+}
+
 /** `buscar_na_base` with the company's document titles (36-knowledge-base criterion 8). */
 export function knowledgeToolSpec(titles: readonly string[]): AiToolSpec {
   const t = TOOLS.buscar_na_base;

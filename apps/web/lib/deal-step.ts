@@ -7,6 +7,8 @@ import { moneyLabel } from './sales';
 export interface SimDeal {
   title: string;
   stage: string | null;
+  /** The funnel, in a company with several (63-sales-pipelines). */
+  pipeline?: string;
   valueCents: number | null;
   notes: string[];
 }
@@ -14,6 +16,7 @@ export interface SimDeal {
 const NOTE_TEXT: Record<string, string> = {
   title: 'sem título, foi usado um padrão',
   value: 'valor não reconhecido',
+  pipeline: 'funil não encontrado, foi usado o padrão',
   stage: 'etapa não encontrada, foi usada a primeira',
   ai_empty: 'a IA não encontrou os dados',
   ai_limit: 'limite de uso da IA neste atendimento',
@@ -35,19 +38,24 @@ const SKIP_TEXT: Record<string, string> = {
   failed: 'não foi possível salvar',
 };
 
-const place = (stage: string | null | undefined, valueCents: number | null | undefined) =>
-  `${stage ? ` na etapa ${stage}` : ''}${
+const place = (
+  stage: string | null | undefined,
+  valueCents: number | null | undefined,
+  pipeline: string | undefined,
+) =>
+  `${stage ? ` na etapa ${stage}${pipeline ? ` do funil ${pipeline}` : ''}` : ''}${
     valueCents === null || valueCents === undefined ? '' : `, ${moneyLabel(valueCents)}`
   }`;
 
 /** "Criaria o negócio Fone X2 na etapa Novo, R$ 349,90" (criterion 13). */
 export const simDealText = (d: SimDeal): string =>
-  `Criaria o negócio ${d.title}${place(d.stage, d.valueCents)}${notesText(d.notes)}`;
+  `Criaria o negócio ${d.title}${place(d.stage, d.valueCents, d.pipeline)}${notesText(d.notes)}`;
 
 /** The history line of a deal step (criterion 12), after the bot's name. */
 export function dealEventText(e: {
   title?: string;
   stage?: string;
+  pipeline?: string;
   valueCents?: number;
   skipped?: string;
   notes?: string[];
@@ -55,7 +63,7 @@ export function dealEventText(e: {
   if (e.skipped) {
     return `não criou o negócio ${e.title ?? ''}: ${SKIP_TEXT[e.skipped] ?? SKIP_TEXT.failed}${notesText(e.notes)}`;
   }
-  return `criou o negócio ${e.title ?? ''}${place(e.stage, e.valueCents)}${notesText(e.notes)}`;
+  return `criou o negócio ${e.title ?? ''}${place(e.stage, e.valueCents, e.pipeline)}${notesText(e.notes)}`;
 }
 
 const isAi = (f: { from: string } | undefined) => f?.from === 'ai';
