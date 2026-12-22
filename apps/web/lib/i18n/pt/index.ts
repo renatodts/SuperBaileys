@@ -24,6 +24,7 @@ import { reports } from './reports';
 import { sale } from './sale';
 import { sales } from './sales';
 import { server } from './server';
+import { settings } from './settings';
 import { shell } from './shell';
 import { skills } from './skills';
 import { store } from './store';
@@ -62,6 +63,7 @@ export const pt = {
   sale,
   sales,
   server,
+  settings,
   shell,
   skills,
   store,

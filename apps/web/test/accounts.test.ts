@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import * as route from '../app/api/[...path]/route';
 import {
   accountErrorText,
-  accountsLayout,
   auditSentence,
   auditTime,
   companiesToAdd,
@@ -13,19 +12,11 @@ import {
   rolesText,
   safeNext,
   slugify,
-  soleCompany,
-  usageText,
 } from '../lib/accounts';
 import { forward } from '../lib/proxy';
 import { pt } from './tr';
 
 describe('account wording (05-accounts)', () => {
-  it('usage against limits (criterion 4)', () => {
-    expect(usageText(pt, 3, 5)).toBe('3 / 5');
-    expect(usageText(pt, 2, undefined)).toBe('2 / sem limite');
-    expect(usageText(pt, 0, 0)).toBe('0 / 0');
-  });
-
   it('limit messages (criteria 13, 14)', () => {
     expect(limitText(pt, 'companies', 2)).toBe(
       'Limite de empresas atingido (2). Fale com o administrador da plataforma.',
@@ -150,29 +141,7 @@ describe('29-accounts-security wording', () => {
   });
 });
 
-describe('progressive display (45-default-org criteria 9-11)', () => {
-  it('shows one card for one item and a list from two', () => {
-    expect(accountsLayout({ agencies: 0, companies: 0 })).toEqual({
-      agencies: 'empty',
-      companies: 'empty',
-    });
-    expect(accountsLayout({ agencies: 1, companies: 1 })).toEqual({
-      agencies: 'single',
-      companies: 'single',
-    });
-    expect(accountsLayout({ agencies: 2, companies: 5 })).toEqual({
-      agencies: 'list',
-      companies: 'list',
-    });
-    expect(accountsLayout({})).toEqual({ agencies: 'empty', companies: 'empty' });
-  });
-
-  it('picks the only company to invite into, else none', () => {
-    expect(soleCompany([])).toBeNull();
-    expect(soleCompany([{ id: 'a' }])).toEqual({ id: 'a' });
-    expect(soleCompany([{ id: 'a' }, { id: 'b' }])).toBeNull();
-  });
-
+describe('the companies a person can still join (45-default-org criterion 11)', () => {
   it('lists only the active companies a person is not in', () => {
     const active = [{ id: 'a' }, { id: 'b' }];
     expect(companiesToAdd(active, { companies: [{ id: 'a' }] })).toEqual([{ id: 'b' }]);

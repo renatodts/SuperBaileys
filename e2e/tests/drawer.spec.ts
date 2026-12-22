@@ -63,7 +63,7 @@ test.describe('phone', () => {
       'Vendas',
       'Números',
       'Bots',
-      'Equipe',
+      'Configurações',
     ]);
     await expect(drawer.getByRole('link', { name: 'Contatos' })).toHaveAttribute(
       'aria-current',
@@ -176,7 +176,7 @@ test.describe('phone', () => {
     const who = await page.locator('header.topbar a.who').boundingBox();
     if (!who) throw new Error('no avatar');
     await page.touchscreen.tap(who.x + who.width / 2, who.y + who.height / 2);
-    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page).toHaveURL(/\/settings\/profile$/);
   });
 });
 

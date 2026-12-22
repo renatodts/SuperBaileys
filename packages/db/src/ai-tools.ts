@@ -415,7 +415,7 @@ export async function toolSetup(
   return { settings, offered, skills, specs, timeZone: co?.timezone ?? 'America/Sao_Paulo' };
 }
 
-// ------------------------------------------------------------------ Admin › IA (criteria 28-36, 42)
+// ------------------------------------------------------------------ Platform › AI (criteria 28-36, 42)
 
 export const SETTINGS_CIPHER_INFO = 'ai_settings/v1';
 export const SEARCH_KEY_AAD = 'ai_settings:search_key';

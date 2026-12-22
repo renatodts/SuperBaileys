@@ -78,8 +78,7 @@
   overflow-wrap: normal;
   margin: 22px 0 30px;
 }
-.page h1 + .muted,
-.identity p {
+.page h1 + .muted {
   margin-top: 8px;
 }
 .page h2 {
@@ -106,13 +105,6 @@
   margin-block: 16px 24px;
   border-radius: 18px;
 }
-/* a hint under one field: the fields line up by their labels, the button by the fields */
-.page form.inline.hinted {
-  align-items: start;
-}
-.page form.inline.hinted > button {
-  margin-top: 28px;
-}
 .page form.inline label:not(.ui-switch) {
   flex: 1 1 160px;
 }
@@ -122,32 +114,6 @@
 }
 .page :where(form.inline) button {
   min-height: 41px;
-}
-.creation summary {
-  list-style: none;
-  min-height: 40px;
-  padding-inline: 18px;
-}
-.creation summary::-webkit-details-marker {
-  display: none;
-}
-.creation summary::before {
-  content: "+";
-  font-size: 21px;
-  line-height: 1;
-}
-.creation[open] summary::before {
-  content: "−";
-}
-.creation:not([open]) + h2 {
-  margin: -32px 0 20px;
-  pointer-events: none;
-}
-.creation:not([open]) {
-  text-align: right;
-}
-.creation + form {
-  margin-top: 14px;
 }
 .row-actions {
   display: flex;
@@ -341,36 +307,6 @@
   justify-items: start;
   font-size: 14px;
 }
-
-.profile {
-  padding-inline: max(4vw, calc((100% - 860px) / 2));
-}
-.identity {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-.identity .avatar {
-  width: 64px;
-  height: 64px;
-  font-size: 22px;
-}
-.identity p.muted {
-  margin: 4px 0 0;
-}
-.brand-place {
-  margin-bottom: 16px;
-}
-.brand-place select {
-  max-width: 100%;
-}
-.brand-settings .color-field,
-.brand-preview {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  flex-wrap: wrap;
-}
 .color-field input[type="text"],
 .color-field input:not([type]) {
   flex: 1 1 88px;
@@ -378,15 +314,6 @@
 .color-field input[type="color"] {
   width: 60px;
   padding: 4px;
-}
-.brand-preview {
-  padding: 10px;
-  border-radius: 14px;
-  background: var(--hover);
-}
-.preview-link {
-  color: var(--accent);
-  text-decoration: underline;
 }
 .logo-preview {
   max-width: 200px;
@@ -397,24 +324,6 @@
 }
 .button:focus-within {
   outline: 2px solid var(--accent);
-}
-@media (min-width: 951px) {
-  .agencies td[data-label="Status"],
-  .agencies td[data-label="Ações"] button {
-    white-space: nowrap;
-  }
-  .agencies td[data-label="Domínio"] {
-    font-size: 13px;
-    word-break: normal;
-    max-width: clamp(140px, 20vw, 300px);
-  }
-  .agencies th,
-  .agencies td {
-    padding-inline: 10px;
-  }
-  .agencies td[data-label="Ações"] {
-    min-width: 116px;
-  }
 }
 @media (max-width: 1250px) {
   .page th,
@@ -492,9 +401,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
   }
-  .page form.inline.hinted > button {
-    margin-top: 0;
-  }
   .page .tabs {
     width: 100%;
   }
@@ -503,15 +409,6 @@
     min-width: max-content;
     white-space: nowrap;
     padding-inline: 7px;
-  }
-  .creation:not([open]) + h2 {
-    margin-top: 16px;
-  }
-  .creation:not([open]) {
-    text-align: left;
-  }
-  .creation summary {
-    width: 100%;
   }
   .login {
     padding: 16px;
@@ -952,7 +849,7 @@
   }
 }
 
-/* Admin › Agências and Equipe › Empresas (45-default-org): one card for one item, dialogs */
+/* forms in dialogs and panels (45-default-org) */
 .page .stack {
   display: grid;
   gap: 12px;
@@ -994,11 +891,8 @@
 .facts dd {
   margin: 2px 0 0;
 }
-.add-level {
-  margin: 12px 0 0;
-}
 
-/* Own domain in Team > Branding (52-agency-domains) */
+/* Own domain in Settings > Brand and domain (52-agency-domains) */
 .domain-card {
   margin-top: 24px;
 }

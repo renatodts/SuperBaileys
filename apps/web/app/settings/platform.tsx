@@ -4,24 +4,19 @@ import { Card, SidePanel, Switch } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
   inviteLink,
-  levelLayout,
   onceNote,
   parseLimitInput,
   resetLink,
   resetNote,
   rolesText,
   slugify,
-  usageText,
 } from '../../lib/accounts';
 import { domainLink } from '../../lib/brand';
 import { api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
-import type { Me } from '../../lib/types';
-import { AuditList } from '../audit';
-import { TopBar } from '../chrome';
 import { useT } from '../i18n';
-import { ConfirmButton, ErrorLine, Modal, OnceLink, Tabs, useRunner } from '../ui';
-import { AdminAiTab } from './ai';
+import { ConfirmButton, ErrorLine, Modal, useRunner } from '../ui';
+import { AddButton, Rows, useNotice, useSettings } from './parts';
 
 type Limits = { companies?: number; numbers?: number; users?: number };
 interface Agency {
@@ -81,41 +76,33 @@ function LimitInputs({ limits }: { limits?: Limits }) {
   );
 }
 
-/** The super-admin panel (05-accounts S1, S2, criteria 4, 5, 9-12, 30, 33). */
-export function Admin({ me, version }: { me: Me; version: string | null }) {
-  const tr = useT();
-  const [tab, setTab] = useState<'agencies' | 'people' | 'ai' | 'audit'>('agencies');
-  return (
-    <div className="app">
-      <TopBar me={me} current="admin" />
-      <main className="page">
-        <h1>{tr('admin.platformAdministration')}</h1>
-        <Tabs
-          tabs={[
-            { id: 'agencies', label: tr('admin.agencies') },
-            { id: 'people', label: tr('common.people') },
-            { id: 'ai', label: tr('admin.ai') },
-            { id: 'audit', label: tr('common.audit') },
-          ]}
-          value={tab}
-          onChange={setTab}
-        />
-        {tab === 'agencies' && <Agencies />}
-        {tab === 'people' && <People />}
-        {tab === 'ai' && <AdminAiTab />}
-        {tab === 'audit' && <AuditList path="/admin/audit" showAgency />}
-        {version && <p className="muted">{tr('admin.version', { version })}</p>}
-      </main>
-    </div>
-  );
+/** "3 companies · 2 of 5 numbers · 12 people" */
+function usageLine(tr: Translate, a: Agency): string {
+  const part = (n: number, max: number | undefined, text: (n: string) => string) =>
+    text(max === undefined ? String(n) : tr('settings.nOfMax', { n, max }));
+  return [
+    a.isDefault ? tr('common.primary') : '',
+    part(a.usage.companies, a.limits.companies, (n) =>
+      tr('settings.usedCompanies', { n, count: a.limits.companies ?? a.usage.companies }),
+    ),
+    part(a.usage.numbers, a.limits.numbers, (n) =>
+      tr('settings.usedNumbers', { n, count: a.limits.numbers ?? a.usage.numbers }),
+    ),
+    part(a.usage.users, a.limits.users, (n) =>
+      tr('settings.usedPeople', { n, count: a.limits.users ?? a.usage.users }),
+    ),
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
-function Agencies() {
+/** Platform › Agencies (05-accounts criteria 4, 5, 9-11; 79-settings-page criterion 16). */
+export function Agencies() {
   const tr = useT();
+  const { showLink } = useSettings();
   const [list, setList] = useState<Agency[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [link, setLink] = useState<{ url: string; alt: string | null } | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useNotice();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -131,154 +118,82 @@ function Agencies() {
     void load();
   }, [load]);
 
-  /** A success line, shown only after the api said OK (criteria 12-16). */
-  function done(text: string) {
-    setNotice(text);
-    setLink(null);
-  }
-
-  const layout = levelLayout(list?.length ?? 0);
   const current = list?.find((a) => a.id === editing) ?? null;
-  const addButton = (
-    <button
-      type="button"
-      onClick={() => {
-        setNotice(null);
-        setAdding(true);
-      }}
-    >
-      {tr('admin.addAgency')}
-    </button>
-  );
+  const invited = (url: string, alt: string | null) => showLink({ url, alt, note: onceNote(tr) });
 
   return (
-    <section>
-      {notice && (
-        <p className="ok" role="status">
-          {notice}
-        </p>
-      )}
-      {link && (
-        <OnceLink
-          url={link.url}
-          altUrl={link.alt}
-          note={onceNote(tr)}
-          onClose={() => setLink(null)}
+    <div className="side-panel-host">
+      <div>
+        <AddButton
+          label={tr('admin.newAgency')}
+          onClick={() => {
+            setNotice(null);
+            setAdding(true);
+          }}
         />
-      )}
-      {!list && !failed && <p className="muted">{tr('admin.loadingAgencies')}</p>}
-      {failed && <p className="error">{tr('admin.couldntLoadTheAgencies')}</p>}
-      <div className="side-panel-host">
-        <div>
-          {list && layout === 'single' && list[0] && (
-            // 45-default-org criterion 9: one agency is a card, not a table
-            <>
-              <AgencyCard
-                agency={list[0]}
-                editing={editing === list[0].id}
-                onEdit={(id) => setEditing(editing === id ? null : id)}
-              />
-              <p className="add-level">{addButton}</p>
-            </>
-          )}
-          {list && layout !== 'single' && (
-            <Card title={tr('admin.agencies')} actions={addButton}>
-              {layout === 'empty' ? (
-                <p className="empty">{tr('admin.noAgenciesYet')}</p>
-              ) : (
-                <table className="agencies">
-                  <thead>
-                    <tr>
-                      <th>{tr('common.agency')}</th>
-                      <th>{tr('admin.domain')}</th>
-                      <th>{tr('common.status')}</th>
-                      <th>{tr('admin.companies')}</th>
-                      <th>{tr('common.numbers')}</th>
-                      <th>{tr('admin.users')}</th>
-                      <th>{tr('common.actions')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {list.map((a) => (
-                      <tr key={a.id} className={editing === a.id ? 'editing' : undefined}>
-                        <td data-label={tr('common.agency')}>
-                          {a.name}{' '}
-                          {a.isDefault && <span className="badge">{tr('common.primary')}</span>}
-                          <br />
-                          <span className="muted">{a.slug}</span>
-                        </td>
-                        <td data-label={tr('admin.domain')}>{a.domain ?? '—'}</td>
-                        <td data-label={tr('common.status')}>
-                          <StatusBadge status={a.status} />
-                        </td>
-                        <td data-label={tr('admin.companies')}>
-                          {usageText(tr, a.usage.companies, a.limits.companies)}
-                        </td>
-                        <td data-label={tr('common.numbers')}>
-                          {usageText(tr, a.usage.numbers, a.limits.numbers)}
-                        </td>
-                        <td data-label={tr('admin.users')}>
-                          {usageText(tr, a.usage.users, a.limits.users)}
-                        </td>
-                        <td data-label={tr('common.actions')}>
-                          <button
-                            type="button"
-                            aria-label={tr('admin.editA', { a: a.name })}
-                            aria-expanded={editing === a.id}
-                            onClick={() => setEditing(editing === a.id ? null : a.id)}
-                          >
-                            {tr('common.edit')}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </Card>
-          )}
-        </div>
-        <SidePanel
-          open={current !== null}
-          onClose={() => setEditing(null)}
-          title={current?.name ?? tr('common.agency')}
-          label={
-            current ? tr('admin.editCurrent', { current: current.name }) : tr('admin.editAgency')
+        {notice}
+        <Rows
+          label={tr('settings.agencies')}
+          head={[tr('common.agency'), tr('common.status')]}
+          empty={tr('admin.noAgenciesYet')}
+          failed={failed && tr('admin.couldntLoadTheAgencies')}
+          onRetry={() => void load()}
+          items={
+            list &&
+            list.map((a) => ({
+              id: a.id,
+              name: a.name,
+              sub: usageLine(tr, a),
+              state: <StatusBadge status={a.status} />,
+              open: {
+                label: tr('admin.editA', { a: a.name }),
+                expanded: editing === a.id,
+                onOpen: () => setEditing(editing === a.id ? null : a.id),
+              },
+            }))
           }
-        >
-          {current && (
-            <EditAgency
-              key={current.id}
-              agency={current}
-              onSaved={async () => {
-                setEditing(null);
-                done(tr('admin.agencySaved'));
-                await load();
-              }}
-              onLink={(url, alt) => {
-                setNotice(null);
-                setLink({ url, alt });
-              }}
-              onStatus={async () => {
-                setNotice(null);
-                await load();
-              }}
-            />
-          )}
-        </SidePanel>
+        />
       </div>
+      <SidePanel
+        open={current !== null}
+        onClose={() => setEditing(null)}
+        title={current?.name ?? tr('common.agency')}
+        label={current ? tr('admin.editA', { a: current.name }) : tr('admin.editAgency')}
+      >
+        {current && (
+          <EditAgency
+            key={current.id}
+            agency={current}
+            onSaved={async () => {
+              setEditing(null);
+              // a success line only after the api said OK (05 criteria 12-16)
+              setNotice(tr('admin.agencySaved'));
+              await load();
+            }}
+            onLink={(url, alt) => {
+              setNotice(null);
+              setEditing(null);
+              invited(url, alt);
+            }}
+            onStatus={async () => {
+              setNotice(null);
+              await load();
+            }}
+          />
+        )}
+      </SidePanel>
       {adding && (
         <NewAgency
           onClose={() => setAdding(false)}
           onCreated={async (url) => {
             setAdding(false);
-            done(tr('admin.agencyCreated'));
-            if (url) setLink({ url, alt: null });
+            setNotice(tr('admin.agencyCreated'));
+            if (url) invited(url, null);
             await load();
           }}
         />
       )}
-    </section>
+    </div>
   );
 }
 
@@ -288,55 +203,6 @@ function StatusBadge({ status }: { status: Agency['status'] }) {
     <span className={status === 'active' ? 'badge' : 'badge warn'}>
       {status === 'active' ? tr('admin.active') : tr('admin.blocked')}
     </span>
-  );
-}
-
-/** The only agency, as one card (45-default-org criterion 9). */
-function AgencyCard({
-  agency: a,
-  editing,
-  onEdit,
-}: {
-  agency: Agency;
-  editing: boolean;
-  onEdit: (id: string) => void;
-}) {
-  const tr = useT();
-  return (
-    <Card
-      title={a.name}
-      label={tr('admin.agencyA', { a: a.name })}
-      actions={
-        <button type="button" aria-expanded={editing} onClick={() => onEdit(a.id)}>
-          {tr('common.edit')}
-        </button>
-      }
-    >
-      <dl className="facts">
-        <div>
-          <dt>{tr('common.status')}</dt>
-          <dd>
-            <StatusBadge status={a.status} />
-          </dd>
-        </div>
-        <div>
-          <dt>{tr('admin.domain')}</dt>
-          <dd>{a.domain ?? '—'}</dd>
-        </div>
-        <div>
-          <dt>{tr('admin.companies')}</dt>
-          <dd>{usageText(tr, a.usage.companies, a.limits.companies)}</dd>
-        </div>
-        <div>
-          <dt>{tr('common.numbers')}</dt>
-          <dd>{usageText(tr, a.usage.numbers, a.limits.numbers)}</dd>
-        </div>
-        <div>
-          <dt>{tr('admin.users')}</dt>
-          <dd>{usageText(tr, a.usage.users, a.limits.users)}</dd>
-        </div>
-      </dl>
-    </Card>
   );
 }
 
@@ -495,6 +361,9 @@ function EditAgency({
 
   return (
     <div className="stack">
+      <p className="muted">
+        {tr('admin.identifier')}: {a.slug}
+      </p>
       <form className="stack" onSubmit={(e) => void save(e)} aria-label={tr('admin.editAgency')}>
         <label>
           {tr('common.name')}
@@ -538,6 +407,7 @@ function EditAgency({
         <StatusBadge status={a.status} />
         {a.status === 'active' ? (
           <ConfirmButton
+            className="danger-quiet"
             label={tr('admin.block')}
             question={tr('admin.blockAThePeopleInThe', { a: a.name })}
             onConfirm={() => setStatus(`/admin/agencies/${a.id}/block`)}
@@ -552,10 +422,11 @@ function EditAgency({
   );
 }
 
-function People() {
+/** Platform › Accounts: one person by e-mail (05-accounts criterion 12). */
+export function Accounts() {
   const tr = useT();
+  const { showLink } = useSettings();
   const [found, setFound] = useState<FoundUser | null>(null);
-  const [link, setLink] = useState<string | null>(null);
   const { error, busy, run, setError } = useRunner();
 
   async function search(e: React.FormEvent<HTMLFormElement>) {
@@ -566,58 +437,48 @@ function People() {
     if (r) setFound(r);
     else setError(tr('admin.noAccountWithThisEmail'));
   }
-
   async function reset(id: string) {
     const r = await run(() =>
       api<{ token: string }>(`/admin/users/${id}/password-reset`, { method: 'POST' }),
     );
-    if (r) setLink(resetLink(window.location.origin, r.token));
+    if (r)
+      showLink({
+        url: resetLink(window.location.origin, r.token),
+        note: resetNote(tr),
+        alt: null,
+      });
   }
 
   return (
-    <section>
-      <form className="inline" onSubmit={search} aria-label={tr('admin.findPerson')}>
-        <label>
-          {tr('common.email')}
-          <input name="email" type="email" required />
-        </label>
-        <button className="primary" type="submit" disabled={busy}>
-          {tr('admin.search')}
-        </button>
+    <>
+      <form className="ui-card" onSubmit={search} aria-label={tr('admin.findPerson')}>
+        <div className="settings-fields">
+          <label>
+            {tr('common.email')}
+            <input name="email" type="email" required />
+          </label>
+        </div>
+        <ErrorLine error={error} />
+        <div className="row-actions">
+          <button className="primary" type="submit" disabled={busy}>
+            {tr('admin.search')}
+          </button>
+        </div>
       </form>
-      <ErrorLine error={error} />
-      {link && <OnceLink url={link} note={resetNote(tr)} onClose={() => setLink(null)} />}
       {found && (
-        <table>
-          <tbody>
-            <tr>
-              <th>{tr('common.name')}</th>
-              <td>
-                {found.name}{' '}
-                {found.isSuperAdmin && <span className="badge">{tr('admin.superAdmin')}</span>}
-              </td>
-            </tr>
-            <tr>
-              <th>{tr('common.email')}</th>
-              <td>{found.email}</td>
-            </tr>
-            <tr>
-              <th>{tr('admin.agencies')}</th>
-              <td>
-                {found.agencies.length === 0 ? tr('common.none') : rolesText(tr, found.agencies)}
-              </td>
-            </tr>
-            <tr>
-              <th />
-              <td>
-                <button type="button" onClick={() => void reset(found.id)} disabled={busy}>
-                  {tr('admin.generateNewPasswordLink')}
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <Card
+          title={found.name}
+          description={found.email}
+          actions={found.isSuperAdmin && <span className="badge">{tr('admin.superAdmin')}</span>}
+        >
+          <p>{found.agencies.length === 0 ? tr('common.none') : rolesText(tr, found.agencies)}</p>
+          <div className="row-actions">
+            <button type="button" onClick={() => void reset(found.id)} disabled={busy}>
+              {tr('admin.generateNewPasswordLink')}
+            </button>
+          </div>
+        </Card>
       )}
-    </section>
+    </>
   );
 }

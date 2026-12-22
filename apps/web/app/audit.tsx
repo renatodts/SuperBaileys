@@ -32,24 +32,26 @@ export function AuditList({ path, showAgency }: { path: string; showAgency: bool
   return (
     <section aria-label={tr('common.audit')}>
       <ErrorLine error={error} />
+      {!items && !error && <p className="muted">{tr('common.loading')}</p>}
       {items && items.length === 0 && <p className="empty">{tr('shell.nothingRecordedYet')}</p>}
       {items && items.length > 0 && (
-        <table>
+        <table className="rows">
           <thead>
             <tr>
-              <th>{tr('shell.when')}</th>
-              {showAgency && <th>{tr('common.agency')}</th>}
               <th>{tr('shell.whatHappened')}</th>
+              <th>{tr('shell.when')}</th>
             </tr>
           </thead>
           <tbody>
             {items.map((i) => (
               <tr key={i.id}>
-                <td data-label={tr('shell.when')}>{auditTime(tr, i.at)}</td>
-                {showAgency && (
-                  <td data-label={tr('common.agency')}>{i.agency?.name ?? tr('shell.platform')}</td>
-                )}
-                <td data-label={tr('shell.whatHappened')}>{auditSentence(tr, i)}</td>
+                <td>
+                  {auditSentence(tr, i)}
+                  {showAgency && (
+                    <div className="muted">{i.agency?.name ?? tr('shell.platform')}</div>
+                  )}
+                </td>
+                <td>{auditTime(tr, i.at)}</td>
               </tr>
             ))}
           </tbody>

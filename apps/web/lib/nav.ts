@@ -1,15 +1,16 @@
 import { type Brand, canWork } from './brand';
 import type { Translate } from './i18n';
+import { hasSettings } from './settings';
 import type { Me } from './types';
 
 /** A page of the main navigation. */
-export type NavId = 'inbox' | 'contacts' | 'sales' | 'numbers' | 'bots' | 'team' | 'admin';
+export type NavId = 'inbox' | 'contacts' | 'sales' | 'numbers' | 'bots' | 'settings';
 
 export interface NavItem {
   id: NavId;
   href: string;
   label: string;
-  icon: 'chat' | 'contacts' | 'sales' | 'phone' | 'bot' | 'team' | 'admin';
+  icon: 'chat' | 'contacts' | 'sales' | 'phone' | 'bot' | 'settings';
 }
 
 type NavMe = Pick<
@@ -34,10 +35,13 @@ export function navItems(tr: Translate, me: NavMe): NavItem[] {
   }
   if (me.canManageTeam && work)
     items.push({ id: 'bots', href: '/bots', label: tr('common.bots'), icon: 'bot' });
-  if (me.canManageTeam)
-    items.push({ id: 'team', href: '/team', label: tr('shell.team'), icon: 'team' });
-  if (me.isSuperAdmin)
-    items.push({ id: 'admin', href: '/admin', label: tr('shell.admin'), icon: 'admin' });
+  if (hasSettings(me))
+    items.push({
+      id: 'settings',
+      href: '/settings',
+      label: tr('settings.settings'),
+      icon: 'settings',
+    });
   return items;
 }
 

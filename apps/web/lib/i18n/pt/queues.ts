@@ -30,18 +30,12 @@ export const queues: Record<keyof typeof en, string> = {
   editQueue: 'Editar {queue}',
   editShortcut: 'Editar /{shortcut}',
   deleteTheReplyShortcut: 'Excluir a resposta /{shortcut}?',
-  separateConversationsByDepartmentChooseThe:
-    'Separe as conversas por setor. Escolha a fila de cada número em',
   couldntLoadTheQueues: 'Não foi possível carregar as filas.',
-  loadingQueues: 'Carregando filas…',
   noQueuesYet: 'Nenhuma fila ainda.',
   distribution: 'Distribuição',
   limitOfOpenConversationsPerPerson: 'Limite de conversas abertas por pessoa',
-  readyMadeTextsForTheTeam:
-    'Textos prontos para a equipe usar nas conversas, digitando / na caixa de mensagem.',
   newReply: 'Nova resposta',
   couldntLoadTheQuickReplies: 'Não foi possível carregar as respostas rápidas.',
-  loadingQuickReplies: 'Carregando respostas rápidas…',
   noQuickRepliesYet: 'Nenhuma resposta rápida ainda.',
   shortcut: 'Atalho',
   useNomeForTheCustomersName:

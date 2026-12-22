@@ -100,7 +100,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-033 - Bot after resolve: `bot_off`, `bot_since`, per-user choice
 - AD-034 - AI connections (agency) and AI agents (company); provider client and SSRF guard
 - AD-036 - "Chat com IA" step and bridges: flow JSON v2, `bot-ai` job, routes as tools
-- AD-038 - AI agent tools (CRM, default tools) and skills; Admin › IA
+- AD-038 - AI agent tools (CRM, default tools) and skills; Platform › AI
 - AD-050 - Bot fixes and reports: per-agent re-entry hours, 3 runs a day brake, first-message handoff, bot reports buckets
 - AD-051 - AI extra tools: signed internal notes (`nota_interna`), auto-fill switches per contact and company
 - AD-052 - Remote MCP servers: hand-written client, company and global servers, write-call ledger, hidden global items
@@ -132,6 +132,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 ## Web and UI
 
 - AD-037 - UI guideline `.specs/ui-guidelines.md`; shortcuts only in `apps/web/lib/shortcuts.ts`
+- AD-099 - One Settings page with six categories in place of Team, Admin and the profile; the old addresses redirect
 
 ## Infra, deploy and tests
 

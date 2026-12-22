@@ -2,7 +2,6 @@ export const accounts = {
   agencyMaster: 'Agency master',
   companyAdmin: 'Company admin',
   attendant: 'Attendant',
-  noLimit: 'no limit',
   companies: 'companies',
   numbers: 'numbers',
   users: 'users',

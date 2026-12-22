@@ -1,0 +1,222 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { DEFAULT_BRAND, type Brand as Look } from '../../lib/brand';
+import { api, uploadFile } from '../../lib/client';
+import { BrandMark } from '../brand';
+import { useT } from '../i18n';
+import { ConfirmButton, ErrorLine, Hint, useRunner } from '../ui';
+import { DomainCard } from './domain-card';
+import { useSettings } from './parts';
+
+// Brand and domain (06-white-label, 78-company-brand; 79-settings-page criterion 15): of the picked
+// company or, for a master, the agency's default (`companyId` null).
+
+interface BrandingSettings {
+  appName: string | null;
+  color: string | null;
+  logoUrl: string | null;
+  domain: string | null;
+  /** What shows where it sets nothing: the agency's for a company, the product's for an agency. */
+  inherited: { appName: string; color: string };
+}
+
+const baseOf = (companyId: string | null) =>
+  companyId ? `/account/companies/${companyId}` : '/account';
+
+export function Domain() {
+  const { companyId } = useSettings();
+  return <DomainCard base={baseOf(companyId)} company={companyId !== null} />;
+}
+
+export function Brand() {
+  const tr = useT();
+  const { companyId } = useSettings();
+  const base = baseOf(companyId);
+  const [settings, setSettings] = useState<BrandingSettings | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      setSettings(await api<BrandingSettings>(`${base}/branding`));
+    } catch {
+      setFailed(true);
+    }
+  }, [base]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (!settings) {
+    return failed ? (
+      <ErrorLine error={tr('team.couldntLoadTheBrand')} />
+    ) : (
+      <p className="muted">{tr('common.loading')}</p>
+    );
+  }
+  return <BrandForm base={base} settings={settings} onChange={setSettings} reload={load} />;
+}
+
+function BrandForm({
+  base,
+  settings,
+  onChange,
+  reload,
+}: {
+  base: string;
+  settings: BrandingSettings;
+  onChange: (s: BrandingSettings) => void;
+  reload: () => Promise<void>;
+}) {
+  const tr = useT();
+  const { me, companyId } = useSettings();
+  const shown = settings.color ?? settings.inherited.color;
+  const [appName, setAppName] = useState(settings.appName ?? '');
+  const [color, setColor] = useState(shown);
+  const { error, busy, run } = useRunner();
+
+  /** Saving opens the page again, on the same place, with the new brand. */
+  async function save(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const body = {
+      appName: appName.trim() || null,
+      // a colour nobody touched stays inherited, so the agency's next one still reaches the company
+      color: color === shown ? settings.color : color,
+    };
+    const r = await run(() => api(`${base}/branding`, { method: 'PATCH', body }));
+    if (r) window.location.reload();
+  }
+  /** The logo first: with a logo of its own, a company never shows the agency's name and logo. */
+  async function clear() {
+    const ok = await run(async () => {
+      if (companyId && settings.logoUrl) await api(`${base}/branding/logo`, { method: 'DELETE' });
+      await api(`${base}/branding`, { method: 'PATCH', body: { appName: null, color: null } });
+      return true;
+    });
+    if (ok) window.location.reload();
+    else await reload();
+  }
+  async function upload(file: File) {
+    const r = await run(() =>
+      uploadFile<BrandingSettings>(`${base}/branding/logo`, file, {}, 'PUT'),
+    );
+    if (r) onChange(r);
+  }
+  async function removeLogo() {
+    const r = await run(() => api<BrandingSettings>(`${base}/branding/logo`, { method: 'DELETE' }));
+    if (r) onChange(r);
+  }
+
+  const own = !!(settings.appName || settings.color || (companyId && settings.logoUrl));
+  // name and logo go together (AD-098): a company with neither shows the agency's
+  const agencyLogo =
+    companyId && !appName.trim() && !settings.logoUrl && me.activeAgencyId
+      ? `/api/branding/logo/${me.activeAgencyId}`
+      : null;
+  const preview: Look = {
+    ...DEFAULT_BRAND,
+    appName:
+      appName.trim() ||
+      (companyId && settings.logoUrl && me.companies.find((c) => c.id === companyId)?.name) ||
+      settings.inherited.appName,
+    logoUrl: settings.logoUrl ?? agencyLogo,
+  };
+
+  return (
+    <form className="ui-card" onSubmit={save} aria-label={tr('settings.brand')}>
+      <div className="brand-columns">
+        <div className="settings-form">
+          <label>
+            {tr('team.appName')}
+            <input
+              value={appName}
+              placeholder={settings.inherited.appName}
+              maxLength={40}
+              onChange={(e) => setAppName(e.target.value)}
+            />
+          </label>
+          <div className="field">
+            <label htmlFor="brand-color">{tr('team.mainColor')}</label>
+            <span className="color-field">
+              <input
+                type="color"
+                aria-label={tr('settings.pickAColor')}
+                value={color}
+                onChange={(e) => setColor(e.target.value)}
+              />
+              <input
+                id="brand-color"
+                value={color}
+                size={8}
+                maxLength={7}
+                onChange={(e) => setColor(e.target.value)}
+              />
+            </span>
+          </div>
+          <div className="field">
+            <span className="field-label">{tr('team.logo')}</span>
+            {settings.logoUrl && (
+              // biome-ignore lint/performance/noImgElement: same-origin logo preview
+              <img className="logo-preview" src={settings.logoUrl} alt={tr('team.currentLogo')} />
+            )}
+            <div className="row-actions">
+              <label className="button">
+                {settings.logoUrl ? tr('settings.changeLogo') : tr('team.uploadLogo')}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr"
+                  aria-describedby="logo-help"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) void upload(f);
+                  }}
+                />
+              </label>
+              {settings.logoUrl && (
+                <ConfirmButton
+                  className="quiet"
+                  label={tr('team.removeLogo')}
+                  question={
+                    companyId ? tr('team.removeTheCompanyLogo') : tr('team.removeTheLogoTheAppName')
+                  }
+                  onConfirm={removeLogo}
+                />
+              )}
+            </div>
+            <Hint id="logo-help">{tr('team.pngJpegOrWebpOfUp')}</Hint>
+          </div>
+        </div>
+        <figure
+          className="brand-preview"
+          aria-label={tr('settings.preview')}
+          style={{ '--brand': color } as React.CSSProperties}
+        >
+          <BrandMark key={preview.logoUrl} brand={preview} size="login" />
+          <i />
+          <i />
+          <span className="button primary">{tr('auth.signIn')}</span>
+        </figure>
+      </div>
+      <ErrorLine error={error} />
+      <div className="row-actions">
+        <button type="submit" className="primary" disabled={busy}>
+          {tr('common.save')}
+        </button>
+        {own &&
+          (companyId ? (
+            <ConfirmButton
+              className="quiet"
+              label={tr('settings.useTheAgencysBrand')}
+              question={tr('settings.useTheAgencysBrandAsk')}
+              onConfirm={clear}
+            />
+          ) : (
+            <button type="button" className="quiet" disabled={busy} onClick={() => void clear()}>
+              {tr('team.backToDefault')}
+            </button>
+          ))}
+      </div>
+    </form>
+  );
+}

@@ -34,10 +34,12 @@ async function makeReply(page: Page, shortcut: string, text: string) {
   return () => page.request.delete(`/api/quick-replies/${id}`, { headers: CSRF });
 }
 
-test('an admin creates, edits and deletes a quick reply in Team (5)', async ({ page }, info) => {
+test('an admin creates, edits and deletes a quick reply in Settings (5)', async ({
+  page,
+}, info) => {
   await login(page);
-  await page.goto('/team?tab=quick-replies');
-  const area = page.getByRole('region', { name: 'Respostas rápidas da empresa' });
+  await page.goto('/settings/service?tab=quick-replies');
+  const area = page.getByRole('main');
   const picker = area.getByRole('combobox', { name: 'Empresa' });
   await picker.selectOption(s.companyId);
   const shortcut = `horario-${info.project.name}-${info.retry}`;
@@ -59,8 +61,9 @@ test('an admin creates, edits and deletes a quick reply in Team (5)', async ({ p
   await edit.getByRole('button', { name: 'Salvar' }).click();
   await expect(row).toContainText('Abrimos às 9h.');
 
-  await row.getByRole('button', { name: 'Excluir' }).click();
-  await page.getByRole('dialog', { name: 'Excluir' }).locator('button.danger').click();
+  await row.getByRole('button', { name: `Editar /${shortcut}` }).click();
+  await edit.getByRole('button', { name: 'Excluir' }).click();
+  await page.getByRole('dialog', { name: 'Excluir', exact: true }).locator('button.danger').click();
   await expect(row).toHaveCount(0);
 });
 
@@ -145,7 +148,7 @@ test('/ lists, Enter inserts without sending, Esc closes (6, 7, 8, 9)', async ({
 
 test('signing messages shows how the customer reads them (10, 14)', async ({ page }) => {
   await login(page);
-  await page.goto('/profile');
+  await page.goto('/settings/profile?tab=signature');
   const on = page.getByRole('switch', { name: 'Assinar minhas mensagens' });
   await expect(on).not.toBeChecked();
   await on.click();
@@ -153,7 +156,7 @@ test('signing messages shows how the customer reads them (10, 14)', async ({ pag
   const preview = page.getByRole('figure', { name: 'Como o cliente lê' });
   await expect(preview).toContainText('Ana:');
   await page.getByLabel('Como assinar').fill('Ana da Loja');
-  await page.getByRole('button', { name: 'Salvar assinatura' }).click();
+  await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByRole('status')).toContainText('Assinatura salva.');
   await expect(preview).toContainText('Ana da Loja:');
   await page.request.patch('/api/me/preferences', {

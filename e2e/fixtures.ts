@@ -8,7 +8,7 @@ export const E2E_PASSWORD = 'e2e-password-123';
 export const E2E_MASTER_EMAIL = 'mara@e2e.test';
 /** The master of a second agency that has no company yet. */
 export const E2E_NEW_MASTER_EMAIL = 'nina@e2e.test';
-/** The instance's super-admin (18-ai-tools): Admin › IA. */
+/** The instance's super-admin (18-ai-tools): Platform › AI. */
 export const E2E_SUPER_EMAIL = 'sara@e2e.test';
 
 /** Twelve custom fields: enough to overflow the contact panel (criterion 17). */

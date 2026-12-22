@@ -20,13 +20,13 @@ each, and only the essential on each screen.
 
 ## Must never
 
-| Must never                                                                  | Mechanism                                                                                                                                     | Criterion |
-| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| Somebody sees a category that is not theirs                                 | `settingsSections(me)` is the one list for the menu and for the page's guard; the api refuses on its own, unchanged                           | 1, 2, 3   |
-| An action that exists today is lost in the move                             | the section Inventory, one row per action                                                                                                      | 8 to 17   |
-| A link that people saved, or that a text of the product sends, stops working | `/team`, `/admin` and `/profile` stay as routes that redirect, keeping `tab` and `company`                                                    | 4         |
-| A person changes one company thinking it is another                         | one picker at the top of the category, its choice written in the address; every tab reads it; an open panel or dialog closes when it changes; late answers are dropped | 6         |
-| One tap removes access                                                      | removing somebody, a master or a company still asks first                                                                                     | 8, 11, 12 |
+| Must never                                                                   | Mechanism                                                                                                                                                              | Criterion |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| Somebody sees a category that is not theirs                                  | `settingsSections(me)` is the one list for the menu and for the page's guard; the api refuses on its own, unchanged                                                    | 1, 2, 3   |
+| An action that exists today is lost in the move                              | the section Inventory, one row per action                                                                                                                              | 8 to 17   |
+| A link that people saved, or that a text of the product sends, stops working | `/team`, `/admin` and `/profile` stay as routes that redirect, keeping `tab` and `company`                                                                             | 4         |
+| A person changes one company thinking it is another                          | one picker at the top of the category, its choice written in the address; every tab reads it; an open panel or dialog closes when it changes; late answers are dropped | 6         |
+| One tap removes access                                                       | removing somebody, a master or a company still asks first                                                                                                              | 8, 11, 12 |
 
 ## External behavior
 
@@ -59,28 +59,28 @@ flowchart LR
 
 **Changes underneath**
 
-| Front       | What changes                                                                                                                                                                                                |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| domain      | the navigation items `team` and `admin` become `settings`                                                                                                                                                   |
-| stored data | nothing; the remembered company (`lib/company-choice.ts`) is the same key                                                                                                                                   |
-| readers     | links in the message box, the bot builder, Numbers, the empty state "No active company", the home redirect of a super-admin                                                                                 |
-| shared code | `AuditList` shows what happened first, then when (its only callers are these pages); `levelLayout` goes away with its only two callers; `NavItem` (callers: `chrome.tsx`)                                    |
+| Front       | What changes                                                                                                                                                              |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| domain      | the navigation items `team` and `admin` become `settings`                                                                                                                 |
+| stored data | nothing; the remembered company (`lib/company-choice.ts`) is the same key                                                                                                 |
+| readers     | links in the message box, the bot builder, Numbers, the empty state "No active company", the home redirect of a super-admin                                               |
+| shared code | `AuditList` shows what happened first, then when (its only callers are these pages); `levelLayout` goes away with its only two callers; `NavItem` (callers: `chrome.tsx`) |
 
 Data: none - screens only. States: none - nothing moves through states.
 
 ## Surface
 
-| Route                 | In               | Out                   | Status       | Who                                     |
-| --------------------- | ---------------- | --------------------- | ------------ | --------------------------------------- |
-| `/settings`           | none             | the first useful page | redirect     | signed in                               |
-| `/settings/<section>` | `tab`, `company` | the category          | 200          | the section's people; the rest go to `/` |
+| Route                 | In               | Out                   | Status   | Who                                      |
+| --------------------- | ---------------- | --------------------- | -------- | ---------------------------------------- |
+| `/settings`           | none             | the first useful page | redirect | signed in                                |
+| `/settings/<section>` | `tab`, `company` | the category          | 200      | the section's people; the rest go to `/` |
 
 ## Landing
 
-| One-way door | Literal shape                                                                                                                                                                                                                                                                                       | Alternative rejected                                                                        |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| One-way door | Literal shape                                                                                                                                                                                                                                                                                           | Alternative rejected                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | 1. Addresses | `/settings/profile` (`details`, `signature`, `password`), `/people` (`team`, `invitations`), `/service` (`queues`, `quick-replies`), `/brand` (`brand`, `domain`), `/agency` (`companies`, `masters`, `audit`), `/platform` (`agencies`, `accounts`, `ai`, `audit`); `company=<id>` or `company=agency` | one page per tab: every tab change would reload the page, as the whole panel does for links |
-| 2. Menu      | a category is one entry of `settingsSections()`: id, icon, tabs, whether it works in a company; the coming "Sales" category is one more entry and one more component                                                                                                                                | a hand-written menu per page                                                                |
+| 2. Menu      | a category is one entry of `settingsSections()`: id, icon, tabs, whether it works in a company; the coming "Sales" category is one more entry and one more component                                                                                                                                    | a hand-written menu per page                                                                |
 
 ## Criteria
 
@@ -152,52 +152,52 @@ Data: none - screens only. States: none - nothing moves through states.
 
 Every action of the old pages and where it is now.
 
-| Before                                                              | Now                                       | Criterion |
-| ------------------------------------------------------------------- | ----------------------------------------- | --------- |
-| Team > Companies: add, rename, archive, unarchive                   | Agency > Companies                        | 11        |
-| Team > People: invite, change role, add to company, remove, step down, leave, make or remove master, password link | People > Team, the person's panel | 8, 9 |
-| Team > Invitations: cancel, new link                                | People > Invitations; masters' in Agency > Masters | 10, 12 |
-| Team > Queues, Quick replies: add, edit, delete                     | Service                                   | 14        |
-| Team > Brand: name, colour, logo, remove logo, back to default; domain | Brand and domain                       | 15        |
-| Team > Audit log                                                    | Agency > Audit log                        | 13        |
-| Admin > Agencies: add, edit, limits, domain, master link, block     | Platform > Agencies                       | 16        |
-| Admin > People: search, password link                               | Platform > Accounts                       | 16        |
-| Admin > AI: default tools, web search and its test, skills, MCP     | Platform > AI                             | 16        |
-| Admin > Audit log, version                                          | Platform                                  | 13, 16    |
-| My profile: name, language, signature, password                     | My profile                                | 17        |
+| Before                                                                                                             | Now                                                | Criterion |
+| ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- | --------- |
+| Team > Companies: add, rename, archive, unarchive                                                                  | Agency > Companies                                 | 11        |
+| Team > People: invite, change role, add to company, remove, step down, leave, make or remove master, password link | People > Team, the person's panel                  | 8, 9      |
+| Team > Invitations: cancel, new link                                                                               | People > Invitations; masters' in Agency > Masters | 10, 12    |
+| Team > Queues, Quick replies: add, edit, delete                                                                    | Service                                            | 14        |
+| Team > Brand: name, colour, logo, remove logo, back to default; domain                                             | Brand and domain                                   | 15        |
+| Team > Audit log                                                                                                   | Agency > Audit log                                 | 13        |
+| Admin > Agencies: add, edit, limits, domain, master link, block                                                    | Platform > Agencies                                | 16        |
+| Admin > People: search, password link                                                                              | Platform > Accounts                                | 16        |
+| Admin > AI: default tools, web search and its test, skills, MCP                                                    | Platform > AI                                      | 16        |
+| Admin > Audit log, version                                                                                         | Platform                                           | 13, 16    |
+| My profile: name, language, signature, password                                                                    | My profile                                         | 17        |
 
 ## Out of scope
 
-| Excluded                               | Why                                                              |
-| -------------------------------------- | ---------------------------------------------------------------- |
-| a "Sales" category                     | the sales redesign adds it (its own thread), after this lands    |
-| Bots, Numbers, Contacts fields         | they are work areas, not in the approved screens                 |
-| any api, permission or data change     | the page only moves and simplifies screens                       |
-| searching people                       | not in the approved screens                                      |
+| Excluded                           | Why                                                           |
+| ---------------------------------- | ------------------------------------------------------------- |
+| a "Sales" category                 | the sales redesign adds it (its own thread), after this lands |
+| Bots, Numbers, Contacts fields     | they are work areas, not in the approved screens              |
+| any api, permission or data change | the page only moves and simplifies screens                    |
+| searching people                   | not in the approved screens                                   |
 
 ## Side effects
 
-| Item             | Applies? | Where                                                                                  |
-| ---------------- | -------- | -------------------------------------------------------------------------------------- |
-| Audit sentence   | no       | the api's actions are the same                                                         |
-| Tenant isolation | existing | the api's; the page's list only hides                                                  |
-| Access           | yes      | 1, 2, 3                                                                                |
-| Error texts      | existing | each form keeps its own; the panel shows its errors inside                             |
-| Queue or job     | no       |                                                                                        |
-| Realtime         | no       |                                                                                        |
-| Old addresses    | yes      | 4                                                                                      |
-| Texts            | yes      | 18; unused keys removed                                                                |
+| Item             | Applies? | Where                                                                                   |
+| ---------------- | -------- | --------------------------------------------------------------------------------------- |
+| Audit sentence   | no       | the api's actions are the same                                                          |
+| Tenant isolation | existing | the api's; the page's list only hides                                                   |
+| Access           | yes      | 1, 2, 3                                                                                 |
+| Error texts      | existing | each form keeps its own; the panel shows its errors inside                              |
+| Queue or job     | no       |                                                                                         |
+| Realtime         | no       |                                                                                         |
+| Old addresses    | yes      | 4                                                                                       |
+| Texts            | yes      | 18; unused keys removed                                                                 |
 | Docs             | yes      | user guide, self-hosting, README, web `AGENTS.md`, ui-guidelines (settings menu), STATE |
 
 ## Assumptions
 
-| Assumption                                          | Chosen default                                 | Rationale                                                              | Confirmed? |
-| --------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------- | ---------- |
-| where `/settings` opens                             | People for managers                            | one's own profile is one click away by the name; the team is the usual visit | y |
-| one agency or one company was a card (45, 9 and 10) | the same compact list                          | the approved screens have one kind of list                             | y          |
-| people of archived companies | reached through "All companies" | else a person only there could not be managed, as they can today | y |
-| "Use the agency's brand" also clears the logo       | yes, after asking                              | the label promises the agency's brand whole                            | y          |
-| second menu on the phone                            | a button in the page, not in the top bar       | Renato asked for the drawer; departs from ui-guidelines Phone 5, so an AD | y |
+| Assumption                                          | Chosen default                           | Rationale                                                                    | Confirmed? |
+| --------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------- | ---------- |
+| where `/settings` opens                             | People for managers                      | one's own profile is one click away by the name; the team is the usual visit | y          |
+| one agency or one company was a card (45, 9 and 10) | the same compact list                    | the approved screens have one kind of list                                   | y          |
+| people of archived companies                        | reached through "All companies"          | else a person only there could not be managed, as they can today             | y          |
+| "Use the agency's brand" also clears the logo       | yes, after asking                        | the label promises the agency's brand whole                                  | y          |
+| second menu on the phone                            | a button in the page, not in the top bar | Renato asked for the drawer; departs from ui-guidelines Phone 5, so an AD    | y          |
 
 **Open questions:** none - the product-owner proxy accepted each row above.
 
@@ -209,12 +209,12 @@ Every action of the old pages and where it is now.
 
 ## Differences from the source
 
-| Source shows                                        | Product shows                                                | Confirmed |
-| --------------------------------------------------- | ------------------------------------------------------------ | --------- |
-| AI lists three rows                                 | four: the default tools exist today and would be lost        | y - proxy, 2026-12-22 |
-| a person's panel with "Remove from the company" once | once per company, as somebody may work in several            | y - proxy, 2026-12-22 |
-| a fictional person's role "Admin"                   | "Company admin", the name used in the rest of the panel      | y - proxy, 2026-12-22 |
-| the People picker lists companies                    | a master also has "All companies"                          | added by the break round; nothing drawn is removed, told to Renato on delivery |
+| Source shows                                         | Product shows                                           | Confirmed                                                                      |
+| ---------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| AI lists three rows                                  | four: the default tools exist today and would be lost   | y - proxy, 2026-12-22                                                          |
+| a person's panel with "Remove from the company" once | once per company, as somebody may work in several       | y - proxy, 2026-12-22                                                          |
+| a fictional person's role "Admin"                    | "Company admin", the name used in the rest of the panel | y - proxy, 2026-12-22                                                          |
+| the People picker lists companies                    | a master also has "All companies"                       | added by the break round; nothing drawn is removed, told to Renato on delivery |
 
 ## Sources
 
