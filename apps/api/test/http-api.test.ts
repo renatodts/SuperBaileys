@@ -17,6 +17,7 @@ import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { inOneMinute } from './one-minute.js';
 
 // 51-http-integrations through the api: the vault's access and answers (criteria 1-4) and
 // "Testar" of an HTTP step (criterion 20). The call is pointed at a local server; the guard
@@ -323,12 +324,13 @@ describe('"Testar" of a call (20)', () => {
     expect(seen).toEqual([]);
   });
 
-  it('stops at 20 calls a minute per company', async () => {
-    const { state } = await start(flow());
-    let last = 200;
-    for (let i = 0; i < 25 && last === 200; i++) last = (await test(flow(), state)).statusCode;
-    expect(last).toBe(429);
-  });
+  it('stops at 20 calls a minute per company', () =>
+    inOneMinute(async () => {
+      const { state } = await start(flow());
+      let last = 200;
+      for (let i = 0; i < 25 && last === 200; i++) last = (await test(flow(), state)).statusCode;
+      expect(last).toBe(429);
+    }));
 
   it('logs nothing of a call (34)', () => {
     expect(logs.join('')).not.toMatch(/segredo|pedidos\/7|loja-user/);
