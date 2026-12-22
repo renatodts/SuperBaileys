@@ -1,0 +1,70 @@
+# This repository's two runners, started by host.sh. No container here is privileged, mounts a folder of
+# the PC or reaches the PC's Docker: `ci-docker` is a Docker of its own for the jobs, run without root.
+name: superbaileys-runners
+
+x-runner: &runner
+  build: .
+  image: superbaileys-runner
+  init: true
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  # When memory ends, a job dies and not the owner's programs.
+  oom_score_adj: 500
+
+services:
+  # The code of any branch. It shares the network of its Docker, so published ports are on 127.0.0.1.
+  ci:
+    <<: *runner
+    environment: { DOCKER_HOST: "tcp://127.0.0.1:2375" }
+    network_mode: service:ci-docker
+    depends_on: { ci-docker: { condition: service_healthy } }
+    volumes: [ci-home:/home/runner]
+    shm_size: 1g
+    cpus: 8
+    mem_limit: 4g
+    memswap_limit: 4g
+    pids_limit: 8000
+  ci-docker:
+    build: { context: ., dockerfile: docker.Dockerfile }
+    image: superbaileys-runner-docker
+    environment: { DOCKER_TLS_CERTDIR: "" }
+    command: [--tls=false]
+    healthcheck:
+      { test: [CMD, docker, -H, "tcp://127.0.0.1:2375", info], interval: 5s, retries: 24 }
+    # What Docker needs to run without root.
+    security_opt: [seccomp=unconfined, apparmor=unconfined, systempaths=unconfined]
+    devices: [/dev/net/tun]
+    # The home of the runner at the same path: jobs mount files of the checkout into containers.
+    volumes: [ci-docker:/home/rootless/.local/share/docker, ci-home:/home/runner]
+    networks: [ci]
+    # The network rules close the way to the PC's own DNS.
+    dns: [1.1.1.1, 8.8.8.8]
+    oom_score_adj: 500
+    cpus: 4
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    pids_limit: 4000
+
+  # Only what is on main, with the token of the dev environment. It has no Docker.
+  deploy:
+    <<: *runner
+    volumes: [deploy-home:/home/runner]
+    networks: [deploy]
+    dns: [1.1.1.1, 8.8.8.8]
+    cpus: 1
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 1000
+
+# host.sh knows the bridges by these names.
+networks:
+  ci: { driver_opts: { com.docker.network.bridge.name: sb-ci } }
+  deploy: { driver_opts: { com.docker.network.bridge.name: sb-deploy } }
+
+# On the fixed-size disk that host.sh makes.
+volumes:
+  ci-docker:
+    { driver_opts: { type: none, o: bind, device: /opt/superbaileys-runners/disk/ci-docker } }
+  ci-home: { driver_opts: { type: none, o: bind, device: /opt/superbaileys-runners/disk/ci-home } }
+  deploy-home:
+    { driver_opts: { type: none, o: bind, device: /opt/superbaileys-runners/disk/deploy-home } }
