@@ -1,0 +1,130 @@
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
+import { audit } from './accounts.js';
+import type { Tx } from './client.js';
+import { parseFieldValue } from './field-values.js';
+import { contactsByWaIds, movedTo } from './merged.js';
+import { normalizePhone, phoneVariants } from './phone.js';
+import { contacts, customFields, type stores } from './schema.js';
+
+// Who a store talks about (71-store-orders criteria 10, 11; 78-store-messages): the contact of an order
+// or of a request, found or made. The caller holds the contacts of the company.
+
+type StoreRow = typeof stores.$inferSelect;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The lock of the import, "New contact", the merge and a phone edit. */
+export const lockContacts = (tx: Tx, companyId: string) =>
+  tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${companyId}`}))`);
+
+/** The contact a store names, also one joined to another since. */
+export async function contactById(
+  tx: Tx,
+  companyId: string,
+  id: string | null,
+): Promise<string | null> {
+  if (!id || !UUID.test(id)) return null;
+  const to = (await movedTo(tx, 'contact', id))?.movedTo ?? id;
+  const [c] = await tx
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(and(eq(contacts.id, to), eq(contacts.companyId, companyId)));
+  return c?.id ?? null;
+}
+
+/** Its digits carry the country code, so a foreign number is never read as a Brazilian one. */
+export const storePhone = (whatsapp: string | null) =>
+  normalizePhone(`+${(whatsapp ?? '').replace(/\D/g, '')}`);
+
+export async function contactByPhone(
+  tx: Tx,
+  companyId: string,
+  phone: string,
+): Promise<string | null> {
+  const phones = phoneVariants(phone);
+  const jids = phones.map((p) => `${p}@s.whatsapp.net`);
+  const rows = await tx
+    .select()
+    .from(contacts)
+    .where(
+      and(
+        eq(contacts.companyId, companyId),
+        or(inArray(contacts.phone, phones), inArray(contacts.jid, jids)),
+      ),
+    );
+  const merged = (await contactsByWaIds(tx, companyId, jids)).map((m) => m.contact);
+  const onWhatsApp = (c: { jid: string | null; lid: string | null }) => (c.jid || c.lid ? 0 : 1);
+  const [first] = [...rows, ...merged].sort(
+    (a, b) =>
+      onWhatsApp(a) - onWhatsApp(b) ||
+      a.createdAt.getTime() - b.createdAt.getTime() ||
+      a.id.localeCompare(b.id),
+  );
+  return first?.id ?? null;
+}
+
+/** Up to two with this e-mail in the field the company chose. */
+export async function contactsByEmail(
+  tx: Tx,
+  s: Pick<StoreRow, 'companyId' | 'emailField'>,
+  email: string | null,
+): Promise<string[]> {
+  if (!email || !s.emailField) return [];
+  const rows = await tx
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(
+      and(
+        eq(contacts.companyId, s.companyId),
+        sql`lower(${contacts.customFields} ->> ${s.emailField}) = lower(${email})`,
+      ),
+    )
+    .orderBy(asc(contacts.id))
+    .limit(2);
+  return rows.map((r) => r.id);
+}
+
+/** Somebody nobody knew (71-store-orders criterion 11). */
+export async function createBuyer(
+  tx: Tx,
+  s: StoreRow,
+  who: { name: string | null; phone: string | null; email: string | null },
+): Promise<string> {
+  const of = { agencyId: s.agencyId, companyId: s.companyId };
+  const [c] = await tx
+    .insert(contacts)
+    .values({
+      ...of,
+      name: who.name,
+      phone: who.phone,
+      source: 'store',
+      customFields: await emailFields(tx, s, who.email),
+    })
+    .returning({ id: contacts.id });
+  if (!c) throw new Error('contact insert returned nothing');
+  await audit(
+    tx,
+    { id: null, name: storeLabel(s) },
+    {
+      ...of,
+      action: 'contact.create',
+      targetType: 'contact',
+      targetId: c.id,
+      detail: { source: 'store' },
+    },
+  );
+  return c.id;
+}
+
+export const storeLabel = (s: StoreRow) => s.storeName ?? new URL(s.baseUrl).hostname;
+
+/** The buyer's e-mail in the field the company chose, when it is still there and takes it. */
+export async function emailFields(tx: Tx, s: StoreRow, email: string | null) {
+  if (!email || !s.emailField) return {};
+  const [field] = await tx
+    .select({ type: customFields.type })
+    .from(customFields)
+    .where(and(eq(customFields.companyId, s.companyId), eq(customFields.key, s.emailField)));
+  if (field?.type !== 'email') return {};
+  const parsed = parseFieldValue({ type: 'email', options: [] }, email);
+  return parsed.ok && parsed.value !== null ? { [s.emailField]: parsed.value } : {};
+}

@@ -23,7 +23,7 @@ export interface Auth {
   session: Session;
   access: Access;
   actor: Actor;
-  /** What the request's host belongs to (AD-026, AD-098), or null on the main host. */
+  /** What the request's host belongs to (AD-026, AD-100), or null on the main host. */
   pin?: PanelPin | null;
 }
 
@@ -35,7 +35,7 @@ export const requestHost = (req: FastifyRequest) =>
 export const hostPin = (db: Db, req: FastifyRequest) => pinnedPanel(db, requestHost(req));
 
 /**
- * What a user may do on this request's host: the only way to an `Access` in the api (AD-098). On an
+ * What a user may do on this request's host: the only way to an `Access` in the api (AD-100). On an
  * agency's domain it only ever runs in that agency (break H1 of 06). On a company's domain it is
  * that company alone, and nobody is a master or super-admin there. Null when the host is not theirs.
  */
@@ -112,7 +112,7 @@ export async function authenticate(db: Db, req: FastifyRequest): Promise<Auth | 
     found.activeAgencyId,
   );
   // Whoever controls a company's DNS could collect the cookies of its domain, so a session is worth
-  // something only on the kind of host it began on, and a company's only on that company's (AD-098).
+  // something only on the kind of host it began on, and a company's only on that company's (AD-100).
   if (!r || (r.pin?.companyId ?? null) !== found.companyId) return null;
   const session = { ...found, isSuperAdmin: r.isSuperAdmin };
   return { session, access: r.access, actor: actorFor(session, r.access), pin: r.pin };

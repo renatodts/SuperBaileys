@@ -12,7 +12,7 @@ import type { DomainNet } from '../src/domain-net.js';
 import { RealtimeHub } from '../src/realtime.js';
 import { THROTTLE } from '../src/session.js';
 
-// 78-company-brand through the api: what a company's domain opens, and to whom.
+// 80-company-brand through the api: what a company's domain opens, and to whom.
 
 const redis = new Redis(
   process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379',

@@ -71,7 +71,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 
 - AD-026 - Agency domain and branding; public brand reads through `SECURITY DEFINER` functions
 - AD-067 - Agency domains from the panel: claim with TXT proof, optional Caddy TLS edge that asks the api
-- AD-098 - Brand and domain of each company, the agency's as the default; a company's domain opens that company alone
+- AD-100 - Brand and domain of each company, the agency's as the default; a company's domain opens that company alone
 - AD-068 - Bot typing marks the number `available` only around bot "typing" (offline after 30 s idle, 2 min cap, on connect and stop); fixes "Simular atendente" typing; chat states go to the contact's LID
 - AD-071 - An AI answer that announces an action without doing it gets one follow-up call in the same turn; the first answer stands if that fails
 - AD-072 - "Reavaliado": a planned turn's actions wait for its last message; a customer message re-evaluates a planned AI reply; MCP writes run now or after the send
@@ -127,6 +127,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-095 - A queue's own bot: goes before the number's, one entry (`queue_bot_at`) gives one run, only the `queue` step or a person's transfer makes one, at most 3 runs in 24 h between bots
 - AD-096 - Photos in AI turns: off per agent, model marked on the connection or declared by the provider, newest photos only and none a person already answered, asked again without them on a refusal, no copy stored
 - AD-097 - The store gets, with a contact, `https://<panel>/c/<contact>`, which opens the latest conversation; its domain is the one the store calls with a good signature, applied by the sender
+- AD-098 - A message the store's panel asks for: one for each `requestId`, 200 always once written, result written only by a trigger, links hidden from the models by hash, test stores only to listed numbers
 - AD-061 - Deleting an AI connection: only agents and switched-on transcription settings hold it (409 names them); switched-off settings are cleared; lock order connection then settings
 - AD-062 - Panel controls: `Switch` instead of checkboxes (toolbar mode buttons use `aria-pressed`), `ChipsInput` for lists (separators per field, restricted picks keep ids), `Menu`; company pickers remember the last company per user
 - AD-064 - Manual deal order: `deals.position` double, midpoint moves, renumber under 1e-9, new deals on top, `PATCH {after}` 409 `order_changed`, no audit inside a stage

@@ -82,7 +82,7 @@ describe('brand helpers (06-white-label)', () => {
     expect(auditSentence(pt, { ...row, action: 'agency.branding_updated', detail: {} })).toBe(
       'Ana alterou a marca da agência',
     );
-    // 78-company-brand: the company by name
+    // 80-company-brand: the company by name
     const company = (action: string, detail: Record<string, unknown>) =>
       auditSentence(pt, { ...row, action, detail: { company: 'Loja', ...detail } });
     expect(company('company.branding_updated', {})).toBe('Ana alterou a marca da empresa Loja');

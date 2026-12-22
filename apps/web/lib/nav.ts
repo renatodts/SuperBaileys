@@ -43,7 +43,7 @@ export function navItems(tr: Translate, me: NavMe): NavItem[] {
 
 /**
  * The name at the top of the phone drawer (criterion 21): the agency's, or on a custom domain with
- * a company's brand the company's (78-company-brand criterion 14).
+ * a company's brand the company's (80-company-brand criterion 14).
  */
 export function placeName(
   me: Pick<Me, 'agencies' | 'activeAgencyId' | 'companies'>,

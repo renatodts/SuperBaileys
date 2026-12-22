@@ -4,7 +4,7 @@ import type { Me } from './types';
 
 export interface Brand {
   agencyId: string | null;
-  /** The company whose brand it is, or null when it is the agency's (78-company-brand). */
+  /** The company whose brand it is, or null when it is the agency's (80-company-brand). */
   companyId: string | null;
   appName: string;
   color: string;

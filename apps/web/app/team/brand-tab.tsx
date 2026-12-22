@@ -22,7 +22,7 @@ export interface BrandingSettings {
 const AGENCY = 'agency';
 
 /**
- * "Marca" (06-white-label, 78-company-brand criterion 13): the brand and domain of a company this
+ * "Marca" (06-white-label, 80-company-brand criterion 13): the brand and domain of a company this
  * person administers or, for a master, the agency's default. `/team?tab=brand&company=<id>` opens it.
  */
 export function BrandTab({

@@ -609,6 +609,7 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
     case 'store.sending_on':
     case 'store.sending_off':
     case 'store.rules':
+    case 'store.messages':
       return storeAuditText(tr, item.action, who, d, where);
     case 'http_credential.create':
       return tr('accounts.whoCreatedTheCredentialNameHost', {

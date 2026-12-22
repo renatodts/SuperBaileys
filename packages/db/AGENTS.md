@@ -11,7 +11,7 @@ all call these functions, so a rule is written once and tested here.
 - `src/roles.ts`, `src/migrate.ts`, `src/rls-coverage.ts` - runtime role, migrations, RLS gap finder
 - `src/accounts.ts` - agencies, companies, members, invitations, `audit()` rows
 - `src/inbox.ts` - conversations, messages, `InboxError`; `src/wa.ts` - numbers and WhatsApp events
-- `src/branding.ts` - brand and host pin of an agency or a company (AD-026, AD-098: `companyId` null means the agency's); `src/agency-domains.ts` - their domains: claim, DNS and HTTPS results, the edge's permission (AD-067)
+- `src/branding.ts` - brand and host pin of an agency or a company (AD-026, AD-100: `companyId` null means the agency's); `src/agency-domains.ts` - their domains: claim, DNS and HTTPS results, the edge's permission (AD-067)
 - `src/groups.ts` - WhatsApp groups, participants, sender names, mention names for the chat list preview (`previewMentions`, same token rule as the timeline chips), which group media waits for a click (AD-043)
 - `src/history.ts` - synced history batches, the older-history request state and anchor (AD-045), the number's history counters and `historyProgressOf` (AD-047)
 - `src/transcription.ts` - per-company transcription setting, `payload.transcript` states, queueing, audio budget, the AI turn's audio wait (AD-046)
@@ -21,6 +21,7 @@ all call these functions, so a rule is written once and tested here.
 - `src/contacts.ts`, `contacts-csv.ts`, `phone.ts` - CRM; `src/pipelines.ts` - funnels, their default and stages; `src/deals.ts` - the board and deals; deal fields are the field functions of `contacts.ts` with `on: 'deal'` (AD-082)
 - `src/stores.ts` - a company's online store and its sealed secrets; `src/deal-items.ts` - the store's products on a deal, whose sum is the deal's value (AD-088)
 - `src/deal-terms.ts` - discount, shipping and money received; `src/deal-sales.ts` - the row of a won deal that is the outbox to the store, its answer and its link (AD-089). The trigger `track_deal_sale` is the only writer of its version: a new column the store sees goes in the trigger's shape. Lock order: deal, its store, its sale
+- `src/store-messages.ts` - messages the store's panel asks for: one for each `requestId`, by which number, and what became of it, which only the trigger `messages_store_status` writes; `src/store-people.ts` - the contact of an order or of a request (AD-098)
 - `src/store-contacts.ts` - who bought, as the store must know them: the trigger function `track_store_contact` is the only writer of a version; `hearPanel` and `applyPanel` keep the domain of the conversation address (AD-097); `src/store-feed.ts` - what the store reads again and the only giver of positions; `src/store-outbox.ts` - waits and failures of both outboxes (AD-092)
 - `src/store-check.ts` - the daily check of a store's orders: who is due, its point, how it ends; `src/store-events.ts` - the only writer of `store_events` (ids and codes only, no key to `stores`), its page and "Try again" (AD-093)
 - `src/store-orders.ts` - orders the store tells: receiving a version, finding or making the contact, linking by hand, the lists and the board's payment filter (AD-090). Lock order: store (shared), contacts of the company, order

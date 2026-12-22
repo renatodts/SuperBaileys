@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { SaleEvent, StoreLimits, StoreSale } from '@superbaileys/store/contract';
 import { and, asc, desc, eq, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
@@ -17,16 +17,19 @@ import {
   deals,
   messages,
   storeContacts,
+  storeMessages,
   stores,
 } from './schema.js';
 import { type ContactTicket, contactData, contactView, type StoreEyes } from './store-contacts.js';
 import { noteWaiting } from './store-events.js';
+import { addressesOf, hashOfLink, type MessageTicket } from './store-messages.js';
 import {
   CONTACTS,
   failMessage,
   givesUp,
   LEASE_MS,
   later,
+  MESSAGES,
   SALES,
   type SaleFailure,
   saleBackoffMs,
@@ -97,7 +100,8 @@ export async function storeForSweep(
       and(
         eq(stores.id, storeId),
         eq(stores.active, true),
-        eq(stores.sending, true),
+        // what became of the store's own messages goes also while won deals do not (AD-098)
+        sql`(${stores.sending} or ${stores.tellMessagesSince} is not null)`,
         sql`(${stores.holdUntil} is null or ${stores.holdUntil} <= clock_timestamp())`,
       ),
     );
@@ -265,12 +269,6 @@ export async function claimSale(tx: Tx, store: StoreToRead): Promise<SaleTicket 
   };
 }
 
-/** The same for every way people write one address: with or without `https://`, in capitals. */
-const hashOf = (link: string) =>
-  createHash('sha256')
-    .update(link.replace(/^https?:\/\//i, '').replace(/^[^/]*/, (host) => host.toLowerCase()))
-    .digest('hex');
-
 /**
  * What the store answered (criteria 18, 25): `sent` is the ticket of an event, null for a read. The
  * deal's value follows the store's prices only while this is the sale as it stands here. Null when
@@ -349,7 +347,7 @@ export async function applySaleAnswer(
               : r.itemsCents,
           link: sale.link === null ? null : sealLink(cipher, r.dealId, sale.link),
           // the last one stays known, so a conversation that has it still hides it
-          ...(sale.link === null ? {} : { linkHash: hashOf(sale.link) }),
+          ...(sale.link === null ? {} : { linkHash: hashOfLink(sale.link) }),
           answeredAt: o.askedAt,
         }
       : {
@@ -409,7 +407,7 @@ export async function holdStore(
   tx: Tx,
   store: StoreToRead,
   code: string,
-  t?: SaleTicket | ContactTicket,
+  t?: SaleTicket | ContactTicket | MessageTicket,
 ): Promise<void> {
   const [s] = await tx
     .select()
@@ -424,21 +422,20 @@ export async function holdStore(
     .set({ holdCount: count, holdCode: code, holdUntil: later(saleBackoffMs(count)) })
     .where(eq(stores.id, s.id));
   if (t) {
-    const sale = 'dealId' in t;
-    const { table, key } = sale ? SALES : CONTACTS;
+    const [{ table, key }, id] =
+      'dealId' in t
+        ? [SALES, t.dealId]
+        : 'contactId' in t
+          ? [CONTACTS, t.contactId]
+          : [MESSAGES, t.id];
     await tx
       .update(table)
       .set({ nextAt: sql`clock_timestamp()` })
-      .where(
-        and(
-          eq(key, sale ? t.dealId : t.contactId),
-          eq(table.messageId, t.messageId),
-          unsettled(table),
-        ),
-      );
+      .where(and(eq(key, id), eq(table.messageId, t.messageId), unsettled(table)));
   }
   await noteWaiting(tx, s, code, 'sales');
   await noteWaiting(tx, s, code, 'contacts');
+  await noteWaiting(tx, s, code, 'messages');
   await tx
     .update(dealSales)
     .set({
@@ -512,6 +509,10 @@ export async function retryStoreSales(tx: Tx, a: AiActor, storeId: string): Prom
     .update(storeContacts)
     .set(TRY_NOW)
     .where(and(eq(storeContacts.storeId, s.id), unsettled(storeContacts)));
+  await tx
+    .update(storeMessages)
+    .set(TRY_NOW)
+    .where(and(eq(storeMessages.storeId, s.id), unsettled(storeMessages)));
   return { agencyId: s.agencyId, companyId: s.companyId, storeId: s.id };
 }
 
@@ -802,17 +803,7 @@ export async function sendSaleLink(
 // ------------------------------------------------------------------ what a model reads (criterion 27)
 
 export const HIDDEN_LINK = '[link de compra]';
-const URLS = /(?:https?:\/\/)?[a-z0-9.-]{1,253}(?::\d{1,5})?\/[^\s<>"'`]+/gi;
-/** What a sentence puts right after an address, with or without a space. */
-const TAIL = /[.,;:!?()[\]{}*_~|]/g;
-
-/** An address and the shorter ones it may be, when the text goes on right after it. */
-const readings = (url: string): string[] => [
-  url,
-  ...[...url.matchAll(TAIL)].slice(-100).map((m) => url.slice(0, m.index)),
-];
-
-/** Replaces the company's purchase links in every text of `value`, whoever wrote them there. */
+/** Replaces the company's purchase links, and those its store sent, in every text of `value`, whoever wrote them there. */
 export async function hideSaleLinks<T>(tx: Tx, companyId: string, value: T): Promise<T> {
   const found = new Map<string, Set<string>>();
   const walk = (v: unknown, change: (s: string) => string): unknown => {
@@ -824,11 +815,9 @@ export async function hideSaleLinks<T>(tx: Tx, companyId: string, value: T): Pro
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, change)]));
   };
   walk(value, (s) => {
-    for (const url of s.match(URLS) ?? []) {
-      for (const reading of readings(url)) {
-        const hash = hashOf(reading);
-        found.set(hash, (found.get(hash) ?? new Set()).add(reading));
-      }
+    for (const reading of addressesOf(s)) {
+      const hash = hashOfLink(reading);
+      found.set(hash, (found.get(hash) ?? new Set()).add(reading));
     }
     return s;
   });
@@ -837,7 +826,19 @@ export async function hideSaleLinks<T>(tx: Tx, companyId: string, value: T): Pro
     .select({ hash: dealSales.linkHash })
     .from(dealSales)
     .where(and(eq(dealSales.companyId, companyId), inArray(dealSales.linkHash, [...found.keys()])));
-  const links = known
+  // those of the messages the store asked for (78-store-messages criterion 9)
+  const asked = await tx
+    .select({ hash: sql<string>`h.hash` })
+    .from(storeMessages)
+    .innerJoin(sql`unnest(${storeMessages.linkHashes}) as h(hash)`, sql`true`)
+    .where(
+      and(
+        eq(storeMessages.companyId, companyId),
+        sql`${storeMessages.linkHashes} <> '{}'`,
+        inArray(sql`h.hash`, [...found.keys()]),
+      ),
+    );
+  const links = [...known, ...asked]
     .flatMap((k) => [...(found.get(k.hash ?? '') ?? [])])
     .sort((a, b) => b.length - a.length);
   if (links.length === 0) return value;

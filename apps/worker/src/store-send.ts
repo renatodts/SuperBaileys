@@ -6,12 +6,16 @@ import {
   type ContactTicket,
   claimContact,
   claimSale,
+  claimStoreMessage,
   type Db,
   type DealChanged,
+  expireStoreMessages,
   failContact,
   failSale,
+  failStoreMessage,
   holdContacts,
   holdStore,
+  type MessageTicket,
   noteSent,
   releaseContacts,
   releaseStore,
@@ -21,6 +25,7 @@ import {
   type StoreToSend,
   saveStoreLimits,
   settleContact,
+  settleStoreMessage,
   storeForSweep,
   storesToSend,
   type Tx,
@@ -38,14 +43,16 @@ import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import type { RealtimeSink } from './wa.js';
 
-// Won deals, and the contacts who bought, on their way to the companies' stores (70-store-sale-link S3,
-// 72-store-contacts S3). The database says what is due; each message is taken, sent and settled in its own transactions, with the request to the store
+// Won deals, the contacts who bought and what became of the messages a store asked for, on their way to the
+// companies' stores (70-store-sale-link S3, 72-store-contacts S3, 78-store-messages S2). The database says what is due; each message is taken, sent and settled in its own transactions, with the request to the store
 // outside all of them. Logs store ids, codes and counts: never a sale, a contact or a link.
 
 /** Stores served at the same time (criterion 14a). */
 const STORES_AT_ONCE = 5;
 /** What one store may take of a sweep; the request under way ends. */
 const STORE_TURN_MS = 30_000;
+/** Results of messages of one store in a sweep: after the sales, before the contacts. */
+const MESSAGES_A_SWEEP = 20;
 /** What the contacts of one store may take of it: a sale of anyone is worth more. */
 const CONTACTS_TURN_MS = 10_000;
 
@@ -97,7 +104,7 @@ async function serveStore(
 
   const store = await inTenant((tx) => storeForSweep(tx, o.cipher, ref.storeId));
   if (!store) return;
-  const hold = async (code: string, t?: SaleTicket | ContactTicket) => {
+  const hold = async (code: string, t?: SaleTicket | ContactTicket | MessageTicket) => {
     await inTenant((tx) => holdStore(tx, store, code, t));
     o.onHold?.(store.id, code);
     await changed();
@@ -122,7 +129,7 @@ async function serveStore(
   let contactsUntil = 0;
   let contactFailures = 0;
   let contactsAnswered = false;
-  let contactsTold = false;
+  let somethingTold = false;
   const waitContacts = async (code: string) => {
     await inTenant((tx) => holdContacts(tx, store, code));
     o.onHold?.(store.id, code);
@@ -144,7 +151,7 @@ async function serveStore(
     const t = await inTenant((tx) => claimContact(tx, store));
     if (!t) return false;
     if (t === 'busy') return true;
-    contactsTold = true;
+    somethingTold = true;
     const r = await sendContactEvent(access, t.messageId, t.event, o.store);
     if (r.ok) {
       total.sent += 1;
@@ -177,9 +184,50 @@ async function serveStore(
     contactFailures += 1;
     return tooMany || contactFailures === 2 ? waitContacts(r.code) : true;
   };
+  let results = 0;
+  let resultFailures = 0;
+  /** What became of one message; `over` when no other is due, `held` when the store itself failed. */
+  const oneMessage = async (): Promise<'next' | 'over' | 'held'> => {
+    const t = await inTenant((tx) => claimStoreMessage(tx, store));
+    if (!t) return 'over';
+    somethingTold = true;
+    const r = await sendContactEvent(access, t.messageId, t.event, o.store);
+    if (r.ok) {
+      total.sent += 1;
+      await inTenant(async (tx) => {
+        await settleStoreMessage(tx, t);
+        await noteSent(tx, ref, sentMessage(t), r);
+      });
+      if (!answered) await inTenant((tx) => releaseStore(tx, store.id));
+      answered = true;
+      resultFailures = 0;
+      return 'next';
+    }
+    // too many at once is a matter of these: the sales go on
+    const tooMany = !r.refused && r.code === 'rate_limited';
+    if (!r.refused && r.store && !tooMany) {
+      total.failed += 1;
+      await hold(r.code, t);
+      return 'held';
+    }
+    total[r.refused ? 'refused' : 'failed'] += 1;
+    await inTenant(async (tx) => {
+      await failStoreMessage(tx, t, r);
+      await noteSent(tx, ref, sentMessage(t), r);
+    });
+    // one that fails waits alone; two in a row are no matter of them, and the rest waits for the next look
+    resultFailures = r.refused ? 0 : resultFailures + 1;
+    return tooMany || resultFailures === 2 ? 'over' : 'next';
+  };
   while (Date.now() < until) {
     const t = await inTenant((tx) => claimSale(tx, store));
     if (!t) {
+      if (results < MESSAGES_A_SWEEP) {
+        const r = await oneMessage();
+        if (r === 'held') return;
+        results = r === 'over' ? MESSAGES_A_SWEEP : results + 1;
+        continue;
+      }
       // sales first, also one won while the contacts of a first batch go (72 criterion 11)
       contactsUntil ||= Date.now() + CONTACTS_TURN_MS;
       if (contacts === CONTACTS_A_SWEEP || Date.now() >= contactsUntil) break;
@@ -215,7 +263,7 @@ async function serveStore(
     if (!answered) await inTenant((tx) => releaseStore(tx, store.id));
     answered = true;
   }
-  if (contactsTold) await changed();
+  if (somethingTold) await changed();
 }
 
 const sentSale = ({ dealId, version, messageId, event }: SaleTicket): SentMessage => ({
@@ -227,6 +275,13 @@ const sentSale = ({ dealId, version, messageId, event }: SaleTicket): SentMessag
 const sentContact = ({ contactId, version, messageId, event }: ContactTicket): SentMessage => ({
   type: event.type,
   recordId: contactId,
+  version,
+  messageId,
+});
+
+const sentMessage = ({ id, version, messageId, event }: MessageTicket): SentMessage => ({
+  type: event.type,
+  recordId: id,
   version,
   messageId,
 });
@@ -246,6 +301,12 @@ export async function processStoreSend(
     throw new UnrecoverableError('invalid store.send payload');
   }
   const total: StoreSendResult = { sent: 0, refused: 0, failed: 0 };
+  // a message whose send was lost: it is told as any other end, in a later sweep
+  const expired = await expireStoreMessages(db).catch((err) => {
+    o.onError?.('', err);
+    return [];
+  });
+  for (const ch of expired) await o.realtime({ ...ch, kind: 'message' }).catch(() => undefined);
   const queue = await storesToSend(db);
   const serve = async () => {
     for (let ref = queue.shift(); ref; ref = queue.shift()) {

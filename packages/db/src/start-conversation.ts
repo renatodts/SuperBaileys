@@ -83,7 +83,7 @@ export async function dropLooseIds(tx: Tx, contactId: string): Promise<void> {
 }
 
 /** Another contact that answers to one of these ids, also through a merge (criterion 5). */
-async function holderOf(tx: Tx, c: Contact, jid: string, lid: string | null) {
+export async function holderOf(tx: Tx, c: Contact, jid: string, lid: string | null) {
   const digits = jidDigits(jid);
   const jids = digits ? phoneVariants(digits).map((d) => `${d}@s.whatsapp.net`) : [jid];
   const [hit] = await tx
@@ -103,7 +103,7 @@ async function holderOf(tx: Tx, c: Contact, jid: string, lid: string | null) {
 }
 
 /** Writes the ids WhatsApp gave for the phone this contact still has. */
-async function saveFound(tx: Tx, c: Contact, asked: string, found: FoundAccount) {
+export async function saveFound(tx: Tx, c: Contact, asked: string, found: FoundAccount) {
   if (!found.jid) throw new InboxError(409, 'not_on_whatsapp');
   if (c.phone !== asked) throw new InboxError(409, 'contact_changed');
   const other = await holderOf(tx, c, found.jid, found.lid);

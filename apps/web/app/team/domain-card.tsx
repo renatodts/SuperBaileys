@@ -20,7 +20,7 @@ const CHECK_EVERY_MS = 15_000;
 
 /**
  * "Domínio próprio" (52-agency-domains S3): register, follow the DNS and the HTTPS, remove. `base`
- * is `/account` for the agency or `/account/companies/<id>` (78-company-brand); give it as the key
+ * is `/account` for the agency or `/account/companies/<id>` (80-company-brand); give it as the key
  * too, so that another place starts clean.
  */
 export function DomainCard({

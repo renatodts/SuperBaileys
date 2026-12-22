@@ -2085,6 +2085,8 @@ export interface TimelineItem {
   signed: boolean;
   /** 67-automatic-replies: a greeting or away message of the WhatsApp Business app. */
   automatic: boolean;
+  /** 78-store-messages: who asked for it in the store's panel; null for everything else. */
+  storeBy: string | null;
   /** 43-bot-typing criterion 14: a planned bot message's typing and send times, while planned. */
   botSay: { typingAt: string; dueAt: string } | null;
   createdAt: string;
@@ -2220,6 +2222,8 @@ export async function listMessages(
       aiNote?: boolean;
       flowName?: string;
       botSay?: { typingAt?: string; dueAt?: string; queued?: true };
+      /** 78-store-messages: who asked for it in the store's panel */
+      store?: { by?: string };
     };
     const aiNote = m.authorType === 'bot' && m.kind === 'note' && p.aiNote === true;
     const counts = new Map<string, number>();
@@ -2265,6 +2269,7 @@ export async function listMessages(
       forwarded: p.forwarded ? { many: (p.forwarded.score ?? 1) >= FORWARDED_MANY_SCORE } : null,
       signed: m.direction === 'out' && typeof p.signature === 'string',
       automatic: isAutomatic(m.payload),
+      storeBy: p.store?.by ?? null,
       status: m.status,
       failureReason: m.failureReason,
       editedAt: m.editedAt?.toISOString() ?? null,

@@ -34,7 +34,7 @@ interface Company {
   status: 'active' | 'archived';
   members: number;
   isDefault: boolean;
-  /** Where its people sign in: its own domain, else the agency's (78-company-brand). */
+  /** Where its people sign in: its own domain, else the agency's (80-company-brand). */
   linkDomain: string | null;
 }
 interface Member {
@@ -70,7 +70,7 @@ export function Team({ me }: { me: Me }) {
   const { error, setError, busy, run } = useRunner();
 
   // `/team?tab=quick-replies`: the message box links here (57-inbox-replies); Numbers links to
-  // the queues (58-inbox-queues); saving a brand comes back to it (78-company-brand)
+  // the queues (58-inbox-queues); saving a brand comes back to it (80-company-brand)
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get('tab');
     if (wanted === 'quick-replies' || wanted === 'queues' || wanted === 'brand') setTab(wanted);
