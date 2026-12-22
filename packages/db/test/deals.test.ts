@@ -2,14 +2,8 @@ import { readFileSync } from 'node:fs';
 import { asc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type DbHandle } from '../src/client.js';
-import {
-  canTransition,
-  checkValue,
-  cleanText,
-  ensurePipeline,
-  POSITION_EPSILON,
-  positionBetween,
-} from '../src/deals.js';
+import { canTransition, checkValue, POSITION_EPSILON, positionBetween } from '../src/deals.js';
+import { cleanText, ensurePipeline } from '../src/pipelines.js';
 import { agencies, companies, contacts, deals, pipelines, stages } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';

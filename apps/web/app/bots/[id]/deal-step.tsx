@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import type { DealFill, DealStep, Step } from '../../../lib/bots';
 import { dealUsesAi } from '../../../lib/deal-step';
+import type { Funnel } from '../../../lib/sales';
+import { StageOptions } from '../../sales/funnels';
 import type { Choice } from './ai-step';
 
 const WRITTEN = 'Texto ou variável';
@@ -48,12 +50,12 @@ const blankFill = (from: string): DealFill =>
 /** "Negócio" (57-flow-deal-step criterion 2), without its "Vai para" field. */
 export function DealStepFields({
   step,
-  stages,
+  funnels,
   aiAgents,
   onChange,
 }: {
   step: DealStep;
-  stages: Choice[];
+  funnels: Funnel[];
   aiAgents: Choice[];
   onChange: (s: Step) => void;
 }) {
@@ -114,14 +116,10 @@ export function DealStepFields({
           onChange={(e) => setStage(e.target.value)}
         >
           <option value="">Primeira etapa</option>
-          {stages.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-          {picked && !stages.some((s) => s.id === picked) && (
-            <option value={picked}>Etapa não encontrada</option>
-          )}
+          <StageOptions
+            funnels={funnels}
+            current={picked ? { id: picked, name: 'Etapa não encontrada' } : undefined}
+          />
           <option value="$text">{WRITTEN}</option>
           <option value="$ai">{BY_AI}</option>
         </select>

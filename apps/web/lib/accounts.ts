@@ -321,6 +321,22 @@ export function auditSentence(item: AuditItem): string {
         detail: d,
         createdAt: item.at,
       });
+    // 63-sales-pipelines
+    case 'pipeline.create':
+      return `${who} criou o funil ${s('name')}`;
+    case 'pipeline.update':
+      if (d.isDefault) return `${who} tornou o funil ${s('name')} o padrão`;
+      if ('after' in d) return `${who} mudou a ordem do funil ${s('name')}`;
+      return `${who} renomeou o funil ${s('from')} para ${s('to')}`;
+    case 'pipeline.delete':
+      return `${who} excluiu o funil ${s('name')}`;
+    case 'deal_field.create':
+      return `${who} criou o campo de negócio ${s('label')}`;
+    case 'deal_field.update':
+      if ('after' in d) return `${who} mudou a ordem do campo de negócio ${s('key')}`;
+      return `${who} alterou o campo de negócio ${s('key')}`;
+    case 'deal_field.delete':
+      return `${who} excluiu o campo de negócio ${s('label')}`;
     case 'stage.create':
       return `${who} criou a etapa ${s('name')} no funil`;
     case 'stage.update':

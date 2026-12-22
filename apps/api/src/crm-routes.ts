@@ -102,8 +102,8 @@ const tagBody = z
 const tagPatch = z
   .object({ name: z.string().max(200).optional(), color: z.string().optional() })
   .strict();
-const companyQuery = z.object({ companyId: uuid.optional() });
-const fieldBody = z
+export const companyQuery = z.object({ companyId: uuid.optional() });
+export const fieldBody = z
   .object({
     companyId: uuid,
     key: z.string().max(60),
@@ -113,7 +113,7 @@ const fieldBody = z
   })
   .strict();
 // key and type are not accepted: they never change (criterion 23).
-const fieldPatch = z
+export const fieldPatch = z
   .object({
     label: z.string().max(200).optional(),
     options: z.array(z.string().max(200)).max(200).optional(),

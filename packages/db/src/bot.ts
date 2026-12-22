@@ -264,6 +264,8 @@ export type BotEvent =
       title: string;
       dealId?: string;
       stage?: string;
+      /** The funnel, when the company has two or more (63-sales-pipelines). */
+      pipeline?: string;
       valueCents?: number;
       skipped?: 'limit' | 'duplicate' | 'no_stage' | 'failed';
       /** The database's error code of a `failed` one, for an operator; never shown. */

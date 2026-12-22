@@ -5,37 +5,54 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api } from '../../lib/client';
 import { type ContactPage, contactName, phoneLabel } from '../../lib/crm';
 import {
-  type Board,
+  closeDateLabel,
   DEAL_STATUS_LABEL,
   type DealItem,
   type DealPage,
   hasMoreDeals,
+  keepPlace,
   mergeDealPages,
   moneyLabel,
   parseMoney,
   salesErrorText,
+  stageLabel,
 } from '../../lib/sales';
 import { useRealtime } from '../chrome';
 import { ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
+import { useFunnels } from './funnels';
 
 /** A contact's name, or its phone when it has none. */
 export const personLabel = (c: { name: string | null; phone: string | null }) =>
   c.name?.trim() ? contactName(c.name) : phoneLabel(c.phone);
 
+/** The expected close date, marked in words when it has passed (63-sales-pipelines criterion 9). */
+export function CloseDate({ deal }: { deal: DealItem }) {
+  if (!deal.expectedCloseOn) return null;
+  return <span className={deal.late ? 'chip deal-late' : 'muted'}>{closeDateLabel(deal)}</span>;
+}
+
 /** A deal's card or row text: title, contact, value, owner. Text only (criterion 36). */
-export function DealSummary({ deal, showStage }: { deal: DealItem; showStage?: boolean }) {
+export function DealSummary({
+  deal,
+  showStage,
+}: {
+  deal: DealItem;
+  /** In a list; `funnel` names it too, in a company with several. */
+  showStage?: 'stage' | 'funnel';
+}) {
   return (
     <>
       <strong className="deal-title">{deal.title}</strong>
       <span className="muted">{personLabel(deal.contact)}</span>
       <span className="deal-meta">
         <span className="deal-value">{moneyLabel(deal.valueCents)}</span>
-        {showStage && <span className="chip">{deal.stage.name}</span>}
+        {showStage && <span className="chip">{stageLabel(deal, showStage === 'funnel')}</span>}
         {deal.status !== 'open' && (
           <span className={`chip deal-${deal.status}`}>{DEAL_STATUS_LABEL[deal.status]}</span>
         )}
         <span className="muted">{deal.owner ? deal.owner.name : 'Sem responsável'}</span>
+        <CloseDate deal={deal} />
       </span>
     </>
   );
@@ -169,11 +186,14 @@ export function MoreDeals({
  */
 export function ContactDeals({
   contact,
+  userId,
   conversationId,
   onCreated,
   card,
 }: {
   contact: { id: string; name: string | null; phone: string | null; companyId: string };
+  /** The person at the panel, the owner a new deal starts with. */
+  userId: string;
   conversationId?: string;
   /** The contact page reloads, so "Excluir" goes away (criterion 34). */
   onCreated?: () => void;
@@ -181,6 +201,7 @@ export function ContactDeals({
   card?: boolean;
 }) {
   const { deals, failed, hasMore, loadingMore, reload: load, more } = useContactDeals(contact.id);
+  const several = (useFunnels(contact.companyId).funnels?.length ?? 0) > 1;
   const [creating, setCreating] = useState(false);
   const listRef = useRef<HTMLUListElement | null>(null);
   const markMore = useMoreFocus(listRef, deals?.length ?? 0);
@@ -211,7 +232,7 @@ export function ContactDeals({
           {deals.map((d) => (
             <li key={d.id}>
               <a href={`/sales/${d.id}`}>
-                <DealSummary deal={d} showStage />
+                <DealSummary deal={d} showStage={several ? 'funnel' : 'stage'} />
               </a>
             </li>
           ))}
@@ -222,6 +243,7 @@ export function ContactDeals({
       {creating && (
         <NewDealDialog
           companyId={contact.companyId}
+          userId={userId}
           contact={contact}
           {...(conversationId ? { conversationId } : {})}
           onClose={() => setCreating(false)}
@@ -255,33 +277,42 @@ interface PickedContact {
  */
 export function NewDealDialog({
   companyId,
+  userId,
   contact,
   conversationId,
+  pipelineId: onScreen,
   onClose,
   onCreated,
 }: {
   companyId: string;
+  userId: string;
   contact?: PickedContact;
   conversationId?: string;
+  /** The funnel on screen, where the form starts (63-sales-pipelines criterion 8). */
+  pipelineId?: string | undefined;
   onClose: () => void;
-  onCreated: (id: string) => void;
+  onCreated: (id: string, pipelineId: string) => void;
 }) {
   const [picked, setPicked] = useState<PickedContact | null>(contact ?? null);
   const [title, setTitle] = useState(contact ? personLabel(contact) : '');
   const [value, setValue] = useState('');
-  const [stages, setStages] = useState<{ id: string; name: string }[]>([]);
-  const [stageId, setStageId] = useState('');
+  // reading the funnels creates the first one (criterion 26)
+  const { funnels, reload } = useFunnels(companyId);
+  const [want, setWant] = useState<{ pipelineId?: string | undefined; stageId?: string }>({
+    pipelineId: onScreen,
+  });
+  const place = keepPlace(funnels ?? [], want);
+  const stages = funnels?.find((p) => p.id === place.pipelineId)?.stages ?? [];
+  const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
+  const [ownerId, setOwnerId] = useState(userId);
+  const [closeOn, setCloseOn] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // The funnel's stages for the stage select; opening the board creates the funnel (criterion 26).
   useEffect(() => {
-    void api<Board>(`/board?companyId=${companyId}`)
-      .then((b) => {
-        setStages(b.stages.map((s) => ({ id: s.id, name: s.name })));
-        setStageId(b.stages[0]?.id ?? '');
-      })
-      .catch(() => setStages([]));
+    void api<{ id: string; name: string }[]>(`/companies/${companyId}/assignees`)
+      .then(setPeople)
+      .catch(() => setPeople([]));
   }, [companyId]);
 
   async function save(e: React.FormEvent) {
@@ -300,11 +331,17 @@ export function NewDealDialog({
           title: title.trim(),
           valueCents: money.cents,
           ...(conversationId ? { conversationId } : {}),
-          ...(stageId ? { stageId } : {}),
+          // without the list of funnels, still the one the form was opened from
+          ...(place.stageId ? place : onScreen ? { pipelineId: onScreen } : {}),
+          // without the list of people, the api keeps the person as the owner
+          ...(people.length > 0 ? { ownerUserId: ownerId || null } : {}),
+          expectedCloseOn: closeOn || null,
         },
       });
-      onCreated(res.id);
+      onCreated(res.id, place.pipelineId);
     } catch (err) {
+      // the stage or funnel may be gone: show the ones there are now, keeping what was typed
+      void reload();
       setError(
         err instanceof ApiError ? salesErrorText(err.code, err.body) : salesErrorText(undefined),
       );
@@ -349,10 +386,28 @@ export function NewDealDialog({
             onChange={(e) => setValue(e.target.value)}
           />
         </label>
+        {funnels && funnels.length > 1 && (
+          <label>
+            Funil
+            <select
+              value={place.pipelineId}
+              onChange={(e) => setWant({ pipelineId: e.target.value })}
+            >
+              {funnels.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {stages.length > 0 && (
           <label>
             Etapa
-            <select value={stageId} onChange={(e) => setStageId(e.target.value)}>
+            <select
+              value={place.stageId}
+              onChange={(e) => setWant({ pipelineId: place.pipelineId, stageId: e.target.value })}
+            >
               {stages.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -361,6 +416,23 @@ export function NewDealDialog({
             </select>
           </label>
         )}
+        {people.length > 0 && (
+          <label>
+            Responsável
+            <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
+              <option value="">Sem responsável</option>
+              {people.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
+          Previsão de fechamento
+          <input type="date" value={closeOn} onChange={(e) => setCloseOn(e.target.value)} />
+        </label>
         <ErrorLine error={error} />
         <div className="row-actions">
           <button type="submit" className="primary" disabled={busy}>

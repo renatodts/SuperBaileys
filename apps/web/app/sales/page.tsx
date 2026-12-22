@@ -16,5 +16,12 @@ export default async function SalesPage({
   // 10-chat-voice-deals criterion 13: "Ver todos no funil" opens on a company and a contact
   const sp = await searchParams;
   const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v : undefined);
-  return <SalesBoard me={me} companyId={one(sp.companyId)} contact={one(sp.contact)} />;
+  return (
+    <SalesBoard
+      me={me}
+      companyId={one(sp.companyId)}
+      contact={one(sp.contact)}
+      pipeline={one(sp.pipeline)}
+    />
+  );
 }
