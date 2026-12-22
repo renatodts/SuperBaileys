@@ -197,6 +197,17 @@ export function Inbox({ me }: { me: Me }) {
     const c = new URLSearchParams(window.location.search).get('c');
     if (c && /^[0-9a-f-]{36}$/i.test(c)) setSelected(c);
   }, []);
+  // The open conversation was joined into another one (60-contact-merge criterion 11): the unsent
+  // text goes along.
+  const draft = useRef<{ id: string; text: string; note: boolean } | null>(null);
+  const moveTo = useCallback((id: string, text: string, note: boolean) => {
+    draft.current = { id, text, note };
+    setSelected(id);
+  }, []);
+  // used once: coming back to the conversation later starts empty, as in any other
+  useEffect(() => {
+    if (draft.current && draft.current.id !== selected) draft.current = null;
+  }, [selected]);
   const { numbers, reload: reloadNumbers } = useNumbers();
   const chatRef = useRef<ChatHandle | null>(null);
   // Files attached and being sent, per conversation: above the open one, so a batch goes on when
@@ -551,6 +562,8 @@ export function Inbox({ me }: { me: Me }) {
             botPref={botPref}
             onBotPrefChange={setBotPref}
             handle={chatRef}
+            carried={draft.current?.id === selected ? draft.current : null}
+            onMoved={moveTo}
             outbox={outbox}
             onShowShortcuts={openHelp}
             onBack={() => setSelected(null)}
@@ -584,6 +597,8 @@ function Chat({
   botPref,
   onBotPrefChange,
   handle,
+  carried,
+  onMoved,
   outbox,
   onShowShortcuts,
   onBack,
@@ -597,6 +612,9 @@ function Chat({
   botPref: BotOnResolve;
   onBotPrefChange: (v: BotOnResolve) => void;
   handle: React.RefObject<ChatHandle | null>;
+  /** What was being written in the conversation that was joined into this one. */
+  carried: { text: string; note: boolean } | null;
+  onMoved: (id: string, text: string, note: boolean) => void;
   outbox: Outbox<TimelineItem>;
   onShowShortcuts: () => void;
   onBack: () => void;
@@ -610,8 +628,10 @@ function Chat({
   const phone = usePhone();
   const [dealsOpen, setDealsOpen] = useState(false);
   const [dealsCount, setDealsCount] = useState(0);
-  const [text, setText] = useState('');
-  const [noteMode, setNoteMode] = useState(false);
+  const [text, setText] = useState(carried?.text ?? '');
+  const [noteMode, setNoteMode] = useState(carried?.note ?? false);
+  const written = useRef({ text, noteMode });
+  written.current = { text, noteMode };
   const [replyTo, setReplyTo] = useState<TimelineItem | null>(null);
   const [transferring, setTransferring] = useState<{
     people: { id: string; name: string }[];
@@ -717,10 +737,16 @@ function Chat({
           );
         }
       } catch (err) {
+        const to = err instanceof ApiError && err.status === 404 ? err.body.movedTo : undefined;
+        if (typeof to === 'string') {
+          outbox.move(id, to);
+          onMoved(to, written.current.text, written.current.noteMode);
+          return;
+        }
         setError(err instanceof ApiError ? errorText(err.code) : errorText(undefined));
       }
     },
-    [id],
+    [id, onMoved, outbox],
   );
 
   // The tab becoming visible again counts as reading (criterion 16).

@@ -4,6 +4,7 @@ import { type GroupBotSettings, groupBotSettings } from './group-bots.js';
 import type { Changed, InboxTenant } from './inbox.js';
 import { InboxError } from './inbox.js';
 import { canFetchMedia } from './media.js';
+import { contactsByWaIds } from './merged.js';
 import {
   contacts,
   conversations,
@@ -353,6 +354,10 @@ export async function nameBook(
   for (const c of found) {
     if (c.jid) contactBy.set(c.jid, c);
     if (c.lid) contactBy.set(c.lid, c);
+  }
+  // the ids a merge left beside the contact (60-contact-merge criterion 23)
+  for (const w of g ? await contactsByWaIds(tx, g.companyId, list) : []) {
+    if (!contactBy.has(w.waId)) contactBy.set(w.waId, w.contact);
   }
   const contactFor = (jid: string, alt?: string | null) => {
     const p = byJid.get(jid);

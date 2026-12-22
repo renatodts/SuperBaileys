@@ -32,7 +32,8 @@ import {
   touchParticipant,
 } from './groups.js';
 import { type InboundMedia, initialMediaStatus, type MediaView, mediaView } from './media.js';
-import { phoneVariants } from './phone.js';
+import { contactsByWaIds, dropTypedIds, movedTo } from './merged.js';
+import { phoneKey, phoneVariants } from './phone.js';
 import {
   agencyMembers,
   botAgents,
@@ -40,6 +41,7 @@ import {
   companies,
   companyMembers,
   contacts,
+  contactWaIds,
   conversations,
   messages,
   queueMembers,
@@ -201,6 +203,9 @@ async function senderLabel(tx: Tx, companyId: string, g: Group, e: InboundMessag
     )
     .limit(1);
   if (c?.name) return c.name;
+  const joined = await contactsByWaIds(tx, companyId, ids);
+  const joinedName = joined.find((j) => j.contact.name)?.contact.name;
+  if (joinedName) return joinedName;
   if (s.pushName) return s.pushName;
   const [p] = await tx
     .select({ name: waGroupParticipants.name })
@@ -230,6 +235,18 @@ async function contactBy(tx: Tx, companyId: string, f: Form) {
     .from(contacts)
     .where(and(eq(contacts.companyId, companyId), eq(contacts[f.col], f.value)));
   return row ?? null;
+}
+
+/**
+ * The contact a merge gave this id to (60-contact-merge criteria 8, 21). An id made from a typed
+ * phone is believed only while the message brings no LID that is another person's.
+ */
+async function contactByMerge(tx: Tx, companyId: string, f: Form, lid: string | undefined) {
+  const [hit] = await contactsByWaIds(tx, companyId, [f.value]);
+  if (!hit) return null;
+  if (hit.seen || !lid || lid === hit.contact.lid) return hit.contact;
+  const [other] = await contactsByWaIds(tx, companyId, [lid]);
+  return other?.contact.id === hit.contact.id ? hit.contact : null;
 }
 
 /**
@@ -279,8 +296,11 @@ export async function findOrCreateContact(
   const alt = altCandidate && altCandidate.col !== primary.col ? altCandidate : null;
   const name = !e.fromMe && e.pushName ? e.pushName : null;
 
-  let contact = (await contactBy(tx, e.companyId, primary)) ?? null;
-  if (!contact && alt) contact = await contactBy(tx, e.companyId, alt);
+  const lidOf = [primary, alt].find((f) => f?.col === 'lid')?.value;
+  const find = async (f: Form) =>
+    (await contactBy(tx, e.companyId, f)) ?? (await contactByMerge(tx, e.companyId, f, lidOf));
+  let contact = await find(primary);
+  if (!contact && alt) contact = await find(alt);
   if (!contact) contact = await phoneOnlyContact(tx, e.companyId, primary, alt);
   if (!contact) {
     const jid = primary.col === 'jid' ? primary.value : (alt?.value ?? null);
@@ -308,11 +328,23 @@ export async function findOrCreateContact(
   let known: typeof contacts.$inferSelect = contact;
   for (const f of [primary, alt]) {
     if (!f || known[f.col]) continue;
-    const holder = await contactBy(tx, e.companyId, f);
-    if (holder) continue;
+    const holder = await find(f);
+    if (holder && holder.id !== known.id) continue;
+    // the id a merge kept beside the contact becomes its own
+    if (holder) {
+      await tx
+        .delete(contactWaIds)
+        .where(and(eq(contactWaIds.companyId, e.companyId), eq(contactWaIds.waId, f.value)));
+    }
+    const digits = f.col === 'jid' ? phoneOf(f.value) : null;
+    // WhatsApp showed the number: a typed phone that is another one stops being an id
+    if (digits) await dropTypedIds(tx, known.id, digits);
     const filled: Partial<typeof contacts.$inferSelect> = {
       [f.col]: f.value,
-      ...(f.col === 'jid' && !known.phone ? { phone: phoneOf(f.value) } : {}),
+      // a typed phone stays only in the form of the number WhatsApp shows (60 criterion 19)
+      ...(digits && (!known.phone || phoneKey(known.phone) !== phoneKey(digits))
+        ? { phone: digits }
+        : {}),
       updatedAt: new Date(),
     };
     await tx.update(contacts).set(filled).where(eq(contacts.id, known.id));
@@ -766,7 +798,9 @@ type HistoryEvent =
   // 58-inbox-queues: moved to a queue; given by round-robin; taken back, nobody opened it
   | 'queue'
   | 'assign'
-  | 'unattended';
+  | 'unattended'
+  // 60-contact-merge criterion 11: another conversation of the same person joined this one
+  | 'join';
 
 export async function history(
   tx: Tx,
@@ -1799,7 +1833,7 @@ export async function getConversation(
   actor: Actor,
 ): Promise<ConversationItem & { canAct: CanAct; bot: ConversationBot }> {
   const [row] = await conversationSelect(tx).where(eq(conversations.id, id));
-  if (!row) throw new InboxError(404, 'not_found');
+  if (!row) throw new InboxError(404, 'not_found', await movedTo(tx, 'conversation', id));
   return {
     ...toItem(row),
     canAct: canAct(row, actor.id, roleOf(actor, row.companyId)),
@@ -1886,7 +1920,8 @@ export async function listMessages(
     })
     .from(conversations)
     .where(eq(conversations.id, conversationId));
-  if (!c) throw new InboxError(404, 'not_found');
+  // the chat asks for this and the conversation at once: either answer must lead on (60 F1)
+  if (!c) throw new InboxError(404, 'not_found', await movedTo(tx, 'conversation', conversationId));
   const transcribing = await transcriptionEnabled(tx, c.companyId);
   const conds = [eq(messages.conversationId, conversationId)];
   if (!isAdminOf(c.companyId)) {

@@ -40,6 +40,8 @@ export interface Seeded {
   /** 32-chat-deals-ids: a contact the test gives 55 deals (52 open) */
   manyDealsContactId: string;
   manyDealsConversationId: string;
+  /** 60-contact-merge: one customer as two contacts, by Playwright project */
+  twins: Record<string, { contactA: string; contactB: string; conversationA: string }>;
 }
 
 /** What run.mjs seeded, handed to the tests in `E2E_SEED`. */

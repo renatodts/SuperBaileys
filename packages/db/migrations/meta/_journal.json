@@ -337,6 +337,13 @@
       "when": 1797896751536,
       "tag": "0047_inbox_queues",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797899168907,
+      "tag": "0048_contact_merge",
+      "breakpoints": true
     }
   ]
 }

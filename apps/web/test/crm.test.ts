@@ -5,6 +5,7 @@ import {
   contactName,
   type FieldDef,
   fieldValueLabel,
+  joinedText,
   keyFromLabel,
   phoneLabel,
   statusLabel,
@@ -96,6 +97,27 @@ describe('activityText (criterion 30)', () => {
         row('contact.update', { changes: [{ field: 'Plano', from: 'Ouro', to: null }] }),
       ),
     ).toBe("Ana apagou Plano (era 'Ouro')");
+    // 60-contact-merge criteria 10, 17
+    expect(
+      activityText(
+        row('contact.update', {
+          changes: [{ field: 'Telefone', from: '5511987654329', to: '5511987654321' }],
+        }),
+      ),
+    ).toBe("Ana mudou Telefone de '+55 11 98765-4329' para '+55 11 98765-4321'");
+    expect(
+      activityText(
+        row('contact.merge', {
+          other: { id: 'x', name: 'Rui Lima', phone: null },
+          lost: [
+            { field: 'Nome', value: 'Rui Lima' },
+            { field: 'Telefone', value: '5511987654329' },
+          ],
+        }),
+      ),
+    ).toBe(
+      'Ana mesclou o contato Rui Lima neste. Não ficou: Nome: Rui Lima; Telefone: +55 11 98765-4329',
+    );
     expect(activityText(row('contact.tag_add', { tag: 'VIP' }))).toBe(
       'Ana adicionou a etiqueta VIP',
     );
@@ -149,5 +171,15 @@ describe('changedFields (criterion 48, review finding 2)', () => {
       plano: 'Prata',
       nota: null,
     });
+  });
+});
+
+describe('joinedText (60-contact-merge criterion 1)', () => {
+  it('names who answers and who stops', () => {
+    const j = { number: 'Loja', owner: null, loses: null };
+    expect(joinedText(j)).toBe('As duas conversas do número Loja viram uma.');
+    expect(joinedText({ ...j, owner: 'Bia', loses: 'Ana' })).toBe(
+      'As duas conversas do número Loja viram uma, com Bia. Ana deixa de atender.',
+    );
   });
 });

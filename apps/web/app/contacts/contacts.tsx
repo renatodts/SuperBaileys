@@ -8,9 +8,10 @@ import { TopBar, useRealtime } from '../chrome';
 import { Tabs } from '../ui';
 import { FieldsAdmin } from './fields';
 import { ImportButton, NewContactButton } from './import';
+import { Duplicates } from './merge';
 import { TagsAdmin, useTags } from './tags';
 
-type Tab = 'contacts' | 'tags' | 'fields';
+type Tab = 'contacts' | 'tags' | 'fields' | 'duplicates';
 
 /** "Contatos" (08-crm S1-S3, S5): the list, and for admins the tags and fields tabs. */
 export function Contacts({ me }: { me: Me }) {
@@ -19,7 +20,11 @@ export function Contacts({ me }: { me: Me }) {
   const tabs: { id: Tab; label: string }[] = [{ id: 'contacts', label: 'Contatos' }];
   // Criterion 14: only company admins and masters see the definition tabs.
   if (managed.length > 0) {
-    tabs.push({ id: 'tags', label: 'Etiquetas' }, { id: 'fields', label: 'Campos' });
+    tabs.push(
+      { id: 'tags', label: 'Etiquetas' },
+      { id: 'fields', label: 'Campos' },
+      { id: 'duplicates', label: 'Duplicados' },
+    );
   }
   return (
     <div className="app">
@@ -31,6 +36,7 @@ export function Contacts({ me }: { me: Me }) {
         {tab === 'contacts' && <ContactList me={me} managed={managed} />}
         {tab === 'tags' && <TagsAdmin companies={managed} userId={me.user.id} />}
         {tab === 'fields' && <FieldsAdmin companies={managed} userId={me.user.id} />}
+        {tab === 'duplicates' && <Duplicates companies={managed} userId={me.user.id} />}
       </main>
     </div>
   );
