@@ -195,6 +195,8 @@ export const waMessageUpdateSchema = z.object({
       key: z.string().min(1).optional(),
       size: z.number().int().nonnegative().optional(),
       reason: z.string().optional(),
+      /** `at` of the fetch job: a failure never touches a later request (AD-077). */
+      askedAt: z.string().datetime().optional(),
     })
     .optional(),
 });
@@ -233,7 +235,7 @@ export const waSendSchema = z
     media: z
       .object({
         key: z.string().min(1),
-        kind: z.enum(['image', 'audio', 'document']),
+        kind: z.enum(['image', 'audio', 'document', 'video', 'sticker']),
         mimetype: z.string().min(1),
         fileName: z.string().max(200).optional(),
         ptt: z.boolean().optional(),
@@ -247,6 +249,17 @@ export const waSendSchema = z
     path: ['text'],
   });
 export type WaSend = z.infer<typeof waSendSchema>;
+
+/**
+ * What every send job carries, whatever its version (59-inbox-media-v2 criterion 20): enough for a
+ * gateway older than the api to report a job it cannot read as `failed`.
+ */
+export const waSendRefSchema = z.object({
+  numberId: uuid,
+  agencyId: uuid,
+  companyId: uuid,
+  clientMessageId: uuid,
+});
 
 export const waSendExpirySchema = z.object({
   type: z.literal('wa.message.expire'),

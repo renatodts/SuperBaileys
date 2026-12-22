@@ -70,7 +70,7 @@ sequenceDiagram
 4. Ids only, never content (AD-016).
 5. The api filters by the session's agency and companies.
 6. The browser reads the data through normal routes.
-7. AD-019: the gateway holding the number downloads; a delayed `wa-media-expiry` job marks it unavailable after 24 h.
+7. AD-019: the gateway holding the number downloads; a delayed `wa-media-expiry` job marks it failed after 24 h. A person can ask for a file again (`POST /messages/:id/media/fetch`, AD-077): 3 attempts and a 15 min expiry.
 8. Status changes (sent, delivered, read, media ready) all come back as `wa-message-update`.
 
 History (AD-045) takes a lane of its own: the gateway turns every `messaging-history.set` into per-chat batches on `wa-history-inbound`, and an attendant's scroll to the top (or the number's "recent history" button) queues `wa-history-<numberId>`, which the lock holder answers one request at a time, paced in Redis. Its progress (AD-047) is read, never steered: the worker counts what each batch inserted on `wa_numbers`, the gateway writes why a request waits to `wa:history-wait:<numberId>` and its limits to `wa:history-limits`, and `GET /numbers/history-progress` feeds the Numbers page, which refetches on the realtime kind `history`. Synced messages carry `payload.history`: they never run the bot or send a read receipt, and wake a conversation only when a customer message is newer than what is stored and under 24 h old.
@@ -178,8 +178,8 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `wa-send-<numberId>`     | apps/api, apps/worker (bot), `pnpm wa`                              | apps/wa-gateway (lock holder) |
 | `wa-send-expiry`         | with every send                                                     | apps/worker                   |
 | `wa-read-<numberId>`     | apps/api                                                            | apps/wa-gateway (lock holder) |
-| `wa-media-<numberId>`    | apps/worker                                                         | apps/wa-gateway (lock holder) |
-| `wa-media-expiry`        | apps/worker                                                         | apps/worker                   |
+| `wa-media-<numberId>`    | apps/worker, apps/api (asked by a person)                           | apps/wa-gateway (lock holder) |
+| `wa-media-expiry`        | apps/worker, apps/api (with every request)                          | apps/worker                   |
 | `wa-history-<numberId>`  | apps/api                                                            | apps/wa-gateway (lock holder) |
 | `wa-history-inbound`     | apps/wa-gateway                                                     | apps/worker (concurrency 1)   |
 | `bot-events`             | apps/worker                                                         | apps/worker                   |
@@ -211,6 +211,9 @@ erDiagram
   wa_numbers ||--o{ wa_auth_keys : creds
   companies ||--o{ contacts : has
   contacts ||--o{ conversations : in
+  contacts ||--o{ contact_wa_ids : "also answers to"
+  contacts ||--o{ contact_distinct : "is not"
+  companies ||--o{ merged_records : "old id, new id"
   wa_numbers ||--o{ wa_groups : "is in"
   wa_groups ||--o{ wa_group_participants : has
   wa_groups ||--o{ conversations : in

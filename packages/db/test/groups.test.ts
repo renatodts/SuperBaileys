@@ -92,7 +92,7 @@ beforeAll(async () => {
     const [nx, nz] = await tx
       .insert(waNumbers)
       .values([
-        { agencyId: a.id, companyId: x.id, label: 'X1' },
+        { agencyId: a.id, companyId: x.id, label: 'X1', status: 'connected' },
         { agencyId: b.id, companyId: z.id, label: 'Z1' },
       ])
       .returning();

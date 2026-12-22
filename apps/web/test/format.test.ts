@@ -5,6 +5,7 @@ import {
   eventText,
   fileSize,
   kindLabel,
+  mediaFetchText,
   mediaStateText,
   numberStatusLabel,
   uploadKindOf,
@@ -63,13 +64,26 @@ describe('media wording (04-inbox-media)', () => {
 
   it('what a bubble says while the file is not there (criterion 8)', () => {
     expect(mediaStateText({ status: 'pending' })).toBe('Baixando mídia…');
-    expect(mediaStateText({ status: 'failed' })).toBe('Mídia indisponível');
-    expect(mediaStateText({ status: 'unavailable' })).toBe('Mídia indisponível');
+    expect(mediaStateText({ status: 'failed' })).toBe('Mídia indisponível – veja no celular');
+    expect(mediaStateText({ status: 'unavailable' })).toBe('Mídia indisponível – veja no celular');
     expect(mediaStateText({ status: 'too_large' })).toBe(
       'Mídia indisponível – arquivo grande demais, veja no celular',
     );
     expect(mediaStateText({ status: 'stored', url: '/api/messages/1/media' })).toBeNull();
     expect(mediaStateText(null)).toBeNull();
+  });
+
+  it('the button of a file that can be asked for, with the hint only after a failure (59: 4)', () => {
+    expect(mediaFetchText({ status: 'unavailable', canFetch: true })).toEqual({
+      button: 'Baixar',
+      hint: null,
+    });
+    expect(mediaFetchText({ status: 'on_demand', canFetch: true })?.hint).toBeNull();
+    const failed = mediaFetchText({ status: 'failed', canFetch: true });
+    expect(failed?.button).toBe('Tentar de novo');
+    expect(failed?.hint).toMatch(/celular/);
+    expect(mediaFetchText({ status: 'failed', canFetch: false })).toBeNull();
+    expect(mediaFetchText(null)).toBeNull();
   });
 
   it('which kind a picked file is sent as (criterion 15)', () => {
