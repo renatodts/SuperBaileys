@@ -45,7 +45,7 @@ export function domainProblemText(tr: Translate, problem: string, found: string[
     case 'lookup_failed':
       return tr('domains.weCouldntLookUpTheDns');
     case 'taken':
-      return tr('domains.anotherAgencyAlreadyUsesThisDomain');
+      return tr('domains.thisDomainIsAlreadyInUse');
     case 'txt_missing':
       return tr('domains.weHaventFoundTheTxtRecord');
     case 'txt_wrong':

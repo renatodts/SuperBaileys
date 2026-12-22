@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the images that build.sh made as an agency does (AD-099): the files come out of the api image into an
+# Installs the images that build.sh made as an agency does (AD-103): the files come out of the api image into an
 # empty folder, and superbaileys.sh runs them. Fails unless every service is healthy, the panel answers
 # through web, the api reads its database, each app says the version, and a backup brings back the database
 # and the files. Removes all it started.

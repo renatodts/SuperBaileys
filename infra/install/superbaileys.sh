@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs an install made of published images (AD-099); the guide is README.md, in this folder.
+# Runs an install made of published images (AD-103); the guide is README.md, in this folder.
 #   ./superbaileys.sh init [version] [name]   makes .env with new secrets; `name` for a second install on a server
 #   ./superbaileys.sh start                   starts it, or applies a changed .env
 #   ./superbaileys.sh update [version]        backs up, then moves to a newer version

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the four images of a version for installs that do not compile (AD-099): <prefix><app>:<version>
+# Builds the four images of a version for installs that do not compile (AD-103): <prefix><app>:<version>
 # for api, worker, wa-gateway and web. Nothing is pushed here: see publish.sh.
 # The code is compiled here and not in Docker: the Docker of the test runner has 1 GiB of memory (AD-091),
 # too little for the panel's build. The root Dockerfile still makes the images: its stage `build` is

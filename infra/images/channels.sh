@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prints the channels that VERSION moves, one per line (AD-099). Reads every tag name of the repository from
+# Prints the channels that VERSION moves, one per line (AD-103). Reads every tag name of the repository from
 # stdin, and the versions the channels hold now, whose tags may be gone. `stable` follows the highest version; `next` the highest of versions and release candidates, where
 # v1.3.0-rc.2 comes before v1.3.0. A rerun of an older version moves nothing, so a channel never goes back.
 set -euo pipefail

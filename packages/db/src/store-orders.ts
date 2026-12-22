@@ -320,6 +320,19 @@ const ofSale = (deal: SQL, company: SQL) => sql`
   and o.received_at >= coalesce(
     (select r.started_at from deal_sales r where r.deal_id = ${deal}), '-infinity')`;
 
+/** What the order that speaks for a sale says of its money; null when none arrived (79-store-sales). */
+export async function saleOrderState(
+  tx: Tx,
+  sale: { dealId: string; companyId: string },
+): Promise<'paid' | 'given_back' | null> {
+  const [o] = await tx.execute<{ status: string; was_paid: boolean }>(sql`
+    select o.status, o.was_paid from store_orders o
+    where ${ofSale(sql`${sale.dealId}::uuid`, sql`${sale.companyId}::uuid`)}
+    order by ${saleRank} limit 1`);
+  if (o?.status === 'paid') return 'paid';
+  return o?.status === 'canceled' && o.was_paid ? 'given_back' : null;
+}
+
 /** Whether a company has a store, which is what shows orders and their filters (criteria 20, 26). */
 export async function companyStore(tx: Tx, companyId: string): Promise<OrderPage['store']> {
   const [s] = await tx

@@ -3,7 +3,14 @@ import type { AddressInfo } from 'node:net';
 import type { StoreInfo, StoreProduct } from './contract.js';
 import { verifyMessage } from './sale.js';
 import { applyContactEvent, readFeed, type SimContact } from './sim-contacts.js';
-import { newMessage, newOrder, orderOfSale, type SimOrder, sendOrder } from './sim-orders.js';
+import {
+  newMessage,
+  newOrder,
+  newSale,
+  orderOfSale,
+  type SimOrder,
+  sendOrder,
+} from './sim-orders.js';
 import {
   applySaleEvent,
   EVENT_BODY_MAX,
@@ -13,7 +20,7 @@ import {
 } from './sim-sales.js';
 
 export { SIM_FEED_KEY, type SimContact } from './sim-contacts.js';
-export { newMessage, SIM_RECEIVE_SECRET, type SimOrder, sendOrder } from './sim-orders.js';
+export { newMessage, newSale, SIM_RECEIVE_SECRET, type SimOrder, sendOrder } from './sim-orders.js';
 
 // A simulated store (69-store-products criterion 1): it answers the store contract, so tests and
 // development never wait for a real store. `state` changes it while it runs.
@@ -143,7 +150,7 @@ async function bodyOf(req: IncomingMessage): Promise<string | null> {
 
 /**
  * `notify` is where orders are told, for development: opening a sale's link pays it, `/comprar` buys
- * on the site and `/mensagem` asks for a WhatsApp message.
+ * on the site `/mensagem` asks for a WhatsApp message and `/vender` for a sale.
  */
 export async function startSimStore(
   o: { port?: number; notify?: string | undefined } = {},
@@ -296,6 +303,26 @@ export async function startSimStore(
       const message = newMessage({ contact, ...(q.get('texto') ? { text: q.get('texto') } : {}) });
       const answer = await sendOrder(o.notify, message, { type: 'message.requested' });
       return send(200, { requestId: message.requestId, answer });
+    }
+    if (o.notify && req.method === 'GET' && path === '/vender') {
+      // `?para=<number>&nome=<name>&email=<address>`: a sale somebody registers in the store's panel;
+      // with `venda=<id>&versao=<n>` it changes that one, and with `desistir=<id>` it gives one up
+      const q = new URL(req.url ?? '', origin).searchParams;
+      const [lost, saleId] = [q.get('desistir'), q.get('venda')];
+      const asked = newSale({
+        contact: { id: null, name: q.get('nome'), whatsapp: q.get('para'), email: q.get('email') },
+        ...(saleId ? { saleId, saleVersion: Number(q.get('versao')) } : {}),
+        discountCents: Number(q.get('desconto') ?? 0),
+      });
+      const { requestId, requestedBy } = asked;
+      const answer = lost
+        ? await sendOrder(
+            o.notify,
+            { requestId, requestedBy, saleId: lost },
+            { type: 'sale.loss_requested' },
+          )
+        : await sendOrder(o.notify, asked, { type: 'sale.requested' });
+      return send(200, { requestId, answer });
     }
     if (req.headers.authorization !== `Bearer ${readKey}`) {
       return send(401, { error: 'unauthorized' });

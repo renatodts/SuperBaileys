@@ -1,7 +1,7 @@
 # The full checks, then a deploy (AD-085): a push to main goes to the dev environment, a version tag
 # (v1.2.3) to production. Pull requests use pr.yml. A manual run only tests, except on main, where it
 # also deploys dev, and with `images` it builds and installs the images of a version without publishing them.
-# A release candidate (v1.2.3-rc.1) is tested and gets images (AD-099), and is never deployed.
+# A release candidate (v1.2.3-rc.1) is tested and gets images (AD-103), and is never deployed.
 # Where jobs run (AD-091): the repository variables CI_RUNNER and DEPLOY_RUNNER name a self-hosted
 # runner, for production too; without them, GitHub's own machines. docs/self-hosted-runner.md
 name: ci
@@ -204,7 +204,7 @@ jobs:
           fi
           infra/coolify/deploy.sh
 
-  # The images of a version for installs that do not compile (AD-099), private on ghcr.io: `<app>:v1.2.3`, and
+  # The images of a version for installs that do not compile (AD-103), private on ghcr.io: `<app>:v1.2.3`, and
   # the channels `stable` and `next`. A version gets them only after production runs it, a release candidate
   # after the tests. Independent of the job `release`. It needs Docker, which the deploy runner lacks.
   images:

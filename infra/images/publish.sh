@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pushes the images that build.sh made and smoke.sh installed, then moves the channels (AD-099). Docker must
+# Pushes the images that build.sh made and smoke.sh installed, then moves the channels (AD-103). Docker must
 # be signed in to the registry. A version keeps its images for good: an image that is already there is not
 # pushed again, and one from another commit is an error. The channels move only when all four are there, the
 # api last: an install looks a channel up on the api and then asks for that exact version.

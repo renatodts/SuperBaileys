@@ -96,6 +96,6 @@ sudo rm -r /opt/superbaileys-runners /etc/systemd/system/superbaileys-runner{s.t
   jobs die first, not the owner's programs.
   `pnpm typecheck` runs two packages at a time for this reason: all at once they take almost 4 GB.
 - The 1 GiB of a job's Docker is too little to compile the panel in an image build. `infra/images/build.sh`
-  compiles in the job and only packages in Docker (AD-099).
+  compiles in the job and only packages in Docker (AD-103).
 - Disk: the runners share one file of 60 GiB. When it is full, `setup.sh` empties it.
 - Network: an address inside the local network or the VPN is blocked on purpose.

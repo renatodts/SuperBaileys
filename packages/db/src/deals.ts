@@ -498,6 +498,10 @@ async function newDealStage(tx: Tx, companyId: string, input: NewDeal) {
   return { id: first.id, name: first.name, pipelineId: p.id, pipelineName: p.name };
 }
 
+/** Where a deal that nobody placed begins: the first stage of the default funnel. */
+export const firstStage = (tx: Tx, companyId: string) =>
+  newDealStage(tx, companyId, { contactId: '', title: '' });
+
 /** `POST /deals` (criteria 7-12, 25, 26): an open deal, by default in the first stage. */
 export async function createDeal(tx: Tx, actor: Actor, input: NewDeal): Promise<DealChanged> {
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, input.contactId));

@@ -1,4 +1,4 @@
-// 79-versioned-images (AD-099): what is published for a version, which channels move, and the script that runs
+// 83-versioned-images (AD-103): what is published for a version, which channels move, and the script that runs
 // an install. `docker` is a fake on the PATH; the job `images` runs the real thing (infra/images/smoke.sh).
 import { spawnSync } from 'node:child_process';
 import {

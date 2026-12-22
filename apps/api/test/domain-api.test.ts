@@ -47,7 +47,9 @@ const net: DomainNet = {
   probe: async (domain, answer) => {
     probed.push(domain);
     await duringProbe();
-    return https === 'ok' && !answer({ agencyId: null }) && !answer({ agencyId })
+    return https === 'ok' &&
+      !answer({ agencyId: null, companyId: null }) &&
+      !answer({ agencyId, companyId: null })
       ? 'other_site'
       : https;
   },
