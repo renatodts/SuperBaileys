@@ -1384,6 +1384,10 @@ export const aiConnections = pgTable(
     monthlyAudioMinutesPerCompany: integer('monthly_audio_minutes_per_company')
       .notNull()
       .default(300),
+    /** Models a master marked as accepting images (76-ai-vision door 1, AD-096). */
+    imageModels: text('image_models').array().notNull().default(sql`'{}'::text[]`),
+    /** Models the provider itself said accept images, from its last answer (76-ai-vision door 1). */
+    knownImageModels: text('known_image_models').array().notNull().default(sql`'{}'::text[]`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1414,6 +1418,8 @@ export const aiAgents = pgTable(
       .$type<{ fields: string[]; tags: string[] }>()
       .notNull()
       .default({ fields: [], tags: [] }),
+    /** "Read images": customers' photos go to the connection's provider (76-ai-vision door 1). */
+    readImages: boolean('read_images').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

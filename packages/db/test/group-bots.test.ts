@@ -772,6 +772,48 @@ describe('S4: AI turns in a group', () => {
     const active = (await runs(c.id)).find((r) => r.participant === ANA);
     expect(active?.endReason).toBe('ai_budget');
   });
+
+  it("a photo already downloaded goes, only the participant's, and nothing waits (76-ai-vision 4)", async () => {
+    const vision = (on: boolean) =>
+      withSystem(owner.db, async (tx) => {
+        await tx.update(aiAgents).set({ readImages: on }).where(eq(aiAgents.id, id.ai));
+        await tx
+          .update(aiConnections)
+          .set({ imageModels: on ? ['m1'] : [] })
+          .where(eq(aiConnections.id, id.conn));
+      });
+    await vision(true);
+    try {
+      await setup(aiFlowId);
+      await say('@loja olha', { mentionsMe: true });
+      const image = (over: Partial<InboundMessage> = {}) =>
+        say('', { kind: 'image', text: null, ...over } as never);
+      const { e, out } = await image();
+      const other = await image(bruno);
+      const file = (waMessageId: string, media: Record<string, unknown>) =>
+        withSystem(owner.db, async (tx) => {
+          const [m] = await tx.select().from(messages).where(eq(messages.waMessageId, waMessageId));
+          await tx
+            .update(messages)
+            .set({ payload: { ...(m?.payload as object), media } })
+            .where(eq(messages.waMessageId, waMessageId));
+        });
+      await file(other.e.waMessageId, { status: 'stored', key: 'media/bruno' });
+      const photos = async () => {
+        const p = await prepareAiTurn(app.db, cipher, out.schedule.ai as AiTurnRef);
+        if (p.kind !== 'call') throw new Error(p.kind);
+        return p.call.messages.flatMap((m) => (m.image ? [m.image] : []));
+      };
+      await file(e.waMessageId, { status: 'on_demand' });
+      expect(await photos()).toEqual([]);
+      await file(e.waMessageId, { status: 'pending' });
+      expect(await photos()).toEqual([]);
+      await file(e.waMessageId, { status: 'stored', key: 'media/ana' });
+      expect(await photos()).toEqual(['media/ana']);
+    } finally {
+      await vision(false);
+    }
+  });
 });
 
 describe('S5: settings', () => {
