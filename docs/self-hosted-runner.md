@@ -80,8 +80,8 @@ sudo rm -r /opt/superbaileys-runners /etc/systemd/system/superbaileys-runners{,-
 - `sb-deploy` receives the tokens of dev and production, each limited to its own four apps, and keeps its
   home between jobs. `infra/runner/deploy-guard.sh` fails a job that is not of `main` or of a version tag
   before its first step; only steps marked `always()` or `failure()` still run. It stops mistakes, not
-  someone determined with write access: give that access only to people you would trust with production. The environment rules still decide which ref reads which token
-  ([setup](self-hosting.md#continuous-deployment-coolify)).
+  someone determined with write access: give that access only to people you would trust with production.
+  The environment rules still decide which ref reads which token ([setup](self-hosting.md#continuous-deployment-coolify)).
 
 ## When a job fails here only
 
