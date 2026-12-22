@@ -71,4 +71,12 @@ export const team = {
   noLogoTheAppNameIs: 'No logo. The app name is shown on its own.',
   uploadLogo: 'Upload logo',
   pngJpegOrWebpOfUp: 'PNG, JPEG or WebP of up to 512 KB.',
+  brandOf: 'Brand of',
+  agencyDefault: 'Agency default',
+  companyBrandNote: "Whatever this company leaves unset follows the agency's brand.",
+  agencyBrandNote:
+    'It applies to companies without a brand of their own and to people who work in more than one company.',
+  noLogoOfItsOwn: "No logo of its own. The agency's name and logo are shown.",
+  removeTheCompanyLogo: 'Remove the logo of this company?',
+  couldntLoadTheBrand: "Couldn't load the brand. Refresh the page.",
 } as const;
