@@ -30,6 +30,7 @@ import {
   getBotOnResolvePreference,
   type InboundMessage,
   ingestInbound,
+  listMessages,
   postMessage,
   releaseConversation,
   resolveConversation,
@@ -351,6 +352,38 @@ describe('S1: the bot answers, follows the menu and hands over', () => {
     expect((await runs(c.id))[0]?.endReason).toBe('human');
   });
 
+  it('an automatic reply of WhatsApp Business changes nothing for the run (67, criterion 3)', async () => {
+    await customer('oi');
+    const { out } = await customer('Obrigado pelo contato!', { fromMe: true, automatic: true });
+    expect(out.sends).toEqual([]);
+    const c = await conv();
+    expect(c).toMatchObject({ ownerType: 'bot', botHold: false });
+    expect((await runs(c.id))[0]?.endedAt).toBeNull();
+    // the flow goes on where it was
+    expect((await customer('1')).out.sends).toHaveLength(1);
+    const items = await inX((tx) => listMessages(tx, c.id));
+    expect(items.items.filter((m) => m.automatic).map((m) => m.text)).toEqual([
+      'Obrigado pelo contato!',
+    ]);
+  });
+
+  it('an automatic reply stored before the bot looks does not keep it out (67, criterion 4)', async () => {
+    const e = inbound('oi');
+    await ingestInbound(app.db, e);
+    const auto = inbound('Obrigado pelo contato!', { fromMe: true, automatic: true });
+    await ingestInbound(app.db, auto);
+    await botOnInbound(app.db, auto);
+    expect((await conv()).botHold).toBe(false);
+    expect((await botOnInbound(app.db, e)).sends).toHaveLength(1);
+  });
+
+  it('a customer message is never automatic (67, must never)', async () => {
+    const { e } = await customer('oi', { automatic: true });
+    const c = await conv();
+    const m = (await timeline(c.id)).find((x) => x.waMessageId === e.waMessageId);
+    expect(m?.payload).not.toHaveProperty('automatic');
+  });
+
   it('a phone message in a waiting conversation keeps the bot out (break H1)', async () => {
     const e = inbound('oi', { fromMe: false });
     await ingestInbound(app.db, e); // stored, bot not called yet
@@ -637,6 +670,12 @@ describe('S3: entry modes and the re-entry window', () => {
       conversationId: c.id,
       messageId: out.schedule.timeout?.messageId ?? '',
     };
+    // nobody typed an automatic reply (67-automatic-replies criterion 4)
+    await customer('Obrigado pelo contato!', {
+      fromMe: true,
+      automatic: true,
+      timestamp: Math.floor(Date.now() / 1000) + 1,
+    });
     const fired = await botOnTimeout(app.db, ref);
     expect(fired.sends).toHaveLength(1);
     expect(await conv()).toMatchObject({ ownerType: 'bot' });

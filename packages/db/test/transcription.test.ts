@@ -700,6 +700,35 @@ describe('the timeline and the bot wait (criteria 5, 6, 16, 19, 23)', () => {
     const wait = (now?: Date) =>
       inX((tx) => audioNotReady(tx, id.x, pending.m.conversationId, now));
     expect(await wait()).toBe(true);
+    // the Business app's greeting after the audio answers nothing (67-automatic-replies criterion 5)
+    const [greeting] = await withSystem(owner.db, (tx) =>
+      tx
+        .insert(messages)
+        .values({
+          agencyId: pending.m.agencyId,
+          companyId: pending.m.companyId,
+          conversationId: pending.m.conversationId,
+          waNumberId: pending.m.waNumberId,
+          direction: 'out',
+          authorType: 'phone',
+          kind: 'text',
+          text: 'Obrigado pelo contato!',
+          payload: { automatic: true },
+          createdAt: new Date(pending.m.createdAt.getTime() + 1),
+        })
+        .returning(),
+    );
+    expect(await wait()).toBe(true);
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(messages)
+        .set({ payload: {} })
+        .where(eq(messages.id, greeting?.id as string)),
+    );
+    expect(await wait()).toBe(false);
+    await withSystem(owner.db, (tx) =>
+      tx.delete(messages).where(eq(messages.id, greeting?.id as string)),
+    );
     expect(await wait(new Date(Date.now() + 31_000))).toBe(false);
     await enable(false);
     expect(await wait()).toBe(false);
