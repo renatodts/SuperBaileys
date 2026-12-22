@@ -10,7 +10,6 @@ import {
   type DealData,
   ERR_ARGS,
   foldName,
-  hasDealData,
   parseMoney,
   type RunState,
   shownText,

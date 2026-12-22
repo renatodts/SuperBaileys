@@ -307,9 +307,6 @@ const auditOf = (dealId: string, action: string) =>
       .where(and(eq(auditLog.targetId, dealId), eq(auditLog.action, action)))
       .orderBy(asc(auditLog.createdAt), asc(auditLog.id)),
   );
-const fieldId = async (key: string) =>
-  (await inX((tx) => tx.query.dealFields.findMany())).find((f) => f.key === key)?.id as string;
-
 /** One deal of the step, and what the history says of it. */
 async function born(over: Record<string, unknown>) {
   await setFlow(flowOf({ neg: deal({ ...over, next: 'q' }), q: ask }));
