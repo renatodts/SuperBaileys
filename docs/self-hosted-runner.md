@@ -89,5 +89,6 @@ sudo rm -r /opt/superbaileys-runners /etc/systemd/system/superbaileys-runners{,-
 - Memory: over its limit a process of the job is killed (`sudo journalctl -k` on the PC says `oom-kill`).
   The PC may hold runners of other projects: together they can ask for more memory than it has. Then the
   jobs die first, not the owner's programs.
+  `pnpm typecheck` runs two packages at a time for this reason: all at once they take almost the 4 GB.
 - Disk: the runners share one file of 60 GiB. When it is full, `setup.sh` empties it.
 - Network: an address inside the local network or the VPN is blocked on purpose.
