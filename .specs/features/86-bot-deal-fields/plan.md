@@ -11,18 +11,18 @@ from the flow's variables and received data, or found by the AI; and picks, on e
 
 ## Must never
 
-| Must never                                                              | Mechanism                                                                                                                             | Criterion |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| A deal is lost, or the customer gets no answer, because of a bad datum  | in the step each datum is read apart: what does not fit is left out with a note in the history, and the deal and the flow go on       | 4         |
-| A deal goes to someone outside the company                              | the owner is read from `listCompanyAssignees` of the run's company, at the save of the flow and again when the deal is written        | 3, 5      |
-| The AI takes a deal from a colleague                                    | `mover_negocio` refuses an owner on a deal that has another one; nothing is written                                                   | 11        |
-| The AI writes over what a person wrote without having read it           | a filled date or field changes only when it still is what the AI read in this turn, compared under the deal's lock; else the tool answers what is there | 11, 13    |
-| A deal's data reach the web search provider                             | the values of the contact's open deals join `privacyOf`'s list, which `buscar_na_web` refuses                                         | 12        |
-| People's e-mails reach the model or another attendant                   | the match by e-mail is a query of `readDealData` alone; `listCompanyAssignees` keeps giving names                                     | 4, 6      |
-| An agent of today starts to write, or to read, more than it did         | nothing is picked by default: with no pick, the two tools and `ler_contato` are byte for byte the same                                | 8         |
-| The purchase link of a sale reaches the model through a deal field      | `hideSaleLinks` on every deal value `ler_contato` answers; the run's actions and the history name fields, never their values          | 12        |
+| Must never                                                              | Mechanism                                                                                                                                                                  | Criterion |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| A deal is lost, or the customer gets no answer, because of a bad datum  | in the step each datum is read apart: what does not fit is left out with a note in the history, and the deal and the flow go on                                            | 4         |
+| A deal goes to someone outside the company                              | the owner is read from `listCompanyAssignees` of the run's company, at the save of the flow and again when the deal is written                                             | 3, 5      |
+| The AI takes a deal from a colleague                                    | `mover_negocio` refuses an owner on a deal that has another one; nothing is written                                                                                        | 11        |
+| The AI writes over what a person wrote without having read it           | a filled date or field changes only when it still is what the AI read in this turn, compared under the deal's lock; else the tool answers what is there                    | 11, 13    |
+| A deal's data reach the web search provider                             | the values of the contact's open deals join `privacyOf`'s list, which `buscar_na_web` refuses                                                                              | 12        |
+| People's e-mails reach the model or another attendant                   | the match by e-mail is a query of `readDealData` alone; `listCompanyAssignees` keeps giving names                                                                          | 4, 6      |
+| An agent of today starts to write, or to read, more than it did         | nothing is picked by default: with no pick, the two tools and `ler_contato` are byte for byte the same                                                                     | 8         |
+| The purchase link of a sale reaches the model through a deal field      | `hideSaleLinks` on every deal value `ler_contato` answers; the run's actions and the history name fields, never their values                                               | 12        |
 | A value of a deleted field stays in a deal, or a save deadlocks with it | every path that writes fields holds the company's lock of deal fields, tried for up to a second and never waited for in line; without it the fields stay out with the note | 14        |
-| An old worker refuses a whole flow                                      | the api refuses to save a step with the new keys until the worker running says it reads them                                          | 17        |
+| An old worker refuses a whole flow                                      | the api refuses to save a step with the new keys until the worker running says it reads them                                                                               | 17        |
 
 ## External behavior
 
@@ -53,28 +53,28 @@ flowchart LR
 
 **Changes underneath**
 
-| Front       | What changes                                                                                                                                         |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| domain      | a bot's deal may have an owner (AD-073 said none)                                                                                                    |
-| stored data | flow JSON and `ai_agents.crm`, both additive; no migration                                                                                           |
-| readers     | history line, test chat, deal history, `ler_contato`                                                                                                 |
+| Front       | What changes                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| domain      | a bot's deal may have an owner (AD-073 said none)                                                                                                      |
+| stored data | flow JSON and `ai_agents.crm`, both additive; no migration                                                                                             |
+| readers     | history line, test chat, deal history, `ler_contato`                                                                                                   |
 | shared code | `insertBotDeal` (step, AI tool), `dealToolSpec`, `toolArgs`, `livePicks`, `checkAgentTools`, `lockForWrites`, `deleteField`, builder catalog and draft |
 
 ## Surface
 
-| Route                              | In                                                 | Out                                                    | Status                                                                     | Who           |
-| ---------------------------------- | -------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------- | ------------- |
-| `POST`, `PATCH` of flows           | the `deal` step's new keys                         |                                                        | 422 `invalid_flow` with `missing_owner`, `missing_field`, `invalid_deal_step` | company admin |
-| `PATCH /ai-agents/:id`             | `crm.dealFields?: string[]`; absent keeps what is stored | `crm.dealFields`                                   | 400 `invalid_crm`                                                          | company admin |
-| `POST` simulate routes             |                                                    | `deals[]` adds `owner?`, `closeOn?`, `fields?: [{label, value}]` | as today                                                           | company admin |
+| Route                    | In                                                       | Out                                                              | Status                                                                        | Who           |
+| ------------------------ | -------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------- |
+| `POST`, `PATCH` of flows | the `deal` step's new keys                               |                                                                  | 422 `invalid_flow` with `missing_owner`, `missing_field`, `invalid_deal_step` | company admin |
+| `PATCH /ai-agents/:id`   | `crm.dealFields?: string[]`; absent keeps what is stored | `crm.dealFields`                                                 | 400 `invalid_crm`                                                             | company admin |
+| `POST` simulate routes   |                                                          | `deals[]` adds `owner?`, `closeOn?`, `fields?: [{label, value}]` | as today                                                                      | company admin |
 
 ## Landing
 
-| One-way door     | Literal shape                                                                                                                                                                                                        | Alternative rejected                                                                                   |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| 1. Step          | `owner?: {from:'user', id} \| Fill`, `closeOn?: {from:'days', days} \| Fill`, `fields?: {key, fill: Fill}[]`, `Fill` as in AD-073; flow version stays 2                                                                | a version 3: every reader would branch, and nothing written before changes                             |
-| 2. Agent's picks | `ai_agents.crm.dealFields: string[]`: `$owner`, `$closeOn` or a key of `deal_fields` (a key never starts with `$`)                                                                                                     | a new column: a migration for what `crm` already holds                                                 |
-| 3. Tool arguments | `responsavel`, `previsao`, `campo_<key>` in `criar_negocio`, `mover_negocio` and the fill's tool                                                                                                                       | a nested object: `toolArgs` and the pending turn hold texts                                            |
+| One-way door      | Literal shape                                                                                                                                           | Alternative rejected                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| 1. Step           | `owner?: {from:'user', id} \| Fill`, `closeOn?: {from:'days', days} \| Fill`, `fields?: {key, fill: Fill}[]`, `Fill` as in AD-073; flow version stays 2 | a version 3: every reader would branch, and nothing written before changes |
+| 2. Agent's picks  | `ai_agents.crm.dealFields: string[]`: `$owner`, `$closeOn` or a key of `deal_fields` (a key never starts with `$`)                                      | a new column: a migration for what `crm` already holds                     |
+| 3. Tool arguments | `responsavel`, `previsao`, `campo_<key>` in `criar_negocio`, `mover_negocio` and the fill's tool                                                        | a nested object: `toolArgs` and the pending turn hold texts                |
 
 ## Delivery
 
@@ -128,29 +128,29 @@ Here the worker announces in Redis, for 90 seconds and again every 30, the step 
 
 ## Out of scope
 
-| Excluded                                             | Why                                                     |
-| ---------------------------------------------------- | ------------------------------------------------------- |
-| choosing funnel or stage                             | exists (AD-082)                                         |
-| a block that changes an existing deal                | not in the item                                         |
+| Excluded                                               | Why                                                   |
+| ------------------------------------------------------ | ----------------------------------------------------- |
+| choosing funnel or stage                               | exists (AD-082)                                       |
+| a block that changes an existing deal                  | not in the item                                       |
 | round-robin of owners, products of the store on a deal | not in the item                                       |
-| the deal page                                        | another thread is rebuilding it                         |
-| emptying a datum by a bot or the AI                  | the contact's fields are never emptied by them either   |
+| the deal page                                          | another thread is rebuilding it                       |
+| emptying a datum by a bot or the AI                    | the contact's fields are never emptied by them either |
 
 ## Side effects
 
-| Item              | Applies? | Where                                                                                      |
-| ----------------- | -------- | ------------------------------------------------------------------------------------------ |
-| Audit sentence    | existing | `deal.create` with `fields`, `deal.update`                                                 |
-| Tenant isolation  | yes      | 3, 5, 9: another company's person and field                                                |
-| Access            | existing | the editor and the agent's page are for admins                                             |
-| Error texts       | yes      | `missing_owner`; `missing_field` exists                                                    |
-| Realtime          | yes      | 15                                                                                         |
-| Migration         | no       | additive JSON                                                                              |
-| Screen or control | yes      | 1, 7, 8 at both sizes                                                                      |
-| Copy              | yes      | both catalogs; what the model reads is Portuguese                                          |
-| Contact data      | yes      | `deals.custom_fields` already in the `lgpd` item; the event holds names of fields only      |
-| Logs              | no       | nothing new is logged                                                                      |
-| Decisions         | yes      | one AD                                                                                     |
+| Item              | Applies? | Where                                                                                  |
+| ----------------- | -------- | -------------------------------------------------------------------------------------- |
+| Audit sentence    | existing | `deal.create` with `fields`, `deal.update`                                             |
+| Tenant isolation  | yes      | 3, 5, 9: another company's person and field                                            |
+| Access            | existing | the editor and the agent's page are for admins                                         |
+| Error texts       | yes      | `missing_owner`; `missing_field` exists                                                |
+| Realtime          | yes      | 15                                                                                     |
+| Migration         | no       | additive JSON                                                                          |
+| Screen or control | yes      | 1, 7, 8 at both sizes                                                                  |
+| Copy              | yes      | both catalogs; what the model reads is Portuguese                                      |
+| Contact data      | yes      | `deals.custom_fields` already in the `lgpd` item; the event holds names of fields only |
+| Logs              | no       | nothing new is logged                                                                  |
+| Decisions         | yes      | one AD                                                                                 |
 
 ## Assumptions
 
@@ -180,3 +180,7 @@ matching with no source (4).
 
 - backlog item `negocio-ia-campos` with its Ingest note (2026-12-22) - binding - scope
 - `.specs/STATE.md` AD-029, AD-038, AD-072, AD-073, AD-082, AD-089, AD-104 - binding
+
+**Review:** sent at the commit "docs: AD-105"
+
+**Docs check:** user guide, architecture, decisions, AGENTS of api, bot-engine, db, shared and e2e - the block, "Deal data", the reading of a deal's data and the worker's announcement added; README and self-hosting had nothing false.
