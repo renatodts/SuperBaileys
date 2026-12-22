@@ -125,15 +125,17 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
     // the deal page: its funnel, every stage by funnel, and the date (criteria 6, 7, 9)
     await card.getByRole('link').click();
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
-    await expect(page.locator('.deal-facts')).toContainText('Pós-venda');
+    await expect(page.locator('.deal-data')).toContainText('Pós-venda');
     const stage = page.getByRole('combobox', { name: 'Etapa' });
     await expect(stage.locator('optgroup')).toHaveCount(2);
     const first = stage.locator('optgroup').first().locator('option').first();
     await stage.selectOption((await first.getAttribute('value')) as string);
     await expect(page.locator('.activity')).toContainText('(funil Pós-venda) para');
-    await expect(page.locator('.deal-facts')).not.toContainText('Pós-venda');
-    await page.getByLabel('Previsão de fechamento').fill('');
-    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(page.locator('.deal-data')).not.toContainText('Pós-venda');
+    await page.getByRole('button', { name: 'Editar', exact: true }).click();
+    const data = page.getByRole('dialog', { name: 'Editar dados' });
+    await data.getByLabel('Previsão de fechamento').fill('');
+    await data.getByRole('button', { name: 'Salvar', exact: true }).click();
     await expect(page.locator('.activity')).toContainText(
       'previsão de fechamento de 29/02/2020 para vazio',
     );
@@ -321,10 +323,10 @@ test('deal fields: created in Sales, filled on the deal, apart from the contact 
     const size = page.viewportSize() ?? { width: 1280, height: 800 };
     for (const width of [size.width, 1100, 800]) {
       await page.setViewportSize({ width, height: size.height });
-      const names = page.locator('.deal-facts dt');
-      const values = page.locator('.deal-facts dd');
-      await expect(names).toHaveText(['Contato', 'Conversa', 'Valor', 'Criado em']);
-      for (let i = 0; i < 4; i++) {
+      const names = page.locator('.deal-data dt');
+      const values = page.locator('.deal-data dd');
+      await expect(names).toHaveText(['Mensalidade', 'Previsão de fechamento', 'Responsável']);
+      for (let i = 0; i < 3; i++) {
         const name = await names.nth(i).boundingBox();
         const value = await values.nth(i).boundingBox();
         expect(value?.x, `${i} at ${width}`).toBe(name?.x);
@@ -334,14 +336,33 @@ test('deal fields: created in Sales, filled on the deal, apart from the contact 
       }
     }
     await page.setViewportSize(size);
-    const fields = page.getByRole('region', { name: 'Campos do negócio' });
-    await fields.getByRole('button', { name: 'Editar campos' }).click();
-    await fields.getByLabel('Mensalidade').fill('muito');
-    await fields.getByRole('button', { name: 'Salvar campos' }).click();
-    await expect(fields.getByText('Valor inválido em Mensalidade.')).toBeVisible();
-    await fields.getByLabel('Mensalidade').fill('1.234,50');
-    await fields.getByRole('button', { name: 'Salvar campos' }).click();
-    await expect(fields.locator('dd')).toHaveText(/R\$\s1\.234,50/);
+    // everything of the deal in one dialog and one save (85-deal-page criterion 9)
+    await page.getByRole('button', { name: 'Editar', exact: true }).click();
+    const data = page.getByRole('dialog', { name: 'Editar dados' });
+    await data.getByLabel('Mensalidade').fill('muito');
+    await data.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(data.getByRole('alert')).toContainText('Mensalidade');
+    await data.getByLabel('Mensalidade').fill('1.234,50');
+    await data.getByLabel('Valor').fill('2.500');
+    // a change made elsewhere never touches what is being typed, and is not undone by the save
+    const other = await page.request.patch(`/api/deals/${deal.id}`, {
+      headers: CSRF,
+      data: { title: `${tag} outro título` },
+    });
+    expect(other.status()).toBe(200);
+    await expect(page.locator('h1')).toHaveText(`${tag} outro título`);
+    await expect(data.getByLabel('Mensalidade')).toHaveValue('1.234,50');
+    await page.keyboard.press('Escape');
+    const discard = page.getByRole('dialog', { name: 'Descartar' });
+    await discard.getByRole('button', { name: 'Continuar editando' }).click();
+    await fits(page);
+    await page.screenshot({ path: test.info().outputPath('data.png') });
+    await data.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(data).toHaveCount(0);
+    await expect(page.locator('.deal-data dd').first()).toHaveText(/R\$\s1\.234,50/);
+    await expect(page.locator('.deal-worth')).toHaveText(/R\$\s2\.500,00/);
+    await expect(page.locator('h1')).toHaveText(`${tag} outro título`);
+    await page.screenshot({ path: test.info().outputPath('no-store.png'), fullPage: true });
     await expect(page.locator('.activity')).toContainText('alterou o campo "Mensalidade"');
 
     // the deletion says how many deals hold a value (criterion 14)

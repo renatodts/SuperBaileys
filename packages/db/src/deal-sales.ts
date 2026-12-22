@@ -6,7 +6,14 @@ import type { AiActor } from './ai.js';
 import type { Db, Tx } from './client.js';
 import { assertMember } from './contacts.js';
 import { currentSale, saleValue } from './deal-terms.js';
-import { type Actor, InboxError, type PostResult, postMessage } from './inbox.js';
+import {
+  type Actor,
+  canAct,
+  InboxError,
+  ownerName,
+  type PostResult,
+  postMessage,
+} from './inbox.js';
 import type { DealChanged } from './pipelines.js';
 import {
   auditLog,
@@ -558,9 +565,22 @@ export interface DealSaleView {
   answeredAt: string | null;
   can: { renew: boolean; retry: boolean; refresh: boolean };
   /** Who the link goes to; `conversationId` null when there is no conversation with them. */
-  to: { name: string | null; phone: string | null; conversationId: string | null };
+  to: {
+    name: string | null;
+    phone: string | null;
+    conversationId: string | null;
+    /** Somebody else answers that conversation, so this person cannot send the link (85-deal-page). */
+    heldBy: string | null;
+  };
   /** Who sent the link last; `store` when it was somebody in the store's panel (81-store-link-sent). */
-  sent: { by: string; at: string; conversationId: string | null; store: boolean } | null;
+  sent: {
+    by: string;
+    at: string;
+    conversationId: string | null;
+    store: boolean;
+    /** Before the link was renewed or the deal won again: the customer should hear of it (85-deal-page). */
+    old: boolean;
+  } | null;
   /** Who in the store's panel asked for the sale, and who gave it up (79-store-sales criterion 10). */
   asked: { created: string | null; lost: string | null };
 }
@@ -597,13 +617,18 @@ const expired = (r: SaleRow) =>
   r.orderNumber === null;
 
 /** The one-to-one conversation of the deal, or the contact's latest one (criterion 24). */
-async function conversationOf(tx: Tx, d: typeof deals.$inferSelect): Promise<string | null> {
+async function conversationOf(tx: Tx, d: typeof deals.$inferSelect) {
   const rows = await tx
-    .select({ id: conversations.id })
+    .select({
+      id: conversations.id,
+      status: conversations.status,
+      ownerType: conversations.ownerType,
+      ownerUserId: conversations.ownerUserId,
+    })
     .from(conversations)
     .where(eq(conversations.contactId, d.contactId))
     .orderBy(desc(conversations.lastMessageAt), desc(conversations.id));
-  return (rows.find((r) => r.id === d.conversationId) ?? rows[0])?.id ?? null;
+  return rows.find((r) => r.id === d.conversationId) ?? rows[0] ?? null;
 }
 
 /** `data.items.2.variantId` -> the third product. */
@@ -615,7 +640,10 @@ async function productAt(tx: Tx, r: SaleRow): Promise<string | null> {
 }
 
 /** The last send of the link that did not fail, from here or from the store's panel (81-store-link-sent). */
-async function lastSend(tx: Tx, d: typeof deals.$inferSelect): Promise<DealSaleView['sent']> {
+async function lastSend(
+  tx: Tx,
+  d: typeof deals.$inferSelect,
+): Promise<Omit<NonNullable<DealSaleView['sent']>, 'old'> | null> {
   const [ours] = await tx
     .select({ by: auditLog.actorName, at: auditLog.createdAt, detail: auditLog.detail })
     .from(auditLog)
@@ -682,6 +710,10 @@ export async function dealSale(
     .where(eq(stores.id, r.storeId));
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, d.contactId));
   const sent = await lastSend(tx, d);
+  const news = Math.max(r.renewedAt?.getTime() ?? 0, d.closedAt?.getTime() ?? 0);
+  const chat = await conversationOf(tx, d);
+  const role = actor.roleIn(d.companyId);
+  const held = !!chat && !!role && !canAct(chat, actor.id, role).reply;
   const asked = await tx
     .select({ kind: storeRequests.kind, by: storeRequests.requestedBy })
     .from(storeRequests)
@@ -696,8 +728,8 @@ export async function dealSale(
     );
   const askedTo = (kind: string) => asked.find((a) => a.kind === kind)?.by ?? null;
   // a sale the store was never asked about waits like the others while the store is held (19)
-  const held = !settledOf(r) && !!s?.holdUntil && s.holdUntil > new Date();
-  const code = r.code ?? (held ? (s?.holdCode ?? null) : null);
+  const waits = !settledOf(r) && !!s?.holdUntil && s.holdUntil > new Date();
+  const code = r.code ?? (waits ? (s?.holdCode ?? null) : null);
   const status: SaleStatus = refusedOf(r)
     ? 'refused'
     : settledOf(r) || (answered(r) && !code)
@@ -737,9 +769,10 @@ export async function dealSale(
       // what the panel calls the contact: this is for the attendant, not for the customer
       name: c?.name ?? null,
       phone: c?.phone ?? null,
-      conversationId: await conversationOf(tx, d),
+      conversationId: chat?.id ?? null,
+      heldBy: held && chat ? ((await ownerName(tx, chat.ownerUserId)) ?? '') : null,
     },
-    sent,
+    sent: sent && { ...sent, old: Date.parse(sent.at) < news },
   };
 }
 
@@ -843,7 +876,7 @@ export async function sendSaleLink(
   const r = await currentSale(tx, dealId);
   const link = r && d.status === 'won' && usable(r) && r.link && openLink(cipher, dealId, r.link);
   if (!link) throw new InboxError(409, 'no_link');
-  const conversationId = before?.conversationId ?? (await conversationOf(tx, d));
+  const conversationId = before?.conversationId ?? (await conversationOf(tx, d))?.id;
   if (!conversationId) throw new InboxError(409, 'no_conversation');
   const post = await postMessage(tx, conversationId, actor, {
     text: saleLinkText(link),

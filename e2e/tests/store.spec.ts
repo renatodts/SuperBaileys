@@ -37,6 +37,15 @@ async function fits(page: Page) {
   expect(over).toBeLessThanOrEqual(0);
 }
 
+/** The page scrolls inside its frame: a tall window shows all of it. */
+async function shot(page: Page, name: string) {
+  const size = page.viewportSize();
+  if (!size) return;
+  await page.setViewportSize({ ...size, height: 1500 });
+  await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
+  await page.setViewportSize(size);
+}
+
 async function turnOff(page: Page, companyId: string) {
   const r = await page.request.get(`/api/stores?companyId=${companyId}`);
   const { store } = (await r.json()) as { store: { id: string } | null };
@@ -128,7 +137,7 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     await page.goto(`/sales/${deal.id}`);
     const section = page.getByRole('region', { name: 'Produtos' });
     await section.getByRole('button', { name: 'Escolher produtos' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Escolher produtos' });
+    const dialog = page.getByRole('dialog', { name: 'Produtos e valores' });
     await expect(dialog.getByRole('listitem')).toHaveCount(4);
     await expect(dialog.getByText('Boné')).toHaveCount(0);
     await expect(dialog.getByRole('button', { name: 'Adicionar Agenda (Azul)' })).toBeDisabled();
@@ -161,8 +170,12 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     await dialog.getByRole('button', { name: 'Salvar' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(section.getByRole('listitem')).toHaveCount(3);
-    await expect(page.locator('.deal-facts')).toContainText(money('288,00'));
-    await expect(page.getByRole('textbox', { name: 'Valor' })).not.toBeEditable();
+    await expect(page.locator('.deal-worth')).toContainText(money('288,00'));
+    await page.getByRole('button', { name: 'Editar', exact: true }).click();
+    const data = page.getByRole('dialog', { name: 'Editar dados' });
+    await expect(data.getByLabel('Título')).toBeVisible();
+    await expect(data.getByRole('textbox', { name: 'Valor' })).toHaveCount(0);
+    await data.getByRole('button', { name: 'Cancelar' }).click();
     await expect(page.locator('.activity')).toContainText('mudou os produtos: ');
 
     // another day: what changed in the store is marked, and updated on request (criterion 20)
@@ -174,7 +187,7 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     await expect(section.getByText('Só resta 1')).toBeVisible();
     await fits(page);
     await section.getByRole('button', { name: 'Atualizar preços' }).click();
-    await expect(page.locator('.deal-facts')).toContainText(money('303,00'));
+    await expect(page.locator('.deal-worth')).toContainText(money('303,00'));
     await expect(section.getByText(/Agora R\$/)).toHaveCount(0);
 
     // the store is read once for the page, not again when the deal changes elsewhere (criterion 20)
@@ -188,7 +201,7 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     expect(sim.requests.length).toBe(reads);
 
     // somebody takes a product out while the dialog is open: what was picked stays (criterion 16)
-    await section.getByRole('button', { name: 'Escolher produtos' }).click();
+    await section.getByRole('button', { name: 'Mudar produtos e valores' }).click();
     await dialog.getByRole('button', { name: 'Adicionar Camiseta básica (M)' }).click();
     const { products } = (await (await page.request.get(`/api/deals/${deal.id}`)).json()) as {
       products: { items: { variantId: string; quantity: number; priceCents: number }[] };
@@ -209,25 +222,31 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     await expect(dialog.getByLabel('Quantidade de Caneca de cerâmica (300 ml)')).toHaveValue('2');
     await dialog.getByRole('button', { name: 'Salvar' }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.locator('.deal-facts')).toContainText(money('313,00'));
+    await expect(page.locator('.deal-worth')).toContainText(money('313,00'));
 
     // the store is down: the deal stays, says why, and products can still go (criteria 17, 20)
     sim.state.fault = 503;
     await page.reload();
     await expect(section.getByText(/A loja está com problemas/)).toBeVisible();
     await expect(section.getByRole('listitem')).toHaveCount(4);
-    await section.getByRole('button', { name: 'Escolher produtos' }).click();
+    await section.getByRole('button', { name: 'Mudar produtos e valores' }).click();
     await expect(dialog.getByText(/Ainda dá para tirar produtos/)).toBeVisible();
     await dialog.getByRole('button', { name: 'Um a menos de Camiseta básica (G)' }).click();
     await dialog.getByRole('button', { name: 'Remover Camiseta básica (G)' }).click();
     await dialog.getByRole('button', { name: 'Salvar' }).click();
     await expect(section.getByRole('listitem')).toHaveCount(3);
-    await expect(page.locator('.deal-facts')).toContainText(money('175,00'));
+    await expect(page.locator('.deal-worth')).toContainText(money('175,00'));
 
     // a won deal keeps them and does not change them (criterion 19)
-    await page.getByRole('button', { name: 'Ganho', exact: true }).click();
+    await page.getByRole('button', { name: 'Fechar venda', exact: true }).click();
     await expect(section.getByText('Reabra o negócio para mudar os produtos.')).toBeVisible();
-    await expect(section.getByRole('button', { name: 'Escolher produtos' })).toHaveCount(0);
+    // the store is still on: only the amounts may change, also while it is down (85-deal-page)
+    await section.getByRole('button', { name: 'Mudar produtos e valores' }).click();
+    await expect(dialog.getByLabel('Desconto')).toBeVisible();
+    await expect(dialog.getByRole('listitem')).toHaveCount(0);
+    await dialog.getByLabel('Desconto').fill('5');
+    await dialog.getByRole('button', { name: 'Salvar' }).click();
+    await expect(page.locator('.deal-worth')).toContainText(money('170,00'));
   } finally {
     await turnOff(page, otherCompanyId);
     await page.request.delete(`/api/deals/${deal.id}`, { headers: CSRF });
@@ -238,6 +257,7 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
 test('win a deal, get its purchase link from the store and send it (70-store-sale-link)', async ({
   page,
 }) => {
+  test.slow();
   await login(page);
   const s = seeded();
   const { companyId } = s;
@@ -273,9 +293,9 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     contactId,
     title: `Link ${project}`,
   });
-  const facts = page.locator('.deal-facts');
+  const facts = page.locator('.deal-worth');
   const products = page.getByRole('region', { name: 'Produtos' });
-  const section = page.getByRole('region', { name: 'Loja', exact: true });
+  const section = page.getByRole('region', { name: 'Próximo passo' });
   try {
     // the company turns the sending on and says who may do what (criteria 1, 4)
     await page.goto(`/sales/store?companyId=${companyId}`);
@@ -298,12 +318,9 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     // discount, shipping and money received make one amount (criteria 5, 6)
     await page.goto(`/sales/${deal.id}`);
     await products.getByRole('button', { name: 'Escolher produtos' }).click();
-    const picker = page.getByRole('dialog', { name: 'Escolher produtos' });
+    const picker = page.getByRole('dialog', { name: 'Produtos e valores' });
     await picker.getByRole('button', { name: 'Adicionar Caneca de cerâmica (300 ml)' }).click();
-    await picker.getByRole('button', { name: 'Salvar' }).click();
-    await expect(picker).toHaveCount(0);
-    await products.getByRole('button', { name: 'Desconto, frete e pagamento' }).click();
-    const terms = page.getByRole('dialog', { name: 'Desconto, frete e pagamento' });
+    const terms = picker;
     await terms.getByLabel('Desconto').fill('40');
     await terms.getByRole('button', { name: 'Salvar' }).click();
     await expect(terms.getByRole('alert')).toContainText('O desconto vai até');
@@ -325,17 +342,19 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     const mug = sim.state.products.find((p) => p.name.startsWith('Caneca'));
     if (!mug) throw new Error('no mug');
     mug.priceCents = 4500;
-    const won = page.getByRole('button', { name: 'Ganho', exact: true });
+    const won = page.getByRole('button', { name: 'Fechar venda e gerar link' });
     await won.click();
-    const check = page.getByRole('dialog', { name: 'Confira antes de ganhar' });
+    const check = page.getByRole('dialog', { name: 'Confira antes de fechar' });
     await expect(check).toContainText('que cobra o preço dela');
     await check.getByRole('button', { name: 'Voltar' }).click();
     await expect(won).toBeVisible();
     await won.click();
-    await check.getByRole('button', { name: 'Ganhar mesmo assim' }).click();
+    await check.getByRole('button', { name: 'Fechar mesmo assim' }).click();
 
     // the link arrives by itself, with the store's sum (criteria 18, 19)
-    await expect(section.getByText('Esperando o cliente comprar.')).toBeVisible();
+    await expect(section.getByRole('heading', { name: 'Link pronto' })).toBeVisible();
+    // its button is gone: the focus is in the box, not lost (85-deal-page criterion 7)
+    await expect(section).toBeFocused();
     const link = section.getByLabel('Link de compra');
     await expect(link).toHaveValue(new RegExp(`/venda/${deal.id}#`));
     await expect(section.getByText(/Os produtos somam R\$\s?45,00 na loja/)).toBeVisible();
@@ -343,11 +362,16 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await fits(page);
 
     // money received is what the store charges, not what the products cost here (criterion 6)
-    await products.getByRole('button', { name: 'Desconto, frete e pagamento' }).click();
+    await products.getByRole('button', { name: 'Mudar produtos e valores' }).click();
     await terms.getByRole('switch', { name: 'Dinheiro já recebido' }).click();
     await expect(terms.getByLabel('Valor recebido')).toHaveValue('52,50');
     await expect(terms.getByText('A loja só aceita')).toHaveCount(0);
     await terms.getByRole('button', { name: 'Cancelar' }).click();
+    await page
+      .getByRole('dialog', { name: 'Descartar' })
+      .getByRole('button', { name: 'Descartar' })
+      .click();
+    await expect(terms).toHaveCount(0);
 
     // copied, and sent in one click to the contact named beside it (criteria 23, 24)
     const url = await link.inputValue();
@@ -359,9 +383,16 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await expect(section.getByText('Link copiado.')).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
     await expect(section.getByText(`Para Bruna Compra ${project}`)).toBeVisible();
-    await section.getByRole('button', { name: 'Enviar no WhatsApp' }).dblclick();
+    const send = section.getByRole('button', { name: 'Enviar no WhatsApp' });
+    await expect(send).toHaveClass(/primary/);
+    await shot(page, 'ready');
+    await send.dblclick();
     await expect(section.getByText(/Enviado por Ana em/)).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath('deal.png'), fullPage: true });
+    // sent: nothing is highlighted any more, and it can be sent again (85-deal-page criterion 5)
+    await expect(section.getByRole('heading', { name: 'Aguardando pagamento' })).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Enviar de novo' })).toBeVisible();
+    await expect(section.locator('.primary')).toHaveCount(0);
+    await shot(page, 'deal');
     await section.getByRole('link', { name: 'Abrir a conversa' }).click();
     const chat = page.getByRole('region', { name: 'Conversa', exact: true });
     await expect(chat.getByText('Aqui está o link para concluir a sua compra')).toHaveCount(1);
@@ -375,18 +406,23 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await expect(link).toHaveValue(url);
 
     // reopening breaks the link, so it asks; won again, the same link works (criterion 30)
-    await page.getByRole('button', { name: 'Reabrir', exact: true }).click();
+    // the renewed link is news again (85-deal-page criterion 5)
+    await expect(section.getByRole('button', { name: 'Enviar no WhatsApp' })).toHaveClass(
+      /primary/,
+    );
+    await page.getByRole('button', { name: 'Mais opções' }).click();
+    await page.getByRole('menuitem', { name: 'Reabrir' }).click();
     const reopen = page.getByRole('dialog', { name: 'Reabrir negócio' });
     await expect(reopen).toContainText('O link de compra do cliente deixa de funcionar.');
     await reopen.getByRole('button', { name: 'Reabrir' }).click();
     await expect(section.getByText('Cancelada na loja.')).toBeVisible();
     await won.click();
-    await check.getByRole('button', { name: 'Ganhar mesmo assim' }).click();
+    await check.getByRole('button', { name: 'Fechar mesmo assim' }).click();
     await expect(link).toHaveValue(url);
 
     // the store is down: it says so and waits, then the products changed go by themselves (14, 28)
     sim.state.saleFaults[deal.id] = 503;
-    await products.getByRole('button', { name: 'Escolher produtos' }).click();
+    await products.getByRole('button', { name: 'Mudar produtos e valores' }).click();
     await picker.getByRole('button', { name: 'Um a mais de Caneca de cerâmica (300 ml)' }).click();
     await picker.getByRole('button', { name: 'Salvar' }).click();
     await expect(section.getByText(/A loja ainda não sabe da última mudança/)).toBeVisible();
@@ -409,10 +445,11 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await expect(link).toHaveValue(url);
     sim.pay(deal.id);
     await page.reload();
-    await expect(section.getByText(/Pago\. Pedido \d+\./)).toBeVisible();
+    await expect(section.getByRole('heading', { name: /^Pedido \d+: Pago$/ })).toBeVisible();
     await expect(products.getByRole('button')).toHaveCount(0);
     await expect(products.getByText('O pedido está pago')).toBeVisible();
     await fits(page);
+    await shot(page, 'paid');
   } finally {
     await turnOff(page, companyId);
     await page.request.delete(`/api/deals/${deal.id}`, { headers: CSRF });
