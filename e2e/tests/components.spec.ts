@@ -198,8 +198,11 @@ test('reorders contact fields and edits one in the side panel (9)', async ({ pag
   if (isPhone(page)) await expect(page.getByRole('dialog', { name: 'Menu' })).toBeHidden();
   // put it back with the keyboard
   const back = section.getByRole('button', { name: `Reordenar ${start[1]}` });
-  await back.focus();
-  await page.keyboard.press('Space');
+  // the list takes no key until the drag's own save and reload are done
+  await expect(async () => {
+    await back.press('Space');
+    await expect(back).toHaveAttribute('aria-pressed', 'true', { timeout: 500 });
+  }).toPass();
   await page.keyboard.press('ArrowDown');
   const answer = page.waitForResponse(
     (r) => r.request().method() === 'PATCH' && /\/api\/custom-fields\//.test(r.url()),
