@@ -1,7 +1,7 @@
 'use client';
 
 import { Switch } from '@superbaileys/ui';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
 import type { McpServer } from '../../lib/mcp';
@@ -59,7 +59,8 @@ const errorTexts = (tr: Translate): Record<string, string> => ({
 const errorOf = (tr: Translate, err: unknown) =>
   (err instanceof ApiError && err.code && errorTexts(tr)[err.code]) || tr('common.couldntSave');
 
-type Part = 'tools' | 'search' | 'skills' | 'mcp';
+const PARTS = ['tools', 'search', 'skills', 'mcp'] as const;
+type Part = (typeof PARTS)[number];
 
 /** Platform › AI: what the installation offers to every agency, one part at a time. */
 export function PlatformAi() {
@@ -68,6 +69,18 @@ export function PlatformAi() {
   const [servers, setServers] = useState<McpServer[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [part, setPart] = useState<Part | null>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const last = useRef<Part | null>(null);
+  // the button that was pressed is gone: the focus goes to the way back, and back to the row
+  useEffect(() => {
+    if (part) back.current?.focus();
+    else if (last.current)
+      list.current
+        ?.querySelectorAll<HTMLButtonElement>('.row-open')
+        [PARTS.indexOf(last.current)]?.focus();
+    last.current = part;
+  }, [part]);
   const load = useCallback(async () => {
     try {
       const [ai, mcp] = await Promise.all([
@@ -92,13 +105,15 @@ export function PlatformAi() {
         <button
           type="button"
           className="quiet settings-back"
+          ref={back}
+          aria-label={tr('settings.backToAi')}
           onClick={() => {
             setPart(null);
             void load();
           }}
         >
           <Icon name="back" />
-          {tr('settings.backToAi')}
+          {tr('settings.ai')}
         </button>
         {part === 'tools' && <DefaultTools data={data} onSaved={setData} />}
         {part === 'search' && <WebSearch data={data} onSaved={setData} />}
@@ -118,46 +133,48 @@ export function PlatformAi() {
   const tools = defaultTools(tr);
   const forAll = tr('settings.forEveryAgency');
   return (
-    <Rows
-      label={tr('settings.ai')}
-      head={[tr('settings.tool'), tr('common.status')]}
-      empty=""
-      failed={failed && tr('admin.couldntLoadTheAiSettings')}
-      onRetry={() => void load()}
-      items={
-        data && [
-          row(
-            'tools',
-            tr('common.defaultTools'),
-            forAll,
-            tr('settings.nOfMaxOn', {
-              n: tools.filter(([id]) => !data.disabledTools.includes(id)).length,
-              max: tools.length,
-            }),
-          ),
-          row(
-            'search',
-            tr('admin.webSearch'),
-            search === 'tavily' ? 'Tavily' : search === 'searxng' ? 'SearXNG' : forAll,
-            <span className={search ? 'badge' : 'badge neutral'}>
-              {search ? tr('settings.on') : tr('settings.off')}
-            </span>,
-          ),
-          row(
-            'skills',
-            tr('admin.globalSkills'),
-            forAll,
-            tr('settings.nSkills', { n: data.skills.length }),
-          ),
-          row(
-            'mcp',
-            tr('admin.globalMcpServers'),
-            forAll,
-            servers && tr('settings.nServers', { n: servers.length }),
-          ),
-        ]
-      }
-    />
+    <div ref={list}>
+      <Rows
+        label={tr('settings.ai')}
+        head={[tr('settings.tool'), tr('common.status')]}
+        empty=""
+        failed={failed && tr('admin.couldntLoadTheAiSettings')}
+        onRetry={() => void load()}
+        items={
+          data && [
+            row(
+              'tools',
+              tr('common.defaultTools'),
+              forAll,
+              tr('settings.nOfMaxOn', {
+                n: tools.filter(([id]) => !data.disabledTools.includes(id)).length,
+                max: tools.length,
+              }),
+            ),
+            row(
+              'search',
+              tr('admin.webSearch'),
+              search === 'tavily' ? 'Tavily' : search === 'searxng' ? 'SearXNG' : forAll,
+              <span className={search ? 'badge' : 'badge neutral'}>
+                {search ? tr('settings.on') : tr('settings.off')}
+              </span>,
+            ),
+            row(
+              'skills',
+              tr('admin.globalSkills'),
+              forAll,
+              tr('settings.nSkills', { n: data.skills.length }),
+            ),
+            row(
+              'mcp',
+              tr('admin.globalMcpServers'),
+              forAll,
+              servers && tr('settings.nServers', { n: servers.length }),
+            ),
+          ]
+        }
+      />
+    </div>
   );
 }
 

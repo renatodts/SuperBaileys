@@ -1,6 +1,7 @@
 'use client';
 
 import { SidePanel, Switch } from '@superbaileys/ui';
+import { useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import {
   companiesToAdd,
@@ -81,10 +82,13 @@ function useOneTimeLink() {
 }
 
 /** The members of the page, and the panel of the one that is open. */
-function usePeople() {
+function usePeople(shown: (list: Member[]) => Member[]) {
   const tr = useT();
+  const router = useRouter();
   const { me } = useSettings();
-  const { list, failed, load } = useList<Member>('/account/members');
+  const { list: all, failed, load } = useList<Member>('/account/members');
+  // who leaves the list also closes their panel
+  const list = all && shown(all);
   const [editing, setEditing] = useState<string | null>(null);
   const current = list?.find((m) => m.id === editing) ?? null;
   const openerOf = (m: Member) => ({
@@ -105,8 +109,8 @@ function usePeople() {
           member={current}
           onChanged={() => {
             // the menu and the pickers follow the person's own access
-            if (current.id === me.user.id) window.location.reload();
-            else void load();
+            if (current.id === me.user.id) router.refresh();
+            void load();
           }}
           onClose={() => setEditing(null)}
         />
@@ -120,7 +124,7 @@ function usePeople() {
 export function Team() {
   const tr = useT();
   const { me, companyId } = useSettings();
-  const { list, failed, load, openerOf, panel } = usePeople();
+  const { list, failed, load, openerOf, panel } = usePeople((all) => peopleOf(all, companyId));
   const [inviting, setInviting] = useState(false);
   const canInvite = managedCompanies(me).length > 0;
 
@@ -146,7 +150,7 @@ export function Team() {
           onRetry={() => void load()}
           items={
             list &&
-            peopleOf(list, companyId).map((m) => ({
+            list.map((m) => ({
               id: m.id,
               name: m.name,
               sub: m.email,
@@ -165,7 +169,7 @@ export function Team() {
 /** Agency › Masters (criterion 12): who they are and who was invited to be one. */
 export function Masters() {
   const tr = useT();
-  const { list, failed, load, openerOf, panel } = usePeople();
+  const { list, failed, load, openerOf, panel } = usePeople((all) => all.filter((m) => m.master));
   const invitations = useInvitations('masters');
   const [inviting, setInviting] = useState(false);
   return (
@@ -185,15 +189,13 @@ export function Masters() {
           items={
             list &&
             invitations.items && [
-              ...list
-                .filter((m) => m.master)
-                .map((m) => ({
-                  id: m.id,
-                  name: m.name,
-                  sub: m.email,
-                  state: <span className="badge">{tr('common.active')}</span>,
-                  open: openerOf(m),
-                })),
+              ...list.map((m) => ({
+                id: m.id,
+                name: m.name,
+                sub: m.email,
+                state: <span className="badge">{tr('common.active')}</span>,
+                open: openerOf(m),
+              })),
               ...invitations.items,
             ]
           }
@@ -223,10 +225,11 @@ function PersonPanel({
   onClose: () => void;
 }) {
   const tr = useT();
-  const { me, companyId, companies } = useSettings();
+  const { me, companyId, companies, companiesFailed, reloadCompanies } = useSettings();
   const { error, busy, run } = useRunner();
   const links = useOneTimeLink();
   const [asking, setAsking] = useState<{ id: string; name: string } | 'master' | null>(null);
+  const [adding, setAdding] = useState('');
   const demoting = asking === 'master';
   const self = m.id === me.user.id;
   const here = m.companies.find((c) => c.id === companyId);
@@ -312,24 +315,42 @@ function PersonPanel({
           </select>
         </label>
       ))}
+      {companiesFailed && !companies && (
+        <p className="error" role="alert">
+          {tr('settings.couldntLoadTheList')}{' '}
+          <button type="button" onClick={() => void reloadCompanies()}>
+            {tr('common.tryAgain')}
+          </button>
+        </p>
+      )}
       {more.length > 0 && (
-        <label>
-          {tr('team.addToCompany')}
-          <select
-            value=""
-            disabled={busy}
-            onChange={(e) => void call('PUT', seat(e.target.value), { role: 'agent' })}
-          >
-            <option value="" disabled>
-              {tr('settings.choose')}
-            </option>
-            {more.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
+        <div className="field">
+          <label htmlFor="add-company">{tr('team.addToCompany')}</label>
+          <span className="with-button">
+            <select
+              id="add-company"
+              value={adding}
+              disabled={busy}
+              onChange={(e) => setAdding(e.target.value)}
+            >
+              <option value="" disabled>
+                {tr('settings.choose')}
               </option>
-            ))}
-          </select>
-        </label>
+              {more.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={busy || !more.some((c) => c.id === adding)}
+              onClick={() => void call('PUT', seat(adding), { role: 'agent' })}
+            >
+              {tr('settings.add')}
+            </button>
+          </span>
+        </div>
       )}
       <Switch
         label={tr('accounts.agencyMaster')}
@@ -499,12 +520,17 @@ function useInvitations(of: { companyId: string | null } | 'masters') {
         ),
       action:
         i.state === 'expired' ? (
-          <button type="button" onClick={() => void renew(i)}>
+          <button
+            type="button"
+            aria-label={tr('settings.newLinkFor', { email: i.email })}
+            onClick={() => void renew(i)}
+          >
             {tr('settings.newLink')}
           </button>
         ) : (
           <ConfirmButton
             label={tr('team.cancelInvitation')}
+            name={tr('settings.cancelInvitationOf', { email: i.email })}
             question={tr('team.cancelTheInvitationForEmailThe', { email: i.email })}
             onConfirm={() => revoke(i.id)}
           />

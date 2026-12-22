@@ -6,6 +6,7 @@ import type { Me } from '../../lib/types';
 import { useT } from '../i18n';
 import { NoCompany } from '../ui';
 import { Icon } from '../visual';
+import type { OneTimeLink } from './link-holder';
 
 // What the tabs of Settings share (79-settings-page): the page's state, the place of a tab's main
 // action, and the one kind of list.
@@ -20,20 +21,15 @@ export interface Company {
   linkDomain: string | null;
 }
 
-export interface OneTimeLink {
-  url: string;
-  note: string;
-  /** The same link on the company's or the agency's own domain. */
-  alt: string | null;
-}
-
 export interface SettingsView {
   me: Me;
   setMe: (me: Me) => void;
-  /** The company picked at the top; null for "All companies" and for the agency's brand. */
+  /** The company picked at the top; null for "All companies", for the agency's brand and in a category with no company. */
   companyId: string | null;
   /** Every company of the agency, archived ones too; null until read (People and Agency only). */
   companies: Company[] | null;
+  /** The list could not be read; `reloadCompanies` tries again. */
+  companiesFailed: boolean;
   reloadCompanies: () => Promise<void>;
   agencyDomain: string | null;
   /** Shows a one-time link at the top of the page until it is closed. */

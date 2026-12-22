@@ -11,7 +11,7 @@ import { AddButton, type Company, Rows, useNotice, useSettings } from './parts';
 export function Companies() {
   const tr = useT();
   const router = useRouter();
-  const { companies, reloadCompanies } = useSettings();
+  const { companies, companiesFailed, reloadCompanies } = useSettings();
   const [editing, setEditing] = useState<Company | 'new' | null>(null);
   const [notice, setNotice] = useNotice();
 
@@ -29,6 +29,8 @@ export function Companies() {
         label={tr('settings.companies')}
         head={[tr('common.company'), tr('common.status')]}
         empty={tr('team.noCompaniesYet')}
+        failed={companiesFailed && !companies && tr('settings.couldntLoadTheList')}
+        onRetry={() => void reloadCompanies()}
         items={
           companies &&
           companies.map((c) => ({

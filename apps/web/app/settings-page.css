@@ -233,6 +233,10 @@ button.danger-quiet {
   box-shadow: none;
   color: var(--muted);
 }
+/* a pressed button shrinks, and the area below would shrink away from the pointer */
+.page.settings .row-open:active {
+  transform: none;
+}
 /* the whole row opens the item, by its one button */
 .row-open::after {
   content: "";
@@ -246,6 +250,15 @@ button.danger-quiet {
   outline: 3px solid light-dark(#3274a0, #85caff);
   outline-offset: -3px;
   border-radius: 14px;
+}
+
+/* a select and the button that applies it */
+.with-button {
+  display: flex;
+  gap: 8px;
+}
+.with-button button {
+  flex: none;
 }
 
 /* Brand: the fields beside the sign-in page as it will look */

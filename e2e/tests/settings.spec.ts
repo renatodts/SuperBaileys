@@ -39,7 +39,7 @@ test('the menu opens each category, and says where the person is (1, 2, 3, 5)', 
 }) => {
   await login(page, E2E_MASTER_EMAIL);
   await page.goto('/settings');
-  await expect(page).toHaveURL(/\/settings\/people$/);
+  await expect(page).toHaveURL(/\/settings\/people(\?|$)/);
   const nav = await menu(page);
   await expect(nav.getByRole('link')).toHaveText([
     'Meu perfil',
@@ -63,7 +63,7 @@ test('the menu opens each category, and says where the person is (1, 2, 3, 5)', 
     await open.click();
   }
   await nav.getByRole('link', { name: 'Agência' }).click();
-  await expect(page).toHaveURL(/\/settings\/agency$/);
+  await expect(page).toHaveURL(/\/settings\/agency(\?|$)/);
   await expect(page.getByRole('table', { name: 'Empresas' })).toBeVisible();
 });
 
@@ -74,24 +74,24 @@ test('a category of somebody else leads out of it (2)', async ({ page }) => {
     await expect(page, section).toHaveURL('/');
   }
   await page.goto('/settings/nope');
-  await expect(page).toHaveURL(/\/settings\/people$/);
+  await expect(page).toHaveURL(/\/settings\/people(\?|$)/);
 });
 
 test('the old addresses lead to the new places (4)', async ({ page }) => {
   await login(page, E2E_MASTER_EMAIL);
   for (const [from, to] of [
-    ['/team', '/settings/people?tab=team'],
+    ['/team?tab=audit', '/settings/agency?tab=audit'],
     [`/team?tab=queues&company=${s.otherCompanyId}`, `tab=queues&company=${s.otherCompanyId}`],
     ['/team?tab=brand&company=agency', '/settings/brand?tab=brand&company=agency'],
     ['/team?tab=companies', '/settings/agency?tab=companies'],
-    ['/profile', '/settings/profile'],
+    ['/profile', '/settings/profile?tab=details'],
   ] as const) {
     await page.goto(from);
     await expect(page, from).toHaveURL((u) => u.href.endsWith(to));
   }
   await login(page, E2E_SUPER_EMAIL);
   await page.goto('/admin');
-  await expect(page).toHaveURL(/\/settings\/platform$/);
+  await expect(page).toHaveURL(/\/settings\/platform(\?|$)/);
 });
 
 test('the address keeps the tab and the company (6)', async ({ page }) => {
@@ -133,6 +133,12 @@ test("a master changes a person's roles in the panel, and links show at the top 
   // the link is shown once, so another tab does not lose it
   await expect(link).toBeVisible();
   await check(page, 'invitations');
+  // nor does another category
+  const nav = await menu(page);
+  await nav.getByRole('link', { name: 'Atendimento' }).click();
+  await expect(page.getByRole('button', { name: 'Nova fila' })).toBeVisible();
+  await expect(link).toBeVisible();
+  await expect(picker(page).locator('option:checked')).toHaveText('Outra Empresa');
   // signed out: a new person accepts it
   const guest = await playwright.request.newContext({ baseURL: new URL(page.url()).origin });
   const accepted = await guest.post(`/api/invitations/${token}/accept`, {
@@ -146,11 +152,13 @@ test("a master changes a person's roles in the panel, and links show at the top 
   const row = page.getByRole('row').filter({ hasText: email });
   await expect(row).toContainText('Atendente');
   await check(page, 'people');
-  await row.getByRole('button').click();
+  // the whole row opens it, not only the chevron
+  await row.click({ position: { x: 24, y: 24 } });
   const panel = page.getByRole('dialog', { name: `Editar Bia ${info.project.name}` });
   await panel.getByLabel('Papel em Outra Empresa').selectOption({ label: 'Admin da empresa' });
   await expect(row).toContainText('Admin da empresa');
   await panel.getByLabel('Adicionar a empresa').selectOption({ label: 'Romantize' });
+  await panel.getByRole('button', { name: 'Adicionar', exact: true }).click();
   await expect(panel.getByLabel('Papel em Romantize')).toHaveValue('agent');
   await expect(row).toContainText('2 empresas');
   await check(page, 'person');
@@ -163,6 +171,51 @@ test("a master changes a person's roles in the panel, and links show at the top 
     if (c === 'Romantize') await expect(panel.getByLabel(`Papel em ${c}`)).toHaveCount(0);
   }
   await expect(row).toHaveCount(0);
+});
+
+test('masters: invited, cancelled, made and unmade in Agency (12)', async ({ page }, info) => {
+  const email = `master-${info.project.name}-${info.retry}@e2e.test`;
+  await login(page, E2E_MASTER_EMAIL);
+  await page.goto('/settings/agency?tab=masters');
+  await page.getByRole('button', { name: 'Adicionar master' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Adicionar master' });
+  await dialog.getByLabel('E-mail').fill(email);
+  await dialog.getByRole('button', { name: 'Convidar' }).click();
+  await expect(page.locator('.once code').first()).toContainText('/invite/');
+  const row = page.getByRole('row').filter({ hasText: email });
+  await row.getByRole('button', { name: `Cancelar convite de ${email}` }).click();
+  await page.getByRole('dialog', { name: 'Cancelar convite' }).locator('button.danger').click();
+  await expect(row).toHaveCount(0);
+
+  // no company is on screen here, so the panel offers to leave none
+  await page.getByRole('button', { name: 'Editar Mara' }).click();
+  const own = page.getByRole('dialog', { name: 'Editar Mara' });
+  await expect(own.getByRole('switch', { name: 'Master da agência' })).toBeChecked();
+  await expect(own.getByRole('button', { name: 'Remover da empresa' })).toHaveCount(0);
+
+  await page.goto('/settings/people?company=all');
+  await page.getByRole('button', { name: 'Editar Ana' }).click();
+  const panel = page.getByRole('dialog', { name: 'Editar Ana' });
+  const master = panel.getByRole('switch', { name: 'Master da agência' });
+  await master.click();
+  await expect(master).toBeChecked();
+  await master.click();
+  await page
+    .getByRole('dialog', { name: 'Remover de master' })
+    .getByRole('button', { name: 'Remover' })
+    .click();
+  await expect(master).not.toBeChecked();
+  await expect(panel.getByLabel('Papel em Romantize')).toHaveValue('admin');
+});
+
+test('a list that fails says so and tries again (7)', async ({ page }) => {
+  await login(page, E2E_MASTER_EMAIL);
+  await page.route('**/api/account/companies', (route) => route.fulfill({ status: 500, json: {} }));
+  await page.goto('/settings/agency');
+  await expect(page.getByText('Não foi possível carregar a lista.')).toBeVisible();
+  await page.unroute('**/api/account/companies');
+  await page.getByRole('button', { name: 'Tentar de novo' }).click();
+  await expect(page.getByRole('table', { name: 'Empresas' })).toBeVisible();
 });
 
 test('an attendant has one page, the profile, with no menu (2, 17)', async ({ page, browser }) => {
@@ -190,7 +243,7 @@ test('an attendant has one page, the profile, with no menu (2, 17)', async ({ pa
   await own.goto('/settings/people');
   await expect(own).toHaveURL('/');
   await own.goto('/settings');
-  await expect(own).toHaveURL(/\/settings\/profile$/);
+  await expect(own).toHaveURL(/\/settings\/profile(\?|$)/);
   await expect(own.getByRole('heading', { name: 'Meu perfil' })).toBeVisible();
   await expect(own.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
   await expect(own.locator('.settings-menu, .settings-trigger')).toHaveCount(0);

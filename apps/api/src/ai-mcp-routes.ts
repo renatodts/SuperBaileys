@@ -33,7 +33,7 @@ import { actorOf, withinRate } from './ai-routes.js';
 import type { Auth } from './session.js';
 
 // MCP servers (35-mcp-servers S1, S3): a company's servers on Bots › MCPs, the instance's global
-// servers in Admin › IA, and what an agency hides. Discovery runs outside any transaction (the
+// servers in Platform › AI, and what an agency hides. Discovery runs outside any transaction (the
 // server may take 15 s), then its result is stored only if the row did not change meanwhile.
 
 /** What discovery calls; tests swap it for a local server behind no guard. */
@@ -50,7 +50,7 @@ export interface McpRouteContext {
   cipher: AuthCipher;
   /** `AI_PRIVATE_HOSTS`: refused for company servers, allowed for global ones (criteria 3, 24). */
   privateHosts: readonly string[];
-  /** Admin › IA's global servers need the owner pool; absent = no admin routes. */
+  /** Platform › AI's global servers need the owner pool; absent = no admin routes. */
   ownerDb?: Db;
   discover?: McpDiscover;
 }

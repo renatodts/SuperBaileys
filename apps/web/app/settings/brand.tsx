@@ -18,7 +18,7 @@ interface BrandingSettings {
   logoUrl: string | null;
   domain: string | null;
   /** What shows where it sets nothing: the agency's for a company, the product's for an agency. */
-  inherited: { appName: string; color: string };
+  inherited: { appName: string; color: string; logoUrl: string | null };
 }
 
 const baseOf = (companyId: string | null) =>
@@ -108,10 +108,7 @@ function BrandForm({
 
   const own = !!(settings.appName || settings.color || (companyId && settings.logoUrl));
   // name and logo go together (AD-098): a company with neither shows the agency's
-  const agencyLogo =
-    companyId && !appName.trim() && !settings.logoUrl && me.activeAgencyId
-      ? `/api/branding/logo/${me.activeAgencyId}`
-      : null;
+  const agencyLogo = appName.trim() ? null : settings.inherited.logoUrl;
   const preview: Look = {
     ...DEFAULT_BRAND,
     appName:

@@ -1,6 +1,7 @@
 'use client';
 
 import { Drawer } from '@superbaileys/ui';
+import Link from 'next/link';
 import { Fragment, useRef, useState } from 'react';
 import type { SectionId, SettingsSection } from '../../lib/settings';
 import { useT } from '../i18n';
@@ -13,10 +14,13 @@ const isWide = (s: SettingsSection) => s.id === 'agency' || s.id === 'platform';
 function Links({
   sections,
   current,
+  company,
   onCurrent,
 }: {
   sections: SettingsSection[];
   current: SectionId;
+  /** The picked company goes along to the other categories of a company. */
+  company: string | null;
   /** In the drawer, the category that is open only closes it. */
   onCurrent?: () => void;
 }) {
@@ -24,8 +28,9 @@ function Links({
   return sections.map((s) => (
     <Fragment key={s.id}>
       {s === first && <hr />}
-      <a
-        href={`/settings/${s.id}`}
+      <Link
+        prefetch={false}
+        href={`/settings/${s.id}${s.company && company ? `?company=${company}` : ''}`}
         aria-current={s.id === current ? 'page' : undefined}
         onClick={(e) => {
           if (!onCurrent || s.id !== current) return;
@@ -35,13 +40,17 @@ function Links({
       >
         <Icon name={s.icon} />
         {s.label}
-      </a>
+      </Link>
     </Fragment>
   ));
 }
 
 /** The categories beside the content (criterion 5). */
-export function SettingsMenu(props: { sections: SettingsSection[]; current: SectionId }) {
+export function SettingsMenu(props: {
+  sections: SettingsSection[];
+  current: SectionId;
+  company: string | null;
+}) {
   const tr = useT();
   return (
     <nav className="settings-menu" aria-label={tr('settings.settings')}>
@@ -55,9 +64,11 @@ export function SettingsMenu(props: { sections: SettingsSection[]; current: Sect
 export function SettingsDrawer({
   sections,
   current,
+  company,
 }: {
   sections: SettingsSection[];
   current: SettingsSection;
+  company: string | null;
 }) {
   const tr = useT();
   const [open, setOpen] = useState(false);
@@ -100,7 +111,12 @@ export function SettingsDrawer({
           </button>
         </div>
         <nav className="menu-nav" aria-label={tr('settings.settings')}>
-          <Links sections={sections} current={current.id} onCurrent={() => setOpen(false)} />
+          <Links
+            sections={sections}
+            current={current.id}
+            company={company}
+            onCurrent={() => setOpen(false)}
+          />
         </nav>
       </Drawer>
     </>
