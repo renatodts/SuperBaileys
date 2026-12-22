@@ -19,18 +19,18 @@ pairs of similar tags found by a daily job, to join or to keep apart.
 
 ## Must never
 
-| Must never                                                       | Mechanism                                                                                                                                      | Criterion |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| The AI creates a tag or puts a new one on a contact              | the tool writes only `tag_suggestions`, its contact link and an internal note; `tags` is written only by the admin's apply                     | 1, 8      |
-| A suggestion reaches the customer                                | the note is `direction = 'internal'` (AD-015); the tool's prompt line is in the internal section of the memory part                            | 1         |
-| The AI floods the timeline or the tab                            | one note per contact and name, 3 suggestions per run, 100 open names per company, discarded names stay quiet for 30 days                       | 3, 4, 5   |
+| Must never                                                       | Mechanism                                                                                                                                                   | Criterion |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| The AI creates a tag or puts a new one on a contact              | the tool writes only `tag_suggestions`, its contact link and an internal note; `tags` is written only by the admin's apply                                  | 1, 8      |
+| A suggestion reaches the customer                                | the note is `direction = 'internal'` (AD-015); the tool's prompt line is in the internal section of the memory part                                         | 1         |
+| The AI floods the timeline or the tab                            | one note per contact and name, 3 suggestions per run, 100 open names per company, discarded names stay quiet for 30 days                                    | 3, 4, 5   |
 | Personal or sensitive data becomes a tag name                    | names with an address, a link, many digits or the contact's own name are refused; the tool's text forbids sensitive and judgmental labels; an admin decides | 2         |
-| An attendant or another company reads suggestions                | the tab, the contacts filter and the export's filter ask for an admin of the suggestion's company                                              | 8         |
-| Opposite tags are offered as alike                               | negations and prefixes are never filler words; fixed table of pairs that never match                                                           | 11        |
-| A contact or company that switched auto-fill off gets suggested  | the tool is in `AUTOFILL_TOOLS`: not offered, and refused under the lock (AD-051)                                                              | 6         |
-| Joining tags loses a contact, a flow or an agent's pick          | links, flow JSON, agent picks, active runs and the builder's undo copy are repointed in one transaction before the old tag is deleted          | 13        |
-| Tags are joined without a person                                 | the job only stores pairs; joining is an admin action with a confirmation                                                                      | 11, 12    |
-| Two admins, or an admin and the AI, act at once and lose a write | one lock order for each action (Shape 3 and 6); what changed between two locks answers 409                                                      | 9, 13     |
+| An attendant or another company reads suggestions                | the tab, the contacts filter and the export's filter ask for an admin of the suggestion's company                                                           | 8         |
+| Opposite tags are offered as alike                               | negations and prefixes are never filler words; fixed table of pairs that never match                                                                        | 11        |
+| A contact or company that switched auto-fill off gets suggested  | the tool is in `AUTOFILL_TOOLS`: not offered, and refused under the lock (AD-051)                                                                           | 6         |
+| Joining tags loses a contact, a flow or an agent's pick          | links, flow JSON, agent picks, active runs and the builder's undo copy are repointed in one transaction before the old tag is deleted                       | 13        |
+| Tags are joined without a person                                 | the job only stores pairs; joining is an admin action with a confirmation                                                                                   | 11, 12    |
+| Two admins, or an admin and the AI, act at once and lose a write | one lock order for each action (Shape 3 and 6); what changed between two locks answers 409                                                                  | 9, 13     |
 
 ## External behavior
 
@@ -54,34 +54,34 @@ None new.
 
 **Changes underneath**
 
-| Front       | What changes                                                                                                                      |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| stored data | three new tables; nothing existing changes shape                                                                                  |
+| Front       | What changes                                                                                                                     |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| stored data | three new tables; nothing existing changes shape                                                                                 |
 | shared code | the note insert of `nota_interna` is shared; its limits do not count suggestion notes. `mergeContacts` repoints suggestion links |
-| readers     | `contactFilter` learns `suggestionId`                                                                                             |
+| readers     | `contactFilter` learns `suggestionId`                                                                                            |
 
 States of a suggestion and of a pair: `open` -> `applied` (a name keeps its row and the tag it became; a pair goes with its tag) or `dismissed` -> `open` again after
 30 days (a name, when an AI suggests it again) or 90 days (a pair, by the job, while still similar).
 
 ## Surface
 
-| Route                                | In                       | Out                             | Status                                                  | Who                   |
-| ------------------------------------ | ------------------------ | ------------------------------- | ------------------------------------------------------- | --------------------- |
-| `GET /tag-suggestions`               | `companyId`              | `{names, pairs}`                | 200, 401, 403, 404                                      | company admin, master |
-| `POST /tag-suggestions/:id/apply`    | `name?`, `color?`        | `{tagId, name, contacts}`       | 200, 400, 403, 404, 409 `tags_changed`, 422 `limit_reached` | company admin, master |
-| `POST /tag-suggestions/:id/dismiss`  |                          |                                 | 204, 403, 404                                           | company admin, master |
-| `POST /tag-merges/:id/apply`         | `keepId`                 | `{tagId, name, contacts}`       | 200, 400, 403, 404, 409 `tags_changed`                  | company admin, master |
-| `POST /tag-merges/:id/dismiss`       |                          |                                 | 204, 403, 404                                           | company admin, master |
-| `GET /contacts`, `POST /contacts/export` | adds `suggestionId`  | as today                        | as today                                                | as today              |
+| Route                                    | In                  | Out                       | Status                                                      | Who                   |
+| ---------------------------------------- | ------------------- | ------------------------- | ----------------------------------------------------------- | --------------------- |
+| `GET /tag-suggestions`                   | `companyId`         | `{names, pairs}`          | 200, 401, 403, 404                                          | company admin, master |
+| `POST /tag-suggestions/:id/apply`        | `name?`, `color?`   | `{tagId, name, contacts}` | 200, 400, 403, 404, 409 `tags_changed`, 422 `limit_reached` | company admin, master |
+| `POST /tag-suggestions/:id/dismiss`      |                     |                           | 204, 403, 404                                               | company admin, master |
+| `POST /tag-merges/:id/apply`             | `keepId`            | `{tagId, name, contacts}` | 200, 400, 403, 404, 409 `tags_changed`                      | company admin, master |
+| `POST /tag-merges/:id/dismiss`           |                     |                           | 204, 403, 404                                               | company admin, master |
+| `GET /contacts`, `POST /contacts/export` | adds `suggestionId` | as today                  | as today                                                    | as today              |
 
 ## Landing
 
-| One-way door           | Literal shape                                                                                                                                                                                         | Alternative rejected                                                          |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| 1. suggested names     | `tag_suggestions(id, agency_id, company_id, name, name_key, status, dismissed_at, tag_id, created_at)`, unique `(company_id, name_key)`, `status` in `open`, `applied`, `dismissed`, `tag_id` set only when applied and cascading from `tags`; `tag_suggestion_contacts(suggestion_id, contact_id, ...)`, both cascade | a "suggested" flag on `tags`: every reader of tags would have to skip it      |
-| 2. similar pairs       | `tag_merge_suggestions(id, agency_id, company_id, tag_a, tag_b, reason, status, dismissed_at, created_at)`, unique `(tag_a, tag_b)`, `tag_a < tag_b`, cascade from `tags`                              | computing on each open of the tab: no memory of a "keep apart"                |
-| 3. tool id             | `sugerir_etiqueta` in the CRM group, off until an admin ticks it                                                                                                                                      | widening `adicionar_etiqueta`: agents already in use would change behaviour   |
-| 4. queue               | `tag-similar`, scheduler `sweep`, every 24 h, `{type: 'tag.similar'}`                                                                                                                                 | a model call per company: spends the company's token budget without being asked |
+| One-way door       | Literal shape                                                                                                                                                                                                                                                                                                          | Alternative rejected                                                            |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| 1. suggested names | `tag_suggestions(id, agency_id, company_id, name, name_key, status, dismissed_at, tag_id, created_at)`, unique `(company_id, name_key)`, `status` in `open`, `applied`, `dismissed`, `tag_id` set only when applied and cascading from `tags`; `tag_suggestion_contacts(suggestion_id, contact_id, ...)`, both cascade | a "suggested" flag on `tags`: every reader of tags would have to skip it        |
+| 2. similar pairs   | `tag_merge_suggestions(id, agency_id, company_id, tag_a, tag_b, reason, status, dismissed_at, created_at)`, unique `(tag_a, tag_b)`, `tag_a < tag_b`, cascade from `tags`                                                                                                                                              | computing on each open of the tab: no memory of a "keep apart"                  |
+| 3. tool id         | `sugerir_etiqueta` in the CRM group, off until an admin ticks it                                                                                                                                                                                                                                                       | widening `adicionar_etiqueta`: agents already in use would change behaviour     |
+| 4. queue           | `tag-similar`, scheduler `sweep`, every 24 h, `{type: 'tag.similar'}`                                                                                                                                                                                                                                                  | a model call per company: spends the company's token budget without being asked |
 
 ## Criteria
 
@@ -120,29 +120,32 @@ States of a suggestion and of a pair: `open` -> `applied` (a name keeps its row 
 
 ## Out of scope
 
-| Excluded                                        | Why                                                          |
-| ----------------------------------------------- | ------------------------------------------------------------ |
-| asking a model which tags are alike             | spends tokens without a request; names cover the asked cases |
-| joining any two tags from the tags tab          | the item asks for suggestions; the rule is ready for it      |
-| suggesting to put an existing, unpicked tag     | the admin picks what an agent uses (AD-038)                  |
-| notifying admins of new suggestions             | not asked                                                    |
-| contact data erasure                            | paused by Renato; its backlog item gets the new table        |
+| Excluded                                    | Why                                                          |
+| ------------------------------------------- | ------------------------------------------------------------ |
+| asking a model which tags are alike         | spends tokens without a request; names cover the asked cases |
+| joining any two tags from the tags tab      | the item asks for suggestions; the rule is ready for it      |
+| suggesting to put an existing, unpicked tag | the admin picks what an agent uses (AD-038)                  |
+| notifying admins of new suggestions         | not asked                                                    |
+| contact data erasure                        | paused by Renato; its backlog item gets the new table        |
 
 ## Side effects
 
-| Item               | Applies? | Where                                                                            |
-| ------------------ | -------- | -------------------------------------------------------------------------------- |
-| Audit sentence     | yes      | `tag.suggestion_apply`, `tag.suggestion_dismiss`, `tag.merge`, `tag.keep_apart` |
-| Tenant isolation   | yes      | three tables, forced RLS, composite tenant keys                                  |
-| Access             | yes      | 8, 9, 13                                                                         |
-| Error texts        | yes      | `tags_changed`                                                                   |
-| Queue or job       | yes      | door 4; idempotent (11)                                                          |
-| Realtime           | yes      | existing `contact` kind, with and without contact                                |
-| Migration          | yes      | additive                                                                         |
-| Screen or control  | yes      | S2, S3, both sizes, e2e                                                          |
-| Contact data       | yes      | `tag_suggestion_contacts` and the note; backlog `lgpd`                           |
-| Logs               | yes      | counts and company ids only                                                      |
-| Decisions          | yes      | AD-083                                                                           |
+| Item              | Applies? | Where                                                                           |
+| ----------------- | -------- | ------------------------------------------------------------------------------- |
+| Audit sentence    | yes      | `tag.suggestion_apply`, `tag.suggestion_dismiss`, `tag.merge`, `tag.keep_apart` |
+| Tenant isolation  | yes      | three tables, forced RLS, composite tenant keys                                 |
+| Access            | yes      | 8, 9, 13                                                                        |
+| Error texts       | yes      | `tags_changed`                                                                  |
+| Queue or job      | yes      | door 4; idempotent (11)                                                         |
+| Realtime          | yes      | existing `contact` kind, with and without contact                               |
+| Migration         | yes      | additive                                                                        |
+| Screen or control | yes      | S2, S3, both sizes, e2e                                                         |
+| Contact data      | yes      | `tag_suggestion_contacts` and the note; backlog `lgpd`                          |
+| Logs              | yes      | counts and company ids only                                                     |
+| Decisions         | yes      | AD-083                                                                          |
+
+**Side effects check:** all rows of the checklist against the diff: audit sentence, tenant isolation, access, error texts, queue, realtime, migration, screen, copy, contact data, logs, decisions applied - gaps found and fixed: none
+**Docs check:** user guide, architecture (queues, data model), decisions, STATE, AGENTS of db, shared, bot-engine, worker, web and e2e - new entries for the tab, the tool, the job and AD-083; README, api AGENTS and patterns: nothing was false
 
 ## Assumptions
 

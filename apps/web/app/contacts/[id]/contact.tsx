@@ -82,6 +82,7 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
         {contact && (
           <ContactBody
             contact={contact}
+            userId={me.user.id}
             onChange={setContact}
             reload={() => void load()}
             version={version}
@@ -94,11 +95,13 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
 
 function ContactBody({
   contact,
+  userId,
   onChange,
   reload,
   version,
 }: {
   contact: ContactDetail;
+  userId: string;
   onChange: (c: ContactDetail) => void;
   reload: () => void;
   version: number;
@@ -108,7 +111,7 @@ function ContactBody({
       <NameHeader contact={contact} onChange={onChange} />
       <div className="contact-grid">
         <FieldsEditor
-          contactId={contact.id}
+          id={contact.id}
           definitions={contact.definitions}
           values={contact.fields}
           onSaved={reload}
@@ -133,6 +136,7 @@ function ContactBody({
             />
           </Card>
           <ContactDeals
+            userId={userId}
             contact={{
               id: contact.id,
               name: contact.name,

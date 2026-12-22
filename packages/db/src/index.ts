@@ -40,6 +40,7 @@ export * from './migrate.js';
 export * from './order.js';
 export * from './password.js';
 export * from './phone.js';
+export * from './pipelines.js';
 export * from './queues.js';
 export * from './quick-replies.js';
 export * from './rls-coverage.js';

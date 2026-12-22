@@ -1336,7 +1336,8 @@ export function problemForModel(p: Problem): string {
     credential_host: 'a credencial é de outro site que não o do endereço',
     invalid_deal_step:
       'o Negócio precisa de title; textos de até 500 caracteres e "about" de até 200',
-    missing_stage: 'a etapa do funil não existe',
+    missing_stage: 'a etapa não existe nesse funil',
+    missing_pipeline: 'o funil não existe',
   };
   return `${at}${text[p.code]}`;
 }

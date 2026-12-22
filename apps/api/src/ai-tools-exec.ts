@@ -25,8 +25,8 @@ export function simulatedCrm(tool: CrmTool, args: Record<string, string>): ToolO
     salvar_campo: `salvaria o campo ${args.campo ?? ''} = ${args.valor ?? ''}`,
     adicionar_etiqueta: `adicionaria a etiqueta ${args.etiqueta ?? ''}`,
     remover_etiqueta: `removeria a etiqueta ${args.etiqueta ?? ''}`,
-    criar_negocio: `criaria o negócio ${args.titulo ?? ''}${args.valor ? ` (R$ ${args.valor})` : ''}`,
-    mover_negocio: `moveria o negócio${args.negocio ? ` ${args.negocio}` : ''} para a etapa ${args.etapa ?? ''}`,
+    criar_negocio: `criaria o negócio ${args.titulo ?? ''}${args.valor ? ` (R$ ${args.valor})` : ''}${args.funil ? ` no funil ${args.funil}` : ''}`,
+    mover_negocio: `moveria o negócio${args.negocio ? ` ${args.negocio}` : ''} para a etapa ${args.etapa ?? ''}${args.funil ? ` do funil ${args.funil}` : ''}`,
     sugerir_etiqueta: `sugeriria à equipe a etiqueta ${args.etiqueta ?? ''}`,
     nota_interna: `escreveria a nota interna "${args.texto ?? ''}"`,
   };

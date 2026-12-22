@@ -4,7 +4,7 @@ import { audit } from './accounts.js';
 import { endRunForConversationOff, endRunForHuman, endRunsWhere } from './bot.js';
 import { cancelSays } from './bot-say.js';
 import type { Tx } from './client.js';
-import { assertCanManage, type ContactChanged, foldSql } from './contacts.js';
+import { assertCanManage, type ContactChanged, foldSql, lockDealFields } from './contacts.js';
 import { type Actor, type Changed, history, InboxError } from './inbox.js';
 import { jidDigits, phoneKey, phoneVariants } from './phone.js';
 import {
@@ -399,6 +399,8 @@ export async function mergeContacts(
   const { agencyId, companyId } = seen.keep;
   // the lock of the import and of "Novo contato"
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${companyId}`}))`);
+  // it writes deals in its own order, and so does the deletion of a deal field
+  await lockDealFields(tx, companyId, 'save');
   const rows = await lockPair(tx, [keepId, otherId]);
   const keep = rows.find((r) => r.id === keepId);
   const other = rows.find((r) => r.id === otherId);

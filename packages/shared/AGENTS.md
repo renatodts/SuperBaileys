@@ -17,6 +17,7 @@ from here, so a payload is defined once.
 - `src/wa-ask.ts` - questions of the api to a number's gateway with an awaited answer, `wa-ask-<numberId>` and `wa-photo-<numberId>`, and their daily limits (AD-080)
 - `src/bot.ts` - `BOT_QUEUE` (`bot-events`, incl. `bot.say`, AD-059), `BOT_AI_QUEUE` (`bot-ai`, incl. `bot.mcp`, AD-072), `BOT_HTTP_QUEUE` (`bot-http`, AD-066), `BOT_HOOKS_QUEUE` (`bot-hooks`, AD-070)
 - `src/inbox-queues.ts` - `INBOX_DISTRIBUTE_QUEUE` (`inbox-distribute`), its scheduler, and who is using the panel (`markPanelOnline`, `panelOnline`; AD-076)
+- `src/tag-similar.ts` - `TAG_SIMILAR_QUEUE` (`tag-similar`) and its daily scheduler (AD-083)
 - `src/transcribe.ts` - `TRANSCRIBE_QUEUE` (`transcribe`), `transcribeSchema`, per-attempt `transcribeJobId`, `enqueueTranscription` (AD-046)
 - `src/realtime.ts` - event schema and `publishRealtime` on Redis `rt:events`
 - `src/slots.ts` - `takeSlot`: in-flight slots on a Redis sorted set (AI tests, bot turns, transcriptions);

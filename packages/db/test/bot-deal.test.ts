@@ -2,6 +2,13 @@ import { randomUUID } from 'node:crypto';
 import type { Flow, RunState } from '@superbaileys/bot-engine';
 import { asc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  type CrmOutcome,
+  commitCrmCall,
+  type DeferredCrm,
+  dryRunCrmTool,
+  runCrmTool,
+} from '../src/ai-crm.js';
 import { botOnInbound } from '../src/bot.js';
 import {
   createAgent,
@@ -10,13 +17,21 @@ import {
   simulate as simulateFlow,
   updateAgent,
 } from '../src/bot-agents.js';
-import { type AiTurnRef, applyAiTurn, prepareAiTurn } from '../src/bot-ai.js';
+import { type AiCall, type AiTurnRef, applyAiTurn, prepareAiTurn } from '../src/bot-ai.js';
 import { insertBotDeal } from '../src/bot-deal.js';
 import { applyDealFill } from '../src/bot-deal-ai.js';
 import { botSayStep } from '../src/bot-say.js';
 import { createDb, type DbHandle } from '../src/client.js';
-import { createDeal, funnelStages } from '../src/deals.js';
+import { createDeal, updateDeal } from '../src/deals.js';
 import { type Actor, type InboundMessage, ingestInbound, takeConversation } from '../src/inbox.js';
+import {
+  companyFunnels,
+  createPipeline,
+  deletePipeline,
+  deleteStage,
+  lockStage,
+  updatePipeline,
+} from '../src/pipelines.js';
 import {
   agencies,
   aiAgents,
@@ -242,7 +257,8 @@ const linesOf = async (cid: string) =>
     .map((m) => m.payload as { event?: string; skipped?: string; notes?: string[] })
     .filter((p) => p?.event === 'bot_deal');
 const stageId = async (name: string) =>
-  (await inX((tx) => funnelStages(tx, id.x))).find((s) => s.name === name)?.id as string;
+  (await inX((tx) => companyFunnels(tx, id.x)))[0]?.stages.find((s) => s.name === name)
+    ?.id as string;
 
 const say = (cid: string, messageId: string, step: 'typing' | 'send') => ({
   agencyId: id.agency,
@@ -388,7 +404,8 @@ describe('saving a flow (3, 4)', () => {
   const save = (step: Record<string, unknown>) =>
     inX((tx) => updateAgent(tx, actor, mainId, { flow: flowOf({ neg: step }) }));
   it("refuses a stage or an AI agent that is not the company's", async () => {
-    const other = await withSystem(owner.db, (tx) => funnelStages(tx, id.y));
+    const [funnel] = await withSystem(owner.db, (tx) => companyFunnels(tx, id.y));
+    const other = funnel?.stages ?? [];
     await expect(save(deal({ stage: { from: 'stage', id: other[0]?.id } }))).rejects.toMatchObject({
       code: 'invalid_flow',
       detail: { problems: [{ code: 'missing_stage' }] },
@@ -716,5 +733,362 @@ describe('the panel and the bot at once (10a)', () => {
     });
     await panel;
     expect((await dealsOf(c.id)).map((r) => r.d.title).sort()).toEqual(['Do bot', 'Painel']);
+  });
+});
+
+describe('several funnels (63-sales-pipelines 11, 15-18b)', () => {
+  let after = '';
+  let main = '';
+  const funnel = async (pid: string) =>
+    (await inX((tx) => companyFunnels(tx, id.x))).find((p) => p.id === pid);
+  const stageIn = async (pid: string, name: string) =>
+    (await funnel(pid))?.stages.find((s) => s.name === name)?.id as string;
+  const add = (name: string) =>
+    inX((tx) => createPipeline(tx, actor, { companyId: id.x, name })).then((r) => r.pipelineId);
+  const places = async (cid: string) => {
+    const rows = await dealsOf(cid);
+    const all = await inX((tx) => companyFunnels(tx, id.x));
+    return rows.map((r) => [r.d.title, all.find((p) => p.id === r.d.pipelineId)?.name, r.stage]);
+  };
+
+  beforeAll(async () => {
+    main = (await inX((tx) => companyFunnels(tx, id.x)))[0]?.id as string;
+    after = await add('Pós-venda');
+  });
+
+  it('the step creates in its funnel, and the history and the test chat name it (15, 19)', async () => {
+    const flow = flowOf({
+      neg: deal({ pipelineId: after, stage: { from: 'text', text: 'proposta' } }),
+    });
+    await setFlow(flow);
+    await customer('oi');
+    const c = await conv();
+    expect(await places(c.id)).toEqual([['Pedido de Bia', 'Pós-venda', 'Proposta']]);
+    expect((await linesOf(c.id))[0]).toMatchObject({ pipeline: 'Pós-venda', stage: 'Proposta' });
+    expect((await stateOf(c.id)).aiActions).toEqual([
+      'Negócio criado: Pedido de Bia (funil Pós-venda, etapa Proposta)',
+    ]);
+    const tested = await inX((tx) =>
+      simulateFlow(tx, actor, { companyId: id.x, flow, maxMessages: 5 } as never),
+    );
+    expect(tested.deals).toMatchObject([{ pipeline: 'Pós-venda', stage: 'Proposta' }]);
+  });
+
+  it('a stage picked before is found after another funnel becomes the default (16)', async () => {
+    await setFlow(
+      flowOf({
+        neg: deal({ stage: { from: 'stage', id: await stageIn(main, 'Proposta') }, next: 'b' }),
+        b: deal({ title: { from: 'text', text: 'Sem etapa' } }),
+      }),
+    );
+    await inX((tx) => updatePipeline(tx, actor, after, { isDefault: true }));
+    try {
+      await customer('oi');
+    } finally {
+      await inX((tx) => updatePipeline(tx, actor, main, { isDefault: true }));
+    }
+    expect((await places((await conv()).id)).sort()).toEqual([
+      ['Pedido de Bia', 'Funil de vendas', 'Proposta'],
+      ['Sem etapa', 'Pós-venda', 'Novo'],
+    ]);
+  });
+
+  it('a funnel gone at run time: the default one, with a note (15)', async () => {
+    const gone = await add('Some');
+    await setFlow(flowOf({ neg: deal({ pipelineId: gone }) }));
+    await inX((tx) => deletePipeline(tx, actor, gone));
+    await customer('oi');
+    const c = await conv();
+    expect(await places(c.id)).toEqual([['Pedido de Bia', 'Funil de vendas', 'Novo']]);
+    expect((await linesOf(c.id))[0]?.notes).toEqual(['pipeline']);
+  });
+
+  it('a stage or funnel deleted while the deal waits for it: what is left (11)', async () => {
+    for (const what of ['stage', 'funnel'] as const) {
+      const pid = await add(`Corrida ${what}`);
+      const first = await stageIn(pid, 'Novo');
+      await setFlow(
+        flowOf({ neg: deal({ pipelineId: pid, stage: { from: 'stage', id: first } }) }),
+      );
+      phone = `55118${String(20_000_000 + ++seq)}`;
+      let bot: Promise<unknown> | undefined;
+      await inX(async (tx) => {
+        await lockStage(tx, first);
+        bot = customer('oi');
+        await new Promise((r) => setTimeout(r, 300));
+        if (what === 'stage') await deleteStage(tx, actor, first);
+        else await deletePipeline(tx, actor, pid);
+      });
+      await bot;
+      const c = await conv();
+      expect(await places(c.id)).toEqual([
+        what === 'stage'
+          ? ['Pedido de Bia', 'Corrida stage', 'Qualificação']
+          : ['Pedido de Bia', 'Funil de vendas', 'Novo'],
+      ]);
+      expect((await linesOf(c.id))[0]?.notes).toEqual(
+        what === 'stage' ? ['stage'] : ['pipeline', 'stage'],
+      );
+    }
+  });
+
+  it('refuses to save an unknown funnel or a stage of another one (15)', async () => {
+    const save = (step: Record<string, unknown>) =>
+      inX((tx) => updateAgent(tx, actor, mainId, { flow: flowOf({ neg: step }) }));
+    const stage = { from: 'stage', id: await stageIn(main, 'Novo') };
+    await expect(save(deal({ pipelineId: randomUUID() }))).rejects.toMatchObject({
+      detail: { problems: [{ stepId: 'neg', code: 'missing_pipeline' }] },
+    });
+    await expect(save(deal({ pipelineId: after, stage }))).rejects.toMatchObject({
+      detail: { problems: [{ stepId: 'neg', code: 'missing_stage' }] },
+    });
+    await save(deal({ pipelineId: main, stage }));
+  });
+
+  it('the same open title counts inside the funnel; the AI fill sees that funnel (17)', async () => {
+    await setFlow(
+      flowOf({
+        neg: deal({ next: 'b' }),
+        b: deal({ pipelineId: after, next: 'c' }),
+        c: aiDeal({ pipelineId: after, stage: { from: 'ai' } }),
+      }),
+    );
+    const { out } = await customer('oi');
+    const c = await conv();
+    expect((await places(c.id)).map((p) => p[1]).sort()).toEqual(['Funil de vendas', 'Pós-venda']);
+    await inX((tx) =>
+      createDeal(tx, actor, {
+        contactId: c.contactId as string,
+        title: 'Só no principal',
+        ownerUserId: null,
+      }),
+    );
+    const extra = await stageIn(after, 'Negociação');
+    await inX((tx) => deleteStage(tx, actor, extra));
+    const p = await prepareAiTurn(app.db, cipher, refOf(out.schedule.ai as never));
+    if (p.kind !== 'fill') throw new Error(p.kind);
+    const said = JSON.stringify(p.call.messages);
+    expect(said).toContain('Pedido de Bia');
+    expect(said).not.toContain('Só no principal');
+    expect(JSON.stringify(p.call.tools)).not.toContain('Negociação');
+  });
+
+  describe('the AI tools (18, 18a, 18b)', () => {
+    const talk = async () => {
+      await setFlow(flowOf({ q: ask }, 'q'));
+      await customer('oi');
+      const c = await conv();
+      const run = await runOf(c.id);
+      const ref = refOf({ conversationId: c.id, runId: run?.id as string, turn: run?.turn ?? 0 });
+      const call = {
+        contactId: c.contactId,
+        crm: { fields: [], tags: [] },
+        offered: ['ler_contato', 'criar_negocio', 'mover_negocio'],
+        aiAgentName: 'Vendas',
+        flowName: 'Principal',
+      } as unknown as AiCall;
+      const tool = (name: 'criar_negocio' | 'mover_negocio', args: Record<string, string>) =>
+        runCrmTool(app.db, ref, call, name, args).then((r) => r.content);
+      return { c, ref, call, tool };
+    };
+
+    it('creates and moves by funnel name; without one, the default and the own funnel', async () => {
+      const { c, ref, call, tool } = await talk();
+      expect(await tool('criar_negocio', { titulo: 'A' })).toBe(
+        'feito: Negócio criado: A (funil Funil de vendas, etapa Novo)',
+      );
+      expect(await tool('criar_negocio', { titulo: 'B', funil: 'pos-venda' })).toBe(
+        'feito: Negócio criado: B (funil Pós-venda, etapa Novo)',
+      );
+      expect(await tool('criar_negocio', { titulo: 'C', funil: 'Outro' })).toMatch(
+        /^erro: funil não existe\. Funis: Funil de vendas, Pós-venda/,
+      );
+      expect(await tool('mover_negocio', { negocio: 'B', etapa: 'Proposta' })).toBe(
+        'feito: Negócio B movido para Proposta',
+      );
+      // this funnel lost that stage above: the answer has the ones that exist
+      expect(await tool('mover_negocio', { negocio: 'B', etapa: 'Negociação' })).toBe(
+        'erro: etapa não existe no funil Pós-venda. Etapas: Novo, Qualificação, Proposta',
+      );
+      expect(
+        await tool('mover_negocio', { negocio: 'A', etapa: 'Proposta', funil: 'Pós-venda' }),
+      ).toBe('feito: Negócio A movido para Proposta, no funil Pós-venda');
+      expect((await places(c.id)).sort()).toEqual([
+        ['A', 'Pós-venda', 'Proposta'],
+        ['B', 'Pós-venda', 'Proposta'],
+      ]);
+      const read = await runCrmTool(app.db, ref, call, 'ler_contato', {});
+      expect(read.content).toContain('- A (funil Pós-venda, etapa Proposta)');
+    });
+
+    it('never moves one of two deals with the same title; the label given is accepted', async () => {
+      const { c, tool } = await talk();
+      await tool('criar_negocio', { titulo: 'Velas' });
+      await tool('criar_negocio', { titulo: 'velas', funil: 'Pós-venda' });
+      const before = await places(c.id);
+      const asked = await tool('mover_negocio', { negocio: 'VELAS', etapa: 'Proposta' });
+      expect(asked).toBe(
+        'erro: diga qual negócio, com o texto exato. Abertos: Velas (funil Funil de vendas, etapa Novo); velas (funil Pós-venda, etapa Novo)',
+      );
+      expect(await tool('mover_negocio', { etapa: 'Proposta' })).toBe(asked);
+      expect(await places(c.id)).toEqual(before);
+      expect(
+        await tool('mover_negocio', {
+          negocio: 'velas (funil Pós-venda, etapa Novo)',
+          etapa: 'Proposta',
+        }),
+      ).toBe('feito: Negócio velas movido para Proposta');
+      expect((await places(c.id)).sort()).toEqual([
+        ['Velas', 'Funil de vendas', 'Novo'],
+        ['velas', 'Pós-venda', 'Proposta'],
+      ]);
+    });
+
+    /** What the worker keeps of a dry run (apps/worker/src/bot-ai.ts). */
+    const kept = (d: DeferredCrm, r: CrmOutcome): DeferredCrm => ({
+      ...d,
+      ...(r.pipelineId ? { pipelineId: r.pipelineId } : {}),
+      ...(r.deal ? { deal: r.deal } : {}),
+    });
+
+    it('two deals alike in one stage are told apart by a number that is accepted', async () => {
+      const { c, tool } = await talk();
+      const stageId = await stageIn(main, 'Novo');
+      for (const title of ['Gêmeo', 'Gêmeo']) {
+        await inX((tx) =>
+          createDeal(tx, actor, {
+            contactId: c.contactId as string,
+            conversationId: c.id,
+            title,
+            valueCents: null,
+            ownerUserId: null,
+            stageId,
+          }),
+        );
+      }
+      expect(await tool('mover_negocio', { negocio: 'Gêmeo', etapa: 'Proposta' })).toBe(
+        'erro: diga qual negócio, com o texto exato. Abertos: Gêmeo (funil Funil de vendas, etapa Novo, 1º); Gêmeo (funil Funil de vendas, etapa Novo, 2º)',
+      );
+      const rows = await dealsOf(c.id);
+      const older = rows.reduce((a, b) => (a.d.createdAt <= b.d.createdAt ? a : b)).d.id;
+      expect(
+        await tool('mover_negocio', {
+          negocio: 'Gêmeo (funil Funil de vendas, etapa Novo, 2º)',
+          etapa: 'Proposta',
+        }),
+      ).toBe('feito: Negócio Gêmeo movido para Proposta');
+      expect((await dealsOf(c.id)).find((x) => x.d.id === older)?.stage).toBe('Novo');
+      expect((await dealsOf(c.id)).filter((x) => x.stage === 'Proposta')).toHaveLength(1);
+    });
+
+    it('a deferred move acts on the deal the AI saw, and only while it is there (18a, 18b)', async () => {
+      const { c, ref, call, tool } = await talk();
+      const side = await add('Zeta');
+      await tool('criar_negocio', { titulo: 'V' });
+      const [seen] = await dealsOf(c.id);
+      const id = seen?.d.id as string;
+      const defer = async (list: DeferredCrm[], d: DeferredCrm) => {
+        const r = await dryRunCrmTool(app.db, ref, call, d.tool, d.args, list);
+        expect(r.ok).toBe(true);
+        list.push(kept(d, r));
+      };
+      const commit = (d: DeferredCrm | undefined) =>
+        inX((tx) => commitCrmCall(tx, ref, call, d as DeferredCrm));
+      // two moves of one deal, and a deal of the same turn moved right after
+      const chain: DeferredCrm[] = [];
+      await defer(chain, {
+        tool: 'mover_negocio',
+        args: { negocio: 'V', etapa: 'Novo', funil: 'Zeta' },
+      });
+      await defer(chain, {
+        tool: 'mover_negocio',
+        args: { negocio: 'V (funil Zeta, etapa Novo)', etapa: 'Qualificação' },
+      });
+      await defer(chain, { tool: 'criar_negocio', args: { titulo: 'W' } });
+      await defer(chain, { tool: 'mover_negocio', args: { negocio: 'W', etapa: 'Proposta' } });
+      // both the funnel's name and the default change before the reply leaves
+      await inX((tx) => updatePipeline(tx, actor, side, { name: 'Zeta 2', isDefault: true }));
+      for (const d of chain) expect(await commit(d)).toMatchObject({ ok: true });
+      expect((await places(c.id)).sort()).toEqual([
+        ['V', 'Zeta 2', 'Qualificação'],
+        ['W', 'Funil de vendas', 'Proposta'],
+      ]);
+      // a person moves it to another funnel that has the stage the AI asked for
+      const late: DeferredCrm[] = [];
+      await defer(late, { tool: 'mover_negocio', args: { negocio: 'V', etapa: 'Proposta' } });
+      const theirs = await stageIn(main, 'Novo');
+      await inX((tx) => updateDeal(tx, actor, id, { stageId: theirs }));
+      expect((await commit(late[0])).content).toBe(
+        'erro: a equipe acabou de mudar este negócio: V (funil Funil de vendas, etapa Novo)',
+      );
+      await inX((tx) => updateDeal(tx, actor, id, { status: 'won' }));
+      expect((await commit(late[0])).content).toMatch(/ele não está mais aberto$/);
+      expect((await places(c.id)).find((x) => x[0] === 'V')).toEqual([
+        'V',
+        'Funil de vendas',
+        'Novo',
+      ]);
+      await inX((tx) => updatePipeline(tx, actor, main, { isDefault: true }));
+    });
+
+    it('a deferred write keeps its funnel through a rename and a deletion (18a)', async () => {
+      const { c, ref, call, tool } = await talk();
+      await tool('criar_negocio', { titulo: 'Já existe' });
+      const target = await add('Renovação');
+      const list: DeferredCrm[] = [];
+      const asked: DeferredCrm[] = [
+        { tool: 'criar_negocio', args: { titulo: 'Novo A', funil: 'Renovação' } },
+        { tool: 'criar_negocio', args: { titulo: 'Novo B', funil: 'Renovação' } },
+        {
+          tool: 'mover_negocio',
+          args: { negocio: 'Já existe', etapa: 'Proposta', funil: 'Renovação' },
+        },
+      ];
+      for (const d of asked) {
+        const r = await dryRunCrmTool(app.db, ref, call, d.tool, d.args, list);
+        expect(r).toMatchObject({ ok: true, pipelineId: target });
+        list.push(kept(d, r));
+      }
+      expect(await places(c.id)).toHaveLength(1);
+      const commit = (d?: DeferredCrm) =>
+        inX((tx) => commitCrmCall(tx, ref, call, d as DeferredCrm)).then((r) => r.ok);
+      await inX((tx) => updatePipeline(tx, actor, target, { name: 'Renovações' }));
+      expect(await commit(list[0])).toBe(true);
+      expect((await places(c.id)).find((p) => p[0] === 'Novo A')?.[1]).toBe('Renovações');
+      // gone: a new deal goes to the default funnel, a move is not applied
+      await withSystem(owner.db, (tx) => tx.delete(deals).where(eq(deals.pipelineId, target)));
+      await inX((tx) => deletePipeline(tx, actor, target));
+      expect(await commit(list[1])).toBe(true);
+      expect(await commit(list[2])).toBe(false);
+      expect((await places(c.id)).sort()).toEqual([
+        ['Já existe', 'Funil de vendas', 'Novo'],
+        ['Novo B', 'Funil de vendas', 'Novo'],
+      ]);
+    });
+
+    it("never undoes a person's move or closing made while it waited (18b)", async () => {
+      for (const patch of [{ stageId: await stageIn(main, 'Qualificação') }, { status: 'won' }]) {
+        phone = `55117${String(20_000_000 + ++seq)}`;
+        const { c, tool } = await talk();
+        await tool('criar_negocio', { titulo: 'X' });
+        const [d] = await dealsOf(c.id);
+        const to = await stageIn(main, 'Proposta');
+        let ai: Promise<string> | undefined;
+        await inX(async (tx) => {
+          await lockStage(tx, to);
+          ai = tool('mover_negocio', { etapa: 'Proposta' });
+          await new Promise((r) => setTimeout(r, 300));
+          await updateDeal(tx, actor, d?.d.id as string, patch as never);
+        });
+        expect(await ai).toBe(
+          `erro: a equipe acabou de mudar este negócio${'stageId' in patch ? ': X (funil Funil de vendas, etapa Qualificação)' : ', ele não está mais aberto'}`,
+        );
+        expect((await dealsOf(c.id))[0]).toMatchObject(
+          'stageId' in patch
+            ? { stage: 'Qualificação', d: { status: 'open' } }
+            : { stage: 'Novo', d: { status: 'won' } },
+        );
+      }
+    });
   });
 });

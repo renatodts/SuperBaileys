@@ -4,7 +4,9 @@ import {
   AUTOFILL_TOOLS,
   CRM_TOOLS,
   type CrmTool,
+  DEAL_TOOLS,
   DEFAULT_TOOLS,
+  dealToolSpec,
   isDefaultTool,
   KNOWLEDGE_TOOL,
   knowledgeToolSpec,
@@ -24,6 +26,7 @@ import { readHidden } from './ai-mcp.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
 import { knowledgeTitles } from './knowledge.js';
+import { companyFunnels } from './pipelines.js';
 import {
   aiAgentSkills,
   aiGlobalSkills,
@@ -394,12 +397,17 @@ export async function toolSetup(
   // a global skill the agency hid is not offered; its tick stays (35-mcp-servers criterion 25)
   const skills = ticks.filter((sk) => !sk.globalId || !hidden?.skill.has(sk.globalId));
   if (skills.length > 0) offered.push(SKILL_TOOL);
+  const funnels = offered.some((t) => DEAL_TOOLS.includes(t as ToolId))
+    ? await companyFunnels(tx, companyId)
+    : [];
   const specs: AiToolSpec[] = offered.map((t) =>
     t === SKILL_TOOL
       ? skillToolSpec(skills.map((sk) => sk.name))
       : t === KNOWLEDGE_TOOL
         ? knowledgeToolSpec(titles)
-        : toolSpec(t as ToolId),
+        : DEAL_TOOLS.includes(t as ToolId)
+          ? dealToolSpec(t as ToolId, funnels)
+          : toolSpec(t as ToolId),
   );
   return { settings, offered, skills, specs, timeZone: co?.timezone ?? 'America/Sao_Paulo' };
 }

@@ -33,6 +33,8 @@ export interface FieldDef {
   options: string[];
   position: number;
   contacts?: number;
+  /** How many contacts or deals hold a value. */
+  uses?: number;
 }
 
 export interface TagDef extends TagView {

@@ -568,6 +568,57 @@ try {
         .returning();
       starts[project] = c?.id as string;
     }
+    // 64-tag-suggestions: a suggested tag, a second one to discard and two similar tags, for each
+    // viewport. The spec deletes the tags it leaves.
+    const suggestions: Record<string, string> = {};
+    for (const [i, project] of ['desktop', 'phone'].entries()) {
+      const tenant = { agencyId: agency.id, companyId: main.id };
+      const people = await tx
+        .insert(schema.contacts)
+        .values(
+          ['Gil', 'Hugo'].map((name, k) => ({
+            ...tenant,
+            name: `${name} Sugerido ${project}`,
+            phone: `55489361814${i}${k}`,
+          })),
+        )
+        .returning();
+      const names = await tx
+        .insert(schema.tagSuggestions)
+        .values(
+          ['Quer atacado', 'Assunto passageiro'].map((name) => ({
+            ...tenant,
+            name: `${name} ${project}`,
+            nameKey: `${name} ${project}`,
+          })),
+        )
+        .returning();
+      await tx
+        .insert(schema.tagSuggestionContacts)
+        .values(
+          names.flatMap((n) =>
+            people.map((c) => ({ ...tenant, suggestionId: n.id, contactId: c.id })),
+          ),
+        );
+      const alike = await tx
+        .insert(schema.tags)
+        .values(
+          ['Fidelidade', 'Cliente fidelidade'].map((name) => ({
+            ...tenant,
+            name: `${name} ${project}`,
+            color: 'teal',
+          })),
+        )
+        .returning();
+      await tx
+        .insert(schema.contactTags)
+        .values(alike.map((t, k) => ({ ...tenant, tagId: t.id, contactId: people[k]?.id ?? '' })));
+      const [tagA = '', tagB = ''] = alike.map((t) => t.id).sort();
+      await tx
+        .insert(schema.tagMergeSuggestions)
+        .values({ ...tenant, tagA, tagB, reason: 'words' });
+      suggestions[project] = people[0]?.id as string;
+    }
     // 62-special-messages: menus, codes, a contact card and polls, four days old for the same reason
     const [contact7] = await tx
       .insert(schema.contacts)
@@ -691,6 +742,7 @@ try {
     return {
       starts,
       twins,
+      suggestions,
       specialConversationId: conversation7.id,
       manyDealsContactId: contact5.id,
       manyDealsConversationId: conversation5.id,

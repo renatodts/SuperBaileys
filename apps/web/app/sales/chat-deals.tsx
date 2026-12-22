@@ -1,17 +1,26 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../../lib/client';
+import { ApiError, api } from '../../lib/client';
 import {
-  type Board,
   DEAL_STATUS_LABEL,
   type DealItem,
   funnelHref,
   moneyLabel,
+  salesErrorText,
+  stageLabel,
 } from '../../lib/sales';
 import { ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
-import { MoreDeals, NewDealDialog, personLabel, useContactDeals, useMoreFocus } from './deals';
+import {
+  CloseDate,
+  MoreDeals,
+  NewDealDialog,
+  personLabel,
+  useContactDeals,
+  useMoreFocus,
+} from './deals';
+import { StageOptions, useFunnels } from './funnels';
 
 interface ChatContact {
   id: string;
@@ -28,6 +37,7 @@ interface ChatContact {
 export function ChatDeals({
   contact,
   companyId,
+  userId,
   conversationId,
   open: openProp,
   onOpenChange,
@@ -35,6 +45,8 @@ export function ChatDeals({
 }: {
   contact: ChatContact;
   companyId: string;
+  /** The person at the panel, the owner a new deal starts with. */
+  userId: string;
   conversationId: string;
   /** Opened from elsewhere (the phone header's "Mais opções", 48-screen-layout 21): no button. */
   open?: boolean;
@@ -87,6 +99,7 @@ export function ChatDeals({
       {creating && (
         <NewDealDialog
           companyId={companyId}
+          userId={userId}
           contact={contact}
           conversationId={conversationId}
           onClose={() => setCreating(false)}
@@ -119,18 +132,13 @@ function DealsDialog({
   onNew: () => void;
   onClose: () => void;
 }) {
-  const [stages, setStages] = useState<{ id: string; name: string }[]>([]);
+  // The funnels of the conversation's company, never of another one of the attendant's (11a).
+  const { funnels, reload: reloadFunnels } = useFunnels(companyId);
+  const several = (funnels?.length ?? 0) > 1;
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState<Record<string, string>>({});
   const listRef = useRef<HTMLUListElement | null>(null);
   const markMore = useMoreFocus(listRef, deals?.length ?? 0);
-
-  // The funnel of the conversation's company, never another one of the attendant's (11a).
-  useEffect(() => {
-    void api<Board>(`/board?companyId=${companyId}`)
-      .then((b) => setStages(b.stages.map((s) => ({ id: s.id, name: s.name }))))
-      .catch(() => setStages([]));
-  }, [companyId]);
 
   async function move(deal: DealItem, stageId: string) {
     if (stageId === deal.stage.id) return;
@@ -139,9 +147,12 @@ function DealsDialog({
     try {
       await api(`/deals/${deal.id}`, { method: 'PATCH', body: { stageId } });
       await reload();
-    } catch {
+    } catch (err) {
       // Criterion 11: the select goes back to the stage the deal is in.
-      setError('Não foi possível mover o negócio.');
+      const gone =
+        err instanceof ApiError && ['stage_gone', 'invalid_stage'].includes(err.code ?? '');
+      setError(gone ? salesErrorText('stage_gone') : 'Não foi possível mover o negócio.');
+      if (gone) void reloadFunnels();
     } finally {
       setMoving((m) => {
         const { [deal.id]: _, ...rest } = m;
@@ -189,25 +200,22 @@ function DealsDialog({
                     <span className={`chip deal-${d.status}`}>{DEAL_STATUS_LABEL[d.status]}</span>
                   )}
                   <span className="muted">{d.owner ? d.owner.name : 'Sem responsável'}</span>
+                  {several && d.status === 'open' && (
+                    <span className="muted">{d.pipeline.name}</span>
+                  )}
+                  <CloseDate deal={d} />
                 </span>
-                {d.status === 'open' && stages.length > 0 ? (
+                {d.status === 'open' && funnels ? (
                   <select
                     aria-label={`Etapa de ${d.title}`}
                     value={moving[d.id] ?? d.stage.id}
                     disabled={d.id in moving}
                     onChange={(e) => void move(d, e.target.value)}
                   >
-                    {!stages.some((s) => s.id === d.stage.id) && (
-                      <option value={d.stage.id}>{d.stage.name}</option>
-                    )}
-                    {stages.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
+                    <StageOptions funnels={funnels} current={d.stage} />
                   </select>
                 ) : (
-                  <span className="chip">{d.stage.name}</span>
+                  <span className="chip">{stageLabel(d, several)}</span>
                 )}
               </li>
             ))}
@@ -220,7 +228,7 @@ function DealsDialog({
           </button>
           <a
             className="button"
-            href={funnelHref(companyId, contact.id)}
+            href={funnelHref(companyId, contact.id, deals?.[0]?.pipeline.id)}
             target="_blank"
             rel="noopener"
           >
