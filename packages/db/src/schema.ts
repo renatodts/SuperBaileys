@@ -947,6 +947,12 @@ export const stores = pgTable(
     panelHeard: text('panel_heard'),
     /** The one its contacts are told with: the sweep makes it `panel_heard` and tells them again. */
     panelOrigin: text('panel_origin'),
+    /** Sends what the store asks to a contact without a conversation (AD-098); null = nobody chose. */
+    defaultNumberId: uuid('default_number_id'),
+    /** With a test store, the only numbers that receive what it asks: digits with the country code. */
+    testNumbers: text('test_numbers').array().notNull().default(sql`'{}'::text[]`),
+    /** The store is told what happened to messages it asked from then on; null = it is not. */
+    tellMessagesSince: timestamp('tell_messages_since', { withTimezone: true }),
     /** The last message with a good signature (73-store-check criterion 8). */
     heardAt: timestamp('heard_at', { withTimezone: true }),
     /** Where the check of the orders goes on from; null = from the beginning. */
@@ -1094,6 +1100,55 @@ export const storeContacts = pgTable(
   (t) => [
     index('store_contacts_due_idx').on(t.storeId, t.nextAt).where(sql`settled_version < version`),
     index('store_contacts_feed_idx').on(t.storeId, t.feedPosition),
+  ],
+);
+
+/**
+ * A WhatsApp message the store asked for (78-store-messages, AD-098). It outlives the message: the same
+ * `request_id` is always answered with what happened to it. Its text is only in `messages`.
+ */
+export const storeMessages = pgTable(
+  'store_messages',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    storeId: uuid('store_id').notNull(),
+    requestId: uuid('request_id').notNull(),
+    chatMessageId: uuid('chat_message_id').notNull(),
+    /** Of the contract, only for the record: a deal's id that may not be ours. */
+    purpose: text('purpose').notNull(),
+    saleId: text('sale_id'),
+    orderNumber: bigint('order_number', { mode: 'number' }),
+    requestedBy: text('requested_by').notNull(),
+    /** The store's own id of who clicked; never read here. */
+    requestedById: text('requested_by_id'),
+    /** Hashes of the addresses in the text, which no model may read. */
+    linkHashes: text('link_hashes').array().notNull().default(sql`'{}'::text[]`),
+    /** `queued`, `sent` or `failed`; written by the trigger on `messages`. */
+    status: text('status').notNull().default('queued'),
+    error: text('error'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    /** The queue of `message.changed`, as in `deal_sales`: the first version has nothing to tell. */
+    version: integer('version').notNull().default(1),
+    settledVersion: integer('settled_version').notNull().default(1),
+    messageId: uuid('message_id').notNull().defaultRandom(),
+    attempts: integer('attempts').notNull().default(0),
+    nextAt: timestamp('next_at', { withTimezone: true }).defaultNow(),
+    failingSince: timestamp('failing_since', { withTimezone: true }),
+    triedAt: timestamp('tried_at', { withTimezone: true }),
+    code: text('code'),
+    field: text('field'),
+    startedAt: timestamp('started_at', { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    uniqueIndex('store_messages_request_key').on(t.storeId, t.requestId),
+    uniqueIndex('store_messages_chat_key').on(t.chatMessageId),
+    index('store_messages_due_idx').on(t.storeId, t.nextAt).where(sql`settled_version < version`),
+    index('store_messages_waiting_idx').on(t.expiresAt).where(sql`status = 'queued'`),
+    index('store_messages_links_idx').on(t.companyId).where(sql`link_hashes <> '{}'`),
   ],
 );
 

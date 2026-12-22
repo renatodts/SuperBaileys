@@ -1,10 +1,10 @@
 import { and, eq, lt, type SQL, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { Tx } from './client.js';
-import { dealSales, storeContacts } from './schema.js';
+import { dealSales, storeContacts, storeMessages } from './schema.js';
 
-// What the two outboxes to a store share (70-store-sale-link criteria 14-16, 72-store-contacts
-// criterion 11): a row that is its own message, tried until its newest version is settled.
+// What the outboxes to a store share (70-store-sale-link criteria 14-16, 72-store-contacts criterion 11,
+// 78-store-messages criterion 8): a row that is its own message, tried until its newest version is settled.
 
 /** Longer than one request to the store can take (70 criterion 16). */
 export const LEASE_MS = 2 * 60_000;
@@ -17,7 +17,7 @@ export const saleBackoffMs = (attempts: number) =>
 
 export const later = (ms: number) => sql`clock_timestamp() + ${ms} * interval '1 millisecond'`;
 
-/** Both tables name their queue columns alike; only the key differs. */
+/** The tables name their queue columns alike; only the key differs. */
 export interface Outbox {
   table: typeof dealSales;
   key: typeof dealSales.dealId;
@@ -26,6 +26,10 @@ export const SALES: Outbox = { table: dealSales, key: dealSales.dealId };
 export const CONTACTS: Outbox = {
   table: storeContacts as unknown as typeof dealSales,
   key: storeContacts.contactId as unknown as typeof dealSales.dealId,
+};
+export const MESSAGES: Outbox = {
+  table: storeMessages as unknown as typeof dealSales,
+  key: storeMessages.id as unknown as typeof dealSales.dealId,
 };
 
 export const unsettled = (t: Record<'version' | 'settledVersion', AnyPgColumn>) =>

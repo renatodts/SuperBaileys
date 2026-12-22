@@ -258,6 +258,20 @@ if one was refused, why.
   many orders it corrected, and **Check now** makes one at once. A check does not bring back a contact
   you deleted when an order of theirs was already here: the new one waits in **Without contact**.
 
+### Messages sent by your online store
+
+The store's team can send a WhatsApp message from the store's own panel: a purchase link, a reminder, a tracking code. It
+leaves from your number and shows in the conversation with **Sent by the store, by Bia**, which only your team sees.
+
+- Each message comes from somebody's click there. Nothing is sent by itself, and one that failed is not tried again.
+- It goes by the number of the customer's latest conversation. For who has none, choose the **Number for new conversations** in
+  **Sales → Store**, card **Messages from the store**. If the number is disconnected, nothing is sent and the store is told.
+- The conversation keeps its owner, its status and its bot. A new one begins resolved, and opens when the customer answers.
+- A message that cannot leave within 10 minutes of the click is dropped, and shows as not sent.
+- **Tell the store what happened to each message** starts off. Turn it on when whoever takes care of the store says that it
+  already receives this.
+- On a test panel the card also has **Test numbers**: only they receive.
+
 ### Events of your online store
 
 **Sales → Store** ends with the latest events, and **See all events** lists what was sent to the store and what came from
