@@ -197,6 +197,7 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `wa-ask-<numberId>`      | apps/api (is a contact's phone on WhatsApp, AD-080)                 | apps/wa-gateway (lock holder) |
 | `wa-photo-<numberId>`    | apps/api (photo of an opened contact, AD-080)                       | apps/wa-gateway (lock holder) |
 | `inbox-distribute`       | apps/worker (scheduler, every 10 s)                                 | apps/worker (concurrency 1)   |
+| `tag-similar`            | apps/worker (scheduler, once a day)                                 | apps/worker (concurrency 1)   |
 | `transcribe`             | apps/worker (stored audio), apps/api                                | apps/worker (2 per company)   |
 
 ## Data model
@@ -228,6 +229,10 @@ erDiagram
   conversations ||--o{ messages : holds
   contacts ||--o{ contact_tags : tagged
   tags ||--o{ contact_tags : on
+  companies ||--o{ tag_suggestions : "suggested by the AI"
+  tag_suggestions ||--o{ tag_suggestion_contacts : for
+  contacts ||--o{ tag_suggestion_contacts : "may get"
+  tags ||--o{ tag_merge_suggestions : "looks like"
   companies ||--o{ custom_fields : defines
   companies ||--o{ deal_fields : defines
   companies ||--o{ pipelines : has

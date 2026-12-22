@@ -1,4 +1,6 @@
 import {
+  applyTagSuggestion,
+  assertSuggestionFilter,
   type ContactChanged,
   contactActivity,
   createContact,
@@ -8,6 +10,8 @@ import {
   deleteField,
   deleteTag,
   dismissDuplicate,
+  dismissTagPair,
+  dismissTagSuggestion,
   exportContacts,
   FIELD_TYPES,
   getContact,
@@ -17,8 +21,10 @@ import {
   listContacts,
   listDuplicates,
   listFields,
+  listTagSuggestions,
   listTags,
   mergeContacts,
+  mergeTags,
   previewMerge,
   setContactAiAutofillOff,
   setContactBotDisabled,
@@ -53,6 +59,7 @@ const listQuery = z.object({
   companyId: uuid.optional(),
   q: z.string().max(100).optional(),
   tagId: uuid.optional(),
+  suggestionId: uuid.optional(),
   page: z.coerce.number().int().min(1).max(100_000).optional(),
 });
 
@@ -90,7 +97,12 @@ const importQuery = z.object({
 });
 
 const exportBody = z
-  .object({ companyId: uuid, q: z.string().max(200).optional(), tagId: uuid.optional() })
+  .object({
+    companyId: uuid,
+    q: z.string().max(200).optional(),
+    tagId: uuid.optional(),
+    suggestionId: uuid.optional(),
+  })
   .strict();
 
 const mergeBody = z.object({ otherId: uuid, version: z.string().max(100) }).strict();
@@ -102,6 +114,10 @@ const tagBody = z
 const tagPatch = z
   .object({ name: z.string().max(200).optional(), color: z.string().optional() })
   .strict();
+const suggestionBody = z
+  .object({ name: z.string().max(200).optional(), color: z.string().max(20).optional() })
+  .strict();
+const keepBody = z.object({ keepId: uuid }).strict();
 export const companyQuery = z.object({ companyId: uuid.optional() });
 export const fieldBody = z
   .object({
@@ -154,14 +170,16 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     authed(async (req, _reply, auth) => {
       const q = parse(listQuery, req.query);
       if (!auth.access.ctx) return { items: [], total: 0, page: 1, pageSize: 50 };
-      return scoped(auth, (tx) =>
-        listContacts(tx, {
+      return scoped(auth, async (tx) => {
+        if (q.suggestionId) await assertSuggestionFilter(tx, auth.actor, q.suggestionId);
+        return listContacts(tx, {
           ...(q.companyId ? { companyId: q.companyId } : {}),
           ...(q.q ? { q: q.q } : {}),
           ...(q.tagId ? { tagId: q.tagId } : {}),
+          ...(q.suggestionId ? { suggestionId: q.suggestionId } : {}),
           ...(q.page ? { page: q.page } : {}),
-        }),
-      );
+        });
+      });
     }),
   );
 
@@ -231,7 +249,10 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     '/contacts/export',
     authed(async (req, reply, auth) => {
       const body = parse(exportBody, req.body);
-      const csv = await scoped(auth, (tx) => exportContacts(tx, auth.actor, body));
+      const csv = await scoped(auth, async (tx) => {
+        if (body.suggestionId) await assertSuggestionFilter(tx, auth.actor, body.suggestionId);
+        return exportContacts(tx, auth.actor, body);
+      });
       return reply
         .type('text/csv; charset=utf-8')
         .header('content-disposition', 'attachment; filename="contatos.csv"')
@@ -397,6 +418,51 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
         await changedContact(
           await scoped(auth, (tx) => setContactTag(tx, id, tagId, auth.actor, on)),
         );
+        return reply.code(204).send();
+      }),
+    );
+  }
+
+  // ---------------------------------------------------------------- suggested tags (64)
+
+  app.get(
+    '/tag-suggestions',
+    authed(async (req, _reply, auth) => {
+      const q = parse(z.object({ companyId: uuid }), req.query);
+      return scoped(auth, (tx) => listTagSuggestions(tx, auth.actor, q.companyId));
+    }),
+  );
+
+  app.post(
+    '/tag-suggestions/:id/apply',
+    authed(async (req, _reply, auth) => {
+      const id = idParam(req);
+      const body = parse(suggestionBody, req.body ?? {});
+      const r = await scoped(auth, (tx) => applyTagSuggestion(tx, auth.actor, id, body));
+      await changedCompany(r);
+      return { tagId: r.tagId, name: r.name, contacts: r.contacts };
+    }),
+  );
+
+  app.post(
+    '/tag-merges/:id/apply',
+    authed(async (req, _reply, auth) => {
+      const id = idParam(req);
+      const { keepId } = parse(keepBody, req.body);
+      const r = await scoped(auth, (tx) => mergeTags(tx, auth.actor, id, keepId));
+      await changedCompany(r);
+      return { tagId: r.tagId, name: r.name, contacts: r.contacts };
+    }),
+  );
+
+  for (const [path, dismiss] of [
+    ['/tag-suggestions/:id/dismiss', dismissTagSuggestion],
+    ['/tag-merges/:id/dismiss', dismissTagPair],
+  ] as const) {
+    app.post(
+      path,
+      authed(async (req, reply, auth) => {
+        await changedCompany(await scoped(auth, (tx) => dismiss(tx, auth.actor, idParam(req))));
         return reply.code(204).send();
       }),
     );

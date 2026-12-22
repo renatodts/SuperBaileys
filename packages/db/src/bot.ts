@@ -19,7 +19,7 @@ import {
 } from '@superbaileys/bot-engine';
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
-import { type CrmCall, commitCrmCall, type DeferredCrm } from './ai-crm.js';
+import { type CrmCall, commitCrmCall, type DeferredCrm, lockForWrites } from './ai-crm.js';
 import { applyDeals } from './bot-deal.js';
 import {
   type DeferredMcp,
@@ -1050,6 +1050,7 @@ export async function commitDeferred(
   out: BotOutcome,
 ): Promise<void> {
   const ref = { ...turnRef(c, run), turn: run.turn };
+  await lockForWrites(tx, ref, d.crm);
   for (const call of d.crm) {
     const r = await commitCrmCall(tx, ref, d.call, call);
     if (r.contactChanged && c.contactId) out.contactId = c.contactId;

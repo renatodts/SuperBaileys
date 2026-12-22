@@ -275,7 +275,7 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
   );
 }
 
-function ColorSelect({ name, defaultValue }: { name: string; defaultValue: string }) {
+export function ColorSelect({ name, defaultValue }: { name: string; defaultValue: string }) {
   return (
     <label>
       Cor

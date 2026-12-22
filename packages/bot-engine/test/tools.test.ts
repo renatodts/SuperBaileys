@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AUTOFILL_TOOLS,
+  CRM_TOOLS,
   calculate,
   createToolExecutor,
   dateTimeText,
@@ -13,6 +15,7 @@ import {
   TOOLS,
   toolArgs,
   validTools,
+  WRITE_TOOLS,
 } from '../src/index.js';
 
 // 18-ai-tools: the pure tools, the catalog and the executor (criteria 3-9, 24, 26a, 39).
@@ -75,6 +78,17 @@ describe('the catalog (3, 4)', () => {
     expect(validTools(['calculadora', 'calculadora'])).toBe(false);
     expect(validTools(['route_x'])).toBe(false);
     expect(validTools(['carregar_skill'])).toBe(false);
+  });
+
+  it('suggesting a tag is an auto-fill write that forbids sensitive labels (64)', () => {
+    expect(CRM_TOOLS).toContain('sugerir_etiqueta');
+    expect(WRITE_TOOLS).toContain('sugerir_etiqueta');
+    expect(AUTOFILL_TOOLS).toContain('sugerir_etiqueta');
+    const { description, parameters } = TOOLS.sugerir_etiqueta;
+    for (const never of ['saúde', 'religião', 'política', 'raça', 'sexualidade', 'ofensivo']) {
+      expect(description).toContain(never);
+    }
+    expect(parameters).toMatchObject({ required: ['etiqueta'] });
   });
 
   it('the prompt says tool results are data (4) and lists skills and actions (17a, 24)', () => {
