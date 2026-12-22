@@ -510,6 +510,57 @@ describe('replies and notes (criteria 16-19, 23, 31)', () => {
     expect((await msgs(cid)).filter((m) => m.direction === 'out')).toHaveLength(1);
   });
 
+  it('sends a poll as a poll, also on a repeat, and refuses a bad one (62-special-messages 13)', async () => {
+    const r = await ingestInbound(app.db, inbound({ chatJid: '5511900000622@s.whatsapp.net' }));
+    const cid = r?.conversationId ?? '';
+    const ana = await actorOf(id.ana, 'Ana');
+    const clientMessageId = randomUUID();
+    const poll = { question: ' Dia? ', options: ['Seg', 'Ter'], multiple: false };
+    const post = (over: object) =>
+      asUser(id.ana, (tx) =>
+        postMessage(tx, cid, ana.actor, { text: '', clientMessageId, poll, ...over }),
+      );
+    for (const bad of [
+      { text: 'oi' },
+      { note: true },
+      { mentionAll: true },
+      { poll: null },
+      { poll: { ...poll, options: ['Seg', 'Seg '] } },
+      { poll: { ...poll, options: ['Seg'] } },
+      { poll: { ...poll, question: ' ' } },
+    ]) {
+      await expect(post(bad)).rejects.toMatchObject({ status: 400, code: 'invalid_poll' });
+    }
+    const first = await post({});
+    const clean = { ...poll, question: 'Dia?' };
+    expect(first.send).toMatchObject({ poll: clean, clientMessageId });
+    expect(first.send).not.toHaveProperty('text');
+    const again = await post({});
+    expect(again.messageId).toBe(first.messageId);
+    expect(again.send).toMatchObject({ poll: clean });
+    expect(again.send).not.toHaveProperty('text');
+    await expect(post({ poll: undefined, text: 'oi' })).rejects.toMatchObject({ status: 409 });
+    // the other way round, and a conversation somebody else answers
+    const textId = randomUUID();
+    await post({ poll: undefined, text: 'oi', clientMessageId: textId });
+    await expect(post({ clientMessageId: textId })).rejects.toMatchObject({ status: 409 });
+    const bruno = await actorOf(id.bruno, 'Bruno');
+    await expect(
+      asUser(id.bruno, (tx) =>
+        postMessage(tx, cid, bruno.actor, { text: '', clientMessageId: randomUUID(), poll }),
+      ),
+    ).rejects.toMatchObject({ status: 409, code: 'not_owner' });
+    await post({ clientMessageId: randomUUID() });
+    expect(await conv(cid)).toMatchObject({
+      ownerUserId: id.ana,
+      lastMessagePreview: 'Enquete: Dia?\n- Seg\n- Ter',
+    });
+    const [item] = (await asUser(id.ana, (tx) => listMessages(tx, cid))).items.filter(
+      (m) => m.direction === 'out' && m.special,
+    );
+    expect(item).toMatchObject({ kind: 'text', special: { ...clean, votes: [0, 0] } });
+  });
+
   it('refuses a reply on a conversation another user owns; a note is fine', async () => {
     const r = await ingestInbound(app.db, inbound({ chatJid: '5511900000021@s.whatsapp.net' }));
     const cid = r?.conversationId ?? '';

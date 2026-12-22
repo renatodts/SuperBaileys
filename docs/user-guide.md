@@ -90,7 +90,8 @@ Menus with buttons or lists, polls, events, places and contact cards show in the
 options are read-only: answer by typing. A code sent with a copy option has a **Copy code** button,
 and a card shows each phone with its own copy button. Poll votes update as they arrive, and a
 customer's first vote brings the conversation back as a new message would. Some companies hide a
-message from linked devices: the chat then says that it can only be seen on the phone. The panel
+message from linked devices: the chat then says that it can only be seen on the phone. The
+**Poll** button beside the attach button sends a poll with 2 to 12 answers. The panel
 does not send buttons or lists, because WhatsApp accepts them only from its Business API.
 
 Agents attach up to 10 files per send, 16 MB each, with the attach button, by pasting them in the

@@ -335,6 +335,30 @@ describe('signature (criteria 10-14)', () => {
     expect(row?.lastMessagePreview).toBe('Tudo certo');
   });
 
+  it('queues a poll without text or signature (62-special-messages criterion 13)', async () => {
+    const ana = api(await login('ana'));
+    await ana.patch('/me/preferences', { signMessages: true });
+    const c = await newConversation();
+    const clientMessageId = randomUUID();
+    const poll = { question: 'Dia?', options: ['Seg', 'Ter'], multiple: true };
+    const r = await ana.post(`/conversations/${c}/messages`, { poll, clientMessageId });
+    expect(r.statusCode).toBe(202);
+    expect(r.json()).toMatchObject({ signed: false, special: { ...poll, votes: [0, 0] } });
+    const q = new Queue(waSendQueueName(id.nx), { connection: redis, prefix });
+    const job = await q.getJob(clientMessageId);
+    await q.close();
+    expect(job?.data).toMatchObject({ poll });
+    expect(job?.data.text).toBeUndefined();
+    const bad = await ana.post(`/conversations/${c}/messages`, {
+      poll: { ...poll, options: [] },
+      clientMessageId: randomUUID(),
+    });
+    expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_poll']);
+    const none = await ana.post(`/conversations/${c}/messages`, { clientMessageId: randomUUID() });
+    expect([none.statusCode, none.json().error]).toEqual([400, 'invalid_request']);
+    await ana.patch('/me/preferences', { signMessages: false });
+  });
+
   it('takes the longest text with the longest signature, and refuses formatting', async () => {
     const ana = api(await login('ana'));
     await ana.patch('/me/preferences', { signMessages: true, signature: 'A'.repeat(40) });

@@ -172,7 +172,10 @@ const listQuery = z.object({
   cursor: z.string().max(200).optional(),
 });
 const postBody = z.object({
-  text: z.string(),
+  /** Absent only with a poll; an empty text is refused by `postMessage`. */
+  text: z.string().default(''),
+  /** 62-special-messages criterion 13: `postMessage` checks it (`invalid_poll`). */
+  poll: z.unknown().optional(),
   clientMessageId: uuid,
   quotedMessageId: uuid.optional(),
   note: z.boolean().optional(),
@@ -522,6 +525,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
             companyId: result.send.companyId,
             to: result.send.to,
             text: result.send.text,
+            ...(result.send.poll ? { poll: result.send.poll } : {}),
             clientMessageId: result.send.clientMessageId,
             ...(result.send.quoted ? { quoted: result.send.quoted } : {}),
             ...(result.send.mentions ? { mentions: result.send.mentions } : {}),
