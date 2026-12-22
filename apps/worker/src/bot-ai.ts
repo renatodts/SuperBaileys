@@ -246,7 +246,14 @@ export async function processBotAi(
       crm: async (tool, args) => {
         if (call.simulate && !io.crm && WRITE_TOOLS.includes(tool)) {
           const r = await dryRunCrmTool(db, ref, call, tool, args, deferred.crm);
-          if (r.ok) deferred.crm.push({ tool, args });
+          if (r.ok) {
+            deferred.crm.push({
+              tool,
+              args,
+              ...(r.pipelineId ? { pipelineId: r.pipelineId } : {}),
+              ...(r.deal ? { deal: r.deal } : {}),
+            });
+          }
           return r;
         }
         const r = await (io.crm ?? runCrmTool)(db, ref, call, tool, args);

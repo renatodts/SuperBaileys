@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   customType,
+  date,
   doublePrecision,
   index,
   integer,
@@ -731,6 +732,26 @@ export const customFields = pgTable(
   (t) => [uniqueIndex('custom_fields_company_key_key').on(t.companyId, t.key)],
 );
 
+/**
+ * The company's fields of a deal (63-sales-pipelines door 3, AD-082): the columns and rules of
+ * `custom_fields`, in their own table so no reader of contact fields can meet one.
+ */
+export const dealFields = pgTable(
+  'deal_fields',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    key: text('key').notNull(),
+    label: text('label').notNull(),
+    type: customFieldType('type').notNull(),
+    options: jsonb('options').notNull().default(sql`'[]'::jsonb`),
+    position: integer('position').notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('deal_fields_company_key_key').on(t.companyId, t.key)],
+);
+
 // Sales funnel (09-sales, AD-029). Company-scoped RLS, composite tenant FKs and checks live in the
 // hand-written migration `0013_sales_rls.sql`.
 
@@ -741,12 +762,15 @@ export const pipelines = pgTable(
     agencyId: uuid('agency_id').notNull(),
     companyId: uuid('company_id').notNull(),
     name: text('name').notNull(),
-    /** One default funnel per company (door 1); phase 2 adds non-default ones. */
+    /** One default funnel per company: where a deal with no funnel named goes (door 1). */
     isDefault: boolean('is_default').notNull().default(false),
+    /** Order among the company's funnels (63-sales-pipelines door 1). */
+    position: integer('position').notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex('pipelines_company_default_key').on(t.companyId).where(sql`${t.isDefault}`),
+    uniqueIndex('pipelines_company_name_key').on(t.companyId, sql`lower(${t.name})`),
     uniqueIndex('pipelines_id_tenant_key').on(t.id, t.agencyId, t.companyId),
   ],
 );
@@ -795,6 +819,10 @@ export const deals = pgTable(
      * lowest minus one, a move takes the midpoint of its neighbours (`positionBetween`).
      */
     position: doublePrecision('position').notNull().default(0),
+    /** The day the company expects to close it; a day, never an instant (63-sales-pipelines door 2). */
+    expectedCloseOn: date('expected_close_on', { mode: 'string' }),
+    /** Values by `deal_fields.key`. */
+    customFields: jsonb('custom_fields').notNull().default(sql`'{}'::jsonb`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

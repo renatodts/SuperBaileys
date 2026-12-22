@@ -11,6 +11,7 @@ import {
 } from '../../../lib/bots';
 import type { Credential } from '../../../lib/credentials';
 import type { FieldDef, TagDef } from '../../../lib/crm';
+import type { Funnel } from '../../../lib/sales';
 import { AiStepFields, BridgeFields, type Choice } from './ai-step';
 import { DealStepFields } from './deal-step';
 import { HttpStepFields } from './http-step';
@@ -65,7 +66,7 @@ export function StepFields({
   aiAgents,
   flows,
   credentials,
-  stages,
+  funnels,
   maxMessages,
   problems,
   onChange,
@@ -83,7 +84,7 @@ export function StepFields({
   aiAgents: Choice[];
   flows: Choice[];
   credentials: Pick<Credential, 'id' | 'name' | 'host'>[];
-  stages: Choice[];
+  funnels: Funnel[];
   maxMessages: number;
   problems: Problem[];
   onChange: (s: Step) => void;
@@ -463,7 +464,7 @@ export function StepFields({
         )}
         {step.type === 'deal' && (
           <>
-            <DealStepFields step={step} stages={stages} aiAgents={aiAgents} onChange={onChange} />
+            <DealStepFields step={step} funnels={funnels} aiAgents={aiAgents} onChange={onChange} />
             <NextSelect
               label="Vai para"
               value={step.next}

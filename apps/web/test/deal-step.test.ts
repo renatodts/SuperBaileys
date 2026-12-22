@@ -83,4 +83,13 @@ describe('the words (12, 13)', () => {
       simDealText({ title: 'Fone', stage: 'Novo', valueCents: null, notes: ['ai_timeout'] }),
     ).toBe('Criaria o negócio Fone na etapa Novo (a IA não respondeu)');
   });
+  it('names the funnel in a company with several, and one that is gone (63-sales-pipelines 15, 19)', () => {
+    const d = { title: 'Fone', stage: 'Novo', pipeline: 'Pós-venda', valueCents: null };
+    expect(simDealText({ ...d, notes: [] })).toBe(
+      'Criaria o negócio Fone na etapa Novo do funil Pós-venda',
+    );
+    expect(dealEventText({ title: 'Fone', stage: 'Novo', notes: ['pipeline'] })).toBe(
+      'criou o negócio Fone na etapa Novo (funil não encontrado, foi usado o padrão)',
+    );
+  });
 });

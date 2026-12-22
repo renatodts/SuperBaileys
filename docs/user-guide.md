@@ -133,12 +133,27 @@ likely pairs under **Contacts**, tab "Duplicates", or opens a contact and choose
 another. The comparison shows what stays and what does not before the merge, which cannot be undone.
 Conversations, deals and tags of both stay together, and new messages reach the remaining contact.
 
+**Suggested tags** (a tab of **Contacts**, for company admins and masters) keeps the tags tidy. An AI
+agent with the **Suggest tag** tool never creates a tag: it leaves an internal note in the chat and
+links the contact to the name it suggests. The tab shows each new name with its contacts; apply it
+(change the name or pick a color first) to put the tag on all of them, or discard it. The same tab
+lists tags that look alike, checked once a day: join them, which moves the contacts, flows and AI
+agents to the tag that stays and cannot be undone, or keep them apart.
+
 **Sales** tracks deals on a Kanban board. The default stages are New, Qualification, Proposal
 and Negotiation. Each company can edit its stages. Create a deal from the conversation header,
-assign an owner and enter a value in BRL. Drag a card by its handle to change its place or
+assign an owner, an expected close date and a value in BRL; an open deal whose date has passed is
+marked as late. Drag a card by its handle to change its place or
 stage (or focus the handle, press Space and use the arrow keys); new deals start at the top.
 Each deal keeps its contact, optional conversation, change history and reason for winning or
 losing.
+
+A company with more than one sales process can have up to 10 funnels, each with its own stages.
+Company admins create, rename, order and delete them under **Funis** and choose the default one,
+where deals start when nobody picks a funnel. With two or more, the board has a funnel selector, and
+a deal moves to another funnel by picking one of its stages in the chat or on the deal page. A funnel
+that has deals, open or closed, cannot be deleted. Admins also define the company's own deal fields
+(**Campos do negócio**), separate from the contact fields and filled on the deal page.
 
 ## Bots and AI agents
 
@@ -220,11 +235,13 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   flow, switch flows, hand the chat to a person or return no decision. Only the worker calls
   the model.
 - **[AI agents and connections](#ai-providers-connections-and-ai-agents)** let admins configure
-  tools for selected contact fields and tags, deal creation and movement, time, calculations,
+  tools for selected contact fields and tags, deal creation and movement (in any of the company's
+  funnels, by name), time, calculations,
   page retrieval and web search. Skills load company or global instructions on demand.
   The **Internal note** tool lets an agent leave the team a note in the chat, signed with the AI
-  agent and the flow (at most one per reply and 3 per run). Contact fields and tags
-  that the AI fills on its own can be switched off for one contact in the contact panel, or for a
+  agent and the flow (at most one per reply and 3 per run). The **Suggest tag** tool proposes a new
+  tag to the team (at most 3 per run); nothing is created until an admin applies it. Contact fields
+  and tags that the AI fills or suggests on its own can be switched off for one contact in the contact panel, or for a
   whole company on the AI agents tab; the bot keeps answering either way.
 - **MCP servers** (`/bots/mcp`) connect AI agents to the company's other systems
   (stock, schedule, orders) through remote MCP servers (Streamable HTTP). A company admin adds

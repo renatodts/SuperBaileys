@@ -763,7 +763,7 @@ describe('S3: similar tags', () => {
     const [run] = await system((tx) =>
       tx.select().from(botRuns).where(eq(botRuns.id, a.ref.runId)),
     );
-    const { pending } = run?.state as {
+    const { pending } = (run as { state: unknown }).state as {
       pending: {
         call: AiCall;
         crm: { tool: CrmTool; args: Record<string, string> }[];

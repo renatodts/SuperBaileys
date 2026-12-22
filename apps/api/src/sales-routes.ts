@@ -1,22 +1,31 @@
 import {
   companyAssignees,
   createDeal,
+  createField,
+  createPipeline,
   createStage,
   type DealChanged,
   dealActivity,
   deleteDeal,
+  deleteField,
+  deletePipeline,
   deleteStage,
   getBoard,
   getDeal,
   InboxError,
   listDeals,
+  listFields,
+  listPipelines,
   listStages,
+  pipelineUsage,
   updateDeal,
+  updateField,
+  updatePipeline,
   updateStage,
 } from '@superbaileys/db';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { CrmRouteContext } from './crm-routes.js';
+import { type CrmRouteContext, companyQuery, fieldBody, fieldPatch } from './crm-routes.js';
 
 // Sales funnel routes (09-sales, AD-029). Rules live in `@superbaileys/db` deals.ts; these only
 // parse, scope (AD-018) and publish realtime kind `deal` after the commit (door 2).
@@ -31,7 +40,12 @@ const filters = {
   q: z.string().max(100).optional(),
   contact: uuid.optional(),
 };
-const boardQuery = z.object({ companyId: uuid.optional(), ...filters });
+const boardQuery = z.object({
+  companyId: uuid.optional(),
+  pipelineId: uuid.optional(),
+  ...filters,
+});
+const day = z.string().max(10).nullable();
 const dealsQuery = z
   .object({
     stageId: uuid.optional(),
@@ -48,6 +62,9 @@ const newDeal = z
     valueCents: cents.nullable().optional(),
     ownerUserId: uuid.nullable().optional(),
     stageId: uuid.optional(),
+    // 63-sales-pipelines criteria 8, 9
+    pipelineId: uuid.optional(),
+    expectedCloseOn: day.optional(),
   })
   .strict();
 const dealPatch = z
@@ -61,6 +78,22 @@ const dealPatch = z
     lostReason: z.string().max(1000).nullable().optional(),
     // 48-screen-layout criteria 26-31 (AD-064): the deal it lands after, null = first
     after: uuid.nullable().optional(),
+    // 63-sales-pipelines criteria 9, 13
+    expectedCloseOn: day.optional(),
+    fields: z
+      .record(
+        z.string().max(40),
+        z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()]),
+      )
+      .optional(),
+  })
+  .strict();
+const newPipeline = z.object({ companyId: uuid, name: z.string().max(1000) }).strict();
+const pipelinePatch = z
+  .object({
+    name: z.string().max(1000).optional(),
+    after: uuid.nullable().optional(),
+    isDefault: z.literal(true).optional(),
   })
   .strict();
 const newStage = z.object({ pipelineId: uuid, name: z.string().max(1000) }).strict();
@@ -100,7 +133,7 @@ export function registerSalesRoutes(app: FastifyInstance, c: CrmRouteContext): v
         })
       : Promise.resolve();
 
-  // the stages alone, for the flow editor (57-flow-deal-step criterion 2)
+  // the default funnel's stages, read by the panel of the previous release (57-flow-deal-step 2)
   app.get(
     '/companies/:id/stages',
     authed(async (req, _reply, auth) =>
@@ -126,6 +159,7 @@ export function registerSalesRoutes(app: FastifyInstance, c: CrmRouteContext): v
             q: q.q,
             contact: q.contact,
           }),
+          q.pipelineId,
         ),
       );
     }),
@@ -205,6 +239,95 @@ export function registerSalesRoutes(app: FastifyInstance, c: CrmRouteContext): v
       scoped(auth, (tx) => companyAssignees(tx, auth.actor, idParam(req))),
     ),
   );
+
+  // ---------------------------------------------------------------- funnels (63-sales-pipelines S1)
+
+  app.get(
+    '/companies/:id/pipelines',
+    authed(async (req, _reply, auth) =>
+      scoped(auth, (tx) => listPipelines(tx, auth.actor, idParam(req))),
+    ),
+  );
+
+  app.get(
+    '/pipelines/:id/usage',
+    authed(async (req, _reply, auth) =>
+      scoped(auth, (tx) => pipelineUsage(tx, auth.actor, idParam(req))),
+    ),
+  );
+
+  app.post(
+    '/pipelines',
+    authed(async (req, reply, auth) => {
+      const body = parse(newPipeline, req.body);
+      const ch = await scoped(auth, (tx) => createPipeline(tx, auth.actor, body));
+      await changed(ch);
+      return reply.code(201).send({ id: ch.pipelineId });
+    }),
+  );
+
+  app.patch(
+    '/pipelines/:id',
+    authed(async (req, _reply, auth) => {
+      const body = parse(pipelinePatch, req.body);
+      const id = idParam(req);
+      await changed(await scoped(auth, (tx) => updatePipeline(tx, auth.actor, id, defined(body))));
+      return { id };
+    }),
+  );
+
+  app.delete(
+    '/pipelines/:id',
+    authed(async (req, reply, auth) => {
+      const id = idParam(req);
+      await changed(await scoped(auth, (tx) => deletePipeline(tx, auth.actor, id)));
+      return reply.code(204).send();
+    }),
+  );
+
+  // ---------------------------------------------------------------- deal fields (S3)
+
+  app.get(
+    '/deal-fields',
+    authed(async (req, _reply, auth) => {
+      const q = parse(companyQuery, req.query);
+      if (!auth.access.ctx) return [];
+      return scoped(auth, (tx) => listFields(tx, q.companyId, 'deal'));
+    }),
+  );
+
+  app.post(
+    '/deal-fields',
+    authed(async (req, reply, auth) => {
+      const body = parse(fieldBody, req.body);
+      const field = await scoped(auth, (tx) => createField(tx, auth.actor, body, 'deal'));
+      await changed({ agencyId: auth.access.ctx?.agencyId ?? '', companyId: field.companyId });
+      return reply.code(201).send(field);
+    }),
+  );
+
+  app.patch(
+    '/deal-fields/:id',
+    authed(async (req, _reply, auth) => {
+      const id = idParam(req);
+      const body = parse(fieldPatch, req.body);
+      await changed(
+        await scoped(auth, (tx) => updateField(tx, id, auth.actor, defined(body), 'deal')),
+      );
+      return { id };
+    }),
+  );
+
+  app.delete(
+    '/deal-fields/:id',
+    authed(async (req, reply, auth) => {
+      const id = idParam(req);
+      await changed(await scoped(auth, (tx) => deleteField(tx, id, auth.actor, 'deal')));
+      return reply.code(204).send();
+    }),
+  );
+
+  // ---------------------------------------------------------------- stages
 
   app.post(
     '/stages',

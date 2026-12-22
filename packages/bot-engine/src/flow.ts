@@ -116,6 +116,8 @@ const dealStep = z
         dealAi,
       ])
       .optional(),
+    /** The funnel; absent = the company's default one (63-sales-pipelines door 4). */
+    pipelineId: z.string().uuid().optional(),
     agentId: z.string().uuid().optional(),
     next,
   })
@@ -175,7 +177,8 @@ export type ProblemCode =
   | 'missing_credential'
   | 'credential_host'
   | 'invalid_deal_step'
-  | 'missing_stage';
+  | 'missing_stage'
+  | 'missing_pipeline';
 
 export interface Problem {
   stepId?: string;

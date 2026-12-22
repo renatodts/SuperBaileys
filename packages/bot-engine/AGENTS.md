@@ -10,7 +10,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 - `src/run.ts` - pure execution of a flow step by step; `visited` lists the steps a turn ran (AD-063)
 - `src/field-text.ts` - the two text forms of a field value: stored and shown (AD-080)
 - `src/http.ts` - the HTTP step: its rules, the request filled with variables, reading the answer (AD-066)
-- `src/deal.ts` - the deal step: its rules, the deal its fields make, the money parser, the AI fill's prompt and answer (AD-073)
+- `src/deal.ts` - the deal step: its rules, the deal its fields make, the money parser, the AI fill's prompt and answer (AD-073); `pickPlace`, the funnel and stage a bot's deal lands in (AD-082)
 - `src/hours.ts` - business hours in the agent's time zone
 - `src/ai.ts` - prompt, one tool per route (`route_<name>`), reading the model's answer
 - `src/builder.ts` - the bot builder: prompt with aliases, its tools, merging a proposal, the preview (AD-065)
@@ -23,7 +23,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 
 - AD-032 - flow JSON v1, condition branches `yes`/`no`
 - AD-036 - flow JSON v2 (`ai`, `bridge`), routes as tools, limits per turn
-- AD-038 - tool ids and limits; AD-051 - `nota_interna`, `AUTOFILL_TOOLS`; AD-053 - `buscar_na_base` (stable id and argument)
+- AD-038 - tool ids and limits; AD-051 - `nota_interna`, `AUTOFILL_TOOLS`; AD-053 - `buscar_na_base` (stable id and argument); AD-083 - `sugerir_etiqueta` only suggests
 - AD-041 - tool and route ids, labels and descriptions the model reads are product text: keep them
 - Index and full text: [decisions](../../docs/decisions.md)
 

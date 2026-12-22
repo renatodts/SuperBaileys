@@ -20,7 +20,7 @@ import {
   httpTurn,
   isValidTimeZone,
   type Problem,
-  pickStage,
+  pickPlace,
   type RunContext,
   type RunState,
   readSaves,
@@ -37,11 +37,11 @@ import { buildHttpCall, type PreparedCall } from './bot-http.js';
 import { validReplyDelay } from './bot-say.js';
 import type { Tx } from './client.js';
 import { assertCanManage, assertMember, canManageCrm, cleanName } from './contacts.js';
-import { funnelStages } from './deals.js';
 import { type FieldValue, fieldContext } from './field-values.js';
 import { checkLayout, type FlowLayout, sameLayout } from './flow-layout.js';
 import { credentialHosts } from './http-credentials.js';
 import { type Actor, type Changed, InboxError } from './inbox.js';
+import { companyFunnels } from './pipelines.js';
 import {
   aiAgents,
   botAgents,
@@ -50,6 +50,7 @@ import {
   contacts,
   conversations,
   customFields,
+  pipelines,
   stages,
   waGroups,
   waNumbers,
@@ -304,14 +305,27 @@ export async function flowRefProblems(
   const stageIds = steps.flatMap(([, s]) =>
     s.type === 'deal' && s.stage?.from === 'stage' ? [s.stage.id] : [],
   );
-  const okStages = new Set(
+  const okStages = new Map(
     stageIds.length
       ? (
           await tx
-            .select({ id: stages.id })
+            .select({ id: stages.id, pipelineId: stages.pipelineId })
             .from(stages)
             .where(and(eq(stages.companyId, companyId), inArray(stages.id, stageIds)))
-        ).map((s) => s.id)
+        ).map((s) => [s.id, s.pipelineId] as const)
+      : [],
+  );
+  const pipelineIds = steps.flatMap(([, s]) =>
+    s.type === 'deal' && s.pipelineId ? [s.pipelineId] : [],
+  );
+  const okPipelines = new Set(
+    pipelineIds.length
+      ? (
+          await tx
+            .select({ id: pipelines.id })
+            .from(pipelines)
+            .where(and(eq(pipelines.companyId, companyId), inArray(pipelines.id, pipelineIds)))
+        ).map((p) => p.id)
       : [],
   );
   const okAgents = new Set(agents.map((a) => a.id));
@@ -324,8 +338,12 @@ export async function flowRefProblems(
     // 57-flow-deal-step criterion 4
     if (s.type === 'deal') {
       if (s.agentId && !okAgents.has(s.agentId)) problems.push({ stepId, code: 'missing_agent' });
-      if (s.stage?.from === 'stage' && !okStages.has(s.stage.id))
+      const stageOf = s.stage?.from === 'stage' ? okStages.get(s.stage.id) : null;
+      // a stage of another funnel than the one named is refused too (63-sales-pipelines 15)
+      if (stageOf === undefined || (stageOf && s.pipelineId && stageOf !== s.pipelineId))
         problems.push({ stepId, code: 'missing_stage' });
+      if (s.pipelineId && !okPipelines.has(s.pipelineId))
+        problems.push({ stepId, code: 'missing_pipeline' });
     }
     // 51-http-integrations criterion 9
     if (s.type === 'http' && s.credentialId) {
@@ -652,6 +670,8 @@ export interface SimState {
 export interface SimDeal {
   title: string;
   stage: string | null;
+  /** The funnel, when the company has two or more (63-sales-pipelines criterion 19). */
+  pipeline?: string;
   valueCents: number | null;
   notes: string[];
 }
@@ -729,15 +749,16 @@ async function waitingHttp(tx: Tx, input: SimInput, run: RunState) {
 async function simDeals(tx: Tx, companyId: string, result: TurnResult) {
   const made = result.effects.filter((e): e is DealEffect => e.type === 'createDeal');
   if (made.length === 0) return {};
-  const list = await funnelStages(tx, companyId);
+  const funnels = await companyFunnels(tx, companyId);
   return {
     deals: made.map((e): SimDeal => {
-      const { stage, missed } = pickStage(list, e.stage);
+      const place = pickPlace(funnels, e);
       return {
         title: e.title,
-        stage: stage?.name ?? null,
+        stage: place?.stage?.name ?? null,
+        ...(place && funnels.length > 1 ? { pipeline: place.funnel.name } : {}),
         valueCents: e.valueCents,
-        notes: missed ? [...e.notes, 'stage'] : e.notes,
+        notes: [...e.notes, ...(place?.missed ?? [])],
       };
     }),
   };

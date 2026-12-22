@@ -12,6 +12,11 @@
 .sales-filters .tabs {
   margin: 0;
 }
+/* 63-sales-pipelines criterion 5: the funnel on screen */
+.page .contact-filters select.funnel-select {
+  flex: 0 1 260px;
+  font-weight: 600;
+}
 /* 48-screen-layout criterion 20: the search box and "Filtros" share one row on a phone. */
 @media (max-width: 820px) {
   .contact-filters.sales-filters input[type="search"] {
@@ -176,6 +181,9 @@
 .chip.deal-lost {
   color: var(--alert);
 }
+.chip.deal-late {
+  color: var(--alert);
+}
 .column .more {
   margin: 0 10px 10px;
 }
@@ -247,6 +255,10 @@
 .modal .inline {
   padding: 14px;
 }
+.funnel-list .row-actions {
+  flex: none;
+  flex-wrap: nowrap;
+}
 
 /* The contact's deals (page and side panel) */
 .contact-deals {
@@ -275,6 +287,16 @@
 }
 
 @media (max-width: 640px) {
+  .page .contact-filters select.funnel-select {
+    flex: 1 0 100%;
+  }
+  .funnel-list li {
+    flex-wrap: wrap;
+  }
+  .funnel-list li > .row-actions {
+    flex: 1 0 100%;
+    justify-content: flex-start;
+  }
   .column {
     flex-basis: 78vw;
     max-height: calc(100dvh - 300px);
