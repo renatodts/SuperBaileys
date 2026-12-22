@@ -68,6 +68,7 @@ import {
   type OwnText,
   type Words,
 } from '../lib/outbox';
+import { typesToCustomer } from '../lib/own-typing';
 import {
   fullText,
   keepFilter,
@@ -124,6 +125,7 @@ import { NumbersBanner, type RealtimeEvent, TopBar, useNumbers, useRealtime } fr
 import { ContactPanel } from './contacts/panel';
 import { GroupPanel } from './group-panel';
 import { dialogOpen, placeOf, ShortcutsDialog, Tip } from './keys';
+import { useOwnTyping } from './own-typing';
 import { usePhone } from './phone';
 import { QuickReplyList, QuickReplyPicker, useQuickReplies } from './quick-replies';
 import { ChatDeals } from './sales/chat-deals';
@@ -1266,6 +1268,8 @@ function Chat({
   const mayAttach =
     !noteMode && !!can?.reply && !blocked && recorder === 'idle' && !busy && !running;
   const boxDisabled = recorder !== 'idle' || (!noteMode && (!can?.reply || !!blocked));
+  // the customer sees "typing…" while a message is written here (AD-078)
+  const ownTyping = useOwnTyping(id, typesToCustomer(text, noteMode, boxDisabled));
   const options: MentionOption[] =
     mention && isGroup && !noteMode ? mentionOptions(people, mention.query) : [];
   // Quick replies (57-inbox-replies criteria 6-9): the list `/` opens, or the button's own.
@@ -1616,6 +1620,11 @@ function Chat({
         <div ref={bottom} />
       </div>
       <div className={`composer${noteMode ? ' note-mode' : ''}`}>
+        {ownTyping.shown && !noteMode && (
+          <p className="own-typing" aria-live="polite">
+            O cliente vê "digitando…"
+          </p>
+        )}
         {(error || draft?.error) && (
           <p className="error" role="alert">
             {error ?? draft?.error}
@@ -1712,6 +1721,7 @@ function Chat({
           }}
           onChange={(e) => {
             setText(e.target.value);
+            ownTyping.keystroke();
             setQuickClosed(null);
             setQuickIndex(0);
             if (e.target.value === '/' && !noteMode) void quick.load();

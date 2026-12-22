@@ -402,6 +402,10 @@ test.describe('shortcuts and tooltips (S1, S2)', () => {
     await page.keyboard.press('Alt+KeyR');
     await expect(page.locator('.composer').getByRole('status')).toHaveCount(0);
     await expect(box(page)).toHaveValue('texto');
+    // AD-078: the customer sees "typing…" while a message is written, never for blank text
+    await expect(page.locator('.composer .own-typing')).toHaveText('O cliente vê "digitando…"');
+    await box(page).fill('   ');
+    await expect(page.locator('.composer .own-typing')).toHaveCount(0);
     await box(page).fill('');
   });
 
