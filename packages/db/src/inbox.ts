@@ -1,5 +1,18 @@
 import { isGroupJid, MAX_MENTIONS } from '@superbaileys/shared';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { CompanyRole } from './auth.js';
 import { endRunForConversationOff, endRunForHuman } from './bot.js';
@@ -1065,6 +1078,59 @@ export async function collectReadReceipts(
 ): Promise<ReadReceipts | null> {
   const c = await mayMarkOnWhatsapp(tx, conversationId, userId);
   if (!c) return null;
+  return receiptsOf(tx, conversationId, c);
+}
+
+/**
+ * The bot reads before it answers (AD-074, Renato 2026-12-21): every unmarked customer message
+ * of a conversation the bot owns, right before its "typing…" or, without "Simular atendente",
+ * its message. Never for a person's conversation: their own switch decides there (AD-027).
+ */
+export async function collectBotReadReceipts(
+  tx: Tx,
+  conversationId: string,
+  /**
+   * A planned message's step (review): its guard already checked the bot under the lock and the
+   * run may have just ended with a handoff, so the owner is not checked again; only messages
+   * that came before the plan, so a message the turn ignores is never shown as read.
+   */
+  planned?: { before: Date },
+): Promise<ReadReceipts | null> {
+  const [c] = await tx
+    .select({
+      numberId: conversations.waNumberId,
+      agencyId: conversations.agencyId,
+      companyId: conversations.companyId,
+      ownerType: conversations.ownerType,
+      botOff: conversations.botOff,
+    })
+    .from(conversations)
+    .where(eq(conversations.id, conversationId));
+  if (!c) return null;
+  if (!planned && (c.ownerType !== 'bot' || c.botOff)) return null;
+  return receiptsOf(tx, conversationId, c, planned?.before);
+}
+
+/**
+ * The bot's receipts, stamped at once (AD-074): queued after the commit, a lost job only loses
+ * the blue ticks, never the reply, so the bot does not hold its turn on the read queue.
+ */
+export async function takeBotReadReceipts(
+  tx: Tx,
+  conversationId: string,
+  planned?: { before: Date },
+): Promise<ReadReceipts | null> {
+  const r = await collectBotReadReceipts(tx, conversationId, planned);
+  if (r) await stampReadReceipts(tx, r.ids);
+  return r;
+}
+
+async function receiptsOf(
+  tx: Tx,
+  conversationId: string,
+  c: { numberId: string; agencyId: string; companyId: string },
+  before?: Date,
+): Promise<ReadReceipts | null> {
   const rows = await tx
     .select({
       id: messages.id,
@@ -1073,7 +1139,9 @@ export async function collectReadReceipts(
       participant: sql<string | null>`${messages.payload}->'sender'->>'jid'`,
     })
     .from(messages)
-    .where(unmarkedInbound(conversationId))
+    .where(
+      and(unmarkedInbound(conversationId), before ? lte(messages.createdAt, before) : undefined),
+    )
     .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(READ_RECEIPT_BATCH);
   if (rows.length === 0) return null;

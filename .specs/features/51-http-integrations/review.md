@@ -44,3 +44,8 @@ message, an invalid flow, planned replies on a number with another flow.
 
 Known limits: a body over 1 MB gets 413 without a line in the list of calls; the browser test stops at
 the accepted call, because no worker runs in the e2e stack.
+
+After the delivery (2026-12-21): production's proxy wrote request paths, so webhook secrets, to its
+access log. Dropping the path from the whole log also stopped Coolify's traffic analytics, which
+ignores lines without it. Renato chose to leave only the webhook addresses out: the image target
+`web-coolify` carries those Traefik routes. Checked in a lab with Traefik 3.8.3 and Coolify's labels.

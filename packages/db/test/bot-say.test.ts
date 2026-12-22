@@ -363,6 +363,47 @@ describe('S1: planned replies (criteria 1-8)', () => {
     expect((await botSayStep(app.db, say(c, m.id, 'typing'))).kind).toBe('none');
   });
 
+  it('the bot reads the customer before typing, once; without the switch, before its reply (AD-074)', async () => {
+    const { e } = await customer('oi');
+    const c = await conv();
+    const [m] = planned(await botMessages(c.id));
+    if (!m) throw new Error('no plan');
+    const typing = await botSayStep(app.db, say(c, m.id, 'typing'));
+    expect(typing.kind === 'presence' && typing.read?.keys).toEqual([
+      { chatJid: `${phone}@s.whatsapp.net`, waMessageId: e.waMessageId },
+    ]);
+    // already read: the send step has none left
+    const send = await botSayStep(app.db, say(c, m.id, 'send'));
+    expect(send.kind === 'send' && send.read).toBeNull();
+    await inX((tx) =>
+      updateAgent(tx, actor, agentId, { simulate: { on: false, minSeconds: 5, maxSeconds: 5 } }),
+    );
+    // a message the planned turn ignores is not shown as read (criterion 6a)
+    const late = await customer('ainda aí?');
+    const left = await botSayStep(app.db, say(c, m.id, 'send'));
+    expect(left.kind === 'send' && left.read).toBeFalsy();
+    expect(late.e.waMessageId).toBeTruthy();
+    phone = `55119${String(30_000_000 + seq)}`;
+    const second = await customer('oi');
+    expect(second.out.read?.keys.map((k) => k.waMessageId)).toEqual([second.e.waMessageId]);
+  });
+
+  it('a planned handoff text still reads the customer who asked for it (AD-074 review)', async () => {
+    await customer('oi');
+    const c = await conv();
+    for (const m of planned(await botMessages(c.id))) {
+      await botSayStep(app.db, say(c, m.id, 'typing'));
+      await botSayStep(app.db, say(c, m.id, 'send'));
+    }
+    const { e } = await customer('atendente');
+    const h = planned(await botMessages(c.id)).find((m) => !planOf(m)?.queued);
+    if (!h) throw new Error('no handoff text');
+    const typing = await botSayStep(app.db, say(c, h.id, 'typing'));
+    expect(typing.kind === 'presence' && typing.read?.keys.map((k) => k.waMessageId)).toEqual([
+      e.waMessageId,
+    ]);
+  });
+
   it('a retried inbound job re-plans the same messages, never sends them at once (criterion 12)', async () => {
     const { e, out } = await customer('oi');
     const again = await botOnInbound(app.db, { ...e });
