@@ -12,14 +12,15 @@ import {
   layoutOf,
   missingOutputs,
   outputsOf,
-  PALETTE,
   pathLight,
   positionsFor,
   removeBlock,
   sameLayout,
+  stepPalette,
   TRIGGER_ID,
   waitingStep,
 } from '../lib/canvas';
+import { pt } from './tr';
 
 // 49-flow-canvas: what the board draws and what an edit on it does (criteria 1-4, 6-9, 11, 12, 14).
 
@@ -64,8 +65,8 @@ const overlap = (f: Flow, p: Record<string, { x: number; y: number }>) => {
   for (const a of ids)
     for (const b of ids) {
       if (a >= b) continue;
-      const sa = blockSize(f.steps[a] as never);
-      const sb = blockSize(f.steps[b] as never);
+      const sa = blockSize(pt, f.steps[a] as never);
+      const sb = blockSize(pt, f.steps[b] as never);
       const pa = p[a] as { x: number; y: number };
       const pb = p[b] as { x: number; y: number };
       if (pa.x < pb.x + sb.w && pb.x < pa.x + sa.w && pa.y < pb.y + sb.h && pb.y < pa.y + sa.h)
@@ -76,33 +77,35 @@ const overlap = (f: Flow, p: Record<string, { x: number; y: number }>) => {
 
 describe('outputs (criterion 2)', () => {
   it('one handle per output of every step type', () => {
-    expect(outputsOf(flow.steps.menu as never).map((o) => [o.handle, o.label, o.target])).toEqual([
+    expect(
+      outputsOf(pt, flow.steps.menu as never).map((o) => [o.handle, o.label, o.target]),
+    ).toEqual([
       ['opt:0', '1. Comprar', 'ia'],
       ['opt:1', '2. Suporte', 'ia'],
     ]);
-    expect(outputsOf(flow.steps.ia as never).map((o) => o.handle)).toEqual([
+    expect(outputsOf(pt, flow.steps.ia as never).map((o) => o.handle)).toEqual([
       'route:0',
       'route:1',
       'nodecision',
     ]);
-    expect(outputsOf(flow.steps.cond as never).map((o) => o.label)).toEqual(['Sim', 'Não']);
-    const msg = outputsOf(flow.steps.solto as never)[0];
+    expect(outputsOf(pt, flow.steps.cond as never).map((o) => o.label)).toEqual(['Sim', 'Não']);
+    const msg = outputsOf(pt, flow.steps.solto as never)[0];
     expect(msg).toMatchObject({ handle: 'next', label: 'Próximo', required: false });
     expect(msg?.target).toBeUndefined();
-    expect(outputsOf(flow.steps.fim as never)).toEqual([]);
-    expect(outputsOf(flow.steps.ponte as never)).toEqual([]);
+    expect(outputsOf(pt, flow.steps.fim as never)).toEqual([]);
+    expect(outputsOf(pt, flow.steps.ponte as never)).toEqual([]);
   });
 
   it('marks a required output with no arrow; an optional one is fine', () => {
     expect(
-      missingOutputs({
+      missingOutputs(pt, {
         type: 'condition',
         when: { source: 'name', op: 'filled' },
         yes: 'a',
         no: '',
       }),
     ).toBe(true);
-    expect(missingOutputs({ type: 'message', text: 'x' })).toBe(false);
+    expect(missingOutputs(pt, { type: 'message', text: 'x' })).toBe(false);
   });
 
   it('dashes arrows from an AI step to another AI step or a bridge', () => {
@@ -112,7 +115,7 @@ describe('outputs (criterion 2)', () => {
   });
 
   it('describes each output for a screen reader (criterion 1)', () => {
-    expect(blockDescription(flow, 'ia')).toBe(
+    expect(blockDescription(pt, flow, 'ia')).toBe(
       'fechou → fim; suporte → ponte; Sem decisão → sem decisão → atendente; Atendente: sempre disponível',
     );
   });
@@ -153,7 +156,7 @@ describe('connect and disconnect (criterion 7, 8)', () => {
 
 describe('layout (criteria 4, 9, 14)', () => {
   it('auto layout puts columns by distance, unreachable last, trigger first, no overlap', () => {
-    const p = autoLayout(flow);
+    const p = autoLayout(pt, flow);
     expect(p[TRIGGER_ID]?.x).toBe(0);
     const x = (id: string) => (p[id] as { x: number }).x;
     expect(x('menu')).toBeLessThan(x('ia'));
@@ -165,7 +168,7 @@ describe('layout (criteria 4, 9, 14)', () => {
   });
 
   it('keeps stored positions, ignores stale ids and places the rest in a free spot', () => {
-    const p = positionsFor(flow, {
+    const p = positionsFor(pt, flow, {
       v: 1,
       nodes: { menu: { x: 5, y: 6 }, velho: { x: 1, y: 1 }, ia: { x: 400, y: 0 } },
     });
@@ -173,7 +176,7 @@ describe('layout (criteria 4, 9, 14)', () => {
     expect(p.velho).toBeUndefined();
     expect(Object.keys(p).sort()).toEqual([TRIGGER_ID, ...Object.keys(flow.steps)].sort());
     expect(overlap(flow, p)).toBeNull();
-    expect(positionsFor(flow, null)).toEqual(autoLayout(flow));
+    expect(positionsFor(pt, flow, null)).toEqual(autoLayout(pt, flow));
   });
 
   it('stores only current steps, rounded and clamped', () => {
@@ -194,20 +197,20 @@ describe('layout (criteria 4, 9, 14)', () => {
 
   it('a new block lands at a free spot and is the start of an empty flow (criterion 6)', () => {
     const empty: Flow = { version: 2, start: '', steps: {} };
-    const a = addBlock(empty, {}, 'message', { x: 10, y: 10 });
+    const a = addBlock(pt, empty, {}, 'message', { x: 10, y: 10 });
     expect(a.id).toBe('passo-1');
     expect(a.flow.start).toBe('passo-1');
     expect(a.positions['passo-1']).toEqual({ x: 10, y: 10 });
-    const b = addBlock(a.flow, a.positions, 'menu', { x: 10, y: 10 });
+    const b = addBlock(pt, a.flow, a.positions, 'menu', { x: 10, y: 10 });
     expect(b.flow.start).toBe('passo-1');
     expect(b.positions['passo-2']?.y).toBeGreaterThan(10);
-    expect(freeSpot(b.flow, b.positions, 'passo-2', { x: 10, y: 10 })).toEqual(
+    expect(freeSpot(pt, b.flow, b.positions, 'passo-2', { x: 10, y: 10 })).toEqual(
       b.positions['passo-2'],
     );
   });
 
   it('removing a block drops its position and empties links to it', () => {
-    const r = removeBlock(flow, autoLayout(flow), 'fim');
+    const r = removeBlock(flow, autoLayout(pt, flow), 'fim');
     expect(r.positions.fim).toBeUndefined();
     expect(r.flow.steps.fim).toBeUndefined();
     expect(r.flow.steps.cond).toMatchObject({ yes: '' });
@@ -223,7 +226,7 @@ describe('round trip (criterion 3)', () => {
     };
     for (const f of [flow, v1]) {
       const drawn = structuredClone(f);
-      layoutOf(drawn, positionsFor(drawn, null));
+      layoutOf(drawn, positionsFor(pt, drawn, null));
       expect(cleanFlow(drawn)).toEqual(cleanFlow(f));
     }
   });
@@ -231,7 +234,7 @@ describe('round trip (criterion 3)', () => {
 
 describe('Testar light (criteria 11, 12)', () => {
   it('lights blocks and the arrows taken, even when two outputs share a target', () => {
-    const h = pathLight(flow, [
+    const h = pathLight(pt, flow, [
       { id: 'menu' },
       { id: 'menu', via: 'opt:1' },
       { id: 'ia', via: 'route:1' },
@@ -244,7 +247,7 @@ describe('Testar light (criteria 11, 12)', () => {
 
   it('skips steps and outputs the draft no longer has', () => {
     const edited = removeBlock(flow, {}, 'ponte').flow;
-    const h = pathLight(edited, [{ id: 'ia', via: 'route:1' }, { id: 'ponte' }]);
+    const h = pathLight(pt, edited, [{ id: 'ia', via: 'route:1' }, { id: 'ponte' }]);
     expect(h).toEqual({ kind: 'test', nodes: ['ia'], edges: [] });
   });
 
@@ -258,9 +261,9 @@ describe('Testar light (criteria 11, 12)', () => {
   });
 });
 
-describe('palette (criterion 6)', () => {
+describe('stepPalette (criterion 6)', () => {
   it('lists the approved blocks in order', () => {
-    expect(PALETTE.map((t) => t.label)).toEqual([
+    expect(stepPalette(pt).map((t) => t.label)).toEqual([
       'Mensagem',
       'Pergunta',
       'Menu',

@@ -1,18 +1,19 @@
 'use client';
 
 import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { useUiText } from './text';
 
 /** At or below this width the panel is a modal sheet; above it, docked beside the content. */
 export const SIDE_PANEL_SHEET_MEDIA = '(max-width: 820px)';
 
 export interface SidePanelProps {
   open: boolean;
-  /** Called for "Fechar", Esc and, on a phone, a tap on the backdrop. */
+  /** Called for the close button, Esc and, on a phone, a tap on the backdrop. */
   onClose: () => void;
   title: ReactNode;
   /** Accessible name when the title is not plain text. */
   label?: string;
-  /** Actions at the bottom (Salvar, Cancelar). */
+  /** Actions at the bottom (save, cancel). */
   footer?: ReactNode;
   children: ReactNode;
 }
@@ -26,6 +27,7 @@ export interface SidePanelProps {
  * Styles: `@superbaileys/ui/side-panel.css`.
  */
 export function SidePanel({ open, onClose, title, label, footer, children }: SidePanelProps) {
+  const words = useUiText();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const opener = useRef<HTMLElement | null>(null);
@@ -98,8 +100,8 @@ export function SidePanel({ open, onClose, title, label, footer, children }: Sid
           <button
             type="button"
             className="side-panel-close"
-            aria-label="Fechar"
-            title="Fechar"
+            aria-label={words.close}
+            title={words.close}
             onClick={() => latest.current()}
           >
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

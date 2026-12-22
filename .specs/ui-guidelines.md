@@ -5,8 +5,22 @@ builds a screen, and its plan names any rule it departs from (with an AD row). S
 17-chat-focus-keys (AD-037) at Renato's request: "save the shortcut rules in a central
 specification, as the project's UI development guideline".
 
-User-facing text (labels, tooltips, group names, dialog titles) is Portuguese. Code, comments and
-this file are English (AD-041): screens and controls are named here by their English meaning.
+Every text of the panel (labels, tooltips, group names, dialog titles, errors, spoken labels) is a
+key in both catalogs, English and Portuguese (AD-084, [web patterns](../docs/patterns/web.md#texts)).
+Code, comments and this file are English (AD-041).
+
+## Labels and hints
+
+Added by 65-i18n-web at Renato's request.
+
+1. A label is short: the name of the field, nothing in brackets. Limits, units, format, examples and
+   "optional" go in a hint under the field (`Hint` in `apps/web/app/ui.tsx`), tied to it with
+   `aria-describedby`. A detail that does not help to fill the field is left out, and a hint never
+   explains an internal rule.
+2. A label or hint that depends on another choice follows it: the address of an AI connection says
+   it must be OpenAI compatible only for a custom provider, and where the account id goes only for
+   Cloudflare.
+3. A text fits both languages at 1280x800 and 390x844: the Portuguese one is often the longer.
 
 ## Look
 
@@ -107,7 +121,7 @@ tooltips and the Keyboard shortcuts dialog read it, so a key is never bound twic
 
 To add a shortcut:
 
-1. Add an entry: `id`, Portuguese `label`, `group` (a dialog section), `when` (`idle`,
+1. Add an entry: `id`, `label` (a key), `group` (a dialog section), `when` (`idle`,
    `recording`, `always`), `keys`, `handled` (`dispatch` for a document listener through
    `matchShortcut`, `native` when the focused element already handles it, like Enter in the box).
 2. Keys:
@@ -151,7 +165,7 @@ Today's shortcuts (inbox):
 | Chats   | Next / previous       | Alt + ↓ / Alt + ↑ | inbox, no draft              |
 | Chats   | Keyboard shortcuts    | ?                 | inbox, outside text fields   |
 
-The labels shown on screen are the Portuguese ones in `apps/web/lib/shortcuts.ts`.
+The labels shown on screen come from the catalogs, through `apps/web/lib/shortcuts.ts`.
 
 ## Tooltips
 

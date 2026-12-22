@@ -1,5 +1,8 @@
 // Knowledge base (36-knowledge-base): the shapes of `/kb/documents` and the screen's texts.
 
+import { numberText } from './dates';
+import type { Translate } from './i18n';
+
 export const KB_TITLE_MAX = 120;
 export const KB_CONTENT_MAX = 200_000;
 export const KB_PDF_MAX_BYTES = 10 * 1024 * 1024;
@@ -28,52 +31,55 @@ export interface KbList {
   usage: { documents: number; chars: number; maxDocuments: number; maxChars: number };
 }
 
-export const SOURCE_LABEL: Record<KbSource, string> = {
-  text: 'Texto',
+export const sourceLabels = (tr: Translate): Record<KbSource, string> => ({
+  text: tr('common.text'),
   pdf: 'PDF',
-  page: 'Página',
-};
+  page: tr('knowledge.page'),
+});
 
 /** Criterion 1 (product-owner condition 3): shown on the page and in every add form. */
-export const QUOTE_WARNING =
-  'Os agentes podem citar qualquer trecho destes documentos para clientes, inclusive em grupos. Não adicione informações internas (custos, margens, senhas).';
+export const quoteWarning = (tr: Translate) => tr('knowledge.agentsCanQuoteAnyPartOf');
 
-export const EMPTY_TEXT =
-  'Nenhum documento. Adicione textos, PDFs ou páginas para os agentes consultarem com a ferramenta Buscar na base.';
+export const emptyText = (tr: Translate) => tr('knowledge.noDocumentsAddTextsPdfsOr');
 
-export const PDF_REPLACE = 'Para trocar o PDF, exclua este documento e envie o arquivo novo.';
+export const pdfReplace = (tr: Translate) => tr('knowledge.toReplaceThePdfDeleteThis');
 
-const ERRORS: Record<string, string> = {
-  invalid_document: 'Preencha o título (até 120 caracteres) e o conteúdo (até 200.000 caracteres).',
-  invalid_request: 'Preencha o título (até 120 caracteres) e o conteúdo (até 200.000 caracteres).',
-  title_taken: 'Já existe um documento com esse título.',
-  kb_limit: 'Limite da base atingido: 200 documentos ou 2.000.000 de caracteres por empresa.',
-  not_editable: 'Só documentos de texto podem ter o conteúdo editado.',
-  not_page: 'Só páginas podem ser atualizadas.',
-  not_pdf: 'Envie um arquivo PDF.',
-  pdf_unreadable:
-    'Não foi possível ler o PDF (arquivo inválido, protegido por senha ou grande demais).',
-  pdf_no_text: 'O PDF não tem texto selecionável (talvez seja digitalizado).',
-  kb_busy: 'Outro PDF está sendo lido agora. Tente de novo em alguns segundos.',
-  invalid_url: 'Endereço inválido ou bloqueado. Use uma página pública com http:// ou https://.',
-  page_not_html: 'O endereço não é uma página (é um arquivo, imagem ou PDF).',
-  page_no_text: 'A página não tem texto para guardar.',
-  page_unreadable: 'Não foi possível ler a página (fora do ar, lenta ou bloqueada).',
-  forbidden: 'Você não tem permissão para isso.',
-  not_found: 'Documento não encontrado.',
-};
+const errorTexts = (tr: Translate): Record<string, string> => ({
+  invalid_document: tr('knowledge.fillInTheTitleUpTo'),
+  invalid_request: tr('knowledge.fillInTheTitleUpTo'),
+  title_taken: tr('knowledge.aDocumentWithThisTitleAlready'),
+  kb_limit: tr('knowledge.knowledgeBaseLimitReached200Documents'),
+  not_editable: tr('knowledge.onlyTextDocumentsCanHaveTheir'),
+  not_page: tr('knowledge.onlyPagesCanBeRefreshed'),
+  not_pdf: tr('knowledge.uploadAPdfFile'),
+  pdf_unreadable: tr('knowledge.thePdfCouldntBeReadInvalid'),
+  pdf_no_text: tr('knowledge.thePdfHasNoSelectableText'),
+  kb_busy: tr('knowledge.anotherPdfIsBeingReadRight'),
+  invalid_url: tr('knowledge.invalidOrBlockedAddressUseA'),
+  page_not_html: tr('knowledge.theAddressIsntAPageIt'),
+  page_no_text: tr('knowledge.thePageHasNoTextTo'),
+  page_unreadable: tr('knowledge.thePageCouldntBeReadOffline'),
+  forbidden: tr('common.youDontHavePermissionToDo'),
+  not_found: tr('knowledge.documentNotFound'),
+});
 
-/** The Portuguese text of an api error code (criterion 21); 413 = body too large. */
-export function kbErrorText(code: string | undefined, status?: number): string {
-  if (code && ERRORS[code]) return ERRORS[code];
-  if (status === 413) return 'Arquivo ou texto grande demais (PDF até 10 MB).';
-  return 'Não foi possível salvar o documento.';
+/** The text of an api error code (criterion 21); 413 = body too large. */
+export function kbErrorText(tr: Translate, code: string | undefined, status?: number): string {
+  const known = code && errorTexts(tr)[code];
+  if (known) return known;
+  if (status === 413) return tr('knowledge.fileOrTextTooBigPdf');
+  return tr('knowledge.theDocumentCouldntBeSaved');
 }
 
-export const charsText = (n: number) =>
-  n === 1 ? '1 caractere' : `${n.toLocaleString('pt-BR')} caracteres`;
+export const charsText = (tr: Translate, n: number) =>
+  `${numberText(tr, n)} ${n === 1 ? 'caractere' : 'caracteres'}`;
 
 /** "12 de 200 documentos · 48.000 de 2.000.000 caracteres" (criterion 1). */
-export function usageText(u: KbList['usage']): string {
-  return `${u.documents} de ${u.maxDocuments} documentos · ${u.chars.toLocaleString('pt-BR')} de ${u.maxChars.toLocaleString('pt-BR')} caracteres`;
+export function usageText(tr: Translate, u: KbList['usage']): string {
+  return tr('knowledge.documentsOfMaxdocumentsDocumentsNumberOf', {
+    documents: u.documents,
+    maxDocuments: u.maxDocuments,
+    number: numberText(tr, u.chars),
+    number2: numberText(tr, u.maxChars),
+  });
 }

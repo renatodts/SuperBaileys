@@ -1,12 +1,13 @@
 'use client';
 
 import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { useUiText } from './text';
 
 export interface ModalProps {
   /** Accessible name of the dialog (the title's text when there is one). */
   label: string;
   onClose: () => void;
-  /** A title bar with this title and a "Fechar" button that closes like Esc (41-base-components). */
+  /** A title bar with this title and a close button that closes like Esc (41-base-components). */
   title?: ReactNode;
   /** Actions at the bottom of the dialog. */
   footer?: ReactNode;
@@ -22,6 +23,7 @@ export interface ModalProps {
  * Styles: `@superbaileys/ui/modal.css`.
  */
 export function Modal({ label, onClose, title, footer, size = 'normal', children }: ModalProps) {
+  const words = useUiText();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -54,8 +56,8 @@ export function Modal({ label, onClose, title, footer, size = 'normal', children
           <button
             type="button"
             className="modal-close"
-            aria-label="Fechar"
-            title="Fechar"
+            aria-label={words.close}
+            title={words.close}
             onClick={onClose}
           >
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

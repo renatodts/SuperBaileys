@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { accountErrorText, auditSentence } from '../lib/accounts';
 import { brandOrDefault, canWork, DEFAULT_BRAND, domainLink, weakColor } from '../lib/brand';
 import { hostHeader } from '../lib/server';
+import { pt } from './tr';
 
 describe('brand helpers (06-white-label)', () => {
   it('falls back to the default for anything malformed (criterion 21)', () => {
@@ -57,15 +58,15 @@ describe('brand helpers (06-white-label)', () => {
   });
 
   it('has wording for the new error codes and audit rows (criteria 4, 10, 16)', () => {
-    expect(accountErrorText('domain_taken')).toBe(
+    expect(accountErrorText(pt, 'domain_taken')).toBe(
       'Este domínio já é de outra agência. Peça ao administrador da instância para liberar.',
     );
-    expect(accountErrorText('domain_in_use')).toBe('Você está usando este domínio agora.');
-    expect(accountErrorText('invalid_domain')).toBe('Domínio inválido.');
-    expect(accountErrorText('low_contrast')).toBe(
+    expect(accountErrorText(pt, 'domain_in_use')).toBe('Você está usando este domínio agora.');
+    expect(accountErrorText(pt, 'invalid_domain')).toBe('Domínio inválido.');
+    expect(accountErrorText(pt, 'low_contrast')).toBe(
       'Essa cor deixa o texto dos botões ilegível. Escolha uma cor mais escura.',
     );
-    expect(accountErrorText('unsupported_image')).toBe('Use PNG, JPEG ou WebP de até 512 KB.');
+    expect(accountErrorText(pt, 'unsupported_image')).toBe('Use PNG, JPEG ou WebP de até 512 KB.');
     const row = {
       id: '1',
       at: '',
@@ -74,10 +75,10 @@ describe('brand helpers (06-white-label)', () => {
       targetType: 'agency',
       targetId: null,
     };
-    expect(auditSentence({ ...row, action: 'agency.domain_set', detail: { to: 'x.com' } })).toBe(
-      'Ana definiu o domínio próprio x.com',
-    );
-    expect(auditSentence({ ...row, action: 'agency.branding_updated', detail: {} })).toBe(
+    expect(
+      auditSentence(pt, { ...row, action: 'agency.domain_set', detail: { to: 'x.com' } }),
+    ).toBe('Ana definiu o domínio próprio x.com');
+    expect(auditSentence(pt, { ...row, action: 'agency.branding_updated', detail: {} })).toBe(
       'Ana alterou a marca da agência',
     );
   });

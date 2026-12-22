@@ -3,12 +3,14 @@
 import { Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { api } from '../../../lib/client';
+import { useT } from '../../i18n';
 
 /**
  * "Preenchimento automático pela IA" of one company (34-ai-extra-tools criterion 9): company
  * admins and agency masters. "Salvo." only after the api answered OK.
  */
 export function CompanyAutofill({ companyId }: { companyId: string }) {
+  const tr = useT();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,20 +45,20 @@ export function CompanyAutofill({ companyId }: { companyId: string }) {
         body: { enabled: next },
       });
       setEnabled(r.enabled);
-      setNotice('Salvo.');
+      setNotice(tr('common.saved'));
     } catch {
-      setError('Não foi possível salvar.');
+      setError(tr('common.couldntSave'));
     } finally {
       setBusy(false);
     }
   }
 
-  if (failed) return <p className="error">Não foi possível carregar o preenchimento automático.</p>;
+  if (failed) return <p className="error">{tr('ai.couldntLoadTheAutofillSetting')}</p>;
   return (
-    <section className="ai-autofill" aria-label="Preenchimento automático pela IA">
+    <section className="ai-autofill" aria-label={tr('ai.aiAutofill')}>
       <Switch
-        label="Preenchimento automático pela IA"
-        description="Desligado, nenhum agente de IA salva campos nem mexe em etiquetas dos contatos desta empresa."
+        label={tr('ai.aiAutofill')}
+        description={tr('ai.whenOffNoAiAgentSaves')}
         checked={enabled ?? false}
         busy={busy}
         disabled={enabled === null}

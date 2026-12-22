@@ -7,7 +7,6 @@ import type { AgentList } from '../../lib/bots';
 import { ApiError, api } from '../../lib/client';
 import { errorText, numberStatusLabel, timeLabel } from '../../lib/format';
 import {
-  HISTORY_PROGRESS_ERROR,
   type HistoryProgress,
   historyBroughtText,
   historyFailedHint,
@@ -15,6 +14,7 @@ import {
   historyLineText,
   historyLive,
   historyPendingText,
+  historyProgressError,
   historyRequestsText,
   historyResumeText,
   historyStateText,
@@ -23,10 +23,12 @@ import type { Queue } from '../../lib/queues';
 import type { Me, NumberItem } from '../../lib/types';
 import { NumbersBanner, TopBar, useNumbers, useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
+import { useT } from '../i18n';
 import { ErrorLine, Modal, useRunner } from '../ui';
 import { Icon } from '../visual';
 
 export function Numbers({ me }: { me: Me }) {
+  const tr = useT();
   const { numbers, failed, reload } = useNumbers();
   const [connecting, setConnecting] = useState<string | null>(null);
   const [syncing, setSyncing] = useState<{ id: string; label: string } | null>(null);
@@ -57,9 +59,9 @@ export function Numbers({ me }: { me: Me }) {
       await reload();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'limit_reached') {
-        setError(accountErrorText(err.code, err.body));
+        setError(accountErrorText(tr, err.code, err.body));
       } else {
-        setError(err instanceof ApiError ? errorText(err.code) : errorText(undefined));
+        setError(err instanceof ApiError ? errorText(tr, err.code) : errorText(tr, undefined));
       }
     }
   }
@@ -111,26 +113,27 @@ export function Numbers({ me }: { me: Me }) {
       <NumbersBanner numbers={numbers} />
       <main className="page numbers">
         <div className="page-title">
-          <h1>Números de WhatsApp</h1>
+          <h1>{tr('numbers.whatsappNumbers')}</h1>
           {adminCompanies.length > 0 && (
             <button className="primary" type="button" onClick={() => setAdding(true)}>
               <Icon name="plus" />
-              Novo número
+
+              {tr('numbers.newNumber')}
             </button>
           )}
         </div>
-        <p className="muted">Acompanhe a conexão e a última atividade de cada número.</p>
+        <p className="muted">{tr('numbers.followTheConnectionAndTheLast')}</p>
         {error && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
         {failed ? (
-          <p className="empty">Não foi possível carregar os números.</p>
+          <p className="empty">{tr('numbers.couldntLoadTheNumbers')}</p>
         ) : numbers === null ? (
-          <p className="empty">Carregando…</p>
+          <p className="empty">{tr('common.loading')}</p>
         ) : numbers.length === 0 ? (
-          <p className="empty">Nenhum número cadastrado.</p>
+          <p className="empty">{tr('numbers.noNumbersRegistered')}</p>
         ) : (
           <div className="number-cards">
             {numbers.map((n) => {
@@ -153,7 +156,7 @@ export function Numbers({ me }: { me: Me }) {
                               : 'badge neutral'
                         }
                       >
-                        {numberStatusLabel(n.status)}
+                        {numberStatusLabel(tr, n.status)}
                       </span>
                     </>
                   }
@@ -161,63 +164,65 @@ export function Numbers({ me }: { me: Me }) {
                     n.canManage &&
                     (n.desiredState !== 'running' ? (
                       <button type="button" onClick={() => start(n.id)}>
-                        Conectar
+                        {tr('numbers.connect')}
                       </button>
                     ) : (
                       <button type="button" onClick={() => stop(n.id)}>
-                        Parar
+                        {tr('numbers.stop')}
                       </button>
                     ))
                   }
                 >
                   <dl className="facts">
                     <div>
-                      <dt>Empresa</dt>
+                      <dt>{tr('common.company')}</dt>
                       <dd>{n.company.name}</dd>
                     </div>
                     <div>
-                      <dt>Telefone</dt>
+                      <dt>{tr('numbers.phone')}</dt>
                       <dd>{n.phone ? `+${n.phone}` : '-'}</dd>
                     </div>
                     <div>
-                      <dt>Bot</dt>
+                      <dt>{tr('common.bot')}</dt>
                       <dd className="number-bot">
                         {n.botAgent ? (
                           <>
                             <a href={`/bots/${n.botAgent.id}`}>{n.botAgent.name}</a>
-                            {!n.botAgent.active && <span className="badge neutral">Inativo</span>}
+                            {!n.botAgent.active && (
+                              <span className="badge neutral">{tr('common.inactive')}</span>
+                            )}
                           </>
                         ) : (
-                          'Sem bot'
+                          tr('numbers.noBot')
                         )}
                         {n.canManage && (
                           <button
                             type="button"
                             className="link"
-                            aria-label={`${n.botAgent ? 'Trocar bot' : 'Escolher bot'}: ${n.label}`}
+                            aria-label={`${n.botAgent ? tr('numbers.changeBot') : tr('numbers.chooseBot')}: ${n.label}`}
                             onClick={() => setChoosing(n)}
                           >
-                            {n.botAgent ? 'Trocar bot' : 'Escolher bot'}
+                            {n.botAgent ? tr('numbers.changeBot') : tr('numbers.chooseBot')}
                           </button>
                         )}
                       </dd>
                     </div>
                     {(own.length > 0 || (queues && n.canManage)) && (
                       <div>
-                        <dt>Fila</dt>
+                        <dt>{tr('common.queue')}</dt>
                         <dd>
                           {!n.canManage ? (
-                            (own.find((q) => q.id === n.queueId)?.name ?? 'Sem fila')
+                            (own.find((q) => q.id === n.queueId)?.name ?? tr('numbers.noQueue'))
                           ) : own.length === 0 ? (
-                            <a href="/team?tab=queues">Criar fila</a>
+                            <a href="/team?tab=queues">{tr('numbers.createQueue')}</a>
                           ) : (
                             <select
-                              aria-label={`Fila: ${n.label}`}
+                              aria-label={tr('numbers.queueN', { n: n.label })}
                               value={n.queueId ?? ''}
                               disabled={savingQueue === n.id}
                               onChange={(e) => setQueue(n.id, e.target.value || null)}
                             >
-                              <option value="">Sem fila</option>
+                              <option value="">{tr('numbers.noQueue')}</option>
                               {own.map((q) => (
                                 <option key={q.id} value={q.id}>
                                   {q.name}
@@ -229,14 +234,14 @@ export function Numbers({ me }: { me: Me }) {
                       </div>
                     )}
                     <div>
-                      <dt>Última atividade</dt>
-                      <dd>{n.lastSeenAt ? timeLabel(n.lastSeenAt) : '-'}</dd>
+                      <dt>{tr('numbers.lastActivity')}</dt>
+                      <dd>{n.lastSeenAt ? timeLabel(tr, n.lastSeenAt) : '-'}</dd>
                     </div>
                   </dl>
                   {n.canManage && (
                     <Switch
-                      label="Mostrar quando o cliente está digitando"
-                      description="Com uma conversa aberta no painel, o celular pode parar de avisar mensagens novas."
+                      label={tr('numbers.showWhenTheCustomerIsTyping')}
+                      description={tr('numbers.withAConversationOpenInThe')}
                       checked={!!n.showTyping}
                       busy={savingTyping === n.id}
                       onChange={(on) => setTyping(n.id, on)}
@@ -245,13 +250,13 @@ export function Numbers({ me }: { me: Me }) {
                   <div className="history-line">
                     <span>
                       {p
-                        ? historyLineText(p)
+                        ? historyLineText(tr, p)
                         : progress.failed
-                          ? HISTORY_PROGRESS_ERROR
-                          : 'Histórico: carregando…'}
+                          ? historyProgressError(tr)
+                          : tr('numbers.historyLoading')}
                     </span>
                     <button type="button" className="link" onClick={() => setDetails(n.id)}>
-                      Detalhes
+                      {tr('numbers.details')}
                     </button>
                   </div>
                 </Card>
@@ -273,8 +278,8 @@ export function Numbers({ me }: { me: Me }) {
         )}
         {shown && (
           <Modal
-            label="Sincronização do histórico"
-            title={`Sincronização do histórico: ${shown.label}`}
+            label={tr('numbers.historySync')}
+            title={tr('numbers.historySyncShown', { shown: shown.label })}
             onClose={() => setDetails(null)}
             footer={
               <>
@@ -287,11 +292,11 @@ export function Numbers({ me }: { me: Me }) {
                       setSyncing({ id: shown.id, label: shown.label });
                     }}
                   >
-                    Sincronizar histórico recente
+                    {tr('numbers.syncRecentHistory')}
                   </button>
                 )}
                 <button type="button" onClick={() => setDetails(null)}>
-                  Fechar
+                  {tr('common.close')}
                 </button>
               </>
             }
@@ -392,20 +397,21 @@ function HistoryBlock({
   failed: boolean;
   canManage: boolean;
 }) {
+  const tr = useT();
   if (!progress) {
     return (
-      <section className="history-progress" aria-label="Sincronização do histórico">
-        <p className="muted">{failed ? HISTORY_PROGRESS_ERROR : 'Carregando…'}</p>
+      <section className="history-progress" aria-label={tr('numbers.historySync')}>
+        <p className="muted">{failed ? historyProgressError(tr) : tr('common.loading')}</p>
       </section>
     );
   }
   return (
     <section
       className="history-progress"
-      aria-label="Sincronização do histórico"
+      aria-label={tr('numbers.historySync')}
       data-state={progress.state}
     >
-      {failed && <span className="error">{HISTORY_PROGRESS_ERROR}</span>}
+      {failed && <span className="error">{historyProgressError(tr)}</span>}
       <span
         className={
           progress.state === 'error' || progress.state === 'paused'
@@ -415,20 +421,20 @@ function HistoryBlock({
               : 'badge'
         }
       >
-        {historyStateText(progress)}
+        {historyStateText(tr, progress)}
       </span>
       {progress.state === 'waiting' && progress.nextWindowAt && (
-        <span>{historyResumeText(progress.nextWindowAt)}</span>
+        <span>{historyResumeText(tr, progress.nextWindowAt)}</span>
       )}
-      <span>{historyBroughtText(progress)}</span>
-      {progress.pending > 0 && <span>{historyPendingText(progress.pending)}</span>}
+      <span>{historyBroughtText(tr, progress)}</span>
+      {progress.pending > 0 && <span>{historyPendingText(tr, progress.pending)}</span>}
       {progress.failed > 0 && (
         <>
-          <span>{historyFailedText(progress.failed)}</span>
-          <span className="muted">{historyFailedHint(canManage)}</span>
+          <span>{historyFailedText(tr, progress.failed)}</span>
+          <span className="muted">{historyFailedHint(tr, canManage)}</span>
         </>
       )}
-      <span className="muted">{historyRequestsText(progress)}</span>
+      <span className="muted">{historyRequestsText(tr, progress)}</span>
     </section>
   );
 }
@@ -447,6 +453,7 @@ function NewNumberDialog({
   onClose: () => void;
   onAdded: () => Promise<void>;
 }) {
+  const tr = useT();
   const { error, busy, run } = useRunner();
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -461,24 +468,30 @@ function NewNumberDialog({
 
   return (
     <Modal
-      label="Novo número"
-      title="Novo número"
+      label={tr('numbers.newNumber')}
+      title={tr('numbers.newNumber')}
       onClose={onClose}
       footer={
         <>
           <button className="primary" type="submit" form="number-form" disabled={busy}>
             <Icon name="plus" />
-            Adicionar número
+
+            {tr('numbers.addNumber')}
           </button>
           <button type="button" onClick={onClose}>
-            Cancelar
+            {tr('common.cancel')}
           </button>
         </>
       }
     >
-      <form id="number-form" className="stack" onSubmit={submit} aria-label="Novo número">
+      <form
+        id="number-form"
+        className="stack"
+        onSubmit={submit}
+        aria-label={tr('numbers.newNumber')}
+      >
         <label>
-          Empresa
+          {tr('common.company')}
           <select
             name="companyId"
             required
@@ -493,8 +506,8 @@ function NewNumberDialog({
           </select>
         </label>
         <label>
-          Apelido do número
-          <input name="label" placeholder="Ex.: Vendas" required maxLength={80} />
+          {tr('numbers.numberNickname')}
+          <input name="label" placeholder={tr('common.eGSales')} required maxLength={80} />
         </label>
         <ErrorLine error={error} />
       </form>
@@ -515,6 +528,7 @@ function NumberBotDialog({
   onCreate: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const tr = useT();
   const [flows, setFlows] = useState<AgentList['items'] | null>(null);
   const [agentId, setAgentId] = useState(number.botAgent?.id ?? '');
   const [touched, setTouched] = useState(false);
@@ -532,12 +546,12 @@ function NumberBotDialog({
         setAgentId((a) => (l.items.some((x) => x.id === a) ? a : ''));
       })
       .catch(() => {
-        if (!stop) setError('Não foi possível carregar os bots.');
+        if (!stop) setError(tr('numbers.couldntLoadTheBots'));
       });
     return () => {
       stop = true;
     };
-  }, [companyId]);
+  }, [companyId, tr]);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -552,7 +566,7 @@ function NumberBotDialog({
         body: { agentId: agentId || null },
       });
     } catch (err) {
-      setError(errorText(err instanceof ApiError ? err.code : undefined));
+      setError(errorText(tr, err instanceof ApiError ? err.code : undefined));
       setBusy(false);
       return;
     }
@@ -562,8 +576,8 @@ function NumberBotDialog({
   const none = flows?.length === 0;
   return (
     <Modal
-      label={`Bot do número: ${number.label}`}
-      title={`Bot do número: ${number.label}`}
+      label={tr('numbers.botOfTheNumberNumber', { number: number.label })}
+      title={tr('numbers.botOfTheNumberNumber', { number: number.label })}
       onClose={onClose}
       footer={
         <>
@@ -574,11 +588,11 @@ function NumberBotDialog({
               form="number-bot-form"
               disabled={busy || !flows}
             >
-              Salvar
+              {tr('common.save')}
             </button>
           )}
           <button type="button" onClick={onClose}>
-            {none ? 'Fechar' : 'Cancelar'}
+            {none ? tr('common.close') : tr('common.cancel')}
           </button>
         </>
       }
@@ -586,15 +600,15 @@ function NumberBotDialog({
       <form id="number-bot-form" className="stack" onSubmit={submit}>
         {none ? (
           <p>
-            Esta empresa ainda não tem bots.{' '}
+            {tr('numbers.thisCompanyHasNoBotsYet')}{' '}
             <a href="/bots" onClick={onCreate}>
-              Criar um bot
+              {tr('numbers.createABot')}
             </a>
           </p>
         ) : flows ? (
           <>
             <label>
-              Bot
+              {tr('common.bot')}
               <select
                 value={agentId}
                 onChange={(e) => {
@@ -602,21 +616,18 @@ function NumberBotDialog({
                   setTouched(true);
                 }}
               >
-                <option value="">Sem bot</option>
+                <option value="">{tr('numbers.noBot')}</option>
                 {flows.map((f) => (
                   <option key={f.id} value={f.id}>
-                    {f.active ? f.name : `${f.name} (inativo)`}
+                    {f.active ? f.name : tr('numbers.fInactive', { f: f.name })}
                   </option>
                 ))}
               </select>
             </label>
-            <p className="muted">
-              Desative a saudação e a mensagem de ausência do app WhatsApp Business neste número
-              para o bot não ser interrompido.
-            </p>
+            <p className="muted">{tr('numbers.turnOffTheGreetingAndAway')}</p>
           </>
         ) : (
-          !error && <p className="muted">Carregando…</p>
+          !error && <p className="muted">{tr('common.loading')}</p>
         )}
         <ErrorLine error={error} />
       </form>
@@ -626,6 +637,7 @@ function NumberBotDialog({
 
 /** Shows the QR, refreshed every 3 s, until the number is connected (criterion 34). */
 function QrPanel({ id, onDone }: { id: string; onDone: () => void }) {
+  const tr = useT();
   const [state, setState] = useState<{ status: string; qrSvg: string | null } | null>(null);
   useEffect(() => {
     let stop = false;
@@ -646,20 +658,26 @@ function QrPanel({ id, onDone }: { id: string; onDone: () => void }) {
   }, [id]);
   const connected = state?.status === 'connected';
   return (
-    <Modal label="Conectar número" onClose={onDone}>
-      <section className="qr" aria-label="Conectar número">
-        <strong>{connected ? 'Conectado!' : 'Escaneie o QR com o WhatsApp do celular'}</strong>
-        {!connected && (
-          <p className="label">WhatsApp → Aparelhos conectados → Conectar um aparelho.</p>
-        )}
+    <Modal label={tr('numbers.connectNumber')} onClose={onDone}>
+      <section className="qr" aria-label={tr('numbers.connectNumber')}>
+        <strong>
+          {connected ? tr('numbers.connected') : tr('numbers.scanTheQrWithWhatsappOn')}
+        </strong>
+        {!connected && <p className="label">{tr('numbers.whatsappLinkedDevicesLinkADevice')}</p>}
         {state?.qrSvg && !connected ? (
           // biome-ignore lint/security/noDangerouslySetInnerHtml: SVG generated by the api from the QR payload
           <div className="code" dangerouslySetInnerHTML={{ __html: state.qrSvg }} />
         ) : (
-          !connected && <p>Status: {numberStatusLabel(state?.status ?? 'connecting')}…</p>
+          !connected && (
+            <p>
+              {tr('numbers.statusNumberstatus', {
+                numberStatus: numberStatusLabel(tr, state?.status ?? 'connecting'),
+              })}
+            </p>
+          )
         )}
         <button type="button" onClick={onDone}>
-          Fechar
+          {tr('common.close')}
         </button>
       </section>
     </Modal>
@@ -677,6 +695,7 @@ function HistorySyncDialog({
   number: { id: string; label: string };
   onDone: () => void;
 }) {
+  const tr = useT();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -694,34 +713,31 @@ function HistorySyncDialog({
       });
       setResult(
         r.queued === 0
-          ? 'Nenhuma conversa para sincronizar.'
-          : `${r.queued} ${r.queued === 1 ? 'conversa' : 'conversas'} na fila de sincronização.`,
+          ? tr('numbers.noConversationsToSync')
+          : tr('numbers.queuedConversationInTheSyncQueue', { queued: r.queued }),
       );
     } catch (err) {
-      setError(err instanceof ApiError ? errorText(err.code) : errorText(undefined));
+      setError(err instanceof ApiError ? errorText(tr, err.code) : errorText(tr, undefined));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Modal label="Sincronizar histórico recente" onClose={onDone}>
-      <form className="history-sync" onSubmit={submit} aria-label="Sincronizar histórico recente">
-        <strong>Sincronizar histórico recente: {number.label}</strong>
-        <p className="muted">
-          Busca mensagens mais antigas das conversas recentes. Para o número não parecer automação,
-          o WhatsApp é consultado aos poucos, uma conversa por vez.
-        </p>
+    <Modal label={tr('numbers.syncRecentHistory')} onClose={onDone}>
+      <form className="history-sync" onSubmit={submit} aria-label={tr('numbers.syncRecentHistory')}>
+        <strong>{tr('numbers.syncRecentHistoryNumber', { number: number.label })}</strong>
+        <p className="muted">{tr('numbers.fetchesOlderMessagesOfRecentConversations')}</p>
         <label>
-          Período
+          {tr('numbers.period')}
           <select name="days" defaultValue="30">
-            <option value="7">Últimos 7 dias</option>
-            <option value="30">Últimos 30 dias</option>
-            <option value="90">Últimos 90 dias</option>
+            <option value="7">{tr('numbers.last7Days')}</option>
+            <option value="30">{tr('numbers.last30Days')}</option>
+            <option value="90">{tr('numbers.last90Days')}</option>
           </select>
         </label>
         <label>
-          Conversas
+          {tr('common.conversations')}
           <input name="conversations" type="number" min={1} max={20} defaultValue={10} required />
         </label>
         {error && (
@@ -732,10 +748,10 @@ function HistorySyncDialog({
         {result && <p role="status">{result}</p>}
         <div className="actions">
           <button type="button" onClick={onDone}>
-            Fechar
+            {tr('common.close')}
           </button>
           <button className="primary" type="submit" disabled={busy || !!result}>
-            Sincronizar
+            {tr('numbers.sync')}
           </button>
         </div>
       </form>

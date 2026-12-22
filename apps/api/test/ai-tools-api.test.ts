@@ -489,6 +489,7 @@ describe('18-ai-tools S4: Admin › IA, "Ler página" and "Busca na web"', () =>
     expect(tools.find((t: { id: string }) => t.id === 'calculadora')).toMatchObject({
       available: false,
       reason: 'Desligada pelo administrador da instalação',
+      reasonCode: 'disabled',
     });
     expect((await bruno.get(`/ai-agents/${id.agent}`)).json().tools).toEqual([
       'calculadora',
@@ -612,7 +613,7 @@ describe('18-ai-tools S4: Admin › IA, "Ler página" and "Busca na web"', () =>
     expect((await sara.post('/admin/ai/search-test', { query: 'a' })).json().ok).toBe(true);
     expect((await sara.post('/admin/ai/search-test', { query: 'b' })).json()).toMatchObject({
       ok: false,
-      code: 'search_limit',
+      code: 'search_monthly_limit',
     });
     p.reset('/tavily');
     const short = await sara.patch('/admin/ai', {

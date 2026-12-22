@@ -17,18 +17,19 @@ import {
   suggestionErrorText,
   webLink,
 } from '../lib/crm';
+import { pt } from './tr';
 
 // 08-crm presentation helpers (criteria 2, 8, 22, 24, 28, 30).
 
 describe('phoneLabel and contactName (criteria 2, 8)', () => {
   it('formats Brazilian numbers, keeps others international, names the missing ones', () => {
-    expect(phoneLabel('5511987654321')).toBe('+55 11 98765-4321');
-    expect(phoneLabel('551134567890')).toBe('+55 11 3456-7890');
-    expect(phoneLabel('351912345678')).toBe('+351912345678');
-    expect(phoneLabel(null)).toBe('Sem telefone');
-    expect(contactName(null)).toBe('Sem nome');
-    expect(contactName('  ')).toBe('Sem nome');
-    expect(contactName('Ana')).toBe('Ana');
+    expect(phoneLabel(pt, '5511987654321')).toBe('+55 11 98765-4321');
+    expect(phoneLabel(pt, '551134567890')).toBe('+55 11 3456-7890');
+    expect(phoneLabel(pt, '351912345678')).toBe('+351912345678');
+    expect(phoneLabel(pt, null)).toBe('Sem telefone');
+    expect(contactName(pt, null)).toBe('Sem nome');
+    expect(contactName(pt, '  ')).toBe('Sem nome');
+    expect(contactName(pt, 'Ana')).toBe('Ana');
   });
 });
 
@@ -52,11 +53,11 @@ describe('fieldValueLabel (criteria 24, 27)', () => {
     position: 0,
   });
   it('shows values by type and marks a removed option', () => {
-    expect(fieldValueLabel(def('number'), 1234.5)).toBe('1.234,5');
-    expect(fieldValueLabel(def('date'), '2026-02-28')).toBe('28/02/2026');
-    expect(fieldValueLabel(def('select', ['Ouro']), 'Ouro')).toBe('Ouro');
-    expect(fieldValueLabel(def('select', ['Ouro']), 'Prata')).toBe('Prata (opção removida)');
-    expect(fieldValueLabel(def('text'), undefined)).toBe('');
+    expect(fieldValueLabel(pt, def('number'), 1234.5)).toBe('1.234,5');
+    expect(fieldValueLabel(pt, def('date'), '2026-02-28')).toBe('28/02/2026');
+    expect(fieldValueLabel(pt, def('select', ['Ouro']), 'Ouro')).toBe('Ouro');
+    expect(fieldValueLabel(pt, def('select', ['Ouro']), 'Prata')).toBe('Prata (opção removida)');
+    expect(fieldValueLabel(pt, def('text'), undefined)).toBe('');
   });
 });
 
@@ -69,13 +70,21 @@ describe('statusLabel (criterion 28)', () => {
       preview: null,
     };
     expect(
-      statusLabel({ ...base, status: 'waiting', owner: { type: 'none', id: null, name: null } }),
+      statusLabel(pt, {
+        ...base,
+        status: 'waiting',
+        owner: { type: 'none', id: null, name: null },
+      }),
     ).toBe('Aguardando');
     expect(
-      statusLabel({ ...base, status: 'open', owner: { type: 'user', id: 'u', name: 'Ana' } }),
+      statusLabel(pt, { ...base, status: 'open', owner: { type: 'user', id: 'u', name: 'Ana' } }),
     ).toBe('Em atendimento por Ana');
     expect(
-      statusLabel({ ...base, status: 'resolved', owner: { type: 'none', id: null, name: null } }),
+      statusLabel(pt, {
+        ...base,
+        status: 'resolved',
+        owner: { type: 'none', id: null, name: null },
+      }),
     ).toBe('Resolvida');
   });
 });
@@ -91,22 +100,26 @@ describe('activityText (criterion 30)', () => {
   it('writes one sentence per change', () => {
     expect(
       activityText(
+        pt,
         row('contact.update', { changes: [{ field: 'Nome', from: 'Maria', to: 'Maria Souza' }] }),
       ),
     ).toBe("Ana mudou Nome de 'Maria' para 'Maria Souza'");
     expect(
       activityText(
+        pt,
         row('contact.update', { changes: [{ field: 'Plano', from: null, to: 'Ouro' }] }),
       ),
     ).toBe("Ana preencheu Plano com 'Ouro'");
     expect(
       activityText(
+        pt,
         row('contact.update', { changes: [{ field: 'Plano', from: 'Ouro', to: null }] }),
       ),
     ).toBe("Ana apagou Plano (era 'Ouro')");
     // 60-contact-merge criteria 10, 17
     expect(
       activityText(
+        pt,
         row('contact.update', {
           changes: [{ field: 'Telefone', from: '5511987654329', to: '5511987654321' }],
         }),
@@ -114,6 +127,7 @@ describe('activityText (criterion 30)', () => {
     ).toBe("Ana mudou Telefone de '+55 11 98765-4329' para '+55 11 98765-4321'");
     expect(
       activityText(
+        pt,
         row('contact.merge', {
           other: { id: 'x', name: 'Rui Lima', phone: null },
           lost: [
@@ -125,19 +139,19 @@ describe('activityText (criterion 30)', () => {
     ).toBe(
       'Ana mesclou o contato Rui Lima neste. Não ficou: Nome: Rui Lima; Telefone: +55 11 98765-4329',
     );
-    expect(activityText(row('contact.tag_add', { tag: 'VIP' }))).toBe(
+    expect(activityText(pt, row('contact.tag_add', { tag: 'VIP' }))).toBe(
       'Ana adicionou a etiqueta VIP',
     );
-    expect(activityText(row('contact.tag_remove', { tag: 'VIP' }))).toBe(
+    expect(activityText(pt, row('contact.tag_remove', { tag: 'VIP' }))).toBe(
       'Ana removeu a etiqueta VIP',
     );
-    expect(activityText(row('contact.import', { created: true }))).toBe(
+    expect(activityText(pt, row('contact.import', { created: true }))).toBe(
       'Ana importou o contato por CSV',
     );
-    expect(activityText(row('contact.import', { created: false }))).toBe(
+    expect(activityText(pt, row('contact.import', { created: false }))).toBe(
       'Ana atualizou o contato por CSV',
     );
-    expect(activityText(row('contact.create', {}))).toBe('Ana criou o contato');
+    expect(activityText(pt, row('contact.create', {}))).toBe('Ana criou o contato');
   });
 });
 
@@ -184,8 +198,8 @@ describe('changedFields (criterion 48, review finding 2)', () => {
 describe('joinedText (60-contact-merge criterion 1)', () => {
   it('names who answers and who stops', () => {
     const j = { number: 'Loja', owner: null, loses: null };
-    expect(joinedText(j)).toBe('As duas conversas do número Loja viram uma.');
-    expect(joinedText({ ...j, owner: 'Bia', loses: 'Ana' })).toBe(
+    expect(joinedText(pt, j)).toBe('As duas conversas do número Loja viram uma.');
+    expect(joinedText(pt, { ...j, owner: 'Bia', loses: 'Ana' })).toBe(
       'As duas conversas do número Loja viram uma, com Bia. Ana deixa de atender.',
     );
   });
@@ -202,12 +216,12 @@ describe('new field types (61-crm-tools criterion 17)', () => {
   });
 
   it('shows amounts, lists and removed choices in words', () => {
-    expect(fieldValueLabel(def('money'), 1234.5).replace(/\s/g, ' ')).toBe('R$ 1.234,50');
-    expect(fieldValueLabel(def('multiselect', ['A', 'B']), ['A', 'C'])).toBe(
+    expect(fieldValueLabel(pt, def('money'), 1234.5).replace(/\s/g, ' ')).toBe('R$ 1.234,50');
+    expect(fieldValueLabel(pt, def('multiselect', ['A', 'B']), ['A', 'C'])).toBe(
       'A, C (opção removida)',
     );
-    expect(fieldValueLabel(def('boolean'), 'Sim')).toBe('Sim');
-    expect(fieldValueLabel(def('multiselect', ['A']), undefined)).toBe('');
+    expect(fieldValueLabel(pt, def('boolean'), 'Sim')).toBe('Sim');
+    expect(fieldValueLabel(pt, def('multiselect', ['A']), undefined)).toBe('');
   });
 
   it('links only to web addresses', () => {
@@ -221,22 +235,22 @@ describe('new field types (61-crm-tools criterion 17)', () => {
 describe('export (61-crm-tools criteria 8, 11)', () => {
   it('names the file by company and day', () => {
     const day = new Date(2026, 11, 2);
-    expect(exportFileName('Padaria São João', day)).toBe(
+    expect(exportFileName(pt, 'Padaria São João', day)).toBe(
       'contatos-padaria-sao-joao-2026-12-02.csv',
     );
-    expect(exportFileName('🍞', day)).toBe('contatos-empresa-2026-12-02.csv');
+    expect(exportFileName(pt, '🍞', day)).toBe('contatos-empresa-2026-12-02.csv');
   });
 
   it('says what the import cannot take back', () => {
-    expect(exportNotes(0, null)).toEqual([]);
-    expect(exportNotes(10_000, 5 * 1024 * 1024)).toHaveLength(1);
-    expect(exportNotes(10_001, null)).toHaveLength(2);
-    expect(exportNotes(10, 5 * 1024 * 1024 + 1)).toHaveLength(2);
+    expect(exportNotes(pt, 0, null)).toEqual([]);
+    expect(exportNotes(pt, 10_000, 5 * 1024 * 1024)).toHaveLength(1);
+    expect(exportNotes(pt, 10_001, null)).toHaveLength(2);
+    expect(exportNotes(pt, 10, 5 * 1024 * 1024 + 1)).toHaveLength(2);
   });
 
   it('explains a file with too many contacts by its limit', () => {
-    expect(crmErrorText('too_many_rows', { max: 50_000 })).toContain('mais de 50.000 contatos');
-    expect(crmErrorText('too_many_rows')).toContain('10.000 linhas');
+    expect(crmErrorText(pt, 'too_many_rows', { max: 50_000 })).toContain('mais de 50.000 contatos');
+    expect(crmErrorText(pt, 'too_many_rows')).toContain('10.000 linhas');
   });
 });
 
@@ -247,17 +261,19 @@ describe('suggested and similar tags (64-tag-suggestions)', () => {
   });
 
   it('says what starts using the tag that stays (13)', () => {
-    expect(pairUseText({ name: 'Vips', flows: [], agents: [] })).toEqual([]);
-    expect(pairUseText({ name: 'Vips', flows: ['Principal'], agents: ['Ana', 'Bia'] })).toEqual([
-      'O bot Principal passa a usar a etiqueta que fica.',
-      'Os agentes Ana, Bia passam a usar a etiqueta que fica.',
-    ]);
+    expect(pairUseText(pt, { name: 'Vips', flows: [], agents: [] })).toEqual([]);
+    expect(pairUseText(pt, { name: 'Vips', flows: ['Principal'], agents: ['Ana', 'Bia'] })).toEqual(
+      [
+        'O bot Principal passa a usar a etiqueta que fica.',
+        'Os agentes Ana, Bia passam a usar a etiqueta que fica.',
+      ],
+    );
   });
 
   it('names a decided suggestion and falls back to the CRM texts', () => {
-    expect(suggestionErrorText('not_found')).toBe('Esta sugestão já foi resolvida.');
-    expect(suggestionErrorText('tags_changed')).toContain('Tente de novo');
-    expect(suggestionErrorText('limit_reached')).toBe(
+    expect(suggestionErrorText(pt, 'not_found')).toBe('Esta sugestão já foi resolvida.');
+    expect(suggestionErrorText(pt, 'tags_changed')).toContain('Tente de novo');
+    expect(suggestionErrorText(pt, 'limit_reached')).toBe(
       'Limite de 100 etiquetas por empresa atingido.',
     );
   });

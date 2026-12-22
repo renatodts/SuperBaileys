@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../lib/client';
+import { dateTimeText } from '../lib/dates';
+import type { Translate } from '../lib/i18n';
 import {
   deleteServerQuestion,
   draftBody,
@@ -16,6 +18,8 @@ import {
   mcpStatusText,
   toolLabel,
 } from '../lib/mcp';
+import { toolReason } from '../lib/server-text';
+import { useT } from './i18n';
 import { ConfirmButton, ErrorLine } from './ui';
 import { Icon } from './visual';
 
@@ -33,8 +37,7 @@ function draftOf(s: McpServer): McpDraft {
   };
 }
 
-const when = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : null;
+const when = (tr: Translate, iso: string | null) => (iso ? dateTimeText(tr, iso) : null);
 
 export function McpServerForm({
   title,
@@ -49,6 +52,7 @@ export function McpServerForm({
   onSave: (d: McpDraft) => Promise<void>;
   onCancel: () => void;
 }) {
+  const tr = useT();
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -67,7 +71,7 @@ export function McpServerForm({
     try {
       await onSave(draft);
     } catch (err) {
-      setError(mcpErrorText(err instanceof ApiError ? err.code : undefined));
+      setError(mcpErrorText(tr, err instanceof ApiError ? err.code : undefined));
     } finally {
       setSaving(false);
     }
@@ -81,52 +85,54 @@ export function McpServerForm({
     <form className="bot-box mcp-form" onSubmit={submit} aria-label={title}>
       <h2>{title}</h2>
       <label>
-        Nome
+        {tr('common.name')}
         <input
           ref={nameRef}
           value={draft.name}
           maxLength={MCP_NAME_MAX}
           onChange={(e) => set({ name: e.target.value })}
-          placeholder="Ex.: Estoque da loja"
+          placeholder={tr('mcp.eGStoreStock')}
           required
         />
       </label>
       <label>
-        Endereço do servidor
+        {tr('mcp.serverAddress')}
         <input
           value={draft.url}
           maxLength={500}
           inputMode="url"
           onChange={(e) => set({ url: e.target.value })}
-          placeholder="https://mcp.exemplo.com.br/mcp"
+          placeholder={tr('mcp.httpsMcpExampleComMcp')}
           required
         />
-        <span className="muted">Servidores MCP remotos (Streamable HTTP).</span>
+        <span className="muted">{tr('mcp.remoteMcpServersStreamableHttp')}</span>
       </label>
       <fieldset className="mcp-headers">
-        <legend>Cabeçalhos (opcional)</legend>
+        <legend>{tr('mcp.headers')}</legend>
         {draft.headers.map((h, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: rows have no id until saved
           <div className="mcp-header" key={i}>
             <input
-              aria-label={`Nome do cabeçalho ${i + 1}`}
+              aria-label={tr('mcp.headerNameI', { i: i + 1 })}
               value={h.name}
               maxLength={100}
               onChange={(e) => setHeader(i, { name: e.target.value })}
               placeholder="Authorization"
             />
             <input
-              aria-label={`Valor do cabeçalho ${i + 1}`}
+              aria-label={tr('mcp.headerValueI', { i: i + 1 })}
               type="password"
               autoComplete="off"
               value={h.value}
               maxLength={2000}
               onChange={(e) => setHeader(i, { value: e.target.value })}
-              placeholder={h.hint !== undefined ? `guardado (••••${h.hint})` : 'Bearer …'}
+              placeholder={
+                h.hint !== undefined ? tr('mcp.storedHint', { hint: h.hint }) : 'Bearer …'
+              }
             />
             <button
               type="button"
-              aria-label={`Remover cabeçalho ${i + 1}`}
+              aria-label={tr('mcp.removeHeaderI', { i: i + 1 })}
               onClick={() => set({ headers: draft.headers.filter((_, j) => j !== i) })}
             >
               <Icon name="close" />
@@ -139,33 +145,31 @@ export function McpServerForm({
             onClick={() => set({ headers: [...draft.headers, { name: '', value: '' }] })}
           >
             <Icon name="plus" />
-            Adicionar cabeçalho
+
+            {tr('mcp.addHeader')}
           </button>
         )}
-        <span className="muted">
-          Os valores ficam guardados criptografados e nunca aparecem de novo. Deixe em branco para
-          manter o valor guardado.
-        </span>
+        <span className="muted">{tr('mcp.valuesAreStoredEncryptedAndAre')}</span>
       </fieldset>
       {global && (
         <label>
-          Chamadas por empresa por dia
+          {tr('mcp.callsADayPerCompany')}
           <input
             inputMode="numeric"
             value={draft.dailyPerCompany ?? ''}
             onChange={(e) => set({ dailyPerCompany: e.target.value })}
             placeholder={String(MCP_DAILY_DEFAULT)}
           />
-          <span className="muted">De 0 a 100.000; 0 bloqueia o servidor.</span>
+          <span className="muted">{tr('mcp.from0To1000000')}</span>
         </label>
       )}
       <ErrorLine error={error} />
       <div className="row-actions">
         <button type="submit" className="primary">
-          {saving ? 'Salvando e descobrindo…' : 'Salvar'}
+          {saving ? tr('mcp.savingAndDiscovering') : tr('common.save')}
         </button>
         <button type="button" onClick={onCancel}>
-          Cancelar
+          {tr('common.cancel')}
         </button>
       </div>
     </form>
@@ -174,14 +178,15 @@ export function McpServerForm({
 
 /** The tool list of one server (criterion 11). */
 export function McpToolList({ server }: { server: McpServer }) {
-  if (server.tools.length === 0) return <p className="muted">Nenhuma ferramenta.</p>;
+  const tr = useT();
+  if (server.tools.length === 0) return <p className="muted">{tr('mcp.noTools')}</p>;
   return (
-    <ul className="mcp-tools" aria-label={`Ferramentas de ${server.name}`}>
+    <ul className="mcp-tools" aria-label={tr('mcp.toolsOfServer', { server: server.name })}>
       {server.tools.map((t) => (
         <li key={t.name}>
           <strong>{toolLabel(t)}</strong>
-          {t.readOnly && <span className="chip">Somente leitura</span>}
-          {!t.usable && <span className="chip warn">{t.reason}</span>}
+          {t.readOnly && <span className="chip">{tr('mcp.readOnly')}</span>}
+          {!t.usable && <span className="chip warn">{toolReason(tr, t)}</span>}
           {t.description && <span className="muted">{t.description}</span>}
         </li>
       ))}
@@ -191,11 +196,12 @@ export function McpToolList({ server }: { server: McpServer }) {
 
 /** Status text and time of a server's last discovery (criterion 8). */
 export function McpStatus({ server }: { server: McpServer }) {
-  const text = mcpStatusText(server.status);
-  const at = when(server.statusAt);
+  const tr = useT();
+  const text = mcpStatusText(tr, server.status);
+  const at = when(tr, server.statusAt);
   return (
     <span className={server.status === 'ok' ? 'muted' : 'mcp-status warn'}>
-      {text ?? `${server.tools.length} ferramenta(s)`}
+      {text ?? tr('mcp.toolsToolS', { tools: server.tools.length })}
       {at ? ` · ${at}` : ''}
     </span>
   );
@@ -217,6 +223,7 @@ export function McpServerPanel({
   global: boolean;
   onChanged: () => Promise<void>;
 }) {
+  const tr = useT();
   const [editing, setEditing] = useState<Editing>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -239,7 +246,7 @@ export function McpServerPanel({
     const dropped = saved.headersDropped ?? [];
     setNotice(
       dropped.length > 0
-        ? `O endereço mudou de site: informe de novo o valor de ${dropped.join(', ')}.`
+        ? tr('mcp.theAddressChangedToAnotherSite', { dropped: dropped.join(', ') })
         : null,
     );
     await onChanged();
@@ -253,7 +260,7 @@ export function McpServerPanel({
       setOpen(id);
       await onChanged();
     } catch (err) {
-      setError(mcpErrorText(err instanceof ApiError ? err.code : undefined));
+      setError(mcpErrorText(tr, err instanceof ApiError ? err.code : undefined));
     } finally {
       setBusy(null);
     }
@@ -265,7 +272,7 @@ export function McpServerPanel({
       await api(`${base}/${id}`, { method: 'DELETE' });
       await onChanged();
     } catch (err) {
-      setError(mcpErrorText(err instanceof ApiError ? err.code : undefined));
+      setError(mcpErrorText(tr, err instanceof ApiError ? err.code : undefined));
     }
   }
 
@@ -274,7 +281,7 @@ export function McpServerPanel({
       {editing ? (
         <McpServerForm
           key={editing.id ?? 'new'}
-          title={editing.id ? 'Editar servidor' : 'Novo servidor MCP'}
+          title={editing.id ? tr('mcp.editServer') : tr('mcp.newMcpServer')}
           initial={editing.draft}
           global={global}
           onSave={save}
@@ -291,7 +298,8 @@ export function McpServerPanel({
             }}
           >
             <Icon name="plus" />
-            Adicionar servidor
+
+            {tr('mcp.addServer')}
           </button>
         </div>
       )}
@@ -303,12 +311,13 @@ export function McpServerPanel({
       )}
       {items.length === 0 ? (
         <p className="empty">
-          {global
-            ? 'Nenhum servidor MCP global.'
-            : 'Nenhum servidor MCP. Adicione um para o agente consultar sistemas da empresa.'}
+          {global ? tr('mcp.noGlobalMcpServers') : tr('mcp.noMcpServersAddOneFor')}
         </p>
       ) : (
-        <ul className="mcp-list" aria-label={global ? 'Servidores MCP globais' : 'Servidores MCP'}>
+        <ul
+          className="mcp-list"
+          aria-label={global ? tr('mcp.globalMcpServers') : tr('mcp.mcpServers')}
+        >
           {items.map((s) => (
             <li key={s.id} className="mcp-item">
               <div className="mcp-head">
@@ -320,9 +329,11 @@ export function McpServerPanel({
                   )}
                   <McpStatus server={s} />
                   <span className="muted">
-                    {s.agents ?? 0} agente(s)
+                    {tr('mcp.agentsAgentS', { agents: s.agents ?? 0 })}
                     {global
-                      ? ` · ${s.dailyPerCompany ?? MCP_DAILY_DEFAULT} chamadas por empresa por dia`
+                      ? tr('mcp.dailypercompanyCallsADayPerCompany', {
+                          dailyPerCompany: s.dailyPerCompany ?? MCP_DAILY_DEFAULT,
+                        })
                       : ''}
                   </span>
                 </div>
@@ -332,14 +343,16 @@ export function McpServerPanel({
                     aria-expanded={open === s.id}
                     onClick={() => setOpen(open === s.id ? null : s.id)}
                   >
-                    {open === s.id ? 'Ocultar ferramentas' : `Ferramentas (${s.tools.length})`}
+                    {open === s.id
+                      ? tr('mcp.hideTools')
+                      : tr('mcp.toolsTools', { tools: s.tools.length })}
                   </button>
                   <button
                     type="button"
                     disabled={busy === s.id}
                     onClick={() => void discover(s.id)}
                   >
-                    {busy === s.id ? 'Descobrindo…' : 'Descobrir ferramentas'}
+                    {busy === s.id ? tr('mcp.discovering') : tr('mcp.discoverTools')}
                   </button>
                   <button
                     type="button"
@@ -348,11 +361,11 @@ export function McpServerPanel({
                       setEditing({ id: s.id, draft: draftOf(s) });
                     }}
                   >
-                    Editar
+                    {tr('common.edit')}
                   </button>
                   <ConfirmButton
-                    label="Excluir"
-                    question={deleteServerQuestion(s.name, s.agents ?? 0)}
+                    label={tr('common.delete')}
+                    question={deleteServerQuestion(tr, s.name, s.agents ?? 0)}
                     onConfirm={() => remove(s.id)}
                   />
                 </div>

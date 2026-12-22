@@ -1,5 +1,9 @@
 // CRM (08-crm) browser-side types and presentation helpers. Rules stay in the api.
 
+import { numberText, storedDayText } from './dates';
+import type { Translate } from './i18n';
+import { fieldName, type SkippedRow, STORED, yesNoText } from './server-text';
+
 export interface TagView {
   id: string;
   name: string;
@@ -76,27 +80,27 @@ export interface ActivityItem {
 }
 
 /** The 8 tag colours offered (criterion 15); the api accepts only these. Grey is the import's. */
-export const TAG_COLORS: { value: string; label: string }[] = [
-  { value: 'gray', label: 'Cinza' },
-  { value: 'red', label: 'Vermelho' },
-  { value: 'orange', label: 'Laranja' },
-  { value: 'yellow', label: 'Amarelo' },
-  { value: 'green', label: 'Verde' },
-  { value: 'teal', label: 'Azul-petróleo' },
-  { value: 'blue', label: 'Azul' },
-  { value: 'purple', label: 'Roxo' },
+export const tagColors = (tr: Translate): { value: string; label: string }[] => [
+  { value: 'gray', label: tr('contacts.gray') },
+  { value: 'red', label: tr('contacts.red') },
+  { value: 'orange', label: tr('contacts.orange') },
+  { value: 'yellow', label: tr('contacts.yellow') },
+  { value: 'green', label: tr('contacts.green') },
+  { value: 'teal', label: tr('contacts.teal') },
+  { value: 'blue', label: tr('contacts.blue') },
+  { value: 'purple', label: tr('contacts.purple') },
 ];
 
-export const FIELD_TYPES: { value: FieldType; label: string }[] = [
-  { value: 'text', label: 'Texto' },
-  { value: 'number', label: 'Número' },
-  { value: 'date', label: 'Data' },
-  { value: 'select', label: 'Lista (uma escolha)' },
-  { value: 'multiselect', label: 'Lista (várias escolhas)' },
-  { value: 'boolean', label: 'Sim ou não' },
-  { value: 'email', label: 'E-mail' },
-  { value: 'url', label: 'Link' },
-  { value: 'money', label: 'Valor em reais' },
+export const fieldTypes = (tr: Translate): { value: FieldType; label: string }[] => [
+  { value: 'text', label: tr('common.text') },
+  { value: 'number', label: tr('contacts.number') },
+  { value: 'date', label: tr('contacts.date') },
+  { value: 'select', label: tr('contacts.singleChoiceList') },
+  { value: 'multiselect', label: tr('contacts.multipleChoiceList') },
+  { value: 'boolean', label: tr('contacts.yesOrNo') },
+  { value: 'email', label: tr('common.email') },
+  { value: 'url', label: tr('contacts.link') },
+  { value: 'money', label: tr('contacts.amountInReais') },
 ];
 
 /** The types whose choices the company writes. */
@@ -107,14 +111,15 @@ export const webLink = (value: unknown): string | null =>
   typeof value === 'string' && /^https?:\/\//i.test(value) ? value : null;
 
 /** "+55 11 98765-4321" for Brazilian numbers, "+351912345678" otherwise, "Sem telefone" when none. */
-export function phoneLabel(phone: string | null): string {
-  if (!phone) return 'Sem telefone';
+export function phoneLabel(tr: Translate, phone: string | null): string {
+  if (!phone) return tr('contacts.noPhone');
   const br = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(phone);
   if (br) return `+55 ${br[1]} ${br[2]}-${br[3]}`;
   return `+${phone}`;
 }
 
-export const contactName = (name: string | null) => name?.trim() || 'Sem nome';
+export const contactName = (tr: Translate, name: string | null) =>
+  name?.trim() || tr('contacts.noName');
 
 /** Key derived from a label (criterion 22): lower-case ASCII, accents removed, spaces to `_`. */
 export function keyFromLabel(label: string): string {
@@ -129,52 +134,54 @@ export function keyFromLabel(label: string): string {
   return k.replace(/_+$/, '');
 }
 
-export function statusLabel(c: ContactConversation): string {
-  if (c.status === 'waiting') return 'Aguardando';
-  if (c.status === 'resolved') return 'Resolvida';
-  return c.owner.name ? `Em atendimento por ${c.owner.name}` : 'Em atendimento';
+export function statusLabel(tr: Translate, c: ContactConversation): string {
+  if (c.status === 'waiting') return tr('common.waiting');
+  if (c.status === 'resolved') return tr('contacts.resolved');
+  return c.owner.name
+    ? tr('contacts.inServiceWithOwner', { owner: c.owner.name })
+    : tr('contacts.inService');
 }
 
 /** A field value as the contact page shows it (criteria 24, 27). */
-export function fieldValueLabel(def: FieldDef, value: unknown): string {
+export function fieldValueLabel(tr: Translate, def: FieldDef, value: unknown): string {
   if (value === undefined || value === null || value === '') return '';
   if (def.type === 'number' && typeof value === 'number') {
-    return value.toLocaleString('pt-BR', { maximumFractionDigits: 10 });
+    return numberText(tr, value, { maximumFractionDigits: 10 });
   }
   if (def.type === 'money' && typeof value === 'number') {
-    return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    return numberText(tr, value, { style: 'currency', currency: 'BRL' });
   }
   if (Array.isArray(value)) {
-    return value.map((v) => (def.options.includes(v) ? v : `${v} (opção removida)`)).join(', ');
+    return value
+      .map((v) => (def.options.includes(v) ? v : tr('contacts.vOptionRemoved', { v })))
+      .join(', ');
   }
   if (def.type === 'date' && typeof value === 'string') {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-    return m ? `${m[3]}/${m[2]}/${m[1]}` : value;
+    return storedDayText(tr, value);
   }
   if (def.type === 'select' && typeof value === 'string' && !def.options.includes(value)) {
-    return `${value} (opção removida)`;
+    return tr('contacts.valueOptionRemoved', { value });
   }
+  if (def.type === 'boolean') return yesNoText(tr, String(value));
   return String(value);
 }
 
-/** `contatos-loja-da-ana-2026-12-22.csv` */
-export function exportFileName(company: string, now: Date): string {
-  const name = keyFromLabel(company).replace(/_/g, '-') || 'empresa';
+/** `contacts-loja-da-ana-2026-12-22.csv` */
+export function exportFileName(tr: Translate, company: string, now: Date): string {
+  const name = keyFromLabel(company).replace(/_/g, '-') || tr('contacts.exportFileCompany');
   const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
     .map((n) => String(n).padStart(2, '0'))
     .join('-');
-  return `contatos-${name}-${day}.csv`;
+  return tr('contacts.exportFileName', { company: name, day });
 }
 
 /** What the import cannot take back at once (61-crm-tools criterion 11): 10 000 rows, 5 MB. */
-export function exportNotes(total: number, size: number | null): string[] {
+export function exportNotes(tr: Translate, total: number, size: number | null): string[] {
   const notes: string[] = [];
   if (total > 10_000 || (size ?? 0) > 5 * 1024 * 1024) {
-    notes.push(
-      'Para importar este arquivo de novo, divida-o em partes de até 10.000 linhas e 5 MB.',
-    );
+    notes.push(tr('contacts.toImportThisFileAgainSplit'));
   }
-  if (total > 0) notes.push('Contatos sem telefone vão no arquivo, mas não voltam na importação.');
+  if (total > 0) notes.push(tr('contacts.contactsWithoutAPhoneAreIn'));
   return notes;
 }
 
@@ -208,24 +215,26 @@ export interface DuplicatePair {
   reason: 'phone' | 'group' | 'name';
 }
 
-export const duplicateReason = (r: DuplicatePair['reason']) =>
-  ({ phone: 'Mesmo telefone', group: 'Mesma pessoa em um grupo', name: 'Mesmo nome' })[r];
+export const duplicateReason = (tr: Translate, r: DuplicatePair['reason']) =>
+  ({
+    phone: tr('contacts.samePhone'),
+    group: tr('contacts.samePersonInAGroup'),
+    name: tr('contacts.sameName'),
+  })[r];
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+export const mergeSideText = (tr: Translate, s: MergeSide) =>
+  tr('contacts.conversationsAndDeals', { conversations: s.conversations, deals: s.deals });
 
-export const mergeSideText = (s: MergeSide) =>
-  `${count(s.conversations, 'conversa', 'conversas')}, ${count(s.deals, 'negócio', 'negócios')}`;
-
-export const lostText = (l: { field: string; value: unknown }) =>
-  `${l.field}: ${l.field === 'Telefone' ? phoneLabel(String(l.value)) : [l.value ?? ''].flat().join(', ')}`;
+export const lostText = (tr: Translate, l: { field: string; value: unknown }) =>
+  `${fieldName(tr, l.field)}: ${l.field === STORED.phone ? phoneLabel(tr, String(l.value)) : [l.value ?? ''].flat().join(', ')}`;
 
 /** Two conversations of one number become one; who stops answering is named (criterion 1). */
-export function joinedText(j: MergePreview['joined'][number]): string {
-  const base = `As duas conversas do número ${j.number} viram uma`;
-  if (!j.loses) return `${base}${j.owner ? `, com ${j.owner}` : ''}.`;
+export function joinedText(tr: Translate, j: MergePreview['joined'][number]): string {
+  const base = tr('contacts.theTwoConversationsOfTheNumber', { number: j.number });
+  if (!j.loses) return `${base}${j.owner ? tr('contacts.withOwner', { owner: j.owner }) : ''}.`;
   return j.owner
-    ? `${base}, com ${j.owner}. ${j.loses} deixa de atender.`
-    : `${base}. ${j.loses} deixa de atender.`;
+    ? tr('contacts.baseWithOwnerLosesStopsHandling', { base, owner: j.owner, loses: j.loses })
+    : tr('contacts.baseLosesStopsHandlingIt', { base, loses: j.loses });
 }
 
 // Tags the AI suggests and similar tags to join (64-tag-suggestions).
@@ -263,22 +272,28 @@ export interface SuggestionFilter {
   companyId: string;
 }
 
-export const contactCount = (n: number) => count(n, 'contato', 'contatos');
+export const contactCount = (tr: Translate, n: number) =>
+  tr('contacts.contactCount', { count: numberText(tr, n), n });
 
-export const pairReason = (r: TagPair['reason']) =>
-  ({ spelling: 'Escrita parecida', words: 'Palavras em comum' })[r];
+export const pairReason = (tr: Translate, r: TagPair['reason']) =>
+  ({ spelling: tr('contacts.similarSpelling'), words: tr('contacts.wordsInCommon') })[r];
 
 /** What starts using the tag that stays, one line for each kind. */
-export function pairUseText(t: Pick<PairTag, 'name' | 'flows' | 'agents'>): string[] {
-  const line = (names: string[], one: string, many: string) =>
-    names.length === 0
-      ? []
-      : [
-          `${names.length === 1 ? one : many} ${names.join(', ')} ${
-            names.length === 1 ? 'passa' : 'passam'
-          } a usar a etiqueta que fica.`,
-        ];
-  return [...line(t.flows, 'O bot', 'Os bots'), ...line(t.agents, 'O agente', 'Os agentes')];
+export function pairUseText(
+  tr: Translate,
+  t: Pick<PairTag, 'name' | 'flows' | 'agents'>,
+): string[] {
+  const { flows, agents } = t;
+  const names = (list: string[]) => list.join(', ');
+  return [
+    flows.length > 0 &&
+      tr('contacts.flowsPluralOneTheBotFlows2', { flows: flows.length, flows2: names(flows) }),
+    agents.length > 0 &&
+      tr('contacts.agentsPluralOneTheAgentAgents2', {
+        agents: agents.length,
+        agents2: names(agents),
+      }),
+  ].filter((line) => line !== false);
 }
 
 /** Whether two names are one tag for the api: case, accents and spaces aside. */
@@ -290,132 +305,167 @@ const foldTag = (s: string) =>
 
 /** `crmErrorText` for the suggestions tab, where what was not found is a suggestion. */
 export function suggestionErrorText(
+  tr: Translate,
   code: string | undefined,
   body?: Record<string, unknown>,
 ): string {
-  if (code === 'not_found') return 'Esta sugestão já foi resolvida.';
-  if (code === 'tags_changed') return 'As etiquetas mudaram enquanto isso. Tente de novo.';
-  return crmErrorText(code, body);
+  if (code === 'not_found') return tr('contacts.thisSuggestionHasAlreadyBeenResolved');
+  if (code === 'tags_changed') return tr('contacts.theTagsChangedInTheMeantime');
+  return crmErrorText(tr, code, body);
 }
 
 /** One sentence per activity row (criterion 30). */
-export function activityText(a: ActivityItem): string {
+export function activityText(tr: Translate, a: ActivityItem): string {
   const d = a.detail;
   switch (a.action) {
     case 'contact.update': {
       const changes = Array.isArray(d.changes)
         ? (d.changes as { field: string; from: unknown; to: unknown }[])
         : [];
-      if (changes.length === 0) return `${a.actorName} alterou o contato`;
+      if (changes.length === 0)
+        return tr('contacts.actornameChangedTheContact', { actorName: a.actorName });
       return changes
         .map((c) =>
           // 60-contact-merge criterion 17: a phone reads as one
-          c.field === 'Telefone'
+          c.field === STORED.phone
             ? {
                 ...c,
-                from: c.from && phoneLabel(String(c.from)),
-                to: c.to && phoneLabel(String(c.to)),
+                from: c.from && phoneLabel(tr, String(c.from)),
+                to: c.to && phoneLabel(tr, String(c.to)),
               }
             : c,
         )
         .map((ch) =>
           ch.to === null || ch.to === undefined || ch.to === ''
-            ? `${a.actorName} apagou ${ch.field} (era ${q(ch.from)})`
+            ? tr('contacts.actornameClearedFieldWasQ', {
+                actorName: a.actorName,
+                field: fieldName(tr, ch.field),
+                q: q(ch.from),
+              })
             : ch.from === null || ch.from === undefined || ch.from === ''
-              ? `${a.actorName} preencheu ${ch.field} com ${q(ch.to)}`
-              : `${a.actorName} mudou ${ch.field} de ${q(ch.from)} para ${q(ch.to)}`,
+              ? tr('contacts.actornameFilledInFieldWithQ', {
+                  actorName: a.actorName,
+                  field: fieldName(tr, ch.field),
+                  q: q(ch.to),
+                })
+              : tr('contacts.actornameChangedFieldFromQTo', {
+                  actorName: a.actorName,
+                  field: fieldName(tr, ch.field),
+                  q: q(ch.from),
+                  q2: q(ch.to),
+                }),
         )
         .join('; ');
     }
     case 'contact.tag_add':
-      return `${a.actorName} adicionou a etiqueta ${String(d.tag ?? '')}`;
+      return tr('contacts.actornameAddedTheTagTag', {
+        actorName: a.actorName,
+        tag: String(d.tag ?? ''),
+      });
     case 'contact.tag_remove':
-      return `${a.actorName} removeu a etiqueta ${String(d.tag ?? '')}`;
+      return tr('contacts.actornameRemovedTheTagTag', {
+        actorName: a.actorName,
+        tag: String(d.tag ?? ''),
+      });
     case 'contact.import':
       return d.created
-        ? `${a.actorName} importou o contato por CSV`
-        : `${a.actorName} atualizou o contato por CSV`;
+        ? tr('contacts.actornameImportedTheContactByCsv', { actorName: a.actorName })
+        : tr('contacts.actornameUpdatedTheContactByCsv', { actorName: a.actorName });
     case 'contact.create':
-      return `${a.actorName} criou o contato`;
+      return tr('contacts.actornameCreatedTheContact', { actorName: a.actorName });
     // 60-contact-merge criterion 10
     case 'contact.merge': {
       const other = d.other as { name?: string | null; phone?: string | null } | undefined;
       const lost = Array.isArray(d.lost) ? (d.lost as MergePreview['lost']) : [];
-      const who = other?.name?.trim() || phoneLabel(other?.phone ?? null);
-      const left = lost.length > 0 ? `. Não ficou: ${lost.map(lostText).join('; ')}` : '';
-      return `${a.actorName} mesclou o contato ${who} neste${left}`;
+      const who = other?.name?.trim() || phoneLabel(tr, other?.phone ?? null);
+      const left =
+        lost.length > 0
+          ? tr('contacts.notKeptLost', { lost: lost.map((l) => lostText(tr, l)).join('; ') })
+          : '';
+      return tr('contacts.actornameMergedTheContactWhoInto', { actorName: a.actorName, who, left });
     }
     case 'contact.not_duplicate': {
       const other = d.other as { name?: string | null; phone?: string | null } | undefined;
-      return `${a.actorName} disse que ${other?.name?.trim() || phoneLabel(other?.phone ?? null)} é outra pessoa`;
+      return tr('contacts.actornameSaidThatOtherIsAnother', {
+        actorName: a.actorName,
+        other: other?.name?.trim() || phoneLabel(tr, other?.phone ?? null),
+      });
     }
     case 'contact.bot':
       return d.to
-        ? `${a.actorName} marcou "Não usar bot"`
-        : `${a.actorName} desmarcou "Não usar bot"`;
+        ? tr('contacts.actornameTurnedOnDontUseBot', { actorName: a.actorName })
+        : tr('contacts.actornameTurnedOffDontUseBot', { actorName: a.actorName });
     default:
       return `${a.actorName}: ${a.action}`;
   }
 }
 
 /** Error codes of the CRM routes as the panel shows them. */
-export function crmErrorText(code: string | undefined, body?: Record<string, unknown>): string {
+export function crmErrorText(
+  tr: Translate,
+  code: string | undefined,
+  body?: Record<string, unknown>,
+): string {
   switch (code) {
     case 'tag_exists':
-      return 'Já existe uma etiqueta com esse nome nesta empresa.';
+      return tr('contacts.aTagWithThisNameAlready');
     case 'field_exists':
-      return 'Já existe um campo com essa chave nesta empresa.';
+      return tr('contacts.aFieldWithThisKeyAlready');
     // 41-base-components criterion 4 (AD-057)
     case 'order_changed':
-      return 'A lista mudou enquanto você movia o item. Confira a ordem e tente de novo.';
+      return tr('contacts.theListChangedWhileYouWere');
     case 'limit_reached':
       return body?.limit === 'fields'
-        ? 'Limite de 50 campos por empresa atingido.'
-        : 'Limite de 100 etiquetas por empresa atingido.';
+        ? tr('contacts.limitOf50FieldsPerCompany')
+        : tr('contacts.limitOf100TagsPerCompany');
     case 'invalid_field':
-      return `Valor inválido em ${String(body?.label ?? body?.key ?? 'um campo')}.`;
+      return tr('contacts.invalidValueInBody', {
+        body: String(body?.label ?? body?.key ?? tr('contacts.aField')),
+      });
     case 'invalid_phone':
-      return 'Telefone inválido.';
+      return tr('contacts.invalidPhone');
     case 'contact_exists':
-      return 'Já existe um contato com esse telefone nesta empresa.';
+      return tr('contacts.aContactWithThisPhoneAlready');
     // 60-contact-merge
     case 'phone_of_whatsapp':
-      return 'O número deste contato vem do WhatsApp e não pode ser trocado por outro.';
+      return tr('contacts.thisContactsNumberComesFromWhatsapp');
     case 'different_people':
-      return 'Estes contatos usam contas diferentes do WhatsApp e não podem ser mesclados.';
+      return tr('contacts.theseContactsUseDifferentWhatsappAccounts');
     case 'contact_changed':
-      return 'O contato mudou enquanto isso. Confira e tente de novo.';
+      return tr('contacts.theContactChangedInTheMeantime');
     // 61-crm-tools criteria 4-7
     case 'number_off':
-      return 'Este número não está conectado. Conecte-o em Números ou escolha outro.';
+      return tr('contacts.thisNumberIsntConnectedConnectIt');
     case 'not_on_whatsapp':
-      return 'Este telefone não tem WhatsApp. Confira o número.';
+      return tr('contacts.thisPhoneIsntOnWhatsappCheck');
     case 'lookup_failed':
-      return 'O WhatsApp não respondeu agora. Tente de novo em instantes.';
+      return tr('contacts.whatsappDidntAnswerRightNowTry');
     case 'lookup_limit':
-      return 'Por hoje, este número já consultou 50 telefones novos. Quem já conversou com a empresa continua disponível; para os outros, tente amanhã ou use outro número.';
+      return tr('contacts.thisNumberHasAlreadyLookedUp');
     case 'contact_has_history':
-      return 'Este contato já conversou pelo WhatsApp e não pode ser excluído.';
+      return tr('contacts.thisContactHasTalkedOnWhatsapp');
     case 'contact_has_deals':
-      return 'Este contato tem negócios e não pode ser excluído.';
+      return tr('contacts.thisContactHasDealsAndCant');
     case 'too_large':
-      return 'O arquivo passa de 5 MB.';
+      return tr('contacts.theFileIsOver5Mb');
     case 'too_many_rows':
       return body?.max
-        ? `São mais de ${Number(body.max).toLocaleString('pt-BR')} contatos. Filtre por etiqueta ou busca e exporte em partes.`
-        : 'O arquivo tem mais de 10.000 linhas.';
+        ? tr('contacts.thereAreMoreThanNumberContacts', {
+            number: numberText(tr, Number(body.max)),
+          })
+        : tr('contacts.theFileHasMoreThan10');
     case 'invalid_csv':
       return body?.reason === 'no_phone_column'
-        ? 'A planilha precisa de uma coluna telefone.'
-        : 'A planilha está vazia ou só tem o cabeçalho.';
+        ? tr('contacts.theSpreadsheetNeedsAPhoneColumn')
+        : tr('contacts.theSpreadsheetIsEmptyOrOnly');
     case 'forbidden':
-      return 'Você não tem permissão para isso.';
+      return tr('common.youDontHavePermissionToDo');
     case 'not_found':
-      return 'Contato não encontrado.';
+      return tr('contacts.contactNotFound');
     case 'invalid_request':
-      return 'Confira os dados e tente de novo.';
+      return tr('contacts.checkTheDataAndTryAgain');
     default:
-      return 'Não foi possível concluir. Tente de novo.';
+      return tr('common.couldntFinishTryAgain');
   }
 }
 
@@ -424,7 +474,7 @@ export interface ImportReport {
   rows: number;
   created: number;
   updated: number;
-  skipped: { line: number; reason: string }[];
+  skipped: SkippedRow[];
   skippedCount: number;
   unknownColumns: string[];
   newTags: string[];

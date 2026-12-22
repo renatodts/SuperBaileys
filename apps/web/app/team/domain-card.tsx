@@ -4,21 +4,23 @@ import { Card, CardSection } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/client';
 import {
-  DOMAIN_STATUS,
   type DomainRecord,
   type DomainStatus,
   type DomainView,
   domainNextStep,
   domainProblemText,
+  domainStatuss,
   looksLikeRoot,
   needsCheck,
 } from '../../lib/domains';
+import { useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Modal, useRunner } from '../ui';
 
 const CHECK_EVERY_MS = 15_000;
 
 /** "Domínio próprio" (52-agency-domains S3): register, follow the DNS and the HTTPS, remove. */
 export function DomainCard({ onLive }: { onLive: (domain: string | null) => void }) {
+  const tr = useT();
   const [view, setView] = useState<DomainView | null>(null);
   const [adding, setAdding] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -59,12 +61,12 @@ export function DomainCard({ onLive }: { onLive: (domain: string | null) => void
         if (v.claim || v.live) void check();
       })
       .catch(() => {
-        if (!gone) setError('Não foi possível carregar o domínio. Atualize a página.');
+        if (!gone) setError(tr('domains.couldntLoadTheDomainRefreshThe'));
       });
     return () => {
       gone = true;
     };
-  }, [check, show, setError]);
+  }, [check, show, setError, tr]);
 
   const pending = needsCheck(view);
   useEffect(() => {
@@ -89,21 +91,21 @@ export function DomainCard({ onLive }: { onLive: (domain: string | null) => void
 
   if (!view) {
     return (
-      <Card title="Domínio próprio">
-        {error ? <ErrorLine error={error} /> : <p className="muted">Carregando…</p>}
+      <Card title={tr('domains.customDomain')}>
+        {error ? <ErrorLine error={error} /> : <p className="muted">{tr('common.loading')}</p>}
       </Card>
     );
   }
   const { live, claim, enabled } = view;
   return (
     <Card
-      title="Domínio próprio"
-      description="O painel no endereço da sua agência, com a sua marca."
+      title={tr('domains.customDomain')}
+      description={tr('domains.thePanelAtYourAgencysAddress')}
       className="domain-card"
       actions={
         enabled && !claim ? (
           <button type="button" onClick={() => setAdding(true)}>
-            {live ? 'Trocar domínio' : 'Cadastrar domínio'}
+            {live ? tr('domains.changeDomain') : tr('domains.registerDomain')}
           </button>
         ) : undefined
       }
@@ -122,23 +124,23 @@ export function DomainCard({ onLive }: { onLive: (domain: string | null) => void
             <div className="row-actions">
               {live.status !== 'active' && <CheckButton checking={checking} onCheck={check} />}
               <ConfirmButton
-                label="Remover domínio"
-                question={`Remover ${live.domain}? Ele deixa de abrir o painel da sua agência. As pessoas passam a entrar pelo endereço principal.`}
+                label={tr('domains.removeDomain')}
+                question={tr('domains.removeDomainItStopsOpeningYour', { domain: live.domain })}
                 onConfirm={async () => {
                   await remove(live.domain);
                 }}
               />
             </div>
           ) : (
-            <p className="muted">Para trocar ou remover, peça ao administrador da instância.</p>
+            <p className="muted">{tr('domains.toChangeOrRemoveItAsk')}</p>
           )}
         </CardSection>
       )}
       {!live && !claim && (
         <p className="muted">
           {enabled
-            ? 'Nenhum domínio cadastrado.'
-            : 'Nenhum domínio. Peça ao administrador da instância para configurar.'}
+            ? tr('domains.noDomainRegistered')
+            : tr('domains.noDomainAskTheInstanceAdministrator')}
         </p>
       )}
       {claim && (
@@ -147,15 +149,15 @@ export function DomainCard({ onLive }: { onLive: (domain: string | null) => void
             <strong>{claim.domain}</strong>
             <StatusBadge status={claim.status} />
           </p>
-          {domainNextStep(claim.status) && <p>{domainNextStep(claim.status)}</p>}
+          {domainNextStep(tr, claim.status) && <p>{domainNextStep(tr, claim.status)}</p>}
           <Problems problems={claim.problems} found={claim.found} />
           <Records records={claim.records} root={claim.root} />
           <div className="row-actions">
             <CheckButton checking={checking} onCheck={check} />
             <ConfirmButton
-              label="Cancelar cadastro"
-              question={`Cancelar o cadastro de ${claim.domain}? Para usar esse domínio depois, será preciso criar um novo registro TXT.`}
-              confirmLabel="Sim, cancelar"
+              label={tr('domains.cancelRegistration')}
+              question={tr('domains.cancelTheRegistrationOfDomainTo', { domain: claim.domain })}
+              confirmLabel={tr('domains.yesCancel')}
               onConfirm={async () => {
                 await remove(claim.domain);
               }}
@@ -185,75 +187,70 @@ export function DomainCard({ onLive }: { onLive: (domain: string | null) => void
 }
 
 function StatusBadge({ status }: { status: DomainStatus }) {
-  const { label, tone } = DOMAIN_STATUS[status];
+  const tr = useT();
+  const { label, tone } = domainStatuss(tr)[status];
   return <span className={`badge${tone ? ` ${tone}` : ''}`}>{label}</span>;
 }
 
 function CheckButton({ checking, onCheck }: { checking: boolean; onCheck: () => Promise<void> }) {
+  const tr = useT();
   return (
     <button type="button" aria-busy={checking} onClick={() => void onCheck()}>
-      {checking ? 'Verificando…' : 'Verificar agora'}
+      {checking ? tr('domains.checking') : tr('domains.checkNow')}
     </button>
   );
 }
 
 function Problems({ problems, found }: { problems: string[]; found?: string[] }) {
+  const tr = useT();
   if (problems.length === 0) return null;
   return (
     <ul className="domain-problems">
       {problems.map((p) => (
-        <li key={p}>{domainProblemText(p, found)}</li>
+        <li key={p}>{domainProblemText(tr, p, found)}</li>
       ))}
     </ul>
   );
 }
 
 function Records({ records, root }: { records: DomainRecord[]; root: boolean }) {
+  const tr = useT();
   const main = records.filter((r) => !r.alternative);
   const other = records.filter((r) => r.alternative);
   const full = records.some((r) => r.shortName === null);
   return (
     <>
-      <p>Crie estes registros onde o DNS do seu domínio é gerenciado:</p>
+      <p>{tr('domains.createTheseRecordsWhereYourDomains')}</p>
       {main.map((r) => (
         <Record key={r.type} record={r} />
       ))}
-      {root && (
-        <p className="domain-warn">
-          Este é o endereço principal do seu domínio. Se você já tem um site nele, o site deixa de
-          abrir quando o registro A mudar. Prefira um subdomínio, como painel.suaagencia.com.br.
-        </p>
-      )}
+      {root && <p className="domain-warn">{tr('domains.thisIsYourDomainsMainAddress')}</p>}
       {other.map((r) => (
         <details key={r.type}>
-          <summary>Seu provedor não aceita CNAME? Use o registro {r.type} no lugar dele</summary>
+          <summary>{tr('domains.yourProviderDoesntAcceptCnameUse', { type: r.type })} </summary>
           <Record record={r} />
         </details>
       ))}
-      {full && (
-        <p className="muted">
-          Alguns provedores completam o nome com o seu domínio. Nesse caso, digite só a parte que
-          vem antes dele.
-        </p>
-      )}
+      {full && <p className="muted">{tr('domains.someProvidersCompleteTheNameWith')}</p>}
     </>
   );
 }
 
 function Record({ record: r }: { record: DomainRecord }) {
+  const tr = useT();
   return (
     <dl className="domain-record">
       <div>
-        <dt>Tipo</dt>
+        <dt>{tr('common.type')}</dt>
         <dd>{r.type}</dd>
       </div>
-      <Copyable label="Nome" of={r.type} value={r.shortName ?? r.name} />
-      <Copyable label="Valor" of={r.type} value={r.value} />
+      <Copyable label={tr('common.name')} of={r.type} value={r.shortName ?? r.name} />
+      <Copyable label={tr('common.value')} of={r.type} value={r.value} />
       <div>
-        <dt>Situação</dt>
+        <dt>{tr('domains.state')}</dt>
         <dd>
           <span className={r.found ? 'badge' : 'badge neutral'}>
-            {r.found ? 'Encontrado' : 'Aguardando'}
+            {r.found ? tr('domains.found') : tr('common.waiting')}
           </span>
         </dd>
       </div>
@@ -262,6 +259,7 @@ function Record({ record: r }: { record: DomainRecord }) {
 }
 
 function Copyable({ label, of, value }: { label: string; of: string; value: string }) {
+  const tr = useT();
   const [copied, setCopied] = useState(false);
   return (
     <div>
@@ -270,7 +268,10 @@ function Copyable({ label, of, value }: { label: string; of: string; value: stri
         <code>{value}</code>
         <button
           type="button"
-          aria-label={`Copiar ${label.toLowerCase()} do registro ${of}`}
+          aria-label={tr('domains.copyTheTolowercaseOfTheOf', {
+            toLowerCase: label.toLowerCase(),
+            of,
+          })}
           onClick={() => {
             navigator.clipboard.writeText(value).then(
               () => setCopied(true),
@@ -278,7 +279,7 @@ function Copyable({ label, of, value }: { label: string; of: string; value: stri
             );
           }}
         >
-          {copied ? 'Copiado' : 'Copiar'}
+          {copied ? tr('common.copied') : tr('common.copy')}
         </button>
       </dd>
     </div>
@@ -298,8 +299,9 @@ function AddDomain({
   onClose: () => void;
   onSave: (domain: string) => Promise<void>;
 }) {
+  const tr = useT();
   const [domain, setDomain] = useState('');
-  const title = current ? 'Trocar domínio' : 'Cadastrar domínio';
+  const title = current ? tr('domains.changeDomain') : tr('domains.registerDomain');
   return (
     <Modal
       label={title}
@@ -308,10 +310,10 @@ function AddDomain({
       footer={
         <>
           <button className="primary" type="submit" form="add-domain" disabled={busy}>
-            {busy ? 'Salvando…' : 'Continuar'}
+            {busy ? tr('common.saving') : tr('domains.continue')}
           </button>
           <button type="button" onClick={onClose}>
-            Cancelar
+            {tr('common.cancel')}
           </button>
         </>
       }
@@ -326,11 +328,11 @@ function AddDomain({
         }}
       >
         <label>
-          Domínio
+          {tr('domains.domain')}
           <input
             value={domain}
             onChange={(e) => setDomain(e.target.value)}
-            placeholder="painel.suaagencia.com.br"
+            placeholder={tr('domains.panelYouragencyCom')}
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
@@ -338,22 +340,12 @@ function AddDomain({
             maxLength={253}
             required
           />
-          <span className="muted">
-            Use um subdomínio, como painel.suaagencia.com.br. O seu site continua onde está.
-          </span>
+          <span className="muted">{tr('domains.useASubdomainLikePanelYouragency')}</span>
         </label>
         {looksLikeRoot(domain) && (
-          <p className="domain-warn">
-            Este parece ser o endereço do seu site. Se continuar, o site que está nele deixa de
-            abrir quando você mudar o DNS.
-          </p>
+          <p className="domain-warn">{tr('domains.thisLooksLikeYourSitesAddress')}</p>
         )}
-        {current && (
-          <p>
-            {current} continua funcionando até o novo endereço ficar pronto. Depois disso, ele deixa
-            de ser o painel da sua agência e as pessoas precisam usar o novo endereço.
-          </p>
-        )}
+        {current && <p>{tr('domains.currentKeepsWorkingUntilTheNew', { current })}</p>}
         <ErrorLine error={error} />
       </form>
     </Modal>

@@ -1,5 +1,7 @@
 // Who is viewing a conversation and the customer typing (57-inbox-replies S3, S4). Pure rules.
 
+import type { Translate } from './i18n';
+
 export type Typing = 'composing' | 'recording' | 'paused';
 
 /** The open chat tells the api it is being looked at this often. */
@@ -14,16 +16,16 @@ export const inUse = (s: { visible: boolean; lastUsedAt: number; now: number }):
   s.visible && s.now - s.lastUsedAt < IN_USE_MS;
 
 /** "Ana está vendo", "Ana e Bruno estão vendo", "Ana, Bruno e mais 2 estão vendo". */
-export function viewersText(names: readonly string[]): string | null {
+export function viewersText(tr: Translate, names: readonly string[]): string | null {
   const [a, b] = names;
   if (!a) return null;
-  if (!b) return `${a} está vendo`;
-  if (names.length === 2) return `${a} e ${b} estão vendo`;
-  return `${a}, ${b} e mais ${names.length - 2} estão vendo`;
+  if (!b) return tr('inbox.aIsViewing', { a });
+  if (names.length === 2) return tr('inbox.aAndBAreViewing', { a, b });
+  return tr('inbox.aBAndNamesMoreAre', { a, b, names: names.length - 2 });
 }
 
-export function typingText(state: Typing | null): string | null {
-  if (state === 'composing') return 'digitando…';
-  if (state === 'recording') return 'gravando áudio…';
+export function typingText(tr: Translate, state: Typing | null): string | null {
+  if (state === 'composing') return tr('inbox.typing');
+  if (state === 'recording') return tr('inbox.recordingAudio');
   return null;
 }

@@ -3,6 +3,7 @@
 import { Switch } from '@superbaileys/ui';
 import { useState } from 'react';
 import { api } from '../../lib/client';
+import { useT } from '../i18n';
 
 /** "Não usar bot" (11-bot criterion 30): any member of the company switches it. */
 export function BotSwitch({
@@ -14,6 +15,7 @@ export function BotSwitch({
   disabled: boolean;
   onChanged: () => void;
 }) {
+  const tr = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function toggle(next: boolean) {
@@ -23,7 +25,7 @@ export function BotSwitch({
       await api(`/contacts/${contactId}`, { method: 'PATCH', body: { botDisabled: next } });
       onChanged();
     } catch {
-      setError('Não foi possível salvar.');
+      setError(tr('common.couldntSave'));
     } finally {
       setBusy(false);
     }
@@ -31,8 +33,8 @@ export function BotSwitch({
   return (
     <div className="bot-switch">
       <Switch
-        label="Não usar bot"
-        description="O bot nunca responde a este contato."
+        label={tr('bots.dontUseBot')}
+        description={tr('bots.theBotNeverAnswersThisContact')}
         checked={disabled}
         busy={busy}
         onChange={(next) => void toggle(next)}
@@ -61,6 +63,7 @@ export function AiAutofillSwitch({
   companyOn: boolean;
   onChanged: () => void;
 }) {
+  const tr = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function toggle(next: boolean) {
@@ -70,7 +73,7 @@ export function AiAutofillSwitch({
       await api(`/contacts/${contactId}`, { method: 'PATCH', body: { aiAutofillOff: next } });
       onChanged();
     } catch {
-      setError('Não foi possível salvar.');
+      setError(tr('common.couldntSave'));
     } finally {
       setBusy(false);
     }
@@ -78,11 +81,9 @@ export function AiAutofillSwitch({
   return (
     <div className="bot-switch">
       <Switch
-        label="IA não altera este contato"
+        label={tr('bots.aiDoesntChangeThisContact')}
         description={
-          companyOn
-            ? 'O bot continua respondendo, mas a IA não salva campos nem mexe em etiquetas.'
-            : 'Desligado para toda a empresa em Bots › Agentes de IA.'
+          companyOn ? tr('bots.theBotKeepsAnsweringButThe') : tr('bots.turnedOffForTheWholeCompany')
         }
         checked={off || !companyOn}
         busy={busy}

@@ -6,14 +6,16 @@ import type { AgentList } from '../lib/bots';
 import { ApiError, api } from '../lib/client';
 import { errorText } from '../lib/format';
 import { groupBotLine, parseKeywords } from '../lib/groups';
+import type { Translate } from '../lib/i18n';
 import type { GroupBotSettings, GroupPanel } from '../lib/types';
+import { useT } from './i18n';
 import { ErrorLine } from './ui';
 
-const MODE_LABEL: Record<GroupBotSettings['participantMode'], string> = {
-  all: 'Todos',
-  only: 'Só estes participantes',
-  except: 'Todos menos estes',
-};
+const modeLabels = (tr: Translate): Record<GroupBotSettings['participantMode'], string> => ({
+  all: tr('groups.everyone'),
+  only: tr('groups.onlyTheseParticipants'),
+  except: tr('groups.everyoneExceptThese'),
+});
 
 /**
  * "Bot no grupo" in the group panel (25-group-bots criterion 31): who manages the CRM picks a
@@ -29,6 +31,7 @@ export function GroupBotSection({
   group: GroupPanel;
   onSaved: () => void;
 }) {
+  const tr = useT();
   const bot = group.bot;
   const [agents, setAgents] = useState<AgentList['items'] | null>(null);
   const [agentId, setAgentId] = useState(bot.agentId ?? '');
@@ -62,9 +65,9 @@ export function GroupBotSection({
 
   if (!group.canManageBot) {
     return (
-      <section aria-label="Bot no grupo" className="group-bot">
-        <h3>Bot no grupo</h3>
-        <p className="muted">{groupBotLine(bot)}</p>
+      <section aria-label={tr('groups.botInTheGroup')} className="group-bot">
+        <h3>{tr('groups.botInTheGroup')}</h3>
+        <p className="muted">{groupBotLine(tr, bot)}</p>
       </section>
     );
   }
@@ -85,10 +88,10 @@ export function GroupBotSection({
           participants: mode === 'all' ? [] : picked,
         },
       });
-      setNotice('Salvo.');
+      setNotice(tr('common.saved'));
       onSaved();
     } catch (err) {
-      setError(errorText(err instanceof ApiError ? err.code : undefined));
+      setError(errorText(tr, err instanceof ApiError ? err.code : undefined));
     } finally {
       setBusy(false);
     }
@@ -98,16 +101,16 @@ export function GroupBotSection({
     setPicked((p) => (p.includes(jid) ? p.filter((j) => j !== jid) : [...p, jid]));
 
   return (
-    <section aria-label="Bot no grupo" className="group-bot">
-      <h3>Bot no grupo</h3>
+    <section aria-label={tr('groups.botInTheGroup')} className="group-bot">
+      <h3>{tr('groups.botInTheGroup')}</h3>
       <form onSubmit={submit}>
         <label>
-          Fluxo
+          {tr('common.flow')}
           <select value={agentId} onChange={(e) => setAgentId(e.target.value)}>
-            <option value="">Nenhum</option>
+            <option value="">{tr('groups.none')}</option>
             {(agents ?? []).map((a) => (
               <option key={a.id} value={a.id}>
-                {a.active ? a.name : `${a.name} (desligado)`}
+                {a.active ? a.name : tr('groups.aOff', { a: a.name })}
               </option>
             ))}
             {bot.agentId && agents && !agents.some((a) => a.id === bot.agentId) && (
@@ -115,22 +118,19 @@ export function GroupBotSection({
             )}
           </select>
         </label>
-        <p className="muted">
-          Responde quando mencionarem o número no grupo ou escreverem uma palavra-chave, citando a
-          mensagem de quem chamou. Em grupos, o fluxo não lê nem salva dados do CRM.
-        </p>
+        <p className="muted">{tr('groups.answersWhenSomeoneMentionsTheNumber')}</p>
         <div className="chips-field">
-          <span className="field-label">Palavras-chave (opcional)</span>
+          <span className="field-label">{tr('groups.keywords')}</span>
           <ChipsInput
-            label="Palavras-chave (opcional)"
+            label={tr('groups.keywords')}
             items={chipsOf(keywords)}
-            placeholder="preço, horário"
+            placeholder={tr('groups.priceHours')}
             onChange={(items) => setKeywords(chipLabels(items))}
           />
         </div>
         <fieldset>
-          <legend>Quem pode chamar o bot</legend>
-          {(Object.keys(MODE_LABEL) as GroupBotSettings['participantMode'][]).map((m) => (
+          <legend>{tr('groups.whoCanCallTheBot')}</legend>
+          {(Object.keys(modeLabels(tr)) as GroupBotSettings['participantMode'][]).map((m) => (
             <label key={m} className="check">
               <input
                 type="radio"
@@ -138,7 +138,7 @@ export function GroupBotSection({
                 checked={mode === m}
                 onChange={() => setMode(m)}
               />
-              {MODE_LABEL[m]}
+              {modeLabels(tr)[m]}
             </label>
           ))}
           {mode !== 'all' && (
@@ -162,7 +162,7 @@ export function GroupBotSection({
           </p>
         )}
         <button type="submit" className="primary" disabled={busy}>
-          Salvar
+          {tr('common.save')}
         </button>
       </form>
     </section>

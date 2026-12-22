@@ -14,6 +14,7 @@ import {
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
 import { useCompanyChoice } from '../../company-choice';
+import { useT } from '../../i18n';
 import { SkillForm } from '../../skill-form';
 import { ConfirmButton, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
@@ -25,6 +26,7 @@ type Editing = { id: string | null; draft: SkillDraft } | null;
 
 /** "Bots › Skills" (18-ai-tools criteria 20-22): the company's skills and the global ones. */
 export function SkillList({ me }: { me: Me }) {
+  const tr = useT();
   const companies = me.companies
     .filter((c) => c.role === 'admin' || me.isMaster)
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
@@ -54,7 +56,7 @@ export function SkillList({ me }: { me: Me }) {
       const d = await api<SkillDetail>(`/ai-skills/${id}`);
       setEditing({ id, draft: { name: d.name, when: d.when, content: d.content } });
     } catch {
-      setError('Não foi possível abrir a skill.');
+      setError(tr('skills.couldntOpenTheSkill'));
     }
   }
 
@@ -79,7 +81,7 @@ export function SkillList({ me }: { me: Me }) {
       await setHiddenItem(api, 'skills', id, on);
       await load();
     } catch {
-      setError('Não foi possível mudar a skill global.');
+      setError(tr('skills.theGlobalSkillCouldntBeChanged'));
     } finally {
       setHiding(null);
     }
@@ -91,7 +93,7 @@ export function SkillList({ me }: { me: Me }) {
       await api(`/ai-skills/${id}`, { method: 'DELETE' });
       await load();
     } catch {
-      setError('Não foi possível excluir a skill.');
+      setError(tr('skills.couldntDeleteTheSkill'));
     }
   }
 
@@ -99,15 +101,12 @@ export function SkillList({ me }: { me: Me }) {
     <div className="app">
       <TopBar me={me} current="bots" />
       <main className="page bots ai-page skills-page">
-        <h1>Bots</h1>
+        <h1>{tr('common.bots')}</h1>
         <BotTabs me={me} current="skills">
-          <p className="muted">
-            Skills são instruções longas que o agente de IA lê só quando precisa, por exemplo a
-            política de trocas ou a tabela de frete. Ligue-as na página de cada agente.
-          </p>
+          <p className="muted">{tr('skills.skillsAreLongInstructionsThatThe')}</p>
           {companies.length > 1 && (
             <label className="company-pick">
-              Empresa
+              {tr('common.company')}
               <select
                 value={companyId}
                 onChange={(e) => {
@@ -126,7 +125,7 @@ export function SkillList({ me }: { me: Me }) {
           {editing ? (
             <SkillForm
               key={editing.id ?? 'new'}
-              title={editing.id ? 'Editar skill' : 'Nova skill'}
+              title={editing.id ? tr('skills.editSkill') : tr('skills.newSkill')}
               initial={editing.draft}
               onSave={save}
               onCancel={() => setEditing(null)}
@@ -139,50 +138,51 @@ export function SkillList({ me }: { me: Me }) {
                 onClick={() => setEditing({ id: null, draft: EMPTY })}
               >
                 <Icon name="plus" />
-                Nova skill
+
+                {tr('skills.newSkill')}
               </button>
             </div>
           )}
           <ErrorLine error={error} />
           {failed ? (
-            <p className="empty">Não foi possível carregar as skills.</p>
+            <p className="empty">{tr('skills.couldntLoadTheSkills')}</p>
           ) : lists === null ? (
-            <p className="empty">Carregando…</p>
+            <p className="empty">{tr('common.loading')}</p>
           ) : (
             <>
               {lists.skills.length === 0 ? (
                 <p className="empty">
-                  <strong>Nenhuma skill ainda.</strong>
+                  <strong>{tr('skills.noSkillsYet')}</strong>
                 </p>
               ) : (
-                <table aria-label="Skills da empresa">
+                <table aria-label={tr('skills.companySkills')}>
                   <thead>
                     <tr>
-                      <th>Skill</th>
-                      <th>Quando usar</th>
-                      <th>Tamanho</th>
-                      <th>Agentes</th>
-                      <th aria-label="Ações" />
+                      <th>{tr('skills.skill')}</th>
+                      <th>{tr('common.whenToUse')}</th>
+                      <th>{tr('common.size')}</th>
+                      <th>{tr('skills.agents')}</th>
+                      <th aria-label={tr('common.actions')} />
                     </tr>
                   </thead>
                   <tbody>
                     {lists.skills.map((s) => (
                       <tr key={s.id}>
-                        <td data-label="Skill">
+                        <td data-label={tr('skills.skill')}>
                           <button type="button" className="link" onClick={() => void open(s.id)}>
                             {s.name}
                           </button>
                         </td>
-                        <td data-label="Quando usar">{s.when}</td>
-                        <td data-label="Tamanho">{sizeText(s.size)}</td>
-                        <td data-label="Agentes">{s.agents}</td>
-                        <td data-label="Ações" className="row-actions">
+                        <td data-label={tr('common.whenToUse')}>{s.when}</td>
+                        <td data-label={tr('common.size')}>{sizeText(tr, s.size)}</td>
+                        <td data-label={tr('skills.agents')}>{s.agents}</td>
+                        <td data-label={tr('common.actions')} className="row-actions">
                           <button type="button" onClick={() => void open(s.id)}>
-                            Editar
+                            {tr('common.edit')}
                           </button>
                           <ConfirmButton
-                            label="Excluir"
-                            question={deleteQuestion(s.name, s.agents)}
+                            label={tr('common.delete')}
+                            question={deleteQuestion(tr, s.name, s.agents)}
                             onConfirm={() => remove(s.id)}
                           />
                         </td>
@@ -191,32 +191,34 @@ export function SkillList({ me }: { me: Me }) {
                   </tbody>
                 </table>
               )}
-              <h2>Skills globais</h2>
+              <h2>{tr('skills.globalSkills')}</h2>
               {lists.global.length === 0 ? (
-                <p className="muted">Nenhuma skill global na instalação.</p>
+                <p className="muted">{tr('skills.noGlobalSkillsInTheInstallation')}</p>
               ) : (
-                <table aria-label="Skills globais">
+                <table aria-label={tr('skills.globalSkills')}>
                   <thead>
                     <tr>
-                      <th>Skill</th>
-                      <th>Quando usar</th>
-                      <th>Tamanho</th>
-                      {lists.canHide && <th>Agência</th>}
+                      <th>{tr('skills.skill')}</th>
+                      <th>{tr('common.whenToUse')}</th>
+                      <th>{tr('common.size')}</th>
+                      {lists.canHide && <th>{tr('common.agency')}</th>}
                     </tr>
                   </thead>
                   <tbody>
                     {lists.global.map((s) => (
                       <tr key={s.id}>
-                        <td data-label="Skill">
+                        <td data-label={tr('skills.skill')}>
                           {s.name}
-                          {s.hidden && <span className="muted"> · Escondida pela agência</span>}
+                          {s.hidden && (
+                            <span className="muted"> {tr('skills.hiddenByTheAgency')}</span>
+                          )}
                         </td>
-                        <td data-label="Quando usar">{s.when}</td>
-                        <td data-label="Tamanho">{sizeText(s.size)}</td>
+                        <td data-label={tr('common.whenToUse')}>{s.when}</td>
+                        <td data-label={tr('common.size')}>{sizeText(tr, s.size)}</td>
                         {lists.canHide && (
-                          <td data-label="Agência">
+                          <td data-label={tr('common.agency')}>
                             <Switch
-                              label="Mostrar para a agência"
+                              label={tr('skills.showToTheAgency')}
                               checked={!s.hidden}
                               busy={hiding === s.id}
                               onChange={(on) => void hide(s.id, !on)}

@@ -5,11 +5,11 @@ import { aiErrorText, aiFailureText, toolLineText } from '../../../lib/ai';
 import {
   botErrorText,
   cleanFlow,
-  END_REASON,
+  endReasons,
   type Flow,
   httpCallText,
-  PROBLEM_TEXT,
   type Problem,
+  problemTexts,
   type SimAiResult,
   type SimHttpCall,
   type SimHttpResult,
@@ -19,6 +19,7 @@ import {
 import type { Visit } from '../../../lib/canvas';
 import { ApiError, api } from '../../../lib/client';
 import { simDealText } from '../../../lib/deal-step';
+import { useT } from '../../i18n';
 
 interface Line {
   who: 'bot' | 'customer' | 'system';
@@ -31,16 +32,17 @@ interface Line {
 const AI_CHAIN_MAX = 5;
 
 function CallAnswer({ call }: { call: SimHttpCall }) {
+  const tr = useT();
   const saved = Object.entries(call.saved);
   if (saved.length === 0 && !call.preview) return null;
   return (
     <details>
-      <summary>Ver resposta</summary>
+      <summary>{tr('flow.seeResponse')}</summary>
       {saved.length > 0 && (
         <ul>
           {saved.map(([name, value]) => (
             <li key={name}>
-              <strong>{name}</strong>: {value || 'vazio'}
+              <strong>{name}</strong>: {value || tr('common.empty')}
             </li>
           ))}
         </ul>
@@ -70,6 +72,7 @@ export function Tester({
   /** At 820 px or less: close the sheet to see the lit path. */
   onShowFlow?: () => void;
 }) {
+  const tr = useT();
   const [lines, setLines] = useState<Line[]>([]);
   const [state, setState] = useState<SimState | null>(null);
   const [text, setText] = useState('');
@@ -87,13 +90,23 @@ export function Tester({
 
   const endLine = (r: SimResult): Line[] =>
     r.ended
-      ? [{ who: 'system', text: `Bot saiu: ${END_REASON[r.ended.reason] ?? r.ended.reason}` }]
+      ? [
+          {
+            who: 'system',
+            text: tr('flow.botLeftEndreason', {
+              endreason: endReasons(tr)[r.ended.reason] ?? r.ended.reason,
+            }),
+          },
+        ]
       : [];
   const bridgeLines = (r: SimResult): Line[] =>
-    (r.bridges ?? []).map((name) => ({ who: 'system', text: `Passou para o fluxo ${name}` }));
+    (r.bridges ?? []).map((name) => ({
+      who: 'system',
+      text: tr('flow.movedOnToTheFlowName', { name }),
+    }));
 
   const dealLines = (r: SimResult): Line[] =>
-    (r.deals ?? []).map((d) => ({ who: 'system', text: simDealText(d) }));
+    (r.deals ?? []).map((d) => ({ who: 'system', text: simDealText(tr, d) }));
 
   const transcriptOf = (all: Line[]) =>
     all
@@ -130,20 +143,22 @@ export function Tester({
     });
     const toolLines: Line[] = ((r.ok ? r.ai.tools : r.tools) ?? []).map((t) => ({
       who: 'system',
-      text: toolLineText(t),
+      text: toolLineText(tr, t),
     }));
     if (!r.ok) {
       const text =
         r.code.startsWith('ai_') || r.code === 'blocked_url'
-          ? aiFailureText(r)
-          : aiErrorText(r.code);
+          ? aiFailureText(tr, r)
+          : aiErrorText(tr, r.code);
       setLines([...all, ...toolLines, { who: 'system', text }]);
       return null;
     }
     const before: Line[] = [
       ...all,
       ...toolLines,
-      ...(r.route ? [{ who: 'system' as const, text: `IA escolheu a rota ${r.route}` }] : []),
+      ...(r.route
+        ? [{ who: 'system' as const, text: tr('flow.aiChoseTheRouteRoute', { route: r.route }) }]
+        : []),
     ];
     return { lines: show(sent, before, r), at: r as SimResult };
   }
@@ -154,7 +169,10 @@ export function Tester({
       method: 'POST',
       body: { companyId, flow: cleanFlow(sent), state: at.state, maxMessages, send },
     });
-    const before: Line[] = [...all, { who: 'system', text: httpCallText(r.call), call: r.call }];
+    const before: Line[] = [
+      ...all,
+      { who: 'system', text: httpCallText(tr, r.call), call: r.call },
+    ];
     return { lines: show(sent, before, r), at: r as SimResult };
   }
 
@@ -184,9 +202,9 @@ export function Tester({
       setProblems(found);
       onProblems?.(found);
     } else if (code === 'test_rate_limited') {
-      setError('Muitos testes seguidos. Aguarde um minuto.');
-    } else if (err instanceof ApiError && err.status === 429) setError(aiErrorText(code));
-    else setError(botErrorText(code));
+      setError(tr('flow.tooManyTestsInARow'));
+    } else if (err instanceof ApiError && err.status === 429) setError(aiErrorText(tr, code));
+    else setError(botErrorText(tr, code));
   };
 
   async function answerAsk(send: boolean) {
@@ -264,22 +282,22 @@ export function Tester({
   }
 
   return (
-    <aside className="tester" aria-label="Testar">
+    <aside className="tester" aria-label={tr('common.test')}>
       <header>
-        <h2>Testar</h2>
+        <h2>{tr('common.test')}</h2>
         <button type="button" disabled={busy} onClick={() => void step()}>
-          {state ? 'Recomeçar' : 'Começar teste'}
+          {state ? tr('flow.startOver') : tr('flow.startTest')}
         </button>
       </header>
-      <p className="muted">Simula o fluxo como está na tela. O cliente não recebe nada.</p>
+      <p className="muted">{tr('flow.simulatesTheFlowAsItIs')}</p>
       {problems.length > 0 && (
         <div className="error" role="alert">
-          O fluxo tem problemas:
+          {tr('flow.theFlowHasProblems')}
           <ul>
             {problems.map((p) => (
               <li key={`${p.stepId ?? ''}-${p.code}`}>
                 {p.stepId ? `${p.stepId}: ` : ''}
-                {PROBLEM_TEXT[p.code] ?? p.code}
+                {problemTexts(tr)[p.code] ?? p.code}
               </li>
             ))}
           </ul>
@@ -292,10 +310,10 @@ export function Tester({
       )}
       {shown.length > 0 && (
         <p className="tester-trail">
-          Caminho: {shown.join(' → ')}
+          {tr('flow.pathShown', { shown: shown.join(' → ') })}
           {onShowFlow && (
             <button type="button" className="link show-flow" onClick={onShowFlow}>
-              Ver no fluxo
+              {tr('flow.seeInTheFlow')}
             </button>
           )}
         </p>
@@ -309,13 +327,13 @@ export function Tester({
         ))}
         {asking && (
           <fieldset className="tester-ask">
-            <legend>Esta requisição pode alterar dados no outro sistema. Como quer testar?</legend>
+            <legend>{tr('flow.thisRequestCanChangeDataIn')}</legend>
             <div className="row-actions">
               <button type="button" disabled={busy} onClick={() => void answerAsk(false)}>
-                Simular resposta
+                {tr('flow.simulateResponse')}
               </button>
               <button type="button" disabled={busy} onClick={() => void answerAsk(true)}>
-                Enviar de verdade
+                {tr('flow.sendForReal')}
               </button>
             </div>
           </fieldset>
@@ -323,14 +341,14 @@ export function Tester({
       </div>
       <form onSubmit={send} className="tester-input">
         <input
-          aria-label="Resposta do cliente"
+          aria-label={tr('flow.customersAnswer')}
           value={text}
-          placeholder={ended ? 'Atendimento do bot encerrado' : 'Responda como o cliente'}
+          placeholder={ended ? tr('flow.botServiceEnded') : tr('flow.answerAsTheCustomer')}
           disabled={!state || ended || busy || !!asking}
           onChange={(e) => setText(e.target.value)}
         />
         <button type="submit" disabled={!state || ended || busy || !!asking}>
-          Enviar
+          {tr('common.send')}
         </button>
       </form>
     </aside>

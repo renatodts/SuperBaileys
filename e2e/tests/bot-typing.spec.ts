@@ -35,16 +35,16 @@ test('an admin turns "Simular atendente" on in a flow (criterion 15)', async ({ 
 
   const toggle = page.getByRole('switch', { name: 'Simular atendente' });
   await expect(toggle).not.toBeChecked();
-  await expect(page.getByLabel('Esperar de (segundos)')).toHaveCount(0);
+  await expect(page.getByLabel('Esperar no mínimo')).toHaveCount(0);
   await toggle.check();
   await expect(page.getByText('Responde com uma pausa e mostra “digitando…”')).toBeVisible();
-  await page.getByLabel('Esperar de (segundos)').fill('30');
-  await page.getByLabel('até (segundos)').fill('10');
+  await page.getByLabel('Esperar no mínimo').fill('30');
+  await page.getByLabel('Esperar no máximo').fill('10');
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect(page.getByText('Informe a espera de 1 a 120 segundos')).toBeVisible();
 
-  await page.getByLabel('Esperar de (segundos)').fill('5');
-  await page.getByLabel('até (segundos)').fill('40');
+  await page.getByLabel('Esperar no mínimo').fill('5');
+  await page.getByLabel('Esperar no máximo').fill('40');
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect(page.getByText('Salvo.', { exact: true })).toBeVisible();
   await noSideScroll(page);
@@ -57,8 +57,8 @@ test('an admin turns "Simular atendente" on in a flow (criterion 15)', async ({ 
 
   await page.reload();
   await expect(page.getByRole('switch', { name: 'Simular atendente' })).toBeChecked();
-  await expect(page.getByLabel('Esperar de (segundos)')).toHaveValue('5');
-  await expect(page.getByLabel('até (segundos)')).toHaveValue('40');
+  await expect(page.getByLabel('Esperar no mínimo')).toHaveValue('5');
+  await expect(page.getByLabel('Esperar no máximo')).toHaveValue('40');
   const saved = await page.request.get(`/api/bot-agents/${bot.id}`);
   expect(((await saved.json()) as { simulate: unknown }).simulate).toEqual({
     on: true,

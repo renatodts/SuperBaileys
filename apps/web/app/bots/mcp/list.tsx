@@ -7,12 +7,14 @@ import { type McpLists, mcpErrorText, setHiddenItem } from '../../../lib/mcp';
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
 import { useCompanyChoice } from '../../company-choice';
+import { useT } from '../../i18n';
 import { McpServerPanel, McpStatus, McpToolList } from '../../mcp-servers';
 import { ErrorLine } from '../../ui';
 import { BotTabs } from '../tabs';
 
 /** "Bots › MCPs" (35-mcp-servers criteria 1, 25, 26): the company's servers and the global ones. */
 export function McpPage({ me }: { me: Me }) {
+  const tr = useT();
   const companies = me.companies
     .filter((c) => c.role === 'admin' || me.isMaster)
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
@@ -47,7 +49,7 @@ export function McpPage({ me }: { me: Me }) {
       await setHiddenItem(api, 'mcp', id, hide);
       await load();
     } catch (err) {
-      setError(mcpErrorText(err instanceof ApiError ? err.code : undefined));
+      setError(mcpErrorText(tr, err instanceof ApiError ? err.code : undefined));
     } finally {
       setHiding(null);
     }
@@ -57,16 +59,12 @@ export function McpPage({ me }: { me: Me }) {
     <div className="app">
       <TopBar me={me} current="bots" />
       <main className="page bots ai-page mcp-page">
-        <h1>Bots</h1>
+        <h1>{tr('common.bots')}</h1>
         <BotTabs me={me} current="mcp">
-          <p className="muted">
-            Servidores MCP dão ao agente de IA ferramentas de outros sistemas da empresa, como
-            estoque, agenda ou pedidos. Cadastre o servidor, descubra as ferramentas e ligue as que
-            cada agente pode usar na página do agente.
-          </p>
+          <p className="muted">{tr('mcp.mcpServersGiveTheAiAgent')}</p>
           {companies.length > 1 && (
             <label className="company-pick">
-              Empresa
+              {tr('common.company')}
               <select value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
                 {companies.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -77,9 +75,9 @@ export function McpPage({ me }: { me: Me }) {
             </label>
           )}
           {failed ? (
-            <p className="empty">Não foi possível carregar os servidores MCP.</p>
+            <p className="empty">{tr('mcp.couldntLoadTheMcpServers')}</p>
           ) : lists === null ? (
-            <p className="empty">Carregando…</p>
+            <p className="empty">{tr('common.loading')}</p>
           ) : (
             <>
               <McpServerPanel
@@ -90,20 +88,20 @@ export function McpPage({ me }: { me: Me }) {
                 global={false}
                 onChanged={load}
               />
-              <h2>Servidores MCP globais</h2>
-              <p className="muted">Oferecidos pela instalação a todas as agências.</p>
+              <h2>{tr('mcp.globalMcpServers')}</h2>
+              <p className="muted">{tr('mcp.offeredByTheInstallationToEvery')}</p>
               <ErrorLine error={error} />
               {lists.globals.length === 0 ? (
-                <p className="muted">Nenhum servidor MCP global na instalação.</p>
+                <p className="muted">{tr('mcp.noGlobalMcpServersInThe')}</p>
               ) : (
-                <ul className="mcp-list" aria-label="Servidores MCP globais">
+                <ul className="mcp-list" aria-label={tr('mcp.globalMcpServers')}>
                   {lists.globals.map((s) => (
                     <li key={s.id} className="mcp-item">
                       <div className="mcp-head">
                         <div>
                           <strong>{s.name}</strong>
                           <McpStatus server={s} />
-                          {s.hidden && <span className="muted">Escondido pela agência</span>}
+                          {s.hidden && <span className="muted">{tr('mcp.hiddenByTheAgency')}</span>}
                         </div>
                         <div className="row-actions">
                           <button
@@ -112,12 +110,12 @@ export function McpPage({ me }: { me: Me }) {
                             onClick={() => setOpen(open === s.id ? null : s.id)}
                           >
                             {open === s.id
-                              ? 'Ocultar ferramentas'
-                              : `Ferramentas (${s.tools.length})`}
+                              ? tr('mcp.hideTools')
+                              : tr('mcp.toolsTools', { tools: s.tools.length })}
                           </button>
                           {lists.canHide && (
                             <Switch
-                              label="Mostrar para a agência"
+                              label={tr('mcp.showToTheAgency')}
                               checked={!s.hidden}
                               busy={hiding === s.id}
                               onChange={(on) => void setHiddenServer(s.id, !on)}

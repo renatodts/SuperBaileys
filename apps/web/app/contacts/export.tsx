@@ -4,11 +4,13 @@ import { useEffect, useState } from 'react';
 import { api, downloadFile } from '../../lib/client';
 import {
   type ContactPage,
+  contactCount,
   exportFileName,
   exportNotes,
   type SuggestionFilter,
 } from '../../lib/crm';
 import type { Me } from '../../lib/types';
+import { useT } from '../i18n';
 import { ErrorLine, Modal } from '../ui';
 import { errorOf } from './tags';
 
@@ -31,6 +33,7 @@ export function ExportButton({
   /** The suggested tag the list is about (64-tag-suggestions criterion 8). */
   suggestion: SuggestionFilter | null;
 }) {
+  const tr = useT();
   const [open, setOpen] = useState(false);
   const only = companies.length === 1 ? (companies[0]?.id ?? '') : '';
   const [picked, setPicked] = useState('');
@@ -55,11 +58,11 @@ export function ExportButton({
     if (suggestionId) p.set('suggestionId', suggestionId);
     api<ContactPage>(`/contacts?${p}`)
       .then((r) => !gone && setTotal(r.total))
-      .catch((err: unknown) => !gone && setError(errorOf(err)));
+      .catch((err: unknown) => !gone && setError(errorOf(tr, err)));
     return () => {
       gone = true;
     };
-  }, [open, picked, search, tagId, suggestionId]);
+  }, [open, picked, search, tagId, suggestionId, tr]);
 
   function start() {
     // "todas as empresas" asks for one; a tag already says which
@@ -84,11 +87,11 @@ export function ExportButton({
             ...(tagId ? { tagId } : {}),
             ...(suggestionId ? { suggestionId } : {}),
           },
-          exportFileName(company.name, new Date()),
+          exportFileName(tr, company.name, new Date()),
         ),
       );
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     } finally {
       setBusy(false);
     }
@@ -97,12 +100,12 @@ export function ExportButton({
   return (
     <>
       <button type="button" onClick={start}>
-        Exportar CSV
+        {tr('contacts.exportCsv')}
       </button>
       {open && (
         <Modal
-          label="Exportar CSV"
-          title="Exportar CSV"
+          label={tr('contacts.exportCsv')}
+          title={tr('contacts.exportCsv')}
           onClose={() => setOpen(false)}
           footer={
             <>
@@ -112,10 +115,10 @@ export function ExportButton({
                 disabled={!company || !total || busy}
                 onClick={() => void download()}
               >
-                {busy ? 'Exportando…' : 'Baixar arquivo'}
+                {busy ? tr('contacts.exporting') : tr('contacts.downloadFile')}
               </button>
               <button type="button" onClick={() => setOpen(false)}>
-                Fechar
+                {tr('common.close')}
               </button>
             </>
           }
@@ -123,9 +126,9 @@ export function ExportButton({
           <div className="stack">
             {companies.length > 1 && (
               <label>
-                Empresa
+                {tr('common.company')}
                 <select value={picked} onChange={(e) => setPicked(e.target.value)}>
-                  <option value="">Escolha a empresa</option>
+                  <option value="">{tr('contacts.chooseTheCompany')}</option>
                   {companies.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -137,24 +140,29 @@ export function ExportButton({
             {company && (
               <div aria-live="polite">
                 {total === null ? (
-                  !error && <p className="muted">Contando os contatos…</p>
+                  !error && <p className="muted">{tr('contacts.countingContacts')}</p>
                 ) : (
                   <p>
-                    <strong>
-                      {total.toLocaleString('pt-BR')} {total === 1 ? 'contato' : 'contatos'}
-                    </strong>{' '}
-                    de {company.name}
-                    {search && <>, com a busca “{search}”</>}
-                    {tagId && <>, com a etiqueta {tag?.name}</>}
-                    {suggestionId && <>, com a etiqueta sugerida {suggestion?.name}</>}.
+                    <strong>{contactCount(tr, total)}</strong>{' '}
+                    {tr('contacts.fromCompany', { company: company.name })}
+                    {search && <>{tr('contacts.matchingTheSearchSearch', { search })}</>}
+                    {tagId && <>{tr('contacts.withTheTagTag', { tag: tag?.name })}</>}
+                    {suggestionId && (
+                      <>
+                        {tr('contacts.withTheSuggestedTagSuggestion', {
+                          suggestion: suggestion?.name,
+                        })}
+                      </>
+                    )}
+                    .
                   </p>
                 )}
-                {exportNotes(total ?? 0, size).map((n) => (
+                {exportNotes(tr, total ?? 0, size).map((n) => (
                   <p key={n} className="muted">
                     {n}
                   </p>
                 ))}
-                {size !== null && <p>Arquivo baixado.</p>}
+                {size !== null && <p>{tr('contacts.fileDownloaded')}</p>}
               </div>
             )}
             <ErrorLine error={error} />

@@ -4,6 +4,7 @@ import { Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { timeLabel } from '../../../lib/format';
+import type { Translate } from '../../../lib/i18n';
 import type { NumberItem } from '../../../lib/types';
 import {
   callText,
@@ -19,11 +20,13 @@ import {
   webhookErrorText,
   webhookExample,
 } from '../../../lib/webhooks';
-import { ConfirmButton, ErrorLine, Modal } from '../../ui';
+import { useT } from '../../i18n';
+import { ConfirmButton, ErrorLine, Hint, Modal } from '../../ui';
 import { Icon } from '../../visual';
 
-const errorOf = (err: unknown) =>
+const errorOf = (tr: Translate, err: unknown) =>
   webhookErrorText(
+    tr,
     err instanceof ApiError ? err.code : undefined,
     err instanceof ApiError ? err.body : {},
   );
@@ -43,6 +46,7 @@ export function Webhooks({
   items: Webhook[] | null | 'failed';
   onChanged: () => Promise<void>;
 }) {
+  const tr = useT();
   const [editing, setEditing] = useState<{ current: Webhook | null } | null>(null);
   const [made, setMade] = useState<Made | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +75,7 @@ export function Webhooks({
     try {
       await fn();
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     }
     await onChanged();
   }
@@ -80,29 +84,27 @@ export function Webhooks({
   const failed = items === 'failed' || numbers === 'failed';
   const ready = Array.isArray(items) && Array.isArray(numbers);
   return (
-    <section className="webhooks" aria-label="Webhooks">
-      <h3>Webhooks</h3>
-      <p className="muted">
-        Inicie este fluxo quando algo acontecer em outro sistema, como um pedido pago.
-      </p>
-      {failed && <p className="muted">Não foi possível carregar os webhooks.</p>}
-      {!failed && !ready && <p className="muted">Carregando…</p>}
+    <section className="webhooks" aria-label={tr('webhooks.webhooks')}>
+      <h3>{tr('webhooks.webhooks')}</h3>
+      <p className="muted">{tr('webhooks.startThisFlowWhenSomethingHappens')}</p>
+      {failed && <p className="muted">{tr('webhooks.couldntLoadTheWebhooks')}</p>}
+      {!failed && !ready && <p className="muted">{tr('common.loading')}</p>}
       {ready && list.length > 0 && (
-        <ul className="mcp-list" aria-label="Webhooks do fluxo">
+        <ul className="mcp-list" aria-label={tr('webhooks.flowWebhooks')}>
           {list.map((w) => (
             <li key={w.id} className="mcp-item">
               <strong>{w.name}</strong>
               <span className="muted">
                 {w.number.label}
-                {w.active ? '' : ' · Desligado'}
+                {w.active ? '' : tr('webhooks.off')}
               </span>
               <div className="row-actions">
                 <button type="button" onClick={() => setEditing({ current: w })}>
-                  Editar
+                  {tr('common.edit')}
                 </button>
                 <ConfirmButton
-                  label="Gerar novo endereço"
-                  question="Gerar um novo endereço? O atual para de funcionar na hora."
+                  label={tr('webhooks.generateNewAddress')}
+                  question={tr('webhooks.generateANewAddressTheCurrent')}
                   onConfirm={() =>
                     run(async () => {
                       setMade(await api<Made>(`/bot-webhooks/${w.id}/rotate`, { method: 'POST' }));
@@ -110,8 +112,8 @@ export function Webhooks({
                   }
                 />
                 <ConfirmButton
-                  label="Excluir"
-                  question={`Excluir o webhook "${w.name}"? O endereço para de funcionar na hora.`}
+                  label={tr('common.delete')}
+                  question={tr('webhooks.deleteTheWebhookWItsAddress', { w: w.name })}
                   onConfirm={() =>
                     run(async () => {
                       await api(`/bot-webhooks/${w.id}`, { method: 'DELETE' });
@@ -120,14 +122,14 @@ export function Webhooks({
                 />
               </div>
               <details>
-                <summary>Últimas chamadas</summary>
+                <summary>{tr('webhooks.latestCalls')}</summary>
                 {w.calls.length === 0 ? (
-                  <p className="muted">Nenhuma chamada.</p>
+                  <p className="muted">{tr('webhooks.noCalls')}</p>
                 ) : (
                   <ul className="webhook-calls">
                     {w.calls.map((c) => (
                       <li key={c.id}>
-                        <time dateTime={c.at}>{timeLabel(c.at)}</time> {callText(c)}
+                        <time dateTime={c.at}>{timeLabel(tr, c.at)}</time> {callText(tr, c)}
                       </li>
                     ))}
                   </ul>
@@ -141,7 +143,8 @@ export function Webhooks({
       {ready && list.length < WEBHOOKS_PER_FLOW && (
         <button type="button" onClick={() => setEditing({ current: null })}>
           <Icon name="plus" />
-          Novo webhook
+
+          {tr('webhooks.newWebhook')}
         </button>
       )}
       {editing && Array.isArray(numbers) && (
@@ -168,6 +171,7 @@ function WebhookForm({
   onSave: (d: WebhookDraft) => Promise<void>;
   onClose: () => void;
 }) {
+  const tr = useT();
   const [draft, setDraft] = useState(
     current ? draftOfWebhook(current) : newWebhookDraft(numbers[0]?.id ?? ''),
   );
@@ -176,7 +180,7 @@ function WebhookForm({
   const set = (p: Partial<WebhookDraft>) => setDraft((d) => ({ ...d, ...p }));
   const setVar = (i: number, v: Partial<{ path: string; name: string }>) =>
     set({ vars: draft.vars.map((x, j) => (j === i ? { ...x, ...v } : x)) });
-  const title = current ? 'Editar webhook' : 'Novo webhook';
+  const title = current ? tr('webhooks.editWebhook') : tr('webhooks.newWebhook');
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -186,7 +190,7 @@ function WebhookForm({
     try {
       await onSave(draft);
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
       setSaving(false);
     }
   }
@@ -195,23 +199,23 @@ function WebhookForm({
     <Modal label={title} title={title} size="wide" onClose={onClose}>
       <form className="mcp-form" onSubmit={submit} aria-label={title}>
         <label>
-          Nome
+          {tr('common.name')}
           <input
             value={draft.name}
             maxLength={WEBHOOK_NAME_MAX}
-            placeholder="Ex.: Pedido pago"
+            placeholder={tr('webhooks.eGPaidOrder')}
             required
             onChange={(e) => set({ name: e.target.value })}
           />
         </label>
         <label>
-          Número do WhatsApp
+          {tr('webhooks.whatsappNumber')}
           <select
             value={draft.numberId}
             required
             onChange={(e) => set({ numberId: e.target.value })}
           >
-            <option value="">Escolha um número</option>
+            <option value="">{tr('webhooks.chooseANumber')}</option>
             {numbers.map((n) => (
               <option key={n.id} value={n.id}>
                 {n.label}
@@ -220,47 +224,49 @@ function WebhookForm({
           </select>
         </label>
         <label>
-          Campo do telefone
+          {tr('webhooks.phoneField')}
           <input
             value={draft.phonePath}
             maxLength={200}
-            placeholder="cliente.telefone"
+            placeholder={tr('webhooks.customerPhone')}
             required
             onChange={(e) => set({ phonePath: e.target.value })}
           />
-          <span className="muted">Telefones de fora do Brasil vêm com + e o código do país.</span>
+          <span className="muted">{tr('webhooks.phonesFromOutsideBrazilComeWith')}</span>
         </label>
         <label>
-          Campo do nome (opcional)
+          {tr('webhooks.nameField')}
           <input
+            aria-describedby="webhook-name-help"
             value={draft.namePath}
             maxLength={200}
-            placeholder="cliente.nome"
+            placeholder={tr('webhooks.customerName')}
             onChange={(e) => set({ namePath: e.target.value })}
           />
+          <Hint id="webhook-name-help">{tr('common.optional')}</Hint>
         </label>
         <fieldset className="mcp-headers">
-          <legend>Variáveis (opcional)</legend>
+          <legend>{tr('webhooks.variables')}</legend>
           {draft.vars.map((v, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: rows have no id of their own
             <div className="mcp-header" key={i}>
               <input
-                aria-label={`Campo recebido ${i + 1}`}
+                aria-label={tr('webhooks.receivedFieldI', { i: i + 1 })}
                 value={v.path}
                 maxLength={200}
-                placeholder="pedido.numero"
+                placeholder={tr('webhooks.orderNumber')}
                 onChange={(e) => setVar(i, { path: e.target.value })}
               />
               <input
-                aria-label={`Variável ${i + 1}`}
+                aria-label={tr('webhooks.variableI', { i: i + 1 })}
                 value={v.name}
                 maxLength={40}
-                placeholder="numero"
+                placeholder={tr('webhooks.number')}
                 onChange={(e) => setVar(i, { name: e.target.value.toLowerCase() })}
               />
               <button
                 type="button"
-                aria-label={`Remover variável ${i + 1}`}
+                aria-label={tr('webhooks.removeVariableI', { i: i + 1 })}
                 onClick={() => set({ vars: draft.vars.filter((_, j) => j !== i) })}
               >
                 <Icon name="close" />
@@ -273,29 +279,28 @@ function WebhookForm({
               onClick={() => set({ vars: [...draft.vars, { path: '', name: '' }] })}
             >
               <Icon name="plus" />
-              Adicionar variável
+
+              {tr('webhooks.addVariable')}
             </button>
           )}
-          <span className="muted">
-            Informe o campo recebido e a variável para usar no fluxo, como {'{{numero}}'}.
-          </span>
+          <span className="muted">{tr('webhooks.enterTheReceivedFieldAndThe')}</span>
         </fieldset>
         <Switch
-          label="Iniciar conversa com contatos novos"
-          description="Use com pessoas que esperam sua mensagem."
+          label={tr('webhooks.startConversationsWithNewContacts')}
+          description={tr('webhooks.useItWithPeopleWhoExpect')}
           checked={draft.allowNew}
           onChange={(allowNew) => set({ allowNew })}
         />
         <Switch
-          label="Conferir assinatura"
-          description="Para sistemas que assinam o que enviam (HMAC SHA-256)."
+          label={tr('webhooks.checkSignature')}
+          description={tr('webhooks.forSystemsThatSignWhatThey')}
           checked={draft.signed}
           onChange={(signed) => set({ signed })}
         />
         {draft.signed && (
           <>
             <label>
-              Cabeçalho da assinatura
+              {tr('webhooks.signatureHeader')}
               <input
                 value={draft.signHeader}
                 maxLength={100}
@@ -305,7 +310,7 @@ function WebhookForm({
               />
             </label>
             <label>
-              Segredo da assinatura
+              {tr('webhooks.signatureSecret')}
               <input
                 type="password"
                 autoComplete="new-password"
@@ -315,21 +320,25 @@ function WebhookForm({
                 onChange={(e) => set({ signSecret: e.target.value })}
               />
               {current?.signHeader && (
-                <span className="muted">Deixe em branco para manter o atual.</span>
+                <span className="muted">{tr('webhooks.leaveBlankToKeepTheCurrent')}</span>
               )}
             </label>
           </>
         )}
         {current && (
-          <Switch label="Ativo" checked={draft.active} onChange={(active) => set({ active })} />
+          <Switch
+            label={tr('common.active')}
+            checked={draft.active}
+            onChange={(active) => set({ active })}
+          />
         )}
         <ErrorLine error={error} />
         <div className="row-actions">
           <button type="submit" className="primary" disabled={saving}>
-            {saving ? 'Salvando…' : 'Salvar'}
+            {saving ? tr('common.saving') : tr('common.save')}
           </button>
           <button type="button" onClick={onClose}>
-            Cancelar
+            {tr('common.cancel')}
           </button>
         </div>
       </form>
@@ -339,13 +348,19 @@ function WebhookForm({
 
 /** The address, once (criterion 22), and what the other system should send to it. */
 function Address({ made, onClose }: { made: Made; onClose: () => void }) {
+  const tr = useT();
   const [copied, setCopied] = useState(false);
   const url = webhookAddress(window.location.origin, made.id, made.secret);
   return (
-    <Modal label="Endereço do webhook" title="Endereço do webhook" size="wide" onClose={onClose}>
+    <Modal
+      label={tr('webhooks.webhookAddress')}
+      title={tr('webhooks.webhookAddress')}
+      size="wide"
+      onClose={onClose}
+    >
       <div className="once">
         <code>{url}</code>
-        <p className="muted">Copie o endereço agora. Ele não será mostrado de novo.</p>
+        <p className="muted">{tr('webhooks.copyTheAddressNowItWont')}</p>
         <div className="row-actions">
           <button
             type="button"
@@ -357,15 +372,15 @@ function Address({ made, onClose }: { made: Made; onClose: () => void }) {
               )
             }
           >
-            {copied ? 'Copiado' : 'Copiar'}
+            {copied ? tr('common.copied') : tr('common.copy')}
           </button>
           <button type="button" onClick={onClose}>
-            Fechar
+            {tr('common.close')}
           </button>
         </div>
       </div>
-      <p>Configure o outro sistema para enviar um POST com este formato:</p>
-      <pre className="webhook-example">{webhookExample(made)}</pre>
+      <p>{tr('webhooks.setTheOtherSystemToSend')}</p>
+      <pre className="webhook-example">{webhookExample(tr, made)}</pre>
     </Modal>
   );
 }

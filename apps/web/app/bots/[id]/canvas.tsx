@@ -27,11 +27,11 @@ import {
 } from 'react';
 import {
   type Flow,
-  PROBLEM_TEXT,
   type Problem,
-  STEP_LABEL,
+  problemTexts,
   type Step,
   type StepType,
+  stepLabels,
 } from '../../../lib/bots';
 import {
   addBlock,
@@ -47,15 +47,16 @@ import {
   type Names,
   type Output,
   outputsOf,
-  PALETTE,
   type Point,
   type Positions,
   previewOf,
+  stepPalette,
   TRIGGER_ID,
   TRIGGER_SIZE,
   unreachableSteps,
 } from '../../../lib/canvas';
 import { shortcut } from '../../../lib/shortcuts';
+import { useT } from '../../i18n';
 import { Tip } from '../../keys';
 import { Icon } from '../../visual';
 
@@ -89,6 +90,7 @@ interface BlockData extends Record<string, unknown> {
 type BlockNode = Node<BlockData, 'block'>;
 
 const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) {
+  const tr = useT();
   const cls = [
     'cv-block',
     data.kind === 'trigger' ? 'cv-trigger' : '',
@@ -110,7 +112,7 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
       <button
         type="button"
         className="cv-head nodrag-click"
-        aria-label={`${data.title} · ${data.stepId}${data.isStart ? ', Início' : ''}`}
+        aria-label={`${data.title} · ${data.stepId}${data.isStart ? tr('flow.start') : ''}`}
         aria-describedby={descId}
         onClick={() => data.onOpen(id)}
         onFocus={(e) => {
@@ -119,14 +121,14 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
       >
         <span className="cv-type">{data.title}</span>
         {data.kind === 'step' && <span className="cv-id">{data.stepId}</span>}
-        {data.isStart && <span className="badge">Início</span>}
-        {data.waiting && <span className="badge neutral">Aguardando</span>}
+        {data.isStart && <span className="badge">{tr('flow.start2')}</span>}
+        {data.waiting && <span className="badge neutral">{tr('common.waiting')}</span>}
       </button>
       <span id={descId} className="sr">
         {data.description}
       </span>
       {data.preview && <p className="cv-preview">{data.preview}</p>}
-      {data.unreachable && <p className="cv-warn">Nenhum bloco leva a este.</p>}
+      {data.unreachable && <p className="cv-warn">{tr('flow.noBlockLeadsToThisOne')}</p>}
       {data.problems.map((p) => (
         <p key={p} className="cv-problem">
           {p}
@@ -145,7 +147,7 @@ const Block = memo(function Block({ id, data, selected }: NodeProps<BlockNode>) 
               />
             </li>
           ))}
-          {data.router && <li className="fixed">Atendente: sempre disponível</li>}
+          {data.router && <li className="fixed">{tr('flow.attendantAlwaysAvailable')}</li>}
         </ul>
       )}
       {data.kind === 'trigger' && (
@@ -234,6 +236,7 @@ function Board({
   trigger,
   tester,
 }: FlowCanvasProps) {
+  const tr = useT();
   const rf = useReactFlow();
   const sheet = useSheet();
   const wrap = useRef<HTMLDivElement>(null);
@@ -280,7 +283,7 @@ function Board({
     for (const p of problems) {
       if (!p.stepId) continue;
       const list = byStep.get(p.stepId) ?? [];
-      const text = PROBLEM_TEXT[p.code] ?? p.code;
+      const text = problemTexts(tr)[p.code] ?? p.code;
       if (!list.includes(text)) list.push(text);
       byStep.set(p.stepId, list);
     }
@@ -290,7 +293,7 @@ function Board({
       Object.keys(flow.steps).every((k) => Object.hasOwn(positions, k)) &&
       Object.hasOwn(positions, TRIGGER_ID)
         ? {}
-        : autoLayout(flow);
+        : autoLayout(tr, flow);
     const at = (id: string): Point =>
       (Object.hasOwn(positions, id) ? positions[id] : auto[id]) ?? { x: 0, y: 0 };
     const nodes: BlockNode[] = [
@@ -303,7 +306,7 @@ function Board({
         style: { width: TRIGGER_SIZE.w },
         data: {
           kind: 'trigger',
-          title: 'Gatilho',
+          title: tr('flow.trigger'),
           stepId: '',
           preview: entryText,
           outputs: [],
@@ -312,12 +315,14 @@ function Board({
           unreachable: false,
           problems:
             startMissing && Object.keys(flow.steps).length > 0
-              ? [PROBLEM_TEXT.missing_start ?? 'missing_start']
+              ? [problemTexts(tr).missing_start ?? 'missing_start']
               : [],
           lit: lit.size > 0,
           proposed: false,
           waiting: false,
-          description: flow.steps[flow.start] ? `Começa em ${flow.start}` : 'Sem passo inicial',
+          description: flow.steps[flow.start]
+            ? tr('flow.startsAtStart', { start: flow.start })
+            : tr('flow.noStartingStep'),
           connectable: canManage,
           onOpen: open,
           onFocus: reveal,
@@ -327,23 +332,23 @@ function Board({
     for (const id of orderedIds(flow)) {
       const step = flow.steps[id] as Step;
       const own = [...(byStep.get(id) ?? [])];
-      if (missingOutputs(step)) own.push('Escolha para onde vai');
+      if (missingOutputs(tr, step)) own.push(tr('flow.chooseWhereItGoes2'));
       nodes.push({
         id,
         type: 'block',
         position: at(id),
         deletable: false,
         selected: selectedId === id,
-        style: { width: blockSize(step).w },
+        style: { width: blockSize(tr, step).w },
         data: {
           kind: 'step',
-          title: STEP_LABEL[step.type],
+          title: stepLabels(tr)[step.type],
           stepId: id,
           preview:
             step.type === 'ai'
-              ? (stableNames.agents[step.agentId] ?? (step.agentId ? 'Agente não encontrado' : ''))
-              : previewOf(step, stableNames),
-          outputs: outputsOf(step),
+              ? (stableNames.agents[step.agentId] ?? (step.agentId ? tr('flow.agentNotFound') : ''))
+              : previewOf(tr, step, stableNames),
+          outputs: outputsOf(tr, step),
           router: step.type === 'ai',
           isStart: flow.start === id,
           unreachable: orphans.has(id),
@@ -351,7 +356,7 @@ function Board({
           lit: lit.has(id),
           proposed: proposed.has(id),
           waiting: waiting === id,
-          description: blockDescription(flow, id),
+          description: blockDescription(tr, flow, id),
           connectable: canManage,
           onOpen: open,
           onFocus: reveal,
@@ -372,6 +377,7 @@ function Board({
     selectedId,
     open,
     reveal,
+    tr,
   ]);
 
   const [nodes, setNodes] = useState<BlockNode[]>(base);
@@ -408,7 +414,7 @@ function Board({
       });
     }
     for (const [id, step] of Object.entries(flow.steps)) {
-      for (const o of outputsOf(step)) {
+      for (const o of outputsOf(tr, step)) {
         if (!o.target || !flow.steps[o.target]) continue;
         const eid = edgeId(id, o.handle);
         const cls = [
@@ -434,7 +440,7 @@ function Board({
       }
     }
     return out;
-  }, [flow, stableLight, stableProposal, edgeSel]);
+  }, [flow, stableLight, stableProposal, edgeSel, tr]);
 
   const onNodesChange = useCallback((changes: NodeChangeset<BlockNode>) => {
     for (const c of changes) if (c.type === 'remove') changes.remove(c);
@@ -460,12 +466,12 @@ function Board({
           ? rf.screenToFlowPosition({ x: r.left + r.width / 2 - 120, y: r.top + r.height / 2 - 40 })
           : { x: 0, y: 0 };
       }
-      const added = addBlock(f, p, type, point);
+      const added = addBlock(tr, f, p, type, point);
       onChange(added.flow, added.positions);
       setEdgeSel(null);
       onPanelRef.current({ kind: 'step', id: added.id });
     },
-    [onChange, rf],
+    [onChange, rf, tr],
   );
 
   function onDrop(e: DragEvent) {
@@ -490,7 +496,7 @@ function Board({
   const empty = Object.keys(flow.steps).length === 0;
   const tiles = (onPick: (t: StepType) => void, draggable: boolean) => (
     <ul className="cv-tiles">
-      {PALETTE.map((t) => (
+      {stepPalette(tr).map((t) => (
         <li key={t.type}>
           <button
             type="button"
@@ -511,47 +517,47 @@ function Board({
 
   const title =
     panel?.kind === 'test'
-      ? 'Testar'
+      ? tr('common.test')
       : panel?.kind === 'trigger'
-        ? 'Gatilho'
+        ? tr('flow.trigger')
         : panel?.kind === 'step' && flow.steps[panel.id]
-          ? `${STEP_LABEL[(flow.steps[panel.id] as Step).type]} · ${panel.id}`
+          ? `${stepLabels(tr)[(flow.steps[panel.id] as Step).type]} · ${panel.id}`
           : '';
 
   return (
     <div className="side-panel-host cv-host">
       <div className="cv-main">
-        <div className="cv-toolbar" role="toolbar" aria-label="Quadro do fluxo">
+        <div className="cv-toolbar" role="toolbar" aria-label={tr('flow.flowBoard')}>
           {canManage && sheet && (
             <button type="button" onClick={() => setPalette(true)}>
-              <Icon name="plus" size={16} /> Adicionar bloco
+              <Icon name="plus" size={16} /> {tr('flow.addBlock')}
             </button>
           )}
-          <Tip label="Aproximar">
+          <Tip label={tr('flow.zoomIn')}>
             <button
               type="button"
               className="icon"
-              aria-label="Aproximar"
+              aria-label={tr('flow.zoomIn')}
               onClick={() => void rf.zoomIn()}
             >
               +
             </button>
           </Tip>
-          <Tip label="Afastar">
+          <Tip label={tr('flow.zoomOut')}>
             <button
               type="button"
               className="icon"
-              aria-label="Afastar"
+              aria-label={tr('flow.zoomOut')}
               onClick={() => void rf.zoomOut()}
             >
               −
             </button>
           </Tip>
-          <Tip label="Ajustar à tela">
+          <Tip label={tr('flow.fitToScreen')}>
             <button
               type="button"
               className="icon"
-              aria-label="Ajustar à tela"
+              aria-label={tr('flow.fitToScreen')}
               onClick={() => void rf.fitView(FIT)}
             >
               ⤢
@@ -562,11 +568,11 @@ function Board({
               type="button"
               onClick={() => {
                 const heights = Object.fromEntries(nodes.map((n) => [n.id, n.measured?.height]));
-                onChange(flow, autoLayout(flow, heights));
+                onChange(flow, autoLayout(tr, flow, heights));
                 setTimeout(() => void rf.fitView(FIT), 50);
               }}
             >
-              Organizar
+              {tr('flow.tidyUp')}
             </button>
           )}
           {canManage && (
@@ -575,13 +581,13 @@ function Board({
               className={panel?.kind === 'test' ? 'primary' : undefined}
               onClick={() => onPanel({ kind: 'test' })}
             >
-              Testar
+              {tr('common.test')}
             </button>
           )}
         </div>
         <div className="cv-body">
           {canManage && !sheet && (
-            <nav className="cv-palette" aria-label="Blocos">
+            <nav className="cv-palette" aria-label={tr('flow.blocks')}>
               {tiles((t) => place(t), true)}
             </nav>
           )}
@@ -601,9 +607,7 @@ function Board({
           >
             {empty && (
               <p className="cv-empty">
-                {sheet
-                  ? 'Toque em Adicionar bloco para começar.'
-                  : 'Arraste um bloco da paleta ou clique nele para começar.'}
+                {sheet ? tr('flow.tapAddBlockToStart') : tr('flow.dragABlockFromThePalette')}
               </p>
             )}
             <ReactFlow<BlockNode, Edge>
@@ -664,7 +668,11 @@ function Board({
         </div>
       </SidePanel>
       {palette && (
-        <Modal label="Adicionar bloco" title="Adicionar bloco" onClose={() => setPalette(false)}>
+        <Modal
+          label={tr('flow.addBlock')}
+          title={tr('flow.addBlock')}
+          onClose={() => setPalette(false)}
+        >
           {tiles((t) => {
             setPalette(false);
             place(t);

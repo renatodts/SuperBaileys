@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { crmErrorText } from '../lib/crm';
 import {
-  type Board,
   cardMoveText,
   cardSpot,
   closeDateLabel,
-  type DealItem,
   dealActivityText,
   dealChanges,
   dealCountsText,
@@ -21,40 +19,41 @@ import {
   stageLabel,
   stageNames,
 } from '../lib/sales';
+import { pt } from './tr';
 
 // 09-sales presentation helpers (criteria 3, 8, 13, 18, 22, 29).
 
 describe('parseMoney (criterion 8)', () => {
   it('accepts the Brazilian ways of typing an amount', () => {
     for (const s of ['1.234,56', '1234,56', 'R$ 1.234,56', 'r$1234,56']) {
-      expect(parseMoney(s)).toEqual({ ok: true, cents: 123456 });
+      expect(parseMoney(pt, s)).toEqual({ ok: true, cents: 123456 });
     }
-    expect(parseMoney('1234')).toEqual({ ok: true, cents: 123400 });
-    expect(parseMoney('0,5')).toEqual({ ok: true, cents: 50 });
-    expect(parseMoney('')).toEqual({ ok: true, cents: null });
-    expect(parseMoney('999.999.999,99')).toEqual({ ok: true, cents: 99_999_999_999 });
+    expect(parseMoney(pt, '1234')).toEqual({ ok: true, cents: 123400 });
+    expect(parseMoney(pt, '0,5')).toEqual({ ok: true, cents: 50 });
+    expect(parseMoney(pt, '')).toEqual({ ok: true, cents: null });
+    expect(parseMoney(pt, '999.999.999,99')).toEqual({ ok: true, cents: 99_999_999_999 });
   });
 
   it('refuses three decimals, negatives, letters and amounts over the limit', () => {
     for (const s of ['12,345', '-5', 'abc', '1.23', '1.2345,00', '1000000000', '1,2,3']) {
-      expect(parseMoney(s)).toEqual({ ok: false });
+      expect(parseMoney(pt, s)).toEqual({ ok: false });
     }
   });
 
   it('round-trips with moneyInput', () => {
     for (const cents of [0, 50, 100, 123456]) {
-      expect(parseMoney(moneyInput(cents))).toEqual({ ok: true, cents });
+      expect(parseMoney(pt, moneyInput(pt, cents))).toEqual({ ok: true, cents });
     }
-    expect(moneyInput(null)).toBe('');
+    expect(moneyInput(pt, null)).toBe('');
   });
 });
 
 describe('moneyLabel (criterion 3)', () => {
   it('formats BRL', () => {
-    expect(moneyLabel(10050)).toBe('R$ 100,50');
-    expect(moneyLabel(123456)).toBe('R$ 1.234,56');
-    expect(moneyLabel(0)).toBe('R$ 0,00');
-    expect(moneyLabel(null)).toBe('—');
+    expect(moneyLabel(pt, 10050)).toBe('R$ 100,50');
+    expect(moneyLabel(pt, 123456)).toBe('R$ 1.234,56');
+    expect(moneyLabel(pt, 0)).toBe('R$ 0,00');
+    expect(moneyLabel(pt, null)).toBe('—');
   });
 });
 
@@ -67,23 +66,24 @@ describe('dealActivityText (criterion 22)', () => {
     createdAt: '2026-12-20T10:00:00Z',
   });
   it('writes Portuguese sentences', () => {
-    expect(dealActivityText(a('deal.move', { from: 'Novo', to: 'Proposta' }))).toBe(
+    expect(dealActivityText(pt, a('deal.move', { from: 'Novo', to: 'Proposta' }))).toBe(
       'Ana moveu de Novo para Proposta',
     );
-    expect(dealActivityText(a('deal.status', { from: 'open', to: 'lost', reason: 'preço' }))).toBe(
-      'Ana marcou como perdido: preço',
-    );
-    expect(dealActivityText(a('deal.status', { from: 'open', to: 'won' }))).toBe(
+    expect(
+      dealActivityText(pt, a('deal.status', { from: 'open', to: 'lost', reason: 'preço' })),
+    ).toBe('Ana marcou como perdido: preço');
+    expect(dealActivityText(pt, a('deal.status', { from: 'open', to: 'won' }))).toBe(
       'Ana marcou como ganho',
     );
-    expect(dealActivityText(a('deal.status', { from: 'won', to: 'open' }))).toBe(
+    expect(dealActivityText(pt, a('deal.status', { from: 'won', to: 'open' }))).toBe(
       'Ana reabriu o negócio',
     );
-    expect(dealActivityText(a('deal.create', { stage: 'Novo' }))).toBe(
+    expect(dealActivityText(pt, a('deal.create', { stage: 'Novo' }))).toBe(
       'Ana criou o negócio em Novo',
     );
     expect(
       dealActivityText(
+        pt,
         a('deal.update', {
           changes: { valueCents: { from: 100, to: null }, owner: { from: 'Ana', to: 'Dora' } },
         }),
@@ -106,10 +106,10 @@ describe('dealChanges (criterion 18)', () => {
 
 describe('salesErrorText (criterion 29)', () => {
   it('names the deals to move', () => {
-    expect(salesErrorText('stage_not_empty', { count: 3 })).toBe(
+    expect(salesErrorText(pt, 'stage_not_empty', { count: 3 })).toBe(
       'Mova os 3 negócios desta etapa antes de excluí-la.',
     );
-    expect(salesErrorText('stage_not_empty', { count: 1 })).toBe(
+    expect(salesErrorText(pt, 'stage_not_empty', { count: 1 })).toBe(
       'Mova o negócio desta etapa antes de excluí-la.',
     );
   });
@@ -117,7 +117,7 @@ describe('salesErrorText (criterion 29)', () => {
 
 describe('contact deletion refused for deals (criterion 34, review finding 1)', () => {
   it('names the reason', () => {
-    expect(crmErrorText('contact_has_deals')).toBe(
+    expect(crmErrorText(pt, 'contact_has_deals')).toBe(
       'Este contato tem negócios e não pode ser excluído.',
     );
   });
@@ -181,8 +181,8 @@ describe('the phone filter button (48-screen-layout criterion 20)', () => {
     expect(salesFilterCount({ status: 'open', mine: false })).toBe(0);
     expect(salesFilterCount({ status: 'won', mine: false })).toBe(1);
     expect(salesFilterCount({ status: 'lost', mine: true })).toBe(2);
-    expect(salesFiltersLabel(0)).toBe('Filtros');
-    expect(salesFiltersLabel(2)).toBe('Filtros · 2');
+    expect(salesFiltersLabel(pt, 0)).toBe('Filtros');
+    expect(salesFiltersLabel(pt, 2)).toBe('Filtros · 2');
   });
 });
 
@@ -230,7 +230,7 @@ describe('placeCard and cardSpot (48-screen-layout criteria 34, 35)', () => {
   });
 
   it('announces the place without gendered words', () => {
-    expect(cardMoveText('Bolo', 'Proposta', 0, 3)).toBe(
+    expect(cardMoveText(pt, 'Bolo', 'Proposta', 0, 3)).toBe(
       'Movendo Bolo. Etapa Proposta, posição 1 de 3.',
     );
   });
@@ -248,7 +248,7 @@ describe('several funnels, dates and deal fields (63-sales-pipelines)', () => {
   });
   const both = [funnel('a', false), funnel('b', true)];
   const row = (action: string, detail: Record<string, unknown>) =>
-    dealActivityText({ id: '1', action, actorName: 'Ana', detail, createdAt: '' });
+    dealActivityText(pt, { id: '1', action, actorName: 'Ana', detail, createdAt: '' });
 
   it('names the funnel only in a company with several (1, 7)', () => {
     const d = { stage: { id: 'a1', name: 'Novo' }, pipeline: funnel('a', true) };
@@ -273,13 +273,13 @@ describe('several funnels, dates and deal fields (63-sales-pipelines)', () => {
   });
 
   it('says the date, and that it has passed, in words (9)', () => {
-    expect(closeDateLabel({ expectedCloseOn: '2027-02-28', late: false })).toBe(
+    expect(closeDateLabel(pt, { expectedCloseOn: '2027-02-28', late: false })).toBe(
       'Previsão: 28/02/2027',
     );
-    expect(closeDateLabel({ expectedCloseOn: '2027-02-28', late: true })).toBe(
+    expect(closeDateLabel(pt, { expectedCloseOn: '2027-02-28', late: true })).toBe(
       'Atrasado, previsto para 28/02/2027',
     );
-    expect(closeDateLabel({ expectedCloseOn: null, late: false })).toBe('');
+    expect(closeDateLabel(pt, { expectedCloseOn: null, late: false })).toBe('');
   });
 
   it('writes the history of funnels, dates and fields (6, 9, 13)', () => {
@@ -303,24 +303,26 @@ describe('several funnels, dates and deal fields (63-sales-pipelines)', () => {
   });
 
   it('says why a funnel is not deleted, and which bots use it (4, 4a)', () => {
-    expect(dealCountsText({ open: 2, won: 1, lost: 3 })).toBe(
+    expect(dealCountsText(pt, { open: 2, won: 1, lost: 3 })).toBe(
       '2 negócios abertos, 1 ganho e 3 perdidos',
     );
-    expect(dealCountsText({ open: 0, won: 1, lost: 0 })).toBe('1 negócio ganho');
-    expect(dealCountsText({ open: 0, won: 0, lost: 0 })).toBe('');
-    expect(salesErrorText('pipeline_not_empty', { open: 1 })).toBe(
+    expect(dealCountsText(pt, { open: 0, won: 1, lost: 0 })).toBe('1 negócio ganho');
+    expect(dealCountsText(pt, { open: 0, won: 0, lost: 0 })).toBe('');
+    expect(salesErrorText(pt, 'pipeline_not_empty', { open: 1 })).toBe(
       'Este funil tem 1 negócio aberto. Mova ou exclua esses negócios antes de excluir o funil.',
     );
-    expect(deleteFunnelText('Pós', [])).toBe('Excluir o funil "Pós" e as etapas dele?');
-    expect(deleteFunnelText('Pós', ['A', 'B'])).toContain('Bots que criam negócios nele: A, B.');
+    expect(deleteFunnelText(pt, 'Pós', [])).toBe('Excluir o funil "Pós" e as etapas dele?');
+    expect(deleteFunnelText(pt, 'Pós', ['A', 'B'])).toContain(
+      'Bots que criam negócios nele: A, B.',
+    );
   });
 
   it('has its own text for each limit and refusal', () => {
     const limits = ['stages', 'pipelines', 'fields'].map((limit) =>
-      salesErrorText('limit_reached', { limit }),
+      salesErrorText(pt, 'limit_reached', { limit }),
     );
     expect(new Set(limits).size).toBe(3);
-    const generic = salesErrorText(undefined);
+    const generic = salesErrorText(pt, undefined);
     for (const code of [
       'pipeline_exists',
       'default_pipeline',
@@ -330,7 +332,7 @@ describe('several funnels, dates and deal fields (63-sales-pipelines)', () => {
       'invalid_field',
       'field_exists',
     ]) {
-      expect(salesErrorText(code)).not.toBe(generic);
+      expect(salesErrorText(pt, code)).not.toBe(generic);
     }
   });
 });

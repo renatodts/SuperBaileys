@@ -5,19 +5,21 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   inviteLink,
   levelLayout,
-  ONCE_NOTE,
+  onceNote,
   parseLimitInput,
-  RESET_NOTE,
   resetLink,
+  resetNote,
   rolesText,
   slugify,
   usageText,
 } from '../../lib/accounts';
 import { domainLink } from '../../lib/brand';
 import { api } from '../../lib/client';
+import type { Translate } from '../../lib/i18n';
 import type { Me } from '../../lib/types';
 import { AuditList } from '../audit';
 import { TopBar } from '../chrome';
+import { useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Modal, OnceLink, Tabs, useRunner } from '../ui';
 import { AdminAiTab } from './ai';
 
@@ -40,16 +42,17 @@ interface FoundUser {
   agencies: { id: string; name: string; roles: string[] }[];
 }
 
-const LIMIT_FIELDS = [
-  ['companies', 'Empresas'],
-  ['numbers', 'Números'],
-  ['users', 'Usuários'],
-] as const;
+const limitFields = (tr: Translate) =>
+  [
+    ['companies', tr('admin.companies')],
+    ['numbers', tr('common.numbers')],
+    ['users', tr('admin.users')],
+  ] as const;
 
 /** Reads the three limit inputs of a form; null when one is not a whole number. */
-function limitsFrom(f: FormData): Record<string, number | null> | null {
+function limitsFrom(tr: Translate, f: FormData): Record<string, number | null> | null {
   const out: Record<string, number | null> = {};
-  for (const [k] of LIMIT_FIELDS) {
+  for (const [k] of limitFields(tr)) {
     const v = parseLimitInput(String(f.get(k) ?? ''));
     if (v === 'invalid') return null;
     out[k] = v;
@@ -58,14 +61,15 @@ function limitsFrom(f: FormData): Record<string, number | null> | null {
 }
 
 function LimitInputs({ limits }: { limits?: Limits }) {
+  const tr = useT();
   return (
     <>
-      {LIMIT_FIELDS.map(([k, label]) => (
+      {limitFields(tr).map(([k, label]) => (
         <label key={k}>
           {label}
           <input
             name={k}
-            placeholder="Sem limite"
+            placeholder={tr('admin.noLimit')}
             inputMode="numeric"
             pattern="[0-9]*"
             size={6}
@@ -79,18 +83,19 @@ function LimitInputs({ limits }: { limits?: Limits }) {
 
 /** The super-admin panel (05-accounts S1, S2, criteria 4, 5, 9-12, 30, 33). */
 export function Admin({ me }: { me: Me }) {
+  const tr = useT();
   const [tab, setTab] = useState<'agencies' | 'people' | 'ai' | 'audit'>('agencies');
   return (
     <div className="app">
       <TopBar me={me} current="admin" />
       <main className="page">
-        <h1>Administração da plataforma</h1>
+        <h1>{tr('admin.platformAdministration')}</h1>
         <Tabs
           tabs={[
-            { id: 'agencies', label: 'Agências' },
-            { id: 'people', label: 'Pessoas' },
-            { id: 'ai', label: 'IA' },
-            { id: 'audit', label: 'Auditoria' },
+            { id: 'agencies', label: tr('admin.agencies') },
+            { id: 'people', label: tr('common.people') },
+            { id: 'ai', label: tr('admin.ai') },
+            { id: 'audit', label: tr('common.audit') },
           ]}
           value={tab}
           onChange={setTab}
@@ -105,6 +110,7 @@ export function Admin({ me }: { me: Me }) {
 }
 
 function Agencies() {
+  const tr = useT();
   const [list, setList] = useState<Agency[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [link, setLink] = useState<{ url: string; alt: string | null } | null>(null);
@@ -140,7 +146,7 @@ function Agencies() {
         setAdding(true);
       }}
     >
-      Adicionar agência
+      {tr('admin.addAgency')}
     </button>
   );
 
@@ -152,10 +158,15 @@ function Agencies() {
         </p>
       )}
       {link && (
-        <OnceLink url={link.url} altUrl={link.alt} note={ONCE_NOTE} onClose={() => setLink(null)} />
+        <OnceLink
+          url={link.url}
+          altUrl={link.alt}
+          note={onceNote(tr)}
+          onClose={() => setLink(null)}
+        />
       )}
-      {!list && !failed && <p className="muted">Carregando agências…</p>}
-      {failed && <p className="error">Não foi possível carregar as agências.</p>}
+      {!list && !failed && <p className="muted">{tr('admin.loadingAgencies')}</p>}
+      {failed && <p className="error">{tr('admin.couldntLoadTheAgencies')}</p>}
       <div className="side-panel-host">
         <div>
           {list && layout === 'single' && list[0] && (
@@ -170,47 +181,52 @@ function Agencies() {
             </>
           )}
           {list && layout !== 'single' && (
-            <Card title="Agências" actions={addButton}>
+            <Card title={tr('admin.agencies')} actions={addButton}>
               {layout === 'empty' ? (
-                <p className="empty">Nenhuma agência ainda</p>
+                <p className="empty">{tr('admin.noAgenciesYet')}</p>
               ) : (
                 <table className="agencies">
                   <thead>
                     <tr>
-                      <th>Agência</th>
-                      <th>Domínio</th>
-                      <th>Status</th>
-                      <th>Empresas</th>
-                      <th>Números</th>
-                      <th>Usuários</th>
-                      <th>Ações</th>
+                      <th>{tr('common.agency')}</th>
+                      <th>{tr('admin.domain')}</th>
+                      <th>{tr('common.status')}</th>
+                      <th>{tr('admin.companies')}</th>
+                      <th>{tr('common.numbers')}</th>
+                      <th>{tr('admin.users')}</th>
+                      <th>{tr('common.actions')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {list.map((a) => (
                       <tr key={a.id} className={editing === a.id ? 'editing' : undefined}>
-                        <td data-label="Agência">
-                          {a.name} {a.isDefault && <span className="badge">Principal</span>}
+                        <td data-label={tr('common.agency')}>
+                          {a.name}{' '}
+                          {a.isDefault && <span className="badge">{tr('common.primary')}</span>}
                           <br />
                           <span className="muted">{a.slug}</span>
                         </td>
-                        <td data-label="Domínio">{a.domain ?? '—'}</td>
-                        <td data-label="Status">
+                        <td data-label={tr('admin.domain')}>{a.domain ?? '—'}</td>
+                        <td data-label={tr('common.status')}>
                           <StatusBadge status={a.status} />
                         </td>
-                        <td data-label="Empresas">
-                          {usageText(a.usage.companies, a.limits.companies)}
+                        <td data-label={tr('admin.companies')}>
+                          {usageText(tr, a.usage.companies, a.limits.companies)}
                         </td>
-                        <td data-label="Números">{usageText(a.usage.numbers, a.limits.numbers)}</td>
-                        <td data-label="Usuários">{usageText(a.usage.users, a.limits.users)}</td>
-                        <td data-label="Ações">
+                        <td data-label={tr('common.numbers')}>
+                          {usageText(tr, a.usage.numbers, a.limits.numbers)}
+                        </td>
+                        <td data-label={tr('admin.users')}>
+                          {usageText(tr, a.usage.users, a.limits.users)}
+                        </td>
+                        <td data-label={tr('common.actions')}>
                           <button
                             type="button"
-                            aria-label={`Editar ${a.name}`}
+                            aria-label={tr('admin.editA', { a: a.name })}
                             aria-expanded={editing === a.id}
                             onClick={() => setEditing(editing === a.id ? null : a.id)}
                           >
-                            Editar
+                            {tr('common.edit')}
                           </button>
                         </td>
                       </tr>
@@ -224,8 +240,10 @@ function Agencies() {
         <SidePanel
           open={current !== null}
           onClose={() => setEditing(null)}
-          title={current?.name ?? 'Agência'}
-          label={current ? `Editar ${current.name}` : 'Editar agência'}
+          title={current?.name ?? tr('common.agency')}
+          label={
+            current ? tr('admin.editCurrent', { current: current.name }) : tr('admin.editAgency')
+          }
         >
           {current && (
             <EditAgency
@@ -233,7 +251,7 @@ function Agencies() {
               agency={current}
               onSaved={async () => {
                 setEditing(null);
-                done('Agência salva.');
+                done(tr('admin.agencySaved'));
                 await load();
               }}
               onLink={(url, alt) => {
@@ -253,7 +271,7 @@ function Agencies() {
           onClose={() => setAdding(false)}
           onCreated={async (url) => {
             setAdding(false);
-            done('Agência criada.');
+            done(tr('admin.agencyCreated'));
             if (url) setLink({ url, alt: null });
             await load();
           }}
@@ -264,9 +282,10 @@ function Agencies() {
 }
 
 function StatusBadge({ status }: { status: Agency['status'] }) {
+  const tr = useT();
   return (
     <span className={status === 'active' ? 'badge' : 'badge warn'}>
-      {status === 'active' ? 'Ativa' : 'Bloqueada'}
+      {status === 'active' ? tr('admin.active') : tr('admin.blocked')}
     </span>
   );
 }
@@ -281,38 +300,39 @@ function AgencyCard({
   editing: boolean;
   onEdit: (id: string) => void;
 }) {
+  const tr = useT();
   return (
     <Card
       title={a.name}
-      label={`Agência ${a.name}`}
+      label={tr('admin.agencyA', { a: a.name })}
       actions={
         <button type="button" aria-expanded={editing} onClick={() => onEdit(a.id)}>
-          Editar
+          {tr('common.edit')}
         </button>
       }
     >
       <dl className="facts">
         <div>
-          <dt>Status</dt>
+          <dt>{tr('common.status')}</dt>
           <dd>
             <StatusBadge status={a.status} />
           </dd>
         </div>
         <div>
-          <dt>Domínio</dt>
+          <dt>{tr('admin.domain')}</dt>
           <dd>{a.domain ?? '—'}</dd>
         </div>
         <div>
-          <dt>Empresas</dt>
-          <dd>{usageText(a.usage.companies, a.limits.companies)}</dd>
+          <dt>{tr('admin.companies')}</dt>
+          <dd>{usageText(tr, a.usage.companies, a.limits.companies)}</dd>
         </div>
         <div>
-          <dt>Números</dt>
-          <dd>{usageText(a.usage.numbers, a.limits.numbers)}</dd>
+          <dt>{tr('common.numbers')}</dt>
+          <dd>{usageText(tr, a.usage.numbers, a.limits.numbers)}</dd>
         </div>
         <div>
-          <dt>Usuários</dt>
-          <dd>{usageText(a.usage.users, a.limits.users)}</dd>
+          <dt>{tr('admin.users')}</dt>
+          <dd>{usageText(tr, a.usage.users, a.limits.users)}</dd>
         </div>
       </dl>
     </Card>
@@ -327,6 +347,7 @@ function NewAgency({
   onClose: () => void;
   onCreated: (inviteUrl: string | null) => Promise<void>;
 }) {
+  const tr = useT();
   const [slug, setSlug] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
   const [self, setSelf] = useState(false);
@@ -335,8 +356,8 @@ function NewAgency({
   async function create(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const limits = limitsFrom(f);
-    if (!limits) return setError('Os limites precisam ser números inteiros.');
+    const limits = limitsFrom(tr, f);
+    if (!limits) return setError(tr('admin.limitsMustBeWholeNumbers'));
     const r = await run(() =>
       api<{ invitation: { token: string } | null }>('/admin/agencies', {
         method: 'POST',
@@ -354,23 +375,23 @@ function NewAgency({
 
   return (
     <Modal
-      label="Nova agência"
-      title="Nova agência"
+      label={tr('admin.newAgency')}
+      title={tr('admin.newAgency')}
       onClose={onClose}
       footer={
         <>
           <button className="primary" type="submit" form="new-agency" disabled={busy}>
-            {busy ? 'Criando…' : 'Criar agência'}
+            {busy ? tr('admin.creating') : tr('admin.createAgency')}
           </button>
           <button type="button" onClick={onClose}>
-            Cancelar
+            {tr('common.cancel')}
           </button>
         </>
       }
     >
-      <form id="new-agency" className="stack" onSubmit={create} aria-label="Nova agência">
+      <form id="new-agency" className="stack" onSubmit={create} aria-label={tr('admin.newAgency')}>
         <label>
-          Nome
+          {tr('common.name')}
           <input
             name="name"
             required
@@ -381,7 +402,7 @@ function NewAgency({
           />
         </label>
         <label>
-          Identificador
+          {tr('admin.identifier')}
           <input
             name="slug"
             required
@@ -393,10 +414,10 @@ function NewAgency({
             }}
           />
         </label>
-        <Switch label="Eu serei o master desta agência" checked={self} onChange={setSelf} />
+        <Switch label={tr('admin.iWillBeTheMasterOf')} checked={self} onChange={setSelf} />
         {!self && (
           <label>
-            E-mail do primeiro master
+            {tr('admin.emailOfTheFirstMaster')}
             <input name="masterEmail" type="email" required />
           </label>
         )}
@@ -422,6 +443,7 @@ function EditAgency({
   /** After block or unblock the page reloads the list; feedback stays in the panel (review F3). */
   onStatus: () => Promise<void>;
 }) {
+  const tr = useT();
   const { error, setError, busy, run } = useRunner();
   const [domainsOn, setDomainsOn] = useState(false);
   useEffect(() => {
@@ -438,8 +460,8 @@ function EditAgency({
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const limits = limitsFrom(f);
-    if (!limits) return setError('Os limites precisam ser números inteiros.');
+    const limits = limitsFrom(tr, f);
+    if (!limits) return setError(tr('admin.limitsMustBeWholeNumbers'));
     const r = await run(() =>
       api(`/admin/agencies/${a.id}`, {
         method: 'PATCH',
@@ -472,26 +494,26 @@ function EditAgency({
 
   return (
     <div className="stack">
-      <form className="stack" onSubmit={(e) => void save(e)} aria-label="Editar agência">
+      <form className="stack" onSubmit={(e) => void save(e)} aria-label={tr('admin.editAgency')}>
         <label>
-          Nome
+          {tr('common.name')}
           <input name="name" defaultValue={a.name} required maxLength={80} />
         </label>
         <div className="limits">
           <LimitInputs limits={a.limits} />
         </div>
         <label>
-          Domínio próprio
+          {tr('admin.customDomain')}
           <input name="domain" defaultValue={a.domain ?? ''} maxLength={253} />
           <span className="muted">
             {domainsOn
-              ? 'Ex.: painel.suaagencia.com.br. O master da agência também pode cadastrar o domínio e acompanhar o DNS em Equipe › Marca.'
-              : 'Ex.: painel.suaagencia.com.br. Depois de salvar, siga o guia de instalação para apontar o DNS e ativar o HTTPS.'}
+              ? tr('admin.eGPanelYouragencyComThe')
+              : tr('admin.eGPanelYouragencyComAfter')}
           </span>
         </label>
         <div className="row-actions">
           <button type="submit" className="primary" disabled={busy}>
-            {busy ? 'Salvando…' : 'Salvar'}
+            {busy ? tr('common.saving') : tr('common.save')}
           </button>
         </div>
       </form>
@@ -499,15 +521,15 @@ function EditAgency({
       <form
         className="stack"
         onSubmit={(e) => void newMasterLink(e)}
-        aria-label="Novo link de master"
+        aria-label={tr('admin.newMasterLink')}
       >
         <label>
-          E-mail do master
+          {tr('admin.mastersEmail')}
           <input name="email" type="email" required />
         </label>
         <div className="row-actions">
           <button type="submit" disabled={busy}>
-            Gerar link de master
+            {tr('admin.generateMasterLink')}
           </button>
         </div>
       </form>
@@ -515,13 +537,13 @@ function EditAgency({
         <StatusBadge status={a.status} />
         {a.status === 'active' ? (
           <ConfirmButton
-            label="Bloquear"
-            question={`Bloquear ${a.name}? As pessoas da agência perdem o acesso e os números de WhatsApp ficam pausados até o desbloqueio.`}
+            label={tr('admin.block')}
+            question={tr('admin.blockAThePeopleInThe', { a: a.name })}
             onConfirm={() => setStatus(`/admin/agencies/${a.id}/block`)}
           />
         ) : (
           <button type="button" onClick={() => void setStatus(`/admin/agencies/${a.id}/unblock`)}>
-            Desbloquear
+            {tr('admin.unblock')}
           </button>
         )}
       </div>
@@ -530,6 +552,7 @@ function EditAgency({
 }
 
 function People() {
+  const tr = useT();
   const [found, setFound] = useState<FoundUser | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const { error, busy, run, setError } = useRunner();
@@ -540,7 +563,7 @@ function People() {
     const email = String(new FormData(e.currentTarget).get('email') ?? '');
     const r = await run(() => api<FoundUser>(`/admin/users?email=${encodeURIComponent(email)}`));
     if (r) setFound(r);
-    else setError('Nenhuma conta com esse e-mail.');
+    else setError(tr('admin.noAccountWithThisEmail'));
   }
 
   async function reset(id: string) {
@@ -552,39 +575,42 @@ function People() {
 
   return (
     <section>
-      <form className="inline" onSubmit={search} aria-label="Buscar pessoa">
+      <form className="inline" onSubmit={search} aria-label={tr('admin.findPerson')}>
         <label>
-          E-mail
+          {tr('common.email')}
           <input name="email" type="email" required />
         </label>
         <button className="primary" type="submit" disabled={busy}>
-          Buscar
+          {tr('admin.search')}
         </button>
       </form>
       <ErrorLine error={error} />
-      {link && <OnceLink url={link} note={RESET_NOTE} onClose={() => setLink(null)} />}
+      {link && <OnceLink url={link} note={resetNote(tr)} onClose={() => setLink(null)} />}
       {found && (
         <table>
           <tbody>
             <tr>
-              <th>Nome</th>
+              <th>{tr('common.name')}</th>
               <td>
-                {found.name} {found.isSuperAdmin && <span className="badge">Super-admin</span>}
+                {found.name}{' '}
+                {found.isSuperAdmin && <span className="badge">{tr('admin.superAdmin')}</span>}
               </td>
             </tr>
             <tr>
-              <th>E-mail</th>
+              <th>{tr('common.email')}</th>
               <td>{found.email}</td>
             </tr>
             <tr>
-              <th>Agências</th>
-              <td>{found.agencies.length === 0 ? 'Nenhuma' : rolesText(found.agencies)}</td>
+              <th>{tr('admin.agencies')}</th>
+              <td>
+                {found.agencies.length === 0 ? tr('common.none') : rolesText(tr, found.agencies)}
+              </td>
             </tr>
             <tr>
               <th />
               <td>
                 <button type="button" onClick={() => void reset(found.id)} disabled={busy}>
-                  Gerar link de nova senha
+                  {tr('admin.generateNewPasswordLink')}
                 </button>
               </td>
             </tr>

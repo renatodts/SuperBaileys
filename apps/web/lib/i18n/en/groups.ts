@@ -1,0 +1,21 @@
+export const groups = {
+  thisNumberIsNoLongerIn: 'This number is no longer in the group',
+  onlyAdminsCanSendMessagesIn: 'Only admins can send messages in this group',
+  everyone: 'Everyone',
+  noBotInThisGroup: 'No bot in this group',
+  onlyTheseParticipants: 'Only these participants',
+  everyoneExceptThese: 'Everyone except these',
+  botInTheGroup: 'Bot in the group',
+  keywords: 'Keywords',
+  priceHours: 'price, hours',
+  groupParticipants: 'Group participants',
+  answersInThisGroupAgentname: 'Answers in this group: {agentName}',
+  aOff: '{a} (off)',
+  none: 'None',
+  answersWhenSomeoneMentionsTheNumber:
+    "Answers when someone mentions the number in the group or writes a keyword, quoting the message of whoever called. In groups, the flow doesn't read or save CRM data.",
+  whoCanCallTheBot: 'Who can call the bot',
+  couldntLoadTheGroup: "Couldn't load the group.",
+  participants: 'Participants',
+  noKnownParticipantsYet: 'No known participants yet.',
+} as const;

@@ -3,6 +3,7 @@
 import { ChipsInput, chipLabels, chipsOf } from '@superbaileys/ui';
 import Link from 'next/link';
 import { AI_TURNS_DEFAULT, type AiRoute, parseFields, type Step } from '../../../lib/bots';
+import { useT } from '../../i18n';
 
 type AiStep = Extract<Step, { type: 'ai' }>;
 type BridgeStep = Extract<Step, { type: 'bridge' }>;
@@ -60,6 +61,7 @@ export function AiStepFields({
   maxMessages: number;
   onChange: (s: Step) => void;
 }) {
+  const tr = useT();
   const setRoute = (i: number, r: Partial<AiRoute>) =>
     onChange({ ...step, routes: step.routes.map((x, j) => (j === i ? { ...x, ...r } : x)) });
   const turns = step.maxTurns ?? AI_TURNS_DEFAULT;
@@ -67,17 +69,16 @@ export function AiStepFields({
     <>
       {aiAgents.length === 0 ? (
         <p className="muted">
-          Agente de IA: Nenhum agente de IA nesta empresa. Crie um em{' '}
-          <Link href="/bots/ai">Agentes de IA</Link>.
+          {tr('flow.aiAgentNoAiAgentIn')} <Link href="/bots/ai">{tr('common.aiAgents')}</Link>.
         </p>
       ) : (
         <label>
-          Agente de IA
+          {tr('flow.aiAgent')}
           <select
             value={step.agentId}
             onChange={(e) => onChange({ ...step, agentId: e.target.value })}
           >
-            <option value="">Escolha</option>
+            <option value="">{tr('flow.choose')}</option>
             {aiAgents.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -87,40 +88,41 @@ export function AiStepFields({
         </label>
       )}
       <label className="wide">
-        Objetivo desta etapa
+        {tr('flow.goalOfThisStep')}
         <textarea
           rows={3}
           maxLength={2000}
           value={step.goal}
           required
-          placeholder="Ex.: entender o produto, informar o preço e fechar o pedido"
+          placeholder={tr('flow.eGUnderstandTheProductGive')}
           onChange={(e) => onChange({ ...step, goal: e.target.value })}
         />
       </label>
       <label className="wide">
-        Mensagem de abertura (opcional)
+        {tr('flow.openingMessage')}
         <textarea
           rows={2}
           maxLength={4096}
           value={step.opening ?? ''}
-          placeholder="Sem abertura, o agente fala primeiro com base na conversa."
+          placeholder={tr('flow.withoutAnOpeningTheAgentSpeaks')}
           onChange={(e) => onChange({ ...step, opening: e.target.value })}
         />
       </label>
       <fieldset className="wide routes">
-        <legend>Rotas</legend>
-        <p className="muted">
-          O agente chama uma rota quando a conversa chega a um final. Os campos que a rota pede
-          viram variáveis do fluxo, como {'{{produto}}'}.
-        </p>
+        <legend>{tr('flow.routes')}</legend>
+        <p className="muted">{tr('flow.theAgentCallsARouteWhen')}</p>
         {step.routes.map((r, i) => (
-          <fieldset className="route" key={`${id}-r${i.toString()}`} aria-label={`Rota ${i + 1}`}>
+          <fieldset
+            className="route"
+            key={`${id}-r${i.toString()}`}
+            aria-label={tr('flow.routeI', { i: i + 1 })}
+          >
             <label>
-              Nome
+              {tr('common.name')}
               <input
                 value={r.name}
                 maxLength={30}
-                placeholder="pedido_fechado"
+                placeholder={tr('flow.orderClosed')}
                 pattern="[a-z][a-z0-9_]*"
                 onChange={(e) =>
                   setRoute(i, { name: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') })
@@ -128,31 +130,31 @@ export function AiStepFields({
               />
             </label>
             <label className="wide">
-              Quando usar
+              {tr('common.whenToUse')}
               <input
                 value={r.when}
                 maxLength={300}
-                placeholder="quando o cliente confirmar a compra"
+                placeholder={tr('flow.whenTheCustomerConfirmsThePurchase')}
                 onChange={(e) => setRoute(i, { when: e.target.value })}
               />
             </label>
             <div className="chips-field">
-              <span className="field-label">Campos que a rota pede</span>
+              <span className="field-label">{tr('flow.fieldsTheRouteAsksFor')}</span>
               <ChipsInput
-                label="Campos que a rota pede"
+                label={tr('flow.fieldsTheRouteAsksFor')}
                 items={chipsOf((r.fields ?? []).map((f) => f.name))}
-                placeholder="produto, valor"
+                placeholder={tr('flow.productAmount')}
                 onChange={(items) =>
                   setRoute(i, { fields: parseFields(chipLabels(items).join(',')) })
                 }
               />
             </div>
             <StepSelect
-              label="Vai para"
+              label={tr('flow.goesTo')}
               value={r.next}
               ids={ids}
               self={id}
-              empty="Escolha um passo"
+              empty={tr('flow.chooseAStep')}
               onChange={(v) => setRoute(i, { next: v })}
             />
             <button
@@ -160,7 +162,7 @@ export function AiStepFields({
               className="link"
               onClick={() => onChange({ ...step, routes: step.routes.filter((_, j) => j !== i) })}
             >
-              Remover
+              {tr('flow.remove')}
             </button>
           </fieldset>
         ))}
@@ -171,13 +173,13 @@ export function AiStepFields({
               onChange({ ...step, routes: [...step.routes, { name: '', when: '', next: '' }] })
             }
           >
-            Adicionar rota
+            {tr('flow.addRoute')}
           </button>
         )}
-        <p className="muted">Atendente: sempre disponível, transfere para um atendente</p>
+        <p className="muted">{tr('flow.attendantAlwaysAvailableTransfersToAn')}</p>
       </fieldset>
       <label>
-        Máximo de respostas da IA
+        {tr('flow.maximumAiAnswers')}
         <input
           type="number"
           min={1}
@@ -187,17 +189,16 @@ export function AiStepFields({
         />
       </label>
       <StepSelect
-        label="Sem decisão vai para"
+        label={tr('flow.noDecisionGoesTo')}
         value={step.noDecision}
         ids={ids}
         self={id}
-        empty="Transferir para atendente"
+        empty={tr('flow.transferToAttendant')}
         onChange={(v) => onChange({ ...step, noDecision: v || undefined } as AiStep)}
       />
       {turns > maxMessages && (
         <p className="step-warn wide" role="status">
-          O limite de mensagens do bot ({maxMessages}) é menor que o máximo de respostas desta
-          etapa.
+          {tr('flow.theBotsMessageLimitMaxmessagesIs', { maxMessages })}
         </p>
       )}
     </>
@@ -214,13 +215,14 @@ export function BridgeFields({
   flows: Choice[];
   onChange: (s: Step) => void;
 }) {
+  const tr = useT();
   const target = flows.find((f) => f.id === step.flowId);
   return (
     <>
       <label>
-        Fluxo
+        {tr('common.flow')}
         <select value={step.flowId} onChange={(e) => onChange({ ...step, flowId: e.target.value })}>
-          <option value="">Escolha</option>
+          <option value="">{tr('flow.choose')}</option>
           {flows.map((f) => (
             <option key={f.id} value={f.id}>
               {f.name}
@@ -229,9 +231,11 @@ export function BridgeFields({
         </select>
       </label>
       {target && (
-        <p className="muted wide">A conversa continua no fluxo {target.name}, com as variáveis.</p>
+        <p className="muted wide">
+          {tr('flow.theConversationContinuesInTheFlow', { target: target.name })}
+        </p>
       )}
-      {flows.length === 0 && <p className="muted wide">Nenhum outro fluxo nesta empresa.</p>}
+      {flows.length === 0 && <p className="muted wide">{tr('flow.noOtherFlowInThisCompany')}</p>}
     </>
   );
 }

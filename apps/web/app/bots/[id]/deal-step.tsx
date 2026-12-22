@@ -3,25 +3,31 @@
 import Link from 'next/link';
 import type { DealFill, DealStep, Step } from '../../../lib/bots';
 import { blankFill, dealFunnel, dealUsesAi, withFunnel, withStage } from '../../../lib/deal-step';
+import type { Translate } from '../../../lib/i18n';
 import type { Funnel } from '../../../lib/sales';
+import { useT } from '../../i18n';
 import { StageOptions } from '../../sales/funnels';
+import { Hint } from '../../ui';
 import type { Choice } from './ai-step';
 
-const WRITTEN = 'Texto ou variável';
-const BY_AI = 'IA preenche pela conversa';
+const writtenText = (tr: Translate) => tr('flow.textOrVariable');
+const byAi = (tr: Translate) => tr('flow.aiFillsInFromTheConversation');
 
 /** What a filled field shows under its "Como preencher": the text, or a hint for the AI. */
 function FillInput({
+  id,
   name,
   fill,
   placeholder,
   onChange,
 }: {
+  id: string;
   name: string;
   fill: DealFill;
   placeholder: string;
   onChange: (f: DealFill) => void;
 }) {
+  const tr = useT();
   return fill.from === 'text' ? (
     <label>
       {name}
@@ -34,12 +40,14 @@ function FillInput({
     </label>
   ) : (
     <label>
-      {name}: orientação para a IA (opcional)
+      {tr('flow.nameInstructionForTheAi', { name })}
       <input
+        aria-describedby={id}
         value={fill.about ?? ''}
         maxLength={200}
         onChange={(e) => onChange({ from: 'ai', about: e.target.value })}
       />
+      <Hint id={id}>{tr('common.optional')}</Hint>
     </label>
   );
 }
@@ -56,6 +64,7 @@ export function DealStepFields({
   aiAgents: Choice[];
   onChange: (s: Step) => void;
 }) {
+  const tr = useT();
   const { value, stage } = step;
   const picked = stage?.from === 'stage' ? stage.id : '';
   // 63-sales-pipelines criteria 15, 16; every company has a funnel, so none means not read yet
@@ -73,48 +82,49 @@ export function DealStepFields({
   }
   return (
     <>
-      <p className="muted wide">
-        Cria um negócio do cliente no funil de vendas, depois que a mensagem do bot é enviada. Em
-        grupos, este passo é pulado. Um negócio aberto com o mesmo título não é repetido.
-      </p>
+      <p className="muted wide">{tr('flow.createsADealForTheCustomer')}</p>
       <label>
-        Como preencher o título
+        {tr('flow.howToFillInTheTitle')}
         <select
           value={step.title.from}
           onChange={(e) => onChange({ ...step, title: blankFill(e.target.value) })}
         >
-          <option value="text">{WRITTEN}</option>
-          <option value="ai">{BY_AI}</option>
+          <option value="text">{writtenText(tr)}</option>
+          <option value="ai">{byAi(tr)}</option>
         </select>
       </label>
       <FillInput
-        name="Título"
+        id="deal-title-help"
+        name={tr('flow.dealTitle')}
         fill={step.title}
-        placeholder="Pedido de {{nome}}"
+        placeholder={tr('flow.orderFromNome')}
         onChange={(title) => onChange({ ...step, title })}
       />
       <label>
-        Como preencher o valor
+        {tr('flow.howToFillInTheValue')}
         <select value={value?.from ?? ''} onChange={(e) => setValue(e.target.value)}>
-          <option value="">Sem valor</option>
-          <option value="text">{WRITTEN}</option>
-          <option value="ai">{BY_AI}</option>
+          <option value="">{tr('flow.noValue')}</option>
+          <option value="text">{writtenText(tr)}</option>
+          <option value="ai">{byAi(tr)}</option>
         </select>
       </label>
       {value && (
         <FillInput
-          name="Valor em reais"
+          id="deal-fill-value-help"
+          name={tr('flow.dealValue')}
           fill={value}
-          placeholder="349,90 ou {{total}}"
+          placeholder={tr('flow.n34990OrTotal')}
           onChange={(v) => onChange({ ...step, value: v })}
         />
       )}
       {(several || (loaded && step.pipelineId && !known)) && (
         <label>
-          Funil
+          {tr('flow.pipeline')}
           <select value={pipelineId} onChange={(e) => onChange(withFunnel(step, e.target.value))}>
-            <option value="">Funil padrão</option>
-            {pipelineId && !known && <option value={pipelineId}>Funil não encontrado</option>}
+            <option value="">{tr('flow.defaultPipeline')}</option>
+            {pipelineId && !known && (
+              <option value={pipelineId}>{tr('flow.pipelineNotFound')}</option>
+            )}
             {funnels.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -124,47 +134,48 @@ export function DealStepFields({
         </label>
       )}
       <label>
-        Etapa do funil
+        {tr('flow.pipelineStage')}
         <select
           disabled={!loaded}
           value={!stage ? '' : stage.from === 'stage' ? stage.id : `$${stage.from}`}
           onChange={(e) => setStage(e.target.value)}
         >
-          <option value="">Primeira etapa</option>
+          <option value="">{tr('flow.firstStage')}</option>
           <StageOptions
             funnels={shown}
             current={
               picked
-                ? { id: picked, name: loaded ? 'Etapa não encontrada' : 'Etapa escolhida' }
+                ? { id: picked, name: loaded ? tr('flow.stageNotFound') : tr('flow.chosenStage') }
                 : undefined
             }
           />
-          <option value="$text">{WRITTEN}</option>
-          <option value="$ai">{BY_AI}</option>
+          <option value="$text">{writtenText(tr)}</option>
+          <option value="$ai">{byAi(tr)}</option>
         </select>
       </label>
       {stage && stage.from !== 'stage' && (
         <FillInput
-          name="Nome da etapa"
+          id="deal-stage-help"
+          name={tr('flow.dealStageName')}
           fill={stage}
-          placeholder="{{etapa}}"
+          placeholder={tr('flow.stage2')}
           onChange={(s) => onChange({ ...step, stage: s })}
         />
       )}
       {dealUsesAi(step) &&
         (aiAgents.length === 0 ? (
           <p className="muted">
-            Nenhum agente de IA nesta empresa. Crie um em <Link href="/bots/ai">Agentes de IA</Link>
+            {tr('flow.noAiAgentInThisCompany')} <Link href="/bots/ai">{tr('common.aiAgents')}</Link>
             .
           </p>
         ) : (
           <label>
-            Agente de IA
+            {tr('flow.aiAgent')}
             <select
               value={step.agentId ?? ''}
               onChange={(e) => onChange({ ...step, agentId: e.target.value })}
             >
-              <option value="">Escolha</option>
+              <option value="">{tr('flow.choose')}</option>
               {aiAgents.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}

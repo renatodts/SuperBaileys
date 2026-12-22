@@ -12,3 +12,4 @@ export * from './sort';
 export { SortableList, type SortableListProps, type SortableRow } from './sortable';
 export * from './swipe';
 export { Switch, type SwitchProps } from './switch';
+export { type UiText, UiTextProvider, useUiText } from './text';

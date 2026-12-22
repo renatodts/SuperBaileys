@@ -1056,11 +1056,20 @@ export async function deleteField(
 
 // ------------------------------------------------------------------ import and new (S5, 32-46, 50-51)
 
+/** A row left out: `code` and what it names are what the panel shows (65-i18n-web criterion 10). */
+export interface SkippedRow {
+  line: number;
+  reason: string;
+  code: 'phone' | 'repeated' | 'field' | 'tag';
+  /** The earlier line of a repeated phone. */
+  first?: number;
+  field?: string;
+}
 export interface ImportReport {
   rows: number;
   created: number;
   updated: number;
-  skipped: { line: number; reason: string }[];
+  skipped: SkippedRow[];
   skippedCount: number;
   unknownColumns: string[];
   newTags: string[];
@@ -1215,7 +1224,7 @@ export async function importContacts(
   const tagByFold = new Map(existingTags.map((t) => [fold(t.name), t]));
   const newTags = new Map<string, string>();
 
-  const skipped: { line: number; reason: string }[] = [];
+  const skipped: SkippedRow[] = [];
   const seen = new Map<string, number>();
   const planned: PlannedRow[] = [];
   for (const row of rows) {
@@ -1227,14 +1236,19 @@ export async function importContacts(
       if (phone) break;
     }
     if (!phone) {
-      skipped.push({ line: row.line, reason: 'telefone inválido' });
+      skipped.push({ line: row.line, reason: 'telefone inválido', code: 'phone' });
       continue;
     }
     const dup = phoneVariants(phone)
       .map((v) => seen.get(v))
       .find((l) => l !== undefined);
     if (dup !== undefined) {
-      skipped.push({ line: row.line, reason: `telefone repetido (linha ${dup})` });
+      skipped.push({
+        line: row.line,
+        reason: `telefone repetido (linha ${dup})`,
+        code: 'repeated',
+        first: dup,
+      });
       continue;
     }
     const existing = findByPhone(index, phone);
@@ -1255,7 +1269,12 @@ export async function importContacts(
       if (parsed.value !== null) fields[key] = parsed.value;
     }
     if (badField !== null) {
-      skipped.push({ line: row.line, reason: `valor inválido em ${badField}` });
+      skipped.push({
+        line: row.line,
+        reason: `valor inválido em ${badField}`,
+        code: 'field',
+        field: badField,
+      });
       continue;
     }
     const rowTags: string[] = [];
@@ -1263,7 +1282,7 @@ export async function importContacts(
       if (!rowTags.some((x) => fold(x) === fold(t))) rowTags.push(t);
     }
     if (rowTags.some((t) => t.length > TAG_NAME_MAX)) {
-      skipped.push({ line: row.line, reason: 'etiqueta com mais de 40 caracteres' });
+      skipped.push({ line: row.line, reason: 'etiqueta com mais de 40 caracteres', code: 'tag' });
       continue;
     }
     for (const t of rowTags) {

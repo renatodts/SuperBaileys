@@ -6,6 +6,7 @@ import { participantsLabel } from '../lib/groups';
 import type { GroupPanel as GroupPanelData } from '../lib/types';
 import { useRealtime } from './chrome';
 import { GroupBotSection } from './group-bot';
+import { useT } from './i18n';
 import { Icon } from './visual';
 
 const ADMIN_LABEL: Record<GroupPanelData['participants'][number]['admin'], string | null> = {
@@ -25,6 +26,7 @@ export function GroupPanel({
   conversationId: string;
   onClose: () => void;
 }) {
+  const tr = useT();
   const [group, setGroup] = useState<GroupPanelData | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -59,32 +61,32 @@ export function GroupPanel({
   }, [onClose]);
 
   return (
-    <aside className="contact-panel" aria-label="Grupo">
+    <aside className="contact-panel" aria-label={tr('common.group')}>
       <header>
-        <h2>Grupo</h2>
+        <h2>{tr('common.group')}</h2>
         <button type="button" className="icon-button" onClick={onClose}>
           <Icon name="close" size={18} />
-          <span className="sr">Fechar</span>
+          <span className="sr">{tr('common.close')}</span>
         </button>
       </header>
       {failed && (
         <p className="error" role="alert">
-          Não foi possível carregar o grupo.{' '}
+          {tr('groups.couldntLoadTheGroup')}{' '}
           <button type="button" onClick={() => void load()}>
-            Tentar de novo
+            {tr('common.tryAgain')}
           </button>
         </p>
       )}
       {!group && !failed && (
         <p className="muted" aria-busy="true">
-          Carregando…
+          {tr('common.loading')}
         </p>
       )}
       {group && (
         <>
           <div className="panel-who">
-            <strong>{group.subject || 'Grupo'}</strong>
-            <span className="muted">{participantsLabel(group.size)}</span>
+            <strong>{group.subject || tr('common.group')}</strong>
+            <span className="muted">{participantsLabel(tr, group.size)}</span>
           </div>
           {group.description && <p className="group-description">{group.description}</p>}
           <GroupBotSection
@@ -92,10 +94,10 @@ export function GroupPanel({
             group={group}
             onSaved={() => void load()}
           />
-          <section aria-label="Participantes do grupo">
-            <h3>Participantes</h3>
+          <section aria-label={tr('groups.groupParticipants')}>
+            <h3>{tr('groups.participants')}</h3>
             {group.participants.length === 0 ? (
-              <p className="muted">Nenhum participante conhecido ainda.</p>
+              <p className="muted">{tr('groups.noKnownParticipantsYet')}</p>
             ) : (
               <ul className="participants">
                 {group.participants.map((p) => (

@@ -20,7 +20,9 @@ const SAMPLE_CONTACT = [
 
 /** What a CRM tool would do, without doing it (criterion 19). */
 export function simulatedCrm(tool: CrmTool, args: Record<string, string>): ToolOutcome {
-  if (tool === 'ler_contato') return { content: SAMPLE_CONTACT, ok: true, simulated: true };
+  if (tool === 'ler_contato') {
+    return { content: SAMPLE_CONTACT, ok: true, simulated: true, args: {} };
+  }
   const would: Record<Exclude<CrmTool, 'ler_contato'>, string> = {
     salvar_campo: `salvaria o campo ${args.campo ?? ''} = ${args.valor ?? ''}`,
     adicionar_etiqueta: `adicionaria a etiqueta ${args.etiqueta ?? ''}`,
@@ -34,6 +36,7 @@ export function simulatedCrm(tool: CrmTool, args: Record<string, string>): ToolO
     content: `teste: nada foi salvo (numa conversa real: ${would[tool]})`,
     ok: true,
     simulated: true,
+    args,
   };
 }
 
@@ -67,7 +70,13 @@ export function testExecutor(input: {
 
 /** The tools of a test turn as the testers show them (criterion 12). */
 export function toolLines(
-  tools: { name: string; ok: boolean; simulated: boolean; content: string }[],
+  tools: {
+    name: string;
+    ok: boolean;
+    simulated: boolean;
+    content: string;
+    args?: Record<string, string>;
+  }[],
   /** MCP model names to "MCP <server>: <tool>" (35-mcp-servers criterion 19). */
   mcpLabels: ReadonlyMap<string, string> = new Map(),
 ) {
@@ -76,6 +85,7 @@ export function toolLines(
     label: mcpLabels.get(t.name) ?? toolLabel(t.name),
     ok: t.ok,
     simulated: t.simulated,
+    ...(t.args ? { args: t.args } : {}),
     result: resultPreview(t.content),
   }));
 }

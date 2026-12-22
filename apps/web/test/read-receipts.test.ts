@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MARK_READ_LABEL, markReadApplies, shouldCallRead } from '../lib/read-receipts';
+import { markReadApplies, markReadLabel, shouldCallRead } from '../lib/read-receipts';
+import { pt } from './tr';
 
 describe('"Marcar como lida" in the panel (07-read-receipts)', () => {
   const me = 'u1';
@@ -13,7 +14,7 @@ describe('"Marcar como lida" in the panel (07-read-receipts)', () => {
     expect(markReadApplies({ status: 'resolved', owner: { type: 'none', id: null } }, me)).toBe(
       false,
     );
-    expect(MARK_READ_LABEL).toBe('Marcar como lida');
+    expect(markReadLabel(pt)).toBe('Marcar como lida');
   });
 
   it('calls /read only with the tab visible and something unread (criterion 16)', () => {

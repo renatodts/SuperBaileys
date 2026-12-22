@@ -94,7 +94,7 @@ test('an admin sets "Voltar a atender depois de" in the agent editor (criterion 
   expect(created.status()).toBe(201);
   const { id } = (await created.json()) as { id: string };
   await page.goto(`/bots/${id}`);
-  const field = page.getByLabel('Voltar a atender depois de (horas)');
+  const field = page.getByLabel('Voltar a atender depois de');
   await expect(field).toHaveValue('12');
   await field.fill('0');
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();

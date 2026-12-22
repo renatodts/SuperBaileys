@@ -6,6 +6,7 @@ import { type ContactDetail, contactName, phoneLabel } from '../../lib/crm';
 import { ConversationBot } from '../bots/conversation-bot';
 import { AiAutofillSwitch, BotSwitch } from '../bots/switch';
 import { useRealtime } from '../chrome';
+import { useT } from '../i18n';
 import { ContactDeals } from '../sales/deals';
 import { Icon } from '../visual';
 import { FieldsEditor } from './fields';
@@ -30,6 +31,7 @@ export function ContactPanel({
   conversationBot?: Omit<Parameters<typeof ConversationBot>[0], 'conversationId'>;
   onClose: () => void;
 }) {
+  const tr = useT();
   const [contact, setContact] = useState<ContactDetail | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -64,32 +66,32 @@ export function ContactPanel({
   }, [onClose]);
 
   return (
-    <aside className="contact-panel" aria-label="Contato">
+    <aside className="contact-panel" aria-label={tr('common.contact')}>
       <header>
-        <h2>Contato</h2>
+        <h2>{tr('common.contact')}</h2>
         <button type="button" className="icon-button" onClick={onClose}>
           <Icon name="close" size={18} />
-          <span className="sr">Fechar</span>
+          <span className="sr">{tr('common.close')}</span>
         </button>
       </header>
       {failed && (
         <p className="error" role="alert">
-          Não foi possível carregar o contato.{' '}
+          {tr('contacts.couldntLoadTheContact')}{' '}
           <button type="button" onClick={() => void load()}>
-            Tentar de novo
+            {tr('common.tryAgain')}
           </button>
         </p>
       )}
       {!contact && !failed && (
         <p className="muted" aria-busy="true">
-          Carregando…
+          {tr('common.loading')}
         </p>
       )}
       {contact && (
         <>
           <div className="panel-who">
-            <strong>{contactName(contact.name)}</strong>
-            <span className="muted">{phoneLabel(contact.phone)}</span>
+            <strong>{contactName(tr, contact.name)}</strong>
+            <span className="muted">{phoneLabel(tr, contact.phone)}</span>
             <span className="muted">{contact.company.name}</span>
           </div>
           <BotSwitch
@@ -109,8 +111,8 @@ export function ContactPanel({
           {conversationId && conversationBot && (
             <ConversationBot conversationId={conversationId} {...conversationBot} />
           )}
-          <section aria-label="Etiquetas do contato">
-            <h3>Etiquetas</h3>
+          <section aria-label={tr('contacts.contactsTags')}>
+            <h3>{tr('contacts.tags')}</h3>
             <TagEditor
               contactId={contact.id}
               companyId={contact.company.id}
@@ -118,8 +120,8 @@ export function ContactPanel({
               onChanged={() => void load()}
             />
           </section>
-          <section aria-label="Campos do contato">
-            <h3>Campos</h3>
+          <section aria-label={tr('contacts.contactsFields')}>
+            <h3>{tr('contacts.fields')}</h3>
             <FieldsEditor
               id={contact.id}
               definitions={contact.definitions}
@@ -127,8 +129,8 @@ export function ContactPanel({
               onSaved={() => void load()}
             />
           </section>
-          <section aria-label="Negócios do contato">
-            <h3>Negócios</h3>
+          <section aria-label={tr('contacts.contactsDeals')}>
+            <h3>{tr('common.deals')}</h3>
             <ContactDeals
               userId={userId}
               contact={{
@@ -141,7 +143,7 @@ export function ContactPanel({
             />
           </section>
           <a className="button" href={`/contacts/${contact.id}`}>
-            Ver contato
+            {tr('contacts.seeContact')}
           </a>
         </>
       )}

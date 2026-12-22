@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { requireMe } from '../../../lib/server';
+import { getT, requireMe } from '../../../lib/server';
 import { TopBar } from '../../chrome';
 import { FieldsAdmin } from '../../contacts/fields';
 import { Icon } from '../../visual';
@@ -12,6 +12,7 @@ export default async function DealFieldsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const tr = await getT();
   const { companyId } = await searchParams;
   const me = await requireMe();
   const managed = me.companies.filter((c) => c.role === 'admin');
@@ -22,11 +23,11 @@ export default async function DealFieldsPage({
       <main className="page contacts">
         <p>
           <a href="/sales" className="back-link">
-            <Icon name="back" size={16} /> Vendas
+            <Icon name="back" size={16} /> {tr('sales.sales')}
           </a>
         </p>
-        <h1>Campos do negócio</h1>
-        <p className="muted">As informações que a sua empresa guarda em cada negócio.</p>
+        <h1>{tr('sales.dealFields')}</h1>
+        <p className="muted">{tr('sales.theInformationYourCompanyKeepsIn')}</p>
         <FieldsAdmin
           companies={managed}
           userId={me.user.id}

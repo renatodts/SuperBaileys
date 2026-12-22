@@ -10,6 +10,7 @@ import {
 import { connect, disconnect, outputsOf, previewOf } from '../lib/canvas';
 import { dealEventText, dealFunnel, simDealText, withFunnel, withStage } from '../lib/deal-step';
 import type { Funnel } from '../lib/sales';
+import { pt } from './tr';
 
 // 57-flow-deal-step: the "Negócio" block on the canvas and its words (criteria 1, 2, 12, 13).
 
@@ -33,7 +34,7 @@ const flow = (step: DealStep): Flow => ({
 
 describe('the block (1)', () => {
   it('has one optional output, connected, cleared and followed', () => {
-    expect(outputsOf(blankStep('deal'))).toMatchObject([{ handle: 'next', required: false }]);
+    expect(outputsOf(pt, blankStep('deal'))).toMatchObject([{ handle: 'next', required: false }]);
     const linked = connect(flow(deal()), 'd', 'next', 'm');
     expect(linked.steps.d).toMatchObject({ next: 'm' });
     expect(unreachableSteps(linked)).toEqual([]);
@@ -42,22 +43,22 @@ describe('the block (1)', () => {
   });
 
   it('shows title and stage', () => {
-    expect(previewOf(deal(), names)).toBe('Pedido');
-    expect(previewOf(deal({ stage: { from: 'stage', id: 's1' } }), names)).toBe(
+    expect(previewOf(pt, deal(), names)).toBe('Pedido');
+    expect(previewOf(pt, deal({ stage: { from: 'stage', id: 's1' } }), names)).toBe(
       'Pedido · Proposta',
     );
-    expect(previewOf(deal({ stage: { from: 'stage', id: 'x' } }), names)).toContain(
+    expect(previewOf(pt, deal({ stage: { from: 'stage', id: 'x' } }), names)).toContain(
       'Etapa não encontrada',
     );
-    expect(previewOf(deal({ title: { from: 'ai' }, stage: { from: 'ai' } }), names)).toBe(
+    expect(previewOf(pt, deal({ title: { from: 'ai' }, stage: { from: 'ai' } }), names)).toBe(
       'Título pela IA · etapa pela IA',
     );
     // the funnel, unless the picked stage already names it (63-sales-pipelines criterion 15)
-    expect(previewOf(deal({ pipelineId: 'p1' }), names)).toBe('Pedido · Pós-venda');
-    expect(previewOf(deal({ pipelineId: 'p1', stage: { from: 'stage', id: 's1' } }), names)).toBe(
-      'Pedido · Proposta',
-    );
-    expect(previewOf(deal({ pipelineId: 'x' }), names)).toBe('Pedido · Funil não encontrado');
+    expect(previewOf(pt, deal({ pipelineId: 'p1' }), names)).toBe('Pedido · Pós-venda');
+    expect(
+      previewOf(pt, deal({ pipelineId: 'p1', stage: { from: 'stage', id: 's1' } }), names),
+    ).toBe('Pedido · Proposta');
+    expect(previewOf(pt, deal({ pipelineId: 'x' }), names)).toBe('Pedido · Funil não encontrado');
   });
 });
 
@@ -127,23 +128,23 @@ describe('what is sent (2)', () => {
 describe('the words (12, 13)', () => {
   it('says what was created, what was left out, or why not', () => {
     expect(
-      dealEventText({ title: 'Fone', stage: 'Novo', valueCents: 34990, notes: ['stage'] }),
+      dealEventText(pt, { title: 'Fone', stage: 'Novo', valueCents: 34990, notes: ['stage'] }),
     ).toBe(
       'criou o negócio Fone na etapa Novo, R$ 349,90 (etapa não encontrada, foi usada a primeira)',
     );
-    expect(dealEventText({ title: 'Fone', skipped: 'duplicate' })).toBe(
+    expect(dealEventText(pt, { title: 'Fone', skipped: 'duplicate' })).toBe(
       'não criou o negócio Fone: o cliente já tem um negócio aberto com este título',
     );
     expect(
-      simDealText({ title: 'Fone', stage: 'Novo', valueCents: null, notes: ['ai_timeout'] }),
+      simDealText(pt, { title: 'Fone', stage: 'Novo', valueCents: null, notes: ['ai_timeout'] }),
     ).toBe('Criaria o negócio Fone na etapa Novo (a IA não respondeu)');
   });
   it('names the funnel in a company with several, and one that is gone (63-sales-pipelines 15, 19)', () => {
     const d = { title: 'Fone', stage: 'Novo', pipeline: 'Pós-venda', valueCents: null };
-    expect(simDealText({ ...d, notes: [] })).toBe(
+    expect(simDealText(pt, { ...d, notes: [] })).toBe(
       'Criaria o negócio Fone na etapa Novo do funil Pós-venda',
     );
-    expect(dealEventText({ title: 'Fone', stage: 'Novo', notes: ['pipeline'] })).toBe(
+    expect(dealEventText(pt, { title: 'Fone', stage: 'Novo', notes: ['pipeline'] })).toBe(
       'criou o negócio Fone na etapa Novo (funil não encontrado, foi usado o padrão)',
     );
   });

@@ -1,6 +1,11 @@
 import { type AiFailure, aiErrorText, aiFailureText } from './ai';
-import { type Flow, PROBLEM_TEXT, type Problem, STEP_LABEL, type StepType } from './bots';
+import { type Flow, type Problem, problemTexts, type StepType, stepLabels } from './bots';
 import { edgeId, type Highlight, outputsOf } from './canvas';
+import { dayTimeText } from './dates';
+import type { Translate } from './i18n';
+import { joinNames } from './join-names';
+import { type Dropped, droppedText, type PreviewText } from './proposal';
+import { builderReply } from './server-text';
 
 // The bot builder's panel (50-bot-builder, AD-065): its session kept in the tab, what is sent to
 // the api, and the api's answers in words. The rules of a proposal live in the api.
@@ -37,16 +42,16 @@ export interface PreviewStep {
   id: string;
   type: StepType;
   change: 'added' | 'changed' | 'removed';
-  before: string | null;
-  after: string | null;
+  before: PreviewText[] | null;
+  after: PreviewText[] | null;
 }
 export interface PreviewItem {
   kind: BuilderKind;
   id: string;
   name: string;
   isNew: boolean;
-  settings: { label: string; before: string | null; after: string }[];
-  lists: { label: string; added: string[]; removed: string[] }[];
+  settings: { field: string; before: PreviewText | null; after: PreviewText }[];
+  lists: { field: string; added: PreviewText[]; removed: PreviewText[] }[];
   steps: PreviewStep[];
   flow?: Flow;
   layout?: { v: 1; nodes: Record<string, { x: number; y: number }> } | null;
@@ -54,7 +59,7 @@ export interface PreviewItem {
 }
 export interface Preview {
   items: PreviewItem[];
-  warnings: string[];
+  warnings: PreviewText[];
   names: Record<string, string>;
 }
 /** Held and sent back as the api gave it (door 3). */
@@ -66,6 +71,7 @@ export interface BuilderDraft {
 }
 export interface TurnResult {
   reply?: string;
+  replyCode?: string;
   choices?: string[];
   error?: Omit<AiFailure, 'ok'>;
   draft: BuilderDraft;
@@ -79,7 +85,7 @@ export interface Line {
   /** A failed turn: "Tentar de novo" sends the same conversation. */
   retry?: boolean;
   links?: { href: string; label: string }[];
-  /** What the model reads in place of a system line. */
+  /** What the model reads in place of this line. */
   say?: string;
 }
 
@@ -113,7 +119,15 @@ export function readSession(store: Store | null, key: string): Session {
   try {
     const raw = store?.getItem(key);
     const s = raw ? (JSON.parse(raw) as Session) : null;
-    return s && s.v === 1 && Array.isArray(s.lines) ? { ...emptySession(), ...s } : emptySession();
+    if (s?.v !== 1 || !Array.isArray(s.lines)) return emptySession();
+    const items = s.preview?.items ?? [];
+    // kept by a version whose preview was plain text: it can't be shown, so it can't be applied
+    const old = items.some(
+      (i) =>
+        [...i.settings, ...i.lists].some((x) => !x.field) ||
+        i.steps.some((x) => typeof (x.after ?? x.before) === 'string'),
+    );
+    return { ...emptySession(), ...s, ...(old ? { draft: null, preview: null } : {}) };
   } catch {
     return emptySession();
   }
@@ -146,7 +160,7 @@ export const MESSAGES_SENT = 30;
 export function transcript(lines: Line[]): { role: 'user' | 'assistant'; content: string }[] {
   return lines
     .flatMap((l) => {
-      const content = l.who === 'system' ? (l.say ?? '') : l.text;
+      const content = l.who === 'system' ? (l.say ?? '') : (l.say ?? l.text);
       // the choices offered are part of what was asked
       const full = l.choices?.length ? `${content}\n(${l.choices.join(' / ')})` : content;
       return full.trim()
@@ -168,12 +182,14 @@ export const choicesActive = (lines: Line[], index: number): boolean =>
 export const hasProposal = (s: Session): boolean => (s.draft?.items.length ?? 0) > 0;
 
 /** The session after a turn ended. A finished turn never drops a proposal the api kept. */
-export function withResult(s: Session, r: TurnResult): Session {
+export function withResult(tr: Translate, s: Session, r: TurnResult): Session {
   const line: Line = r.error
-    ? { who: 'system', text: turnErrorText(r.error), retry: true }
+    ? { who: 'system', text: turnErrorText(tr, r.error), retry: true }
     : {
         who: 'builder',
-        text: r.reply ?? '',
+        text: builderReply(tr, r),
+        // the model reads the reply as it was given, not in the panel's language
+        ...(r.replyCode ? { say: r.reply } : {}),
         ...(r.choices?.length ? { choices: r.choices } : {}),
       };
   // a failure without a preview says nothing about the proposal on screen
@@ -187,16 +203,16 @@ export function withResult(s: Session, r: TurnResult): Session {
   };
 }
 
-export const LOST_TEXT = 'O builder parou antes de terminar.';
-export const lost = (s: Session): Session => ({
+export const lostTurnText = (tr: Translate) => tr('builder.theBuilderStoppedBeforeFinishing');
+export const lost = (tr: Translate, s: Session): Session => ({
   ...s,
   turnId: null,
-  lines: [...s.lines, { who: 'system', text: LOST_TEXT, retry: true }],
+  lines: [...s.lines, { who: 'system', text: lostTurnText(tr), retry: true }],
 });
 
 /** A stored message whose turn never got an id (the page closed while it was sent). */
-export const resumed = (s: Session): Session =>
-  !s.turnId && s.lines.at(-1)?.who === 'user' ? lost(s) : s;
+export const resumed = (tr: Translate, s: Session): Session =>
+  !s.turnId && s.lines.at(-1)?.who === 'user' ? lost(tr, s) : s;
 /** The turn of the last message, also when the page had given it up meanwhile. */
 export const withTurn = (s: Session, turnId: string): Session => ({
   ...s,
@@ -208,9 +224,9 @@ const href = (i: { kind: BuilderKind; id: string }) =>
   i.kind === 'flow' ? `/bots/${i.id}` : `/bots/ai/${i.id}`;
 
 /** After "Aplicar": the proposal is gone, the links stay (criteria 16, 17). */
-export function withApplied(s: Session, items: AppliedItem[]): Session {
+export function withApplied(tr: Translate, s: Session, items: AppliedItem[]): Session {
   const hint = items.some((i) => i.created && i.kind === 'flow')
-    ? ' Escolha este bot na página Números e ative-o quando estiver pronto.'
+    ? tr('builder.chooseThisBotOnTheNumbers')
     : '';
   return {
     ...s,
@@ -220,27 +236,28 @@ export function withApplied(s: Session, items: AppliedItem[]): Session {
       ...s.lines,
       {
         who: 'system',
-        text: `Mudanças aplicadas.${hint}`,
+        text: tr('builder.changesAppliedHint', { hint }),
         links: items.map((i) => ({ href: href(i), label: i.name })),
         say: '(A pessoa aplicou a proposta. O catálogo já mostra o resultado.)',
       },
     ],
   };
 }
-export function withUndone(s: Session, dropped: string[]): Session {
+export function withUndone(tr: Translate, s: Session, dropped: Dropped[]): Session {
   const gone =
-    dropped.length > 0 ? ` Não existem mais e ficaram de fora: ${dropped.join('; ')}.` : '';
-  const applied = new Set(['Mudanças aplicadas.']);
+    dropped.length > 0
+      ? tr('builder.theseNoLongerExistAndWere', {
+          dropped: dropped.map((d) => droppedText(tr, d)).join('; '),
+        })
+      : '';
   return {
     ...s,
     lines: [
       // links to what was deleted would lead nowhere
-      ...s.lines.map((l) =>
-        l.links && [...applied].some((t) => l.text.startsWith(t)) ? { ...l, links: [] } : l,
-      ),
+      ...s.lines.map((l) => (l.links ? { ...l, links: [] } : l)),
       {
         who: 'system',
-        text: `Aplicação desfeita.${gone}`,
+        text: tr('builder.changesUndoneGone', { gone }),
         say: '(A pessoa desfez a última aplicação. O catálogo já mostra o resultado.)',
       },
     ],
@@ -249,116 +266,120 @@ export function withUndone(s: Session, dropped: string[]): Session {
 
 // ------------------------------------------------------------------ words
 
-export const GREETING: Record<'list' | BuilderKind, string> = {
-  list: 'Conte como o bot deve atender. Eu monto a proposta e você revisa antes de aplicar.',
-  flow: 'O que você quer mudar neste fluxo?',
-  agent: 'O que você quer mudar neste agente? Por exemplo: deixe o tom mais formal.',
-};
-export const UNSAVED_TEXT = 'Salve suas mudanças antes de usar o builder.';
-export const noModelText = (isMaster: boolean) =>
-  isMaster
-    ? 'Para usar o builder, adicione uma conexão de IA com um modelo.'
-    : 'Para usar o builder, peça ao master da agência para adicionar uma conexão de IA com um modelo.';
+export const greetings = (tr: Translate): Record<'list' | BuilderKind, string> => ({
+  list: tr('builder.tellMeHowTheBotShould'),
+  flow: tr('builder.whatDoYouWantToChange'),
+  agent: tr('builder.whatDoYouWantToChange2'),
+});
+export const unsavedText = (tr: Translate) => tr('builder.saveYourChangesBeforeUsingThe');
+export const noModelText = (tr: Translate, isMaster: boolean) =>
+  isMaster ? tr('builder.toUseTheBuilderAddAn') : tr('builder.toUseTheBuilderAskThe');
 
-const LIMIT_TEXT = 'O pedido ficou grande demais para uma vez só. Tente dividir em partes.';
-const BUDGET_TEXT =
-  'O builder já usou a parte dele do limite mensal de tokens desta conexão; o resto fica para os bots atenderem. Escolha outro modelo ou peça ao master da agência para aumentar o limite.';
+const tooBigText = (tr: Translate) => tr('builder.theRequestIsTooBigTo');
+const budgetText = (tr: Translate) => tr('builder.theBuilderHasUsedItsShare');
 
 /** A turn's failure (criterion 5). */
-export function turnErrorText(e: Omit<AiFailure, 'ok'>): string {
+export function turnErrorText(tr: Translate, e: Omit<AiFailure, 'ok'>): string {
   switch (e.code) {
     case 'builder_limit':
-      return LIMIT_TEXT;
+      return tooBigText(tr);
     case 'ai_timeout':
-      return 'O provedor demorou demais para responder. Tente dividir o pedido em partes.';
+      return tr('builder.theProviderTookTooLongTo');
     case 'builder_budget':
     case 'budget_exhausted':
-      return builderErrorText(e.code);
+      return builderErrorText(tr, e.code);
     case 'internal':
     case 'not_found':
     case 'forbidden':
     case 'empty_answer':
-      return 'O builder não conseguiu responder.';
+      return tr('builder.theBuilderCouldntAnswer');
     default:
-      return aiFailureText({ ok: false, ...e });
+      return aiFailureText(tr, { ok: false, ...e });
   }
 }
 
-/** "a, b e c" */
-const joined = (names: string[]) =>
-  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`;
-
 /** An api refusal of these routes (criteria 3, 4, 18, 19, 23). */
 export function builderErrorText(
+  tr: Translate,
   code: string | undefined,
   body: Record<string, unknown> = {},
 ): string {
-  const item = typeof body.item === 'string' && body.item ? `“${body.item}”` : 'Um item';
+  const item = typeof body.item === 'string' && body.item ? `“${body.item}”` : tr('builder.anItem');
   switch (code) {
     case 'builder_rate_limited':
-      return 'Muitas mensagens seguidas. Aguarde um minuto.';
+      return tr('builder.tooManyMessagesInARow');
     case 'builder_busy':
-      return 'O builder já está trabalhando em outros pedidos desta empresa. Aguarde um deles terminar.';
+      return tr('builder.theBuilderIsAlreadyWorkingOn');
     case 'builder_budget':
-      return BUDGET_TEXT;
+      return budgetText(tr);
     case 'builder_stale':
-      return `${item} mudou depois desta prévia. Peça ao builder para refazer a proposta.`;
+      return tr('builder.itemChangedAfterThisPreviewAsk', { item });
     case 'already_applied':
-      return 'Esta proposta já foi aplicada.';
+      return tr('builder.thisProposalHasAlreadyBeenApplied');
     case 'undo_blocked': {
       const names = Array.isArray(body.items) ? body.items.map((n) => `“${String(n)}”`) : [];
-      if (names.length === 0) return 'Não dá mais para desfazer esta aplicação.';
-      const verb = names.length > 1 ? 'mudaram ou estão em uso' : 'mudou ou está em uso';
-      return `Não dá para desfazer: ${joined(names)} ${verb} desde a aplicação.`;
+      if (names.length === 0) return tr('builder.thisChangeCanNoLongerBe');
+      return tr('builder.cantUndoJoinnamesHasChangedOr', {
+        joinNames: joinNames(tr, names),
+        names: names.length,
+      });
     }
     case 'invalid_model':
-      return 'Este modelo não está mais disponível. Escolha outro e envie de novo.';
+      return tr('builder.thisModelIsNoLongerAvailable');
     case 'invalid_flow': {
       const p = (Array.isArray(body.problems) ? body.problems : [])[0] as Problem | undefined;
-      const why = p ? (PROBLEM_TEXT[p.code] ?? '') : '';
-      return `${item} não pode ser salvo assim. ${p?.stepId ? `Passo ${p.stepId}: ` : ''}${why}`.trim();
+      const why = p ? (problemTexts(tr)[p.code] ?? '') : '';
+      return tr('builder.itemCantBeSavedLikeThis', {
+        item,
+        stepId: p?.stepId ? tr('builder.stepStepid', { stepId: p.stepId }) : '',
+        why,
+      }).trim();
     }
     case 'limit_reached':
-      return 'A empresa chegou ao limite de bots (20) ou de agentes de IA (50).';
+      return tr('builder.theCompanyHasReachedTheLimit');
     case 'name_taken':
-      return `Já existe um item com o nome ${item}. Peça ao builder para usar outro nome.`;
+      return tr('builder.anItemNamedItemAlreadyExists', { item });
     case 'invalid_request':
-      return 'A proposta tem um valor que não pode ser salvo. Peça ao builder para refazer.';
+      return tr('builder.theProposalHasAValueThat');
     default:
-      return aiErrorText(code, body, 'agent');
+      return aiErrorText(tr, code, body, 'agent');
   }
 }
 
 /** "Desfazer a última aplicação? ..." names what goes and what comes back (criterion 21). */
-export function undoQuestion(items: AppliedItem[]): string {
+export function undoQuestion(tr: Translate, items: AppliedItem[]): string {
   const names = (created: boolean) =>
     items
       .filter((i) => i.created === created)
       .map((i) => i.name)
       .join(', ');
   return [
-    'Desfazer a última aplicação?',
-    names(true) ? `Serão excluídos: ${names(true)}.` : '',
-    names(false) ? `Voltam ao que eram: ${names(false)}.` : '',
+    tr('builder.undoTheLastChangeApplied'),
+    names(true) ? tr('builder.theseWillBeDeletedValue', { value: names(true) }) : '',
+    names(false) ? tr('builder.theseGoBackToWhatThey', { value: names(false) }) : '',
   ]
     .filter(Boolean)
     .join(' ');
 }
 
-export function lastApplyText(a: LastApply): string {
-  const at = new Date(a.at).toLocaleString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
+export function lastApplyText(tr: Translate, a: LastApply): string {
+  const at = dayTimeText(tr, a.at);
+  return tr('builder.lastAppliedAtByItems', {
+    at,
+    by: a.by ? tr('builder.byBy', { by: a.by }) : '',
+    items: a.items.map((i) => i.name).join(', '),
   });
-  return `Última aplicação: ${at}${a.by ? `, por ${a.by}` : ''} (${a.items.map((i) => i.name).join(', ')}).`;
 }
 
 const STEP_CHANGE = { added: '+', changed: '~', removed: '−' } as const;
-const CHANGE_WORD = { added: 'novo', changed: 'mudou', removed: 'sai' } as const;
-export const stepTitle = (s: PreviewStep) =>
-  `${STEP_CHANGE[s.change]} ${STEP_LABEL[s.type]} · ${s.id} (${CHANGE_WORD[s.change]})`;
+const changeWords = (tr: Translate) =>
+  ({
+    added: tr('builder.new'),
+    changed: tr('builder.changed'),
+    removed: tr('builder.removed'),
+  }) as const;
+export const stepTitle = (tr: Translate, s: PreviewStep) =>
+  `${STEP_CHANGE[s.change]} ${stepLabels(tr)[s.type]} · ${s.id} (${changeWords(tr)[s.change]})`;
 
 /** The pair a message is sent with: the chosen one while it is offered, else the suggested one. */
 export function modelFor(
@@ -372,13 +393,15 @@ export function modelFor(
 }
 
 /** New and changed blocks with their arrows, for the board's `proposal` (criterion 13). */
-export function proposalLight(item: PreviewItem): Highlight {
+export function proposalLight(tr: Translate, item: PreviewItem): Highlight {
   const steps = item.flow?.steps ?? {};
   const nodes = item.steps.filter((s) => s.change !== 'removed' && steps[s.id]).map((s) => s.id);
   const edges = nodes.flatMap((id) => {
     const step = steps[id];
     return step
-      ? outputsOf(step).flatMap((o) => (o.target && steps[o.target] ? [edgeId(id, o.handle)] : []))
+      ? outputsOf(tr, step).flatMap((o) =>
+          o.target && steps[o.target] ? [edgeId(id, o.handle)] : [],
+        )
       : [];
   });
   return { kind: 'proposal', nodes, edges };

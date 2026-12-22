@@ -6,12 +6,15 @@
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   formatKeys,
+  groupLabels,
   isMacPlatform,
   type Place,
   SHORTCUT_GROUPS,
   SHORTCUTS,
   type ShortcutId,
+  shortcutLabels,
 } from '../lib/shortcuts';
+import { useT } from './i18n';
 import { Modal } from './ui';
 
 const HOVER_DELAY_MS = 400;
@@ -141,18 +144,19 @@ export function Tip({
 
 /** The list of every shortcut (criterion 15), grouped, read from the registry. */
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+  const tr = useT();
   const mac = useMac();
   return (
-    <Modal label="Atalhos de teclado" onClose={onClose}>
+    <Modal label={tr('shell.keyboardShortcuts')} onClose={onClose}>
       <div className="shortcuts">
-        <strong>Atalhos de teclado</strong>
+        <strong>{tr('shell.keyboardShortcuts')}</strong>
         {SHORTCUT_GROUPS.map((g) => (
-          <section key={g} aria-label={g}>
-            <h3>{g}</h3>
+          <section key={g} aria-label={groupLabels(tr)[g]}>
+            <h3>{groupLabels(tr)[g]}</h3>
             <dl>
               {SHORTCUTS.filter((s) => s.group === g).map((s) => (
                 <div key={s.id}>
-                  <dt>{s.label}</dt>
+                  <dt>{shortcutLabels(tr)[s.id]}</dt>
                   <dd>
                     <Keycaps id={s.id} mac={mac} />
                   </dd>
@@ -162,7 +166,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
           </section>
         ))}
         <button type="button" onClick={onClose}>
-          Fechar
+          {tr('common.close')}
         </button>
       </div>
     </Modal>

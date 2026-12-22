@@ -1,18 +1,19 @@
+import type { Translate } from './i18n';
 import type { ConversationItem, GroupPanel, TimelineItem } from './types';
 
 // Presentation rules of WhatsApp groups in the inbox (24-wa-groups criteria 16, 17, 20). They are
 // pure and tested in `test/groups.test.ts`; the api checks the same limits again.
 
-export const LEFT_GROUP_TEXT = 'Este número não está mais no grupo';
-export const ADMINS_ONLY_TEXT = 'Só administradores podem enviar mensagens neste grupo';
-export const ALL_LABEL = 'Todos';
+export const leftGroupText = (tr: Translate) => tr('groups.thisNumberIsNoLongerIn');
+export const adminsOnlyText = (tr: Translate) => tr('groups.onlyAdminsCanSendMessagesIn');
+export const allLabel = (tr: Translate) => tr('groups.everyone');
 export const ALL_TOKEN = '@todos';
 
 /** Why replies to a group are blocked (criteria 20, 34), or null; notes stay allowed. */
-export function groupBlock(group: ConversationItem['group']): string | null {
+export function groupBlock(tr: Translate, group: ConversationItem['group']): string | null {
   if (!group) return null;
-  if (group.leftAt) return LEFT_GROUP_TEXT;
-  if (group.announce && !group.selfAdmin) return ADMINS_ONLY_TEXT;
+  if (group.leftAt) return leftGroupText(tr);
+  if (group.announce && !group.selfAdmin) return adminsOnlyText(tr);
   return null;
 }
 
@@ -37,6 +38,7 @@ const fold = (s: string) =>
 
 /** "Todos" first, then the participants matching the query by name or digits (criterion 17). */
 export function mentionOptions(
+  tr: Translate,
   participants: GroupPanel['participants'],
   query: string,
   limit = 8,
@@ -44,8 +46,8 @@ export function mentionOptions(
   const q = fold(query);
   const digits = query.replace(/\D/g, '');
   const out: MentionOption[] = [];
-  if (!q || fold(ALL_LABEL).startsWith(q) || 'todos'.startsWith(q))
-    out.push({ kind: 'all', label: ALL_LABEL });
+  if (!q || fold(allLabel(tr)).startsWith(q) || 'todos'.startsWith(q))
+    out.push({ kind: 'all', label: allLabel(tr) });
   for (const p of participants) {
     if (out.length >= limit) break;
     const byName = q && fold(p.name).includes(q);
@@ -155,8 +157,8 @@ export function mentionSegments(text: string, mentions: TimelineItem['mentions']
 }
 
 /** The group header line: "12 participantes" (criterion 19). */
-export const participantsLabel = (n: number | null) =>
-  n === null ? 'Grupo' : `${n} ${n === 1 ? 'participante' : 'participantes'}`;
+export const participantsLabel = (tr: Translate, n: number | null) =>
+  n === null ? tr('common.group') : `${n} ${n === 1 ? 'participante' : 'participantes'}`;
 
 /** Keywords as typed in the group bot form: comma separated, trimmed, no empties (criterion 31). */
 export function parseKeywords(text: string): string[] {
@@ -167,8 +169,10 @@ export function parseKeywords(text: string): string[] {
 }
 
 /** The line a member without the right sees for the group's bot (criterion 31). */
-export function groupBotLine(bot: { agentName: string | null }): string {
-  return bot.agentName ? `Responde neste grupo: ${bot.agentName}` : 'Nenhum bot neste grupo';
+export function groupBotLine(tr: Translate, bot: { agentName: string | null }): string {
+  return bot.agentName
+    ? tr('groups.answersInThisGroupAgentname', { agentName: bot.agentName })
+    : tr('groups.noBotInThisGroup');
 }
 
 /** The picked mentions a text still holds: they go with it when the rest of the box was sent. */

@@ -66,6 +66,11 @@ const TURN_RENEW_MS = 10_000;
 const TURN_KEPT_S = 15 * 60;
 const BODY_LIMIT = 4 * 1024 * 1024;
 
+/** What the model said, or that the proposal is ready when it said nothing. */
+const said = (text: string): Pick<BuilderTurnResult, 'reply' | 'replyCode'> =>
+  text
+    ? { reply: clip(text, MESSAGE_MAX) }
+    : { reply: 'A proposta está pronta.', replyCode: 'ready' };
 const NO_PROPOSAL =
   'Não consegui montar uma proposta válida. Explique de outro jeito ou peça uma parte de cada vez.';
 
@@ -76,6 +81,8 @@ export interface BuilderFailure {
 }
 export interface BuilderTurnResult {
   reply?: string;
+  /** Set when the reply is ours and not the model's: the panel has its own text for it. */
+  replyCode?: 'no_proposal' | 'ready';
   choices?: string[];
   error?: BuilderFailure;
   /** The draft the panel keeps; the previous one when this turn made none. */
@@ -261,7 +268,7 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
         ),
     });
 
-    const done = (r: Pick<BuilderTurnResult, 'reply' | 'choices' | 'error'>) => ({
+    const done = (r: Pick<BuilderTurnResult, 'reply' | 'replyCode' | 'choices' | 'error'>) => ({
       ...r,
       draft: valid,
       preview: previewOf(cat, valid),
@@ -293,21 +300,19 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
     if (proposed) {
       // after a refusal, or from before the proposal, only the summary of what was kept is true
       const own = refused || kept ? '' : last;
-      return done({
-        reply: clip(own || valid.summary || 'A proposta está pronta.', MESSAGE_MAX),
-      });
+      return done(said(own || valid.summary));
     }
     // nothing was asked of the builder: the person gets the answer as first written
     if (held && !unfinished && !promisesChange(held)) {
       return done({ reply: clip(held, MESSAGE_MAX) });
     }
     if (failure) return failure;
-    if (refused || working !== valid) return done({ reply: NO_PROPOSAL });
+    if (refused || working !== valid) return done({ reply: NO_PROPOSAL, replyCode: 'no_proposal' });
     if (kept && valid.items.length === 0 && claimsProposal(held)) {
-      return done({ reply: NO_PROPOSAL });
+      return done({ reply: NO_PROPOSAL, replyCode: 'no_proposal' });
     }
     const text = kept ? held : last;
-    return done({ reply: clip(text || valid.summary || 'A proposta está pronta.', MESSAGE_MAX) });
+    return done(said(text || valid.summary));
   }
 
   app.get(

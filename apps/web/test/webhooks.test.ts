@@ -10,6 +10,7 @@ import {
   webhookErrorText,
   webhookExample,
 } from '../lib/webhooks';
+import { pt } from './tr';
 
 // 51-http-integrations criteria 21, 22, 31, 37: the form's request, the example and the texts.
 
@@ -67,7 +68,7 @@ describe('address and example', () => {
     expect(webhookAddress('https://painel.example', 'w1', 's3')).toBe(
       'https://painel.example/api/hooks/w1/s3',
     );
-    const example = webhookExample({
+    const example = webhookExample(pt, {
       phonePath: 'cliente.telefone',
       namePath: 'cliente.nome',
       vars: [
@@ -83,32 +84,32 @@ describe('address and example', () => {
 
   it('survives fields that contradict each other', () => {
     const w = { phonePath: 'a', namePath: 'a.b', vars: [{ path: 'a', name: 'c' }] };
-    expect(() => JSON.parse(webhookExample(w))).not.toThrow();
+    expect(() => JSON.parse(webhookExample(pt, w))).not.toThrow();
   });
 });
 
 describe('texts', () => {
   it('puts each call in words', () => {
-    expect(callText({ status: 'started', reason: null })).toBe('Iniciou');
-    expect(callText({ status: 'repeated', reason: null })).toBe('Repetido');
-    expect(callText({ status: 'pending', reason: null })).toBe('Em andamento');
-    expect(callText({ status: 'refused', reason: 'invalid_signature' })).toBe(
+    expect(callText(pt, { status: 'started', reason: null })).toBe('Iniciou');
+    expect(callText(pt, { status: 'repeated', reason: null })).toBe('Repetido');
+    expect(callText(pt, { status: 'pending', reason: null })).toBe('Em andamento');
+    expect(callText(pt, { status: 'refused', reason: 'invalid_signature' })).toBe(
       'Recusado: assinatura inválida',
     );
-    expect(callText({ status: 'skipped', reason: 'busy' })).toBe(
+    expect(callText(pt, { status: 'skipped', reason: 'busy' })).toBe(
       'Não iniciou: a conversa está em andamento',
     );
-    expect(callText({ status: 'skipped', reason: 'algo_novo' })).toBe(
+    expect(callText(pt, { status: 'skipped', reason: 'algo_novo' })).toBe(
       'Não iniciou: motivo desconhecido',
     );
   });
 
   it('names the field that is wrong and the webhooks a flow takes with it', () => {
-    expect(webhookErrorText('invalid_webhook', { field: 'phonePath' })).toMatch(/telefone/);
-    expect(webhookErrorText('name_taken')).toMatch(/já tem um webhook/);
-    expect(webhookErrorText(undefined)).toMatch(/Tente de novo/);
-    expect(deletedWithFlow([])).toBe('');
-    expect(deletedWithFlow(['Pago'])).toBe(' O webhook Pago também será excluído.');
-    expect(deletedWithFlow(['A', 'B'])).toBe(' Os webhooks A, B também serão excluídos.');
+    expect(webhookErrorText(pt, 'invalid_webhook', { field: 'phonePath' })).toMatch(/telefone/);
+    expect(webhookErrorText(pt, 'name_taken')).toMatch(/já tem um webhook/);
+    expect(webhookErrorText(pt, undefined)).toMatch(/Tente de novo/);
+    expect(deletedWithFlow(pt, [])).toBe('');
+    expect(deletedWithFlow(pt, ['Pago'])).toBe(' O webhook Pago também será excluído.');
+    expect(deletedWithFlow(pt, ['A', 'B'])).toBe(' Os webhooks A, B também serão excluídos.');
   });
 });

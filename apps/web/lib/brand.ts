@@ -1,4 +1,5 @@
 // White-label (06-white-label). Pure, so the tests reach them.
+import type { Translate } from './i18n';
 import type { Me } from './types';
 
 export interface Brand {
@@ -59,8 +60,7 @@ export function domainLink(domain: string | null | undefined, url: string): stri
   }
 }
 
-export const DOMAIN_LINK_LABEL =
-  'No domínio da agência (depois que o DNS e o HTTPS estiverem ativos):';
+export const domainLinkLabel = (tr: Translate) => tr('shell.onTheAgencysDomainOnceDns');
 
 /** Conversas and Números only for someone who can work in a company (criterion 26). */
 export const canWork = (me: Pick<Me, 'activeAgencyId' | 'companies' | 'isMaster'>) =>

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COMPOSER_LABEL,
   composerAction,
   composerDisabled,
+  composerLabels,
   keepIdAfter,
   type RecorderState,
   restoreText,
@@ -10,7 +10,8 @@ import {
   takeText,
   textToSend,
 } from '../lib/composer';
-import { MIC_UNAVAILABLE, type RecorderLike, type StreamLike, VoiceSession } from '../lib/voice';
+import { type RecorderLike, type StreamLike, VoiceSession } from '../lib/voice';
+import { pt } from './tr';
 
 // 10-chat-voice-deals S1: one primary button records, sends the voice note, sends text.
 
@@ -38,9 +39,9 @@ describe('composerAction (criterion 1)', () => {
   });
 
   it('labels the button', () => {
-    expect(COMPOSER_LABEL.record).toBe('Gravar áudio');
-    expect(COMPOSER_LABEL['send-voice']).toBe('Enviar');
-    expect(COMPOSER_LABEL.note).toBe('Salvar nota');
+    expect(composerLabels(pt).record).toBe('Gravar áudio');
+    expect(composerLabels(pt)['send-voice']).toBe('Enviar');
+    expect(composerLabels(pt).note).toBe('Salvar nota');
   });
 });
 
@@ -87,7 +88,7 @@ function setup(open?: () => Promise<StreamLike>) {
   const streams: FakeStream[] = [];
   const recorders: FakeRecorder[] = [];
   const sent: { size: number; to: string }[] = [];
-  const errors: (string | null)[] = [];
+  const errors: boolean[] = [];
   const s = new VoiceSession(
     {
       open:
@@ -179,7 +180,7 @@ describe('VoiceSession (criteria 3a, 4, 5, 7, 9, 9b)', () => {
   it('shows "Microfone indisponível" when the microphone is refused', async () => {
     const t = setup(() => Promise.reject(new Error('denied')));
     await t.s.start('conv-1');
-    expect(t.errors.at(-1)).toBe(MIC_UNAVAILABLE);
+    expect(t.errors.at(-1)).toBe(true);
     expect(t.s.state).toBe('idle');
   });
 });

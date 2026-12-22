@@ -3,18 +3,22 @@
 import { Switch } from '@superbaileys/ui';
 import { useState } from 'react';
 import { api } from '../../lib/client';
+import type { Locale } from '../../lib/i18n/locale';
 import type { Me } from '../../lib/types';
 import { TopBar } from '../chrome';
-import { ErrorLine, useRunner } from '../ui';
+import { useT } from '../i18n';
+import { ErrorLine, Hint, useRunner } from '../ui';
 import { Avatar } from '../visual';
 
 /** "Meu perfil" (05-accounts criterion 31). */
 export function Profile({ me: initial }: { me: Me }) {
+  const tr = useT();
   const [me, setMe] = useState(initial);
   const [done, setDone] = useState<string | null>(null);
   const nameRun = useRunner();
   const passRun = useRunner();
   const signRun = useRunner();
+  const localeRun = useRunner();
   const prefs = me.preferences;
   const [signature, setSignature] = useState(prefs?.signature ?? '');
 
@@ -26,7 +30,16 @@ export function Profile({ me: initial }: { me: Me }) {
     if (!r) return;
     setMe(r);
     setSignature(r.preferences?.signature ?? '');
-    setDone('Assinatura salva.');
+    setDone(tr('profile.signatureSaved'));
+  }
+
+  // 65-i18n-web criterion 3: the page is drawn again, so the server's part follows the choice too
+  async function saveLocale(locale: Locale | null) {
+    setDone(null);
+    const r = await localeRun.run(() =>
+      api<Me>('/me/preferences', { method: 'PATCH', body: { locale } }),
+    );
+    if (r) window.location.reload();
   }
 
   async function saveName(e: React.FormEvent<HTMLFormElement>) {
@@ -36,7 +49,7 @@ export function Profile({ me: initial }: { me: Me }) {
     const r = await nameRun.run(() => api<Me>('/me', { method: 'PATCH', body: { name } }));
     if (r) {
       setMe(r);
-      setDone('Nome salvo.');
+      setDone(tr('profile.nameSaved'));
     }
   }
 
@@ -57,7 +70,7 @@ export function Profile({ me: initial }: { me: Me }) {
     });
     if (ok) {
       form.reset();
-      setDone('Senha alterada. Suas outras sessões foram encerradas.');
+      setDone(tr('profile.passwordChangedYourOtherSessionsWere'));
     }
   }
 
@@ -68,7 +81,7 @@ export function Profile({ me: initial }: { me: Me }) {
         <div className="identity">
           <Avatar name={me.user.name} />
           <div>
-            <h1>Meu perfil</h1>
+            <h1>{tr('profile.myProfile')}</h1>
             <p className="muted">{me.user.email}</p>
           </div>
         </div>
@@ -77,21 +90,40 @@ export function Profile({ me: initial }: { me: Me }) {
             {done}
           </p>
         )}
-        <h2>Identidade</h2>
+        <h2>{tr('profile.identity')}</h2>
         <form className="inline" onSubmit={saveName}>
           <label>
-            Nome de exibição
+            {tr('profile.displayName')}
             <input name="name" defaultValue={me.user.name} required maxLength={80} />
           </label>
           <button type="submit" className="primary" disabled={nameRun.busy}>
-            Salvar nome
+            {tr('profile.saveName')}
           </button>
         </form>
         <ErrorLine error={nameRun.error} />
-        <h2>Assinatura</h2>
+        <h2>{tr('profile.language')}</h2>
+        <select
+          className="profile-language"
+          aria-label={tr('profile.language')}
+          aria-describedby="language-help"
+          value={prefs?.locale ?? ''}
+          disabled={localeRun.busy}
+          onChange={(e) => void saveLocale((e.target.value || null) as Locale | null)}
+        >
+          <option value="">{tr('profile.automatic')}</option>
+          <option value="en" lang="en">
+            {tr('profile.english')}
+          </option>
+          <option value="pt-BR" lang="pt-BR">
+            {tr('profile.portuguese')}
+          </option>
+        </select>
+        <Hint id="language-help">{tr('profile.automaticFollowsYourBrowser')}</Hint>
+        <ErrorLine error={localeRun.error} />
+        <h2>{tr('profile.signature')}</h2>
         <Switch
-          label="Assinar minhas mensagens"
-          description="O cliente vê quem está atendendo."
+          label={tr('profile.signMyMessages')}
+          description={tr('profile.theCustomerSeesWhoIsAnswering')}
           checked={!!prefs?.signMessages}
           busy={signRun.busy}
           onChange={(on) => void saveSignature({ signMessages: on })}
@@ -106,7 +138,7 @@ export function Profile({ me: initial }: { me: Me }) {
               }}
             >
               <label>
-                Como assinar
+                {tr('profile.howToSign')}
                 <input
                   name="signature"
                   value={signature}
@@ -116,21 +148,22 @@ export function Profile({ me: initial }: { me: Me }) {
                 />
               </label>
               <button type="submit" className="primary" disabled={signRun.busy}>
-                Salvar assinatura
+                {tr('profile.saveSignature')}
               </button>
             </form>
-            <figure className="signature-preview" aria-label="Como o cliente lê">
+            <figure className="signature-preview" aria-label={tr('profile.howTheCustomerReadsIt')}>
               <strong>{signature.trim() || me.user.name}:</strong>
               <br />
-              Olá! Como posso ajudar?
+
+              {tr('profile.helloHowCanIHelp')}
             </figure>
           </>
         )}
         <ErrorLine error={signRun.error} />
-        <h2>Senha</h2>
-        <form className="inline" onSubmit={savePassword}>
+        <h2>{tr('common.password')}</h2>
+        <form className="inline hinted" onSubmit={savePassword}>
           <label>
-            Senha atual
+            {tr('profile.currentPassword')}
             <input
               name="currentPassword"
               type="password"
@@ -139,17 +172,19 @@ export function Profile({ me: initial }: { me: Me }) {
             />
           </label>
           <label>
-            Nova senha (mínimo 12 caracteres)
+            {tr('profile.newPassword')}
             <input
               name="newPassword"
               type="password"
               required
               minLength={12}
               autoComplete="new-password"
+              aria-describedby="password-help"
             />
+            <Hint id="password-help">{tr('profile.atLeast12Characters')}</Hint>
           </label>
           <button type="submit" className="primary" disabled={passRun.busy}>
-            Alterar senha
+            {tr('profile.changePassword')}
           </button>
         </form>
         <ErrorLine error={passRun.error} />

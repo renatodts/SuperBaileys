@@ -1,72 +1,74 @@
 // Audio transcription in the panel (27-audio-transcription): texts of the bubble states and of
 // the api's refusals. Rules live in `@superbaileys/db` transcription.ts.
 
+import type { Translate } from './i18n';
+
 /** Why a transcript failed, as the bubble says it (criteria 5, 7-13, 16). */
-export function transcriptReasonText(reason: string | undefined): string {
+export function transcriptReasonText(tr: Translate, reason: string | undefined): string {
   switch (reason) {
     case 'unsupported_format':
-      return 'Formato de áudio não suportado.';
+      return tr('transcription.audioFormatNotSupported');
     case 'audio_too_long':
-      return 'Áudio longo demais (mais de 10 minutos ou 25 MB).';
+      return tr('transcription.audioTooLongOver10Minutes');
     case 'audio_budget_exhausted':
-      return 'O limite de minutos de transcrição deste mês acabou.';
+      return tr('transcription.thisMonthsTranscriptionMinutesAreUsed');
     case 'transcription_off':
-      return 'A transcrição foi desligada.';
+      return tr('transcription.transcriptionWasTurnedOff');
     case 'empty_transcript':
-      return 'Não foi encontrada fala no áudio.';
+      return tr('transcription.noSpeechWasFoundInThe');
     case 'stale':
-      return 'A transcrição demorou demais.';
+      return tr('transcription.theTranscriptionTookTooLong');
     case 'ai_auth':
     case 'ai_key_unreadable':
-      return 'A conexão de IA recusou a chave.';
+      return tr('transcription.theAiConnectionRefusedTheKey');
     case 'ai_model_not_found':
-      return 'O modelo de transcrição não foi encontrado nesta conexão.';
+      return tr('transcription.theTranscriptionModelWasntFoundIn');
     case 'ai_quota_exhausted':
-      return 'A cota gratuita do provedor acabou por hoje; tente amanhã.';
+      return tr('transcription.theProvidersFreeQuotaIsUsed');
     case 'ai_rate_limited':
-      return 'O provedor está limitando as chamadas; tente mais tarde.';
+      return tr('transcription.theProviderIsLimitingCallsTry');
     case 'ai_timeout':
-      return 'O provedor demorou demais para responder.';
+      return tr('transcription.theProviderTookTooLongTo');
     case 'ai_unreachable':
-      return 'Não foi possível falar com o provedor.';
+      return tr('transcription.couldntReachTheProvider');
     case 'media_not_stored':
-      return 'O arquivo do áudio não está disponível.';
+      return tr('transcription.theAudioFileIsntAvailable');
     default:
-      return 'O provedor recusou o áudio.';
+      return tr('transcription.theProviderRefusedTheAudio');
   }
 }
 
 /** Refusals of "Transcrever" and of the settings form (criteria 2, 23, 24). */
-export function transcriptionErrorText(code: string | undefined): string {
+export function transcriptionErrorText(tr: Translate, code: string | undefined): string {
   switch (code) {
     case 'transcript_busy':
-      return 'Este áudio já está sendo transcrito.';
+      return tr('transcription.thisAudioIsAlreadyBeingTranscribed');
     case 'transcript_done':
-      return 'Este áudio já foi transcrito.';
+      return tr('transcription.thisAudioHasAlreadyBeenTranscribed');
     case 'transcription_off':
-      return 'A transcrição de áudio está desligada para esta empresa.';
+      return tr('transcription.audioTranscriptionIsOffForThis');
     case 'not_audio':
-      return 'Só áudios podem ser transcritos.';
+      return tr('transcription.onlyAudioCanBeTranscribed');
     case 'media_not_stored':
-      return 'Baixe o áudio antes de transcrever.';
+      return tr('transcription.downloadTheAudioBeforeTranscribingIt');
     case 'audio_too_long':
-      return 'Áudio longo demais para transcrever (mais de 10 minutos ou 25 MB).';
+      return tr('transcription.audioTooLongToTranscribeOver');
     case 'audio_budget_exhausted':
-      return 'O limite de minutos de transcrição deste mês acabou.';
+      return tr('transcription.thisMonthsTranscriptionMinutesAreUsed');
     case 'model_required':
-      return 'Informe o modelo de transcrição.';
+      return tr('transcription.enterTheTranscriptionModel');
     case 'connection_required':
-      return 'Escolha uma conexão de IA.';
+      return tr('transcription.chooseAnAiConnection');
     case 'connection_not_found':
-      return 'Conexão de IA não encontrada.';
+      return tr('transcription.aiConnectionNotFound');
     case 'invalid_model':
-      return 'Modelo inválido.';
+      return tr('transcription.invalidModel');
     case 'forbidden':
-      return 'Você não tem permissão para isso.';
+      return tr('common.youDontHavePermissionToDo');
     case 'not_found':
-      return 'Não encontrado.';
+      return tr('transcription.notFound');
     default:
-      return 'Não foi possível concluir. Tente de novo.';
+      return tr('common.couldntFinishTryAgain');
   }
 }
 
