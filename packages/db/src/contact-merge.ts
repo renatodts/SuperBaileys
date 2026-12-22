@@ -24,7 +24,7 @@ import {
   waNumbers,
 } from './schema.js';
 
-// Merging two contacts of one person (59-contact-merge, AD-077). Everything of the other contact is
+// Merging two contacts of one person (60-contact-merge, AD-079). Everything of the other contact is
 // repointed before its row is deleted; a cascade never does the work.
 
 type Contact = typeof contacts.$inferSelect;

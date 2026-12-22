@@ -3,7 +3,7 @@ import type { Tx } from './client.js';
 import { phoneVariants } from './phone.js';
 import { contacts, contactWaIds, mergedRecords } from './schema.js';
 
-// What a merge left behind (59-contact-merge, AD-077): the other WhatsApp ids of a contact, and
+// What a merge left behind (60-contact-merge, AD-079): the other WhatsApp ids of a contact, and
 // where a removed contact or conversation went. Read by ingest, groups, webhooks and old links.
 
 /** The contacts that answer to these WhatsApp ids through a merge, by id. */

@@ -486,7 +486,66 @@ try {
         endReason,
       })),
     );
+    // 60-contact-merge: one customer as two contacts, for each viewport. Three days old, so the
+    // list order of the other specs stays.
+    const twins: Record<string, { contactA: string; contactB: string; conversationA: string }> = {};
+    for (const [i, project] of ['desktop', 'phone'].entries()) {
+      const name = `Clara Repetida ${project}`;
+      const phone = `554893618110${i}`;
+      const pair = await tx
+        .insert(schema.contacts)
+        .values([
+          { agencyId: agency.id, companyId: main.id, name, lid: `90000${i}@lid` },
+          {
+            agencyId: agency.id,
+            companyId: main.id,
+            name,
+            phone,
+            jid: `${phone}@s.whatsapp.net`,
+            customFields: { campo_7: 'Joinville' },
+          },
+        ])
+        .returning();
+      const at = new Date(Date.now() - 3 * 24 * 3_600_000 - i * 60_000);
+      const chats = await tx
+        .insert(schema.conversations)
+        .values(
+          pair.map((c) => ({
+            agencyId: agency.id,
+            companyId: main.id,
+            waNumberId: number.id,
+            contactId: c.id,
+            status: 'open' as const,
+            ownerType: 'user' as const,
+            ownerUserId: ana.id,
+            lastMessagePreview: 'Oi',
+            lastMessageAt: at,
+          })),
+        )
+        .returning();
+      await tx.insert(schema.messages).values(
+        chats.map((c, k) => ({
+          agencyId: agency.id,
+          companyId: main.id,
+          conversationId: c.id,
+          waNumberId: number.id,
+          waMessageId: `E2E-TWIN-${project}-${k}`,
+          direction: 'in' as const,
+          authorType: 'contact' as const,
+          kind: 'text' as const,
+          text: k === 0 ? 'Mensagem pelo id' : 'Mensagem pelo telefone',
+          waTimestamp: at,
+          createdAt: new Date(at.getTime() + k * 1000),
+        })),
+      );
+      twins[project] = {
+        contactA: pair[0]?.id as string,
+        contactB: pair[1]?.id as string,
+        conversationA: chats[0]?.id as string,
+      };
+    }
     return {
+      twins,
       manyDealsContactId: contact5.id,
       manyDealsConversationId: conversation5.id,
       audioConversationId: conversation4.id,

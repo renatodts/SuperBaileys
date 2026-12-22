@@ -22,7 +22,7 @@ import { ErrorLine, Modal } from '../ui';
 import { errorOf } from './tags';
 
 /**
- * Joining two contacts of one person (59-contact-merge criteria 1, 4, 24): pick the other one,
+ * Joining two contacts of one person (60-contact-merge criteria 1, 4, 24): pick the other one,
  * compare them, choose which stays and confirm.
  */
 export function MergeDialog({

@@ -224,7 +224,7 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     name: c.name,
     phone: c.phone,
     onWhatsApp: !!(c.jid || c.lid),
-    /** The phone is the number WhatsApp shows, so only its form can change (59 criterion 19). */
+    /** The phone is the number WhatsApp shows, so only its form can change (60 criterion 19). */
     phoneOfWhatsApp: jidDigits(c.jid) !== null,
     /** "Não usar bot" (11-bot criterion 30). */
     botDisabled: c.botDisabled,
@@ -274,13 +274,13 @@ export function cleanName(raw: string | null): string | null {
 
 export interface ContactPatch {
   name?: string | null;
-  /** As typed; null or '' clears it (59-contact-merge criteria 17-22). */
+  /** As typed; null or '' clears it (60-contact-merge criteria 17-22). */
   phone?: string | null;
   /** Field key -> new value; null or '' removes it (criterion 26). */
   fields?: Record<string, unknown>;
 }
 
-/** The phone to store on this contact (59-contact-merge criteria 17-20). */
+/** The phone to store on this contact (60-contact-merge criteria 17-20). */
 async function newPhone(
   tx: Tx,
   c: typeof contacts.$inferSelect,
@@ -409,7 +409,7 @@ export async function contactActivity(
 ): Promise<{ items: ActivityItem[]; nextCursor: string | null }> {
   const { c } = await loadContact(tx, id);
   assertMember(actor, c.companyId);
-  // with the activity of the contacts merged into it (59-contact-merge criterion 10)
+  // with the activity of the contacts merged into it (60-contact-merge criterion 10)
   const merged = await tx
     .select({ id: mergedRecords.oldId })
     .from(mergedRecords)

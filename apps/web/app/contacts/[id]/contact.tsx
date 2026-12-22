@@ -31,7 +31,7 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
       setFailed(false);
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
-        // merged into another contact (59-contact-merge criterion 11)
+        // merged into another contact (60-contact-merge criterion 11)
         const to = err.body.movedTo;
         if (typeof to === 'string') window.location.replace(`/contacts/${to}`);
         else setMissing(true);

@@ -18,7 +18,7 @@ describe('panel wording (03-inbox)', () => {
       'Ana transferiu para Bruno',
     );
     expect(eventText({ event: 'release', actorName: 'Ana' })).toBe('Ana devolveu para a fila');
-    // 59-contact-merge criterion 11
+    // 60-contact-merge criterion 11
     expect(eventText({ event: 'join', actorName: 'Ana' })).toBe(
       'Ana juntou outra conversa deste cliente',
     );

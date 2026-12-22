@@ -640,7 +640,7 @@ async function finish(
 /**
  * The person of a phone in the CRM. A contact whose WhatsApp id is another number's is not them,
  * nor one known only by LID, whose phone somebody typed, unless a merge made that phone an id
- * (59-contact-merge criterion 21).
+ * (60-contact-merge criterion 21).
  */
 async function contactOfPhone(tx: Tx, companyId: string, phone: string) {
   const forms = phoneVariants(phone);

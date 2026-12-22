@@ -1,4 +1,4 @@
-// 59-contact-merge: joining two contacts of one person, likely duplicates, and correcting a phone.
+// 60-contact-merge: joining two contacts of one person, likely duplicates, and correcting a phone.
 
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, isNull } from 'drizzle-orm';

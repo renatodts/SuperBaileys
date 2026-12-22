@@ -576,7 +576,7 @@ export const contactTags = pgTable(
 );
 
 /**
- * Other WhatsApp ids a contact answers to after a merge (59-contact-merge door 1, AD-077): the
+ * Other WhatsApp ids a contact answers to after a merge (60-contact-merge door 1, AD-079): the
  * losing `jid`/`lid` of a joined contact. `seen` is false for an id made from the phone an admin
  * joined to a LID-only contact, which WhatsApp never showed for that person.
  */

@@ -57,7 +57,7 @@ export interface ContactDetail extends ContactItem {
   definitions: FieldDef[];
   canManage: boolean;
   canDelete: boolean;
-  /** The phone is the number WhatsApp shows (59-contact-merge criterion 19). */
+  /** The phone is the number WhatsApp shows (60-contact-merge criterion 19). */
   phoneOfWhatsApp: boolean;
   conversations: ContactConversation[];
 }
@@ -136,7 +136,7 @@ export function fieldValueLabel(def: FieldDef, value: unknown): string {
 
 const q = (v: unknown) => `'${v === null || v === undefined || v === '' ? '' : String(v)}'`;
 
-// Merging two contacts (59-contact-merge): what the api answers, in words.
+// Merging two contacts (60-contact-merge): what the api answers, in words.
 
 export interface MergeSide {
   id: string;
@@ -195,7 +195,7 @@ export function activityText(a: ActivityItem): string {
       if (changes.length === 0) return `${a.actorName} alterou o contato`;
       return changes
         .map((c) =>
-          // 59-contact-merge criterion 17: a phone reads as one
+          // 60-contact-merge criterion 17: a phone reads as one
           c.field === 'Telefone'
             ? {
                 ...c,
@@ -223,7 +223,7 @@ export function activityText(a: ActivityItem): string {
         : `${a.actorName} atualizou o contato por CSV`;
     case 'contact.create':
       return `${a.actorName} criou o contato`;
-    // 59-contact-merge criterion 10
+    // 60-contact-merge criterion 10
     case 'contact.merge': {
       const other = d.other as { name?: string | null; phone?: string | null } | undefined;
       const lost = Array.isArray(d.lost) ? (d.lost as MergePreview['lost']) : [];
@@ -264,7 +264,7 @@ export function crmErrorText(code: string | undefined, body?: Record<string, unk
       return 'Telefone inválido.';
     case 'contact_exists':
       return 'Já existe um contato com esse telefone nesta empresa.';
-    // 59-contact-merge
+    // 60-contact-merge
     case 'phone_of_whatsapp':
       return 'O número deste contato vem do WhatsApp e não pode ser trocado por outro.';
     case 'different_people':

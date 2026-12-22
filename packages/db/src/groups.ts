@@ -347,7 +347,7 @@ export async function nameBook(
     if (c.jid) contactBy.set(c.jid, c);
     if (c.lid) contactBy.set(c.lid, c);
   }
-  // the ids a merge left beside the contact (59-contact-merge criterion 23)
+  // the ids a merge left beside the contact (60-contact-merge criterion 23)
   for (const w of g ? await contactsByWaIds(tx, g.companyId, list) : []) {
     if (!contactBy.has(w.waId)) contactBy.set(w.waId, w.contact);
   }
