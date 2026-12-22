@@ -260,6 +260,18 @@ describe('conversations left behind (21)', () => {
   });
 });
 
+it('a text left behind keeps the id of its failed send, and a new send clears the reason', async () => {
+  const { box } = setup([refused(409, 'not_owner')]);
+  box.add('c', 'Bia', [JPG], null);
+  await box.start('c', 'Bia', none);
+  expect(box.get('c')?.error).not.toBeNull();
+  box.clearError('c');
+  expect(box.get('c')).toMatchObject({ error: null });
+  const retry = { text: 'oi', clientMessageId: 'old' };
+  box.keepText('c', 'oi', [], retry);
+  expect(box.takeReturned('c')).toMatchObject({ text: 'oi', retry });
+});
+
 it('puts a returned text on its own line', () => {
   expect(inFront('a', 'b')).toBe('a\nb');
   expect(inFront('a ', 'b')).toBe('a b');

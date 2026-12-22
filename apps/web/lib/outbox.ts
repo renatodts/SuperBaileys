@@ -157,6 +157,11 @@ export class Outbox<Q> {
     if (this.drafts.get(id)?.unseen) this.set(id, { unseen: false });
   }
 
+  /** Another message is being sent: the reason of the last stop is old news. */
+  clearError(id: string): void {
+    if (this.drafts.get(id)?.error) this.set(id, { error: null });
+  }
+
   /** What the composer must take back, once. */
   takeReturned(id: string): Returned<Q> | null {
     const back = this.drafts.get(id)?.returned ?? null;
@@ -165,7 +170,12 @@ export class Outbox<Q> {
   }
 
   /** Text typed beside files or a running batch, kept when the conversation is left. */
-  keepText(id: string, text: string, picks: PickedMention[]): void {
+  keepText(
+    id: string,
+    text: string,
+    picks: PickedMention[],
+    retry: Returned<Q>['retry'] = null,
+  ): void {
     const d = this.drafts.get(id);
     if (!d || !text || (!d.sending && d.files.length === 0)) return;
     const r = d.returned;
@@ -174,7 +184,7 @@ export class Outbox<Q> {
         text: inFront(r?.text ?? '', text),
         picks: [...(r?.picks ?? []), ...picks],
         quote: r?.quote ?? null,
-        retry: r?.retry ?? null,
+        retry: r?.retry ?? retry,
       },
     });
   }

@@ -865,6 +865,24 @@ describe('59-inbox-media-v2: video and stickers (criteria 7-9)', () => {
     expect(streams.find((x) => x.codec_type === 'audio')).toMatchObject({ codec_name: 'aac' });
   });
 
+  it('with the real ffmpeg: H.264 inside an AVI is converted, so its frames play in order (7)', async () => {
+    const h264 = ['-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-bf', '2'];
+    const avi = make('avi', ...picture('1600x900'), ...h264);
+    // converted, not repackaged: only then the longer side comes down
+    expect(probe((await real.toVideo(avi)).data)[0]).toMatchObject({ width: 1280 });
+  });
+
+  it('a webp header without a picture is not a ready sticker (9)', () => {
+    const b = Buffer.alloc(200);
+    b.write('RIFF', 0, 'latin1');
+    b.writeUInt32LE(192, 4);
+    b.write('WEBPVP8X', 8, 'latin1');
+    b.writeUInt32LE(10, 16);
+    b.writeUIntLE(511, 24, 3);
+    b.writeUIntLE(511, 27, 3);
+    expect(isReadySticker(b)).toBe(false);
+  });
+
   it('with the real ffmpeg: a picture becomes a 512x512 sticker under 100 KB; one that fits is untouched', async () => {
     const noisy = make(
       'png',

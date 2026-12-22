@@ -58,6 +58,7 @@ import {
   mentionSegments,
   type PickedMention,
   participantsLabel,
+  picksIn,
 } from '../lib/groups';
 import {
   type Draft,
@@ -933,7 +934,15 @@ function Chat({
   // leaving with files here keeps the text typed beside them
   const typed = useRef('');
   typed.current = noteMode ? '' : text;
-  useEffect(() => () => outbox.keepText(id, typed.current, picked.current), [outbox, id]);
+  useEffect(
+    () => () => {
+      const failed = failedText.current;
+      const retry =
+        failed === null ? null : { text: failed, clientMessageId: sendIds.current.text(true) };
+      outbox.keepText(id, typed.current, picked.current, retry);
+    },
+    [outbox, id],
+  );
 
   /** Adds files that were picked, pasted or dropped, or says why not (criteria 12, 17, 18). */
   function attach(list: File[], folders = 0) {
@@ -983,6 +992,7 @@ function Chat({
   async function sendVoiceNote(blob: Blob, to: string): Promise<void> {
     // its own id, never a failed text's (32: 5)
     const clientMessageId = sendIds.current.file(blob);
+    outbox.clearError(id);
     sending.current = true;
     setBusy(true);
     setError(null);
@@ -1154,12 +1164,13 @@ function Chat({
         : { text: posted, mentions: [], mentionAll: false }),
     });
     const whole = text.trim() ? words(text, text.trim()) : null;
+    const pick = takeText(text, failedText.current);
     let caption: Words | null = null;
     let own: OwnText | null = null;
     let rest = whole ? '' : text;
-    if (whole && outbox.carriesText(id, whole.text)) caption = whole;
+    // a text whose answer was lost may be with the customer already: it only goes again as itself
+    if (whole && !pick.retry && outbox.carriesText(id, whole.text)) caption = whole;
     else if (whole) {
-      const pick = takeText(text, failedText.current);
       rest = pick.rest;
       own = {
         ...words(pick.taken, pick.posted),
@@ -1170,7 +1181,7 @@ function Chat({
     }
     if (whole) {
       // the batch holds the text and its id from here; what does not go comes back with them
-      picked.current = [];
+      picked.current = picksIn(rest, picked.current);
       failedText.current = null;
       sendIds.current.textDone(false);
     }
@@ -1191,6 +1202,7 @@ function Chat({
     failedText.current = null;
     const posted = pick.posted;
     const sentPicks = picked.current;
+    outbox.clearError(id);
     const encoded =
       isGroup && !noteMode
         ? encodeMentions(posted, sentPicks)
@@ -1214,7 +1226,10 @@ function Chat({
         },
       });
       // mentions picked while the request ran belong to the next message
-      picked.current = picked.current.filter((m) => !sentPicks.includes(m));
+      picked.current = [
+        ...picksIn(pick.rest, sentPicks),
+        ...picked.current.filter((m) => !sentPicks.includes(m)),
+      ];
       setReplyTo(null);
       sendIds.current.textDone(false);
       onChanged();
@@ -1768,8 +1783,8 @@ function Chat({
             files={files}
             disabled={running}
             onSendAs={(key, as) => {
+              // focus stays on the choice: the arrow keys change it one step at a time
               outbox.setAs(id, key, as);
-              focusBox();
             }}
             onRemove={(key) => {
               setError(null);

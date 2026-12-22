@@ -351,7 +351,7 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
 14. Files: from the panel send a photo, a video recorded on an iPhone (`.mov`) and a picture as a
     sticker, in one press with a text. On the other phone the video plays and shows a picture before
     it plays, the sticker shows as a sticker, and the text is the photo's caption. Then disconnect
-    the number, send it a photo from the other phone, delete nothing, connect it again: if the photo
+    the number, send it a photo from the other phone and connect it again: if the photo
     shows as unavailable, press the button to download it with WhatsApp open on the business phone.
     Report whether the video played and whether the photo came back.
 

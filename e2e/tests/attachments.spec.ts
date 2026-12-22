@@ -181,6 +181,36 @@ test('a file whose answer was lost is frozen and goes again as it was (15)', asy
   expect(api.sent[1]?.toString()).toBe(api.sent[0]?.toString());
 });
 
+test('a text that failed goes again as itself beside a photo, and a frozen file gives its caption back (13, 15)', async ({
+  page,
+}) => {
+  await openChat(page);
+  const api = await answerUploads(page, [{ status: 202 }, { status: 502 }]);
+  const texts: string[] = [];
+  await page.route(`**/api/conversations/${s.conversationId}/messages`, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    texts.push((route.request().postDataJSON() as { clientMessageId: string }).clientMessageId);
+    return route.fulfill({ status: texts.length === 1 ? 502 : 200, body: '{}' });
+  });
+  await box(page).fill('oi');
+  await send(page).click();
+  await expect(page.locator('.composer [role="alert"]')).toBeVisible();
+  await input(page).setInputFiles([png('a.png')]);
+  await send(page).click();
+  await expect.poll(() => texts.length).toBe(2);
+  expect(texts[1]).toBe(texts[0]);
+  expect(api.sent[0]?.get('caption')).toBeNull();
+  await expect(list(page)).toHaveCount(0);
+
+  await input(page).setInputFiles([png('b.png')]);
+  await box(page).fill('legenda');
+  await send(page).click();
+  await expect(list(page)).toContainText('Legenda: legenda');
+  await box(page).fill('depois');
+  await page.getByRole('button', { name: 'Remover b.png' }).click();
+  await expect(box(page)).toHaveValue('legenda\ndepois');
+});
+
 test('paste attaches files, but text with its formatting stays text (17)', async ({ page }) => {
   await openChat(page);
   await box(page).click();
