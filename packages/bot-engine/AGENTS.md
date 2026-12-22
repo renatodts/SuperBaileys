@@ -13,6 +13,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 - `src/deal.ts` - the deal step: its rules, the deal its fields make, the money parser, the AI fill's prompt and answer (AD-073); `pickPlace`, the funnel and stage a bot's deal lands in (AD-082)
 - `src/hours.ts` - business hours in the agent's time zone
 - `src/ai.ts` - prompt, one tool per route (`route_<name>`), reading the model's answer
+- `src/photos.ts` - which photos of a conversation the model sees (AD-096)
 - `src/builder.ts` - the bot builder: prompt with aliases, its tools, merging a proposal, the preview (AD-065)
 - `src/follow-up.ts` - which answers announce an action, the notices, the text that leaves the turn (AD-071)
 - `src/tools.ts` - tool catalog, pure tools (date and time, calculator), executor
