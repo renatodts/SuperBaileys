@@ -118,6 +118,7 @@ export const inbox: Record<keyof typeof en, string> = {
   transferToTheQueue: 'Transferir para a fila',
   internalNote2: 'Nota interna ·',
   sentFromThePhone: 'Enviada pelo celular',
+  automaticReply: 'Resposta automática do WhatsApp',
   edited: 'editada',
   transcribing: 'Transcrevendo…',
   seeMore: 'Ver mais',

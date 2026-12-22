@@ -433,6 +433,21 @@ describe('S2: who may call, and follow-ups', () => {
     expect((await conv()).c.status).toBe('waiting');
   });
 
+  it('an automatic reply answers no call from before the run (67, criterion 4)', async () => {
+    await setup(flowId, { participantMode: 'only', participants: [ANA] });
+    const ago = (s: number) => Math.floor(Date.now() / 1000) - s;
+    await say('@loja socorro', { mentionsMe: true, ...bruno, timestamp: ago(20) });
+    await say('Obrigado pelo contato!', {
+      fromMe: true,
+      automatic: true,
+      sender: { jid: OWN_PN },
+      timestamp: ago(10),
+    });
+    await say('@loja', { mentionsMe: true });
+    await say('12345');
+    expect((await conv()).c.status).toBe('waiting');
+  });
+
   it('a call left waiting by one run stays waiting after the next run (criterion 20, F1)', async () => {
     await setup(flowId, { keywords: ['preço'] });
     await say('@loja', { mentionsMe: true });
@@ -615,6 +630,16 @@ describe('S3: limits and human priority', () => {
     const { c: after } = await conv();
     expect(after).toMatchObject({ status: 'waiting', ownerType: 'none', botHold: false });
     expect((await runs(c.id))[0]?.endReason).toBe('human');
+  });
+
+  it('an automatic reply neither ends a run nor keeps one out (67, criteria 3, 4)', async () => {
+    const c = await setup();
+    const auto = { fromMe: true, automatic: true, sender: { jid: OWN_PN } };
+    await say('Obrigado pelo contato!', auto);
+    expect((await say('@loja', { mentionsMe: true })).out.sends).toHaveLength(1);
+    await say('Obrigado pelo contato!', auto);
+    expect((await runs(c.id))[0]?.endedAt).toBeNull();
+    expect((await conv()).c.ownerType).toBe('bot');
   });
 
   it('left the group or only admins write: no run (criterion 19)', async () => {

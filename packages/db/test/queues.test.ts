@@ -619,6 +619,18 @@ describe('the bot and the phone (criteria 13, 21)', () => {
     await customer(1);
     expect((await sweep()).assigned).toBe(1);
   });
+
+  it('an automatic reply is not an answer, and hides no answer before it (67, criterion 4)', async () => {
+    const q = await queue();
+    await feed(id.nx, q.id);
+    await customer(1);
+    await customer(1, { fromMe: true, automatic: true });
+    expect((await sweep()).assigned).toBe(1);
+    await customer(2);
+    await customer(2, { fromMe: true });
+    await customer(2, { fromMe: true, automatic: true });
+    expect((await sweep()).assigned).toBe(0);
+  });
 });
 
 describe('not opened in 5 minutes (criterion 20)', () => {
