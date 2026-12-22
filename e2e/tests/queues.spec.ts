@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { chatAction, E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
-// 58-inbox-queues in the browser: queues in Team, a number's queue, the inbox filter, moving a
+// 58-inbox-queues in the browser: queues in Settings, a number's queue, the inbox filter, moving a
 // conversation, and the switch of round-robin. The round-robin itself runs in the worker, which
 // the suite does not start: `packages/db/test/queues.test.ts` covers it.
 
@@ -44,8 +44,8 @@ test('an admin creates, edits and deletes a queue; a number feeds it (1, 3, 4)',
   page,
 }, info) => {
   await login(page);
-  await page.goto('/team?tab=queues');
-  const area = page.getByRole('region', { name: 'Filas da empresa' });
+  await page.goto('/settings/service?tab=queues');
+  const area = page.getByRole('main');
   await area.getByRole('combobox', { name: 'Empresa' }).selectOption(s.companyId);
   const name = `Vendas ${info.project.name} ${info.retry}`;
   await area.getByRole('button', { name: 'Nova fila' }).click();
@@ -83,10 +83,11 @@ test('an admin creates, edits and deletes a queue; a number feeds it (1, 3, 4)',
   await noSideScroll(page);
   await page.screenshot({ path: info.outputPath('queues-numbers.png') });
 
-  await page.goto('/team?tab=queues');
+  await page.goto('/settings/service?tab=queues');
   await expect(row).toBeVisible();
-  await row.getByRole('button', { name: 'Excluir' }).click();
-  await page.getByRole('dialog', { name: 'Excluir' }).locator('button.danger').click();
+  await row.getByRole('button', { name: `Editar ${name}` }).click();
+  await edit.getByRole('button', { name: 'Excluir' }).click();
+  await page.getByRole('dialog', { name: 'Excluir', exact: true }).locator('button.danger').click();
   await expect(row).toHaveCount(0);
   await page.goto('/numbers');
   await expect(page.getByRole('link', { name: 'Criar fila' }).first()).toBeVisible();
@@ -241,14 +242,18 @@ test('a flow sends customers to a queue: block, AI chat, "Testar" and the deleti
     await expect(tester).toContainText(`transferiu para a fila ${queue}`);
     await page.screenshot({ path: info.outputPath('flow-queue-tester.png') });
 
-    await page.goto('/team?tab=queues');
-    const area = page.getByRole('region', { name: 'Filas da empresa' });
+    await page.goto('/settings/service?tab=queues');
+    const area = page.getByRole('main');
     await area.getByRole('combobox', { name: 'Empresa' }).selectOption(s.companyId);
     await area
       .getByRole('row', { name: new RegExp(queue) })
+      .getByRole('button', { name: `Editar ${queue}` })
+      .click();
+    await page
+      .getByRole('dialog', { name: `Editar ${queue}` })
       .getByRole('button', { name: 'Excluir' })
       .click();
-    const ask = page.getByRole('dialog', { name: 'Excluir' });
+    const ask = page.getByRole('dialog', { name: 'Excluir', exact: true });
     await expect(ask).toContainText(`Fluxos que enviam clientes para cá: Fila ${tag}.`);
     await page.screenshot({ path: info.outputPath('flow-queue-delete.png') });
     await ask.locator('button.danger').click();
@@ -280,11 +285,10 @@ test('a queue has its own bot, and every screen says that it answers (75-queue-b
   const bot = ((await made.json()) as { id: string }).id;
   let fed: string | undefined;
   try {
-    await page.goto('/team?tab=queues');
-    const area = page.getByRole('region', { name: 'Filas da empresa' });
+    await page.goto('/settings/service?tab=queues');
+    const area = page.getByRole('main');
     await area.getByRole('combobox', { name: 'Empresa' }).selectOption(s.companyId);
     const row = area.getByRole('row', { name: new RegExp(queue) });
-    await expect(row).toContainText('Sem bot');
     await row.getByRole('button', { name: `Editar ${queue}` }).click();
     const edit = page.getByRole('dialog', { name: `Editar ${queue}` });
     await edit.getByRole('combobox', { name: 'Bot' }).selectOption({ label: name });
@@ -294,7 +298,7 @@ test('a queue has its own bot, and every screen says that it answers (75-queue-b
     await page.screenshot({ path: info.outputPath('queue-bot-form.png') });
     await edit.getByRole('button', { name: 'Salvar' }).click();
     await expect(edit).toBeHidden();
-    await expect(row.getByRole('link', { name })).toBeVisible();
+    await expect(row).toContainText(name);
     await expect(row).toContainText('Inativo');
     await noSideScroll(page);
     await page.screenshot({ path: info.outputPath('queue-bot-list.png') });

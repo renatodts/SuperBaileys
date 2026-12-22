@@ -57,7 +57,7 @@ export function TopBar({
   current,
 }: {
   me: Me;
-  current: 'inbox' | 'contacts' | 'sales' | 'numbers' | 'bots' | 'team' | 'admin' | 'profile';
+  current: 'inbox' | 'contacts' | 'sales' | 'numbers' | 'bots' | 'settings' | 'profile';
 }) {
   const tr = useT();
   const brand = useBrand();
@@ -129,8 +129,8 @@ export function TopBar({
       <div className="account">
         <a
           className="who"
-          href="/profile"
-          title={tr('shell.myProfile')}
+          href="/settings/profile"
+          title={tr('settings.myProfile')}
           aria-current={current === 'profile' ? 'page' : undefined}
         >
           <Avatar name={me.user.name} />

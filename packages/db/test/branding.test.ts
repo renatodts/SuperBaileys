@@ -157,7 +157,7 @@ describe('brand settings by masters (criteria 3, 6, 7, 9, 11)', () => {
       color: '#12805c',
       logoUrl: null,
       domain: null,
-      inherited: { appName: DEFAULT_APP_NAME, color: DEFAULT_COLOR },
+      inherited: { appName: DEFAULT_APP_NAME, color: DEFAULT_COLOR, logoUrl: null },
     });
     const [b] = await owner.db.select().from(agencies).where(eq(agencies.id, id.b));
     expect(b?.branding).toEqual({});

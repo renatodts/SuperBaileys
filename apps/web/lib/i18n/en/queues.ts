@@ -30,18 +30,12 @@ export const queues = {
   editQueue: 'Edit {queue}',
   editShortcut: 'Edit /{shortcut}',
   deleteTheReplyShortcut: 'Delete the reply /{shortcut}?',
-  separateConversationsByDepartmentChooseThe:
-    'Separate conversations by department. Choose the queue of each number in',
   couldntLoadTheQueues: "Couldn't load the queues.",
-  loadingQueues: 'Loading queues…',
   noQueuesYet: 'No queues yet.',
   distribution: 'Distribution',
   limitOfOpenConversationsPerPerson: 'Limit of open conversations per person',
-  readyMadeTextsForTheTeam:
-    'Ready-made texts for the team to use in conversations, by typing / in the message box.',
   newReply: 'New reply',
   couldntLoadTheQuickReplies: "Couldn't load the quick replies.",
-  loadingQuickReplies: 'Loading quick replies…',
   noQuickRepliesYet: 'No quick replies yet.',
   shortcut: 'Shortcut',
   useNomeForTheCustomersName:

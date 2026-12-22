@@ -25,9 +25,6 @@ export const admin = {
   companies: 'Companies',
   users: 'Users',
   noLimit: 'No limit',
-  agencies: 'Agencies',
-  ai: 'AI',
-  domain: 'Domain',
   editAgency: 'Edit agency',
   agencySaved: 'Agency saved.',
   agencyCreated: 'Agency created.',
@@ -39,7 +36,7 @@ export const admin = {
   createAgency: 'Create agency',
   iWillBeTheMasterOf: 'I will be the master of this agency',
   eGPanelYouragencyComThe:
-    'E.g. panel.youragency.com. The agency master can also register the domain and follow its DNS in Team › Brand.',
+    'E.g. panel.youragency.com. The agency master can also register the domain and follow its DNS in Settings › Brand and domain.',
   eGPanelYouragencyComAfter:
     'E.g. panel.youragency.com. After saving, follow the installation guide to point the DNS and turn on HTTPS.',
   newMasterLink: 'New master link',
@@ -48,12 +45,9 @@ export const admin = {
   findPerson: 'Find person',
   endsInKeyhint: 'ends in {keyHint}',
   editA: 'Edit {a}',
-  editCurrent: 'Edit {current}',
-  agencyA: 'Agency {a}',
   blockAThePeopleInThe:
     'Block {a}? The people in the agency lose access and the WhatsApp numbers are paused until you unblock it.',
   couldntLoadTheAiSettings: "Couldn't load the AI settings.",
-  availableToTheAiAgentsOf: 'Available to the AI agents of every agency.',
   withoutAProviderTheWebSearch:
     'Without a provider, the "Web search" tool is unavailable to everyone. Tavily has a free plan of 1,000 searches a month; SearXNG is installed by you and costs nothing.',
   provider: 'Provider',
@@ -64,16 +58,9 @@ export const admin = {
   searchesADayPerCompany: 'Searches a day per company',
   searchesAMonthInTheInstallation: 'Searches a month in the installation',
   noResults: 'No results.',
-  everyCompanySeesTheseSkillsOn:
-    'Every company sees these skills on the page of its AI agents and chooses whether to use them.',
   newSkill: 'New skill',
   noGlobalSkillsYet: 'No global skills yet.',
-  everyAgencySeesTheseServersAnd:
-    'Every agency sees these servers and their tools, without the address or the headers, and can hide them. When you test an agent, global tools are only simulated.',
   couldntLoadTheGlobalMcpServers: "Couldn't load the global MCP servers.",
-  platformAdministration: 'Platform administration',
-  addAgency: 'Add agency',
-  loadingAgencies: 'Loading agencies…',
   couldntLoadTheAgencies: "Couldn't load the agencies.",
   noAgenciesYet: 'No agencies yet',
   identifier: 'Identifier',

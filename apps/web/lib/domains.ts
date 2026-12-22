@@ -1,4 +1,4 @@
-// An agency's own domain in Team > Branding (52-agency-domains). Pure, so the tests reach it.
+// An own domain in Settings > Brand and domain (52-agency-domains). Pure, so the tests reach it.
 
 import type { Translate } from './i18n';
 

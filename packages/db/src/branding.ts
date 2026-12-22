@@ -41,7 +41,7 @@ export interface BrandingSettings {
   logoUrl: string | null;
   domain: string | null;
   /** What shows where nothing is set. */
-  inherited: { appName: string; color: string };
+  inherited: { appName: string; color: string; logoUrl: string | null };
 }
 
 /** Whose brand and domain: a company's, or the agency's when null (AD-100). */
@@ -412,6 +412,7 @@ function settingsOf(p: PanelRecord): BrandingSettings {
     inherited: {
       appName: (p.companyId && b.logo ? p.companyName : agency.appName) ?? DEFAULT_APP_NAME,
       color: agency.color ?? DEFAULT_COLOR,
+      logoUrl: p.companyId ? logoUrl(p.agencyId, null, agency.logo) : null,
     },
   };
 }

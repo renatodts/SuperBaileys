@@ -28,9 +28,6 @@ export const admin: Record<keyof typeof en, string> = {
   companies: 'Empresas',
   users: 'Usuários',
   noLimit: 'Sem limite',
-  agencies: 'Agências',
-  ai: 'IA',
-  domain: 'Domínio',
   editAgency: 'Editar agência',
   agencySaved: 'Agência salva.',
   agencyCreated: 'Agência criada.',
@@ -42,7 +39,7 @@ export const admin: Record<keyof typeof en, string> = {
   createAgency: 'Criar agência',
   iWillBeTheMasterOf: 'Eu serei o master desta agência',
   eGPanelYouragencyComThe:
-    'Ex.: painel.suaagencia.com.br. O master da agência também pode cadastrar o domínio e acompanhar o DNS em Equipe › Marca.',
+    'Ex.: painel.suaagencia.com.br. O master da agência também pode cadastrar o domínio e acompanhar o DNS em Configurações › Marca e domínio.',
   eGPanelYouragencyComAfter:
     'Ex.: painel.suaagencia.com.br. Depois de salvar, siga o guia de instalação para apontar o DNS e ativar o HTTPS.',
   newMasterLink: 'Novo link de master',
@@ -51,12 +48,9 @@ export const admin: Record<keyof typeof en, string> = {
   findPerson: 'Buscar pessoa',
   endsInKeyhint: 'termina em {keyHint}',
   editA: 'Editar {a}',
-  editCurrent: 'Editar {current}',
-  agencyA: 'Agência {a}',
   blockAThePeopleInThe:
     'Bloquear {a}? As pessoas da agência perdem o acesso e os números de WhatsApp ficam pausados até o desbloqueio.',
   couldntLoadTheAiSettings: 'Não foi possível carregar as configurações de IA.',
-  availableToTheAiAgentsOf: 'Disponíveis para os agentes de IA de todas as agências.',
   withoutAProviderTheWebSearch:
     'Sem provedor, a ferramenta "Busca na web" fica indisponível para todos. O Tavily tem plano grátis de 1.000 buscas por mês; o SearXNG é instalado por você e não custa nada.',
   provider: 'Provedor',
@@ -67,16 +61,9 @@ export const admin: Record<keyof typeof en, string> = {
   searchesADayPerCompany: 'Buscas por dia por empresa',
   searchesAMonthInTheInstallation: 'Buscas por mês na instalação',
   noResults: 'Nenhum resultado.',
-  everyCompanySeesTheseSkillsOn:
-    'Toda empresa vê estas skills na página dos seus agentes de IA e escolhe se usa.',
   newSkill: 'Nova skill',
   noGlobalSkillsYet: 'Nenhuma skill global ainda.',
-  everyAgencySeesTheseServersAnd:
-    'Toda agência vê estes servidores e suas ferramentas, sem o endereço nem os cabeçalhos, e pode escondê-los. No "Testar" dos agentes as ferramentas globais só são simuladas.',
   couldntLoadTheGlobalMcpServers: 'Não foi possível carregar os servidores MCP globais.',
-  platformAdministration: 'Administração da plataforma',
-  addAgency: 'Adicionar agência',
-  loadingAgencies: 'Carregando agências…',
   couldntLoadTheAgencies: 'Não foi possível carregar as agências.',
   noAgenciesYet: 'Nenhuma agência ainda',
   identifier: 'Identificador',

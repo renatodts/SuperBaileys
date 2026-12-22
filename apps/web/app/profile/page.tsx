@@ -1,9 +1,6 @@
-import { requireMe } from '../../lib/server';
-import { Profile } from './profile';
+import { redirect } from 'next/navigation';
 
-export const dynamic = 'force-dynamic';
-
-export default async function ProfilePage() {
-  const me = await requireMe();
-  return <Profile me={me} />;
+/** The old address of the person's own settings (82-settings-page criterion 4). */
+export default function ProfilePage() {
+  redirect('/settings/profile');
 }

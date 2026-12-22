@@ -17,8 +17,8 @@ const PAGES = [
   '/bots/credentials',
   '/bots/reports',
   '/bots/transcription',
-  '/team?tab=queues',
-  '/team?tab=quick-replies',
+  '/settings/service?tab=queues',
+  '/settings/service?tab=quick-replies',
 ];
 
 test('a master of an agency with no company is told to create one', async ({ page }) => {
@@ -36,13 +36,15 @@ test('a master of an agency with no company is told to create one', async ({ pag
 
   await page.goto('/sales');
   await page.getByRole('link', { name: 'Ir para Empresas' }).click();
-  await page.getByRole('button', { name: 'Adicionar empresa' }).click();
+  await page.getByRole('button', { name: 'Nova empresa' }).click();
   const dialog = page.getByRole('dialog', { name: 'Nova empresa' });
   await dialog.getByLabel('Nome da empresa').fill(`Primeira ${test.info().project.name}`);
   await dialog.getByRole('button', { name: 'Criar empresa' }).click();
   await expect(dialog).toHaveCount(0);
-  // the other tabs know the new company without a reload
-  await page.getByRole('button', { name: 'Filas' }).click();
+  await expect(
+    page.getByRole('row', { name: `Primeira ${test.info().project.name}` }),
+  ).toBeVisible();
+  await page.goto('/settings/service');
   await expect(page.getByText('Nenhuma fila ainda')).toBeVisible();
   await page.goto('/sales');
   await expect(page.getByText('Negociação')).toBeVisible();

@@ -37,7 +37,7 @@ export function NoCompany() {
     <div className="empty">
       <strong>{tr('team.noActiveCompany')}</strong>
       <p>{tr('team.createOrUnarchiveACompany')}</p>
-      <a href="/team">{tr('team.goToCompanies')}</a>
+      <a href="/settings/agency">{tr('team.goToCompanies')}</a>
     </div>
   );
 }
@@ -95,46 +95,65 @@ export function OnceLink({
 /** `Modal` lives in `@superbaileys/ui` since 41-base-components (AD-057); re-exported for the screens. */
 export { Modal };
 
-/** A button that asks before a destructive action (criteria 10, 18, 24). */
-export function ConfirmButton({
+/** Asks before a destructive action (criteria 10, 18, 24). */
+export function ConfirmDialog({
   label,
   question,
   confirmLabel,
   onConfirm,
+  onClose,
 }: {
   label: string;
   question: string;
   confirmLabel?: string;
   onConfirm: () => Promise<void> | void;
+  onClose: () => void;
 }) {
   const tr = useT();
+  return (
+    <Modal label={label} onClose={onClose}>
+      <h2>{label}</h2>
+      <p>{question}</p>
+      <div className="row-actions">
+        <button
+          type="button"
+          className="danger"
+          onClick={() => {
+            onClose();
+            void onConfirm();
+          }}
+        >
+          {confirmLabel ?? label}
+        </button>
+        <button type="button" onClick={onClose}>
+          {tr('common.cancel')}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/** A button that asks first. */
+export function ConfirmButton({
+  className,
+  name,
+  ...ask
+}: {
+  label: string;
+  question: string;
+  confirmLabel?: string;
+  onConfirm: () => Promise<void> | void;
+  className?: string;
+  /** What a screen reader says, when the label alone does not tell which item it is of. */
+  name?: string;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)}>
-        {label}
+      <button type="button" aria-label={name} className={className} onClick={() => setOpen(true)}>
+        {ask.label}
       </button>
-      {open && (
-        <Modal label={label} onClose={() => setOpen(false)}>
-          <h2>{label}</h2>
-          <p>{question}</p>
-          <div className="row-actions">
-            <button
-              type="button"
-              className="danger"
-              onClick={() => {
-                setOpen(false);
-                void onConfirm();
-              }}
-            >
-              {confirmLabel ?? label}
-            </button>
-            <button type="button" onClick={() => setOpen(false)}>
-              {tr('common.cancel')}
-            </button>
-          </div>
-        </Modal>
-      )}
+      {open && <ConfirmDialog {...ask} onClose={() => setOpen(false)} />}
     </>
   );
 }

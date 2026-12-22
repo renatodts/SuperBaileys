@@ -5,6 +5,7 @@ Manage WhatsApp conversations, contacts, sales and optional automation for yours
 | Section                                                                             | What                                             |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------ |
 | [Shared inbox](#shared-inbox)                                                       | Direct messages, groups, files and private notes |
+| [Settings](#settings)                                                               | the categories of Settings and who sees each one |
 | [Brand and domain of a company](#brand-and-domain-of-a-company)                     | Name, colour, logo and address of the panel      |
 | [CRM and sales](#crm-and-sales)                                                     | Contact details and deals                        |
 | [Bots and AI agents](#bots-and-ai-agents)                                           | Flows, handoffs, tools and transcription         |
@@ -23,13 +24,13 @@ read status unchanged. The switch shows in every conversation and keeps each age
 **Quick replies** are the company's saved answers. Type `/` in an empty message box, keep typing the
 shortcut or a word of the text, and press Enter to put the answer in the box; it leaves only when you
 send it. The lightning button opens the same list, also in the middle of a message. Company admins
-write them in **Team → Quick replies**; `{{nome}}` becomes the customer's name and `{{atendente}}`
+write them in **Settings → Service → Quick replies**; `{{nome}}` becomes the customer's name and `{{atendente}}`
 the agent's.
 
-**Signature.** In **My profile** each agent can sign their messages: the customer reads the name in
+**Signature.** In **My profile → Signature** each agent can sign their messages: the customer reads the name in
 bold above the text and the captions of files. Internal notes and voice notes are not signed.
 
-**Language.** The panel is in English and Portuguese. In **My profile → Language** each person picks
+**Language.** The panel is in English and Portuguese. In **My profile → Details** each person picks
 one, or **Automatic** to follow the browser: Portuguese when the browser prefers it, English
 otherwise. The choice changes only that person's panel; messages to customers, bots and what AI
 agents read stay as they were written.
@@ -44,7 +45,7 @@ messages. It ends when nobody is looking, or after five minutes without using th
 "typing…" on their phone, and the message box says so. Notes and blank text never show it.
 
 **Queues** split a company's conversations by department. Company admins create them in
-**Team → Queues**, pick who works in each, and choose the queue of a number on its card in
+**Settings → Service → Queues**, pick who works in each, and choose the queue of a number on its card in
 **Numbers**: new conversations of that number, and resolved ones a customer reopens, wait there. In
 the inbox the queue filter shows one queue, **My queues** or **No queue**, and **Transfer** also
 lists the company's queues; a conversation moved to a queue waits for a person, without the
@@ -138,14 +139,30 @@ or PNG, as a photo) on the next press.
 
 </details>
 
+## Settings
+
+**Settings** has a menu of categories at the side; on a phone, the button at the top opens it.
+
+| Category         | What is in it                                          | Who sees it                   |
+| ---------------- | ------------------------------------------------------ | ----------------------------- |
+| My profile       | name, language, signature, password                    | everybody, also by their name |
+| People           | the team and the invitations                           | masters and company admins    |
+| Service          | queues and quick replies                               | masters and company admins    |
+| Brand and domain | the look of the panel and its own address              | masters and company admins    |
+| Agency           | companies, masters and the audit log                   | masters                       |
+| Platform         | agencies, accounts, AI and the audit log of everything | the super-admin               |
+
+People, Service, and Brand and domain show one company at a time, picked at the top. In People a
+master can also pick **All companies**. Old links to Team, Admin and the profile open the new place.
+
 ## Brand and domain of a company
 
-A master or a company admin gives each company its own look in **Team → Branding**: app name, main
+A master or a company admin gives each company its own look in **Settings → Brand and domain**: app name, main
 colour and logo. What you leave unset follows the agency's brand, which only masters edit (**Agency
 default** in the same list). People who work in a single company see its brand after they sign in;
 masters and people of several companies see the agency's. Invitations show the company's brand.
 
-When the installation offers it, the same page registers the company's own address, such as
+When the installation offers it, the **Domain** tab registers the company's own address, such as
 `panel.yourcompany.com`, and shows the DNS records to create. The login page there already has the
 company's brand. Only the company's people and the agency's masters sign in there, and everyone sees
 only that company. See [domains](self-hosting.md#agency-domain-white-label) for the details.
@@ -449,7 +466,7 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   best passages) in real conversations, groups included, and in the test chat. Anything in the base can
   be quoted to customers, so keep internal information out of it. Nothing is sent to an AI
   provider while documents are stored or searched.
-- **Admin → AI** lets the super-admin control default tools and search limits. Web search stays
+- **Settings → Platform → AI** lets the super-admin control default tools and search limits. Web search stays
   off until a provider is configured. Choose Tavily or a self-hosted SearXNG instance and set
   daily limits per company and monthly limits per installation.
   It also publishes global MCP servers (any address the guard allows, `AI_PRIVATE_HOSTS`

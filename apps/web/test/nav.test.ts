@@ -15,31 +15,20 @@ describe('navItems (37-mobile-drawer criterion 15)', () => {
   it('gives an agent the four working pages', () => {
     expect(labels(agent)).toEqual(['Conversas', 'Contatos', 'Vendas', 'Números']);
   });
-  it('adds Bots and Team for a team manager', () => {
-    expect(labels({ ...agent, canManageTeam: true })).toEqual([
-      'Conversas',
-      'Contatos',
-      'Vendas',
-      'Números',
-      'Bots',
-      'Equipe',
+  it('adds Bots and one Settings for a team manager (82-settings-page criterion 1)', () => {
+    const manager = ['Conversas', 'Contatos', 'Vendas', 'Números', 'Bots', 'Configurações'];
+    expect(labels({ ...agent, canManageTeam: true })).toEqual(manager);
+    expect(labels({ ...agent, canManageTeam: true, isSuperAdmin: true })).toEqual(manager);
+    expect(navItems(pt, { ...agent, canManageTeam: true }).map((i) => i.href)).toEqual([
+      '/',
+      '/contacts',
+      '/sales',
+      '/numbers',
+      '/bots',
+      '/settings',
     ]);
   });
-  it('gives a super-admin team manager all seven, in the order of the old bar', () => {
-    expect(labels({ ...agent, canManageTeam: true, isSuperAdmin: true })).toEqual([
-      'Conversas',
-      'Contatos',
-      'Vendas',
-      'Números',
-      'Bots',
-      'Equipe',
-      'Admin',
-    ]);
-    expect(
-      navItems(pt, { ...agent, canManageTeam: true, isSuperAdmin: true }).map((i) => i.href),
-    ).toEqual(['/', '/contacts', '/sales', '/numbers', '/bots', '/team', '/admin']);
-  });
-  it('gives a super-admin with no membership only Admin', () => {
+  it('gives a super-admin with no membership only Settings', () => {
     expect(
       labels({
         activeAgencyId: null,
@@ -48,7 +37,7 @@ describe('navItems (37-mobile-drawer criterion 15)', () => {
         isSuperAdmin: true,
         canManageTeam: false,
       }),
-    ).toEqual(['Admin']);
+    ).toEqual(['Configurações']);
   });
   it('gives a user with no active agency nothing (no menu button, criterion 7)', () => {
     expect(labels({ ...agent, activeAgencyId: null })).toEqual([]);

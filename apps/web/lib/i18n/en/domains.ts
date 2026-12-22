@@ -27,8 +27,6 @@ export const domains = {
   theDnsIsRightWeAre:
     'The DNS is right. We are turning on HTTPS, which usually takes a few minutes. Keep this page open.',
   couldntLoadTheDomainRefreshThe: "Couldn't load the domain. Refresh the page.",
-  customDomain: 'Custom domain',
-  thePanelAtYourOwnAddress: 'The panel at your own address, with your brand.',
   changeDomain: 'Change domain',
   registerDomain: 'Register domain',
   removeDomain: 'Remove domain',
@@ -65,6 +63,4 @@ export const domains = {
   currentKeepsWorkingUntilTheNew:
     '{current} keeps working until the new address is ready. After that, it no longer opens your panel and people need to use the new address.',
   companyDomainsUnavailable: 'Custom domains are not available on this installation yet.',
-  whoSignsInOnACompanyDomain:
-    "Only this company's people and the agency's masters sign in at this address, and everyone sees only this company there. Masters manage the agency at the main address.",
 } as const;

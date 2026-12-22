@@ -1,7 +1,7 @@
 'use client';
 
 import { Switch } from '@superbaileys/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
 import type { McpServer } from '../../lib/mcp';
@@ -18,8 +18,9 @@ import { McpServerPanel } from '../mcp-servers';
 import { SkillForm } from '../skill-form';
 import { ConfirmButton, ErrorLine } from '../ui';
 import { Icon } from '../visual';
+import { Rows } from './parts';
 
-// Admin › IA (18-ai-tools criteria 25, 28-33, 36, 42): the instance's default tools, web search
+// Platform › AI (18-ai-tools criteria 25, 28-33, 36, 42): the instance's default tools, web search
 // and global skills. The search key is write-only: the page sees only "termina em 1a2b".
 
 type Provider = 'none' | 'tavily' | 'searxng';
@@ -58,13 +59,37 @@ const errorTexts = (tr: Translate): Record<string, string> => ({
 const errorOf = (tr: Translate, err: unknown) =>
   (err instanceof ApiError && err.code && errorTexts(tr)[err.code]) || tr('common.couldntSave');
 
-export function AdminAiTab() {
+const PARTS = ['tools', 'search', 'skills', 'mcp'] as const;
+type Part = (typeof PARTS)[number];
+
+/** Platform › AI: what the installation offers to every agency, one part at a time. */
+export function PlatformAi() {
   const tr = useT();
   const [data, setData] = useState<AdminAi | null>(null);
+  const [servers, setServers] = useState<McpServer[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [part, setPart] = useState<Part | null>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const last = useRef<Part | null>(null);
+  // the button that was pressed is gone: the focus goes to the way back, and back to the row
+  useEffect(() => {
+    if (part) back.current?.focus();
+    else if (last.current)
+      list.current
+        ?.querySelectorAll<HTMLButtonElement>('.row-open')
+        [PARTS.indexOf(last.current)]?.focus();
+    last.current = part;
+  }, [part]);
   const load = useCallback(async () => {
     try {
-      setData(await api<AdminAi>('/admin/ai'));
+      const [ai, mcp] = await Promise.all([
+        api<AdminAi>('/admin/ai'),
+        // the list below says when it could not be read, and the rest still opens
+        api<{ items: McpServer[] }>('/admin/ai/mcp').catch(() => null),
+      ]);
+      setData(ai);
+      setServers(mcp?.items ?? null);
       setFailed(false);
     } catch {
       setFailed(true);
@@ -73,14 +98,82 @@ export function AdminAiTab() {
   useEffect(() => {
     void load();
   }, [load]);
-  if (failed) return <p className="empty">{tr('admin.couldntLoadTheAiSettings')}</p>;
-  if (!data) return <p className="empty">{tr('common.loading')}</p>;
+
+  if (part && data)
+    return (
+      <div className="admin-ai">
+        <button
+          type="button"
+          className="quiet settings-back"
+          ref={back}
+          aria-label={tr('settings.backToAi')}
+          onClick={() => {
+            setPart(null);
+            void load();
+          }}
+        >
+          <Icon name="back" />
+          {tr('settings.ai')}
+        </button>
+        {part === 'tools' && <DefaultTools data={data} onSaved={setData} />}
+        {part === 'search' && <WebSearch data={data} onSaved={setData} />}
+        {part === 'skills' && <GlobalSkills skills={data.skills} reload={load} />}
+        {part === 'mcp' && <GlobalMcp items={servers} reload={load} />}
+      </div>
+    );
+
+  const row = (id: Part, name: string, sub: string, state: ReactNode) => ({
+    id,
+    name,
+    sub,
+    state,
+    open: { label: tr('settings.openName', { name }), onOpen: () => setPart(id) },
+  });
+  const search = data?.search.provider;
+  const tools = defaultTools(tr);
+  const forAll = tr('settings.forEveryAgency');
   return (
-    <div className="admin-ai">
-      <DefaultTools data={data} onSaved={setData} />
-      <WebSearch data={data} onSaved={setData} />
-      <GlobalSkills skills={data.skills} reload={load} />
-      <GlobalMcp />
+    <div ref={list}>
+      <Rows
+        label={tr('settings.ai')}
+        head={[tr('settings.tool'), tr('common.status')]}
+        empty=""
+        failed={failed && tr('admin.couldntLoadTheAiSettings')}
+        onRetry={() => void load()}
+        items={
+          data && [
+            row(
+              'tools',
+              tr('common.defaultTools'),
+              forAll,
+              tr('settings.nOfMaxOn', {
+                n: tools.filter(([id]) => !data.disabledTools.includes(id)).length,
+                max: tools.length,
+              }),
+            ),
+            row(
+              'search',
+              tr('admin.webSearch'),
+              search === 'tavily' ? 'Tavily' : search === 'searxng' ? 'SearXNG' : forAll,
+              <span className={search ? 'badge' : 'badge neutral'}>
+                {search ? tr('settings.on') : tr('settings.off')}
+              </span>,
+            ),
+            row(
+              'skills',
+              tr('admin.globalSkills'),
+              forAll,
+              tr('settings.nSkills', { n: data.skills.length }),
+            ),
+            row(
+              'mcp',
+              tr('admin.globalMcpServers'),
+              forAll,
+              servers && tr('settings.nServers', { n: servers.length }),
+            ),
+          ]
+        }
+      />
     </div>
   );
 }
@@ -103,7 +196,6 @@ function DefaultTools({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) 
   return (
     <section className="bot-box" aria-label={tr('common.defaultTools')}>
       <h2>{tr('common.defaultTools')}</h2>
-      <p className="muted">{tr('admin.availableToTheAiAgentsOf')}</p>
       {defaultTools(tr).map(([id, label]) => (
         <Switch
           key={id}
@@ -324,7 +416,6 @@ function GlobalSkills({ skills, reload }: { skills: SkillItem[]; reload: () => P
   return (
     <section className="bot-box" aria-label={tr('admin.globalSkills')}>
       <h2>{tr('admin.globalSkills')}</h2>
-      <p className="muted">{tr('admin.everyCompanySeesTheseSkillsOn')}</p>
       {editing ? (
         <SkillForm
           key={editing.id ?? 'new'}
@@ -386,32 +477,23 @@ function GlobalSkills({ skills, reload }: { skills: SkillItem[]; reload: () => P
   );
 }
 
-/** "Servidores MCP globais" (35-mcp-servers criteria 23, 24, 24a): offered to every agency. */
-function GlobalMcp() {
+/** The global MCP servers (35-mcp-servers criteria 23, 24, 24a): offered to every agency. */
+function GlobalMcp({
+  items,
+  reload,
+}: {
+  /** Null when they could not be read. */
+  items: McpServer[] | null;
+  reload: () => Promise<void>;
+}) {
   const tr = useT();
-  const [items, setItems] = useState<McpServer[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const load = useCallback(async () => {
-    try {
-      setItems((await api<{ items: McpServer[] }>('/admin/ai/mcp')).items);
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
   return (
     <section className="bot-box mcp-page" aria-label={tr('admin.globalMcpServers')}>
       <h2>{tr('admin.globalMcpServers')}</h2>
-      <p className="muted">{tr('admin.everyAgencySeesTheseServersAnd')}</p>
-      {failed ? (
+      {items === null ? (
         <p className="muted">{tr('admin.couldntLoadTheGlobalMcpServers')}</p>
-      ) : items === null ? (
-        <p className="muted">{tr('common.loading')}</p>
       ) : (
-        <McpServerPanel items={items} base="/admin/ai/mcp" global onChanged={load} />
+        <McpServerPanel items={items} base="/admin/ai/mcp" global onChanged={reload} />
       )}
     </section>
   );

@@ -4,7 +4,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { E2E_MASTER_EMAIL, E2E_PASSWORD, E2E_SUPER_EMAIL, seeded } from '../fixtures.js';
 
 // 18-ai-tools in the browser (criterion 35): ticking a tool and seeing its line in "Testar",
-// Bots › Skills, and the super-admin's Admin › IA, at 1280x800 and 390x844. The fake provider
+// Bots › Skills, and the super-admin's Platform › AI, at 1280x800 and 390x844. The fake provider
 // answers a calculator call first, then text once it has the tool's result.
 
 const CSRF = { 'x-sb-csrf': '1' };
@@ -132,14 +132,17 @@ test('an admin creates a skill in Bots › Skills and deletes it (20-22, 35)', a
   await expect(page.getByRole('row', { name: new RegExp(`Entrega ${tag}`) })).toHaveCount(0);
 });
 
-test('the super-admin opens Admin › IA (28, 35)', async ({ page }) => {
+test('the super-admin opens Platform › AI (28, 35)', async ({ page }) => {
   await login(page, E2E_SUPER_EMAIL);
-  await page.goto('/admin');
-  await page.getByRole('button', { name: 'IA', exact: true }).click();
+  await page.goto('/settings/platform?tab=ai');
+  const back = page.getByRole('button', { name: 'Voltar para IA' });
+  await page.getByRole('button', { name: 'Abrir Ferramentas padrão' }).click();
   const defaults = page.getByRole('region', { name: 'Ferramentas padrão' });
   for (const label of ['Data e hora', 'Calculadora', 'Ler página', 'Busca na web']) {
     await expect(defaults.getByRole('switch', { name: label })).toBeChecked();
   }
+  await back.click();
+  await page.getByRole('button', { name: 'Abrir Busca na web' }).click();
   const search = page.getByRole('region', { name: 'Busca na web' });
   await expect(search.getByRole('combobox', { name: /^Provedor/ })).toHaveValue('none');
   await expect(search.getByLabel('Buscas por dia por empresa')).toHaveValue('20');
@@ -147,6 +150,8 @@ test('the super-admin opens Admin › IA (28, 35)', async ({ page }) => {
   await search.getByRole('combobox', { name: /^Provedor/ }).selectOption('tavily');
   await search.getByRole('button', { name: 'Salvar' }).click();
   await expect(search.getByRole('alert')).toContainText('Tavily precisa de uma chave');
+  await back.click();
+  await page.getByRole('button', { name: 'Abrir Skills globais' }).click();
   await expect(page.getByRole('region', { name: 'Skills globais' })).toContainText(
     'Nenhuma skill global ainda.',
   );

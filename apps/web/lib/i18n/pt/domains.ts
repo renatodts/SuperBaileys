@@ -30,8 +30,6 @@ export const domains: Record<keyof typeof en, string> = {
   theDnsIsRightWeAre:
     'O DNS está certo. Estamos ativando o HTTPS, o que costuma levar alguns minutos. Mantenha esta página aberta.',
   couldntLoadTheDomainRefreshThe: 'Não foi possível carregar o domínio. Atualize a página.',
-  customDomain: 'Domínio próprio',
-  thePanelAtYourOwnAddress: 'O painel no seu próprio endereço, com a sua marca.',
   changeDomain: 'Trocar domínio',
   registerDomain: 'Cadastrar domínio',
   removeDomain: 'Remover domínio',
@@ -70,6 +68,4 @@ export const domains: Record<keyof typeof en, string> = {
   currentKeepsWorkingUntilTheNew:
     '{current} continua funcionando até o novo endereço ficar pronto. Depois disso, ele deixa de abrir o seu painel e as pessoas precisam usar o novo endereço.',
   companyDomainsUnavailable: 'O domínio próprio ainda não está disponível nesta instalação.',
-  whoSignsInOnACompanyDomain:
-    'Neste endereço entram só as pessoas desta empresa e os masters da agência, e todos veem só esta empresa. Os masters cuidam da agência pelo endereço principal.',
 };

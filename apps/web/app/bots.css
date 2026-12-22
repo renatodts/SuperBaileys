@@ -374,7 +374,7 @@ button.link {
   width: auto;
 }
 
-/* 18-ai-tools S3: the skill editor (Bots › Skills, Admin › IA) */
+/* 18-ai-tools S3: the skill editor (Bots › Skills, Platform › AI) */
 .skill-form {
   display: grid;
   gap: 12px;
@@ -529,7 +529,7 @@ button.link {
   }
 }
 
-/* 35-mcp-servers: Bots › MCPs and Admin › IA servers */
+/* 35-mcp-servers: Bots › MCPs and Platform › AI servers */
 .mcp-form {
   display: grid;
   gap: 12px;
