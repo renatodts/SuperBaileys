@@ -573,6 +573,39 @@ describe('the start (26, 29, 30, 32)', () => {
     expect(await conv()).toMatchObject({ status: 'waiting' });
   });
 
+  it('an automatic reply neither blocks the start nor answers the customer (67, criterion 4)', async () => {
+    await person();
+    const w = await hook(
+      {},
+      await newFlow({
+        version: 2,
+        start: 'nota',
+        steps: { nota: { type: 'question', text: 'Que nota?', save: { to: 'var', name: 'nota' } } },
+      }),
+    );
+    const auto = { fromMe: true, automatic: true };
+    await customer('Obrigado pelo contato!', auto);
+    await started(await accepted(w.id));
+    const said: InboundMessage = {
+      ...tenant(),
+      numberId: id.number,
+      waMessageId: `WA-${randomUUID()}`,
+      chatJid: jid(),
+      fromMe: false,
+      timestamp: Math.floor(Date.now() / 1000),
+      kind: 'text',
+      text: '9, mas chegou quebrado',
+    };
+    await ingestInbound(app.db, said);
+    await customer('Obrigado pelo contato!', {
+      ...auto,
+      timestamp: Math.floor(Date.now() / 1000) + 5,
+    });
+    await botOnInbound(app.db, said);
+    expect((await runs()).at(-1)).toMatchObject({ endReason: 'end' });
+    expect(await conv()).toMatchObject({ status: 'waiting' });
+  });
+
   it('a message sent while the flow waits for another system is not lost (32)', async () => {
     await person();
     const w = await hook(

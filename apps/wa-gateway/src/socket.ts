@@ -2,6 +2,7 @@ import makeWASocket, {
   type AnyMessageContent,
   type AuthenticationState,
   type BaileysEventMap,
+  type BinaryNode,
   Browsers,
   decryptMessageAddon,
   type GroupMetadata,
@@ -14,6 +15,7 @@ import makeWASocket, {
 } from 'baileys';
 import type { Logger } from 'pino';
 import type { PollVote } from './normalize.js';
+import { type StanzaNote, StanzaNotes } from './stanza.js';
 
 /** The part of a Baileys socket the gateway uses; tests replace it with a fake. */
 export interface SocketLike {
@@ -40,6 +42,8 @@ export interface SocketLike {
    * Not from `messages.update`: Baileys keeps only the last of several votes in one buffer.
    */
   pollVote(message: WAMessage): Promise<PollVote | null>;
+  /** What the stanza of a recent message said around its content (67-automatic-replies). */
+  stanzaOf(id: string): StanzaNote | undefined;
   /** Sends read receipts (07-read-receipts criterion 11); never changes presence. */
   readMessages(keys: WAMessageKey[]): Promise<void>;
   /** A chat state in one chat (43-bot-typing criterion 13). */
@@ -153,6 +157,9 @@ export const baileysSocketFactory: SocketFactory = ({
     browser: Browsers.ubuntu('Chrome'),
     ...(cachedGroupMetadata ? { cachedGroupMetadata } : {}),
   });
+  const stanzas = new StanzaNotes();
+  // Runs as the stanza arrives; Baileys awaits the decryption before `messages.upsert`.
+  sock.ws.on('CB:message', (node: BinaryNode) => stanzas.note(node));
   return {
     ev: sock.ev,
     get status() {
@@ -175,6 +182,7 @@ export const baileysSocketFactory: SocketFactory = ({
             logger: baileysLogger,
           })
         : null,
+    stanzaOf: (id) => stanzas.of(id),
     readMessages: (keys) => sock.readMessages(keys),
     sendPresenceUpdate: (state, jid) => sock.sendPresenceUpdate(state, jid),
     presenceSubscribe: (jid) => sock.presenceSubscribe(jid),

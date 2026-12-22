@@ -23,6 +23,7 @@ import {
   sql,
 } from 'drizzle-orm';
 import { audit } from './accounts.js';
+import { notAutomatic } from './automatic.js';
 import {
   activeRun,
   type BotOutcome,
@@ -818,6 +819,7 @@ export async function startWebhookCall(
           eq(messages.conversationId, c.id),
           eq(messages.direction, 'out'),
           inArray(messages.authorType, ['user', 'phone']),
+          notAutomatic(),
           gt(messages.createdAt, new Date(now.getTime() - HUMAN_MS)),
         ),
       )
