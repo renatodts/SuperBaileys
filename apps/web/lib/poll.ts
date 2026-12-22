@@ -8,19 +8,29 @@ export const ANSWERS_MAX = 12;
 
 export interface PollDraft {
   question: string;
+  /** One per field; blank fields do not count. */
   options: string[];
   multiple: boolean;
 }
 
-export const answerError = (label: string): string | null =>
-  label.trim().length > ANSWER_MAX ? `Cada resposta tem até ${ANSWER_MAX} letras.` : null;
+const filled = (d: PollDraft) => d.options.map((o) => o.trim()).filter(Boolean);
+
+/** What keeps the poll from going, or null. */
+export function pollProblem(d: PollDraft): string | null {
+  const question = d.question.trim();
+  const options = filled(d);
+  if (!question) return 'Escreva a pergunta.';
+  if (question.length > QUESTION_MAX) return `A pergunta tem até ${QUESTION_MAX} letras.`;
+  if (options.length < ANSWERS_MIN) return `Escreva pelo menos ${ANSWERS_MIN} respostas.`;
+  if (options.length > ANSWERS_MAX) return `Use até ${ANSWERS_MAX} respostas.`;
+  if (options.some((o) => o.length > ANSWER_MAX))
+    return `Cada resposta tem até ${ANSWER_MAX} letras.`;
+  const twice = options.find((o, i) => options.indexOf(o) !== i);
+  return twice ? `A resposta "${twice}" está repetida.` : null;
+}
 
 /** The poll ready to send, or null while something is missing. */
 export function readyPoll(d: PollDraft): PollDraft | null {
-  const question = d.question.trim();
-  const options = d.options.map((o) => o.trim()).filter(Boolean);
-  if (!question || question.length > QUESTION_MAX) return null;
-  if (options.length < ANSWERS_MIN || options.length > ANSWERS_MAX) return null;
-  if (new Set(options).size !== options.length || options.some(answerError)) return null;
-  return { question, options, multiple: d.multiple };
+  if (pollProblem(d)) return null;
+  return { question: d.question.trim(), options: filled(d), multiple: d.multiple };
 }

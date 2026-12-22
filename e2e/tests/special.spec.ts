@@ -62,18 +62,37 @@ test('an attendant sends a poll; a refused one keeps what was typed (criteria 12
   const dialog = page.getByRole('dialog', { name: 'Enquete' });
   const question = `Qual sabor ${info.project.name} ${info.retry}?`;
   await dialog.getByLabel('Pergunta').fill(question);
-  const answers = dialog.getByRole('textbox', { name: 'Respostas' });
-  await answers.fill('Uva, sem semente');
-  await answers.press('Enter');
-  await dialog.getByRole('button', { name: 'Enviar enquete' }).click();
-  await expect(dialog.getByRole('alert')).toContainText('de 2 a 12 respostas');
+  await dialog.getByLabel('Pergunta').press('Enter');
+  await page.keyboard.type('Uva, sem semente');
+  const send = dialog.getByRole('button', { name: 'Enviar enquete' });
+  await send.click();
+  await expect(dialog.getByRole('alert')).toContainText('pelo menos 2 respostas');
+  // Enter only walks the fields: a doubled one sends nothing
+  await dialog.getByLabel('Resposta 1', { exact: true }).press('Enter');
+  const long = 'm'.repeat(100);
+  await page.keyboard.type(long);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByLabel('Resposta 3', { exact: true })).toBeFocused();
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await dialog.getByLabel('Permitir várias respostas').click();
+  // the api refuses once: everything typed stays, and the same id goes again
+  const ids: string[] = [];
+  await page.route('**/api/conversations/*/messages', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    ids.push(route.request().postDataJSON().clientMessageId);
+    if (ids.length === 1) return route.fulfill({ status: 500, json: { error: 'internal' } });
+    return route.fallback();
+  });
+  await send.click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
   await expect(dialog.getByLabel('Pergunta')).toHaveValue(question);
-  // the last answer needs no Enter: leaving the box takes it
-  await answers.fill('Morango');
-  await dialog.getByText('Permitir várias respostas').click();
-  await dialog.getByRole('button', { name: 'Enviar enquete' }).click();
+  await send.click();
   await expect(dialog).toBeHidden();
   const bubble = chat.locator('.bubble').filter({ hasText: question });
   await expect(bubble).toContainText('várias respostas');
-  await expect(bubble.getByRole('listitem')).toHaveText([/Uva, sem semente/, /Morango/]);
+  await expect(bubble.getByRole('listitem')).toHaveText([/Uva, sem semente/, /mmm/]);
+  expect(ids[1]).toBe(ids[0]);
+  await expect(chat.locator('.composer textarea')).toBeFocused();
 });

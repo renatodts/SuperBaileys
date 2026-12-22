@@ -138,8 +138,8 @@ export class ContentId {
     return this.last.id;
   }
 
-  /** After a failure: `keep` when nobody knows whether it was stored. */
-  failed(keep: boolean): void {
+  /** After a send: `keep` when it failed and nobody knows whether it was stored. */
+  done(keep: boolean): void {
     if (!keep) this.last = null;
   }
 }

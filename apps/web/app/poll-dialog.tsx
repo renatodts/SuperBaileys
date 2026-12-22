@@ -1,37 +1,67 @@
 'use client';
 
-import { type Chip, ChipsInput, chipLabels, Modal, Switch } from '@superbaileys/ui';
-import { type FormEvent, useRef, useState } from 'react';
+import { Modal, Switch } from '@superbaileys/ui';
+import { type FormEvent, type KeyboardEvent, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ApiError, api } from '../lib/client';
-import { ContentId, keepIdAfter } from '../lib/composer';
+import { type ContentId, keepIdAfter } from '../lib/composer';
 import { errorText } from '../lib/format';
-import { ANSWERS_MAX, answerError, QUESTION_MAX, readyPoll } from '../lib/poll';
+import { ANSWER_MAX, ANSWERS_MAX, pollProblem, QUESTION_MAX, readyPoll } from '../lib/poll';
 import { ErrorLine } from './ui';
+import { Icon } from './visual';
 
-/** Writes and sends a poll (62-special-messages criterion 12). A refusal keeps what was typed. */
+/**
+ * Writes and sends a poll (62-special-messages criterion 12). One field per answer, not chips:
+ * answers are long, their order counts and "Avó" and "Avô" are different. A refusal keeps what was
+ * typed; while it sends, the dialog stays.
+ */
 export function PollDialog({
   conversationId,
+  ids,
   onClose,
   onSent,
 }: {
   conversationId: string;
+  ids: ContentId;
   onClose: () => void;
   onSent: () => void;
 }) {
   const [question, setQuestion] = useState('');
-  const [answers, setAnswers] = useState<Chip[]>([]);
+  const [answers, setAnswers] = useState([
+    { key: 0, text: '' },
+    { key: 1, text: '' },
+  ]);
   const [multiple, setMultiple] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ids = useRef(new ContentId());
   const sending = useRef(false);
+  const nextKey = useRef(2);
+  const fields = useRef<HTMLFieldSetElement>(null);
+
+  const field = (i: number) => fields.current?.querySelectorAll('input')[i];
+
+  function add() {
+    if (answers.length >= ANSWERS_MAX) return;
+    const key = nextKey.current++;
+    flushSync(() => setAnswers([...answers, { key, text: '' }]));
+    field(answers.length)?.focus();
+  }
+
+  /** Enter goes to the next field; only the button sends, so a doubled Enter never does. */
+  function onEnter(e: KeyboardEvent, i: number) {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    if (i + 1 < answers.length) field(i + 1)?.focus();
+    else if (answers[i]?.text.trim()) add();
+  }
 
   async function send(e: FormEvent) {
     e.preventDefault();
     if (sending.current) return;
-    const poll = readyPoll({ question, options: chipLabels(answers), multiple });
+    const draft = { question, options: answers.map((a) => a.text), multiple };
+    const poll = readyPoll(draft);
     if (!poll) {
-      setError(errorText('invalid_poll'));
+      setError(pollProblem(draft));
       return;
     }
     sending.current = true;
@@ -40,61 +70,90 @@ export function PollDialog({
     try {
       await api(`/conversations/${conversationId}/messages`, {
         method: 'POST',
-        body: { poll, clientMessageId: ids.current.of(poll) },
+        body: { poll, clientMessageId: ids.of(poll) },
       });
-      onSent();
     } catch (err) {
-      ids.current.failed(keepIdAfter(err));
+      ids.done(keepIdAfter(err));
       setError(
         err instanceof ApiError
           ? errorText(err.code, err.body.ownerName as string | undefined)
           : errorText(undefined),
       );
-    } finally {
       sending.current = false;
       setBusy(false);
+      return;
     }
+    ids.done(false);
+    onSent();
   }
+
+  const close = () => {
+    if (!sending.current) onClose();
+  };
 
   return (
     <Modal
       label="Enquete"
       title="Enquete"
-      onClose={onClose}
+      onClose={close}
       footer={
         <>
           <button className="primary" type="submit" form="poll-create" disabled={busy}>
-            Enviar enquete
+            {busy ? 'Enviando…' : 'Enviar enquete'}
           </button>
-          <button type="button" onClick={onClose}>
+          <button type="button" disabled={busy} onClick={close}>
             Cancelar
           </button>
         </>
       }
     >
-      <form id="poll-create" className="stack" onSubmit={send} aria-label="Enquete">
+      <form id="poll-create" className="stack" onSubmit={send} aria-label="Enquete" noValidate>
         <label>
           Pergunta
           <input
-            required
             maxLength={QUESTION_MAX}
             value={question}
             placeholder="Ex.: Qual dia é melhor?"
             onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={(e) => onEnter(e, -1)}
           />
         </label>
-        <div className="chips-field poll-answers">
-          <span className="field-label">Respostas</span>
-          <ChipsInput
-            label="Respostas"
-            items={answers}
-            separators={['\n']}
-            max={ANSWERS_MAX}
-            validate={answerError}
-            placeholder="Digite uma resposta e tecle Enter"
-            onChange={setAnswers}
-          />
-        </div>
+        <fieldset className="poll-answers" ref={fields}>
+          <legend className="field-label">Respostas</legend>
+          {answers.map((a, i) => (
+            <div key={a.key}>
+              <input
+                aria-label={`Resposta ${i + 1}`}
+                maxLength={ANSWER_MAX}
+                value={a.text}
+                onChange={(e) =>
+                  setAnswers(
+                    answers.map((x) => (x.key === a.key ? { ...x, text: e.target.value } : x)),
+                  )
+                }
+                onKeyDown={(e) => onEnter(e, i)}
+              />
+              {answers.length > 2 && (
+                <button
+                  type="button"
+                  className="link"
+                  aria-label={`Remover resposta ${i + 1}`}
+                  onClick={() => {
+                    flushSync(() => setAnswers(answers.filter((x) => x.key !== a.key)));
+                    field(Math.max(0, i - 1))?.focus();
+                  }}
+                >
+                  <Icon name="close" size={16} />
+                </button>
+              )}
+            </div>
+          ))}
+          {answers.length < ANSWERS_MAX && (
+            <button type="button" className="link" onClick={add}>
+              Adicionar resposta
+            </button>
+          )}
+        </fieldset>
         <Switch label="Permitir várias respostas" checked={multiple} onChange={setMultiple} />
         <ErrorLine error={error} />
       </form>

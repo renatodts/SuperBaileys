@@ -2,8 +2,8 @@
 
 **Approved**: 2026-12-22 - product-owner proxy sub-agent: "APPROVE with conditions" - the six are carried by criteria 10, 16, 17, 18 and Out of scope - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
-**Review:** release 1 sent at 609ecae - review.md
-**Fix pass:** release 1 done - all nine findings fixed (1 high, 2 medium, 6 low)
+**Review:** release 1 sent at 609ecae ; release 2 at c335031 - review.md
+**Fix pass:** release 1 done - all nine findings fixed (1 high, 2 medium, 6 low); release 2 done - all seven (1 high, 3 medium, 3 low)
 **Side effects check:** release 1: access (no new route), realtime, queues (doors 1, 3, 4), migration (none), screen, copy, previews, bots, AI, deletion, WhatsApp behaviour, contact data, docs, decisions - found: a deleted message kept its transcript, now removed; contact data goes to the `lgpd` backlog item at the merge
 **Docs check:** user-guide, architecture (inbound, updates), self-hosting (step 16), decisions, STATE, AGENTS.md of wa-gateway, shared, db, web, e2e - changed; README and bot-engine's AGENTS.md need nothing
 **Break the plan:** round 1, fresh sub-agent, 2026-12-22 - critical: 2 - high: 5 - medium: 4, all changed the plan: C1 a cut emoji or a NUL makes Postgres refuse the row: one cleaner, tested on a real database (9); C2 Baileys keeps only the last of several votes in one buffer: votes are read from their own message and decrypted there (15); H1 a repeated poll went as plain text (13); H2 votes carry their time (15); H3 voter identity fixed per chat (15); H4 votes stored and published from release 1 (17); H5 a row's description broke bot matching (4); M1 restricted messages arrive as stubs, and the notice must not reach the bot (5); M2 edits of a menu with a picture (11); M3 the AI read deleted messages (10); M4 whole-message caps, options never cut before the body (9)
