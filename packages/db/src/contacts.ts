@@ -35,6 +35,7 @@ import {
   dealFields,
   deals,
   mergedRecords,
+  pipelines,
   stages,
   tags,
   users,
@@ -975,7 +976,10 @@ export async function lockDealFields(tx: Tx, companyId: string, mode: 'save' | '
   );
 }
 
-/** Then the company's stages, in one order: a card move locks one before it renumbers its deals. */
+/**
+ * Then the company's funnels, which every change of their stages locks first, and its stages: a card
+ * move locks one before it renumbers its deals.
+ */
 async function lockForDealFieldDelete(tx: Tx, id: string, actor: Actor) {
   const [seen] = await tx
     .select({ companyId: dealFields.companyId })
@@ -984,6 +988,12 @@ async function lockForDealFieldDelete(tx: Tx, id: string, actor: Actor) {
   if (!seen) throw new InboxError(404, 'not_found');
   assertCanManage(actor, seen.companyId);
   await lockDealFields(tx, seen.companyId, 'delete');
+  await tx
+    .select({ id: pipelines.id })
+    .from(pipelines)
+    .where(eq(pipelines.companyId, seen.companyId))
+    .orderBy(asc(pipelines.id))
+    .for('update');
   await tx
     .select({ id: stages.id })
     .from(stages)

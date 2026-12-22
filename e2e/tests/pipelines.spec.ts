@@ -154,6 +154,50 @@ test('funnels: create, switch, remember, new deal with owner and date, move, del
   }
 });
 
+test('a card dropped on a stage deleted meanwhile says so and shows the stages there are (10)', async ({
+  page,
+}) => {
+  await login(page);
+  const tag = `Funis ${test.info().project.name}`;
+  const { otherCompanyId } = seeded();
+  const contact = await post(page, '/contacts', {
+    companyId: otherCompanyId,
+    name: `${tag} etapa`,
+    phone: `55117${String(Date.now()).slice(-8)}`,
+  });
+  const funnel = await post(page, '/pipelines', { companyId: otherCompanyId, name: 'Curto' });
+  const read = async () => {
+    const r = await page.request.get(`/api/companies/${otherCompanyId}/pipelines`);
+    const { pipelines } = (await r.json()) as {
+      pipelines: { id: string; stages: { id: string; name: string }[] }[];
+    };
+    return pipelines.find((p) => p.id === funnel.id)?.stages ?? [];
+  };
+  const title = `${tag} arrasto`;
+  const [from, to] = await read();
+  await post(page, '/deals', { contactId: contact.id, title, stageId: from?.id });
+  try {
+    // no news from the server: the page still shows the deleted column
+    await page.route('**/api/events*', (r) => r.abort());
+    await page.goto(`/sales?companyId=${otherCompanyId}&pipeline=${funnel.id}`);
+    const handle = page.getByRole('button', { name: `Mover ${title}` });
+    await expect(handle).toBeVisible();
+    await handle.focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowRight');
+    await del(page, `/stages/${to?.id}`);
+    await page.keyboard.press('Space');
+    await expect(page.getByText('Essa etapa não existe mais. Escolha outra.')).toBeVisible();
+    await expect(page.getByRole('region', { name: to?.name as string })).toHaveCount(0);
+    await expect(
+      page.getByRole('region', { name: from?.name as string }).locator('.card'),
+    ).toHaveCount(1);
+  } finally {
+    await clean(page, otherCompanyId, contact.id);
+    await del(page, `/contacts/${contact.id}`);
+  }
+});
+
 test('the chat creates and moves a deal in another funnel (5a, 7, 8)', async ({ page }) => {
   await login(page);
   const s = seeded();
@@ -204,7 +248,7 @@ test('deal fields: created in Sales, filled on the deal, apart from the contact 
     await page.goto(`/sales?companyId=${otherCompanyId}`);
     await manage(page, 'Campos do negócio');
     const section = page.getByRole('region', { name: 'Campos do negócio' });
-    await section.getByRole('combobox', { name: 'Empresa' }).selectOption(otherCompanyId);
+    await expect(section.getByRole('combobox', { name: 'Empresa' })).toHaveValue(otherCompanyId);
     await section.getByRole('button', { name: 'Novo campo' }).click();
     const form = page.getByRole('dialog', { name: 'Novo campo' });
     await form.getByLabel('Nome do campo').fill('Mensalidade');
