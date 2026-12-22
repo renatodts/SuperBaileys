@@ -11,6 +11,7 @@ import {
   type CatalogFlow,
   type CatalogModel,
   canon,
+  checkFlow,
   type Flow,
   type FlowItem,
   type FlowSettings,
@@ -437,6 +438,21 @@ async function stepPickProblems(
     }
     return [];
   });
+}
+
+/**
+ * A flow saved from an editor opened before a tag was deleted or joined would keep a step that
+ * does nothing (64-tag-suggestions criterion 14): only its new or changed steps are looked at.
+ */
+export async function assertFlowTags(tx: Tx, flowId: string, raw: unknown): Promise<void> {
+  const checked = checkFlow(raw);
+  if (!checked.ok) return; // `updateAgent` answers it
+  const [row] = await tx.select().from(botAgents).where(eq(botAgents.id, flowId));
+  if (!row) return;
+  const problems = (
+    await stepPickProblems(tx, row.companyId, checked.flow, row.flow as Flow)
+  ).filter((p) => p.code === 'missing_tag');
+  if (problems.length > 0) throw new InboxError(422, 'invalid_flow', { problems });
 }
 
 /** A pick the agency hid or that is not set up cannot be added (criterion 7); a stored one stays. */

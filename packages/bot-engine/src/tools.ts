@@ -14,6 +14,7 @@ export const CRM_TOOLS = [
   'criar_negocio',
   'mover_negocio',
   'nota_interna',
+  'sugerir_etiqueta',
 ] as const;
 export const DEFAULT_TOOLS = [
   'data_hora',
@@ -37,6 +38,7 @@ export const WRITE_TOOLS: readonly CrmTool[] = [
   'criar_negocio',
   'mover_negocio',
   'nota_interna',
+  'sugerir_etiqueta',
 ];
 /**
  * The tools that fill the contact's record: a contact or company with auto-fill off never gets
@@ -46,6 +48,7 @@ export const AUTOFILL_TOOLS: readonly CrmTool[] = [
   'salvar_campo',
   'adicionar_etiqueta',
   'remover_etiqueta',
+  'sugerir_etiqueta',
 ];
 /** Internal notes one run's AI may write, one per turn (34-ai-extra-tools criteria 3, 3a). */
 export const AI_NOTES_PER_RUN = 3;
@@ -153,6 +156,20 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
     description:
       'Escreve uma nota interna nesta conversa, que só a equipe vê (o cliente nunca vê). Use para deixar para o atendente um resumo curto do que o cliente precisa ou de algo importante. Nunca copie documentos, números de cartão, senhas ou códigos que o cliente enviou, e nunca prometa nada na nota. No máximo uma nota por resposta.',
     parameters: obj({ texto: str('O texto da nota.') }, ['texto']),
+  },
+  sugerir_etiqueta: {
+    label: 'Sugerir etiqueta',
+    about: 'Sugere etiquetas novas numa nota interna, para a equipe aprovar.',
+    group: 'crm',
+    description:
+      'Sugere à equipe uma etiqueta nova para o cliente desta conversa, quando nenhuma etiqueta disponível descreve algo útil sobre ele. A equipe decide se cria. Use uma categoria curta que sirva para vários clientes (ex.: "Quer desconto", "Compra no atacado"), nunca o nome, o telefone, documentos ou outros dados de uma pessoa. É proibido sugerir, no nome ou no motivo, algo sobre saúde, religião, política, etnia, raça ou sexualidade, ou um rótulo ofensivo ou que julgue o cliente. O cliente nunca vê a sugestão.',
+    parameters: obj(
+      {
+        etiqueta: str('Nome curto da etiqueta, até 40 caracteres.'),
+        motivo: str('Por que ela ajuda a equipe, numa frase curta. Opcional.'),
+      },
+      ['etiqueta'],
+    ),
   },
   data_hora: {
     label: 'Data e hora',

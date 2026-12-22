@@ -938,6 +938,48 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
     }
   });
 
+  it('suggests a tag in a note, once even when the job is retried (64 criteria 1, 3)', async () => {
+    await setAgent(['sugerir_etiqueta'], { fields: [], tags: [] });
+    try {
+      let n = 0;
+      provider.on('/chat/completions', () =>
+        n++ % 2 === 0
+          ? calls(['sugerir_etiqueta', { etiqueta: 'Compra no atacado', motivo: 'Pediu 50' }])
+          : text('Certo.'),
+      );
+      const job = await direct(phone(), 'quero 50 caixas');
+      await expect(
+        processBotAi(app.db, job, {
+          ...options(),
+          tools: {
+            crm: async (db, ref, call, tool, args) => {
+              await runCrmTool(db, ref, call, tool as CrmTool, args);
+              throw new Error('crash after the suggestion');
+            },
+          },
+        }),
+      ).rejects.toThrow('crash after the suggestion');
+      n = 0;
+      expect((await processBotAi(app.db, job, options())).status).toBe('reply');
+      const notes = await notesOf(job.conversationId);
+      expect(notes.map((m) => m.text)).toEqual([
+        'Etiqueta sugerida: Compra no atacado\nMotivo: Pediu 50',
+      ]);
+      const contactId = await contactIdOf(job.conversationId);
+      const { links, tags } = await withSystem(owner.db, async (tx) => ({
+        links: await tx
+          .select()
+          .from(schema.tagSuggestionContacts)
+          .where(eq(schema.tagSuggestionContacts.contactId, contactId)),
+        tags: await tx.select().from(schema.tags),
+      }));
+      expect(links).toHaveLength(1);
+      expect(tags.map((t) => t.name)).not.toContain('Compra no atacado');
+    } finally {
+      await setAgent([], { fields: [], tags: [] });
+    }
+  });
+
   it('signs the note with the flow the run is in after a bridge (2, review 2)', async () => {
     await setAgent(['nota_interna'], { fields: [], tags: [] });
     const scope = { agencyId: number.agencyId, companyIds: [number.companyId] };

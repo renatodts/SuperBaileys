@@ -1,5 +1,6 @@
 import {
   type AgentChanged,
+  assertFlowTags,
   botReport,
   createAgent,
   deleteAgent,
@@ -196,7 +197,10 @@ export function registerBotRoutes(app: FastifyInstance, c: CrmRouteContext): voi
         ...body,
         entry: body.entry ? defined(body.entry) : undefined,
       });
-      const changed = await scoped(auth, (tx) => updateAgent(tx, auth.actor, id, patch));
+      const changed = await scoped(auth, async (tx) => {
+        if (patch.flow !== undefined) await assertFlowTags(tx, id, patch.flow);
+        return updateAgent(tx, auth.actor, id, patch);
+      });
       await publish(changed);
       return { id };
     }),
