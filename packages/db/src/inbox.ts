@@ -432,6 +432,8 @@ export async function ingestInboundTx(
   if (history) payload.history = true;
   // The chat WhatsApp delivered it on: a read receipt goes back there (07-read-receipts door 1).
   if (!e.fromMe) payload.chatJid = e.chatJid;
+  // Its own field for a message of the business: `chatJid` marks what gets a read receipt.
+  else if (e.media) payload.mediaChatJid = e.chatJid;
   if (e.caption) payload.caption = e.caption;
   if (e.media) {
     // A fetchable file starts `pending` (or `too_large`); 04-inbox-media criteria 1, 4. In a

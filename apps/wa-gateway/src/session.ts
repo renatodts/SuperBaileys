@@ -1171,6 +1171,8 @@ export class Session {
     };
     const state = await mediaStateOf(this.deps.db, ref);
     if (!state || state.deleted || state.status !== 'pending') return;
+    // asked for again after this job: the newer job does the work (59-inbox-media-v2 criterion 5)
+    if (state.requestedAt && Date.parse(f.at) < Date.parse(state.requestedAt)) return;
     const report = (m: {
       status: 'stored' | 'failed';
       key?: string;
@@ -1187,7 +1189,7 @@ export class Session {
         chatJid: f.chatJid,
         fromMe: f.fromMe,
         change: 'media',
-        media: m,
+        media: { ...m, askedAt: f.at },
       });
     if (f.fileLength !== undefined && f.fileLength > media.maxBytes) {
       return report({ status: 'failed', reason: 'too_large' });
@@ -1268,7 +1270,8 @@ export class Session {
     try {
       const jobs = await queue.getJobs(['waiting', 'delayed', 'prioritized', 'waiting-children']);
       for (const job of jobs) {
-        const parsed = waSendSchema.safeParse(job.data);
+        // only the ids: a job of a later version is reported too (59-inbox-media-v2 criterion 20)
+        const parsed = waSendRefSchema.safeParse(job.data);
         await job.remove().catch(() => undefined);
         if (!parsed.success) continue;
         await this.deps.publisher.update({

@@ -494,7 +494,7 @@ export async function processMediaExpiry(
   };
   const queue = new Queue(waMediaQueueName(e.numberId), { connection, prefix: options.prefix });
   try {
-    const job = await queue.getJob(mediaJobId(e.numberId, e.waMessageId));
+    const job = await queue.getJob(mediaJobId(e.numberId, e.waMessageId, e.attempt));
     if (job && WAITING_STATES.has(await job.getState())) await job.remove().catch(() => undefined);
   } finally {
     await queue.close();
@@ -547,6 +547,7 @@ export async function processWaUpdate(
           key: e.media.key,
           size: e.media.size,
           reason: e.media.reason,
+          requestedBy: e.media.askedAt,
         })
       : null;
   const result = change === 'media' ? mediaResult : await applyMessageUpdate(db, { ...e, change });

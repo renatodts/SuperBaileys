@@ -58,8 +58,8 @@ export const ASKED_MEDIA_EXPIRY_MS = 15 * 60_000;
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 /** Job ids derived from `(numberId, waMessageId)`: a repeat never doubles a live job. */
-export const mediaJobId = (numberId: string, waMessageId: string) =>
-  `media-${sha256(`${numberId}:${waMessageId}`)}`;
+export const mediaJobId = (numberId: string, waMessageId: string, attempt?: string) =>
+  `media-${sha256(`${numberId}:${waMessageId}`)}${attempt ? `-${attempt}` : ''}`;
 export const mediaExpiryJobId = (numberId: string, waMessageId: string) =>
   `mexp-${sha256(`${numberId}:${waMessageId}`)}`;
 
@@ -109,6 +109,8 @@ export const waMediaExpirySchema = z.object({
   type: z.literal('wa.media.expire'),
   ...tenant,
   waMessageId: z.string().min(1),
+  /** The person's request it belongs to (`enqueueMediaFetch` `attempt`): names its fetch job. */
+  attempt: z.string().min(1).optional(),
 });
 export type WaMediaExpiry = z.infer<typeof waMediaExpirySchema>;
 
@@ -136,7 +138,7 @@ export async function enqueueMediaFetch(
   try {
     await queue.add(fetch.type, fetch, {
       ...(options.attempt ? ASKED_MEDIA_JOB_OPTIONS : WA_MEDIA_JOB_OPTIONS),
-      jobId: `${mediaJobId(fetch.numberId, fetch.waMessageId)}${suffix}`,
+      jobId: mediaJobId(fetch.numberId, fetch.waMessageId, options.attempt),
     });
     const expire: WaMediaExpiry = {
       type: 'wa.media.expire',
@@ -145,6 +147,7 @@ export async function enqueueMediaFetch(
       companyId: fetch.companyId,
       at: (options.now ?? new Date()).toISOString(),
       waMessageId: fetch.waMessageId,
+      ...(options.attempt ? { attempt: options.attempt } : {}),
     };
     await expiry.add(expire.type, expire, {
       removeOnComplete: true,
