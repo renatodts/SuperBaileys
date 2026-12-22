@@ -163,7 +163,16 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
 
     // without a phone it waits in the company's page for a person (criterion 20)
     const lost = sim.order({ customer: { name: 'Sem Fone', whatsapp: '12', email: null } });
+    // it arrives while an admin types on the store page, whose read then fails: nothing typed is lost
+    await page.goto(`/sales/store?companyId=${companyId}`);
+    const typing = page.getByLabel('Segredo do que a loja envia');
+    await typing.fill('whsec_pela_metade');
+    await page.route('**/api/stores?*', (route) => route.abort());
+    const failing = page.waitForEvent('requestfailed', (r) => r.url().includes('/api/stores?'));
     await tell(lost);
+    await failing;
+    await expect(typing).toHaveValue('whsec_pela_metade');
+    await page.unroute('**/api/stores?*');
     await page.goto(`/sales?companyId=${companyId}`);
     if (isPhone(page)) {
       await page.getByRole('button', { name: 'Mais opções' }).click();

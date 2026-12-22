@@ -21,6 +21,14 @@ its api test, the store page listens to `order`
 **Docs check:** store contract, user guide, architecture, decisions, STATE, and the `AGENTS.md` of db, store, api, web and
 e2e - the order event, its answers and retries, the table, the routes, the screens and the simulated store added
 
+**Review:** sent at bd99337; fresh sub-agent, 2026-12-22 - critical: 0, high: 0, medium: 2, low: 5 (`review.md`)
+
+**Fix pass:** done - all seven: a failed background read keeps the store page's form; a store that moves to another
+address keeps its orders; a merged contact is no longer "created by this order"; the count follows the company; times
+and links a database or a panel cannot use; one sentence for the wrong environment; a failed first read is said on the
+contact and the deal and tried again in the conversation. For the owner: whether the contract should say that
+`customer.whatsapp` carries the country code
+
 ## Problem
 
 Since stage 2 a won deal gives a purchase link, but what happens after it stays in the store: an
@@ -121,7 +129,8 @@ sequenceDiagram
 3. The web proxy passes `webhook-id`, `webhook-timestamp` and `webhook-signature` on that path only.
 4. Realtime gains the kind `order` (ids only); a browser of the version before ignores it.
 5. An order's number counts within the store's origin, so another store at the same connection does not
-   collide with the old one's orders.
+   collide with the old one's orders. A store that moves to another address keeps its own: same number, made at the
+   same instant.
 
 ## Criteria
 

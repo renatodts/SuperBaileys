@@ -30,6 +30,7 @@ export type OrdersOf =
 
 /** Several events of one change, or an import of contacts, make one read. */
 const SETTLE_MS = 200;
+const RETRY_MS = 3000;
 
 /**
  * Orders, 20 at a time, that keep up by themselves (criterion 22): each read fetches pages 1..n, and
@@ -37,7 +38,9 @@ const SETTLE_MS = 200;
  */
 export function useOrders(of: OrdersOf | null) {
   const query = of && new URLSearchParams(queryOf(of)).toString();
-  const [page, setPage] = useState<OrderPage | null>(null);
+  // with what it answers: the orders of another contact or company are never shown as these
+  const [read, setRead] = useState<{ query: string; page: OrderPage | null } | null>(null);
+  const page = read && read.query === query ? read.page : null;
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const wanted = useRef(1);
@@ -55,7 +58,7 @@ export function useOrders(of: OrdersOf | null) {
           ),
         );
         if (ticket !== latest.current) return;
-        setPage(mergeOrderPages(got));
+        setRead({ query, page: mergeOrderPages(got) });
         setFailed(false);
       } catch {
         if (ticket === latest.current) setFailed(true);
@@ -67,10 +70,19 @@ export function useOrders(of: OrdersOf | null) {
 
   useEffect(() => {
     latest.current++;
-    setPage(null);
+    setRead(null);
     setFailed(false);
     void load(1);
   }, [load]);
+
+  // where nothing says that they could not be read, one more try
+  const retried = useRef<typeof load | null>(null);
+  useEffect(() => {
+    if (!failed || page || retried.current === load) return;
+    retried.current = load;
+    const t = setTimeout(() => void load(1), RETRY_MS);
+    return () => clearTimeout(t);
+  }, [failed, page, load]);
 
   const later = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const now = useRef(reload);

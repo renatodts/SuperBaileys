@@ -68,8 +68,6 @@ export const orders: Record<keyof typeof en, string> = {
     'A assinatura estava errada. Confira se o segredo do que a loja envia é o mesmo dos dois lados, e o relógio da loja.',
   refusedOff: 'A loja estava desligada.',
   refusedInvalid: 'Os dados não estavam no formato combinado. Avise quem cuida da loja.',
-  refusedEnvironment:
-    'Veio de outro ambiente: uma loja de teste não funciona aqui, ou só ela funciona.',
   refusedOther: 'Avise quem cuida da loja.',
   address: 'Endereço para a loja enviar os pedidos',
   addressHint: 'Passe para quem cuida da loja.',

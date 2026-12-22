@@ -184,7 +184,7 @@ export function SaleSection({
           )}
         </>
       )}
-      {orders.page && orders.page.items.length > 0 && (
+      {(orders.failed || (orders.page && orders.page.items.length > 0)) && (
         <OrderList orders={orders} companyId={deal.company.id} empty="" />
       )}
       <ErrorLine error={error} />

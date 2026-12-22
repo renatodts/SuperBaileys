@@ -81,7 +81,7 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     await page.goto(`/sales?companyId=${otherCompanyId}`);
     if (isPhone(page)) {
       await page.getByRole('button', { name: 'Mais opções' }).click();
-      await page.getByRole('menuitem', { name: 'Loja' }).click();
+      await page.getByRole('menuitem', { name: 'Loja', exact: true }).click();
     } else await page.getByRole('button', { name: 'Loja', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Loja', exact: true })).toBeVisible();
 

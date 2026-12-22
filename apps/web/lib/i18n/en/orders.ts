@@ -69,8 +69,6 @@ export const orders = {
     'Its signature was wrong. Check that the secret of what the store sends is the same on both sides, and the clock of the store.',
   refusedOff: 'The store was off.',
   refusedInvalid: 'Its data was not in the agreed format. Tell whoever takes care of the store.',
-  refusedEnvironment:
-    'It came from another environment: a test store does not work here, or only it does.',
   refusedOther: 'Tell whoever takes care of the store.',
   address: 'Address for the store to send orders to',
   addressHint: 'Give it to whoever takes care of the store.',

@@ -131,7 +131,14 @@ const soft = (max: number) =>
     .catch(null)
     .transform((v) => (v === null ? null : line(`${v}`, max) || null));
 const softCents = z.number().int().min(0).max(CENTS_MAX).nullable().catch(null);
-const softTime = z.iso.datetime({ offset: true }).nullable().catch(null);
+/** A time that a database can hold too: years 1 to 9999. */
+const time = z.iso.datetime({ offset: true }).refine((t) => {
+  const year = new Date(t).getUTCFullYear();
+  return year >= 1 && year <= 9999;
+});
+const softTime = time.nullable().catch(null);
+/** Never cut: a part of an address opens something else. */
+const softUrl = z.string().max(2000).nullable().catch(null);
 
 const softObject = <T extends z.ZodRawShape>(shape: T) => z.object(shape).nullable().catch(null);
 
@@ -144,7 +151,7 @@ export const storeOrderSchema = z.object({
     .min(1)
     .max(60)
     .refine((s) => line(s, 60) === s),
-  createdAt: z.iso.datetime({ offset: true }),
+  createdAt: time,
   saleId: soft(200),
   contactId: soft(200),
   /** Only while it is paid. */
@@ -173,12 +180,12 @@ export const storeOrderSchema = z.object({
   totalCents: softCents,
   payment: soft(60),
   delivery: soft(60),
-  tracking: softObject({ carrier: soft(120), code: soft(120), url: soft(2000) }),
+  tracking: softObject({ carrier: soft(120), code: soft(120), url: softUrl }),
   /** Paid, and the customer or the store gave up: it is being canceled. */
   withdrawalAskedAt: softTime,
   /** May be a part of the total. */
   refund: softObject({ state: soft(60), cents: softCents }),
-  panelUrl: soft(2000),
+  panelUrl: softUrl,
 });
 export type StoreOrder = z.infer<typeof storeOrderSchema>;
 

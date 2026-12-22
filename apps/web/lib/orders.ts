@@ -198,7 +198,7 @@ const REFUSED: Record<string, MessageKey> = {
   bad_signature: 'orders.refusedSignature',
   store_off: 'orders.refusedOff',
   invalid_order: 'orders.refusedInvalid',
-  wrong_environment: 'orders.refusedEnvironment',
+  wrong_environment: 'store.otherEnvironment',
 };
 
 export const refusedText = (tr: Translate, code: string): string =>
