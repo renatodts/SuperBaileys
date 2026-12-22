@@ -182,6 +182,7 @@ describe('a new sale', () => {
       shippingCents: 3000,
       received: false,
       renewedAt: null,
+      linkSentAt: null,
     });
     expect((await claim())?.event).toEqual({ type: 'sale.won', data: r.sale });
     const inbox = await f.asOwner(async (tx) => [
@@ -485,6 +486,7 @@ describe('a change of a sale', () => {
       version: 13,
       changedVersion: 13,
       renewedAt: null,
+      linkSentAt: null,
     });
     await done(change(dealId, 13));
     // and when it is an answer that tells
@@ -518,6 +520,7 @@ describe('a change of a sale', () => {
     expect(await f.sale(dealId)).toMatchObject({
       requestId: null,
       renewedAt: null,
+      linkSentAt: null,
       changedVersion: 3,
     });
   });

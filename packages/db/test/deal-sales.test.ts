@@ -641,6 +641,7 @@ describe('the queue (S3)', () => {
         shippingCents: 0,
         received: true,
         renewedAt: null,
+        linkSentAt: null,
         receivedCents: 2900,
       },
     });
