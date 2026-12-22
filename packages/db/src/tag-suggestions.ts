@@ -1,5 +1,5 @@
-import { foldName } from '@superbaileys/bot-engine';
-import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { foldName, linksIn } from '@superbaileys/bot-engine';
+import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { Db, Tx } from './client.js';
 import {
@@ -47,7 +47,7 @@ export const PAIRS_LISTED = 100;
 type Tenant = { agencyId: string; companyId: string };
 type Suggestion = typeof tagSuggestions.$inferSelect;
 
-const lockSuggestions = (tx: Tx, companyId: string) =>
+export const lockSuggestions = (tx: Tx, companyId: string) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tag-suggestions:${companyId}`}))`);
 const lockTags = (tx: Tx, companyId: string) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tags:${companyId}`}))`);
@@ -58,7 +58,9 @@ const moved = () => new InboxError(409, 'tags_changed');
 /** A name that could be a person's data is never a tag (criterion 2). */
 function personal(name: string, contactName: string | null): boolean {
   return (
-    /@|https?:|www\./i.test(name) ||
+    name.includes('@') ||
+    linksIn(name).length > 0 ||
+    /www\./i.test(name) ||
     /\d{5}/.test(name) ||
     name.replace(/\D/g, '').length >= 8 ||
     (!!contactName?.trim() && foldName(contactName) === foldName(name))
@@ -471,6 +473,27 @@ function repointState(state: unknown, from: TagView, to: TagView): unknown {
 }
 
 /**
+ * The tag a name went to when its own was joined while an AI turn was running (criterion 13): the
+ * turn still names the old one. Only a tag the agent picks now.
+ */
+export async function joinedTag(tx: Tx, companyId: string, agentName: string, name: string) {
+  const [row] = await tx
+    .select({ tag: tags })
+    .from(tagSuggestions)
+    .innerJoin(tags, eq(tags.id, tagSuggestions.tagId))
+    .innerJoin(
+      aiAgents,
+      and(
+        eq(aiAgents.companyId, companyId),
+        eq(aiAgents.name, agentName),
+        sql`${aiAgents.crm} -> 'tags' ? ${tags.id}::text`,
+      ),
+    )
+    .where(and(eq(tagSuggestions.companyId, companyId), eq(tagSuggestions.nameKey, tagKey(name))));
+  return row?.tag;
+}
+
+/**
  * `POST /tag-merges/:id/apply` (criterion 13). Everything that points at the tag that goes is
  * locked first, in the order of the builder and of the AI's turn: builder copies, company, AI
  * agents, flows, conversations, runs, `tags:` lock, contacts, suggestions lock, tags. Then it is
@@ -624,8 +647,24 @@ export async function mergeTags(
     .onConflictDoUpdate({
       target: [tagSuggestions.companyId, tagSuggestions.nameKey],
       set: { status: 'applied', tagId: keepId, dismissedAt: null },
-      setWhere: eq(tagSuggestions.status, 'dismissed'),
+      setWhere: or(ne(tagSuggestions.status, 'applied'), isNull(tagSuggestions.tagId)),
     });
+  // it may have been suggested too, and the tag created by hand: a decided name keeps no contact
+  await tx.delete(tagSuggestionContacts).where(
+    inArray(
+      tagSuggestionContacts.suggestionId,
+      tx
+        .select({ id: tagSuggestions.id })
+        .from(tagSuggestions)
+        .where(
+          and(
+            eq(tagSuggestions.companyId, companyId),
+            eq(tagSuggestions.nameKey, tagKey(other.name)),
+            eq(tagSuggestions.status, 'applied'),
+          ),
+        ),
+    ),
+  );
   // its pairs go with it; those of the tag that stays are looked at again by the next sweep
   await tx
     .delete(tagMergeSuggestions)

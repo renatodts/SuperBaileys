@@ -55,6 +55,7 @@ import {
   waGroups,
   waNumbers,
 } from './schema.js';
+import { lockConversations } from './start-conversation.js';
 import type { AuthCipher } from './wa-crypto.js';
 
 // Bot agents as the panel configures them (11-bot S1-S4, AD-032). Routes call these inside
@@ -606,6 +607,8 @@ export async function setContactBotDisabled(
   contactId: string;
   conversations: Changed[];
 } | null> {
+  // conversations before the contact, as the AI's writes and a join of tags take them
+  if (disabled) await lockConversations(tx, contactId);
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, contactId)).for('update');
   if (!c) throw new InboxError(404, 'not_found');
   assertMember(actor, c.companyId);

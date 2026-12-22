@@ -447,7 +447,8 @@ async function stepPickProblems(
 export async function assertFlowTags(tx: Tx, flowId: string, raw: unknown): Promise<void> {
   const checked = checkFlow(raw);
   if (!checked.ok) return; // `updateAgent` answers it
-  const [row] = await tx.select().from(botAgents).where(eq(botAgents.id, flowId));
+  // held until it is saved, and before the tags are read: a join in between would be overwritten
+  const [row] = await tx.select().from(botAgents).where(eq(botAgents.id, flowId)).for('update');
   if (!row) return;
   const problems = (
     await stepPickProblems(tx, row.companyId, checked.flow, row.flow as Flow)

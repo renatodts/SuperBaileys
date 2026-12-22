@@ -38,7 +38,13 @@ import {
   stages,
   tags,
 } from './schema.js';
-import { SUGGESTION_REASON_MAX, SUGGESTIONS_PER_RUN, suggestTag } from './tag-suggestions.js';
+import {
+  joinedTag,
+  lockSuggestions,
+  SUGGESTION_REASON_MAX,
+  SUGGESTIONS_PER_RUN,
+  suggestTag,
+} from './tag-suggestions.js';
 import { withTenant } from './tenant.js';
 
 // The CRM and sales tools of an AI turn (18-ai-tools S2, criteria 13-18, 38, 41). They act only
@@ -294,7 +300,11 @@ async function saveField(w: WriteCtx, args: Record<string, string>): Promise<Crm
 async function setTag(w: WriteCtx, args: Record<string, string>, on: boolean): Promise<CrmOutcome> {
   const { tx, contact: c, call } = w;
   const defs = await pickedTags(tx, c.companyId, call.crm.tags);
-  const t = defs.find((d) => foldName(d.name) === foldName(args.etiqueta ?? ''));
+  const t =
+    defs.find((d) => foldName(d.name) === foldName(args.etiqueta ?? '')) ??
+    (defs.length < call.crm.tags.length
+      ? await joinedTag(tx, c.companyId, call.aiAgentName, args.etiqueta ?? '')
+      : undefined);
   if (!t) {
     const names = defs.map((d) => d.name);
     return err(
@@ -592,6 +602,29 @@ export async function runCrmTool(
 }
 
 /**
+ * Several writes in one transaction with a suggested tag among them: the suggestions lock comes
+ * before the first write, because putting a tag on a contact holds the tag's row and a join waits
+ * for that row with the suggestions lock in hand (64-tag-suggestions, AD-083). The contact is
+ * locked before it, as everywhere.
+ */
+export async function lockForWrites(
+  tx: Tx,
+  ref: Pick<AiTurnRef, 'companyId' | 'conversationId'>,
+  crm: readonly { tool: CrmTool }[],
+): Promise<void> {
+  if (crm.length < 2 || !crm.some((d) => d.tool === 'sugerir_etiqueta')) return;
+  const c = await lockConversation(tx, ref.conversationId);
+  if (!c?.contactId) return;
+  await activeRun(tx, c.id);
+  await tx
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(eq(contacts.id, c.contactId))
+    .for('update');
+  await lockSuggestions(tx, ref.companyId);
+}
+
+/**
  * A CRM write of a turn that will be planned (56-bot-reevaluate criterion 11): the turn's earlier
  * deferred writes and this one run in one savepoint that is rolled back, so the model gets the
  * answer (and the errors and caps) it would get, and nothing is written. Read tools run as usual.
@@ -609,6 +642,7 @@ export async function dryRunCrmTool(
   }
   return withTenant(appDb, ctxOf(ref), async (tx) => {
     let out: CrmOutcome = STOP;
+    await lockForWrites(tx, ref, [...earlier, { tool }]);
     try {
       await tx.transaction(async (sp) => {
         for (const e of earlier) await writeIn(sp, ref, call, e.tool, e.args, 'turn', e);

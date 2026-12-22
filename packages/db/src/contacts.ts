@@ -26,6 +26,7 @@ import { dropTypedIds, movedTo } from './merged.js';
 import { placeAfter } from './order.js';
 import { jidDigits, normalizePhone, phoneKey, phoneVariants } from './phone.js';
 import {
+  aiAgents,
   auditLog,
   companies,
   contacts,
@@ -671,6 +672,13 @@ export async function deleteTag(
     .select({ n: sql<number>`count(*)::int` })
     .from(contactTags)
     .where(eq(contactTags.tagId, id));
+  // the agents before the tag, in the order `mergeTags` takes them (64-tag-suggestions)
+  await tx
+    .select({ id: aiAgents.id })
+    .from(aiAgents)
+    .where(and(eq(aiAgents.companyId, t.companyId), sql`${aiAgents.crm} -> 'tags' ? ${id}::text`))
+    .orderBy(asc(aiAgents.id))
+    .for('update');
   await tx.delete(tags).where(eq(tags.id, id));
   await dropFromAgentCrm(tx, t.companyId, 'tags', id);
   await audit(tx, actor, {

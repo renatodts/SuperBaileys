@@ -1,7 +1,7 @@
 'use client';
 
 import { Card } from '@superbaileys/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import {
   contactCount,
@@ -44,15 +44,21 @@ export function SuggestedTags({
   const [joining, setJoining] = useState<TagPair | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // a slower answer, or one of the company shown before, never replaces a newer one
+  const asked = useRef(0);
   const load = useCallback(async () => {
     if (!companyId) return;
+    asked.current += 1;
+    const mine = asked.current;
     try {
-      setData(
-        await api<TagSuggestions>(`/tag-suggestions?companyId=${encodeURIComponent(companyId)}`),
+      const next = await api<TagSuggestions>(
+        `/tag-suggestions?companyId=${encodeURIComponent(companyId)}`,
       );
+      if (mine !== asked.current) return;
+      setData(next);
       setError(null);
     } catch (err) {
-      setError(textOf(err));
+      if (mine === asked.current) setError(textOf(err));
     }
   }, [companyId]);
   useEffect(() => {

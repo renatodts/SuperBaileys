@@ -1,6 +1,6 @@
 import type { Effect, RunState } from '@superbaileys/bot-engine';
 import { and, eq, isNull } from 'drizzle-orm';
-import { type CrmCall, commitCrmCall, type DeferredCrm } from './ai-crm.js';
+import { type CrmCall, commitCrmCall, type DeferredCrm, lockForWrites } from './ai-crm.js';
 import type { McpEntry } from './ai-mcp.js';
 import {
   AI_DEBOUNCE_MS,
@@ -136,6 +136,7 @@ export async function commitPending(
   const ref = { ...tenant, conversationId: c.id, runId: run.id, turn: run.turn };
   const failed: string[] = [];
   if (p.call) {
+    await lockForWrites(tx, ref, p.crm);
     for (const d of p.crm) {
       const r = await commitCrmCall(tx, ref, p.call, d);
       if (!r.ok) failed.push(d.tool);
