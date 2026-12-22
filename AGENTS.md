@@ -21,7 +21,7 @@ Read the rows that match your change, in order, and nothing else until you need 
 | Bot or AI                   | `packages/bot-engine/AGENTS.md`, `packages/ai/AGENTS.md`, `docs/architecture.md#bot-turn-with-an-ai-step`                                                                                            |
 | Screen or control           | `.specs/ui-guidelines.md`, `docs/patterns/web.md`, `apps/web/AGENTS.md`                                                                                                                              |
 | Tests                       | `docs/patterns/testing.md`, `e2e/AGENTS.md` for browser tests                                                                                                                                        |
-| Deploy, CI or infra         | `docs/architecture.md#production-deploy`, `docs/self-hosting.md#continuous-deployment-coolify`, `.github/workflows/ci.yml`, `CONTRIBUTING.md#branches-and-protection`                                |
+| Deploy, CI or infra         | `docs/architecture.md#production-deploy`, `docs/self-hosting.md#continuous-deployment-coolify`, `docs/self-hosted-runner.md`, `.github/workflows/ci.yml`, `CONTRIBUTING.md#branches-and-protection`  |
 | Online store of a company   | `docs/store-contract.md`, `packages/store/AGENTS.md`                                                                                                                                                 |
 | Docs only                   | `docs/docs-maintenance.md`                                                                                                                                                                           |
 
