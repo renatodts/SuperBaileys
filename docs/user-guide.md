@@ -284,6 +284,11 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   The worker reads audios from S3, so it needs the same `S3_*` variables as the gateway; without
   them it still boots and logs a warning, and every transcription fails as not stored.
 
+**Greeting and away messages of the WhatsApp Business app** do not count as an agent's answer when
+WhatsApp marks them as automatic: the chat labels them and the bot goes on. The customer still gets
+both, the app's greeting and the bot's first message, so consider keeping only one of them. A message
+typed on the phone still ends the bot's turn.
+
 Before enabling a bot on a live number, run step 7 of the [go-live check](self-hosting.md#go-live-check-with-a-real-phone).
 
 ## AI providers (connections and AI agents)

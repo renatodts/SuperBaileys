@@ -34,6 +34,7 @@ import {
 import { type CrmCall, type DeferredCrm, pickedNames } from './ai-crm.js';
 import { agentMcpPicks, type McpEntry, mcpSetup } from './ai-mcp.js';
 import { type AiSettingsRow, agentSkills, type LoadedSkill, toolSetup } from './ai-tools.js';
+import { isAutomatic } from './automatic.js';
 import {
   activeRun,
   agentServes,
@@ -498,7 +499,25 @@ export async function contextOf(tx: Tx, conversationId: string): Promise<Context
       desc(messages.id),
     )
     .limit(30);
-  return rows.reverse().map(asContext);
+  return beforeTheirWords(rows.reverse()).map(asContext);
+}
+
+/**
+ * A greeting the Business app sent right after the customer wrote answers nothing: it goes before
+ * the customer's last messages, so the model still sees them waiting (67-automatic-replies
+ * criterion 5).
+ */
+function beforeTheirWords<T extends { direction: string; payload: unknown }>(rows: T[]): T[] {
+  let turn = rows.length;
+  while (turn > 0 && (rows[turn - 1]?.direction === 'in' || isAutomatic(rows[turn - 1]?.payload))) {
+    turn--;
+  }
+  const tail = rows.slice(turn);
+  return [
+    ...rows.slice(0, turn),
+    ...tail.filter((m) => isAutomatic(m.payload)),
+    ...tail.filter((m) => !isAutomatic(m.payload)),
+  ];
 }
 
 /** A group turn's context (25-group-bots criterion 27): only what this run consumed and sent. */
