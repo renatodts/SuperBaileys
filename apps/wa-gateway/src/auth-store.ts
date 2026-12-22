@@ -248,6 +248,6 @@ export async function wipeAuthKeys(db: Db, number: NumberRef): Promise<void> {
   await withTenant(db, tenantOf(number), async (t) => {
     await t.delete(waAuthKeys).where(eq(waAuthKeys.numberId, number.id));
     // the next link may be another phone, with another address book (68-contact-names criterion 10)
-    await forgetContactNames(t, number.id);
+    await forgetContactNames(t, number);
   });
 }

@@ -1,5 +1,6 @@
 import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
+import { notAutomatic } from './automatic.js';
 import { notStruck } from './bot-say.js';
 import type { Tx } from './client.js';
 import { assertCanManage } from './contacts.js';
@@ -325,6 +326,7 @@ export async function pendingCall(tx: Tx, c: Conversation, run: Run): Promise<bo
           and(
             eq(messages.direction, 'out'),
             inArray(messages.authorType, ['user', 'phone']),
+            notAutomatic(),
             sql`${messages.status} is distinct from 'failed'`,
           ),
           and(

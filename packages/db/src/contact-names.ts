@@ -183,10 +183,12 @@ export async function applyContactNames(appDb: Db, batch: WaContactNames): Promi
   const stored = await withTenant(appDb, ctxOf(batch), async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${lockKey(companyId)})`);
     const [number] = await tx
-      .select({ id: waNumbers.id })
+      .select({ forgottenAt: waNumbers.namesForgottenAt })
       .from(waNumbers)
       .where(eq(waNumbers.id, numberId));
     if (!number) return false;
+    // a batch of the link that ended, still in the queue (criterion 10)
+    if (number.forgottenAt && new Date(batch.at) <= number.forgottenAt) return false;
     const next = (col: 'alt_id' | 'saved_name' | 'push_name') =>
       sql`coalesce(excluded.${sql.identifier(col)}, ${waContactNames}.${sql.identifier(col)})`;
     await tx
@@ -315,7 +317,12 @@ export async function lidsWithoutPhone(appDb: Db, n: NumberRef): Promise<string[
 }
 
 /** The number was unlinked: its names go, and the next phone's address book is read (criterion 10). */
-export async function forgetContactNames(tx: Tx, numberId: string): Promise<void> {
-  await tx.delete(waContactNames).where(eq(waContactNames.numberId, numberId));
-  await tx.update(waNumbers).set({ contactsReadAt: null }).where(eq(waNumbers.id, numberId));
+export async function forgetContactNames(tx: Tx, n: NumberRef): Promise<void> {
+  // a batch being stored ends first, a later one sees the time
+  await tx.execute(sql`select pg_advisory_xact_lock(${lockKey(n.companyId)})`);
+  await tx.delete(waContactNames).where(eq(waContactNames.numberId, n.id));
+  await tx
+    .update(waNumbers)
+    .set({ contactsReadAt: null, namesForgottenAt: new Date() })
+    .where(eq(waNumbers.id, n.id));
 }

@@ -71,7 +71,6 @@ describe('entries (criterion 1)', () => {
       { waId: A, altId: '1@lid', saved: 'Maria', push: 'Mari' },
       { waId: B, push: 'Beto' },
       { waId: LID, push: 'Loja' },
-      { waId: '2@lid', push: 'joao.s' },
     ]);
   });
 

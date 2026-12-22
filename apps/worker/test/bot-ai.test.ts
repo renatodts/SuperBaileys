@@ -1367,7 +1367,12 @@ describe('MCP tools in the worker (35-mcp-servers S2)', () => {
     });
   const eventsOf = (conversationId: string) =>
     withSystem(owner.db, (tx) =>
-      tx.select().from(schema.messages).where(eq(schema.messages.conversationId, conversationId)),
+      // rows come in any order without it, and the order is part of what is checked
+      tx
+        .select()
+        .from(schema.messages)
+        .where(eq(schema.messages.conversationId, conversationId))
+        .orderBy(schema.messages.createdAt),
     ).then((rows) =>
       rows
         .map((m) => m.payload as { event?: string; tools?: string[] } | null)

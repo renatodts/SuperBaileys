@@ -22,6 +22,7 @@ import {
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { CompanyRole } from './auth.js';
+import { isAutomatic } from './automatic.js';
 import { endRunForConversationOff, endRunForHuman } from './bot.js';
 import { cancelSays } from './bot-say.js';
 import type { Db, Tx } from './client.js';
@@ -179,6 +180,8 @@ export interface InboundMessage extends InboxTenant {
   mentionAll?: boolean | undefined;
   repliesToMe?: boolean | undefined;
   quotedParticipant?: string | undefined;
+  /** 67-automatic-replies: the Business app sent it by itself, stored as `payload.automatic`. */
+  automatic?: boolean | undefined;
 }
 
 /**
@@ -423,10 +426,13 @@ export async function findOrCreateContact(
   if (!known.name) {
     await waitForNames(tx, e.companyId);
     const names = await knownNames(tx, e.companyId, idsOf(known));
+    // a name typed in the panel during the wait stays
+    const [now] = await tx.select().from(contacts).where(eq(contacts.id, known.id)).for('update');
+    known = now ?? known;
     const next = nameFrom({ given: e.givenName, push }, names);
     // what is already known of the person's own name stays when nothing newer came
     const pushName = next.pushName ?? known.pushName;
-    if (next.name) filled = { ...next, pushName, updatedAt: new Date() };
+    if (next.name && !known.name) filled = { ...next, pushName, updatedAt: new Date() };
   } else if (push && known.pushName !== push) {
     // what the bot may call them when `name` is the address book's (68 criterion 9)
     filled = { pushName: push };
@@ -603,6 +609,7 @@ export async function ingestInboundTx(
   }
   if (e.location) payload.location = e.location;
   if (e.special) payload.special = e.special;
+  if (e.fromMe && e.automatic) payload.automatic = true;
   if (e.quotedId) payload.quotedId = e.quotedId;
   if (e.forwardingScore && e.forwardingScore > 0) payload.forwarded = { score: e.forwardingScore };
   const inserted = await tx
@@ -2061,6 +2068,8 @@ export interface TimelineItem {
   callsBusiness: boolean;
   /** 57-inbox-replies criterion 14: the customer reads the author's signature above it. */
   signed: boolean;
+  /** 67-automatic-replies: a greeting or away message of the WhatsApp Business app. */
+  automatic: boolean;
   /** 43-bot-typing criterion 14: a planned bot message's typing and send times, while planned. */
   botSay: { typingAt: string; dueAt: string } | null;
   createdAt: string;
@@ -2240,6 +2249,7 @@ export async function listMessages(
         : null,
       forwarded: p.forwarded ? { many: (p.forwarded.score ?? 1) >= FORWARDED_MANY_SCORE } : null,
       signed: m.direction === 'out' && typeof p.signature === 'string',
+      automatic: isAutomatic(m.payload),
       status: m.status,
       failureReason: m.failureReason,
       editedAt: m.editedAt?.toISOString() ?? null,

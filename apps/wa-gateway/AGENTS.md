@@ -19,6 +19,7 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 - `src/socket.ts` - the only `baileys` import; tests swap in a fake
 - `src/normalize.ts` - WhatsApp message to inbound event (one-to-one chats and groups, with the
   group author and mentions)
+- `src/stanza.ts` - what Baileys drops from a message's stanza: the mark of an automatic reply (AD-086)
 - `src/special.ts` - menus, codes, polls, events, contact cards to an equivalent text plus `special` (AD-081)
 - `src/groups.ts` - group events to `wa.group.update`, the in-memory group cache (AD-043)
 - `src/publisher.ts` - publishes `wa-session-status`, `wa-inbound`, `wa-group-inbound`,

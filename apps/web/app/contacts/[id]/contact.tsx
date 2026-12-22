@@ -143,6 +143,7 @@ function ContactBody({
             contact={{
               id: contact.id,
               name: contact.name,
+              customerName: contact.customerName,
               phone: contact.phone,
               companyId: contact.company.id,
             }}

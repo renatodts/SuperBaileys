@@ -4,7 +4,7 @@ import type { WaContactName } from '@superbaileys/shared';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { runCrmTool } from '../src/ai-crm.js';
-import { runContext } from '../src/bot.js';
+import { applyEffects, runContext } from '../src/bot.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import { listDuplicates, mergeContacts } from '../src/contact-merge.js';
 import {
@@ -15,6 +15,7 @@ import {
   lidsWithoutPhone,
   markContactNamesRead,
 } from '../src/contact-names.js';
+import { getContact } from '../src/contacts.js';
 import { findOrCreateContact, getConversation, ingestInbound } from '../src/inbox.js';
 import {
   agencies,
@@ -284,7 +285,12 @@ describe('what the customer may read (criterion 9)', () => {
       offered: ['ler_contato'],
       group: null,
     } as never;
-    const ref = { agencyId: id.agency, companyId: id.x, conversationId: MASTER } as never;
+    const ref = {
+      agencyId: id.agency,
+      companyId: id.x,
+      conversationId: MASTER,
+      runId: MASTER,
+    } as never;
     return `${(await runCrmTool(app.db, ref, call, 'ler_contato', {})).content}\n`;
   };
 
@@ -297,8 +303,18 @@ describe('what the customer may read (criterion 9)', () => {
     expect(await aiReads()).toContain('Nome: João\n');
     expect(await context()).toBe('João');
     expect((await only()).name).toBe('João Caloteiro');
+    const detail = await inX(async (tx) => getContact(tx, (await only()).id, master));
+    expect(detail).toMatchObject({ name: 'João Caloteiro', customerName: 'João' });
     const view = await inX((tx) => getConversation(tx, changed?.conversationId as string, master));
     expect(view).toMatchObject({ contact: { name: 'João Caloteiro', customerName: 'João' } });
+  });
+
+  it('is the address book name once the customer says it to the bot', async () => {
+    await names({ waId: PN, saved: 'João' });
+    await message(PN, { fromMe: true });
+    const c = await only();
+    await inX((tx) => applyEffects(tx, c, 'Bia', [{ type: 'setName', value: 'João' }]));
+    expect(await context()).toBe('João');
   });
 
   it('is the name typed by the team or given to a webhook', async () => {
@@ -349,8 +365,17 @@ describe('contacts already stored (criteria 6, 7, 10)', () => {
     expect(await lacksContactNames(app.db, number())).toBe(false);
     await message(PN, { fromMe: true });
     await names({ waId: PN, saved: 'Maria' });
-    await inX((tx) => forgetContactNames(tx, id.nx));
+    await inX((tx) => forgetContactNames(tx, number()));
     expect(await lacksContactNames(app.db, number())).toBe(true);
+    const late = {
+      type: 'wa.contact.names' as const,
+      numberId: id.nx,
+      agencyId: id.agency,
+      companyId: id.x,
+      at: new Date(Date.now() - 60_000).toISOString(),
+      entries: [{ waId: PN2, saved: 'Antiga' }],
+    };
+    expect(await applyContactNames(app.db, late)).toBe(0);
     const left = await withSystem(owner.db, (tx) =>
       tx
         .select()

@@ -13,6 +13,7 @@ CREATE TABLE "wa_contact_names" (
 ALTER TABLE "contacts" ADD COLUMN "saved_name" text;--> statement-breakpoint
 ALTER TABLE "contacts" ADD COLUMN "push_name" text;--> statement-breakpoint
 ALTER TABLE "wa_numbers" ADD COLUMN "contacts_read_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "wa_numbers" ADD COLUMN "names_forgotten_at" timestamp with time zone;--> statement-breakpoint
 CREATE INDEX "wa_contact_names_company_wa_id_idx" ON "wa_contact_names" USING btree ("company_id","wa_id");--> statement-breakpoint
 CREATE INDEX "wa_contact_names_company_alt_id_idx" ON "wa_contact_names" USING btree ("company_id","alt_id");--> statement-breakpoint
 -- Hand-written from here (68-contact-names door 1): tenant keys and isolation.

@@ -1,8 +1,11 @@
-# Production checks run on main after merge. Pull requests use pr.yml.
+# The full checks, then a deploy (AD-085): a push to main goes to the dev environment, a version tag
+# (v1.2.3) to production. Pull requests use pr.yml. A manual run only tests, except on main, where it
+# also deploys dev.
 name: ci
 on:
   push:
     branches: [main]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
 
 permissions:
@@ -112,41 +115,98 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
 
-  # Continuous deployment: after verify and e2e pass on main (AD-040), deploy the four Coolify applications
-  # (AD-030): api first (migrations), then web, worker and wa-gateway, each with its own rolling
-  # update, so a deploy does not take the panel down. Production secrets live in Coolify, never
-  # here. Repository settings: variable DEVOPS_URL (for example https://devops.example.com) and
-  # secret DEVOPS_TOKEN (Coolify API token with the read, deploy and write permissions, limited to the
-  # four apps below). Until they are set the job skips the deploy. Coolify's own auto deploy must stay
-  # off, so a push that fails verify or e2e never reaches production. deploy.sh deploys only the
-  # commit this run tested (EXPECTED_SHA): it skips when main has moved on before it starts, and pins
-  # each app's Git Commit SHA to that commit before queueing it (AD-049). The apps stay pinned, so a
-  # Coolify Redeploy rebuilds the last tested commit. Without the write permission it warns and builds
-  # the head of main while every app is on HEAD, and fails once an app is pinned. The infra stack
-  # (Postgres, Redis, S3) is not deployed here.
-  deploy:
+  # Continuous deployment (AD-030, AD-085): each environment has its own four Coolify applications,
+  # GitHub environment and Coolify token, limited to those applications (read, deploy and write).
+  # deploy.sh deploys only the commit this run tested (EXPECTED_SHA): api first (migrations), then web,
+  # worker and wa-gateway, each pinned to that commit (AD-040, AD-049). The apps stay pinned, so a
+  # Coolify Redeploy rebuilds the last deployed commit. Application secrets live in Coolify, never here;
+  # Coolify's own auto deploy must stay off. The infra stacks (Postgres, Redis, S3) are not deployed
+  # here. Setup: variable DEVOPS_URL (the panel's base URL) and the secret DEVOPS_TOKEN
+  # in each GitHub environment, never at repository level: every job could read it there.
+  # Uuids are not secrets: they are useless without the token.
+  deploy-dev:
     needs: [verify, e2e]
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: deploy-development
+      cancel-in-progress: false
+    environment: development
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy to the dev environment
+        env:
+          DEVOPS_URL: ${{ vars.DEVOPS_URL }}
+          # The secret of the environment `development`, not production's.
+          DEVOPS_TOKEN: ${{ secrets.DEVOPS_TOKEN }}
+          EXPECTED_SHA: ${{ github.sha }}
+          API_APP: bvgjhxqb4amyvrifgjifq0j7
+          # web, worker, wa-gateway
+          OTHER_APPS: yhoekht0zitxsrbu1iwzpium,3fb0sz9kdrako4cymmznghgp,her4zsawgnjc1zgueoykuz6u
+        run: |
+          if [ -z "$DEVOPS_URL" ] || [ -z "$DEVOPS_TOKEN" ]; then
+            echo "::warning::DEVOPS_URL or DEVOPS_TOKEN is not set for the development environment; skipping the dev deploy."
+            exit 0
+          fi
+          APP_VERSION="dev-${EXPECTED_SHA::7}" infra/coolify/deploy.sh
+
+  # Only a pushed version tag reaches production. A run on main or by hand skips this job.
+  deploy-production:
+    needs: [verify, e2e]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
       group: deploy-production
       cancel-in-progress: false
     environment: production
+    outputs:
+      deployed: ${{ steps.deploy.outputs.deployed }}
     steps:
       - uses: actions/checkout@v4
-      - name: Deploy to Coolify
+        with:
+          fetch-depth: 0 # release-gate.sh checks that the tag is on main
+      - name: Check the version
+        env:
+          TAG: ${{ github.ref_name }}
+          EXPECTED_SHA: ${{ github.sha }}
+        run: infra/coolify/release-gate.sh
+      - name: Deploy to production
+        id: deploy
         env:
           DEVOPS_URL: ${{ vars.DEVOPS_URL }}
           DEVOPS_TOKEN: ${{ secrets.DEVOPS_TOKEN }}
           EXPECTED_SHA: ${{ github.sha }}
-          # Coolify application uuids (not secrets: they are useless without the token).
+          EXPECTED_REF: ${{ github.ref }}
+          APP_VERSION: ${{ github.ref_name }}
           API_APP: zm8n6umblcrh2fwc63kovgsy
           # web, worker, wa-gateway
           OTHER_APPS: z3qlfy72byg0qoa6q5xhrlei,igbi1jm7jbemui1w0cod9gcz,55imqmqvimbkmdw4t7jrqccq
         run: |
           if [ -z "$DEVOPS_URL" ] || [ -z "$DEVOPS_TOKEN" ]; then
-            echo "::notice::The deploy server is not configured yet; skipping deploy."
-            exit 0
+            echo "::error::DEVOPS_URL or DEVOPS_TOKEN is not set, so $APP_VERSION was not deployed."
+            exit 1
           fi
           infra/coolify/deploy.sh
+
+  # The GitHub Release exists only for a version that is running in production.
+  release:
+    needs: [deploy-production]
+    if: needs.deploy-production.outputs.deployed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "The release $TAG already exists."
+          else
+            gh release create "$TAG" --verify-tag --generate-notes --title "$TAG"
+          fi

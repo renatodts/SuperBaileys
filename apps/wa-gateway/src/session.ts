@@ -31,6 +31,7 @@ import {
   WA_SENT_TTL_S,
   type WaAskAnswer,
   type WaHistoryFetch,
+  type WaInbound,
   type WaMediaFetch,
   type WaPhotoAnswer,
   type WaSend,
@@ -341,6 +342,7 @@ export class Session {
         }
         const event = toInbound(ctx, m, type, new Date(), this.self());
         if (!event) continue;
+        if (event.fromMe) this.noteOwn(sock, event, m);
         if (event.sender) {
           // Mentions that cover every other participant are "everyone" too (criterion 16).
           const others = this.groups
@@ -710,6 +712,25 @@ export class Session {
       keeper.close(socketUsable),
       new Promise((r) => setTimeout(r, 1_000).unref()),
     ]);
+  }
+
+  /**
+   * Marks what the Business app sent by itself (AD-086). The log shows how WhatsApp delivered a
+   * message of the phone, names only, to check the mark on a real phone (67 criterion 2).
+   */
+  private noteOwn(sock: SocketLike, event: WaInbound, m: WAMessage): void {
+    const stanza = sock.stanzaOf(event.waMessageId);
+    if (stanza?.automatic) event.automatic = true;
+    if (event.sender) return;
+    this.log.info(
+      {
+        waMessageId: event.waMessageId,
+        automatic: !!stanza?.automatic,
+        stanza: stanza?.shape ?? 'none',
+        content: Object.keys(m.message ?? {}),
+      },
+      'phone message',
+    );
   }
 
   /** A vote in a poll, sent or received (62-special-messages criterion 15). */

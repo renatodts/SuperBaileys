@@ -210,6 +210,8 @@ export const waNumbers = pgTable(
     queueId: uuid('queue_id'),
     /** When the phone's address book was read for contacts already stored (68-contact-names door 2). */
     contactsReadAt: timestamp('contacts_read_at', { withTimezone: true }),
+    /** When the number was last unlinked: names WhatsApp sent before it are not stored any more. */
+    namesForgottenAt: timestamp('names_forgotten_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
