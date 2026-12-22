@@ -137,11 +137,14 @@ export async function readDealData(
   return out;
 }
 
-/** What was filled, for the AI and the run's actions: fields by name only (12). '' = nothing. */
+/**
+ * What was filled, for the run's actions, which every later agent of the run reads: names of the data,
+ * never a value (Q6 of 86-bot-deal-fields, 12). '' = nothing.
+ */
 export function filledText(r: ReadDealData): string {
   const parts = [
-    ...(r.owner ? [`responsável ${r.owner.name}`] : []),
-    ...(r.closeOn ? [`previsão ${r.closeOn}`] : []),
+    ...(r.owner ? ['responsável'] : []),
+    ...(r.closeOn ? ['previsão'] : []),
     ...r.fields.map((f) => f.label),
   ];
   return parts.length > 0 ? `. Dados: ${parts.join(', ')}` : '';
@@ -233,23 +236,30 @@ export async function realPicks(tx: Tx, companyId: string, picks: readonly strin
   return picks.filter((k) => real.has(k));
 }
 
-/** The picked fields' values on the contact's open deals, which a web search must not carry (12). */
+/** The picked data of the contact's open deals, which a web search must not carry (12). */
 export async function dealPrivacy(
   tx: Tx,
   contactId: string,
   picks: readonly string[],
 ): Promise<string[]> {
-  const keys = picks.filter((k) => !k.startsWith('$'));
-  if (keys.length === 0) return [];
+  if (picks.length === 0) return [];
+  const want = picksOf(picks);
+  const keys = want.fields.map((f) => f.key);
   const open = await tx
-    .select({ values: deals.customFields })
+    .select({ values: deals.customFields, owner: users.name, closeOn: deals.expectedCloseOn })
     .from(deals)
+    .leftJoin(users, eq(users.id, deals.ownerUserId))
     .where(and(eq(deals.contactId, contactId), eq(deals.status, 'open')));
   return open.flatMap((d) => {
     const values = d.values as Record<string, unknown>;
-    return keys.flatMap((k) => {
+    const own = [
+      ...(want.owner && d.owner ? [d.owner] : []),
+      ...(want.closeOn && d.closeOn ? [d.closeOn, d.closeOn.split('-').reverse().join('/')] : []),
+    ];
+    const filled = keys.flatMap((k) => {
       const v = values[k];
       return (Array.isArray(v) ? v : [v]).map((x) => storedText(x)).filter(Boolean);
     });
+    return [...own, ...filled];
   });
 }

@@ -181,6 +181,8 @@ matching with no source (4).
 - backlog item `negocio-ia-campos` with its Ingest note (2026-12-22) - binding - scope
 - `.specs/STATE.md` AD-029, AD-038, AD-072, AD-073, AD-082, AD-089, AD-104 - binding
 
-**Review:** sent at the commit "docs: AD-105"
+**Review:** sent at 667c326, back with three findings.
+
+**Fix pass:** done - the run's actions name the data and never a person or a date; data alone follow a deal moved to another funnel; the search refuses the owner and the date too. Also a worker's stop never waits for Redis, and the line under "Deal data" says "the deal's value".
 
 **Docs check:** user guide, architecture, decisions, AGENTS of api, bot-engine, db, shared and e2e - the block, "Deal data", the reading of a deal's data and the worker's announcement added; README and self-hosting had nothing false.

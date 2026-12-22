@@ -53,5 +53,9 @@ describe('the worker says what it reads', () => {
     const mute = workerReadsDealData({ ...down, get: () => new Promise(() => {}) });
     await vi.advanceTimersByTimeAsync(1_000);
     expect(await mute).toBe(false);
+    const stop = await announceFlowReads({ ...fakeRedis(), del: () => new Promise(() => {}) });
+    const stopped = stop();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await stopped;
   });
 });

@@ -108,7 +108,7 @@ export const ai: Record<keyof typeof en, string> = {
   showInAiConnections: 'Mostrar em Conexões de IA',
   theCompanyHasNoTagsYet: 'A empresa ainda não tem etiquetas.',
   theAiDoesntReadDealValues:
-    'A IA não lê valores de negócios, não apaga dados e não marca negócios como ganhos ou perdidos.',
+    'A IA não lê o valor do negócio, não apaga dados e não marca negócios como ganhos ou perdidos.',
   noSkillsYetCreateOneIn: 'Nenhuma skill ainda. Crie na aba <a>Skills</a>.',
   global: 'global',
   couldntLoadTheAiAgent: 'Não foi possível carregar o agente de IA.',
