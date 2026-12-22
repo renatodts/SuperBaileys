@@ -103,6 +103,7 @@ export const store: Record<keyof typeof en, string> = {
   changedStoreOff: '{who} alterou a loja{parts}, que foi desligada{where}',
   turnedOn: '{who} ligou a loja {address}{where}',
   turnedOff: '{who} desligou a loja {address}{where}',
+  clearedPart: '{fields} apagados',
   addressPart: 'endereço',
   changedProducts: '{who} mudou os produtos: {parts}. Valor: de {from} para {to}',
   itemAdded: '{n} × {name} por {price} adicionado',

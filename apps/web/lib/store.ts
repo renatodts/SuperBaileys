@@ -114,22 +114,26 @@ const FAILURES: Record<string, MessageKey> = {
 export const storeFailureText = (tr: Translate, code: unknown): string =>
   tr(FAILURES[String(code)] ?? 'common.somethingWentWrongTryAgain');
 
-/** The last test, as the page keeps it; `now` has what only its answer says (criterion 8). */
+/**
+ * The last test, as the page keeps it (criterion 8). `now` is the answer of a test just made: it
+ * says more, and is all there is when the connection changed during it (criterion 5).
+ */
 export function checkText(
   tr: Translate,
   check: StoreView['check'],
-  now?: { products: number; test: boolean } | null,
+  now: StoreTest | null = null,
 ): string {
-  if (!check) return tr('store.notTested');
-  const time = tr('store.testedAt', { time: dateTimeText(tr, check.at) });
-  if (check.code) return `${storeFailureText(tr, check.code)} ${time}`;
-  const name = check.name ?? tr('store.store');
-  if (!now) return `${tr('store.answered', { name })} ${time}`;
+  if (!check && !now) return tr('store.notTested');
+  const time = check ? [tr('store.testedAt', { time: dateTimeText(tr, check.at) })] : [];
+  const code = now ? (now.ok ? null : now.code) : check?.code;
+  if (code) return [storeFailureText(tr, code), ...time].join(' ');
+  const name = (now?.ok ? now.name : check?.name) ?? tr('store.store');
+  if (!now?.ok) return [tr('store.answered', { name }), ...time].join(' ');
   const answer =
     now.products === 1
       ? tr('store.answeredProduct', { name })
       : tr('store.answeredProducts', { name, n: now.products });
-  return [answer, ...(now.test ? [tr('store.testStore')] : []), time].join(' ');
+  return [answer, ...(now.test ? [tr('store.testStore')] : []), ...time].join(' ');
 }
 
 function invalidStoreText(tr: Translate, body: Record<string, unknown>): string {
@@ -220,11 +224,17 @@ export function storeAuditText(
     ...secretLabels(tr),
     baseUrl: tr('store.addressPart'),
   };
-  const changed = (Array.isArray(detail.changed) ? detail.changed : [])
-    .map((c) => names[String(c)])
-    .filter(Boolean)
-    .join(', ');
-  const parts = changed ? ` (${changed})` : '';
+  const list = (keys: unknown) =>
+    (Array.isArray(keys) ? keys : [])
+      .map((k) => names[String(k)])
+      .filter(Boolean)
+      .join(', ');
+  const cleared = list(detail.cleared);
+  const said = [
+    list(detail.changed),
+    ...(cleared ? [tr('store.clearedPart', { fields: cleared })] : []),
+  ].filter(Boolean);
+  const parts = said.length ? ` (${said.join('; ')})` : '';
   return tr(detail.turnedOff ? 'store.changedStoreOff' : 'store.changedStore', {
     who,
     parts,
@@ -259,8 +269,16 @@ export function stockText(tr: Translate, p: StoreProduct | undefined): string {
   return p.available === 1 ? tr('store.leftOne') : tr('store.left', { n: p.available });
 }
 
+/** The later of two reads of the store: a slow one never replaces what was read after it. */
+export const latestCatalog = (a: StoreCatalog | null, b: StoreCatalog): StoreCatalog =>
+  a && a.readAt > b.readAt ? a : b;
+
+/** Priced after this read, by someone else's save: the read has nothing true to say about it. */
+const pricedSince = (item: DealProduct, catalog: StoreCatalog) => item.pricedAt > catalog.readAt;
+
 /** What changed in the store about a product of the deal, in words (criterion 20). */
 export function productMarks(tr: Translate, item: DealProduct, catalog: StoreCatalog): string[] {
+  if (pricedSince(item, catalog)) return [];
   const p = catalog.products.find((x) => x.variantId === item.variantId);
   if (!p) return [tr('store.gone')];
   const out: string[] = [];
@@ -279,7 +297,7 @@ export function productMarks(tr: Translate, item: DealProduct, catalog: StoreCat
 export const hasNewPrices = (items: DealProduct[], catalog: StoreCatalog): boolean =>
   items.some((i) => {
     const p = catalog.products.find((x) => x.variantId === i.variantId);
-    return !!p && p.priceCents !== i.priceCents;
+    return !!p && p.priceCents !== i.priceCents && !pricedSince(i, catalog);
   });
 
 /** One row of the dialog: a product of the store, of the deal, or both. */

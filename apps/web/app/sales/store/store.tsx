@@ -92,6 +92,7 @@ export function StoreSettings({
             // an answer that arrives after the company was changed belongs to the other one
             if (shown.current === id) setStore(s);
           }}
+          reload={load}
         />
       )}
     </>
@@ -109,19 +110,23 @@ function Connection({
   companyId,
   store,
   onStore,
+  reload,
 }: {
   companyId: string;
   store: StoreView | null;
   onStore: (companyId: string, s: StoreView) => void;
+  reload: () => Promise<void>;
 }) {
   const tr = useT();
-  const [address, setAddress] = useState(store?.baseUrl ?? '');
+  // null until typed: the page then shows, and never sends, the address there is now
+  const [typed, setTyped] = useState<string | null>(null);
+  const address = typed ?? store?.baseUrl ?? '';
   const [secrets, setSecrets] = useState(NO_SECRETS);
   const [busy, setBusy] = useState<'save' | 'test' | 'active' | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [stateError, setStateError] = useState<string | null>(null);
-  const [tested, setTested] = useState<{ products: number; test: boolean } | null>(null);
+  const [tested, setTested] = useState<StoreTest | null>(null);
   const dirty =
     address.trim() !== (store?.baseUrl ?? '') || STORE_SECRETS.some((k) => secrets[k] !== '');
 
@@ -138,12 +143,12 @@ function Connection({
     setStateError(null);
     setSaved(false);
     try {
-      const body = { baseUrl: address, secrets };
+      const body = { ...(typed === null ? {} : { baseUrl: address }), secrets };
       const view = store
         ? await api<StoreView>(`/stores/${store.id}`, { method: 'PATCH', body })
         : await api<StoreView>('/stores', { method: 'POST', body: { companyId, ...body } });
       onStore(companyId, view);
-      setAddress(view.baseUrl);
+      setTyped(null);
       setSecrets(NO_SECRETS);
       setTested(null);
       setSaved(true);
@@ -159,7 +164,7 @@ function Connection({
     setStateError(null);
     try {
       const r = await api<StoreTest>(`/stores/${id}/test`, { method: 'POST', body: {} });
-      setTested(r.ok ? { products: r.products, test: r.test } : null);
+      setTested(r);
       onStore(companyId, r.view);
     } catch (err) {
       setStateError(errorOf(err));
@@ -171,6 +176,7 @@ function Connection({
   async function turn(current: StoreView, active: boolean) {
     setBusy('active');
     setStateError(null);
+    setTested(null);
     try {
       onStore(
         companyId,
@@ -178,6 +184,8 @@ function Connection({
       );
     } catch (err) {
       setStateError(errorOf(err));
+      // the api kept the failed check, or somebody changed the connection
+      if (err instanceof ApiError && err.status === 409) await reload();
     } finally {
       setBusy(null);
     }
@@ -198,7 +206,7 @@ function Connection({
               value={address}
               maxLength={400}
               required
-              onChange={(e) => setAddress(e.target.value)}
+              onChange={(e) => setTyped(e.target.value)}
             />
             <Hint id="store-address-help">{tr('store.addressHint')}</Hint>
           </label>
@@ -245,7 +253,11 @@ function Connection({
         >
           <p
             role="status"
-            className={store.check?.code ? 'store-check store-check-failed' : 'store-check'}
+            className={
+              (tested ? !tested.ok : store.check?.code)
+                ? 'store-check store-check-failed'
+                : 'store-check'
+            }
           >
             {dirty ? tr('store.saveBeforeTesting') : checkText(tr, store.check, tested)}
           </p>

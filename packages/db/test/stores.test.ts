@@ -254,6 +254,9 @@ describe('the connection of a company', () => {
       check: null,
       secrets: { sendSecret: true, receiveSecret: true, readKey: true, feedKey: true },
     });
+    // a page opened before the change sends only what was typed in it
+    const secretOnly = await update(s.id, { secrets: { feedKey: 'our-read-key-00002' } });
+    expect(secretOnly.baseUrl).toBe('https://store.example/v2');
     const elsewhere = 'https://other.example/v2';
     await expect(update(s.id, { baseUrl: elsewhere })).rejects.toMatchObject({
       code: 'store_key_required',
@@ -539,7 +542,7 @@ describe('products on a deal', () => {
     expect(await withSystem(owner.db, (tx) => tx.select().from(dealItems))).toEqual([]);
   });
 
-  it('is isolated by tenant keys, and a company takes everything with it', async () => {
+  it('is isolated by tenant keys', async () => {
     await save([item('a', 1, 1000)], [product('a')]);
     const row = {
       agencyId: id.other,

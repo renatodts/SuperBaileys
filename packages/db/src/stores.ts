@@ -26,7 +26,8 @@ const COLUMNS: Record<StoreSecret, string> = {
 };
 
 export interface StoreInput {
-  baseUrl: string;
+  /** Left out on an edit: keep the stored one, so an old page never brings back an old address. */
+  baseUrl?: string | undefined;
   /** Left out or blank: keep the stored one. */
   secrets?: { [K in StoreSecret]?: string | undefined } | undefined;
 }
@@ -160,7 +161,7 @@ export async function createStore(
   input: StoreInput,
 ): Promise<StoreView> {
   requireAdminOf(a, companyId);
-  const baseUrl = cleanStoreAddress(input.baseUrl, o.simHosts);
+  const baseUrl = cleanStoreAddress(input.baseUrl ?? '', o.simHosts);
   const secrets = cleanSecrets(input);
   if (!secrets.readKey) throw new InboxError(400, 'store_key_required');
   refuseEqual(secrets, secrets);
@@ -221,7 +222,8 @@ export async function updateStore(
   input: StoreInput,
 ): Promise<StoreView> {
   const row = await lockStore(tx, a, id);
-  const baseUrl = cleanStoreAddress(input.baseUrl, o.simHosts);
+  const baseUrl =
+    input.baseUrl === undefined ? row.baseUrl : cleanStoreAddress(input.baseUrl, o.simHosts);
   const typed = cleanSecrets(input);
   const moved = new URL(baseUrl).origin !== new URL(row.baseUrl).origin;
   if (moved && !typed.readKey) throw new InboxError(400, 'store_key_required');

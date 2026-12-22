@@ -105,6 +105,7 @@ export const store = {
   changedStoreOff: '{who} changed the store{parts}, which was turned off{where}',
   turnedOn: '{who} turned on the store {address}{where}',
   turnedOff: '{who} turned off the store {address}{where}',
+  clearedPart: '{fields} cleared',
   addressPart: 'address',
   changedProducts: '{who} changed the products: {parts}. Value: {from} to {to}',
   itemAdded: '{n} × {name} at {price} added',

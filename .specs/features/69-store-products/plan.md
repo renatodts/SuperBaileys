@@ -10,6 +10,10 @@ Stage 1 of five of the store integration. **Approved**: 2026-12-22 - product-own
 
 **Docs check:** user guide, self-hosting, architecture, development, testing patterns, root and package `AGENTS.md`, e2e - store pages, package, tables, variables and routes added
 
+**Review:** fresh sub-agent, 2026-12-22 - critical: 0, high: 0, medium: 4, low: 5 (`review.md`)
+
+**Fix pass:** all nine fixed, with tests
+
 ## Problem
 
 A company sells the products of its online store in WhatsApp chats, but the panel knows neither the
