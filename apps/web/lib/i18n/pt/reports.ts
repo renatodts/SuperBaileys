@@ -27,7 +27,6 @@ export const reports: Record<keyof typeof en, string> = {
   entryFlow: 'Fluxo de entrada',
   finalFlow: 'Fluxo final',
   companyDayToDay2: '{company}: {day} a {day2} (',
-  noCompaniesToShow: 'Nenhuma empresa para mostrar.',
   couldntLoadTheReport: 'Não foi possível carregar o relatório.',
   noBotRunsInThisPeriod: 'Nenhuma execução de bot neste período.',
 };

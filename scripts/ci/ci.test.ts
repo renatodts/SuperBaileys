@@ -459,6 +459,20 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
     expect(ci.match(/secrets\.DEVOPS_TOKEN/g)).toHaveLength(2);
   });
 
+  it('a version needs no GitHub machine, and the runner of its token takes only main and versions (AD-091)', () => {
+    for (const name of ['deploy-dev', 'deploy-production', 'release'])
+      expect(job(name)).toContain("runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}");
+    // the image has no gh
+    expect(job('release')).not.toMatch(/^\s*gh /m);
+    const guard = (GITHUB_REF: string) =>
+      spawnSync('bash', ['-e', join(root, 'infra/runner/deploy-guard.sh')], {
+        env: { PATH: process.env.PATH ?? '', GITHUB_REF },
+      }).status;
+    for (const ref of ['refs/heads/main', 'refs/tags/v1.0.0']) expect(guard(ref)).toBe(0);
+    for (const ref of ['', 'refs/heads/x', 'refs/heads/main2', 'refs/pull/1/merge', 'refs/tags/x'])
+      expect(guard(ref)).toBe(1);
+  });
+
   it('the two environments share no app', () => {
     const dev = uuids(job('deploy-dev'));
     const prod = uuids(job('deploy-production'));

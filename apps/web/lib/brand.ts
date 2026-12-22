@@ -62,6 +62,12 @@ export function domainLink(domain: string | null | undefined, url: string): stri
 
 export const domainLinkLabel = (tr: Translate) => tr('shell.onTheAgencysDomainOnceDns');
 
+/**
+ * A master whose agency has no active company: `canWork` lets them in, but a page that opens on a
+ * company has none to read and must say so instead of loading for ever.
+ */
+export const lacksCompany = (me: Pick<Me, 'companies'>) => me.companies.length === 0;
+
 /** Conversas and Números only for someone who can work in a company (criterion 26). */
 export const canWork = (me: Pick<Me, 'activeAgencyId' | 'companies' | 'isMaster'>) =>
   !!me.activeAgencyId && (me.companies.length > 0 || me.isMaster);

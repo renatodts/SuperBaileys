@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { lacksCompany } from '../../lib/brand';
 import { ApiError, api } from '../../lib/client';
 import {
   type ContactPage,
@@ -12,7 +13,7 @@ import {
 import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
 import { useT } from '../i18n';
-import { Tabs } from '../ui';
+import { NoCompany, Tabs } from '../ui';
 import { ExportButton } from './export';
 import { FieldsAdmin } from './fields';
 import { ImportButton, NewContactButton } from './import';
@@ -47,7 +48,8 @@ export function Contacts({ me }: { me: Me }) {
         <h1>{tr('contacts.contacts')}</h1>
         <p className="muted">{tr('contacts.theCustomersOfYourCompaniesWith')}</p>
         {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
-        {tab === 'contacts' && (
+        {lacksCompany(me) && <NoCompany />}
+        {tab === 'contacts' && !lacksCompany(me) && (
           <ContactList
             me={me}
             managed={managed}
