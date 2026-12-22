@@ -33,6 +33,7 @@ API output in the development terminal. Keep the infrastructure running for test
 | `pnpm docs:check`                            | Check documentation links, headings, coverage and the decision index.                         |
 | `pnpm --filter @superbaileys/<package> test` | Run one package's tests. Append a test file path to narrow the run.                           |
 | `pnpm e2e`                                   | Run the browser suite at desktop and mobile sizes.                                            |
+| `pnpm store:sim`                             | Run a simulated online store for the store connection ([contract](store-contract.md)).        |
 | `pnpm infra:down`                            | Stop the development infrastructure.                                                          |
 
 <details>
@@ -71,6 +72,7 @@ packages/
   shared       queue names, zod job schemas, realtime events
   bot-engine   flow execution, AI prompt and tools (pure)
   ai           model provider client, tool loop, SSRF guard, web tools
+  store        store contract, its client and a simulated store (`pnpm store:sim`)
   channel      placeholder (Baileys lives only in apps/wa-gateway)
   ui           shared panel components (side drawer, swipe rules; AD-054)
 e2e/           browser tests (Playwright)

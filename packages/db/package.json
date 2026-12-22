@@ -17,9 +17,10 @@
     "postgres": "^3.4.7"
   },
   "devDependencies": {
-    "drizzle-kit": "^0.31.11",
-    "@superbaileys/shared": "workspace:*",
+    "@superbaileys/ai": "workspace:*",
     "@superbaileys/bot-engine": "workspace:*",
-    "@superbaileys/ai": "workspace:*"
+    "@superbaileys/shared": "workspace:*",
+    "@superbaileys/store": "workspace:*",
+    "drizzle-kit": "^0.31.11"
   }
 }

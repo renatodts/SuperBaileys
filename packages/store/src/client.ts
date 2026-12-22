@@ -1,0 +1,112 @@
+import { type HttpAnswer, type HttpFailure, sendHttp } from '@superbaileys/ai';
+import type { z } from 'zod';
+import {
+  STORE_CONTRACT,
+  STORE_CURRENCY,
+  type StoreInfo,
+  type StoreProduct,
+  storeInfoSchema,
+  storeProductsSchema,
+} from './contract.js';
+
+/** Largest answer of a store: some thousands of products. */
+export const STORE_ANSWER_MAX = 2 * 1024 * 1024;
+
+/** Which stores this install may talk to (`STORE_MODE`): a test one only to test stores. */
+export type StoreMode = 'production' | 'test';
+
+export type StoreFailure =
+  | 'unauthorized'
+  | 'not_found'
+  | 'busy'
+  | 'refused'
+  | 'redirect'
+  | 'timeout'
+  | 'too_large'
+  | 'blocked_address'
+  | 'unreachable'
+  | 'invalid_answer'
+  | 'other_contract'
+  | 'other_currency'
+  | 'other_environment';
+
+export type StoreRead =
+  { ok: true; info: StoreInfo; products: StoreProduct[] } | { ok: false; code: StoreFailure };
+
+export interface StoreAccess {
+  /** The address up to `/info`, without a final slash. */
+  baseUrl: string;
+  /** The store's read key. */
+  readKey: string;
+}
+
+export interface StoreClientOptions {
+  mode: StoreMode;
+  /** `STORE_SIM_HOSTS`: simulated stores, reached at any address and by `http`. */
+  simHosts?: readonly string[];
+  timeoutMs?: number;
+}
+
+const FAILURES: Record<HttpFailure, StoreFailure> = {
+  blocked_url: 'blocked_address',
+  http_redirect: 'redirect',
+  http_timeout: 'timeout',
+  http_too_large: 'too_large',
+  http_unreachable: 'unreachable',
+};
+
+function failureOf(a: HttpAnswer): StoreFailure {
+  if (a.code) return FAILURES[a.code];
+  const status = a.status ?? 0;
+  if (status === 401 || status === 403) return 'unauthorized';
+  if (status === 404) return 'not_found';
+  if (status === 429 || status >= 500) return 'busy';
+  return 'refused';
+}
+
+type Got<T> = { ok: true; data: T } | { ok: false; code: StoreFailure };
+
+async function read<S extends z.ZodTypeAny>(
+  store: StoreAccess,
+  path: string,
+  schema: S,
+  o: StoreClientOptions,
+): Promise<Got<z.infer<S>>> {
+  const answer = await sendHttp(
+    { method: 'GET', url: `${store.baseUrl}${path}`, headers: [] },
+    { name: 'authorization', value: `Bearer ${store.readKey}`, mask: [store.readKey] },
+    {
+      privateHosts: [],
+      testHosts: o.simHosts ?? [],
+      maxBytes: STORE_ANSWER_MAX,
+      ...(o.timeoutMs !== undefined ? { timeoutMs: o.timeoutMs } : {}),
+    },
+  );
+  if (!answer.ok) return { ok: false, code: failureOf(answer) };
+  let json: unknown;
+  try {
+    json = JSON.parse(answer.text);
+  } catch {
+    return { ok: false, code: 'invalid_answer' };
+  }
+  const parsed = schema.safeParse(json);
+  return parsed.success ? { ok: true, data: parsed.data } : { ok: false, code: 'invalid_answer' };
+}
+
+/**
+ * The store's data and products of this moment (criteria 1, 9). Never throws for what the store
+ * does, and every read checks again that it is a store this install may talk to.
+ */
+export async function readStore(store: StoreAccess, o: StoreClientOptions): Promise<StoreRead> {
+  const [info, list] = await Promise.all([
+    read(store, '/info', storeInfoSchema, o),
+    read(store, '/products', storeProductsSchema, o),
+  ]);
+  if (!info.ok) return info;
+  // before the products: a store of another version may write them in another way
+  if (info.data.contract !== STORE_CONTRACT) return { ok: false, code: 'other_contract' };
+  if (info.data.test !== (o.mode === 'test')) return { ok: false, code: 'other_environment' };
+  if (info.data.currency !== STORE_CURRENCY) return { ok: false, code: 'other_currency' };
+  if (!list.ok) return list;
+  return { ok: true, info: info.data, products: list.data.products };
+}

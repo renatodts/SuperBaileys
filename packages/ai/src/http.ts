@@ -41,9 +41,14 @@ export interface HttpOptions {
   /** Names of `AI_PRIVATE_HOSTS`: refused here, they are the instance's own (criterion 12). */
   privateHosts: readonly string[];
   timeoutMs?: number;
+  /** The largest answer read; absent = `HTTP_ANSWER_MAX`. */
+  maxBytes?: number;
   /** Tests only: a DNS stub. */
   resolve?: typeof dnsLookup;
-  /** Tests only: hosts reached whatever their address and scheme (a local fake server). */
+  /**
+   * Hosts reached whatever their address and scheme: a local fake server in tests, and the
+   * simulated stores of a test install (`STORE_SIM_HOSTS`, AD-088).
+   */
   testHosts?: readonly string[];
 }
 
@@ -172,7 +177,7 @@ export async function sendHttp(
       const buf = Buffer.from(chunk as Uint8Array);
       size += buf.length;
       // leaving the loop cancels the body
-      if (size > HTTP_ANSWER_MAX) return fail('http_too_large', res.status);
+      if (size > (o.maxBytes ?? HTTP_ANSWER_MAX)) return fail('http_too_large', res.status);
       chunks.push(buf);
     }
     const raw = Buffer.concat(chunks)

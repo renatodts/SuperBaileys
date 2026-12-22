@@ -38,10 +38,10 @@ flowchart LR
 4. Redis carries BullMQ queues, the realtime channel `rt:events`, locks `wa:lock:<numberId>` and nudges `wa:control`.
 5. S3 (SeaweedFS in compose) holds media and logos, private (AD-004, AD-020).
 6. `apps/wa-gateway` is the only process that talks to WhatsApp (AD-012).
-7. Model and web calls go only through `packages/ai` and its SSRF guard (AD-034, AD-038).
+7. Model, web and store calls go only through `packages/ai` and its SSRF guard (AD-034, AD-038).
 
 Shared code: `packages/db` (schema and rules), `packages/shared` (queues, schemas), `packages/config`,
-`packages/bot-engine` (pure bot logic), `packages/ai`. `packages/ui` holds shared React components of the panel (AD-054, AD-057: drawer, modal, sortable list, side panel, section nav, card); `packages/channel` is a placeholder.
+`packages/bot-engine` (pure bot logic), `packages/ai`, `packages/store` (reads a company's online store by the [store contract](store-contract.md), AD-088). `packages/ui` holds shared React components of the panel (AD-054, AD-057: drawer, modal, sortable list, side panel, section nav, card); `packages/channel` is a placeholder.
 Browser tests: `e2e` runs the built api and web against its own compose project (AD-031).
 
 ## Inbound message
@@ -242,6 +242,9 @@ erDiagram
   pipelines ||--o{ stages : has
   stages ||--o{ deals : holds
   contacts ||--o{ deals : for
+  companies ||--o{ stores : "connects, secrets encrypted"
+  deals ||--o{ deal_items : "holds products"
+  stores ||--o{ deal_items : "sells"
   companies ||--o{ bot_agents : has
   bot_agents ||--o{ bot_runs : runs
   companies ||--o{ http_credentials : "keeps, encrypted"
