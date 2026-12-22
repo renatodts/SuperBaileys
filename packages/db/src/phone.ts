@@ -41,6 +41,15 @@ export function phoneVariants(phone: string): string[] {
   return [phone];
 }
 
+/**
+ * One key for both Brazilian forms of a mobile number (59-contact-merge): equal keys are the same
+ * number. A landline and the mobile that only shares its last 8 digits have different keys.
+ */
+export function phoneKey(phone: string): string {
+  const m = /^(55\d{2})9?([6-9]\d{7})$/.exec(phone);
+  return m ? `${m[1]}${m[2]}` : phone;
+}
+
 /** Digits of a phone-number JID (`<digits>@s.whatsapp.net`), else null. */
 export function jidDigits(jid: string | null | undefined): string | null {
   const m = jid ? /^(\d+)@s\.whatsapp\.net$/.exec(jid) : null;

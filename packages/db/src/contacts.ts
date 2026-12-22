@@ -1,11 +1,12 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { audit } from './accounts.js';
 import type { Tx } from './client.js';
 import { decodeCsv, IMPORT_MAX_BYTES, mapColumns, parseCsv, splitTags } from './contacts-csv.js';
 import { type Actor, InboxError } from './inbox.js';
+import { dropTypedIds, movedTo } from './merged.js';
 import { placeAfter } from './order.js';
-import { jidDigits, normalizePhone, phoneVariants } from './phone.js';
+import { jidDigits, normalizePhone, phoneKey, phoneVariants } from './phone.js';
 import {
   auditLog,
   companies,
@@ -14,6 +15,7 @@ import {
   conversations,
   customFields,
   deals,
+  mergedRecords,
   tags,
   users,
   waNumbers,
@@ -188,7 +190,7 @@ export async function loadContact(tx: Tx, id: string) {
     .from(contacts)
     .innerJoin(companies, eq(companies.id, contacts.companyId))
     .where(eq(contacts.id, id));
-  if (!row) throw new InboxError(404, 'not_found');
+  if (!row) throw new InboxError(404, 'not_found', await movedTo(tx, 'contact', id));
   return row;
 }
 
@@ -222,6 +224,8 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     name: c.name,
     phone: c.phone,
     onWhatsApp: !!(c.jid || c.lid),
+    /** The phone is the number WhatsApp shows, so only its form can change (59 criterion 19). */
+    phoneOfWhatsApp: jidDigits(c.jid) !== null,
     /** "Não usar bot" (11-bot criterion 30). */
     botDisabled: c.botDisabled,
     /** 34-ai-extra-tools criteria 8, 8a: the contact's own switch and the company's. */
@@ -270,8 +274,48 @@ export function cleanName(raw: string | null): string | null {
 
 export interface ContactPatch {
   name?: string | null;
+  /** As typed; null or '' clears it (59-contact-merge criteria 17-22). */
+  phone?: string | null;
   /** Field key -> new value; null or '' removes it (criterion 26). */
   fields?: Record<string, unknown>;
+}
+
+/** The phone to store on this contact (59-contact-merge criteria 17-20). */
+async function newPhone(
+  tx: Tx,
+  c: typeof contacts.$inferSelect,
+  raw: string | null,
+): Promise<string | null> {
+  if (!raw?.trim()) {
+    if (c.jid || !c.lid) throw new InboxError(422, 'invalid_phone');
+    return null;
+  }
+  const phone = normalizePhone(raw);
+  if (!phone) throw new InboxError(422, 'invalid_phone');
+  if (phone === c.phone) return phone;
+  const own = jidDigits(c.jid);
+  if (own && phoneKey(own) !== phoneKey(phone)) throw new InboxError(409, 'phone_of_whatsapp');
+  const forms = phoneVariants(phone);
+  const [hit] = await tx
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(
+      and(
+        eq(contacts.companyId, c.companyId),
+        ne(contacts.id, c.id),
+        or(
+          inArray(contacts.phone, forms),
+          inArray(
+            contacts.jid,
+            forms.map((f) => `${f}@s.whatsapp.net`),
+          ),
+        ),
+      ),
+    )
+    .orderBy(asc(contacts.createdAt), asc(contacts.id))
+    .limit(1);
+  if (hit) throw new InboxError(409, 'contact_exists', { contactId: hit.id });
+  return phone;
 }
 
 /**
@@ -284,8 +328,15 @@ export async function updateContact(
   actor: Actor,
   patch: ContactPatch,
 ): Promise<ContactChanged | null> {
+  if (patch.phone !== undefined) {
+    // the lock of the import, "Novo contato" and the merge, always before the row's
+    const { c: before } = await loadContact(tx, id);
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`contacts:${before.companyId}`}))`,
+    );
+  }
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, id)).for('update');
-  if (!c) throw new InboxError(404, 'not_found');
+  if (!c) throw new InboxError(404, 'not_found', await movedTo(tx, 'contact', id));
   assertMember(actor, c.companyId);
   const changes: { field: string; from: unknown; to: unknown }[] = [];
   const set: Partial<typeof contacts.$inferInsert> = {};
@@ -294,6 +345,14 @@ export async function updateContact(
     if (name !== c.name) {
       set.name = name;
       changes.push({ field: 'Nome', from: cut(c.name), to: cut(name) });
+    }
+  }
+  if (patch.phone !== undefined) {
+    const phone = await newPhone(tx, c, patch.phone);
+    if (phone !== c.phone) {
+      set.phone = phone;
+      changes.push({ field: 'Telefone', from: c.phone, to: phone });
+      await dropTypedIds(tx, id, phone);
     }
   }
   if (patch.fields && Object.keys(patch.fields).length > 0) {
@@ -350,7 +409,13 @@ export async function contactActivity(
 ): Promise<{ items: ActivityItem[]; nextCursor: string | null }> {
   const { c } = await loadContact(tx, id);
   assertMember(actor, c.companyId);
-  const conds = [eq(auditLog.targetType, 'contact'), eq(auditLog.targetId, id)];
+  // with the activity of the contacts merged into it (59-contact-merge criterion 10)
+  const merged = await tx
+    .select({ id: mergedRecords.oldId })
+    .from(mergedRecords)
+    .where(and(eq(mergedRecords.newId, id), eq(mergedRecords.kind, 'contact')));
+  const ids = [id, ...merged.map((m) => m.id)];
+  const conds = [eq(auditLog.targetType, 'contact'), inArray(auditLog.targetId, ids)];
   if (before) {
     conds.push(
       sql`(${auditLog.createdAt}, ${auditLog.id}) < (select a2.created_at, a2.id from audit_log a2 where a2.id = ${before}::uuid)`,
