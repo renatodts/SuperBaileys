@@ -1,7 +1,8 @@
 # Production only by version, main to a dev environment
 
-**Approved**: pending
-**Break the plan:** pending
+**Approved**: 2026-12-22 - product-owner proxy: "APPROVED WITH CONDITIONS": 1 (refused pin or missing sha fails a version) by criterion 3, 2 (migration rule means a later version) and 3 (dev has its own secrets and test data only) by 6 and 9, 4 (tell Renato production is frozen until setup and a version) by Landing, 5 (stale-version warning) by 5, 6 (versioned images) to the Backlog; first version `v1.0.0`; no release candidates; version for the super admin and `/health`; every version needs Renato's go - Approved by proxy under Renato's standing authorization of 2026-12-20
+**Break the plan:** round 1 - critical: 1, high: 4, all fixed - C1 a refused pin fell back to the head of `main`: a version is strict (3); H1 a Release for something not deployed: only after all four apps finished (4); H2 batched merges break "remove later": means a later version (9); H3 the domain runbooks redeployed production through `ci` on `main`: Coolify Redeploy of the pinned app (9); H4 `APP_VERSION` as a build variable would void the image cache: `envs/bulk`, runtime only (5). Medium: checkout depth, `FROM web`, event condition on the production job, one tag at a time: taken. Not taken: `concurrent_builds` stays 2, it is a server-wide setting that already served three parallel builds per merge
+**Settled mid-build:** Renato chose the dev hosts: `superbaileys-dev` and `painel-dev` on criadordetecnologia.com.br, `painel-dev` on romantize.com
 
 ## Problem
 
@@ -16,22 +17,22 @@ shows in Admin and in the health answers, and each version has a GitHub Release 
 
 ## Must never
 
-| Must never                                                                 | Mechanism                                                                                                                                                                                                          | Criterion |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
-| A push to `main` or a manual run changes production                        | the production job runs only on a push of a `v*` tag; the dev job has other app uuids and another secret, and the dev token is limited to the dev apps                                                                | 1, 2      |
-| Production gets a commit that is not on `main`, a pre-release or an old tag | `release-gate.sh` before anything is queued: strict `vX.Y.Z`, commit reachable from `main`, highest version tag, tag still on the tested commit                                                                      | 3         |
-| Dev reads or writes production data, or runs a production WhatsApp session | own Postgres, Redis, S3, secrets and Docker network; no production variable is copied; numbers are linked by hand in dev                                                                                             | 6         |
-| Dev takes production's web traffic                                         | the `web-coolify` labels name one global Traefik router for `/api/hooks/` on every host: two apps with them would share it. Dev builds another target with other names, bound to the dev host, with higher priority | 7         |
-| Dev starves production on the shared server (2 vCPU, 8 GB)                 | memory limit on every dev container, lower CPU share                                                                                                                                                                  | 8         |
+| Must never                                                                  | Mechanism                                                                                                                                                                                                           | Criterion |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| A push to `main` or a manual run changes production                         | the production job runs only on a push of a `v*` tag; the dev job has other app uuids and another secret, and the dev token is limited to the dev apps                                                              | 1, 2      |
+| Production gets a commit that is not on `main`, a pre-release or an old tag | `release-gate.sh` before anything is queued: strict `vX.Y.Z`, commit reachable from `main`, highest version tag, tag still on the tested commit                                                                     | 3         |
+| Dev reads or writes production data, or runs a production WhatsApp session  | own Postgres, Redis, S3, secrets and Docker network; no production variable is copied; numbers are linked by hand in dev                                                                                            | 6         |
+| Dev takes production's web traffic                                          | the `web-coolify` labels name one global Traefik router for `/api/hooks/` on every host: two apps with them would share it. Dev builds another target with other names, bound to the dev host, with higher priority | 7         |
+| Dev starves production on the shared server (2 vCPU, 8 GB)                  | memory limit on every dev container, lower CPU share                                                                                                                                                                | 8         |
 
 ## External behavior
 
-| Behavior relied on                                                                     | Verified by | Evidence                                                                                                                    |
-| -------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------- |
-| The server has room: 3.7 of 8.3 GB memory in use, CPU about 20%, disk 33%              | observation | Coolify server metrics, 24 h to 2026-12-22 06:15 UTC (peak 4.0 GB during builds)                                            |
-| Traefik merges routers of the same name from several containers into one service        | doc         | https://doc.traefik.io/traefik/providers/docker/ ; labels of target `web-coolify` in `Dockerfile`                           |
-| A GitHub environment limited to `main` refuses a job that runs on a tag                | doc         | https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags |
-| Only administrators can create, move or delete tags in this repository                 | observation | ruleset 30082005 `Tags - Admin writes only`                                                                                  |
+| Behavior relied on                                                               | Verified by | Evidence                                                                                                                     |
+| -------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| The server has room: 3.7 of 8.3 GB memory in use, CPU about 20%, disk 33%        | observation | Coolify server metrics, 24 h to 2026-12-22 06:15 UTC (peak 4.0 GB during builds)                                             |
+| Traefik merges routers of the same name from several containers into one service | doc         | https://doc.traefik.io/traefik/providers/docker/ ; labels of target `web-coolify` in `Dockerfile`                            |
+| A GitHub environment limited to `main` refuses a job that runs on a tag          | doc         | https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags |
+| Only administrators can create, move or delete tags in this repository           | observation | ruleset 30082005 `Tags - Admin writes only`                                                                                  |
 
 ## Shape
 
@@ -41,15 +42,15 @@ shows in Admin and in the health answers, and each version has a GitHub Release 
 2. Push of a tag `v[0-9]+.[0-9]+.[0-9]+` -> the same `verify` and `e2e` on the tag's commit ->
    `deploy-production` (was `deploy`; environment `production`, secret `DEVOPS_TOKEN`) ->
    `release-gate.sh` (new) -> `deploy.sh` with `EXPECTED_REF=refs/tags/<tag>`, `APP_VERSION=<tag>`
-   -> job `release` (new; the only one with `contents: write`) creates the GitHub Release with
+   -> job `release` (new; the only job with `contents: write`) creates the GitHub Release with
    generated notes, or leaves an existing one.
 3. `deploy.sh` compares `EXPECTED_SHA` with `EXPECTED_REF` (default `refs/heads/main`; an annotated
    tag is read through `^{}`), and sets the `APP_VERSION` variable of each app before it queues it.
-   A failure to set it warns and never stops a deploy.
+   A failure to set it warns and never stops a deploy. For a tag the script is strict (criterion 3).
 4. `/health` already returns `APP_VERSION`; Admin (super admin only) shows it, read by the server page.
 5. Coolify environment `development`: `infra/coolify/infra.dev.yml` (Postgres, Redis, S3 on network
    `superbaileys-dev`), and four Dockerfile apps like production's; web target `web-coolify-dev`.
-   Host: `superbaileys-dev.criadordetecnologia.com.br` (one level, so Cloudflare's certificate covers it).
+   Hosts start with `superbaileys-dev.` or `painel-dev.` (one level, so a proxied Cloudflare certificate covers them).
 
 One-way doors: none. Tags can't be reused, but a bad version is followed by the next one.
 
@@ -60,8 +61,8 @@ One-way doors: none. Tags can't be reused, but a bad version is followed by the 
 2. The production job is skipped for a push to `main` and for `workflow_dispatch`.
 3. A version tag deploys its commit to production; the gate fails, with nothing queued, for: a
    pre-release or malformed tag, a commit not on `main`, a tag lower than an existing version, a tag
-   that moved or was deleted, a repository that cannot be read.
-4. After a production deploy, a GitHub Release exists for the tag with notes; a rerun or a Release
+   that moved or was deleted, a repository that cannot be read, a refused pin, a missing sha.
+4. Only after the four production apps finished at the tag's commit, a GitHub Release exists for the tag with notes; an incomplete deploy is red and creates none; a rerun or a Release
    made by hand before is not an error.
 5. `/health` and Admin show `vX.Y.Z` in production and `dev-<sha7>` in dev; without the variable
    Admin shows no version line; a refused variable write warns and the deploy goes on.
@@ -77,15 +78,15 @@ next patch. In an emergency an operator uses Coolify's own Rollback on the app.
 
 ## Side effects
 
-| Item      | Applies? | Where                                                              |
-| --------- | -------- | ------------------------------------------------------------------ |
-| Env var   | yes      | `APP_VERSION` (exists in health): compose, self-hosting; 5          |
-| Screen    | yes      | Admin version line; 5                                              |
-| Copy      | yes      | one key, both catalogs                                             |
-| Deploy    | yes      | everything here                                                    |
-| Docs      | yes      | self-hosting, architecture, CONTRIBUTING, AGENTS, testing, README  |
-| Decisions | yes      | AD-085, amends AD-030, AD-040, AD-042 and AD-049                   |
-| Others    | no       | no route, table, queue, realtime, contact data or WhatsApp change  |
+| Item      | Applies? | Where                                                                                           |
+| --------- | -------- | ----------------------------------------------------------------------------------------------- |
+| Env var   | yes      | `APP_VERSION` (exists in health), set by `deploy.sh`; a plain Docker install leaves it unset; 5 |
+| Screen    | yes      | Admin version line; 5                                                                           |
+| Copy      | yes      | one key, both catalogs                                                                          |
+| Deploy    | yes      | everything here                                                                                 |
+| Docs      | yes      | self-hosting, architecture, CONTRIBUTING, AGENTS, testing, README                               |
+| Decisions | yes      | AD-085, amends AD-030, AD-040, AD-042 and AD-049                                                |
+| Others    | no       | no route, table, queue, realtime, contact data or WhatsApp change                               |
 
 ## Out of scope
 

@@ -79,7 +79,9 @@ Read the rows that match your change, in order, and nothing else until you need 
 - Use Conventional Commits. Name the slice and the criteria it closes. Run `pnpm verify`,
   push the topic branch and open a PR with a summary and test results.
 - Wait for `pr-checks`, address review comments and leave the merge to a maintainer.
-  After a merge into `main`, check `verify`, `e2e` and `deploy` in the `ci` run for the merged commit.
+  After a merge into `main`, check `verify`, `e2e` and `deploy-dev` in the `ci` run for the merged commit.
+- A merge reaches only the dev environment. Production changes only with a version tag (AD-085), and
+  each version needs the repository owner's go-ahead: `docs/self-hosting.md#releasing-a-version`.
 - Factory threads also keep the progress dashboard file `factory/status.json` and the dashboard
   Backlog item current (rules in the project's factory README, outside this repository).
 - Ideas and deferred work go to the dashboard Backlog, not to a list in this repository
