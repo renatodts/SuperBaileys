@@ -16,6 +16,9 @@ export default defineConfig({
   outputDir: './.results',
   use: {
     baseURL: process.env.E2E_BASE_URL,
+    // the panel follows the browser until somebody picks a language (65-i18n-web); english.spec.ts
+    // reads it in English
+    locale: 'pt-BR',
     trace: ci ? 'retain-on-failure' : 'off',
     screenshot: 'only-on-failure',
     permissions: ['microphone'],

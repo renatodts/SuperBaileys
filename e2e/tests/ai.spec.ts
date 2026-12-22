@@ -76,9 +76,9 @@ test('a master adds a connection, tests it and an AI agent answers in "Testar"',
   await page.getByRole('button', { name: 'Nova conexão' }).click();
   const form = page.getByRole('form', { name: 'Conexão de IA' });
   await expect(form).toContainText('processadas pelo provedor escolhido');
-  await form.getByLabel('Provedor').selectOption('custom');
+  await form.getByRole('combobox', { name: 'Provedor' }).selectOption('custom');
   await form.getByLabel('Nome').fill(`Fake ${tag}`);
-  await form.getByLabel('Endereço base (compatível com OpenAI)').fill(base);
+  await form.getByLabel('Endereço base').fill(base);
   await form.getByLabel('Chave da API').fill(KEY);
   await form.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByRole('status').first()).toHaveText('Conexão adicionada.');

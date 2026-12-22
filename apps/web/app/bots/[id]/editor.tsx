@@ -461,9 +461,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                   onChange={(e) => set({ reentryHours: e.target.value })}
                   aria-describedby="reentry-help"
                 />
-                <small id="reentry-help" className="muted">
-                  {tr('flow.inHoursAfterTheBotFinishes')}
-                </small>
+                <Hint id="reentry-help">{tr('flow.inHoursAfterTheBotFinishes')}</Hint>
               </label>
               <div className="wide simulate">
                 <Switch
@@ -472,9 +470,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                   onChange={(next) => set({ simulate: next })}
                   describedBy="simulate-help"
                 />
-                <small id="simulate-help" className="muted">
-                  {tr('flow.answersAfterAPauseAndShows')}
-                </small>
+                <Hint id="simulate-help">{tr('flow.answersAfterAPauseAndShows')}</Hint>
                 {draft.simulate && (
                   <div className="simulate-range">
                     <label>

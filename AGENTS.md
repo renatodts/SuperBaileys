@@ -47,8 +47,9 @@ Read the rows that match your change, in order, and nothing else until you need 
    `## Decisions` and a line in `docs/decisions.md`, in the commit that makes it. Never restate an
    AD in another file: link it.
 8. **Language (AD-041).** Everything in the repository (code, docs, markdown, commits, sub-agent
-   output) is English, whatever language the chat uses; only product text (UI, customer messages,
-   what the AI model reads) is Portuguese (Brazil).
+   output) is English, whatever language the chat uses. Customer messages and what the AI model
+   reads are Portuguese (Brazil); every text of the panel is a key in the English and Portuguese
+   catalogs (AD-084).
 9. **Never** log secrets or message content (AD-006); never import `baileys` outside
    `apps/wa-gateway` (AD-012); never bypass RLS from a request path (AD-003, AD-018).
 

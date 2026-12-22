@@ -119,7 +119,7 @@ test('an admin creates a skill in Bots › Skills and deletes it (20-22, 35)', a
   if (!info.project.name.includes('phone')) await expect(form.getByLabel('Nome')).toBeFocused();
   await form.getByLabel('Nome').fill(`Entrega ${tag}`);
   await form.getByLabel('Quando usar').fill('quando perguntarem do prazo');
-  await form.getByLabel('Conteúdo (Markdown)').fill('Entregamos em 2 dias úteis.');
+  await form.getByLabel('Conteúdo').fill('Entregamos em 2 dias úteis.');
   await expect(form).toContainText('27 / 20.000');
   await form.getByRole('button', { name: 'Salvar' }).click();
   const row = page.getByRole('row', { name: new RegExp(`Entrega ${tag}`) });

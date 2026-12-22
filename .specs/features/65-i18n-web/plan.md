@@ -1,7 +1,7 @@
 # Panel in English and Portuguese
 
 **Approved**: 2026-12-22 - product-owner proxy sub-agent: "APPROVE with conditions" - 1 carried by criterion 4, 2 by 13, 3 by 16, 4 by 15, 5 by 17 and door 2, 6 by 17 and the delivery message, 7 by 7 and 8 - Approved by proxy under Renato's standing authorization of 2026-12-20
-**Settled mid-build:** none
+**Settled mid-build:** what the builder proposes goes out as codes with their values in place of ready lines, since a line written in Portuguese can't be told apart from text a person wrote; a proposal kept by an open tab from before the deploy is dropped and has to be asked again
 **Review:** pending
 **Fix pass:** pending
 **Break the plan:** round 1 - critical: 0, high: 2, both fixed - H1 many more texts the api writes for the panel (import refusals, conversation previews, proposal lines, history fields, search tests, simulated tools, a deleted flow, provider names, yes and no) were not named: each now has a way to be translated (10, Surface) and stored values are never replaced by their translation (9a); H2 people with an English browser who read Portuguese today would switch mid-shift: the migration saves Portuguese for everyone who already has an account (2a, door 1)
@@ -21,21 +21,21 @@ their profile; labels are short, and the details are in a hint under the field.
 
 ## Must never
 
-| Must never | Mechanism | Criterion |
-| --- | --- | --- |
-| A text sent to a customer, or a bot's stored content, changes because of who has the panel open | the language lives only in `apps/web` and in `users.locale`; no send, worker, gateway or bot path reads it; texts the panel pre-fills into a bot are not in the catalogs | 9 |
-| An amount or number typed in one language is saved as another value ("1,234" as 1.234) | one reader of typed amounts and numbers per language, in `lib/i18n`, that refuses the other language's grouping | 12, 13 |
-| Two people served at the same time see each other's language | no module-level language: the translator is passed as an argument or read from React context | 5 |
-| A person who reads Portuguese today finds the panel in English after the deploy | the migration saves Portuguese for every existing account; only new accounts start unset and follow the browser | 2a |
-| A stored value is replaced by its translation (a yes/no field, a field name the web compares) | only what is shown is translated; the value sent and compared is the stored one | 9a |
-| A key without a text shows on screen | both catalogs have the same keys and the same placeholders, by type and by test | 7 |
-| A language choice changes someone else's panel | the choice is a column of the caller's own user row, written only by `PATCH /me/preferences` | 3 |
+| Must never                                                                                      | Mechanism                                                                                                                                                                | Criterion |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
+| A text sent to a customer, or a bot's stored content, changes because of who has the panel open | the language lives only in `apps/web` and in `users.locale`; no send, worker, gateway or bot path reads it; texts the panel pre-fills into a bot are not in the catalogs | 9         |
+| An amount or number typed in one language is saved as another value ("1,234" as 1.234)          | one reader of typed amounts and numbers per language, in `lib/i18n`, that refuses the other language's grouping                                                          | 12, 13    |
+| Two people served at the same time see each other's language                                    | no module-level language: the translator is passed as an argument or read from React context                                                                             | 5         |
+| A person who reads Portuguese today finds the panel in English after the deploy                 | the migration saves Portuguese for every existing account; only new accounts start unset and follow the browser                                                          | 2a        |
+| A stored value is replaced by its translation (a yes/no field, a field name the web compares)   | only what is shown is translated; the value sent and compared is the stored one                                                                                          | 9a        |
+| A key without a text shows on screen                                                            | both catalogs have the same keys and the same placeholders, by type and by test                                                                                          | 7         |
+| A language choice changes someone else's panel                                                  | the choice is a column of the caller's own user row, written only by `PATCH /me/preferences`                                                                             | 3         |
 
 ## External behavior
 
-| Behavior relied on | Verified by | Evidence |
-| --- | --- | --- |
-| Browsers send `Accept-Language` with quality values on page requests | doc | https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Accept-Language |
+| Behavior relied on                                                   | Verified by | Evidence                                                                            |
+| -------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------- |
+| Browsers send `Accept-Language` with quality values on page requests | doc         | https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Accept-Language |
 
 ## Shape
 
@@ -58,7 +58,7 @@ which vitest reaches.
    refusals, search tests, the builder's fixed replies and proposal lines, simulated tool results,
    history field names, a deleted flow) are translated by the web from an id or a code beside the
    text; the few that are stored as text (`[Imagem]` in a conversation's preview, `Sim`) are
-   recognised by one function, `serverText` (new, `lib/i18n`), at the moment they are shown
+   recognised in one file, `lib/server-text.ts` (new), at the moment they are shown
 
 ```mermaid
 sequenceDiagram
@@ -78,11 +78,11 @@ sequenceDiagram
 
 **Changes underneath**
 
-| Front | What changes |
-| --- | --- |
-| domain | none |
-| stored data | `users.locale` added; the migration sets `pt-BR` on the accounts that exist then, new ones stay null |
-| readers | `GET /me` and its web type gain `preferences.locale` |
+| Front       | What changes                                                                                                                                                                                                                                                                                                          |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| domain      | none                                                                                                                                                                                                                                                                                                                  |
+| stored data | `users.locale` added; the migration sets `pt-BR` on the accounts that exist then, new ones stay null                                                                                                                                                                                                                  |
+| readers     | `GET /me` and its web type gain `preferences.locale`                                                                                                                                                                                                                                                                  |
 | shared code | every text function of `apps/web/lib` gains `tr` as first argument; the compiler names every caller; `toolCatalog`, `getHiddenTools`, `toolView`, `agentMcpView` gain `reasonCode` beside `reason`; the import report's refusals gain `code` (additive); `contacts/fields.tsx` sends numbers through the reader of 13 |
 
 ```mermaid
@@ -98,19 +98,21 @@ States: none - the choice is a single value.
 
 ## Surface
 
-| Route | In | Out | Status | Who |
-| --- | --- | --- | --- | --- |
-| `PATCH /me/preferences` | `locale`: `en`, `pt-BR` or null | the `me` body with `preferences.locale` | `200`, `400`, `401` | the signed-in person, for themselves |
-| `GET /ai-tools`, `GET /agency-ai-hidden/tools`, the MCP tool lists | unchanged | `reasonCode` beside `reason` | unchanged | unchanged |
-| `POST /contacts/import` | unchanged | `code` and what it names beside each refusal's `reason` | unchanged | unchanged |
-| `GET /builder/turns/:id` | unchanged | `replyCode` beside a fixed reply | unchanged | unchanged |
+| Route                                                                                          | In                              | Out                                                                                                                                                       | Status              | Who                                  |
+| ---------------------------------------------------------------------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------ |
+| `PATCH /me/preferences`                                                                        | `locale`: `en`, `pt-BR` or null | the `me` body with `preferences.locale`                                                                                                                   | `200`, `400`, `401` | the signed-in person, for themselves |
+| `GET /ai-tools`, `GET /agency-ai-hidden/tools`, the MCP tool lists                             | unchanged                       | `reasonCode` beside `reason`                                                                                                                              | unchanged           | unchanged                            |
+| `POST /contacts/import`                                                                        | unchanged                       | `code` and what it names beside each refusal's `reason`                                                                                                   | unchanged           | unchanged                            |
+| `GET /builder/turns/:id`                                                                       | unchanged                       | `replyCode` beside a fixed reply; the preview's settings, lists, lines and warnings as `{code, values, next}` or a plain text a person or the model wrote | unchanged           | unchanged                            |
+| `POST /bot-builder/applies/:id/undo`                                                                           | unchanged                       | `dropped`: `{name, kinds}` per agent                                                                                                                      | unchanged           | unchanged                            |
+| `POST /admin/ai/search-test`, `POST /bot-agents/simulate-http`, the agent testers, bot reports | unchanged                       | `search_monthly_limit` told apart from the provider's limit; the call's `code`; a simulated tool's `args`; `unnamed` on a deleted flow                    | unchanged           | unchanged                            |
 
 ## Landing
 
-| One-way door | Literal shape | Alternative rejected |
-| --- | --- | --- |
-| 1. The stored choice | `users.locale text` null, CHECK `locale in ('en', 'pt-BR')`; null = follow the browser; accounts older than the migration get `pt-BR` | storing the detected language at sign-up: it would freeze a guess the person never made |
-| 2. How every panel text is written (AD-084) | `tr('inbox.send')`, `tr('contacts.count', { n })`; keys `<area>.<camelCase>` in English, `en` is the source of the key type | an i18n library: routing, ICU and loaders we do not need, one more dependency to follow Next.js majors; Portuguese text as the key: a word change breaks the English |
+| One-way door                                | Literal shape                                                                                                                         | Alternative rejected                                                                                                                                                 |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. The stored choice                        | `users.locale text` null, CHECK `locale in ('en', 'pt-BR')`; null = follow the browser; accounts older than the migration get `pt-BR` | storing the detected language at sign-up: it would freeze a guess the person never made                                                                              |
+| 2. How every panel text is written (AD-084) | `tr('inbox.send')`, `tr('contacts.count', { n })`; keys `<area>.<camelCase>` in English, `en` is the source of the key type           | an i18n library: routing, ICU and loaders we do not need, one more dependency to follow Next.js majors; Portuguese text as the key: a word change breaks the English |
 
 - Nothing else in this change is hard to reverse
 
@@ -161,34 +163,37 @@ No screen, tooltip, spoken label, error, history line or audit sentence is left 
 
 ## Side effects
 
-| Item | Applies? | Where |
-| --- | --- | --- |
-| Audit sentence | every sentence moves to the catalogs | 8; `audit-sentences.test.ts` runs in both languages |
-| Access | `locale` only on the caller's row | 3 |
-| Error texts | every error map moves | 8, 10 |
-| Migration | one nullable column, compatible with the running release | door 1 |
-| Screen or control | language picker, hints | 3, 14, 15 |
-| Copy | all | 7, 8, 15 |
-| Contact data, queue, realtime, env var, dependency, paid service, WhatsApp behaviour | none | - |
-| Decisions, docs | AD-084, guidelines, web patterns, user guide | 17 |
+| Item                                                                                 | Applies?                                                 | Where                                               |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------- | --------------------------------------------------- |
+| Audit sentence                                                                       | every sentence moves to the catalogs                     | 8; `audit-sentences.test.ts` runs in both languages |
+| Access                                                                               | `locale` only on the caller's row                        | 3                                                   |
+| Error texts                                                                          | every error map moves                                    | 8, 10                                               |
+| Migration                                                                            | one nullable column, compatible with the running release | door 1                                              |
+| Screen or control                                                                    | language picker, hints                                   | 3, 14, 15                                           |
+| Copy                                                                                 | all                                                      | 7, 8, 15                                            |
+| Contact data, queue, realtime, env var, dependency, paid service, WhatsApp behaviour | none                                                     | -                                                   |
+| Decisions, docs                                                                      | AD-084, guidelines, web patterns, user guide             | 17                                                  |
+
+**Side effects check:** all rows of the checklist against the diff: audit sentence (both languages, by test), access (`PATCH /me/preferences` writes the caller's row), error texts, migration (nullable column, compatible with the running release), screen, copy, contact data (none new), logs (none new), decisions applied - gaps found and fixed: an icon and the phone's main action were chosen by comparing a Portuguese label
+**Docs check:** AGENTS of the root, web, ui, ai and e2e, ui-guidelines, web and backend patterns, side effects, user guide, decisions, STATE - lines that said the panel is Portuguese; architecture, self-hosting and README: nothing was false
 
 ## Out of scope
 
-| Excluded | Why |
-| --- | --- |
-| Guessing the country from the IP address | needs a country database to download and renew; the browser's language already answers it (the backlog asks for it only if free and local) |
-| A third language, or an agency-wide default | not asked; a new catalog file would add one |
-| Translating bot content, the bot builder's conversation and prompts, stored notes, default stage names and the CSV columns | stored data or what the model reads; the request excludes customer messages and bot content |
-| Renaming Portuguese identifiers | the next item, `ptterms-refactor` |
-| Redesigning screens | belongs to the finished screen layout item |
+| Excluded                                                                                                                   | Why                                                                                                                                        |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Guessing the country from the IP address                                                                                   | needs a country database to download and renew; the browser's language already answers it (the backlog asks for it only if free and local) |
+| A third language, or an agency-wide default                                                                                | not asked; a new catalog file would add one                                                                                                |
+| Translating bot content, the bot builder's conversation and prompts, stored notes, default stage names and the CSV columns | stored data or what the model reads; the request excludes customer messages and bot content                                                |
+| Renaming Portuguese identifiers                                                                                            | the next item, `ptterms-refactor`                                                                                                          |
+| Redesigning screens                                                                                                        | belongs to the finished screen layout item                                                                                                 |
 
 ## Assumptions
 
-| Assumption | Chosen default | Rationale | Confirmed? |
-| --- | --- | --- | --- |
-| Both catalogs ship to the browser | yes, in the cached bundle | about 40 KB compressed each; loading one on demand would delay the first paint | y |
-| English dates | month names, 12 h clock | `02/03` cannot be misread | y |
-| The language picker is only in the profile | yes | what the backlog asks; the login page follows the cookie or the browser | y |
+| Assumption                                 | Chosen default            | Rationale                                                                      | Confirmed? |
+| ------------------------------------------ | ------------------------- | ------------------------------------------------------------------------------ | ---------- |
+| Both catalogs ship to the browser          | yes, in the cached bundle | about 40 KB compressed each; loading one on demand would delay the first paint | y          |
+| English dates                              | month names, 12 h clock   | `02/03` cannot be misread                                                      | y          |
+| The language picker is only in the profile | yes                       | what the backlog asks; the login page follows the cookie or the browser        | y          |
 
 **Open questions:** none - all resolved or logged above.
 

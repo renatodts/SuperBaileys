@@ -151,10 +151,13 @@ export function useRunner() {
   return { error, setError, busy, run };
 }
 
-/** What helps to fill a field, under it: the field points here with `aria-describedby`. */
+/**
+ * What helps to fill a field, under it: the field points here with `aria-describedby`, which reads it
+ * even though it is hidden; hidden, it stays out of the name of the label it sits in.
+ */
 export function Hint({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <small id={id} className="muted">
+    <small id={id} className="muted" aria-hidden="true">
       {children}
     </small>
   );

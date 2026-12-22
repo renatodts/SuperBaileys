@@ -2,7 +2,7 @@
 
 The panel: Next.js 16 App Router, React 19, no UI library. Server components read the session
 through the api (`lib/server.ts`); client components call the api through the `/api/*` proxy
-(`lib/client.ts`). All user-facing text is Portuguese.
+(`lib/client.ts`). Every text comes from the English and Portuguese catalogs (AD-084).
 
 ## Entry files
 
@@ -21,11 +21,13 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/sales/funnels.tsx` - the company's funnels: read, picked, remembered and managed (AD-082)
 - `app/contacts/suggested-tags.tsx` - suggested tags and similar tags to join (AD-083); texts in `lib/crm.ts`
 - `lib/` - pure logic the tests reach: `client.ts`, `server.ts`, `shortcuts.ts`, and one module per
-  area (`accounts.ts`, `crm.ts`, `sales.ts`, `bots.ts`, `ai.ts`, ...) with its Portuguese texts;
+  area (`accounts.ts`, `crm.ts`, `sales.ts`, `bots.ts`, `ai.ts`, ...) with its texts, which take `tr` first;
   `nav.ts` is the one list of main navigation items
 
 ## Rules that bind it
 
+- AD-084 - texts by key: `lib/i18n/{en,pt}/<area>.ts`, `useT()` in `app/i18n.tsx`, `getT()` in
+  `lib/server.ts`; what the api writes, by its code, in `lib/server-text.ts` and `lib/proposal.ts`
 - AD-037 - every screen follows [ui-guidelines](../../.specs/ui-guidelines.md): focus,
   shortcuts only in `lib/shortcuts.ts`, tooltips via `Tip`, tokens from `base.css`
 - AD-017 - the browser talks only to `/api`; `api()` sends `x-sb-csrf: 1`
@@ -43,6 +45,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 
 ## Do not
 
+- Do not write a user-facing text in the code, or translate one a customer or the model reads
 - Do not put an outcome rule (filter, sort, count, permission) only in a component
 - Do not show "Salvo" or a done state before the api answered OK
 - Do not use a raw colour, a new icon set or a dialog other than `Modal`, `SidePanel` or `Drawer`
