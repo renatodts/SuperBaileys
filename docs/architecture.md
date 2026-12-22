@@ -108,7 +108,7 @@ sequenceDiagram
 ```
 
 1. Media go to `POST /conversations/:id/media` (ffmpeg in the api, AD-021), one request per file, video and stickers converted there and a sent video's thumbnail stored as `<key>.thumb` (AD-077); read receipts to `POST /conversations/:id/read`, which queues `wa-read-<numberId>` (AD-027).
-2. Notes are internal rows and are never queued (AD-015).
+2. Notes are internal rows and are never queued (AD-015). A poll goes in the same request as `poll`, is stored as text plus `payload.special` and is queued as `poll`, also on a repeat (AD-081).
 3. Per-number queue, consumed only by the lock holder (AD-009, AD-011).
 4. `wa:sent:<clientMessageId>` keeps a repeat from sending twice.
 5. The worker's `wa-send-expiry` consumer fails a send that waited too long.
