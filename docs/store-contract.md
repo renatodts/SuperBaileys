@@ -119,13 +119,13 @@ The **commercial fields** are `items` (in any order), `discountCents`, `shipping
 `receivedCents`. What the store does with a new version depends on what changed since the last one it
 accepted:
 
-| What changed                                      | What the store does                                        |
-| ------------------------------------------------- | ---------------------------------------------------------- |
-| only `contact`                                    | keeps prices, link and its term; checks no limit again     |
-| nothing, and the link still works                 | answers with the same link                                 |
-| nothing, same `contact.id`, and the link expired  | renews the link and the prices                             |
-| a commercial field, before it is paid             | renews the link and the prices                             |
-| a commercial field, after it is paid              | keeps the order and reports `changed_after_order`          |
+| What changed                                     | What the store does                                    |
+| ------------------------------------------------ | ------------------------------------------------------ |
+| only `contact`                                   | keeps prices, link and its term; checks no limit again |
+| nothing, and the link still works                | answers with the same link                             |
+| nothing, same `contact.id`, and the link expired | renews the link and the prices                         |
+| a commercial field, before it is paid            | renews the link and the prices                         |
+| a commercial field, after it is paid             | keeps the order and reports `changed_after_order`      |
 
 While `received` is `true`, each product that was in the last accepted version keeps the price it had there,
 also when its quantity changes or the link expired.
@@ -161,13 +161,13 @@ A `sale.lost` of a sale the store never saw may answer without `sale`.
 | `ordered`  | it is paid; `order` has the number      |
 | `canceled` | the sale was lost                       |
 
-| `problem`             | Means                                                         |
-| --------------------- | ------------------------------------------------------------- |
-| `sold_out`            | a product ran out                                             |
-| `not_for_sale`        | a product is not sold any more, or the store is paused        |
-| `link_expired`        | the days of the link passed                                   |
+| `problem`             | Means                                                           |
+| --------------------- | --------------------------------------------------------------- |
+| `sold_out`            | a product ran out                                               |
+| `not_for_sale`        | a product is not sold any more, or the store is paused          |
+| `link_expired`        | the days of the link passed                                     |
 | `changed_after_order` | the sale changed or was lost after it was paid; the order stays |
-| `refund_due`          | the sale was lost with the money received                     |
+| `refund_due`          | the sale was lost with the money received                       |
 
 - `pending: true` says that the customer is paying the version before: the store applies the new one by
   itself if they do not finish. Nothing is sent again.
@@ -184,13 +184,13 @@ opens a deal that was sent.
 
 ## Trying again
 
-| Answer                        | What SuperBaileys does                                                               |
-| ----------------------------- | ------------------------------------------------------------------------------------ |
-| 200                           | done                                                                                 |
+| Answer                        | What SuperBaileys does                                                                   |
+| ----------------------------- | ---------------------------------------------------------------------------------------- |
+| 200                           | done                                                                                     |
 | 400 `{ "error", "field" }`    | never repeats this version; shows what to correct, by `field` (`data.items.0.variantId`) |
-| 413 (more than 64 KB)         | never repeats this version                                                           |
-| 401, 403 or 429               | waits and tries the whole store again                                                |
-| 404, 5xx, silence, a redirect | waits and tries this sale again; a second sale failing makes the whole store wait    |
+| 413 (more than 64 KB)         | never repeats this version                                                               |
+| 401, 403 or 429               | waits and tries the whole store again                                                    |
+| 404, 5xx, silence, a redirect | waits and tries this sale again; a second sale failing makes the whole store wait        |
 
 The waits are 1, 2, 4, 8 minutes up to one hour, with the same `webhook-id` and a new timestamp and
 signature. After 3 days the sale stops, visible, until somebody presses **Try again**. A sale that changes

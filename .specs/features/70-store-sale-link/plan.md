@@ -9,11 +9,16 @@ deal too, as the contract says, instead of lost and won again (7a); H5 one bad s
 failed `/info` had no wait nor reason (13); H7 `site_since` left dead ends (3, 10); H8 sales that never left
 are dropped when sending is turned off (2); H9 a slow store delayed the others (14a)
 
-**Settled mid-build:** none
+**Settled mid-build:** products and terms are changed on a won deal only while its order is not paid, and the
+page hides what the api refuses; the same click within 3 s of a sent link sends nothing new (24); browser tests
+run the `store-send` queue alone, not the worker, whose other queues would change what other specs look at
 
-**Side effects check:** pending
+**Side effects check:** audit, tenant isolation, access, error texts, queue, realtime, env var, migration, screen,
+copy, dependency, contact data, logs, decisions, docs - gaps found and fixed: none in the diff; still to do after
+the merge: `STORE_MODE=test` in the dev worker
 
-**Docs check:** pending
+**Docs check:** store contract, user guide, self-hosting, architecture, decisions, STATE, and the `AGENTS.md` of
+db, store, shared, worker, web and e2e - events, answers, retries, queue, table and screens added
 
 **Review:** pending
 
@@ -33,20 +38,20 @@ nothing is sent twice with a different meaning.
 
 ## Must never
 
-| Must never                                                                  | Mechanism                                                                                                                                                                          | Criterion     |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| A sale won before sending was turned on reaches the store                   | tracking starts only when sending is on and `closed_at >= sending_since`                                                                                                           | 9             |
-| Customer data reaches a store before an admin turned sending on             | sending is a switch apart, off by default, off again when the store is turned off or its address changes                                                                          | 1, 2          |
-| Customer data or a sale reaches another store than the one it was made for  | `site_since` grows with the store's origin: older sales are never sent there, older products cannot be won                                                                         | 3, 10         |
-| A test install sends to a live store, or the other way round                | the worker reads `/info` before it sends to a store in each sweep and stops on another environment                                                                                 | 13            |
-| A change is lost between saving and sending                                 | a database trigger grows the version in the same transaction as the change; the row is the outbox                                                                                 | 8, 11         |
-| The customer gets a message nobody sent                                     | only `POST /deals/:id/sale/send`, a click of a member who may answer the conversation; nothing else writes one                                                                     | 24            |
-| An order is released without payment by who may not                         | `received` is set and unset only by an admin, or by an agent where the company allows it; while set, terms and products are locked for the others; a lost deal reopened is no longer received | 6             |
-| The link leaks                                                              | sealed column; only `GET /deals/:id/sale` opens it; not in logs, audit, events or errors; replaced in what a model reads                                                           | 19, 26, 27    |
-| A name saved as a private note reaches the store                            | `customerName`                                                                                                                                                                     | 12            |
-| A refused sale blocks the others                                            | a 400 settles that version of that sale only; another failure delays that sale, and the store only when it is the store's                                                           | 15            |
-| A deal changes by itself because of the store                               | an answer writes the sale's own row and the deal's value, never status, stage, products or terms; the value is not part of what makes a new version                               | 18            |
-| A store's name or rule is in the code                                       | limits come from the store's `/info`; neutral words; a search before the pull request                                                                                              | 29            |
+| Must never                                                                 | Mechanism                                                                                                                                                                                     | Criterion  |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| A sale won before sending was turned on reaches the store                  | tracking starts only when sending is on and `closed_at >= sending_since`                                                                                                                      | 9          |
+| Customer data reaches a store before an admin turned sending on            | sending is a switch apart, off by default, off again when the store is turned off or its address changes                                                                                      | 1, 2       |
+| Customer data or a sale reaches another store than the one it was made for | `site_since` grows with the store's origin: older sales are never sent there, older products cannot be won                                                                                    | 3, 10      |
+| A test install sends to a live store, or the other way round               | the worker reads `/info` before it sends to a store in each sweep and stops on another environment                                                                                            | 13         |
+| A change is lost between saving and sending                                | a database trigger grows the version in the same transaction as the change; the row is the outbox                                                                                             | 8, 11      |
+| The customer gets a message nobody sent                                    | only `POST /deals/:id/sale/send`, a click of a member who may answer the conversation; nothing else writes one                                                                                | 24         |
+| An order is released without payment by who may not                        | `received` is set and unset only by an admin, or by an agent where the company allows it; while set, terms and products are locked for the others; a lost deal reopened is no longer received | 6          |
+| The link leaks                                                             | sealed column; only `GET /deals/:id/sale` opens it; not in logs, audit, events or errors; replaced in what a model reads                                                                      | 19, 26, 27 |
+| A name saved as a private note reaches the store                           | `customerName`                                                                                                                                                                                | 12         |
+| A refused sale blocks the others                                           | a 400 settles that version of that sale only; another failure delays that sale, and the store only when it is the store's                                                                     | 15         |
+| A deal changes by itself because of the store                              | an answer writes the sale's own row and the deal's value, never status, stage, products or terms; the value is not part of what makes a new version                                           | 18         |
+| A store's name or rule is in the code                                      | limits come from the store's `/info`; neutral words; a search before the pull request                                                                                                         | 29         |
 
 ## External behavior
 
@@ -55,17 +60,17 @@ The contract is the owner's text (`/mnt/project-files/store-integration/prompt-r
 may not be up, so all of it is verified against the simulated store, which gains the same rules. What
 the plan relies on:
 
-| Behaviour                                                                                          | Known by                                                     |
-| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `POST {base}/events` signed as Standard Webhooks 1.0.0; the owner's example signature              | recomputed here on 2026-12-22, equal; becomes a test         |
-| an equal or lower version, or a repeated message, answers 200 and changes nothing                  | the owner's contract; the store's written answer             |
-| one address of the link for each sale; a renewal shows in `problem`, not in the link               | the store's written answer, attention point 1                |
-| the same sale, with a higher version and the same contact, renews an expired link and its prices   | the store's written answer 3                                 |
-| a sale lost and won again is valid again; with a paid order that order stays                       | the store's written answer 2                                 |
-| a paid order canceled later never reopens its sale                                                 | the store's written answer, attention point 3                |
-| `name`, `email` and `whatsapp` may be `null`                                                       | the store's written answer 1                                 |
-| a received sale that is lost and won again keeps its old prices                                    | not confirmed: a refusal is shown as any other 400           |
-| what `sale.lost` answers for a sale the store never saw                                            | not in the contract: one that never left is not sent (11), and an answer without `sale` is accepted for `sale.lost` |
+| Behaviour                                                                                        | Known by                                                                                                            |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `POST {base}/events` signed as Standard Webhooks 1.0.0; the owner's example signature            | recomputed here on 2026-12-22, equal; becomes a test                                                                |
+| an equal or lower version, or a repeated message, answers 200 and changes nothing                | the owner's contract; the store's written answer                                                                    |
+| one address of the link for each sale; a renewal shows in `problem`, not in the link             | the store's written answer, attention point 1                                                                       |
+| the same sale, with a higher version and the same contact, renews an expired link and its prices | the store's written answer 3                                                                                        |
+| a sale lost and won again is valid again; with a paid order that order stays                     | the store's written answer 2                                                                                        |
+| a paid order canceled later never reopens its sale                                               | the store's written answer, attention point 3                                                                       |
+| `name`, `email` and `whatsapp` may be `null`                                                     | the store's written answer 1                                                                                        |
+| a received sale that is lost and won again keeps its old prices                                  | not confirmed: a refusal is shown as any other 400                                                                  |
+| what `sale.lost` answers for a sale the store never saw                                          | not in the contract: one that never left is not sent (11), and an answer without `sale` is accepted for `sale.lost` |
 
 ## Shape
 
@@ -127,20 +132,20 @@ stateDiagram-v2
 
 ## Surface
 
-| Route                         | Who                   | Answers                                                                                                                                                        |
-| ----------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PATCH /stores/:id/sales`     | company admin, master | view; `agentDiscountPercent`, `agentsMarkReceived`, `emailField`; 400 `invalid_store` `{field}`                                                                |
-| `POST /stores/:id/sending`    | same                  | view; turning on: 409 `store_off`, `store_secret_required`, `store_check_failed` `{code}`, `store_changed`                                                     |
-| `POST /stores/:id/retry`      | company admin, master | `{ id }`: every sale that waits is tried now, those of deleted deals too                                                                                       |
-| `PUT /deals/:id/terms`        | member                | `{ id }`; 409 `terms_changed`, `deal_closed`, `no_products`, `sale_ordered`; 422 `invalid_terms` `{reason, max?}`; 403 `received_locked`                       |
-| `GET /deals/:id/sale`         | member                | `{ sale: view or null }`, the only answer with the link                                                                                                        |
-| `POST /deals/:id/sale/refresh` | member               | reads the sale in the store, then the same; 409 `store_off`; 503 `store_unavailable`; 429                                                                      |
-| `POST /deals/:id/sale/renew`  | member                | `{ id }`; 409 `cannot_renew`                                                                                                                                   |
-| `POST /deals/:id/sale/retry`  | member                | `{ id }`; 409 `cannot_retry`; 429                                                                                                                              |
-| `POST /deals/:id/sale/send`   | member                | 202 `{ conversationId, messageId }`; body `{clientMessageId}`; 409 `no_link`, `no_conversation`, `not_owner`                                                   |
-| `PATCH /deals/:id`            | member                | new on winning: 409 `products_of_other_store` `{name}`                                                                                                        |
-| `PUT /deals/:id/items`        | member                | new: 403 `received_locked`; 422 `invalid_items` / `discount_too_high` `{max}`                                                                                   |
-| `GET /deals/:id`              | member                | new in `products`: `terms`, `can` (`discountPercent`, `receive`), `sending`, `hasSale`                                                                          |
+| Route                          | Who                   | Answers                                                                                                                                  |
+| ------------------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `PATCH /stores/:id/sales`      | company admin, master | view; `agentDiscountPercent`, `agentsMarkReceived`, `emailField`; 400 `invalid_store` `{field}`                                          |
+| `POST /stores/:id/sending`     | same                  | view; turning on: 409 `store_off`, `store_secret_required`, `store_check_failed` `{code}`, `store_changed`                               |
+| `POST /stores/:id/retry`       | company admin, master | `{ id }`: every sale that waits is tried now, those of deleted deals too                                                                 |
+| `PUT /deals/:id/terms`         | member                | `{ id }`; 409 `terms_changed`, `deal_closed`, `no_products`, `sale_ordered`; 422 `invalid_terms` `{reason, max?}`; 403 `received_locked` |
+| `GET /deals/:id/sale`          | member                | `{ sale: view or null }`, the only answer with the link                                                                                  |
+| `POST /deals/:id/sale/refresh` | member                | reads the sale in the store, then the same; 409 `store_off`; 503 `store_unavailable`; 429                                                |
+| `POST /deals/:id/sale/renew`   | member                | `{ id }`; 409 `cannot_renew`                                                                                                             |
+| `POST /deals/:id/sale/retry`   | member                | `{ id }`; 409 `cannot_retry`; 429                                                                                                        |
+| `POST /deals/:id/sale/send`    | member                | 202 `{ conversationId, messageId }`; body `{clientMessageId}`; 409 `no_link`, `no_conversation`, `not_owner`                             |
+| `PATCH /deals/:id`             | member                | new on winning: 409 `products_of_other_store` `{name}`                                                                                   |
+| `PUT /deals/:id/items`         | member                | new: 403 `received_locked`; 422 `invalid_items` / `discount_too_high` `{max}`                                                            |
+| `GET /deals/:id`               | member                | new in `products`: `terms`, `can` (`discountPercent`, `receive`), `sending`, `hasSale`                                                   |
 
 ## Doors
 
@@ -187,7 +192,7 @@ stateDiagram-v2
    The deal's history has one line a save, with before and after.
 
 7a. Products may also be changed on a won deal the store was told about, by the rules of an open one, unless
-    its order is paid (`sale_ordered`): one new version, never lost and won again.
+its order is paid (`sale_ordered`): one new version, never lost and won again.
 
 ### S3 - The sale leaves, once and for all
 
@@ -216,14 +221,14 @@ stateDiagram-v2
 14a. Stores are served side by side (5 at once), one request at a time each and at most 30 s a sweep.
 15. 400 and 413 settle that version: it is not repeated, the reason shows, the others go on.
 16. Two workers at once, or a worker killed after the store answered, end in the same state: a repeated message
-    is the same message.
+is the same message.
 17. The simulated store checks the signature (valid, invalid, expired), the versions, the renewal and price
-    rules of the contract, and can be slow, down or refuse one sale.
+rules of the contract, and can be slow, down or refuse one sale.
 18. An answer updates the sale's state, and the deal's value (the store's sum of products - discount +
-    shipping, with a line in the history when it changes) only while the deal is won, the answer is of its
-    newest version and nothing is `pending`. An answer whose version is above ours raises ours over it and
-    sends again. It makes no version and changes nothing else of the
-    deal. An answer read before a newer one is dropped; one for another sale is invalid.
+shipping, with a line in the history when it changes) only while the deal is won, the answer is of its
+newest version and nothing is `pending`. An answer whose version is above ours raises ours over it and
+sends again. It makes no version and changes nothing else of the
+deal. An answer read before a newer one is dropped; one for another sale is invalid.
 
 ### S4 - The link on the deal, and to the customer
 
@@ -263,32 +268,32 @@ stateDiagram-v2
 
 ## Not in this stage
 
-| What                                                                                | Why                                                      |
-| ----------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| orders in the chat, "Being canceled", the filter of won deals not paid yet          | stage 3 (`consequencias-da-resposta.md`)                 |
-| `contact.changed`, `contact.deleted`, the address the store reads                   | stage 4                                                  |
-| the page of events of 30 days, the daily check                                      | stage 5                                                  |
-| a message of the company's own for the link                                         | not asked; the attendant can write before or after it    |
-| automatic messages when the order changes                                           | decision 6: not at first                                 |
+| What                                                                       | Why                                                   |
+| -------------------------------------------------------------------------- | ----------------------------------------------------- |
+| orders in the chat, "Being canceled", the filter of won deals not paid yet | stage 3 (`consequencias-da-resposta.md`)              |
+| `contact.changed`, `contact.deleted`, the address the store reads          | stage 4                                               |
+| the page of events of 30 days, the daily check                             | stage 5                                               |
+| a message of the company's own for the link                                | not asked; the attendant can write before or after it |
+| automatic messages when the order changes                                  | decision 6: not at first                              |
 
 ## Side effects
 
-| Item             | Applies? | Where                                                                                                                                      |
-| ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Audit sentence   | yes      | 4, 7, 18, 22, 24: `store.sending_on`, `store.sending_off`, `store.rules`, `deal.terms`, `deal.link_renew`, `deal.link_send`                |
-| Tenant isolation | yes      | `deal_sales`; `stores_to_send()` gives ids only                                                                                            |
-| Access           | yes      | Surface                                                                                                                                    |
-| Error texts      | yes      | both catalogs                                                                                                                              |
-| Queue or job     | yes      | `store-send`, in shared and architecture                                                                                                   |
-| Realtime         | yes      | kind `deal` after answers and failures                                                                                                     |
-| Env var          | yes      | door 5: compose, `.env.example`, self-hosting; the dev worker in Coolify gets `STORE_MODE=test`                                            |
-| Migration        | yes      | additive                                                                                                                                   |
-| Screen, copy     | yes      | both sizes, both languages, e2e                                                                                                            |
-| Dependency       | yes      | none new; the worker bundle now has `packages/store`                                                                                       |
-| WhatsApp         | no       | an ordinary text through the ordinary queue                                                                                                |
-| Contact data     | yes      | leaves for the company's store: name, phone, e-mail; nothing new is stored                                                                 |
-| Logs             | yes      | store id, codes and counts                                                                                                                 |
-| Decisions, docs  | yes      | AD-089; store contract, user guide, self-hosting, architecture, AGENTS                                                                     |
+| Item             | Applies? | Where                                                                                                                       |
+| ---------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Audit sentence   | yes      | 4, 7, 18, 22, 24: `store.sending_on`, `store.sending_off`, `store.rules`, `deal.terms`, `deal.link_renew`, `deal.link_send` |
+| Tenant isolation | yes      | `deal_sales`; `stores_to_send()` gives ids only                                                                             |
+| Access           | yes      | Surface                                                                                                                     |
+| Error texts      | yes      | both catalogs                                                                                                               |
+| Queue or job     | yes      | `store-send`, in shared and architecture                                                                                    |
+| Realtime         | yes      | kind `deal` after answers and failures                                                                                      |
+| Env var          | yes      | door 5: compose, `.env.example`, self-hosting; the dev worker in Coolify gets `STORE_MODE=test`                             |
+| Migration        | yes      | additive                                                                                                                    |
+| Screen, copy     | yes      | both sizes, both languages, e2e                                                                                             |
+| Dependency       | yes      | none new; the worker bundle now has `packages/store`                                                                        |
+| WhatsApp         | no       | an ordinary text through the ordinary queue                                                                                 |
+| Contact data     | yes      | leaves for the company's store: name, phone, e-mail; nothing new is stored                                                  |
+| Logs             | yes      | store id, codes and counts                                                                                                  |
+| Decisions, docs  | yes      | AD-089; store contract, user guide, self-hosting, architecture, AGENTS                                                      |
 
 ## Assumptions
 
