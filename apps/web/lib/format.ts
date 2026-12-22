@@ -53,6 +53,11 @@ export function eventText(e: TimelineItem['event']): string {
       return `${e.targetName ?? 'Alguém'} recebeu a conversa pela fila ${e.queueName ?? ''}`;
     case 'unattended':
       return `${e.targetName ?? 'A pessoa'} não abriu a conversa, que voltou para a fila`;
+    // 59-contact-merge criterion 11
+    case 'join':
+      return e.targetName
+        ? `${actor} juntou outra conversa deste cliente, que estava com ${e.targetName}`
+        : `${actor} juntou outra conversa deste cliente`;
     case 'resolve':
       return `${actor} resolveu a conversa`;
     // 12-bot-resolve criterion 16
