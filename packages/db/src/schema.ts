@@ -867,7 +867,71 @@ export const deals = pgTable(
     index('deals_order_idx').on(t.stageId, t.status, t.position),
     index('deals_contact_idx').on(t.contactId),
     index('deals_created_by_run_idx').on(t.createdByRunId),
+    // target of the tenant FK of deal_items
+    uniqueIndex('deals_id_tenant_key').on(t.id, t.agencyId, t.companyId),
   ],
+);
+
+/**
+ * The online store of a company (69-store-products door 1, AD-088). One per company, kept by the
+ * company's lock in `stores.ts` and not by an index, so a second one needs no migration. Its id will
+ * be part of the address the store calls: edited or turned off, never deleted. The secrets are sealed
+ * under HKDF info `stores/v1`, AAD `stores:<id>:<column>`, and never read back.
+ */
+export const stores = pgTable(
+  'stores',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    /** Up to the contract's routes, no final slash. */
+    baseUrl: text('base_url').notNull(),
+    active: boolean('active').notNull().default(false),
+    /** Signs what we send to the store. */
+    sendSecret: bytea('send_secret'),
+    /** Signs what the store sends to us. */
+    receiveSecret: bytea('receive_secret'),
+    /** What we read the store with. */
+    readKey: bytea('read_key').notNull(),
+    /** What the store reads us with. */
+    feedKey: bytea('feed_key'),
+    /** Last check with this address and key; null after they change. */
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
+    /** Why the last check failed; null when it passed. */
+    checkCode: text('check_code'),
+    /** The name the store gave in the last check that passed. */
+    storeName: text('store_name'),
+    /** Grows with every change but a check: a read that began before one is thrown away. */
+    revision: integer('revision').notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('stores_company_idx').on(t.companyId),
+    uniqueIndex('stores_id_tenant_key').on(t.id, t.agencyId, t.companyId),
+  ],
+);
+
+/** A product of the store on a deal, with the name and price of `priced_at` (69 door 1). */
+export const dealItems = pgTable(
+  'deal_items',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    dealId: uuid('deal_id').notNull(),
+    storeId: uuid('store_id').notNull(),
+    /** The store's own id of what is sold. */
+    variantId: text('variant_id').notNull(),
+    name: text('name').notNull(),
+    variant: text('variant').notNull().default(''),
+    /** BRL cents, of one unit. */
+    priceCents: bigint('price_cents', { mode: 'number' }).notNull(),
+    quantity: integer('quantity').notNull(),
+    position: integer('position').notNull(),
+    pricedAt: timestamp('priced_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex('deal_items_variant_key').on(t.dealId, t.storeId, t.variantId)],
 );
 
 // Bot by flow (11-bot door 1, AD-032). RLS and composite tenant FKs live in the hand-written

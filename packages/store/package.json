@@ -1,0 +1,23 @@
+{
+  "name": "@superbaileys/store",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./contract": "./src/contract.ts",
+    "./sim": "./src/sim.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "sim": "tsx src/sim-cli.ts"
+  },
+  "dependencies": {
+    "@superbaileys/ai": "workspace:*",
+    "zod": "^4.3.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.16"
+  }
+}

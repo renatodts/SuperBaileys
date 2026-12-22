@@ -23,6 +23,7 @@ import { ConfirmButton, ErrorLine, Hint, Modal } from '../../ui';
 import { Icon } from '../../visual';
 import { personLabel } from '../deals';
 import { StageOptions } from '../funnels';
+import { ProductsSection } from './products';
 
 /** The deal page (09-sales criteria 14, 18-22, 31, 32). */
 export function DealView({ me, id }: { me: Me; id: string }) {
@@ -219,13 +220,15 @@ function DealBody({
       <section aria-label={tr('sales.dealData')}>
         <h2>{tr('sales.data')}</h2>
         <DealForm
-          key={`${deal.title}|${deal.valueCents}|${deal.owner?.id ?? ''}|${deal.expectedCloseOn ?? ''}`}
+          key={`${deal.title}|${deal.valueCents}|${deal.owner?.id ?? ''}|${deal.expectedCloseOn ?? ''}|${deal.products.items.length > 0}`}
           deal={deal}
           onSave={(body) => patch(body)}
           onInvalid={setError}
           busy={busy}
         />
       </section>
+
+      <ProductsSection deal={deal} reload={reload} />
 
       <section aria-label={tr('sales.dealFields')}>
         <h2>{tr('sales.fields')}</h2>
@@ -294,6 +297,8 @@ function DealForm({
   const [ownerId, setOwnerId] = useState(deal.owner?.id ?? '');
   const [closeOn, setCloseOn] = useState(deal.expectedCloseOn ?? '');
 
+  // 69-store-products criterion 18
+  const fromProducts = deal.products.items.length > 0;
   // Criterion 32: a former member stays selectable as the current owner, marked.
   const options = [...deal.assignees];
   if (deal.owner && !deal.owner.active) {
@@ -340,9 +345,12 @@ function DealForm({
           inputMode="decimal"
           placeholder={tr('sales.n000')}
           value={value}
+          readOnly={fromProducts}
           onChange={(e) => setValue(e.target.value)}
         />
-        <Hint id="deal-value-help">{tr('sales.inReais')}</Hint>
+        <Hint id="deal-value-help">
+          {fromProducts ? tr('store.sumOfProducts') : tr('sales.inReais')}
+        </Hint>
       </label>
       <label>
         {tr('sales.owner2')}

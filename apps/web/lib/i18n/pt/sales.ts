@@ -1,6 +1,7 @@
 import type { sales as en } from '../en/sales';
 
 export const sales: Record<keyof typeof en, string> = {
+  theValueIsTheSumOf: 'O valor é a soma dos produtos. Mude os produtos.',
   open: 'Abertos',
   won: 'Ganhos',
   lost: 'Perdidos',

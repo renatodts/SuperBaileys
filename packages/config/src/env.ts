@@ -73,6 +73,10 @@ export const apiSchema = baseSchema.extend({
     .toLowerCase()
     .regex(/^$|^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)
     .default(''),
+  /** Which stores companies may connect: a `test` install only test stores (69-store-products, AD-088). */
+  STORE_MODE: z.enum(['production', 'test']).default('production'),
+  /** Hosts of simulated stores, reached inside the network and by http. Only with STORE_MODE=test. */
+  STORE_SIM_HOSTS: z.string().max(2000).default(''),
 });
 
 export const workerSchema = baseSchema.extend({
@@ -179,6 +183,9 @@ export function loadConfig<S extends z.ZodObject>(
     if (env.POSTGRES_PASSWORD === EXAMPLE_SECRETS.POSTGRES_PASSWORD)
       invalid.add('POSTGRES_PASSWORD');
   }
+  // simulated stores open the internal network to an address typed in the panel (AD-088)
+  if ('STORE_SIM_HOSTS' in schema.shape && env.STORE_SIM_HOSTS?.trim() && env.STORE_MODE !== 'test')
+    invalid.add('STORE_SIM_HOSTS');
   if (invalid.size > 0 || !result.success) throw new ConfigError([...invalid].sort());
   return result.data;
 }

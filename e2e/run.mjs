@@ -132,6 +132,9 @@ try {
     S3_SECRET_KEY: 'e2es3secretkey',
     // 13-ai-agents: the AI screens' tests run a fake provider on this host
     AI_PRIVATE_HOSTS: '127.0.0.1',
+    // 69-store-products: the store tests run a simulated store on this host
+    STORE_MODE: 'test',
+    STORE_SIM_HOSTS: '127.0.0.1',
     // 52-agency-domains: turns registration on; `.invalid` never resolves
     CUSTOM_DOMAIN_TARGET: 'clientes.e2e.invalid',
   };

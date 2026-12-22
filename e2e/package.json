@@ -10,6 +10,7 @@
   "devDependencies": {
     "@playwright/test": "1.63.0",
     "@superbaileys/db": "workspace:*",
+    "@superbaileys/store": "workspace:*",
     "tsx": "^4.23.16"
   }
 }

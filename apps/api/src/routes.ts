@@ -78,6 +78,7 @@ import {
   WA_HISTORY_KEYS,
   WA_KEYS,
 } from '@superbaileys/shared';
+import type { StoreMode } from '@superbaileys/store';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import QRCode from 'qrcode';
@@ -115,6 +116,7 @@ import {
   sessionCookie,
   unauthenticated,
 } from './session.js';
+import { registerStoreRoutes } from './store-routes.js';
 import { registerTranscriptionRoutes } from './transcription-routes.js';
 
 export interface InboxDeps {
@@ -135,6 +137,13 @@ export interface InboxDeps {
   media?: MediaDeps;
   /** Agency domains (52-agency-domains): `CUSTOM_DOMAIN_TARGET`, and the network in tests. */
   domains?: { targetHost: string; net?: DomainNet };
+  /** Online stores (69-store-products): HKDF info `stores/v1`, `STORE_MODE`, `STORE_SIM_HOSTS`. */
+  store?: {
+    cipher: AuthCipher;
+    mode: StoreMode;
+    simHosts: readonly string[];
+    timeoutMs?: number;
+  };
   /** AI connections and agents (13-ai-agents); absent in tests that do not need them. */
   /** Tests only: another PDF script or timeout (36-knowledge-base criterion 18). */
   kbPdf?: PdfOptions;
@@ -948,6 +957,9 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   });
   registerQueueRoutes(app, { authed, scoped, idParam, publish, redis });
   registerSalesRoutes(app, { authed, scoped, idParam, publish });
+  if (deps.store) {
+    registerStoreRoutes(app, { authed, scoped, idParam, publish, redis, ...deps.store });
+  }
   registerBotRoutes(app, { authed, scoped, idParam, publish });
   registerTranscriptionRoutes(app, {
     authed,

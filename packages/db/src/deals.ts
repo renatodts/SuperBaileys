@@ -12,6 +12,7 @@ import {
   lockDealFields,
   toDef,
 } from './contacts.js';
+import { dealProducts, hasDealItems } from './deal-items.js';
 import { parseFieldValue, sameValue } from './field-values.js';
 import { type Actor, InboxError, listCompanyAssignees } from './inbox.js';
 import {
@@ -581,6 +582,8 @@ export async function getDeal(tx: Tx, actor: Actor, id: string) {
     stages: funnels.find((p) => p.id === row.pipeline_id)?.stages ?? [],
     pipelines: funnels,
     fields: row.custom_fields as Record<string, unknown>,
+    // 69-store-products: from the database alone, the store is read apart (criterion 20)
+    products: await dealProducts(tx, companyId, id),
     definitions: (await dealFieldRows(tx, companyId)).map((f) => toDef(f)),
     canManage: canManageCrm(actor, companyId),
     assignees,
@@ -661,6 +664,8 @@ export async function updateDeal(
     }
   }
   if (patch.valueCents !== undefined) {
+    // 69-store-products criterion 18: the value is the sum of the products
+    if (await hasDealItems(tx, id)) throw new InboxError(409, 'value_from_products');
     const v = checkValue(patch.valueCents);
     if (v !== d.valueCents) {
       set.valueCents = v;
