@@ -18,7 +18,7 @@ migration, merge, screen, copy, logs (ids, codes and counts); contact data noted
 
 **Docs check:** store contract, user guide (with how to turn the store on and off), architecture, decisions, STATE, AGENTS of db, shared, store, api, worker, web, e2e
 
-**Review:** (pending)
+**Review:** sent at c42a161
 
 **Fix pass:** (pending)
 
