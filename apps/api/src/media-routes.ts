@@ -26,16 +26,17 @@ import {
   type RealtimeEvent,
   sentMediaKey,
   UPLOAD_MAX_BYTES,
+  videoThumbKey,
 } from '@superbaileys/shared';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import {
-  type AudioConverter,
   ConversionError,
   type Converted,
   ConverterBusyError,
+  type MediaConverter,
 } from './ffmpeg.js';
 import type { Auth } from './session.js';
 import { enqueueTranscript } from './transcription-routes.js';
@@ -44,7 +45,7 @@ import { enqueueTranscript } from './transcription-routes.js';
 export interface MediaDeps {
   s3: S3Client;
   bucket: string;
-  converter: AudioConverter;
+  converter: MediaConverter;
 }
 
 export interface MediaRouteContext {
@@ -61,7 +62,7 @@ export interface MediaRouteContext {
 
 const uuid = z.string().uuid();
 const uploadQuery = z.object({
-  kind: z.enum(['image', 'document', 'audio', 'voice']),
+  kind: z.enum(['image', 'document', 'audio', 'voice', 'video', 'sticker']),
   clientMessageId: uuid,
   fileName: z.string().trim().min(1).max(200).optional(),
   caption: z.string().max(1024).optional(),
@@ -79,6 +80,8 @@ const uploadQuery = z.object({
 });
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+/** Kinds that carry a caption; a text beside any other goes as its own message. */
+const CAPTIONED = new Set(['image', 'document', 'video']);
 /** Largest stored audio converted to mp4 on request (criterion 26). */
 const MP4_MAX_BYTES = UPLOAD_MAX_BYTES;
 
@@ -88,6 +91,9 @@ const baseType = (t: string | undefined) => (t ?? '').split(';')[0]?.trim().toLo
 export function acceptsType(kind: string, contentType: string | undefined): boolean {
   const t = baseType(contentType);
   if (kind === 'image') return IMAGE_TYPES.has(t);
+  // any picture becomes a sticker, any video an mp4 (59-inbox-media-v2 criteria 7, 8)
+  if (kind === 'sticker') return IMAGE_TYPES.has(t);
+  if (kind === 'video') return /^video\/[a-z0-9.+-]+$/.test(t);
   if (kind === 'audio' || kind === 'voice') return /^audio\/[a-z0-9.+-]+$/.test(t);
   return true;
 }
@@ -95,9 +101,9 @@ export function acceptsType(kind: string, contentType: string | undefined): bool
 /** A single `bytes=a-b`, `bytes=a-` or `bytes=-n`; anything else is ignored (whole file). */
 const RANGE = /^bytes=(\d*)-(\d*)$/;
 
-function conversionError(err: unknown): never {
+function conversionError(err: unknown, code = 'unsupported_audio'): never {
   if (err instanceof ConverterBusyError) throw new InboxError(503, 'busy');
-  if (err instanceof ConversionError) throw new InboxError(422, 'unsupported_audio');
+  if (err instanceof ConversionError) throw new InboxError(422, code);
   throw err;
 }
 
@@ -160,7 +166,7 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: MediaRouteContext
         const original = await getObject(media, file.key);
         if (!original) throw new InboxError(404, 'not_found');
         if (original.length > MP4_MAX_BYTES) throw new InboxError(422, 'unsupported_audio');
-        const out = await media.converter.toMp4(original).catch(conversionError);
+        const out = await media.converter.toMp4(original).catch((e) => conversionError(e));
         reply.header('content-type', 'audio/mp4');
         reply.header('content-disposition', 'inline');
         reply.header('content-length', String(out.data.length));
@@ -222,7 +228,7 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: MediaRouteContext
         const q = uploadQuery.safeParse(req.query);
         if (!q.success) throw new InboxError(400, 'invalid_request');
         const { kind, clientMessageId } = q.data;
-        if (q.data.caption && kind !== 'image' && kind !== 'document') {
+        if (q.data.caption && !CAPTIONED.has(kind)) {
           throw new InboxError(400, 'invalid_request');
         }
         const id = idParam(req);
@@ -248,12 +254,31 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: MediaRouteContext
           let data = body;
           let mimetype = baseType(contentType) || 'application/octet-stream';
           let seconds: number | undefined;
+          let thumb: Buffer | undefined;
           if (kind === 'voice') {
-            const out: Converted = await media.converter.toVoiceNote(body).catch(conversionError);
+            const out: Converted = await media.converter
+              .toVoiceNote(body)
+              .catch((e) => conversionError(e));
             data = out.data;
             mimetype = 'audio/ogg; codecs=opus';
             // WhatsApp shows a voice note of 0 s as broken; a tap shorter than half a second is 1 s
             seconds = out.seconds !== undefined ? Math.max(1, Math.round(out.seconds)) : undefined;
+          }
+          if (kind === 'video') {
+            const out = await media.converter
+              .toVideo(body)
+              .catch((e) => conversionError(e, 'unsupported_video'));
+            if (out.data.length > UPLOAD_MAX_BYTES) throw new InboxError(422, 'unsupported_video');
+            data = out.data;
+            thumb = out.thumb;
+            mimetype = 'video/mp4';
+          }
+          if (kind === 'sticker') {
+            const out = await media.converter
+              .toSticker(body)
+              .catch((e) => conversionError(e, 'unsupported_sticker'));
+            data = out.data;
+            mimetype = 'image/webp';
           }
           const key = sentMediaKey(
             {
@@ -271,6 +296,16 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: MediaRouteContext
               ContentType: mimetype,
             }),
           );
+          if (thumb) {
+            await media.s3.send(
+              new PutObjectCommand({
+                Bucket: media.bucket,
+                Key: videoThumbKey(key),
+                Body: thumb,
+                ContentType: 'image/jpeg',
+              }),
+            );
+          }
           outgoing = {
             kind: kind === 'voice' ? 'audio' : kind,
             key,

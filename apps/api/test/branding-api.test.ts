@@ -8,7 +8,7 @@ import type { FastifyInstance, InjectOptions } from 'fastify';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
-import type { AudioConverter } from '../src/ffmpeg.js';
+import type { MediaConverter } from '../src/ffmpeg.js';
 
 // 06-white-label through the api: brand of a request, Marca settings, logo, domain and its pin.
 
@@ -23,9 +23,11 @@ const s3 = createS3({
   accessKey: process.env.TEST_S3_ACCESS_KEY ?? 'examples3accesskey',
   secretKey: process.env.TEST_S3_SECRET_KEY ?? 'examples3secretkey',
 });
-const converter: AudioConverter = {
+const converter: MediaConverter = {
   toVoiceNote: async () => ({ data: Buffer.alloc(0), seconds: 0 }),
   toMp4: async () => ({ data: Buffer.alloc(0) }),
+  toVideo: async () => ({ data: Buffer.alloc(0) }),
+  toSticker: async () => ({ data: Buffer.alloc(0) }),
 };
 const email = (n: string) => `${n}-${run}@x.com`;
 const PASSWORD = 'correct horse battery';
