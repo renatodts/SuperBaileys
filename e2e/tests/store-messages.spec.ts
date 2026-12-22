@@ -93,6 +93,8 @@ test('a message of the store goes to a listed number and says who sent it (6, 7,
     await shot('card');
 
     expect(await ask()).toMatchObject({ status: 200, body: { status: 'queued' } });
+    // the newest is first; the other size may have left one of its own
+    await page.reload();
     const events = page.getByRole('region', { name: 'Últimos eventos' });
     await events
       .getByRole('listitem')

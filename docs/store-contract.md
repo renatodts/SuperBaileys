@@ -373,7 +373,8 @@ The answer comes within 15 seconds:
 | `send_error`, `unknown` | it probably did not go: look at the conversation before clicking again |
 | `other`                 | another reason                                                         |
 
-Only a 200 with `status` binds the `requestId`. After any other answer nothing was done, and the same one may be asked again. A 422
+Only a 200 with `status` binds the `requestId`. When no 200 came yet, any other answer means that nothing was done, and the same
+one may be asked again. After silence, or a 200 that was lost, a 503 says only to ask again: the message may exist. A 422
 is for whoever clicked: `{ "error", "message", "field" }`, with `message` in Portuguese and `field` when one is wrong.
 
 | Answer                                   | Means                                                                |

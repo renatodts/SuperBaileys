@@ -23,7 +23,8 @@ const ANSWER_BY_MS = 10_500;
 /** Nothing is written after this, so that what is written can still be answered. */
 const WRITE_BY_MS = 8_000;
 const LOOKUP_MS = 6_000;
-const LOCK_MS = 1_500;
+/** What the second look at the contacts keeps for itself. */
+const WRITE_MS = 1_500;
 const POLL_MS = 250;
 /** Redis may be gone: the message is stored, and the answer does not wait for it. */
 const ENQUEUE_MS = 1_500;
@@ -64,10 +65,9 @@ export async function writeRequested(
 ): Promise<Extract<RequestedMessage, { kind: 'done' }>> {
   const left = () => c.arrivedAt + WRITE_BY_MS - Date.now();
   const attempt = (answer?: Parameters<typeof requestMessage>[3]['answer']) => {
-    if (left() <= 0) throw new InboxError(503, 'busy');
-    const lockMs = Math.max(50, Math.min(LOCK_MS, left()));
+    const until = c.arrivedAt + WRITE_BY_MS;
     return c.inTenant((tx) =>
-      requestMessage(tx, c.store, request, { test: c.test, lockMs, answer }),
+      requestMessage(tx, c.store, request, { test: c.test, until, answer }),
     );
   };
   const first = await attempt();
@@ -77,7 +77,7 @@ export async function writeRequested(
     throw new InboxError(422, 'lookup_limit');
   }
   const { agencyId, companyId } = c;
-  const waitMs = Math.min(LOOKUP_MS, Math.max(0, left() - LOCK_MS));
+  const waitMs = Math.min(LOOKUP_MS, Math.max(0, left() - WRITE_MS));
   const found = await askLookup(
     c.redis,
     { numberId, agencyId, companyId, askId: randomUUID(), phone },

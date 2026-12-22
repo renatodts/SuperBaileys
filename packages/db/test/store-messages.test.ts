@@ -82,7 +82,7 @@ const ask = (d: MessageRequest, o: Partial<RequestOptions> & { askedAt?: Date } 
       tx,
       s,
       { type: 'message.requested', askedAt, data: d },
-      { test: false, lockMs: 2000, ...rest },
+      { test: false, until: Date.now() + 5000, ...rest },
     );
   });
 /** As the api does it: asks "WhatsApp" when it has to. */
@@ -228,6 +228,26 @@ describe('who it goes to and by which number', () => {
 });
 
 describe('one click, one message', () => {
+  it('does not leave on a repeat when the list changed (6)', async () => {
+    const d = data();
+    await f.setStore({ testNumbers: [PHONE] });
+    expect((await send(d, { test: true })).send).not.toBeNull();
+    await f.setStore({ testNumbers: [] });
+    expect(await send(d, { test: true })).toMatchObject({ known: true, send: null });
+  });
+
+  it('gives up at the deadline, whoever holds the contacts (1)', async () => {
+    const start = Date.now();
+    await f.asOwner(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${f.id.x}`}))`);
+      await expect(ask(data(), { until: Date.now() + 300 })).rejects.toMatchObject({
+        cause: { code: '55P03' },
+      });
+    });
+    expect(Date.now() - start).toBeLessThan(2000);
+    await expect(ask(data(), { until: 0 })).rejects.toMatchObject({ status: 503, code: 'busy' });
+  });
+
   it('twice, two at once and after the deadline (2)', async () => {
     const d = data();
     await f.contact({ phone: PHONE, jid: JID });
@@ -316,6 +336,12 @@ describe('what the store hears later', () => {
     expect(await expireStoreMessages(f.app.db)).toEqual([]);
   });
 
+  it('says that the number was disconnected when it was logged out (4)', async () => {
+    await send(data());
+    await update('failed', 'logged_out');
+    expect((await all()).asked).toMatchObject([{ error: 'whatsapp_disconnected' }]);
+  });
+
   it('hides its links from a model, wherever they are quoted, and nothing else (9)', async () => {
     await send(
       data({
@@ -325,6 +351,8 @@ describe('what the store hears later', () => {
     const hide = (v: string) => f.inX((tx) => hideSaleLinks(tx, f.id.x, v));
     expect(await hide('é store.example/v/abc?k=1?')).toBe('é [link de compra]?');
     expect(await hide('HTTPS://SHOP.EXAMPLE?c=9 não abre')).toBe('[link de compra] não abre');
+    const glued = 'loja.com?https://store.example/v/abc?k=1,https://shop.example?c=9';
+    expect(await hide(glued)).toBe('loja.com?[link de compra],[link de compra]');
     const plain = 'e/ou 10/12 https://store.example/other https://store.example';
     expect(await hide(plain)).toBe(plain);
   });
