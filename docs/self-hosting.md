@@ -418,7 +418,7 @@ take the whole panel down on each deploy.
   The environment `production` must allow deployments from tags `v*` only.
 - The token (Coolify: Keys & Tokens, API Tokens): permissions `read`, `deploy` and `write` only, limited
   to the four resources `superbaileys-api`, `superbaileys-web`, `superbaileys-worker` and
-  `superbaileys-wa-gateway` (uuids in `ci.yml`; never the infra app `superbaileys`). Without `read` the order is not enforced.
+  `superbaileys-wa-gateway` (uuids in `ci.yml`; never the infra app `superbaileys`). Without `read` a deploy stops after the api.
 - Commit pinning: before queueing an app the script sets its Git Commit SHA to the tested commit
   (the api first; the other three only after the api finished at it), so Coolify checks out exactly that
   commit and all four apps end on it, however many pushes follow. The apps stay pinned: **Redeploy in
@@ -445,8 +445,8 @@ server: `superbaileys-dev` (`/infra/coolify/infra.dev.yml`), `superbaileys-dev-a
   secrets (shared variables of that environment). Never copy production data or keys into it, and link
   only test WhatsApp numbers.
 - The web app builds the target `web-coolify-dev`, never `web-coolify`: the Traefik routes of
-  `web-coolify` match every host, so a second app with them would take production's webhooks. Its hosts
-  start with `superbaileys-dev.` or `painel-dev.`; another name needs a change to that target.
+  `web-coolify` match every host, so a second app with them would take production's webhooks. Its
+  webhook route names the dev hosts one by one; a new dev host is added there and in the app's Domains.
 - Every container has a memory limit and a lower CPU share. Builds have no limit.
 - On an empty dev database, open `/setup` on the dev host once; the code is in the api's log.
 
@@ -459,8 +459,9 @@ operators. There are no release candidates: dev already has what the next versio
 2. Look at the migrations since the last version:
    `git diff --stat <last tag>..<commit> -- packages/db/migrations`. A column or table may be dropped
    or renamed only when the version already in production no longer uses it.
-3. An administrator creates the tag on that commit: GitHub, Releases, **Draft a new release**, new tag
-   `vX.Y.Z`, target `main`; or `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`. One tag at a time.
+3. An administrator creates the tag on that commit: `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`,
+   one tag at a time. Do not draft the Release on GitHub: it would be public before the tests and the
+   deploy; the run creates it.
 4. The `ci` run of the tag tests the commit again, checks the version (`infra/coolify/release-gate.sh`:
    on `main`, highest version), deploys the four apps and creates the GitHub Release with notes when it
    does not exist. The version shows at the end of **Admin** and in each container's `/health`.

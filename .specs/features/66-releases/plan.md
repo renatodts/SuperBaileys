@@ -3,6 +3,10 @@
 **Approved**: 2026-12-22 - product-owner proxy: "APPROVED WITH CONDITIONS": 1 (refused pin or missing sha fails a version) by criterion 3, 2 (migration rule means a later version) and 3 (dev has its own secrets and test data only) by 6 and 9, 4 (tell Renato production is frozen until setup and a version) by Landing, 5 (stale-version warning) by 5, 6 (versioned images) to the Backlog; first version `v1.0.0`; no release candidates; version for the super admin and `/health`; every version needs Renato's go - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Break the plan:** round 1 - critical: 1, high: 4, all fixed - C1 a refused pin fell back to the head of `main`: a version is strict (3); H1 a Release for something not deployed: only after all four apps finished (4); H2 batched merges break "remove later": means a later version (9); H3 the domain runbooks redeployed production through `ci` on `main`: Coolify Redeploy of the pinned app (9); H4 `APP_VERSION` as a build variable would void the image cache: `envs/bulk`, runtime only (5). Medium: checkout depth, `FROM web`, event condition on the production job, one tag at a time: taken. Not taken: `concurrent_builds` stays 2, it is a server-wide setting that already served three parallel builds per merge
 **Settled mid-build:** Renato chose the dev hosts: `superbaileys-dev` and `painel-dev` on criadordetecnologia.com.br, `painel-dev` on riviera.example.com
+**Review:** at ecd0c73 - fresh reviewer sub-agent: 0 critical, 1 high, 2 medium, 4 low, see [review.md](review.md)
+**Fix pass:** all seven fixed: dev apps back on `main` before the merge; the runbook tags with git only; the dev webhook route names exact hosts; tests pin `needs`, the tag trigger and the production uuids; comment of `pr.yml`, the four amended decisions and the `read` permission line corrected
+**Side effects check:** env var, screen, copy, deploy, logs (codes and uuids only), docs, decisions - gap found: the migration row said "later release", now a later version
+**Docs check:** self-hosting, architecture, CONTRIBUTING, AGENTS, testing, development, side-effects, decisions, `pr.yml` comment - all updated; `pnpm docs:check` green
 
 ## Problem
 
@@ -50,7 +54,7 @@ shows in Admin and in the health answers, and each version has a GitHub Release 
 4. `/health` already returns `APP_VERSION`; Admin (super admin only) shows it, read by the server page.
 5. Coolify environment `development`: `infra/coolify/infra.dev.yml` (Postgres, Redis, S3 on network
    `superbaileys-dev`), and four Dockerfile apps like production's; web target `web-coolify-dev`.
-   Hosts start with `superbaileys-dev.` or `painel-dev.` (one level, so a proxied Cloudflare certificate covers them).
+   The dev hosts are one level deep, so a proxied Cloudflare certificate covers them.
 
 One-way doors: none. Tags can't be reused, but a bad version is followed by the next one.
 
@@ -95,7 +99,8 @@ gets `main`); copying production data to dev; choosing versions automatically.
 
 ## Landing
 
-1. Merge: `main` stops deploying to production, which stays at its pinned commit. Dev deploys start
+1. Set the branch of the dev apps to `main` (they were built from the topic branch to test them), then
+   merge: `main` stops deploying to production, which stays at its pinned commit. Dev deploys start
    when its token exists.
 2. Renato, once: the DNS record of the dev domain; a Coolify token limited to the four dev apps, saved
    as secret `DEVOPS_DEV_TOKEN` of the GitHub environment `development`; and in the environment
