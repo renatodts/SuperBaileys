@@ -657,6 +657,19 @@ export async function updateTag(
   return { agencyId: t.agencyId, companyId: t.companyId };
 }
 
+/**
+ * Every agent of the company, by id, before a pick is taken out of them. All of them, not only those
+ * that have the pick: one saved with it in the meantime would be locked out of order.
+ */
+async function lockAgents(tx: Tx, companyId: string) {
+  await tx
+    .select({ id: aiAgents.id })
+    .from(aiAgents)
+    .where(eq(aiAgents.companyId, companyId))
+    .orderBy(asc(aiAgents.id))
+    .for('update');
+}
+
 /** Takes a deleted field key or tag id out of every AI agent's CRM picks (18-ai-tools 13a). */
 async function dropFromAgentCrm(tx: Tx, companyId: string, list: 'fields' | 'tags', v: string) {
   await tx.execute(sql`
@@ -674,19 +687,16 @@ export async function deleteTag(
   id: string,
   actor: Actor,
 ): Promise<{ agencyId: string; companyId: string }> {
+  const [seen] = await tx.select().from(tags).where(eq(tags.id, id));
+  if (!seen) throw new InboxError(404, 'not_found');
+  assertCanManage(actor, seen.companyId);
+  // the agents before the tag, in the order `mergeTags` takes them: the tag is locked only after
+  await lockAgents(tx, seen.companyId);
   const t = await loadTag(tx, id);
-  assertCanManage(actor, t.companyId);
   const [n] = await tx
     .select({ n: sql<number>`count(*)::int` })
     .from(contactTags)
     .where(eq(contactTags.tagId, id));
-  // the agents before the tag, in the order `mergeTags` takes them (64-tag-suggestions)
-  await tx
-    .select({ id: aiAgents.id })
-    .from(aiAgents)
-    .where(and(eq(aiAgents.companyId, t.companyId), sql`${aiAgents.crm} -> 'tags' ? ${id}::text`))
-    .orderBy(asc(aiAgents.id))
-    .for('update');
   await tx.delete(tags).where(eq(tags.id, id));
   await dropFromAgentCrm(tx, t.companyId, 'tags', id);
   await audit(tx, actor, {
@@ -1050,7 +1060,10 @@ export async function deleteField(
   `);
   await tx.delete(defs).where(eq(defs.id, id));
   // a field recreated later with the same key is not picked for the AI again (review 2)
-  if (on === 'contact') await dropFromAgentCrm(tx, f.companyId, 'fields', f.key);
+  if (on === 'contact') {
+    await lockAgents(tx, f.companyId);
+    await dropFromAgentCrm(tx, f.companyId, 'fields', f.key);
+  }
   await audit(tx, actor, {
     agencyId: f.agencyId,
     companyId: f.companyId,
