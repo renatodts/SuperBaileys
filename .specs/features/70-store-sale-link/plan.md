@@ -20,7 +20,7 @@ the merge: `STORE_MODE=test` in the dev worker
 **Docs check:** store contract, user guide, self-hosting, architecture, decisions, STATE, and the `AGENTS.md` of
 db, store, shared, worker, web and e2e - events, answers, retries, queue, table and screens added
 
-**Review:** pending
+**Review:** sent at 0918ff7
 
 **Fix pass:** pending
 
