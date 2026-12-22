@@ -6,14 +6,17 @@ import {
   type AiAgentDetail,
   aiErrorText,
   type ConnectionChoice,
-  LGPD_NOTICE,
+  lgpdNotice,
   parseMaxTokens,
   parseTemperature,
 } from '../../../../lib/ai';
 import { ApiError, api } from '../../../../lib/client';
+import { numberText } from '../../../../lib/dates';
+import type { Translate } from '../../../../lib/i18n';
 import type { Me } from '../../../../lib/types';
 import { TopBar } from '../../../chrome';
-import { ConfirmButton, ErrorLine } from '../../../ui';
+import { useT } from '../../../i18n';
+import { ConfirmButton, ErrorLine, Hint } from '../../../ui';
 import { BuilderButton, BuilderHost } from '../../builder';
 import { AgentMcpTools } from './mcp';
 import { AiTester } from './tester';
@@ -52,21 +55,23 @@ const draftOf = (a: AiAgentDetail): Draft => ({
 
 /** The draft as the api takes it, or the code of the field typed wrong (review fix). */
 export function draftBody(
+  tr: Translate,
   d: Draft,
 ):
   | { ok: true; temperature: number | null; maxTokens: number }
   | { ok: false; code: 'invalid_temperature' | 'invalid_max_tokens' } {
-  const t = parseTemperature(d.temperature);
+  const t = parseTemperature(tr, d.temperature);
   if (!t.ok) return { ok: false, code: 'invalid_temperature' };
-  const maxTokens = parseMaxTokens(d.maxTokens);
+  const maxTokens = parseMaxTokens(tr, d.maxTokens);
   if (maxTokens === undefined) return { ok: false, code: 'invalid_max_tokens' };
   return { ok: true, temperature: t.value, maxTokens };
 }
 
-const MODELS_FAILED = 'Não foi possível listar os modelos desta conexão.';
+const modelsFailedText = (tr: Translate) => tr('ai.couldntListThisConnectionsModels');
 
-const errText = (err: unknown) =>
+const errText = (tr: Translate, err: unknown) =>
   aiErrorText(
+    tr,
     err instanceof ApiError ? err.code : undefined,
     err instanceof ApiError ? err.body : {},
     'agent',
@@ -74,6 +79,7 @@ const errText = (err: unknown) =>
 
 /** The AI agent editor (13-ai-agents criteria 18-20) with "Testar" (22-27). */
 export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
+  const tr = useT();
   const [agent, setAgent] = useState<AiAgentDetail | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [connections, setConnections] = useState<ConnectionChoice[]>([]);
@@ -102,24 +108,27 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
   }, [load]);
 
   const connectionId = draft?.connectionId;
-  const loadModels = useCallback(async (cid: string) => {
-    setModels(null);
-    setModelsFailed(null);
-    try {
-      const r = await api<{ ok: true; models: string[] } | { ok: false; code: string }>(
-        `/ai-connections/${cid}/models`,
-      );
-      if (r.ok) setModels(r.models);
-      else setModelsFailed(MODELS_FAILED);
-    } catch (err) {
-      // a refusal of the api itself (429 models_rate_limited) says why (21 criterion 9)
-      setModelsFailed(
-        err instanceof ApiError && err.code === 'models_rate_limited'
-          ? errText(err)
-          : MODELS_FAILED,
-      );
-    }
-  }, []);
+  const loadModels = useCallback(
+    async (cid: string) => {
+      setModels(null);
+      setModelsFailed(null);
+      try {
+        const r = await api<{ ok: true; models: string[] } | { ok: false; code: string }>(
+          `/ai-connections/${cid}/models`,
+        );
+        if (r.ok) setModels(r.models);
+        else setModelsFailed(modelsFailedText(tr));
+      } catch (err) {
+        // a refusal of the api itself (429 models_rate_limited) says why (21 criterion 9)
+        setModelsFailed(
+          err instanceof ApiError && err.code === 'models_rate_limited'
+            ? errText(tr, err)
+            : modelsFailedText(tr),
+        );
+      }
+    },
+    [tr],
+  );
 
   useEffect(() => {
     if (connectionId) void loadModels(connectionId);
@@ -130,7 +139,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
       <div className="app">
         <TopBar me={me} current="bots" />
         <main className="page">
-          <p className="empty">Não foi possível carregar o agente de IA.</p>
+          <p className="empty">{tr('ai.couldntLoadTheAiAgent')}</p>
         </main>
       </div>
     );
@@ -140,7 +149,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
       <div className="app">
         <TopBar me={me} current="bots" />
         <main className="page">
-          <p className="empty">Carregando…</p>
+          <p className="empty">{tr('common.loading')}</p>
         </main>
       </div>
     );
@@ -155,9 +164,9 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
     if (!draft) return;
     setError(null);
     setNotice(null);
-    const body = draftBody(draft);
+    const body = draftBody(tr, draft);
     if (!body.ok) {
-      setError(aiErrorText(body.code, {}, 'agent'));
+      setError(aiErrorText(tr, body.code, {}, 'agent'));
       return;
     }
     setBusy(true);
@@ -179,9 +188,9 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
       });
       setAgent(saved);
       setDraft(draftOf(saved));
-      setNotice('Salvo.');
+      setNotice(tr('common.saved'));
     } catch (err) {
-      setError(errText(err));
+      setError(errText(tr, err));
     } finally {
       setBusy(false);
     }
@@ -193,7 +202,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
       const copy = await api<{ id: string }>(`/ai-agents/${id}/duplicate`, { method: 'POST' });
       window.location.href = `/bots/ai/${copy.id}`;
     } catch (err) {
-      setError(errText(err));
+      setError(errText(tr, err));
     }
   }
 
@@ -203,12 +212,12 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
       await api(`/ai-agents/${id}`, { method: 'DELETE' });
       window.location.href = '/bots/ai';
     } catch (err) {
-      setError(errText(err));
+      setError(errText(tr, err));
     }
   }
 
   const listId = `models-${id}`;
-  const checked = draftBody(draft);
+  const checked = draftBody(tr, draft);
   const chosen = connections.find((c) => c.id === draft.connectionId);
 
   return (
@@ -216,27 +225,27 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
       <TopBar me={me} current="bots" />
       <main className="page bot-editor ai-editor">
         <a className="back-link" href="/bots/ai">
-          ← Agentes de IA
+          {tr('ai.aiAgents')}
         </a>
         <div className="sales-head">
           <div>
             <h1>{agent.name}</h1>
             <p className="muted">
-              {chosen ? `${chosen.name} · ${draft.model || 'sem modelo'}` : ''}
+              {chosen ? `${chosen.name} · ${draft.model || tr('ai.noModel')}` : ''}
             </p>
           </div>
           <div className="row-actions">
             <BuilderButton open={builder} onOpen={() => setBuilder(true)} />
             <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
-              Salvar
+              {tr('common.save')}
             </button>
             <button type="button" onClick={() => void duplicate()}>
-              Duplicar
+              {tr('ai.duplicate')}
             </button>
             <ConfirmButton
-              label="Excluir"
-              question={`Excluir o agente ${agent.name}?`}
-              confirmLabel="Excluir"
+              label={tr('common.delete')}
+              question={tr('ai.deleteTheAgentAgent', { agent: agent.name })}
+              confirmLabel={tr('common.delete')}
               onConfirm={remove}
             />
           </div>
@@ -265,10 +274,10 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
           )}
           <div className="flow-layout">
             <div className="agent-column">
-              <Card title="Configuração" className="agent-card">
+              <Card title={tr('ai.settings')} className="agent-card">
                 <div className="bot-grid">
                   <label>
-                    Nome
+                    {tr('common.name')}
                     <input
                       value={draft.name}
                       maxLength={60}
@@ -276,7 +285,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                     />
                   </label>
                   <label>
-                    Conexão
+                    {tr('common.connection')}
                     <select
                       value={draft.connectionId}
                       onChange={(e) => set({ connectionId: e.target.value })}
@@ -289,12 +298,12 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                     </select>
                   </label>
                   <label className="wide">
-                    Modelo
+                    {tr('common.model')}
                     <input
                       value={draft.model}
                       maxLength={200}
                       list={models && models.length > 0 ? listId : undefined}
-                      placeholder="Ex.: gpt-4o-mini"
+                      placeholder={tr('ai.eGGpt4oMini')}
                       onChange={(e) => set({ model: e.target.value })}
                     />
                     {models && models.length > 0 && (
@@ -307,28 +316,32 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                     {modelsFailed && <span className="muted">{modelsFailed}</span>}
                   </label>
                   <label className="wide">
-                    Instruções
+                    {tr('ai.instructions')}
                     <textarea
                       rows={10}
                       value={draft.instructions}
                       maxLength={20000}
-                      placeholder="Ex.: Você é o vendedor da loja. Responda em português, com frases curtas."
+                      placeholder={tr('ai.eGYouAreTheStores')}
                       onChange={(e) => set({ instructions: e.target.value })}
                     />
                     <span className="muted">
-                      {draft.instructions.length.toLocaleString('pt-BR')} de 20.000
+                      {tr('ai.numberOf20000', {
+                        number: numberText(tr, draft.instructions.length),
+                      })}{' '}
                     </span>
                   </label>
                   <label>
-                    Temperatura (opcional, 0 a 2)
+                    {tr('ai.temperature')}
                     <input
+                      aria-describedby="temperature-help"
                       inputMode="decimal"
                       value={draft.temperature}
                       onChange={(e) => set({ temperature: e.target.value })}
                     />
+                    <Hint id="temperature-help">{tr('ai.optionalFrom0To2')}</Hint>
                   </label>
                   <label>
-                    Máximo de tokens da resposta
+                    {tr('ai.maximumTokensInTheAnswer')}
                     <input
                       inputMode="numeric"
                       value={draft.maxTokens}
@@ -336,7 +349,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                     />
                   </label>
                 </div>
-                <p className="muted">{LGPD_NOTICE}</p>
+                <p className="muted">{lgpdNotice(tr)}</p>
               </Card>
               <AgentTools
                 companyId={agent.companyId}
@@ -368,7 +381,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                     }
                   : null
               }
-              problem={checked.ok ? null : aiErrorText(checked.code, {}, 'agent')}
+              problem={checked.ok ? null : aiErrorText(tr, checked.code, {}, 'agent')}
             />
           </div>
         </BuilderHost>

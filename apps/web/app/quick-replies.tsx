@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/client';
 import { type QuickReply, quickOptions } from '../lib/quick-replies';
+import { useT } from './i18n';
 
 /**
  * The company's quick replies for the message box: loaded when the conversation opens, so a fast
@@ -47,6 +48,7 @@ export function QuickReplyList({
   onPick: (r: QuickReply) => void;
   onRetry: () => void;
 }) {
+  const tr = useT();
   const active = useRef<HTMLDivElement | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `index` moves the active option
   useEffect(() => {
@@ -55,22 +57,22 @@ export function QuickReplyList({
   if (state === 'loading') {
     return (
       <p className="quick-state" role="status">
-        Carregando respostas rápidas…
+        {tr('inbox.loadingQuickReplies')}
       </p>
     );
   }
   if (state === 'failed') {
     return (
       <p className="quick-state" role="alert">
-        Não foi possível carregar as respostas rápidas.{' '}
+        {tr('inbox.couldntLoadTheQuickReplies')}{' '}
         <button type="button" className="link" onClick={onRetry}>
-          Tentar de novo
+          {tr('common.tryAgain')}
         </button>
       </p>
     );
   }
   return (
-    <div id={id} className="mention-list" role="listbox" aria-label="Respostas rápidas">
+    <div id={id} className="mention-list" role="listbox" aria-label={tr('inbox.quickReplies')}>
       {options.map((r, i) => (
         <div
           key={r.id}
@@ -107,19 +109,20 @@ export function QuickReplyPicker({
   onRetry: () => void;
   onClose: () => void;
 }) {
+  const tr = useT();
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement | null>(null);
   useEffect(() => input.current?.focus(), []);
   const options = quickOptions(list, query);
   return (
-    <section className="quick-picker" aria-label="Escolher resposta rápida">
+    <section className="quick-picker" aria-label={tr('inbox.chooseAQuickReply')}>
       <div className="quick-search">
         <input
           ref={input}
           type="search"
-          aria-label="Buscar resposta rápida"
-          placeholder="Buscar resposta rápida"
+          aria-label={tr('inbox.searchQuickReplies')}
+          placeholder={tr('inbox.searchQuickReplies')}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -142,13 +145,15 @@ export function QuickReplyPicker({
           }}
         />
         <button type="button" onClick={onClose}>
-          Fechar
+          {tr('common.close')}
         </button>
       </div>
       {state === 'ready' && options.length === 0 ? (
         <p className="quick-state" role="status">
-          {list.length ? 'Nenhuma resposta encontrada.' : 'Nenhuma resposta rápida ainda.'}{' '}
-          {!list.length && canManage && <a href="/team?tab=quick-replies">Criar respostas</a>}
+          {list.length ? tr('inbox.noRepliesFound') : tr('inbox.noQuickRepliesYet')}{' '}
+          {!list.length && canManage && (
+            <a href="/team?tab=quick-replies">{tr('inbox.createReplies')}</a>
+          )}
         </p>
       ) : (
         <QuickReplyList

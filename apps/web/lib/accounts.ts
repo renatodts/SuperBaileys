@@ -1,33 +1,36 @@
 // Wording and small rules of the account screens (05-accounts). Pure, so the tests reach them.
 
+import { dateTimeText, dayMonthText, timeText } from './dates';
+import type { Translate } from './i18n';
+import { joinNames } from './join-names';
 import { dealActivityText } from './sales';
 
 export type InviteRole = 'master' | 'admin' | 'agent';
 export type LimitKind = 'companies' | 'numbers' | 'users';
 
-export const ROLE_LABEL: Record<InviteRole, string> = {
-  master: 'Master da agência',
-  admin: 'Admin da empresa',
-  agent: 'Atendente',
-};
+export const roleLabels = (tr: Translate): Record<InviteRole, string> => ({
+  master: tr('accounts.agencyMaster'),
+  admin: tr('accounts.companyAdmin'),
+  agent: tr('accounts.attendant'),
+});
 
 /** Roles a manager may invite (PO Q6: a company admin invites only agents). */
 export const invitableRoles = (isMaster: boolean): InviteRole[] =>
   isMaster ? ['master', 'admin', 'agent'] : ['agent'];
 
 /** "3 / 5", "2 / sem limite" (criterion 4). */
-export const usageText = (used: number, max: number | undefined) =>
-  `${used} / ${max === undefined ? 'sem limite' : max}`;
+export const usageText = (tr: Translate, used: number, max: number | undefined) =>
+  `${used} / ${max === undefined ? tr('accounts.noLimit') : max}`;
 
-const LIMIT_NAME: Record<LimitKind, string> = {
-  companies: 'empresas',
-  numbers: 'números',
-  users: 'usuários',
-};
+const limitNames = (tr: Translate): Record<LimitKind, string> => ({
+  companies: tr('accounts.companies'),
+  numbers: tr('accounts.numbers'),
+  users: tr('accounts.users'),
+});
 
 /** Criteria 13, 14: "Limite de empresas atingido (2). Fale com o administrador da plataforma." */
-export const limitText = (kind: LimitKind, max: number) =>
-  `Limite de ${LIMIT_NAME[kind]} atingido (${max}). Fale com o administrador da plataforma.`;
+export const limitText = (tr: Translate, kind: LimitKind, max: number) =>
+  tr('accounts.youHaveReachedTheLimitOf', { limitname: limitNames(tr)[kind], max });
 
 /** Prefills the agency identifier from its name (criterion 5). */
 export function slugify(name: string): string {
@@ -51,86 +54,90 @@ export function parseLimitInput(raw: string): number | null | 'invalid' {
 export const inviteLink = (origin: string, token: string) => `${origin}/invite/${token}`;
 export const resetLink = (origin: string, token: string) => `${origin}/reset/${token}`;
 
-export const ONCE_NOTE = 'Este link vale por 7 dias e só aparece agora.';
-export const RESET_NOTE = 'Este link vale por 24 horas e só aparece agora.';
-export const INVITE_GONE =
-  'Este convite expirou, já foi usado ou foi cancelado. Peça um novo a quem convidou você.';
+export const onceNote = (tr: Translate) => tr('accounts.thisLinkIsValidFor7');
+export const resetNote = (tr: Translate) => tr('accounts.thisLinkIsValidFor24');
+export const inviteGone = (tr: Translate) => tr('accounts.thisInvitationHasExpiredWasAlready');
 
 /** Messages of the account routes' error codes. */
 /** "28/12 às 14:30" in the reader's time zone. */
-const dayText = (iso: unknown) => {
+const dayText = (tr: Translate, iso: unknown) => {
   const d = new Date(String(iso ?? ''));
-  if (Number.isNaN(d.getTime())) return 'alguns dias';
-  const time = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${time}`;
+  if (Number.isNaN(d.getTime())) return tr('accounts.aFewDaysFromNow');
+  return tr('accounts.daymonthAtTime', { dayMonth: dayMonthText(tr, d), time: timeText(tr, d) });
 };
 
-export function accountErrorText(code: string | undefined, body: Record<string, unknown> = {}) {
+export function accountErrorText(
+  tr: Translate,
+  code: string | undefined,
+  body: Record<string, unknown> = {},
+) {
   switch (code) {
     case 'limit_reached':
-      return limitText(body.limit as LimitKind, Number(body.max));
+      return limitText(tr, body.limit as LimitKind, Number(body.max));
     case 'slug_taken':
-      return 'Este identificador já está em uso';
+      return tr('accounts.thisIdentifierIsAlreadyInUse');
     case 'already_member':
-      return 'Essa pessoa já tem esse acesso.';
+      return tr('accounts.thisPersonAlreadyHasThisAccess');
     case 'last_master':
-      return 'A agência precisa de pelo menos um master.';
+      return tr('accounts.theAgencyNeedsAtLeastOne');
     // 29-accounts-security criteria 7, 14
     case 'last_admin':
-      return 'Esta empresa precisa de pelo menos um admin. Peça ao master da agência para tornar outra pessoa admin primeiro.';
+      return tr('accounts.thisCompanyNeedsAtLeastOne');
     case 'agency_blocked':
-      return 'Este convite não pode ser aceito agora porque a agência está bloqueada. Fale com quem convidou você.';
+      return tr('accounts.thisInvitationCantBeAcceptedNow');
     case 'company_archived':
-      return 'Este convite não pode ser aceito agora porque a empresa foi arquivada. Fale com quem convidou você.';
+      return tr('accounts.thisInvitationCantBeAcceptedNow2');
     case 'not_in_agency':
-      return 'Essa pessoa ainda não está na agência. Envie um convite.';
+      return tr('accounts.thisPersonIsntInTheAgency');
     case 'invalid_signature':
-      return 'Use até 40 caracteres na assinatura, sem *, _, ~ ou crase.';
+      return tr('accounts.useUpTo40CharactersIn');
     case 'weak_password':
-      return 'A senha precisa ter pelo menos 12 caracteres.';
+      return tr('accounts.thePasswordNeedsAtLeast12');
     case 'invalid_credentials':
-      return 'Senha atual incorreta.';
+      return tr('accounts.currentPasswordIsIncorrect');
     case 'invalid_code':
-      return 'Código de instalação incorreto. Veja o log da api.';
+      return tr('accounts.incorrectInstallationCodeCheckTheApi');
     case 'already_set_up':
-      return 'Esta instalação já tem um super-admin.';
+      return tr('accounts.thisInstallationAlreadyHasASuper');
     case 'email_taken':
-      return 'Já existe uma conta com este e-mail.';
+      return tr('accounts.anAccountWithThisEmailAlready');
     case 'too_many_attempts':
-      return 'Muitas tentativas. Tente de novo em alguns minutos.';
+      return tr('accounts.tooManyAttemptsTryAgainIn');
     case 'forbidden':
-      return 'Você não tem permissão para isso.';
+      return tr('common.youDontHavePermissionToDo');
     case 'not_found':
-      return 'Não encontrado. Atualize a página.';
+      return tr('accounts.notFoundRefreshThePage');
     case 'used':
     case 'expired':
     case 'revoked':
-      return INVITE_GONE;
+      return inviteGone(tr);
     case 'wrong_account':
-      return `Este convite é para ${String(body.email ?? 'outro e-mail')}. Saia e entre com essa conta.`;
+      return tr('accounts.thisInvitationIsForEmailSign', {
+        email: String(body.email ?? tr('accounts.anotherEmail')),
+      });
     case 'invalid_request':
-      return 'Confira os campos e tente de novo.';
+      return tr('accounts.checkTheFieldsAndTryAgain');
     // 06-white-label criteria 8, 14, 20
     case 'domain_taken':
-      return 'Este domínio já é de outra agência. Peça ao administrador da instância para liberar.';
+      return tr('accounts.thisDomainAlreadyBelongsToAnother');
     // 52-agency-domains
     case 'domains_disabled':
-      return 'O cadastro de domínios está desligado. Peça ao administrador da instância.';
+      return tr('accounts.domainRegistrationIsTurnedOffAsk');
     case 'domain_limit':
-      return `Sua agência trocou de domínio muitas vezes. Tente de novo a partir de ${dayText(body.retryAt)}.`;
+      return tr('accounts.yourAgencyHasChangedDomainsToo', { day: dayText(tr, body.retryAt) });
     case 'domain_in_use':
-      return 'Você está usando este domínio agora.';
+      return tr('accounts.youAreUsingThisDomainRight');
     case 'invalid_domain':
-      return 'Domínio inválido.';
+      return tr('accounts.invalidDomain');
     case 'low_contrast':
-      return 'Essa cor deixa o texto dos botões ilegível. Escolha uma cor mais escura.';
+      return tr('accounts.thisColorMakesTheButtonText');
     case 'unsupported_image':
     case 'too_large':
-      return 'Use PNG, JPEG ou WebP de até 512 KB.';
+      return tr('accounts.useAPngJpegOrWebp');
     case 'storage_unavailable':
-      return 'Não foi possível guardar o arquivo agora. Tente de novo.';
+      return tr('accounts.theFileCouldntBeStoredRight');
     default:
-      return 'Algo deu errado. Tente de novo.';
+      return tr('common.somethingWentWrongTryAgain');
   }
 }
 
@@ -145,189 +152,266 @@ export interface AuditItem {
   detail: Record<string, unknown>;
 }
 
-const roleWord = (r: unknown) => ROLE_LABEL[r as InviteRole] ?? String(r ?? '');
+const roleWord = (tr: Translate, r: unknown) => roleLabels(tr)[r as InviteRole] ?? String(r ?? '');
 
 /** "Agência Alfa (Atendente); Beta (Master da agência)" (29-accounts-security criterion 16). */
-export const rolesText = (agencies: { name: string; roles: string[] }[]) =>
-  agencies.map((a) => `${a.name} (${a.roles.map(roleWord).join(', ')})`).join('; ');
+export const rolesText = (tr: Translate, agencies: { name: string; roles: string[] }[]) =>
+  agencies.map((a) => `${a.name} (${a.roles.map((r) => roleWord(tr, r)).join(', ')})`).join('; ');
 
-const CREDENTIAL_PART: Record<string, string> = {
-  name: 'nome',
-  kind: 'tipo',
-  host: 'endereço',
-  headerName: 'cabeçalho',
-  secret: 'segredo',
-};
+const credentialParts = (tr: Translate): Record<string, string> => ({
+  name: tr('accounts.name'),
+  kind: tr('accounts.type'),
+  host: tr('accounts.address'),
+  headerName: tr('accounts.header'),
+  secret: tr('accounts.secret'),
+});
 
 /** One Portuguese sentence per audit row (criterion 33). */
-export function auditSentence(item: AuditItem): string {
+export function auditSentence(tr: Translate, item: AuditItem): string {
   const d = item.detail;
   const who = item.actorName;
   const s = (k: string) => String(d[k] ?? '');
-  const where = d.companyName ? ` em ${s('companyName')}` : '';
+  const where = d.companyName
+    ? tr('accounts.inCompanyname', { companyName: s('companyName') })
+    : '';
   const names = (k: string) => {
     const list = d[k];
     if (!Array.isArray(list)) return '';
-    return list.length ? ` (pessoas: ${list.join(', ')})` : ' (sem pessoas)';
+    return list.length
+      ? tr('accounts.peopleList', { list: list.join(', ') })
+      : tr('accounts.noPeople');
   };
   switch (item.action) {
     case 'setup.completed':
-      return `${who} concluiu a primeira instalação`;
+      return tr('accounts.whoCompletedTheFirstInstallation', { who });
     case 'agency.created':
-      return `${who} criou a agência ${s('name')}`;
+      return tr('accounts.whoCreatedTheAgencyName', { who, name: s('name') });
     case 'agency.updated':
-      return `${who} alterou o nome ou os limites da agência`;
+      return tr('accounts.whoChangedTheAgencysNameOr', { who });
     case 'agency.branding_updated':
-      return `${who} alterou a marca da agência`;
+      return tr('accounts.whoChangedTheAgencysBrand', { who });
     case 'agency.domain_set': {
       const to = d.to ? String(d.to) : null;
-      return to ? `${who} definiu o domínio próprio ${to}` : `${who} removeu o domínio próprio`;
+      return to
+        ? tr('accounts.whoSetTheCustomDomainTo', { who, to })
+        : tr('accounts.whoRemovedTheCustomDomain', { who });
     }
     case 'agency.domain_requested':
-      return `${who} cadastrou o domínio ${s('domain')}`;
+      return tr('accounts.whoRegisteredTheDomainDomain', { who, domain: s('domain') });
     case 'agency.domain_verified':
-      return `${who} verificou o domínio ${s('domain')}`;
+      return tr('accounts.whoVerifiedTheDomainDomain', { who, domain: s('domain') });
     case 'agency.domain_cancelled':
-      return `${who} cancelou o cadastro do domínio ${s('domain')}`;
+      return tr('accounts.whoCanceledTheRegistrationOfThe', { who, domain: s('domain') });
     case 'agency.blocked':
-      return `${who} bloqueou a agência ${s('name')}`;
+      return tr('accounts.whoBlockedTheAgencyName', { who, name: s('name') });
     case 'agency.unblocked':
-      return `${who} desbloqueou a agência ${s('name')}`;
+      return tr('accounts.whoUnblockedTheAgencyName', { who, name: s('name') });
     case 'company.created':
-      return `${who} criou a empresa ${s('name')}`;
+      return tr('accounts.whoCreatedTheCompanyName', { who, name: s('name') });
     case 'company.renamed':
-      return `${who} renomeou a empresa ${s('from')} para ${s('to')}`;
+      return tr('accounts.whoRenamedTheCompanyFromTo', { who, from: s('from'), to: s('to') });
     case 'company.archived':
-      return `${who} arquivou a empresa ${s('name')}`;
+      return tr('accounts.whoArchivedTheCompanyName', { who, name: s('name') });
     case 'company.unarchived':
-      return `${who} desarquivou a empresa ${s('name')}`;
+      return tr('accounts.whoUnarchivedTheCompanyName', { who, name: s('name') });
     case 'invitation.created':
-      return `${who} convidou ${s('email')} como ${roleWord(d.role)}${where}`;
+      return tr('accounts.whoInvitedEmailAsRolewordWhere', {
+        who,
+        email: s('email'),
+        roleWord: roleWord(tr, d.role),
+        where,
+      });
     case 'invitation.revoked':
-      return `${who} cancelou o convite de ${s('email')}`;
+      return tr('accounts.whoCanceledTheInvitationForEmail', { who, email: s('email') });
     case 'invitation.accepted':
-      return `${who} aceitou o convite como ${roleWord(d.role)}`;
+      return tr('accounts.whoAcceptedTheInvitationAsRoleword', {
+        who,
+        roleWord: roleWord(tr, d.role),
+      });
     // 29-accounts-security criterion 19: an admin stepping down or leaving on their own
     case 'member.role_changed':
-      if (d.self) return `${who} passou a ser ${roleWord(d.role)}${where}`;
-      return `${who} definiu ${s('name')} como ${roleWord(d.role)}${where}`;
+      if (d.self)
+        return tr('accounts.whoBecameRolewordWhere', {
+          who,
+          roleWord: roleWord(tr, d.role),
+          where,
+        });
+      return tr('accounts.whoSetNameAsRolewordWhere', {
+        who,
+        name: s('name'),
+        roleWord: roleWord(tr, d.role),
+        where,
+      });
     case 'member.removed':
-      if (d.self) return `${who} saiu de ${s('companyName')}`;
-      return `${who} removeu ${s('name')}${d.companyName ? ` de ${s('companyName')}` : ''}`;
+      if (d.self) return tr('accounts.whoLeftCompanyname', { who, companyName: s('companyName') });
+      return tr('accounts.whoRemovedNameCompanyname', {
+        who,
+        name: s('name'),
+        companyName: d.companyName
+          ? tr('accounts.fromCompanyname', { companyName: s('companyName') })
+          : '',
+      });
     case 'master.added':
-      return `${who} tornou ${s('name')} master da agência`;
+      return tr('accounts.whoMadeNameAnAgencyMaster', { who, name: s('name') });
     case 'master.removed':
-      return `${who} tirou ${s('name')} de master da agência`;
+      return tr('accounts.whoRemovedNameAsAnAgency', { who, name: s('name') });
     case 'password_reset.created':
-      return `${who} gerou um link de nova senha para ${s('name')}`;
+      return tr('accounts.whoGeneratedANewPasswordLink', { who, name: s('name') });
     case 'password_reset.used':
-      return `${who} definiu uma nova senha`;
+      return tr('accounts.whoSetANewPassword', { who });
     case 'user.login':
-      return `${who} entrou no painel`;
+      return tr('accounts.whoSignedIn', { who });
     // 57-inbox-replies
     case 'quick_reply.created':
-      return `${who} criou a resposta rápida /${s('shortcut')}`;
+      return tr('accounts.whoCreatedTheQuickReplyShortcut', { who, shortcut: s('shortcut') });
     case 'quick_reply.updated':
-      return `${who} alterou a resposta rápida /${s('shortcut')}`;
+      return tr('accounts.whoChangedTheQuickReplyShortcut', { who, shortcut: s('shortcut') });
     case 'quick_reply.deleted':
-      return `${who} excluiu a resposta rápida /${s('shortcut')}`;
+      return tr('accounts.whoDeletedTheQuickReplyShortcut', { who, shortcut: s('shortcut') });
     // 58-inbox-queues criterion 2
     case 'queue.created':
-      return `${who} criou a fila ${s('name')}${names('members')}`;
+      return tr('accounts.whoCreatedTheQueueNameValue', {
+        who,
+        name: s('name'),
+        value: names('members'),
+      });
     case 'queue.updated':
       return d.from
-        ? `${who} renomeou a fila ${s('from')} para ${s('name')}${names('members')}`
-        : `${who} alterou a fila ${s('name')}${names('members')}`;
+        ? tr('accounts.whoRenamedTheQueueFromTo', {
+            who,
+            from: s('from'),
+            name: s('name'),
+            value: names('members'),
+          })
+        : tr('accounts.whoChangedTheQueueNameValue', {
+            who,
+            name: s('name'),
+            value: names('members'),
+          });
     case 'queue.deleted':
-      return `${who} excluiu a fila ${s('name')}`;
+      return tr('accounts.whoDeletedTheQueueName', { who, name: s('name') });
     case 'number.queue':
       return d.queueName
-        ? `${who} colocou o número ${s('label')} na fila ${s('queueName')}`
-        : `${who} tirou o número ${s('label')} da fila`;
+        ? tr('accounts.whoPutTheNumberLabelIn', {
+            who,
+            label: s('label'),
+            queueName: s('queueName'),
+          })
+        : tr('accounts.whoTookTheNumberLabelOut', { who, label: s('label') });
     case 'number.typing':
-      return `${who} ${d.on ? 'ligou' : 'desligou'} o aviso de cliente digitando no número ${s('label')}`;
+      return d.on
+        ? tr('accounts.whoTurnedOnTheCustomerTyping', { who, label: s('label') })
+        : tr('accounts.whoTurnedOffTheCustomerTyping', { who, label: s('label') });
     case 'number.created':
-      return `${who} adicionou o número ${s('label')}`;
+      return tr('accounts.whoAddedTheNumberLabel', { who, label: s('label') });
     // 26-history-sync
     case 'number.history_sync':
-      return `${who} pediu o histórico recente de ${s('queued')} conversas (últimos ${s('days')} dias)`;
+      return tr('accounts.whoRequestedTheRecentHistoryOf', {
+        who,
+        queued: s('queued'),
+        days: s('days'),
+      });
     // 08-crm
     case 'contacts.import':
-      return `${who} importou ${s('fileName') || 'um CSV'}: ${s('created')} novos, ${s('updated')} atualizados, ${s('skipped')} ignorados`;
+      return tr('accounts.whoImportedFilenameCreatedNewUpdated', {
+        who,
+        fileName: s('fileName') || tr('accounts.aCsv'),
+        created: s('created'),
+        updated: s('updated'),
+        skipped: s('skipped'),
+      });
     // 61-crm-tools
     case 'contacts.export': {
       const n = Number(d.count ?? 0);
-      const part = [d.search && 'busca', d.tag && 'etiqueta'].filter(Boolean).join(' e ');
-      return `${who} exportou ${n} ${n === 1 ? 'contato' : 'contatos'}${part ? ` (com filtro de ${part})` : ''}`;
+      const part = joinNames(tr, [
+        ...(d.search ? [tr('accounts.search')] : []),
+        ...(d.tag ? [tr('accounts.tag')] : []),
+      ]);
+      return tr('accounts.whoExportedNContactPart', {
+        who,
+        n,
+        part: part ? tr('accounts.filteredByPart', { part }) : '',
+      });
     }
     case 'conversation.start':
-      return `${who} iniciou uma conversa com ${s('contact') || 'um contato'} pelo número ${s('number')}`;
+      return tr('accounts.whoStartedAConversationWithContact', {
+        who,
+        contact: s('contact') || tr('accounts.aContact'),
+        number: s('number'),
+      });
     case 'contact.create':
-      return `${who} criou um contato`;
+      return tr('accounts.whoCreatedAContact', { who });
     case 'contact.update':
-      return `${who} alterou um contato`;
+      return tr('accounts.whoChangedAContact', { who });
     case 'contact.import':
-      return d.created ? `${who} importou um contato` : `${who} atualizou um contato por CSV`;
+      return d.created
+        ? tr('accounts.whoImportedAContact', { who })
+        : tr('accounts.whoUpdatedAContactByCsv', { who });
     case 'contact.delete':
-      return `${who} excluiu o contato ${s('name') || s('phone')}`;
+      return tr('accounts.whoDeletedTheContactName', { who, name: s('name') || s('phone') });
     // 60-contact-merge
     case 'contact.merge': {
       const other = d.other as { name?: string; phone?: string } | undefined;
-      return `${who} mesclou o contato ${other?.name || other?.phone || ''} em ${s('name') || s('phone')}`;
+      return tr('accounts.whoMergedTheContactOtherInto', {
+        who,
+        other: other?.name || other?.phone || '',
+        name: s('name') || s('phone'),
+      });
     }
     case 'contact.not_duplicate':
-      return `${who} marcou dois contatos como pessoas diferentes`;
+      return tr('accounts.whoMarkedTwoContactsAsDifferent', { who });
     case 'contact.tag_add':
-      return `${who} adicionou a etiqueta ${s('tag')} a um contato`;
+      return tr('accounts.whoAddedTheTagTagTo', { who, tag: s('tag') });
     case 'contact.tag_remove':
-      return `${who} removeu a etiqueta ${s('tag')} de um contato`;
+      return tr('accounts.whoRemovedTheTagTagFrom', { who, tag: s('tag') });
     case 'tag.create':
-      return `${who} criou a etiqueta ${s('name')}`;
+      return tr('accounts.whoCreatedTheTagName', { who, name: s('name') });
     case 'tag.update':
-      return `${who} alterou uma etiqueta`;
+      return tr('accounts.whoChangedATag', { who });
     case 'tag.delete':
-      return `${who} excluiu a etiqueta ${s('name')}`;
+      return tr('accounts.whoDeletedTheTagName', { who, name: s('name') });
     // 64-tag-suggestions
     case 'tag.suggestion_apply': {
       const n = Number(d.contacts ?? 0);
-      return `${who} aplicou a etiqueta sugerida ${s('name')} em ${n} ${n === 1 ? 'contato' : 'contatos'}`;
+      return tr('accounts.whoAppliedTheSuggestedTagName', { who, name: s('name'), n });
     }
     case 'tag.suggestion_dismiss':
-      return `${who} descartou a etiqueta sugerida ${s('name')}`;
+      return tr('accounts.whoDismissedTheSuggestedTagName', { who, name: s('name') });
     case 'tag.merge':
-      return `${who} juntou a etiqueta ${s('other')} em ${s('name')}`;
+      return tr('accounts.whoJoinedTheTagOtherInto', { who, other: s('other'), name: s('name') });
     case 'tag.keep_apart':
-      return `${who} manteve separadas as etiquetas ${
-        Array.isArray(d.names) ? d.names.map(String).join(' e ') : ''
-      }`;
+      return tr('accounts.whoKeptTheTagsJoinnamesSeparate', {
+        who,
+        joinNames: Array.isArray(d.names) ? joinNames(tr, d.names.map(String)) : '',
+      });
     case 'custom_field.create':
-      return `${who} criou o campo ${s('label')}`;
+      return tr('accounts.whoCreatedTheFieldLabel', { who, label: s('label') });
     case 'custom_field.update':
       // 41-base-components criterion 12
-      if ('after' in d) return `${who} mudou a ordem do campo ${s('key')}`;
-      return `${who} alterou o campo ${s('key')}`;
+      if ('after' in d) return tr('accounts.whoChangedThePositionOfThe', { who, key: s('key') });
+      return tr('accounts.whoChangedTheFieldKey', { who, key: s('key') });
     case 'custom_field.delete':
-      return `${who} excluiu o campo ${s('label')}`;
+      return tr('accounts.whoDeletedTheFieldLabel', { who, label: s('label') });
     // 34-ai-extra-tools criteria 8, 9
     case 'contact.ai_autofill':
       return d.to
-        ? `${who} desligou o preenchimento automático pela IA em um contato`
-        : `${who} ligou o preenchimento automático pela IA em um contato`;
+        ? tr('accounts.whoTurnedOffAiAutofillFor', { who })
+        : tr('accounts.whoTurnedOnAiAutofillFor', { who });
     case 'company.ai_autofill':
       return d.to
-        ? `${who} ligou o preenchimento automático pela IA da empresa`
-        : `${who} desligou o preenchimento automático pela IA da empresa`;
+        ? tr('accounts.whoTurnedOnAiAutofillFor2', { who })
+        : tr('accounts.whoTurnedOffAiAutofillFor2', { who });
     case 'contact.bot':
       return d.to
-        ? `${who} marcou "Não usar bot" em um contato`
-        : `${who} desmarcou "Não usar bot" em um contato`;
+        ? tr('accounts.whoTurnedOnDontUseBot', { who })
+        : tr('accounts.whoTurnedOffDontUseBot', { who });
     // 09-sales: the deal's history sentences, one set for both screens (19-agent-docs criterion 22)
     case 'deal.create':
     case 'deal.move':
     case 'deal.status':
     case 'deal.update':
     case 'deal.delete':
-      return dealActivityText({
+      return dealActivityText(tr, {
         id: item.id,
         action: item.action,
         actorName: who,
@@ -336,156 +420,183 @@ export function auditSentence(item: AuditItem): string {
       });
     // 63-sales-pipelines
     case 'pipeline.create':
-      return `${who} criou o funil ${s('name')}`;
+      return tr('accounts.whoCreatedThePipelineName', { who, name: s('name') });
     case 'pipeline.update':
-      if (d.isDefault) return `${who} tornou o funil ${s('name')} o padrão`;
-      if ('after' in d) return `${who} mudou a ordem do funil ${s('name')}`;
-      return `${who} renomeou o funil ${s('from')} para ${s('to')}`;
+      if (d.isDefault) return tr('accounts.whoMadeThePipelineNameThe', { who, name: s('name') });
+      if ('after' in d) return tr('accounts.whoChangedThePositionOfThe2', { who, name: s('name') });
+      return tr('accounts.whoRenamedThePipelineFromTo', { who, from: s('from'), to: s('to') });
     case 'pipeline.delete':
-      return `${who} excluiu o funil ${s('name')}`;
+      return tr('accounts.whoDeletedThePipelineName', { who, name: s('name') });
     case 'deal_field.create':
-      return `${who} criou o campo de negócio ${s('label')}`;
+      return tr('accounts.whoCreatedTheDealFieldLabel', { who, label: s('label') });
     case 'deal_field.update':
-      if ('after' in d) return `${who} mudou a ordem do campo de negócio ${s('key')}`;
-      return `${who} alterou o campo de negócio ${s('key')}`;
+      if ('after' in d) return tr('accounts.whoChangedThePositionOfThe3', { who, key: s('key') });
+      return tr('accounts.whoChangedTheDealFieldKey', { who, key: s('key') });
     case 'deal_field.delete':
-      return `${who} excluiu o campo de negócio ${s('label')}`;
+      return tr('accounts.whoDeletedTheDealFieldLabel', { who, label: s('label') });
     case 'stage.create':
-      return `${who} criou a etapa ${s('name')} no funil`;
+      return tr('accounts.whoCreatedTheStageNameIn', { who, name: s('name') });
     case 'stage.update':
-      if (d.move || 'after' in d) return `${who} moveu a etapa ${s('name')} no funil`;
-      return `${who} renomeou a etapa ${s('from')} para ${s('to')}`;
+      if (d.move || 'after' in d)
+        return tr('accounts.whoMovedTheStageNameIn', { who, name: s('name') });
+      return tr('accounts.whoRenamedTheStageFromTo', { who, from: s('from'), to: s('to') });
     case 'stage.delete':
-      return `${who} excluiu a etapa ${s('name')} do funil`;
+      return tr('accounts.whoDeletedTheStageNameFrom', { who, name: s('name') });
     // 11-bot
     case 'group.bot':
       return d.agent
-        ? `${who} escolheu o bot ${s('agent')} para um grupo`
-        : `${who} tirou o bot de um grupo`;
+        ? tr('accounts.whoChoseTheBotAgentFor', { who, agent: s('agent') })
+        : tr('accounts.whoRemovedTheBotFromA', { who });
     case 'bot_agent.create':
-      return `${who} criou o bot ${s('name')}`;
+      return tr('accounts.whoCreatedTheBotName', { who, name: s('name') });
     case 'bot_agent.update':
-      return `${who} alterou o bot ${s('name')}`;
+      return tr('accounts.whoChangedTheBotName', { who, name: s('name') });
     case 'bot_agent.delete':
-      return `${who} excluiu o bot ${s('name')}`;
+      return tr('accounts.whoDeletedTheBotName', { who, name: s('name') });
     // 54-number-bot
     case 'number.bot':
-      if (!d.agent) return `${who} tirou o bot ${s('from')} do número ${s('label')}`;
+      if (!d.agent)
+        return tr('accounts.whoRemovedTheBotFromFrom', { who, from: s('from'), label: s('label') });
       return d.from
-        ? `${who} trocou o bot do número ${s('label')}: de ${s('from')} para ${s('agent')}`
-        : `${who} escolheu o bot ${s('agent')} para o número ${s('label')}`;
+        ? tr('accounts.whoChangedTheBotOfThe', {
+            who,
+            label: s('label'),
+            from: s('from'),
+            agent: s('agent'),
+          })
+        : tr('accounts.whoChoseTheBotAgentFor2', { who, agent: s('agent'), label: s('label') });
     // until 54-number-bot; old rows stay readable
     case 'bot_agent.numbers': {
       const list = (k: string) => (Array.isArray(d[k]) ? (d[k] as unknown[]).map(String) : []);
       const parts = [
-        list('linked').length ? `ligou ${list('linked').join(', ')}` : '',
-        list('unlinked').length ? `desligou ${list('unlinked').join(', ')}` : '',
+        list('linked').length
+          ? tr('accounts.turnedOnList', { list: list('linked').join(', ') })
+          : '',
+        list('unlinked').length
+          ? tr('accounts.turnedOffList', { list: list('unlinked').join(', ') })
+          : '',
       ].filter(Boolean);
       return parts.length
-        ? `${who} mudou os números do bot ${s('name')}: ${parts.join('; ')}`
-        : `${who} mudou os números do bot ${s('name')}`;
+        ? tr('accounts.whoChangedTheNumbersOfThe', {
+            who,
+            name: s('name'),
+            parts: parts.join('; '),
+          })
+        : tr('accounts.whoChangedTheNumbersOfThe2', { who, name: s('name') });
     }
     // 50-bot-builder
     case 'bot_builder.apply':
     case 'bot_builder.undo': {
       const list = (k: string) => (Array.isArray(d[k]) ? (d[k] as unknown[]).map(String) : []);
       const undo = item.action === 'bot_builder.undo';
-      const part = (verb: string, k: string) =>
-        list(k).length ? `${verb} ${list(k).join(', ')}` : '';
+      const names = (k: string) => list(k).join(', ');
       const parts = (
         undo
-          ? [part('excluiu', 'deleted'), part('restaurou', 'restored')]
-          : [part('criou', 'created'), part('alterou', 'changed')]
-      ).filter(Boolean);
-      const what = undo ? 'desfez uma aplicação do builder' : 'aplicou uma proposta do builder';
-      return `${who} ${what}${parts.length ? `: ${parts.join('; ')}` : ''}`;
+          ? [
+              names('deleted') && tr('accounts.deletedValue', { value: names('deleted') }),
+              names('restored') && tr('accounts.restoredValue', { value: names('restored') }),
+            ]
+          : [
+              names('created') && tr('accounts.createdValue', { value: names('created') }),
+              names('changed') && tr('accounts.changedValue', { value: names('changed') }),
+            ]
+      )
+        .filter(Boolean)
+        .join('; ');
+      const what = undo
+        ? tr('accounts.whoUndidAChangeAppliedBy', { who })
+        : tr('accounts.whoAppliedABuilderProposal', { who });
+      return parts ? `${what}: ${parts}` : what;
     }
     // 13-ai-agents, 18-ai-tools
     case 'ai_connection.create':
-      return `${who} criou a conexão de IA ${s('name')}`;
+      return tr('accounts.whoCreatedTheAiConnectionName', { who, name: s('name') });
     case 'ai_connection.update':
-      return `${who} alterou uma conexão de IA`;
+      return tr('accounts.whoChangedAnAiConnection', { who });
     case 'ai_connection.delete':
-      return `${who} excluiu a conexão de IA ${s('name')}`;
+      return tr('accounts.whoDeletedTheAiConnectionName', { who, name: s('name') });
     case 'ai_agent.create':
       return d.duplicateOf
-        ? `${who} duplicou um agente de IA como ${s('name')}`
-        : `${who} criou o agente de IA ${s('name')}`;
+        ? tr('accounts.whoDuplicatedAnAiAgentAs', { who, name: s('name') })
+        : tr('accounts.whoCreatedTheAiAgentName', { who, name: s('name') });
     case 'ai_agent.update':
-      return `${who} alterou o agente de IA ${s('name')}`;
+      return tr('accounts.whoChangedTheAiAgentName', { who, name: s('name') });
     case 'ai_agent.delete':
-      return `${who} excluiu o agente de IA ${s('name')}`;
+      return tr('accounts.whoDeletedTheAiAgentName', { who, name: s('name') });
     case 'transcription.update':
       if (d.cleared) {
         return d.wasEnabled
-          ? `${who} desligou a transcrição de áudio e limpou a conexão`
-          : `${who} limpou a conexão da transcrição de áudio`;
+          ? tr('accounts.whoTurnedOffAudioTranscriptionAnd', { who })
+          : tr('accounts.whoClearedTheAudioTranscriptionConnection', { who });
       }
       return d.enabled
-        ? `${who} ligou a transcrição de áudio com a conexão ${s('connection')}`
-        : `${who} desligou a transcrição de áudio`;
+        ? tr('accounts.whoTurnedOnAudioTranscriptionWith', { who, connection: s('connection') })
+        : tr('accounts.whoTurnedOffAudioTranscription', { who });
     case 'ai_skill.create':
-      return `${who} criou a skill ${s('name')}`;
+      return tr('accounts.whoCreatedTheSkillName', { who, name: s('name') });
     case 'ai_skill.update':
-      return `${who} alterou a skill ${s('name')}`;
+      return tr('accounts.whoChangedTheSkillName', { who, name: s('name') });
     case 'ai_skill.delete':
-      return `${who} excluiu a skill ${s('name')}`;
+      return tr('accounts.whoDeletedTheSkillName', { who, name: s('name') });
     case 'kb_document.create':
-      return `${who} adicionou o documento ${s('title')} à base de conhecimento`;
+      return tr('accounts.whoAddedTheDocumentTitleTo', { who, title: s('title') });
     case 'kb_document.update':
-      return `${who} alterou o documento ${s('title')} da base de conhecimento`;
+      return tr('accounts.whoChangedTheDocumentTitleIn', { who, title: s('title') });
     case 'kb_document.refresh':
-      return `${who} atualizou a página ${s('title')} da base de conhecimento`;
+      return tr('accounts.whoRefreshedThePageTitleIn', { who, title: s('title') });
     case 'kb_document.delete':
-      return `${who} excluiu o documento ${s('title')} da base de conhecimento`;
+      return tr('accounts.whoDeletedTheDocumentTitleFrom', { who, title: s('title') });
     case 'ai_global_skill.create':
-      return `${who} criou a skill global ${s('name')}`;
+      return tr('accounts.whoCreatedTheGlobalSkillName', { who, name: s('name') });
     case 'ai_global_skill.update':
-      return `${who} alterou a skill global ${s('name')}`;
+      return tr('accounts.whoChangedTheGlobalSkillName', { who, name: s('name') });
     case 'ai_global_skill.delete':
-      return `${who} excluiu a skill global ${s('name')}`;
+      return tr('accounts.whoDeletedTheGlobalSkillName', { who, name: s('name') });
     case 'mcp_server.create':
-      return `${who} adicionou o servidor MCP ${s('name')}${where}`;
+      return tr('accounts.whoAddedTheMcpServerName', { who, name: s('name'), where });
     case 'mcp_server.update':
-      return `${who} alterou o servidor MCP ${s('name')}${where}`;
+      return tr('accounts.whoChangedTheMcpServerName', { who, name: s('name'), where });
     case 'mcp_server.delete':
-      return `${who} excluiu o servidor MCP ${s('name')}${where}`;
+      return tr('accounts.whoDeletedTheMcpServerName', { who, name: s('name'), where });
     case 'http_credential.create':
-      return `${who} criou a credencial ${s('name')} (${s('host')})${where}`;
+      return tr('accounts.whoCreatedTheCredentialNameHost', {
+        who,
+        name: s('name'),
+        host: s('host'),
+        where,
+      });
     case 'http_credential.update': {
       const parts = (Array.isArray(d.changed) ? d.changed : [])
-        .map((c) => CREDENTIAL_PART[String(c)])
+        .map((c) => credentialParts(tr)[String(c)])
         .filter(Boolean)
         .join(', ');
-      return `${who} alterou a credencial ${s('name')}${parts ? ` (${parts})` : ''}${where}`;
+      return tr('accounts.whoChangedTheCredentialNameParts', {
+        who,
+        name: s('name'),
+        parts: parts ? ` (${parts})` : '',
+        where,
+      });
     }
     case 'http_credential.delete':
-      return `${who} excluiu a credencial ${s('name')}${where}`;
+      return tr('accounts.whoDeletedTheCredentialNameWhere', { who, name: s('name'), where });
     case 'ai_global_mcp.create':
-      return `${who} adicionou o servidor MCP global ${s('name')}`;
+      return tr('accounts.whoAddedTheGlobalMcpServer', { who, name: s('name') });
     case 'ai_global_mcp.update':
-      return `${who} alterou o servidor MCP global ${s('name')}`;
+      return tr('accounts.whoChangedTheGlobalMcpServer', { who, name: s('name') });
     case 'ai_global_mcp.delete':
-      return `${who} excluiu o servidor MCP global ${s('name')}`;
+      return tr('accounts.whoDeletedTheGlobalMcpServer', { who, name: s('name') });
     case 'agency_ai_hidden.update':
-      return `${who} alterou o que a agência esconde dos agentes de IA`;
+      return tr('accounts.whoChangedWhatTheAgencyHides', { who });
     case 'ai_settings.update':
-      return `${who} alterou as configurações de IA da instalação`;
+      return tr('accounts.whoChangedTheInstallationsAiSettings', { who });
     default:
       return `${who}: ${item.action}`;
   }
 }
 
 /** "20/12/2026 14:05" in America/Sao_Paulo (criterion 33). */
-export function auditTime(iso: string): string {
-  return new Date(iso).toLocaleString('pt-BR', {
-    timeZone: 'America/Sao_Paulo',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+export function auditTime(tr: Translate, iso: string): string {
+  return dateTimeText(tr, iso, { timeZone: 'America/Sao_Paulo' });
 }
 
 /** Where the login page may send the user back to (an invite page only). */

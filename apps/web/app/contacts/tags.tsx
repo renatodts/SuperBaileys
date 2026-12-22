@@ -3,10 +3,12 @@
 import { ChipsInput } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
-import { crmErrorText, TAG_COLORS, type TagDef, type TagView } from '../../lib/crm';
+import { crmErrorText, type TagDef, type TagView, tagColors } from '../../lib/crm';
+import type { Translate } from '../../lib/i18n';
 import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
+import { useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
 
@@ -40,8 +42,10 @@ export function useTags(companyId: string | null) {
   return { tags, reload: load };
 }
 
-export function errorOf(err: unknown): string {
-  return err instanceof ApiError ? crmErrorText(err.code, err.body) : crmErrorText(undefined);
+export function errorOf(tr: Translate, err: unknown): string {
+  return err instanceof ApiError
+    ? crmErrorText(tr, err.code, err.body)
+    : crmErrorText(tr, undefined);
 }
 
 /** A contact's tags with remove buttons and a picker of the company's other tags (criterion 18). */
@@ -56,6 +60,7 @@ export function TagEditor({
   tags: TagView[];
   onChanged: () => void;
 }) {
+  const tr = useT();
   const { tags: all } = useTags(companyId);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -67,7 +72,7 @@ export function TagEditor({
       await api(`/contacts/${contactId}/tags/${tagId}`, { method: on ? 'PUT' : 'DELETE' });
       onChanged();
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     } finally {
       setBusy(false);
     }
@@ -77,12 +82,12 @@ export function TagEditor({
   return (
     <div className="tag-editor">
       {all && all.length === 0 && tags.length === 0 ? (
-        <span className="muted">A empresa ainda não tem etiquetas.</span>
+        <span className="muted">{tr('contacts.theCompanyHasNoTagsYet')}</span>
       ) : (
         // 48-screen-layout criterion 10: restricted chips with the tags' ids; each change saves
         <ChipsInput
-          label="Etiquetas do contato"
-          placeholder="Adicionar etiqueta"
+          label={tr('contacts.contactsTags')}
+          placeholder={tr('contacts.addTag')}
           restricted
           suggestions={(all ?? []).map(chip)}
           items={tags.map(chip)}
@@ -102,6 +107,7 @@ export function TagEditor({
 
 /** The "Etiquetas" tab (criteria 14-17): company admins and masters only. */
 export function TagsAdmin({ companies, userId }: { companies: Me['companies']; userId: string }) {
+  const tr = useT();
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const { tags, reload } = useTags(companyId);
   const [error, setError] = useState<string | null>(null);
@@ -122,7 +128,7 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
       await reload();
       return true;
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
       return false;
     }
   }
@@ -159,11 +165,11 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
   }
 
   return (
-    <section aria-label="Etiquetas da empresa">
+    <section aria-label={tr('contacts.companyTags')}>
       <div className="contact-filters">
         {companies.length > 1 && (
           <select
-            aria-label="Empresa"
+            aria-label={tr('common.company')}
             value={companyId}
             onChange={(e) => setCompanyId(e.target.value)}
           >
@@ -176,29 +182,35 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
         )}
         <button className="primary" type="button" onClick={() => setCreating(true)}>
           <Icon name="plus" />
-          Nova etiqueta
+
+          {tr('contacts.newTag')}
         </button>
       </div>
       {creating && (
         <Modal
-          label="Nova etiqueta"
-          title="Nova etiqueta"
+          label={tr('contacts.newTag')}
+          title={tr('contacts.newTag')}
           onClose={closeCreate}
           footer={
             <>
               <button className="primary" type="submit" form="tag-create" disabled={busy}>
-                Criar etiqueta
+                {tr('contacts.createTag')}
               </button>
               <button type="button" onClick={closeCreate}>
-                Cancelar
+                {tr('common.cancel')}
               </button>
             </>
           }
         >
-          <form id="tag-create" className="stack" onSubmit={create} aria-label="Nova etiqueta">
+          <form
+            id="tag-create"
+            className="stack"
+            onSubmit={create}
+            aria-label={tr('contacts.newTag')}
+          >
             <label>
-              Nome da etiqueta
-              <input name="name" required maxLength={40} placeholder="Ex.: VIP" />
+              {tr('contacts.tagName')}
+              <input name="name" required maxLength={40} placeholder={tr('contacts.eGVip')} />
             </label>
             <ColorSelect name="color" defaultValue="gray" />
             <ErrorLine error={error} />
@@ -206,17 +218,17 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
         </Modal>
       )}
       {!creating && <ErrorLine error={error} />}
-      {!tags && <p className="muted">Carregando etiquetas…</p>}
-      {tags && tags.length === 0 && <p className="empty">Nenhuma etiqueta ainda.</p>}
+      {!tags && <p className="muted">{tr('contacts.loadingTags')}</p>}
+      {tags && tags.length === 0 && <p className="empty">{tr('contacts.noTagsYet')}</p>}
       {tags && tags.length > 0 && (
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
-                <th scope="col">Etiqueta</th>
-                <th scope="col">Contatos</th>
+                <th scope="col">{tr('common.tag')}</th>
+                <th scope="col">{tr('contacts.contacts')}</th>
                 <th scope="col">
-                  <span className="sr">Ações</span>
+                  <span className="sr">{tr('common.actions')}</span>
                 </th>
               </tr>
             </thead>
@@ -228,18 +240,18 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
                       <form
                         className="inline"
                         onSubmit={(e) => void save(e, t.id)}
-                        aria-label={`Editar ${t.name}`}
+                        aria-label={tr('contacts.editT', { t: t.name })}
                       >
                         <label>
-                          Nome
+                          {tr('common.name')}
                           <input name="name" defaultValue={t.name} required maxLength={40} />
                         </label>
                         <ColorSelect name="color" defaultValue={t.color} />
                         <button className="primary" type="submit">
-                          Salvar
+                          {tr('common.save')}
                         </button>
                         <button type="button" onClick={() => setEditing(null)}>
-                          Cancelar
+                          {tr('common.cancel')}
                         </button>
                       </form>
                     </td>
@@ -253,11 +265,14 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
                     <td>
                       <span className="row-actions">
                         <button type="button" onClick={() => setEditing(t.id)}>
-                          Editar
+                          {tr('common.edit')}
                         </button>
                         <ConfirmButton
-                          label="Excluir"
-                          question={`Excluir a etiqueta ${t.name}? Ela será removida de ${t.contacts} ${t.contacts === 1 ? 'contato' : 'contatos'}.`}
+                          label={tr('common.delete')}
+                          question={tr('contacts.deleteTheTagTItWill', {
+                            t: t.name,
+                            contacts: t.contacts,
+                          })}
                           onConfirm={() =>
                             void run(() => api(`/tags/${t.id}`, { method: 'DELETE' }))
                           }
@@ -276,11 +291,12 @@ export function TagsAdmin({ companies, userId }: { companies: Me['companies']; u
 }
 
 export function ColorSelect({ name, defaultValue }: { name: string; defaultValue: string }) {
+  const tr = useT();
   return (
     <label>
-      Cor
+      {tr('contacts.color')}
       <select name={name} defaultValue={defaultValue}>
-        {TAG_COLORS.map((c) => (
+        {tagColors(tr).map((c) => (
           <option key={c.value} value={c.value}>
             {c.label}
           </option>

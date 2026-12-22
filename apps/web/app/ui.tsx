@@ -1,15 +1,17 @@
 'use client';
 
 import { Modal } from '@superbaileys/ui';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { accountErrorText } from '../lib/accounts';
-import { DOMAIN_LINK_LABEL } from '../lib/brand';
+import { domainLinkLabel } from '../lib/brand';
 import { clearSessions } from '../lib/builder';
 import { ApiError, api } from '../lib/client';
 import type { Me } from '../lib/types';
+import { useT } from './i18n';
 
 /** Criterion 7: someone with no agency or company left. */
 export function NoAccess({ me }: { me: Me }) {
+  const tr = useT();
   async function logout() {
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
     clearSessions(window.sessionStorage);
@@ -18,13 +20,10 @@ export function NoAccess({ me }: { me: Me }) {
   return (
     <main className="login">
       <form onSubmit={(e) => e.preventDefault()}>
-        <h1>Olá, {me.user.name}</h1>
-        <p>
-          Você ainda não tem acesso a nenhuma empresa. Peça um convite ao responsável pela sua
-          agência.
-        </p>
+        <h1>{tr('shell.helloUser', { user: me.user.name })}</h1>
+        <p>{tr('shell.youDontHaveAccessToAny')}</p>
         <button type="button" onClick={() => void logout()}>
-          Sair
+          {tr('common.signOut')}
         </button>
       </form>
     </main>
@@ -44,6 +43,7 @@ export function OnceLink({
   /** The same link on the agency's own domain (06-white-label criteria 20, 24). */
   altUrl?: string | null;
 }) {
+  const tr = useT();
   const [copied, setCopied] = useState<string | null>(null);
   async function copy(value: string) {
     try {
@@ -58,22 +58,22 @@ export function OnceLink({
       <code>{url}</code>
       {altUrl && (
         <>
-          <p className="muted">{DOMAIN_LINK_LABEL}</p>
+          <p className="muted">{domainLinkLabel(tr)}</p>
           <code>{altUrl}</code>
         </>
       )}
       <p className="muted">{note}</p>
       <div className="row-actions">
         <button type="button" className="primary" onClick={() => void copy(url)}>
-          {copied === url ? 'Copiado' : 'Copiar link'}
+          {copied === url ? tr('common.copied') : tr('shell.copyLink')}
         </button>
         {altUrl && (
           <button type="button" onClick={() => void copy(altUrl)}>
-            {copied === altUrl ? 'Copiado' : 'Copiar link do domínio'}
+            {copied === altUrl ? tr('common.copied') : tr('shell.copyDomainLink')}
           </button>
         )}
         <button type="button" onClick={onClose}>
-          Fechar
+          {tr('common.close')}
         </button>
       </div>
     </div>
@@ -95,6 +95,7 @@ export function ConfirmButton({
   confirmLabel?: string;
   onConfirm: () => Promise<void> | void;
 }) {
+  const tr = useT();
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -117,7 +118,7 @@ export function ConfirmButton({
               {confirmLabel ?? label}
             </button>
             <button type="button" onClick={() => setOpen(false)}>
-              Cancelar
+              {tr('common.cancel')}
             </button>
           </div>
         </Modal>
@@ -128,6 +129,7 @@ export function ConfirmButton({
 
 /** Runs an api call, turning its error into the screen's message. */
 export function useRunner() {
+  const tr = useT();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
@@ -138,8 +140,8 @@ export function useRunner() {
     } catch (err) {
       setError(
         err instanceof ApiError
-          ? accountErrorText(err.code, err.body)
-          : accountErrorText(undefined),
+          ? accountErrorText(tr, err.code, err.body)
+          : accountErrorText(tr, undefined),
       );
       return undefined;
     } finally {
@@ -147,6 +149,15 @@ export function useRunner() {
     }
   }
   return { error, setError, busy, run };
+}
+
+/** What helps to fill a field, under it: the field points here with `aria-describedby`. */
+export function Hint({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <small id={id} className="muted">
+      {children}
+    </small>
+  );
 }
 
 export function ErrorLine({ error }: { error: string | null }) {

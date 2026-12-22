@@ -1,6 +1,11 @@
 // AI connections and AI agents (13-ai-agents): shapes of the api and the texts of its codes.
 
+import { numberText } from './dates';
+import type { Translate } from './i18n';
+import { numberToSend, wholeNumber } from './i18n/numbers';
+import { joinNames } from './join-names';
 import type { McpPickView } from './mcp';
+import { simulatedResult, toolName } from './server-text';
 
 export interface Preset {
   id: string;
@@ -82,6 +87,7 @@ export interface ToolItem {
   group: 'crm' | 'default';
   available: boolean;
   reason?: string;
+  reasonCode?: string;
   /** Hidden by the agency (35-mcp-servers criterion 25). */
   hidden?: boolean;
 }
@@ -92,12 +98,14 @@ export interface ToolLine {
   label: string;
   ok: boolean;
   simulated: boolean;
+  /** What a simulated tool was asked. */
+  args?: Record<string, string>;
   result: string;
 }
 
 /** The tester's line for a tool call: "Calculadora: 104.7", marked when simulated (12, 19). */
-export const toolLineText = (t: ToolLine) =>
-  `${t.label}${t.simulated ? ' (simulado)' : ''}: ${t.result}`;
+export const toolLineText = (tr: Translate, t: ToolLine) =>
+  `${toolName(tr, { id: t.name, label: t.label })}${t.simulated ? tr('ai.simulated') : ''}: ${t.simulated ? simulatedResult(tr, t) : t.result}`;
 
 export const CRM_TOOL_IDS = [
   'ler_contato',
@@ -133,53 +141,51 @@ export type ChatResult =
     }
   | AiFailure;
 
-export const LGPD_NOTICE =
-  'As conversas enviadas a este agente serão processadas pelo provedor escolhido, com a chave e a conta da sua agência.';
+export const lgpdNotice = (tr: Translate) => tr('ai.conversationsSentToThisAgentAre');
 
 /** The text of an AI call's failure (criteria 12-14). */
-export function aiFailureText(f: AiFailure): string {
+export function aiFailureText(tr: Translate, f: AiFailure): string {
   switch (f.code) {
     case 'ai_auth':
-      return 'A chave foi recusada pelo provedor.';
+      return tr('ai.theProviderRefusedTheKey');
     case 'ai_model_not_found':
-      return 'Modelo não encontrado nesta conexão.';
+      return tr('ai.modelNotFoundInThisConnection');
     case 'ai_rate_limited':
-      return 'O provedor recusou por limite de uso ou de crédito.';
+      return tr('ai.theProviderRefusedBecauseOfA');
     case 'ai_quota_exhausted':
-      return 'A cota gratuita do provedor acabou por hoje.';
+      return tr('ai.theProvidersFreeQuotaIsUsed');
     case 'ai_timeout':
-      return 'O provedor não respondeu em 60 segundos.';
+      return tr('ai.theProviderDidntAnswerWithin60');
     case 'ai_unreachable':
-      return 'Não foi possível conectar ao provedor.';
+      return tr('ai.couldntConnectToTheProvider');
     case 'blocked_url':
-      return 'Este endereço aponta para uma rede interna e não é permitido.';
+      return tr('ai.thisAddressPointsToAnInternal');
     case 'ai_key_unreadable':
-      return 'A chave desta conexão não pode ser lida. Informe a chave de novo.';
+      return tr('ai.thisConnectionsKeyCantBeRead');
     case 'ai_models_unavailable':
-      return 'Este provedor não lista modelos. Informe o modelo padrão e teste de novo.';
+      return tr('ai.thisProviderDoesntListModelsEnter');
     case 'ai_bad_response':
-      return 'O provedor respondeu num formato inesperado.';
+      return tr('ai.theProviderAnsweredInAnUnexpected');
     default:
-      return `O provedor recusou o pedido (${f.status ?? '?'}).${f.message ? ` ${f.message}` : ''}`;
+      return tr('ai.theProviderRefusedTheRequestStatus', {
+        status: f.status ?? '?',
+        message: f.message ? ` ${f.message}` : '',
+      });
   }
 }
 
-/** "a, b e c" (Portuguese list). */
-function joinNames(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
-}
-
 /** Names first, then "e mais N" for the rest (46-aiconn-delete criterion 9). */
-function listed(names: string[], total: number): string {
+function listed(tr: Translate, names: string[], total: number): string {
   const rest = total - names.length;
-  return rest > 0 ? `${names.join(', ')} e mais ${rest}` : joinNames(names);
+  return rest > 0
+    ? tr('ai.namesAndRestMore', { names: names.join(', '), rest })
+    : joinNames(tr, names);
 }
 
 /** What still holds a connection the master tried to delete (46-aiconn-delete criteria 2-5, 9). */
-export function inUseText(body: Record<string, unknown>): string {
+export function inUseText(tr: Translate, body: Record<string, unknown>): string {
   if (body.hidden) {
-    return 'Ainda em uso numa empresa arquivada. Desarquive a empresa, troque a conexão dela e tente de novo.';
+    return tr('ai.stillInUseInAnArchived');
   }
   const agents = Number(body.agents ?? 0);
   const transcriptions = Number(body.transcriptions ?? 0);
@@ -193,131 +199,130 @@ export function inUseText(body: Record<string, unknown>): string {
   if (agents > 0) {
     parts.push(
       agentNames.length > 0
-        ? `${agents === 1 ? 'pelo agente' : 'pelos agentes'} ${listed(agentNames, agents)}`
-        : `por ${agents} ${agents === 1 ? 'agente' : 'agentes'}`,
+        ? `${agents === 1 ? tr('ai.byTheAgent') : tr('ai.byTheAgents')} ${listed(tr, agentNames, agents)}`
+        : tr('ai.byAgentsAgent', { agents }),
     );
   }
   if (transcriptions > 0) {
     parts.push(
       companies.length > 0
-        ? `pela transcrição de áudio de ${listed(companies, transcriptions)}`
-        : `pela transcrição de áudio de ${transcriptions} ${transcriptions === 1 ? 'empresa' : 'empresas'}`,
+        ? tr('ai.byTheAudioTranscriptionOfListed', {
+            listed: listed(tr, companies, transcriptions),
+          })
+        : tr('ai.byTheAudioTranscriptionOfTranscriptions', { transcriptions }),
     );
   }
-  if (parts.length === 0) return 'Esta conexão ainda está em uso. Recarregue a página.';
+  if (parts.length === 0) return tr('ai.thisConnectionIsStillInUse');
   // after an "e mais N" a second "e" would run on: a semicolon separates the two holders
   const sep = agents > agentNames.length && agentNames.length > 0 ? '; e ' : ' e ';
-  return `Em uso ${parts.join(sep)}. Troque a conexão antes de excluir.`;
+  return tr('ai.inUsePartsChangeTheConnection', { parts: parts.join(sep) });
 }
 
 /** The text of an api error code on these screens. */
 export function aiErrorText(
+  tr: Translate,
   code: string | undefined,
   body: Record<string, unknown> = {},
   kind: 'connection' | 'agent' = 'agent',
 ): string {
   switch (code) {
     case 'invalid_name':
-      return 'Dê um nome de 1 a 60 caracteres.';
+      return tr('ai.enterANameOf1To');
     case 'invalid_url':
-      return 'Use um endereço https:// válido.';
+      return tr('ai.useAValidHttpsAddress');
     case 'cloudflare_account_url':
-      return 'Use https://api.cloudflare.com/client/v4/accounts/<ID da conta>/ai/v1 com o ID da sua conta Cloudflare.';
+      return tr('ai.useHttpsApiCloudflareComClient');
     case 'blocked_url':
-      return 'Este endereço aponta para uma rede interna e não é permitido.';
+      return tr('ai.thisAddressPointsToAnInternal');
     case 'invalid_key':
-      return 'A chave tem espaços ou é longa demais.';
+      return tr('ai.theKeyHasSpacesOrIs');
     case 'invalid_budget':
-      return 'O limite mensal vai de 0 a 1.000.000.000 tokens.';
+      return tr('ai.theMonthlyLimitGoesFrom0');
     case 'invalid_audio_minutes':
-      return 'O limite de áudio vai de 0 a 100.000 minutos.';
+      return tr('ai.theAudioLimitGoesFrom0');
     case 'invalid_model':
-      return 'Informe o modelo (até 200 caracteres, sem espaços).';
+      return tr('ai.enterTheModelUpTo200');
     case 'invalid_instructions':
-      return 'As instruções podem ter até 20.000 caracteres.';
+      return tr('ai.theInstructionsCanHaveUpTo');
     case 'invalid_temperature':
-      return 'A temperatura vai de 0 a 2, com até duas casas decimais, ou fica vazia.';
+      return tr('ai.theTemperatureGoesFrom0To');
     case 'invalid_max_tokens':
-      return 'O máximo de tokens vai de 1 a 8.000.';
+      return tr('ai.theMaximumNumberOfTokensGoes');
     case 'invalid_connection':
-      return 'Escolha uma conexão da agência.';
+      return tr('ai.chooseOneOfTheAgencysConnections');
     case 'invalid_tools':
-      return 'Uma das ferramentas não existe. Recarregue a página.';
+      return tr('ai.oneOfTheToolsDoesntExist');
     case 'invalid_crm':
-      return 'Um campo ou etiqueta escolhido não existe mais. Recarregue a página.';
+      return tr('ai.aChosenFieldOrTagNo');
     case 'invalid_skills':
-      return 'Escolha até 20 skills que existam.';
+      return tr('ai.chooseUpTo20SkillsThat');
     case 'invalid_run_mode':
-      return 'Escolha quando cada ferramenta MCP executa: na hora ou depois do envio.';
+      return tr('ai.chooseWhenEachMcpToolRuns');
     case 'invalid_mcp_tools':
-      return 'Escolha até 30 ferramentas MCP de servidores que existam. Recarregue a página e tente de novo.';
+      return tr('ai.chooseUpTo30McpTools');
     case 'name_taken':
       return kind === 'connection'
-        ? 'Já existe uma conexão com esse nome.'
-        : 'Já existe um agente com esse nome.';
+        ? tr('ai.aConnectionWithThisNameAlready')
+        : tr('ai.anAgentWithThisNameAlready');
     case 'agent_in_use':
-      return `Usado em ${String(body.flows ?? '')} fluxo(s). Tire o agente das etapas antes de excluir.`;
+      return tr('ai.usedInFlowsFlowSRemove', { flows: String(body.flows ?? '') });
     case 'empty_answer':
-      return '(o modelo não respondeu com texto)';
+      return tr('ai.theModelDidntAnswerWithText');
     case 'connection_in_use':
-      return inUseText(body);
+      return inUseText(tr, body);
     case 'no_connection':
-      return 'Peça ao master da agência para adicionar uma conexão de IA.';
+      return tr('ai.askTheAgencyMasterToAdd');
     case 'limit_reached':
       return kind === 'connection'
-        ? 'Limite de 20 conexões por agência.'
-        : 'Limite de 50 agentes de IA por empresa.';
+        ? tr('ai.limitOf20ConnectionsPerAgency')
+        : tr('ai.limitOf50AiAgentsPer');
     case 'test_rate_limited':
-      return 'Muitos testes seguidos. Aguarde um minuto.';
+      return tr('ai.tooManyTestsInARow');
     case 'models_rate_limited':
-      return 'Muitas consultas de modelos. Aguarde um minuto.';
+      return tr('ai.tooManyModelRequestsWaitA');
     case 'test_busy':
-      return 'Aguarde o teste anterior terminar.';
+      return tr('ai.waitForThePreviousTestTo');
     case 'budget_exhausted':
-      return 'Esta empresa atingiu o limite mensal de tokens desta conexão. Peça ao master da agência para aumentar.';
+      return tr('ai.thisCompanyHasReachedTheMonthly');
     case 'invalid_messages':
-      return 'A conversa de teste passou do limite (30 mensagens de até 4.000 caracteres).';
+      return tr('ai.theTestConversationIsOverThe');
     case 'forbidden':
-      return 'Você não tem permissão para isso.';
+      return tr('common.youDontHavePermissionToDo');
     case 'not_found':
-      return 'Não encontrado.';
+      return tr('ai.notFound');
     default:
-      return 'Não foi possível concluir. Tente de novo.';
+      return tr('common.couldntFinishTryAgain');
   }
 }
 
-export const formatTokens = (n: number) => n.toLocaleString('pt-BR');
-
-export function monthLabel(month: string): string {
-  const [y, m] = month.split('-').map(Number);
-  const d = new Date(Date.UTC(y ?? 2000, (m ?? 1) - 1, 1));
-  return d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-}
+export const formatTokens = (tr: Translate, n: number) => numberText(tr, n);
 
 /** A typed number field: `null` when blank, `undefined` when it is not a number (review fix). */
-function parseNumber(raw: string): number | null | undefined {
+function parseNumber(tr: Translate, raw: string): number | null | undefined {
   const t = raw.trim();
   if (!t) return null;
   if (!/^-?\d+([.,]\d+)?$/.test(t)) return undefined;
-  return Number(t.replace(',', '.'));
+  const n = numberToSend(t, tr.locale);
+  return n === null ? undefined : Number(n.replace(',', '.'));
 }
 
 /** "Temperatura": blank is no temperature; anything else must be a number (criterion 18). */
-export function parseTemperature(raw: string): { ok: true; value: number | null } | { ok: false } {
-  const n = parseNumber(raw);
+export function parseTemperature(
+  tr: Translate,
+  raw: string,
+): { ok: true; value: number | null } | { ok: false } {
+  const n = parseNumber(tr, raw);
   return n === undefined ? { ok: false } : { ok: true, value: n };
 }
 
 /** "Máximo de tokens": a whole number; blank or text is refused on screen (criterion 18). */
-export function parseMaxTokens(raw: string): number | undefined {
-  const t = raw.trim().replace(/\./g, '');
-  return /^\d+$/.test(t) ? Number(t) : undefined;
+export function parseMaxTokens(tr: Translate, raw: string): number | undefined {
+  return wholeNumber(raw.trim(), tr.locale);
 }
 
 /** "Limite mensal de tokens por empresa": digits, with or without thousands dots (criterion 33). */
-export function parseBudget(raw: string): number | undefined {
-  const t = raw.trim().replace(/[.\s]/g, '');
-  return /^\d+$/.test(t) ? Number(t) : undefined;
+export function parseBudget(tr: Translate, raw: string): number | undefined {
+  return wholeNumber(raw.replace(/\s/g, ''), tr.locale);
 }
 
 /**

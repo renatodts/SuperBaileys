@@ -12,6 +12,7 @@ import {
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
 import { useCompanyChoice } from '../../company-choice';
+import { useT } from '../../i18n';
 import { ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
 import { BotTabs } from '../tabs';
@@ -39,6 +40,7 @@ interface Draft {
 
 /** "Bots › Transcrição" (27-audio-transcription criteria 1, 2, 25). */
 export function TranscriptionSettings({ me }: { me: Me }) {
+  const tr = useT();
   const companies = me.companies
     .filter((c) => c.role === 'admin' || me.isMaster)
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
@@ -93,9 +95,9 @@ export function TranscriptionSettings({ me }: { me: Me }) {
       });
       setSetting(saved);
       // only after the api said OK (ui-guidelines)
-      setNotice('Salvo.');
+      setNotice(tr('common.saved'));
     } catch (err) {
-      setError(transcriptionErrorText(err instanceof ApiError ? err.code : undefined));
+      setError(transcriptionErrorText(tr, err instanceof ApiError ? err.code : undefined));
     } finally {
       setBusy(false);
     }
@@ -108,15 +110,12 @@ export function TranscriptionSettings({ me }: { me: Me }) {
     <div className="app">
       <TopBar me={me} current="bots" />
       <main className="page bots ai-page transcription-page">
-        <h1>Bots</h1>
+        <h1>{tr('common.bots')}</h1>
         <BotTabs me={me} current="transcription">
-          <p className="muted">
-            Áudios recebidos e enviados viram texto embaixo do player, e os agentes de IA leem o que
-            o cliente falou.
-          </p>
+          <p className="muted">{tr('transcription.receivedAndSentAudioBecomesText')}</p>
           {companies.length > 1 && (
             <label className="company-pick">
-              Empresa
+              {tr('common.company')}
               <select
                 value={companyId}
                 onChange={(e) => {
@@ -132,30 +131,30 @@ export function TranscriptionSettings({ me }: { me: Me }) {
               </select>
             </label>
           )}
-          {failed && <ErrorLine error="Não foi possível carregar a transcrição." />}
-          {!failed && (!connections || !setting) && <p className="muted">Carregando…</p>}
+          {failed && <ErrorLine error={tr('transcription.couldntLoadTheTranscriptionSettings')} />}
+          {!failed && (!connections || !setting) && <p className="muted">{tr('common.loading')}</p>}
           {connections && setting && none && (
             // 48-screen-layout criterion 13: no form without a connection, only the empty state
-            <section className="bot-box" aria-label="Transcrição de áudio">
-              <h2>Transcrição de áudio</h2>
+            <section className="bot-box" aria-label={tr('transcription.audioTranscription')}>
+              <h2>{tr('transcription.audioTranscription')}</h2>
               <p className="empty">
                 <Icon name="bot" size={28} />
-                <strong>Nenhuma conexão de IA ainda.</strong>
+                <strong>{tr('transcription.noAiConnectionsYet')}</strong>
                 {me.isMaster ? (
-                  <a href="/bots/connections">Adicionar conexão</a>
+                  <a href="/bots/connections">{tr('transcription.addConnection')}</a>
                 ) : (
-                  <span className="muted">Peça a um master para criar uma conexão de IA.</span>
+                  <span className="muted">{tr('transcription.askAMasterToCreateAn')}</span>
                 )}
               </p>
             </section>
           )}
           {connections && setting && !none && (
-            <section className="bot-box" aria-label="Transcrição de áudio">
-              <h2>Transcrição de áudio</h2>
+            <section className="bot-box" aria-label={tr('transcription.audioTranscription')}>
+              <h2>{tr('transcription.audioTranscription')}</h2>
               <div className="bot-grid">
                 <Switch
                   className="wide"
-                  label="Transcrever áudios"
+                  label={tr('transcription.transcribeAudio')}
                   checked={draft.enabled}
                   onChange={(on) => {
                     if (!on || draft.connectionId) {
@@ -175,7 +174,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
                   }}
                 />
                 <label>
-                  Conexão
+                  {tr('common.connection')}
                   <select
                     value={draft.connectionId}
                     disabled={none}
@@ -192,38 +191,40 @@ export function TranscriptionSettings({ me }: { me: Me }) {
                       });
                     }}
                   >
-                    <option value="">Nenhuma</option>
+                    <option value="">{tr('common.none')}</option>
                     {connections.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
-                        {servesTranscription(c.preset) ? '' : ' (não transcreve áudio)'}
+                        {servesTranscription(c.preset)
+                          ? ''
+                          : tr('transcription.doesntTranscribeAudio')}
                       </option>
                     ))}
                   </select>
                 </label>
                 <label>
-                  Modelo
+                  {tr('common.model')}
                   <input
                     value={draft.model}
                     maxLength={200}
                     disabled={none}
-                    placeholder="ex.: whisper-large-v3-turbo"
+                    placeholder={tr('transcription.eGWhisperLargeV3Turbo')}
                     onChange={(e) => setDraft({ ...draft, model: e.target.value })}
                   />
                 </label>
               </div>
               {chosen && !servesTranscription(chosen.preset) && (
                 <p className="muted">
-                  Este provedor não oferece transcrição de áudio. Use OpenAI, Groq, Mistral AI,
-                  Cloudflare Workers AI, LiteLLM ou um servidor compatível.
+                  {tr('transcription.thisProviderDoesntOfferAudioTranscription')}
                 </p>
               )}
-              <p className="muted">
-                Os áudios da empresa são enviados ao provedor da conexão escolhida para virar texto.
-              </p>
+              <p className="muted">{tr('transcription.theCompanysAudioIsSentTo')}</p>
               {setting.limitMinutes !== null && (
                 <p className="muted">
-                  Usados este mês: {minutesUsed(setting.usedSeconds)} de {setting.limitMinutes} min
+                  {tr('transcription.usedThisMonthMinutesusedOfLimitminutes', {
+                    minutesUsed: minutesUsed(setting.usedSeconds),
+                    limitMinutes: setting.limitMinutes,
+                  })}
                 </p>
               )}
               <ErrorLine error={error} />
@@ -239,7 +240,7 @@ export function TranscriptionSettings({ me }: { me: Me }) {
                   disabled={busy || none}
                   onClick={() => void save()}
                 >
-                  Salvar
+                  {tr('common.save')}
                 </button>
               </div>
             </section>

@@ -4,11 +4,12 @@ import { Card } from '@superbaileys/ui';
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { type ContactPage, contactName, phoneLabel } from '../../lib/crm';
+import type { Translate } from '../../lib/i18n';
 import {
   closeDateLabel,
-  DEAL_STATUS_LABEL,
   type DealItem,
   type DealPage,
+  dealStatusLabels,
   hasMoreDeals,
   keepPlace,
   mergeDealPages,
@@ -18,18 +19,20 @@ import {
   stageLabel,
 } from '../../lib/sales';
 import { useRealtime } from '../chrome';
-import { ErrorLine, Modal } from '../ui';
+import { rich, useT } from '../i18n';
+import { ErrorLine, Hint, Modal } from '../ui';
 import { Icon } from '../visual';
 import { useFunnels } from './funnels';
 
 /** A contact's name, or its phone when it has none. */
-export const personLabel = (c: { name: string | null; phone: string | null }) =>
-  c.name?.trim() ? contactName(c.name) : phoneLabel(c.phone);
+export const personLabel = (tr: Translate, c: { name: string | null; phone: string | null }) =>
+  c.name?.trim() ? contactName(tr, c.name) : phoneLabel(tr, c.phone);
 
 /** The expected close date, marked in words when it has passed (63-sales-pipelines criterion 9). */
 export function CloseDate({ deal }: { deal: DealItem }) {
+  const tr = useT();
   if (!deal.expectedCloseOn) return null;
-  return <span className={deal.late ? 'chip deal-late' : 'muted'}>{closeDateLabel(deal)}</span>;
+  return <span className={deal.late ? 'chip deal-late' : 'muted'}>{closeDateLabel(tr, deal)}</span>;
 }
 
 /** A deal's card or row text: title, contact, value, owner. Text only (criterion 36). */
@@ -41,17 +44,18 @@ export function DealSummary({
   /** In a list; `funnel` names it too, in a company with several. */
   showStage?: 'stage' | 'funnel';
 }) {
+  const tr = useT();
   return (
     <>
       <strong className="deal-title">{deal.title}</strong>
-      <span className="muted">{personLabel(deal.contact)}</span>
+      <span className="muted">{personLabel(tr, deal.contact)}</span>
       <span className="deal-meta">
-        <span className="deal-value">{moneyLabel(deal.valueCents)}</span>
+        <span className="deal-value">{moneyLabel(tr, deal.valueCents)}</span>
         {showStage && <span className="chip">{stageLabel(deal, showStage === 'funnel')}</span>}
         {deal.status !== 'open' && (
-          <span className={`chip deal-${deal.status}`}>{DEAL_STATUS_LABEL[deal.status]}</span>
+          <span className={`chip deal-${deal.status}`}>{dealStatusLabels(tr)[deal.status]}</span>
         )}
-        <span className="muted">{deal.owner ? deal.owner.name : 'Sem responsável'}</span>
+        <span className="muted">{deal.owner ? deal.owner.name : tr('sales.noOwner')}</span>
         <CloseDate deal={deal} />
       </span>
     </>
@@ -162,6 +166,7 @@ export function MoreDeals({
   onMore: () => Promise<void>;
   mark: () => void;
 }) {
+  const tr = useT();
   return (
     <p className="more-deals">
       <button
@@ -174,7 +179,7 @@ export function MoreDeals({
           void onMore();
         }}
       >
-        {busy ? 'Carregando…' : 'Carregar mais'}
+        {busy ? tr('common.loading') : tr('common.loadMore')}
       </button>
     </p>
   );
@@ -200,6 +205,7 @@ export function ContactDeals({
   /** The contact page: a "Negócios" card with "Novo negócio" in its header (48-screen-layout 14). */
   card?: boolean;
 }) {
+  const tr = useT();
   const { deals, failed, hasMore, loadingMore, reload: load, more } = useContactDeals(contact.id);
   const several = (useFunnels(contact.companyId).funnels?.length ?? 0) > 1;
   const [creating, setCreating] = useState(false);
@@ -208,25 +214,25 @@ export function ContactDeals({
 
   const newButton = (
     <button type="button" onClick={() => setCreating(true)}>
-      <Icon name="plus" size={16} /> Novo negócio
+      <Icon name="plus" size={16} /> {tr('sales.newDeal')}
     </button>
   );
   const body = (
     <div className="contact-deals">
       {failed && (
         <p className="error" role="alert">
-          Não foi possível carregar os negócios.{' '}
+          {tr('sales.couldntLoadTheDeals')}{' '}
           <button type="button" onClick={() => void load()}>
-            Tentar de novo
+            {tr('common.tryAgain')}
           </button>
         </p>
       )}
       {!deals && !failed && (
         <p className="muted" aria-busy="true">
-          Carregando…
+          {tr('common.loading')}
         </p>
       )}
-      {deals && deals.length === 0 && <p className="empty">Nenhum negócio</p>}
+      {deals && deals.length === 0 && <p className="empty">{tr('sales.noDeals')}</p>}
       {deals && deals.length > 0 && (
         <ul className="deal-list" ref={listRef}>
           {deals.map((d) => (
@@ -257,7 +263,7 @@ export function ContactDeals({
     </div>
   );
   return card ? (
-    <Card title="Negócios" actions={newButton}>
+    <Card title={tr('common.deals')} actions={newButton}>
       {body}
     </Card>
   ) : (
@@ -293,8 +299,9 @@ export function NewDealDialog({
   onClose: () => void;
   onCreated: (id: string, pipelineId: string) => void;
 }) {
+  const tr = useT();
   const [picked, setPicked] = useState<PickedContact | null>(contact ?? null);
-  const [title, setTitle] = useState(contact ? personLabel(contact) : '');
+  const [title, setTitle] = useState(contact ? personLabel(tr, contact) : '');
   const [value, setValue] = useState('');
   // reading the funnels creates the first one (criterion 26)
   const { funnels, reload } = useFunnels(companyId);
@@ -318,10 +325,10 @@ export function NewDealDialog({
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!picked) return setError('Escolha o contato.');
-    if (!title.trim()) return setError('Dê um título ao negócio.');
-    const money = parseMoney(value);
-    if (!money.ok) return setError('Valor inválido. Use, por exemplo, 1.234,56.');
+    if (!picked) return setError(tr('sales.chooseTheContact'));
+    if (!title.trim()) return setError(tr('sales.giveTheDealATitle'));
+    const money = parseMoney(tr, value);
+    if (!money.ok) return setError(tr('sales.invalidValueUseForExample1'));
     setBusy(true);
     try {
       const res = await api<{ id: string }>('/deals', {
@@ -343,7 +350,9 @@ export function NewDealDialog({
       // the stage or funnel may be gone: show the ones there are now, keeping what was typed
       void reload();
       setError(
-        err instanceof ApiError ? salesErrorText(err.code, err.body) : salesErrorText(undefined),
+        err instanceof ApiError
+          ? salesErrorText(tr, err.code, err.body)
+          : salesErrorText(tr, undefined),
       );
     } finally {
       setBusy(false);
@@ -351,12 +360,17 @@ export function NewDealDialog({
   }
 
   return (
-    <Modal label="Novo negócio" onClose={onClose}>
+    <Modal label={tr('sales.newDeal')} onClose={onClose}>
       <form className="deal-form" onSubmit={(e) => void save(e)}>
-        <h2>Novo negócio</h2>
+        <h2>{tr('sales.newDeal')}</h2>
         {contact ? (
           <p className="muted">
-            Contato: <strong>{personLabel(contact)}</strong>
+            {rich(
+              tr,
+              'sales.contactPerson',
+              { person: personLabel(tr, contact) },
+              { b: (c) => <strong>{c}</strong> },
+            )}
           </p>
         ) : (
           <ContactPicker
@@ -364,12 +378,12 @@ export function NewDealDialog({
             picked={picked}
             onPick={(c) => {
               setPicked(c);
-              if (!title.trim()) setTitle(personLabel(c));
+              if (!title.trim()) setTitle(personLabel(tr, c));
             }}
           />
         )}
         <label>
-          Título
+          {tr('common.title')}
           <input
             value={title}
             maxLength={120}
@@ -378,17 +392,19 @@ export function NewDealDialog({
           />
         </label>
         <label>
-          Valor (R$)
+          {tr('common.value')}
           <input
+            aria-describedby="new-deal-value-help"
             inputMode="decimal"
-            placeholder="0,00"
+            placeholder={tr('sales.n000')}
             value={value}
             onChange={(e) => setValue(e.target.value)}
           />
+          <Hint id="new-deal-value-help">{tr('sales.inReais')}</Hint>
         </label>
         {funnels && funnels.length > 1 && (
           <label>
-            Funil
+            {tr('sales.pipeline')}
             <select
               value={place.pipelineId}
               onChange={(e) => setWant({ pipelineId: e.target.value })}
@@ -403,7 +419,7 @@ export function NewDealDialog({
         )}
         {stages.length > 0 && (
           <label>
-            Etapa
+            {tr('sales.stage')}
             <select
               value={place.stageId}
               onChange={(e) => setWant({ pipelineId: place.pipelineId, stageId: e.target.value })}
@@ -418,9 +434,9 @@ export function NewDealDialog({
         )}
         {people.length > 0 && (
           <label>
-            Responsável
+            {tr('sales.owner2')}
             <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
-              <option value="">Sem responsável</option>
+              <option value="">{tr('sales.noOwner')}</option>
               {people.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.name}
@@ -430,16 +446,16 @@ export function NewDealDialog({
           </label>
         )}
         <label>
-          Previsão de fechamento
+          {tr('sales.expectedCloseDate2')}
           <input type="date" value={closeOn} onChange={(e) => setCloseOn(e.target.value)} />
         </label>
         <ErrorLine error={error} />
         <div className="row-actions">
           <button type="submit" className="primary" disabled={busy}>
-            Criar negócio
+            {tr('sales.createDeal')}
           </button>
           <button type="button" onClick={onClose}>
-            Cancelar
+            {tr('common.cancel')}
           </button>
         </div>
       </form>
@@ -456,6 +472,7 @@ function ContactPicker({
   picked: PickedContact | null;
   onPick: (c: PickedContact) => void;
 }) {
+  const tr = useT();
   const [q, setQ] = useState('');
   const [found, setFound] = useState<PickedContact[] | null>(null);
 
@@ -472,22 +489,22 @@ function ContactPicker({
 
   return (
     <fieldset className="contact-picker">
-      <legend>Contato</legend>
+      <legend>{tr('common.contact')}</legend>
       {picked && (
         <p>
-          <strong>{personLabel(picked)}</strong>{' '}
-          <span className="muted">{phoneLabel(picked.phone)}</span>
+          <strong>{personLabel(tr, picked)}</strong>{' '}
+          <span className="muted">{phoneLabel(tr, picked.phone)}</span>
         </p>
       )}
       <input
         type="search"
-        aria-label="Buscar contato"
-        placeholder="Buscar por nome ou telefone"
+        aria-label={tr('sales.searchContact')}
+        placeholder={tr('sales.searchByNameOrPhone')}
         value={q}
         maxLength={100}
         onChange={(e) => setQ(e.target.value)}
       />
-      {found && found.length === 0 && <p className="muted">Nenhum contato encontrado.</p>}
+      {found && found.length === 0 && <p className="muted">{tr('sales.noContactsFound')}</p>}
       {found && found.length > 0 && (
         <ul className="picker-list">
           {found.map((c) => (
@@ -497,7 +514,7 @@ function ContactPicker({
                 aria-pressed={picked?.id === c.id}
                 onClick={() => onPick({ id: c.id, name: c.name, phone: c.phone })}
               >
-                {contactName(c.name)} <span className="muted">{phoneLabel(c.phone)}</span>
+                {contactName(tr, c.name)} <span className="muted">{phoneLabel(tr, c.phone)}</span>
               </button>
             </li>
           ))}

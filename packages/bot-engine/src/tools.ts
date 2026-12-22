@@ -402,6 +402,8 @@ export interface ToolOutcome {
   ok: boolean;
   /** A CRM tool simulated in "Testar" (criterion 19). */
   simulated?: boolean;
+  /** What it was asked, so the panel can say what a real one would do (65-i18n-web criterion 10). */
+  args?: Record<string, string>;
   /** A write's re-check failed: the turn is discarded (criterion 14). */
   stop?: boolean;
 }

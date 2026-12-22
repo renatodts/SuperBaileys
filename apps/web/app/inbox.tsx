@@ -21,10 +21,10 @@ import {
 import { resolveChoice } from '../lib/bots';
 import { ApiError, api, uploadFile } from '../lib/client';
 import {
-  COMPOSER_LABEL,
   ContentId,
   composerAction,
   composerDisabled,
+  composerLabels,
   keepIdAfter,
   type RecorderState,
   restoreText,
@@ -36,7 +36,7 @@ import {
   botSayLabel,
   botStoppedText,
   conversationLabel,
-  DELIVERY_LABEL,
+  deliveryLabels,
   errorText,
   eventText,
   fileSize,
@@ -44,10 +44,10 @@ import {
   mediaFetchText,
   mediaStateText,
   REEVALUATED,
-  STATUS_LABEL,
+  statusLabels,
   timeLabel,
   UPLOAD_MAX_BYTES,
-  VIEWS,
+  views,
 } from '../lib/format';
 import {
   encodeMentions,
@@ -61,6 +61,7 @@ import {
   participantsLabel,
   picksIn,
 } from '../lib/groups';
+import type { Translate } from '../lib/i18n';
 import {
   type Draft,
   inFront,
@@ -88,14 +89,15 @@ import {
   slashSend,
 } from '../lib/quick-replies';
 import {
-  MARK_READ_HINT,
-  MARK_READ_LABEL,
-  MARK_READ_LABEL_ELSEWHERE,
-  MARK_READ_SAVE_ERROR,
   markReadApplies,
+  markReadHint,
+  markReadLabel,
+  markReadLabelElsewhere,
+  markReadSaveError,
   READ_RETRY_PAUSE_MS,
   shouldCallRead,
 } from '../lib/read-receipts';
+import { previewLine } from '../lib/server-text';
 import {
   ariaKeys,
   canSwitchConversation,
@@ -129,6 +131,7 @@ import { ContactPanel } from './contacts/panel';
 import { photoSrc, usePhotoCheck } from './contacts/photo';
 import { useTags } from './contacts/tags';
 import { GroupPanel } from './group-panel';
+import { useT } from './i18n';
 import { dialogOpen, placeOf, ShortcutsDialog, Tip } from './keys';
 import { useOwnTyping } from './own-typing';
 import { usePhone } from './phone';
@@ -147,15 +150,16 @@ type ChatHandle = {
 };
 
 /** The primary button's tooltip in each of its actions (criterion 10). */
-const PRIMARY_TIP = {
-  record: { label: 'Gravar áudio', shortcut: 'record' },
-  send: { label: 'Enviar', shortcut: 'send' },
-  'send-voice': { label: 'Enviar áudio', shortcut: 'send-voice' },
-  note: { label: 'Salvar nota', shortcut: 'send' },
-} as const;
+const primaryTip = (tr: Translate) =>
+  ({
+    record: { label: tr('inbox.recordAudio'), shortcut: 'record' },
+    send: { label: tr('common.send'), shortcut: 'send' },
+    'send-voice': { label: tr('inbox.sendAudio'), shortcut: 'send-voice' },
+    note: { label: tr('inbox.saveNote'), shortcut: 'send' },
+  }) as const;
 
 /** The requests of a batch of files (59-inbox-media-v2 criteria 13-15). */
-const outboxDeps: OutboxDeps<TimelineItem> = {
+const outboxDeps = (tr: Translate): OutboxDeps<TimelineItem> => ({
   upload: (conversationId, file, send) =>
     uploadFile(`/conversations/${conversationId}/media`, file, {
       kind: send.as,
@@ -179,9 +183,9 @@ const outboxDeps: OutboxDeps<TimelineItem> = {
     }),
   explain: (err) =>
     err instanceof ApiError
-      ? errorText(err.code, err.body.ownerName as string | undefined)
-      : errorText(undefined),
-};
+      ? errorText(tr, err.code, err.body.ownerName as string | undefined)
+      : errorText(tr, undefined),
+});
 const NO_DRAFTS: Draft<TimelineItem>[] = [];
 
 type Detail = ConversationItem & {
@@ -193,6 +197,7 @@ type Detail = ConversationItem & {
 };
 
 export function Inbox({ me }: { me: Me }) {
+  const tr = useT();
   const [view, setView] = useState<InboxView>('all');
   const [companyId, setCompanyId] = useState('');
   const [items, setItems] = useState<ConversationItem[] | null>(null);
@@ -219,7 +224,7 @@ export function Inbox({ me }: { me: Me }) {
   const chatRef = useRef<ChatHandle | null>(null);
   // Files attached and being sent, per conversation: above the open one, so a batch goes on when
   // the person opens another (59-inbox-media-v2 criterion 21).
-  const [outbox] = useState(() => new Outbox<TimelineItem>(outboxDeps));
+  const [outbox] = useState(() => new Outbox<TimelineItem>(outboxDeps(tr)));
   const drafts = useSyncExternalStore(outbox.subscribe, outbox.list, () => NO_DRAFTS);
   const stopped = drafts.filter((d) => d.unseen && d.id !== selected);
   useEffect(() => {
@@ -412,20 +417,18 @@ export function Inbox({ me }: { me: Me }) {
       <NumbersBanner numbers={numbers} />
       {stopped.map((d) => (
         <div className="banner" role="alert" key={d.id}>
-          <span>
-            Nem tudo foi enviado para {d.name}. {d.error}
-          </span>
+          <span>{tr('inbox.notEverythingWasSentToD', { d: d.name, error: d.error })}</span>
           <button type="button" onClick={() => setSelected(d.id)}>
-            Abrir conversa
+            {tr('inbox.openConversation')}
           </button>
         </div>
       ))}
       <div className={`inbox${selected ? ' has-chat' : ''}`}>
-        <section className="list" aria-label="Conversas">
+        <section className="list" aria-label={tr('common.conversations')}>
           <div className="filters">
-            <h1>Conversas</h1>
-            <nav className="tabs" aria-label="Visão">
-              {VIEWS.map((v) => (
+            <h1>{tr('common.conversations')}</h1>
+            <nav className="tabs" aria-label={tr('inbox.view')}>
+              {views(tr).map((v) => (
                 <button
                   key={v.id}
                   type="button"
@@ -438,11 +441,11 @@ export function Inbox({ me }: { me: Me }) {
             </nav>
             {me.companies.length > 1 && (
               <select
-                aria-label="Empresa"
+                aria-label={tr('common.company')}
                 value={companyId}
                 onChange={(e) => setCompanyId(e.target.value)}
               >
-                <option value="">Todas as empresas</option>
+                <option value="">{tr('inbox.allCompanies')}</option>
                 {me.companies.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -451,10 +454,14 @@ export function Inbox({ me }: { me: Me }) {
               </select>
             )}
             {offered.length > 0 && (
-              <select aria-label="Fila" value={queue} onChange={(e) => setQueue(e.target.value)}>
-                <option value="">Todas as filas</option>
-                <option value="mine">Minhas filas</option>
-                <option value="none">Sem fila</option>
+              <select
+                aria-label={tr('common.queue')}
+                value={queue}
+                onChange={(e) => setQueue(e.target.value)}
+              >
+                <option value="">{tr('inbox.allQueues')}</option>
+                <option value="mine">{tr('inbox.myQueues')}</option>
+                <option value="none">{tr('inbox.noQueue')}</option>
                 {offered.map((q) => (
                   <option key={q.id} value={q.id}>
                     {queueLabel(q, offered, me.companies)}
@@ -464,11 +471,11 @@ export function Inbox({ me }: { me: Me }) {
             )}
             {view !== 'groups' && tags && tags.length > 0 && (
               <select
-                aria-label="Etiqueta"
+                aria-label={tr('common.tag')}
                 value={tagId}
                 onChange={(e) => setTagId(e.target.value)}
               >
-                <option value="">Todas as etiquetas</option>
+                <option value="">{tr('inbox.allTags')}</option>
                 {tags.map((t) => (
                   <option key={t.id} value={t.id}>
                     {queueLabel(t, tags, me.companies)}
@@ -479,31 +486,31 @@ export function Inbox({ me }: { me: Me }) {
             {receivesByTurns(queues) && (
               <div className="receiving">
                 <Switch
-                  label="Receber conversas"
+                  label={tr('inbox.receiveConversations')}
                   checked={receiving}
                   busy={savingReceiving}
                   onChange={(on) => void toggleReceiving(on)}
                 />
                 <p className="muted" role="status">
                   {receivingError
-                    ? 'Não foi possível salvar. Tente de novo.'
-                    : fullText(queues, receiving)}
+                    ? tr('common.couldntSaveTryAgain')
+                    : fullText(tr, queues, receiving)}
                 </p>
               </div>
             )}
           </div>
           {noAccess ? (
-            <p className="empty">Sem acesso a nenhuma empresa.</p>
+            <p className="empty">{tr('inbox.noAccessToAnyCompany')}</p>
           ) : listError ? (
             <div className="empty">
-              <p>Não foi possível carregar as conversas.</p>
+              <p>{tr('inbox.couldntLoadTheConversations')}</p>
               <button type="button" onClick={() => void loadList()}>
-                Tentar de novo
+                {tr('common.tryAgain')}
               </button>
             </div>
           ) : items === null ? (
             <p className="empty" aria-busy="true">
-              Carregando conversas…
+              {tr('inbox.loadingConversations')}
             </p>
           ) : items.length === 0 ? (
             <div className="empty" role="status">
@@ -511,19 +518,19 @@ export function Inbox({ me }: { me: Me }) {
               <strong>
                 {
                   {
-                    mine: 'Você não tem conversas em atendimento',
-                    waiting: 'Ninguém aguardando',
-                    all: 'Nenhuma conversa por aqui',
-                    resolved: 'Nenhuma conversa resolvida',
-                    groups: 'Nenhum grupo por aqui',
+                    mine: tr('inbox.youHaveNoConversationsInService'),
+                    waiting: tr('inbox.nobodyWaiting'),
+                    all: tr('inbox.noConversationsHere'),
+                    resolved: tr('inbox.noResolvedConversations'),
+                    groups: tr('inbox.noGroupsHere'),
                   }[view]
                 }
               </strong>
               {view === 'all' && !companyId && !queue && !tag ? (
                 numbers?.length === 0 ? (
-                  <a href="/numbers">Ver números de WhatsApp</a>
+                  <a href="/numbers">{tr('inbox.seeWhatsappNumbers')}</a>
                 ) : (
-                  <span>Novas conversas aparecerão aqui.</span>
+                  <span>{tr('inbox.newConversationsWillShowUpHere')}</span>
                 )
               ) : (
                 <button
@@ -535,7 +542,7 @@ export function Inbox({ me }: { me: Me }) {
                     setTagId('');
                   }}
                 >
-                  Ver todas as conversas
+                  {tr('inbox.seeAllConversations')}
                 </button>
               )}
             </div>
@@ -549,22 +556,25 @@ export function Inbox({ me }: { me: Me }) {
                     aria-current={c.id === selected}
                     onClick={() => setSelected(c.id)}
                   >
-                    <ContactAvatar name={conversationLabel(c)} photo={photoSrc(c.contact)} />
+                    <ContactAvatar name={conversationLabel(tr, c)} photo={photoSrc(c.contact)} />
                     <span className="row1">
                       <span className="name">
-                        {conversationLabel(c)}
-                        {c.group && <span className="group-badge">Grupo</span>}
+                        {conversationLabel(tr, c)}
+                        {c.group && <span className="group-badge">{tr('common.group')}</span>}
                       </span>
-                      <span className="time">{timeLabel(c.lastMessageAt)}</span>
+                      <span className="time">{timeLabel(tr, c.lastMessageAt)}</span>
                     </span>
-                    <span className="preview">{c.preview ?? ''}</span>
+                    <span className="preview">{previewLine(tr, c.preview ?? '')}</span>
                     <span className="meta">
                       <span className="tag">{c.company.name}</span>
                       <span>{c.number.label}</span>
                       {c.queue && <span>· {c.queue.name}</span>}
-                      <span>· {c.owner.name ?? STATUS_LABEL[c.status]}</span>
+                      <span>· {c.owner.name ?? statusLabels(tr)[c.status]}</span>
                       {c.unreadCount > 0 && (
-                        <span className="unread" title={`${c.unreadCount} não lidas`}>
+                        <span
+                          className="unread"
+                          title={tr('inbox.unreadcountUnread', { unreadCount: c.unreadCount })}
+                        >
                           {c.unreadCount}
                         </span>
                       )}
@@ -575,7 +585,7 @@ export function Inbox({ me }: { me: Me }) {
               {nextCursor && (
                 <li className="empty">
                   <button type="button" onClick={() => void loadMore()}>
-                    Carregar mais
+                    {tr('common.loadMore')}
                   </button>
                 </li>
               )}
@@ -604,11 +614,15 @@ export function Inbox({ me }: { me: Me }) {
           <section className="chat placeholder">
             <QuietScene />
             <div className="welcome">
-              <h2>{items?.length === 0 ? 'Atendimento pelo WhatsApp' : 'Escolha uma conversa'}</h2>
+              <h2>
+                {items?.length === 0
+                  ? tr('inbox.whatsappService')
+                  : tr('inbox.chooseAConversation')}
+              </h2>
               <p>
                 {items?.length === 0
-                  ? 'Abra uma conversa para responder ao cliente, deixar notas internas ou transferir o atendimento.'
-                  : 'Selecione um contato na lista para ver o histórico e continuar o atendimento.'}
+                  ? tr('inbox.openAConversationToAnswerThe')
+                  : tr('inbox.selectAContactInTheList')}
               </p>
             </div>
           </section>
@@ -651,6 +665,7 @@ function Chat({
   onBack: () => void;
   onChanged: () => void;
 }) {
+  const tr = useT();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [messages, setMessages] = useState<TimelineItem[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -774,10 +789,10 @@ function Chat({
           onMoved(to, written.current.text, written.current.noteMode);
           return;
         }
-        setError(err instanceof ApiError ? errorText(err.code) : errorText(undefined));
+        setError(err instanceof ApiError ? errorText(tr, err.code) : errorText(tr, undefined));
       }
     },
-    [id, onMoved, outbox],
+    [id, onMoved, outbox, tr],
   );
 
   // The tab becoming visible again counts as reading (criterion 16).
@@ -799,7 +814,7 @@ function Chat({
       await api('/me/preferences', { method: 'PATCH', body: { markReadOnWhatsApp: on } });
     } catch {
       onMarkReadChange(!on);
-      setError(MARK_READ_SAVE_ERROR);
+      setError(markReadSaveError(tr));
       return;
     } finally {
       setSavingMarkRead(false);
@@ -851,7 +866,7 @@ function Chat({
         if (el) el.scrollTop += el.scrollHeight - height;
       });
     } catch (err) {
-      setError(err instanceof ApiError ? errorText(err.code) : errorText(undefined));
+      setError(err instanceof ApiError ? errorText(tr, err.code) : errorText(tr, undefined));
     } finally {
       loadingOlder.current = false;
     }
@@ -868,7 +883,7 @@ function Chat({
       historyState.current = r.history.state;
       setDetail((d) => (d ? { ...d, history: r.history } : d));
     } catch (err) {
-      setError(err instanceof ApiError ? errorText(err.code) : errorText(undefined));
+      setError(err instanceof ApiError ? errorText(tr, err.code) : errorText(tr, undefined));
     }
   }
 
@@ -900,8 +915,8 @@ function Chat({
       return true;
     } catch (err) {
       if (err instanceof ApiError)
-        setError(errorText(err.code, err.body.ownerName as string | undefined));
-      else setError(errorText(undefined));
+        setError(errorText(tr, err.code, err.body.ownerName as string | undefined));
+      else setError(errorText(tr, undefined));
       return false;
     } finally {
       setBusy(false);
@@ -925,7 +940,7 @@ function Chat({
       await api('/me/preferences', { method: 'PATCH', body: { botOnResolve: v } });
       onBotPrefChange(v);
     } catch {
-      setError('Não foi possível salvar a escolha.');
+      setError(tr('inbox.theChoiceCouldntBeSaved'));
     }
   }
 
@@ -937,7 +952,7 @@ function Chat({
         : [];
       setTransferring({ people, queues: moveTo });
     } catch (err) {
-      setError(errorText(err instanceof ApiError ? err.code : undefined));
+      setError(errorText(tr, err instanceof ApiError ? err.code : undefined));
     }
   }
 
@@ -1007,9 +1022,9 @@ function Chat({
   /** Adds files that were picked, pasted or dropped, or says why not (criteria 12, 17, 18). */
   function attach(list: File[], folders = 0) {
     if (!detail || (!list.length && !folders)) return;
-    const block = attachBlock({
+    const block = attachBlock(tr, {
       noteMode,
-      canReply: detail.canAct.reply && !groupBlock(detail.group ?? null),
+      canReply: detail.canAct.reply && !groupBlock(tr, detail.group ?? null),
       recording: recorder !== 'idle',
       sending: busy || !!outbox.get(id)?.sending,
       dialog: dialogOpen(),
@@ -1019,8 +1034,8 @@ function Chat({
       return;
     }
     setError(null);
-    const r = acceptFiles(outbox.get(id)?.files.length ?? 0, list, folders);
-    outbox.add(id, conversationLabel(detail), r.files, r.message);
+    const r = acceptFiles(tr, outbox.get(id)?.files.length ?? 0, list, folders);
+    outbox.add(id, conversationLabel(tr, detail), r.files, r.message);
     focusBox();
   }
 
@@ -1069,7 +1084,7 @@ function Chat({
       ok = true;
     } catch (err) {
       sendIds.current.fileDone(blob, keepIdAfter(err));
-      setError(outboxDeps.explain(err));
+      setError(outboxDeps(tr).explain(err));
     } finally {
       // the composer is free once the api answered, not after the refresh (31-enter-race 3)
       sending.current = false;
@@ -1089,12 +1104,12 @@ function Chat({
   useEffect(() => {
     const v = new VoiceSession(browserVoiceDeps(), {
       onChange: setRecorder,
-      onError: setError,
+      onError: (unavailable) => setError(unavailable ? tr('inbox.microphoneUnavailable') : null),
       onSend: (blob, to) => sendVoice.current(blob, to),
     });
     voice.current = v;
     return () => v.dispose();
-  }, []);
+  }, [tr]);
   useEffect(() => {
     if (recorder !== 'recording') {
       setSeconds(0);
@@ -1112,7 +1127,7 @@ function Chat({
     recorder,
   });
   // Replies blocked in a group the number left or where only admins write; notes stay (20, 34).
-  const blocked = groupBlock(detail?.group ?? null);
+  const blocked = groupBlock(tr, detail?.group ?? null);
   const primaryDisabled = composerDisabled({
     action,
     busy: busy || running,
@@ -1179,7 +1194,7 @@ function Chat({
       await refresh();
       return null;
     } catch (err) {
-      return transcriptionErrorText(err instanceof ApiError ? err.code : undefined);
+      return transcriptionErrorText(tr, err instanceof ApiError ? err.code : undefined);
     }
   }
 
@@ -1190,7 +1205,7 @@ function Chat({
       await api(`/messages/${messageId}/media/fetch`, { method: 'POST' });
       await refresh();
     } catch (err) {
-      setError(errorText(err instanceof ApiError ? err.code : undefined));
+      setError(errorText(tr, err instanceof ApiError ? err.code : undefined));
     }
   }
 
@@ -1252,7 +1267,7 @@ function Chat({
       setReplyTo(null);
       setError(null);
     });
-    void outbox.start(id, conversationLabel(detail), { caption, own, quote });
+    void outbox.start(id, conversationLabel(tr, detail), { caption, own, quote });
     focusBox('if-allowed');
   }
 
@@ -1302,8 +1317,8 @@ function Chat({
       if (keep) failedText.current = posted;
       setError(
         err instanceof ApiError
-          ? errorText(err.code, err.body.ownerName as string | undefined)
-          : errorText(undefined),
+          ? errorText(tr, err.code, err.body.ownerName as string | undefined)
+          : errorText(tr, undefined),
       );
     } finally {
       // the composer is free once the api answered, not after the refresh (31-enter-race 3)
@@ -1329,7 +1344,7 @@ function Chat({
   // the customer sees "typing…" while a message is written here (AD-078)
   const ownTyping = useOwnTyping(id, typesToCustomer(text, noteMode, boxDisabled));
   const options: MentionOption[] =
-    mention && isGroup && !noteMode ? mentionOptions(people, mention.query) : [];
+    mention && isGroup && !noteMode ? mentionOptions(tr, people, mention.query) : [];
   // Quick replies (57-inbox-replies criteria 6-9): the list `/` opens, or the button's own.
   const quick = useQuickReplies(detail?.company.id);
   const [quickIndex, setQuickIndex] = useState(0);
@@ -1352,7 +1367,7 @@ function Chat({
     });
     const next = insertReply(text, caret, filled);
     if (!next) {
-      setError('A mensagem passaria de 4096 caracteres. Encurte o texto antes.');
+      setError(tr('inbox.theMessageWouldGoOver4096'));
       return;
     }
     flushSync(() => {
@@ -1442,37 +1457,36 @@ function Chat({
   }, []);
   const actions = (() => {
     if (!detail || !can) return [];
-    const list: { label: string; run: () => void; primary?: boolean }[] = [];
+    const list: { label: string; run: () => void; primary?: boolean; resolves?: boolean }[] = [];
     if (can.take) {
       list.push({
-        label: detail.status === 'resolved' ? 'Reabrir' : 'Assumir',
+        label: detail.status === 'resolved' ? tr('inbox.reopen') : tr('inbox.take'),
         run: () => void act('take'),
         primary: true,
       });
     }
     if (can.transfer || moveTo.length > 0)
-      list.push({ label: 'Transferir', run: () => void openTransfer() });
-    if (can.release) list.push({ label: 'Devolver', run: () => void act('release') });
-    if (can.resolve) list.push({ label: 'Resolver', run: resolve });
+      list.push({ label: tr('inbox.transfer'), run: () => void openTransfer() });
+    if (can.release) list.push({ label: tr('inbox.return'), run: () => void act('release') });
+    if (can.resolve) list.push({ label: tr('inbox.resolve'), run: resolve, resolves: true });
     return list;
   })();
 
   // 48-screen-layout criterion 21: on a phone the header keeps today's primary action and puts
   // every other one, in today's order, and "Marcar como lida" in "Mais opções".
-  const phonePrimary =
-    actions.find((a) => a.primary) ?? actions.find((a) => a.label === 'Resolver');
+  const phonePrimary = actions.find((a) => a.primary) ?? actions.find((a) => a.resolves);
   const phoneMenu: MenuItem[] = [];
   if (detail?.contact) {
     phoneMenu.push({
       id: 'deals',
-      label: dealsCount ? `Negócios: ${dealsCount} abertos` : 'Negócios',
+      label: dealsCount ? tr('inbox.dealsDealscountOpen', { dealsCount }) : tr('common.deals'),
       onSelect: () => setDealsOpen(true),
     });
   }
   if (detail) {
     phoneMenu.push({
       id: 'panel',
-      label: detail.group ? 'Grupo' : 'Contato',
+      label: detail.group ? tr('common.group') : tr('common.contact'),
       onSelect: () => setPanel((v) => !v),
     });
   }
@@ -1485,7 +1499,7 @@ function Chat({
   if (detail) {
     phoneMenu.push({
       id: 'mark-read',
-      label: markReadHere ? MARK_READ_LABEL : MARK_READ_LABEL_ELSEWHERE,
+      label: markReadHere ? markReadLabel(tr) : markReadLabelElsewhere(tr),
       checked: markRead,
       disabled: savingMarkRead,
       onSelect: () => void toggleMarkRead(!markRead),
@@ -1496,25 +1510,33 @@ function Chat({
     return (
       <section className="chat placeholder" aria-busy={!error}>
         <button type="button" className="back" onClick={onBack}>
-          Voltar às conversas
+          {tr('inbox.backToConversations')}
         </button>
-        <p>{error ?? 'Carregando…'}</p>
+        <p>{error ?? tr('common.loading')}</p>
       </section>
     );
   }
 
   const ownerLine =
     detail.status === 'open'
-      ? `Em atendimento por ${detail.owner.id === me.user.id ? 'você' : (detail.owner.name ?? 'alguém')}`
-      : STATUS_LABEL[detail.status];
+      ? tr('inbox.inServiceWithValue', {
+          value:
+            detail.owner.id === me.user.id
+              ? tr('inbox.you')
+              : (detail.owner.name ?? tr('inbox.someone')),
+        })
+      : statusLabels(tr)[detail.status];
 
-  const typing = typingText(presence.typing);
-  const viewing = viewersText(presence.viewers.map((v) => v.name));
+  const typing = typingText(tr, presence.typing);
+  const viewing = viewersText(
+    tr,
+    presence.viewers.map((v) => v.name),
+  );
 
   return (
     <section
       className="chat"
-      aria-label="Conversa"
+      aria-label={tr('common.conversation')}
       onDragEnter={dragOver}
       onDragOver={dragOver}
       onDragLeave={dragLeave}
@@ -1523,24 +1545,24 @@ function Chat({
       {dragging && (
         <div className="drop-here" aria-hidden="true">
           <Icon name="attach" size={28} />
-          <strong>Solte para anexar</strong>
+          <strong>{tr('inbox.dropToAttach')}</strong>
         </div>
       )}
       <header>
         <button type="button" className="back" onClick={onBack}>
           <Icon name="back" />
-          <span className="sr">Conversas</span>
+          <span className="sr">{tr('common.conversations')}</span>
         </button>
-        <ContactAvatar name={conversationLabel(detail)} photo={photoSrc(detail.contact)} />
+        <ContactAvatar name={conversationLabel(tr, detail)} photo={photoSrc(detail.contact)} />
         <div className="contact">
           <h2>
-            {conversationLabel(detail)}{' '}
+            {conversationLabel(tr, detail)}{' '}
             {detail.group ? (
-              <span className="group-badge">Grupo</span>
+              <span className="group-badge">{tr('common.group')}</span>
             ) : (
               detail.contact && (
                 <a className="contact-link" href={`/contacts/${detail.contact.id}`}>
-                  Ver contato
+                  {tr('inbox.seeContact')}
                 </a>
               )
             )}
@@ -1548,10 +1570,10 @@ function Chat({
           <div className="sub">
             {typing ? <span className="typing">{typing}</span> : null}
             {typing ? ' · ' : ''}
-            {detail.group ? `${participantsLabel(detail.group.size)} · ` : ''}
+            {detail.group ? `${participantsLabel(tr, detail.group.size)} · ` : ''}
             {detail.contact?.phone ? `+${detail.contact.phone} · ` : ''}
             {detail.company.name} · {detail.number.label}
-            {detail.queue ? ` · Fila ${detail.queue.name}` : ''}{' '}
+            {detail.queue ? tr('inbox.queueQueue', { queue: detail.queue.name }) : ''}{' '}
             <span className="owner">{ownerLine}</span>
           </div>
           <div className="viewers" role="status">
@@ -1567,11 +1589,11 @@ function Chat({
                 disabled={busy}
                 onClick={phonePrimary.run}
               >
-                {phonePrimary.label === 'Resolver' && <Icon name="tick" size={16} />}
+                {phonePrimary.resolves && <Icon name="tick" size={16} />}
                 {phonePrimary.label}
               </button>
             )}
-            <Menu label="Mais opções" items={phoneMenu} />
+            <Menu label={tr('inbox.moreOptions')} items={phoneMenu} />
             {detail.contact && (
               <ChatDeals
                 userId={me.user.id}
@@ -1586,17 +1608,17 @@ function Chat({
           </div>
         ) : (
           <div className="actions">
-            <Tip label={MARK_READ_HINT} off={markReadHere}>
+            <Tip label={markReadHint(tr)} off={markReadHere}>
               <Switch
                 className="mark-read"
-                label={MARK_READ_LABEL}
+                label={markReadLabel(tr)}
                 checked={markRead}
                 busy={savingMarkRead}
                 onChange={(next) => void toggleMarkRead(next)}
                 {...(markReadHere ? {} : { describedBy: 'mark-read-hint' })}
               />
               <span id="mark-read-hint" hidden>
-                {MARK_READ_HINT}
+                {markReadHint(tr)}
               </span>
             </Tip>
             {detail.contact && (
@@ -1614,7 +1636,7 @@ function Chat({
               className={panel ? 'pressed' : undefined}
             >
               <Icon name="contacts" size={16} />
-              {detail.group ? 'Grupo' : 'Contato'}
+              {detail.group ? tr('common.group') : tr('common.contact')}
             </button>
             {actions.map((a) => (
               <button
@@ -1624,7 +1646,7 @@ function Chat({
                 disabled={busy}
                 onClick={a.run}
               >
-                {a.label === 'Resolver' && <Icon name="tick" size={16} />}
+                {a.resolves && <Icon name="tick" size={16} />}
                 {a.label}
               </button>
             ))}
@@ -1654,7 +1676,7 @@ function Chat({
       <div className="timeline" ref={attachTimeline} onScroll={onTimelineScroll}>
         {hasMore ? (
           <button type="button" onClick={() => void loadOlder()} style={{ alignSelf: 'center' }}>
-            Mensagens anteriores
+            {tr('inbox.earlierMessages')}
           </button>
         ) : (
           detail.history && (
@@ -1686,7 +1708,7 @@ function Chat({
       <div className={`composer${noteMode ? ' note-mode' : ''}`}>
         {ownTyping.shown && !noteMode && (
           <p className="own-typing" aria-live="polite">
-            O cliente vê "digitando…"
+            {tr('inbox.theCustomerSeesTyping')}
           </p>
         )}
         {(error || draft?.error) && (
@@ -1696,8 +1718,10 @@ function Chat({
         )}
         {replyTo && !noteMode && (
           <div className="replying">
-            <span>Respondendo: {replyTo.text ?? kindLabel(replyTo) ?? ''}</span>
-            <Tip label="Cancelar resposta" shortcut="cancel-reply">
+            <span>
+              {tr('inbox.replyingToText', { text: replyTo.text ?? kindLabel(tr, replyTo) ?? '' })}
+            </span>
+            <Tip label={tr('inbox.cancelReply')} shortcut="cancel-reply">
               <button
                 type="button"
                 className="link"
@@ -1707,7 +1731,7 @@ function Chat({
                   focusBox();
                 }}
               >
-                cancelar
+                {tr('inbox.cancel')}
               </button>
             </Tip>
           </div>
@@ -1718,7 +1742,12 @@ function Chat({
           </p>
         )}
         {options.length > 0 && (
-          <div id="mention-list" className="mention-list" role="listbox" aria-label="Mencionar">
+          <div
+            id="mention-list"
+            className="mention-list"
+            role="listbox"
+            aria-label={tr('inbox.mention')}
+          >
             {options.map((o, i) => (
               <div
                 key={o.kind === 'all' ? 'all' : o.jid}
@@ -1732,7 +1761,7 @@ function Chat({
               >
                 <strong>{o.label}</strong>
                 {o.kind === 'all' ? (
-                  <span className="muted"> mencionar todos do grupo</span>
+                  <span className="muted"> {tr('inbox.mentionEveryoneInTheGroup')}</span>
                 ) : (
                   o.phone && o.phone !== o.label && <span className="muted"> {o.phone}</span>
                 )}
@@ -1765,16 +1794,16 @@ function Chat({
         )}
         <textarea
           ref={box}
-          title="Enter para enviar, Shift + Enter para uma nova linha"
-          aria-label={noteMode ? 'Nota interna' : 'Mensagem'}
+          title={tr('inbox.enterToSendShiftEnterFor')}
+          aria-label={noteMode ? tr('inbox.internalNote') : tr('inbox.message')}
           placeholder={
             noteMode
-              ? 'Nota interna: só a equipe vê'
+              ? tr('inbox.internalNoteOnlyTheTeamSees')
               : blocked
-                ? `${blocked}. Você pode deixar uma nota interna.`
+                ? tr('inbox.blockedYouCanLeaveAnInternal', { blocked })
                 : can?.reply
-                  ? 'Escreva uma mensagem…'
-                  : 'Outra pessoa está atendendo. Você pode deixar uma nota interna.'
+                  ? tr('inbox.writeAMessage')
+                  : tr('inbox.someoneElseIsHandlingThisYou')
           }
           value={text}
           maxLength={4096}
@@ -1849,7 +1878,7 @@ function Chat({
         />
         {batch && (
           <p className="batch" role="status">
-            {batchText(batch)}
+            {batchText(tr, batch)}
           </p>
         )}
         {files.length > 0 && !noteMode && (
@@ -1875,7 +1904,7 @@ function Chat({
                 type="file"
                 hidden
                 multiple
-                aria-label="Arquivos"
+                aria-label={tr('inbox.files')}
                 onChange={(e) => {
                   const picks = Array.from(e.target.files ?? []);
                   // the same file may be picked again after it was removed
@@ -1883,10 +1912,10 @@ function Chat({
                   attach(picks);
                 }}
               />
-              <Tip label="Anexar arquivo" shortcut="attach">
+              <Tip label={tr('inbox.attachFile')} shortcut="attach">
                 <button
                   type="button"
-                  aria-label="Anexar arquivo"
+                  aria-label={tr('inbox.attachFile')}
                   aria-keyshortcuts={ariaKeys('attach')}
                   disabled={!mayAttach}
                   onClick={() => fileInput.current?.click()}
@@ -1894,10 +1923,10 @@ function Chat({
                   <Icon name="attach" />
                 </button>
               </Tip>
-              <Tip label="Enquete">
+              <Tip label={tr('inbox.poll')}>
                 <button
                   type="button"
-                  aria-label="Enquete"
+                  aria-label={tr('inbox.poll')}
                   aria-haspopup="dialog"
                   disabled={!mayAttach}
                   onClick={() => setPolling(true)}
@@ -1905,10 +1934,10 @@ function Chat({
                   <Icon name="poll" />
                 </button>
               </Tip>
-              <Tip label="Respostas rápidas: digite / na mensagem">
+              <Tip label={tr('inbox.quickRepliesTypeInTheMessage')}>
                 <button
                   type="button"
-                  aria-label="Respostas rápidas"
+                  aria-label={tr('inbox.quickReplies')}
                   aria-expanded={picker}
                   disabled={boxDisabled}
                   onClick={() => {
@@ -1930,20 +1959,23 @@ function Chat({
             <span className="recording" role="status">
               <span className="dot" aria-hidden="true" />{' '}
               {recorder === 'starting'
-                ? 'Abrindo o microfone…'
-                : `Gravando ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}
-              <Tip label="Cancelar gravação" shortcut="cancel-recording">
+                ? tr('inbox.openingTheMicrophone')
+                : tr('inbox.recordingFloorPadstart', {
+                    floor: Math.floor(seconds / 60),
+                    padStart: String(seconds % 60).padStart(2, '0'),
+                  })}
+              <Tip label={tr('inbox.cancelRecording')} shortcut="cancel-recording">
                 <button
                   type="button"
                   aria-keyshortcuts={ariaKeys('cancel-recording')}
                   onClick={() => voice.current?.finish(false)}
                 >
-                  Cancelar
+                  {tr('common.cancel')}
                 </button>
               </Tip>
             </span>
           ) : (
-            <Tip label="Nota interna: só a equipe vê">
+            <Tip label={tr('inbox.internalNoteOnlyTheTeamSees')}>
               <button
                 type="button"
                 className="note-toggle"
@@ -1954,16 +1986,17 @@ function Chat({
                 }}
               >
                 <Icon name="note" size={16} />
-                Nota interna
+
+                {tr('inbox.internalNote')}
               </button>
             </Tip>
           )}
           <span className="spacer" />
-          <Tip label="Atalhos de teclado" shortcut="help">
+          <Tip label={tr('inbox.keyboardShortcuts')} shortcut="help">
             <button
               type="button"
               className="keys-button"
-              aria-label="Atalhos de teclado"
+              aria-label={tr('inbox.keyboardShortcuts')}
               aria-keyshortcuts={ariaKeys('help')}
               aria-haspopup="dialog"
               onClick={onShowShortcuts}
@@ -1971,19 +2004,19 @@ function Chat({
               <Icon name="keyboard" />
             </button>
           </Tip>
-          <Tip label={PRIMARY_TIP[action].label} shortcut={PRIMARY_TIP[action].shortcut}>
+          <Tip label={primaryTip(tr)[action].label} shortcut={primaryTip(tr)[action].shortcut}>
             <button
               ref={primaryButton}
               type="button"
               className={`primary${action === 'record' ? ' mic' : ''}`}
               disabled={primaryDisabled}
-              aria-label={action === 'record' ? 'Gravar áudio' : undefined}
-              aria-keyshortcuts={ariaKeys(PRIMARY_TIP[action].shortcut)}
+              aria-label={action === 'record' ? tr('inbox.recordAudio') : undefined}
+              aria-keyshortcuts={ariaKeys(primaryTip(tr)[action].shortcut)}
               onClick={primary}
             >
               {action !== 'record' && (
                 <span className={action === 'send' ? 'send-label' : undefined}>
-                  {COMPOSER_LABEL[action]}
+                  {composerLabels(tr)[action]}
                 </span>
               )}
               <Icon
@@ -2016,8 +2049,8 @@ function Chat({
         />
       )}
       {transferring && (
-        <Modal label="Transferir conversa" onClose={() => setTransferring(null)}>
-          {transferring.queues.length > 0 && <strong>Transferir para a fila</strong>}
+        <Modal label={tr('inbox.transferConversation')} onClose={() => setTransferring(null)}>
+          {transferring.queues.length > 0 && <strong>{tr('inbox.transferToTheQueue')}</strong>}
           {transferring.queues.map((q) => (
             <button
               key={q.id}
@@ -2032,7 +2065,9 @@ function Chat({
           ))}
           {can?.transfer && (
             <strong>
-              {transferring.queues.length > 0 ? 'Transferir para a pessoa' : 'Transferir para'}
+              {transferring.queues.length > 0
+                ? tr('inbox.transferToPerson')
+                : tr('inbox.transferTo')}
             </strong>
           )}
           {transferring.people
@@ -2050,7 +2085,7 @@ function Chat({
               </button>
             ))}
           <button type="button" onClick={() => setTransferring(null)}>
-            Cancelar
+            {tr('common.cancel')}
           </button>
         </Modal>
       )}
@@ -2073,7 +2108,8 @@ export function Bubble({
   /** 27-audio-transcription criterion 23: "Transcrever" / "Tentar de novo"; resolves to an error text or null. */
   onTranscribe?: (() => Promise<string | null>) | undefined;
 }) {
-  if (m.kind === 'event') return <div className="event">{eventText(m.event)}</div>;
+  const tr = useT();
+  if (m.kind === 'event') return <div className="event">{eventText(tr, m.event)}</div>;
   const aiNote = m.kind === 'note' && m.author.type === 'bot' && !!m.author.flow;
   const cls =
     m.kind === 'note'
@@ -2083,7 +2119,7 @@ export function Bubble({
       : m.direction === 'out'
         ? 'bubble out'
         : 'bubble';
-  const label = kindLabel(m);
+  const label = kindLabel(tr, m);
   return (
     <div
       className={`${cls}${m.callsBusiness ? ' calls-business' : ''}${
@@ -2093,35 +2129,40 @@ export function Bubble({
       {showSender && m.sender && <div className="sender">{m.sender.name}</div>}
       {m.kind === 'note' && (
         <div className="label">
-          Nota interna ·{' '}
+          {tr('inbox.internalNote2')}{' '}
           {aiNote
-            ? `${m.author.name ?? 'Bot'} · fluxo ${m.author.flow}`
+            ? tr('inbox.authorFlowFlow', {
+                author: m.author.name ?? tr('common.bot'),
+                flow: m.author.flow,
+              })
             : m.author.type === 'bot'
-              ? 'Bot'
+              ? tr('common.bot')
               : m.author.name}
         </div>
       )}
       {m.direction === 'out' && m.author.type === 'bot' && (
-        <div className="label">{m.author.name ? `Bot · ${m.author.name}` : 'Bot'}</div>
+        <div className="label">
+          {m.author.name ? tr('inbox.botAuthor', { author: m.author.name }) : tr('common.bot')}
+        </div>
       )}
       {m.direction === 'out' && m.author.type === 'phone' && (
-        <div className="label">Enviada pelo celular</div>
+        <div className="label">{tr('inbox.sentFromThePhone')}</div>
       )}
       {m.direction === 'out' && m.author.type === 'user' && m.author.name && (
         <div className="label">
           {m.author.name}
-          {m.signed && ' · assinada'}
+          {m.signed && tr('inbox.signed')}
         </div>
       )}
       {m.forwarded && !m.deletedAt && m.kind !== 'note' && m.kind !== 'event' && (
         <div className="forwarded">
           <Icon name={m.forwarded.many ? 'forwardMany' : 'forward'} size={14} />
-          {m.forwarded.many ? 'Encaminhada com frequência' : 'Encaminhada'}
+          {m.forwarded.many ? tr('inbox.forwardedManyTimes') : tr('inbox.forwarded')}
         </div>
       )}
-      {m.quoted && <div className="quote">{m.quoted.text ?? 'Mensagem apagada'}</div>}
+      {m.quoted && <div className="quote">{m.quoted.text ?? tr('inbox.deletedMessage')}</div>}
       {m.deletedAt ? (
-        <span className="deleted">Mensagem apagada</span>
+        <span className="deleted">{tr('inbox.deletedMessage')}</span>
       ) : (
         <>
           {label && !(m.media?.status === 'stored' && m.media.url && m.kind !== 'audio') && (
@@ -2151,22 +2192,22 @@ export function Bubble({
         </div>
       )}
       <div className="foot">
-        {m.editedAt && !m.deletedAt && <span>editada</span>}
-        <span>{timeLabel(m.createdAt)}</span>
+        {m.editedAt && !m.deletedAt && <span>{tr('inbox.edited')}</span>}
+        <span>{timeLabel(tr, m.createdAt)}</span>
         {m.botSay && m.status === 'pending' && <BotSayLine say={m.botSay} />}
         {m.status && m.direction === 'out' && !(m.botSay && m.status === 'pending') && (
           <span className={m.status === 'failed' ? 'failed' : undefined}>
             {m.status === 'failed' && m.failureReason && BOT_STOPPED_REASONS.has(m.failureReason)
-              ? botStoppedText(m.failureReason)
-              : DELIVERY_LABEL[m.status]}
+              ? botStoppedText(tr, m.failureReason)
+              : deliveryLabels(tr)[m.status]}
             {m.status === 'failed' && m.failureReason && !BOT_STOPPED_REASONS.has(m.failureReason)
               ? ` (${m.failureReason})`
               : ''}
           </span>
         )}
         {onReply && m.kind !== 'note' && !m.deletedAt && (
-          <Tip label="Responder">
-            <button type="button" className="link" aria-label="Responder" onClick={onReply}>
+          <Tip label={tr('inbox.reply')}>
+            <button type="button" className="link" aria-label={tr('inbox.reply')} onClick={onReply}>
               <Icon name="reply" size={15} />
             </button>
           </Tip>
@@ -2181,13 +2222,14 @@ export function Bubble({
  * (43-bot-typing criterion 14), ticking each second; once due, the usual pending label.
  */
 function BotSayLine({ say }: { say: { typingAt: string; dueAt: string } }) {
+  const tr = useT();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  const label = botSayLabel(say, now);
-  return <span className="bot-say">{label ?? DELIVERY_LABEL.pending}</span>;
+  const label = botSayLabel(tr, say, now);
+  return <span className="bot-say">{label ?? deliveryLabels(tr).pending}</span>;
 }
 
 /** Lines of a transcript shown before "Ver mais" (criterion 5). */
@@ -2201,6 +2243,7 @@ function Transcript({
   m: TimelineItem;
   onTranscribe?: (() => Promise<string | null>) | undefined;
 }) {
+  const tr = useT();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -2237,12 +2280,12 @@ function Transcript({
           setError(err);
         }}
       >
-        {t ? 'Tentar de novo' : 'Transcrever'}
+        {t ? tr('common.tryAgain') : tr('inbox.transcribe')}
       </button>
     ) : null;
   return (
     <div className="transcript" data-status={t?.status ?? 'none'}>
-      {t?.status === 'pending' && <span className="muted">Transcrevendo…</span>}
+      {t?.status === 'pending' && <span className="muted">{tr('inbox.transcribing')}</span>}
       {t?.status === 'done' && (
         <>
           <div
@@ -2254,14 +2297,16 @@ function Transcript({
           </div>
           {!open && cut && (
             <button type="button" className="link" onClick={() => setOpen(true)}>
-              Ver mais
+              {tr('inbox.seeMore')}
             </button>
           )}
         </>
       )}
       {t?.status === 'failed' && (
         <span className="muted">
-          Não foi possível transcrever. {transcriptReasonText(t.reason)}
+          {tr('inbox.couldntTranscribeTranscriptreason', {
+            transcriptReason: transcriptReasonText(tr, t.reason),
+          })}
         </span>
       )}
       {button}
@@ -2298,17 +2343,18 @@ function MediaContent({
   m: TimelineItem;
   onDownload?: (() => void) | undefined;
 }) {
+  const tr = useT();
   const media = m.media;
   if (!media) return null;
   // A file WhatsApp may still have (24-wa-groups criteria 29, 38; 59-inbox-media-v2 criterion 4).
-  const ask = onDownload ? mediaFetchText(media) : null;
+  const ask = onDownload ? mediaFetchText(tr, media) : null;
   if (ask) {
     return (
       <div className="doc">
         <span className="name">
-          <Icon name="file" /> {media.fileName ?? kindLabel(m) ?? 'Arquivo'}
+          <Icon name="file" /> {media.fileName ?? kindLabel(tr, m) ?? tr('inbox.file')}
         </span>
-        {media.size !== undefined && <span className="size">{fileSize(media.size)}</span>}
+        {media.size !== undefined && <span className="size">{fileSize(tr, media.size)}</span>}
         {ask.hint && <span className="muted">{ask.hint}</span>}
         <button type="button" className="link" onClick={onDownload}>
           {ask.button}
@@ -2316,9 +2362,9 @@ function MediaContent({
       </div>
     );
   }
-  const state = mediaStateText(media);
+  const state = mediaStateText(tr, media);
   if (state || !media.url)
-    return <div className="media-state">{state ?? 'Mídia indisponível – veja no celular'}</div>;
+    return <div className="media-state">{state ?? tr('inbox.mediaUnavailableSeeItOnThe')}</div>;
   const url = media.url;
   switch (m.kind) {
     case 'image':
@@ -2329,7 +2375,7 @@ function MediaContent({
           <img
             className={m.kind === 'sticker' ? 'media sticker' : 'media'}
             src={url}
-            alt={m.caption ?? (m.kind === 'sticker' ? 'Figurinha' : 'Imagem')}
+            alt={m.caption ?? (m.kind === 'sticker' ? tr('inbox.sticker') : tr('inbox.image'))}
             loading="lazy"
           />
         </a>
@@ -2350,11 +2396,11 @@ function MediaContent({
       return (
         <div className="doc">
           <span className="name">
-            <Icon name="file" /> {media.fileName ?? 'Documento'}
+            <Icon name="file" /> {media.fileName ?? tr('common.document')}
           </span>
-          {media.size !== undefined && <span className="size">{fileSize(media.size)}</span>}
+          {media.size !== undefined && <span className="size">{fileSize(tr, media.size)}</span>}
           <a href={url} download={media.fileName ?? true}>
-            Baixar
+            {tr('inbox.download')}
           </a>
         </div>
       );
@@ -2371,22 +2417,23 @@ function ResolveBotDialog({
   onAnswer: (bot: boolean, remember: boolean) => void;
   onCancel: () => void;
 }) {
+  const tr = useT();
   const [remember, setRemember] = useState(false);
   return (
-    <Modal label="Resolver conversa" onClose={onCancel}>
+    <Modal label={tr('inbox.resolveConversation')} onClose={onCancel}>
       <div className="resolve-bot">
-        <strong>Deixar o bot atender quando o cliente voltar?</strong>
-        {off && <p className="muted">O bot está desligado nesta conversa.</p>}
-        <Switch label="Lembrar minha escolha" checked={remember} onChange={setRemember} />
+        <strong>{tr('inbox.letTheBotAnswerWhenThe')}</strong>
+        {off && <p className="muted">{tr('inbox.theBotIsOffInThis')}</p>}
+        <Switch label={tr('inbox.rememberMyChoice')} checked={remember} onChange={setRemember} />
         <div className="row-actions">
           <button type="button" onClick={onCancel}>
-            Cancelar
+            {tr('common.cancel')}
           </button>
           <button type="button" onClick={() => onAnswer(false, remember)}>
-            Não
+            {tr('common.no')}
           </button>
           <button type="button" className="primary" onClick={() => onAnswer(true, remember)}>
-            Sim
+            {tr('common.yes')}
           </button>
         </div>
       </div>
@@ -2396,30 +2443,28 @@ function ResolveBotDialog({
 
 /** The top of the timeline once no stored page is left (26-history-sync criterion 22). */
 function HistoryTop({ state, onRequest }: { state: HistoryView['state']; onRequest: () => void }) {
+  const tr = useT();
   if (state === 'requested')
     return (
       <p className="history-top" role="status">
-        Sincronizando…
+        {tr('inbox.syncing')}
       </p>
     );
   if (state === 'exhausted')
-    return <p className="history-top muted">Não há mensagens mais antigas no WhatsApp.</p>;
+    return <p className="history-top muted">{tr('inbox.thereAreNoOlderMessagesOn')}</p>;
   if (state === 'failed')
     return (
       <div className="history-top">
-        <p className="muted">
-          O celular não respondeu. Deixe o WhatsApp aberto no celular, com internet, e tente de
-          novo.
-        </p>
+        <p className="muted">{tr('inbox.thePhoneDidntAnswerKeepWhatsapp')}</p>
         <button type="button" onClick={onRequest}>
-          Tentar de novo
+          {tr('common.tryAgain')}
         </button>
       </div>
     );
   return (
     <div className="history-top">
       <button type="button" onClick={onRequest}>
-        Buscar mensagens anteriores
+        {tr('inbox.fetchEarlierMessages')}
       </button>
     </div>
   );

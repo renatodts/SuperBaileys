@@ -4,8 +4,10 @@ import { useEffect, useState } from 'react';
 import { safeNext } from '../../lib/accounts';
 import { ApiError, api } from '../../lib/client';
 import { BrandMark } from '../brand';
+import { useT } from '../i18n';
 
 export default function LoginPage() {
+  const tr = useT();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [setupNeeded, setSetupNeeded] = useState(false);
@@ -14,12 +16,12 @@ export default function LoginPage() {
   // 05-accounts criteria 8, 26, 30: first-install link, back to an invite, after a reset.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('reset') === '1') {
-      setNotice('Senha alterada. Entre com a nova senha.');
+      setNotice(tr('auth.passwordChangedSignInWithThe'));
     }
     api<{ needed: boolean }>('/setup')
       .then((r) => setSetupNeeded(r.needed))
       .catch(() => undefined);
-  }, []);
+  }, [tr]);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -38,11 +40,11 @@ export default function LoginPage() {
     } catch (err) {
       setBusy(false);
       if (err instanceof ApiError && err.status === 429) {
-        setError('Muitas tentativas. Tente de novo em alguns minutos.');
+        setError(tr('auth.tooManyAttemptsTryAgainIn'));
       } else if (err instanceof ApiError && (err.status === 401 || err.status === 400)) {
-        setError('E-mail ou senha incorretos.');
+        setError(tr('auth.incorrectEmailOrPassword'));
       } else {
-        setError('Não foi possível entrar agora. Tente de novo.');
+        setError(tr('auth.couldntSignInRightNowTry'));
       }
     }
   }
@@ -51,18 +53,18 @@ export default function LoginPage() {
     <main className="login">
       <form onSubmit={submit}>
         <BrandMark size="login" />
-        <h1>Entrar</h1>
+        <h1>{tr('auth.signIn')}</h1>
         {notice && (
           <p className="ok" role="status">
             {notice}
           </p>
         )}
         <label>
-          E-mail
+          {tr('common.email')}
           <input name="email" type="email" autoComplete="username" required />
         </label>
         <label>
-          Senha
+          {tr('common.password')}
           <input name="password" type="password" autoComplete="current-password" required />
         </label>
         {error && (
@@ -71,9 +73,9 @@ export default function LoginPage() {
           </p>
         )}
         <button className="primary" type="submit" disabled={busy}>
-          {busy ? 'Entrando…' : 'Entrar'}
+          {busy ? tr('auth.signingIn') : tr('auth.signIn')}
         </button>
-        {setupNeeded && <a href="/setup">Primeira instalação? Configure o super-admin</a>}
+        {setupNeeded && <a href="/setup">{tr('auth.firstInstallationSetUpTheSuper')}</a>}
       </form>
     </main>
   );

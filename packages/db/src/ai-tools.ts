@@ -105,6 +105,8 @@ export interface AgencyToolItem {
   hidden: boolean;
   /** Why no agent can use it whatever the agency picks (installation settings), if so. */
   reason?: string;
+  /** The panel says it in the reader's language (65-i18n-web criterion 10). */
+  reasonCode?: Unavailable;
 }
 
 /**
@@ -122,7 +124,7 @@ export async function getHiddenTools(tx: Tx, a: AiActor): Promise<AgencyToolItem
       label: TOOLS[id].label,
       about: TOOLS[id].about,
       hidden: h.tool.has(id),
-      ...(r ? { reason: UNAVAILABLE_TEXT[r] } : {}),
+      ...(r ? { reason: UNAVAILABLE_TEXT[r], reasonCode: r } : {}),
     };
   });
 }
@@ -134,6 +136,7 @@ export interface ToolItem {
   group: 'crm' | 'default';
   available: boolean;
   reason?: string;
+  reasonCode?: Unavailable;
   /** A default tool the agency hid (35-mcp-servers criterion 27). */
   hidden?: boolean;
 }
@@ -151,7 +154,7 @@ export function toolCatalog(s: AiSettingsRow, hidden: ReadonlySet<string> = new 
       about: TOOLS[id].about,
       group: TOOLS[id].group,
       available: r === null,
-      ...(r ? { reason: UNAVAILABLE_TEXT[r] } : {}),
+      ...(r ? { reason: UNAVAILABLE_TEXT[r], reasonCode: r } : {}),
       ...(hidden.has(id) ? { hidden: true } : {}),
     };
   });

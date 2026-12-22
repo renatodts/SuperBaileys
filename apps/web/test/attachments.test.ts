@@ -13,6 +13,7 @@ import {
   type Transfer,
 } from '../lib/attachments';
 import { UPLOAD_MAX_BYTES } from '../lib/format';
+import { pt } from './tr';
 
 // 59-inbox-media-v2: what may be attached and how each file goes.
 
@@ -58,7 +59,7 @@ describe('the caption (criterion 13)', () => {
 
 describe('what stays out (criteria 12, 18)', () => {
   it('leaves out big, empty and extra files with one message, and keeps the rest', () => {
-    const r = acceptFiles(8, [
+    const r = acceptFiles(pt, 8, [
       f('a'),
       f('big', UPLOAD_MAX_BYTES + 1),
       f('zero', 0),
@@ -72,13 +73,13 @@ describe('what stays out (criteria 12, 18)', () => {
     );
   });
   it('takes a file of exactly 16 MB and says nothing', () => {
-    expect(acceptFiles(0, [f('a', UPLOAD_MAX_BYTES)])).toEqual({
+    expect(acceptFiles(pt, 0, [f('a', UPLOAD_MAX_BYTES)])).toEqual({
       files: [f('a', UPLOAD_MAX_BYTES)],
       message: null,
     });
   });
   it('names a folder', () => {
-    expect(acceptFiles(0, [], 1).message).toMatch(/^Ficou de fora: uma pasta/);
+    expect(acceptFiles(pt, 0, [], 1).message).toMatch(/^Ficou de fora: uma pasta/);
   });
 });
 
@@ -117,16 +118,16 @@ describe('paste and drop (criteria 17, 18)', () => {
       sending: false,
       dialog: false,
     };
-    expect(attachBlock(free)).toBeNull();
-    expect(attachBlock({ ...free, noteMode: true })?.line).toMatch(/nota interna/);
-    expect(attachBlock({ ...free, canReply: false })?.line).toMatch(/responder/);
+    expect(attachBlock(pt, free)).toBeNull();
+    expect(attachBlock(pt, { ...free, noteMode: true })?.line).toMatch(/nota interna/);
+    expect(attachBlock(pt, { ...free, canReply: false })?.line).toMatch(/responder/);
     for (const k of ['recording', 'sending', 'dialog'] as const)
-      expect(attachBlock({ ...free, noteMode: true, [k]: true })).toEqual({ line: null });
+      expect(attachBlock(pt, { ...free, noteMode: true, [k]: true })).toEqual({ line: null });
   });
 });
 
 it('says which file is going (criterion 16)', () => {
-  expect(batchText({ at: 2, of: 5, waiting: false })).toBe('Enviando 2 de 5…');
-  expect(batchText({ at: 2, of: 5, waiting: true })).toMatch(/2 de 5: esperando/);
-  expect(batchText({ at: 6, of: 5, waiting: false })).toBe('Enviando a mensagem…');
+  expect(batchText(pt, { at: 2, of: 5, waiting: false })).toBe('Enviando 2 de 5…');
+  expect(batchText(pt, { at: 2, of: 5, waiting: true })).toMatch(/2 de 5: esperando/);
+  expect(batchText(pt, { at: 6, of: 5, waiting: false })).toBe('Enviando a mensagem…');
 });

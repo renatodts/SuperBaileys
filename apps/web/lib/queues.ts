@@ -1,5 +1,7 @@
 // Queues of the inbox (58-inbox-queues). Pure rules of the screens; the api checks them again.
 
+import type { Translate } from './i18n';
+
 export interface Queue {
   id: string;
   companyId: string;
@@ -56,9 +58,13 @@ export const receivesByTurns = (queues: readonly Queue[]): boolean =>
   queues.some((q) => q.mine && q.autoAssign);
 
 /** Said beside the switch at the open limit (criterion 23). */
-export function fullText(queues: readonly Queue[], receiving: boolean): string | null {
+export function fullText(
+  tr: Translate,
+  queues: readonly Queue[],
+  receiving: boolean,
+): string | null {
   if (!receiving || !queues.some((q) => q.full)) return null;
-  return 'Você está no limite de conversas abertas. Resolva algumas para receber novas.';
+  return tr('queues.youAreAtTheLimitOf');
 }
 
 /** People as chips; two with one name get a number, so each can be picked. */
@@ -72,21 +78,24 @@ export function peopleChips(people: readonly { id: string; name: string }[]) {
   });
 }
 
-export function queueErrorText(code: string | undefined): string {
+export function queueErrorText(tr: Translate, code: string | undefined): string {
   switch (code) {
     case 'invalid_queue':
-      return `Use um nome de até ${QUEUE_NAME_MAX} caracteres e um limite de 1 a ${MAX_OPEN_LIMIT} conversas.`;
+      return tr('queues.useANameOfUpTo', {
+        queuenamemax: QUEUE_NAME_MAX,
+        maxopenlimit: MAX_OPEN_LIMIT,
+      });
     case 'invalid_assignee':
-      return 'Uma das pessoas não atende mais esta empresa. Atualize a página.';
+      return tr('queues.oneOfThePeopleNoLonger');
     case 'name_taken':
-      return 'Já existe uma fila com esse nome.';
+      return tr('queues.aQueueWithThisNameAlready');
     case 'limit_reached':
-      return 'Esta empresa já tem 50 filas. Exclua alguma para criar outra.';
+      return tr('queues.thisCompanyAlreadyHas50Queues');
     case 'forbidden':
-      return 'Você não tem permissão para isso.';
+      return tr('common.youDontHavePermissionToDo');
     case 'not_found':
-      return 'Essa fila não existe mais. Atualize a página.';
+      return tr('queues.thisQueueNoLongerExistsRefresh');
     default:
-      return 'Não foi possível concluir. Tente de novo.';
+      return tr('common.couldntFinishTryAgain');
   }
 }

@@ -8,18 +8,20 @@ import {
   invitableRoles,
   inviteLink,
   levelLayout,
-  ONCE_NOTE,
-  RESET_NOTE,
-  ROLE_LABEL,
+  onceNote,
   resetLink,
+  resetNote,
+  roleLabels,
   soleCompany,
 } from '../../lib/accounts';
 import { DEFAULT_BRAND, domainLink } from '../../lib/brand';
 import { api, uploadFile } from '../../lib/client';
+import { dateText } from '../../lib/dates';
 import { managedCompanies } from '../../lib/quick-replies';
 import type { Me } from '../../lib/types';
 import { AuditList } from '../audit';
 import { TopBar } from '../chrome';
+import { useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Modal, OnceLink, Tabs, useRunner } from '../ui';
 import { DomainCard } from './domain-card';
 import { QueuesAdmin } from './queues';
@@ -60,6 +62,7 @@ interface BrandingSettings {
 
 /** "Equipe" (05-accounts S4, S5, criteria 17-24, 28, 30, 33). */
 export function Team({ me }: { me: Me }) {
+  const tr = useT();
   const master = me.isMaster;
   const [tab, setTab] = useState<Tab>(master ? 'companies' : 'people');
   const [companies, setCompanies] = useState<Company[] | null>(null);
@@ -97,30 +100,30 @@ export function Team({ me }: { me: Me }) {
 
   const tabs: { id: Tab; label: string }[] = master
     ? [
-        { id: 'companies', label: 'Empresas' },
-        { id: 'people', label: 'Pessoas' },
-        { id: 'invitations', label: 'Convites' },
-        { id: 'queues', label: 'Filas' },
-        { id: 'quick-replies', label: 'Respostas rápidas' },
-        { id: 'brand', label: 'Marca' },
-        { id: 'audit', label: 'Auditoria' },
+        { id: 'companies', label: tr('team.companies') },
+        { id: 'people', label: tr('common.people') },
+        { id: 'invitations', label: tr('team.invitations') },
+        { id: 'queues', label: tr('team.queues') },
+        { id: 'quick-replies', label: tr('team.quickReplies') },
+        { id: 'brand', label: tr('team.brand') },
+        { id: 'audit', label: tr('common.audit') },
       ]
     : [
-        { id: 'people', label: 'Pessoas' },
-        { id: 'invitations', label: 'Convites' },
-        { id: 'queues', label: 'Filas' },
-        { id: 'quick-replies', label: 'Respostas rápidas' },
+        { id: 'people', label: tr('common.people') },
+        { id: 'invitations', label: tr('team.invitations') },
+        { id: 'queues', label: tr('team.queues') },
+        { id: 'quick-replies', label: tr('team.quickReplies') },
       ];
   const showInvite = (token: string) =>
-    setLink({ url: inviteLink(window.location.origin, token), note: ONCE_NOTE });
+    setLink({ url: inviteLink(window.location.origin, token), note: onceNote(tr) });
   const showReset = (token: string) =>
-    setLink({ url: resetLink(window.location.origin, token), note: RESET_NOTE });
+    setLink({ url: resetLink(window.location.origin, token), note: resetNote(tr) });
 
   return (
     <div className="app">
       <TopBar me={me} current="team" />
       <main className="page">
-        <h1>Equipe</h1>
+        <h1>{tr('team.team')}</h1>
         <Tabs
           tabs={tabs}
           value={tab}
@@ -177,6 +180,7 @@ function Companies({
   reload: () => Promise<void>;
   run: Run;
 }) {
+  const tr = useT();
   const [dialog, setDialog] = useState<
     { kind: 'new' } | { kind: 'rename'; company: Company } | null
   >(null);
@@ -197,30 +201,30 @@ function Companies({
         setDialog({ kind: 'new' });
       }}
     >
-      Adicionar empresa
+      {tr('team.addCompany')}
     </button>
   );
   const actions = (c: Company) => (
     <div className="actions">
       <button
         type="button"
-        aria-label={`Renomear ${c.name}`}
+        aria-label={tr('team.renameC', { c: c.name })}
         onClick={() => {
           setNotice(null);
           setDialog({ kind: 'rename', company: c });
         }}
       >
-        Renomear
+        {tr('team.rename')}
       </button>
       {c.status === 'active' ? (
         <ConfirmButton
-          label="Arquivar"
-          question={`Arquivar ${c.name}? Os atendentes perdem o acesso a ela e os números ficam pausados.`}
+          label={tr('team.archive')}
+          question={tr('team.archiveCTheAttendantsLoseAccess', { c: c.name })}
           onConfirm={() => act(`/account/companies/${c.id}/archive`)}
         />
       ) : (
         <button type="button" onClick={() => void act(`/account/companies/${c.id}/unarchive`)}>
-          Desarquivar
+          {tr('team.unarchive')}
         </button>
       )}
     </div>
@@ -233,21 +237,25 @@ function Companies({
           {notice}
         </p>
       )}
-      {!list && <p className="muted">Carregando empresas…</p>}
+      {!list && <p className="muted">{tr('team.loadingCompanies')}</p>}
       {list && layout === 'single' && list[0] && (
         // 45-default-org criterion 10: one company is a card, not a table
         <>
-          <Card title={list[0].name} label={`Empresa ${list[0].name}`} actions={actions(list[0])}>
+          <Card
+            title={list[0].name}
+            label={tr('team.companyList', { list: list[0].name })}
+            actions={actions(list[0])}
+          >
             <dl className="facts">
               <div>
-                <dt>Pessoas</dt>
+                <dt>{tr('common.people')}</dt>
                 <dd>{list[0].members}</dd>
               </div>
               {list[0].status === 'archived' && (
                 <div>
-                  <dt>Status</dt>
+                  <dt>{tr('common.status')}</dt>
                   <dd>
-                    <span className="badge warn">Arquivada</span>
+                    <span className="badge warn">{tr('team.archived')}</span>
                   </dd>
                 </div>
               )}
@@ -257,27 +265,30 @@ function Companies({
         </>
       )}
       {list && layout !== 'single' && (
-        <Card title="Empresas" actions={addButton}>
+        <Card title={tr('team.companies')} actions={addButton}>
           {layout === 'empty' ? (
-            <p className="empty">Nenhuma empresa ainda.</p>
+            <p className="empty">{tr('team.noCompaniesYet')}</p>
           ) : (
             <table>
               <thead>
                 <tr>
-                  <th>Empresa</th>
-                  <th>Pessoas</th>
-                  <th>Ações</th>
+                  <th>{tr('common.company')}</th>
+                  <th>{tr('common.people')}</th>
+                  <th>{tr('common.actions')}</th>
                 </tr>
               </thead>
               <tbody>
                 {list.map((c) => (
                   <tr key={c.id} className={c.status === 'archived' ? 'archived' : undefined}>
-                    <td data-label="Empresa">
-                      {c.name} {c.isDefault && <span className="badge">Principal</span>}{' '}
-                      {c.status === 'archived' && <span className="badge warn">Arquivada</span>}
+                    <td data-label={tr('common.company')}>
+                      {c.name}{' '}
+                      {c.isDefault && <span className="badge">{tr('common.primary')}</span>}{' '}
+                      {c.status === 'archived' && (
+                        <span className="badge warn">{tr('team.archived')}</span>
+                      )}
                     </td>
-                    <td data-label="Pessoas">{c.members}</td>
-                    <td data-label="Ações">{actions(c)}</td>
+                    <td data-label={tr('common.people')}>{c.members}</td>
+                    <td data-label={tr('common.actions')}>{actions(c)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -310,8 +321,9 @@ function CompanyDialog({
   onClose: () => void;
   onDone: (text: string) => Promise<void>;
 }) {
+  const tr = useT();
   const { error, busy, run } = useRunner();
-  const title = company ? 'Renomear empresa' : 'Nova empresa';
+  const title = company ? tr('team.renameCompany') : tr('team.newCompany');
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -321,7 +333,7 @@ function CompanyDialog({
         ? api(`/account/companies/${company.id}`, { method: 'PATCH', body: { name } })
         : api('/account/companies', { method: 'POST', body: { name } }),
     );
-    if (r) await onDone(company ? 'Empresa renomeada.' : 'Empresa criada.');
+    if (r) await onDone(company ? tr('team.companyRenamed') : tr('team.companyCreated'));
   }
 
   return (
@@ -332,17 +344,17 @@ function CompanyDialog({
       footer={
         <>
           <button className="primary" type="submit" form="company-form" disabled={busy}>
-            {busy ? 'Salvando…' : company ? 'Salvar' : 'Criar empresa'}
+            {busy ? tr('common.saving') : company ? tr('common.save') : tr('team.createCompany')}
           </button>
           <button type="button" onClick={onClose}>
-            Cancelar
+            {tr('common.cancel')}
           </button>
         </>
       }
     >
       <form id="company-form" className="stack" onSubmit={submit} aria-label={title}>
         <label>
-          Nome da empresa
+          {tr('team.companyName')}
           <input name="name" required maxLength={80} defaultValue={company?.name ?? ''} />
         </label>
         <ErrorLine error={error} />
@@ -366,6 +378,7 @@ function People({
   onInvite: (token: string) => void;
   onReset: (token: string) => void;
 }) {
+  const tr = useT();
   const master = me.isMaster;
   const [list, setList] = useState<Member[] | null>(null);
   const [role, setRole] = useState<InviteRole>(master ? 'agent' : 'agent');
@@ -442,13 +455,13 @@ function People({
     <section>
       <p className="add-level top">
         <button type="button" className="primary" onClick={() => setInviting(true)}>
-          Convidar pessoa
+          {tr('team.invitePerson')}
         </button>
       </p>
       {inviting && (
         <Modal
-          label="Convidar pessoa"
-          title="Convidar pessoa"
+          label={tr('team.invitePerson')}
+          title={tr('team.invitePerson')}
           onClose={() => setInviting(false)}
           footer={
             <>
@@ -458,21 +471,21 @@ function People({
                 className="primary"
                 disabled={inviteBusy || (role !== 'master' && inviteCompanies.length === 0)}
               >
-                {inviteBusy ? 'Convidando…' : 'Convidar'}
+                {inviteBusy ? tr('team.inviting') : tr('team.invite')}
               </button>
               <button type="button" onClick={() => setInviting(false)}>
-                Cancelar
+                {tr('common.cancel')}
               </button>
             </>
           }
         >
-          <form id="invite-form" className="stack" onSubmit={invite} aria-label="Convidar">
+          <form id="invite-form" className="stack" onSubmit={invite} aria-label={tr('team.invite')}>
             <label>
-              E-mail
+              {tr('common.email')}
               <input name="email" type="email" required />
             </label>
             <label>
-              Papel
+              {tr('team.role')}
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value as InviteRole)}
@@ -480,7 +493,7 @@ function People({
               >
                 {invitableRoles(master).map((r) => (
                   <option key={r} value={r}>
-                    {ROLE_LABEL[r]}
+                    {roleLabels(tr)[r]}
                   </option>
                 ))}
               </select>
@@ -488,7 +501,7 @@ function People({
             {/* 45-default-org criterion 11: one company to choose from needs no select */}
             {role !== 'master' && !sole && (
               <label>
-                Empresa
+                {tr('common.company')}
                 <select name="companyId" required>
                   {inviteCompanies.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -502,23 +515,21 @@ function People({
           </form>
         </Modal>
       )}
-      <h2>Pessoas</h2>
-      {list && list.length === 0 && (
-        <p className="empty">Ninguém na equipe ainda. Use “Convidar pessoa” para começar.</p>
-      )}
+      <h2>{tr('common.people')}</h2>
+      {list && list.length === 0 && <p className="empty">{tr('team.nobodyInTheTeamYetUse')}</p>}
       {list && list.length > 0 && (
         <table>
           <thead>
             <tr>
-              <th>Pessoa</th>
-              <th>Acesso</th>
-              {master && <th>Ações</th>}
+              <th>{tr('team.person')}</th>
+              <th>{tr('team.access')}</th>
+              {master && <th>{tr('common.actions')}</th>}
             </tr>
           </thead>
           <tbody>
             {list.map((m) => (
               <tr key={m.id}>
-                <td data-label="Pessoa">
+                <td data-label={tr('team.person')}>
                   {m.name}
                   {m.email && (
                     <>
@@ -527,14 +538,14 @@ function People({
                     </>
                   )}
                 </td>
-                <td data-label="Acesso">
-                  {m.master && <span className="badge">Master</span>}
+                <td data-label={tr('team.access')}>
+                  {m.master && <span className="badge">{tr('team.master')}</span>}
                   {m.companies.map((c) => (
                     <div key={c.id} className="row-actions">
                       {!oneCompany && <span>{c.name}:</span>}
                       {master ? (
                         <select
-                          aria-label={`Papel de ${m.name} em ${c.name}`}
+                          aria-label={tr('team.roleOfMInC', { m: m.name, c: c.name })}
                           value={c.role}
                           onChange={(e) =>
                             void call('PUT', `/account/companies/${c.id}/members/${m.id}`, {
@@ -542,33 +553,36 @@ function People({
                             })
                           }
                         >
-                          <option value="admin">{ROLE_LABEL.admin}</option>
-                          <option value="agent">{ROLE_LABEL.agent}</option>
+                          <option value="admin">{roleLabels(tr).admin}</option>
+                          <option value="agent">{roleLabels(tr).agent}</option>
                         </select>
                       ) : (
-                        <span>{ROLE_LABEL[c.role]}</span>
+                        <span>{roleLabels(tr)[c.role]}</span>
                       )}
                       {!master && m.id === me.user.id && c.role === 'admin' && (
                         <>
                           <ConfirmButton
-                            label="Passar para atendente"
-                            question={`Passar para atendente em ${c.name}? Você deixa de gerenciar a equipe dessa empresa.`}
-                            confirmLabel="Passar para atendente"
+                            label={tr('team.changeToAttendant')}
+                            question={tr('team.changeToAttendantInCYou', { c: c.name })}
+                            confirmLabel={tr('team.changeToAttendant')}
                             onConfirm={() => selfChange('PUT', c.id)}
                           />
                           <ConfirmButton
-                            label="Sair da empresa"
-                            question={`Sair de ${c.name}? Você perde o acesso a essa empresa, e as conversas que você atende lá voltam para a fila.`}
-                            confirmLabel="Sair"
+                            label={tr('team.leaveTheCompany')}
+                            question={tr('team.leaveCYouLoseAccessTo', { c: c.name })}
+                            confirmLabel={tr('team.leave')}
                             onConfirm={() => selfChange('DELETE', c.id)}
                           />
                         </>
                       )}
                       {(master || (c.role === 'agent' && adminOf.has(c.id))) && (
                         <ConfirmButton
-                          label="Remover da empresa"
-                          question={`Remover ${m.name} de ${c.name}? As conversas que essa pessoa atende lá voltam para a fila.`}
-                          confirmLabel="Remover"
+                          label={tr('team.removeFromTheCompany')}
+                          question={tr('team.removeMFromCTheConversations', {
+                            m: m.name,
+                            c: c.name,
+                          })}
+                          confirmLabel={tr('team.remove')}
                           onConfirm={() =>
                             call('DELETE', `/account/companies/${c.id}/members/${m.id}`)
                           }
@@ -578,21 +592,21 @@ function People({
                   ))}
                 </td>
                 {master && (
-                  <td data-label="Ações">
+                  <td data-label={tr('common.actions')}>
                     <div className="actions">
                       {companiesToAdd(active, m).length > 0 && (
                         <button
                           type="button"
                           onClick={() => setAdding(adding === m.id ? null : m.id)}
                         >
-                          Adicionar a empresa
+                          {tr('team.addToCompany')}
                         </button>
                       )}
                       {m.master ? (
                         <ConfirmButton
-                          label="Remover de master"
-                          question={`Tirar ${m.name} de master da agência?`}
-                          confirmLabel="Remover"
+                          label={tr('team.removeAsMaster')}
+                          question={tr('team.removeMAsAnAgencyMaster', { m: m.name })}
+                          confirmLabel={tr('team.remove')}
                           onConfirm={() => call('DELETE', `/account/masters/${m.id}`)}
                         />
                       ) : (
@@ -600,32 +614,32 @@ function People({
                           type="button"
                           onClick={() => void call('POST', `/account/masters/${m.id}`)}
                         >
-                          Tornar master
+                          {tr('team.makeMaster')}
                         </button>
                       )}
                       <button type="button" onClick={() => void reset(m.id)}>
-                        Gerar link de nova senha
+                        {tr('team.generateNewPasswordLink')}
                       </button>
                     </div>
                     {adding === m.id && (
                       <form
                         className="inline"
                         onSubmit={(e) => void addTo(e, m.id)}
-                        aria-label="Adicionar a empresa"
+                        aria-label={tr('team.addToCompany')}
                       >
-                        <select name="companyId" aria-label="Empresa" required>
+                        <select name="companyId" aria-label={tr('common.company')} required>
                           {companiesToAdd(active, m).map((c) => (
                             <option key={c.id} value={c.id}>
                               {c.name}
                             </option>
                           ))}
                         </select>
-                        <select name="role" aria-label="Papel" defaultValue="agent">
-                          <option value="admin">{ROLE_LABEL.admin}</option>
-                          <option value="agent">{ROLE_LABEL.agent}</option>
+                        <select name="role" aria-label={tr('team.role')} defaultValue="agent">
+                          <option value="admin">{roleLabels(tr).admin}</option>
+                          <option value="agent">{roleLabels(tr).agent}</option>
                         </select>
                         <button type="submit" className="primary" disabled={busy}>
-                          Adicionar
+                          {tr('team.add')}
                         </button>
                       </form>
                     )}
@@ -641,6 +655,7 @@ function People({
 }
 
 function Invitations({ run, onInvite }: { run: Run; onInvite: (token: string) => void }) {
+  const tr = useT();
   const [list, setList] = useState<Invitation[] | null>(null);
   const load = useCallback(async () => {
     const r = await api<Invitation[]>('/account/invitations').catch(() => null);
@@ -666,43 +681,43 @@ function Invitations({ run, onInvite }: { run: Run; onInvite: (token: string) =>
   }
 
   if (!list) return null;
-  if (list.length === 0) return <p className="empty">Nenhum convite pendente.</p>;
+  if (list.length === 0) return <p className="empty">{tr('team.noPendingInvitations')}</p>;
   return (
     <table>
       <thead>
         <tr>
-          <th>E-mail</th>
-          <th>Papel</th>
-          <th>Empresa</th>
-          <th>Convidado por</th>
-          <th>Vale até</th>
-          <th>Ações</th>
+          <th>{tr('common.email')}</th>
+          <th>{tr('team.role')}</th>
+          <th>{tr('common.company')}</th>
+          <th>{tr('team.invitedBy')}</th>
+          <th>{tr('team.validUntil')}</th>
+          <th>{tr('common.actions')}</th>
         </tr>
       </thead>
       <tbody>
         {list.map((i) => (
           <tr key={i.id}>
-            <td data-label="E-mail">{i.email}</td>
-            <td data-label="Papel">{ROLE_LABEL[i.role]}</td>
-            <td data-label="Empresa">{i.company?.name ?? '—'}</td>
-            <td data-label="Convidado por">{i.invitedBy ?? 'Plataforma'}</td>
-            <td data-label="Vale até">
+            <td data-label={tr('common.email')}>{i.email}</td>
+            <td data-label={tr('team.role')}>{roleLabels(tr)[i.role]}</td>
+            <td data-label={tr('common.company')}>{i.company?.name ?? '—'}</td>
+            <td data-label={tr('team.invitedBy')}>{i.invitedBy ?? tr('team.platform')}</td>
+            <td data-label={tr('team.validUntil')}>
               {i.state === 'expired' ? (
-                <span className="badge warn">Expirado</span>
+                <span className="badge warn">{tr('team.expired')}</span>
               ) : (
-                new Date(i.expiresAt).toLocaleDateString('pt-BR')
+                dateText(tr, i.expiresAt)
               )}
             </td>
-            <td data-label="Ações">
+            <td data-label={tr('common.actions')}>
               <div className="actions">
                 {i.state === 'expired' ? (
                   <button type="button" onClick={() => void renew(i)}>
-                    Gerar novo link
+                    {tr('team.generateNewLink')}
                   </button>
                 ) : (
                   <ConfirmButton
-                    label="Cancelar convite"
-                    question={`Cancelar o convite de ${i.email}? O link deixa de funcionar.`}
+                    label={tr('team.cancelInvitation')}
+                    question={tr('team.cancelTheInvitationForEmailThe', { email: i.email })}
                     onConfirm={() => revoke(i.id)}
                   />
                 )}
@@ -726,6 +741,7 @@ function BrandTab({
   /** The live domain, for the second copy of one-time links; stable between renders. */
   onDomain: (domain: string | null) => void;
 }) {
+  const tr = useT();
   const [appName, setAppName] = useState(settings.appName ?? '');
   const [color, setColor] = useState(settings.color ?? DEFAULT_BRAND.color);
   const { error, busy, run } = useRunner();
@@ -765,9 +781,9 @@ function BrandTab({
   return (
     <section className="brand-settings">
       <ErrorLine error={error} />
-      <form className="inline" onSubmit={save} aria-label="Marca">
+      <form className="inline" onSubmit={save} aria-label={tr('team.brand')}>
         <label>
-          Nome do app
+          {tr('team.appName')}
           <input
             value={appName}
             placeholder={DEFAULT_BRAND.appName}
@@ -776,11 +792,11 @@ function BrandTab({
           />
         </label>
         <label>
-          Cor principal
+          {tr('team.mainColor')}
           <span className="color-field">
             <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
             <input
-              aria-label="Cor em hexadecimal"
+              aria-label={tr('team.colorInHexadecimal')}
               value={color}
               size={8}
               maxLength={7}
@@ -790,27 +806,27 @@ function BrandTab({
         </label>
         <div className="brand-preview" style={{ '--brand': color } as React.CSSProperties}>
           <button type="button" className="primary" tabIndex={-1}>
-            Botão
+            {tr('team.button')}
           </button>
-          <span className="preview-link">Exemplo de link</span>
+          <span className="preview-link">{tr('team.linkExample')}</span>
         </div>
         <button type="submit" className="primary" disabled={busy}>
-          Salvar
+          {tr('common.save')}
         </button>
         <button type="button" disabled={busy} onClick={() => void reset()}>
-          Voltar ao padrão
+          {tr('team.backToDefault')}
         </button>
       </form>
-      <h2>Logo</h2>
+      <h2>{tr('team.logo')}</h2>
       {settings.logoUrl ? (
         // biome-ignore lint/performance/noImgElement: same-origin logo preview
-        <img className="logo-preview" src={settings.logoUrl} alt="Logo atual" />
+        <img className="logo-preview" src={settings.logoUrl} alt={tr('team.currentLogo')} />
       ) : (
-        <p className="muted">Sem logo. O nome do app aparece sozinho.</p>
+        <p className="muted">{tr('team.noLogoTheAppNameIs')}</p>
       )}
       <div className="row-actions">
         <label className="button">
-          Enviar logo
+          {tr('team.uploadLogo')}
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp"
@@ -824,13 +840,13 @@ function BrandTab({
         </label>
         {settings.logoUrl && (
           <ConfirmButton
-            label="Remover logo"
-            question="Remover o logo? O nome do app passa a aparecer sozinho."
+            label={tr('team.removeLogo')}
+            question={tr('team.removeTheLogoTheAppName')}
             onConfirm={removeLogo}
           />
         )}
       </div>
-      <p className="muted">PNG, JPEG ou WebP de até 512 KB.</p>
+      <p className="muted">{tr('team.pngJpegOrWebpOfUp')}</p>
       <DomainCard onLive={onDomain} />
     </section>
   );

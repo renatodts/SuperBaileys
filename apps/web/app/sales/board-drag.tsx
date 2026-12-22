@@ -18,17 +18,19 @@ import {
   useState,
 } from 'react';
 import { ApiError, api } from '../../lib/client';
+import type { Translate } from '../../lib/i18n';
 import {
   type Board,
-  CARD_MOVE_ERROR,
-  CARD_ORDER_CHANGED,
+  cardMoveError,
   cardMoveText,
+  cardOrderChanged,
   cardSpot,
   placeCard,
   salesErrorText,
 } from '../../lib/sales';
+import { useT } from '../i18n';
 
-const PICK_HINT = ' Setas movem, Espaço solta, Esc cancela.';
+const pickHint = (tr: Translate) => tr('sales.arrowsMoveSpaceDropsEscCancels');
 
 interface Drag {
   id: string;
@@ -65,6 +67,7 @@ export function useCardDrag({
   onError: (text: string | null) => void;
   reload: () => void;
 }) {
+  const tr = useT();
   const [drag, setDrag] = useState<Drag | null>(null);
   const [announce, setAnnounce] = useState('');
   const dragRef = useRef<Drag | null>(null);
@@ -168,21 +171,21 @@ export function useCardDrag({
         setBoard(d.origin);
         const code = err instanceof ApiError ? err.code : undefined;
         if (code === 'order_changed') {
-          onError(CARD_ORDER_CHANGED);
+          onError(cardOrderChanged(tr));
           reload();
         } else if (code === 'stage_gone' || code === 'invalid_stage') {
           // the column was deleted meanwhile: show the ones there are (63-sales-pipelines 10)
-          onError(salesErrorText(code));
+          onError(salesErrorText(tr, code));
           reload();
         } else {
-          onError(CARD_MOVE_ERROR);
+          onError(cardMoveError(tr));
         }
       } finally {
         busy.current = false;
         active.current = false;
       }
     },
-    [onError, reload, setBoard, stopFrame, update, active],
+    [onError, reload, setBoard, stopFrame, update, active, tr],
   );
 
   useEffect(() => {
@@ -237,7 +240,7 @@ export function useCardDrag({
       e.relatedTarget &&
       e.relatedTarget !== e.currentTarget
     ) {
-      setAnnounce('Movimento cancelado.');
+      setAnnounce(tr('sales.moveCanceled'));
       void finish(false);
     }
   }
@@ -264,7 +267,7 @@ export function useCardDrag({
     const stage = at ? b.stages[at.col] : undefined;
     if (at && stage) {
       setAnnounce(
-        cardMoveText(d.title, stage.name, at.index, Math.max(stage.count, stage.items.length)) +
+        cardMoveText(tr, d.title, stage.name, at.index, Math.max(stage.count, stage.items.length)) +
           hint,
       );
     }
@@ -288,7 +291,7 @@ export function useCardDrag({
           startX: 0,
           startY: 0,
         });
-        say(b, { id, title }, PICK_HINT);
+        say(b, { id, title }, pickHint(tr));
       }
       return;
     }
@@ -301,7 +304,7 @@ export function useCardDrag({
     }
     if (e.key === 'Escape') {
       e.preventDefault();
-      setAnnounce('Movimento cancelado.');
+      setAnnounce(tr('sales.moveCanceled'));
       refocus.current = id;
       void finish(false);
       return;

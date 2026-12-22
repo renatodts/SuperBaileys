@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ADMINS_ONLY_TEXT,
+  adminsOnlyText,
   encodeMentions,
   groupBlock,
   insertMention,
-  LEFT_GROUP_TEXT,
+  leftGroupText,
   mentionOptions,
   mentionQuery,
   mentionSegments,
   participantsLabel,
 } from '../lib/groups';
 import type { GroupPanel } from '../lib/types';
+import { pt } from './tr';
 
 // 24-wa-groups criteria 16, 17, 19, 20: presentation rules of groups in the inbox.
 
@@ -32,7 +33,7 @@ const people: GroupPanel['participants'] = [
   { jid: '333@lid', name: 'José', phone: null, admin: 'member', contactId: null },
 ];
 
-const group = (over: Partial<NonNullable<Parameters<typeof groupBlock>[0]>> = {}) => ({
+const group = (over: Partial<NonNullable<Parameters<typeof groupBlock>[1]>> = {}) => ({
   id: 'g',
   subject: 'Clientes',
   size: 3,
@@ -44,11 +45,11 @@ const group = (over: Partial<NonNullable<Parameters<typeof groupBlock>[0]>> = {}
 
 describe('groupBlock (criteria 20, 34)', () => {
   it('blocks replies only when the number left or only admins may send', () => {
-    expect(groupBlock(null)).toBeNull();
-    expect(groupBlock(group())).toBeNull();
-    expect(groupBlock(group({ leftAt: '2026-12-21T00:00:00Z' }))).toBe(LEFT_GROUP_TEXT);
-    expect(groupBlock(group({ announce: true }))).toBe(ADMINS_ONLY_TEXT);
-    expect(groupBlock(group({ announce: true, selfAdmin: true }))).toBeNull();
+    expect(groupBlock(pt, null)).toBeNull();
+    expect(groupBlock(pt, group())).toBeNull();
+    expect(groupBlock(pt, group({ leftAt: '2026-12-21T00:00:00Z' }))).toBe(leftGroupText(pt));
+    expect(groupBlock(pt, group({ announce: true }))).toBe(adminsOnlyText(pt));
+    expect(groupBlock(pt, group({ announce: true, selfAdmin: true }))).toBeNull();
   });
 });
 
@@ -61,21 +62,21 @@ describe('mentions in the composer (criterion 17)', () => {
   });
 
   it('lists Todos first, then matches by name without accents or by digits', () => {
-    expect(mentionOptions(people, '').map((o) => o.label)).toEqual([
+    expect(mentionOptions(pt, people, '').map((o) => o.label)).toEqual([
       'Todos',
       'Ana Souza',
       'Bia',
       'José',
     ]);
-    expect(mentionOptions(people, 'jose').map((o) => o.label)).toEqual(['José']);
-    expect(mentionOptions(people, 'tod').map((o) => o.label)).toEqual(['Todos']);
-    expect(mentionOptions(people, '9777').map((o) => o.label)).toEqual(['Bia']);
-    expect(mentionOptions(people, '', 2)).toHaveLength(2);
+    expect(mentionOptions(pt, people, 'jose').map((o) => o.label)).toEqual(['José']);
+    expect(mentionOptions(pt, people, 'tod').map((o) => o.label)).toEqual(['Todos']);
+    expect(mentionOptions(pt, people, '9777').map((o) => o.label)).toEqual(['Bia']);
+    expect(mentionOptions(pt, people, '', 2)).toHaveLength(2);
   });
 
   it('inserting replaces the typed query and moves the caret after a space', () => {
     const at = { start: 3, query: 'an' };
-    const person = mentionOptions(people, 'an')[0];
+    const person = mentionOptions(pt, people, 'an')[0];
     if (!person) throw new Error('no option');
     expect(insertMention('oi @an!', at, person)).toEqual({
       text: 'oi @Ana Souza !',
@@ -160,9 +161,9 @@ describe('mentions in a message (criterion 16) and the header (criterion 19)', (
   });
 
   it('counts participants', () => {
-    expect(participantsLabel(null)).toBe('Grupo');
-    expect(participantsLabel(1)).toBe('1 participante');
-    expect(participantsLabel(12)).toBe('12 participantes');
+    expect(participantsLabel(pt, null)).toBe('Grupo');
+    expect(participantsLabel(pt, 1)).toBe('1 participante');
+    expect(participantsLabel(pt, 12)).toBe('12 participantes');
   });
 });
 
@@ -171,7 +172,7 @@ describe('group bot form (25-group-bots criterion 31)', () => {
     const { parseKeywords, groupBotLine } = await import('../lib/groups');
     expect(parseKeywords(' preço,  horário  de hoje ,, ')).toEqual(['preço', 'horário de hoje']);
     expect(parseKeywords('')).toEqual([]);
-    expect(groupBotLine({ agentName: 'Atende' })).toBe('Responde neste grupo: Atende');
-    expect(groupBotLine({ agentName: null })).toBe('Nenhum bot neste grupo');
+    expect(groupBotLine(pt, { agentName: 'Atende' })).toBe('Responde neste grupo: Atende');
+    expect(groupBotLine(pt, { agentName: null })).toBe('Nenhum bot neste grupo');
   });
 });

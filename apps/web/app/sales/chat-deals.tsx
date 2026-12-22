@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import {
-  DEAL_STATUS_LABEL,
   type DealItem,
+  dealStatusLabels,
   funnelHref,
   moneyLabel,
   salesErrorText,
   stageLabel,
 } from '../../lib/sales';
+import { useT } from '../i18n';
 import { ErrorLine, Modal } from '../ui';
 import { Icon } from '../visual';
 import {
@@ -54,6 +55,7 @@ export function ChatDeals({
   /** The open deals' count, for the menu item that replaces the button. */
   onCount?: (count: number) => void;
 }) {
+  const tr = useT();
   // Criterion 10: another person's change to this contact's deals refreshes the count; the
   // count is the server's, over every page (32-chat-deals-ids criterion 1).
   const all = useContactDeals(contact.id);
@@ -72,11 +74,11 @@ export function ChatDeals({
           type="button"
           className="chat-deals-button"
           aria-haspopup="dialog"
-          aria-label={count ? `Negócios: ${count} abertos` : 'Negócios'}
+          aria-label={count ? tr('sales.dealsCountOpen', { count }) : tr('common.deals')}
           onClick={() => setOpen(true)}
         >
           <Icon name="sales" size={16} />
-          <span className="chat-deals-word">Negócios</span>
+          <span className="chat-deals-word">{tr('common.deals')}</span>
           {count > 0 && (
             <span className="count-badge" aria-hidden="true">
               {count}
@@ -132,6 +134,7 @@ function DealsDialog({
   onNew: () => void;
   onClose: () => void;
 }) {
+  const tr = useT();
   // The funnels of the conversation's company, never of another one of the attendant's (11a).
   const { funnels, reload: reloadFunnels } = useFunnels(companyId);
   const several = (funnels?.length ?? 0) > 1;
@@ -151,7 +154,7 @@ function DealsDialog({
       // Criterion 11: the select goes back to the stage the deal is in.
       const gone =
         err instanceof ApiError && ['stage_gone', 'invalid_stage'].includes(err.code ?? '');
-      setError(gone ? salesErrorText('stage_gone') : 'Não foi possível mover o negócio.');
+      setError(gone ? salesErrorText(tr, 'stage_gone') : tr('sales.theDealCouldntBeMoved'));
       if (gone) void reloadFunnels();
     } finally {
       setMoving((m) => {
@@ -161,7 +164,7 @@ function DealsDialog({
     }
   }
 
-  const title = `Negócios de ${personLabel(contact)}`;
+  const title = tr('sales.dealsOfPerson', { person: personLabel(tr, contact) });
   return (
     <Modal label={title} onClose={onClose}>
       <div className="chat-deals">
@@ -169,24 +172,24 @@ function DealsDialog({
           <h2>{title}</h2>
           <button type="button" className="icon-button" onClick={onClose}>
             <Icon name="close" size={18} />
-            <span className="sr">Fechar</span>
+            <span className="sr">{tr('common.close')}</span>
           </button>
         </header>
         <ErrorLine error={error} />
         {failed && (
           <p className="error" role="alert">
-            Não foi possível carregar os negócios.{' '}
+            {tr('sales.couldntLoadTheDeals')}{' '}
             <button type="button" onClick={() => void reload()}>
-              Tentar de novo
+              {tr('common.tryAgain')}
             </button>
           </p>
         )}
         {!deals && !failed && (
           <p className="muted" aria-busy="true">
-            Carregando…
+            {tr('common.loading')}
           </p>
         )}
-        {deals && deals.length === 0 && <p className="empty">Nenhum negócio ainda.</p>}
+        {deals && deals.length === 0 && <p className="empty">{tr('sales.noDealsYet')}</p>}
         {deals && deals.length > 0 && (
           <ul className="chat-deal-list" ref={listRef}>
             {deals.map((d) => (
@@ -195,11 +198,13 @@ function DealsDialog({
                   {d.title}
                 </a>
                 <span className="deal-meta">
-                  <span className="deal-value">{moneyLabel(d.valueCents)}</span>
+                  <span className="deal-value">{moneyLabel(tr, d.valueCents)}</span>
                   {d.status !== 'open' && (
-                    <span className={`chip deal-${d.status}`}>{DEAL_STATUS_LABEL[d.status]}</span>
+                    <span className={`chip deal-${d.status}`}>
+                      {dealStatusLabels(tr)[d.status]}
+                    </span>
                   )}
-                  <span className="muted">{d.owner ? d.owner.name : 'Sem responsável'}</span>
+                  <span className="muted">{d.owner ? d.owner.name : tr('sales.noOwner')}</span>
                   {several && d.status === 'open' && (
                     <span className="muted">{d.pipeline.name}</span>
                   )}
@@ -207,7 +212,7 @@ function DealsDialog({
                 </span>
                 {d.status === 'open' && funnels ? (
                   <select
-                    aria-label={`Etapa de ${d.title}`}
+                    aria-label={tr('sales.stageOfD', { d: d.title })}
                     value={moving[d.id] ?? d.stage.id}
                     disabled={d.id in moving}
                     onChange={(e) => void move(d, e.target.value)}
@@ -224,7 +229,7 @@ function DealsDialog({
         {more && <MoreDeals busy={more.busy} onMore={more.run} mark={markMore} />}
         <div className="row-actions">
           <button type="button" className="primary" onClick={onNew}>
-            <Icon name="plus" size={16} /> Novo negócio
+            <Icon name="plus" size={16} /> {tr('sales.newDeal')}
           </button>
           <a
             className="button"
@@ -232,7 +237,7 @@ function DealsDialog({
             target="_blank"
             rel="noopener"
           >
-            Ver todos no funil
+            {tr('sales.seeAllInThePipeline')}
           </a>
         </div>
       </div>

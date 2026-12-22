@@ -1,5 +1,8 @@
 // Special messages in the bubble (62-special-messages). Pure, covered by test/special.test.ts.
 
+import { dateTimeText } from './dates';
+import type { Translate } from './i18n';
+
 export interface MenuAction {
   type: 'reply' | 'url' | 'call' | 'copy';
   text: string;
@@ -52,12 +55,19 @@ export function safeLink(value: string | undefined): { href: string; host: strin
   }
 }
 
-export const votesText = (n: number) => (n === 1 ? '1 voto' : `${n} votos`);
+export const votesText = (n: number) => `${n} ${n === 1 ? 'voto' : 'votos'}`;
 
 /** "22/12/2026, 14:00" or "22/12/2026, 14:00 até 22/12/2026, 15:00", in the reader's time zone. */
-export function eventWhen(startsAt: string | undefined, endsAt: string | undefined): string | null {
+export function eventWhen(
+  tr: Translate,
+  startsAt: string | undefined,
+  endsAt: string | undefined,
+): string | null {
   if (!startsAt) return null;
-  const at = (iso: string) =>
-    new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-  return endsAt ? `${at(startsAt)} até ${at(endsAt)}` : at(startsAt);
+  return endsAt
+    ? tr('chat.datetimeToDatetime2', {
+        dateTime: dateTimeText(tr, startsAt),
+        dateTime2: dateTimeText(tr, endsAt),
+      })
+    : dateTimeText(tr, startsAt);
 }

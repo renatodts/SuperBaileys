@@ -2,8 +2,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { type AuditItem, auditSentence } from '../lib/accounts';
+import { en, pt } from './tr';
 
-// 19-agent-docs criteria 22-23: every audit action the code writes has a Portuguese sentence in
+// 19-agent-docs criteria 22-23: every audit action the code writes has a sentence in
 // Auditoria. The actions are read from the source, so no list is kept by hand.
 
 const root = join(import.meta.dirname, '..', '..', '..');
@@ -38,7 +39,8 @@ const item = (action: string): AuditItem => ({
   detail: {},
 });
 
-const raw = (action: string) => auditSentence(item(action)) === `Renato: ${action}`;
+const raw = (action: string) =>
+  [pt, en].some((tr) => auditSentence(tr, item(action)) === `Renato: ${action}`);
 
 describe('auditActions', () => {
   it('reads literals, ternaries and row lists', () => {
@@ -81,13 +83,13 @@ describe('Auditoria sentences', () => {
     expect(actions).toContain('deal.move');
   });
 
-  it('has a Portuguese sentence for every one (no raw "<name>: <action>")', () => {
+  it('has a sentence for every one, in both languages (no raw "<name>: <action>")', () => {
     expect(actions.filter(raw)).toEqual([]);
   });
 
   it('says what happened with the detail the row holds', () => {
     const s = (action: string, detail: Record<string, unknown>) =>
-      auditSentence({ ...item(action), detail });
+      auditSentence(pt, { ...item(action), detail });
     expect(s('deal.create', { title: 'Plano anual', stage: 'Novo' })).toBe(
       'Renato criou o negócio em Novo',
     );
@@ -150,7 +152,7 @@ describe('Auditoria sentences', () => {
 
   it('an admin stepping down or leaving reads as their own act (29-accounts-security criterion 19)', () => {
     const s = (action: string, detail: Record<string, unknown>) =>
-      auditSentence({ ...item(action), detail });
+      auditSentence(pt, { ...item(action), detail });
     expect(
       s('member.role_changed', { name: 'Renato', role: 'agent', companyName: 'Loja', self: true }),
     ).toBe('Renato passou a ser Atendente em Loja');
@@ -170,7 +172,7 @@ describe('Auditoria sentences', () => {
 // 46-aiconn-delete: a cleared transcription connection reads as cleared, not as switched off
 describe('transcription.update with cleared', () => {
   const s = (detail: Record<string, unknown>) =>
-    auditSentence({ ...item('transcription.update'), detail });
+    auditSentence(pt, { ...item('transcription.update'), detail });
   it('names the clear first', () => {
     expect(s({ enabled: false, connection: null, cleared: true })).toBe(
       'Renato limpou a conexão da transcrição de áudio',

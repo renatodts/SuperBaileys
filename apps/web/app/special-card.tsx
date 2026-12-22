@@ -9,9 +9,11 @@ import {
   safeLink,
   votesText,
 } from '../lib/special';
+import { useT } from './i18n';
 
 /** Copies a code or a phone and says how it went; the value stays selectable beside it. */
 function CopyButton({ value, label }: { value: string; label: string }) {
+  const tr = useT();
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   return (
     <button
@@ -28,18 +30,23 @@ function CopyButton({ value, label }: { value: string; label: string }) {
         setTimeout(() => setState('idle'), 2000);
       }}
     >
-      {state === 'copied' ? 'Copiado' : state === 'failed' ? 'Não foi possível copiar' : label}
+      {state === 'copied'
+        ? tr('common.copied')
+        : state === 'failed'
+          ? tr('chat.couldntCopy')
+          : label}
     </button>
   );
 }
 
 function Action({ a }: { a: MenuAction }) {
+  const tr = useT();
   if (a.type === 'copy' && a.value) {
     return (
       <li>
         <span>{a.text}</span>
         <code>{a.value}</code>
-        <CopyButton value={a.value} label="Copiar código" />
+        <CopyButton value={a.value} label={tr('chat.copyCode')} />
       </li>
     );
   }
@@ -82,9 +89,10 @@ function MenuPart({ c }: { c: MenuCard }) {
 
 /** What a special message shows in its bubble (62-special-messages criteria 2-7, 15). */
 export function SpecialCard({ s }: { s: Special }) {
+  const tr = useT();
   switch (s.type) {
     case 'phone_only':
-      return <div className="media-state">Esta mensagem só pode ser vista no celular.</div>;
+      return <div className="media-state">{tr('chat.thisMessageCanOnlyBeSeen')}</div>;
     case 'choice':
       return <div className="muted">{s.description}</div>;
     case 'contacts':
@@ -97,7 +105,7 @@ export function SpecialCard({ s }: { s: Special }) {
                 <strong>{c.name}</strong>
                 {c.phones.map((p) => (
                   <span key={p} className="phone">
-                    {p} <CopyButton value={p} label="Copiar" />
+                    {p} <CopyButton value={p} label={tr('common.copy')} />
                   </span>
                 ))}
               </li>
@@ -109,7 +117,9 @@ export function SpecialCard({ s }: { s: Special }) {
       return (
         <div className="special">
           <span className="muted">
-            Enquete · {s.multiple ? 'várias respostas' : 'uma resposta'}
+            {tr('chat.pollValue', {
+              value: s.multiple ? tr('chat.severalAnswers') : tr('chat.oneAnswer'),
+            })}
           </span>
           <strong>{s.question}</strong>
           <ul>
@@ -124,11 +134,11 @@ export function SpecialCard({ s }: { s: Special }) {
         </div>
       );
     case 'event': {
-      const when = eventWhen(s.startsAt, s.endsAt);
+      const when = eventWhen(tr, s.startsAt, s.endsAt);
       const link = safeLink(s.link);
       return (
         <div className="special">
-          <span className="muted">{s.canceled ? 'Evento cancelado' : 'Evento'}</span>
+          <span className="muted">{s.canceled ? tr('chat.eventCanceled') : tr('chat.event')}</span>
           <strong>{s.name}</strong>
           {when && <div>{when}</div>}
           {s.place && <div>{s.place}</div>}

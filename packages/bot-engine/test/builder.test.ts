@@ -345,21 +345,31 @@ describe('the preview (criterion 11)', () => {
     const flow = p.items.find((i) => i.kind === 'flow');
     expect(agent?.instructions).toEqual({ before: 'Você é Lia.', after: 'Seja formal.' });
     expect(agent?.lists).toEqual([
-      { label: 'Ferramentas', added: ['Buscar na base'], removed: ['Data e hora'] },
+      {
+        field: 'tools',
+        added: [{ code: 'tool', values: { id: 'buscar_na_base' } }],
+        removed: [{ code: 'tool', values: { id: 'data_hora' } }],
+      },
     ]);
-    expect(flow?.settings).toEqual([{ label: 'Limite de mensagens', before: '20', after: '30' }]);
+    expect(flow?.settings).toEqual([{ field: 'maxMessages', before: '20', after: '30' }]);
     expect(flow?.steps).toEqual([
-      { id: 'oi', type: 'message', change: 'changed', before: 'Oi → ia', after: 'Bom dia → ia' },
+      {
+        id: 'oi',
+        type: 'message',
+        change: 'changed',
+        before: [{ code: 'text', values: { text: 'Oi' }, next: 'ia' }],
+        after: [{ code: 'text', values: { text: 'Bom dia' }, next: 'ia' }],
+      },
     ]);
     expect(p.warnings).toContain('Etiqueta “Atacado”: crie em Contatos › Etiquetas.');
-    expect(p.warnings).toContain('O agente “Lia” busca na base, mas ainda não há documentos.');
-    expect(p.warnings.some((w) => w.includes('ativo'))).toBe(false);
+    expect(p.warnings).toContainEqual({ code: 'noDocuments', values: { name: 'Lia' } });
+    expect(JSON.stringify(p.warnings)).not.toMatch(/live/i);
   });
 
   it('warns about other flows of a changed agent', () => {
     const d = ok(merge({ resumo: 'x', agentes: [{ alvo: 'A1', instrucoes: 'Formal.' }] }));
     expect(builderPreview(catalog(), d).warnings).toEqual([
-      'O agente “Lia” também é usado em: Vendas.',
+      { code: 'alsoUsedIn', values: { name: 'Lia', flows: ['Vendas'] } },
     ]);
   });
 
@@ -370,9 +380,10 @@ describe('the preview (criterion 11)', () => {
     const a = ok(
       merge({ resumo: 'x', agentes: [{ alvo: 'A1', instrucoes: 'F' }] }, undefined, cat),
     );
-    expect(builderPreview(cat, a).warnings).toContain(
-      'Há bot ativo com o agente “Lia”: as mudanças valem assim que você aplicar.',
-    );
+    expect(builderPreview(cat, a).warnings).toContainEqual({
+      code: 'agentIsLive',
+      values: { name: 'Lia' },
+    });
     // proposed: Vendas (active) -> a new, "inactive" flow
     const d = ok(
       merge(
@@ -389,8 +400,8 @@ describe('the preview (criterion 11)', () => {
     );
     expect(liveIds(cat, d).has(d.items[0]?.id as string)).toBe(true);
     const w = builderPreview(cat, d).warnings;
-    expect(w).toContain('“Novo” é usado por um bot ativo: vale assim que você aplicar.');
-    expect(w).toContain('“Vendas”: este bot está ativo: as mudanças valem assim que você aplicar.');
+    expect(w).toContainEqual({ code: 'usedByLive', values: { name: 'Novo' } });
+    expect(w).toContainEqual({ code: 'flowIsLive', values: { name: 'Vendas' } });
   });
 });
 
@@ -429,8 +440,11 @@ describe('the HTTP step (51-http-integrations criterion 33)', () => {
     const p = builderPreview(catalog(), d);
     const shown = p.items[0]?.steps.find((s) => s.id === 'busca')?.after ?? '';
     expect(shown).toContain('GET https://api.loja.com/pedidos/{{numero}}');
-    expect(shown).toContain('Credencial: Loja');
-    expect(p.warnings).toContain('“Vendas” envia dados para outro sistema: api.loja.com.');
+    expect(shown).toContainEqual({ code: 'credential', values: { name: 'Loja' } });
+    expect(p.warnings).toContainEqual({
+      code: 'sendsData',
+      values: { name: 'Vendas', sites: ['api.loja.com'] },
+    });
   });
 
   it('refuses an unknown credential, and a problem names the step for the model', () => {
@@ -500,10 +514,16 @@ describe('the "Negócio" step (57-flow-deal-step criterion 14)', () => {
     expect(seen).toContain('"agentId":"A1"');
     expect(seen).not.toContain(u(81));
     const preview = builderPreview(cat, draft);
-    const text = preview.items[0]?.steps.find((s) => s.id === 'neg')?.after ?? '';
-    for (const part of ['Pedido {{produto}}', 'o total', 'Etapa: Novo', 'Agente: Lia', '→ fim']) {
-      expect(text).toContain(part);
-    }
+    expect(preview.items[0]?.steps.find((s) => s.id === 'neg')?.after).toEqual([
+      { code: 'dealTitle', values: { text: 'Pedido {{produto}}' } },
+      {
+        code: 'dealValue',
+        values: { text: { code: 'aiFillsAbout', values: { about: 'o total' } } },
+      },
+      { code: 'dealStage', values: { stage: 'Novo' } },
+      { code: 'agent', values: { agent: 'Lia' } },
+      { code: 'goesOn', next: 'fim' },
+    ]);
     expect(preview.names).toMatchObject({ [u(81)]: 'Novo', [u(11)]: 'Lia' });
   });
 
@@ -551,14 +571,21 @@ describe('the "Negócio" step (57-flow-deal-step criterion 14)', () => {
     it('proposes a funnel or a stage of any funnel, and explains it', () => {
       const a = made({ pipelineId: 'v2' });
       expect(a.step).toMatchObject({ pipelineId: u(90) });
-      expect(a.text).toContain('Funil: Renovação\nEtapa: primeira do funil');
+      expect(a.text).toContainEqual({ code: 'dealPipeline', values: { name: 'Renovação' } });
+      expect(a.text).toContainEqual({
+        code: 'dealStage',
+        values: { stage: { code: 'firstStage' } },
+      });
       expect(a.names).toMatchObject({ [u(90)]: 'Renovação' });
       const seen = itemForModel(builderView(cat, null, a.draft), a.draft, 'novo:bot') ?? '';
       expect(seen).toContain('"pipelineId":"V2"');
       expect(seen).not.toContain(u(90));
       const b = made({ stage: { from: 'stage', id: 'E2' }, pipelineId: '' });
       expect(b.step).not.toHaveProperty('pipelineId');
-      expect(b.text).toContain('Etapa: Renovação · Novo');
+      expect(b.text).toContainEqual({
+        code: 'dealStage',
+        values: { stage: 'Renovação · Novo' },
+      });
     });
 
     it('refuses a funnel that is not there and a stage of another one', () => {
@@ -577,9 +604,12 @@ describe('the "Negócio" step (57-flow-deal-step criterion 14)', () => {
       const text = (c: BuilderCatalog) =>
         builderPreview(c, draft).items[0]?.steps.find((s) => s.id === 'neg')?.after;
       expect(seen(left(90))).not.toContain('pipelineId');
-      expect(text(left(90))).not.toContain('Funil:');
+      expect(JSON.stringify(text(left(90)))).not.toContain('dealPipeline');
       expect(seen(left(80))).toContain('"pipelineId":"?"');
-      expect(text(left(80))).toContain('Funil: item que não existe mais');
+      expect(text(left(80))).toContainEqual({
+        code: 'dealPipeline',
+        values: { name: { code: 'gone' } },
+      });
     });
 
     it('never names the only funnel of a company', () => {

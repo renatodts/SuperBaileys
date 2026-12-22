@@ -7,6 +7,7 @@ import { type ContactDetail, contactName, crmErrorText } from '../../../lib/crm'
 import type { Me } from '../../../lib/types';
 import { AiAutofillSwitch, BotSwitch } from '../../bots/switch';
 import { TopBar, useRealtime } from '../../chrome';
+import { useT } from '../../i18n';
 import { ContactDeals } from '../../sales/deals';
 import { ConfirmButton, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
@@ -21,6 +22,7 @@ import { StartConversation } from './start';
 
 /** The contact page (08-crm criteria 8-12, 28, 31). */
 export function ContactView({ me, id }: { me: Me; id: string }) {
+  const tr = useT();
   const [contact, setContact] = useState<ContactDetail | null>(null);
   const [missing, setMissing] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -62,21 +64,21 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
       <main className="page contact-page">
         <p>
           <a href="/contacts" className="back-link">
-            <Icon name="back" size={16} /> Contatos
+            <Icon name="back" size={16} /> {tr('contacts.contacts')}
           </a>
         </p>
-        {missing && <p className="empty">Contato não encontrado.</p>}
+        {missing && <p className="empty">{tr('contacts.contactNotFound')}</p>}
         {failed && (
           <p className="error" role="alert">
-            Não foi possível carregar o contato.{' '}
+            {tr('contacts.couldntLoadTheContact')}{' '}
             <button type="button" onClick={() => void load()}>
-              Tentar de novo
+              {tr('common.tryAgain')}
             </button>
           </p>
         )}
         {!contact && !missing && !failed && (
           <p className="muted" aria-busy="true">
-            Carregando contato…
+            {tr('contacts.loadingContact')}
           </p>
         )}
         {contact && (
@@ -106,6 +108,7 @@ function ContactBody({
   reload: () => void;
   version: number;
 }) {
+  const tr = useT();
   return (
     <>
       <NameHeader contact={contact} onChange={onChange} />
@@ -118,7 +121,7 @@ function ContactBody({
           card
         />
         <div className="contact-side">
-          <Card title="Atendimento">
+          <Card title={tr('contacts.service')}>
             <BotSwitch contactId={contact.id} disabled={contact.botDisabled} onChanged={reload} />
             <AiAutofillSwitch
               contactId={contact.id}
@@ -127,7 +130,7 @@ function ContactBody({
               onChanged={reload}
             />
           </Card>
-          <Card title="Etiquetas">
+          <Card title={tr('contacts.tags')}>
             <TagEditor
               contactId={contact.id}
               companyId={contact.company.id}
@@ -148,10 +151,10 @@ function ContactBody({
           />
         </div>
       </div>
-      <Card title="Conversas" label="Histórico">
+      <Card title={tr('common.conversations')} label={tr('contacts.history')}>
         <ConversationHistory conversations={contact.conversations} version={version} />
       </Card>
-      <Card title="Atividade">
+      <Card title={tr('contacts.activity')}>
         <Activity contactId={contact.id} version={version} />
       </Card>
       {contact.canDelete && <DeleteContact contact={contact} />}
@@ -161,13 +164,16 @@ function ContactBody({
 
 /** "Excluir contato" (criteria 50, 51): only offered for a contact that never wrote. */
 function DeleteContact({ contact }: { contact: ContactDetail }) {
+  const tr = useT();
   const [error, setError] = useState<string | null>(null);
   return (
-    <section aria-label="Excluir contato" className="danger-zone">
+    <section aria-label={tr('contacts.deleteContact')} className="danger-zone">
       <ConfirmButton
-        label="Excluir contato"
-        question={`Excluir o contato ${contactName(contact.name)}? Esta ação não pode ser desfeita.`}
-        confirmLabel="Excluir"
+        label={tr('contacts.deleteContact')}
+        question={tr('contacts.deleteTheContactContactnameThisCant', {
+          contactName: contactName(tr, contact.name),
+        })}
+        confirmLabel={tr('common.delete')}
         onConfirm={async () => {
           setError(null);
           try {
@@ -175,7 +181,9 @@ function DeleteContact({ contact }: { contact: ContactDetail }) {
             window.location.href = '/contacts';
           } catch (err) {
             setError(
-              err instanceof ApiError ? crmErrorText(err.code, err.body) : crmErrorText(undefined),
+              err instanceof ApiError
+                ? crmErrorText(tr, err.code, err.body)
+                : crmErrorText(tr, undefined),
             );
           }
         }}
@@ -192,6 +200,7 @@ function NameHeader({
   contact: ContactDetail;
   onChange: (c: ContactDetail) => void;
 }) {
+  const tr = useT();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(contact.name ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -208,7 +217,7 @@ function NameHeader({
       );
       setEditing(false);
     } catch (err) {
-      setError(crmErrorText(err instanceof ApiError ? err.code : undefined));
+      setError(crmErrorText(tr, err instanceof ApiError ? err.code : undefined));
     } finally {
       setBusy(false);
     }
@@ -216,12 +225,12 @@ function NameHeader({
 
   return (
     <header className="contact-head">
-      <ContactAvatar name={contactName(contact.name)} photo={photoSrc(contact)} />
+      <ContactAvatar name={contactName(tr, contact.name)} photo={photoSrc(contact)} />
       <div>
         {editing ? (
-          <form className="inline" onSubmit={save} aria-label="Editar nome">
+          <form className="inline" onSubmit={save} aria-label={tr('contacts.editName')}>
             <label>
-              Nome
+              {tr('common.name')}
               <input
                 value={name}
                 maxLength={120}
@@ -231,7 +240,7 @@ function NameHeader({
               />
             </label>
             <button className="primary" type="submit" disabled={busy}>
-              Salvar
+              {tr('common.save')}
             </button>
             <button
               type="button"
@@ -240,12 +249,12 @@ function NameHeader({
                 setName(contact.name ?? '');
               }}
             >
-              Cancelar
+              {tr('common.cancel')}
             </button>
           </form>
         ) : (
           <h1>
-            {contactName(contact.name)}{' '}
+            {contactName(tr, contact.name)}{' '}
             <button
               type="button"
               className="link"
@@ -254,7 +263,7 @@ function NameHeader({
                 setEditing(true);
               }}
             >
-              Editar nome
+              {tr('contacts.editName')}
             </button>
           </h1>
         )}
@@ -264,7 +273,7 @@ function NameHeader({
         </div>
         <p className="muted">
           {contact.company.name} ·{' '}
-          {contact.onWhatsApp ? 'No WhatsApp' : 'Ainda não conversou pelo WhatsApp'}
+          {contact.onWhatsApp ? tr('contacts.onWhatsapp') : tr('contacts.hasntTalkedOnWhatsappYet')}
         </p>
         <StartConversation contact={contact} />
         {contact.canManage && <MergeButton contactId={contact.id} companyId={contact.company.id} />}

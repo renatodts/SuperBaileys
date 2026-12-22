@@ -8,6 +8,7 @@ import {
   slashSend,
 } from '../lib/quick-replies';
 import { inUse, typingText, viewersText } from '../lib/viewing';
+import { pt } from './tr';
 
 // 57-inbox-replies: the rules behind the `/` list, the names in a reply and who is viewing.
 
@@ -67,17 +68,19 @@ describe('quick replies (criteria 6-8)', () => {
 
 describe('viewing and typing (criteria 15, 19, 25)', () => {
   it('names one, two and more people', () => {
-    expect(viewersText([])).toBeNull();
-    expect(viewersText(['Ana'])).toBe('Ana está vendo');
-    expect(viewersText(['Ana', 'Bruno'])).toBe('Ana e Bruno estão vendo');
-    expect(viewersText(['Ana', 'Bruno', 'Caio', 'Duda'])).toBe('Ana, Bruno e mais 2 estão vendo');
+    expect(viewersText(pt, [])).toBeNull();
+    expect(viewersText(pt, ['Ana'])).toBe('Ana está vendo');
+    expect(viewersText(pt, ['Ana', 'Bruno'])).toBe('Ana e Bruno estão vendo');
+    expect(viewersText(pt, ['Ana', 'Bruno', 'Caio', 'Duda'])).toBe(
+      'Ana, Bruno e mais 2 estão vendo',
+    );
   });
   it('says what the customer does, and nothing when paused', () => {
-    expect([typingText('composing'), typingText('recording'), typingText('paused')]).toEqual([
-      'digitando…',
-      'gravando áudio…',
-      null,
-    ]);
+    expect([
+      typingText(pt, 'composing'),
+      typingText(pt, 'recording'),
+      typingText(pt, 'paused'),
+    ]).toEqual(['digitando…', 'gravando áudio…', null]);
   });
   it('counts a page as used only when visible and touched in the last 5 min', () => {
     const now = 10_000_000;

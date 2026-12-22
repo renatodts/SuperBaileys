@@ -13,17 +13,21 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import {
   changedFields,
-  FIELD_TYPES,
   type FieldDef,
+  fieldTypes,
   fieldValueLabel,
   hasOptions,
   keyFromLabel,
   webLink,
 } from '../../lib/crm';
+import type { Translate } from '../../lib/i18n';
+import { numberInput } from '../../lib/i18n/numbers';
+import { STORED } from '../../lib/server-text';
 import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
-import { ConfirmButton, ErrorLine, Modal } from '../ui';
+import { rich, useT } from '../i18n';
+import { ConfirmButton, ErrorLine, Hint, Modal } from '../ui';
 import { Icon } from '../visual';
 import { errorOf } from './tags';
 
@@ -31,27 +35,29 @@ type CompanyField = FieldDef & { companyId: string; uses: number };
 
 /** What the fields are of: contacts, or deals (63-sales-pipelines criteria 12-14). */
 export type FieldOwner = 'contact' | 'deal';
-const OWNERS = {
-  contact: {
-    path: '/custom-fields',
-    list: 'Campos da empresa',
-    column: 'Contatos',
-    one: 'contato',
-    many: 'contatos',
-    key: 'Chave (coluna no CSV)',
-  },
-  deal: {
-    path: '/deal-fields',
-    list: 'Campos do negócio',
-    column: 'Negócios',
-    one: 'negócio',
-    many: 'negócios',
-    key: 'Chave',
-  },
-} as const;
+const owners = (tr: Translate) =>
+  ({
+    contact: {
+      path: '/custom-fields',
+      list: tr('contacts.companyFields'),
+      column: tr('contacts.contacts'),
+      one: tr('contacts.contact'),
+      many: tr('contacts.contacts2'),
+      keyHint: tr('contacts.theNameOfTheColumnIn'),
+    },
+    deal: {
+      path: '/deal-fields',
+      list: tr('contacts.dealFields'),
+      column: tr('common.deals'),
+      one: tr('contacts.deal'),
+      many: tr('contacts.deals'),
+      keyHint: null,
+    },
+  }) as const;
 
 function useFields(companyId: string, owner: FieldOwner) {
-  const { path } = OWNERS[owner];
+  const tr = useT();
+  const { path } = owners(tr)[owner];
   const [fields, setFields] = useState<CompanyField[] | null>(null);
   const load = useCallback(async () => {
     try {
@@ -74,13 +80,13 @@ function useFields(companyId: string, owner: FieldOwner) {
 }
 
 /** The value a form input holds for a stored value; several choices, one per line. */
-const inputValue = (v: unknown) =>
+const inputValue = (tr: Translate, v: unknown) =>
   v === undefined || v === null
     ? ''
     : Array.isArray(v)
       ? v.join('\n')
       : typeof v === 'number'
-        ? String(v).replace('.', ',')
+        ? numberInput(v, tr.locale)
         : String(v);
 
 const INPUT_MODE: Partial<Record<FieldDef['type'], 'decimal' | 'email' | 'url'>> = {
@@ -89,15 +95,16 @@ const INPUT_MODE: Partial<Record<FieldDef['type'], 'decimal' | 'email' | 'url'>>
   email: 'email',
   url: 'url',
 };
-const PLACEHOLDER: Partial<Record<FieldDef['type'], string>> = {
-  money: '0,00',
-  email: 'nome@empresa.com',
-  url: 'www.empresa.com',
-};
+const placeholders = (tr: Translate): Partial<Record<FieldDef['type'], string>> => ({
+  money: tr('contacts.n000'),
+  email: tr('contacts.nameCompanyCom'),
+  url: tr('contacts.wwwCompanyCom'),
+});
 const MAX_LENGTH: Partial<Record<FieldDef['type'], number>> = { text: 500, url: 500, email: 254 };
 
 /** A value as read: a link opens in a new tab, with no access to the panel. */
 function FieldText({ def, value }: { def: FieldDef; value: unknown }) {
+  const tr = useT();
   const link = def.type === 'url' ? webLink(value) : null;
   if (link) {
     return (
@@ -106,7 +113,7 @@ function FieldText({ def, value }: { def: FieldDef; value: unknown }) {
       </a>
     );
   }
-  return fieldValueLabel(def, value) || <span className="muted">—</span>;
+  return fieldValueLabel(tr, def, value) || <span className="muted">—</span>;
 }
 
 /** Several choices as switches; one the company removed stays until it is turned off. */
@@ -119,6 +126,7 @@ function Choices({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const tr = useT();
   const picked = value ? value.split('\n') : [];
   const removed = picked.filter((p) => !def.options.includes(p));
   const all = [...def.options, ...removed];
@@ -128,7 +136,7 @@ function Choices({
       {all.map((o) => (
         <Switch
           key={o}
-          label={removed.includes(o) ? `${o} (opção removida)` : o}
+          label={removed.includes(o) ? tr('contacts.oOptionRemoved', { o }) : o}
           checked={picked.includes(o)}
           onChange={(on) =>
             onChange(all.filter((x) => (x === o ? on : picked.includes(x))).join('\n'))
@@ -159,9 +167,10 @@ export function FieldsEditor({
   /** The contact page's "Campos" card, "Editar campos" in its header (48-screen-layout 14). */
   card?: boolean;
 }) {
+  const tr = useT();
   const frame = (body: ReactNode, action?: ReactNode) =>
     card ? (
-      <Card title="Campos" actions={action} className="contact-fields">
+      <Card title={tr('contacts.fields')} actions={action} className="contact-fields">
         {body}
       </Card>
     ) : (
@@ -179,11 +188,13 @@ export function FieldsEditor({
   const [busy, setBusy] = useState(false);
 
   if (definitions.length === 0) {
-    return frame(<p className="muted">A empresa ainda não tem campos personalizados.</p>);
+    return frame(<p className="muted">{tr('contacts.theCompanyHasNoCustomFields')}</p>);
   }
 
   function start() {
-    const current = Object.fromEntries(definitions.map((d) => [d.key, inputValue(values[d.key])]));
+    const current = Object.fromEntries(
+      definitions.map((d) => [d.key, inputValue(tr, values[d.key])]),
+    );
     setDraft(current);
     setBase(current);
     setError(null);
@@ -208,7 +219,7 @@ export function FieldsEditor({
       setEditing(false);
       onSaved();
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     } finally {
       setBusy(false);
     }
@@ -227,13 +238,13 @@ export function FieldsEditor({
         ))}
       </dl>,
       <button type="button" onClick={start}>
-        Editar campos
+        {tr('contacts.editFields')}
       </button>,
     );
   }
 
   return frame(
-    <form className="field-form" onSubmit={save} aria-label="Editar campos">
+    <form className="field-form" onSubmit={save} aria-label={tr('contacts.editFields')}>
       {definitions.map((d) => {
         const value = draft[d.key] ?? '';
         const set = (v: string) => setDraft((prev) => ({ ...prev, [d.key]: v }));
@@ -249,20 +260,27 @@ export function FieldsEditor({
               <select id={inputId} value={value} onChange={(e) => set(e.target.value)}>
                 <option value="">—</option>
                 {d.type === 'select' && value && !d.options.includes(value) && (
-                  <option value={value}>{value} (opção removida)</option>
+                  <option value={value}>{tr('contacts.valueOptionRemoved', { value })} </option>
                 )}
-                {(d.type === 'boolean' ? ['Sim', 'Não'] : d.options).map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
+                {d.type === 'boolean' ? (
+                  <>
+                    <option value={STORED.yes}>{tr('common.yes')}</option>
+                    <option value={STORED.no}>{tr('common.no')}</option>
+                  </>
+                ) : (
+                  d.options.map((o) => (
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
+                  ))
+                )}
               </select>
             ) : (
               <input
                 id={inputId}
                 type={d.type === 'date' ? 'date' : 'text'}
                 inputMode={INPUT_MODE[d.type]}
-                placeholder={PLACEHOLDER[d.type]}
+                placeholder={placeholders(tr)[d.type]}
                 maxLength={MAX_LENGTH[d.type] ?? 40}
                 value={value}
                 onChange={(e) => set(e.target.value)}
@@ -274,10 +292,10 @@ export function FieldsEditor({
       <ErrorLine error={error} />
       <div className="row-actions">
         <button className="primary" type="submit" disabled={busy}>
-          Salvar campos
+          {tr('contacts.saveFields')}
         </button>
         <button type="button" onClick={() => setEditing(false)}>
-          Cancelar
+          {tr('common.cancel')}
         </button>
       </div>
     </form>,
@@ -300,7 +318,8 @@ export function FieldsAdmin({
   /** The company the link comes from. */
   wanted?: string | undefined;
 }) {
-  const words = OWNERS[owner];
+  const tr = useT();
+  const words = owners(tr)[owner];
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies, wanted);
   const { fields, reload } = useFields(companyId, owner);
   const [error, setError] = useState<string | null>(null);
@@ -345,7 +364,7 @@ export function FieldsAdmin({
       await reload();
       return true;
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
       return false;
     }
   }
@@ -401,7 +420,7 @@ export function FieldsAdmin({
       <div className="contact-filters">
         {companies.length > 1 && (
           <select
-            aria-label="Empresa"
+            aria-label={tr('common.company')}
             value={companyId}
             onChange={(e) => setCompanyId(e.target.value)}
           >
@@ -414,33 +433,39 @@ export function FieldsAdmin({
         )}
         <button className="primary" type="button" onClick={() => setCreating(true)}>
           <Icon name="plus" />
-          Novo campo
+
+          {tr('contacts.newField')}
         </button>
       </div>
       {creating && (
         <Modal
-          label="Novo campo"
-          title="Novo campo"
+          label={tr('contacts.newField')}
+          title={tr('contacts.newField')}
           onClose={closeCreate}
           footer={
             <>
               <button className="primary" type="submit" form="field-create" disabled={busy}>
-                Criar campo
+                {tr('contacts.createField')}
               </button>
               <button type="button" onClick={closeCreate}>
-                Cancelar
+                {tr('common.cancel')}
               </button>
             </>
           }
         >
-          <form id="field-create" className="stack" onSubmit={create} aria-label="Novo campo">
+          <form
+            id="field-create"
+            className="stack"
+            onSubmit={create}
+            aria-label={tr('contacts.newField')}
+          >
             <label>
-              Nome do campo
+              {tr('contacts.fieldName')}
               <input
                 required
                 maxLength={40}
                 value={label}
-                placeholder="Ex.: CPF"
+                placeholder={tr('contacts.eGTaxId')}
                 onChange={(e) => {
                   setLabel(e.target.value);
                   if (!keyTouched) setKey(keyFromLabel(e.target.value));
@@ -448,23 +473,25 @@ export function FieldsAdmin({
               />
             </label>
             <label>
-              {words.key}
+              {tr('contacts.key')}
               <input
+                aria-describedby={words.keyHint ? 'field-key-help' : undefined}
                 required
                 maxLength={40}
                 pattern="[a-z][a-z0-9_]{0,39}"
-                title="Letras minúsculas sem acento, números e _, começando por letra"
+                title={tr('contacts.lowercaseLettersWithoutAccentsNumbersAnd')}
                 value={key}
                 onChange={(e) => {
                   setKey(e.target.value);
                   setKeyTouched(true);
                 }}
               />
+              {words.keyHint && <Hint id="field-key-help">{words.keyHint}</Hint>}
             </label>
             <label>
-              Tipo
+              {tr('common.type')}
               <select value={type} onChange={(e) => setType(e.target.value as FieldDef['type'])}>
-                {FIELD_TYPES.map((t) => (
+                {fieldTypes(tr).map((t) => (
                   <option key={t.value} value={t.value}>
                     {t.label}
                   </option>
@@ -473,12 +500,12 @@ export function FieldsAdmin({
             </label>
             {hasOptions(type) && (
               <div className="chips-field">
-                <span className="field-label">Opções</span>
+                <span className="field-label">{tr('contacts.options')}</span>
                 <ChipsInput
-                  label="Opções"
+                  label={tr('contacts.options')}
                   items={chipsOf(options)}
                   separators={OPTION_SEPARATORS}
-                  placeholder="Digite uma opção e tecle Enter"
+                  placeholder={tr('contacts.typeAnOptionAndPressEnter')}
                   onChange={(items) => setOptions(chipLabels(items))}
                 />
               </div>
@@ -488,8 +515,8 @@ export function FieldsAdmin({
         </Modal>
       )}
       {!creating && <ErrorLine error={error} />}
-      {!fields && <p className="muted">Carregando campos…</p>}
-      {fields && fields.length === 0 && <p className="empty">Nenhum campo ainda.</p>}
+      {!fields && <p className="muted">{tr('contacts.loadingFields')}</p>}
+      {fields && fields.length === 0 && <p className="empty">{tr('contacts.noFieldsYet')}</p>}
       {fields && fields.length > 0 && (
         <div className="side-panel-host">
           <div className="table-scroll">
@@ -497,14 +524,14 @@ export function FieldsAdmin({
               <thead>
                 <tr>
                   <th scope="col">
-                    <span className="sr">Ordem</span>
+                    <span className="sr">{tr('contacts.order')}</span>
                   </th>
-                  <th scope="col">Campo</th>
-                  <th scope="col">Chave</th>
-                  <th scope="col">Tipo</th>
+                  <th scope="col">{tr('contacts.field')}</th>
+                  <th scope="col">{tr('contacts.key')}</th>
+                  <th scope="col">{tr('common.type')}</th>
                   <th scope="col">{words.column}</th>
                   <th scope="col">
-                    <span className="sr">Ações</span>
+                    <span className="sr">{tr('common.actions')}</span>
                   </th>
                 </tr>
               </thead>
@@ -529,21 +556,25 @@ export function FieldsAdmin({
                     <td>
                       <code>{f.key}</code>
                     </td>
-                    <td>{FIELD_TYPES.find((t) => t.value === f.type)?.label}</td>
+                    <td>{fieldTypes(tr).find((t) => t.value === f.type)?.label}</td>
                     <td>{f.uses}</td>
                     <td>
                       <span className="row-actions">
                         <button
                           type="button"
-                          aria-label={`Editar ${f.label}`}
+                          aria-label={tr('contacts.editF', { f: f.label })}
                           aria-expanded={editing === f.id}
                           onClick={() => edit(f)}
                         >
-                          Editar
+                          {tr('common.edit')}
                         </button>
                         <ConfirmButton
-                          label="Excluir"
-                          question={`Excluir o campo ${f.label}? O valor dele será apagado de ${f.uses} ${f.uses === 1 ? words.one : words.many}.`}
+                          label={tr('common.delete')}
+                          question={tr('contacts.deleteTheFieldFItsValue', {
+                            f: f.label,
+                            uses: f.uses,
+                            one: f.uses === 1 ? words.one : words.many,
+                          })}
                           onConfirm={() =>
                             void run(() => api(`${words.path}/${f.id}`, { method: 'DELETE' }))
                           }
@@ -558,14 +589,14 @@ export function FieldsAdmin({
           <SidePanel
             open={editingField !== null}
             onClose={() => setEditing(null)}
-            title="Editar campo"
+            title={tr('contacts.editField')}
             footer={
               <>
                 <button className="primary" type="submit" form="field-edit-form">
-                  Salvar
+                  {tr('common.save')}
                 </button>
                 <button type="button" onClick={() => setEditing(null)}>
-                  Cancelar
+                  {tr('common.cancel')}
                 </button>
               </>
             }
@@ -575,10 +606,10 @@ export function FieldsAdmin({
                 id="field-edit-form"
                 className="field-edit"
                 onSubmit={(e) => void save(e)}
-                aria-label={`Editar ${editingField.label}`}
+                aria-label={tr('contacts.editEditingfield', { editingField: editingField.label })}
               >
                 <label>
-                  Nome do campo
+                  {tr('contacts.fieldName')}
                   <input
                     required
                     maxLength={40}
@@ -587,17 +618,22 @@ export function FieldsAdmin({
                   />
                 </label>
                 <p className="muted">
-                  Chave <code>{editingField.key}</code> ·{' '}
-                  {FIELD_TYPES.find((t) => t.value === editingField.type)?.label}
+                  {rich(
+                    tr,
+                    'contacts.keyKey',
+                    { key: editingField.key },
+                    { code: (c) => <code>{c}</code> },
+                  )}{' '}
+                  {fieldTypes(tr).find((t) => t.value === editingField.type)?.label}
                 </p>
                 {hasOptions(editingField.type) && (
                   <div className="chips-field">
-                    <span className="field-label">Opções</span>
+                    <span className="field-label">{tr('contacts.options')}</span>
                     <ChipsInput
-                      label="Opções"
+                      label={tr('contacts.options')}
                       items={chipsOf(draft.options)}
                       separators={OPTION_SEPARATORS}
-                      placeholder="Digite uma opção e tecle Enter"
+                      placeholder={tr('contacts.typeAnOptionAndPressEnter')}
                       onChange={(items) => setDraft((d) => ({ ...d, options: chipLabels(items) }))}
                     />
                   </div>
@@ -609,8 +645,8 @@ export function FieldsAdmin({
       )}
       {askDiscard && (
         <Modal
-          label="Descartar as alterações?"
-          title="Descartar as alterações?"
+          label={tr('contacts.discardTheChanges')}
+          title={tr('contacts.discardTheChanges')}
           onClose={() => setAskDiscard(null)}
           footer={
             <>
@@ -623,15 +659,19 @@ export function FieldsAdmin({
                   if (next) openEditor(next);
                 }}
               >
-                Descartar
+                {tr('contacts.discard')}
               </button>
               <button type="button" onClick={() => setAskDiscard(null)}>
-                Continuar editando
+                {tr('contacts.keepEditing')}
               </button>
             </>
           }
         >
-          <p>O que você digitou em {editingField?.label} ainda não foi salvo.</p>
+          <p>
+            {tr('contacts.whatYouTypedInEditingfieldHasnt', {
+              editingField: editingField?.label,
+            })}{' '}
+          </p>
         </Modal>
       )}
     </section>

@@ -11,18 +11,21 @@ import {
   credentialErrorText,
   draftOfCredential,
   EMPTY_CREDENTIAL,
-  KIND_LABEL,
+  kindLabels,
   usesText,
 } from '../../../lib/credentials';
+import type { Translate } from '../../../lib/i18n';
 import type { Me } from '../../../lib/types';
 import { TopBar } from '../../chrome';
 import { useCompanyChoice } from '../../company-choice';
+import { useT } from '../../i18n';
 import { ConfirmButton, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
 import { BotTabs } from '../tabs';
 
-const errorOf = (err: unknown) =>
+const errorOf = (tr: Translate, err: unknown) =>
   credentialErrorText(
+    tr,
     err instanceof ApiError ? err.code : undefined,
     err instanceof ApiError ? err.body : {},
   );
@@ -37,6 +40,7 @@ function CredentialForm({
   onSave: (d: CredentialDraft) => Promise<void>;
   onCancel: () => void;
 }) {
+  const tr = useT();
   const [draft, setDraft] = useState(current ? draftOfCredential(current) : EMPTY_CREDENTIAL);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -59,12 +63,12 @@ function CredentialForm({
     try {
       await onSave(draft);
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
       setSaving(false);
     }
   }
 
-  const title = current ? 'Editar credencial' : 'Nova credencial';
+  const title = current ? tr('credentials.editCredential') : tr('credentials.newCredential');
   const secret = (label: string, key: 'value' | 'username' | 'password') => (
     <label>
       {label}
@@ -82,46 +86,46 @@ function CredentialForm({
     <form className="bot-box mcp-form" onSubmit={submit} aria-label={title}>
       <h2>{title}</h2>
       <label>
-        Nome
+        {tr('common.name')}
         <input
           ref={nameRef}
           value={draft.name}
           maxLength={CREDENTIAL_NAME_MAX}
           onChange={(e) => set({ name: e.target.value })}
-          placeholder="Ex.: Pedidos da loja"
+          placeholder={tr('credentials.eGStoreOrders')}
           required
         />
       </label>
       <label>
-        Tipo
+        {tr('common.type')}
         <select
           value={draft.kind}
           onChange={(e) =>
             set({ kind: e.target.value as CredentialKind, value: '', username: '', password: '' })
           }
         >
-          {(Object.keys(KIND_LABEL) as CredentialKind[]).map((k) => (
+          {(Object.keys(kindLabels(tr)) as CredentialKind[]).map((k) => (
             <option key={k} value={k}>
-              {KIND_LABEL[k]}
+              {kindLabels(tr)[k]}
             </option>
           ))}
         </select>
       </label>
       <label>
-        Endereço do sistema
+        {tr('credentials.systemAddress')}
         <input
           value={draft.host}
           maxLength={500}
           inputMode="url"
           onChange={(e) => set({ host: e.target.value })}
-          placeholder="api.loja.com.br"
+          placeholder={tr('credentials.apiStoreCom')}
           required
         />
-        <span className="muted">A credencial só é enviada para este endereço.</span>
+        <span className="muted">{tr('credentials.theCredentialIsOnlySentTo')}</span>
       </label>
       {draft.kind === 'header' && (
         <label>
-          Nome do cabeçalho
+          {tr('credentials.headerName')}
           <input
             value={draft.headerName}
             maxLength={100}
@@ -131,26 +135,26 @@ function CredentialForm({
           />
         </label>
       )}
-      {draft.kind === 'header' && secret('Chave', 'value')}
-      {draft.kind === 'bearer' && secret('Token', 'value')}
+      {draft.kind === 'header' && secret(tr('credentials.key'), 'value')}
+      {draft.kind === 'bearer' && secret(tr('credentials.token'), 'value')}
       {draft.kind === 'basic' && (
         <>
-          {secret('Usuário', 'username')}
-          {secret('Senha', 'password')}
+          {secret(tr('credentials.user'), 'username')}
+          {secret(tr('common.password'), 'password')}
         </>
       )}
       <span className="muted">
         {keeps
-          ? 'Deixe em branco para manter o atual.'
-          : 'Depois de salvar, este valor não aparece mais.'}
+          ? tr('credentials.leaveBlankToKeepTheCurrent')
+          : tr('credentials.afterYouSaveThisValueIsnt')}
       </span>
       <ErrorLine error={error} />
       <div className="row-actions">
         <button type="submit" className="primary" disabled={saving}>
-          {saving ? 'Salvando…' : 'Salvar'}
+          {saving ? tr('common.saving') : tr('common.save')}
         </button>
         <button type="button" onClick={onCancel}>
-          Cancelar
+          {tr('common.cancel')}
         </button>
       </div>
     </form>
@@ -159,6 +163,7 @@ function CredentialForm({
 
 /** "Bots › Credenciais" (51-http-integrations criteria 1-4): the company's vault. */
 export function CredentialsPage({ me }: { me: Me }) {
+  const tr = useT();
   const companies = me.companies
     .filter((c) => c.role === 'admin' || me.isMaster)
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
@@ -203,7 +208,7 @@ export function CredentialsPage({ me }: { me: Me }) {
     try {
       await api(`/http-credentials/${id}`, { method: 'DELETE' });
     } catch (err) {
-      setError(errorOf(err));
+      setError(errorOf(tr, err));
     }
     await load();
   }
@@ -212,12 +217,12 @@ export function CredentialsPage({ me }: { me: Me }) {
     <div className="app">
       <TopBar me={me} current="bots" />
       <main className="page bots ai-page">
-        <h1>Bots</h1>
+        <h1>{tr('common.bots')}</h1>
         <BotTabs me={me} current="credentials">
-          <p className="muted">Guarde aqui os acessos aos sistemas que seus fluxos consultam.</p>
+          <p className="muted">{tr('credentials.keepHereTheAccessToThe')}</p>
           {companies.length > 1 && (
             <label className="company-pick">
-              Empresa
+              {tr('common.company')}
               <select value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
                 {companies.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -227,8 +232,8 @@ export function CredentialsPage({ me }: { me: Me }) {
               </select>
             </label>
           )}
-          {failed && <p className="empty">Não foi possível carregar as credenciais.</p>}
-          {!failed && !items && <p className="empty">Carregando…</p>}
+          {failed && <p className="empty">{tr('credentials.couldntLoadTheCredentials')}</p>}
+          {!failed && !items && <p className="empty">{tr('common.loading')}</p>}
           {!failed && items && (
             <>
               {editing ? (
@@ -249,24 +254,25 @@ export function CredentialsPage({ me }: { me: Me }) {
                     }}
                   >
                     <Icon name="plus" />
-                    Nova credencial
+
+                    {tr('credentials.newCredential')}
                   </button>
                 </div>
               )}
               <ErrorLine error={error} />
               {items.length === 0 ? (
-                <p className="empty">Nenhuma credencial.</p>
+                <p className="empty">{tr('credentials.noCredentials')}</p>
               ) : (
-                <ul className="mcp-list" aria-label="Credenciais">
+                <ul className="mcp-list" aria-label={tr('common.credentials')}>
                   {items.map((c) => (
                     <li key={c.id} className="mcp-item">
                       <div className="mcp-head">
                         <div>
                           <strong>{c.name}</strong>
                           <span className="muted mcp-url">
-                            {KIND_LABEL[c.kind]} · {c.host}
+                            {kindLabels(tr)[c.kind]} · {c.host}
                           </span>
-                          <span className="muted">{usesText(c.flows.length)}</span>
+                          <span className="muted">{usesText(tr, c.flows.length)}</span>
                         </div>
                         <div className="row-actions">
                           <button
@@ -276,11 +282,11 @@ export function CredentialsPage({ me }: { me: Me }) {
                               setEditing({ current: c });
                             }}
                           >
-                            Editar
+                            {tr('common.edit')}
                           </button>
                           <ConfirmButton
-                            label="Excluir"
-                            question={`Excluir "${c.name}"?`}
+                            label={tr('common.delete')}
+                            question={tr('credentials.deleteC', { c: c.name })}
                             onConfirm={() => remove(c.id)}
                           />
                         </div>

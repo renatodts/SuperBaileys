@@ -9,6 +9,7 @@ import { listenRealtime } from '../lib/realtime';
 import type { Me, NumberItem } from '../lib/types';
 import type { Typing } from '../lib/viewing';
 import { BrandMark, useBrand } from './brand';
+import { useT } from './i18n';
 import { usePanelPresence } from './panel-presence';
 import { Avatar, Icon } from './visual';
 
@@ -57,9 +58,10 @@ export function TopBar({
   me: Me;
   current: 'inbox' | 'contacts' | 'sales' | 'numbers' | 'bots' | 'team' | 'admin' | 'profile';
 }) {
+  const tr = useT();
   const brand = useBrand();
   usePanelPresence();
-  const items = navItems(me);
+  const items = navItems(tr, me);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
@@ -94,7 +96,7 @@ export function TopBar({
     ));
   const agencySelect = (
     <select
-      aria-label="Agência"
+      aria-label={tr('common.agency')}
       value={me.activeAgencyId ?? ''}
       onChange={(e) => void switchAgency(e.target.value)}
     >
@@ -112,7 +114,7 @@ export function TopBar({
           type="button"
           className="menu-button"
           ref={menuButton}
-          aria-label="Abrir menu"
+          aria-label={tr('shell.openMenu')}
           aria-expanded={menuOpen}
           aria-controls="main-menu"
           onClick={() => setMenuOpen(true)}
@@ -121,26 +123,31 @@ export function TopBar({
         </button>
       )}
       <BrandMark />
-      <nav aria-label="Principal">{links(false)}</nav>
+      <nav aria-label={tr('shell.main')}>{links(false)}</nav>
       {showAgencies && agencySelect}
       <div className="account">
         <a
           className="who"
           href="/profile"
-          title="Meu perfil"
+          title={tr('shell.myProfile')}
           aria-current={current === 'profile' ? 'page' : undefined}
         >
           <Avatar name={me.user.name} />
           <span>{me.user.name}</span>
         </a>
-        <button type="button" aria-label="Sair" title="Sair" onClick={() => void logout()}>
+        <button
+          type="button"
+          aria-label={tr('common.signOut')}
+          title={tr('common.signOut')}
+          onClick={() => void logout()}
+        >
           <Icon name="logout" />
         </button>
       </div>
       {items.length > 0 && (
         <Drawer
           id="main-menu"
-          label="Menu"
+          label={tr('shell.menu')}
           open={menuOpen}
           onOpenChange={setMenuOpen}
           returnFocus={menuButton}
@@ -154,12 +161,16 @@ export function TopBar({
         >
           <div className="menu-head">
             {agencyName ? <strong>{agencyName}</strong> : <span />}
-            <button type="button" aria-label="Fechar menu" onClick={() => setMenuOpen(false)}>
+            <button
+              type="button"
+              aria-label={tr('shell.closeMenu')}
+              onClick={() => setMenuOpen(false)}
+            >
               <Icon name="close" />
             </button>
           </div>
           {showAgencies && agencySelect}
-          <nav aria-label="Principal" className="menu-nav">
+          <nav aria-label={tr('shell.main')} className="menu-nav">
             {links(true)}
           </nav>
         </Drawer>
@@ -189,14 +200,15 @@ export function useNumbers() {
 }
 
 export function NumbersBanner({ numbers }: { numbers: NumberItem[] | null }) {
+  const tr = useT();
   const problems = (numbers ?? []).filter((n) => n.problem);
   if (problems.length === 0) return null;
   return (
     <div className="banner" role="status">
       {problems.map((n) => (
         <p key={n.id}>
-          O número {n.label} ({n.company.name}) está desconectado.{' '}
-          <a href="/numbers">Ver números</a>
+          {tr('shell.theNumberNCompanyIsDisconnected', { n: n.label, company: n.company.name })}{' '}
+          <a href="/numbers">{tr('shell.seeNumbers')}</a>
         </p>
       ))}
     </div>

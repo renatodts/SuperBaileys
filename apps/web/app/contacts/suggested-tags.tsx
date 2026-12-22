@@ -15,16 +15,18 @@ import {
   type TagPair,
   type TagSuggestions,
 } from '../../lib/crm';
+import type { Translate } from '../../lib/i18n';
 import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
+import { rich, useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Modal } from '../ui';
 import { ColorSelect, useTags } from './tags';
 
-const textOf = (err: unknown) =>
+const textOf = (tr: Translate, err: unknown) =>
   err instanceof ApiError
-    ? suggestionErrorText(err.code, err.body)
-    : suggestionErrorText(undefined);
+    ? suggestionErrorText(tr, err.code, err.body)
+    : suggestionErrorText(tr, undefined);
 
 /** The "Etiquetas sugeridas" tab (64-tag-suggestions criteria 8-13): company admins only. */
 export function SuggestedTags({
@@ -36,6 +38,7 @@ export function SuggestedTags({
   userId: string;
   onShowContacts: (filter: SuggestionFilter) => void;
 }) {
+  const tr = useT();
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const [data, setData] = useState<TagSuggestions | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -58,9 +61,9 @@ export function SuggestedTags({
       setData(next);
       setError(null);
     } catch (err) {
-      if (mine === asked.current) setError(textOf(err));
+      if (mine === asked.current) setError(textOf(tr, err));
     }
-  }, [companyId]);
+  }, [companyId, tr]);
   useEffect(() => {
     setData(null);
     setDone(null);
@@ -81,7 +84,7 @@ export function SuggestedTags({
     try {
       await api(path, { method: 'POST' });
     } catch (err) {
-      failed = textOf(err);
+      failed = textOf(tr, err);
     }
     await load();
     if (failed) setError(failed);
@@ -89,11 +92,11 @@ export function SuggestedTags({
   }
 
   return (
-    <section className="suggested-tags" aria-label="Etiquetas sugeridas">
+    <section className="suggested-tags" aria-label={tr('contacts.suggestedTags')}>
       {companies.length > 1 && (
         <div className="contact-filters">
           <select
-            aria-label="Empresa"
+            aria-label={tr('common.company')}
             value={companyId}
             onChange={(e) => setCompanyId(e.target.value)}
           >
@@ -108,49 +111,45 @@ export function SuggestedTags({
       <ErrorLine error={error} />
       {done && (
         <p className="ok" role="status">
-          {done} Para os agentes de IA usarem a etiqueta, marque-a em{' '}
-          <a href="/bots/ai">Agentes de IA</a>.
+          {tr('contacts.doneForAiAgentsToUse', { done })}{' '}
+          <a href="/bots/ai">{tr('common.aiAgents')}</a>.
         </p>
       )}
       {!data && !error && (
         <p className="muted" aria-busy="true">
-          Carregando sugestões…
+          {tr('contacts.loadingSuggestions')}
         </p>
       )}
       {data && (
         <>
           <Card
-            title="Novas etiquetas"
-            description="Nomes que os agentes de IA sugeriram durante as conversas."
+            title={tr('contacts.newTags')}
+            description={tr('contacts.namesThatAiAgentsSuggestedDuring')}
           >
-            {data.full && (
-              <p className="notice">
-                Há sugestões demais em aberto. Aplique ou descarte algumas para receber novas.
-              </p>
-            )}
+            {data.full && <p className="notice">{tr('contacts.thereAreTooManyOpenSuggestions')}</p>}
             {data.names.length === 0 ? (
-              <p className="empty">Nenhuma etiqueta sugerida.</p>
+              <p className="empty">{tr('contacts.noSuggestedTags')}</p>
             ) : (
               <ul className="history-list suggestion-list">
                 {data.names.map((s) => (
                   <li key={s.id}>
                     <div className="suggestion-name">
                       <strong>{s.name}</strong>
-                      <span className="muted">{contactCount(s.contacts)}</span>
+                      <span className="muted">{contactCount(tr, s.contacts)}</span>
                     </div>
                     <div className="row-actions">
                       <button type="button" className="primary" onClick={() => setApplying(s)}>
-                        Aplicar
+                        {tr('common.apply')}
                       </button>
                       <button
                         type="button"
                         onClick={() => onShowContacts({ id: s.id, name: s.name, companyId })}
                       >
-                        Ver contatos
+                        {tr('contacts.seeContacts')}
                       </button>
                       <ConfirmButton
-                        label="Descartar"
-                        question={`Descartar a sugestão ${s.name}? Nenhum contato recebe a etiqueta.`}
+                        label={tr('contacts.discard')}
+                        question={tr('contacts.dismissTheSuggestionSNoContact', { s: s.name })}
                         onConfirm={() => dismiss(`/tag-suggestions/${s.id}/dismiss`)}
                       />
                     </div>
@@ -160,11 +159,11 @@ export function SuggestedTags({
             )}
           </Card>
           <Card
-            title="Etiquetas parecidas"
-            description="Etiquetas que talvez queiram dizer a mesma coisa."
+            title={tr('contacts.similarTags')}
+            description={tr('contacts.tagsThatMayMeanTheSame')}
           >
             {data.pairs.length === 0 ? (
-              <p className="empty">Nenhuma etiqueta parecida.</p>
+              <p className="empty">{tr('contacts.noSimilarTags')}</p>
             ) : (
               <ul className="history-list suggestion-list">
                 {data.pairs.map((p) => (
@@ -177,18 +176,18 @@ export function SuggestedTags({
                           </span>
                         ))}
                       </span>
-                      <span className="muted">{pairReason(p.reason)}</span>
+                      <span className="muted">{pairReason(tr, p.reason)}</span>
                     </div>
                     <div className="row-actions">
                       <button type="button" className="primary" onClick={() => setJoining(p)}>
-                        Juntar
+                        {tr('contacts.join')}
                       </button>
                       <button
                         type="button"
                         disabled={busy}
                         onClick={() => void dismiss(`/tag-merges/${p.id}/dismiss`)}
                       >
-                        Manter separadas
+                        {tr('contacts.keepSeparate')}
                       </button>
                     </div>
                   </li>
@@ -240,6 +239,7 @@ function ApplyDialog({
   onStale: () => Promise<void>;
   onDone: (text: string) => void;
 }) {
+  const tr = useT();
   const { tags } = useTags(companyId);
   const [name, setName] = useState(suggestion.name);
   const [error, setError] = useState<string | null>(null);
@@ -257,9 +257,14 @@ function ApplyDialog({
         `/tag-suggestions/${suggestion.id}/apply`,
         { method: 'POST', body: { name, color } },
       );
-      onDone(`Etiqueta ${r.name} aplicada em ${contactCount(r.contacts)}.`);
+      onDone(
+        tr('contacts.tagRAppliedToContactcount', {
+          r: r.name,
+          contactCount: contactCount(tr, r.contacts),
+        }),
+      );
     } catch (err) {
-      setError(textOf(err));
+      setError(textOf(tr, err));
       setBusy(false);
       await onStale();
     }
@@ -267,16 +272,16 @@ function ApplyDialog({
 
   return (
     <Modal
-      label="Aplicar etiqueta"
-      title="Aplicar etiqueta"
+      label={tr('contacts.applyTag')}
+      title={tr('contacts.applyTag')}
       onClose={onClose}
       footer={
         <>
           <button className="primary" type="submit" form="suggestion-apply" disabled={busy}>
-            {busy ? 'Aplicando…' : 'Aplicar etiqueta'}
+            {busy ? tr('contacts.applying') : tr('contacts.applyTag')}
           </button>
           <button type="button" onClick={onClose}>
-            Cancelar
+            {tr('common.cancel')}
           </button>
         </>
       }
@@ -285,11 +290,13 @@ function ApplyDialog({
         id="suggestion-apply"
         className="stack"
         onSubmit={(e) => void apply(e)}
-        aria-label="Aplicar etiqueta"
+        aria-label={tr('contacts.applyTag')}
       >
-        <p>Os contatos da sugestão ({suggestion.contacts}) recebem esta etiqueta.</p>
+        <p>
+          {tr('contacts.theContactsOfTheSuggestionContacts', { contacts: suggestion.contacts })}
+        </p>
         <label>
-          Nome da etiqueta
+          {tr('contacts.tagName')}
           <input
             name="name"
             required
@@ -300,8 +307,12 @@ function ApplyDialog({
         </label>
         {existing ? (
           <p aria-live="polite">
-            A etiqueta <span className={`chip tag-${existing.color}`}>{existing.name}</span> já
-            existe e será usada, com a cor que tem.
+            {rich(
+              tr,
+              'contacts.theTagExistingAlreadyExistsAnd',
+              { existing: existing.name },
+              { span: (c) => <span className={`chip tag-${existing.color}`}>{c}</span> },
+            )}
           </p>
         ) : (
           <ColorSelect name="color" defaultValue="gray" />
@@ -323,13 +334,14 @@ function JoinDialog({
   onStale: () => Promise<void>;
   onDone: (text: string) => void;
 }) {
+  const tr = useT();
   const [first, second] = pair.tags;
   const [keepId, setKeepId] = useState(first.id);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [keep, other] = keepId === first.id ? [first, second] : [second, first];
   const gained = other.contacts - pair.both;
-  const uses = pairUseText(other);
+  const uses = pairUseText(tr, other);
 
   async function join() {
     if (busy) return;
@@ -340,18 +352,23 @@ function JoinDialog({
         method: 'POST',
         body: { keepId },
       });
-      onDone(`Etiquetas juntadas em ${r.name}.`);
+      onDone(tr('contacts.tagsJoinedIntoR', { r: r.name }));
     } catch (err) {
-      setError(textOf(err));
+      setError(textOf(tr, err));
       setBusy(false);
       await onStale();
     }
   }
 
   return (
-    <Modal label="Juntar etiquetas" title="Juntar etiquetas" size="wide" onClose={onClose}>
+    <Modal
+      label={tr('contacts.joinTags')}
+      title={tr('contacts.joinTags')}
+      size="wide"
+      onClose={onClose}
+    >
       <fieldset className="merge-sides" disabled={busy}>
-        <legend>Qual etiqueta fica?</legend>
+        <legend>{tr('contacts.whichTagStays')}</legend>
         {pair.tags.map((t: PairTag) => (
           <label key={t.id} className="merge-side">
             <input
@@ -362,7 +379,7 @@ function JoinDialog({
             />
             <span>
               <span className={`chip tag-${t.color}`}>{t.name}</span>
-              <span className="muted">{contactCount(t.contacts)}</span>
+              <span className="muted">{contactCount(tr, t.contacts)}</span>
             </span>
           </label>
         ))}
@@ -370,24 +387,29 @@ function JoinDialog({
       <div className="merge-result">
         <p>
           {gained > 0
-            ? `${contactCount(gained)} ${gained === 1 ? 'recebe' : 'recebem'} a etiqueta ${keep.name}`
-            : 'Nenhum contato novo recebe a etiqueta que fica'}
-          , e a etiqueta {other.name} deixa de existir.
+            ? tr('contacts.contactcountGetsTheTagKeep', {
+                contactCount: contactCount(tr, gained),
+                gained,
+                keep: keep.name,
+              })
+            : tr('contacts.noNewContactGetsTheTag')}
+
+          {tr('contacts.andTheTagOtherNoLonger', { other: other.name })}
         </p>
         {uses.map((u) => (
           <p key={u}>{u}</p>
         ))}
         <p>
-          <strong>A união não pode ser desfeita.</strong>
+          <strong>{tr('contacts.joiningCantBeUndone')}</strong>
         </p>
       </div>
       <ErrorLine error={error} />
       <div className="row-actions">
         <button type="button" className="danger" disabled={busy} onClick={() => void join()}>
-          {busy ? 'Juntando…' : 'Juntar etiquetas'}
+          {busy ? tr('contacts.joining') : tr('contacts.joinTags')}
         </button>
         <button type="button" disabled={busy} onClick={onClose}>
-          Cancelar
+          {tr('common.cancel')}
         </button>
       </div>
     </Modal>

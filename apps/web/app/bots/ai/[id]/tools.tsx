@@ -6,6 +6,8 @@ import { CRM_TOOL_IDS, pickedChips, type ToolItem } from '../../../../lib/ai';
 import { api } from '../../../../lib/client';
 import type { FieldDef, TagDef } from '../../../../lib/crm';
 import type { McpPick } from '../../../../lib/mcp';
+import { toolAbout, toolName, toolReason } from '../../../../lib/server-text';
+import { rich, useT } from '../../../i18n';
 
 // The agent's "Ferramentas", "Campos que a IA pode ler e salvar", "Etiquetas que a IA pode usar"
 // and "Skills" (18-ai-tools criteria 1, 2, 13a, 23). Rules stay in the api; this only picks.
@@ -48,6 +50,7 @@ export function AgentTools({
   value: ToolChoice;
   onChange: (v: ToolChoice) => void;
 }) {
+  const tr = useT();
   const [catalog, setCatalog] = useState<ToolItem[] | null>(null);
   const [fields, setFields] = useState<FieldDef[]>([]);
   const [tags, setTags] = useState<TagDef[]>([]);
@@ -69,12 +72,12 @@ export function AgentTools({
       .catch(() => setFailed(true));
   }, [companyId]);
 
-  if (failed) return <p className="muted">Não foi possível carregar as ferramentas.</p>;
-  if (!catalog) return <p className="muted">Carregando ferramentas…</p>;
+  if (failed) return <p className="muted">{tr('ai.couldntLoadTheTools')}</p>;
+  if (!catalog) return <p className="muted">{tr('ai.loadingTools')}</p>;
 
   const groups: { id: 'crm' | 'default'; title: string }[] = [
-    { id: 'crm', title: 'CRM e vendas' },
-    { id: 'default', title: 'Ferramentas padrão' },
+    { id: 'crm', title: tr('ai.crmAndSales') },
+    { id: 'default', title: tr('common.defaultTools') },
   ];
   const ticks = new Set(value.tools);
   const usesFields = FIELD_TOOLS.some((t) => ticks.has(t));
@@ -86,7 +89,7 @@ export function AgentTools({
   const ticked = new Set(value.skillIds);
   const crmOn = CRM_TOOL_IDS.some((t) => ticks.has(t));
   const fieldChoices = [
-    { id: 'nome', label: 'Nome' },
+    { id: 'nome', label: tr('common.name') },
     ...fields.map((f) => ({ id: f.key, label: f.label })),
   ];
   const tagChoices = tags.map((t) => ({ id: t.id, label: t.name }));
@@ -94,14 +97,11 @@ export function AgentTools({
   return (
     <>
       <Card
-        title="Ferramentas"
+        title={tr('ai.tools')}
         className="agent-card agent-tools"
-        description="Ligue o que o agente pode fazer durante a conversa."
+        description={tr('ai.turnOnWhatTheAgentCan')}
       >
-        <p className="muted">
-          Áudios: quando a Transcrição estiver ligada em Bots › Transcrição, o agente lê o que o
-          cliente disse nos áudios.
-        </p>
+        <p className="muted">{tr('ai.audioWhenTranscriptionIsOnIn')}</p>
         {groups.map((g) => (
           <fieldset key={g.id} className="tool-group">
             <legend>{g.title}</legend>
@@ -113,17 +113,17 @@ export function AgentTools({
                   <Switch
                     key={t.id}
                     className={`tool-row${t.available ? '' : ' unavailable'}`}
-                    label={<b>{t.label}</b>}
+                    label={<b>{toolName(tr, t)}</b>}
                     description={
                       <>
-                        {t.about}
+                        {toolAbout(tr, t)}
                         {!t.available && (
                           <span className="tool-reason">
-                            {t.reason}
+                            {toolReason(tr, t)}
                             {t.hidden && isMaster && (
                               <>
                                 {' · '}
-                                <a href="/bots/connections">Mostrar em Conexões de IA</a>
+                                <a href="/bots/connections">{tr('ai.showInAiConnections')}</a>
                               </>
                             )}
                           </span>
@@ -143,12 +143,12 @@ export function AgentTools({
         {usesFields && (
           <div className="tool-group">
             <span className="tool-group-title" id="ai-crm-fields">
-              Campos que a IA pode ler e salvar
+              {tr('ai.fieldsTheAiCanReadAnd')}
             </span>
             <ChipsInput
-              label="Campos que a IA pode ler e salvar"
+              label={tr('ai.fieldsTheAiCanReadAnd')}
               describedBy="ai-crm-fields"
-              placeholder="Buscar campo"
+              placeholder={tr('ai.searchField')}
               restricted
               suggestions={fieldChoices}
               items={pickedChips(fieldChoices, value.crm.fields)}
@@ -163,13 +163,13 @@ export function AgentTools({
         )}
         {usesTags && (
           <div className="tool-group">
-            <span className="tool-group-title">Etiquetas que a IA pode usar</span>
+            <span className="tool-group-title">{tr('ai.tagsTheAiCanUse')}</span>
             {tags.length === 0 ? (
-              <p className="muted">A empresa ainda não tem etiquetas.</p>
+              <p className="muted">{tr('ai.theCompanyHasNoTagsYet')}</p>
             ) : (
               <ChipsInput
-                label="Etiquetas que a IA pode usar"
-                placeholder="Buscar etiqueta"
+                label={tr('ai.tagsTheAiCanUse')}
+                placeholder={tr('ai.searchTag')}
                 restricted
                 suggestions={tagChoices}
                 items={pickedChips(tagChoices, value.crm.tags)}
@@ -183,21 +183,21 @@ export function AgentTools({
             )}
           </div>
         )}
-        {crmOn && (
-          <p className="muted">
-            A IA não lê valores de negócios, não apaga dados e não marca negócios como ganhos ou
-            perdidos.
-          </p>
-        )}
+        {crmOn && <p className="muted">{tr('ai.theAiDoesntReadDealValues')}</p>}
       </Card>
       <Card
-        title="Skills"
+        title={tr('ai.skills')}
         className="agent-card agent-skills"
-        description={`Ligue as skills que o agente pode consultar, até ${SKILLS_MAX}.`}
+        description={tr('ai.turnOnTheSkillsTheAgent', { skillsmax: SKILLS_MAX })}
       >
         {allSkills.length === 0 && (
           <p className="muted">
-            Nenhuma skill ainda. Crie na aba <a href="/bots/skills">Skills</a>.
+            {rich(
+              tr,
+              'ai.noSkillsYetCreateOneIn',
+              {},
+              { a: (c) => <a href="/bots/skills">{c}</a> },
+            )}
           </p>
         )}
         {allSkills.map((s) => {
@@ -209,7 +209,7 @@ export function AgentTools({
               label={
                 <>
                   <b>{s.name}</b>
-                  {s.global && <span className="chip">global</span>}
+                  {s.global && <span className="chip">{tr('ai.global')}</span>}
                 </>
               }
               description={s.when}

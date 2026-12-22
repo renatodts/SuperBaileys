@@ -14,6 +14,7 @@ import {
 } from '../lib/bots';
 import { activityText } from '../lib/crm';
 import { eventText } from '../lib/format';
+import { pt } from './tr';
 
 // 11-bot presentation helpers (criteria 3, 30, 31, 32).
 
@@ -81,10 +82,10 @@ describe('entry settings (criterion 32)', () => {
 
   it('parses keywords and summarises the mode', () => {
     expect(parseKeywords(' atendente, Humano ,humano,, ')).toEqual(['atendente', 'Humano']);
-    expect(entrySummary({ mode: 'after_minutes', minutes: 15, timezone: 'UTC', hours: {} })).toBe(
-      'Após 15 min sem resposta humana',
-    );
-    expect(entrySummary({ mode: 'off_hours', minutes: null, timezone: 'UTC', hours: {} })).toBe(
+    expect(
+      entrySummary(pt, { mode: 'after_minutes', minutes: 15, timezone: 'UTC', hours: {} }),
+    ).toBe('Após 15 min sem resposta humana');
+    expect(entrySummary(pt, { mode: 'off_hours', minutes: null, timezone: 'UTC', hours: {} })).toBe(
       'Só fora do horário de atendimento',
     );
   });
@@ -92,16 +93,16 @@ describe('entry settings (criterion 32)', () => {
 
 describe('history lines (criteria 30, 31)', () => {
   it('shows the bot starting and leaving with its reason', () => {
-    expect(eventText({ event: 'bot_webhook', agentName: 'Atende', webhook: 'Pago' })).toBe(
+    expect(eventText(pt, { event: 'bot_webhook', agentName: 'Atende', webhook: 'Pago' })).toBe(
       'Fluxo iniciado pelo webhook Pago',
     );
-    expect(eventText({ event: 'bot_start', agentName: 'Atende' })).toBe(
+    expect(eventText(pt, { event: 'bot_start', agentName: 'Atende' })).toBe(
       'Bot Atende começou a atender',
     );
-    expect(eventText({ event: 'bot_end', agentName: 'Atende', reason: 'customer_asked' })).toBe(
+    expect(eventText(pt, { event: 'bot_end', agentName: 'Atende', reason: 'customer_asked' })).toBe(
       'Bot Atende saiu: cliente pediu atendente',
     );
-    expect(eventText({ event: 'bot_end', agentName: 'Atende', reason: 'human' })).toBe(
+    expect(eventText(pt, { event: 'bot_end', agentName: 'Atende', reason: 'human' })).toBe(
       'Bot Atende saiu: atendente assumiu',
     );
   });
@@ -109,10 +110,10 @@ describe('history lines (criteria 30, 31)', () => {
   it('shows "Não usar bot" in the contact history', () => {
     const base = { id: '1', actorName: 'Ana', createdAt: '' };
     expect(
-      activityText({ ...base, action: 'contact.bot', detail: { from: false, to: true } }),
+      activityText(pt, { ...base, action: 'contact.bot', detail: { from: false, to: true } }),
     ).toBe('Ana marcou "Não usar bot"');
     expect(
-      activityText({ ...base, action: 'contact.bot', detail: { from: true, to: false } }),
+      activityText(pt, { ...base, action: 'contact.bot', detail: { from: true, to: false } }),
     ).toBe('Ana desmarcou "Não usar bot"');
   });
 });
@@ -138,23 +139,25 @@ describe('12-bot-resolve: Resolver and the panel', () => {
   });
 
   it('says why the bot cannot answer now (criterion 12a)', () => {
-    expect(botBlockedText(bot, 'none')).toBeNull();
-    expect(botBlockedText(bot, 'bot')).toBeNull();
-    expect(botBlockedText(bot, 'user')).toBe('Um atendente está com a conversa.');
-    expect(botBlockedText({ ...bot, available: false }, 'none')).toBe(
+    expect(botBlockedText(pt, bot, 'none')).toBeNull();
+    expect(botBlockedText(pt, bot, 'bot')).toBeNull();
+    expect(botBlockedText(pt, bot, 'user')).toBe('Um atendente está com a conversa.');
+    expect(botBlockedText(pt, { ...bot, available: false }, 'none')).toBe(
       'Nenhum bot ativo neste número.',
     );
-    expect(botBlockedText({ ...bot, contactDisabled: true }, 'none')).toBe(
+    expect(botBlockedText(pt, { ...bot, contactDisabled: true }, 'none')).toBe(
       'O contato está marcado como Não usar bot.',
     );
   });
 
   it('shows the switch in the history (criterion 16)', () => {
-    expect(eventText({ event: 'bot_on', actorName: 'Ana' })).toBe('Ana ligou o bot nesta conversa');
-    expect(eventText({ event: 'bot_off', actorName: 'Ana' })).toBe(
+    expect(eventText(pt, { event: 'bot_on', actorName: 'Ana' })).toBe(
+      'Ana ligou o bot nesta conversa',
+    );
+    expect(eventText(pt, { event: 'bot_off', actorName: 'Ana' })).toBe(
       'Ana desligou o bot nesta conversa',
     );
-    expect(eventText({ event: 'bot_end', agentName: 'X', reason: 'conversation_off' })).toBe(
+    expect(eventText(pt, { event: 'bot_end', agentName: 'X', reason: 'conversation_off' })).toBe(
       'Bot X saiu: bot desligado na conversa',
     );
   });
@@ -201,17 +204,17 @@ describe('16-ai-step in the editor (criteria 1, 3, 24, 28)', () => {
 
   it('describes routes and bridges in the history', () => {
     expect(
-      eventText({
+      eventText(pt, {
         event: 'bot_route',
         agentName: 'Principal',
         aiAgentName: 'Vendas',
         route: 'suporte',
       }),
     ).toBe('Bot Principal: IA Vendas escolheu a rota suporte');
-    expect(eventText({ event: 'bot_bridge', agentName: 'Principal', to: 'Suporte' })).toBe(
+    expect(eventText(pt, { event: 'bot_bridge', agentName: 'Principal', to: 'Suporte' })).toBe(
       'Bot Principal: passou para o fluxo Suporte',
     );
-    expect(eventText({ event: 'bot_end', agentName: 'X', reason: 'ai_error' })).toBe(
+    expect(eventText(pt, { event: 'bot_end', agentName: 'X', reason: 'ai_error' })).toBe(
       'Bot X saiu: a IA não respondeu',
     );
   });

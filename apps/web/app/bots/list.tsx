@@ -6,6 +6,7 @@ import { ApiError, api } from '../../lib/client';
 import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
+import { useT } from '../i18n';
 import { ErrorLine } from '../ui';
 import { Icon } from '../visual';
 import { BuilderButton, BuilderHost } from './builder';
@@ -13,6 +14,7 @@ import { BotTabs } from './tabs';
 
 /** "Bots" (11-bot criteria 1, 2): the company's flow agents. */
 export function BotList({ me }: { me: Me }) {
+  const tr = useT();
   const companies = me.companies
     .filter((c) => c.role === 'admin' || me.isMaster)
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
@@ -54,7 +56,7 @@ export function BotList({ me }: { me: Me }) {
       });
       window.location.href = `/bots/${id}`;
     } catch (err) {
-      setError(botErrorText(err instanceof ApiError ? err.code : undefined));
+      setError(botErrorText(tr, err instanceof ApiError ? err.code : undefined));
     }
   }
 
@@ -62,7 +64,7 @@ export function BotList({ me }: { me: Me }) {
     <div className="app">
       <TopBar me={me} current="bots" />
       <main className="page bots">
-        <h1>Bots</h1>
+        <h1>{tr('common.bots')}</h1>
         <BotTabs me={me} current="flows">
           <BuilderHost
             me={me}
@@ -71,12 +73,10 @@ export function BotList({ me }: { me: Me }) {
             onOpenChange={setBuilder}
             onStored={load}
           >
-            <p className="muted">
-              Agentes de fluxo que respondem quando nenhum atendente está com a conversa.
-            </p>
+            <p className="muted">{tr('bots.flowAgentsThatAnswerWhenNo')}</p>
             {companies.length > 1 && (
               <label className="company-pick">
-                Empresa
+                {tr('common.company')}
                 <select value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
                   {companies.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -92,57 +92,59 @@ export function BotList({ me }: { me: Me }) {
               </p>
             )}
             {list?.canManage && (
-              <form className="inline" onSubmit={create} aria-label="Novo agente">
+              <form className="inline" onSubmit={create} aria-label={tr('bots.newAgent')}>
                 <label>
-                  Nome do agente
+                  {tr('bots.agentName')}
                   <input
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Ex.: Atendimento inicial"
+                    placeholder={tr('bots.eGFirstContact')}
                     maxLength={60}
                     required
                   />
                 </label>
                 <button className="primary" type="submit">
                   <Icon name="plus" />
-                  Novo agente
+
+                  {tr('bots.newAgent')}
                 </button>
               </form>
             )}
             <ErrorLine error={error} />
             {failed ? (
-              <p className="empty">Não foi possível carregar os bots.</p>
+              <p className="empty">{tr('bots.couldntLoadTheBots')}</p>
             ) : list === null ? (
-              <p className="empty">Carregando…</p>
+              <p className="empty">{tr('common.loading')}</p>
             ) : list.items.length === 0 ? (
               <p className="empty">
                 <Icon name="bot" size={28} />
-                <strong>Nenhum agente ainda.</strong>
-                Crie um agente, monte o fluxo e escolha-o na página Números.
+                <strong>{tr('bots.noAgentsYet')}</strong>
+
+                {tr('bots.createAnAgentBuildTheFlow')}
               </p>
             ) : (
               <table>
                 <thead>
                   <tr>
-                    <th>Agente</th>
-                    <th>Situação</th>
-                    <th>Quando entra</th>
-                    <th>Números</th>
+                    <th>{tr('bots.agent')}</th>
+                    <th>{tr('bots.state')}</th>
+                    <th>{tr('bots.whenItStepsIn')}</th>
+                    <th>{tr('common.numbers')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {list.items.map((a) => (
                     <tr key={a.id}>
-                      <td data-label="Agente">
+                      <td data-label={tr('bots.agent')}>
                         <a href={`/bots/${a.id}`}>{a.name}</a>
                       </td>
-                      <td data-label="Situação">
+                      <td data-label={tr('bots.state')}>
                         <span className={a.active ? 'badge' : 'badge neutral'}>
-                          {a.active ? 'Ativo' : 'Inativo'}
+                          {a.active ? tr('common.active') : tr('common.inactive')}
                         </span>
                       </td>
-                      <td data-label="Quando entra">{entrySummary(a.entry)}</td>
-                      <td data-label="Números">
+                      <td data-label={tr('bots.whenItStepsIn')}>{entrySummary(tr, a.entry)}</td>
+                      <td data-label={tr('common.numbers')}>
                         {a.numbers.length === 0 ? '-' : a.numbers.map((n) => n.label).join(', ')}
                       </td>
                     </tr>
