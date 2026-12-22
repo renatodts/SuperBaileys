@@ -35,7 +35,14 @@ async function catalog(language: 'en' | 'pt'): Promise<Record<string, string>> {
 }
 
 /** Names the seeded company gave its stages and fields: data, the same in every language. */
-const NAMES = new Set(['Novo', 'Qualificação', 'Proposta', 'Negociação', 'Vendas', ...FIELD_LABELS]);
+const NAMES = new Set([
+  'Novo',
+  'Qualificação',
+  'Proposta',
+  'Negociação',
+  'Vendas',
+  ...FIELD_LABELS,
+]);
 
 /** The Portuguese texts that say something else in English. */
 let portuguese: string[] = [];

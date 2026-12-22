@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-22 - product-owner proxy sub-agent: "APPROVE with conditions" - 1 carried by criterion 4, 2 by 13, 3 by 16, 4 by 15, 5 by 17 and door 2, 6 by 17 and the delivery message, 7 by 7 and 8 - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** what the builder proposes goes out as codes with their values in place of ready lines, since a line written in Portuguese can't be told apart from text a person wrote; a proposal kept by an open tab from before the deploy is dropped and has to be asked again
-**Review:** pending
+**Review:** sent at a93830f
 **Fix pass:** pending
 **Break the plan:** round 1 - critical: 0, high: 2, both fixed - H1 many more texts the api writes for the panel (import refusals, conversation previews, proposal lines, history fields, search tests, simulated tools, a deleted flow, provider names, yes and no) were not named: each now has a way to be translated (10, Surface) and stored values are never replaced by their translation (9a); H2 people with an English browser who read Portuguese today would switch mid-shift: the migration saves Portuguese for everyone who already has an account (2a, door 1)
 
@@ -104,7 +104,7 @@ States: none - the choice is a single value.
 | `GET /ai-tools`, `GET /agency-ai-hidden/tools`, the MCP tool lists                             | unchanged                       | `reasonCode` beside `reason`                                                                                                                              | unchanged           | unchanged                            |
 | `POST /contacts/import`                                                                        | unchanged                       | `code` and what it names beside each refusal's `reason`                                                                                                   | unchanged           | unchanged                            |
 | `GET /builder/turns/:id`                                                                       | unchanged                       | `replyCode` beside a fixed reply; the preview's settings, lists, lines and warnings as `{code, values, next}` or a plain text a person or the model wrote | unchanged           | unchanged                            |
-| `POST /bot-builder/applies/:id/undo`                                                                           | unchanged                       | `dropped`: `{name, kinds}` per agent                                                                                                                      | unchanged           | unchanged                            |
+| `POST /bot-builder/applies/:id/undo`                                                           | unchanged                       | `dropped`: `{name, kinds}` per agent                                                                                                                      | unchanged           | unchanged                            |
 | `POST /admin/ai/search-test`, `POST /bot-agents/simulate-http`, the agent testers, bot reports | unchanged                       | `search_monthly_limit` told apart from the provider's limit; the call's `code`; a simulated tool's `args`; `unnamed` on a deleted flow                    | unchanged           | unchanged                            |
 
 ## Landing
