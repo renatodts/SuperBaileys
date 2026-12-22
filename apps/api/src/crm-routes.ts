@@ -251,6 +251,10 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       await changedContact(done);
       await changedContact({ ...done, contactId: done.removedId });
       for (const conv of done.conversations) await c.publish({ ...conv, kind: 'conversation' });
+      if (done.dealsMoved) {
+        const { agencyId, companyId } = done;
+        await c.publish({ agencyId, companyId, kind: 'deal', contactId: id });
+      }
       return scoped(auth, (tx) => getContact(tx, id, auth.actor));
     }),
   );

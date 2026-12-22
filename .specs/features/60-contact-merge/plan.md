@@ -1,11 +1,11 @@
 # Merge duplicate contacts and correct a phone
 
 **Approved**: 2026-12-22 - product-owner proxy sub-agent: "APPROVE with conditions" - 1 and 2 carried by criteria 8 and 22, 3 by 23, 4 by 1 and 24, 5 by 25, 6 by the Contact data row - Approved by proxy under Renato's standing authorization of 2026-12-20
-**Settled mid-build:** none
+**Settled mid-build:** numbered 60 and AD-079 (59 and AD-077 landed first, AD-078 is taken by an open PR); a phone rewritten in the other form of the same number keeps the ids of criterion 22, it is still that number; a merge that moved deals also publishes `deal`, or the sales board keeps the old name
 **Review:**
 **Fix pass:**
-**Side effects check:**
-**Docs check:**
+**Side effects check:** audit sentence, tenant isolation, access, error texts, realtime, migration, screen, copy, contact data, docs, decisions - fixed: the sales board was not told of moved deals; Contact data goes to the `lgpd` backlog item at the merge
+**Docs check:** user-guide, architecture (data model), decisions, STATE, AGENTS.md of db, api, web, e2e - changed all but api and web (no entry file or rule of theirs changed); the user guide said the chat panel edits the name and phone, corrected
 **Break the plan:** round 1, fresh sub-agent, 2026-12-22 - critical: 2, high: 3, all fixed - C1 a typed phone counted as proof of identity: only WhatsApp ids decide who may be merged, and a phone typed on a LID-only contact is never an address (4, 19, 21); C2 a LID-only contact merged with an imported one split again: the asserted phone becomes an id of the kept contact, unless WhatsApp contradicts it (8); H1 a typo could be neither corrected nor merged: a different typed phone warns and does not refuse (4); H2 the audit cut long values: full values are kept (10); H3 an attendant lost a conversation unseen: the dialog and the timeline name both, and the admin's pick decides (1, 6, 11)
 
 ## Problem
@@ -26,23 +26,23 @@ field, and new messages in either address land on it. Anyone in the company can 
 
 ## Must never
 
-| Must never | Mechanism | Criterion |
-| --- | --- | --- |
-| A message, note, deal, bot run or tag is lost in a merge | everything is repointed before the row is deleted, in one transaction; both contacts and their conversations are locked `FOR UPDATE`, which waits for writers in flight; the delete is refused by an explicit count check if anything still points at the old rows (the cascade never does the work) | 5, 6, 12 |
-| A message arriving during the merge is lost | the writer's foreign key to the removed row fails, its job is retried (AD-014, 8 attempts) and finds the kept contact | 13 |
-| The merged person splits again on the next message | every id that is not on the kept contact goes to `contact_wa_ids`, which `findOrCreateContact` reads after the contacts and before creating one; a phone the admin joined to a LID-only contact goes there too, `seen = false` | 8 |
-| Two different people become one | refused when WhatsApp itself shows two accounts: different JIDs, or different LIDs without the same JID number on both; a typed phone proves nothing in either direction; suggestions never merge alone | 3, 4 |
-| A phone typed by a member makes a stranger's messages, or a webhook's message, reach the wrong person | ingest and `contactOfPhone` ignore the phone of a contact known only by LID unless an admin's merge asserted it; an asserted id is ignored when the message brings a different LID | 8, 21 |
-| A reply goes to an address that does not belong to the person | consequence of the rule above: both addresses are the same account; the kept JID is the one the customer wrote from last | 7 |
-| A merge crosses companies, or an agent merges | both contacts read under RLS and compared by company; `assertCanManage` | 2, 3 |
-| A person's typed data disappears unseen | the comparison names every value that will not stay before the confirmation, and the audit row keeps them whole | 1, 10 |
-| A conversation someone is answering vanishes from their screen, with their draft | the old conversation id answers where it went (`merged_records`); the chat reopens there with the draft | 11 |
+| Must never                                                                                            | Mechanism                                                                                                                                                                                                                                                                                            | Criterion |
+| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| A message, note, deal, bot run or tag is lost in a merge                                              | everything is repointed before the row is deleted, in one transaction; both contacts and their conversations are locked `FOR UPDATE`, which waits for writers in flight; the delete is refused by an explicit count check if anything still points at the old rows (the cascade never does the work) | 5, 6, 12  |
+| A message arriving during the merge is lost                                                           | the writer's foreign key to the removed row fails, its job is retried (AD-014, 8 attempts) and finds the kept contact                                                                                                                                                                                | 13        |
+| The merged person splits again on the next message                                                    | every id that is not on the kept contact goes to `contact_wa_ids`, which `findOrCreateContact` reads after the contacts and before creating one; a phone the admin joined to a LID-only contact goes there too, `seen = false`                                                                       | 8         |
+| Two different people become one                                                                       | refused when WhatsApp itself shows two accounts: different JIDs, or different LIDs without the same JID number on both; a typed phone proves nothing in either direction; suggestions never merge alone                                                                                              | 3, 4      |
+| A phone typed by a member makes a stranger's messages, or a webhook's message, reach the wrong person | ingest and `contactOfPhone` ignore the phone of a contact known only by LID unless an admin's merge asserted it; an asserted id is ignored when the message brings a different LID                                                                                                                   | 8, 21     |
+| A reply goes to an address that does not belong to the person                                         | consequence of the rule above: both addresses are the same account; the kept JID is the one the customer wrote from last                                                                                                                                                                             | 7         |
+| A merge crosses companies, or an agent merges                                                         | both contacts read under RLS and compared by company; `assertCanManage`                                                                                                                                                                                                                              | 2, 3      |
+| A person's typed data disappears unseen                                                               | the comparison names every value that will not stay before the confirmation, and the audit row keeps them whole                                                                                                                                                                                      | 1, 10     |
+| A conversation someone is answering vanishes from their screen, with their draft                      | the old conversation id answers where it went (`merged_records`); the chat reopens there with the draft                                                                                                                                                                                              | 11        |
 
 ## External behavior
 
-| Behavior relied on | Verified by | Evidence |
-| --- | --- | --- |
-| A Brazilian mobile may appear in WhatsApp with or without the ninth digit, and is one account | doc | same source as 08-crm: https://waha.devlike.pro/docs/apps/brazilian-phone-numbers/ |
+| Behavior relied on                                                                            | Verified by | Evidence                                                                           |
+| --------------------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------- |
+| A Brazilian mobile may appear in WhatsApp with or without the ninth digit, and is one account | doc         | same source as 08-crm: https://waha.devlike.pro/docs/apps/brazilian-phone-numbers/ |
 
 Nothing new is sent to WhatsApp.
 
@@ -82,11 +82,11 @@ sequenceDiagram
 
 **Changes underneath**
 
-| Front | What changes |
-| --- | --- |
-| domain | a contact may answer to more WhatsApp ids than its `jid` and `lid` |
-| stored data | additive; nothing is backfilled |
-| readers | the contact's activity also shows what happened to the contacts joined into it |
+| Front       | What changes                                                                                                                                                                            |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| domain      | a contact may answer to more WhatsApp ids than its `jid` and `lid`                                                                                                                      |
+| stored data | additive; nothing is backfilled                                                                                                                                                         |
+| readers     | the contact's activity also shows what happened to the contacts joined into it                                                                                                          |
 | shared code | `findOrCreateContact` (callers `ingestInboundTx`, `startWebhookCall`), `contactOfPhone`, `senderLabel`, `nameBook`, `updateContact`, `contactActivity`, `getConversation`, `getContact` |
 
 ```mermaid
@@ -102,23 +102,23 @@ States: none - statuses of a conversation do not change meaning.
 
 ## Surface
 
-| Route | In | Out | Status | Who |
-| --- | --- | --- | --- | --- |
-| `GET /contacts/duplicates` | `companyId` | `{items: [{a, b, reason}], more}` | 200, 403, 404 | company admin, master |
-| `POST /contacts/duplicates/dismiss` | `a, b` | | 204, 403, 404 | company admin, master |
-| `GET /contacts/:id/merge/:otherId` | | `{keep, other, result, lost, joined, refusal, version}` | 200, 403, 404 | company admin, master |
-| `POST /contacts/:id/merge` | `otherId`, `version` (from the comparison) | the contact | 200, 400, 403, 404, 409 `different_people`, `contact_changed` | company admin, master |
-| `PATCH /contacts/:id` | adds `phone` | the contact | 409 `contact_exists {contactId}`, 409 `phone_of_whatsapp`, 422 `invalid_phone`, 404 | member |
-| `GET /contacts/:id`, `GET /conversations/:id` | | adds `movedTo` to a 404 of a merged id | 404 | member |
+| Route                                         | In                                         | Out                                                     | Status                                                                              | Who                   |
+| --------------------------------------------- | ------------------------------------------ | ------------------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------- |
+| `GET /contacts/duplicates`                    | `companyId`                                | `{items: [{a, b, reason}], more}`                       | 200, 403, 404                                                                       | company admin, master |
+| `POST /contacts/duplicates/dismiss`           | `a, b`                                     |                                                         | 204, 403, 404                                                                       | company admin, master |
+| `GET /contacts/:id/merge/:otherId`            |                                            | `{keep, other, result, lost, joined, refusal, version}` | 200, 403, 404                                                                       | company admin, master |
+| `POST /contacts/:id/merge`                    | `otherId`, `version` (from the comparison) | the contact                                             | 200, 400, 403, 404, 409 `different_people`, `contact_changed`                       | company admin, master |
+| `PATCH /contacts/:id`                         | adds `phone`                               | the contact                                             | 409 `contact_exists {contactId}`, 409 `phone_of_whatsapp`, 422 `invalid_phone`, 404 | member                |
+| `GET /contacts/:id`, `GET /conversations/:id` |                                            | adds `movedTo` to a 404 of a merged id                  | 404                                                                                 | member                |
 
 ## Landing
 
-| One-way door | Literal shape | Alternative rejected |
-| --- | --- | --- |
-| 1. other ids of a person | `contact_wa_ids(id, agency_id, company_id, contact_id, wa_id, seen boolean, created_at)`, unique `(company_id, wa_id)`, composite FK to contacts ON DELETE CASCADE | arrays on `contacts`: no uniqueness across contacts |
-| 2. where a merged row went | `merged_records(old_id pk, agency_id, company_id, kind 'contact' or 'conversation', new_id, created_at)`; a later merge of the kept row repoints its rows | reading the audit log: it is history, not a lookup |
-| 3. "not the same person" | `contact_distinct(contact_a, contact_b, agency_id, company_id, created_by, created_at)`, `a < b`, FKs ON DELETE CASCADE | hiding in the browser: the next admin sees it again |
-| 4. a merge is not undone | the other contact row is deleted; its values stay in the audit row `contact.merge` | keeping it as a hidden contact: every list, import and lookup would have to skip it |
+| One-way door               | Literal shape                                                                                                                                                      | Alternative rejected                                                                |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| 1. other ids of a person   | `contact_wa_ids(id, agency_id, company_id, contact_id, wa_id, seen boolean, created_at)`, unique `(company_id, wa_id)`, composite FK to contacts ON DELETE CASCADE | arrays on `contacts`: no uniqueness across contacts                                 |
+| 2. where a merged row went | `merged_records(old_id pk, agency_id, company_id, kind 'contact' or 'conversation', new_id, created_at)`; a later merge of the kept row repoints its rows          | reading the audit log: it is history, not a lookup                                  |
+| 3. "not the same person"   | `contact_distinct(contact_a, contact_b, agency_id, company_id, created_by, created_at)`, `a < b`, FKs ON DELETE CASCADE                                            | hiding in the browser: the next admin sees it again                                 |
+| 4. a merge is not undone   | the other contact row is deleted; its values stay in the audit row `contact.merge`                                                                                 | keeping it as a hidden contact: every list, import and lookup would have to skip it |
 
 ## Criteria
 
@@ -172,28 +172,28 @@ States: none - statuses of a conversation do not change meaning.
 
 ## Out of scope
 
-| Excluded | Why |
-| --- | --- |
-| merging two WhatsApp accounts of one person | replies of one conversation can go to only one of them; backlog idea if asked |
-| merging by itself, without a person | a wrong merge is not undone |
-| undo | door 4; the audit row holds what did not stay |
-| starting a conversation, export, tag filter, photo, field types | delivery 2, `61-crm-tools` |
-| contact data erasure | paused by Renato; its backlog item gets the three new tables and `contact.merge` rows |
+| Excluded                                                        | Why                                                                                   |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| merging two WhatsApp accounts of one person                     | replies of one conversation can go to only one of them; backlog idea if asked         |
+| merging by itself, without a person                             | a wrong merge is not undone                                                           |
+| undo                                                            | door 4; the audit row holds what did not stay                                         |
+| starting a conversation, export, tag filter, photo, field types | delivery 2, `61-crm-tools`                                                            |
+| contact data erasure                                            | paused by Renato; its backlog item gets the three new tables and `contact.merge` rows |
 
 ## Side effects
 
-| Item | Applies? | Where |
-| --- | --- | --- |
-| Audit sentence | yes | 10; `contact.merge`, `contact.not_duplicate` |
-| Tenant isolation | yes | three tables, `findRlsGaps` |
-| Access | yes | 2, 3 |
-| Error texts | yes | `different_people`, `contact_changed`, `phone_of_whatsapp` |
-| Realtime | yes | Shape 5; existing kinds |
-| Migration | yes | additive |
-| Screen or control | yes | 1, 11, 14-19, both sizes, e2e |
-| Contact data | yes | backlog `lgpd` |
-| Logs | yes | none new |
-| Decisions | yes | one AD |
+| Item              | Applies? | Where                                                      |
+| ----------------- | -------- | ---------------------------------------------------------- |
+| Audit sentence    | yes      | 10; `contact.merge`, `contact.not_duplicate`               |
+| Tenant isolation  | yes      | three tables, `findRlsGaps`                                |
+| Access            | yes      | 2, 3                                                       |
+| Error texts       | yes      | `different_people`, `contact_changed`, `phone_of_whatsapp` |
+| Realtime          | yes      | Shape 5; existing kinds                                    |
+| Migration         | yes      | additive                                                   |
+| Screen or control | yes      | 1, 11, 14-19, both sizes, e2e                              |
+| Contact data      | yes      | backlog `lgpd`                                             |
+| Logs              | yes      | none new                                                   |
+| Decisions         | yes      | one AD                                                     |
 
 ## Assumptions
 

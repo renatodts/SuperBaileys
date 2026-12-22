@@ -377,6 +377,8 @@ async function lockPair(tx: Tx, ids: string[]): Promise<Contact[]> {
 
 export interface Merged extends ContactChanged {
   removedId: string;
+  /** The other contact had deals: the board shows them under the kept one now. */
+  dealsMoved: boolean;
   conversations: Changed[];
 }
 
@@ -407,7 +409,11 @@ export async function mergeContacts(
     .update(conversations)
     .set({ contactId: keepId })
     .where(eq(conversations.contactId, otherId));
-  await tx.update(deals).set({ contactId: keepId }).where(eq(deals.contactId, otherId));
+  const movedDeals = await tx
+    .update(deals)
+    .set({ contactId: keepId })
+    .where(eq(deals.contactId, otherId))
+    .returning({ id: deals.id });
   await tx.execute(sql`
     insert into contact_tags (contact_id, tag_id, agency_id, company_id, created_by, created_at)
     select ${keepId}::uuid, tag_id, agency_id, company_id, created_by, created_at
@@ -474,6 +480,7 @@ export async function mergeContacts(
     companyId,
     contactId: keepId,
     removedId: otherId,
+    dealsMoved: movedDeals.length > 0,
     conversations: [...touched].map((conversationId) => ({ agencyId, companyId, conversationId })),
   };
 }
