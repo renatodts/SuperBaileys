@@ -10,33 +10,11 @@
  */
 export type OnlineState = 'available' | 'unavailable';
 
-/** The number's own privacy, as WhatsApp answers it (`last` and `online` categories). */
-export interface PrivacyOfNumber {
-  last?: string;
-  online?: string;
-}
-
-/**
- * Whether everyone can see the number online (AD-068): `online` "all", or "match_last_seen" with
- * last seen "all". Anything else, or no answer, means typing is skipped: a "typing…" from a
- * number whose online is hidden would be a state the official app never shows (Renato,
- * 2026-12-21).
- */
-export function onlineVisible(p: PrivacyOfNumber | null | undefined): boolean {
-  if (!p) return false;
-  return p.online === 'all' || (p.online === 'match_last_seen' && p.last === 'all');
-}
-
 export interface OnlineKeeperOptions {
   /** Sends the number-wide presence. */
   send: (state: OnlineState) => Promise<void>;
   /** Ids-only log line on each change. */
   log: (msg: string, reason: string) => void;
-  /**
-   * The number's privacy (AD-068), asked before going online. Typing is skipped when the online
-   * is not visible to everyone or the question fails. Leave out to always allow.
-   */
-  privacy?: () => Promise<PrivacyOfNumber>;
   idleMs?: number;
   capMs?: number;
   /** After a failed `available`, how long typing is skipped (no retry loop). */
@@ -58,11 +36,7 @@ export class OnlineKeeper {
   /** When the cap last took the number offline: it stays offline for an idle period. */
   private cappedAt = Number.NEGATIVE_INFINITY;
   private closed = false;
-  /** Whether the privacy was asked before going online: not when a watch did it. */
-  private asked = false;
   private going: Promise<boolean> | undefined;
-  /** The last privacy verdict logged, so a hidden online is logged once, not per message. */
-  private hiddenLogged: string | undefined;
   private readonly idleMs: number;
   private readonly capMs: number;
   private readonly backoffMs: number;
@@ -89,9 +63,6 @@ export class OnlineKeeper {
       // Concurrent chats share one `available` call.
       if (!(await this.beOnline('bot_typing'))) return false;
     }
-    // online because of a watch: the privacy was not asked yet (AD-068)
-    if (!this.asked && !(await this.visible())) return false;
-    if (this.closed || !this.online) return false;
     this.startIdle();
     return true;
   }
@@ -143,10 +114,6 @@ export class OnlineKeeper {
     if (this.now() - this.failedAt < this.backoffMs) return false;
     // After the cap, offline for at least an idle period even if typing goes on.
     if (this.now() - this.cappedAt < this.idleMs) return false;
-    // a watch sends no typing, so a hidden online does not stop it; `touch` asks when it matters
-    const typing = reason === 'bot_typing';
-    if (typing && !(await this.visible())) return false;
-    if (this.closed) return false;
     try {
       await this.o.send('available');
     } catch (err) {
@@ -160,29 +127,9 @@ export class OnlineKeeper {
       return false;
     }
     this.online = true;
-    this.asked = typing;
     this.o.log('presence online', reason);
     this.startCap();
     return true;
-  }
-
-  /** Whether WhatsApp shows this number online to everyone; logs a change of verdict once. */
-  private async visible(): Promise<boolean> {
-    if (!this.o.privacy) return true;
-    let verdict: string;
-    try {
-      const p = await this.o.privacy();
-      verdict = onlineVisible(p)
-        ? 'visible'
-        : `online_${p.online ?? 'none'}_last_${p.last ?? 'none'}`;
-    } catch {
-      verdict = 'privacy_unknown';
-    }
-    if (verdict !== this.hiddenLogged) {
-      this.hiddenLogged = verdict;
-      if (verdict !== 'visible') this.o.log('presence typing skipped', verdict);
-    }
-    return verdict === 'visible';
   }
 
   /** Mark the number `unavailable` (idle, cap, socket open, teardown). Never throws. */

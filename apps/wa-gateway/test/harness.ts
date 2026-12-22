@@ -139,6 +139,12 @@ export class FakeSocket implements SocketLike {
     this.subscribed.push(jid);
   }
 
+  /** LIDs Baileys knows by phone JID (AD-068). */
+  lids: Record<string, string> = {};
+  async lidOf(jid: string): Promise<string | null> {
+    return this.lids[jid] ?? null;
+  }
+
   /** Number-wide presences sent (AD-068); `failNextOnline` makes the next one throw. */
   online: string[] = [];
   failNextOnline = false;
