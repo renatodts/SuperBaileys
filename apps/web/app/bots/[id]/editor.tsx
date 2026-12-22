@@ -552,13 +552,19 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
 
           <section className="bot-box" aria-label={tr('flow.whereItIsInUse')}>
             <h2>{tr('flow.whereItIsInUse')}</h2>
-            {agent.numbers.length + agent.groups.length === 0 ? (
+            {agent.numbers.length + agent.queues.length + agent.groups.length === 0 ? (
               <p className="muted">{tr('flow.noNumberOrGroupUsesThis')}</p>
             ) : (
               <ul className="bot-uses">
                 {agent.numbers.map((n) => (
                   <li key={n.id}>
                     <Icon name="phone" size={16} /> {n.label}
+                  </li>
+                ))}
+                {agent.queues.map((q) => (
+                  <li key={q.id}>
+                    <Icon name="team" size={16} />{' '}
+                    <a href="/team?tab=queues">{tr('flow.queueNamed', { queue: q.name })}</a>
                   </li>
                 ))}
                 {agent.groups.map((g) => (

@@ -7,6 +7,7 @@ import {
   autoTranscription,
   BOT_SEND_PRIORITY,
   type BotOutcome,
+  botOnEnter,
   botOnIdle,
   botOnInbound,
   botOnTimeout,
@@ -26,6 +27,7 @@ import {
 import {
   BOT_QUEUE,
   type BotSay,
+  botEnterSchema,
   botIdleSchema,
   botSaySchema,
   botTimeoutSchema,
@@ -466,7 +468,10 @@ export async function processBotSay(
   return outcome.kind;
 }
 
-/** `bot-events` jobs: `bot.timeout` (criterion 32), `bot.idle` (criterion 41) and `bot.say`. */
+/**
+ * `bot-events` jobs: `bot.timeout` (criterion 32), `bot.idle` (criterion 41), `bot.say` and
+ * `bot.enter`, a queue's bot starting (75-queue-bot).
+ */
 export async function processBotJob(
   db: Db,
   data: unknown,
@@ -480,9 +485,13 @@ export async function processBotJob(
   const outcome =
     type === 'bot.idle'
       ? await botOnIdle(db, parse(botIdleSchema, data, 'bot.idle'))
-      : await botOnTimeout(db, parse(botTimeoutSchema, data, 'bot.timeout'), new Date(), {
-          retried: options.retried === true,
-        });
+      : type === 'bot.enter'
+        ? await botOnEnter(db, parse(botEnterSchema, data, 'bot.enter'), new Date(), {
+            retried: options.retried === true,
+          })
+        : await botOnTimeout(db, parse(botTimeoutSchema, data, 'bot.timeout'), new Date(), {
+            retried: options.retried === true,
+          });
   await deliverBot(outcome, options);
   return outcome;
 }

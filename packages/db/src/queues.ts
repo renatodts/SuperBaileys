@@ -1,6 +1,20 @@
-import { and, asc, count, eq, inArray, isNotNull, lte, ne, notInArray, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { notAutomatic } from './automatic.js';
+import { activeRun, endRunsWhere } from './bot.js';
 import { SAY_OVERDUE_MS } from './bot-say.js';
 import type { Db, Tx } from './client.js';
 import { assertCanManage, assertMember, CONTROL_CHARS } from './contacts.js';
@@ -16,9 +30,11 @@ import {
   roleOf,
   setOwner,
 } from './inbox.js';
+import { entryAfterMove } from './queue-bot.js';
 import {
   agencyMembers,
   botAgents,
+  botRuns,
   companies,
   companyMembers,
   conversations,
@@ -51,7 +67,16 @@ export interface QueueView {
   autoAssign: boolean;
   maxOpen: number;
   members: { id: string; name: string }[];
-  numbers: { id: string; label: string }[];
+  /** `bot`: the number's own, which the queue's goes before (75-queue-bot criterion 13). */
+  numbers: { id: string; label: string; bot?: string }[];
+  /** The flow that answers who is in it (75-queue-bot). */
+  bot: {
+    id: string;
+    name: string;
+    active: boolean;
+    entryMode: (typeof botAgents.$inferSelect)['entryMode'];
+    entryMinutes: number | null;
+  } | null;
   /** Flows that send conversations here, by name; only when one company is asked for. */
   flows?: string[];
   /** The person asking works in it. */
@@ -65,6 +90,8 @@ export interface QueueInput {
   autoAssign: boolean;
   maxOpen: number;
   memberIds: string[];
+  /** The flow linked to it, or null for none; absent changes nothing. */
+  botAgentId?: string | null | undefined;
 }
 
 const bad = () => new InboxError(400, 'invalid_queue');
@@ -126,10 +153,29 @@ export async function listQueues(
     .where(and(inArray(queueMembers.queueId, ids), worksThere));
   members.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR') || a.id.localeCompare(b.id));
   const numbers = await tx
-    .select({ queueId: waNumbers.queueId, id: waNumbers.id, label: waNumbers.label })
+    .select({
+      queueId: waNumbers.queueId,
+      id: waNumbers.id,
+      label: waNumbers.label,
+      bot: botAgents.name,
+    })
     .from(waNumbers)
+    .leftJoin(botAgents, eq(botAgents.id, waNumbers.botAgentId))
     .where(inArray(waNumbers.queueId, ids))
     .orderBy(asc(waNumbers.label), asc(waNumbers.id));
+  const linked = rows.flatMap((q) => (q.botAgentId ? [q.botAgentId] : []));
+  const own = linked.length
+    ? await tx
+        .select({
+          id: botAgents.id,
+          name: botAgents.name,
+          active: botAgents.active,
+          entryMode: botAgents.entryMode,
+          entryMinutes: botAgents.entryMinutes,
+        })
+        .from(botAgents)
+        .where(inArray(botAgents.id, linked))
+    : [];
   const open = new Map(
     (await openOf(tx, actor.id, [...new Set(rows.map((q) => q.companyId))])).map((r) => [
       r.companyId,
@@ -158,7 +204,10 @@ export async function listQueues(
       autoAssign: q.autoAssign,
       maxOpen: q.maxOpen,
       members: people,
-      numbers: numbers.filter((n) => n.queueId === q.id).map(({ id, label }) => ({ id, label })),
+      numbers: numbers
+        .filter((n) => n.queueId === q.id)
+        .map(({ id, label, bot }) => ({ id, label, ...(bot ? { bot } : {}) })),
+      bot: own.find((b) => b.id === q.botAgentId) ?? null,
       ...(bots ? { flows: bots.filter((b) => sendsTo(b.flow, q.id)).map((b) => b.name) } : {}),
       mine,
       full: mine && q.autoAssign && (open.get(q.companyId) ?? 0) >= q.maxOpen,
@@ -177,7 +226,9 @@ async function lockCompany(tx: Tx, companyId: string) {
     .select({ id: companies.id, agencyId: companies.agencyId })
     .from(companies)
     .where(eq(companies.id, companyId))
-    .for('update');
+    // NO KEY: enough for one change at a time, and rows that reference the company do not wait for
+    // it, so a bot turn never deadlocks with a queue being saved (75-queue-bot Shape 7)
+    .for('no key update');
   if (!co) throw new InboxError(404, 'not_found');
   return co;
 }
@@ -253,6 +304,17 @@ const one = async (tx: Tx, actor: Actor, q: { id: string; companyId: string }) =
   return view;
 };
 
+/** The flow a queue may have: one of its company, locked so it is not deleted meanwhile. */
+async function linkable(tx: Tx, companyId: string, agentId: string) {
+  const [a] = await tx
+    .select({ id: botAgents.id, name: botAgents.name, kind: botAgents.kind })
+    .from(botAgents)
+    .where(and(eq(botAgents.id, agentId), eq(botAgents.companyId, companyId)))
+    .for('update');
+  if (a?.kind !== 'flow') throw new InboxError(422, 'invalid_agent');
+  return a;
+}
+
 export async function createQueue(
   tx: Tx,
   actor: Actor,
@@ -268,6 +330,7 @@ export async function createQueue(
     .where(eq(queues.companyId, co.id));
   if (Number(n) >= QUEUES_PER_COMPANY) throw new InboxError(409, 'limit_reached');
   await assertFree(tx, co.id, name);
+  const bot = input.botAgentId ? await linkable(tx, co.id, input.botAgentId) : null;
   const [q] = await tx
     .insert(queues)
     .values({
@@ -276,11 +339,12 @@ export async function createQueue(
       name,
       autoAssign: input.autoAssign,
       maxOpen,
+      ...(bot ? { botAgentId: bot.id, botLinkedAt: new Date() } : {}),
     })
     .returning();
   if (!q) throw new Error('queue not stored');
   const members = await setMembers(tx, q, input.memberIds);
-  await auditQueue(tx, actor, q, 'queue.created', { members });
+  await auditQueue(tx, actor, q, 'queue.created', { members, ...(bot ? { bot: bot.name } : {}) });
   return one(tx, actor, q);
 }
 
@@ -306,13 +370,17 @@ export async function updateQueue(
   actor: Actor,
   id: string,
   patch: { [K in keyof QueueInput]?: QueueInput[K] | undefined },
-): Promise<QueueView> {
+): Promise<{ queue: QueueView; conversations: Changed[] }> {
   const q = await ownQueue(tx, actor, id);
   const name = patch.name === undefined ? q.name : cleanName(patch.name);
   const maxOpen = patch.maxOpen === undefined ? q.maxOpen : cleanMax(patch.maxOpen);
   const autoAssign = patch.autoAssign ?? q.autoAssign;
   const before = await one(tx, actor, q);
   if (name !== q.name) await assertFree(tx, q.companyId, name, id);
+  // the flow, then its conversations, then the queue: the order of `setNumberBot` (AD-069)
+  const newBot = patch.botAgentId !== undefined && patch.botAgentId !== q.botAgentId;
+  const bot = newBot && patch.botAgentId ? await linkable(tx, q.companyId, patch.botAgentId) : null;
+  const ended = newBot && q.botAgentId ? await endRunsWhere(tx, { queueId: q.id }) : [];
   const members = patch.memberIds ? await setMembers(tx, q, patch.memberIds) : null;
   const changes: string[] = [];
   if (name !== q.name) changes.push('name');
@@ -321,10 +389,17 @@ export async function updateQueue(
   if (members && !sameIds(patch.memberIds ?? [], before.members)) {
     changes.push('members');
   }
-  if (changes.length === 0) return before;
+  if (newBot) changes.push('bot');
+  if (changes.length === 0) return { queue: before, conversations: [] };
   const [saved] = await tx
     .update(queues)
-    .set({ name, maxOpen, autoAssign, updatedAt: new Date() })
+    .set({
+      name,
+      maxOpen,
+      autoAssign,
+      updatedAt: new Date(),
+      ...(newBot ? { botAgentId: bot?.id ?? null, botLinkedAt: bot ? new Date() : null } : {}),
+    })
     .where(eq(queues.id, id))
     .returning();
   if (!saved) throw new InboxError(404, 'not_found');
@@ -332,23 +407,49 @@ export async function updateQueue(
     changes,
     ...(name !== q.name ? { from: q.name } : {}),
     ...(members ? { members } : {}),
+    ...(newBot ? { bot: bot?.name ?? null } : {}),
   });
-  return one(tx, actor, saved);
+  return { queue: await one(tx, actor, saved), conversations: ended };
 }
 
-/** Its conversations and numbers stay, with no queue (criterion 4). */
-export async function deleteQueue(tx: Tx, actor: Actor, id: string): Promise<void> {
+/**
+ * Its conversations and numbers stay, with no queue (criterion 4); its bot's runs end and who
+ * waited for that bot waits for a person (75-queue-bot criterion 4).
+ */
+export async function deleteQueue(tx: Tx, actor: Actor, id: string): Promise<Changed[]> {
   const q = await ownQueue(tx, actor, id);
   // conversations first, in one order: every other path locks them before the queue
   await tx
     .select({ id: conversations.id })
     .from(conversations)
-    .where(eq(conversations.queueId, id))
+    .where(
+      or(
+        eq(conversations.queueId, id),
+        inArray(
+          conversations.id,
+          tx
+            .select({ id: botRuns.conversationId })
+            .from(botRuns)
+            .where(and(eq(botRuns.queueId, id), isNull(botRuns.endedAt))),
+        ),
+      ),
+    )
     .orderBy(asc(conversations.id))
     .for('update');
-  await tx.update(conversations).set({ queueId: null }).where(eq(conversations.queueId, id));
+  const ended = await endRunsWhere(tx, { queueId: id });
+  const entry = isNotNull(conversations.queueBotAt);
+  await tx
+    .update(conversations)
+    .set({
+      queueId: null,
+      queueBotAt: null,
+      botHold: sql`${conversations.botHold} or ${entry}`,
+      autoAssignedHold: sql`case when ${conversations.autoAssignedAt} is null then null else ${conversations.autoAssignedHold} or ${entry} end`,
+    })
+    .where(eq(conversations.queueId, id));
   await tx.delete(queues).where(eq(queues.id, id));
   await auditQueue(tx, actor, q, 'queue.deleted');
+  return ended;
 }
 
 /** The queue as a target of a number or a conversation of `companyId`; 422 otherwise. */
@@ -383,7 +484,7 @@ export async function setNumberQueue(tx: Tx, actor: Actor, id: string, queueId: 
 
 /**
  * "Transferir" to a queue (criterion 5): waiting there with no owner, and the bot held until a
- * person resolves it.
+ * person resolves it. The queue's own bot, if it has one, starts (75-queue-bot criterion 5).
  */
 export async function moveToQueue(
   tx: Tx,
@@ -397,6 +498,7 @@ export async function moveToQueue(
   if (!can.queue) throw new InboxError(403, 'forbidden');
   const q = await targetQueue(tx, c.companyId, queueId);
   if (c.status === 'waiting' && c.queueId === q.id) return changed(c);
+  const entry = await entryAfterMove(tx, c, await activeRun(tx, id), q.id);
   await setOwner(tx, id, {
     status: 'waiting',
     ownerType: 'none',
@@ -406,7 +508,7 @@ export async function moveToQueue(
   // after `setOwner`, which reads the hold as it was
   await tx
     .update(conversations)
-    .set({ botHold: true, queueHold: true })
+    .set({ botHold: !entry, queueHold: true, queueBotAt: entry ? new Date() : null })
     .where(eq(conversations.id, id));
   await history(tx, c, actor, 'queue', undefined, q.name);
   return changed(c);
@@ -416,7 +518,7 @@ export async function moveToQueue(
 export async function openedByOwner(tx: Tx, id: string, userId: string): Promise<void> {
   await tx
     .update(conversations)
-    .set({ autoAssignedAt: null, autoAssignedHold: null })
+    .set({ autoAssignedAt: null, autoAssignedHold: null, queueBotAt: null })
     .where(
       and(
         eq(conversations.id, id),
@@ -561,6 +663,12 @@ async function takeBack(tx: Tx, id: string, late: Date): Promise<Changed | null>
   await setOwner(tx, id, { status: 'waiting', ownerType: 'none', ownerUserId: null });
   if (c.autoAssignedHold) {
     await tx.update(conversations).set({ botHold: true }).where(eq(conversations.id, id));
+  } else if (c.queueBotAt) {
+    // the queue's bot had not started: it may now (75-queue-bot criterion 7)
+    await tx
+      .update(conversations)
+      .set({ botHold: false, queueBotAt: c.queueBotAt })
+      .where(eq(conversations.id, id));
   }
   await history(tx, c, null, 'unattended', person, q?.name);
   return changed(c);
@@ -602,11 +710,13 @@ async function giveNext(
     where c.queue_id = ${queueId} and ${waitingFree}
       ${free.length === 1 ? sql`and c.queue_skip_user_id is distinct from ${free[0]?.id}::uuid` : sql``}
       -- the bot looked at the last customer message, or had its time to (criterion 13)
-      and (n.bot_agent_id is null or c.updated_at <= ${looked}::timestamptz or not exists (
+      and ((n.bot_agent_id is null and ${q.botAgentId}::uuid is null) or c.updated_at <= ${looked}::timestamptz or not exists (
         select 1 from messages m
         where m.conversation_id = c.id and m.direction = 'in' and m.bot_turn_at is null
           and m.created_at = (select max(l.created_at) from messages l
             where l.conversation_id = c.id and l.direction = 'in')))
+      -- the queue's bot has the same time to start (75-queue-bot criterion 12)
+      and (c.queue_bot_at is null or c.queue_bot_at <= ${looked}::timestamptz)
       -- the bot's last words leave first; one lost for good holds nothing
       and not exists (
         select 1 from messages m
@@ -627,7 +737,7 @@ async function giveNext(
   await setOwner(tx, c.id, { status: 'open', ownerType: 'user', ownerUserId: person.id });
   await tx
     .update(conversations)
-    .set({ autoAssignedAt: at, autoAssignedHold: c.botHold })
+    .set({ autoAssignedAt: at, autoAssignedHold: c.botHold, queueBotAt: c.queueBotAt })
     .where(eq(conversations.id, c.id));
   await tx
     .update(queueMembers)

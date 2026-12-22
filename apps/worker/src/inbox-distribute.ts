@@ -1,5 +1,6 @@
-import { type Db, distributeAgency, queuesToDistribute } from '@superbaileys/db';
+import { type Db, distributeAgency, queueEntriesDue, queuesToDistribute } from '@superbaileys/db';
 import {
+  enqueueBotJob,
   INBOX_DISTRIBUTE_QUEUE,
   inboxDistributeSchema,
   panelOnline,
@@ -10,7 +11,8 @@ import type { Redis } from 'ioredis';
 import { conversationEvent, type RealtimeSink } from './wa.js';
 
 // The round-robin of the inbox queues (58-inbox-queues S2): every 10 s, hands free conversations
-// to who is using the panel and takes back what nobody opened. Logs counts and ids only.
+// to who is using the panel and takes back what nobody opened. Before that, it asks the bots of
+// queues to start on what got into them (75-queue-bot). Logs counts and ids only.
 
 export interface DistributeOptions {
   redis: Redis;
@@ -25,11 +27,27 @@ export async function processInboxDistribute(
   db: Db,
   data: unknown,
   options: DistributeOptions,
-): Promise<{ assigned: number; returned: number; failed: number }> {
+): Promise<{ assigned: number; returned: number; failed: number; bots: number }> {
   if (!inboxDistributeSchema.safeParse(data).success) {
     throw new UnrecoverableError('invalid inbox.distribute payload');
   }
-  const total = { assigned: 0, returned: 0, failed: 0 };
+  const total = { assigned: 0, returned: 0, failed: 0, bots: 0 };
+  try {
+    const at = new Date();
+    const entries = await queueEntriesDue(db, at, (companyId, err) => {
+      total.failed += 1;
+      options.onError?.(companyId, err);
+    });
+    for (const e of entries) {
+      const job = { type: 'bot.enter' as const, ...e, at: at.toISOString() };
+      await enqueueBotJob(options.redis, job, 0, { prefix: options.prefix });
+      total.bots += 1;
+    }
+  } catch (err) {
+    // people still get their conversations; the next sweep asks the bots again
+    total.failed += 1;
+    options.onError?.('', err);
+  }
   for (const t of await queuesToDistribute(db)) {
     try {
       const online = await panelOnline(options.redis, t.agencyId);

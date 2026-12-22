@@ -31,7 +31,7 @@ import {
   wantsHuman,
   withStepQueue,
 } from '@superbaileys/bot-engine';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { BRIDGES_MAX, capTurn, endRunsWhere, joinTexts, queueAtEnd, withOwedDeal } from './bot.js';
 import { buildHttpCall, type PreparedCall } from './bot-http.js';
@@ -86,6 +86,8 @@ export interface AgentItem {
   active: boolean;
   entry: AgentEntry;
   numbers: { id: string; label: string }[];
+  /** Inbox queues it answers (75-queue-bot criterion 13). */
+  queues: { id: string; name: string }[];
   updatedAt: string;
 }
 
@@ -137,6 +139,14 @@ async function numbersByAgent(tx: Tx, companyId: string) {
     .orderBy(asc(waNumbers.label), asc(waNumbers.id));
 }
 
+async function queuesByAgent(tx: Tx, companyId: string) {
+  return tx
+    .select({ id: queues.id, name: queues.name, agentId: queues.botAgentId })
+    .from(queues)
+    .where(eq(queues.companyId, companyId))
+    .orderBy(asc(sql`lower(${queues.name})`), asc(queues.id));
+}
+
 async function loadAgent(tx: Tx, id: string, lock = false): Promise<Row> {
   const q = tx.select().from(botAgents).where(eq(botAgents.id, id));
   const [a] = lock ? await q.for('update') : await q;
@@ -162,6 +172,7 @@ export async function listAgents(
     .where(eq(botAgents.companyId, companyId))
     .orderBy(asc(botAgents.name), asc(botAgents.id));
   const nums = await numbersByAgent(tx, companyId);
+  const inQueues = await queuesByAgent(tx, companyId);
   return {
     company: co,
     canManage: canManageCrm(actor, companyId),
@@ -171,6 +182,7 @@ export async function listAgents(
       active: a.active,
       entry: entryOf(a),
       numbers: nums.filter((n) => n.agentId === a.id).map((n) => ({ id: n.id, label: n.label })),
+      queues: inQueues.filter((q) => q.agentId === a.id).map(({ id, name }) => ({ id, name })),
       updatedAt: a.updatedAt.toISOString(),
     })),
   };
@@ -223,6 +235,7 @@ export async function getAgent(tx: Tx, actor: Actor, id: string): Promise<AgentD
   const a = await loadAgent(tx, id);
   assertMember(actor, a.companyId);
   const nums = await numbersByAgent(tx, a.companyId);
+  const inQueues = await queuesByAgent(tx, a.companyId);
   const groups = await tx
     .select({ conversationId: conversations.id, name: waGroups.subject })
     .from(waGroups)
@@ -242,6 +255,7 @@ export async function getAgent(tx: Tx, actor: Actor, id: string): Promise<AgentD
     handoffKeywords: a.handoffKeywords,
     layout: (a.layout as FlowLayout | null) ?? null,
     numbers: nums.filter((n) => n.agentId === a.id).map((n) => ({ id: n.id, label: n.label })),
+    queues: inQueues.filter((q) => q.agentId === a.id).map(({ id, name }) => ({ id, name })),
     groups,
     updatedAt: a.updatedAt.toISOString(),
     canManage: canManageCrm(actor, a.companyId),

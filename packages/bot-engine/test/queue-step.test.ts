@@ -66,7 +66,7 @@ describe('the step (3, 4)', () => {
     expect(r).toMatchObject({
       texts: ['Oi Bia'],
       end: { reason: 'handoff', resolve: false },
-      state: { queueId: HELP, stepId: null },
+      state: { queueId: HELP, stepId: null, queueBot: true },
       visited: [{ id: 'f' }],
     });
   });
@@ -84,7 +84,9 @@ describe('the queue of an AI chat (8)', () => {
     });
     expect(turn({ kind: 'no_decision' }).state.queueId).toBe(SALES);
     expect(turn({ kind: 'no_decision' }, chat({ noDecision: 'm' })).state.queueId).toBeUndefined();
-    expect(turn(route('ajuda')).state.queueId).toBe(HELP);
+    // the bot of the queue starts after the block, never after the chat's own queue (75-queue-bot)
+    expect(turn(route('ajuda')).state).toMatchObject({ queueId: HELP, queueBot: true });
+    expect(turn(attendant).state).not.toHaveProperty('queueBot');
     expect(turn(route('dados')).state.queueId).toBeUndefined();
   });
 

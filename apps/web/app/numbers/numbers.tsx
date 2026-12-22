@@ -139,6 +139,7 @@ export function Numbers({ me }: { me: Me }) {
             {numbers.map((n) => {
               const p = progress.byNumber.get(n.id);
               const own = (queues ?? []).filter((q) => q.companyId === n.company.id);
+              const queueBot = own.find((q) => q.id === n.queueId);
               return (
                 <Card
                   key={n.id}
@@ -204,6 +205,14 @@ export function Numbers({ me }: { me: Me }) {
                           >
                             {n.botAgent ? tr('numbers.changeBot') : tr('numbers.chooseBot')}
                           </button>
+                        )}
+                        {queueBot?.bot?.active && (
+                          <small className="muted">
+                            {tr('numbers.inTheQueueAnswers', {
+                              queue: queueBot.name,
+                              bot: queueBot.bot.name,
+                            })}
+                          </small>
                         )}
                       </dd>
                     </div>

@@ -187,6 +187,11 @@ export async function builderCatalog(
     .from(waNumbers)
     .where(eq(waNumbers.companyId, companyId))
     .orderBy(asc(waNumbers.label));
+  const queueRows = await tx
+    .select({ id: queues.id, name: queues.name, agentId: queues.botAgentId })
+    .from(queues)
+    .where(eq(queues.companyId, companyId))
+    .orderBy(sql`lower(${queues.name})`, asc(queues.id));
   const flowRows = await tx
     .select()
     .from(botAgents)
@@ -203,6 +208,7 @@ export async function builderCatalog(
     active: r.active,
     updatedAt: r.updatedAt.toISOString(),
     numbers: nums.filter((n) => n.agentId === r.id).map((n) => n.label),
+    queues: queueRows.filter((q) => q.agentId === r.id).map((q) => q.name),
     layout: r.layout ?? null,
     settings: flowSettings(r),
   }));
@@ -296,11 +302,7 @@ export async function builderCatalog(
     stages: funnels.flatMap((f) =>
       f.stages.map((s) => ({ id: s.id, name: s.name, pipelineId: f.id })),
     ),
-    queues: await tx
-      .select({ id: queues.id, name: queues.name })
-      .from(queues)
-      .where(eq(queues.companyId, companyId))
-      .orderBy(sql`lower(${queues.name})`, asc(queues.id)),
+    queues: queueRows.map(({ id, name }) => ({ id, name })),
     documents: docs.map((d) => d.title),
     numbers: nums.map((n) => n.label),
     credentials: (await listHttpCredentials(tx, a, companyId)).map((c) => ({
@@ -784,6 +786,10 @@ async function undoStored(
       .select({ id: waGroups.botAgentId })
       .from(waGroups)
       .where(and(eq(waGroups.companyId, companyId), inArray(waGroups.botAgentId, newFlows)));
+    const linked = await tx
+      .select({ id: queues.botAgentId })
+      .from(queues)
+      .where(and(eq(queues.companyId, companyId), inArray(queues.botAgentId, newFlows)));
     const inside = sql<string | null>`${botRuns.state}->>'flowId'`;
     const runs = await tx
       .select({ agentId: botRuns.agentId, flowId: inside })
@@ -800,7 +806,7 @@ async function undoStored(
       .select({ id: botWebhooks.agentId })
       .from(botWebhooks)
       .where(inArray(botWebhooks.agentId, newFlows));
-    for (const x of [...nums, ...groups, ...hooks]) if (x.id) busy.add(x.id);
+    for (const x of [...nums, ...groups, ...linked, ...hooks]) if (x.id) busy.add(x.id);
     for (const r of runs) {
       if (r.agentId) busy.add(r.agentId);
       if (r.flowId) busy.add(r.flowId);

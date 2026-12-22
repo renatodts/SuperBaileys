@@ -263,3 +263,88 @@ test('a flow sends customers to a queue: block, AI chat, "Testar" and the deleti
     await removeQueue(page, queueId);
   }
 });
+
+test('a queue has its own bot, and every screen says that it answers (75-queue-bot 1, 13)', async ({
+  page,
+}, info) => {
+  await login(page);
+  const tag = `${info.project.name} ${info.retry}`;
+  const queue = `Pedidos ${tag}`;
+  const name = `Vendedor ${tag}`;
+  const queueId = await makeQueue(page, queue);
+  const made = await page.request.post('/api/bot-agents', {
+    headers: CSRF,
+    data: { companyId: s.companyId, name },
+    failOnStatusCode: true,
+  });
+  const bot = ((await made.json()) as { id: string }).id;
+  let fed: string | undefined;
+  try {
+    await page.goto('/team?tab=queues');
+    const area = page.getByRole('region', { name: 'Filas da empresa' });
+    await area.getByRole('combobox', { name: 'Empresa' }).selectOption(s.companyId);
+    const row = area.getByRole('row', { name: new RegExp(queue) });
+    await expect(row).toContainText('Sem bot');
+    await row.getByRole('button', { name: `Editar ${queue}` }).click();
+    const edit = page.getByRole('dialog', { name: `Editar ${queue}` });
+    await edit.getByRole('combobox', { name: 'Bot' }).selectOption({ label: name });
+    await expect(edit).toContainText('Quem já está esperando não recebe mensagem.');
+    await expect(edit).toContainText('Este bot está desligado');
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath('queue-bot-form.png') });
+    await edit.getByRole('button', { name: 'Salvar' }).click();
+    await expect(edit).toBeHidden();
+    await expect(row.getByRole('link', { name })).toBeVisible();
+    await expect(row).toContainText('Inativo');
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath('queue-bot-list.png') });
+
+    // its page says where it is in use, and switched on it answers
+    await page.request.patch(`/api/bot-agents/${bot}`, {
+      headers: CSRF,
+      data: {
+        active: true,
+        entry: { mode: 'after_minutes', minutes: 3 },
+        flow: { version: 2, start: 'f', steps: { f: { type: 'handoff', text: 'Já chamo' } } },
+      },
+      failOnStatusCode: true,
+    });
+    await page.goto(`/bots/${bot}`);
+    await expect(page.getByRole('region', { name: 'Onde está em uso' })).toContainText(
+      `Fila ${queue}`,
+    );
+    await page.goto('/bots');
+    await page.getByRole('combobox', { name: 'Empresa' }).selectOption(s.companyId);
+    await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText(queue);
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath('queue-bot-bots.png') });
+
+    await page.goto('/numbers');
+    const pick = page.getByRole('combobox', { name: /^Fila: / }).first();
+    await pick.selectOption({ label: queue });
+    await expect(pick).toBeEnabled();
+    fed = queue;
+    await expect(page.getByText(`Na fila ${queue}, quem atende é ${name}.`)).toBeVisible();
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath('queue-bot-number.png') });
+
+    await page.goto(`/?c=${s.secondConversationId}`);
+    await chatAction(page, 'Transferir');
+    const dialog = page.getByRole('dialog', { name: 'Transferir conversa' });
+    await expect(dialog.getByRole('button', { name: queue })).toContainText(
+      `O bot ${name} atende o cliente depois de 3 min, se ninguém assumir.`,
+    );
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath('queue-bot-transfer.png') });
+  } finally {
+    if (fed) {
+      await page.goto('/numbers');
+      await page
+        .getByRole('combobox', { name: /^Fila: / })
+        .first()
+        .selectOption('');
+    }
+    await removeQueue(page, queueId);
+    await page.request.delete(`/api/bot-agents/${bot}`, { headers: CSRF });
+  }
+});

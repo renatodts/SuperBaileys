@@ -44,6 +44,7 @@ export async function ensureAppRole(ownerUrl: string, password: string): Promise
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION webhook_for_call(uuid) TO ${APP_ROLE}`);
       // Companies with round-robin work (58-inbox-queues door 2): ids only.
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION queues_to_distribute() TO ${APP_ROLE}`);
+      await tx.unsafe(`GRANT EXECUTE ON FUNCTION queue_bot_entries() TO ${APP_ROLE}`);
       // Stores with a won deal to send (70-store-sale-link): ids only.
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION stores_to_send() TO ${APP_ROLE}`);
       // 73-store-check: stores whose orders are due, and the 30 days of the events

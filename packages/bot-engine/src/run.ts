@@ -69,6 +69,8 @@ export interface RunState {
   missed?: boolean;
   /** The queue the conversation waits in if the run ends now (74-flow-queue-step). */
   queueId?: string;
+  /** The "Transfer to queue" block chose it, so the queue's own bot may start (75-queue-bot). */
+  queueBot?: true;
   /** Variables holding a call's answer: never written in the summary (51 criterion 14). */
   httpVars?: string[];
 }
@@ -310,6 +312,7 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
         if (step.text?.trim()) out.texts.push(render(step.text, ctx, state.vars));
         out.end = { reason: 'handoff', resolve: false };
         state.queueId = step.queueId;
+        state.queueBot = true;
         state.stepId = null;
         return;
       case 'end':
@@ -360,6 +363,7 @@ function runFrom(flow: Flow, fromId: string, state: RunState, ctx: RunContext, o
 function setQueue(state: RunState, queueId: string | undefined): void {
   if (queueId) state.queueId = queueId;
   else delete state.queueId;
+  delete state.queueBot;
 }
 
 /**

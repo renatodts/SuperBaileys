@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { createDb, type DbHandle, ingestInbound, schema, withSystem } from '@superbaileys/db';
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import {
+  BOT_QUEUE,
   INBOX_DISTRIBUTE_QUEUE,
   markPanelOnline,
   type RealtimeEvent,
@@ -15,6 +16,7 @@ import { eq } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { processInboxDistribute, startInboxDistributeWorker } from '../src/inbox-distribute.js';
+import { processBotJob } from '../src/wa.js';
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
 const prefix = `test-${randomBytes(4).toString('hex')}`;
@@ -97,12 +99,12 @@ const sweep = () =>
 describe('inbox-distribute', () => {
   it('nobody using the panel: it waits; then the person gets it and the browsers hear', async () => {
     const c = await waiting(1);
-    expect(await sweep()).toEqual({ assigned: 0, returned: 0, failed: 0 });
+    expect(await sweep()).toEqual({ assigned: 0, returned: 0, failed: 0, bots: 0 });
     // seen too long ago
     await markPanelOnline(redis, id.agency, id.ana, Date.now() - 61_000);
     expect((await sweep()).assigned).toBe(0);
     await markPanelOnline(redis, id.agency, id.ana);
-    expect(await sweep()).toEqual({ assigned: 1, returned: 0, failed: 0 });
+    expect(await sweep()).toEqual({ assigned: 1, returned: 0, failed: 0, bots: 0 });
     expect(await ownerOf(c)).toBe(id.ana);
     expect(seen).toEqual([
       { agencyId: id.agency, companyId: id.company, conversationId: c, kind: 'conversation' },
@@ -118,6 +120,57 @@ describe('inbox-distribute', () => {
     const q = new Queue(INBOX_DISTRIBUTE_QUEUE, { connection: redis, prefix });
     expect(await q.getJobSchedulersCount()).toBe(1);
     await q.close();
+  });
+
+  it('asks the bot of a queue to start, once, and the job starts it (75-queue-bot 5, 9)', async () => {
+    const c = await waiting(3);
+    const [bot] = await withSystem(owner.db, async (tx) => {
+      const made = await tx
+        .insert(schema.botAgents)
+        .values({
+          agencyId: id.agency,
+          companyId: id.company,
+          name: 'Vendedor',
+          active: true,
+          flow: {
+            version: 2,
+            start: 'q',
+            steps: {
+              q: { type: 'question', text: 'Qual?', save: { to: 'var', name: 'v' }, next: 'f' },
+              f: { type: 'handoff' },
+            },
+          },
+        })
+        .returning();
+      await tx
+        .update(schema.queues)
+        .set({ botAgentId: made[0]?.id as string, botLinkedAt: new Date(Date.now() - 3_600_000) });
+      await tx
+        .update(schema.conversations)
+        .set({ status: 'waiting', ownerType: 'none', ownerUserId: null, queueBotAt: new Date() })
+        .where(eq(schema.conversations.id, c));
+      return made;
+    });
+    // two sweeps before the job runs: still one job
+    expect((await sweep()).bots).toBe(1);
+    expect((await sweep()).bots).toBe(1);
+    const q = new Queue(BOT_QUEUE, { connection: redis, prefix });
+    try {
+      const jobs = await q.getJobs();
+      expect(jobs.map((j) => j.data)).toMatchObject([{ type: 'bot.enter', conversationId: c }]);
+      const run = () =>
+        processBotJob(app.db, jobs[0]?.data, { connection: redis, prefix, realtime });
+      expect(await run()).toMatchObject({ sends: [{ text: 'Qual?' }] });
+      expect(await run()).toMatchObject({ sends: [] });
+      const [r] = await withSystem(owner.db, (tx) => tx.select().from(schema.botRuns));
+      expect(r).toMatchObject({ agentId: bot?.id, conversationId: c, endedAt: null });
+      expect((await sweep()).bots).toBe(0);
+    } finally {
+      await q.close();
+      // the message it sent, and the next jobs of the run
+      const keys = await redis.keys(`${prefix}:*`);
+      if (keys.length) await redis.del(keys.filter((k) => !k.includes(INBOX_DISTRIBUTE_QUEUE)));
+    }
   });
 
   it('refuses another payload', async () => {

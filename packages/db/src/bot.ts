@@ -18,7 +18,7 @@ import {
   wantsHuman,
   withStepQueue,
 } from '@superbaileys/bot-engine';
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { type CrmCall, commitCrmCall, type DeferredCrm, lockForWrites } from './ai-crm.js';
 import { isAutomatic, notAutomatic } from './automatic.js';
@@ -65,6 +65,14 @@ import {
   type ReadReceipts,
   takeBotReadReceipts,
 } from './inbox.js';
+import {
+  type BotSource,
+  entryAfterRun,
+  entryDue,
+  entryLate,
+  entryServed,
+  queueBot,
+} from './queue-bot.js';
 import {
   botAgents,
   botRuns,
@@ -263,6 +271,8 @@ export type BotEvent =
       /** The queue the run left the conversation in (74-flow-queue-step criteria 5, 10). */
       queueName?: string;
       queueGone?: true;
+      /** The queue has a bot, which stays out: too many bots already (75-queue-bot 11). */
+      queueBotLimit?: true;
     }
   | { event: 'bot_webhook'; agentName: string; webhook: string }
   | { event: 'bot_route'; agentName: string; aiAgentName: string; route: string }
@@ -412,11 +422,17 @@ export async function endRun(
     });
   }
   const queue = resolve ? null : await queueAtEnd(tx, c.companyId, reason, state);
+  // only the block starts the queue's own bot; everybody else waits for a person (75-queue-bot 6)
+  const entry =
+    queue && queue !== 'gone' && reason === 'handoff' && state.queueBot
+      ? await entryAfterRun(tx, c, run, state, queue.id, now)
+      : 'none';
   await event(tx, c, {
     event: 'bot_end',
     agentName: run.agentName,
     reason,
     ...(queue === 'gone' ? { queueGone: true } : queue ? { queueName: queue.name } : {}),
+    ...(entry === 'limit' ? { queueBotLimit: true } : {}),
   });
   if (reason === 'human') return true;
   await tx
@@ -429,13 +445,17 @@ export async function endRun(
             ownerUserId: null,
             resolvedAt: now,
             botHold: false,
+            queueHold: false,
+            queueBotAt: null,
             updatedAt: now,
           }
         : {
             status: 'waiting',
             ownerType: 'none',
             ownerUserId: null,
-            botHold: hold,
+            // held, except for the bot of the queue it just entered
+            botHold: entry === 'enter' ? false : hold,
+            queueBotAt: entry === 'enter' ? now : null,
             // as a person's transfer: giving it back does not free the bot (58 criterion 5)
             ...(queue && queue !== 'gone'
               ? { queueId: queue.id, queueHold: hold, queueSkipUserId: null }
@@ -482,10 +502,12 @@ export async function endRunForConversationOff(tx: Tx, conversationId: string): 
  */
 export async function endRunsWhere(
   tx: Tx,
-  filter: { agentId?: string; numberIds?: string[]; contactId?: string },
+  filter: { agentId?: string; numberIds?: string[]; contactId?: string; queueId?: string },
 ): Promise<Changed[]> {
   const conds = [isNull(botRuns.endedAt)];
   if (filter.agentId) conds.push(eq(botRuns.agentId, filter.agentId));
+  // a queue that changed its bot: only the runs it started (75-queue-bot criterion 4)
+  if (filter.queueId) conds.push(eq(botRuns.trigger, 'queue'), eq(botRuns.queueId, filter.queueId));
   const rows = await tx
     .select({ run: botRuns, c: conversations })
     .from(botRuns)
@@ -580,13 +602,10 @@ export async function followBridges(
   return out;
 }
 
-export async function agentOf(
-  tx: Tx,
-  number: typeof waNumbers.$inferSelect,
-): Promise<Agent | null> {
+async function numberBot(tx: Tx, number: typeof waNumbers.$inferSelect): Promise<BotSource | null> {
   if (!number.botAgentId) return null;
-  const [a] = await tx.select().from(botAgents).where(eq(botAgents.id, number.botAgentId));
-  return a ?? null;
+  const [agent] = await tx.select().from(botAgents).where(eq(botAgents.id, number.botAgentId));
+  return agent ? { agent, linkedAt: number.botLinkedAt, queue: null } : null;
 }
 
 export async function runContext(tx: Tx, contact: Contact): Promise<RunContext> {
@@ -1281,6 +1300,8 @@ export async function startRun(
   group?: GroupWho,
   /** Started by a webhook: its name and the request's variables (51-http-integrations S3). */
   webhook?: { name: string; vars: Record<string, string> },
+  /** Started as the bot of this queue (75-queue-bot). */
+  queue?: { id: string; name: string } | null,
 ): Promise<BotOutcome> {
   const checked = checkFlow(agent.flow);
   if (!checked.ok) return none();
@@ -1295,7 +1316,8 @@ export async function startRun(
       agentName: agent.name,
       participant: group?.participant ?? null,
       flowVersion: agent.flowVersion,
-      trigger: webhook ? 'webhook' : 'message',
+      trigger: webhook ? 'webhook' : queue ? 'queue' : 'message',
+      queueId: queue?.id ?? null,
       state: {
         ...emptyState(),
         ...(webhook
@@ -1313,14 +1335,25 @@ export async function startRun(
   if (!run) throw new Error('bot run not stored');
   await tx
     .update(conversations)
-    .set({ status: 'open', ownerType: 'bot', ownerUserId: null, resolvedAt: null, updatedAt: now })
+    .set({
+      status: 'open',
+      ownerType: 'bot',
+      ownerUserId: null,
+      resolvedAt: null,
+      queueBotAt: null,
+      updatedAt: now,
+    })
     .where(eq(conversations.id, c.id));
   await event(
     tx,
     c,
     webhook
       ? { event: 'bot_webhook', agentName: agent.name, webhook: webhook.name }
-      : { event: 'bot_start', agentName: agent.name },
+      : {
+          event: 'bot_start',
+          agentName: agent.name,
+          ...(queue ? { queueName: queue.name } : {}),
+        },
   );
   if (wantsHuman(input, agent.handoffKeywords)) {
     // a first message that asks for a person (33-bot-fixes-reports criteria 1-3): the handoff
@@ -1437,28 +1470,35 @@ async function humanWindowOpen(tx: Tx, c: Conversation, g: Group, at: Date): Pro
   return !recentHuman;
 }
 
-/** The flow that serves a 1:1 run: the webhook's own, else the number's (51 criterion 30). */
-export async function servingAgent(
+/**
+ * The flow that answers a 1:1 conversation. A run keeps what started it: the webhook (51 criterion
+ * 30), the queue or the number. With no run, the bot of the queue it is in, when that one is on,
+ * goes before the number's (75-queue-bot criterion 2).
+ */
+export async function servingBot(
   tx: Tx,
+  c: Conversation,
   number: typeof waNumbers.$inferSelect,
   run: Run | null,
-): Promise<Agent | null> {
-  if (run?.trigger !== 'webhook') return agentOf(tx, number);
-  if (!run.agentId) return null;
-  const [agent] = await tx.select().from(botAgents).where(eq(botAgents.id, run.agentId));
-  return agent ?? null;
+): Promise<BotSource | null> {
+  if (run?.trigger === 'webhook') {
+    if (!run.agentId) return null;
+    const [agent] = await tx.select().from(botAgents).where(eq(botAgents.id, run.agentId));
+    return agent ? { agent, linkedAt: null, queue: null } : null;
+  }
+  if (run?.trigger === 'queue') return run.queueId ? queueBot(tx, run.queueId) : null;
+  const own = !run && c.queueId ? await queueBot(tx, c.queueId) : null;
+  return own ?? (await numberBot(tx, number));
 }
 
-export function agentServes(
-  agent: Agent | null,
-  number: typeof waNumbers.$inferSelect,
-  contact: Contact,
-  run: Run | null = null,
-) {
+/** Moved to a queue: held from every bot but that queue's (75-queue-bot criterion 2). */
+const heldFrom = (c: Conversation, s: BotSource) =>
+  (c.queueHold && !s.queue) || (!!c.queueBotAt && !entryServed(c, s));
+
+export function agentServes(agent: Agent | null, contact: Contact) {
   return (
     !!agent &&
     agent.active &&
-    (run?.trigger === 'webhook' || number.botAgentId === agent.id) &&
     !contact.botDisabled &&
     isOneToOne(contact) &&
     checkFlow(agent.flow).ok
@@ -1765,12 +1805,15 @@ export async function botOnInbound(
         return { ...none(), changed: changedOf(c) };
       }
       if (!c.botHold) {
-        await tx.update(conversations).set({ botHold: true }).where(eq(conversations.id, c.id));
+        await tx
+          .update(conversations)
+          .set({ botHold: true, queueBotAt: null })
+          .where(eq(conversations.id, c.id));
       } else if (c.autoAssignedAt && !c.autoAssignedHold) {
         // held also if round-robin takes it back (58-inbox-queues criterion 20)
         await tx
           .update(conversations)
-          .set({ autoAssignedHold: true })
+          .set({ autoAssignedHold: true, queueBotAt: null })
           .where(eq(conversations.id, c.id));
       }
       return none();
@@ -1794,7 +1837,8 @@ export async function botOnInbound(
       .where(eq(contacts.id, c.contactId ?? NIL_UUID));
     if (!number || !contact) return none();
     const run = await activeRun(tx, c.id);
-    const agent = await servingAgent(tx, number, run);
+    const source = await servingBot(tx, c, number, run);
+    const agent = source?.agent ?? null;
     // a number with no bot and no run gets no bot write (33-bot-fixes-reports criterion 9)
     if (!agent && !run) return none();
     await tx.update(messages).set({ botTurnAt: now }).where(eq(messages.id, msg.id));
@@ -1805,7 +1849,7 @@ export async function botOnInbound(
       (run?.trigger === 'webhook'
         ? // WhatsApp's time is a whole second, the run's start is not
           at.getTime() >= Math.floor(run.startedAt.getTime() / 1000) * 1000
-        : !!number.botLinkedAt && at.getTime() >= number.botLinkedAt.getTime());
+        : !!source?.linkedAt && at.getTime() >= source.linkedAt.getTime());
     const input = (msg.text ?? (msg.payload as { caption?: string }).caption ?? '').trim();
 
     if (run) {
@@ -1817,7 +1861,7 @@ export async function botOnInbound(
         await endRun(tx, c, run, 'conversation_off');
         return { ...none(), changed: changedOf(c) };
       }
-      if (!agent || !agentServes(agent, number, contact, run) || run.agentId !== agent.id) {
+      if (!agent || !agentServes(agent, contact) || run.agentId !== agent.id) {
         await endRun(tx, c, run, 'agent_off');
         return { ...none(), changed: changedOf(c) };
       }
@@ -1879,11 +1923,16 @@ export async function botOnInbound(
 
     // The entry rule (criteria 7, 13-18, 32, 40, 43).
     if (c.status !== 'waiting' || c.ownerType !== 'none' || c.botHold || c.botOff) return none();
-    if (!agent || !agentServes(agent, number, contact) || !fresh) return none();
-    if (!(await windowOpen(tx, c, agent, now))) return none();
+    if (!source || !agent || !agentServes(agent, contact) || !fresh) return none();
+    if (heldFrom(c, source)) return none();
+    // got into the queue and its bot has not started: no window keeps it out (75-queue-bot 5)
+    const entry = entryServed(c, source);
+    if (!entry && !(await windowOpen(tx, c, agent, now))) return none();
     if (agent.entryMode === 'off_hours') {
       if (isWithinHours(agent.hours as WeeklyHours, agent.timezone, at)) return none();
     } else if (agent.entryMode === 'after_minutes') {
+      // its minutes count from the entry, which the sweep watches
+      if (entry) return none();
       return {
         ...none(),
         schedule: {
@@ -1897,7 +1946,7 @@ export async function botOnInbound(
         },
       };
     }
-    return startRun(tx, c, agent, contact, msg.id, input);
+    return startRun(tx, c, agent, contact, msg.id, input, undefined, undefined, source.queue);
   });
 }
 
@@ -1992,31 +2041,118 @@ export async function botOnTimeout(
       .from(contacts)
       .where(eq(contacts.id, c.contactId ?? NIL_UUID));
     if (!number || !contact) return none();
-    const agent = await agentOf(tx, number);
-    if (!agent || !agentServes(agent, number, contact) || agent.entryMode !== 'after_minutes') {
+    const source = await servingBot(tx, c, number, null);
+    const agent = source?.agent;
+    if (!source || !agent || !agentServes(agent, contact) || agent.entryMode !== 'after_minutes') {
       return none();
     }
+    if (c.queueBotAt || heldFrom(c, source)) return none();
+    // linked after the message that set the timer: it waits for the next one (75-queue-bot 4)
+    const linkedAt = source.linkedAt ? Math.floor(source.linkedAt.getTime() / 1000) * 1000 : null;
+    if (linkedAt === null || trigger.createdAt.getTime() < linkedAt) return none();
     if (!(await windowOpen(tx, c, agent, now))) return none();
     // every customer message since the trigger: one that asked for a person is answered as a
     // handoff even when another came after it (33-bot-fixes-reports criterion 2, review F1);
     // the newest is the turn's input, so a retry of it is not answered again
-    const since = await tx
-      .select({ id: messages.id, text: messages.text, payload: messages.payload })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.conversationId, c.id),
-          eq(messages.direction, 'in'),
-          gte(messages.createdAt, trigger.createdAt),
-        ),
-      )
-      .orderBy(desc(messages.createdAt));
-    const textOf = (m: (typeof since)[number]) =>
-      (m.text ?? (m.payload as { caption?: string } | null)?.caption ?? '').trim();
-    const latest = since[0];
-    const asked = since.find((m) => wantsHuman(textOf(m), agent.handoffKeywords));
-    const input = asked ? textOf(asked) : latest ? textOf(latest) : '';
-    return startRun(tx, c, agent, contact, latest?.id ?? trigger.id, input);
+    const { id, input } = await saidMeanwhile(
+      tx,
+      c.id,
+      agent,
+      gte(messages.createdAt, trigger.createdAt),
+    );
+    const inputId = id ?? trigger.id;
+    return startRun(tx, c, agent, contact, inputId, input, undefined, undefined, source.queue);
+  });
+}
+
+/**
+ * What the customer wrote while a bot waited to enter: the newest message, and as the text the
+ * newest one that asked for a person, else its own.
+ */
+async function saidMeanwhile(
+  tx: Tx,
+  conversationId: string,
+  agent: Agent,
+  since: SQL | undefined,
+): Promise<{ id: string | null; input: string }> {
+  const said = await tx
+    .select({ id: messages.id, text: messages.text, payload: messages.payload })
+    .from(messages)
+    .where(and(eq(messages.conversationId, conversationId), eq(messages.direction, 'in'), since))
+    .orderBy(desc(messages.createdAt));
+  const texts = said.map((m) =>
+    (m.text ?? (m.payload as { caption?: string } | null)?.caption ?? '').trim(),
+  );
+  const asked = texts.find((t) => wantsHuman(t, agent.handoffKeywords));
+  return { id: said[0]?.id ?? null, input: asked ?? texts[0] ?? '' };
+}
+
+export interface EnterRef extends InboxTenant {
+  conversationId: string;
+  /** The entry's `queue_bot_at`: another entry since makes this one a no-op. */
+  enteredAt: string;
+}
+
+/**
+ * `bot.enter` (75-queue-bot criteria 5, 7, 8): the queue's bot starts on a conversation that got
+ * into its queue, without waiting for a message, once the previous bot's last words left. An entry
+ * nobody serves any more becomes a hold, so the customer waits for a person.
+ */
+export async function botOnEnter(
+  appDb: Db,
+  ref: EnterRef,
+  now: Date = new Date(),
+  options: { retried?: boolean } = {},
+): Promise<BotOutcome> {
+  return withTenant(appDb, tenantCtx(ref), async (tx) => {
+    const c = await lockConversation(tx, ref.conversationId);
+    if (!c) return none();
+    if (options.retried) {
+      const [run] = await tx
+        .select({ id: botRuns.id })
+        .from(botRuns)
+        .where(
+          and(
+            eq(botRuns.conversationId, c.id),
+            eq(botRuns.trigger, 'queue'),
+            gte(botRuns.startedAt, new Date(ref.enteredAt)),
+          ),
+        )
+        .orderBy(botRuns.startedAt)
+        .limit(1);
+      const owed = run && (await resumeRun(tx, { ...ref, runId: run.id, turn: 0 }));
+      if (owed) return owed;
+    }
+    if (c.queueBotAt?.toISOString() !== ref.enteredAt) return none();
+    if (c.status !== 'waiting' || c.ownerType !== 'none' || c.botHold || c.botOff) return none();
+    if (await activeRun(tx, c.id)) return none();
+    const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, c.waNumberId));
+    const [contact] = await tx
+      .select()
+      .from(contacts)
+      .where(eq(contacts.id, c.contactId ?? NIL_UUID));
+    if (!number || !contact) return none();
+    const source = await servingBot(tx, c, number, null);
+    if (!source?.queue || !entryServed(c, source) || !agentServes(source.agent, contact)) {
+      await tx
+        .update(conversations)
+        .set({ botHold: true, queueBotAt: null })
+        .where(eq(conversations.id, c.id));
+      return none();
+    }
+    const due = entryDue(source.agent, c.queueBotAt, now);
+    if (!due || due > now || entryLate(due, now)) return none();
+    // the next sweep tries again once the goodbye left
+    if (await latestPlannedDue(tx, c.id, now)) return none();
+    // one that asked for a person meanwhile is answered as a handoff, as after a number's wait
+    // (criterion 6); a message stored just before the entry was looked at after it
+    const { id, input } = await saidMeanwhile(
+      tx,
+      c.id,
+      source.agent,
+      or(gte(messages.createdAt, c.queueBotAt), gt(messages.botTurnAt, c.queueBotAt)),
+    );
+    return startRun(tx, c, source.agent, contact, id, input, undefined, undefined, source.queue);
   });
 }
 
