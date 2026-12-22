@@ -620,6 +620,34 @@ describe('the bot and the phone (criteria 13, 21)', () => {
     expect((await sweep()).assigned).toBe(1);
   });
 
+  it('what the store sent answers nobody, and hides no answer before it (78, criterion 3)', async () => {
+    const q = await queue();
+    await feed(id.nx, q.id);
+    const byStore = async (conversationId: string) => {
+      const c = await conv(conversationId);
+      await withSystem(owner.db, (tx) =>
+        tx.insert(messages).values({
+          agencyId: c.agencyId,
+          companyId: c.companyId,
+          conversationId,
+          waNumberId: c.waNumberId,
+          direction: 'out',
+          authorType: 'system',
+          kind: 'text',
+          text: 'x',
+          payload: { store: { by: 'Bia' } },
+          status: 'sent',
+        }),
+      );
+    };
+    await byStore(await customer(1));
+    expect((await sweep()).assigned).toBe(1);
+    const c = await customer(2);
+    await customer(2, { fromMe: true });
+    await byStore(c);
+    expect((await sweep()).assigned).toBe(0);
+  });
+
   it('an automatic reply is not an answer, and hides no answer before it (67, criterion 4)', async () => {
     const q = await queue();
     await feed(id.nx, q.id);

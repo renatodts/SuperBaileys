@@ -50,6 +50,7 @@ export async function ensureAppRole(ownerUrl: string, password: string): Promise
       // 73-store-check: stores whose orders are due, and the 30 days of the events
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION stores_to_check() TO ${APP_ROLE}`);
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION purge_store_events() TO ${APP_ROLE}`);
+      await tx.unsafe(`GRANT EXECUTE ON FUNCTION expire_store_messages() TO ${APP_ROLE}`);
       // 71-store-orders: whose store a signed message is for
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION store_for_call(uuid) TO ${APP_ROLE}`);
       // Companies whose tags the daily job compares (64-tag-suggestions): ids only.
