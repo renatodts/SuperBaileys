@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Production deploy on Coolify (AD-030), run by the ci workflow after verify and e2e pass on main.
+# Deploy on Coolify (AD-030), run by the ci workflow after verify and e2e pass: a push to main goes
+# to the dev apps, a version tag to the production apps (AD-085). The caller chooses the apps.
 # 1. api first: it applies the migrations, and the other apps expect the new schema.
 # 2. then web, worker and wa-gateway together.
 # Each Coolify application does its own rolling update (new container healthy before the old one
@@ -7,7 +8,13 @@
 # The infra stack (Postgres, Redis, S3) is never deployed from here.
 # Env: DEVOPS_URL, DEVOPS_TOKEN (Coolify API token: read, deploy, and write to pin the commit),
 # API_APP (uuid), OTHER_APPS (comma-separated uuids), EXPECTED_SHA (optional, the commit the CI run
-# tested; AD-040).
+# tested; AD-040), EXPECTED_REF (the ref that must still hold it, default refs/heads/main),
+# APP_VERSION (optional, the version the apps show).
+#
+# A version (EXPECTED_REF is a tag, AD-085) is strict: nothing but the tested commit may reach
+# production, and a run that did not deploy all four apps never ends green. So the pin is required
+# (no fallback), and a moved tag, a skipped deployment or an unreadable one is an error. Only a
+# complete deploy writes `deployed=true` to GITHUB_OUTPUT.
 #
 # Commit pinning (AD-049): Coolify builds an app's `git_commit_sha`, or the head of its branch when
 # that is HEAD. With EXPECTED_SHA set, the script sets `git_commit_sha` to it on the api right before
@@ -20,6 +27,9 @@ set -euo pipefail
 
 base="${DEVOPS_URL%/}/api/v1"
 auth=(-H "Authorization: Bearer $DEVOPS_TOKEN")
+ref="${EXPECTED_REF:-refs/heads/main}"
+strict=no
+case "$ref" in refs/tags/*) strict=yes ;; esac
 mode=plain # plain: EXPECTED_SHA unset; pinned: commit pinned; fallback: AD-040 checks only
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -47,6 +57,26 @@ pin() {
     -H 'Content-Type: application/json' \
     -d "{\"git_commit_sha\":\"$EXPECTED_SHA\"}" 2>/dev/null || true)
   echo "${code:-000}"
+}
+
+# Sets the version each given app shows (`/health`, Admin). Runtime only: a build variable would
+# invalidate every image layer. `bulk` creates the variable when it is missing. Never fatal.
+set_version() {
+  [ -n "${APP_VERSION:-}" ] || return 0
+  if ! [[ "$APP_VERSION" =~ ^[A-Za-z0-9.-]+$ ]]; then
+    echo "::warning::APP_VERSION has unexpected characters, so the version the apps show may be stale"
+    return 0
+  fi
+  local uuid code
+  for uuid in $(tr ',' ' ' <<<"$1"); do
+    code=$(curl -sS -o "$tmp/env-$uuid.json" -w '%{http_code}' -X PATCH "$base/applications/$uuid/envs/bulk" "${auth[@]}" \
+      -H 'Content-Type: application/json' \
+      -d "{\"data\":[{\"key\":\"APP_VERSION\",\"value\":\"$APP_VERSION\",\"is_literal\":true,\"is_runtime\":true,\"is_buildtime\":false}]}" 2>/dev/null || true)
+    case "$code" in
+      2??) ;;
+      *) echo "::warning::setting APP_VERSION on $uuid answered HTTP ${code:-000}, so the version it shows may be stale" ;;
+    esac
+  done
 }
 
 # Prints the app's git_commit_sha; fails when it cannot be read.
@@ -83,7 +113,14 @@ wait_for() {
         echo "deployment $id finished"
         return 0
         ;;
-      skipped) echo "::notice::deployment $id was skipped (a newer one replaces it)"; return 0 ;;
+      skipped)
+        if [ "$strict" = yes ]; then
+          echo "::error::deployment $id was skipped, so this version is not fully deployed"
+          return 1
+        fi
+        echo "::notice::deployment $id was skipped (a newer one replaces it)"
+        return 0
+        ;;
       failed | cancelled*) echo "::error::deployment $id ended as $status"; return 1 ;;
     esac
     sleep 10
@@ -92,31 +129,38 @@ wait_for() {
   return 1
 }
 
+# A tag is read the same way, and one that moved or vanished is an error (AD-085).
 # Coolify builds whatever `main` points at when it clones, unless the app is pinned. With
 # EXPECTED_SHA set, deploy only while `main` is still the commit this run tested: when it has moved
 # on, stop (the newer run deploys its own commit, gated on its own tests); when the check itself
 # fails, fail without queueing anything (AD-040). Exits the script itself.
 still_tested_commit() {
   [ -n "${EXPECTED_SHA:-}" ] || return 0
-  local out err head
+  local out err head name=main
+  [ "$strict" = no ] || name="tag ${ref#refs/tags/}"
   err=$(mktemp)
   # stdout only: git may print warnings (a renamed repository's redirect) on stderr on success.
-  if ! out=$(git ls-remote origin refs/heads/main 2>"$err"); then
-    echo "::error::cannot read main from origin, so nothing was deployed: $(cat "$err")"
+  if ! out=$(git ls-remote origin "$ref" "$ref^{}" 2>"$err"); then
+    echo "::error::cannot read $name from origin, so nothing was deployed: $(cat "$err")"
     rm -f "$err"
     exit 1
   fi
   rm -f "$err"
-  head=$(awk '$2 == "refs/heads/main" {print $1; exit}' <<<"$out")
+  # an annotated tag has its own object: `^{}` is the commit it points to
+  head=$(awk -v r="$ref" '$2 == r "^{}" {c = $1} $2 == r {h = $1} END {print (c != "" ? c : h)}' <<<"$out")
   if [ -z "$head" ]; then
-    echo "::error::origin has no main branch, so nothing was deployed"
+    echo "::error::origin has no $([ "$strict" = yes ] && echo "$name" || echo 'main branch'), so nothing was deployed"
     exit 1
   fi
   if ! [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then
-    echo "::error::origin answered no commit for main, so nothing was deployed"
+    echo "::error::origin answered no commit for $name, so nothing was deployed"
     exit 1
   fi
   if [ "$head" != "$EXPECTED_SHA" ]; then
+    if [ "$strict" = yes ]; then
+      echo "::error::$name points at $head, not at the tested $EXPECTED_SHA, so nothing was deployed"
+      exit 1
+    fi
     echo "::notice::main moved past $EXPECTED_SHA (now $head); the newer run deploys it"
     exit 0
   fi
@@ -133,6 +177,10 @@ pin_api() {
   case "$code" in
     2??) mode=pinned; echo "pinned $API_APP to $EXPECTED_SHA" ;;
     401 | 403)
+      if [ "$strict" = yes ]; then
+        echo "::error::DEVOPS_TOKEN cannot write apps, so a version cannot be pinned and nothing was deployed; give the token the write permission"
+        exit 1
+      fi
       for uuid in $API_APP $(tr ',' ' ' <<<"$OTHER_APPS"); do
         if ! value=$(pinned_commit "$uuid"); then
           echo "::error::cannot read the Git Commit SHA of $uuid ($value) and DEVOPS_TOKEN cannot write apps, so nothing was deployed"
@@ -169,8 +217,13 @@ pin_others() {
   done
 }
 
+if [ "$strict" = yes ] && [ -z "${EXPECTED_SHA:-}" ]; then
+  echo "::error::a version deploy needs EXPECTED_SHA, so nothing was deployed"
+  exit 1
+fi
 still_tested_commit
 [ -z "${EXPECTED_SHA:-}" ] || pin_api
+set_version "$API_APP"
 api_ids=$(queue "$API_APP")
 for id in $api_ids; do
   rc=0
@@ -191,12 +244,24 @@ if [ "$mode" = pinned ]; then
 else
   still_tested_commit
 fi
+set_version "$OTHER_APPS"
 other_ids=$(queue "$OTHER_APPS")
 failed=0
 for id in $other_ids; do
   rc=0
   wait_for "$id" || rc=$?
-  if [ "$rc" = 2 ]; then echo "::notice::deployments queued; follow them in Coolify"; break; fi
+  if [ "$rc" = 2 ]; then
+    if [ "$strict" = yes ]; then
+      echo "::error::DEVOPS_TOKEN cannot read deployments, so this version cannot be confirmed"
+      failed=1
+      break
+    fi
+    echo "::notice::deployments queued; follow them in Coolify"
+    break
+  fi
   [ "$rc" = 0 ] || failed=1
 done
+if [ "$failed" = 0 ] && [ "$strict" = yes ] && [ -n "${GITHUB_OUTPUT:-}" ]; then
+  echo "deployed=true" >> "$GITHUB_OUTPUT"
+fi
 exit "$failed"
