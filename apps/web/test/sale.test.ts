@@ -72,7 +72,7 @@ const sale = (over: Partial<DealSale> = {}): DealSale => ({
   link: null,
   answeredAt: '2026-12-22T12:00:00.000Z',
   can: { renew: false, retry: false, refresh: true },
-  to: { name: 'Bia', phone: null, conversationId: null },
+  to: { name: 'Bia', phone: null, conversationId: null, heldBy: null },
   sent: null,
   ...over,
 });
@@ -195,15 +195,28 @@ describe('before the status changes (20, 30)', () => {
 
 describe('the sale in words (19)', () => {
   it('says the state, the order and the time', () => {
-    expect(texts(sale())).toMatchObject({ state: 'Esperando o cliente comprar.' });
-    expect(texts(sale({ state: 'paying', pending: true }))).toMatchObject({
+    // the title of the box says the state of a sale the store has as it is (85-deal-page)
+    expect(texts(sale())).toEqual({ time: expect.stringContaining('Situação de') });
+    const waits = { status: 'waiting', code: 'timeout' } as const;
+    expect(texts(sale({ ...waits, state: 'paying', pending: true }))).toMatchObject({
       state: 'O cliente está pagando.',
       pending: 'A última mudança vale se este pagamento não for concluído.',
     });
-    expect(texts(sale({ state: 'ordered', orderNumber: '1042' })).state).toBe('Pago. Pedido 1042.');
+    expect(texts(sale({ ...waits, state: 'ordered', orderNumber: '1042' })).state).toBe(
+      'Pago. Pedido 1042.',
+    );
+    expect(texts(sale({ won: false, state: 'canceled' })).state).toBe('Cancelada na loja.');
     expect(texts(sale({ state: 'new_word', problem: 'new_problem' }))).toMatchObject({
       state: 'A loja está com a venda. Confira a situação lá.',
       problem: 'A loja aponta um problema nesta venda. Confira lá.',
+    });
+  });
+
+  it('keeps the state and the order beside a problem, which takes the title', () => {
+    const paid = { state: 'ordered', orderNumber: '12', problem: 'changed_after_order' };
+    expect(texts(sale(paid))).toMatchObject({
+      state: 'Pago. Pedido 12.',
+      problem: expect.stringContaining('mudou depois de paga'),
     });
   });
 

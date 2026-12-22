@@ -58,7 +58,6 @@ export const store = {
   // products of a deal
   products: 'Products',
   chooseProducts: 'Choose products',
-  editProducts: 'Edit products',
   noProducts: 'No products in this deal.',
   noProductsInStore: 'The store has no products for sale.',
   search: 'Search products',
@@ -86,7 +85,6 @@ export const store = {
   reopenToChange: 'Reopen the deal to change the products.',
   couldntCompare: "Couldn't compare the prices with the store. {reason}",
   onlyFewer: 'You can still take products out.',
-  sumOfProducts: 'Sum of the products.',
   // refusals of the products
   itemsChanged: 'Someone changed the products of this deal. Check them and save again.',
   dealClosed: 'The deal is closed. Reopen it to change the products.',

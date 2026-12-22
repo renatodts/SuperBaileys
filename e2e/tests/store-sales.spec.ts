@@ -75,7 +75,7 @@ test('a sale asked for in the store opens here with who asked, and ends there (3
     const event = (text: string) => events.getByRole('listitem').filter({ hasText: text }).first();
     await expect(event('Venda pedida pela loja')).toContainText('Feito');
     await page.goto(`/sales/${saleId}`);
-    const sale = page.getByRole('region', { name: 'Loja', exact: true });
+    const sale = page.getByRole('region', { name: 'Próximo passo' });
     await expect(sale.getByText('Pedida pela loja, por Bia')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Camiseta básica (M)');
     await expect(page.getByText('Bia (Loja Simulada) criou o negócio')).toBeVisible();

@@ -298,6 +298,30 @@ describe('won deals in the store', () => {
       });
     });
 
+    it('takes products and terms in one save, or neither (85-deal-page 1, 2)', async () => {
+      const line = { variantId: shirt.variantId, quantity: 2 };
+      const put = (quantity: number, next: object, from: object = terms) =>
+        ana('PUT', `/deals/${dealId}/items`, {
+          base: [{ ...line, priceCents: shirt.priceCents }],
+          items: [{ ...line, quantity }],
+          terms: { base: from, terms: { ...terms, ...next } },
+        });
+      const deal = async () => (await ana('GET', `/deals/${dealId}`)).body;
+      const over = await put(1, { discountCents: 1301 });
+      expect([over.status, over.body.error, over.body.max]).toEqual([422, 'invalid_terms', 1300]);
+      expect((await put(1, {}, { ...terms, shippingCents: 1 })).body).toEqual({
+        error: 'terms_changed',
+      });
+      expect((await put(1, { receivedCents: shirt.priceCents })).status).toBe(403);
+      expect((await put(1, { discountCents: 1.5 })).status).toBe(400);
+      expect((await deal()).valueCents).toBe(13_000);
+      expect((await put(1, { discountCents: 1300, shippingCents: 500 })).status).toBe(200);
+      expect(await deal()).toMatchObject({
+        valueCents: 5700,
+        products: { items: [{ quantity: 1 }], terms: { discountCents: 1300, shippingCents: 500 } },
+      });
+    });
+
     it('is won, asks the worker at once, and shows the link only on its own route (19, 26)', async () => {
       expect(await sale()).toBeNull();
       await win();

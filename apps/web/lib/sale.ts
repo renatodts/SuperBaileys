@@ -33,9 +33,22 @@ export interface DealSale {
   link: string | null;
   answeredAt: string | null;
   can: { renew: boolean; retry: boolean; refresh: boolean };
-  to: { name: string | null; phone: string | null; conversationId: string | null };
+  to: {
+    name: string | null;
+    phone: string | null;
+    conversationId: string | null;
+    /** Who answers that conversation instead of this person, who then cannot send in it. */
+    heldBy: string | null;
+  };
   /** `store`: somebody in the store's panel sent it (81-store-link-sent). */
-  sent: { by: string; at: string; conversationId: string | null; store: boolean } | null;
+  sent: {
+    by: string;
+    at: string;
+    conversationId: string | null;
+    store: boolean;
+    /** Before the link was renewed, or the deal closed again (85-deal-page). */
+    old: boolean;
+  } | null;
   /** Who in the store's panel asked for the sale, and who gave it up (79-store-sales). */
   asked: { created: string | null; lost: string | null };
 }
@@ -187,20 +200,40 @@ export function sendFailureText(tr: Translate, code: string | null): string {
   return storeFailureText(tr, code);
 }
 
-export function refusalText(
-  tr: Translate,
-  sale: Pick<DealSale, 'code' | 'field' | 'product'>,
-): string {
+type Refusal = Pick<DealSale, 'code' | 'field' | 'product'>;
+
+/** The part of the sale the store refused. */
+export function refusedPart(sale: Refusal) {
   const field = (sale.field ?? '').replace(/^data\./, '');
-  if (sale.product) return tr('sale.refusedProduct', { name: sale.product });
   const at = (name: string) => field === name || field.startsWith(`${name}.`);
-  if (at('items') || sale.code === 'message_too_large') return tr('sale.refusedItems');
-  if (at('discountCents')) return tr('sale.refusedDiscount');
-  if (at('shippingCents')) return tr('sale.refusedShipping');
-  if (at('received') || at('receivedCents')) return tr('sale.refusedReceived');
-  if (at('contact')) return tr('sale.refusedContact');
-  return tr('sale.refusedOther');
+  if (sale.product) return 'product';
+  if (at('items') || sale.code === 'message_too_large') return 'items';
+  if (at('discountCents')) return 'discount';
+  if (at('shippingCents')) return 'shipping';
+  if (at('received') || at('receivedCents')) return 'received';
+  return at('contact') ? 'contact' : 'other';
 }
+
+export function refusalText(tr: Translate, sale: Refusal): string {
+  switch (refusedPart(sale)) {
+    case 'product':
+      return tr('sale.refusedProduct', { name: sale.product });
+    case 'items':
+      return tr('sale.refusedItems');
+    case 'discount':
+      return tr('sale.refusedDiscount');
+    case 'shipping':
+      return tr('sale.refusedShipping');
+    case 'received':
+      return tr('sale.refusedReceived');
+    case 'contact':
+      return tr('sale.refusedContact');
+    default:
+      return tr('sale.refusedOther');
+  }
+}
+
+const KNOWN_STATES = ['waiting', 'paying', 'ordered', 'canceled'];
 
 function stateText(tr: Translate, sale: DealSale): string {
   switch (sale.state) {
@@ -242,12 +275,12 @@ export interface SaleLine {
   tone?: 'strong' | 'alert' | 'muted';
 }
 
-/** Everything the section says about the sale, from the most urgent on. */
+/** Everything the box says about the sale under its title, from the most urgent on. */
 export function saleLines(tr: Translate, sale: DealSale, items: DealProduct[]): SaleLine[] {
   const out: SaleLine[] = [];
   const reason = sendFailureText(tr, sale.code);
   if (sale.status === 'sending') {
-    out.push({ key: 'status', text: tr(sale.won ? 'sale.sending' : 'sale.sendingLost') });
+    if (!sale.won) out.push({ key: 'status', text: tr('sale.sendingLost') });
   } else if (sale.status === 'waiting') {
     const time = sale.nextAt ? dateTimeText(tr, sale.nextAt) : '';
     out.push({ key: 'status', text: tr('sale.waiting', { reason, time }), tone: 'alert' });
@@ -264,7 +297,10 @@ export function saleLines(tr: Translate, sale: DealSale, items: DealProduct[]): 
   if (sale.status !== 'settled') {
     out.push({ key: 'last', text: tr('sale.lastAnswer', { time }), tone: 'muted' });
   }
-  out.push({ key: 'state', text: stateText(tr, sale), tone: 'strong' });
+  // the title of the box says the state of a sale the store has as it is now (85-deal-page)
+  const said =
+    sale.won && sale.status === 'settled' && !sale.problem && KNOWN_STATES.includes(sale.state);
+  if (!said) out.push({ key: 'state', text: stateText(tr, sale), tone: 'strong' });
   if (sale.pending) out.push({ key: 'pending', text: tr('sale.pending') });
   if (sale.problem) out.push({ key: 'problem', text: problemText(tr, sale), tone: 'alert' });
   const here = itemsTotal(items);

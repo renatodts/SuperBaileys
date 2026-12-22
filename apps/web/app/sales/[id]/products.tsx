@@ -1,9 +1,21 @@
 'use client';
 
+import { Card } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import type { Translate } from '../../../lib/i18n';
-import { type DealSale, isOrdered, receivedWarning, saleTotal } from '../../../lib/sale';
+import { discountOf, NO_TYPED_TERMS } from '../../../lib/new-deal';
+import { saleEdits } from '../../../lib/next-step';
+import {
+  type DealSale,
+  mergeTyped,
+  readTerms,
+  receivedWarning,
+  saleErrorText,
+  saleTotal,
+  type TypedTerms,
+  typedOf,
+} from '../../../lib/sale';
 import { type DealDetail, moneyLabel } from '../../../lib/sales';
 import {
   hasNewPrices,
@@ -21,10 +33,11 @@ import {
   storeErrorText,
   unitsOf,
 } from '../../../lib/store';
+import { DiscardDialog } from '../../discard';
 import { useT } from '../../i18n';
 import { ErrorLine, Modal } from '../../ui';
 import { PickList } from '../pick-list';
-import { TermsDialog } from './terms';
+import { TermsFields } from '../terms-fields';
 
 const errorOf = (tr: Translate, err: unknown) =>
   err instanceof ApiError ? storeErrorText(tr, err.code, err.body) : storeErrorText(tr, undefined);
@@ -33,18 +46,26 @@ const reasonOf = (err: unknown) =>
 
 export const readCatalog = (dealId: string) => api<StoreCatalog>(`/deals/${dealId}/store-products`);
 
-/** The store's products on a deal (69-store-products S3); nothing without a store or products. */
-export function ProductsSection({
+/**
+ * What the sale is made of: the store's products (69-store-products S3) and its amounts, changed in
+ * one dialog (85-deal-page criterion 9); nothing without a store or products.
+ */
+export function ProductsCard({
   deal,
   sale,
+  editing,
+  onEditing,
   reload,
 }: {
   deal: DealDetail;
   sale: DealSale | null;
+  /** The dialog is open; the next step opens it too. */
+  editing: boolean;
+  onEditing: (open: boolean) => void;
   reload: () => void;
 }) {
   const tr = useT();
-  const { store, items, terms, can, hasSale, storeCents } = deal.products;
+  const { store, items, terms, storeCents } = deal.products;
   const sum = productsSum(deal.products);
   const [read, setRead] = useState<StoreCatalog | null>(null);
   const setCatalog = useCallback((c: StoreCatalog) => setRead((a) => latestCatalog(a, c)), []);
@@ -53,15 +74,11 @@ export function ProductsSection({
   const [unread, setUnread] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [picking, setPicking] = useState(false);
-  const [pricing, setPricing] = useState(false);
   const open = deal.status === 'open';
-  // 70-store-sale-link criteria 6, 7, 7a: what the api refuses is not offered
-  const ordered = isOrdered(sale);
-  const locked = terms.receivedCents !== null && !can.receive;
-  const changes = !ordered && !locked;
-  const picks = changes && (open || (deal.status === 'won' && hasSale));
-  const prices = changes && deal.status !== 'lost' && !!store && items.length > 0;
+  // what the api refuses is not offered
+  const edits = saleEdits(deal, sale);
+  const picks = edits.products;
+  const edit = picks || (edits.amounts && items.length > 0);
   const plain =
     terms.discountCents === 0 && terms.shippingCents === null && terms.receivedCents === null;
   const warning = receivedWarning(tr, sum, terms);
@@ -100,8 +117,7 @@ export function ProductsSection({
   }
 
   return (
-    <section aria-label={tr('store.products')} className="deal-products">
-      <h2>{tr('store.products')}</h2>
+    <Card title={tr('dealPage.products')} className="deal-products">
       {items.length === 0 ? (
         <p className="muted">{tr('store.noProducts')}</p>
       ) : (
@@ -162,18 +178,11 @@ export function ProductsSection({
         </>
       )}
       {warning && <p className="product-mark">{warning}</p>}
-      {(picks || prices) && (
+      {edit && (
         <div className="row-actions">
-          {picks && (
-            <button type="button" disabled={busy} onClick={() => setPicking(true)}>
-              {store ? tr('store.chooseProducts') : tr('store.editProducts')}
-            </button>
-          )}
-          {prices && (
-            <button type="button" disabled={busy} onClick={() => setPricing(true)}>
-              {tr('sale.terms')}
-            </button>
-          )}
+          <button type="button" disabled={busy} onClick={() => onEditing(true)}>
+            {tr(items.length === 0 ? 'store.chooseProducts' : 'dealPage.editProducts')}
+          </button>
           {picks && open && catalog && hasNewPrices(items, catalog) && (
             <button type="button" disabled={busy} onClick={() => void updatePrices(catalog)}>
               {tr('store.updatePrices')}
@@ -183,37 +192,29 @@ export function ProductsSection({
       )}
       {!picks && (
         <p className="muted">
-          {ordered
+          {edits.ordered
             ? tr('sale.ordered')
-            : locked
+            : edits.locked
               ? tr('sale.receivedLocked')
               : tr('store.reopenToChange')}
         </p>
       )}
       <ErrorLine error={error} />
-      {picking && (
-        <PickDialog
+      {editing && (
+        <SaleDialog
           deal={deal}
+          picks={picks}
+          amounts={edits.amounts}
           onCatalog={setCatalog}
-          onClose={() => setPicking(false)}
+          onClose={() => onEditing(false)}
           onSaved={() => {
-            setPicking(false);
+            onEditing(false);
             setError(null);
             reload();
           }}
         />
       )}
-      {pricing && (
-        <TermsDialog
-          deal={deal}
-          onClose={() => setPricing(false)}
-          onSaved={() => {
-            setPricing(false);
-            reload();
-          }}
-        />
-      )}
-    </section>
+    </Card>
   );
 }
 
@@ -226,26 +227,37 @@ function Amount({ label, value }: { label: string; value: string }) {
   );
 }
 
-function PickDialog({
+/** Products, discount, shipping and money received, saved together (criteria 1, 9). */
+function SaleDialog({
   deal,
+  picks: mayPick,
+  amounts: mayPrice,
   onCatalog,
   onClose,
   onSaved,
 }: {
   deal: DealDetail;
+  /** The products may change. */
+  picks: boolean;
+  /** The discount, the shipping and the money received may change. */
+  amounts: boolean;
   onCatalog: (c: StoreCatalog) => void;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const tr = useT();
-  // the products as they were when it opened: a live refresh never changes them under the person
-  const [base, setBase] = useState(deal.products.items);
+  // as they were when it opened: a live refresh never changes them under the person
+  const [base, setBase] = useState(deal.products);
+  // so do its fields: what can no longer change is refused by the api, never dropped without a word
+  const [{ picks, amounts }] = useState({ picks: mayPick, amounts: mayPrice });
   const [catalog, setCatalog] = useState<StoreCatalog | null>(null);
   const [unread, setUnread] = useState<string | null>(null);
-  const [reading, setReading] = useState(true);
+  const [reading, setReading] = useState(picks);
   const [picked, setPicked] = useState<Record<string, number>>({});
+  const [typed, setTyped] = useState<TypedTerms>(() => typedOf(tr, base.terms));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   const read = useCallback(async () => {
     try {
@@ -260,56 +272,73 @@ function PickDialog({
     }
   }, [deal.id, onCatalog, tr]);
   useEffect(() => {
-    void read();
-  }, [read]);
+    if (picks) void read();
+  }, [picks, read]);
 
-  const rows = pickRows(base, catalog);
-  const total = itemsTotal(
-    rows.map((r) => {
-      const quantity = unitsOf(r, picked);
-      return { quantity, priceCents: rowPrice(r, quantity) };
-    }),
-  );
-  const pick = (variantId: string, n: number) => setPicked((p) => ({ ...p, [variantId]: n }));
+  const rows = pickRows(base.items, catalog);
+  const chosen = rows.flatMap((r) => {
+    const quantity = unitsOf(r, picked);
+    return quantity > 0 ? [{ quantity, priceCents: rowPrice(r, quantity) }] : [];
+  });
+  const changed = rows.some((r) => unitsOf(r, picked) !== (r.old?.quantity ?? 0));
+  const some = chosen.length > 0;
+  const sum = changed ? itemsTotal(chosen) : productsSum(base);
+  const terms = readTerms(tr, typed, sum);
+  const retyped = JSON.stringify(typed) !== JSON.stringify(typedOf(tr, base.terms));
+  const total = !some ? 0 : terms.ok ? saleTotal(sum, terms.terms) : null;
+  const plain = JSON.stringify(typedOf(tr, base.terms)) === JSON.stringify(NO_TYPED_TERMS);
 
   async function save() {
     if (saving) return;
+    const send = amounts && some && retyped;
+    if (!changed && !send) return onClose();
+    if (send && !terms.ok) return setError(terms.error);
+    const next = send && terms.ok ? { base: base.terms, terms: terms.terms } : null;
     setSaving(true);
     setError(null);
     try {
-      await api(`/deals/${deal.id}/items`, { method: 'PUT', body: pickBody(base, rows, picked) });
+      if (changed) {
+        const body = { ...pickBody(base.items, rows, picked), ...(next ? { terms: next } : {}) };
+        await api(`/deals/${deal.id}/items`, { method: 'PUT', body });
+      } else await api(`/deals/${deal.id}/terms`, { method: 'PUT', body: next });
       onSaved();
     } catch (err) {
-      setError(errorOf(tr, err));
-      if (err instanceof ApiError && err.code === 'items_changed') {
-        // what was picked stays, over the products the deal has now (criterion 16)
+      const { code, body } = err instanceof ApiError ? err : { code: undefined, body: {} };
+      // the products need an open deal, the amounts one that is not lost: each says its own
+      const closed = changed && code === 'deal_closed';
+      setError(closed ? storeErrorText(tr, code) : saleErrorText(tr, code, body));
+      if (code === 'items_changed' || code === 'terms_changed') {
+        // what was picked and typed stays, over what the deal has now
         await api<DealDetail>(`/deals/${deal.id}`)
-          .then((d) => setBase(d.products.items))
+          .then(({ products: now }) => {
+            const [before, after] = [typedOf(tr, base.terms), typedOf(tr, now.terms)];
+            setTyped((t) => mergeTyped(t, before, after));
+            setBase(now);
+          })
           .catch(() => undefined);
-      } else if (err instanceof ApiError && err.code === 'invalid_items') await read();
+      } else if (code === 'invalid_items' && picks) await read();
       setSaving(false);
     }
   }
 
+  const leave = () => {
+    if (saving) return;
+    if (changed || retyped) setAsking(true);
+    else onClose();
+  };
+
   return (
     <Modal
-      label={tr('store.chooseProducts')}
-      title={tr('store.chooseProducts')}
+      label={tr('dealPage.products')}
+      title={tr('dealPage.products')}
       size="wide"
-      onClose={() => {
-        if (!saving) onClose();
-      }}
+      onClose={leave}
       footer={
         <>
-          <button
-            type="button"
-            className="primary"
-            disabled={saving || reading}
-            onClick={() => void save()}
-          >
+          <button type="submit" form="deal-sale" className="primary" disabled={saving}>
             {saving ? tr('common.saving') : tr('common.save')}
           </button>
-          <button type="button" disabled={saving} onClick={onClose}>
+          <button type="button" disabled={saving} onClick={leave}>
             {tr('common.cancel')}
           </button>
           <span className="pick-total">
@@ -318,26 +347,69 @@ function PickDialog({
         </>
       }
     >
-      {reading ? (
-        <p className="muted" aria-busy="true">
-          {tr('store.reading')}
-        </p>
-      ) : (
-        <>
-          {unread && (
-            <p className="error" role="alert">
-              {unread} {base.length > 0 && tr('store.onlyFewer')}
-            </p>
-          )}
-          <PickList rows={rows} catalog={catalog} picked={picked} disabled={saving} onPick={pick} />
-          {!unread && rows.length === 0 && <p className="empty">{tr('store.noProductsInStore')}</p>}
-          {base.length === 0 && deal.valueCents !== null && total > 0 && (
-            <p className="muted">
-              {tr('store.replacesValue', { value: moneyLabel(tr, deal.valueCents) })}
-            </p>
-          )}
-          <ErrorLine error={error} />
-        </>
+      <form
+        id="deal-sale"
+        className="deal-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        {picks && reading && (
+          <p className="muted" aria-busy="true">
+            {tr('store.reading')}
+          </p>
+        )}
+        {picks && !reading && (
+          <>
+            {unread && (
+              <p className="error" role="alert">
+                {unread} {base.items.length > 0 && tr('store.onlyFewer')}
+              </p>
+            )}
+            <PickList
+              rows={rows}
+              catalog={catalog}
+              picked={picked}
+              disabled={saving}
+              onPick={(id, n) => {
+                setPicked((p) => ({ ...p, [id]: n }));
+                setError(null);
+              }}
+            />
+            {!unread && rows.length === 0 && (
+              <p className="empty">{tr('store.noProductsInStore')}</p>
+            )}
+            {base.items.length === 0 && deal.valueCents !== null && some && (
+              <p className="muted">
+                {tr('store.replacesValue', { value: moneyLabel(tr, deal.valueCents) })}
+              </p>
+            )}
+          </>
+        )}
+        {amounts && some && (
+          <div className="new-deal-grid">
+            <TermsFields
+              typed={typed}
+              onType={(t) => {
+                setTyped(t);
+                setError(null);
+              }}
+              sum={sum}
+              percent={discountOf(base.can, catalog, sum).percent}
+              receive={base.can.receive}
+            />
+          </div>
+        )}
+        {!some && !plain && <p className="product-mark">{tr('dealPage.amountsGo')}</p>}
+        <ErrorLine error={error} />
+      </form>
+      {asking && (
+        <DiscardDialog
+          text={tr('dealPage.discard')}
+          onDiscard={onClose}
+          onKeep={() => setAsking(false)}
+        />
       )}
     </Modal>
   );
