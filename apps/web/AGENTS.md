@@ -7,8 +7,11 @@ through the api (`lib/server.ts`); client components call the api through the `/
 ## Entry files
 
 - `app/<route>/page.tsx` - routes: `/` (inbox), `/contacts`, `/sales` (and `fields`, `store`, `orders`), `/bots` (and `ai`,
-  `connections`, `credentials`, `skills`, `knowledge`, `mcp`, `reports`, `transcription`), `/numbers`, `/team`, `/admin`, `/profile`, `/status`, `/setup`,
+  `connections`, `credentials`, `skills`, `knowledge`, `mcp`, `reports`, `transcription`), `/numbers`, `/settings/[section]`, `/status`, `/setup`,
   `/login`, `/invite/[token]`, `/reset/[token]`
+- `app/settings/` - the settings page (AD-102): `settings.tsx` is the shell and its `TABS`, `parts.tsx` what the tabs
+  share (`useSettings`, `Rows`, `TabAction`); the categories in `lib/settings.ts`. A new one is an entry in each.
+  `/team`, `/admin` and `/profile` only redirect to it
 - `app/api/[...path]/route.ts` - the proxy to `API_INTERNAL_URL` (AD-017)
 - `app/ui.tsx` - `useRunner`, `ErrorLine`, `Tabs`; `app/visual.tsx` - `Icon`;
   `app/keys.tsx` - `Tip` and keycaps; `app/chrome.tsx` - the shell (`TopBar`: side rail, tablet row,
@@ -37,6 +40,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - AD-017 - the browser talks only to `/api`; `api()` sends `x-sb-csrf: 1`
 - AD-016 - realtime: listen to `/api/events`, refetch on the event's ids
 - AD-026, AD-100 - white-label: brand from the host, then from the only company of who is signed in
+- AD-102 - what a person configures goes in a category of Settings, one company at a time
 - AD-054 - shared components come from `packages/ui`; phone navigation is the drawer
 - Index and full text: [decisions](../../docs/decisions.md)
 

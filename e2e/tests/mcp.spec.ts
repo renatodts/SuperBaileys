@@ -4,7 +4,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { E2E_MASTER_EMAIL, E2E_PASSWORD, E2E_SUPER_EMAIL, seeded } from '../fixtures.js';
 
 // 35-mcp-servers in the browser (criterion 31): a global MCP server added and discovered in
-// Admin › IA, a company server with a blocked address refused on Bots › MCPs, a global tool ticked
+// Platform › AI, a company server with a blocked address refused on Bots › MCPs, a global tool ticked
 // on an agent and simulated in "Testar", at 1280x800 and 390x844. A fake MCP server answers on
 // 127.0.0.1 (allowed for global servers through AI_PRIVATE_HOSTS) and a fake provider calls it.
 
@@ -122,8 +122,8 @@ test('the super-admin adds a global MCP server and sees its tools (23, 24, 31)',
 }, info) => {
   const tag = info.project.name;
   await login(page, E2E_SUPER_EMAIL);
-  await page.goto('/admin');
-  await page.getByRole('button', { name: 'IA', exact: true }).click();
+  await page.goto('/settings/platform?tab=ai');
+  await page.getByRole('button', { name: 'Abrir Servidores MCP globais' }).click();
   const section = page.getByRole('region', { name: 'Servidores MCP globais' });
   await section.getByRole('button', { name: 'Adicionar servidor' }).click();
   const form = section.getByRole('form', { name: 'Novo servidor MCP' });

@@ -171,7 +171,7 @@ describe('S1: name and colour (criteria 1-7)', () => {
       color: '#0b5cad',
       logoUrl: null,
       domain: null,
-      inherited: { appName: 'SuperBaileys', color: '#12805c' },
+      inherited: { appName: 'SuperBaileys', color: '#12805c', logoUrl: null },
     });
     const b = (await as(cookies.mario).get('/branding')).json();
     expect(b).toMatchObject({

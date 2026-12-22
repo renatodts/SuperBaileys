@@ -211,7 +211,11 @@ describe('which brand shows (criteria 3, 4, 5)', () => {
     // a logo of its own and no name: the company's name
     const key = `branding/${id.a}/${id.y}/22222222-2222-4222-8222-222222222222`;
     const r = await as(m, (tx) => setLogo(tx, m, id.y, { key, type: 'image/webp' }));
-    expect(r.settings.inherited).toEqual({ appName: 'Ypsilon', color: '#7a1fa2' });
+    expect(r.settings.inherited).toEqual({
+      appName: 'Ypsilon',
+      color: '#7a1fa2',
+      logoUrl: expect.toSatisfy((u) => u === null || String(u).startsWith('/api/branding/logo/')),
+    });
     expect(await show(id.y)).toMatchObject({
       appName: 'Ypsilon',
       logoUrl: `/api/branding/logo/company/${id.y}?v=22222222-2222-4222-8222-222222222222`,

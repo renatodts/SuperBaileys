@@ -23,7 +23,7 @@ import { useT } from './i18n';
 import { ConfirmButton, ErrorLine } from './ui';
 import { Icon } from './visual';
 
-// The MCP server list and form of Bots › MCPs and Admin › IA (35-mcp-servers criteria 1, 2,
+// The MCP server list and form of Bots › MCPs and Platform › AI (35-mcp-servers criteria 1, 2,
 // 8, 10, 11, 23): one component, `base` picks the company or the global routes.
 
 const EMPTY: McpDraft = { name: '', url: '', headers: [], dailyPerCompany: '' };

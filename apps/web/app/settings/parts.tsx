@@ -1,0 +1,165 @@
+'use client';
+
+import { createContext, type ReactNode, useContext, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { Me } from '../../lib/types';
+import { useT } from '../i18n';
+import { NoCompany } from '../ui';
+import { Icon } from '../visual';
+import type { OneTimeLink } from './link-holder';
+
+// What the tabs of Settings share (82-settings-page): the page's state, the place of a tab's main
+// action, and the one kind of list.
+
+export interface Company {
+  id: string;
+  name: string;
+  status: 'active' | 'archived';
+  members: number;
+  isDefault: boolean;
+  /** Where its people sign in: its own domain, else the agency's (80-company-brand). */
+  linkDomain: string | null;
+}
+
+export interface SettingsView {
+  me: Me;
+  setMe: (me: Me) => void;
+  /** The company picked at the top; null for "All companies", for the agency's brand and in a category with no company. */
+  companyId: string | null;
+  /** Every company of the agency, archived ones too; null until read (People and Agency only). */
+  companies: Company[] | null;
+  /** The list could not be read; `reloadCompanies` tries again. */
+  companiesFailed: boolean;
+  reloadCompanies: () => Promise<void>;
+  agencyDomain: string | null;
+  /** Shows a one-time link at the top of the page until it is closed. */
+  showLink: (link: OneTimeLink) => void;
+  /** Where the tab's main action goes, at the end of the row of tabs. */
+  slot: HTMLElement | null;
+}
+
+export const SettingsContext = createContext<SettingsView | null>(null);
+
+export function useSettings(): SettingsView {
+  const view = useContext(SettingsContext);
+  if (!view) throw new Error('outside Settings');
+  return view;
+}
+
+/** The main action of a tab ("New queue"), beside the tabs. */
+export function TabAction({ children }: { children: ReactNode }) {
+  const { slot } = useSettings();
+  return slot ? createPortal(children, slot) : null;
+}
+
+export function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <TabAction>
+      <button className="primary" type="button" onClick={onClick}>
+        {label}
+      </button>
+    </TabAction>
+  );
+}
+
+/** A tab that works in one company: without one, it says how to get it. */
+export function InCompany({ children }: { children: (companyId: string) => ReactNode }) {
+  const { companyId } = useSettings();
+  return companyId ? children(companyId) : <NoCompany />;
+}
+
+/** A success line that goes away with the tab. */
+export function useNotice() {
+  const [text, setText] = useState<string | null>(null);
+  const line = text && (
+    <p className="ok" role="status">
+      {text}
+    </p>
+  );
+  return [line, setText] as const;
+}
+
+export interface RowItem {
+  id: string;
+  name: ReactNode;
+  /** One secondary line under the name. */
+  sub?: ReactNode;
+  /** One status or role. */
+  state?: ReactNode;
+  /** The chevron that opens the item, named with it ("Edit Sales"). */
+  open?: { label: string; expanded?: boolean; onOpen: () => void };
+  /** A button in place of the chevron, for what cannot be opened (an invitation). */
+  action?: ReactNode;
+}
+
+/** The list of Settings (criterion 7): a name with a line under it, one status, and a chevron. */
+export function Rows({
+  label,
+  head,
+  items,
+  failed,
+  onRetry,
+  empty,
+}: {
+  label: string;
+  /** The titles of the columns: the name's and, if there is one, the status's. */
+  head: [string, string?];
+  /** Null while it loads. */
+  items: RowItem[] | null;
+  failed?: string | false;
+  onRetry?: () => void;
+  empty: string;
+}) {
+  const tr = useT();
+  if (failed)
+    return (
+      <div className="empty">
+        <p>{failed}</p>
+        {onRetry && (
+          <button type="button" onClick={onRetry}>
+            {tr('common.tryAgain')}
+          </button>
+        )}
+      </div>
+    );
+  if (!items) return <p className="muted">{tr('common.loading')}</p>;
+  if (items.length === 0) return <p className="empty">{empty}</p>;
+  return (
+    <table className="rows" aria-label={label}>
+      <thead>
+        <tr>
+          <th scope="col">{head[0]}</th>
+          {head[1] !== undefined && <th scope="col">{head[1]}</th>}
+          <th scope="col">
+            <span className="sr">{tr('common.actions')}</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((r) => (
+          <tr key={r.id} className={r.open?.expanded ? 'editing' : undefined}>
+            <td>
+              {r.name}
+              {r.sub && <div className="muted">{r.sub}</div>}
+            </td>
+            {head[1] !== undefined && <td>{r.state}</td>}
+            <td className="row-end">
+              {r.action}
+              {r.open && (
+                <button
+                  type="button"
+                  className="row-open"
+                  aria-label={r.open.label}
+                  aria-expanded={r.open.expanded}
+                  onClick={r.open.onOpen}
+                >
+                  <Icon name="next" />
+                </button>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}

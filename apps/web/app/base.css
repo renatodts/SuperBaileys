@@ -141,6 +141,7 @@ summary,
     transform 0.16s;
 }
 button.primary,
+.button.primary,
 summary,
 button.danger {
   color: white;

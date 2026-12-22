@@ -1,7 +1,7 @@
 'use client';
 
 import { type Chip, ChipsInput, Switch } from '@superbaileys/ui';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { AgentList } from '../../lib/bots';
 import { ApiError, api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
@@ -15,165 +15,76 @@ import {
   queueBotHint,
   queueErrorText,
 } from '../../lib/queues';
-import type { Me } from '../../lib/types';
-import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Hint, Modal } from '../ui';
-import { Icon } from '../visual';
+import { AddButton, Rows } from './parts';
 
 const errorOf = (tr: Translate, err: unknown) =>
   queueErrorText(tr, err instanceof ApiError ? err.code : undefined);
 
-/** "Filas" (58-inbox-queues criterion 1): company admins and masters. */
-export function QueuesAdmin({ companies, userId }: { companies: Me['companies']; userId: string }) {
+/** Service › Queues (58-inbox-queues criterion 1, 82-settings-page criterion 14). */
+export function QueuesAdmin({ companyId }: { companyId: string }) {
   const tr = useT();
-  const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const [list, setList] = useState<Queue[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState<Queue | 'new' | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
-  // an answer for the company picked before never shows under this one
-  const current = useRef(companyId);
-  current.current = companyId;
   const load = useCallback(async () => {
-    if (!companyId) return;
-    setFailed(false);
     try {
-      const r = await api<Queue[]>(`/queues?companyId=${companyId}`);
-      if (current.current === companyId) setList(r);
+      setList(await api<Queue[]>(`/queues?companyId=${companyId}`));
+      setFailed(false);
     } catch {
-      if (current.current === companyId) setFailed(true);
+      setFailed(true);
     }
   }, [companyId]);
   useEffect(() => {
-    setList(null);
     void load();
   }, [load]);
-
-  async function remove(id: string) {
-    setError(null);
-    try {
-      await api(`/queues/${id}`, { method: 'DELETE' });
-      await load();
-    } catch (err) {
-      setError(errorOf(tr, err));
-    }
-  }
+  const saved = async () => {
+    setEditing(null);
+    await load();
+  };
 
   return (
-    <section aria-label={tr('queues.companyQueues')}>
-      <p className="muted">
-        {tr('queues.separateConversationsByDepartmentChooseThe')}{' '}
-        <a href="/numbers">{tr('common.numbers')}</a>.
-      </p>
-      <div className="contact-filters">
-        {companies.length > 1 && (
-          <select
-            aria-label={tr('common.company')}
-            value={companyId}
-            onChange={(e) => setCompanyId(e.target.value)}
-          >
-            {companies.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        )}
-        <button className="primary" type="button" onClick={() => setEditing('new')}>
-          <Icon name="plus" />
-
-          {tr('queues.newQueue')}
-        </button>
-      </div>
-      <ErrorLine error={error} />
-      {failed ? (
-        <div className="empty">
-          <p>{tr('queues.couldntLoadTheQueues')}</p>
-          <button type="button" onClick={() => void load()}>
-            {tr('common.tryAgain')}
-          </button>
-        </div>
-      ) : list === null ? (
-        <p className="muted">{tr('queues.loadingQueues')}</p>
-      ) : list.length === 0 ? (
-        <p className="empty">{tr('queues.noQueuesYet')}</p>
-      ) : (
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{tr('common.queue')}</th>
-                <th scope="col">{tr('queues.distribution')}</th>
-                <th scope="col">{tr('common.people')}</th>
-                <th scope="col">{tr('common.numbers')}</th>
-                <th scope="col">{tr('common.bot')}</th>
-                <th scope="col">
-                  <span className="sr">{tr('common.actions')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((q) => (
-                <tr key={q.id}>
-                  <td>{q.name}</td>
-                  <td>{q.autoAssign ? tr('queues.automatic') : tr('queues.manual')}</td>
-                  <td>{q.members.map((m) => m.name).join(', ') || tr('queues.noPeople')}</td>
-                  <td>{q.numbers.map((n) => n.label).join(', ') || tr('queues.noNumbers')}</td>
-                  <td>
-                    {q.bot ? (
-                      <>
-                        <a href={`/bots/${q.bot.id}`}>{q.bot.name}</a>{' '}
-                        {!q.bot.active && (
-                          <span className="badge neutral">{tr('common.inactive')}</span>
-                        )}
-                      </>
-                    ) : (
-                      tr('queues.noBot')
-                    )}
-                  </td>
-                  <td>
-                    <span className="row-actions">
-                      <button
-                        type="button"
-                        aria-label={tr('queues.editQ', { q: q.name })}
-                        onClick={() => setEditing(q)}
-                      >
-                        {tr('common.edit')}
-                      </button>
-                      <ConfirmButton
-                        label={tr('common.delete')}
-                        question={
-                          q.flows?.length
-                            ? tr('queues.deleteTheQueueUsedByFlows', {
-                                q: q.name,
-                                flows: joinNames(tr, q.flows),
-                              })
-                            : tr('queues.deleteTheQueueQItsConversations', { q: q.name })
-                        }
-                        onConfirm={() => remove(q.id)}
-                      />
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+    <>
+      <AddButton label={tr('queues.newQueue')} onClick={() => setEditing('new')} />
+      <Rows
+        label={tr('queues.companyQueues')}
+        head={[tr('common.queue'), tr('queues.distribution')]}
+        empty={tr('queues.noQueuesYet')}
+        failed={failed && tr('queues.couldntLoadTheQueues')}
+        onRetry={() => void load()}
+        items={
+          list &&
+          list.map((q) => ({
+            id: q.id,
+            name: q.name,
+            sub: (
+              <>
+                {q.members.map((m) => m.name).join(', ') || tr('queues.noPeople')}
+                {q.bot && ` · ${tr('settings.botNamed', { bot: q.bot.name })}`}
+                {q.bot && !q.bot.active && (
+                  <>
+                    {' '}
+                    <span className="badge neutral">{tr('common.inactive')}</span>
+                  </>
+                )}
+              </>
+            ),
+            state: q.autoAssign ? tr('queues.automatic') : tr('queues.manual'),
+            open: { label: tr('queues.editQ', { q: q.name }), onOpen: () => setEditing(q) },
+          }))
+        }
+      />
       {editing && (
         <QueueDialog
           queue={editing === 'new' ? null : editing}
           companyId={companyId}
           onClose={() => setEditing(null)}
-          onSaved={async () => {
-            setEditing(null);
-            await load();
-          }}
+          onSaved={saved}
         />
       )}
-    </section>
+    </>
   );
 }
 
@@ -252,6 +163,16 @@ function QueueDialog({
     }
     await onSaved();
   }
+  async function remove(id: string) {
+    setError(null);
+    try {
+      await api(`/queues/${id}`, { method: 'DELETE' });
+    } catch (err) {
+      setError(errorOf(tr, err));
+      return;
+    }
+    await onSaved();
+  }
 
   return (
     <Modal
@@ -266,6 +187,23 @@ function QueueDialog({
           <button type="button" onClick={onClose}>
             {tr('common.cancel')}
           </button>
+          {queue && (
+            <span className="apart">
+              <ConfirmButton
+                className="danger-quiet"
+                label={tr('common.delete')}
+                question={
+                  queue.flows?.length
+                    ? tr('queues.deleteTheQueueUsedByFlows', {
+                        q: queue.name,
+                        flows: joinNames(tr, queue.flows),
+                      })
+                    : tr('queues.deleteTheQueueQItsConversations', { q: queue.name })
+                }
+                onConfirm={() => remove(queue.id)}
+              />
+            </span>
+          )}
         </>
       }
     >
@@ -334,6 +272,20 @@ function QueueDialog({
               defaultValue={queue?.maxOpen ?? MAX_OPEN_DEFAULT}
             />
           </label>
+        )}
+        {queue && (
+          <p className="muted">
+            {tr('settings.numbersOfTheQueue')}{' '}
+            <a href="/numbers">
+              {queue.numbers.map((n) => n.label).join(', ') || tr('queues.noNumbers')}
+            </a>
+            {queue.bot && (
+              <>
+                {' · '}
+                <a href={`/bots/${queue.bot.id}`}>{tr('settings.openTheBot')}</a>
+              </>
+            )}
+          </p>
         )}
         <ErrorLine error={error} />
       </form>

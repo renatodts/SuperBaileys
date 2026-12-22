@@ -22,7 +22,7 @@ import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import type { Auth } from './session.js';
 
-// Admin › IA (18-ai-tools S3, S4, criteria 25, 28-36): the instance's default tools, web search
+// Platform › AI (18-ai-tools S3, S4, criteria 25, 28-36): the instance's default tools, web search
 // and global skills. Only the super-admin, re-checked on every request; writes go through the
 // owner pool because the runtime role may only read these tables (door 1).
 

@@ -4,7 +4,6 @@ export const accounts: Record<keyof typeof en, string> = {
   agencyMaster: 'Master da agência',
   companyAdmin: 'Admin da empresa',
   attendant: 'Atendente',
-  noLimit: 'sem limite',
   companies: 'empresas',
   numbers: 'números',
   users: 'usuários',

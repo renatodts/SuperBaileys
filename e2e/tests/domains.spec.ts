@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_MASTER_EMAIL, E2E_PASSWORD } from '../fixtures.js';
 
-// 52-agency-domains S3: the "Domínio próprio" card of Equipe › Marca. The target host of the e2e
+// 52-agency-domains S3: the Domain tab of Settings › Brand and domain. The target host of the e2e
 // api never resolves, so a real check stays pending; the later states come from stubbed answers.
 // The tab opens on a company (80-company-brand); company-brand.spec.ts covers the picker.
 
@@ -14,9 +14,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function openCard(page: Page) {
-  await page.goto('/team');
-  await page.getByRole('button', { name: 'Marca' }).click();
-  return page.getByRole('region', { name: 'Domínio próprio' });
+  await page.goto('/settings/brand?tab=domain');
+  return page.getByRole('main');
 }
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -49,7 +48,6 @@ test('registers a domain, shows the records and cancels (criteria 1, 14, 15, 18)
 
   // it survives a reload, then goes away
   await page.reload();
-  await page.getByRole('button', { name: 'Marca' }).click();
   await card.getByRole('button', { name: 'Cancelar cadastro' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Sim, cancelar' }).click();
   await expect(card.getByText('Nenhum domínio cadastrado.')).toBeVisible();
@@ -122,5 +120,7 @@ test('off: the domain is read-only (criterion 2)', async ({ page }) => {
   );
   const card = await openCard(page);
   await expect(card.getByText(/ainda não está disponível nesta instalação/)).toBeVisible();
-  await expect(card.getByRole('button')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: /^(Cadastrar|Trocar|Remover) domínio$/ }),
+  ).toHaveCount(0);
 });

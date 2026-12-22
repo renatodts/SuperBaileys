@@ -157,7 +157,7 @@ export interface InboxDeps {
     client: AiClient;
     /** `AI_TIMEOUT_MS` of the client, for the in-flight slot lifetime; absent = the 300 s maximum. */
     timeoutMs?: number;
-    /** Admin › IA's search key (18-ai-tools door 3, HKDF info `ai_settings/v1`). */
+    /** Platform › AI's search key (18-ai-tools door 3, HKDF info `ai_settings/v1`). */
     settingsCipher: AuthCipher;
     /** "Ler página" and "Busca na web"; tests point them at local servers. */
     web?: WebOptions;

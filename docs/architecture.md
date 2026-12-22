@@ -328,7 +328,7 @@ flowchart LR
 4. The api deploys first because it migrates; migrations stay backward compatible with the version in
    production. The other three are pinned and queued only after the api finished at the tested commit.
 5. Rolling updates for web and gateway (the Redis lock makes the overlap safe); the worker stops first.
-6. Only after all four apps finished. `deploy.sh` also sets `APP_VERSION`, shown in Admin and `/health`.
+6. Only after all four apps finished. `deploy.sh` also sets `APP_VERSION`, shown in Settings › Platform and `/health`.
 7. `images` (AD-103): `infra/images/build.sh` compiles on the runner and packages with the root `Dockerfile`,
    `smoke.sh` installs, backs up and restores in an empty folder, `publish.sh` pushes `vX.Y.Z` and moves the
    channels `stable` and `next` (`channels.sh`). They serve [installs that do not
