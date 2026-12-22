@@ -84,6 +84,8 @@ export interface RequestOptions {
   now?: Date | undefined;
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
 const refused = (code: string, field?: string) =>
   new InboxError(422, code, field ? { field } : undefined);
 
@@ -160,6 +162,8 @@ export async function requestMessage(
   }
   const clientMessageId = randomUUID();
   const { text } = r.data;
+  // `messages_sale_link_sent` tells the sale when it leaves (80-store-link-sent)
+  const sale = r.data.purpose === 'sale_link' && UUID.test(r.data.saleId ?? '') && r.data.saleId;
   const [m] = await tx
     .insert(messages)
     .values({
@@ -171,7 +175,7 @@ export async function requestMessage(
       authorType: 'system',
       kind: 'text',
       text,
-      payload: { store: { by: r.data.requestedBy } },
+      payload: { store: { by: r.data.requestedBy }, ...(sale ? { sale } : {}) },
       status: 'pending',
       createdAt: now,
     })

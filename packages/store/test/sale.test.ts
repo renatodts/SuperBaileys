@@ -26,6 +26,7 @@ const won = (over: Partial<SaleWon> = {}): SaleEvent => ({
   type: 'sale.won',
   data: {
     renewedAt: null,
+    linkSentAt: null,
     id: 'deal-1',
     version: 1,
     contact: {
