@@ -826,6 +826,21 @@ describe('S3: similar tags', () => {
   };
   const soon = () => new Promise((r) => setTimeout(r, 150));
 
+  /** Waits until `n` transactions of this database wait for a lock. */
+  const waiting = async (n: number) => {
+    for (let i = 0; i < 200; i++) {
+      const [row] = await system((tx) =>
+        tx.execute<{ n: number }>(sql`
+          select count(*)::int as n from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'
+        `),
+      );
+      if ((row?.n ?? 0) >= n) return;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    throw new Error(`never ${n} waiting`);
+  };
+
   it.each(['keep', 'other'] as const)(
     'joining against a planned turn that adds the %s tag and suggests another does not deadlock (13)',
     async (which) => {
@@ -887,6 +902,24 @@ describe('S3: similar tags', () => {
       if (r.status === 'rejected') expect(['not_found', 'tags_changed']).toContain(r.reason.code);
     }
     expect([join, drop].some((r) => r.status === 'fulfilled')).toBe(true);
+  });
+
+  it('a delete that comes while a join waits for the AI agent does not deadlock (13)', async () => {
+    const s = await scene();
+    // somebody is saving the agent, so the join waits for it before it reaches the tags
+    const save = paused(
+      (tx) => tx.select().from(aiAgents).for('update'),
+      async () => undefined,
+    );
+    await save.started;
+    const join = inX((tx) => mergeTags(tx, admin, s.pair, s.keep)).catch((e) => e);
+    await waiting(1);
+    const drop = inX((tx) => deleteTag(tx, s.other, admin)).catch((e) => e);
+    await waiting(2);
+    save.go();
+    await save.done;
+    expect(await join).toMatchObject({ name: 'VIP' });
+    expect(await drop).toEqual(code('not_found'));
   });
 
   it('a name suggested before somebody created its tag is closed by the join (5, 13)', async () => {
