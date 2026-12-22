@@ -7,7 +7,7 @@ import {
   presetBaseUrlOk,
   presetOf,
 } from '@superbaileys/ai/rules';
-import { and, asc, count, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import {
   agentMcpPicks,
@@ -48,6 +48,8 @@ export const DEFAULT_BUDGET = 2_000_000;
 export const TRANSCRIPT_MAX = 30;
 export const MESSAGE_MAX = 4000;
 export const MODELS_SHOWN = 50;
+/** Models a master may mark as accepting images (76-ai-vision criterion 2). */
+export const IMAGE_MODELS_MAX = 50;
 
 export interface AiActor {
   id: string;
@@ -72,6 +74,9 @@ export interface ConnectionItem {
   monthlyTokensPerCompany: number;
   /** 27-audio-transcription door 3: audio minutes per company per UTC month; 0 blocks. */
   monthlyAudioMinutesPerCompany: number;
+  /** 76-ai-vision: models that accept images, marked by a master and declared by the provider. */
+  imageModels: string[];
+  knownImageModels: string[];
   agents: number;
   updatedAt: string;
 }
@@ -80,6 +85,8 @@ export interface ConnectionChoice {
   id: string;
   name: string;
   preset: string;
+  imageModels: string[];
+  knownImageModels: string[];
 }
 
 export interface ConnectionInput {
@@ -90,6 +97,7 @@ export interface ConnectionInput {
   defaultModel?: string | null | undefined;
   monthlyTokensPerCompany?: number | undefined;
   monthlyAudioMinutesPerCompany?: number | undefined;
+  imageModels?: string[] | undefined;
 }
 
 export interface AiConfig {
@@ -143,6 +151,26 @@ function cleanModel(raw: string | null | undefined, required: boolean): string |
   }
   return model;
 }
+
+/** Each name once, under the rules of a model name (76-ai-vision criterion 2). */
+function cleanImageModels(raw: string[]): string[] {
+  const names = [...new Set(raw.map((m) => m.trim()))];
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: finding control characters is the point
+  const bad = (m: string) => !m || m.length > MODEL_MAX || /[\s\u0000-\u001f]/.test(m);
+  if (names.length > IMAGE_MODELS_MAX || names.some(bad)) {
+    throw new InboxError(400, 'invalid_image_models');
+  }
+  return names;
+}
+
+/** Whether an agent's turns send the customer's photos (76-ai-vision criterion 3, AD-096). */
+export const readsImages = (
+  agent: { readImages: boolean; model: string },
+  connection: { imageModels: string[]; knownImageModels: string[] },
+): boolean =>
+  agent.readImages &&
+  (connection.imageModels.includes(agent.model) ||
+    connection.knownImageModels.includes(agent.model));
 
 /** Audio minutes per company per month (27-audio-transcription criterion 25). */
 function cleanAudioMinutes(raw: number): number {
@@ -212,6 +240,8 @@ function itemOf(
     defaultModel: row.defaultModel,
     monthlyTokensPerCompany: row.monthlyTokensPerCompany,
     monthlyAudioMinutesPerCompany: row.monthlyAudioMinutesPerCompany,
+    imageModels: row.imageModels,
+    knownImageModels: row.knownImageModels,
     agents,
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -219,7 +249,10 @@ function itemOf(
 
 // ------------------------------------------------------------------ connections (S1)
 
-/** Masters get every field but the key; company admins only `{id, name, preset}` (criterion 9). */
+/**
+ * Masters get every field but the key; company admins only the name, the preset (criterion 9) and
+ * the models that accept images (76-ai-vision criterion 12).
+ */
 export async function listConnections(
   tx: Tx,
   a: AiActor,
@@ -232,7 +265,15 @@ export async function listConnections(
     .from(aiConnections)
     .where(eq(aiConnections.agencyId, a.agencyId))
     .orderBy(asc(aiConnections.name), asc(aiConnections.id));
-  if (!a.isMaster) return rows.map((r) => ({ id: r.id, name: r.name, preset: r.preset }));
+  if (!a.isMaster) {
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      preset: r.preset,
+      imageModels: r.imageModels,
+      knownImageModels: r.knownImageModels,
+    }));
+  }
   const counts = await agentCounts(
     tx,
     rows.map((r) => r.id),
@@ -277,6 +318,7 @@ export async function createConnection(
   const defaultModel = cleanModel(input.defaultModel, false);
   const budget = cleanBudget(input.monthlyTokensPerCompany ?? DEFAULT_BUDGET);
   const audioMinutes = cleanAudioMinutes(input.monthlyAudioMinutesPerCompany ?? 300);
+  const imageModels = cleanImageModels(input.imageModels ?? []);
   // Serializes concurrent creates of one agency, so the limit and the name check hold.
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ai_connections:${a.agencyId}`}))`);
   const [{ n } = { n: 0 }] = await tx
@@ -295,6 +337,7 @@ export async function createConnection(
       defaultModel,
       monthlyTokensPerCompany: budget,
       monthlyAudioMinutesPerCompany: audioMinutes,
+      imageModels,
     })
     .returning();
   if (!row) throw new Error('connection not stored');
@@ -327,6 +370,7 @@ export interface ConnectionPatch {
   defaultModel?: string | null;
   monthlyTokensPerCompany?: number;
   monthlyAudioMinutesPerCompany?: number;
+  imageModels?: string[];
 }
 
 export async function updateConnection(
@@ -354,6 +398,8 @@ export async function updateConnection(
     if (!presetBaseUrlOk(row.preset, baseUrl)) throw new InboxError(400, 'cloudflare_account_url');
     if (baseUrl !== row.baseUrl) {
       set.baseUrl = baseUrl;
+      // what another provider said about its models says nothing about this one (76 criterion 11)
+      set.knownImageModels = [];
       fields.push('baseUrl');
       // A new host never receives the stored key (criterion 34).
       if (hostOf(baseUrl) !== hostOf(row.baseUrl) && !patch.apiKey && row.apiKey) {
@@ -398,6 +444,13 @@ export async function updateConnection(
       fields.push('monthlyAudioMinutesPerCompany');
     }
   }
+  if (patch.imageModels !== undefined) {
+    const models = cleanImageModels(patch.imageModels);
+    if (models.join('\n') !== row.imageModels.join('\n')) {
+      set.imageModels = models;
+      fields.push('imageModels');
+    }
+  }
   let stored = row;
   if (fields.length > 0) {
     const [updated] = await tx
@@ -416,6 +469,34 @@ export async function updateConnection(
   }
   const counts = await agentCounts(tx, [id]);
   return { item: itemOf(cfg, stored, counts.get(id) ?? 0), keyDropped };
+}
+
+/** Models of one provider kept as accepting images; the largest catalogs have a few hundred. */
+export const KNOWN_IMAGE_MODELS_MAX = 1000;
+
+/**
+ * Keeps which models the provider at `baseUrl` said accept images (76-ai-vision criterion 11).
+ * The answer took a while: a connection that moved to another address meanwhile does not take it.
+ */
+export async function saveKnownImageModels(
+  tx: Tx,
+  a: AiActor,
+  id: string,
+  baseUrl: string,
+  models: string[],
+): Promise<void> {
+  const known = models.filter((m) => m.length <= MODEL_MAX).slice(0, KNOWN_IMAGE_MODELS_MAX);
+  await tx
+    .update(aiConnections)
+    .set({ knownImageModels: known })
+    .where(
+      and(
+        eq(aiConnections.id, id),
+        eq(aiConnections.agencyId, a.agencyId),
+        eq(aiConnections.baseUrl, baseUrl),
+        ne(aiConnections.knownImageModels, known),
+      ),
+    );
 }
 
 /** How many names a `connection_in_use` refusal lists (46-aiconn-delete criteria 2, 3). */
@@ -710,6 +791,8 @@ export interface AiAgentDetail {
   skillIds: string[];
   /** 35-mcp-servers criterion 12: ticked MCP tools, each available or why not. */
   mcpTools: McpPickView[];
+  /** 76-ai-vision criterion 1: the photos customers send go to the connection's provider. */
+  readImages: boolean;
   updatedAt: string;
 }
 
@@ -736,6 +819,7 @@ const detailOf = (
   tools: r.tools,
   crm: { fields: r.crm?.fields ?? [], tags: r.crm?.tags ?? [] },
   skillIds,
+  readImages: r.readImages,
   updatedAt: r.updatedAt.toISOString(),
 });
 
@@ -885,6 +969,7 @@ export interface AiAgentPatch {
   crm?: { fields: string[]; tags: string[] };
   skillIds?: string[];
   mcpTools?: McpPick[];
+  readImages?: boolean;
 }
 
 export async function updateAiAgent(
@@ -932,7 +1017,14 @@ export async function updateAiAgent(
   }
   const [updated] = await tx
     .update(aiAgents)
-    .set({ name, ...draft, tools: toolsIn.tools, crm: toolsIn.crm, updatedAt: new Date() })
+    .set({
+      name,
+      ...draft,
+      tools: toolsIn.tools,
+      crm: toolsIn.crm,
+      readImages: patch.readImages ?? row.readImages,
+      updatedAt: new Date(),
+    })
     .where(eq(aiAgents.id, id))
     .returning();
   await audit(tx, a, {
@@ -973,6 +1065,7 @@ export async function duplicateAiAgent(tx: Tx, a: AiActor, id: string): Promise<
       maxTokens: src.maxTokens,
       tools: src.tools,
       crm: src.crm,
+      readImages: src.readImages,
     })
     .returning({ id: aiAgents.id });
   if (!row) throw new Error('agent not stored');

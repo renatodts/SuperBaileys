@@ -20,6 +20,7 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 - `src/bot-http.ts` - consumer of `bot-http`: the call of an HTTP step, per-company limits (AD-066)
 - `src/transcribe.ts` - consumer of `transcribe`: sends a stored audio to the company's AI connection (AD-046)
 - `src/ffmpeg.ts` - audio to MP3 for presets with `transcribeAs: 'mp3'` (ffmpeg in the worker image, AD-056)
+- `src/images.ts` - a stored photo to a small JPEG for an AI turn, within a time limit and with no file left (AD-096)
 - `src/system.ts` - consumer of `system` (health ping from the api)
 
 ## Rules that bind it
@@ -32,6 +33,7 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 - AD-045 - history on its own lane: never the bot, never a media fetch, no read receipt
 - AD-032, AD-033, AD-036, AD-038, AD-052, AD-066, AD-070, AD-073 - bot entry, runs, AI turns, tools, MCP, HTTP and deal steps
 - AD-046 - transcription: 2 in flight per company, a timeout retried once, an AI turn waits for a pending audio
+- AD-096 - photos of an AI turn: read outside any transaction, never logged; one that is not ready keeps its marker
 - AD-056 - Mistral transcriptions are converted to MP3 first; a refusal logs the HTTP status and the provider's redacted message (at most 200 characters)
 - Index and full text: [decisions](../../docs/decisions.md)
 
