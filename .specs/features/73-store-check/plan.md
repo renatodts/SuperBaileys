@@ -20,7 +20,7 @@ migration, merge, screen, copy, logs (ids, codes and counts); contact data noted
 
 **Review:** sent at c42a161
 
-**Fix pass:** (pending)
+**Fix pass:** done - a contact that finds the store refusing everything is due again with the others, so its failure is in the page
 
 ## Problem
 
