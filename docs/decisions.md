@@ -120,6 +120,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-088 - Online stores: neutral contract, the store owns prices and limits, `STORE_MODE`, one connection per company, deal value is the sum of its products, amended by the next one
 - AD-089 - Won deals in the store: version by a database trigger, `store-send` queue, the purchase link is a sealed key, discount, shipping and received on the deal
 - AD-090 - Orders of the store: signed public receiver, greatest version wins, how an order finds or makes its contact, never changes a deal, realtime kind `order`
+- AD-092 - Contacts of the store: who bought, version by database triggers after the sales in `store-send`; the store reads changes at `GET /api/stores/{id}/changes`, positions given by the reader
 - AD-061 - Deleting an AI connection: only agents and switched-on transcription settings hold it (409 names them); switched-off settings are cleared; lock order connection then settings
 - AD-062 - Panel controls: `Switch` instead of checkboxes (toolbar mode buttons use `aria-pressed`), `ChipsInput` for lists (separators per field, restricted picks keep ids), `Menu`; company pickers remember the last company per user
 - AD-064 - Manual deal order: `deals.position` double, midpoint moves, renumber under 1e-9, new deals on top, `PATCH {after}` 409 `order_changed`, no audit inside a stage

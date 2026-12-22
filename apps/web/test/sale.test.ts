@@ -349,7 +349,7 @@ describe('refusals and history', () => {
         detail: detail as Record<string, unknown>,
       });
     expect(audit('store.sending_on', { address: 'https://loja.example' })).toContain(
-      'ligou o envio de vendas para a loja https://loja.example',
+      'ligou o envio de vendas e contatos para a loja https://loja.example',
     );
     const rules = {
       agentDiscountPercent: { from: 10, to: 20 },

@@ -10,6 +10,10 @@ const HOOK_DROP =
 const STORE_EVENT = ['webhook-id', 'webhook-timestamp', 'webhook-signature'];
 const isStoreEvent = (path: string[]) =>
   path.length === 3 && path[0] === 'stores' && path[2] === 'events';
+/** The store reads what changed with its own key; its address is contract (72-store-contacts door 3). */
+const STORE_FEED = ['authorization', 'accept'];
+const isStoreFeed = (method: string, path: string[]) =>
+  method === 'GET' && path.length === 3 && path[0] === 'stores' && path[2] === 'changes';
 const PASS_RESPONSE = [
   'content-type',
   'set-cookie',
@@ -50,7 +54,12 @@ export async function forward(
   if (path[0] === 'hooks') {
     for (const [name, value] of req.headers) if (!HOOK_DROP.test(name)) headers.set(name, value);
   } else {
-    for (const name of isStoreEvent(path) ? STORE_EVENT : PASS_REQUEST) {
+    const pass = isStoreEvent(path)
+      ? STORE_EVENT
+      : isStoreFeed(req.method, path)
+        ? STORE_FEED
+        : PASS_REQUEST;
+    for (const name of pass) {
       const value = req.headers.get(name);
       if (value) headers.set(name, value);
     }

@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { StoreInfo, StoreProduct } from './contract.js';
 import { verifyMessage } from './sale.js';
+import { applyContactEvent, readFeed, type SimContact } from './sim-contacts.js';
 import { newOrder, orderOfSale, type SimOrder, sendOrder } from './sim-orders.js';
 import {
   applySaleEvent,
@@ -11,6 +12,7 @@ import {
   simSaleView,
 } from './sim-sales.js';
 
+export { SIM_FEED_KEY, type SimContact } from './sim-contacts.js';
 export { SIM_RECEIVE_SECRET, type SimOrder, sendOrder } from './sim-orders.js';
 
 // A simulated store (69-store-products criterion 1): it answers the store contract, so tests and
@@ -29,7 +31,7 @@ export interface SimState {
   products: StoreProduct[];
   /** What goes wrong on every request: nothing, no answer, an error status or a broken body. */
   fault: 'none' | 'silent' | 'garbage' | 'redirect' | number;
-  /** The same, for one sale's events only, by its id. */
+  /** The same, for the events of one sale or contact only, by its id. */
   saleFaults: Record<string, 'silent' | 'garbage' | number>;
   /** Waits this long before each answer. */
   delayMs: number;
@@ -103,6 +105,11 @@ export interface SimStore {
   /** Events with a good signature, in order, repeated ones too. */
   events: SimEvent[];
   sales: Map<string, SimSale>;
+  contacts: Map<string, SimContact>;
+  /** Where the store's own reading of the changes stopped. */
+  after: string | null;
+  /** Reads what changed since then, and applies it; how many entries there were. */
+  readChanges: (address: string, key: string) => Promise<number>;
   /** The customer pays the sale: it becomes an order. */
   pay: (id: string) => SimOrder;
   /** An order bought on the site; with the number of one there is, its next version. */
@@ -138,6 +145,16 @@ export async function startSimStore(
     requests: [],
     events: [],
     sales: new Map(),
+    contacts: new Map(),
+    after: null,
+    async readChanges(address, key) {
+      let n = 0;
+      sim.after = await readFeed(address, key, sim.after, (change) => {
+        n += 1;
+        apply({ ...change, messageId: '' } as SimEvent, sim.state, origin);
+      });
+      return n;
+    },
     orders: new Map(),
     order(over = {}) {
       const old = over.number === undefined ? undefined : sim.orders.get(over.number);
@@ -164,9 +181,20 @@ export async function startSimStore(
       sim.requests.length = 0;
       sim.events.length = 0;
       sim.sales.clear();
+      sim.contacts.clear();
+      sim.after = null;
       sim.orders.clear();
     },
   };
+  const apply = (event: SimEvent, s: Pick<SimState, 'info' | 'products'>, at: string) =>
+    event.type?.startsWith('contact.')
+      ? applyContactEvent(sim.contacts, event)
+      : applySaleEvent(sim.sales, event, {
+          info: s.info,
+          products: s.products,
+          origin: at,
+          nowMs: Date.now(),
+        });
   const server: Server = createServer(async (req, res) => {
     const path = (req.url ?? '').split('?')[0] ?? '';
     sim.requests.push(path);
@@ -207,9 +235,7 @@ export async function startSimStore(
       if (wrong === 'silent') return;
       if (wrong === 'garbage') return send(200, '<html>not json</html>');
       if (typeof wrong === 'number') return send(wrong, { error: 'simulated' });
-      const origin = `http://${req.headers.host}`;
-      const nowMs = Date.now();
-      return send(...applySaleEvent(sim.sales, event, { info, products, origin, nowMs }));
+      return send(...apply(event, { info, products }, `http://${req.headers.host}`));
     }
     const bought = o.notify && req.method === 'GET' && /^\/(venda\/([^/]+)|comprar)$/.exec(path);
     if (o.notify && bought) {

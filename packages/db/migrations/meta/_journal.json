@@ -407,6 +407,13 @@
       "when": 1797934177464,
       "tag": "0057_store_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797945026683,
+      "tag": "0058_store_contacts",
+      "breakpoints": true
     }
   ]
 }
