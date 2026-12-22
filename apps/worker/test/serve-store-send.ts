@@ -1,7 +1,7 @@
 // Only the queue of won deals, for the browser tests (70-store-sale-link): `e2e/run.mjs` starts it
 // instead of the whole worker, whose other queues would change what the other specs look at.
-import { parsePrivateHosts } from '@superbaileys/ai';
 import { createDb, createSecretCipher, STORE_CIPHER_INFO } from '@superbaileys/db';
+import { parseSimHosts } from '@superbaileys/store';
 import { Redis } from 'ioredis';
 import { startStoreSendWorker } from '../src/store-send.js';
 import { redisRealtime } from '../src/wa.js';
@@ -17,7 +17,7 @@ const worker = await startStoreSendWorker(db.db, {
   redis,
   realtime: redisRealtime(redis),
   cipher: createSecretCipher(need('APP_SECRET'), STORE_CIPHER_INFO),
-  store: { mode: 'test', simHosts: parsePrivateHosts(need('STORE_SIM_HOSTS')) },
+  store: { mode: 'test', simHosts: parseSimHosts(need('STORE_SIM_HOSTS')) },
   onError: (storeId, err) => console.error(storeId, err),
 });
 process.once('SIGTERM', async () => {

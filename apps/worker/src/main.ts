@@ -1,4 +1,3 @@
-import { parsePrivateHosts } from '@superbaileys/ai';
 import {
   createLogger,
   loadConfig,
@@ -17,6 +16,7 @@ import {
   waitForDatabase,
 } from '@superbaileys/db';
 import { createS3, type MediaStore, s3MediaStore } from '@superbaileys/shared';
+import { parseSimHosts } from '@superbaileys/store';
 import { Redis } from 'ioredis';
 import { createBotAiClient, startBotAiWorker, webOptions, webTools } from './bot-ai.js';
 import { startBotHooksWorker } from './bot-hooks.js';
@@ -169,7 +169,7 @@ runMain(logger, async () => {
     redis,
     realtime: redisRealtime(redis),
     cipher: createSecretCipher(config.APP_SECRET, STORE_CIPHER_INFO),
-    store: { mode: config.STORE_MODE, simHosts: parsePrivateHosts(config.STORE_SIM_HOSTS) },
+    store: { mode: config.STORE_MODE, simHosts: parseSimHosts(config.STORE_SIM_HOSTS) },
     onHold: (storeId, code) => logger.warn({ storeId, reason: code }, 'store has to wait'),
     onError: (storeId, err) =>
       logger.warn({ storeId, code: errorCode(err) }, 'sending to a store failed'),

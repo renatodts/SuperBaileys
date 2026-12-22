@@ -335,7 +335,9 @@ describe('won deals in the store', () => {
       const down = await refresh();
       expect([down.status, down.body]).toEqual([503, { error: 'store_unavailable', code: 'busy' }]);
       expect(await sale()).toMatchObject({ state: 'ordered' });
-      const all = await Promise.all(Array.from({ length: SALE_READS_PER_MINUTE }, refresh));
+      // twice the limit: also over it when the minute turns in the middle
+      const many = Array.from({ length: SALE_READS_PER_MINUTE * 2 }, refresh);
+      const all = await Promise.all(many);
       expect(all.map((r) => r.status)).toContain(429);
     });
 
