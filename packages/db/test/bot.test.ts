@@ -1259,7 +1259,7 @@ describe('33-bot-fixes-reports S2: per-agent re-entry window', () => {
   });
 });
 
-describe('special messages (61-special-messages criterion 5)', () => {
+describe('special messages (62-special-messages criterion 5)', () => {
   it('a message only the phone shows starts no bot turn', async () => {
     const { e, out } = await customer('', {
       kind: 'other',

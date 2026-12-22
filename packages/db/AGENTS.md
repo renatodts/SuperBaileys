@@ -15,7 +15,7 @@ all call these functions, so a rule is written once and tested here.
 - `src/groups.ts` - WhatsApp groups, participants, sender names, mention names for the chat list preview (`previewMentions`, same token rule as the timeline chips), which group media waits for a click (AD-043)
 - `src/history.ts` - synced history batches, the older-history request state and anchor (AD-045), the number's history counters and `historyProgressOf` (AD-047)
 - `src/transcription.ts` - per-company transcription setting, `payload.transcript` states, queueing, audio budget, the AI turn's audio wait (AD-046)
-- `src/special.ts` - what a bubble gets of a special message, and one vote per voter (AD-080)
+- `src/special.ts` - what a bubble gets of a special message, and one vote per voter (AD-081)
 - `src/quick-replies.ts`, `signature.ts`, `viewing.ts` - saved answers, the attendant's signature, who may watch a conversation (AD-075) and where an attendant's typing goes (AD-078)
 - `src/queues.ts` - inbox queues, what a queue feeds and the round-robin sweep `distributeAgency` (AD-076); every human owner change must go through `setOwner` (`inbox.ts`), which keeps its memory
 - `src/contacts.ts`, `contacts-csv.ts`, `phone.ts` - CRM; `src/deals.ts` - sales funnel
@@ -29,7 +29,7 @@ all call these functions, so a rule is written once and tested here.
   check `app_company_visible`; `findRlsGaps` must stay empty
 - AD-018, AD-024 - tenant context and manage scope
 - AD-025 - `audit_log` append-only, actions `<entity>.<verb>`
-- AD-028, AD-029, AD-032..AD-038, AD-043..AD-047, AD-050..AD-053, AD-059..AD-061, AD-063, AD-065..AD-067, AD-069, AD-072, AD-073, AD-074, AD-075, AD-076, AD-079, AD-080 - the rules of each area
+- AD-028, AD-029, AD-032..AD-038, AD-043..AD-047, AD-050..AD-053, AD-059..AD-061, AD-063, AD-065..AD-067, AD-069, AD-072, AD-073, AD-074, AD-075, AD-076, AD-079, AD-081 - the rules of each area
 - Imports only `@superbaileys/ai/rules` from the AI package, never its client (no undici in the worker or gateway bundle)
 - Index and full text: [decisions](../../docs/decisions.md)
 

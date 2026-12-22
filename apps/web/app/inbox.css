@@ -408,7 +408,7 @@
   color: var(--alert);
   font-size: 12px;
 }
-/* 61-special-messages: menus, polls, events and contact cards */
+/* 62-special-messages: menus, polls, events and contact cards */
 .bubble .special {
   display: flex;
   flex-direction: column;

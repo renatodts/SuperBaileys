@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { WaSpecial } from '@superbaileys/shared';
 
-// Special messages as the inbox stores and shows them (61-special-messages, AD-080):
+// Special messages as the inbox stores and shows them (62-special-messages, AD-081):
 // `payload.special` is the structure of a menu, poll, event or contact card, `payload.votes` the
 // newest vote of each voter of a poll.
 
@@ -44,6 +44,8 @@ export function applyVote(
   if (previous && Date.parse(previous.at) >= Date.parse(v.at)) return null;
   const chosen = new Set(v.hashes);
   const options = poll.options.filter((o) => chosen.has(hashOf(o)));
+  // only an empty vote removes one; a vote for an option we do not know says nothing
+  if (chosen.size > 0 && options.length === 0) return null;
   const rest = Object.fromEntries(Object.entries(votes).filter(([id]) => !ids.includes(id)));
   return {
     votes: { ...rest, [v.voter]: { options, at: v.at } },
@@ -54,9 +56,11 @@ export function applyVote(
 
 /** `payload.special` for the panel: null when the message was deleted. */
 export function specialView(payload: unknown, deleted: boolean): SpecialView | null {
-  const p = payload as { special?: WaSpecial; votes?: StoredVotes } | null;
+  const p = payload as { special?: WaSpecial; votes?: StoredVotes; history?: boolean } | null;
   if (deleted || !p?.special) return null;
   if (p.special.type !== 'poll') return p.special;
+  // synced history brings no votes: no count is better than a wrong zero
+  if (p.history && !p.votes) return p.special;
   const cast = Object.values(p.votes ?? {});
   return {
     ...p.special,

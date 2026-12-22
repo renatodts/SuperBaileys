@@ -76,7 +76,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-072 - "Reavaliado": a planned turn's actions wait for its last message; a customer message re-evaluates a planned AI reply; MCP writes run now or after the send
 - AD-073 - Deal step of flows: one insert shared with the AI tool, created when the turn's messages are sent, the AI fills open fields in the `bot-ai` job, a failed fill still creates the deal
 - AD-077 - Inbox media, second round: one rule for files that can be asked for again, video and sticker sends, the thumbnail stored beside a sent video, contracts that reach the gateway first
-- AD-080 - Special messages (menus, codes, polls, contact cards): an ordinary kind with an equivalent text plus `payload.special` for the bubble; votes decrypted in the gateway; buttons and lists are never sent
+- AD-081 - Special messages (menus, codes, polls, contact cards): an ordinary kind with an equivalent text plus `payload.special` for the bubble; votes decrypted in the gateway; buttons and lists are never sent
 - AD-079 - A person may answer to several WhatsApp ids (`contact_wa_ids`); merging contacts: who may be joined, nothing lost, old ids lead to what remained
 - AD-074 - The bot marks the customer's messages read right before it answers: at its first "typing…", or before the reply without "Simular atendente"
 - AD-075 - Quick replies, signature, who is viewing; the customer's typing is watched only on numbers an admin opted in, because the number stays online meanwhile

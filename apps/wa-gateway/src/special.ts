@@ -2,6 +2,7 @@ import {
   cleanText,
   pollText,
   SPECIAL_MAX_BYTES,
+  storable,
   type WaMenu,
   type WaMenuAction,
   type WaSpecial,
@@ -10,7 +11,7 @@ import {
 } from '@superbaileys/shared';
 import type { proto } from 'baileys';
 
-// Special messages (61-special-messages, AD-080): menus, answers to menus, polls, events, products
+// Special messages (62-special-messages, AD-081): menus, answers to menus, polls, events, products
 // and contact cards, turned into an equivalent text plus the structure the bubble draws. Everything
 // here comes from whoever wrote to the number: strings are cleaned and cut, JSON never throws.
 
@@ -74,12 +75,15 @@ export function codeOfUrl(url: string): string | null {
   }
 }
 
-function urlAction(text: unknown, url: unknown): WaMenuAction {
+function urlAction(text: unknown, url: unknown): WaMenuAction[] {
   const value = cleanText(url, VALUE_MAX);
+  if (!value && !label(text)) return [];
   const code = codeOfUrl(value);
-  return code
-    ? { type: 'copy', text: label(text) || 'Copiar código', value: code }
-    : { type: 'url', text: label(text) || label(value), ...(value ? { value } : {}) };
+  return [
+    code
+      ? { type: 'copy', text: label(text) || 'Copiar código', value: code }
+      : { type: 'url', text: label(text) || label(value), ...(value ? { value } : {}) },
+  ];
 }
 
 const callAction = (text: unknown, phone: unknown): WaMenuAction => ({
@@ -132,7 +136,7 @@ function nativeFlow(flow: proto.Message.InteractiveMessage.INativeFlowMessage | 
     const text = p.display_text;
     switch (b.name) {
       case 'cta_url':
-        actions.push(urlAction(text, p.url));
+        actions.push(...urlAction(text, p.url));
         break;
       case 'cta_call':
         actions.push(callAction(text, p.phone_number));
@@ -240,7 +244,7 @@ function template(m: proto.Message.ITemplateMessage): SpecialContent {
   const actions = [...(t.hydratedButtons ?? [])]
     .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
     .flatMap((b): WaMenuAction[] => {
-      if (b.urlButton) return [urlAction(b.urlButton.displayText, b.urlButton.url)];
+      if (b.urlButton) return urlAction(b.urlButton.displayText, b.urlButton.url);
       if (b.callButton) return [callAction(b.callButton.displayText, b.callButton.phoneNumber)];
       return reply(b.quickReplyButton?.displayText);
     });
@@ -287,8 +291,9 @@ function poll(m: proto.Message.IPollCreationMessage): SpecialContent {
   const p = {
     question: label(m.name),
     options: (m.options ?? [])
-      .map((o) => label(o.optionName))
-      .filter(Boolean)
+      // not trimmed: a vote names its option by the hash of the exact text
+      .map((o) => storable(o.optionName ?? '').slice(0, LABEL_MAX))
+      .filter((o) => o.trim())
       .slice(0, 20),
   };
   return {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Special messages (61-special-messages, AD-080): menus, polls, events, contact cards and messages
+ * Special messages (62-special-messages, AD-081): menus, polls, events, contact cards and messages
  * WhatsApp shows only on the phone. The message keeps an ordinary kind and an equivalent text that
  * bots, the AI and previews read; this structure is only what the bubble draws.
  */
@@ -18,13 +18,16 @@ export const POLL_OPTIONS_MAX = 12;
 
 const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
+/** What Postgres refuses in text and jsonb: NUL goes, a lone surrogate becomes U+FFFD. */
+export const storable = (s: string): string => s.replaceAll('\u0000', '').replace(LONE, '\uFFFD');
+
 /**
  * A string Postgres stores in text and jsonb: no NUL, no lone surrogate, trimmed, at most `max`
  * UTF-16 units and never cut inside an emoji (criterion 9). Anything but a string reads as ''.
  */
 export function cleanText(v: unknown, max: number): string {
   if (typeof v !== 'string') return '';
-  const s = v.replaceAll('\u0000', '').replace(LONE, '\uFFFD').trim();
+  const s = storable(v).trim();
   if (s.length <= max) return s;
   let end = max - 1;
   const c = s.charCodeAt(end - 1);
@@ -119,11 +122,12 @@ export const pollText = (p: { question: string; options: string[] }) =>
 
 /**
  * The equivalent text: the message, then its options one per line, at most `SPECIAL_TEXT_MAX`. A
- * long body is shortened before the options are (criterion 9).
+ * long body is shortened, down to 300 characters, before the options are (criterion 9).
  */
 export function withOptions(body: (string | undefined)[], options: string[]): string {
-  const opts = cleanText(options.join('\n'), 1200);
-  const room = SPECIAL_TEXT_MAX - (opts ? opts.length + 1 : 0);
-  const head = cleanText(body.filter(Boolean).join('\n'), room);
+  const full = cleanText(body.filter(Boolean).join('\n'), SPECIAL_TEXT_MAX);
+  const reserved = Math.min(full.length, 300) + 1;
+  const opts = cleanText(options.join('\n'), SPECIAL_TEXT_MAX - reserved);
+  const head = cleanText(full, SPECIAL_TEXT_MAX - (opts ? opts.length + 1 : 0));
   return [head, opts].filter(Boolean).join('\n');
 }

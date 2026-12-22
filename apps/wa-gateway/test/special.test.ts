@@ -30,7 +30,7 @@ const button = (name: string, params: object) => ({
   buttonParamsJson: JSON.stringify(params),
 });
 
-describe('menus (61-special-messages criteria 1-3)', () => {
+describe('menus (62-special-messages criteria 1-3)', () => {
   it('buttons, list and template', () => {
     expect(
       read({
@@ -120,7 +120,6 @@ describe('menus (61-special-messages criteria 1-3)', () => {
         actions: [
           { type: 'copy', text: 'Copiar cupom', value: 'NATAL' },
           { type: 'copy', text: 'Chave Pix', value: 'a@b.com' },
-          { type: 'url' },
         ],
         sections: [{ rows: [{ title: 'Um' }] }],
       },
@@ -300,6 +299,52 @@ describe('hostile content (criterion 9)', () => {
     expect(all).not.toMatch(/\\ud83d(?!\\ud)/i);
     expect(e?.text?.length).toBeLessThanOrEqual(SPECIAL_TEXT_MAX);
     expect(e?.text).toMatch(/\n- Falar com a loja/);
+  });
+  it('no NUL survives anywhere in the event, nor in an edit', () => {
+    const bad = 'a\u0000b\ud83d';
+    const e = read(
+      {
+        documentMessage: {
+          fileName: bad,
+          caption: bad,
+          directPath: '/d',
+          contextInfo: { stanzaId: bad },
+        },
+      },
+      { pushName: bad },
+    );
+    expect(e).toMatchObject({ pushName: 'ab\ufffd', caption: 'ab\ufffd', quotedId: 'ab\ufffd' });
+    expect(e?.media?.fileName).toBe('ab\ufffd');
+    const update = { message: { editedMessage: { message: { conversation: bad } } } };
+    expect(toUpdates(ctx, { key: { id: 'M1', remoteJid: jid }, update })).toMatchObject([
+      { text: 'ab\ufffd' },
+    ]);
+  });
+  it('shortens the body, not the options, and skips a button with nothing in it', () => {
+    const cards = Array.from({ length: 10 }, (_, i) => ({
+      body: { text: 'c'.repeat(130) },
+      nativeFlowMessage: { buttons: [button('quick_reply', { display_text: `Quero ${i}` })] },
+    }));
+    const body = { text: 'b'.repeat(3000) };
+    const e = read({ interactiveMessage: { body, carouselMessage: { cards } } });
+    expect(e?.text).toMatch(/\n- Quero 9$/);
+    expect(e?.text?.length).toBeLessThanOrEqual(SPECIAL_TEXT_MAX);
+    const buttons = [{ name: 'cta_url', buttonParamsJson: '{broken' }];
+    expect(
+      read({ interactiveMessage: { body: { text: 'oi' }, nativeFlowMessage: { buttons } } }),
+    ).toMatchObject({ text: 'oi', special: { type: 'menu', body: 'oi' } });
+  });
+  it('keeps a poll option exactly as written: votes name it by its hash', () => {
+    const options = [{ optionName: ' Seg ' }, { optionName: 'Ter' }, { optionName: ' ' }];
+    expect(read({ pollCreationMessage: { name: 'Dia?', options } })?.special).toMatchObject({
+      options: [' Seg ', 'Ter'],
+    });
+  });
+  it('impossible coordinates and an empty container are still stored', () => {
+    expect(
+      read({ locationMessage: { degreesLatitude: Number.NaN, degreesLongitude: 1, name: 'Loja' } }),
+    ).toMatchObject({ kind: 'text', text: 'Loja' });
+    expect(read({ botInvokeMessage: { message: {} } })).toMatchObject({ kind: 'other' });
   });
   it('drops a structure that is too big and keeps the text', () => {
     const rows = Array.from({ length: 100 }, () => ({

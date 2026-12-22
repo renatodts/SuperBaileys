@@ -99,7 +99,7 @@ export interface TimelineItem {
   /** 43-bot-typing: a planned bot message's typing and send times, while planned */
   botSay?: { typingAt: string; dueAt: string } | null;
   location: { latitude: number; longitude: number } | null;
-  /** 61-special-messages */
+  /** 62-special-messages */
   special?: Special | null;
   quoted: { id: string; text: string | null } | null;
   /** 14-forwarded */

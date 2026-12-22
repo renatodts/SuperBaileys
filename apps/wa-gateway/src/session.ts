@@ -613,7 +613,7 @@ export class Session {
     ]);
   }
 
-  /** A vote in a poll, sent or received (61-special-messages criterion 15). */
+  /** A vote in a poll, sent or received (62-special-messages criterion 15). */
   private async onPollVote(ctx: NumberContext, m: WAMessage): Promise<void> {
     try {
       const vote = await this.sock?.pollVote(m);

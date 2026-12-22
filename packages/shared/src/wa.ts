@@ -138,7 +138,7 @@ export const waInboundSchema = z.object({
     })
     .optional(),
   location: z.object({ latitude: z.number(), longitude: z.number() }).optional(),
-  /** Menus, polls, contact cards (AD-080); a bad one parses as absent, never drops the message. */
+  /** Menus, polls, contact cards (AD-081); a bad one parses as absent, never drops the message. */
   special: waSpecialSchema.optional().catch(undefined),
   quotedId: z.string().optional(),
   /** WhatsApp's forwarding score (14-forwarded); a bad value parses as absent, never drops the message. */
@@ -177,7 +177,7 @@ export const WA_MESSAGE_CHANGES = [
   'reaction',
   /** The gateway stored (or failed to store) a received file (04-inbox-media door 2). */
   'media',
-  /** Someone voted in a poll (61-special-messages door 3). */
+  /** Someone voted in a poll (62-special-messages door 3). */
   'poll_vote',
 ] as const;
 

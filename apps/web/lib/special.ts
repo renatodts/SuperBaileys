@@ -1,4 +1,4 @@
-// Special messages in the bubble (61-special-messages). Pure, covered by test/special.test.ts.
+// Special messages in the bubble (62-special-messages). Pure, covered by test/special.test.ts.
 
 export interface MenuAction {
   type: 'reply' | 'url' | 'call' | 'copy';

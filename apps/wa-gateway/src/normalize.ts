@@ -2,6 +2,7 @@ import {
   cleanText,
   isGroupJid,
   MAX_MENTIONS,
+  storable,
   type WaInbound,
   type WaMessageUpdate,
 } from '@superbaileys/shared';
@@ -77,6 +78,16 @@ const b64 = (v: Uint8Array | null | undefined) =>
 const clean = <T extends Record<string, unknown>>(o: T): T =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null)) as T;
 
+/** Every string of an event as Postgres takes it: one bad name must not lose the message (62, 9). */
+function storableAll<T>(v: T): T {
+  if (typeof v === 'string') return storable(v) as T;
+  if (Array.isArray(v)) return v.map(storableAll) as T;
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, storableAll(x)])) as T;
+  }
+  return v;
+}
+
 /** Content types that are not a message a person reads: protocol, reactions, addons, key exchange. */
 const NOT_A_MESSAGE = new Set<string>([
   'protocolMessage',
@@ -90,7 +101,7 @@ const NOT_A_MESSAGE = new Set<string>([
   // edits and other changes newer clients send encrypted: never a message of their own
   'secretEncryptedMessage',
   // an album's header (its photos come on their own), pins, comments, and key or history exchange
-  // (61-special-messages criterion 8)
+  // (62-special-messages criterion 8)
   'albumMessage',
   'pinInChatMessage',
   'encCommentMessage',
@@ -114,7 +125,7 @@ function isEditCarrier(m: proto.IMessage | null | undefined): boolean {
   return type === proto.Message.ProtocolMessage.Type.MESSAGE_EDIT;
 }
 
-/** What a message says, whatever its type (61-special-messages): new messages and edits read it. */
+/** What a message says, whatever its type (62-special-messages): new messages and edits read it. */
 interface Content
   extends Pick<WaInbound, 'kind' | 'text' | 'caption' | 'media' | 'location' | 'special'> {
   contextInfo: proto.IContextInfo | null | undefined;
@@ -203,14 +214,16 @@ function readContent(content: proto.IMessage): Content {
       const m = (content.locationMessage ??
         content.liveLocationMessage ??
         {}) as proto.Message.ILocationMessage & proto.Message.ILiveLocationMessage;
-      kind = 'location';
-      location = { latitude: m.degreesLatitude ?? 0, longitude: m.degreesLongitude ?? 0 };
-      // the place, or what the person wrote on a live location (61 criterion 6)
+      const at = { latitude: m.degreesLatitude ?? 0, longitude: m.degreesLongitude ?? 0 };
+      const real = Number.isFinite(at.latitude) && Number.isFinite(at.longitude);
+      if (real) location = at;
+      // the place, or what the person wrote on a live location (62 criterion 6)
       text =
         [m.name, m.address, m.caption ?? m.comment]
           .map((t) => cleanText(t, 300))
           .filter(Boolean)
           .join('\n') || undefined;
+      kind = real ? 'location' : text ? 'text' : 'other';
       contextInfo = m.contextInfo;
       break;
     }
@@ -236,7 +249,7 @@ function readContent(content: proto.IMessage): Content {
   return { kind, text, caption, media, location, special, contextInfo };
 }
 
-/** The same, for a message nobody could read: it is stored as unsupported, never lost (61, 9). */
+/** The same, for a message nobody could read: it is stored as unsupported, never lost (62, 9). */
 function safeContent(content: proto.IMessage): Content {
   try {
     return readContent(content);
@@ -253,7 +266,7 @@ function safeContent(content: proto.IMessage): Content {
   }
 }
 
-/** Opens the containers Baileys does not (61 criterion 8): `{someMessage: {message: ...}}`. */
+/** Opens the containers Baileys does not (62 criterion 8): `{someMessage: {message: ...}}`. */
 function unwrap(message: proto.IMessage | null | undefined): proto.IMessage | undefined {
   let content = normalizeMessageContent(message);
   for (let i = 0; i < 5 && content; i++) {
@@ -261,12 +274,15 @@ function unwrap(message: proto.IMessage | null | undefined): proto.IMessage | un
     const type = getContentType(content);
     const inner = type && (content[type] as { message?: unknown } | null | undefined)?.message;
     if (!inner || typeof inner !== 'object') return content;
-    content = normalizeMessageContent(inner as proto.IMessage);
+    const opened = normalizeMessageContent(inner as proto.IMessage);
+    // an empty container is still a message: it is stored as unsupported
+    if (!getContentType(opened)) return content;
+    content = opened;
   }
   return content;
 }
 
-/** A message WhatsApp keeps on the phone reaches us as a stub that names the reason (61, 5). */
+/** A message WhatsApp keeps on the phone reaches us as a stub that names the reason (62, 5). */
 const isRestrictedStub = (msg: WAMessage) =>
   !msg.message &&
   msg.messageStubType === proto.WebMessageInfo.StubType.CIPHERTEXT &&
@@ -319,7 +335,7 @@ export function toInbound(
 
   const { kind, text, caption, media, location, special, contextInfo } = safeContent(content);
 
-  return {
+  return storableAll({
     ...base,
     ...extra,
     kind,
@@ -333,7 +349,7 @@ export function toInbound(
       forwardingScore: forwardingScoreOf(contextInfo),
     }),
     ...(group ? groupContext(contextInfo, self) : {}),
-  };
+  });
 }
 
 /** Mentions and reply-to of a group message (criterion 16). */
@@ -396,9 +412,13 @@ export function toUpdates(
     const c = unwrap(edited);
     const read = c ? safeContent(c) : undefined;
     const text = read?.text ?? read?.caption;
-    // an edit nobody can read leaves the message as it is (61 criterion 11)
+    // an edit nobody can read leaves the message as it is (62 criterion 11)
     if (text !== undefined || read?.special) {
-      out.push({ ...base, change: 'edited', ...clean({ text, special: read?.special }) });
+      out.push({
+        ...base,
+        change: 'edited',
+        ...storableAll(clean({ text, special: read?.special })),
+      });
     }
   }
   if (
@@ -442,7 +462,7 @@ export interface PollVote {
   atMs: number | undefined;
 }
 
-/** Whether the message is a vote in a poll (61 criterion 15). */
+/** Whether the message is a vote in a poll (62 criterion 15). */
 export const isPollVote = (msg: WAMessage) => !!unwrap(msg.message)?.pollUpdateMessage;
 
 /** Turns a vote into a `poll_vote` update; one voter is one person, whatever id they use. */

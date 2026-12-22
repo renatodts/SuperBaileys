@@ -2,10 +2,10 @@
 
 **Approved**: 2026-12-22 - product-owner proxy sub-agent: "APPROVE with conditions" - the six are carried by criteria 10, 16, 17, 18 and Out of scope - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** none
-**Review:** pending
-**Fix pass:** pending
+**Review:** release 1 sent at 609ecae - review.md
+**Fix pass:** release 1 done - all nine findings fixed (1 high, 2 medium, 6 low)
 **Side effects check:** release 1: access (no new route), realtime, queues (doors 1, 3, 4), migration (none), screen, copy, previews, bots, AI, deletion, WhatsApp behaviour, contact data, docs, decisions - found: a deleted message kept its transcript, now removed; contact data goes to the `lgpd` backlog item at the merge
-**Docs check:** user-guide, architecture (inbound, updates), self-hosting (step 15), decisions, STATE, AGENTS.md of wa-gateway, shared, db, web, e2e - changed; README and bot-engine's AGENTS.md need nothing
+**Docs check:** user-guide, architecture (inbound, updates), self-hosting (step 16), decisions, STATE, AGENTS.md of wa-gateway, shared, db, web, e2e - changed; README and bot-engine's AGENTS.md need nothing
 **Break the plan:** round 1, fresh sub-agent, 2026-12-22 - critical: 2 - high: 5 - medium: 4, all changed the plan: C1 a cut emoji or a NUL makes Postgres refuse the row: one cleaner, tested on a real database (9); C2 Baileys keeps only the last of several votes in one buffer: votes are read from their own message and decrypted there (15); H1 a repeated poll went as plain text (13); H2 votes carry their time (15); H3 voter identity fixed per chat (15); H4 votes stored and published from release 1 (17); H5 a row's description broke bot matching (4); M1 restricted messages arrive as stubs, and the notice must not reach the bot (5); M2 edits of a menu with a picture (11); M3 the AI read deleted messages (10); M4 whole-message caps, options never cut before the body (9)
 
 ## Problem
@@ -119,7 +119,7 @@ flowchart LR
 12. An attendant who may reply SHALL open "Enquete" beside the attach button, write a question (1-255 characters) and 2 to 12 different options (1-100 characters), choose whether several answers are allowed, and send; nothing is sent while a field is invalid, and the dialog keeps what was typed when the api refuses.
 13. WHEN the api gets `poll` THEN it SHALL apply every rule of a reply (ownership, group rules, repeats by `clientMessageId`), refuse an invalid poll or one combined with a note, text or mentions with 400 `invalid_poll`, and store kind `text` with `special` type `poll`. A poll carries no signature. A repeat of a pending poll queues the poll again; the same id used for a poll and a text answers 409.
 14. The gateway SHALL send it as a WhatsApp poll, with one or any number of choices, and report as any send.
-15. WHEN a vote arrives for a poll sent or received by the number THEN the voter's entry SHALL be replaced unless it is as new or newer, hashes that match no option are ignored, and the bubble SHALL show votes per option, live. Several votes in one burst all count. The business's own vote is `me`; a one-to-one customer is one voter whatever id they use; a group member is found by either id.
+15. WHEN a vote arrives for a poll sent or received by the number THEN the voter's entry SHALL be replaced unless it is as new or newer, hashes that match no option are ignored, and the bubble SHALL show votes per option, live (a poll from synced history shows no count until a vote arrives: history brings none). Several votes in one burst all count. The business's own vote is `me`; a one-to-one customer is one voter whatever id they use; a group member is found by either id.
 16. WHEN a customer gives their first vote, in a one-to-one chat, in a poll of the business, at most 24 h old, THEN the conversation SHALL count one unread, move up with the preview "Votou: <options>" (only forward in time) and, if resolved, reopen as a message would; it never starts a bot turn. A changed or removed vote only updates the counts, and the preview while it still shows that vote. In a group a vote only updates the counts.
 17. Release 1 carries S1, the gateway and worker side of polls and votes (doors 1-4) and their display; release 2 carries the dialog and the api (12, 13). Release 2 merges only after release 1 is live (AD-077) and after a real phone received a poll and returned a vote, or Renato accepts to test after the merge. In the few minutes of a deploy when a new gateway meets an old worker, a message keeps its text without the card and a vote is lost: accepted.
 
@@ -148,7 +148,7 @@ flowchart LR
 | Copy               | yes      | all new texts                                                                                                               |
 | WhatsApp behaviour | yes      | self-hosting: a real-phone step for menus, codes and polls                                                                  |
 | Contact data       | yes      | `payload.special` and `payload.votes` (other people's names and phones in contact cards), noted for the paused erasure item |
-| Decisions          | yes      | AD-080: a special message is a text plus an optional structure, never a new kind                                            |
+| Decisions          | yes      | AD-081: a special message is a text plus an optional structure, never a new kind                                            |
 
 ## Assumptions
 

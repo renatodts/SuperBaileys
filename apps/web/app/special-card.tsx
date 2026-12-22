@@ -80,7 +80,7 @@ function MenuPart({ c }: { c: MenuCard }) {
   );
 }
 
-/** What a special message shows in its bubble (61-special-messages criteria 2-7, 15). */
+/** What a special message shows in its bubble (62-special-messages criteria 2-7, 15). */
 export function SpecialCard({ s }: { s: Special }) {
   switch (s.type) {
     case 'phone_only':
@@ -117,7 +117,7 @@ export function SpecialCard({ s }: { s: Special }) {
               // biome-ignore lint/suspicious/noArrayIndexKey: options of one immutable message
               <li key={i} className="option">
                 <span>{o}</span>
-                <span className="muted">{votesText(s.votes?.[i] ?? 0)}</span>
+                {s.votes && <span className="muted">{votesText(s.votes[i] ?? 0)}</span>}
               </li>
             ))}
           </ul>

@@ -544,7 +544,7 @@ try {
         conversationA: chats[0]?.id as string,
       };
     }
-    // 61-special-messages: menus, codes, a contact card and polls, four days old for the same reason
+    // 62-special-messages: menus, codes, a contact card and polls, four days old for the same reason
     const [contact7] = await tx
       .insert(schema.contacts)
       .values({

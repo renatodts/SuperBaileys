@@ -28,7 +28,7 @@ describe('contextText of an audio', () => {
   });
 });
 
-describe('contextText of a place and a contact (61-special-messages criterion 10)', () => {
+describe('contextText of a place and a contact (62-special-messages criterion 10)', () => {
   it('names them, with the coordinates of the place', () => {
     const location = { latitude: -23.5, longitude: -46.6 };
     const m = { direction: 'in' as const, text: 'Loja' };

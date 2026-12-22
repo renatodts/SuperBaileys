@@ -405,6 +405,18 @@ describe('S2: who may call, and follow-ups', () => {
     expect(await withSystem(owner.db, (tx) => tx.select().from(contacts))).toHaveLength(0);
   });
 
+  it('a message only the phone shows answers nothing (62-special-messages criterion 5)', async () => {
+    await setup();
+    await say('@loja', { mentionsMe: true });
+    const hidden = await say('', {
+      kind: 'other',
+      text: undefined,
+      special: { type: 'phone_only' },
+    });
+    expect(hidden.out.sends).toHaveLength(0);
+    expect((await say('12345')).out.sends[0]?.text).toBe('Anotado.');
+  });
+
   it('ends resolved when nobody else called (criterion 20)', async () => {
     await setup();
     await say('@loja', { mentionsMe: true });
