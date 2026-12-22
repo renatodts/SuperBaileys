@@ -4,8 +4,8 @@
 **Settled mid-build:** none
 **Review:** release 1 (S1, criteria 1-6, the gateway half of 10, 20): sent at 6e9e557
 **Fix pass:** release 1: done - findings 1, 2, 3 and the `at` note, each with a test
-**Side effects check:** release 1: access, error texts (`not_connected`), queue or job (`attempt`, `askedAt`, optional fields), copy, WhatsApp behaviour (told in the second release's real-phone step), decisions (AD-077) - gaps: none
-**Docs check:** release 1: user guide, architecture (queues, inbound 7), decisions - updated
+**Side effects check:** release 1: access, error texts (`not_connected`), queue or job (`attempt`, `askedAt`, optional fields), copy, WhatsApp behaviour (told in the second release's real-phone step), decisions (AD-077) - gaps: none; release 2: error texts, screen (both sizes, e2e `attachments`), copy, env var meaning, WhatsApp behaviour (self-hosting step 14), contact data (`.thumb` noted for the erasure item) - gaps: none
+**Docs check:** release 1: user guide, architecture (queues, inbound 7), decisions - updated; release 2: user guide, architecture, self-hosting, `.env.example`, web patterns, `AGENTS.md` of api, web and e2e - updated
 **Break the plan:** round 1, fresh sub-agent, 2026-12-22 - critical: 2 - high: 5, all changed the plan: C1 a gateway older than the api drops a video job silently: two releases, the gateway one first, and an unreadable send reports `failed` (10, 20, Landing); C2 a lost answer could send a file or caption twice, or lose an edit: such a file is frozen with its caption and settled from the timeline (15); H1 the retry asks at the address the message came on (2); H2 a disconnected number refuses the request, and a person's request expires in 15 min (3, 5); H3 the batch lives above the open conversation (21); H4 video has a slot outside the voice slots (9); H5 a busy converter is waited for, not a failure (9, 16)
 
 ## Problem

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
@@ -21,6 +21,7 @@ import {
   receivedMediaKey,
   sentMediaKey,
   UPLOAD_MAX_BYTES,
+  videoThumbKey,
   waMediaQueueName,
   waSendQueueName,
 } from '@superbaileys/shared';
@@ -30,7 +31,12 @@ import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
-import { type AudioConverter, ConversionError, createFfmpeg } from '../src/ffmpeg.js';
+import {
+  ConversionError,
+  createFfmpeg,
+  isReadySticker,
+  type MediaConverter,
+} from '../src/ffmpeg.js';
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
 const prefix = `test-${randomBytes(4).toString('hex')}`;
@@ -52,7 +58,7 @@ const id = { agency: '', agency2: '', x: '', y: '', w: '', nx: '', ny: '', nw: '
 const email = (n: string) => `${n}-${run}@x.com`;
 
 /** The converter the tests drive; `real` uses the installed ffmpeg. */
-const converter: AudioConverter & { mode: 'fake' | 'real' | 'fail' | 'short' } = {
+const converter: MediaConverter & { mode: 'fake' | 'real' | 'fail' | 'short' } = {
   mode: 'fake',
   async toVoiceNote(input) {
     if (this.mode === 'fail') throw new ConversionError('failed');
@@ -64,6 +70,16 @@ const converter: AudioConverter & { mode: 'fake' | 'real' | 'fail' | 'short' } =
     if (this.mode === 'fail') throw new ConversionError('failed');
     if (this.mode === 'real') return real.toMp4(input);
     return { data: Buffer.from(`mp4-${input.length}`) };
+  },
+  async toVideo(input) {
+    if (this.mode === 'fail') throw new ConversionError('failed');
+    if (this.mode === 'real') return real.toVideo(input);
+    return { data: Buffer.from(`video-${input.length}`), thumb: Buffer.from('jpg') };
+  },
+  async toSticker(input) {
+    if (this.mode === 'fail') throw new ConversionError('failed');
+    if (this.mode === 'real') return real.toSticker(input);
+    return { data: Buffer.from(`webp-${input.length}`) };
   },
 };
 const real = createFfmpeg({ timeoutMs: 20_000, concurrency: 2 });
@@ -720,6 +736,176 @@ describe('S4/S5: voice notes and mp4 for Safari (criteria 19, 25, 26)', () => {
     await expect(slow.toMp4(Buffer.from('x'))).rejects.toThrow('busy');
     await expect(a).rejects.toMatchObject({ reason: 'timeout' });
     expect(Date.now() - started).toBeLessThan(5000);
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('59-inbox-media-v2: video and stickers (criteria 7-9)', () => {
+  /** A file made by the installed ffmpeg. */
+  const make = (ext: string, ...args: string[]) => {
+    const dir = mkdtempSync(join(tmpdir(), 'sb-make-'));
+    const out = join(dir, `out.${ext}`);
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...args, out]);
+    const data = readFileSync(out);
+    rmSync(dir, { recursive: true, force: true });
+    return data;
+  };
+  const probe = (data: Buffer) => {
+    const dir = mkdtempSync(join(tmpdir(), 'sb-probe-'));
+    const file = join(dir, 'f');
+    writeFileSync(file, data);
+    const out = execFileSync('ffprobe', [
+      '-v',
+      'error',
+      '-show_entries',
+      'stream=codec_type,codec_name,pix_fmt,width,height',
+      '-of',
+      'json',
+      file,
+    ]);
+    rmSync(dir, { recursive: true, force: true });
+    return (JSON.parse(out.toString()) as { streams: Record<string, unknown>[] }).streams;
+  };
+  const picture = (size: string) => ['-f', 'lavfi', '-i', `testsrc=d=1:s=${size}:r=10`];
+
+  it('a video goes as mp4 with its caption, and its thumbnail is stored beside it', async () => {
+    const { conversationId } = await receivedFile();
+    const cid = randomUUID();
+    const res = await upload(
+      'ana',
+      conversationId,
+      { kind: 'video', clientMessageId: cid, caption: 'olha', fileName: 'v.mov' },
+      Buffer.from('mov'),
+      'video/quicktime',
+    );
+    expect(res.statusCode).toBe(202);
+    expect(res.json()).toMatchObject({
+      kind: 'video',
+      caption: 'olha',
+      clientMessageId: cid,
+      media: { status: 'stored', mimetype: 'video/mp4' },
+    });
+    const job = (await sendJobs()).find((j) => j.id === cid);
+    expect(job?.data).toMatchObject({
+      text: 'olha',
+      media: { kind: 'video', mimetype: 'video/mp4' },
+    });
+    const key = sentMediaKey({ agencyId: id.agency, companyId: id.x, numberId: id.nx }, cid);
+    expect((await object(videoThumbKey(key))).toString()).toBe('jpg');
+  });
+
+  it('a sticker goes as webp, takes no caption, and only from a picture', async () => {
+    const { conversationId } = await receivedFile();
+    const cid = randomUUID();
+    const send = (q: Record<string, string>, type: string) =>
+      upload('ana', conversationId, { kind: 'sticker', ...q }, Buffer.from('png'), type);
+    const res = await send({ clientMessageId: cid }, 'image/png');
+    expect(res.statusCode).toBe(202);
+    expect(res.json()).toMatchObject({ kind: 'sticker', media: { mimetype: 'image/webp' } });
+    const job = (await sendJobs()).find((j) => j.id === cid);
+    expect(job?.data.media).toMatchObject({ kind: 'sticker', mimetype: 'image/webp' });
+    expect(
+      (await send({ clientMessageId: randomUUID(), caption: 'x' }, 'image/png')).statusCode,
+    ).toBe(400);
+    expect((await send({ clientMessageId: randomUUID() }, 'image/gif')).statusCode).toBe(415);
+  });
+
+  it('what cannot be converted answers its own code and stores nothing (9)', async () => {
+    const { conversationId } = await receivedFile();
+    converter.mode = 'fail';
+    for (const [kind, type, code] of [
+      ['video', 'video/mp4', 'unsupported_video'],
+      ['sticker', 'image/png', 'unsupported_sticker'],
+    ] as const) {
+      const cid = randomUUID();
+      const res = await upload(
+        'ana',
+        conversationId,
+        { kind, clientMessageId: cid },
+        Buffer.from('junk'),
+        type,
+      );
+      expect(res.statusCode).toBe(422);
+      expect(res.json()).toEqual({ error: code });
+      const rows = await withSystem(owner.db, (tx) =>
+        tx.select().from(schema.messages).where(eq(schema.messages.clientMessageId, cid)),
+      );
+      expect(rows).toHaveLength(0);
+    }
+  });
+
+  it('with the real ffmpeg: another codec becomes H.264 of at most 1280 px, even sides', async () => {
+    const webm = make('webm', ...picture('1921x1081'), '-c:v', 'libvpx', '-deadline', 'realtime');
+    const out = await real.toVideo(webm);
+    const [v] = probe(out.data);
+    expect(v).toMatchObject({ codec_name: 'h264', pix_fmt: 'yuv420p', width: 1280, height: 720 });
+    expect(out.data.subarray(4, 8).toString()).toBe('ftyp');
+    expect(probe(out.thumb as Buffer)[0]).toMatchObject({ codec_name: 'mjpeg', width: 100 });
+  });
+
+  it('with the real ffmpeg: H.264 with AAC is only repackaged, at its own size', async () => {
+    const mov = make(
+      'mov',
+      ...picture('1920x1080'),
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=duration=1',
+      '-pix_fmt',
+      'yuv420p',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'ultrafast',
+      '-c:a',
+      'aac',
+    );
+    const streams = probe((await real.toVideo(mov)).data);
+    expect(streams.find((x) => x.codec_type === 'video')).toMatchObject({ width: 1920 });
+    expect(streams.find((x) => x.codec_type === 'audio')).toMatchObject({ codec_name: 'aac' });
+  });
+
+  it('with the real ffmpeg: a picture becomes a 512x512 sticker under 100 KB; one that fits is untouched', async () => {
+    const noisy = make(
+      'png',
+      '-f',
+      'lavfi',
+      '-i',
+      'nullsrc=s=900x500,geq=random(1)*255:128:128',
+      '-frames:v',
+      '1',
+    );
+    const { data } = await real.toSticker(noisy);
+    expect(probe(data)[0]).toMatchObject({ codec_name: 'webp', width: 512, height: 512 });
+    expect(data.length).toBeLessThanOrEqual(100 * 1024);
+    expect(isReadySticker(data)).toBe(true);
+    expect((await real.toSticker(data)).data).toBe(data);
+    expect(isReadySticker(noisy)).toBe(false);
+  });
+
+  it('a playlist in disguise is refused, never followed', async () => {
+    const list = Buffer.from('#EXTM3U\n#EXTINF:1,\nfile:///etc/hostname\n#EXT-X-ENDLIST\n');
+    await expect(real.toVideo(list)).rejects.toMatchObject({ reason: 'failed' });
+    await expect(real.toSticker(list)).rejects.toMatchObject({ reason: 'failed' });
+  });
+
+  it('a second video waits its turn and then says busy; a voice note is never held (9)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sb-busy-'));
+    const slowBinary = join(dir, 'ffprobe');
+    writeFileSync(slowBinary, '#!/bin/sh\nsleep 30\n');
+    chmodSync(slowBinary, 0o755);
+    const slow = createFfmpeg({
+      timeoutMs: 500,
+      concurrency: 1,
+      probeBinary: slowBinary,
+      waitMs: 200,
+    });
+    const first = slow.toVideo(Buffer.from('x'));
+    const second = slow.toVideo(Buffer.from('x'));
+    // the voice place is free: it fails on its junk input, not as busy
+    await expect(slow.toVoiceNote(Buffer.from('x'))).rejects.toMatchObject({ reason: 'failed' });
+    await expect(second).rejects.toThrow('busy');
+    await expect(first).rejects.toMatchObject({ reason: 'timeout' });
     rmSync(dir, { recursive: true, force: true });
   });
 });

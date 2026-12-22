@@ -83,9 +83,19 @@ again: the gateway asks WhatsApp and, when the file already left its servers, th
 which must be online. The number must be connected. The API checks access to the conversation before serving media. Images display
 inline, audio and video play in the chat, and documents are available for download.
 
-Agents can attach images, documents and audio up to 16 MB, add captions to images and documents,
-or record a voice note. The API uses FFmpeg to convert voice notes to Ogg/Opus and serves MP4
-audio to browsers without Ogg support.
+Agents attach up to 10 files per send, 16 MB each, with the attach button, by pasting them in the
+message box or by dropping them on the conversation. The list above **Send** shows each file with
+a way to remove it and, where there is a choice, how it goes: photo, sticker or document; video or
+document; audio or document. Files go one by one, in order, as separate messages; the text is the
+caption of the first photo, video or document, or its own message after the files when none takes
+one or it is longer than 1024 characters. If a file is refused, sending stops and the rest stays in
+the list. The agent can open another conversation meanwhile: the files keep going, and the inbox
+says so if one fails. Files not sent are lost when the page closes; the browser asks first.
+
+Agents can also record a voice note. The API uses FFmpeg to convert voice notes to Ogg/Opus, videos
+to MP4 (H.264 and AAC) and stickers to a 512x512 WebP, and serves MP4 audio to browsers without Ogg
+support. A video or sticker that cannot be converted stays in the list to go as a document (a JPEG
+or PNG, as a photo) on the next press.
 
 </details>
 
