@@ -2,12 +2,13 @@ import type { sale as en } from '../en/sale';
 
 export const sale: Record<keyof typeof en, string> = {
   title: 'Vendas',
-  send: 'Enviar negócios ganhos para a loja',
-  sendHint: 'O negócio ganho com produtos vai para a loja, que devolve o link de compra.',
-  notSending: 'A loja está ligada, mas os negócios ganhos não estão sendo enviados.',
-  sendOffTitle: 'Parar de enviar vendas',
+  send: 'Enviar vendas e contatos para a loja',
+  sendHint:
+    'O negócio ganho com produtos vai para a loja, que devolve o link de compra. Também vão, sempre atualizados, o nome, o telefone e o e-mail de quem compra dela.',
+  notSending: 'A loja está ligada, mas as vendas e os contatos não estão sendo enviados.',
+  sendOffTitle: 'Parar de enviar vendas e contatos',
   sendOffQuestion:
-    'Os negócios ganhos a partir de agora não vão para a loja. Os links já criados continuam valendo lá.',
+    'Os negócios ganhos a partir de agora não vão para a loja, nem as mudanças nos contatos. Os links já criados continuam valendo lá.',
   sendOffWaitingOne: 'Ainda há 1 venda esperando. Se ela nunca chegou à loja, não será enviada.',
   sendOffWaiting: 'Ainda há {n} vendas esperando. As que nunca chegaram à loja não serão enviadas.',
   sendOffConfirm: 'Parar de enviar',
@@ -124,8 +125,8 @@ export const sale: Record<keyof typeof en, string> = {
   noLink: 'O link não pode mais ser usado. Confira a situação da venda.',
   cannotRenew: 'O link não precisa ser renovado.',
   cannotRetry: 'Esta venda não está mais parada.',
-  startedSending: '{who} ligou o envio de vendas para a loja {address}{where}',
-  stoppedSending: '{who} desligou o envio de vendas para a loja {address}{where}',
+  startedSending: '{who} ligou o envio de vendas e contatos para a loja {address}{where}',
+  stoppedSending: '{who} desligou o envio de vendas e contatos para a loja {address}{where}',
   changedRules: '{who} mudou as regras das vendas da loja: {parts}{where}',
   ruleDiscount: 'desconto dos atendentes de {from}% para {to}%',
   ruleReceiveOn: 'atendentes podem marcar dinheiro como recebido',

@@ -16,10 +16,12 @@ import {
   secretLabels,
   storeErrorText,
 } from '../../../lib/store';
+import type { StoreContacts } from '../../../lib/store-contacts';
 import { useRealtime } from '../../chrome';
 import { useCompanyChoice } from '../../company-choice';
 import { useT } from '../../i18n';
 import { ErrorLine, Hint } from '../../ui';
+import { ContactsCard } from './contacts-card';
 import { OrdersCard } from './orders-card';
 import { SalesCard } from './sales-card';
 
@@ -42,6 +44,7 @@ export function StoreSettings({
   const [store, setStore] = useState<StoreView | null | undefined>(undefined);
   const [queue, setQueue] = useState<StoreQueue | null>(null);
   const [orders, setOrders] = useState<OrdersStatus | null>(null);
+  const [contacts, setContacts] = useState<StoreContacts | null>(null);
   const [failed, setFailed] = useState(false);
   const shown = useRef(companyId);
   shown.current = companyId;
@@ -54,12 +57,14 @@ export function StoreSettings({
       const r = await api<{
         store: StoreView | null;
         queue: StoreQueue | null;
+        contacts: StoreContacts | null;
         orders: OrdersStatus | null;
       }>(`/stores?companyId=${companyId}`);
       if (ticket !== latest.current) return;
       setStore(r.store);
       setQueue(r.queue);
       setOrders(r.orders);
+      setContacts(r.contacts);
       setFailed(false);
     } catch {
       if (ticket === latest.current) setFailed(true);
@@ -71,10 +76,12 @@ export function StoreSettings({
     void load();
   }, [load]);
 
-  // 71-store-orders criterion 22: an order just arrived
+  // an order just arrived (71-store-orders criterion 22), or the store as a whole changed: contacts
+  // were sent, or the sending waits (72-store-contacts criterion 12)
   useRealtime(
     (e) => {
-      if (e.kind === 'order' && e.companyId === companyId) void load();
+      const news = e.kind === 'order' || (e.kind === 'deal' && !e.dealId);
+      if (news && e.companyId === companyId) void load();
     },
     () => void load(),
   );
@@ -114,6 +121,7 @@ export function StoreSettings({
           store={store}
           queue={queue}
           orders={orders}
+          contacts={contacts}
           onStore={(id, s) => {
             // an answer that arrives after the company was changed belongs to the other one
             if (shown.current === id) setStore(s);
@@ -137,6 +145,7 @@ function Connection({
   store,
   queue,
   orders,
+  contacts,
   onStore,
   reload,
 }: {
@@ -144,6 +153,7 @@ function Connection({
   store: StoreView | null;
   queue: StoreQueue | null;
   orders: OrdersStatus | null;
+  contacts: StoreContacts | null;
   onStore: (companyId: string, s: StoreView) => void;
   reload: () => Promise<void>;
 }) {
@@ -315,6 +325,7 @@ function Connection({
           reload={reload}
         />
       )}
+      {store && <ContactsCard store={store} contacts={contacts} reload={reload} />}
       {store && <OrdersCard companyId={companyId} store={store} orders={orders} />}
     </>
   );

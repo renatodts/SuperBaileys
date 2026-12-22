@@ -1,5 +1,6 @@
 import {
   type AuthCipher,
+  contactsOfStore,
   createStore,
   type DealChanged,
   dealStore,
@@ -156,6 +157,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
         return {
           store,
           queue: store && (await storeQueue(tx, store.id)),
+          contacts: store && (await contactsOfStore(tx, store.id)),
           orders: store && (await ordersStatus(tx, actorOf(auth), companyId)),
         };
       });

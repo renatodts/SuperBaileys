@@ -4,11 +4,9 @@ import { and, asc, desc, eq, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { AiActor } from './ai.js';
 import type { Db, Tx } from './client.js';
-import { customerName } from './contact-names.js';
 import { assertMember } from './contacts.js';
 import { currentSale, saleValue } from './deal-terms.js';
 import { type Actor, InboxError, type PostResult, postMessage } from './inbox.js';
-import { jidDigits } from './phone.js';
 import type { DealChanged } from './pipelines.js';
 import {
   auditLog,
@@ -18,8 +16,21 @@ import {
   dealSales,
   deals,
   messages,
+  storeContacts,
   stores,
 } from './schema.js';
+import { contactView } from './store-contacts.js';
+import {
+  failMessage,
+  givesUp,
+  LEASE_MS,
+  later,
+  SALES,
+  type SaleFailure,
+  saleBackoffMs,
+  TRY_NOW,
+  unsettled,
+} from './store-outbox.js';
 import {
   activeStore,
   lockOwnStore,
@@ -37,20 +48,10 @@ import type { AuthCipher } from './wa-crypto.js';
 // deal, then its store, then its sale; whoever needs only some of them keeps that order.
 // The link is a key: only `dealSale` and `sendSaleLink` open it, and nothing here logs it.
 
-/** Longer than one request to the store can take (criterion 16). */
-const LEASE_MS = 2 * 60_000;
-/** After this long failing, a sale waits for a person (criterion 14). */
-export const SALE_GIVE_UP_MS = 3 * 24 * 60 * 60_000;
-
 type SaleRow = typeof dealSales.$inferSelect;
 
-/** 1, 2, 4... up to 60 minutes. */
-export const saleBackoffMs = (attempts: number) =>
-  Math.min(60, 2 ** Math.max(0, Math.min(attempts, 10) - 1)) * 60_000;
-
-const later = (ms: number) => sql`clock_timestamp() + ${ms} * interval '1 millisecond'`;
-const givesUp = sql`${dealSales.failingSince} < clock_timestamp() - ${SALE_GIVE_UP_MS} * interval '1 millisecond'`;
-const unsettled = lt(dealSales.settledVersion, dealSales.version);
+const givesUpSale = givesUp(dealSales);
+const unsettledSale = unsettled(dealSales);
 
 // ------------------------------------------------------------------ the queue
 
@@ -129,31 +130,27 @@ export interface SaleTicket {
   event: SaleEvent;
 }
 
-/** A Brazilian mobile goes with its ninth digit, the way people write it (criterion 12). */
-const withNinth = (digits: string) => digits.replace(/^(55\d{2})([6-9]\d{7})$/, '$19$2');
-
-async function saleEvent(tx: Tx, r: SaleRow, emailField: string | null): Promise<SaleEvent> {
+/** The message of a sale as it is now. */
+export async function saleEvent(tx: Tx, r: SaleRow, emailField: string | null): Promise<SaleEvent> {
   if (!r.won) return { type: 'sale.lost', data: { id: r.dealId, version: r.version } };
   const [found] = await tx
-    .select({ deal: deals, contact: contacts })
+    .select({ deal: deals, view: contactView(emailField) })
     .from(deals)
     .innerJoin(contacts, eq(contacts.id, deals.contactId))
     .where(eq(deals.id, r.dealId));
   if (!found) throw new Error('won sale without its deal');
-  const { deal: d, contact: c } = found;
+  const { deal: d, view } = found;
   const items = await saleItems(tx, r.dealId);
-  const phone = c.phone ?? jidDigits(c.jid);
-  const email = emailField ? (c.customFields as Record<string, unknown>)[emailField] : null;
   return {
     type: 'sale.won',
     data: {
       id: r.dealId,
       version: r.version,
       contact: {
-        id: c.id,
-        name: customerName(c),
-        whatsapp: phone ? withNinth(phone) : null,
-        email: typeof email === 'string' && email ? email : null,
+        id: d.contactId,
+        name: view.name,
+        whatsapp: view.whatsapp,
+        email: view.email,
       },
       items: items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
       discountCents: d.discountCents,
@@ -171,6 +168,28 @@ const saleItems = (tx: Tx, dealId: string) =>
     .from(dealItems)
     .where(eq(dealItems.dealId, dealId))
     .orderBy(asc(dealItems.position), asc(dealItems.id));
+
+/**
+ * A sale takes its contact's data with it, so the store may know that person from then on
+ * (72-store-contacts criterion 10a). The contact is marked before its sale is locked, and a sale whose
+ * contact could not be marked waits for the next look: a merge locks both in the other order.
+ */
+async function markBuyer(tx: Tx, storeId: string): Promise<void> {
+  await tx.execute(sql`
+    update store_contacts set tried_at = clock_timestamp()
+    where contact_id = (
+      select t.contact_id from deal_sales r
+        join deals d on d.id = r.deal_id
+        join stores s on s.id = r.store_id
+        join store_contacts t on t.contact_id = d.contact_id
+      where r.store_id = ${storeId}::uuid and r.won and r.settled_version < r.version
+        and r.next_at <= clock_timestamp() and r.started_at >= s.site_since and t.tried_at is null
+      order by r.tried_at asc nulls first, r.next_at
+      limit 1 for update of t skip locked)`);
+}
+export const buyerMarked = sql`(not ${dealSales.won} or not exists (
+  select 1 from deals d join store_contacts t on t.contact_id = d.contact_id
+  where d.id = ${dealSales.dealId} and t.tried_at is null))`;
 
 /**
  * Takes the next sale of a store for one attempt (criteria 11, 16): its newest version, with the
@@ -205,7 +224,7 @@ export async function claimSale(tx: Tx, store: StoreToRead): Promise<SaleTicket 
             .where(
               and(
                 eq(dealSales.storeId, s.id),
-                unsettled,
+                unsettledSale,
                 eq(dealSales.won, false),
                 isNull(dealSales.triedAt),
               ),
@@ -214,13 +233,15 @@ export async function claimSale(tx: Tx, store: StoreToRead): Promise<SaleTicket 
         ),
       ),
     );
+  await markBuyer(tx, s.id);
   const [r] = await tx
     .select()
     .from(dealSales)
     .where(
       and(
         eq(dealSales.storeId, s.id),
-        unsettled,
+        buyerMarked,
+        unsettledSale,
         lte(dealSales.nextAt, sql`clock_timestamp()`),
         sql`${dealSales.startedAt} >= ${stores.siteSince}`,
         eq(stores.id, s.id),
@@ -380,45 +401,8 @@ async function followPrices(
   );
 }
 
-export type SaleFailure =
-  /** The store will never take this version: it waits for a change of the sale (criterion 15). */
-  { refused: true; code: string; field: string | null } | { refused: false; code: string };
-
-/** An attempt that did not work (criteria 14, 15). A version that changed meanwhile is untouched. */
-export async function failSale(tx: Tx, t: SaleTicket, f: SaleFailure): Promise<void> {
-  const mine = and(
-    eq(dealSales.dealId, t.dealId),
-    eq(dealSales.version, t.version),
-    eq(dealSales.messageId, t.messageId),
-    unsettled,
-  );
-  if (f.refused) {
-    await tx
-      .update(dealSales)
-      .set({
-        settledVersion: t.version,
-        attempts: 0,
-        failingSince: null,
-        code: f.code,
-        field: f.field,
-      })
-      .where(mine);
-    return;
-  }
-  const [r] = await tx.select().from(dealSales).where(mine).for('update');
-  if (!r) return;
-  const attempts = r.attempts + 1;
-  await tx
-    .update(dealSales)
-    .set({
-      attempts,
-      code: f.code,
-      field: null,
-      failingSince: sql`coalesce(${dealSales.failingSince}, clock_timestamp())`,
-      nextAt: sql`case when ${givesUp} then null else ${later(saleBackoffMs(attempts))} end`,
-    })
-    .where(eq(dealSales.dealId, r.dealId));
-}
+export const failSale = (tx: Tx, t: SaleTicket, f: SaleFailure): Promise<void> =>
+  failMessage(tx, SALES, { ...t, id: t.dealId }, f);
 
 /**
  * The store itself is the problem (criteria 13, 14): nothing goes to it for a while, and every sale
@@ -446,7 +430,9 @@ export async function holdStore(
     await tx
       .update(dealSales)
       .set({ nextAt: sql`clock_timestamp()` })
-      .where(and(eq(dealSales.dealId, t.dealId), eq(dealSales.messageId, t.messageId), unsettled));
+      .where(
+        and(eq(dealSales.dealId, t.dealId), eq(dealSales.messageId, t.messageId), unsettledSale),
+      );
   }
   await tx
     .update(dealSales)
@@ -454,10 +440,14 @@ export async function holdStore(
       code,
       field: null,
       failingSince: sql`coalesce(${dealSales.failingSince}, clock_timestamp())`,
-      nextAt: sql`case when ${givesUp} then null else ${dealSales.nextAt} end`,
+      nextAt: sql`case when ${givesUpSale} then null else ${dealSales.nextAt} end`,
     })
     .where(
-      and(eq(dealSales.storeId, s.id), unsettled, lte(dealSales.nextAt, sql`clock_timestamp()`)),
+      and(
+        eq(dealSales.storeId, s.id),
+        unsettledSale,
+        lte(dealSales.nextAt, sql`clock_timestamp()`),
+      ),
     );
 }
 
@@ -465,7 +455,7 @@ export async function holdStore(
 export async function releaseStore(tx: Tx, storeId: string): Promise<void> {
   await tx
     .update(stores)
-    .set(NO_HOLD)
+    .set({ holdUntil: null, holdCount: 0, holdCode: null })
     .where(and(eq(stores.id, storeId), sql`${stores.holdCount} > 0`));
 }
 
@@ -489,7 +479,7 @@ export async function storeQueue(tx: Tx, storeId: string): Promise<StoreQueue> {
     .where(
       and(
         eq(dealSales.storeId, storeId),
-        unsettled,
+        unsettledSale,
         sql`(${dealSales.won} or ${dealSales.triedAt} is not null)`,
         sql`${dealSales.startedAt} >= ${stores.siteSince}`,
       ),
@@ -505,14 +495,6 @@ export async function storeQueue(tx: Tx, storeId: string): Promise<StoreQueue> {
   };
 }
 
-const TRY_NOW = {
-  nextAt: sql`clock_timestamp()`,
-  attempts: 0,
-  failingSince: null,
-  code: null,
-  field: null,
-} as const;
-
 /** "Try again" of the store page: every sale that waits, those of deleted deals too (28). */
 export async function retryStoreSales(tx: Tx, a: AiActor, storeId: string): Promise<StoreRef> {
   const s = await lockOwnStore(tx, a, storeId);
@@ -520,7 +502,11 @@ export async function retryStoreSales(tx: Tx, a: AiActor, storeId: string): Prom
   await tx
     .update(dealSales)
     .set(TRY_NOW)
-    .where(and(eq(dealSales.storeId, s.id), unsettled));
+    .where(and(eq(dealSales.storeId, s.id), unsettledSale));
+  await tx
+    .update(storeContacts)
+    .set(TRY_NOW)
+    .where(and(eq(storeContacts.storeId, s.id), unsettled(storeContacts)));
   return { agencyId: s.agencyId, companyId: s.companyId, storeId: s.id };
 }
 

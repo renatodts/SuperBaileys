@@ -9,6 +9,8 @@ import {
   type StoreFailure,
 } from './client.js';
 import {
+  type ContactEvent,
+  contactEventAnswerSchema,
   isLink,
   refusalSchema,
   type SaleEvent,
@@ -61,12 +63,14 @@ export function verifyMessage(
 
 export type SaleSendFailure = StoreFailure | 'bad_signature' | 'rate_limited';
 
-export type SaleSent =
-  | { ok: true; applied: boolean; sale: StoreSale | null }
-  /** Never repeated: a change of the sale makes a new version (criterion 15). */
+/** A message the store did not take. */
+export type SendFailed =
+  /** Never repeated: a change makes a new version (criterion 15). */
   | { ok: false; refused: true; code: 'invalid' | 'message_too_large'; field: string | null }
-  /** Repeated later; `store` when it is no matter of this sale (criterion 14). */
+  /** Repeated later; `store` when it is no matter of this message (criterion 14). */
   | { ok: false; refused: false; code: SaleSendFailure; store: boolean };
+export type SaleSent = { ok: true; applied: boolean; sale: StoreSale | null } | SendFailed;
+export type ContactSent = { ok: true; applied: boolean } | SendFailed;
 
 const parseJson = (text: string): unknown => {
   try {
@@ -82,8 +86,8 @@ function saleOf(sale: StoreSale, id: string, o: StoreClientOptions): StoreSale |
   return sale.link !== null && !isLink(sale.link, o.simHosts ?? []) ? null : sale;
 }
 
-function failed(a: HttpAnswer): SaleSent {
-  const again = (code: SaleSendFailure, store = false): SaleSent => ({
+function failed(a: HttpAnswer): SendFailed {
+  const again = (code: SaleSendFailure, store = false): SendFailed => ({
     ok: false,
     refused: false,
     code,
@@ -103,17 +107,17 @@ function failed(a: HttpAnswer): SaleSent {
   return again(failureOf(a));
 }
 
-/** Sends one event (criteria 11-15). Never throws for what the store does. */
-export async function sendSaleEvent(
+/** One signed message, its timestamp and signature of this attempt. Never throws for what the store does. */
+function post(
   store: { baseUrl: string; sendSecret: string },
   messageId: string,
-  event: SaleEvent,
+  event: SaleEvent | ContactEvent,
   o: StoreClientOptions,
-  now = new Date(),
-): Promise<SaleSent> {
+  now: Date,
+): Promise<HttpAnswer> {
   const body = JSON.stringify({ type: event.type, timestamp: now.toISOString(), data: event.data });
   const timestamp = Math.floor(now.getTime() / 1000);
-  const answer = await sendHttp(
+  return sendHttp(
     {
       method: 'POST',
       url: `${store.baseUrl}/events`,
@@ -135,17 +139,43 @@ export async function sendSaleEvent(
       ...(o.timeoutMs !== undefined ? { timeoutMs: o.timeoutMs } : {}),
     },
   );
+}
+
+const INVALID: SendFailed = { ok: false, refused: false, code: 'invalid_answer', store: false };
+
+/** Sends one event (criteria 11-15). */
+export async function sendSaleEvent(
+  store: { baseUrl: string; sendSecret: string },
+  messageId: string,
+  event: SaleEvent,
+  o: StoreClientOptions,
+  now = new Date(),
+): Promise<SaleSent> {
+  const answer = await post(store, messageId, event, o, now);
   if (!answer.ok) return failed(answer);
-  const invalid: SaleSent = { ok: false, refused: false, code: 'invalid_answer', store: false };
   const parsed = saleEventAnswerSchema.safeParse(parseJson(answer.text));
-  if (!parsed.success) return invalid;
+  if (!parsed.success) return INVALID;
   const { applied, sale } = parsed.data;
   // a store that never heard of a lost sale has nothing to say of it
-  if (!sale) return event.type === 'sale.lost' ? { ok: true, applied, sale: null } : invalid;
+  if (!sale) return event.type === 'sale.lost' ? { ok: true, applied, sale: null } : INVALID;
   const good = saleOf(sale, event.data.id, o);
   // an older version is an answer only while the new one waits for a payment
-  if (!good || (good.version < event.data.version && !good.pending)) return invalid;
+  if (!good || (good.version < event.data.version && !good.pending)) return INVALID;
   return { ok: true, applied, sale: good };
+}
+
+/** Tells the store about somebody who bought (72-store-contacts S3). */
+export async function sendContactEvent(
+  store: { baseUrl: string; sendSecret: string },
+  messageId: string,
+  event: ContactEvent,
+  o: StoreClientOptions,
+  now = new Date(),
+): Promise<ContactSent> {
+  const answer = await post(store, messageId, event, o, now);
+  if (!answer.ok) return failed(answer);
+  const parsed = contactEventAnswerSchema.safeParse(parseJson(answer.text));
+  return parsed.success ? { ok: true, applied: parsed.data.applied } : INVALID;
 }
 
 /** The sale as the store has it now (criterion 21). */

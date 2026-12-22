@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { PgTransactionConfig } from 'drizzle-orm/pg-core';
 import type { Db, Tx } from './client.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -18,6 +19,7 @@ export async function withTenant<T>(
   db: Db,
   ctx: TenantContext,
   fn: (tx: Tx) => Promise<T>,
+  options?: PgTransactionConfig,
 ): Promise<T> {
   if (!UUID.test(ctx.agencyId)) throw new Error('withTenant: agencyId must be a uuid');
   let companies = '*';
@@ -32,7 +34,7 @@ export async function withTenant<T>(
       sql`select set_config('app.agency_id', ${ctx.agencyId}, true), set_config('app.company_ids', ${companies}, true)`,
     );
     return fn(tx);
-  });
+  }, options);
 }
 
 /**

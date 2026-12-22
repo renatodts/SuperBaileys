@@ -19,7 +19,6 @@ import {
   retrySale,
   retryStoreSales,
   type SaleTicket,
-  saleBackoffMs,
   saleLinkText,
   sendSaleLink,
   storeForSweep,
@@ -43,6 +42,8 @@ import {
   users,
   waNumbers,
 } from '../src/schema.js';
+import { claimContact } from '../src/store-contacts.js';
+import { saleBackoffMs } from '../src/store-outbox.js';
 import {
   createStore,
   endSending,
@@ -597,6 +598,9 @@ describe('the queue (S3)', () => {
     expect(await storesToSend(app.db)).toEqual([]);
     await asOwner((tx) => tx.update(companies).set({ status: 'active' }));
     await taken();
+    // whoever bought is due too (72-store-contacts)
+    const s = await sweepStore();
+    expect(await inX((tx) => claimContact(tx, s))).toMatchObject({ contactId: id.cx });
     expect(await storesToSend(app.db)).toEqual([]);
   });
 
