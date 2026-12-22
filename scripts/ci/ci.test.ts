@@ -507,6 +507,13 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
       expect(path).toMatch(/^PathRegexp\(/);
     }
   });
+
+  it('the TLS edge gets unknown hosts even beside HTTPS routes that name no host', () => {
+    const edge = readFileSync(join(root, 'infra/coolify/edge.yml'), 'utf8');
+    const rule = /^\s*- traefik\.tcp\.routers\.superbaileys-edge\.rule=(.*)$/m.exec(edge)?.[1];
+    // Traefik ranks HostSNI(`*`) below those routes; a regular expression does not count as one
+    expect(rule).toBe('HostSNIRegexp(`.+`)');
+  });
 });
 
 describe('ci-summary names the flaky browser tests (criterion 5)', () => {

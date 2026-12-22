@@ -1,7 +1,7 @@
 # Agency domains: own domain and HTTPS from the panel
 
 **Approved**: 2026-12-21 - product-owner proxy: "APPROVE with conditions" - conditions 1-6 carried by criteria 2, 14-20, condition 7 by Out of scope - Approved by proxy under Renato's standing authorization of 2026-12-20
-**Settled mid-build:** none
+**Settled mid-build:** after the merge (2026-12-22), turning it on in production showed that the edge's `HostSNI(*)` router loses to any HTTPS router without a Host (the webhook routes of AD-070, or Coolify's default redirect). It is `HostSNIRegexp(.+)` now, checked with Traefik 3.8 and Docker labels, and the default redirect may stay on
 **Review:** done 2026-12-21 by a fresh reviewer sub-agent (sent at 5722782), 2 findings, see review.md
 **Fix pass:** done - a root under any suffix, or a delegated subdomain, is found as its own zone and checked at its own servers; every name right under a `.br` category gets the site warning; a domain another agency holds says so when its panel answers there
 **Side effects check:** done: audit sentences, master-only access, RLS on `agencies`, error texts, env variables in `.env.example` and compose, additive migration; nothing changes while `CUSTOM_DOMAIN_TARGET` is empty
