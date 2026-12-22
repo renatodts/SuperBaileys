@@ -217,6 +217,7 @@ export function Settings({
                   {tr('common.agency')}
                   <select
                     value={agencies.id ?? ''}
+                    disabled={agencies.busy}
                     onChange={(e) => void agencies.pick(e.target.value)}
                   >
                     {agencies.list.map((a) => (

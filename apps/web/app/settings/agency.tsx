@@ -1,7 +1,6 @@
 'use client';
 
 import { Switch } from '@superbaileys/ui';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { inviteLink, onceNote, parseLimitInput, slugify } from '../../lib/accounts';
 import { domainLink } from '../../lib/brand';
@@ -9,7 +8,8 @@ import { api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
 import { useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Modal, useRunner } from '../ui';
-import { AddButton, useNotice, useSettings } from './parts';
+import { openAgency } from './agency-choice';
+import { AddButton, useSettings } from './parts';
 
 type Limits = { companies?: number; numbers?: number; users?: number };
 export interface Agency {
@@ -88,7 +88,8 @@ function usageLine(tr: Translate, a: Agency): string {
 export function AgencyDetails() {
   const tr = useT();
   const { agencies, showLink } = useSettings();
-  const [notice, setNotice] = useNotice();
+  // said of one agency, so it never shows under another
+  const [notice, setNotice] = useState<{ id: string; text: string } | null>(null);
   const [adding, setAdding] = useState(false);
   const { list, failed, picked, reload, pick } = agencies;
 
@@ -101,10 +102,18 @@ export function AgencyDetails() {
           setAdding(true);
         }}
       />
-      {notice}
+      {notice && notice.id === picked?.id && (
+        <p className="ok" role="status">
+          {notice.text}
+        </p>
+      )}
       {picked ? (
         // the server's values come back into the fields only for another agency
-        <EditAgency key={picked.id} agency={picked} setNotice={setNotice} />
+        <EditAgency
+          key={picked.id}
+          agency={picked}
+          setNotice={(text) => setNotice(text ? { id: picked.id, text } : null)}
+        />
       ) : failed ? (
         <div className="empty">
           <p>{tr('admin.couldntLoadTheAgencies')}</p>
@@ -120,10 +129,10 @@ export function AgencyDetails() {
       {adding && (
         <NewAgency
           onClose={() => setAdding(false)}
-          onCreated={async (id, url) => {
+          onCreated={async ({ id, name }, url) => {
             setAdding(false);
-            setNotice(tr('admin.agencyCreated'));
-            if (url) showLink({ url, alt: null, note: onceNote(tr) });
+            setNotice({ id, text: tr('admin.agencyCreated') });
+            if (url) showLink({ url, alt: null, note: `${name}: ${onceNote(tr)}` });
             await reload();
             // with no invitation the person is its master
             await pick(id, !url);
@@ -149,7 +158,7 @@ function NewAgency({
   onCreated,
 }: {
   onClose: () => void;
-  onCreated: (id: string, inviteUrl: string | null) => Promise<void>;
+  onCreated: (agency: { id: string; name: string }, inviteUrl: string | null) => Promise<void>;
 }) {
   const tr = useT();
   const [slug, setSlug] = useState('');
@@ -163,19 +172,22 @@ function NewAgency({
     const limits = limitsFrom(tr, f);
     if (!limits) return setError(tr('admin.limitsMustBeWholeNumbers'));
     const r = await run(() =>
-      api<{ agency: { id: string }; invitation: { token: string } | null }>('/admin/agencies', {
-        method: 'POST',
-        body: {
-          name: String(f.get('name') ?? ''),
-          slug,
-          limits,
-          ...(self ? { masterSelf: true } : { masterEmail: String(f.get('masterEmail') ?? '') }),
+      api<{ agency: { id: string; name: string }; invitation: { token: string } | null }>(
+        '/admin/agencies',
+        {
+          method: 'POST',
+          body: {
+            name: String(f.get('name') ?? ''),
+            slug,
+            limits,
+            ...(self ? { masterSelf: true } : { masterEmail: String(f.get('masterEmail') ?? '') }),
+          },
         },
-      }),
+      ),
     );
     if (!r) return;
     await onCreated(
-      r.agency.id,
+      r.agency,
       r.invitation ? inviteLink(window.location.origin, r.invitation.token) : null,
     );
   }
@@ -246,9 +258,9 @@ function EditAgency({
   setNotice: (text: string | null) => void;
 }) {
   const tr = useT();
-  const router = useRouter();
-  const { me, agencies, showLink } = useSettings();
+  const { me, setMe, agencies, showLink } = useSettings();
   const { error, setError, busy, run } = useRunner();
+  const master = useRunner();
   const [domainsOn, setDomainsOn] = useState(false);
   useEffect(() => {
     api<{ enabled: boolean }>('/admin/domains')
@@ -258,17 +270,15 @@ function EditAgency({
   /** Its own Masters tab is here, which invites them. */
   const managed = me.isMaster && me.activeAgencyId === a.id;
 
-  /** The name and the access of an agency are also in the person's own session. */
-  async function saved(text: string | null) {
-    setNotice(text);
-    await agencies.reload();
-    router.refresh();
-  }
-
-  async function setStatus(path: string) {
+  async function setStatus(to: 'block' | 'unblock') {
     setNotice(null);
-    const r = await run(() => api(path, { method: 'POST' }));
-    if (r) await saved(null);
+    const r = await run(() => api(`/admin/agencies/${a.id}/${to}`, { method: 'POST' }));
+    if (!r) return;
+    // it was the active one: the session is now of another agency, or of none
+    if (to === 'block' && me.activeAgencyId === a.id) return openAgency(a.id);
+    await agencies.reload();
+    // back to an agency of theirs, with every tab; anybody else's is refused and stays as it is
+    await agencies.pick(a.id, to === 'unblock');
   }
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
@@ -288,7 +298,11 @@ function EditAgency({
       }),
     );
     // a success line only after the api said OK (05 criteria 12-16)
-    if (r) await saved(tr('admin.agencySaved'));
+    if (!r) return;
+    setNotice(tr('admin.agencySaved'));
+    const name = String(f.get('name') ?? '').trim();
+    setMe({ ...me, agencies: me.agencies.map((x) => (x.id === a.id ? { ...x, name } : x)) });
+    await agencies.reload();
   }
 
   async function newMasterLink(e: React.FormEvent<HTMLFormElement>) {
@@ -296,7 +310,7 @@ function EditAgency({
     setNotice(null);
     const form = e.currentTarget;
     const email = String(new FormData(form).get('email') ?? '');
-    const r = await run(() =>
+    const r = await master.run(() =>
       api<{ token: string }>(`/admin/agencies/${a.id}/invitations`, {
         method: 'POST',
         body: { email },
@@ -304,14 +318,13 @@ function EditAgency({
     );
     if (r) {
       const url = inviteLink(window.location.origin, r.token);
-      showLink({ url, alt: domainLink(a.domain, url), note: onceNote(tr) });
+      showLink({ url, alt: domainLink(a.domain, url), note: `${a.name}: ${onceNote(tr)}` });
       form.reset();
     }
   }
 
   return (
     <>
-      <ErrorLine error={error} />
       <form
         className="ui-card"
         onSubmit={(e) => void save(e)}
@@ -347,6 +360,7 @@ function EditAgency({
             <LimitInputs limits={a.limits} />
           </div>
         </fieldset>
+        <ErrorLine error={error} />
         <div className="row-actions">
           <button type="submit" className="primary" disabled={busy}>
             {busy ? tr('common.saving') : tr('common.save')}
@@ -356,14 +370,10 @@ function EditAgency({
               className="danger-quiet"
               label={tr('admin.block')}
               question={tr('admin.blockAThePeopleInThe', { a: a.name })}
-              onConfirm={() => setStatus(`/admin/agencies/${a.id}/block`)}
+              onConfirm={() => setStatus('block')}
             />
           ) : (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void setStatus(`/admin/agencies/${a.id}/unblock`)}
-            >
+            <button type="button" disabled={busy} onClick={() => void setStatus('unblock')}>
               {tr('admin.unblock')}
             </button>
           )}
@@ -381,8 +391,9 @@ function EditAgency({
               <input name="email" type="email" required />
             </label>
           </div>
+          <ErrorLine error={master.error} />
           <div className="row-actions">
-            <button type="submit" disabled={busy}>
+            <button type="submit" disabled={master.busy}>
               {tr('admin.generateMasterLink')}
             </button>
           </div>

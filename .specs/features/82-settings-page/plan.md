@@ -155,12 +155,19 @@ Data: none - screens only. States: none - nothing moves through states.
 Renato, after using it: "Join Agencies (tab in Platform) in the Agency tab, with a selector and a New agency
 button, similar to New company" (translated). Where this and 1, 3, 4 or 16 disagree, this wins.
 
+**Side effects check:** screens only; no route, table or permission changed. A change of the active agency
+always loads the page again, so nothing read of the one before stays. **Docs check:** user guide, self-hosting guide, ui-guidelines, STATE.
+**Review:** high 1, medium 4, low 6; fixed, or stated in 20 (the one-time link that closes on a
+change of the active agency, a link to an own agency). An agency's own domain
+(3), where the switch is refused, stays without a browser test.
+
 19. The Agency category SHALL also be of the super-admin, with a first tab Details that only they see: name, identifier,
     usage, limits, domain, state with block or unblock, and "New agency" beside the tabs. Platform keeps Accounts, AI and
     the audit log. A super-admin with no team opens in Agency, and so does `/admin`.
 20. With more than one agency, a picker at the top SHALL choose it, blocked ones marked; the choice is in the
     address as `agency`. An agency the person works in becomes the active one, as in the top bar, so Companies,
-    Masters and Audit log are always of the agency that the picker names.
+    Masters and Audit log are always of the agency that the picker names. The page loads again then, as from the top bar, and a one-time link closes.
+    A link to one of their own agencies opens the active one. Messages and one-time links name their agency.
 21. An agency that the super-admin does not work in SHALL show Details alone, with the link for a new master: being
     super-admin opens no agency's companies or people (05-accounts, Must never). Where they are its master, the Masters
     tab invites and that link is not shown.

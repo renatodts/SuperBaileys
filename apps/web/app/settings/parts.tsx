@@ -27,9 +27,11 @@ export interface AgencyChoice {
   /** Null until read. */
   list: Agency[] | null;
   failed: boolean;
+  /** While the active agency changes. */
+  busy: boolean;
   picked: Agency | null;
   reload: () => Promise<void>;
-  /** Shows an agency; one the person works in (`own`) also becomes the active one of the panel. */
+  /** Shows an agency; one the person works in (`own`; asked of the api when true) also becomes the active one of the panel. */
   pick: (id: string, own?: boolean) => Promise<void>;
 }
 
