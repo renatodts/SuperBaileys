@@ -137,6 +137,8 @@ export interface InboxDeps {
   queueTimeoutMs?: number;
   /** How long a person waits for WhatsApp to answer the api (61-crm-tools); shorter in tests. */
   askWaitMs?: number;
+  /** Tests only: how long the store waits for what became of a message it asked for. */
+  answerByMs?: number;
   /** S3 and ffmpeg for inbox media (04-inbox-media); absent in tests that do not need them. */
   media?: MediaDeps;
   /** Agency domains (52-agency-domains): `CUSTOM_DOMAIN_TARGET`, and the network in tests. */
@@ -991,6 +993,8 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       hintCheck,
       db,
       log: app.log,
+      queuePrefix: deps.queuePrefix,
+      answerByMs: deps.answerByMs,
       ...deps.store,
     });
   }

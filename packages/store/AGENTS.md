@@ -1,6 +1,6 @@
 # packages/store
 
-Reads a company's online store and tells it the won deals and who bought, and reads its orders again, by the neutral store contract, and simulates one. No store's name,
+Reads a company's online store and tells it the won deals and who bought, reads its orders again and reads what its panel asks, by the neutral store contract, and simulates one. No store's name,
 rule or limit belongs here (AD-088).
 
 ## Entry files

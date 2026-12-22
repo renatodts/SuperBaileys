@@ -12,11 +12,13 @@ import {
   type Tx,
   withTenant,
 } from '@superbaileys/db';
-import { readOrderEvent, verifyMessage } from '@superbaileys/store';
+import { readOrderEvent, readRequest, type StoreRequest, verifyMessage } from '@superbaileys/store';
+import { sql } from 'drizzle-orm';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { withinRate } from './ai-routes.js';
 import { learnPanel } from './store-panel.js';
+import { REQUEST_MESSAGES, sendRequested, writeRequested } from './store-requests.js';
 import type { StoreRouteContext } from './store-routes.js';
 
 // Orders of the company's store (71-store-orders, AD-090): the public address the store calls, and what
@@ -38,7 +40,7 @@ const listQuery = z.union([
 const linkBody = z.object({ contactId: uuid }).strict();
 
 /** Every way the contacts could not be waited for; the store asks again. */
-const BUSY = ['55P03', '40P01', '40001'];
+const BUSY = ['55P03', '40P01', '40001', '23505'];
 const databaseCode = (err: unknown) => {
   const e = err as { code?: string; cause?: { code?: string } };
   return e?.cause?.code ?? e?.code ?? '';
@@ -52,6 +54,8 @@ type Refusal = {
   /** The order, when it is known which one it is. */
   number?: number;
   version?: number;
+  /** What the store's panel asked for, when it was that and not an order. */
+  asked?: StoreRequest['type'];
 };
 
 export function registerOrderRoutes(
@@ -59,6 +63,8 @@ export function registerOrderRoutes(
   c: StoreRouteContext & {
     db: Parameters<typeof storeForCall>[0];
     log: Pick<FastifyBaseLogger, 'warn'>;
+    /** Tests only: how long an answer waits for WhatsApp. */
+    answerByMs?: number | undefined;
   },
 ): void {
   const { authed, scoped, idParam } = c;
@@ -117,6 +123,7 @@ export function registerOrderRoutes(
       '/stores/:id/events',
       { bodyLimit: READ_MAX, config: { csrf: false } },
       async (req, reply) => {
+        const arrivedAt = Date.now();
         const { id } = req.params as { id: string };
         const tenant = await storeForCall(c.db, id);
         if (!tenant) return reply.code(404).send({ error: 'not_found' });
@@ -129,20 +136,21 @@ export function registerOrderRoutes(
           c.log.warn({ storeId: id, code: r.code }, 'store message not accepted');
           if (r.note !== false) await inTenant((tx) => noteStoreRefusal(tx, id, r.code));
           if (r.status !== 429) {
-            const { code, field, number, version } = r;
-            // these two are wrong in themselves: repeating them changes nothing (73-store-check criterion 11)
-            const result = r.status === 400 || r.status === 413 ? 'refused' : 'failed';
+            const { code, field, number, version, asked: type } = r;
+            // these are wrong in themselves: repeating them changes nothing (73-store-check criterion 11)
+            const result = [400, 413, 422].includes(r.status) ? 'refused' : 'failed';
             await inTenant((tx) =>
               message === null
                 ? noteStranger(tx, of, 'message.refused', code)
-                : noteReceived(tx, of, message, { result, code, field, number, version }),
+                : noteReceived(tx, of, message, { type, result, code, field, number, version }),
             );
             // strangers move no screen: anybody can call this address
             if (message !== null) await eventsChanged(tenant);
           }
+          const said = r.status === 422 ? { message: REQUEST_MESSAGES[r.code] ?? r.code } : {};
           return reply
             .code(r.status)
-            .send({ error: r.code, ...(r.field ? { field: r.field } : {}) });
+            .send({ error: r.code, ...said, ...(r.field ? { field: r.field } : {}) });
         };
         const rate = `store:events:${id.toLowerCase()}`;
         if (!(await withinRate(c.redis, rate, ORDER_EVENTS_PER_MINUTE))) {
@@ -170,7 +178,74 @@ export function registerOrderRoutes(
         message = header('webhook-id');
         await learnPanel(c, req, { ...of, panelHeard: store.panelHeard }, 'message');
         if (!store.active) return refuse({ status: 503, code: 'store_off' });
-        const event = readOrderEvent(parseJson(body), c.simHosts);
+        const json = parseJson(body);
+        const asked = readRequest(json);
+        if (!asked.ok) {
+          const { type, field } = asked;
+          return refuse({ status: 422, code: 'invalid', field, note: false, asked: type });
+        }
+        if (asked.request) {
+          const { request } = asked;
+          const ask = {
+            redis: c.redis,
+            queuePrefix: c.queuePrefix,
+            test: c.mode === 'test',
+            inTenant,
+            store,
+            ...tenant,
+            arrivedAt,
+            answerByMs: c.answerByMs,
+            onError: (code: string) => c.log.warn({ storeId: id, code }, 'store request'),
+          };
+          let r: Awaited<ReturnType<typeof writeRequested>>;
+          try {
+            r = await writeRequested(ask, request);
+          } catch (err) {
+            const of = { note: false, asked: request.type };
+            if (err instanceof InboxError) {
+              // a contact that changed under our feet: the next try finds it as it is
+              if (err.status !== 422 && err.status !== 503) {
+                return refuse({ status: 503, code: 'busy', ...of });
+              }
+              const field = (err.detail as { field?: string } | undefined)?.field;
+              return refuse({
+                status: err.status,
+                code: err.code,
+                ...of,
+                ...(field ? { field } : {}),
+              });
+            }
+            if (BUSY.includes(databaseCode(err)))
+              return refuse({ status: 503, code: 'busy', ...of });
+            throw err;
+          }
+          // from here on it exists: whatever fails, the store hears that (78-store-messages criterion 1)
+          const { message: made } = r;
+          const screens = async () => {
+            if (r.known || !made.changed) return;
+            const { agencyId, companyId } = tenant;
+            await c.publish({ ...made.changed, kind: 'message' });
+            await c.publish({ ...made.changed, kind: 'conversation' });
+            if (r.createdContact && made.contactId) {
+              await c.publish({ agencyId, companyId, kind: 'contact', contactId: made.contactId });
+            }
+          };
+          const told = soon(screens());
+          const seen = message;
+          const { status, error } = await sendRequested(ask, made, r.send);
+          await inTenant(async (tx) => {
+            await tx.execute(sql`select set_config('lock_timeout', '500ms', true)`);
+            const result = r.known ? ('known' as const) : ('done' as const);
+            await noteReceived(tx, of, seen, { type: request.type, result, recordId: made.id });
+          }).catch(() => ask.onError('event_not_kept'));
+          await Promise.all([told, soon(eventsChanged(tenant))]);
+          return {
+            status,
+            ...(error ? { error } : {}),
+            conversationUrl: made.conversationUrl,
+          };
+        }
+        const event = readOrderEvent(json, c.simHosts);
         if (!event.ok) return refuse({ status: 400, code: 'invalid_order', field: event.field });
         const { order } = event;
         if (!order) return { applied: false };
@@ -202,6 +277,10 @@ export function registerOrderRoutes(
     );
   });
 }
+
+/** A screen that is not told only shows it later: an answer never waits for it, nor fails. */
+const soon = (told: Promise<unknown>) =>
+  Promise.race([told.catch(() => undefined), new Promise((r) => setTimeout(r, 1000))]);
 
 function parseJson(body: Buffer): unknown {
   try {

@@ -166,6 +166,7 @@ describe('the store of a company', () => {
       store: null,
       queue: null,
       contacts: null,
+      mode: 'test',
       check: null,
       orders: null,
     });

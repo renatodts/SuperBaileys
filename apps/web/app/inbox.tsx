@@ -2203,6 +2203,9 @@ export function Bubble({
           {m.author.name ? tr('inbox.botAuthor', { author: m.author.name }) : tr('common.bot')}
         </div>
       )}
+      {m.direction === 'out' && m.storeBy && (
+        <div className="label">{tr('storeMessages.sentByStore', { name: m.storeBy })}</div>
+      )}
       {m.direction === 'out' && m.author.type === 'phone' && (
         <div className="label">
           {tr(m.automatic ? 'inbox.automaticReply' : 'inbox.sentFromThePhone')}

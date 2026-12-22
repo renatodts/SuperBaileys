@@ -42,6 +42,7 @@ const saved: StoreView = {
     emailField: null,
     maxDiscountPercent: null,
   },
+  messages: { defaultNumberId: null, testNumbers: [], tellMessages: false },
 };
 const item = (variantId: string, over: Partial<DealProduct> = {}): DealProduct => ({
   variantId,
