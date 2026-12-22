@@ -11,6 +11,16 @@ connection is checked again in the transaction (3); H5 a second number of a merg
 country code (10), orders of the old address (21, 24), another company's deal (8 in Must never), "had been paid" (25), a
 person's choice (13), a long import (8), an order and a first message at once (11), 413 (2, 6)
 
+**Settled mid-build:** the order's name lines are joined with "·", not sentences; a panel of `packages/ui` no longer
+closes with the Esc of a dialog opened over it; the board's filter is one selector shown with "Won"
+
+**Side effects check:** audit, tenant isolation, access, error texts, realtime, migration, merge, screen, copy, contact
+data, logs, decisions, docs - gaps found and fixed: the list of tables in the migration test, the store page's answer in
+its api test, the store page listens to `order`
+
+**Docs check:** store contract, user guide, architecture, decisions, STATE, and the `AGENTS.md` of db, store, api, web and
+e2e - the order event, its answers and retries, the table, the routes, the screens and the simulated store added
+
 ## Problem
 
 Since stage 2 a won deal gives a purchase link, but what happens after it stays in the store: an

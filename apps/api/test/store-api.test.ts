@@ -164,6 +164,7 @@ describe('the store of a company', () => {
     expect((await bruno('GET', `/stores?companyId=${id.x}`)).body).toEqual({
       store: null,
       queue: null,
+      orders: null,
     });
     const made = await bruno('POST', '/stores', {
       companyId: id.x,
