@@ -443,6 +443,8 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   To clear the company's saved connection, choose **None** under **Bots → Transcription**.
   The worker reads audios from S3, so it needs the same `S3_*` variables as the gateway; without
   them it still boots and logs a warning, and every transcription fails as not stored.
+- **Read images** (a switch of each AI agent, off by default) lets the agent see the photos customers
+  send. See [Photos in AI answers](#ai-providers-connections-and-ai-agents).
 
 **Greeting and away messages of the WhatsApp Business app** do not count as an agent's answer when
 WhatsApp marks them as automatic: the chat labels them and the bot goes on. The customer still gets
@@ -461,6 +463,22 @@ limit per company (default 2,000,000; 0 blocks), and the same page shows this mo
 Company admins then create **AI agents** (model, instructions, temperature, maximum tokens) and
 try them in the editor's **Test** chat. A flow's **AI chat** step hands a WhatsApp
 conversation to an agent ([Bots and AI agents](#bots-and-ai-agents)).
+
+**Photos in AI answers.** Turn on **Read images** in an AI agent and it sees the photos customers send,
+not only that a photo came. The photos go to the connection's AI provider and use more of the monthly
+token limit; how much depends on the model.
+
+- The agent's model must accept images. OpenRouter, Mistral AI, Anthropic and LiteLLM say which ones
+  do; for the others, or when they do not say, an agency master adds the names to **Models that accept images** in
+  the connection. The agent's page warns when the chosen model is not known to accept them.
+- An answer uses at most the 3 newest photos the customer sent since the bot last answered; after
+  that, only the newest one. Photos older than 24 hours, or sent before someone of the team wrote in the
+  conversation, are not used. In groups only photos already downloaded count.
+- Once 90% of the month's limit is spent the agent goes on without photos, so that it can keep
+  answering. If the provider refuses a photo, or it takes too long, the agent answers without it.
+- Videos, documents and stickers are not read. A photo of a receipt never confirms a payment.
+- The **Test** chats take text only: try photos with a real WhatsApp message.
+- The worker reads the photos from S3, with the same `S3_*` variables as the gateway.
 
 **Deleting a connection.** If an AI agent uses the connection or a company has transcription
 enabled on it, the panel lists the agents and companies that block deletion. Switch those

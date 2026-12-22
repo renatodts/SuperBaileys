@@ -1,5 +1,5 @@
 {
-  "id": "5b62ac8b-6452-446a-b238-9ce9d0e7b90d",
+  "id": "ccf9e607-4519-4e40-929a-2b7e0e8d37ee",
   "prevId": "9c58cb70-dc0a-499e-b8eb-eb16d3377c95",
   "version": "7",
   "dialect": "postgresql",
@@ -684,6 +684,13 @@
           "notNull": true,
           "default": "'{\"fields\":[],\"tags\":[]}'::jsonb"
         },
+        "read_images": {
+          "name": "read_images",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -837,6 +844,20 @@
           "primaryKey": false,
           "notNull": true,
           "default": 300
+        },
+        "image_models": {
+          "name": "image_models",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "known_image_models": {
+          "name": "known_image_models",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
         },
         "created_at": {
           "name": "created_at",
@@ -3511,21 +3532,6 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "conversations_contact_idx": {
-          "name": "conversations_contact_idx",
-          "columns": [
-            {
-              "expression": "contact_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -6936,18 +6942,6 @@
         "feed_read_at": {
           "name": "feed_read_at",
           "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "panel_heard": {
-          "name": "panel_heard",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "panel_origin": {
-          "name": "panel_origin",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

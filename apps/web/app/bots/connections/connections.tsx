@@ -1,5 +1,6 @@
 'use client';
 
+import { ChipsInput, chipLabels, chipsOf } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
   aiErrorText,
@@ -34,6 +35,7 @@ interface Form {
   defaultModel: string;
   budget: string;
   audioMinutes: string;
+  imageModels: string[];
   hasKey: boolean;
 }
 
@@ -46,6 +48,7 @@ const blank = (tr: Translate, preset?: Preset): Form => ({
   defaultModel: '',
   budget: formatTokens(tr, 2_000_000),
   audioMinutes: '300',
+  imageModels: [],
   hasKey: false,
 });
 
@@ -104,6 +107,7 @@ export function Connections({ me }: { me: Me }) {
       defaultModel: c.defaultModel ?? '',
       budget: formatTokens(tr, c.monthlyTokensPerCompany),
       audioMinutes: String(c.monthlyAudioMinutesPerCompany),
+      imageModels: c.imageModels,
       hasKey: c.keyState !== 'none',
     });
   }
@@ -136,6 +140,7 @@ export function Connections({ me }: { me: Me }) {
             ...(form.apiKey ? { apiKey: form.apiKey } : {}),
             defaultModel: form.defaultModel || null,
             monthlyTokensPerCompany: budget,
+            imageModels: form.imageModels,
             ...audioPart,
           },
         });
@@ -152,6 +157,7 @@ export function Connections({ me }: { me: Me }) {
             ...(form.apiKey ? { apiKey: form.apiKey } : {}),
             defaultModel: form.defaultModel || null,
             monthlyTokensPerCompany: budget,
+            imageModels: form.imageModels,
             ...audioPart,
           },
         });
@@ -361,6 +367,16 @@ export function Connections({ me }: { me: Me }) {
                     onChange={(e) => setForm({ ...form, audioMinutes: e.target.value })}
                   />
                 </label>
+                <div className="chips-field wide">
+                  <span className="field-label">{tr('connections.modelsThatAcceptImages')}</span>
+                  <ChipsInput
+                    label={tr('connections.modelsThatAcceptImages')}
+                    items={chipsOf(form.imageModels)}
+                    describedBy="image-models-help"
+                    onChange={(items) => setForm({ ...form, imageModels: chipLabels(items) })}
+                  />
+                  <Hint id="image-models-help">{tr('connections.theAiAgentsThatUseThese')}</Hint>
+                </div>
               </div>
               <p className="muted">{lgpdNotice(tr)}</p>
               <div className="row-actions">
