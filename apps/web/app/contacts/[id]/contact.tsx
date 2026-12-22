@@ -155,7 +155,7 @@ function ContactBody({
           />
         </div>
       </div>
-      {orders.page && orders.page.total > 0 && (
+      {(orders.failed || (orders.page && orders.page.total > 0)) && (
         <Card title={storeName(tr, orders.page)}>
           <OrderList orders={orders} companyId={contact.company.id} empty={tr('orders.noOrders')} />
         </Card>

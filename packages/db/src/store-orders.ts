@@ -84,21 +84,28 @@ export async function receiveOrder(
   if (!s?.active || s.revision !== seen.revision) throw new InboxError(503, 'store_changed');
   await lockContacts(tx, s.companyId);
   const origin = new URL(s.baseUrl).origin;
-  const [old] = await tx
+  const same = and(eq(storeOrders.storeId, s.id), eq(storeOrders.number, order.number));
+  const [here] = await tx
     .select()
     .from(storeOrders)
-    .where(
-      and(
-        eq(storeOrders.storeId, s.id),
-        eq(storeOrders.origin, origin),
-        eq(storeOrders.number, order.number),
-      ),
-    )
+    .where(and(same, eq(storeOrders.origin, origin)))
     .for('update');
+  // the store moved to another address: its order is the one made at the same instant
+  const [moved] = here
+    ? []
+    : await tx
+        .select()
+        .from(storeOrders)
+        .where(and(same, eq(storeOrders.orderedAt, new Date(order.createdAt))))
+        .orderBy(desc(storeOrders.version))
+        .limit(1)
+        .for('update');
+  const old = here ?? moved;
   if (old && old.version >= order.version) return null;
   const link = await contactFor(tx, s, order, old);
   const { number, version, status, createdAt, saleId, contactId: _, ...data } = order;
   const set = {
+    origin,
     version,
     status,
     saleId: saleId?.toLowerCase() ?? null,
@@ -121,7 +128,6 @@ export async function receiveOrder(
       agencyId: s.agencyId,
       companyId: s.companyId,
       storeId: s.id,
-      origin,
       number,
       ...set,
     });

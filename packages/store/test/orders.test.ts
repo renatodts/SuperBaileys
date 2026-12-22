@@ -114,8 +114,19 @@ describe('an order event', () => {
       'http://store.example',
       'https://a:b@x.example',
       '/x',
+      // too long: a part of it would open something else
+      `https://store.example/${'x'.repeat(2000)}`,
     ]) {
       expect(urls(bad)).toBeNull();
+    }
+  });
+  it('takes no time that a database cannot hold', () => {
+    for (const at of ['0000-01-01T00:00:00Z', '9999-12-31T23:59:59-10:00']) {
+      expect(read({ ...base, createdAt: at })).toEqual({ ok: false, field: 'data.createdAt' });
+      expect(order({ withdrawalAskedAt: at, paidAt: at })).toMatchObject({
+        withdrawalAskedAt: null,
+        paidAt: null,
+      });
     }
   });
   it('keeps words it does not know', () => {

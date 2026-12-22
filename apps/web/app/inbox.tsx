@@ -2127,7 +2127,7 @@ function Chat({
           </button>
         </Modal>
       )}
-      {contactId && (
+      {(hasOrders || ordersOpen) && (
         <SidePanel open={ordersOpen} onClose={closeOrders} title={storeName(tr, orders.page)}>
           <OrderList
             orders={orders}

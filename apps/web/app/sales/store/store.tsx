@@ -46,21 +46,23 @@ export function StoreSettings({
   const shown = useRef(companyId);
   shown.current = companyId;
 
+  const latest = useRef(0);
   const load = useCallback(async () => {
     if (!companyId) return;
+    const ticket = ++latest.current;
     try {
       const r = await api<{
         store: StoreView | null;
         queue: StoreQueue | null;
         orders: OrdersStatus | null;
       }>(`/stores?companyId=${companyId}`);
-      if (shown.current !== companyId) return;
+      if (ticket !== latest.current) return;
       setStore(r.store);
       setQueue(r.queue);
       setOrders(r.orders);
       setFailed(false);
     } catch {
-      if (shown.current === companyId) setFailed(true);
+      if (ticket === latest.current) setFailed(true);
     }
   }, [companyId]);
 
@@ -91,7 +93,7 @@ export function StoreSettings({
           </select>
         </label>
       )}
-      {failed && (
+      {failed && store === undefined && (
         <p className="error" role="alert">
           {tr('store.couldntLoad')}{' '}
           <button type="button" onClick={() => void load()}>
@@ -104,7 +106,8 @@ export function StoreSettings({
           {tr('common.loading')}
         </p>
       )}
-      {!failed && store !== undefined && (
+      {/* a later read that fails keeps what is being typed */}
+      {store !== undefined && (
         <Connection
           key={companyId}
           companyId={companyId}

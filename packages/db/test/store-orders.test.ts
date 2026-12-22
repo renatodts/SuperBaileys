@@ -240,7 +240,28 @@ describe('receiving', () => {
     // off since it moved: nothing is taken until somebody turns it on
     await expect(receive({ version: 3 })).rejects.toMatchObject({ status: 503 });
     await asOwner((tx) => tx.update(stores).set({ active: true }).where(eq(stores.id, id.store)));
-    expect(await receive({ version: 3 })).not.toBeNull();
+    // another store, whose order of the same number was made at another moment
+    expect(await receive({ version: 3, createdAt: '2026-12-22T13:00:00Z' })).not.toBeNull();
+    const rows = () =>
+      asOwner((tx) => tx.select().from(storeOrders).orderBy(storeOrders.orderedAt));
+    expect((await rows()).map((r) => r.version)).toEqual([981, 3]);
+  });
+
+  it('keeps its orders when the store moves to another address', async () => {
+    await receive({ version: 5 });
+    await inX((tx) =>
+      updateStore(tx, admin, o, id.store, {
+        baseUrl: 'https://moved.example/api',
+        secrets: { readKey: 'another-read-key-123' },
+      }),
+    );
+    await asOwner((tx) => tx.update(stores).set({ active: true }).where(eq(stores.id, id.store)));
+    expect(await receive({ version: 5 })).toBeNull();
+    expect(await receive({ version: 6, status: 'canceled' })).not.toBeNull();
+    const rows = await asOwner((tx) => tx.select().from(storeOrders));
+    expect(rows).toMatchObject([
+      { version: 6, status: 'canceled', wasPaid: true, origin: 'https://moved.example' },
+    ]);
   });
 
   it('asks again when the connection changed since the check (3)', async () => {
@@ -301,6 +322,15 @@ describe('whose order it is', () => {
     await receive({ number: 2, contactId: ana.id });
     expect(await rowOf(2)).toMatchObject({ contactId: bia.id, contactVia: 'contact' });
     expect(phone.id).not.toBe(bia.id);
+  });
+
+  it('no longer says that it made the contact, once that one was merged into another (18)', async () => {
+    await receive();
+    const made = await rowOf();
+    expect(made?.contactVia).toBe('created');
+    const bia = await contact({ name: 'Bia', phone: '5548911112222' });
+    await merge(bia.id, made?.contactId as string);
+    expect(await rowOf()).toMatchObject({ contactId: bia.id, contactVia: 'contact' });
   });
 
   it('takes the contact of the deal when the named one is not ours', async () => {

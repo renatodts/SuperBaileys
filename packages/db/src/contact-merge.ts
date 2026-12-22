@@ -425,8 +425,14 @@ export async function mergeContacts(
     .set({ contactId: keepId })
     .where(eq(deals.contactId, otherId))
     .returning({ id: deals.id });
-  // 71-store-orders criterion 12
-  await tx.update(storeOrders).set({ contactId: keepId }).where(eq(storeOrders.contactId, otherId));
+  // 71-store-orders criteria 12, 18: an order that made the other contact did not make this one
+  await tx
+    .update(storeOrders)
+    .set({
+      contactId: keepId,
+      contactVia: sql`case when ${storeOrders.contactVia} = 'created' then 'contact' else ${storeOrders.contactVia} end`,
+    })
+    .where(eq(storeOrders.contactId, otherId));
   await tx.execute(sql`
     insert into contact_tags (contact_id, tag_id, agency_id, company_id, created_by, created_at)
     select ${keepId}::uuid, tag_id, agency_id, company_id, created_by, created_at
