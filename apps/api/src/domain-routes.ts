@@ -29,8 +29,8 @@ import type { DomainNet } from './domain-net.js';
 import { PANEL_BASES, panelManaging } from './panel-routes.js';
 import { type Auth, requestHost } from './session.js';
 
-// The own domain of an agency (52-agency-domains, AD-067) or of a company (78-company-brand,
-// AD-098). Rules live in `@superbaileys/db`
+// The own domain of an agency (52-agency-domains, AD-067) or of a company (80-company-brand,
+// AD-100). Rules live in `@superbaileys/db`
 // agency-domains.ts; here are the lookups, which never run inside a transaction.
 
 export interface DomainRouteContext {

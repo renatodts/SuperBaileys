@@ -244,7 +244,7 @@ describe('the address the store calls', () => {
     await send(sim.order(), at('panel.example', 'http'));
     await send(sim.order(), at('localhost'));
     await send(sim.order(), at('z.example'));
-    await send(sim.order(), at('s.example')); // another company of the same agency (78)
+    await send(sim.order(), at('s.example')); // another company of the same agency (80)
     expect(await heard()).toBeNull();
     await send(sim.order(), at('panel.example'));
     expect(await heard()).toBe('https://panel.example');

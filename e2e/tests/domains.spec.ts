@@ -3,7 +3,7 @@ import { E2E_MASTER_EMAIL, E2E_PASSWORD } from '../fixtures.js';
 
 // 52-agency-domains S3: the "Domínio próprio" card of Equipe › Marca. The target host of the e2e
 // api never resolves, so a real check stays pending; the later states come from stubbed answers.
-// The tab opens on a company (78-company-brand); company-brand.spec.ts covers the picker.
+// The tab opens on a company (80-company-brand); company-brand.spec.ts covers the picker.
 
 test.beforeEach(async ({ page }) => {
   const res = await page.request.post('/api/auth/login', {

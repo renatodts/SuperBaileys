@@ -5,7 +5,7 @@ import { isHttps, requestHost } from './session.js';
 /**
  * Keeps where the company's store reached this panel, for the addresses it is given
  * (77-store-conversation-link criterion 3): only over https, and never a domain of another agency
- * or company (78-company-brand). What the store came for goes on whatever happens here.
+ * or company (80-company-brand). What the store came for goes on whatever happens here.
  */
 export async function learnPanel(
   c: { db: Db; log: Pick<FastifyBaseLogger, 'warn'> },

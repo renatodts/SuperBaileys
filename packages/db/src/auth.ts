@@ -21,7 +21,7 @@ export interface Session {
   /** Read on every request, so turning it off takes effect at once (05-accounts criterion 3). */
   isSuperAdmin: boolean;
   activeAgencyId: string | null;
-  /** The company whose domain it began on; it only works there (AD-098). */
+  /** The company whose domain it began on; it only works there (AD-100). */
   companyId: string | null;
   expiresAt: Date;
 }
@@ -156,7 +156,7 @@ interface AccessRow {
  * agencies and companies. `preferredAgencyId` wins when the user still belongs to it, else the
  * first agency by name.
  *
- * With `only` (a company's domain, 78-company-brand criterion 7) it is that company or nothing: no
+ * With `only` (a company's domain, 80-company-brand criterion 7) it is that company or nothing: no
  * other company or agency is named, and a master is an admin of that company, not of the agency.
  */
 export async function loadAccess(

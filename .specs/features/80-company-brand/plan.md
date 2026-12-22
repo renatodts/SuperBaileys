@@ -4,7 +4,7 @@
 **Break the plan:** done with the approval. Accepted: a session made on a company's domain works only there (`user_sessions.company_id`, door 5) and no super-admin power exists there; the trigger is `SECURITY DEFINER` and locks the host; `panel_for_host` answers whatever the status, so an archived company's host stays pinned; an invitee with an account accepts with its password on a pinned host; `/me` lists that agency alone; `branding_for_host` answers the agency for a company's host; `companyId` is a required parameter of every rule and access is checked before a logo is stored; probes compare the company; company admins get the domain of the links.
 **Conditions of the approval:** "exactly one company" is counted in the active agency; a reset link's second copy uses the company's domain only for who works in one company; the picker never offers the agency's default to a company admin; with registration off, a company's card says domains are not available; the guide says that moving a domain from the agency to a company takes it offline.
 **Review:** approved with fixes by a fresh reviewer (`review.md`): no high finding, one medium, four low, two test gaps.
-**Fix pass:** done. AD-098's row finished; the guides corrected (super-admins, archived companies) and a section added to the user guide; a reset link counts active companies only; tests added for live events, the password limit and the drawer's name. Finding 2 is accepted and written in AD-098: until a claim is live its host is not pinned, as in AD-067, and whoever controls that DNS could copy the login page anyway.
+**Fix pass:** done. AD-100's row finished; the guides corrected (super-admins, archived companies) and a section added to the user guide; a reset link counts active companies only; tests added for live events, the password limit and the drawer's name. Finding 2 is accepted and written in AD-100: until a claim is live its host is not pinned, as in AD-067, and whoever controls that DNS could copy the login page anyway.
 **Side effects check:** every row below done; the live events and tenant rows have tests in `company-domain-api.test.ts`.
 **Docs check:** self-hosting guide, user guide, architecture, decisions index, STATE and the three `AGENTS.md` updated; `pnpm docs:check` passes.
 
@@ -82,7 +82,7 @@ Reuses the rules of `branding.ts` and `agency-domains.ts`: each takes the manage
 | Migration        | yes      | additive                                                                  |
 | Screen, copy     | yes      | 13, 14, 15                                                                |
 | Deploy           | yes      | nothing to configure; the edge asks the same route                        |
-| Decisions, docs  | yes      | AD-098, self-hosting guide, user guide                                    |
+| Decisions, docs  | yes      | AD-100, self-hosting guide, user guide                                    |
 
 ## Out of scope
 
@@ -96,4 +96,4 @@ Reuses the rules of `branding.ts` and `agency-domains.ts`: each takes the manage
 1. Database: columns, functions, trigger, rules and their tests (1 to 5, 11, 12).
 2. api: access by host, routes, invitations (2, 4, 6 to 10, 12).
 3. Panel: tab, links, drawer, texts, browser tests (9, 13 to 15).
-4. Docs and AD-098.
+4. Docs and AD-100.
