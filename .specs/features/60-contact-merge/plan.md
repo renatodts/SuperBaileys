@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-22 - product-owner proxy sub-agent: "APPROVE with conditions" - 1 and 2 carried by criteria 8 and 22, 3 by 23, 4 by 1 and 24, 5 by 25, 6 by the Contact data row - Approved by proxy under Renato's standing authorization of 2026-12-20
 **Settled mid-build:** numbered 60 and AD-079 (59 and AD-077 landed first, AD-078 is taken by an open PR); a phone rewritten in the other form of the same number keeps the ids of criterion 22, it is still that number; a merge that moved deals also publishes `deal`, or the sales board keeps the old name
-**Review:**
+**Review:** sent at 8da5115
 **Fix pass:**
 **Side effects check:** audit sentence, tenant isolation, access, error texts, realtime, migration, screen, copy, contact data, docs, decisions - fixed: the sales board was not told of moved deals; Contact data goes to the `lgpd` backlog item at the merge
 **Docs check:** user-guide, architecture (data model), decisions, STATE, AGENTS.md of db, api, web, e2e - changed all but api and web (no entry file or rule of theirs changed); the user guide said the chat panel edits the name and phone, corrected
