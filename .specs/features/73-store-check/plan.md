@@ -53,13 +53,13 @@ accepted in writing by the store's team, who say that `GET /orders?after=` is wr
 (`resposta-da-loja.md`). Nothing in it changes; `docs/store-contract.md` gains the route, which it did not have. All is
 verified against the simulated store, never against a real one.
 
-| Behaviour                                                                                              | Known by                                                       |
-| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
-| `GET {base}/orders?after=X`, `Authorization: Bearer <the store's read key>`                            | the owner's contract                                           |
-| `{ "orders": [...], "next": "..." }`, at most 100, oldest change first, each as `data` of the message  | the owner's contract                                           |
-| `next` is given back in `after`; without `after` it starts from the beginning                          | the owner's contract, for our own reading; the same words here |
-| with nothing new, `orders` is empty                                                                    | assumed; a `next` that does not advance ends the reading too   |
-| what the store does with a point it does not know, or with orders saved at the same time, is not said  | so a 400 to a point, and once a week, starts from the beginning |
+| Behaviour                                                                                             | Known by                                                        |
+| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `GET {base}/orders?after=X`, `Authorization: Bearer <the store's read key>`                           | the owner's contract                                            |
+| `{ "orders": [...], "next": "..." }`, at most 100, oldest change first, each as `data` of the message | the owner's contract                                            |
+| `next` is given back in `after`; without `after` it starts from the beginning                         | the owner's contract, for our own reading; the same words here  |
+| with nothing new, `orders` is empty                                                                   | assumed; a `next` that does not advance ends the reading too    |
+| what the store does with a point it does not know, or with orders saved at the same time, is not said | so a 400 to a point, and once a week, starts from the beginning |
 
 ## Shape
 
@@ -101,22 +101,22 @@ id; for counted ones, kind and hour), `direction` (`out`, `in`), `type`, `record
 `version`, `result` (`done`, `known`, `refused`, `failed`), `code`, `field`, `by_check`, `count` (attempts, or orders of a
 check), `first_at`, `at` (last attempt). Unique by store, direction and key. A `done` row never goes back.
 
-| `type`                                                              | Direction | Told when                                                   |
-| ------------------------------------------------------------------- | --------- | ----------------------------------------------------------- |
-| `sale.won`, `sale.lost`, `contact.changed`, `contact.deleted`       | out       | each attempt, and each time it was due and the store failed |
-| `order.changed`                                                     | in        | each message with a good signature, and each order a check corrected |
-| `message.refused`                                                   | in        | no good signature, no secret or too large; counted          |
-| `changes.refused`                                                   | in        | a reading of changes with a wrong or missing key; counted   |
-| `orders.check`                                                      | out       | one for each check, with how many orders it corrected       |
+| `type`                                                        | Direction | Told when                                                            |
+| ------------------------------------------------------------- | --------- | -------------------------------------------------------------------- |
+| `sale.won`, `sale.lost`, `contact.changed`, `contact.deleted` | out       | each attempt, and each time it was due and the store failed          |
+| `order.changed`                                               | in        | each message with a good signature, and each order a check corrected |
+| `message.refused`                                             | in        | no good signature, no secret or too large; counted                   |
+| `changes.refused`                                             | in        | a reading of changes with a wrong or missing key; counted            |
+| `orders.check`                                                | out       | one for each check, with how many orders it corrected                |
 
 ## Surface
 
-| Route                          | Who                   | Answers                                                                                                                            |
-| ------------------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /store-events`            | company admin, master | `companyId`, `failed=1`, `cursor`, `limit` (1 to 50, 50); `{ store, items, nextCursor }`                                           |
-| `POST /store-events/:id/retry` | same                  | `{ id }`; 404; 409 `cannot_retry`, `store_off`; 429                                                                                |
-| `POST /stores/:id/check`       | same                  | `{ id }`; 409 `store_off`; 429                                                                                                     |
-| `GET /stores`                  | same                  | new `check` `{ at, found, code, nextAt, running }`; `orders.receivedAt` is now of the last message, not of what a check brought    |
+| Route                          | Who                   | Answers                                                                                                                         |
+| ------------------------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /store-events`            | company admin, master | `companyId`, `failed=1`, `cursor`, `limit` (1 to 50, 50); `{ store, items, nextCursor }`                                        |
+| `POST /store-events/:id/retry` | same                  | `{ id }`; 404; 409 `cannot_retry`, `store_off`; 429                                                                             |
+| `POST /stores/:id/check`       | same                  | `{ id }`; 409 `store_off`; 429                                                                                                  |
+| `GET /stores`                  | same                  | new `check` `{ at, found, code, nextAt, running }`; `orders.receivedAt` is now of the last message, not of what a check brought |
 
 ## Doors
 
@@ -201,23 +201,23 @@ deleted before any order of theirs was here cannot be recognised, and may come b
 
 ## Side effects
 
-| Item             | Applies? | Where                                                                                        |
-| ---------------- | -------- | -------------------------------------------------------------------------------------------- |
-| Audit sentence   | no       | nothing is configured; retries have none since stage 2                                       |
-| Tenant isolation | yes      | `store_events`; the two functions give or delete by id and date only                         |
-| Access           | yes      | Surface, two companies                                                                       |
-| Error texts      | yes      | both catalogs                                                                                |
-| Queue or job     | yes      | `store-check`: shared schema, idempotent, architecture                                       |
+| Item             | Applies? | Where                                                                                                               |
+| ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------- |
+| Audit sentence   | no       | nothing is configured; retries have none since stage 2                                                              |
+| Tenant isolation | yes      | `store_events`; the two functions give or delete by id and date only                                                |
+| Access           | yes      | Surface, two companies                                                                                              |
+| Error texts      | yes      | both catalogs                                                                                                       |
+| Queue or job     | yes      | `store-check`: shared schema, idempotent, architecture                                                              |
 | Realtime         | yes      | `order` with ids for each order when a page changed up to 10, else one of the company; `deal` without id for events |
-| Env var          | no       |                                                                                              |
-| Migration        | yes      | additive                                                                                     |
-| Merge            | yes      | an event keeps the id it was sent with; the contact that went is no link                     |
-| Screen, copy     | yes      | both sizes, both languages, e2e                                                              |
-| Dependency       | no       |                                                                                              |
-| WhatsApp         | no       |                                                                                              |
-| Contact data     | yes      | ids only, for 30 days. For erasure: a check from the start brings a deleted order back       |
-| Logs             | yes      | store ids, codes and counts                                                                  |
-| Decisions, docs  | yes      | AD-093; store contract, user guide, architecture, STATE, AGENTS                              |
+| Env var          | no       |                                                                                                                     |
+| Migration        | yes      | additive                                                                                                            |
+| Merge            | yes      | an event keeps the id it was sent with; the contact that went is no link                                            |
+| Screen, copy     | yes      | both sizes, both languages, e2e                                                                                     |
+| Dependency       | no       |                                                                                                                     |
+| WhatsApp         | no       |                                                                                                                     |
+| Contact data     | yes      | ids only, for 30 days. For erasure: a check from the start brings a deleted order back                              |
+| Logs             | yes      | store ids, codes and counts                                                                                         |
+| Decisions, docs  | yes      | AD-093; store contract, user guide, architecture, STATE, AGENTS                                                     |
 
 ## Assumptions
 

@@ -69,6 +69,7 @@ import {
   enqueueHistoryFetch,
   enqueueRead,
   enqueueSend,
+  hintStoreCheck,
   hintStoreSend,
   historyJobsQueued,
   MAX_MENTIONS,
@@ -963,6 +964,9 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   const hint = () => {
     hintStoreSend(redis, { prefix: deps.queuePrefix }).catch(() => undefined);
   };
+  const hintCheck = () => {
+    hintStoreCheck(redis, { prefix: deps.queuePrefix }).catch(() => undefined);
+  };
   registerSalesRoutes(app, { authed, scoped, idParam, publish, hint });
   if (deps.store) {
     registerStoreRoutes(app, {
@@ -972,6 +976,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       publish,
       redis,
       hint,
+      hintCheck,
       queuePrefix: deps.queuePrefix,
       ...deps.store,
     });
@@ -983,6 +988,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       publish,
       redis,
       hint,
+      hintCheck,
       db,
       log: app.log,
       ...deps.store,

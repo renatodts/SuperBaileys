@@ -85,7 +85,8 @@ export function useSale(deal: DealDetail, version: number, reload: () => void): 
 
   // 71-store-orders criterion 21: its order changed, so the store has news of the sale
   useRealtime((e) => {
-    if (e.kind === 'order' && e.dealId === deal.id && has) void ask(sale?.answeredAt ?? null);
+    const ours = e.dealId === deal.id || (!e.dealId && !e.contactId);
+    if (e.kind === 'order' && ours && has) void ask(sale?.answeredAt ?? null);
   });
 
   // an answer that came after it says more than the failure

@@ -93,7 +93,9 @@ export function useOrders(of: OrdersOf | null) {
       if (!of || (e.kind !== 'order' && e.kind !== 'contact')) return;
       if ('companyId' in of && e.companyId !== of.companyId) return;
       if ('contactId' in of && e.contactId && e.contactId !== of.contactId) return;
-      if ('dealId' in of && e.kind === 'order' && e.dealId !== of.dealId) return;
+      // one that names nobody is of many orders at once (73-store-check criterion 8)
+      const many = !e.dealId && !e.contactId;
+      if ('dealId' in of && e.kind === 'order' && !many && e.dealId !== of.dealId) return;
       clearTimeout(later.current);
       later.current = setTimeout(() => void now.current(), SETTLE_MS);
     },

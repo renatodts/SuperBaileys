@@ -146,7 +146,10 @@ beforeEach(async () => {
     await tx.delete(schema.storeOrders);
     await tx.delete(schema.deals);
     await tx.delete(schema.dealSales);
-    await tx.update(schema.stores).set({ active: true, refusedAt: null, refusedCode: null });
+    await tx.delete(schema.storeEvents);
+    await tx
+      .update(schema.stores)
+      .set({ active: true, refusedAt: null, refusedCode: null, heardAt: null });
   });
   events.length = 0;
   logs.length = 0;
@@ -256,6 +259,56 @@ describe('the address the store calls', () => {
     expect(await stored()).toMatchObject([
       { contactId: null, data: { panelUrl: o.panelUrl, tracking: { url: null } } },
     ]);
+  });
+
+  it('writes each of them down once, by what became of it (73-store-check 11)', async () => {
+    const o = sim.order();
+    const eventsOf = async () => {
+      const bruno = await as('Bruno');
+      const r = await bruno('GET', `/store-events?companyId=${id.x}`);
+      expect(r.status).toBe(200);
+      return r.body.items as Record<string, unknown>[];
+    };
+    await send(o, { id: 'one' });
+    await send(o, { id: 'one' });
+    await send({ ...o, version: 'x' }, { id: 'two' });
+    await send({ ...o, test: false }, { id: 'three' });
+    for (let i = 0; i < 4; i++) await send(o, { at: new Date(0) });
+    await send({ ...o, x: 'x'.repeat(70_000) });
+    const list = await eventsOf();
+    expect(list.map((e) => [e.type, e.result, e.code, e.field, e.number, e.count])).toEqual([
+      ['message.refused', 'refused', 'too_large', null, null, 1],
+      ['message.refused', 'refused', 'bad_signature', null, null, 4],
+      ['order.changed', 'refused', 'wrong_environment', null, o.number, 1],
+      ['order.changed', 'refused', 'invalid_order', 'data.version', null, 1],
+      ['order.changed', 'done', null, null, o.number, 1],
+    ]);
+    expect(JSON.stringify(list)).not.toMatch(/Marina|5548988887777|marina@/);
+    // only what the store signed moves a screen
+    await expect.poll(() => events.filter((e) => e.kind === 'deal').length).toBe(2);
+    const ana = await as('Ana');
+    const yuri = await as('Yuri');
+    expect((await ana('GET', `/store-events?companyId=${id.x}`)).status).toBe(403);
+    expect((await yuri('GET', `/store-events?companyId=${id.x}`)).status).toBe(404);
+    for (const q of ['', `companyId=${id.x}&limit=51`, `companyId=${id.x}&cursor=zz`]) {
+      expect((await (await as('Bruno'))('GET', `/store-events?${q}`)).status).toBe(400);
+    }
+    const retry = await (await as('Bruno'))('POST', `/store-events/${list[0]?.id}/retry`);
+    expect([retry.status, retry.body]).toEqual([409, { error: 'cannot_retry' }]);
+  });
+
+  it('checks the orders when an admin asks, and only a store that is on (73-store-check 8)', async () => {
+    const bruno = await as('Bruno');
+    const ana = await as('Ana');
+    const yuri = await as('Yuri');
+    const path = `/stores/${storeId}/check`;
+    expect((await ana('POST', path)).status).toBe(403);
+    expect((await yuri('POST', path)).status).toBe(404);
+    expect(await bruno('POST', path)).toEqual({ status: 200, body: { id: storeId } });
+    const { check } = (await bruno('GET', `/stores?companyId=${id.x}`)).body;
+    expect(check).toMatchObject({ at: null, running: true, code: null });
+    await bruno('POST', `/stores/${storeId}/active`, { active: false });
+    expect(await bruno('POST', path)).toEqual({ status: 409, body: { error: 'store_off' } });
   });
 
   it('asks the store to try later while it is off, only after a good signature (3)', async () => {

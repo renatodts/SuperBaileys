@@ -2,6 +2,7 @@ import {
   type AuthCipher,
   applySaleAnswer,
   CONTACTS_A_SWEEP,
+  type ContactTicket,
   claimContact,
   claimSale,
   type Db,
@@ -10,9 +11,11 @@ import {
   failSale,
   holdContacts,
   holdStore,
+  noteSent,
   releaseContacts,
   releaseStore,
   type SaleTicket,
+  type SentMessage,
   type StoreRef,
   type StoreToSend,
   saveStoreLimits,
@@ -25,6 +28,7 @@ import {
 import { STORE_SEND_QUEUE, scheduleStoreSend, storeSendSchema } from '@superbaileys/shared';
 import {
   readStoreInfo,
+  type SendFailed,
   type StoreClientOptions,
   sendContactEvent,
   sendSaleEvent,
@@ -117,6 +121,17 @@ async function serveStore(
     o.onHold?.(store.id, code);
     return false;
   };
+  // what happened to a message is written with its result (73-store-check criterion 12)
+  const contactFailed = (t: ContactTicket, r: SendFailed) =>
+    inTenant(async (tx) => {
+      await failContact(tx, t, r);
+      await noteSent(tx, ref, sentContact(t), r);
+    });
+  const saleFailed = (t: SaleTicket, r: SendFailed) =>
+    inTenant(async (tx) => {
+      await failSale(tx, t, r);
+      await noteSent(tx, ref, sentSale(t), r);
+    });
   /** One contact; false when the contacts of this store are over for this sweep. */
   const oneContact = async (): Promise<boolean> => {
     const t = await inTenant((tx) => claimContact(tx, store));
@@ -128,7 +143,10 @@ async function serveStore(
       total.sent += 1;
       contactFailures = 0;
       // apart: who changes the store locks it before its contacts
-      await inTenant((tx) => settleContact(tx, t));
+      await inTenant(async (tx) => {
+        await settleContact(tx, t);
+        await noteSent(tx, ref, sentContact(t), r);
+      });
       if (!contactsAnswered) await inTenant((tx) => releaseContacts(tx, store.id));
       if (!answered) await inTenant((tx) => releaseStore(tx, store.id));
       contactsAnswered = true;
@@ -138,7 +156,7 @@ async function serveStore(
     if (r.refused) {
       total.refused += 1;
       contactFailures = 0;
-      await inTenant((tx) => failContact(tx, t, r));
+      await contactFailed(t, r);
       return true;
     }
     total.failed += 1;
@@ -148,7 +166,7 @@ async function serveStore(
       await hold(r.code);
       return false;
     }
-    await inTenant((tx) => failContact(tx, t, r));
+    await contactFailed(t, r);
     contactFailures += 1;
     return tooMany || contactFailures === 2 ? waitContacts(r.code) : true;
   };
@@ -166,19 +184,22 @@ async function serveStore(
     const r = await sendSaleEvent(access, t.messageId, t.event, o.store);
     if (r.ok) {
       total.sent += 1;
-      const ch = await inTenant((tx) =>
-        applySaleAnswer(tx, o.cipher, { dealId: t.dealId, sent: t, sale: r.sale, askedAt }),
-      );
+      const ch = await inTenant(async (tx) => {
+        const answer = { dealId: t.dealId, sent: t, sale: r.sale, askedAt };
+        const applied = await applySaleAnswer(tx, o.cipher, answer);
+        await noteSent(tx, ref, sentSale(t), r);
+        return applied;
+      });
       if (ch) await tell(ch);
     } else if (r.refused) {
       total.refused += 1;
-      await inTenant((tx) => failSale(tx, t, r));
+      await saleFailed(t, r);
       await changed(t.dealId);
     } else {
       total.failed += 1;
       if (r.store) return hold(r.code, t);
       failures += 1;
-      await inTenant((tx) => failSale(tx, t, r));
+      await saleFailed(t, r);
       await changed(t.dealId);
       // one bad sale waits alone; two in a row of a sweep are the store's problem (criterion 14)
       if (failures === 2) return hold(r.code);
@@ -189,6 +210,19 @@ async function serveStore(
   }
   if (contactsTold) await changed();
 }
+
+const sentSale = ({ dealId, version, messageId, event }: SaleTicket): SentMessage => ({
+  type: event.type,
+  recordId: dealId,
+  version,
+  messageId,
+});
+const sentContact = ({ contactId, version, messageId, event }: ContactTicket): SentMessage => ({
+  type: event.type,
+  recordId: contactId,
+  version,
+  messageId,
+});
 
 function secretsOf(s: StoreToSend) {
   const { baseUrl, readKey, sendSecret } = s;

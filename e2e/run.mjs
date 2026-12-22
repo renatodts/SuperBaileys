@@ -2,7 +2,7 @@
 // compose project `superbaileys-e2e`, the built api and web on free ports with an explicit
 // environment (never `.env`), a seeded database, Playwright, then everything removed, also when a
 // test fails or the run is interrupted. Never starts wa-gateway or the worker: of its queues only
-// `store-send` runs, by itself.
+// `store-send` and `store-check` run, by themselves.
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
