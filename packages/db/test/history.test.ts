@@ -12,7 +12,14 @@ import {
   pickHistoryConversations,
   requestHistory,
 } from '../src/history.js';
-import { collectReadReceipts, InboxError, ingestInbound, whatsappUnreadFor } from '../src/inbox.js';
+import {
+  collectReadReceipts,
+  InboxError,
+  ingestInbound,
+  listMessages,
+  whatsappUnreadFor,
+} from '../src/inbox.js';
+import { applyMediaResult } from '../src/media.js';
 import {
   agencies,
   companies,
@@ -242,6 +249,139 @@ describe('storing a history batch (criteria 5-10)', () => {
     const f = await tenant((tx) => requestMediaFetch(tx, row?.id ?? ''));
     expect(f.chatJid).toBe(jid);
     expect(f.fromMe).toBe(false);
+  });
+});
+
+describe('59-inbox-media-v2: asking WhatsApp for a file again (criteria 1-3, 5)', () => {
+  const FILE = { mimetype: 'image/jpeg', fileLength: 100, directPath: '/d', mediaKey: 'a2V5' };
+  const received = async (media: Record<string, unknown> = FILE, set?: Record<string, unknown>) => {
+    const jid = `${jidSeq()}@lid`;
+    const e = m(jid, { kind: 'image', text: undefined, media });
+    const r = await ingestInbound(app.db, e);
+    const cid = r?.conversationId ?? '';
+    const [row] = await sys((tx) =>
+      tx.select().from(messages).where(eq(messages.waMessageId, e.waMessageId)),
+    );
+    if (!row) throw new Error('not stored');
+    if (set) {
+      const old = row.payload as { media: Record<string, unknown> };
+      const media = { ...old.media, ...set };
+      for (const k of Object.keys(media)) if (media[k] === undefined) delete media[k];
+      await sys((tx) =>
+        tx
+          .update(messages)
+          .set({ payload: { ...old, media } })
+          .where(eq(messages.id, row.id)),
+      );
+    }
+    const view = async () =>
+      (await tenant((tx) => listMessages(tx, cid))).items.find((i) => i.id === row.id)?.media;
+    return { id: row.id, jid, waMessageId: e.waMessageId, view };
+  };
+
+  it('a failed file of a one-to-one chat goes back to pending, at the address it came on', async () => {
+    const f = await received(FILE, { status: 'failed', reason: 'expired' });
+    expect(await f.view()).toMatchObject({ status: 'failed', canFetch: true });
+    expect(JSON.stringify(await f.view())).not.toMatch(/a2V5|directPath/);
+    // the contact also has a phone jid by now; the phone keeps the chat under the LID
+    await sys((tx) =>
+      tx
+        .update(contacts)
+        .set({ jid: `${jidSeq()}@s.whatsapp.net` })
+        .where(eq(contacts.lid, f.jid)),
+    );
+    const job = await tenant((tx) => requestMediaFetch(tx, f.id));
+    expect(job).toMatchObject({ chatJid: f.jid, directPath: '/d', kind: 'image' });
+    expect(await f.view()).toMatchObject({ status: 'pending', canFetch: false });
+    await expect(tenant((tx) => requestMediaFetch(tx, f.id))).rejects.toMatchObject({
+      status: 409,
+      code: 'not_on_demand',
+    });
+  });
+
+  it('a file the business sent from its phone is asked for in the chat it was sent to', async () => {
+    const lid = `${jidSeq()}@lid`;
+    await ingestInbound(app.db, m(lid, { chatJidAlt: `${jidSeq()}@s.whatsapp.net` }));
+    const e = m(lid, { kind: 'image', text: undefined, media: FILE, fromMe: true });
+    await ingestInbound(app.db, e);
+    const [row] = await sys((tx) =>
+      tx.select().from(messages).where(eq(messages.waMessageId, e.waMessageId)),
+    );
+    const p = row?.payload as { media: object; chatJid?: string };
+    expect(p.chatJid).toBeUndefined();
+    await sys((tx) =>
+      tx
+        .update(messages)
+        .set({ payload: { ...p, media: { ...p.media, status: 'failed', reason: 'expired' } } })
+        .where(eq(messages.id, row?.id ?? '')),
+    );
+    const job = await tenant((tx) => requestMediaFetch(tx, row?.id ?? ''));
+    expect(job).toMatchObject({ chatJid: lid, fromMe: true });
+  });
+
+  it('a file stored before the media feature (no status) can be asked for; without keys it cannot', async () => {
+    const old = await received(FILE, { status: undefined });
+    expect(await old.view()).toMatchObject({ status: 'unavailable', canFetch: true });
+    await expect(tenant((tx) => requestMediaFetch(tx, old.id))).resolves.toBeTruthy();
+    const bare = await received({ mimetype: 'image/jpeg' });
+    expect(await bare.view()).toMatchObject({ status: 'unavailable', canFetch: false });
+    await expect(tenant((tx) => requestMediaFetch(tx, bare.id))).rejects.toMatchObject({
+      code: 'not_on_demand',
+    });
+  });
+
+  it('too large, stored and deleted files are refused', async () => {
+    for (const set of [
+      { status: 'failed', reason: 'too_large' },
+      { status: 'too_large' },
+      { status: 'stored', key: 'k' },
+    ]) {
+      const f = await received(FILE, set);
+      expect((await f.view())?.canFetch).toBe(false);
+      await expect(tenant((tx) => requestMediaFetch(tx, f.id))).rejects.toMatchObject({
+        code: 'not_on_demand',
+      });
+    }
+    const gone = await received(FILE, { status: 'failed', reason: 'expired' });
+    await sys((tx) =>
+      tx.update(messages).set({ deletedAt: new Date() }).where(eq(messages.id, gone.id)),
+    );
+    await expect(tenant((tx) => requestMediaFetch(tx, gone.id))).rejects.toMatchObject({
+      code: 'not_on_demand',
+    });
+  });
+
+  it('a disconnected number refuses and leaves the file as it was', async () => {
+    const f = await received(FILE, { status: 'failed', reason: 'expired' });
+    const status = (s: 'connected' | 'idle') =>
+      sys((tx) => tx.update(waNumbers).set({ status: s }).where(eq(waNumbers.id, id.nx)));
+    await status('idle');
+    await expect(tenant((tx) => requestMediaFetch(tx, f.id))).rejects.toMatchObject({
+      status: 409,
+      code: 'not_connected',
+    });
+    await status('connected');
+    expect((await f.view())?.status).toBe('failed');
+  });
+
+  it('the expiry of an earlier request leaves a later one pending (criterion 5)', async () => {
+    const f = await received(FILE, { status: 'failed', reason: 'expired' });
+    const before = new Date(Date.now() - 60_000).toISOString();
+    await tenant((tx) => requestMediaFetch(tx, f.id));
+    const expire = (requestedBy: string) =>
+      applyMediaResult(app.db, {
+        agencyId: id.agency,
+        companyId: id.x,
+        numberId: id.nx,
+        waMessageId: f.waMessageId,
+        status: 'failed',
+        reason: 'expired',
+        requestedBy,
+      });
+    expect(await expire(before)).toBeNull();
+    expect((await f.view())?.status).toBe('pending');
+    expect(await expire(new Date(Date.now() + 1000).toISOString())).toBeTruthy();
+    expect(await f.view()).toMatchObject({ status: 'failed', canFetch: true });
   });
 });
 

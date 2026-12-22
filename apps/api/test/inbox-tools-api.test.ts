@@ -438,7 +438,7 @@ describe('customer typing (criteria 20, 21)', () => {
   });
 });
 
-describe('attendant typing (AD-077)', () => {
+describe('attendant typing (AD-078)', () => {
   it('shows the customer "typing…" from whoever could answer, renewed at most every 4 s', async () => {
     const ana = api(await login('ana'));
     const c = await newConversation(id.nx);

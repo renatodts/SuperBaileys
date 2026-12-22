@@ -41,7 +41,7 @@ export async function viewingTarget(tx: Tx, id: string, actor: Actor): Promise<V
   };
 }
 
-/** Where an attendant's own "typing…" goes (AD-077), or null when it should not go at all. */
+/** Where an attendant's own "typing…" goes (AD-078), or null when it should not go at all. */
 export interface TypingTarget {
   agencyId: string;
   companyId: string;
@@ -50,7 +50,7 @@ export interface TypingTarget {
 }
 
 /**
- * The attendant typing in the message box (AD-077, Renato 2026-12-21): the customer sees
+ * The attendant typing in the message box (AD-078, Renato 2026-12-21): the customer sees
  * "typing…" only from somebody who could answer now: never while the bot or another person owns
  * the conversation, a resolved one, or a number that is not connected. 404 when the actor
  * cannot see it.

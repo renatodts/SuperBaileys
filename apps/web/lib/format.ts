@@ -175,13 +175,13 @@ export function errorText(code: string | undefined, ownerName?: string | null): 
     case 'invalid_agent':
       return 'Esse fluxo não existe mais. Escolha outro.';
     case 'not_on_demand':
-      return 'Este arquivo já está sendo baixado.';
+      return 'Este arquivo não está mais esperando para ser baixado.';
     case 'history_exhausted':
       return 'Não há mensagens mais antigas no WhatsApp.';
     case 'history_unavailable':
       return 'Não dá para buscar mensagens anteriores desta conversa agora.';
     case 'not_connected':
-      return 'O número precisa estar conectado.';
+      return 'O número está desconectado. Conecte-o e tente de novo.';
     case 'invalid_request':
       return 'A mensagem precisa ter entre 1 e 4096 caracteres.';
     case 'forbidden':
@@ -252,8 +252,24 @@ export function mediaStateText(media: TimelineItem['media']): string | null {
     case 'on_demand':
       return null;
     default:
-      return 'Mídia indisponível';
+      return 'Mídia indisponível – veja no celular';
   }
+}
+
+/**
+ * The button of a file that is not here yet (59-inbox-media-v2 criterion 4), or null when it cannot
+ * be asked for. The hint shows only after a failure.
+ */
+export function mediaFetchText(
+  media: TimelineItem['media'],
+): { button: string; hint: string | null } | null {
+  if (!media?.canFetch) return null;
+  return media.status === 'failed'
+    ? {
+        button: 'Tentar de novo',
+        hint: 'Não foi possível baixar. Deixe o WhatsApp aberto no celular e tente de novo.',
+      }
+    : { button: 'Baixar', hint: null };
 }
 
 /** Which upload kind a picked file goes as: an image, an audio file or a document (criterion 15). */
