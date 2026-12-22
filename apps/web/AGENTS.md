@@ -20,6 +20,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/special-card.tsx` - menus, codes, polls and contact cards in a bubble; rules in `lib/special.ts` (AD-081); `app/poll-dialog.tsx` - sending a poll, rules in `lib/poll.ts`
 - `app/sales/funnels.tsx` - the company's funnels: read, picked, remembered and managed (AD-082)
 - `app/sales/store/` - the company's online store; `app/sales/[id]/products.tsx` - its products on a deal; rules and texts in `lib/store.ts` (AD-088)
+- `app/sales/[id]/sale.tsx` and `terms.tsx` - a won deal in the store, its link, discount and shipping; texts in `lib/sale.ts` (AD-089)
 - `app/contacts/suggested-tags.tsx` - suggested tags and similar tags to join (AD-083); texts in `lib/crm.ts`
 - `lib/` - pure logic the tests reach: `client.ts`, `server.ts`, `shortcuts.ts`, and one module per
   area (`accounts.ts`, `crm.ts`, `sales.ts`, `bots.ts`, `ai.ts`, ...) with its texts, which take `tr` first;
