@@ -41,7 +41,7 @@ flowchart LR
 7. Model, web and store calls go only through `packages/ai` and its SSRF guard (AD-034, AD-038).
 
 Shared code: `packages/db` (schema and rules), `packages/shared` (queues, schemas), `packages/config`,
-`packages/bot-engine` (pure bot logic), `packages/ai`, `packages/store` (reads a company's online store and tells it the won deals and who bought, by the [store contract](store-contract.md), AD-088, AD-089, AD-092; checks and reads the orders it sends, AD-090). `packages/ui` holds shared React components of the panel (AD-054, AD-057: drawer, modal, sortable list, side panel, section nav, card); `packages/channel` is a placeholder.
+`packages/bot-engine` (pure bot logic), `packages/ai`, `packages/store` (reads a company's online store and tells it the won deals and who bought, by the [store contract](store-contract.md), AD-088, AD-089, AD-092; checks and reads the orders it sends, AD-090, and once a day those it did not, AD-093). `packages/ui` holds shared React components of the panel (AD-054, AD-057: drawer, modal, sortable list, side panel, section nav, card); `packages/channel` is a placeholder.
 Browser tests: `e2e` runs the built api and web against its own compose project (AD-031).
 
 ## Inbound message
@@ -201,6 +201,7 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `wa-photo-<numberId>`    | apps/api (photo of an opened contact, AD-080)                       | apps/wa-gateway (lock holder) |
 | `inbox-distribute`       | apps/worker (scheduler, every 10 s)                                 | apps/worker (concurrency 1)   |
 | `store-send`             | apps/worker (scheduler, every 10 s), apps/api (hint)                | apps/worker (concurrency 1)   |
+| `store-check`            | apps/worker (scheduler, every minute), apps/api (hint)              | apps/worker (concurrency 1)   |
 | `tag-similar`            | apps/worker (scheduler, once a day)                                 | apps/worker (concurrency 1)   |
 | `transcribe`             | apps/worker (stored audio), apps/api                                | apps/worker (2 per company)   |
 
@@ -250,6 +251,7 @@ erDiagram
   stores ||--o{ store_contacts : "was told about"
   stores ||--o{ store_orders : "tells its orders"
   contacts |o--o{ store_orders : bought
+  companies ||--o{ store_events : "sent to and came from its store"
   companies ||--o{ bot_agents : has
   bot_agents ||--o{ bot_runs : runs
   companies ||--o{ http_credentials : "keeps, encrypted"

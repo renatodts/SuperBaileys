@@ -937,6 +937,26 @@ export const stores = pgTable(
     /** The last position given to a change, and when the store last read them (72 door 2). */
     feedPosition: bigint('feed_position', { mode: 'number' }).notNull().default(0),
     feedReadAt: timestamp('feed_read_at', { withTimezone: true }),
+    /** The last message with a good signature (73-store-check criterion 8). */
+    heardAt: timestamp('heard_at', { withTimezone: true }),
+    /** Where the check of the orders goes on from; null = from the beginning. */
+    ordersPoint: text('orders_point'),
+    ordersDueAt: timestamp('orders_due_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Failures in a row. */
+    ordersAttempts: integer('orders_attempts').notNull().default(0),
+    /** The check that began and did not end well yet; kept while it fails. */
+    ordersRunId: uuid('orders_run_id'),
+    /** Null while it waits to be tried again. */
+    ordersRunSince: timestamp('orders_run_since', { withTimezone: true }),
+    ordersRunFound: integer('orders_run_found').notNull().default(0),
+    /** It reads from the beginning, which happens once a week (criterion 3a). */
+    ordersRunFull: boolean('orders_run_full').notNull().default(false),
+    ordersFullAt: timestamp('orders_full_at', { withTimezone: true }),
+    /** The last check that ended well, and how many orders it corrected. */
+    ordersCheckedAt: timestamp('orders_checked_at', { withTimezone: true }),
+    ordersFound: integer('orders_found').notNull().default(0),
+    /** Why the last try failed; null when it did not. */
+    ordersCode: text('orders_code'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1101,6 +1121,47 @@ export const storeOrders = pgTable(
     index('store_orders_contact_idx').on(t.contactId, t.orderedAt),
     index('store_orders_sale_idx').on(t.companyId, t.saleId),
     index('store_orders_company_idx').on(t.companyId, t.orderedAt),
+  ],
+);
+
+/**
+ * What went to a store and came from it, one row for each message (73-store-check, AD-093): ids, order
+ * numbers and codes only. `store_id` has no key, so writing one waits for nobody who holds the store.
+ */
+export const storeEvents = pgTable(
+  'store_events',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    storeId: uuid('store_id').notNull(),
+    /** `out` or `in`. */
+    direction: text('direction').notNull(),
+    /** The message, or what is counted together. */
+    key: text('key').notNull(),
+    type: text('type').notNull(),
+    /** The deal or contact; it may be gone. */
+    recordId: uuid('record_id'),
+    /** The order. */
+    number: bigint('number', { mode: 'number' }),
+    version: bigint('version', { mode: 'number' }),
+    /** `done`, `known` (nothing to change), `refused` (never again) or `failed`. */
+    result: text('result').notNull(),
+    code: text('code'),
+    field: text('field'),
+    /** An order that a check found, not a message. */
+    byCheck: boolean('by_check').notNull().default(false),
+    /** Attempts; of a check, the orders it corrected. */
+    count: integer('count').notNull().default(1),
+    firstAt: timestamp('first_at', { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+    at: timestamp('at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    uniqueIndex('store_events_key').on(t.storeId, t.direction, t.key),
+    index('store_events_company_idx').on(t.companyId, t.at, t.id),
+    index('store_events_at_idx').on(t.at),
   ],
 );
 

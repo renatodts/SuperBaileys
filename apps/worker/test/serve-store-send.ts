@@ -1,8 +1,9 @@
-// Only the queue of won deals, for the browser tests (70-store-sale-link): `e2e/run.mjs` starts it
+// Only the queues of the stores, for the browser tests (70-store-sale-link): `e2e/run.mjs` starts it
 // instead of the whole worker, whose other queues would change what the other specs look at.
 import { createDb, createSecretCipher, STORE_CIPHER_INFO } from '@superbaileys/db';
 import { parseSimHosts } from '@superbaileys/store';
 import { Redis } from 'ioredis';
+import { startStoreCheckWorker } from '../src/store-check.js';
 import { startStoreSendWorker } from '../src/store-send.js';
 import { redisRealtime } from '../src/wa.js';
 
@@ -13,15 +14,19 @@ const need = (name: string) => {
 };
 const redis = new Redis(need('REDIS_URL'), { maxRetriesPerRequest: null });
 const db = createDb(need('DATABASE_URL'));
-const worker = await startStoreSendWorker(db.db, {
+const options = {
   redis,
   realtime: redisRealtime(redis),
   cipher: createSecretCipher(need('APP_SECRET'), STORE_CIPHER_INFO),
-  store: { mode: 'test', simHosts: parseSimHosts(need('STORE_SIM_HOSTS')) },
-  onError: (storeId, err) => console.error(storeId, err),
-});
+  store: { mode: 'test' as const, simHosts: parseSimHosts(need('STORE_SIM_HOSTS')) },
+  onError: (storeId: string, err: unknown) => console.error(storeId, err),
+};
+const workers = [
+  await startStoreSendWorker(db.db, options),
+  await startStoreCheckWorker(db.db, options),
+];
 process.once('SIGTERM', async () => {
-  await worker.close();
+  await Promise.all(workers.map((w) => w.close()));
   await db.sql.end();
   redis.disconnect();
   process.exit(0);

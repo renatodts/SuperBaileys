@@ -1,11 +1,14 @@
 import { type HttpAnswer, type HttpFailure, sendHttp } from '@superbaileys/ai';
 import type { z } from 'zod';
 import {
+  type ListedOrder,
+  readListedOrder,
   STORE_CONTRACT,
   STORE_CURRENCY,
   type StoreInfo,
   type StoreProduct,
   storeInfoSchema,
+  storeOrdersSchema,
   storeProductsSchema,
   storeVersionSchema,
 } from './contract.js';
@@ -129,4 +132,24 @@ export async function readStore(store: StoreAccess, o: StoreClientOptions): Prom
   if (code) return { ok: false, code };
   if (!list.ok) return list;
   return { ok: true, info: info.data, products: list.data.products };
+}
+
+/**
+ * One page of the orders that changed after a point; no point is the beginning (73-store-check). `next`
+ * is null when the store has nothing more to say.
+ */
+export async function readOrders(
+  store: StoreAccess,
+  after: string | null,
+  o: StoreClientOptions,
+): Promise<
+  { ok: true; orders: ListedOrder[]; next: string | null } | { ok: false; code: StoreFailure }
+> {
+  const query = after === null ? '' : `?after=${encodeURIComponent(after)}`;
+  const got = await read(store, `/orders${query}`, storeOrdersSchema, o);
+  if (!got.ok) return got;
+  const { orders, next = null } = got.data;
+  // without a point to go on from, the same page would come again for ever
+  if (orders.length > 0 && next === null) return { ok: false, code: 'invalid_answer' };
+  return { ok: true, orders: orders.map((d) => readListedOrder(d, o.simHosts)), next };
 }

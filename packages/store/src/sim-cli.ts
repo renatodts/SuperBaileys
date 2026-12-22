@@ -26,6 +26,9 @@ console.log(
     ? `Orders are told to ${notify}: open a purchase link to pay it, or ${new URL('/comprar', sim.baseUrl)} to buy on the site`
     : 'Give the address of the store page after the port to have orders told to it',
 );
+console.log(
+  'Its orders are at /orders too: "Check now" of the store page brings the ones not told',
+);
 console.log('The api and the worker need STORE_MODE=test and STORE_SIM_HOSTS=127.0.0.1');
 
 /** How often it reads what changed here; a real store may take 10 minutes. */

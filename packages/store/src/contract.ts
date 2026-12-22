@@ -220,26 +220,49 @@ export function isLink(link: string, simHosts: readonly string[]): boolean {
   return url.protocol === 'https:' || (url.protocol === 'http:' && simHosts.includes(url.hostname));
 }
 
-/**
- * What a signed message of the store says; `field` names what makes it no order at all. An address that
- * the panel must not open is dropped.
- */
+/** An order as the store gives it; an address that the panel must not open is dropped. */
+function readOrder(
+  data: unknown,
+  simHosts: readonly string[],
+): { ok: true; order: StoreOrder } | { ok: false; field: string } {
+  const parsed = storeOrderSchema.safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, field: ['data', ...(parsed.error.issues[0]?.path ?? [])].join('.') };
+  }
+  const { panelUrl, tracking, ...rest } = parsed.data;
+  const safe = (url: string | null) => (url && isLink(url, simHosts) ? url : null);
+  return {
+    ok: true,
+    order: {
+      ...rest,
+      panelUrl: safe(panelUrl),
+      tracking: tracking && { ...tracking, url: safe(tracking.url) },
+    },
+  };
+}
+
+/** What a signed message of the store says; `field` names what makes it no order at all. */
 export function readOrderEvent(message: unknown, simHosts: readonly string[] = []): OrderEvent {
   const envelope = z.object({ type: z.string(), data: z.unknown().optional() }).safeParse(message);
   if (!envelope.success) return { ok: false, field: 'type' };
   if (envelope.data.type !== 'order.changed') return { ok: true, order: null };
-  const parsed = storeOrderSchema.safeParse(envelope.data.data);
-  if (parsed.success) {
-    const { panelUrl, tracking, ...rest } = parsed.data;
-    const safe = (url: string | null) => (url && isLink(url, simHosts) ? url : null);
-    return {
-      ok: true,
-      order: {
-        ...rest,
-        panelUrl: safe(panelUrl),
-        tracking: tracking && { ...tracking, url: safe(tracking.url) },
-      },
-    };
-  }
-  return { ok: false, field: ['data', ...(parsed.error.issues[0]?.path ?? [])].join('.') };
+  return readOrder(envelope.data.data, simHosts);
+}
+
+/** `GET /orders`: each order is read apart, so one that is no order never hides the others. */
+export const storeOrdersSchema = z.object({
+  orders: z.array(z.unknown()),
+  next: z.string().min(1).max(500).nullish(),
+});
+
+export type ListedOrder =
+  | { ok: true; order: StoreOrder }
+  /** `number` when it says which order it is. */
+  | { ok: false; field: string; number: number | null };
+
+export function readListedOrder(data: unknown, simHosts: readonly string[] = []): ListedOrder {
+  const read = readOrder(data, simHosts);
+  if (read.ok) return read;
+  const number = storeOrderSchema.shape.number.safeParse((data as { number?: unknown })?.number);
+  return { ...read, number: number.success ? number.data : null };
 }

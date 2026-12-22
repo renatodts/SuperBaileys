@@ -22,6 +22,7 @@ import {
   stores,
   users,
 } from '../src/schema.js';
+import { noteReceived } from '../src/store-events.js';
 import {
   linkOrder,
   listOrders,
@@ -295,7 +296,11 @@ describe('receiving', () => {
     expect(await status()).toEqual({ receivedAt: null, refused: null });
     await inX((tx) => noteStoreRefusal(tx, id.store, 'bad_signature'));
     expect((await status())?.refused?.code).toBe('bad_signature');
+    // an order that a check brought does not say that the messages work (73-store-check 8)
     await receive();
+    expect(await status()).toMatchObject({ receivedAt: null, refused: { code: 'bad_signature' } });
+    const of = { agencyId: id.agency, companyId: id.x, storeId: id.store };
+    await inX((tx) => noteReceived(tx, of, 'evt', { result: 'done' }));
     expect(await status()).toMatchObject({ receivedAt: expect.any(String), refused: null });
     await expect(status(agent)).rejects.toMatchObject({ status: 403 });
   });
