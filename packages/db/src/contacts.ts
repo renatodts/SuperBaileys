@@ -272,6 +272,8 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     customerName: customerName(c),
     phone: c.phone,
     onWhatsApp: !!(c.jid || c.lid),
+    /** `store`: an order of the store made it (71-store-orders criterion 19). */
+    source: c.source,
     /** Changes with the WhatsApp photo; null = none (61-crm-tools criterion 13). */
     photo: photoVersion(c),
     /** The phone is the number WhatsApp shows, so only its form can change (60 criterion 19). */

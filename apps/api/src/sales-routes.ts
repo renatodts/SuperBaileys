@@ -41,6 +41,8 @@ const filters = {
   mine: z.enum(['0', '1']).optional(),
   q: z.string().max(100).optional(),
   contact: uuid.optional(),
+  /** Won deals of the store (71-store-orders criterion 23). */
+  payment: z.enum(['unpaid', 'canceled']).optional(),
 };
 const boardQuery = z.object({
   companyId: uuid.optional(),
@@ -164,6 +166,7 @@ export function registerSalesRoutes(
             ownerId: q.mine === '1' ? auth.session.user.id : undefined,
             q: q.q,
             contact: q.contact,
+            payment: q.payment,
           }),
           q.pipelineId,
         ),
@@ -187,6 +190,7 @@ export function registerSalesRoutes(
             ownerId: q.mine === '1' ? auth.session.user.id : undefined,
             q: q.q,
             contact: q.contact,
+            payment: q.payment,
           }),
         ),
       );

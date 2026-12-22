@@ -107,3 +107,115 @@ export interface SaleWon {
 export type SaleEvent =
   | { type: 'sale.won'; data: SaleWon }
   | { type: 'sale.lost'; data: { id: string; version: number } };
+
+// ------------------------------------------------------------------ orders (71-store-orders)
+
+/** The words the panel has for an order; a store may send others. */
+export const ORDER_STATUSES = ['awaiting_payment', 'paid', 'expired', 'canceled'] as const;
+export const ORDER_STAGES = ['paid', 'preparing', 'sent', 'undelivered', 'delivered'] as const;
+
+/** One line of text that a database can hold, cut to `max`. */
+const line = (s: string, max: number) =>
+  s
+    .slice(0, max)
+    .replace(/[\p{Cc}\p{Cs}]+/gu, ' ')
+    .trim();
+/**
+ * A 400 is never repeated, so only what identifies an order may refuse it: any other odd field is empty
+ * or cut (71-store-orders criterion 7).
+ */
+const soft = (max: number) =>
+  z
+    .union([z.string(), z.number()])
+    .nullable()
+    .catch(null)
+    .transform((v) => (v === null ? null : line(`${v}`, max) || null));
+const softCents = z.number().int().min(0).max(CENTS_MAX).nullable().catch(null);
+const softTime = z.iso.datetime({ offset: true }).nullable().catch(null);
+
+const softObject = <T extends z.ZodRawShape>(shape: T) => z.object(shape).nullable().catch(null);
+
+export const storeOrderSchema = z.object({
+  number: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  version: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  test: z.boolean(),
+  status: z
+    .string()
+    .min(1)
+    .max(60)
+    .refine((s) => line(s, 60) === s),
+  createdAt: z.iso.datetime({ offset: true }),
+  saleId: soft(200),
+  contactId: soft(200),
+  /** Only while it is paid. */
+  stage: soft(60),
+  paidAt: softTime,
+  customer: z
+    .object({ name: soft(120), whatsapp: soft(40), email: soft(254) })
+    .catch({ name: null, whatsapp: null, email: null }),
+  items: z
+    .array(
+      z
+        .object({
+          name: soft(300),
+          variant: soft(300),
+          quantity: z.number().int().min(1).nullable().catch(null),
+          priceCents: softCents,
+        })
+        .nullable()
+        .catch(null),
+    )
+    .catch([])
+    .transform((list) => list.filter((i) => i !== null).slice(0, 200)),
+  itemsCents: softCents,
+  discountCents: softCents,
+  shippingCents: softCents,
+  totalCents: softCents,
+  payment: soft(60),
+  delivery: soft(60),
+  tracking: softObject({ carrier: soft(120), code: soft(120), url: soft(2000) }),
+  /** Paid, and the customer or the store gave up: it is being canceled. */
+  withdrawalAskedAt: softTime,
+  /** May be a part of the total. */
+  refund: softObject({ state: soft(60), cents: softCents }),
+  panelUrl: soft(2000),
+});
+export type StoreOrder = z.infer<typeof storeOrderSchema>;
+
+export type OrderEvent =
+  | { ok: true; order: StoreOrder }
+  /** Not about an order: accepted, and nothing to do. */
+  | { ok: true; order: null }
+  | { ok: false; field: string };
+
+/** `https`, or `http` of a simulated store: the panel opens it, and a customer may receive it. */
+export function isLink(link: string, simHosts: readonly string[]): boolean {
+  if (/[\s\p{C}]/u.test(link) || !URL.canParse(link)) return false;
+  const url = new URL(link);
+  if (url.username || url.password) return false;
+  return url.protocol === 'https:' || (url.protocol === 'http:' && simHosts.includes(url.hostname));
+}
+
+/**
+ * What a signed message of the store says; `field` names what makes it no order at all. An address that
+ * the panel must not open is dropped.
+ */
+export function readOrderEvent(message: unknown, simHosts: readonly string[] = []): OrderEvent {
+  const envelope = z.object({ type: z.string(), data: z.unknown().optional() }).safeParse(message);
+  if (!envelope.success) return { ok: false, field: 'type' };
+  if (envelope.data.type !== 'order.changed') return { ok: true, order: null };
+  const parsed = storeOrderSchema.safeParse(envelope.data.data);
+  if (parsed.success) {
+    const { panelUrl, tracking, ...rest } = parsed.data;
+    const safe = (url: string | null) => (url && isLink(url, simHosts) ? url : null);
+    return {
+      ok: true,
+      order: {
+        ...rest,
+        panelUrl: safe(panelUrl),
+        tracking: tracking && { ...tracking, url: safe(tracking.url) },
+      },
+    };
+  }
+  return { ok: false, field: ['data', ...(parsed.error.issues[0]?.path ?? [])].join('.') };
+}

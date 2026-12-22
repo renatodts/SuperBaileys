@@ -51,6 +51,32 @@ describe('web -> api proxy (door 5, AD-017)', () => {
     expect(res.headers.get('x-internal')).toBeNull();
   });
 
+  it("passes a store's signature on its own address only (71-store-orders)", async () => {
+    const seen: { headers: Headers; body: string }[] = [];
+    const fake = (async (_url: URL, init: RequestInit) => {
+      const body = Buffer.from(init.body as ArrayBuffer).toString();
+      seen.push({ headers: new Headers(init.headers), body });
+      return new Response('{}');
+    }) as unknown as typeof fetch;
+    const body = '{ "a": "é" }';
+    for (const path of [
+      ['stores', 's1', 'events'],
+      ['stores', 's1', 'test'],
+    ]) {
+      const headers = {
+        'webhook-id': 'evt',
+        'webhook-timestamp': '1',
+        'webhook-signature': 'v1,x v1,y',
+        cookie: 'sb_session=t',
+      };
+      const req = new Request('http://panel.example/api/x', { method: 'POST', headers, body });
+      await forward(req, path, 'http://api:3001', fake);
+    }
+    expect(seen.map((s) => s.headers.get('webhook-signature'))).toEqual(['v1,x v1,y', null]);
+    expect(seen.map((s) => s.headers.get('cookie'))).toEqual([null, 'sb_session=t']);
+    expect(seen[0]?.body).toBe(body);
+  });
+
   it('sends the browser host without port as x-forwarded-host (06-white-label criterion 25)', async () => {
     const seen: Headers[] = [];
     const fake = (async (_url: URL, init: RequestInit) => {

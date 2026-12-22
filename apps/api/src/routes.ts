@@ -102,6 +102,7 @@ import { registerHttpRoutes } from './http-routes.js';
 import { registerInboxToolsRoutes } from './inbox-tools-routes.js';
 import { registerKbRoutes } from './kb-routes.js';
 import { type MediaDeps, registerMediaRoutes } from './media-routes.js';
+import { registerOrderRoutes } from './order-routes.js';
 import type { PdfOptions } from './pdf-text.js';
 import { registerQueueRoutes } from './queue-routes.js';
 import type { RealtimeHub } from './realtime.js';
@@ -971,6 +972,17 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       redis,
       hint,
       queuePrefix: deps.queuePrefix,
+      ...deps.store,
+    });
+    registerOrderRoutes(app, {
+      authed,
+      scoped,
+      idParam,
+      publish,
+      redis,
+      hint,
+      db,
+      log: app.log,
       ...deps.store,
     });
   }
