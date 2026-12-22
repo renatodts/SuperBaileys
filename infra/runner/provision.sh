@@ -52,7 +52,7 @@ HOOK
   echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/bin/runner-job-started.sh" > "$home/.env"
   chown runner:runner "$home/.env"
 else
-  # No root for deploy jobs: they hold the Coolify token.
+  # deploy.sh needs no root.
   rm -f /etc/sudoers.d/*
   gpasswd -d runner sudo > /dev/null 2>&1 || true
 fi

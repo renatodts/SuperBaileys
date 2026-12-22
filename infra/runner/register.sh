@@ -7,6 +7,14 @@ repo=${1:-renatodts/SuperBaileys}
 token=$(gh api -X POST "repos/$repo/actions/runners/registration-token" --jq .token)
 for role in ci deploy; do
   machine=sb-$role
+  # GitHub forgets a runner that was offline for 14 days: clear the old registration, or it never connects.
+  known=$(gh api "repos/$repo/actions/runners" --jq ".runners[] | select(.name == \"$machine\") | .name")
+  if [ -z "$known" ]; then
+    orb -m "$machine" -u root bash -c '
+      cd /home/runner/actions-runner
+      [ ! -f .service ] || { ./svc.sh stop; ./svc.sh uninstall; }
+      rm -f .runner .credentials .credentials_rsaparams' > /dev/null
+  fi
   # The token goes through stdin, so it is not in the process list of the Mac.
   printf '%s\n' "$token" | orb -m "$machine" -u runner bash -c '
     set -euo pipefail
@@ -18,7 +26,13 @@ for role in ci deploy; do
     cd /home/runner/actions-runner
     [ -f .service ] || ./svc.sh install runner
     ./svc.sh start' > /dev/null
-  echo "$machine registered and running"
+  for _ in $(seq 30); do
+    status=$(gh api "repos/$repo/actions/runners" --jq ".runners[] | select(.name == \"$machine\") | .status")
+    [ "$status" = online ] && break
+    sleep 1
+  done
+  [ "$status" = online ] || { echo "$machine is registered but not online" >&2; exit 1; }
+  echo "$machine registered and online"
 done
 orb config set app.start_at_login true
 echo "done"
