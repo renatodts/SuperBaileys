@@ -893,9 +893,6 @@
 }
 
 /* Own domain in Settings > Brand and domain (52-agency-domains) */
-.domain-card {
-  margin-top: 24px;
-}
 .domain-line {
   display: flex;
   flex-wrap: wrap;

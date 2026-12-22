@@ -2,8 +2,10 @@
 
 **Approved**: the screens by Renato himself, 2026-12-22 20:47 UTC ("It is PERFECT! Now you understood the soul of the business", translated). The plan's details: approved by proxy under Renato's standing authorization of 2026-12-20 (product-owner sub-agent), with nine conditions, all written into the criteria below
 **Break the plan:** one round - critical: 1, high: 6; all settled below. Critical: an invitation of a master had no way to be cancelled (12). High: the inventory of actions was promised and missing (section Inventory); a reload could go back to another company (6); People could open on an archived company, and finding where somebody works became guesswork (8, "All companies"); a master who drops their own role stayed on a dead page (8); the brand's preview and reset on two requests (15)
-**Review:** pending
-**Fix pass:** pending
+**Side effects check:** every row below walked against the diff; the api gained one read-only field (`inherited.logoUrl` of the branding settings, for the preview).
+**Docs check:** user guide, self-hosting guide, architecture, decisions index, STATE, ui-guidelines and the `AGENTS.md` of web and e2e updated; README does not name these pages; `pnpm docs:check` passes.
+**Review:** at 49e9e4e, approved with fixes - high 1, medium 6, low 4; `review.md`.
+**Fix pass:** all eleven fixed. 1: the row no longer shrinks when pressed, with a test on the row. 2: a failed list says so and tries again. 3: categories change without a page load and the one-time link stays. 4: no company outside the categories of a company. 5: an "Add" button. 6: names with the e-mail. 7: the api sends the agency's logo address. 8: the address has the tab and the company from the start, and the menu carries the company. 9: the panel closes with who leaves the list. 10: focus goes to the way back and to the row. 11: tests of masters, of a failed list and of the kept link; the reset's partial failure and the drag stay without one.
 
 ## Problem
 

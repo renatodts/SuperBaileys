@@ -30,7 +30,10 @@ test('a master sets the brand of a company, and its invitation carries it (crite
   const name = `Loja ${info.project.name}`;
   await appName(page).fill(name);
   await page.getByRole('textbox', { name: 'Cor principal' }).fill('#7a1fa2');
+  // saving opens the page again
+  const again = page.waitForEvent('load');
   await page.getByRole('button', { name: 'Salvar' }).click();
+  await again;
 
   // it comes back to the same company; the master's own panel keeps the agency's brand
   await page.waitForURL(/tab=brand&company=/);

@@ -176,7 +176,7 @@ test.describe('phone', () => {
     const who = await page.locator('header.topbar a.who').boundingBox();
     if (!who) throw new Error('no avatar');
     await page.touchscreen.tap(who.x + who.width / 2, who.y + who.height / 2);
-    await expect(page).toHaveURL(/\/settings\/profile$/);
+    await expect(page).toHaveURL(/\/settings\/profile(\?|$)/);
   });
 });
 

@@ -12,14 +12,9 @@ import { useT } from '../i18n';
 import { OnceLink, Tabs } from '../ui';
 import { Brand, Domain } from './brand';
 import { Companies } from './companies';
+import { type OneTimeLink, useHeldLink } from './link-holder';
 import { SettingsDrawer, SettingsMenu } from './menu';
-import {
-  type Company,
-  InCompany,
-  type OneTimeLink,
-  SettingsContext,
-  type SettingsView,
-} from './parts';
+import { type Company, InCompany, SettingsContext, type SettingsView } from './parts';
 import { Invitations, Masters, Team } from './people';
 import { Accounts, Agencies } from './platform';
 import { PlatformAi } from './platform-ai';
@@ -78,17 +73,19 @@ export function Settings({
   // the page's guard already checked it
   const section = sections.find((s) => s.id === sectionId) ?? sections[0];
   const [tab, setTab] = useState(firstTab);
-  const [link, setLink] = useState<OneTimeLink | null>(null);
+  const [link, setLink] = useHeldLink();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const top = useRef<HTMLDivElement>(null);
 
   // People and Agency know every company and where a one-time link also opens
   const [companies, setCompanies] = useState<Company[] | null>(null);
+  const [companiesFailed, setCompaniesFailed] = useState(false);
   const [agencyDomain, setAgencyDomain] = useState<string | null>(null);
   const reads = sectionId === 'people' || sectionId === 'agency';
   const reloadCompanies = useCallback(async () => {
     const r = await api<Company[]>('/account/companies').catch(() => null);
     if (r) setCompanies(r);
+    setCompaniesFailed(!r);
   }, []);
   useEffect(() => {
     if (reads) void reloadCompanies();
@@ -120,28 +117,34 @@ export function Settings({
   const options = [...managed, ...(showsExtra ? [extra] : [])];
 
   /** The address follows what is open, so a reload or a shared link opens the same place. */
-  const remember = (t: string, company: string) => {
-    const q = new URLSearchParams({ tab: t, ...(section?.company && company ? { company } : {}) });
+  const settled = !section?.company || place !== '';
+  useEffect(() => {
+    if (!settled) return;
+    const q = new URLSearchParams({ tab, ...(place ? { company: place } : {}) });
     window.history.replaceState(null, '', `/settings/${sectionId}?${q}`);
-  };
+  }, [settled, sectionId, tab, place]);
 
-  const showLink = useCallback((l: OneTimeLink) => {
-    setLink(l);
-    top.current?.scrollIntoView({ block: 'end' });
-  }, []);
-  const companyId = isExtra ? null : chosen;
+  const showLink = useCallback(
+    (l: OneTimeLink) => {
+      setLink(l);
+      top.current?.scrollIntoView({ block: 'end' });
+    },
+    [setLink],
+  );
+  const companyId = !section?.company || isExtra ? null : chosen;
   const view: SettingsView = useMemo(
     () => ({
       me,
       setMe: setEdited,
       companyId,
       companies,
+      companiesFailed,
       reloadCompanies,
       agencyDomain,
       showLink,
       slot,
     }),
-    [me, companyId, companies, reloadCompanies, agencyDomain, showLink, slot],
+    [me, companyId, companies, companiesFailed, reloadCompanies, agencyDomain, showLink, slot],
   );
 
   if (!section) return null;
@@ -153,9 +156,9 @@ export function Settings({
       <div className="app">
         <TopBar me={me} current={alone ? 'profile' : 'settings'} />
         <main className={`page settings${alone ? ' settings-alone' : ''}`}>
-          {!alone && <SettingsMenu sections={sections} current={section.id} />}
+          {!alone && <SettingsMenu sections={sections} current={section.id} company={companyId} />}
           <div className="settings-body">
-            {!alone && <SettingsDrawer sections={sections} current={section} />}
+            {!alone && <SettingsDrawer sections={sections} current={section} company={companyId} />}
             <div className="settings-head" ref={top}>
               <h1>{section.label}</h1>
               {section.company && options.length > 1 && (
@@ -167,7 +170,6 @@ export function Settings({
                       const id = e.target.value;
                       setOnExtra(id === extra?.id);
                       if (id !== extra?.id) setChosen(id);
-                      remember(tab, id);
                     }}
                   >
                     {options.map((o) => (
@@ -180,14 +182,7 @@ export function Settings({
               )}
             </div>
             <div className="settings-tabs">
-              <Tabs
-                tabs={section.tabs}
-                value={tab}
-                onChange={(t) => {
-                  setTab(t);
-                  remember(t, place);
-                }}
-              />
+              <Tabs tabs={section.tabs} value={tab} onChange={setTab} />
               <div className="settings-action" ref={setSlot} />
             </div>
             {link && (

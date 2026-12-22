@@ -135,7 +135,7 @@ test('an admin creates a skill in Bots › Skills and deletes it (20-22, 35)', a
 test('the super-admin opens Platform › AI (28, 35)', async ({ page }) => {
   await login(page, E2E_SUPER_EMAIL);
   await page.goto('/settings/platform?tab=ai');
-  const back = page.getByRole('main').getByRole('button', { name: 'IA', exact: true }).last();
+  const back = page.getByRole('button', { name: 'Voltar para IA' });
   await page.getByRole('button', { name: 'Abrir Ferramentas padrão' }).click();
   const defaults = page.getByRole('region', { name: 'Ferramentas padrão' });
   for (const label of ['Data e hora', 'Calculadora', 'Ler página', 'Busca na web']) {

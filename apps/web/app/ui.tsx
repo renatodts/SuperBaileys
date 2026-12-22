@@ -136,6 +136,7 @@ export function ConfirmDialog({
 /** A button that asks first. */
 export function ConfirmButton({
   className,
+  name,
   ...ask
 }: {
   label: string;
@@ -143,11 +144,13 @@ export function ConfirmButton({
   confirmLabel?: string;
   onConfirm: () => Promise<void> | void;
   className?: string;
+  /** What a screen reader says, when the label alone does not tell which item it is of. */
+  name?: string;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className={className} onClick={() => setOpen(true)}>
+      <button type="button" aria-label={name} className={className} onClick={() => setOpen(true)}>
         {ask.label}
       </button>
       {open && <ConfirmDialog {...ask} onClose={() => setOpen(false)} />}

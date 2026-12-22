@@ -5,7 +5,7 @@ Manage WhatsApp conversations, contacts, sales and optional automation for yours
 | Section                                                                             | What                                             |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------ |
 | [Shared inbox](#shared-inbox)                                                       | Direct messages, groups, files and private notes |
-| [Settings](#settings) | the categories of Settings and who sees each one |
+| [Settings](#settings)                                                               | the categories of Settings and who sees each one |
 | [Brand and domain of a company](#brand-and-domain-of-a-company)                     | Name, colour, logo and address of the panel      |
 | [CRM and sales](#crm-and-sales)                                                     | Contact details and deals                        |
 | [Bots and AI agents](#bots-and-ai-agents)                                           | Flows, handoffs, tools and transcription         |
