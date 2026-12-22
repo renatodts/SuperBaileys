@@ -395,7 +395,7 @@ export function waitingStep(
 /** A one-line preview of a block's content. */
 export function previewOf(
   step: Step,
-  names: { agents: Names; flows: Names; tags: Names; stages: Names },
+  names: { agents: Names; flows: Names; tags: Names; stages: Names; pipelines: Names },
 ): string {
   const cut = (s: string) => {
     const t = s.replace(/\s+/g, ' ').trim();
@@ -420,7 +420,7 @@ export function previewOf(
     case 'http':
       return siteOf(step.url) ? cut(`${step.method} ${siteOf(step.url)}`) : '';
     case 'deal':
-      return cut(dealPreview(step, names.stages));
+      return cut(dealPreview(step, names.stages, names.pipelines));
   }
 }
 
