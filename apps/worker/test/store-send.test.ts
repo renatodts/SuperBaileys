@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   createDb,
   createSecretCipher,
@@ -488,6 +488,70 @@ describe('the contacts who bought (72-store-contacts S3)', () => {
     });
     await sweep();
     expect(sim.contacts.get(c)).toMatchObject({ deleted: true, version: 2, name: null });
+  });
+});
+
+describe('what became of the messages a store asked for (78-store-messages 8)', () => {
+  const requestId = '00000000-0000-4000-8000-000000000001';
+  /** One that already ended, with nobody told. */
+  const ended = (over: Partial<typeof schema.storeMessages.$inferInsert> = {}) =>
+    asOwner(async (tx) => {
+      await tx.insert(schema.storeMessages).values({
+        agencyId: id.agency,
+        companyId: id.x,
+        storeId,
+        requestId,
+        chatMessageId: randomUUID(),
+        purpose: 'other',
+        requestedBy: 'Bia',
+        status: 'failed',
+        error: 'expired',
+        version: 2,
+        nextAt: new Date(0),
+        expiresAt: new Date(),
+        ...over,
+      });
+    });
+  const tell = (since: Date | null) =>
+    asOwner((tx) =>
+      tx
+        .update(schema.stores)
+        .set({ tellMessagesSince: since })
+        .where(eq(schema.stores.id, storeId)),
+    );
+  const again = () => asOwner((tx) => tx.update(schema.storeMessages).set({ nextAt: new Date(0) }));
+
+  it('is told once, only with the switch on, also while won deals are not sent', async () => {
+    await inAgency((tx) => endSending(tx, admin, storeId));
+    await ended();
+    expect((await sweep()).sent).toBe(0);
+    await tell(new Date(Date.now() - 60_000));
+    expect(await sweep()).toEqual({ sent: 1, refused: 0, failed: 0 });
+    expect(sim.messages.get(requestId)).toEqual({ status: 'failed', error: 'expired' });
+    await again();
+    expect((await sweep()).sent).toBe(0);
+    const { items } = await inAgency((tx) => listStoreEvents(tx, admin, id.x));
+    expect(items[0]).toMatchObject({ type: 'message.changed', direction: 'out', result: 'done' });
+  });
+
+  it('is tried again when the store fails, and can be asked for by hand', async () => {
+    await tell(new Date(Date.now() - 60_000));
+    await ended();
+    sim.state.fault = 500;
+    await sweep();
+    sim.state.fault = 'none';
+    await free();
+    await again();
+    expect((await sweep()).sent).toBe(1);
+    expect(sim.messages.size).toBe(1);
+  });
+
+  it('too many of them do not make the store wait', async () => {
+    await tell(new Date(Date.now() - 60_000));
+    await ended();
+    sim.state.messageFault = 429;
+    expect((await sweep()).failed).toBe(1);
+    expect((await storeRow())?.holdUntil).toBeNull();
   });
 });
 

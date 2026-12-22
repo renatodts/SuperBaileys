@@ -4,11 +4,17 @@ import { audit } from './accounts.js';
 import type { AiActor } from './ai.js';
 import type { Db, Tx } from './client.js';
 import { assertMember } from './contacts.js';
-import { parseFieldValue } from './field-values.js';
 import { type Actor, InboxError, type InboxTenant } from './inbox.js';
-import { contactsByWaIds, movedTo } from './merged.js';
-import { normalizePhone, phoneVariants } from './phone.js';
-import { contacts, customFields, deals, storeOrders, stores } from './schema.js';
+import { phoneVariants } from './phone.js';
+import { contacts, deals, storeOrders, stores } from './schema.js';
+import {
+  contactById,
+  contactByPhone,
+  contactsByEmail,
+  createBuyer,
+  lockContacts,
+  storePhone,
+} from './store-people.js';
 import { openReceiveSecret } from './stores.js';
 import type { AuthCipher } from './wa-crypto.js';
 
@@ -155,9 +161,6 @@ export async function receiveOrder(
   };
 }
 
-const lockContacts = (tx: Tx, companyId: string) =>
-  tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${companyId}`}))`);
-
 async function dealIdOf(tx: Tx, companyId: string, saleId: string | null) {
   if (!saleId || !UUID.test(saleId)) return null;
   const [d] = await tx
@@ -193,25 +196,17 @@ async function contactFor(
   if (before.via || order.contactId) return before;
   // a check reads years of orders: whoever was deleted here since then stays deleted
   if (byCheck && (await buyerWasDeleted(tx, s, order))) return before;
-  const created = await createBuyer(tx, s, order);
+  const phone = buyerPhone(order);
+  // nobody is made without a phone that WhatsApp could have
+  const created = phone && (await createBuyer(tx, s, { ...order.customer, phone }));
   return created ? { contactId: created, via: 'created' } : before;
 }
 
 /** The first match wins (criterion 10). The caller holds the contacts. */
 async function knownContact(tx: Tx, s: StoreRow, order: StoreOrder): Promise<Link | null> {
   const { companyId } = s;
-  const inCompany = async (id: string) => {
-    const [c] = await tx
-      .select({ id: contacts.id })
-      .from(contacts)
-      .where(and(eq(contacts.id, id), eq(contacts.companyId, companyId)));
-    return c?.id ?? null;
-  };
-  if (order.contactId && UUID.test(order.contactId)) {
-    const to = (await movedTo(tx, 'contact', order.contactId))?.movedTo ?? order.contactId;
-    const contactId = await inCompany(to);
-    if (contactId) return { contactId, via: 'contact' };
-  }
+  const named = await contactById(tx, companyId, order.contactId);
+  if (named) return { contactId: named, via: 'contact' };
   if (order.saleId && UUID.test(order.saleId)) {
     const [d] = await tx
       .select({ contactId: deals.contactId })
@@ -224,50 +219,12 @@ async function knownContact(tx: Tx, s: StoreRow, order: StoreOrder): Promise<Lin
     const contactId = await contactByPhone(tx, companyId, phone);
     if (contactId) return { contactId, via: 'phone' };
   }
-  const { email } = order.customer;
-  if (email && s.emailField) {
-    const rows = await tx
-      .select({ id: contacts.id })
-      .from(contacts)
-      .where(
-        and(
-          eq(contacts.companyId, companyId),
-          sql`lower(${contacts.customFields} ->> ${s.emailField}) = lower(${email})`,
-        ),
-      )
-      .limit(2);
-    // two people may share an address: neither is chosen
-    if (rows.length === 1 && rows[0]) return { contactId: rows[0].id, via: 'email' };
-  }
-  return null;
+  // two people may share an address: neither is chosen
+  const [one, two] = await contactsByEmail(tx, s, order.customer.email);
+  return one && !two ? { contactId: one, via: 'email' } : null;
 }
 
-/** Its digits carry the country code, so a foreign number is never read as a Brazilian one. */
-const buyerPhone = (order: StoreOrder) =>
-  normalizePhone(`+${(order.customer.whatsapp ?? '').replace(/\D/g, '')}`);
-
-async function contactByPhone(tx: Tx, companyId: string, phone: string): Promise<string | null> {
-  const phones = phoneVariants(phone);
-  const jids = phones.map((p) => `${p}@s.whatsapp.net`);
-  const rows = await tx
-    .select()
-    .from(contacts)
-    .where(
-      and(
-        eq(contacts.companyId, companyId),
-        or(inArray(contacts.phone, phones), inArray(contacts.jid, jids)),
-      ),
-    );
-  const merged = (await contactsByWaIds(tx, companyId, jids)).map((m) => m.contact);
-  const onWhatsApp = (c: { jid: string | null; lid: string | null }) => (c.jid || c.lid ? 0 : 1);
-  const [first] = [...rows, ...merged].sort(
-    (a, b) =>
-      onWhatsApp(a) - onWhatsApp(b) ||
-      a.createdAt.getTime() - b.createdAt.getTime() ||
-      a.id.localeCompare(b.id),
-  );
-  return first?.id ?? null;
-}
+const buyerPhone = (order: StoreOrder) => storePhone(order.customer.whatsapp);
 
 /**
  * Another order of the same buyer has no contact. An order whose buyer has a phone always gets one, so
@@ -303,50 +260,6 @@ async function buyerWasDeleted(tx: Tx, s: StoreRow, order: StoreOrder): Promise<
     )
     .limit(1);
   return !!r;
-}
-
-/** A buyer nobody knew (criterion 11); null without a phone that WhatsApp could have. */
-async function createBuyer(tx: Tx, s: StoreRow, order: StoreOrder): Promise<string | null> {
-  const phone = buyerPhone(order);
-  if (!phone) return null;
-  const of = { agencyId: s.agencyId, companyId: s.companyId };
-  const [c] = await tx
-    .insert(contacts)
-    .values({
-      ...of,
-      name: order.customer.name,
-      phone,
-      source: 'store',
-      customFields: await emailFields(tx, s, order.customer.email),
-    })
-    .returning({ id: contacts.id });
-  if (!c) throw new Error('contact insert returned nothing');
-  await audit(
-    tx,
-    { id: null, name: storeLabel(s) },
-    {
-      ...of,
-      action: 'contact.create',
-      targetType: 'contact',
-      targetId: c.id,
-      detail: { source: 'store' },
-    },
-  );
-  return c.id;
-}
-
-const storeLabel = (s: StoreRow) => s.storeName ?? new URL(s.baseUrl).hostname;
-
-/** The buyer's e-mail in the field the company chose, when it is still there and takes it. */
-async function emailFields(tx: Tx, s: StoreRow, email: string | null) {
-  if (!email || !s.emailField) return {};
-  const [field] = await tx
-    .select({ type: customFields.type })
-    .from(customFields)
-    .where(and(eq(customFields.companyId, s.companyId), eq(customFields.key, s.emailField)));
-  if (field?.type !== 'email') return {};
-  const parsed = parseFieldValue({ type: 'email', options: [] }, email);
-  return parsed.ok && parsed.value !== null ? { [s.emailField]: parsed.value } : {};
 }
 
 // ------------------------------------------------------------------ reading

@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import type { StoreInfo, StoreProduct } from './contract.js';
 import { verifyMessage } from './sale.js';
 import { applyContactEvent, readFeed, type SimContact } from './sim-contacts.js';
-import { newOrder, orderOfSale, type SimOrder, sendOrder } from './sim-orders.js';
+import { newMessage, newOrder, orderOfSale, type SimOrder, sendOrder } from './sim-orders.js';
 import {
   applySaleEvent,
   EVENT_BODY_MAX,
@@ -13,7 +13,7 @@ import {
 } from './sim-sales.js';
 
 export { SIM_FEED_KEY, type SimContact } from './sim-contacts.js';
-export { SIM_RECEIVE_SECRET, type SimOrder, sendOrder } from './sim-orders.js';
+export { newMessage, SIM_RECEIVE_SECRET, type SimOrder, sendOrder } from './sim-orders.js';
 
 // A simulated store (69-store-products criterion 1): it answers the store contract, so tests and
 // development never wait for a real store. `state` changes it while it runs.
@@ -35,6 +35,8 @@ export interface SimState {
   fault: 'none' | 'silent' | 'garbage' | 'redirect' | number;
   /** The same, for the events of one sale or contact only, by its id. */
   saleFaults: Record<string, 'silent' | 'garbage' | number>;
+  /** The same, for what became of the messages it asked for. */
+  messageFault: number | null;
   /** Waits this long before each answer. */
   delayMs: number;
 }
@@ -95,6 +97,7 @@ export const simState = (): SimState => ({
   products: simProducts(),
   fault: 'none',
   saleFaults: {},
+  messageFault: null,
   delayMs: 0,
 });
 
@@ -108,6 +111,8 @@ export interface SimStore {
   events: SimEvent[];
   sales: Map<string, SimSale>;
   contacts: Map<string, SimContact>;
+  /** What became of each message it asked for, by `requestId`. */
+  messages: Map<string, { status: string; error?: string }>;
   /** Where the store's own reading of the changes stopped. */
   after: string | null;
   /** Reads what changed since then, and applies it; how many entries there were. */
@@ -137,8 +142,8 @@ async function bodyOf(req: IncomingMessage): Promise<string | null> {
 }
 
 /**
- * `notify` is where orders are told, for development: opening a sale's link pays it, and `/comprar` buys
- * on the site.
+ * `notify` is where orders are told, for development: opening a sale's link pays it, `/comprar` buys
+ * on the site and `/mensagem` asks for a WhatsApp message.
  */
 export async function startSimStore(
   o: { port?: number; notify?: string | undefined } = {},
@@ -150,6 +155,7 @@ export async function startSimStore(
     events: [],
     sales: new Map(),
     contacts: new Map(),
+    messages: new Map(),
     after: null,
     async readChanges(address, key) {
       let n = 0;
@@ -188,10 +194,22 @@ export async function startSimStore(
       sim.events.length = 0;
       sim.sales.clear();
       sim.contacts.clear();
+      sim.messages.clear();
       sim.after = null;
       sim.orders.clear();
       sim.changed.clear();
     },
+  };
+  /** `sent` wins over `failed`, in whatever order they come. */
+  const applyMessage = (d: { requestId?: unknown; status?: unknown; error?: string }) => {
+    if (typeof d?.requestId !== 'string')
+      return [400, { error: 'invalid', field: 'data.requestId' }];
+    if (d.status !== 'sent' && d.status !== 'failed') {
+      return [400, { error: 'invalid', field: 'data.status' }];
+    }
+    if (sim.messages.get(d.requestId)?.status === 'sent') return [200, { applied: false }];
+    sim.messages.set(d.requestId, { status: d.status, ...(d.error ? { error: d.error } : {}) });
+    return [200, { applied: true }];
   };
   const apply = (event: SimEvent, s: Pick<SimState, 'info' | 'products'>, at: string) =>
     event.type?.startsWith('contact.')
@@ -254,6 +272,11 @@ export async function startSimStore(
       const event = { ...JSON.parse(body), messageId: header('webhook-id') } as SimEvent;
       sim.events.push(event);
       const wrong = saleFaults[event.data?.id];
+      if (event.type === 'message.changed') {
+        if (sim.state.messageFault) return send(sim.state.messageFault, { error: 'simulated' });
+        const [status, answer] = applyMessage(event.data as unknown as { requestId?: unknown });
+        return send(status as number, answer);
+      }
       if (wrong === 'silent') return;
       if (wrong === 'garbage') return send(200, '<html>not json</html>');
       if (typeof wrong === 'number') return send(wrong, { error: 'simulated' });
@@ -265,6 +288,14 @@ export async function startSimStore(
       if (id && !sim.sales.has(id)) return send(404, { error: 'not_found' });
       const order = id ? sim.pay(id) : sim.order({ status: 'paid', stage: 'paid' });
       return send(200, { paid: order.number, told: await sendOrder(o.notify, order) });
+    }
+    if (o.notify && req.method === 'GET' && path === '/mensagem') {
+      // `?para=<number>&texto=<text>`: what a click in the store's panel asks
+      const q = new URL(req.url ?? '', origin).searchParams;
+      const contact = { id: null, name: q.get('nome'), whatsapp: q.get('para') };
+      const message = newMessage({ contact, ...(q.get('texto') ? { text: q.get('texto') } : {}) });
+      const answer = await sendOrder(o.notify, message, { type: 'message.requested' });
+      return send(200, { requestId: message.requestId, answer });
     }
     if (req.headers.authorization !== `Bearer ${readKey}`) {
       return send(401, { error: 'unauthorized' });

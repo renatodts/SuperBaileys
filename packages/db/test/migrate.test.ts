@@ -93,6 +93,7 @@ describe('runMigrations (criterion 8)', () => {
       'stages',
       'store_contacts',
       'store_events',
+      'store_messages',
       'store_orders',
       'stores',
       'tag_merge_suggestions',
