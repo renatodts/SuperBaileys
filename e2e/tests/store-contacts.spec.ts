@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import {
   SIM_FEED_KEY,
   SIM_READ_KEY,
@@ -42,8 +42,8 @@ test('who bought is in the store, and the store catches up (72-store-contacts)',
   const project = test.info().project.name;
   const contactId = s.buyers[project];
   if (!contactId) throw new Error('no contact seeded');
-  const shot = (p: Page, name: string) =>
-    p.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true });
+  const shot = (region: Locator, name: string) =>
+    region.screenshot({ path: test.info().outputPath(`${name}.png`) });
   const login = await page.request.post('/api/auth/login', {
     headers: CSRF,
     data: { email: E2E_EMAIL, password: E2E_PASSWORD },
@@ -106,7 +106,7 @@ test('who bought is in the store, and the store catches up (72-store-contacts)',
     const link = card.getByRole('link', { name: `${name} Recusada` });
     await expect(link).toHaveAttribute('href', `/contacts/${contactId}`);
     await fits(page);
-    await shot(page, 'refused');
+    await shot(card, 'refused');
     sim.state.saleFaults = {};
 
     // the store reads what it missed with the key saved here (16, 19, 20)
@@ -130,7 +130,7 @@ test('who bought is in the store, and the store catches up (72-store-contacts)',
       english.getByRole('switch', { name: 'Send sales and contacts to the store' }),
     ).toBeChecked();
     await fits(english);
-    await shot(english, 'english');
+    await shot(contacts, 'english');
     await other.close();
   } finally {
     await call('POST', `/stores/${storeId}/active`, { active: false });
