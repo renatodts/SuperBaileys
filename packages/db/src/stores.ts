@@ -323,7 +323,9 @@ export async function updateStore(
       ...Object.fromEntries(cleared.map((key) => [key, null])),
       ...(addressChanged ? { active: false, ...(await stopSending(tx, id)) } : {}),
       // after the lock: a sale that began in the other store is always older than this
-      ...(moved ? { siteSince: sql`clock_timestamp()`, limits: null } : {}),
+      ...(moved
+        ? { siteSince: sql`clock_timestamp()`, limits: null, panelHeard: null, panelOrigin: null }
+        : {}),
       ...NO_HOLD,
       ...(addressChanged ? NEW_ADDRESS : {}),
       ...(addressChanged || typed.readKey ? CHECK_NOW : {}),

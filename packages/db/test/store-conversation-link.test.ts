@@ -114,4 +114,10 @@ it('waits for the next sweep while many contacts are being changed', async () =>
     expect(await f.inX((t) => applyPanel(t, f.id.store, f.id.x))).toBe(false);
   });
   expect((await store()).panelOrigin).toBeNull();
+  // and a call never waits for who holds the store
+  await f.asOwner(async (tx) => {
+    await tx.select().from(stores).for('update');
+    await f.inX((t) => hearPanel(t, f.id.store, 'https://new.example', 'message'));
+  });
+  expect((await store()).panelHeard).toBe(PANEL);
 });

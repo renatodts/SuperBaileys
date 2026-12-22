@@ -19,7 +19,9 @@ the right one first, as with every link of the panel.
 
 **Docs check:** store contract, user guide, decisions, STATE, AGENTS of db, web, e2e
 
-**Review:** pending
+**Review:** sent at efc7bd0
+
+**Fix pass:** done, all three findings (see `review.md`)
 
 ## Problem
 
