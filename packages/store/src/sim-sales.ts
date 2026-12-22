@@ -1,6 +1,5 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { SaleWon, StoreInfo, StoreProduct } from './contract.js';
-import { signMessage } from './sale.js';
 
 // The sales of the simulated store (70-store-sale-link criterion 17): the rules of
 // docs/store-contract.md about signature, versions, prices and link.
@@ -32,22 +31,6 @@ export interface SimEvent {
 
 type Reply = [status: number, body: unknown];
 export const EVENT_BODY_MAX = 64 * 1024;
-const TOLERANCE_S = 5 * 60;
-
-export function validSignature(
-  secret: string,
-  h: { id: string; timestamp: string; signature: string },
-  body: string,
-  nowMs: number,
-): boolean {
-  const at = Number(h.timestamp);
-  if (!h.id || !Number.isInteger(at) || Math.abs(nowMs / 1000 - at) > TOLERANCE_S) return false;
-  const want = Buffer.from(signMessage(secret, h.id, at, body));
-  return h.signature.split(' ').some((s) => {
-    const got = Buffer.from(s);
-    return got.length === want.length && timingSafeEqual(got, want);
-  });
-}
 
 /** What makes a new price and a new link; the order of the items does not count. */
 const commercial = (s: SaleWon) =>

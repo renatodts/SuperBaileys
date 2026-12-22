@@ -1,10 +1,14 @@
 'use client';
 
-import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { type ReactNode, type SyntheticEvent, useEffect, useId, useRef } from 'react';
 import { useUiText } from './text';
 
 /** At or below this width the panel is a modal sheet; above it, docked beside the content. */
 export const SIDE_PANEL_SHEET_MEDIA = '(max-width: 820px)';
+
+/** Not from a dialog opened over the panel, which closes alone. */
+const isOwn = (e: SyntheticEvent) =>
+  e.target instanceof Element && e.target.closest('dialog') === e.currentTarget;
 
 export interface SidePanelProps {
   open: boolean;
@@ -79,12 +83,13 @@ export function SidePanel({ open, onClose, title, label, footer, children }: Sid
       aria-label={label}
       tabIndex={-1}
       onCancel={(e) => {
+        if (!isOwn(e)) return;
         e.preventDefault();
         latest.current();
       }}
       onKeyDown={(e) => {
         // a non-modal dialog gets no `cancel` from Esc
-        if (e.key === 'Escape' && !e.defaultPrevented) {
+        if (e.key === 'Escape' && !e.defaultPrevented && isOwn(e)) {
           e.preventDefault();
           latest.current();
         }

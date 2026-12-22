@@ -4,11 +4,13 @@ import { Card } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { type ContactDetail, contactName, crmErrorText } from '../../../lib/crm';
+import { storeName } from '../../../lib/orders';
 import type { Me } from '../../../lib/types';
 import { AiAutofillSwitch, BotSwitch } from '../../bots/switch';
 import { TopBar, useRealtime } from '../../chrome';
 import { useT } from '../../i18n';
 import { ContactDeals } from '../../sales/deals';
+import { OrderList, useOrders } from '../../sales/orders';
 import { ConfirmButton, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
 import { ContactAvatar } from '../avatar';
@@ -109,6 +111,7 @@ function ContactBody({
   version: number;
 }) {
   const tr = useT();
+  const orders = useOrders({ contactId: contact.id });
   return (
     <>
       <NameHeader contact={contact} onChange={onChange} />
@@ -152,6 +155,11 @@ function ContactBody({
           />
         </div>
       </div>
+      {(orders.failed || (orders.page && orders.page.total > 0)) && (
+        <Card title={storeName(tr, orders.page)}>
+          <OrderList orders={orders} companyId={contact.company.id} empty={tr('orders.noOrders')} />
+        </Card>
+      )}
       <Card title={tr('common.conversations')} label={tr('contacts.history')}>
         <ConversationHistory conversations={contact.conversations} version={version} />
       </Card>
@@ -276,6 +284,11 @@ function NameHeader({
           {contact.company.name} ·{' '}
           {contact.onWhatsApp ? tr('contacts.onWhatsapp') : tr('contacts.hasntTalkedOnWhatsappYet')}
         </p>
+        {contact.source === 'store' && (
+          <p>
+            <span className="chip">{tr('orders.cameFromStore')}</span>
+          </p>
+        )}
         <StartConversation contact={contact} />
         {contact.canManage && <MergeButton contactId={contact.id} companyId={contact.company.id} />}
       </div>

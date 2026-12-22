@@ -41,7 +41,7 @@ flowchart LR
 7. Model, web and store calls go only through `packages/ai` and its SSRF guard (AD-034, AD-038).
 
 Shared code: `packages/db` (schema and rules), `packages/shared` (queues, schemas), `packages/config`,
-`packages/bot-engine` (pure bot logic), `packages/ai`, `packages/store` (reads a company's online store and tells it the won deals, by the [store contract](store-contract.md), AD-088, AD-089). `packages/ui` holds shared React components of the panel (AD-054, AD-057: drawer, modal, sortable list, side panel, section nav, card); `packages/channel` is a placeholder.
+`packages/bot-engine` (pure bot logic), `packages/ai`, `packages/store` (reads a company's online store and tells it the won deals, by the [store contract](store-contract.md), AD-088, AD-089; checks and reads the orders it sends, AD-090). `packages/ui` holds shared React components of the panel (AD-054, AD-057: drawer, modal, sortable list, side panel, section nav, card); `packages/channel` is a placeholder.
 Browser tests: `e2e` runs the built api and web against its own compose project (AD-031).
 
 ## Inbound message
@@ -247,6 +247,8 @@ erDiagram
   deals ||--o{ deal_items : "holds products"
   stores ||--o{ deal_items : "sells"
   stores ||--o{ deal_sales : "was told about"
+  stores ||--o{ store_orders : "tells its orders"
+  contacts |o--o{ store_orders : bought
   companies ||--o{ bot_agents : has
   bot_agents ||--o{ bot_runs : runs
   companies ||--o{ http_credentials : "keeps, encrypted"
