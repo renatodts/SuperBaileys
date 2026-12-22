@@ -2,7 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { api, downloadFile } from '../../lib/client';
-import { type ContactPage, exportFileName, exportNotes } from '../../lib/crm';
+import {
+  type ContactPage,
+  exportFileName,
+  exportNotes,
+  type SuggestionFilter,
+} from '../../lib/crm';
 import type { Me } from '../../lib/types';
 import { ErrorLine, Modal } from '../ui';
 import { errorOf } from './tags';
@@ -16,12 +21,15 @@ export function ExportButton({
   companyId,
   q,
   tag,
+  suggestion,
 }: {
   companies: Me['companies'];
   /** The list's company; '' when it shows every company. */
   companyId: string;
   q: string;
   tag: { id: string; name: string; companyId: string } | null;
+  /** The suggested tag the list is about (64-tag-suggestions criterion 8). */
+  suggestion: SuggestionFilter | null;
 }) {
   const [open, setOpen] = useState(false);
   const only = companies.length === 1 ? (companies[0]?.id ?? '') : '';
@@ -33,6 +41,7 @@ export function ExportButton({
   const company = companies.find((c) => c.id === picked);
   const search = q.trim();
   const tagId = tag && tag.companyId === picked ? tag.id : '';
+  const suggestionId = suggestion && suggestion.companyId === picked ? suggestion.id : '';
 
   useEffect(() => {
     if (!open || !picked) return;
@@ -43,17 +52,18 @@ export function ExportButton({
     const p = new URLSearchParams({ companyId: picked });
     if (search) p.set('q', search);
     if (tagId) p.set('tagId', tagId);
+    if (suggestionId) p.set('suggestionId', suggestionId);
     api<ContactPage>(`/contacts?${p}`)
       .then((r) => !gone && setTotal(r.total))
       .catch((err: unknown) => !gone && setError(errorOf(err)));
     return () => {
       gone = true;
     };
-  }, [open, picked, search, tagId]);
+  }, [open, picked, search, tagId, suggestionId]);
 
   function start() {
     // "todas as empresas" asks for one; a tag already says which
-    const wanted = companyId || tag?.companyId || only;
+    const wanted = companyId || tag?.companyId || suggestion?.companyId || only;
     setPicked(companies.some((c) => c.id === wanted) ? wanted : '');
     setSize(null);
     setError(null);
@@ -72,6 +82,7 @@ export function ExportButton({
             companyId: company.id,
             ...(search ? { q: search } : {}),
             ...(tagId ? { tagId } : {}),
+            ...(suggestionId ? { suggestionId } : {}),
           },
           exportFileName(company.name, new Date()),
         ),
@@ -134,7 +145,8 @@ export function ExportButton({
                     </strong>{' '}
                     de {company.name}
                     {search && <>, com a busca “{search}”</>}
-                    {tagId && <>, com a etiqueta {tag?.name}</>}.
+                    {tagId && <>, com a etiqueta {tag?.name}</>}
+                    {suggestionId && <>, com a etiqueta sugerida {suggestion?.name}</>}.
                   </p>
                 )}
                 {exportNotes(total ?? 0, size).map((n) => (

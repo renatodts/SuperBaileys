@@ -131,6 +131,7 @@ const SILENT: ReadonlySet<string> = new Set([
   'adicionar_etiqueta',
   'remover_etiqueta',
   'nota_interna',
+  'sugerir_etiqueta',
   'data_hora',
 ]);
 

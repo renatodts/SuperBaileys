@@ -36,6 +36,7 @@ import {
   stages,
   tags,
 } from './schema.js';
+import { SUGGESTION_REASON_MAX, SUGGESTIONS_PER_RUN, suggestTag } from './tag-suggestions.js';
 import { withTenant } from './tenant.js';
 
 // The CRM and sales tools of an AI turn (18-ai-tools S2, criteria 13-18, 38, 41). They act only
@@ -286,7 +287,7 @@ async function setTag(w: WriteCtx, args: Record<string, string>, on: boolean): P
  * the flow, one per turn and 3 per run; it touches no `conversations` column (AD-015).
  */
 async function writeNote(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
-  const { tx, contact: c } = w;
+  const { tx } = w;
   const text = (args.texto ?? '').trim();
   if (!text || text.length > AI_NOTE_MAX || CONTROL_CHARS.test(text)) {
     return err(`erro: texto inválido (até ${AI_NOTE_MAX} caracteres)`);
@@ -301,6 +302,8 @@ async function writeNote(w: WriteCtx, args: Record<string, string>): Promise<Crm
         eq(messages.kind, 'note'),
         sql`${messages.payload}->>'botRunId' = ${w.runId}`,
         sql`${messages.payload}->>'aiNote' = 'true'`,
+        // a suggested tag's note has its own limit (64-tag-suggestions criterion 4)
+        sql`${messages.payload}->>'tagSuggestion' is null`,
       ),
     );
   // a retried job runs the same turn again: its note is already there (break C1)
@@ -308,9 +311,16 @@ async function writeNote(w: WriteCtx, args: Record<string, string>): Promise<Crm
     return { content: 'feito: nota já registrada neste turno', ok: true };
   }
   if (mine.length >= AI_NOTES_PER_RUN) return err('erro: limite de notas desta conversa atingido');
-  await tx.insert(messages).values({
-    agencyId: c.agencyId,
-    companyId: c.companyId,
+  await insertNote(w, text);
+  const out = await done(w, 'Nota interna registrada', false);
+  return { ...out, noteAdded: true };
+}
+
+/** An internal note signed with the AI agent and the flow; no `conversations` column changes. */
+async function insertNote(w: WriteCtx, text: string, extra: Record<string, unknown> = {}) {
+  await w.tx.insert(messages).values({
+    agencyId: w.contact.agencyId,
+    companyId: w.contact.companyId,
     conversationId: w.conversationId,
     waNumberId: w.waNumberId,
     direction: 'internal',
@@ -323,9 +333,57 @@ async function writeNote(w: WriteCtx, args: Record<string, string>): Promise<Crm
       aiNote: true,
       aiAgentName: w.call.aiAgentName,
       flowName: w.flowName,
+      ...extra,
     },
   });
-  const out = await done(w, 'Nota interna registrada', false);
+}
+
+/** `sugerir_etiqueta` (64-tag-suggestions S1): a note and a suggestion; an admin decides. */
+async function suggest(w: WriteCtx, args: Record<string, string>): Promise<CrmOutcome> {
+  const reason = (args.motivo ?? '').trim().replace(/\s+/g, ' ');
+  if (reason.length > SUGGESTION_REASON_MAX || CONTROL_CHARS.test(reason)) {
+    return err(`erro: motivo inválido (até ${SUGGESTION_REASON_MAX} caracteres)`);
+  }
+  let tooMany = false;
+  const r = await suggestTag(w.tx, w.contact, args.etiqueta ?? '', async () => {
+    const mine = await w.tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.conversationId, w.conversationId),
+          eq(messages.direction, 'internal'),
+          sql`${messages.payload}->>'botRunId' = ${w.runId}`,
+          sql`${messages.payload}->>'tagSuggestion' = 'true'`,
+        ),
+      );
+    tooMany = mine.length >= SUGGESTIONS_PER_RUN;
+    return !tooMany;
+  });
+  switch (r.kind) {
+    case 'invalid':
+      return err(
+        'erro: nome inválido. Use uma categoria curta que sirva para vários clientes, sem dados pessoais',
+      );
+    case 'dismissed':
+      return err('erro: a equipe já descartou esta etiqueta; não sugira de novo');
+    case 'full':
+      return err(
+        tooMany
+          ? 'erro: limite de sugestões desta conversa atingido'
+          : 'erro: há sugestões demais esperando a equipe',
+      );
+    case 'exists':
+      return w.call.offered.includes('adicionar_etiqueta') && w.call.crm.tags.includes(r.tag.id)
+        ? err(`erro: a etiqueta ${r.tag.name} já existe; use adicionar_etiqueta`)
+        : err('erro: já existe uma etiqueta igual ou parecida');
+    case 'already':
+      return { content: 'feito: etiqueta já sugerida para este cliente', ok: true };
+  }
+  await insertNote(w, `Etiqueta sugerida: ${r.name}${reason ? `\nMotivo: ${reason}` : ''}`, {
+    tagSuggestion: true,
+  });
+  const out = await done(w, `Etiqueta sugerida à equipe: ${r.name}`, true);
   return { ...out, noteAdded: true };
 }
 
@@ -541,6 +599,8 @@ async function writeIn(
         return moveDeal(w, args);
       case 'nota_interna':
         return writeNote(w, args);
+      case 'sugerir_etiqueta':
+        return suggest(w, args);
       default:
         return err('erro: ferramenta indisponível');
     }

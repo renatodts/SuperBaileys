@@ -929,6 +929,7 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Testar" with to
       'criar_negocio',
       'mover_negocio',
       'nota_interna',
+      'sugerir_etiqueta',
       'data_hora',
       'calculadora',
       'ler_pagina',

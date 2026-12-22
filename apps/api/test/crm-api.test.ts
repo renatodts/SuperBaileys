@@ -1174,3 +1174,124 @@ describe('merging contacts (60-contact-merge)', () => {
     expect((await ana.patch(`/contacts/${a}`, { phone: 'x' })).statusCode).toBe(422);
   });
 });
+
+describe('64-tag-suggestions through the api', () => {
+  const link = async (suggestionId: string, contactId: string) =>
+    withSystem(owner.db, (tx) =>
+      tx.insert(schema.tagSuggestionContacts).values({
+        agencyId: id.agency,
+        companyId: id.x,
+        suggestionId,
+        contactId,
+      }),
+    );
+  async function suggested(name: string, contactId = c.bruno) {
+    const [row] = await withSystem(owner.db, (tx) =>
+      tx
+        .insert(schema.tagSuggestions)
+        .values({ agencyId: id.agency, companyId: id.x, name, nameKey: name.toLowerCase() })
+        .returning(),
+    );
+    await link(row?.id as string, contactId);
+    return row?.id as string;
+  }
+  const list = `/tag-suggestions?companyId=`;
+
+  it('is for admins of the company, and so is the filter of the list and the export (8)', async () => {
+    const [ana, bruno, carla] = [await as('ana'), await as('bruno'), await as('carla')];
+    const s = await suggested('Atacado');
+    expect((await app.inject({ method: 'GET', url: list + id.x })).statusCode).toBe(401);
+    expect((await ana.get(list + id.x)).statusCode).toBe(403);
+    expect((await carla.get(list + id.x)).statusCode).toBe(404);
+    expect((await bruno.get('/tag-suggestions')).statusCode).toBe(400);
+    expect((await bruno.get(list + id.x)).json()).toEqual({
+      names: [{ id: s, name: 'Atacado', contacts: 1 }],
+      full: false,
+      pairs: [],
+    });
+    const filter = `/contacts?suggestionId=${s}`;
+    expect((await ana.get(filter)).statusCode).toBe(403);
+    expect((await carla.get(filter)).statusCode).toBe(404);
+    const found = (await bruno.get(filter)).json();
+    expect(found.items.map((i: { id: string }) => i.id)).toEqual([c.bruno]);
+    const csv = { companyId: id.x, suggestionId: s };
+    expect((await ana.post('/contacts/export', csv)).statusCode).toBe(403);
+    const file = await bruno.post('/contacts/export', csv);
+    expect(file.statusCode).toBe(200);
+    expect(file.body.trim().split('\n')).toHaveLength(2);
+    for (const path of ['apply', 'dismiss']) {
+      expect((await ana.post(`/tag-suggestions/${s}/${path}`)).statusCode).toBe(403);
+      expect((await carla.post(`/tag-suggestions/${s}/${path}`)).statusCode).toBe(404);
+    }
+  });
+
+  it('applies and discards, with one event each and 404 the second time (9, 10)', async () => {
+    const bruno = await as('bruno');
+    const s = await suggested('Revenda');
+    events.length = 0;
+    const bad = await bruno.post(`/tag-suggestions/${s}/apply`, { name: 'x'.repeat(41) });
+    expect(bad.statusCode).toBe(400);
+    const done = await bruno.post(`/tag-suggestions/${s}/apply`, {
+      name: 'Revendas',
+      color: 'red',
+    });
+    expect(done.json()).toMatchObject({ name: 'Revendas', contacts: 1 });
+    await waitFor(() => events.length > 0);
+    expect(events).toMatchObject([{ kind: 'contact', companyId: id.x }]);
+    expect((await bruno.post(`/tag-suggestions/${s}/apply`)).statusCode).toBe(404);
+    expect((await bruno.get(`/contacts?suggestionId=${s}`)).statusCode).toBe(404);
+    const other = await suggested('Varejo');
+    expect((await bruno.post(`/tag-suggestions/${other}/dismiss`)).statusCode).toBe(204);
+    expect((await bruno.post(`/tag-suggestions/${other}/dismiss`)).statusCode).toBe(404);
+  });
+
+  it('joins and keeps apart; a flow saved with the tag that went is refused (12-14)', async () => {
+    const [ana, bruno] = [await as('ana'), await as('bruno')];
+    const make = async (name: string) =>
+      (await bruno.post('/tags', { companyId: id.x, name, color: 'blue' })).json().id as string;
+    const pair = async (one: string, two: string) => {
+      const [tagA, tagB] = [one, two].sort();
+      const [row] = await withSystem(owner.db, (tx) =>
+        tx
+          .insert(schema.tagMergeSuggestions)
+          .values({
+            agencyId: id.agency,
+            companyId: id.x,
+            tagA: tagA as string,
+            tagB: tagB as string,
+            reason: 'words',
+          })
+          .returning(),
+      );
+      return row?.id as string;
+    };
+    const [keep, gone, far] = [await make('Fiel'), await make('Fiéis'), await make('Fiel antigo')];
+    const flowOf = (tagId: string) => ({
+      version: 2,
+      start: 'marca',
+      steps: { marca: { type: 'tag', tagId, next: 'fim' }, fim: { type: 'end' } },
+    });
+    const bot = (await bruno.post('/bot-agents', { companyId: id.x, name: 'Fluxo' })).json().id;
+    const save = (tagId: string) => bruno.patch(`/bot-agents/${bot}`, { flow: flowOf(tagId) });
+    expect((await save(gone)).statusCode).toBe(200);
+
+    const p = await pair(keep, gone);
+    expect((await ana.post(`/tag-merges/${p}/apply`, { keepId: keep })).statusCode).toBe(403);
+    expect((await bruno.post(`/tag-merges/${p}/apply`)).statusCode).toBe(400);
+    expect((await bruno.post(`/tag-merges/${p}/apply`, { keepId: far })).statusCode).toBe(400);
+    const done = await bruno.post(`/tag-merges/${p}/apply`, { keepId: keep });
+    expect(done.json()).toMatchObject({ tagId: keep, name: 'Fiel' });
+    expect((await bruno.get(`/bot-agents/${bot}`)).body).toContain(keep);
+    const stale = await save(gone);
+    expect([stale.statusCode, stale.json()]).toMatchObject([
+      422,
+      { error: 'invalid_flow', problems: [{ code: 'missing_tag', stepId: 'marca' }] },
+    ]);
+    expect((await save(keep)).statusCode).toBe(200);
+
+    const q = await pair(keep, far);
+    expect((await ana.post(`/tag-merges/${q}/dismiss`)).statusCode).toBe(403);
+    expect((await bruno.post(`/tag-merges/${q}/dismiss`)).statusCode).toBe(204);
+    expect((await bruno.post(`/tag-merges/${q}/dismiss`)).statusCode).toBe(404);
+  });
+});

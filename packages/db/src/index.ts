@@ -48,6 +48,8 @@ export * as schema from './schema.js';
 export * from './signature.js';
 export * from './special.js';
 export * from './start-conversation.js';
+export * from './tag-similar.js';
+export * from './tag-suggestions.js';
 export * from './tenant.js';
 export * from './transcription.js';
 export * from './viewing.js';

@@ -34,6 +34,7 @@ import {
   customFields,
   deals,
   mergedRecords,
+  tagMergeSuggestions,
   tags,
   users,
   waNumbers,
@@ -128,6 +129,8 @@ export interface ContactFilter {
   companyId?: string;
   q?: string;
   tagId?: string;
+  /** Contacts an AI suggested this name for; the caller checks who may ask (64 criterion 8). */
+  suggestionId?: string;
 }
 
 function contactFilter(input: ContactFilter) {
@@ -144,6 +147,11 @@ function contactFilter(input: ContactFilter) {
   if (input.tagId) {
     conds.push(
       sql`exists (select 1 from contact_tags ct where ct.contact_id = ${contacts.id} and ct.tag_id = ${input.tagId}::uuid)`,
+    );
+  }
+  if (input.suggestionId) {
+    conds.push(
+      sql`exists (select 1 from tag_suggestion_contacts sc where sc.contact_id = ${contacts.id} and sc.suggestion_id = ${input.suggestionId}::uuid)`,
     );
   }
   return conds.length ? and(...conds) : undefined;
@@ -620,6 +628,12 @@ export async function updateTag(
   }
   if (Object.keys(set).length === 0) return null;
   await unique(tx, 'tag_exists', (sp) => sp.update(tags).set(set).where(eq(tags.id, id)));
+  if (set.name) {
+    // it is compared again under its new name, also with tags it was kept apart from (64, 12)
+    await tx
+      .delete(tagMergeSuggestions)
+      .where(or(eq(tagMergeSuggestions.tagA, id), eq(tagMergeSuggestions.tagB, id)));
+  }
   await audit(tx, actor, {
     agencyId: t.agencyId,
     companyId: t.companyId,
@@ -980,7 +994,12 @@ export const EXPORT_MAX_ROWS = 50_000;
 export async function exportContacts(
   tx: Tx,
   actor: Actor,
-  input: { companyId: string; q?: string | undefined; tagId?: string | undefined },
+  input: {
+    companyId: string;
+    q?: string | undefined;
+    tagId?: string | undefined;
+    suggestionId?: string | undefined;
+  },
 ): Promise<string> {
   assertCanManage(actor, input.companyId);
   const co = await companyOf(tx, input.companyId);
@@ -988,6 +1007,7 @@ export async function exportContacts(
     companyId: co.id,
     ...(input.q?.trim() ? { q: input.q } : {}),
     ...(input.tagId ? { tagId: input.tagId } : {}),
+    ...(input.suggestionId ? { suggestionId: input.suggestionId } : {}),
   };
   const rows = await tx
     .select({
@@ -1018,7 +1038,11 @@ export async function exportContacts(
     action: 'contacts.export',
     targetType: 'company',
     targetId: co.id,
-    detail: { count: rows.length, search: !!filter.q, tag: !!filter.tagId },
+    detail: {
+      count: rows.length,
+      search: !!filter.q,
+      tag: !!(filter.tagId || filter.suggestionId),
+    },
   });
   return contactsCsv(
     rows.map((r) => ({ ...r, fields: r.fields as Record<string, unknown> })),

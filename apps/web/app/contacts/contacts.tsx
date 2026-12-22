@@ -1,8 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../../lib/client';
-import { type ContactPage, contactName, phoneLabel, type TagView } from '../../lib/crm';
+import { ApiError, api } from '../../lib/client';
+import {
+  type ContactPage,
+  contactName,
+  phoneLabel,
+  type SuggestionFilter,
+  type TagView,
+} from '../../lib/crm';
 import type { Me } from '../../lib/types';
 import { TopBar, useRealtime } from '../chrome';
 import { Tabs } from '../ui';
@@ -10,19 +16,24 @@ import { ExportButton } from './export';
 import { FieldsAdmin } from './fields';
 import { ImportButton, NewContactButton } from './import';
 import { Duplicates } from './merge';
+import { SuggestedTags } from './suggested-tags';
 import { TagsAdmin, useTags } from './tags';
 
-type Tab = 'contacts' | 'tags' | 'fields' | 'duplicates';
+type Tab = 'contacts' | 'tags' | 'suggested' | 'fields' | 'duplicates';
 
 /** "Contatos" (08-crm S1-S3, S5): the list, and for admins the tags and fields tabs. */
 export function Contacts({ me }: { me: Me }) {
   const managed = me.companies.filter((c) => c.role === 'admin');
   const [tab, setTab] = useState<Tab>('contacts');
+  // who a suggested tag is about, in the list's own filter (64-tag-suggestions criterion 8)
+  const [suggestion, setSuggestion] = useState<SuggestionFilter | null>(null);
+  const clearSuggestion = useCallback(() => setSuggestion(null), []);
   const tabs: { id: Tab; label: string }[] = [{ id: 'contacts', label: 'Contatos' }];
   // Criterion 14: only company admins and masters see the definition tabs.
   if (managed.length > 0) {
     tabs.push(
       { id: 'tags', label: 'Etiquetas' },
+      { id: 'suggested', label: 'Etiquetas sugeridas' },
       { id: 'fields', label: 'Campos' },
       { id: 'duplicates', label: 'Duplicados' },
     );
@@ -34,8 +45,25 @@ export function Contacts({ me }: { me: Me }) {
         <h1>Contatos</h1>
         <p className="muted">Os clientes das suas empresas, com etiquetas, campos e histórico.</p>
         {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
-        {tab === 'contacts' && <ContactList me={me} managed={managed} />}
+        {tab === 'contacts' && (
+          <ContactList
+            me={me}
+            managed={managed}
+            suggestion={suggestion}
+            onSuggestionGone={clearSuggestion}
+          />
+        )}
         {tab === 'tags' && <TagsAdmin companies={managed} userId={me.user.id} />}
+        {tab === 'suggested' && (
+          <SuggestedTags
+            companies={managed}
+            userId={me.user.id}
+            onShowContacts={(s) => {
+              setSuggestion(s);
+              setTab('contacts');
+            }}
+          />
+        )}
         {tab === 'fields' && <FieldsAdmin companies={managed} userId={me.user.id} />}
         {tab === 'duplicates' && <Duplicates companies={managed} userId={me.user.id} />}
       </main>
@@ -56,10 +84,20 @@ export function TagChips({ tags }: { tags: TagView[] }) {
   );
 }
 
-function ContactList({ me, managed }: { me: Me; managed: Me['companies'] }) {
+function ContactList({
+  me,
+  managed,
+  suggestion,
+  onSuggestionGone,
+}: {
+  me: Me;
+  managed: Me['companies'];
+  suggestion: SuggestionFilter | null;
+  onSuggestionGone: () => void;
+}) {
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
-  const [companyId, setCompanyId] = useState('');
+  const [companyId, setCompanyId] = useState(suggestion?.companyId ?? '');
   const [tagId, setTagId] = useState('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState<ContactPage | null>(null);
@@ -76,18 +114,22 @@ function ContactList({ me, managed }: { me: Me; managed: Me['companies'] }) {
     return () => clearTimeout(t);
   }, [q]);
 
+  const suggestionId = suggestion?.id;
   const load = useCallback(async () => {
     const p = new URLSearchParams({ page: String(page) });
     if (query.trim()) p.set('q', query.trim());
     if (companyId) p.set('companyId', companyId);
     if (tagId) p.set('tagId', tagId);
+    if (suggestionId) p.set('suggestionId', suggestionId);
     try {
       setData(await api<ContactPage>(`/contacts?${p}`));
       setFailed(false);
-    } catch {
-      setFailed(true);
+    } catch (err) {
+      // applied or discarded meanwhile: the list goes back to everybody
+      if (suggestionId && err instanceof ApiError && err.code === 'not_found') onSuggestionGone();
+      else setFailed(true);
     }
-  }, [page, query, companyId, tagId]);
+  }, [page, query, companyId, tagId, suggestionId, onSuggestionGone]);
 
   useEffect(() => {
     void load();
@@ -105,7 +147,7 @@ function ContactList({ me, managed }: { me: Me; managed: Me['companies'] }) {
 
   const from = data && data.total > 0 ? (data.page - 1) * data.pageSize + 1 : 0;
   const to = data ? Math.min(data.total, data.page * data.pageSize) : 0;
-  const searching = query.trim() !== '' || tagId !== '' || companyId !== '';
+  const searching = query.trim() !== '' || tagId !== '' || companyId !== '' || !!suggestion;
 
   return (
     <section aria-label="Lista de contatos">
@@ -119,6 +161,7 @@ function ContactList({ me, managed }: { me: Me; managed: Me['companies'] }) {
             companyId={companyId}
             q={query}
             tag={tags?.find((t) => t.id === tagId) ?? null}
+            suggestion={suggestion}
           />
         )}
       </div>
@@ -138,6 +181,7 @@ function ContactList({ me, managed }: { me: Me; managed: Me['companies'] }) {
             onChange={(e) => {
               setCompanyId(e.target.value);
               setTagId('');
+              if (suggestion) onSuggestionGone();
               setPage(1);
             }}
           >
@@ -169,6 +213,23 @@ function ContactList({ me, managed }: { me: Me; managed: Me['companies'] }) {
           </select>
         )}
       </div>
+      {suggestion && (
+        <p className="chips list-filter">
+          <span className="chip">
+            Etiqueta sugerida: {suggestion.name}
+            <button
+              type="button"
+              aria-label={`Tirar o filtro da etiqueta sugerida ${suggestion.name}`}
+              onClick={() => {
+                setPage(1);
+                onSuggestionGone();
+              }}
+            >
+              ×
+            </button>
+          </span>
+        </p>
+      )}
       {failed && (
         <p className="error" role="alert">
           Não foi possível carregar os contatos.{' '}

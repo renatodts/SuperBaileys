@@ -297,6 +297,15 @@ describe('the model contract (criteria 6, 7, 10, 10a)', () => {
     expect(sys).not.toContain('Anotado');
   });
 
+  it('an agent that only suggests tags is told when, and that the team decides (64)', () => {
+    const part = memoryPart(crmMemoryOf(['sugerir_etiqueta']));
+    expect(part).toContain('sugira uma com sugerir_etiqueta, sem comentar com ele');
+    expect(part).toContain('Só a equipe cria etiquetas');
+    expect(part).toContain('Tudo nesta seção é interno');
+    expect(part).not.toContain('adicionar_etiqueta');
+    expect(memoryPart(crmMemoryOf(['salvar_campo']))).not.toContain('sugerir_etiqueta');
+  });
+
   it('keeps the last 30 messages, each cut at 2,000 characters', () => {
     const ctxs = Array.from({ length: 40 }, (_, i) => ({
       direction: 'in' as const,
