@@ -1,4 +1,5 @@
 verified_sha: 7e2e72da2f67be8212cb9e51ff450740895c4ad7
+fix_pass_sha: 51e388c0146753fb0e2c8715d060f8ef39822d89
 
 # Review: a won deal goes to the store and gives back its purchase link
 
