@@ -170,3 +170,8 @@ export function parseKeywords(text: string): string[] {
 export function groupBotLine(bot: { agentName: string | null }): string {
   return bot.agentName ? `Responde neste grupo: ${bot.agentName}` : 'Nenhum bot neste grupo';
 }
+
+/** The picked mentions a text still holds: they go with it when the rest of the box was sent. */
+export function picksIn(text: string, picked: readonly PickedMention[]): PickedMention[] {
+  return picked.filter((p) => text.includes(p.token));
+}

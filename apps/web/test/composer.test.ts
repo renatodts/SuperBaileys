@@ -274,9 +274,6 @@ describe('SendIds (criteria 4-7)', () => {
     const b = new Blob(['a']); // same bytes, another attachment
     const other = s.file(b);
     expect(other).not.toBe(first);
-    s.fileDone(b, true);
-    s.dropFile(); // a new pick
-    expect(s.file(b)).not.toBe(other);
   });
 
   it('a 4xx or a success draws a new id next time (7)', () => {
@@ -288,6 +285,13 @@ describe('SendIds (criteria 4-7)', () => {
     const f = s.file(a);
     s.fileDone(a, false);
     expect(s.file(a)).not.toBe(f);
+  });
+
+  it('a text given back by a batch of files keeps the id it was sent with (59: 13)', () => {
+    const s = ids();
+    s.textDone(false);
+    s.keepText('from-the-batch');
+    expect(s.text(true)).toBe('from-the-batch');
   });
 
   it('keeps the id after a 5xx or no answer, not after a 4xx', () => {
