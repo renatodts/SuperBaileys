@@ -2,6 +2,8 @@
 
 **Approved**: Approved by proxy under Renato's standing authorization of 2026-12-20 (product-owner proxy, 2026-12-22), with the conditions under "Answers"
 **Break the plan:** one round, 0 critical, 6 high, 4 medium; all settled below. High: the sweep did not see queues without round-robin (Shape 5); an entry fell to the number's bot (2, 4); a take-back lost the entry (7); the block and an AI chat's own queue end alike (6); the re-entry rules refused an entry (5); a deadlock on the company row (Shape 7). Medium: a transfer to the queue whose bot is talking restarted it (10); a failed job blocked its entry for a day (Shape 5); paths outside `setOwner` (Shape 4); an old timer could start a newly linked bot (3)
+**Review:** [review.md](review.md), 1 high and 4 low
+**Fix pass:** every finding fixed. `bot.enter` reads what the customer wrote since the entry, so a word that asks for a person is a handoff, as after a number's own wait; a job more than a day late sends nothing; the flow a run continued in counts as its own (10); the dialog says nothing in groups, with bots off, or for the queue whose bot is talking; the limit's line speaks of queue bots; the architecture and AD-095 say that a customer who writes first may still wait for the entry rule. Kept from the notes: the dialog also speaks for a customer silent for a day, whose bot starts when they write
 
 ## Problem
 
