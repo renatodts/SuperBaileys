@@ -1,12 +1,13 @@
 export const sale = {
   // the store page
   title: 'Sales',
-  send: 'Send won deals to the store',
-  sendHint: 'A won deal with products goes to the store, which gives back the purchase link.',
-  notSending: 'The store is on, but won deals are not being sent to it.',
-  sendOffTitle: 'Stop sending sales',
+  send: 'Send sales and contacts to the store',
+  sendHint:
+    'A won deal with products goes to the store, which gives back the purchase link. So do the name, phone and e-mail of whoever buys from it, kept up to date.',
+  notSending: 'The store is on, but sales and contacts are not being sent to it.',
+  sendOffTitle: 'Stop sending sales and contacts',
   sendOffQuestion:
-    'Deals won from now on do not go to the store. Links already created keep working there.',
+    'Deals won from now on do not go to the store, nor do changes to contacts. Links already created keep working there.',
   sendOffWaitingOne: '1 sale is still waiting. If it never reached the store, it will not be sent.',
   sendOffWaiting:
     '{n} sales are still waiting. Those that never reached the store will not be sent.',
@@ -135,8 +136,8 @@ export const sale = {
   cannotRenew: 'The link does not need to be renewed.',
   cannotRetry: 'This sale is no longer stopped.',
   // history
-  startedSending: '{who} turned on sending sales to the store {address}{where}',
-  stoppedSending: '{who} turned off sending sales to the store {address}{where}',
+  startedSending: '{who} turned on sending sales and contacts to the store {address}{where}',
+  stoppedSending: '{who} turned off sending sales and contacts to the store {address}{where}',
   changedRules: '{who} changed the rules of the store sales: {parts}{where}',
   ruleDiscount: "agents' discount from {from}% to {to}%",
   ruleReceiveOn: 'agents may mark money as received',

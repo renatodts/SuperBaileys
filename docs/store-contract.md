@@ -2,20 +2,22 @@
 
 What an online store answers so that a company can connect it to SuperBaileys, version `1`.
 
-| Section                             | What                                        |
-| ----------------------------------- | ------------------------------------------- |
-| [How it works](#how-it-works)       | who calls whom, and the keys                |
-| [GET /info](#get-info)              | the store, its limits, whether it is a test |
-| [GET /products](#get-products)      | what can be sold now, and for how much      |
-| [POST /events](#post-events)        | a sale is won, changes or is lost           |
-| [The sale](#the-sale)               | its state, its link and its problems        |
-| [GET /sales/{id}](#get-salesid)     | the same sale, asked at any moment          |
-| [Orders](#orders)                   | what the store tells about its orders       |
-| [Trying again](#trying-again)       | what is repeated, when, and what is not     |
-| [Errors](#errors)                   | what the panel says for each answer         |
-| [Test stores](#test-stores)         | which install talks to which store          |
-| [Simulated store](#simulated-store) | develop without a real store                |
-| [Changing it](#changing-it)         | who decides                                 |
+| Section                                       | What                                        |
+| --------------------------------------------- | ------------------------------------------- |
+| [How it works](#how-it-works)                 | who calls whom, and the keys                |
+| [GET /info](#get-info)                        | the store, its limits, whether it is a test |
+| [GET /products](#get-products)                | what can be sold now, and for how much      |
+| [POST /events](#post-events)                  | a sale is won, changes or is lost           |
+| [Contacts](#contacts)                         | who bought, and each change of their data   |
+| [The sale](#the-sale)                         | its state, its link and its problems        |
+| [GET /sales/{id}](#get-salesid)               | the same sale, asked at any moment          |
+| [Orders](#orders)                             | what the store tells about its orders       |
+| [Reading what changed](#reading-what-changed) | what the store asks to catch up             |
+| [Trying again](#trying-again)                 | what is repeated, when, and what is not     |
+| [Errors](#errors)                             | what the panel says for each answer         |
+| [Test stores](#test-stores)                   | which install talks to which store          |
+| [Simulated store](#simulated-store)           | develop without a real store                |
+| [Changing it](#changing-it)                   | who decides                                 |
 
 ## How it works
 
@@ -29,10 +31,10 @@ An admin types the store's base address in **Sales → Store**, for example
 `GET`, `Accept: application/json` and `Authorization: Bearer <the store's read key>`, and sends signed
 messages with `POST`, only over `https`. It follows no redirect, waits 15 seconds and reads at most 2 MB.
 
-Reading needs only the read key. Won deals are sent once the admin also turns on **Send won deals to the
-store**, which needs the secret of what we send. [Orders](#orders) arrive while the store is on, which needs the
-secret of what the store sends. The reading of changes comes in a later version of SuperBaileys, and its key can
-already be saved on the same page. The two signing
+Reading needs only the read key. Won deals and the contacts who bought are sent once the admin also turns on
+**Send sales and contacts to the store**, which needs the secret of what we send. [Orders](#orders) arrive while the store is on, which needs the
+secret of what the store sends. The store [reads what changed](#reading-what-changed) with our read key, saved on
+the same page. The two signing
 secrets are written `whsec_` and the base64 of 24 to 64 random bytes, as in
 [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md);
 the two read keys have 16 to 500 characters without spaces. All four are different.
@@ -85,7 +87,7 @@ never older than the save.
 
 ## POST /events
 
-One message for each version of a sale, signed as
+One message for each version of a sale or of a [contact](#contacts), signed as
 [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md)
 with the secret of what we send: `webhook-id`, `webhook-timestamp` (seconds) and
 `webhook-signature: v1,<base64 of HMAC-SHA256 over "{id}.{timestamp}.{body}">`. The key is the base64 after
@@ -153,6 +155,33 @@ The answer is 200 with `applied` and the sale:
 ```
 
 A `sale.lost` of a sale the store never saw may answer without `sale`.
+
+## Contacts
+
+The store also hears of who bought from it: a contact with a won deal of its products, or with one of its orders. It
+gets the contact once, and again whenever its name, phone or e-mail changes. Messages go to the same `POST /events`, signed the
+same way:
+
+```json
+{
+  "type": "contact.changed",
+  "timestamp": "2026-12-22T12:00:00.000Z",
+  "data": {
+    "id": "f2b1…",
+    "version": 2,
+    "name": "Ana Souza",
+    "whatsapp": "5548999990000",
+    "email": "ana@example.com"
+  }
+}
+```
+
+- `name`, `whatsapp` and `email` may be `null`. The data here is the whole contact, and replaces what the store has.
+- `contact.deleted` carries only `id` and `version`: the contact was deleted, or joined to another one. After joining, the one that
+  stays is told with its own `contact.changed`, and its sales with it as contact; they may arrive in any order.
+- `version` works as in a sale: equal or lower changes nothing.
+
+The answer is 200 with `{ "applied": true }`, or `false` when nothing changed.
 
 ## The sale
 
@@ -263,9 +292,49 @@ not listed here answers 200 and changes nothing.
 
 The store tries again for 3 days, with the same `webhook-id` and a new timestamp and signature.
 
+## Reading what changed
+
+A message can be lost: the store was down for more than 3 days, or had a wrong secret. So the store also asks, every 10
+minutes or so, what changed in contacts and sales since the last time, with our read key:
+
+```http
+GET https://<panel>/api/stores/{id}/changes?after=1042
+Authorization: Bearer <our read key>
+```
+
+```json
+{
+  "changes": [
+    {
+      "type": "contact.changed",
+      "timestamp": "2026-12-22T12:00:00.000Z",
+      "data": { "id": "f2b1…", "version": 2, "name": "Ana Souza", "whatsapp": null, "email": null }
+    }
+  ],
+  "next": "1043"
+}
+```
+
+- Each entry is the message the store would get, `sale.won`, `sale.lost`, `contact.changed` or `contact.deleted`, and is
+  applied by the same rules of version. `timestamp` is when it changed.
+- There is one entry for each record, as it is now, the oldest change first, and at most 100. While `changes` is not empty, ask again.
+- The store keeps `next`, whatever text it is, and gives it back in `after`. Without `after` the reading starts from the beginning.
+- An entry may come more than once. Reading does not replace the message, which still goes: its answer is what brings the
+  link of a sale.
+- A deal won before the sending was turned on is never listed. With the sending off, `changes` is empty.
+
+| Answer              | Means                                 |
+| ------------------- | ------------------------------------- |
+| 400 `invalid_after` | not a `next` given here               |
+| 401 `no_key`        | our read key is not saved on the page |
+| 401 `bad_key`       | the key is another one                |
+| 404                 | there is no store at this address     |
+| 429 `rate_limited`  | more than 60 readings in a minute     |
+| 503 `store_off`     | the store is off                      |
+
 ## Trying again
 
-What SuperBaileys does with the answers to the sales it sends:
+What SuperBaileys does with the answers to the sales and contacts it sends:
 
 | Answer                        | What SuperBaileys does                                                                   |
 | ----------------------------- | ---------------------------------------------------------------------------------------- |
@@ -277,7 +346,8 @@ What SuperBaileys does with the answers to the sales it sends:
 
 The waits are 1, 2, 4, 8 minutes up to one hour, with the same `webhook-id` and a new timestamp and
 signature. After 3 days the sale stops, visible, until somebody presses **Try again**. A sale that changes
-meanwhile is sent only in its newest version, with a new `webhook-id`. Before sending, each round reads
+meanwhile is sent only in its newest version, with a new `webhook-id`. Contacts follow the same rules and go after the sales,
+at most 20 a round; when they fail twice in a row, or get a 429, only the contacts wait. Before sending, each round reads
 `GET /info`, and nothing goes to a store of the other environment, contract or currency.
 
 ## Errors
@@ -304,14 +374,14 @@ only to stores with `"test": false`. It is checked on every read, so the two nev
 pnpm store:sim
 ```
 
-It prints an address, a read key and the two signing secrets to type in **Sales → Store**. In `.env` the api and the worker need
+It prints an address, a read key, the two signing secrets and our read key to type in **Sales → Store**. In `.env` the api and the worker need
 `STORE_MODE=test` and `STORE_SIM_HOSTS=127.0.0.1`. Tests start the same store
 (`@superbaileys/store/sim`) and make it slow, silent, wrong, change its
 prices, refuse one sale, or have a sale paid or its link expired.
 
 To receive its orders, start it again with a port and the address that the panel shows:
 `pnpm store:sim 3900 http://localhost:3000/api/stores/<id>/events`. Then opening the purchase link pays the
-sale, and `/comprar` buys on its site; both tell the order.
+sale, and `/comprar` buys on its site; both tell the order. It also reads what changed here every 30 seconds.
 
 ## Changing it
 

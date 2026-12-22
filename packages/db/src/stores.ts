@@ -7,6 +7,8 @@ import type { AiActor } from './ai.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
 import { companies, customFields, dealSales, stores } from './schema.js';
+import { retellEmails } from './store-contacts.js';
+import { CONTACTS, TRY_NOW, unsettled } from './store-outbox.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
 // The online store of a company (69-store-products S2, AD-088): its address and four secrets.
@@ -143,6 +145,16 @@ function open(cipher: AuthCipher, row: Row, key: StoreSecret): string | null {
   }
 }
 
+/** Who may read our changes; a key that cannot be read counts as missing (72-store-contacts 16). */
+export async function storeToFeed(
+  tx: Tx,
+  cipher: AuthCipher,
+  id: string,
+): Promise<{ active: boolean; feedKey: string | null } | null> {
+  const [row] = await tx.select().from(stores).where(eq(stores.id, id));
+  return row ? { active: row.active, feedKey: open(cipher, row, 'feedKey') } : null;
+}
+
 /** What a message of the store is checked with (71-store-orders criterion 1). */
 export const openReceiveSecret = (cipher: AuthCipher, row: Row) =>
   open(cipher, row, 'receiveSecret');
@@ -173,7 +185,14 @@ const view = (r: Row): StoreView => ({
 export const limitsOf = (r: Pick<Row, 'limits'>) => r.limits as StoreLimits | null;
 
 /** A store that failed is tried at once again: somebody changed something, or it answered. */
-export const NO_HOLD = { holdUntil: null, holdCount: 0, holdCode: null } as const;
+export const NO_HOLD = {
+  holdUntil: null,
+  holdCount: 0,
+  holdCode: null,
+  contactsHoldUntil: null,
+  contactsHoldCount: 0,
+  contactsHoldCode: null,
+} as const;
 
 /** Nothing is sent, so nothing waits for the store either (criterion 28). */
 const STOPPED = { sending: false, ...NO_HOLD } as const;
@@ -480,6 +499,7 @@ export async function updateStoreRules(
     .set({ ...next, updatedAt: new Date() })
     .where(eq(stores.id, id))
     .returning();
+  if (next.emailField !== now.emailField) await retellEmails(tx, id, row.companyId);
   await audit(tx, a, {
     agencyId: row.agencyId,
     companyId: row.companyId,
@@ -535,8 +555,13 @@ export async function startSending(
     // the time it was off is not time failing (criterion 14)
     await tx
       .update(dealSales)
-      .set({ nextAt: sql`clock_timestamp()`, attempts: 0, failingSince: null, code: null })
+      .set(TRY_NOW)
       .where(and(eq(dealSales.storeId, row.id), lt(dealSales.settledVersion, dealSales.version)));
+    const { table } = CONTACTS;
+    await tx
+      .update(table)
+      .set(TRY_NOW)
+      .where(and(eq(table.storeId, row.id), unsettled(table)));
     await auditSending(tx, a, row, 'store.sending_on');
   }
   return view(after as Row);

@@ -77,6 +77,30 @@ describe('web -> api proxy (door 5, AD-017)', () => {
     expect(seen[0]?.body).toBe(body);
   });
 
+  it("passes the store's key on the reading of changes only (72-store-contacts door 3)", async () => {
+    const seen: Headers[] = [];
+    const fake = (async (url: URL, init: RequestInit) => {
+      expect(url.search).toBe('?after=7');
+      seen.push(new Headers(init.headers));
+      return new Response('{}', { headers: { 'cache-control': 'no-store' } });
+    }) as unknown as typeof fetch;
+    const headers = { authorization: 'Bearer k', cookie: 'sb_session=t' };
+    const ask = (path: string[], method = 'GET') =>
+      forward(
+        new Request('http://p/api/x?after=7', { method, headers }),
+        path,
+        'http://api:3001',
+        fake,
+      );
+    const res = await ask(['stores', 's1', 'changes']);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    await ask(['stores', 's1', 'changes'], 'POST');
+    await ask(['stores', 's1', 'other']);
+    await ask(['stores']);
+    expect(seen.map((h) => h.get('authorization'))).toEqual(['Bearer k', null, null, null]);
+    expect(seen.map((h) => h.get('cookie'))).toEqual([null, ...Array(3).fill('sb_session=t')]);
+  });
+
   it('sends the browser host without port as x-forwarded-host (06-white-label criterion 25)', async () => {
     const seen: Headers[] = [];
     const fake = (async (_url: URL, init: RequestInit) => {

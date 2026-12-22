@@ -97,6 +97,7 @@ import { registerContactToolsRoutes } from './contact-tools-routes.js';
 import { registerCrmRoutes } from './crm-routes.js';
 import { createDomainNet, type DomainNet } from './domain-net.js';
 import { registerDomainRoutes } from './domain-routes.js';
+import { registerFeedRoutes } from './feed-routes.js';
 import { registerHookRoutes } from './hook-routes.js';
 import { registerHttpRoutes } from './http-routes.js';
 import { registerInboxToolsRoutes } from './inbox-tools-routes.js';
@@ -974,6 +975,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
       queuePrefix: deps.queuePrefix,
       ...deps.store,
     });
+    registerFeedRoutes(app, { db, redis, log: app.log, cipher: deps.store.cipher });
     registerOrderRoutes(app, {
       authed,
       scoped,
