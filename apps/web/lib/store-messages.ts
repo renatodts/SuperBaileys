@@ -47,9 +47,25 @@ const REASONS: Record<string, MessageKey> = {
   whatsapp_disconnected: 'storeMessages.disconnected',
 };
 
+/** The same, of a sale (79-store-sales). */
+const SALE_REASONS: Record<string, MessageKey> = {
+  sale_not_found: 'storeSales.saleNotFound',
+  sale_not_won: 'storeSales.saleNotWon',
+  sale_changed: 'storeSales.saleChanged',
+  sale_already_paid: 'storeSales.alreadyPaid',
+  unknown_variant: 'storeSales.unknownVariant',
+  sold_out: 'storeSales.soldOut',
+  not_for_sale: 'storeSales.notForSale',
+  discount_too_high: 'storeSales.discountTooHigh',
+  ambiguous_contact: 'storeSales.ambiguousContact',
+  store_unavailable: 'storeSales.storeUnavailable',
+  store_off: 'storeSales.storeOff',
+};
+
 /** Why a request was not accepted; null for the reasons every message of a store may have. */
-export const askedFailureText = (tr: Translate, code: string): string | null => {
-  const key = Object.hasOwn(REASONS, code) ? REASONS[code] : undefined;
+export const askedFailureText = (tr: Translate, code: string, type: string): string | null => {
+  const reasons = type.startsWith('sale.') ? { ...REASONS, ...SALE_REASONS } : REASONS;
+  const key = Object.hasOwn(reasons, code) ? reasons[code] : undefined;
   return key ? tr(key) : null;
 };
 

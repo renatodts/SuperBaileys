@@ -29,7 +29,7 @@ import type { AuthCipher } from './wa-crypto.js';
 // written with its products, under the deal's lock.
 
 /** Products of one save that the history names; the rest are counted. */
-const HISTORY_ITEMS = 20;
+export const HISTORY_ITEMS = 20;
 
 export interface DealProduct {
   variantId: string;
@@ -275,7 +275,7 @@ const lineOf = (r: Line | undefined) =>
   r ? { quantity: r.quantity, priceCents: r.priceCents } : null;
 
 /** The products that changed, for the deal's history (criterion 19). */
-function changesOf(rows: ItemRow[], next: NewItem[]) {
+export function changesOf(rows: ItemRow[], next: NewItem[]) {
   const before = byVariant(rows);
   const after = new Map(next.map((n) => [n.variantId, n]));
   const changes = [];
