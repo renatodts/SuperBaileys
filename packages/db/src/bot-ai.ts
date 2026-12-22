@@ -228,7 +228,7 @@ export async function turnTools(
   aiAgent: AiAgentRow,
   companyId: string,
   state: RunState,
-  options: { group?: boolean; contactAutofillOff?: boolean } = {},
+  options: { group?: boolean; contactAutofillOff?: boolean; values?: unknown } = {},
 ) {
   const skills = await agentSkills(tx, aiAgent.id);
   // a group turn never gets the CRM tools (25-group-bots criterion 26)
@@ -248,7 +248,10 @@ export async function turnTools(
     mcp: mcp.entries,
     crm,
     extras: {
-      memory: crmMemoryOf(setup.offered, await pickedNames(tx, companyId, crm)),
+      memory: crmMemoryOf(
+        setup.offered,
+        await pickedNames(tx, companyId, crm, (options.values ?? {}) as Record<string, unknown>),
+      ),
       skills: setup.skills.map((sk) => ({ name: sk.name, when: sk.when })),
       actions: state.aiActions ?? [],
       tools: setup.offered.length > 0,
@@ -259,6 +262,7 @@ export async function turnTools(
 /** What `buscar_na_web` must not send: the phone and every field value (criterion 39). */
 export function privacyOf(contact: typeof contacts.$inferSelect) {
   const values = Object.values((contact.customFields ?? {}) as Record<string, unknown>)
+    .flat()
     .filter((v) => typeof v === 'string' || typeof v === 'number')
     .map(String);
   return { phone: contact.phone, values };
@@ -416,6 +420,7 @@ export async function prepareAiTurn(
     const t = await turnTools(tx, aiAgent, c.companyId, state, {
       group: !!group,
       contactAutofillOff: contact?.aiAutofillOff === true,
+      values: contact?.customFields,
     });
     return {
       kind: 'call',
@@ -700,7 +705,9 @@ export async function prepareSimAi(
     companyIds: input.companyIds,
   });
   await assertWithinBudget(tx, input.companyId, aiAgent.connectionId, used.budget);
-  const t = await turnTools(tx, aiAgent, input.companyId, input.state.run);
+  const t = await turnTools(tx, aiAgent, input.companyId, input.state.run, {
+    values: input.state.fields,
+  });
   return {
     conn: used.conn,
     connectionId: aiAgent.connectionId,

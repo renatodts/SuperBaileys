@@ -1,4 +1,8 @@
-// CSV contract of the contact import (08-crm door 2). Pure, so the tests reach every case.
+import { storedText } from '@superbaileys/bot-engine';
+import { fold } from './text.js';
+
+// CSV contract of the contact import (08-crm door 2) and export (61-crm-tools S2): what the export
+// writes, the import reads back. Pure, so the tests reach every case.
 
 export const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 export const IMPORT_MAX_ROWS = 10_000;
@@ -104,17 +108,13 @@ export function parseCsv(
   return { header: header ?? [], rows: out, tooMany };
 }
 
-const fold = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
-
 export const NAME_HEADERS = ['nome', 'name'];
 /** In this order per row; the first cell that gives a valid phone wins (criterion 33a). */
 export const PHONE_HEADERS = [['whatsapp'], ['celular'], ['telefone', 'phone']];
 export const TAG_HEADERS = ['etiquetas', 'tags'];
+
+/** Header of a field whose label could be read as something else (61-crm-tools criterion 10). */
+export const FIELD_HEADER = 'campo:';
 
 export interface ColumnMap {
   name: number | null;
@@ -134,8 +134,13 @@ export function mapColumns(header: string[], fields: { key: string; label: strin
   const map: ColumnMap = { name: null, phones: [], tags: null, fields: new Map(), unknown: [] };
   const phoneAt: { rank: number; col: number }[] = [];
   header.forEach((raw, col) => {
-    const h = fold(raw);
+    const h = fold(plainCell(raw));
     if (!h) return;
+    const own = h.startsWith(FIELD_HEADER) ? h.slice(FIELD_HEADER.length) : null;
+    if (own && fields.some((f) => f.key === own)) {
+      map.fields.set(own, col);
+      return;
+    }
     if (NAME_HEADERS.includes(h)) {
       if (map.name === null) map.name = col;
       return;
@@ -165,8 +170,72 @@ export function mapColumns(header: string[], fields: { key: string; label: strin
 /** Tag names of a cell, separated by `,` or `|`, trimmed, empty ones dropped. */
 export function splitTags(cell: string | undefined): string[] {
   if (!cell) return [];
-  return cell
-    .split(/[,|]/)
+  // a name between quotes keeps its separators: "SP, capital" (61-crm-tools criterion 10)
+  const items = cell.match(/\s*"(?:[^"]|"")*"\s*(?=[,|]|$)|[^,|]+/g) ?? [];
+  return items
     .map((t) => t.trim().replace(/\s+/g, ' '))
+    .map((t) => (/^"(?:[^"]|"")*"$/.test(t) ? t.slice(1, -1).replace(/""/g, '"').trim() : t))
     .filter(Boolean);
+}
+
+// ------------------------------------------------------------------ export (61-crm-tools S2)
+
+/** A text a spreadsheet would run as a formula, or one already guarded. */
+const FORMULA = /^'*[=+\-@\t\r]/;
+
+/** The apostrophe keeps a spreadsheet from running the text; `plainCell` takes it back. */
+const guarded = (s: string) => (FORMULA.test(s) ? `'${s}` : s);
+
+export const plainCell = (s: string) => (s.startsWith("'") && FORMULA.test(s) ? s.slice(1) : s);
+
+/** `+55 11 98765-4321`: with spaces, or a spreadsheet turns the digits into `5,51E+12`. */
+function phoneCell(phone: string | null): string {
+  if (!phone) return '';
+  const br = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(phone);
+  return br ? `+55 ${br[1]} ${br[2]}-${br[3]}` : `+${phone.slice(0, -4)} ${phone.slice(-4)}`;
+}
+
+/** Decimal comma, as the spreadsheet in Portuguese and the import read it; never an exponent. */
+const numberCell = (n: number) =>
+  n.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 10 }).replace('.', ',');
+
+const valueCell = (v: unknown) => (typeof v === 'number' ? numberCell(v) : guarded(storedText(v)));
+
+const tagCell = (names: string[]) =>
+  guarded(names.map((n) => (/[,|]|^"/.test(n) ? `"${n.replace(/"/g, '""')}"` : n)).join(', '));
+
+export interface ExportRow {
+  name: string | null;
+  phone: string | null;
+  tags: string[];
+  fields: Record<string, unknown>;
+}
+
+/** The label, or `campo:<key>` when the import would read the label as another column. */
+function fieldHeader(f: { key: string; label: string }, all: { key: string; label: string }[]) {
+  const map = mapColumns([f.label], all);
+  const h = fold(f.label);
+  const alone = all.every((o) => o.key === f.key || (fold(o.label) !== h && o.key !== h));
+  return alone && map.fields.has(f.key) ? guarded(f.label) : `${FIELD_HEADER}${f.key}`;
+}
+
+/** UTF-8 with BOM and `;`, as Excel in Portuguese opens it. */
+export function contactsCsv(rows: ExportRow[], fields: { key: string; label: string }[]): string {
+  const cell = (s: string) => (/[";,\r\n\t]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  const line = (cells: string[]) => `${cells.map(cell).join(';')}\r\n`;
+  const header = line([
+    'Nome',
+    'Telefone',
+    'Etiquetas',
+    ...fields.map((f) => fieldHeader(f, fields)),
+  ]);
+  const body = rows.map((r) =>
+    line([
+      guarded(r.name ?? ''),
+      phoneCell(r.phone),
+      tagCell(r.tags),
+      ...fields.map((f) => valueCell(r.fields[f.key])),
+    ]),
+  );
+  return `\uFEFF${header}${body.join('')}`;
 }

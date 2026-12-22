@@ -49,6 +49,11 @@ export interface SocketLike {
    */
   lookupPhone(phone: string): Promise<{ jid: string; lid: string | null } | null>;
   /**
+   * Where the photo this person shows can be downloaded, for a short time (61-crm-tools S4): null
+   * when there is none. Throws when it is hidden (`saysNoPhoto`) or WhatsApp did not answer.
+   */
+  photoAddress(jid: string): Promise<string | null>;
+  /**
    * The number-wide presence, used only by the online keeper (AD-068, src/online.ts).
    * Throws when Baileys would ignore it (no push name yet), so the keeper fails closed.
    */
@@ -137,6 +142,7 @@ export const baileysSocketFactory: SocketFactory = ({
     presenceSubscribe: (jid) => sock.presenceSubscribe(jid),
     lidOf: async (jid) => (await sock.signalRepository.lidMapping.getLIDForPN(jid)) ?? null,
     lookupPhone: (phone) => lookupPhone(sock, phone),
+    photoAddress: async (jid) => (await sock.profilePictureUrl(jid, 'image', 10_000)) ?? null,
     setOnline: async (state) => {
       // Baileys only logs and returns without a push name: report it instead.
       if (!auth.creds.me?.name) throw new Error('no push name');

@@ -161,6 +161,12 @@ A flow also starts from another system (AD-070): `POST /api/hooks/:id/:secret` (
 why not. A phone with no known WhatsApp id goes to the number's gateway first
 (`wa-lookup-<numberId>`), and the answer comes back on `bot-hooks`.
 
+The api can also ask the gateway something and wait (AD-080, `packages/shared/src/wa-ask.ts`): starting
+a conversation with a phone WhatsApp never showed (`wa-ask-<numberId>`, 12 s) and the photo of an
+opened contact (`wa-photo-<numberId>`, 30 s, after the api answered the browser). The answer goes to
+the Redis key `wa:answer:<askId>`; a job older than the wait is dropped. No transaction is open while
+the api waits, so what it read is checked again before anything is written.
+
 The editor's Test chat (api) runs the same `bot-engine` and `ai` code without sending.
 
 ## Queues
@@ -188,6 +194,8 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `bot-http`               | apps/worker                                                         | apps/worker (5 per company)   |
 | `bot-hooks`              | apps/api, apps/wa-gateway (lookup answer), apps/worker (late close) | apps/worker                   |
 | `wa-lookup-<numberId>`   | apps/worker (webhook to a new phone)                                | apps/wa-gateway (lock holder) |
+| `wa-ask-<numberId>`      | apps/api (is a contact's phone on WhatsApp, AD-080)                 | apps/wa-gateway (lock holder) |
+| `wa-photo-<numberId>`    | apps/api (photo of an opened contact, AD-080)                       | apps/wa-gateway (lock holder) |
 | `inbox-distribute`       | apps/worker (scheduler, every 10 s)                                 | apps/worker (concurrency 1)   |
 | `transcribe`             | apps/worker (stored audio), apps/api                                | apps/worker (2 per company)   |
 

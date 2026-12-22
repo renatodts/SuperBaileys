@@ -5,7 +5,9 @@ import {
   dealEffect,
   dealStepOf,
   dealUsesAi,
+  parseMoney,
 } from './deal.js';
+import { shownText } from './field-text.js';
 import { AI_TURNS_DEFAULT, type AiStep, type Flow, type Step } from './flow.js';
 import type { HttpStep } from './http.js';
 
@@ -69,7 +71,8 @@ export interface RunState {
   httpVars?: string[];
 }
 
-export type ParsedField = { ok: true; value: string | number } | { ok: false } | 'missing';
+export type ParsedField =
+  { ok: true; value: string | number | string[] } | { ok: false } | 'missing';
 
 export interface RunContext {
   name: string | null;
@@ -77,13 +80,15 @@ export interface RunContext {
   tagIds: Set<string>;
   /** A group run: no contact, so no deal (57-flow-deal-step criterion 11). */
   group?: true;
+  /** Keys of the fields in reais, shown as an amount (61-crm-tools criterion 18). */
+  moneyFields?: ReadonlySet<string>;
   /** Parses an answer for a custom field (the CRM's `parseFieldValue`); 'missing' if deleted. */
   parseField: (key: string, raw: string) => ParsedField;
 }
 
 export type Effect =
   | { type: 'setName'; value: string }
-  | { type: 'setField'; key: string; value: string | number }
+  | { type: 'setField'; key: string; value: string | number | string[] }
   | { type: 'addTag'; tagId: string }
   | DealEffect;
 
@@ -152,15 +157,6 @@ export function wantsHuman(text: string, keywords: string[]): boolean {
   });
 }
 
-function display(v: unknown): string {
-  if (v === null || v === undefined) return '';
-  if (typeof v === 'string') {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
-    return m ? `${m[3]}/${m[2]}/${m[1]}` : v;
-  }
-  return String(v);
-}
-
 /** `{{nome}}` -> the contact's name, `{{key}}` -> the run variable or the field (criterion 29). */
 export function render(text: string, ctx: RunContext, vars: Record<string, string>): string {
   // An empty variable also takes the comma or space before it: "Olá, {{nome}}!" becomes "Olá!".
@@ -173,7 +169,7 @@ export function render(text: string, ctx: RunContext, vars: Record<string, strin
           ? (ctx.name ?? '')
           : key in vars
             ? (vars[key] ?? '')
-            : display(ctx.fields[key]);
+            : shownText(ctx.fields[key], ctx.moneyFields?.has(key));
       return value ? before + value : '';
     },
   );
@@ -211,7 +207,7 @@ export function pickOption(step: Extract<Step, { type: 'menu' }>, answer: string
 const DATE_BR = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
 
 /** Answers for a date field are typed `DD/MM/AAAA`; stored as `YYYY-MM-DD` (criterion 27). */
-function normaliseAnswer(raw: string): string {
+export function normaliseAnswer(raw: string): string {
   const v = raw.trim();
   const m = DATE_BR.exec(v);
   return m
@@ -231,11 +227,14 @@ function conditionHolds(
       : when.source === 'var'
         ? vars[when.key ?? '']
         : ctx.fields[when.key ?? ''];
-  const value = fold(display(raw));
+  const money = when.source === 'field' && ctx.moneyFields?.has(when.key ?? '');
+  const value = fold(shownText(raw, money));
   switch (when.op) {
     case 'filled':
       return value !== '';
     case 'equals':
+      // "1234,56" and "R$ 1.234,56" are the same amount
+      if (money && value !== '') return parseMoney(value) === parseMoney(when.value ?? '');
       return value === fold(when.value ?? '');
     case 'contains':
       return value !== '' && value.includes(fold(when.value ?? ''));

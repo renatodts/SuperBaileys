@@ -10,7 +10,8 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 - `src/manager.ts` - reconciles `wa_numbers.desired_state` with held sessions (AD-009)
 - `src/session.ts` - one number: lock, socket, credentials, consumers of `wa-send-<numberId>`,
   `wa-media-<numberId>`, `wa-read-<numberId>`, `wa-history-<numberId>`, `wa-presence-<numberId>`,
-  `wa-lookup-<numberId>` (is this phone on WhatsApp, AD-070)
+  `wa-lookup-<numberId>` (is this phone on WhatsApp, AD-070), and the api's questions
+  `wa-ask-<numberId>`, `wa-photo-<numberId>` (AD-080)
 - `src/history.ts` - history sets to per-chat batches, on-demand answers, Redis pacing (AD-045) and why it waits (AD-047)
 - `src/online.ts` - online keeper for bot typing (AD-068) and typing watches; `src/typing.ts` - the chats watched for the customer typing (AD-075)
 - `src/lock.ts` - Redis lock `wa:lock:<numberId>` and its renewal
@@ -21,6 +22,7 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 - `src/publisher.ts` - publishes `wa-session-status`, `wa-inbound`, `wa-group-inbound`,
   `wa-message-update`, `wa-group-update`, `wa-history-inbound`, and lookup answers to `bot-hooks`
 - `src/auth-store.ts` - encrypted credentials in `wa_auth_keys` (AD-010)
+- `src/photo.ts` - a contact's photo: only from `whatsapp.net`, size, time and type checked (AD-080)
 - `src/media.ts`, `src/policy.ts` - media download to S3; reconnect policy
 
 ## Rules that bind it
