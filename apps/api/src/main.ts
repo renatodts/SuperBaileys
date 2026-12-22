@@ -13,6 +13,7 @@ import {
   MCP_CIPHER_INFO,
   runMigrations,
   SETTINGS_CIPHER_INFO,
+  STORE_CIPHER_INFO,
   WEBHOOK_CIPHER_INFO,
 } from '@superbaileys/db';
 import { createS3, ensureBucket, pingS3, QUEUES, type SystemPing } from '@superbaileys/shared';
@@ -86,6 +87,11 @@ runMain(logger, async () => {
       redis,
       hub,
       domains: { targetHost: config.CUSTOM_DOMAIN_TARGET },
+      store: {
+        cipher: createSecretCipher(config.APP_SECRET, STORE_CIPHER_INFO),
+        mode: config.STORE_MODE,
+        simHosts: parsePrivateHosts(config.STORE_SIM_HOSTS),
+      },
       ai: {
         cfg: {
           cipher: createSecretCipher(config.APP_SECRET, 'ai_connections/v1'),

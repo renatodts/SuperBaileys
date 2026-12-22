@@ -84,8 +84,8 @@ sequenceDiagram
 | `PATCH /stores/:id`             | same                  | view; 400 `invalid_store`, `store_key_required`                                                                                   |
 | `POST /stores/:id/test`         | same                  | `{ ok, code?, name?, products?, view }`; 429 `store_rate_limited`                                                                 |
 | `POST /stores/:id/active`       | same                  | view; turning on: 409 `store_check_failed` `{code}`, `store_changed`                                                              |
-| `GET /deals/:id/store-products` | member                | `{ store, limits, products, readAt }`; 409 `store_off`; 502 `store_unavailable` `{code}`; 429                                     |
-| `PUT /deals/:id/items`          | member                | `{ id }`; 409 `items_changed`, `deal_closed`, `store_off`, `store_changed`; 422 `invalid_items` `{reason, name?, max?}`; 502; 429 |
+| `GET /deals/:id/store-products` | member                | `{ store, limits, products, readAt }`; 409 `store_off`; 503 `store_unavailable` `{code}`; 429                                     |
+| `PUT /deals/:id/items`          | member                | `{ id }`; 409 `items_changed`, `deal_closed`, `store_off`, `store_changed`; 422 `invalid_items` `{reason, name?, max?}`; 503; 429 |
 | `PATCH /deals/:id` with a value | member                | new: 409 `value_from_products` while the deal has products                                                                        |
 | `GET /deals/:id`                | member                | new: `products: { store: {name} or null, items }`                                                                                 |
 

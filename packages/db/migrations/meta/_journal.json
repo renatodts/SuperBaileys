@@ -386,6 +386,13 @@
       "when": 1797922162640,
       "tag": "0054_contact_names",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797924809482,
+      "tag": "0055_stores",
+      "breakpoints": true
     }
   ]
 }
