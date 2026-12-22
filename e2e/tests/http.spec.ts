@@ -100,7 +100,7 @@ test('a credential, an HTTP block and its test', async ({ page }, info) => {
   });
   await expect(panel.getByLabel('Endereço')).toHaveValue('https://api.loja.example/');
   await panel.getByLabel('Endereço').fill('https://api.loja.example/pedidos');
-  await panel.getByLabel('Corpo (JSON)').fill('{"cliente": "{{nome}}"}');
+  await panel.getByLabel('Corpo').fill('{"cliente": "{{nome}}"}');
   await panel.getByRole('button', { name: 'Adicionar variável' }).click();
   await panel.getByLabel('Campo da resposta 1').fill('pedido.numero');
   await panel.getByLabel('Variável 1', { exact: true }).fill('numero');

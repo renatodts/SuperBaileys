@@ -161,7 +161,7 @@ export function Profile({ me: initial }: { me: Me }) {
         )}
         <ErrorLine error={signRun.error} />
         <h2>{tr('common.password')}</h2>
-        <form className="inline" onSubmit={savePassword}>
+        <form className="inline hinted" onSubmit={savePassword}>
           <label>
             {tr('profile.currentPassword')}
             <input

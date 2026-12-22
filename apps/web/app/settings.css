@@ -106,6 +106,13 @@
   margin-block: 16px 24px;
   border-radius: 18px;
 }
+/* a hint under one field: the fields line up by their labels, the button by the fields */
+.page form.inline.hinted {
+  align-items: start;
+}
+.page form.inline.hinted > button {
+  margin-top: 28px;
+}
 .page form.inline label:not(.ui-switch) {
   flex: 1 1 160px;
 }
@@ -478,6 +485,9 @@
   .page form.inline {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+  }
+  .page form.inline.hinted > button {
+    margin-top: 0;
   }
   .page .tabs {
     width: 100%;

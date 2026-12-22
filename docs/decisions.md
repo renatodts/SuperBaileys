@@ -28,7 +28,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-002 - Required pull requests, review and fast checks before merge
 - AD-007 - One feature per thread; it updates `.specs/` and the dashboard, then stops
 - AD-042 - Repository governance: rulesets, branch rules, forks, production only from `main`
-- AD-041 - Repository artifacts (code, docs, markdown, commits, sub-agent output) in English; product text in Portuguese
+- AD-041 - Repository artifacts (code, docs, markdown, commits, sub-agent output) in English; customer and model text in Portuguese, the panel in English and Portuguese
 - AD-022 - Feature order after inbox media (history)
 - AD-023 - White-label as its own feature 06 (history)
 - AD-035 - Phase 2 roadmap: AI connections, AI step, tools, MCP, builder, canvas, HTTP
@@ -78,6 +78,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-077 - Inbox media, second round: one rule for files that can be asked for again, video and sticker sends, the thumbnail stored beside a sent video, contracts that reach the gateway first
 - AD-081 - Special messages (menus, codes, polls, contact cards): an ordinary kind with an equivalent text plus `payload.special` for the bubble; votes decrypted in the gateway; buttons and lists are never sent
 - AD-082 - Several sales funnels: the funnel follows the stage, one default, one rule for where a bot's deal lands, deal fields apart from contact fields, late by the company's day
+- AD-084 - The panel in English and Portuguese: one catalog per language in `apps/web/lib/i18n`, texts by key, the person's choice in `users.locale`, then the browser's language
 - AD-083 - Tags: the AI only suggests, an admin applies or joins; names that look alike are found by rules, not a model; joining repoints every place that holds a tag id
 - AD-079 - A person may answer to several WhatsApp ids (`contact_wa_ids`); merging contacts: who may be joined, nothing lost, old ids lead to what remained
 - AD-080 - The api asks a number's gateway and waits (phone on WhatsApp, contact photo), with daily limits; ids from a typed phone are loose until a message; two text forms of a field value

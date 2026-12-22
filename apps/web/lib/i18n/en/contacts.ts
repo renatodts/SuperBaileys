@@ -17,7 +17,7 @@ export const contacts = {
   noPhone: 'No phone',
   noName: 'No name',
   resolved: 'Resolved',
-  inService: 'In service',
+  inService: 'Assigned',
   toImportThisFileAgainSplit:
     'To import this file again, split it into parts of up to 10,000 rows and 5 MB.',
   contactsWithoutAPhoneAreIn:
@@ -136,7 +136,7 @@ export const contacts = {
   editName: 'Edit name',
   onWhatsapp: 'On WhatsApp',
   hasntTalkedOnWhatsappYet: "Hasn't talked on WhatsApp yet",
-  inServiceWithOwner: 'In service with {owner}',
+  inServiceWithOwner: 'Assigned to {owner}',
   vOptionRemoved: '{v} (option removed)',
   valueOptionRemoved: '{value} (option removed)',
   theTwoConversationsOfTheNumber: 'The two conversations of the number {number} become one',

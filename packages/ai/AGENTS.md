@@ -15,7 +15,7 @@ and the page reader and web search used by the agents' tools.
 - `src/web.ts` - the read-page and web-search tools (Tavily or SearXNG), guard with an empty private list
 - `src/mcp.ts` - MCP Streamable HTTP client (AD-052): `discoverTools`, `openSession`, `callTool`, guard on every request, no redirects, 15 s, 1 MB
 - `src/http.ts` - `sendHttp`, the call of a flow's HTTP step (AD-066): guard with no private hosts, no redirects, 15 s, 256 KB, the credential masked in the answer
-- `src/errors.ts` - failure codes the web maps to Portuguese text; `redactProviderMessage` hides keys but keeps model ids readable
+- `src/errors.ts` - failure codes the web maps to its texts; `redactProviderMessage` hides keys but keeps model ids readable
 
 ## Rules that bind it
 

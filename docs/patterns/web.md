@@ -6,7 +6,7 @@ How the panel's code is put together; look, focus, keyboard and tooltips are in 
 | ----------------------------------------------- | -------------------------------- |
 | [Talking to the api](#talking-to-the-api)       | client, proxy, server side       |
 | [Running an action](#running-an-action)         | `useRunner`, errors, done states |
-| [Texts](#texts)                                 | Portuguese copy and error maps   |
+| [Texts](#texts)                                 | catalogs, labels and error maps  |
 | [Components and styles](#components-and-styles) | what to reuse                    |
 | [Realtime on a screen](#realtime-on-a-screen)   | listen and refetch               |
 | [Logic and tests](#logic-and-tests)             | keep rules in `lib/`             |
@@ -41,10 +41,26 @@ How the panel's code is put together; look, focus, keyboard and tooltips are in 
 
 ## Texts
 
-- All user-facing text is Portuguese (Brazil): labels, tooltips, errors, empty states, audit
-  sentences. Code, comments and docs stay English (AD-041).
-- Each area has `<area>ErrorText(code, body)` in `apps/web/lib/<area>.ts` mapping every api error
-  code to a sentence; a new api code gets its line there in the same change.
+- Every text of the panel is a key in both catalogs, `apps/web/lib/i18n/en/<area>.ts` and
+  `pt/<area>.ts` (AD-084): `tr('inbox.send')`, `tr('contacts.contactCount', { count, n })`. The
+  English file is the source of the keys; a missing or unused key, a different placeholder or a text
+  written in the code fails a test.
+- Components get `tr` from `useT()` (`app/i18n.tsx`), pages from `getT()` (`lib/server.ts`), and
+  functions of `lib/` take it as their first parameter. Never keep a language or a translated text in
+  a module variable: the server renders for many people at once. `rich()` fills a text with elements.
+- Write the whole sentence as one key with its values and plurals
+  (`{n, plural, one {# deal} other {# deals}}`); never glue translated pieces or compare a label
+  to decide what to do. Dates and numbers come from `lib/dates.ts`, typed ones are read by
+  `lib/i18n/numbers.ts`.
+- Not in the catalogs: what a customer receives, what the panel fills into a bot, what the model
+  reads, and stored values. A stored word the panel shows (a yes/no answer, a preview such as an
+  image's) is translated only when shown, by `lib/server-text.ts`.
+- Each area has `<area>ErrorText(tr, code, body)` in `apps/web/lib/<area>.ts` mapping every api error
+  code to a sentence; a new api code gets its line there in the same change. A text the api writes
+  for the panel carries a code beside it, said by `lib/server-text.ts` (`lib/proposal.ts` for the
+  bot builder's preview).
+- A label is a short name. Limits, units, examples and "optional" go in a `Hint` (`app/ui.tsx`)
+  that the field names with `aria-describedby` (ui-guidelines, Labels).
 - Audit sentences live in `auditSentence` (`apps/web/lib/accounts.ts`); deal history in
   `dealActivityText` (`apps/web/lib/sales.ts`), reused by the audit log.
 
