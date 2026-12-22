@@ -304,6 +304,8 @@ async function joinConversations(tx: Tx, actor: Actor, j: Join): Promise<void> {
   await tx.update(botWebhookCalls).set(to).where(eq(botWebhookCalls.conversationId, gone.id));
   const newer = gone.lastMessageAt > stay.lastMessageAt ? gone : stay;
   const live = gone.status !== 'resolved';
+  // a round-robin assignment keeps the hold from before it aside, for its take-back (60 F2)
+  const held = live && (gone.autoAssignedHold ?? gone.botHold);
   const since = [stay.botSince, gone.botSince].filter((d): d is Date => !!d);
   const asking = stay.historyState === 'requested';
   await tx
@@ -313,7 +315,8 @@ async function joinConversations(tx: Tx, actor: Actor, j: Join): Promise<void> {
       lastMessagePreview: newer.lastMessagePreview,
       unreadCount: stay.unreadCount + gone.unreadCount,
       botOff: stay.botOff || gone.botOff,
-      botHold: stay.botHold || (live && gone.botHold),
+      botHold: stay.botHold || held,
+      ...(stay.autoAssignedAt ? { autoAssignedHold: !!stay.autoAssignedHold || held } : {}),
       queueHold: stay.queueHold || (live && gone.queueHold),
       botSince: since.sort((a, b) => b.getTime() - a.getTime())[0] ?? null,
       createdAt: gone.createdAt < stay.createdAt ? gone.createdAt : stay.createdAt,
