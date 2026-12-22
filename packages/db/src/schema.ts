@@ -575,6 +575,60 @@ export const contactTags = pgTable(
   ],
 );
 
+/**
+ * Other WhatsApp ids a contact answers to after a merge (59-contact-merge door 1, AD-077): the
+ * losing `jid`/`lid` of a joined contact. `seen` is false for an id made from the phone an admin
+ * joined to a LID-only contact, which WhatsApp never showed for that person.
+ */
+export const contactWaIds = pgTable(
+  'contact_wa_ids',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    contactId: uuid('contact_id').notNull(),
+    waId: text('wa_id').notNull(),
+    seen: boolean('seen').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('contact_wa_ids_company_wa_id_key').on(t.companyId, t.waId),
+    index('contact_wa_ids_contact_idx').on(t.contactId),
+  ],
+);
+
+/** Where a merged contact or conversation went (door 2): old links and open screens follow it. */
+export const mergedRecords = pgTable(
+  'merged_records',
+  {
+    oldId: uuid('old_id').primaryKey(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    /** `contact` or `conversation`. */
+    kind: text('kind').notNull(),
+    newId: uuid('new_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('merged_records_new_idx').on(t.newId)],
+);
+
+/** Pairs an admin said are two people (door 3); `contact_a` < `contact_b` (CHECK). */
+export const contactDistinct = pgTable(
+  'contact_distinct',
+  {
+    contactA: uuid('contact_a').notNull(),
+    contactB: uuid('contact_b').notNull(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.contactA, t.contactB] }),
+    index('contact_distinct_b_idx').on(t.contactB),
+  ],
+);
+
 export const customFieldType = pgEnum('custom_field_type', ['text', 'number', 'date', 'select']);
 
 export const customFields = pgTable(

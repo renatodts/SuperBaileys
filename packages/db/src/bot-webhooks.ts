@@ -36,6 +36,7 @@ import {
 import type { Db, Tx } from './client.js';
 import { assertCanManage } from './contacts.js';
 import { type Actor, findOrCreateContact, InboxError, type InboxTenant } from './inbox.js';
+import { contactsByWaIds } from './merged.js';
 import { jidDigits, normalizePhone, phoneVariants } from './phone.js';
 import {
   botAgents,
@@ -636,9 +637,15 @@ async function finish(
     .where(and(eq(botWebhookCalls.id, id), eq(botWebhookCalls.status, 'pending')));
 }
 
-/** The person of a phone in the CRM. A contact whose WhatsApp id is another number's is not them. */
+/**
+ * The person of a phone in the CRM. A contact whose WhatsApp id is another number's is not them,
+ * nor one known only by LID, whose phone somebody typed, unless a merge made that phone an id
+ * (59-contact-merge criterion 21).
+ */
 async function contactOfPhone(tx: Tx, companyId: string, phone: string) {
   const forms = phoneVariants(phone);
+  const jids = forms.map((f) => `${f}@s.whatsapp.net`);
+  const merged = (await contactsByWaIds(tx, companyId, jids)).map((w) => w.contact.id);
   const rows = await tx
     .select()
     .from(contacts)
@@ -646,11 +653,9 @@ async function contactOfPhone(tx: Tx, companyId: string, phone: string) {
       and(
         eq(contacts.companyId, companyId),
         or(
-          inArray(
-            contacts.jid,
-            forms.map((f) => `${f}@s.whatsapp.net`),
-          ),
-          and(inArray(contacts.phone, forms), isNull(contacts.jid)),
+          inArray(contacts.jid, jids),
+          and(inArray(contacts.phone, forms), isNull(contacts.jid), isNull(contacts.lid)),
+          ...(merged.length ? [inArray(contacts.id, merged)] : []),
         ),
       ),
     )
