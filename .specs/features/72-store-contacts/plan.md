@@ -18,7 +18,7 @@ decisions - gaps found and fixed: the api tests read the log through a stub of t
 
 **Docs check:** store contract, user guide, architecture, decisions, STATE, AGENTS of db, store, api, worker, web, e2e
 
-**Review:** (pending)
+**Review:** sent at 4f1ca40
 
 **Fix pass:** (pending)
 
