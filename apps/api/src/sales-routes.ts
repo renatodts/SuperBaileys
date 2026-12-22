@@ -18,6 +18,7 @@ import {
   listPipelines,
   listStages,
   pipelineUsage,
+  sendsSales,
   updateDeal,
   updateField,
   updatePipeline,
@@ -26,6 +27,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { type CrmRouteContext, companyQuery, fieldBody, fieldPatch } from './crm-routes.js';
+import type { Auth } from './session.js';
 
 // Sales funnel routes (09-sales, AD-029). Rules live in `@superbaileys/db` deals.ts; these only
 // parse, scope (AD-018) and publish realtime kind `deal` after the commit (door 2).
@@ -208,6 +210,11 @@ export function registerSalesRoutes(
     ),
   );
 
+  /** After the commit; the sweep of the worker finds it anyway. */
+  const tellStore = async (auth: Auth, ch: DealChanged | null) => {
+    if (c.hint && ch && (await scoped(auth, (tx) => sendsSales(tx, ch.companyId)))) c.hint();
+  };
+
   app.patch(
     '/deals/:id',
     authed(async (req, _reply, auth) => {
@@ -215,7 +222,7 @@ export function registerSalesRoutes(
       const id = idParam(req);
       const ch = await scoped(auth, (tx) => updateDeal(tx, auth.actor, id, defined(body)));
       await changed(ch);
-      if (ch && body.status) c.hint?.();
+      if (body.status) await tellStore(auth, ch);
       return { id };
     }),
   );
@@ -226,7 +233,7 @@ export function registerSalesRoutes(
       const id = idParam(req);
       const ch = await scoped(auth, (tx) => deleteDeal(tx, auth.actor, id));
       await changed(ch);
-      c.hint?.();
+      await tellStore(auth, ch);
       return reply.code(204).send();
     }),
   );

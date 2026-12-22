@@ -72,6 +72,15 @@ export async function storesToSend(db: Db): Promise<StoreRef[]> {
   }));
 }
 
+/** Whether a deal of the company may be news for its store: only then is a sweep asked for. */
+export async function sendsSales(tx: Tx, companyId: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: stores.id })
+    .from(stores)
+    .where(and(eq(stores.companyId, companyId), eq(stores.active, true), eq(stores.sending, true)));
+  return rows.length > 0;
+}
+
 /** The connection a sweep sends with; null when the store is off or waiting. */
 export async function storeForSweep(
   tx: Tx,
