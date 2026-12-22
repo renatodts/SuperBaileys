@@ -27,6 +27,7 @@ import { server } from './server';
 import { shell } from './shell';
 import { skills } from './skills';
 import { store } from './store';
+import { storeContacts } from './store-contacts';
 import { team } from './team';
 import { transcription } from './transcription';
 import { ui } from './ui';
@@ -63,6 +64,7 @@ export const pt = {
   shell,
   skills,
   store,
+  storeContacts,
   team,
   transcription,
   ui,

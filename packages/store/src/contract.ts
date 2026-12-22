@@ -95,7 +95,7 @@ export const refusalSchema = z.object({ field: z.string().max(200).refine(noNul)
 export interface SaleWon {
   id: string;
   version: number;
-  contact: { id: string; name: string | null; whatsapp: string | null; email: string | null };
+  contact: { id: string } & ContactData;
   items: { variantId: string; quantity: number }[];
   discountCents: number;
   /** Left out when none was agreed: the customer chooses and pays it in the store. */
@@ -107,6 +107,23 @@ export interface SaleWon {
 export type SaleEvent =
   | { type: 'sale.won'; data: SaleWon }
   | { type: 'sale.lost'; data: { id: string; version: number } };
+
+/** What the store gets of a person, alone or inside a sale; each may be unknown. */
+export interface ContactData {
+  name: string | null;
+  whatsapp: string | null;
+  email: string | null;
+}
+
+/** Somebody who bought, as told to the store (72-store-contacts). */
+export type ContactEvent =
+  | { type: 'contact.changed'; data: { id: string; version: number } & ContactData }
+  | { type: 'contact.deleted'; data: { id: string; version: number } };
+
+export const contactEventAnswerSchema = z.object({ applied: z.boolean() });
+
+/** One entry of what the store reads: a message in the form it is sent, with the time of the change. */
+export type StoreChange = (SaleEvent | ContactEvent) & { timestamp: string };
 
 // ------------------------------------------------------------------ orders (71-store-orders)
 

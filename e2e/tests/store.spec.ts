@@ -280,7 +280,7 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     // the company turns the sending on and says who may do what (criteria 1, 4)
     await page.goto(`/sales/store?companyId=${companyId}`);
     const card = page.getByRole('region', { name: 'Vendas', exact: true });
-    const toggle = card.getByRole('switch', { name: 'Enviar negócios ganhos para a loja' });
+    const toggle = card.getByRole('switch', { name: 'Enviar vendas e contatos para a loja' });
     await expect(toggle).not.toBeChecked();
     await toggle.click();
     await expect(toggle).toBeChecked();
@@ -396,7 +396,7 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await expect(card.getByText('1 venda esperando para ser enviada.')).toBeVisible();
     // off drops nothing that the store already knows, and on again catches up (criterion 2)
     await toggle.click();
-    const stop = page.getByRole('dialog', { name: 'Parar de enviar vendas' });
+    const stop = page.getByRole('dialog', { name: 'Parar de enviar vendas e contatos' });
     await expect(stop).toContainText('Ainda há 1 venda esperando.');
     await stop.getByRole('button', { name: 'Parar de enviar' }).click();
     await expect(toggle).not.toBeChecked();

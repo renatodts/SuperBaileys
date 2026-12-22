@@ -1,35 +1,48 @@
 import {
   type AuthCipher,
   applySaleAnswer,
+  CONTACTS_A_SWEEP,
+  claimContact,
   claimSale,
   type Db,
   type DealChanged,
+  failContact,
   failSale,
+  holdContacts,
   holdStore,
+  releaseContacts,
   releaseStore,
   type SaleTicket,
   type StoreRef,
   type StoreToSend,
   saveStoreLimits,
+  settleContact,
   storeForSweep,
   storesToSend,
   type Tx,
   withTenant,
 } from '@superbaileys/db';
 import { STORE_SEND_QUEUE, scheduleStoreSend, storeSendSchema } from '@superbaileys/shared';
-import { readStoreInfo, type StoreClientOptions, sendSaleEvent } from '@superbaileys/store';
+import {
+  readStoreInfo,
+  type StoreClientOptions,
+  sendContactEvent,
+  sendSaleEvent,
+} from '@superbaileys/store';
 import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import type { RealtimeSink } from './wa.js';
 
-// Won deals on their way to the companies' stores (70-store-sale-link S3). The database says what is
-// due; each sale is taken, sent and settled in its own transactions, with the request to the store
+// Won deals, and the contacts who bought, on their way to the companies' stores (70-store-sale-link S3,
+// 72-store-contacts S3). The database says what is due; each message is taken, sent and settled in its own transactions, with the request to the store
 // outside all of them. Logs store ids, codes and counts: never a sale, a contact or a link.
 
 /** Stores served at the same time (criterion 14a). */
 const STORES_AT_ONCE = 5;
 /** What one store may take of a sweep; the request under way ends. */
 const STORE_TURN_MS = 30_000;
+/** What the contacts of one store may take of it: a sale of anyone is worth more. */
+const CONTACTS_TURN_MS = 10_000;
 
 export interface StoreSendOptions {
   redis: Redis;
@@ -94,9 +107,61 @@ async function serveStore(
   const until = Date.now() + (o.turnMs ?? STORE_TURN_MS);
   let failures = 0;
   let answered = false;
+  let contacts = 0;
+  let contactsUntil = 0;
+  let contactFailures = 0;
+  let contactsAnswered = false;
+  let contactsTold = false;
+  const waitContacts = async (code: string) => {
+    await inTenant((tx) => holdContacts(tx, store, code));
+    o.onHold?.(store.id, code);
+    return false;
+  };
+  /** One contact; false when the contacts of this store are over for this sweep. */
+  const oneContact = async (): Promise<boolean> => {
+    const t = await inTenant((tx) => claimContact(tx, store));
+    if (!t) return false;
+    if (t === 'busy') return true;
+    contactsTold = true;
+    const r = await sendContactEvent(access, t.messageId, t.event, o.store);
+    if (r.ok) {
+      total.sent += 1;
+      contactFailures = 0;
+      await inTenant(async (tx) => {
+        await settleContact(tx, t);
+        if (!contactsAnswered) await releaseContacts(tx, store.id);
+        if (!answered) await releaseStore(tx, store.id);
+      });
+      contactsAnswered = true;
+      answered = true;
+      return true;
+    }
+    if (r.refused) {
+      total.refused += 1;
+      await inTenant((tx) => failContact(tx, t, r));
+      return true;
+    }
+    total.failed += 1;
+    // too many at once is a matter of the contacts, a wrong secret is one of the whole store
+    if (r.store && r.code === 'rate_limited') return waitContacts(r.code);
+    if (r.store) {
+      await hold(r.code);
+      return false;
+    }
+    await inTenant((tx) => failContact(tx, t, r));
+    contactFailures += 1;
+    return contactFailures === 2 ? waitContacts(r.code) : true;
+  };
   while (Date.now() < until) {
     const t = await inTenant((tx) => claimSale(tx, store));
-    if (!t) return;
+    if (!t) {
+      // sales first, also one won while the contacts of a first batch go (72 criterion 11)
+      contactsUntil ||= Date.now() + CONTACTS_TURN_MS;
+      if (contacts === CONTACTS_A_SWEEP || Date.now() >= contactsUntil) break;
+      contacts += 1;
+      if (await oneContact()) continue;
+      break;
+    }
     const askedAt = new Date();
     const r = await sendSaleEvent(access, t.messageId, t.event, o.store);
     if (r.ok) {
@@ -122,6 +187,7 @@ async function serveStore(
     if (!answered) await inTenant((tx) => releaseStore(tx, store.id));
     answered = true;
   }
+  if (contactsTold) await changed();
 }
 
 function secretsOf(s: StoreToSend) {

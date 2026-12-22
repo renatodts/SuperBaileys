@@ -930,6 +930,13 @@ export const stores = pgTable(
     /** The last message of the store that was not accepted (71-store-orders criterion 6). */
     refusedAt: timestamp('refused_at', { withTimezone: true }),
     refusedCode: text('refused_code'),
+    /** Contacts wait apart, so they never hold a sale (72-store-contacts criterion 11). */
+    contactsHoldUntil: timestamp('contacts_hold_until', { withTimezone: true }),
+    contactsHoldCount: integer('contacts_hold_count').notNull().default(0),
+    contactsHoldCode: text('contacts_hold_code'),
+    /** The last position given to a change, and when the store last read them (72 door 2). */
+    feedPosition: bigint('feed_position', { mode: 'number' }).notNull().default(0),
+    feedReadAt: timestamp('feed_read_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -960,6 +967,15 @@ export const dealItems = pgTable(
   },
   (t) => [uniqueIndex('deal_items_variant_key').on(t.dealId, t.storeId, t.variantId)],
 );
+
+/**
+ * Where a change stands in what the store reads (72-store-contacts S4). A trigger dates it and clears the
+ * position whenever `version` changes; only the reader gives a new one.
+ */
+const feedColumns = () => ({
+  changedAt: timestamp('changed_at', { withTimezone: true }).notNull().defaultNow(),
+  feedPosition: bigint('feed_position', { mode: 'number' }),
+});
 
 /**
  * A deal as the store knows it (70-store-sale-link doors 2 and 3): what must be told, how the last try
@@ -1005,10 +1021,47 @@ export const dealSales = pgTable(
     /** SHA-256 of the link, to find it in a text without opening it. */
     linkHash: text('link_hash'),
     answeredAt: timestamp('answered_at', { withTimezone: true }),
+    ...feedColumns(),
   },
   (t) => [
     index('deal_sales_due_idx').on(t.storeId, t.nextAt).where(sql`settled_version < version`),
+    index('deal_sales_feed_idx').on(t.storeId, t.feedPosition),
     index('deal_sales_link_idx').on(t.companyId, t.linkHash),
+  ],
+);
+
+/**
+ * A contact who bought, as the store knows them (72-store-contacts): ids and versions, no contact data. Only
+ * `track_store_contact` starts a row or a version. No FK to `contacts`: the store must hear that one was
+ * deleted; none to `stores`, whose lock a trigger must not wait for.
+ */
+export const storeContacts = pgTable(
+  'store_contacts',
+  {
+    contactId: uuid('contact_id').primaryKey(),
+    agencyId: uuid('agency_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    storeId: uuid('store_id').notNull(),
+    version: integer('version').notNull().default(1),
+    /** Hash of what the store sees of the contact. */
+    shape: text('shape').notNull(),
+    deleted: boolean('deleted').notNull().default(false),
+    /** The queue, as in `deal_sales`. */
+    settledVersion: integer('settled_version').notNull().default(0),
+    messageId: uuid('message_id').notNull().defaultRandom(),
+    attempts: integer('attempts').notNull().default(0),
+    nextAt: timestamp('next_at', { withTimezone: true }).defaultNow(),
+    failingSince: timestamp('failing_since', { withTimezone: true }),
+    /** Data of this person left, by a message, inside a sale or by a reading: the store may know them. */
+    triedAt: timestamp('tried_at', { withTimezone: true }),
+    code: text('code'),
+    field: text('field'),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    ...feedColumns(),
+  },
+  (t) => [
+    index('store_contacts_due_idx').on(t.storeId, t.nextAt).where(sql`settled_version < version`),
+    index('store_contacts_feed_idx').on(t.storeId, t.feedPosition),
   ],
 );
 

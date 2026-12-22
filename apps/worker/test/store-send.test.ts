@@ -154,13 +154,22 @@ beforeEach(async () => {
   await asOwner(async (tx) => {
     await tx.delete(schema.deals);
     await tx.delete(schema.stores);
+    await tx.delete(schema.storeContacts);
   });
   storeId = await connect(id.x, sim);
 });
 
-/** A won deal with two shirts. */
+/** A won deal with two shirts, whose contact the store already has: most tests are about the sale. */
 async function wonDeal(companyId = id.x, store = storeId): Promise<string> {
-  const [pipelineId, stageId, contactId] = id.stage[companyId] as [string, string, string];
+  const dealId = await boughtBy(id.stage[companyId]?.[2] as string, companyId, store);
+  await asOwner((tx) =>
+    tx.update(schema.storeContacts).set({ settledVersion: schema.storeContacts.version }),
+  );
+  return dealId;
+}
+/** The same, for a contact the store never heard of. */
+async function boughtBy(contactId: string, companyId = id.x, store = storeId): Promise<string> {
+  const [pipelineId, stageId] = id.stage[companyId] as [string, string, string];
   const of = { agencyId: id.agency, companyId };
   return inAgency(async (tx) => {
     const [d] = await tx
@@ -335,6 +344,125 @@ describe('processStoreSend', () => {
     sim.state.info.limits.maxDiscountPercent = 20;
     await sweep();
     expect((await storeRow())?.limits).toMatchObject({ maxDiscountPercent: 20 });
+  });
+});
+
+describe('the contacts who bought (72-store-contacts S3)', () => {
+  const person = async (name = 'Rita') => {
+    const values = { agencyId: id.agency, companyId: id.x, name, phone: null };
+    const [c] = await asOwner((tx) => tx.insert(schema.contacts).values(values).returning());
+    return c?.id as string;
+  };
+  const buyers = async (n: number) => {
+    const out: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const c = await person(`P${i}`);
+      await boughtBy(c);
+      out.push(c);
+    }
+    return out;
+  };
+  /** The sales are done; only contacts are left. */
+  const onlyContacts = () =>
+    asOwner((tx) =>
+      tx.update(schema.dealSales).set({ settledVersion: schema.dealSales.version, won: true }),
+    );
+  const contactRow = async (c: string) =>
+    (
+      await asOwner((tx) =>
+        tx.select().from(schema.storeContacts).where(eq(schema.storeContacts.contactId, c)),
+      )
+    )[0];
+
+  it('go after the sales, signed, and the page hears once (11)', async () => {
+    const [a = '', b = ''] = await buyers(2);
+    expect(await sweep()).toEqual({ sent: 4, refused: 0, failed: 0 });
+    expect(sim.events.map((e) => e.type)).toEqual([
+      'sale.won',
+      'sale.won',
+      'contact.changed',
+      'contact.changed',
+    ]);
+    expect(sim.contacts.get(a)).toMatchObject({ version: 1, name: 'P0', deleted: false });
+    expect(sim.contacts.has(b)).toBe(true);
+    expect(seen.filter((e) => e.kind === 'deal' && !e.dealId)).toHaveLength(1);
+    expect(await sweep()).toEqual({ sent: 0, refused: 0, failed: 0 });
+  });
+
+  it('let a sale won meanwhile pass, at most twenty a sweep (11)', async () => {
+    await buyers(21);
+    await onlyContacts();
+    const first = sweep({
+      realtime: async () => undefined,
+      store: { ...options.store, timeoutMs: 2000 },
+    });
+    await expect.poll(() => sim.events.length, { interval: 1 }).toBeGreaterThan(0);
+    const late = await boughtBy(await person('Late'));
+    await first;
+    const kinds = sim.events.map((e) => e.type);
+    expect(kinds.filter((k) => k === 'contact.changed').length).toBe(20);
+    expect(sim.sales.has(late)).toBe(true);
+    expect(kinds.indexOf('sale.won')).toBeLessThan(kinds.length - 1);
+    await sweep();
+    expect(sim.contacts.size).toBe(22);
+  });
+
+  it('one refused or failing holds nobody (11)', async () => {
+    const [bad = '', down = '', good = ''] = await buyers(3);
+    await onlyContacts();
+    sim.state.saleFaults = { [bad]: 400, [down]: 500 };
+    expect(await sweep()).toEqual({ sent: 1, refused: 1, failed: 1 });
+    expect(holds).toEqual([]);
+    expect(sim.contacts.has(good)).toBe(true);
+    expect(await contactRow(bad)).toMatchObject({ settledVersion: 1, code: 'invalid' });
+    expect(await contactRow(down)).toMatchObject({ settledVersion: 0, code: 'busy', attempts: 1 });
+  });
+
+  it.each([
+    [429, 'rate_limited', 1],
+    [500, 'busy', 2],
+  ] as const)('answered with %s they wait alone (11)', async (fault, code, tries) => {
+    const all = await buyers(4);
+    await onlyContacts();
+    sim.state.saleFaults = Object.fromEntries(all.map((c) => [c, fault]));
+    await sweep();
+    expect(sim.events).toHaveLength(tries);
+    expect(holds).toEqual([code]);
+    expect(await storeRow()).toMatchObject({ holdUntil: null, contactsHoldCode: code });
+    // a sale still goes at once, and brings no contact with it
+    const d = await wonDeal();
+    await sweep();
+    expect((await view(d))?.status).toBe('settled');
+    expect(sim.events).toHaveLength(tries + 1);
+    sim.state.saleFaults = {};
+    await asOwner(async (tx) => {
+      await tx.update(schema.stores).set({ contactsHoldUntil: new Date(0) });
+      await tx.update(schema.storeContacts).set({ settledVersion: 0, nextAt: new Date(0) });
+    });
+    await sweep();
+    expect(await storeRow()).toMatchObject({ contactsHoldUntil: null, contactsHoldCount: 0 });
+  });
+
+  it('a 401 is the whole store (11)', async () => {
+    const [a = ''] = await buyers(2);
+    await onlyContacts();
+    sim.state.saleFaults = { [a]: 401 };
+    await sweep();
+    expect(holds).toEqual(['bad_signature']);
+    expect((await storeRow())?.holdUntil).not.toBeNull();
+    expect(await contactRow(a)).toMatchObject({ code: null, attempts: 0 });
+  });
+
+  it('are told gone after the sale that named them (10)', async () => {
+    const c = await person();
+    const d = await boughtBy(c);
+    await sweep();
+    await asOwner(async (tx) => {
+      await tx.delete(schema.deals).where(eq(schema.deals.id, d));
+      await tx.delete(schema.contacts).where(eq(schema.contacts.id, c));
+    });
+    await sweep();
+    expect(sim.contacts.get(c)).toMatchObject({ deleted: true, version: 2, name: null });
   });
 });
 

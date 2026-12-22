@@ -14,7 +14,7 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
   MCP writes of a committed planned turn (AD-072), and the fill of a deal step's AI fields (AD-073)
 - `src/bot-mcp.ts` - MCP tools of an AI turn: one session per server, write ledger, global daily limit (AD-052)
 - `src/inbox-distribute.ts` - scheduled `inbox-distribute` sweep: round-robin of the inbox queues (AD-076)
-- `src/store-send.ts` - scheduled `store-send` sweep: won deals to the companies' stores, with leases and waits (AD-089); `test/serve-store-send.ts` runs it alone for the browser tests
+- `src/store-send.ts` - scheduled `store-send` sweep: won deals, then who bought, to the companies' stores, with leases and waits (AD-089, AD-092); `test/serve-store-send.ts` runs it alone for the browser tests
 - `src/tag-similar.ts` - scheduled daily `tag-similar` sweep: stores the pairs of similar tags (AD-083)
 - `src/bot-hooks.ts` - consumer of `bot-hooks`: starts a webhook's flow, or asks for a number lookup first (AD-070)
 - `src/bot-http.ts` - consumer of `bot-http`: the call of an HTTP step, per-company limits (AD-066)

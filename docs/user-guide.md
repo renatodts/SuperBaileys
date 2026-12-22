@@ -186,7 +186,7 @@ as received, unless the company lets agents do it.
 
 ### Purchase link of a won deal
 
-An admin turns on **Send won deals to the store** in **Sales → Store**. From then on a deal won with products
+An admin turns on **Send sales and contacts to the store** in **Sales → Store**. From then on a deal won with products
 goes to the store, and the deal page shows a **Store** section with the purchase link and the state of the
 sale: waiting for the customer, paying, paid with the order's number, or canceled. Deals won before are never
 sent; reopen one and win it again to send it.
@@ -199,6 +199,20 @@ sent; reopen one and win it again to send it.
   deleting the deal makes the link stop working, so the page asks first.
 - If the store is down, the sale waits and is sent again by itself for 3 days. Then it stops, and
   **Try again** on the deal or on the store page sends it.
+
+### Contacts of your online store
+
+The same switch keeps the store's copy of who bought from it: name, phone and the e-mail of the contact field chosen on
+the page.
+
+- A contact goes to the store when it has a won deal with products of the store, or an order of the store. Nobody else
+  goes. A deal won before the company had products on its deals does not count by itself.
+- When the switch is turned on, those who already bought go at once; the sales won before do not.
+- From then on each change of name, phone or e-mail goes by itself, also after the deal is lost. Joined and deleted
+  contacts are told too. To have the store forget somebody, delete the contact here.
+- **Sales → Store** shows, under **Contacts**, how many the store has, how many wait and which ones it did not accept:
+  correct the contact and it goes again.
+- The same card has the address where the store reads the changes it missed, with **Our read key**, and when it last did.
 
 ### Orders of your online store
 

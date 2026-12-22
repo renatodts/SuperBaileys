@@ -1,0 +1,23 @@
+export const storeContacts = {
+  title: 'Contacts',
+  none: 'No contact has bought from this store yet.',
+  toldOne: 'The store has 1 contact.',
+  toldMany: 'The store has {n} contacts.',
+  waitingOne: '1 contact waiting to be sent.',
+  waitingMany: '{n} contacts waiting to be sent.',
+  offOne: '1 contact will be sent when the sending is turned on.',
+  offMany: '{n} contacts will be sent when the sending is turned on.',
+  givenUpOne: '1 contact stopped after 3 days of failures.',
+  givenUpMany: '{n} contacts stopped after 3 days of failures.',
+  refusedOne: 'The store did not accept 1 contact. Correct its data to send it again:',
+  refusedMany: 'The store did not accept {n} contacts. Correct their data to send them again:',
+  refusedGone: 'The store did not accept news of a deleted contact.',
+  held: 'The store is not taking contacts. {reason} Next try on {time}.',
+  address: 'Address for the store to read the changes',
+  addressHint:
+    'Give it to whoever takes care of the store, with our read key. It reads the changes of contacts and sales that it missed.',
+  readAt: 'Last reading: {time}.',
+  neverRead: 'The store has not read the changes yet.',
+  noKey: 'For the store to read the changes, fill in and save our read key.',
+  keyOff: 'The store is off: the changes cannot be read.',
+} as const;
