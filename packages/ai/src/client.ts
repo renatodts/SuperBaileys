@@ -95,8 +95,15 @@ export interface TranscribeRequest {
   mimetype: string;
 }
 
+/** What a provider says about its models. */
+export interface ModelList {
+  models: string[];
+  /** The ones it says accept images; null when it does not say (76-ai-vision criterion 11). */
+  images: string[] | null;
+}
+
 export interface AiClient {
-  listModels(conn: Connection): Promise<string[]>;
+  describeModels(conn: Connection): Promise<ModelList>;
   chat(conn: Connection, req: ChatRequest): Promise<ChatResult>;
   /** The text of an audio; `language` is never sent (`gpt-transcribe` refuses it). */
   transcribe(conn: Connection, req: TranscribeRequest): Promise<{ text: string }>;
@@ -149,6 +156,32 @@ export function requestHeaders(conn: Connection): Record<string, string> {
 }
 
 const BODY_MAX = 2 * 1024 * 1024;
+/** LiteLLM's extra answer about its models is worth waiting only this long. */
+const MODEL_INFO_TIMEOUT_MS = 10_000;
+
+const sorted = (names: string[]) => [...new Set(names)].sort((a, b) => a.localeCompare(b));
+
+/** Whether an entry of `/models` says its model accepts images; undefined when it says nothing. */
+function entrySeesImages(entry: unknown): boolean | undefined {
+  const m = (entry ?? {}) as {
+    /** OpenRouter */
+    architecture?: { input_modalities?: unknown } | null;
+    /** Mistral `vision`, Anthropic `image_input` */
+    capabilities?: { vision?: unknown; image_input?: { supported?: unknown } | null } | null;
+  };
+  const inputs = m.architecture?.input_modalities;
+  if (Array.isArray(inputs)) return inputs.includes('image');
+  const said = [m.capabilities?.vision, m.capabilities?.image_input?.supported];
+  return said.find((v) => typeof v === 'boolean') as boolean | undefined;
+}
+
+/** The names whose answer is yes; null when no entry says anything. */
+function imageModels(entries: { name: unknown; sees: boolean | undefined }[]): string[] | null {
+  if (entries.every((e) => e.sees === undefined)) return null;
+  return sorted(
+    entries.flatMap((e) => (e.sees && typeof e.name === 'string' && e.name ? [e.name] : [])),
+  );
+}
 
 export function createAiClient(opts: AiClientOptions): AiClient {
   const dispatcher = opts.dispatcher ?? createGuardedAgent(opts.privateHosts);
@@ -217,8 +250,31 @@ export function createAiClient(opts: AiClientOptions): AiClient {
     return { text };
   }
 
+  /** LiteLLM says it in a route of its own; any other server there just does not say. */
+  async function litellmImages(conn: Connection): Promise<string[] | null> {
+    try {
+      const json = await call(
+        conn,
+        '/model/info',
+        { method: 'GET', timeoutMs: Math.min(opts.timeoutMs, MODEL_INFO_TIMEOUT_MS) },
+        () => null,
+      );
+      const data = (json as { data?: unknown } | null)?.data;
+      if (!Array.isArray(data)) return null;
+      return imageModels(
+        data.map((m) => {
+          const sees = m?.model_info?.supports_vision;
+          return { name: m?.model_name, sees: typeof sees === 'boolean' ? sees : undefined };
+        }),
+      );
+    } catch (err) {
+      if (err instanceof AiError) return null;
+      throw err;
+    }
+  }
+
   return {
-    async listModels(conn) {
+    async describeModels(conn) {
       if (presetOf(conn.preset).transcribeWire === 'workers-ai') {
         // Cloudflare lists an account's models outside the OpenAI-compatible base (AD-058)
         const names: string[] = [];
@@ -238,7 +294,7 @@ export function createAiClient(opts: AiClientOptions): AiClient {
           }
           if (result.length < 100) break;
         }
-        return [...new Set(names)].sort((a, b) => a.localeCompare(b));
+        return { models: sorted(names), images: null };
       }
       const json = await call(conn, '/models', { method: 'GET' }, (status) =>
         status >= 400 && status < 500 && ![401, 403, 429].includes(status)
@@ -250,7 +306,9 @@ export function createAiClient(opts: AiClientOptions): AiClient {
       const ids = data
         .map((m) => (m && typeof m === 'object' ? (m as { id?: unknown }).id : undefined))
         .filter((id): id is string => typeof id === 'string' && id.length > 0);
-      return [...new Set(ids)].sort((a, b) => a.localeCompare(b));
+      const said = imageModels(data.map((m) => ({ name: m?.id, sees: entrySeesImages(m) })));
+      const asks = conn.preset === 'litellm' || conn.preset === 'custom';
+      return { models: sorted(ids), images: said ?? (asks ? await litellmImages(conn) : null) };
     },
 
     async chat(conn, req) {

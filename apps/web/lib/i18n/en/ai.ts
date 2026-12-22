@@ -123,4 +123,8 @@ export const ai = {
   readImages: 'Read images',
   thePhotosCustomersSendGoTo:
     "The photos customers send go to this connection's AI provider and use more of the monthly token limit.",
+  thisModelIsntMarkedMaster:
+    "The chosen model isn't marked as accepting images, so the agent answers without seeing the photos. <a>Mark it in AI connections</a>",
+  thisModelIsntMarkedAdmin:
+    "The chosen model isn't marked as accepting images, so the agent answers without seeing the photos. The agency marks the models in the AI connection.",
 } as const;

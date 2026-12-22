@@ -56,5 +56,5 @@ export const connections: Record<keyof typeof en, string> = {
   outputTokens: 'Tokens de saída',
   modelsThatAcceptImages: 'Modelos que aceitam imagens',
   theAiAgentsThatUseThese:
-    'Os agentes de IA que usam estes modelos podem ler as fotos dos clientes. Digite os nomes como o provedor escreve.',
+    'Os agentes de IA que usam estes modelos podem ler as fotos dos clientes. Quando o próprio provedor informa quais modelos aceitam imagens, eles já valem sem entrar nesta lista.',
 };

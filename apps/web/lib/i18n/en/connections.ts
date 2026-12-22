@@ -54,5 +54,5 @@ export const connections = {
   outputTokens: 'Output tokens',
   modelsThatAcceptImages: 'Models that accept images',
   theAiAgentsThatUseThese:
-    'The AI agents that use these models can read the photos customers send. Type the names as the provider writes them.',
+    'AI agents that use these models can read the photos customers send. When the provider itself says which models accept images, they count without being listed here.',
 } as const;

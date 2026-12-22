@@ -2,8 +2,6 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type ChatMessage, imageMessage } from '@superbaileys/ai';
-import type { AiPromptMessage } from '@superbaileys/bot-engine';
 import { PHOTO_MAX_BYTES } from '@superbaileys/db';
 import type { MediaStore } from '@superbaileys/shared';
 
@@ -102,25 +100,3 @@ export const createPhotoReader =
     if (!file || file.length > PHOTO_MAX_BYTES) throw new Error('photo not readable');
     return toSmallJpeg(file, signal);
   };
-
-/**
- * The turn's messages for the model, each photo beside its text. One that is not ready in time
- * leaves its message as text; the storage keys never go on.
- */
-export async function withPhotos(
-  messages: readonly AiPromptMessage[],
-  read: PhotoReader | undefined,
-  timeoutMs = PHOTOS_TIMEOUT_MS,
-): Promise<{ messages: ChatMessage[]; images: number }> {
-  const signal = AbortSignal.timeout(timeoutMs);
-  let images = 0;
-  const out = await Promise.all(
-    messages.map(async ({ image, ...text }): Promise<ChatMessage> => {
-      const jpeg = image && read ? await read(image, signal).catch(() => null) : null;
-      if (!jpeg) return text;
-      images += 1;
-      return imageMessage(text.content, jpeg);
-    }),
-  );
-  return { messages: out, images };
-}

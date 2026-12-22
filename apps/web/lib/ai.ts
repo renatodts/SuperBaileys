@@ -43,6 +43,13 @@ export interface ConnectionChoice {
   knownImageModels: string[];
 }
 
+/** Whether photos reach this model (76-ai-vision criterion 3); `said` is a newer provider's answer. */
+export const seesImages = (
+  model: string,
+  c: Pick<ConnectionChoice, 'imageModels' | 'knownImageModels'>,
+  said: string[] | null,
+): boolean => c.imageModels.includes(model) || (said ?? c.knownImageModels).includes(model);
+
 export interface UsageRow {
   companyId: string;
   companyName: string;
