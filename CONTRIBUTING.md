@@ -37,6 +37,9 @@ changes, the PR is reopened or marked ready for review:
 | `pnpm ci:check`                  | tests of the CI and deploy scripts                               |
 | `pnpm docs:check`                | links, anchors, AGENTS.md coverage, decision index, architecture |
 
+The job runs on the [self-hosted runner](docs/self-hosted-runner.md) while the variable `CI_RUNNER` is set.
+If it stays queued, that machine is off or busy.
+
 Fork pull requests run with a read-only token and no secrets. A maintainer approves the first
 workflow run of a new contributor.
 

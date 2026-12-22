@@ -431,6 +431,7 @@ take the whole panel down on each deploy.
   Two GitHub rules keep the tokens away from an unmerged branch, whose workflow file anyone with write
   access can edit: the environment `development` must allow deployments from the branch `main` only, and
   `production` from tags `v*` only.
+  On the [self-hosted runner](self-hosted-runner.md#security) they do not protect the dev token.
 - The tokens (Coolify: Keys & Tokens, API Tokens), one per environment and never shared, so a leaked dev
   token cannot touch production: permissions `read`, `deploy` and `write` only, each limited
   to its own four resources, in production `superbaileys-api`, `superbaileys-web`, `superbaileys-worker` and
