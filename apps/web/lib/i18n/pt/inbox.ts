@@ -102,6 +102,7 @@ export const inbox: Record<keyof typeof en, string> = {
   noQueue: 'Sem fila',
   allTags: 'Todas as etiquetas',
   couldntLoadTheConversations: 'Não foi possível carregar as conversas.',
+  openingConversation: 'Abrindo a conversa…',
   loadingConversations: 'Carregando conversas…',
   seeWhatsappNumbers: 'Ver números de WhatsApp',
   newConversationsWillShowUpHere: 'Novas conversas aparecerão aqui.',

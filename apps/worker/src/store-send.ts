@@ -1,5 +1,6 @@
 import {
   type AuthCipher,
+  applyPanel,
   applySaleAnswer,
   CONTACTS_A_SWEEP,
   type ContactTicket,
@@ -101,6 +102,12 @@ async function serveStore(
     o.onHold?.(store.id, code);
     await changed();
   };
+  if (store.panelMoved) {
+    // busy contacts only delay it to the next sweep: the sales go on
+    await inTenant((tx) => applyPanel(tx, store.id, store.companyId)).catch((err) =>
+      o.onError?.(store.id, err),
+    );
+  }
   const access = secretsOf(store);
   if (!access) return hold('key_unreadable');
   // which store this is comes before anything is told to it (criterion 13)
