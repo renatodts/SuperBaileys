@@ -99,7 +99,6 @@ export const inbox = {
   myQueues: 'My queues',
   noQueue: 'No queue',
   allTags: 'All tags',
-  noAccessToAnyCompany: 'No access to any company.',
   couldntLoadTheConversations: "Couldn't load the conversations.",
   loadingConversations: 'Loading conversations…',
   seeWhatsappNumbers: 'See WhatsApp numbers',

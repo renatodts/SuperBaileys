@@ -1,6 +1,7 @@
 'use client';
 
 import { Card } from '@superbaileys/ui';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import {
   companiesToAdd,
@@ -14,7 +15,7 @@ import {
   roleLabels,
   soleCompany,
 } from '../../lib/accounts';
-import { DEFAULT_BRAND, domainLink } from '../../lib/brand';
+import { DEFAULT_BRAND, domainLink, lacksCompany } from '../../lib/brand';
 import { api, uploadFile } from '../../lib/client';
 import { dateText } from '../../lib/dates';
 import { managedCompanies } from '../../lib/quick-replies';
@@ -22,7 +23,7 @@ import type { Me } from '../../lib/types';
 import { AuditList } from '../audit';
 import { TopBar } from '../chrome';
 import { useT } from '../i18n';
-import { ConfirmButton, ErrorLine, Modal, OnceLink, Tabs, useRunner } from '../ui';
+import { ConfirmButton, ErrorLine, Modal, NoCompany, OnceLink, Tabs, useRunner } from '../ui';
 import { DomainCard } from './domain-card';
 import { QueuesAdmin } from './queues';
 import { QuickRepliesAdmin } from './quick-replies';
@@ -63,6 +64,7 @@ interface BrandingSettings {
 /** "Equipe" (05-accounts S4, S5, criteria 17-24, 28, 30, 33). */
 export function Team({ me }: { me: Me }) {
   const tr = useT();
+  const router = useRouter();
   const master = me.isMaster;
   const [tab, setTab] = useState<Tab>(master ? 'companies' : 'people');
   const [companies, setCompanies] = useState<Company[] | null>(null);
@@ -143,7 +145,15 @@ export function Team({ me }: { me: Me }) {
           />
         )}
         {tab === 'companies' && master && (
-          <Companies list={companies} reload={loadCompanies} run={run} />
+          <Companies
+            list={companies}
+            reload={async () => {
+              await loadCompanies();
+              // `me` holds the companies the other tabs work in
+              router.refresh();
+            }}
+            run={run}
+          />
         )}
         {tab === 'people' && (
           <People
@@ -156,8 +166,11 @@ export function Team({ me }: { me: Me }) {
           />
         )}
         {tab === 'invitations' && <Invitations run={run} onInvite={showInvite} />}
-        {tab === 'queues' && <QueuesAdmin companies={managedCompanies(me)} userId={me.user.id} />}
-        {tab === 'quick-replies' && (
+        {(tab === 'queues' || tab === 'quick-replies') && lacksCompany(me) && <NoCompany />}
+        {tab === 'queues' && !lacksCompany(me) && (
+          <QueuesAdmin companies={managedCompanies(me)} userId={me.user.id} />
+        )}
+        {tab === 'quick-replies' && !lacksCompany(me) && (
           <QuickRepliesAdmin companies={managedCompanies(me)} userId={me.user.id} />
         )}
         {tab === 'brand' && master && settings && (

@@ -30,6 +30,18 @@ export function NoAccess({ me }: { me: Me }) {
   );
 }
 
+/** What a page of a company shows in an agency with none (`lacksCompany`); only masters get there. */
+export function NoCompany() {
+  const tr = useT();
+  return (
+    <div className="empty">
+      <strong>{tr('team.noActiveCompany')}</strong>
+      <p>{tr('team.createOrUnarchiveACompany')}</p>
+      <a href="/team">{tr('team.goToCompanies')}</a>
+    </div>
+  );
+}
+
 /** A link shown once, with "Copiar link" (criteria 5, 19, 30). */
 export function OnceLink({
   url,

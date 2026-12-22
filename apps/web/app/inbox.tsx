@@ -19,6 +19,7 @@ import {
   pasteAttaches,
 } from '../lib/attachments';
 import { resolveChoice } from '../lib/bots';
+import { lacksCompany } from '../lib/brand';
 import { ApiError, api, uploadFile } from '../lib/client';
 import {
   ContentId,
@@ -141,7 +142,7 @@ import { QuickReplyList, QuickReplyPicker, useQuickReplies } from './quick-repli
 import { ChatDeals } from './sales/chat-deals';
 import { OrderList, useOrders } from './sales/orders';
 import { SpecialCard } from './special-card';
-import { Modal } from './ui';
+import { Modal, NoCompany } from './ui';
 import { Icon, QuietScene } from './visual';
 
 /** What the inbox may ask the open conversation (refresh; whether Alt+↑/↓ may leave it). */
@@ -411,8 +412,6 @@ export function Inbox({ me }: { me: Me }) {
     return () => document.removeEventListener('keydown', f);
   }, []);
 
-  const noAccess = me.companies.length === 0 && !me.isMaster;
-
   return (
     <div className="app">
       <TopBar me={me} current="inbox" />
@@ -501,8 +500,8 @@ export function Inbox({ me }: { me: Me }) {
               </div>
             )}
           </div>
-          {noAccess ? (
-            <p className="empty">{tr('inbox.noAccessToAnyCompany')}</p>
+          {lacksCompany(me) ? (
+            <NoCompany />
           ) : listError ? (
             <div className="empty">
               <p>{tr('inbox.couldntLoadTheConversations')}</p>
