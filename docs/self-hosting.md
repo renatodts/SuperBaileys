@@ -192,21 +192,16 @@ Traefik 3.8 and Coolify 4.7.13.
 2. **Edge**: create a Docker Compose application from this repository, compose file
    `/infra/coolify/edge.yml`, on the destination `superbaileys`, with no domain and with "Preserve
    repository during deployment" on. Deploy it.
-3. **Proxy**: turn off the server's default redirect (Servers → Proxy, the setting that writes
-   `default_redirect_503.yaml`). While it is on, Traefik answers 503 for every unknown host itself
-   and the edge never sees it. Turning it off affects only hosts with no application: instead of the
-   503 page they get a refused TLS connection, and plain HTTP redirects to HTTPS. This applies to
-   the whole server, also to other projects on it.
-4. **Check** that the panel's own host still opens, and that `https://<target host>` is refused
-   (it has no certificate, which is right).
-5. **Panel**: set `CUSTOM_DOMAIN_TARGET` to the target host on the `superbaileys-api` application and
+3. **Check** that the panel's own host still opens, and that HTTPS on a host the server does not know
+   (any name pointing at it) is refused: only registered domains get a certificate. Coolify's
+   default redirect may stay on.
+4. **Panel**: set `CUSTOM_DOMAIN_TARGET` to the target host on the `superbaileys-api` application and
    press **Redeploy** there (it rebuilds the version in production). The card in **Team → Branding** now offers registration.
 
 </details>
 
 **Turn it off**: clear `CUSTOM_DOMAIN_TARGET` and redeploy the api in Coolify. Registration disappears; live
-domains keep working while the edge runs. Before removing the edge, add each live domain by hand;
-on Coolify, turn the default redirect back on last.
+domains keep working while the edge runs. Before removing the edge, add each live domain by hand.
 
 **Domains added by hand before** keep their certificate in the current proxy and need no change. To
 move one to the edge, remove it from the proxy; the edge gets a certificate on the next visit.
