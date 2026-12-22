@@ -257,6 +257,8 @@ for the phone. Keep these defaults: the full history sync stays off on purpose. 
 on the Numbers page has a one-line sync status, and "Detalhes" shows the full sync state: whether it is running, waiting for the hourly cap (and when it
 resumes), paused while the number is disconnected, or done; the conversations and messages history
 brought; requests used in the last hour; and conversations the phone did not answer in the last 24 h.
+The first link also brings the names of the synced contacts. Each link reads the phone's address book
+once more, about a minute after it connects, to name the contacts that are already in the panel.
 
 Sends happen at most once: a message interrupted mid-send is reported `failed`
 (`send_interrupted`) and never resent automatically; a message still waiting 24 hours after it was

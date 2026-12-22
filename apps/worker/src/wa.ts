@@ -1,4 +1,5 @@
 import {
+  applyContactNames,
   applyGroupUpdate,
   applyMediaResult,
   applyMessageUpdate,
@@ -42,10 +43,12 @@ import {
   mediaJobId,
   publishRealtime,
   type RealtimeEvent,
+  WA_CONTACT_NAMES_QUEUE,
   WA_HISTORY_INBOUND_QUEUE,
   WA_JOB_OPTIONS,
   WA_QUEUES,
   type WaMessageUpdate,
+  waContactNamesSchema,
   waGroupUpdateSchema,
   waHistoryBatchSchema,
   waInboundSchema,
@@ -217,6 +220,23 @@ export async function processWaHistory(
         numberId: e.numberId,
       });
     }
+  }
+  return changed;
+}
+
+/**
+ * `wa.contact.names` -> names and phones of contacts WhatsApp sends apart from messages
+ * (68-contact-names, AD-087). One realtime event per batch, without an id, as after an import.
+ */
+export async function processWaContactNames(
+  db: Db,
+  data: unknown,
+  realtime?: RealtimeSink,
+): Promise<number> {
+  const e = parse(waContactNamesSchema, data, 'wa.contact.names');
+  const changed = await applyContactNames(db, e);
+  if (changed > 0) {
+    await realtime?.({ agencyId: e.agencyId, companyId: e.companyId, kind: 'contact' });
   }
   return changed;
 }
@@ -648,6 +668,12 @@ export function startWaWorkers(
     new Worker(
       WA_HISTORY_INBOUND_QUEUE,
       (job: Job) => processWaHistory(db, job.data, realtime, media),
+      { ...common, concurrency: 1 },
+    ),
+    // Names: own lane, so an address book of thousands never delays a message.
+    new Worker(
+      WA_CONTACT_NAMES_QUEUE,
+      (job: Job) => processWaContactNames(db, job.data, realtime),
       { ...common, concurrency: 1 },
     ),
     new Worker(WA_QUEUES.groupUpdate, (job: Job) => processWaGroupUpdate(db, job.data, realtime), {

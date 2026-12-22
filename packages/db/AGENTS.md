@@ -19,6 +19,7 @@ all call these functions, so a rule is written once and tested here.
 - `src/quick-replies.ts`, `signature.ts`, `viewing.ts` - saved answers, the attendant's signature, who may watch a conversation (AD-075) and where an attendant's typing goes (AD-078)
 - `src/queues.ts` - inbox queues, what a queue feeds and the round-robin sweep `distributeAgency` (AD-076); every human owner change must go through `setOwner` (`inbox.ts`), which keeps its memory
 - `src/contacts.ts`, `contacts-csv.ts`, `phone.ts` - CRM; `src/pipelines.ts` - funnels, their default and stages; `src/deals.ts` - the board and deals; deal fields are the field functions of `contacts.ts` with `on: 'deal'` (AD-082)
+- `src/contact-names.ts` - names WhatsApp sends apart from messages, completing a contact from them, and `customerName`: use it, not `contacts.name`, for anything a customer, the AI or another system reads (AD-087)
 - `src/contact-merge.ts` - likely duplicates and joining two contacts; `src/merged.ts` - the ids a merge left, read by ingest, groups and webhooks (AD-079). A new table that points at a contact or conversation is repointed there
 - `src/tag-suggestions.ts` - tags the AI suggests, applying them, joining two tags; `src/tag-similar.ts` - when two names look alike (AD-083). A new place that stores a tag id is repointed in `mergeTags`
 - `src/start-conversation.ts`, `contact-photo.ts` - a conversation started from a contact and its loose WhatsApp id, the photo's bookkeeping (AD-080); `src/field-values.ts` - custom field types and how a value is read, reuse it for any new field
@@ -31,7 +32,7 @@ all call these functions, so a rule is written once and tested here.
   check `app_company_visible`; `findRlsGaps` must stay empty
 - AD-018, AD-024 - tenant context and manage scope
 - AD-025 - `audit_log` append-only, actions `<entity>.<verb>`
-- AD-028, AD-029, AD-032..AD-038, AD-043..AD-047, AD-050..AD-053, AD-059..AD-061, AD-063, AD-065..AD-067, AD-069, AD-072, AD-073, AD-074, AD-075, AD-076, AD-079, AD-080, AD-081, AD-082 - the rules of each area
+- AD-028, AD-029, AD-032..AD-038, AD-043..AD-047, AD-050..AD-053, AD-059..AD-061, AD-063, AD-065..AD-067, AD-069, AD-072, AD-073, AD-074, AD-075, AD-076, AD-079, AD-080, AD-081, AD-082, AD-087 - the rules of each area
 - Imports only `@superbaileys/ai/rules` from the AI package, never its client (no undici in the worker or gateway bundle)
 - Index and full text: [decisions](../../docs/decisions.md)
 

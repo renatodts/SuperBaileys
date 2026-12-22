@@ -14,6 +14,8 @@ export interface ContactItem {
   id: string;
   company: { id: string; name: string };
   name: string | null;
+  /** The name a text to the customer may say (68-contact-names). */
+  customerName?: string | null;
   phone: string | null;
   onWhatsApp: boolean;
   tags: TagView[];

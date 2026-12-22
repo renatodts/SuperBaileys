@@ -26,6 +26,7 @@ import { StageOptions, useFunnels } from './funnels';
 interface ChatContact {
   id: string;
   name: string | null;
+  customerName?: string | null;
   phone: string | null;
 }
 

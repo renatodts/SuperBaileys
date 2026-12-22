@@ -13,6 +13,7 @@ downloads. It stores nothing about messages; every rule about what is stored liv
   `wa-lookup-<numberId>` (is this phone on WhatsApp, AD-070), and the api's questions
   `wa-ask-<numberId>`, `wa-photo-<numberId>` (AD-080)
 - `src/history.ts` - history sets to per-chat batches, on-demand answers, Redis pacing (AD-045) and why it waits (AD-047)
+- `src/names.ts` - names and phones of synced contacts, from history sets and the phone's address book (AD-087)
 - `src/online.ts` - online keeper for bot typing (AD-068) and typing watches; `src/typing.ts` - the chats watched for the customer typing (AD-075)
 - `src/lock.ts` - Redis lock `wa:lock:<numberId>` and its renewal
 - `src/socket.ts` - the only `baileys` import; tests swap in a fake
@@ -22,7 +23,7 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 - `src/special.ts` - menus, codes, polls, events, contact cards to an equivalent text plus `special` (AD-081)
 - `src/groups.ts` - group events to `wa.group.update`, the in-memory group cache (AD-043)
 - `src/publisher.ts` - publishes `wa-session-status`, `wa-inbound`, `wa-group-inbound`,
-  `wa-message-update`, `wa-group-update`, `wa-history-inbound`, and lookup answers to `bot-hooks`
+  `wa-message-update`, `wa-group-update`, `wa-history-inbound`, `wa-contact-names`, and lookup answers to `bot-hooks`
 - `src/auth-store.ts` - encrypted credentials in `wa_auth_keys` (AD-010)
 - `src/photo.ts` - a contact's photo: only from `whatsapp.net`, size, time and type checked (AD-080)
 - `src/media.ts`, `src/policy.ts` - media download to S3; reconnect policy
@@ -38,6 +39,7 @@ downloads. It stores nothing about messages; every rule about what is stored liv
 - AD-081 - every WhatsApp string stored passes `cleanText`; votes come from `messages.upsert`, never `messages.update`
 - AD-043 - groups: author in `sender`, metadata never stored here, one fetch per group an hour
 - AD-045 - history: never the full sync; on-demand requests paced per number in Redis
+- AD-087 - the address book is read again once per link; a LID's phone comes from Baileys' store, never from a request
 - 47-history-teardown - a history request cut by a teardown or a socket drop is handed back to its queue with the forms it asked (`asked` on the job), never published as `timeout`
 - Index and full text: [decisions](../../docs/decisions.md)
 

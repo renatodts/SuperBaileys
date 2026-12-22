@@ -66,7 +66,7 @@ interface Join {
 
 interface Plan {
   refused: boolean;
-  set: Pick<Contact, 'name' | 'phone' | 'jid' | 'lid' | 'customFields'>;
+  set: Pick<Contact, 'name' | 'savedName' | 'pushName' | 'phone' | 'jid' | 'lid' | 'customFields'>;
   /** WhatsApp ids that are not on the kept contact any more but still reach it. */
   waIds: { waId: string; seen: boolean }[];
   lost: MergePreview['lost'];
@@ -154,6 +154,9 @@ async function planMerge(tx: Tx, keep: Contact, other: Contact): Promise<Plan> {
 
   const lost: Plan['lost'] = [];
   const name = keep.name?.trim() ? keep.name : (other.name ?? keep.name);
+  // where the name came from goes with it (68-contact-names)
+  const savedName = (keep.name?.trim() ? keep : other).savedName;
+  const pushName = keep.pushName ?? other.pushName;
   if (other.name?.trim() && other.name !== name) lost.push({ field: 'Nome', value: other.name });
 
   // with a JID the phone is that number, in the form somebody chose for it (criterion 7)
@@ -215,7 +218,7 @@ async function planMerge(tx: Tx, keep: Contact, other: Contact): Promise<Plan> {
   }
   return {
     refused,
-    set: { name, phone, jid, lid, customFields: { ...theirs, ...mine } },
+    set: { name, savedName, pushName, phone, jid, lid, customFields: { ...theirs, ...mine } },
     waIds: [...next].map(([waId, seen]) => ({ waId, seen })),
     lost,
     joins,

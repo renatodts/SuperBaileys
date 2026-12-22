@@ -56,6 +56,16 @@ export interface SocketLike {
    */
   lidOf(jid: string): Promise<string | null>;
   /**
+   * The phone JIDs Baileys already knows for these LIDs (68-contact-names), from its key store:
+   * never a request to WhatsApp. An unknown LID is absent.
+   */
+  phonesOfLids(lids: string[]): Promise<Map<string, string>>;
+  /**
+   * Reads the phone's whole address book again (68-contact-names criterion 6); it arrives as
+   * `contacts.upsert`. False when WhatsApp did not send it: Baileys only logs why.
+   */
+  readAddressBook(): Promise<boolean>;
+  /**
    * WhatsApp's own ids of a phone (51-http-integrations door 6): null when it has no account.
    * Throws when WhatsApp did not answer.
    */
@@ -99,6 +109,42 @@ export type SocketFactory = (options: SocketOptions) => SocketLike;
 
 /** An id without the device part: `5511...:3@lid` is `5511...@lid`. */
 const bare = (jid: string) => jid.replace(/:\d+@/, '@');
+
+/** `SocketLike.phonesOfLids` over Baileys' own store of pairs. */
+export async function phonesOfLids(
+  sock: {
+    signalRepository: {
+      lidMapping: {
+        getPNsForLIDs(lids: string[]): Promise<{ lid: string; pn: string }[] | null>;
+      };
+    };
+  },
+  lids: string[],
+): Promise<Map<string, string>> {
+  const pairs = lids.length > 0 ? await sock.signalRepository.lidMapping.getPNsForLIDs(lids) : null;
+  return new Map((pairs ?? []).map((p) => [bare(p.lid), bare(p.pn)]));
+}
+
+/** The app state collection that holds the address book. */
+const ADDRESS_BOOK = 'critical_unblock_low' as const;
+
+/**
+ * `SocketLike.readAddressBook`: without a stored version WhatsApp sends the whole collection. The
+ * version is dropped under Baileys' own lock, so a sync that is running cannot put it back.
+ */
+export async function readAddressBook(sock: {
+  authState: Pick<AuthenticationState, 'keys'>;
+  appStatePatchMutex: { mutex<T>(key: string, task: () => Promise<T> | T): Promise<T> };
+  resyncAppState(collections: readonly (typeof ADDRESS_BOOK)[], initial: boolean): Promise<void>;
+}): Promise<boolean> {
+  const { keys } = sock.authState;
+  await sock.appStatePatchMutex.mutex(ADDRESS_BOOK, async () => {
+    await keys.set({ 'app-state-sync-version': { [ADDRESS_BOOK]: null } });
+  });
+  await sock.resyncAppState([ADDRESS_BOOK], false);
+  const read = await keys.get('app-state-sync-version', [ADDRESS_BOOK]);
+  return !!read[ADDRESS_BOOK]?.version;
+}
 
 /** `SocketLike.lookupPhone` over the two Baileys calls it needs. */
 export async function lookupPhone(
@@ -188,6 +234,8 @@ export const baileysSocketFactory: SocketFactory = ({
     presenceSubscribe: (jid) => sock.presenceSubscribe(jid),
     lidOf: async (jid) => (await sock.signalRepository.lidMapping.getLIDForPN(jid)) ?? null,
     lookupPhone: (phone) => lookupPhone(sock, phone),
+    phonesOfLids: (lids) => phonesOfLids(sock, lids),
+    readAddressBook: () => readAddressBook(sock),
     photoAddress: async (jid) => (await sock.profilePictureUrl(jid, 'image', 10_000)) ?? null,
     setOnline: async (state) => {
       // Baileys only logs and returns without a push name: report it instead.

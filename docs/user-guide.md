@@ -124,6 +124,14 @@ a list with one or several choices, yes or no, e-mail, link or an amount in reai
 page also edits the name and phone number. The history records each change. The contact's WhatsApp
 photo shows beside the name when the person lets others see it.
 
+A contact without a name gets the one saved in the address book of the connected phone, else the
+name the person uses on WhatsApp; without either, the inbox shows the phone number when WhatsApp
+tells it. SuperBaileys reads and keeps that address book for this. People you never talked to do not
+become contacts, nobody sees the list in the panel, and it is deleted when the number is unlinked. A
+name already shown is never replaced. Bots, AI agents, webhooks and `{{nome}}` never use the address
+book's name, which may be a private note: they use the person's own WhatsApp name or one typed in
+the panel.
+
 **Start a conversation** on the contact's page opens a chat on one of the company's connected
 numbers; nothing is sent until you write. A phone that never wrote is checked on WhatsApp first, up
 to 50 new phones a day per number. In the inbox, the tag filter shows only conversations of contacts
