@@ -1,0 +1,285 @@
+import { randomBytes } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
+import {
+  applyMessageUpdate,
+  createDb,
+  createSecretCipher,
+  type DbHandle,
+  hashPassword,
+  STORE_CIPHER_INFO,
+  schema,
+  withSystem,
+} from '@superbaileys/db';
+import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
+import {
+  answerQuestion,
+  type WaAsk,
+  type WaSend,
+  waAskQueueName,
+  waSendQueueName,
+} from '@superbaileys/shared';
+import {
+  newMessage,
+  SIM_READ_KEY,
+  SIM_RECEIVE_SECRET,
+  SIM_SEND_SECRET,
+  type SimStore,
+  sendOrder,
+  startSimStore,
+} from '@superbaileys/store/sim';
+import { type Job, Queue, Worker } from 'bullmq';
+import type { FastifyInstance } from 'fastify';
+import { Redis } from 'ioredis';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app.js';
+
+// 78-store-messages over the network, with a simulated store that asks and a simulated gateway.
+
+const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
+const run = randomBytes(3).toString('hex');
+const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+const prefix = `test-${run}`;
+const cipher = createSecretCipher('y'.repeat(40), STORE_CIPHER_INFO);
+const PASSWORD = 'correct horse battery';
+const PHONE = '5548988887777';
+const HOST = { 'x-forwarded-host': 'panel.example', 'x-forwarded-proto': 'https' };
+let tdb: TestDatabase;
+let owner: DbHandle;
+let appDb: DbHandle;
+let app: FastifyInstance;
+let sim: SimStore;
+let base = '';
+let storeId = '';
+let cookie = '';
+const id = { agency: '', x: '', number: '' };
+const logs: string[] = [];
+const workers: Worker[] = [];
+
+beforeAll(async () => {
+  sim = await startSimStore();
+  tdb = await createTestDatabase();
+  owner = createDb(tdb.ownerUrl, { max: 2 });
+  appDb = createDb(tdb.appUrl, { max: 6 });
+  const passwordHash = await hashPassword(PASSWORD);
+  await withSystem(owner.db, async (tx) => {
+    const [a] = await tx.insert(schema.agencies).values({ name: 'A', slug: run }).returning();
+    const agencyId = a?.id as string;
+    const [x] = await tx.insert(schema.companies).values({ agencyId, name: 'X' }).returning();
+    const companyId = x?.id as string;
+    const [u] = await tx
+      .insert(schema.users)
+      .values({ name: 'Bruno', email: `b-${run}@x.com`, passwordHash })
+      .returning();
+    await tx
+      .insert(schema.companyMembers)
+      .values({ agencyId, companyId, userId: u?.id as string, role: 'admin' });
+    const [n] = await tx
+      .insert(schema.waNumbers)
+      .values({ agencyId, companyId, label: 'N', desiredState: 'running', status: 'connected' })
+      .returning();
+    Object.assign(id, { agency: agencyId, x: companyId, number: n?.id });
+  });
+  app = buildApp({
+    checks: {},
+    inbox: {
+      db: appDb.db,
+      ownerDb: owner.db,
+      redis,
+      queuePrefix: prefix,
+      answerByMs: 1500,
+      store: { cipher, mode: 'test', simHosts: ['127.0.0.1'], timeoutMs: 400 },
+    },
+  });
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
+    logs.push(String(chunk));
+    return (write as (...a: unknown[]) => boolean)(chunk, ...rest);
+  }) as typeof process.stdout.write;
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+  const login = await app.inject({
+    method: 'POST',
+    url: '/auth/login',
+    headers: { 'x-sb-csrf': '1' },
+    payload: { email: `b-${run}@x.com`, password: PASSWORD },
+  });
+  cookie = String(login.headers['set-cookie']).split(';')[0] as string;
+  const secrets = {
+    readKey: SIM_READ_KEY,
+    receiveSecret: SIM_RECEIVE_SECRET,
+    sendSecret: SIM_SEND_SECRET,
+  };
+  const made = await panel('POST', '/stores', { companyId: id.x, baseUrl: sim.baseUrl, secrets });
+  storeId = made.body.id;
+  expect((await panel('POST', `/stores/${storeId}/active`, { active: true })).status).toBe(200);
+  const rules = { defaultNumberId: id.number, testNumbers: [PHONE] };
+  expect((await panel('PATCH', `/stores/${storeId}/messages`, rules)).body.messages).toEqual({
+    ...rules,
+    tellMessages: false,
+  });
+});
+
+afterEach(async () => {
+  await Promise.all(workers.splice(0).map((w) => w.close()));
+});
+afterAll(async () => {
+  await app.close();
+  const left = await redis.keys(`${prefix}:*`);
+  if (left.length) await redis.del(...left);
+  redis.disconnect();
+  await appDb.close();
+  await owner.close();
+  await tdb.drop();
+  await sim.close();
+});
+beforeEach(async () => {
+  await withSystem(owner.db, async (tx) => {
+    await tx.delete(schema.storeMessages);
+    await tx.delete(schema.conversations);
+    await tx.delete(schema.contacts);
+    await tx.delete(schema.storeEvents);
+    await tx.update(schema.waNumbers).set({ status: 'connected' });
+  });
+  const keys = await redis.keys(`${prefix}:*`);
+  if (keys.length) await redis.del(...keys);
+  logs.length = 0;
+});
+
+async function panel(method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) {
+  const res = await app.inject({
+    method,
+    url,
+    headers: { cookie, 'x-sb-csrf': '1' },
+    ...(method === 'GET' ? {} : { payload: payload ?? {} }),
+  });
+  return { status: res.statusCode, body: res.json() };
+}
+const ask = (data: unknown, o: Parameters<typeof sendOrder>[2] = {}) =>
+  sendOrder(`${base}/stores/${storeId}/events`, data, {
+    type: 'message.requested',
+    headers: HOST,
+    ...o,
+  });
+/** A number that knows every phone, and does this with what it is asked to send. */
+function gateway(result: 'sent' | 'failed' | 'silent' = 'sent') {
+  const sent: WaSend[] = [];
+  const o = { connection: redis.duplicate(), prefix };
+  workers.push(
+    new Worker(
+      waAskQueueName(id.number),
+      async (job: Job<WaAsk>) =>
+        answerQuestion(redis, job.data.askId, {
+          jid: `${job.data.phone}@s.whatsapp.net`,
+          lid: null,
+        }),
+      o,
+    ),
+    new Worker(
+      waSendQueueName(id.number),
+      async (job: Job<WaSend>) => {
+        sent.push(job.data);
+        if (result !== 'silent') await settle(job.data, result);
+      },
+      { ...o, connection: redis.duplicate() },
+    ),
+  );
+  return sent;
+}
+const settle = (m: WaSend, change: 'sent' | 'failed') =>
+  applyMessageUpdate(appDb.db, {
+    agencyId: id.agency,
+    companyId: id.x,
+    numberId: id.number,
+    clientMessageId: m.clientMessageId,
+    change,
+    ...(change === 'sent' ? { waMessageId: `WA-${m.clientMessageId}` } : { reason: 'send_error' }),
+  } as Parameters<typeof applyMessageUpdate>[1]);
+const rows = () => withSystem(owner.db, (tx) => tx.select().from(schema.messages));
+const queued = async () => {
+  const q = new Queue(waSendQueueName(id.number), { connection: redis, prefix });
+  try {
+    return await q.getJobCounts('waiting', 'delayed', 'active', 'prioritized');
+  } finally {
+    await q.close();
+  }
+};
+
+describe('a message the store asks for', () => {
+  it('leaves once, however many times and at once it is asked (1, 2)', async () => {
+    const sent = gateway();
+    const m = newMessage({ text: 'Oi! https://store.example/v/secret-key  ' });
+    const two = await Promise.all([ask(m), ask(m)]);
+    const url = expect.stringMatching(/^https:\/\/panel\.example\/c\/[0-9a-f-]{36}$/);
+    const answer = { status: 200, body: { status: 'sent', conversationUrl: url } };
+    expect(two).toEqual([answer, answer]);
+    expect(await ask(m)).toEqual(answer);
+    expect(sent.map((s) => s.text)).toEqual([m.text]);
+    expect(await rows()).toHaveLength(1);
+    // kept with it, and neither the link nor the person in a log or an event
+    const list = (await panel('GET', `/store-events?companyId=${id.x}`)).body.items;
+    expect(list).toMatchObject([
+      { type: 'message.requested', record: { kind: 'conversation', exists: true } },
+      { type: 'message.requested' },
+      { type: 'message.requested' },
+    ]);
+    expect(JSON.stringify(list) + logs.join('')).not.toMatch(/secret-key|Marina|98888/);
+  });
+
+  it('answers queued when nobody says anything, and the later end by its id (2)', async () => {
+    const sent = gateway('silent');
+    const m = newMessage();
+    const askedAt = new Date(Date.now() - 60_000);
+    const r = await ask(m, { askedAt });
+    expect(r).toMatchObject({ status: 200, body: { status: 'queued' } });
+    expect(sent[0]?.expiresAt).toBe(new Date(askedAt.getTime() + 600_000).toISOString());
+    await settle(sent[0] as WaSend, 'failed');
+    expect(await ask(m, { askedAt })).toMatchObject({
+      body: { status: 'failed', error: 'send_error' },
+    });
+    // a failed one is not sent again by asking the same
+    expect(sent).toHaveLength(1);
+  });
+
+  it('is refused in Portuguese, or for now, and then nothing exists (1, 4-6)', async () => {
+    gateway();
+    const said = expect.any(String);
+    const invalid = (field: string) => ({ error: 'invalid', message: said, field });
+    const m = newMessage();
+    const to = (whatsapp: string | null) => ({ contact: { id: null, name: 'M', whatsapp } });
+    const late = { askedAt: new Date(Date.now() - 601_000) };
+    const field = 'data.contact.whatsapp';
+    const answers = [
+      [await ask({ ...m, requestId: 'x' }), 422, invalid('data.requestId')],
+      [await ask({ ...m, text: ' ' }), 422, invalid('data.text')],
+      [await ask({ ...m, text: 'x'.repeat(4097) }), 422, invalid('data.text')],
+      [await ask({ ...m, purpose: 'ad' }), 422, invalid('data.purpose')],
+      [await ask({ ...m, ...to(null) }), 422, { error: 'no_whatsapp', message: said, field }],
+      [
+        await ask({ ...m, ...to('5511977776666') }),
+        422,
+        { error: 'test_number_only', message: said, field },
+      ],
+      [await ask(m, late), 422, { error: 'expired', message: said }],
+    ] as const;
+    for (const [got, status, body] of answers) expect(got).toEqual({ status, body });
+    await withSystem(owner.db, (tx) => tx.update(schema.waNumbers).set({ status: 'disconnected' }));
+    expect(await ask(m)).toEqual({ status: 503, body: { error: 'whatsapp_disconnected' } });
+    expect(await rows()).toEqual([]);
+    expect(await queued()).toEqual({ waiting: 0, delayed: 0, active: 0, prioritized: 0 });
+    // the same request goes when it can; an unknown field is no problem
+    await withSystem(owner.db, (tx) => tx.update(schema.waNumbers).set({ status: 'connected' }));
+    expect(await ask({ ...m, extra: 1 })).toMatchObject({ body: { status: 'sent' } });
+    const list = (await panel('GET', `/store-events?companyId=${id.x}`)).body.items;
+    const results = new Set(
+      list.map((e: { result: string; code: string }) => `${e.result} ${e.code}`),
+    );
+    expect(results).toContain('refused expired');
+    expect(results).toContain('failed whatsapp_disconnected');
+  });
+
+  it('is not accepted from somebody else (1)', async () => {
+    const secret = `whsec_${Buffer.alloc(32, 7).toString('base64')}`;
+    expect((await ask(newMessage(), { secret })).status).toBe(401);
+    expect(await rows()).toEqual([]);
+  });
+});

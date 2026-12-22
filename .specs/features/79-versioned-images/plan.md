@@ -5,7 +5,7 @@ authorization of 2026-12-20. Conditions: 1 (guide without the repository) by 7 a
 files, tested) by 12; 3 (`next` to `stable`) by 13; 4 (local changes) by 10; 5 (update from the version before, in CI) to
 the Backlog as an idea; 6 (README) by 10. Only the owner: public packages, the next version, who gets access
 **Settled mid-build:** none
-**Review:** <pending>
+**Review:** sent at the merge of `main` that follows c06783e
 **Fix pass:** <pending>
 **Break the plan:** round 1 - critical: 2, high: 4, all taken - C1 a second install took over the first, same project name:
 `init` refuses and takes a name (8); C2 packages inherit the repository's access, and adding an agency there would give it the
@@ -74,7 +74,8 @@ moves, what may be pushed) are shell scripts tested by `pnpm ci:check`.
 
 ```mermaid
 flowchart LR
-  T[1. tag] --> C[1. ci: tests, production] --> B[2. build.sh] --> S[3. smoke.sh] --> P[4. publish.sh] --> G[(ghcr.io)]
+  T[1. tag] --> C[1. ci: tests, production] --> I[1. images] --> B[2. build.sh] --> S[3. smoke.sh] --> P[4. publish.sh] --> G[(ghcr.io)]
+  C --> L[7. release]
   R[docker-compose.yml] --> M[5. generate.mjs] --> B
   G --> O[6. superbaileys.sh on the agency's server]
 ```
@@ -170,9 +171,13 @@ None left open: the product-owner proxy ruled on all six questions.
 
 ## Answers
 
-- Product-owner proxy, 2026-12-22: candidates that only make images approved; private, Read per package approved; x86-64 only
+- Q1 to Q6, product-owner proxy, 2026-12-22: "APPROVED WITH CONDITIONS": candidates that only make images approved; private, Read per package approved; x86-64 only
   approved; no images of `v1.0.0` approved; trial push approved, "tag `trial` only, no channel moved, temporary commit reverted
   before merge"; images after production approved
+
+## Differences from the source
+
+None - the product matches the source
 
 ## Sources
 
