@@ -1,4 +1,4 @@
-# 80-store-link-sent
+# 81-store-link-sent
 
 The store learns when the purchase link of a sale left by WhatsApp from here. Phase 4, the last, of the contract Renato closed on
 2026-12-22 19:41 UTC; at 20:45 UTC Renato said the store already uses the `renewedAt` rule, which this waited for. It follows

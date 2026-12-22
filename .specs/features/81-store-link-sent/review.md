@@ -1,4 +1,4 @@
-# Review of 80-store-link-sent
+# Review of 81-store-link-sent
 
 Fresh reviewer sub-agent, 2026-12-22, at the first complete commit, by reading the code. No finding was critical or high.
 

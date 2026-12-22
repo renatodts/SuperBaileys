@@ -162,7 +162,7 @@ export async function requestMessage(
   }
   const clientMessageId = randomUUID();
   const { text } = r.data;
-  // `messages_sale_link_sent` tells the sale when it leaves (80-store-link-sent)
+  // `messages_sale_link_sent` tells the sale when it leaves (81-store-link-sent)
   const sale = r.data.purpose === 'sale_link' && UUID.test(r.data.saleId ?? '') && r.data.saleId;
   const [m] = await tx
     .insert(messages)

@@ -439,7 +439,7 @@ export async function holdStore(
       .set({ nextAt: sql`clock_timestamp()` })
       .where(and(eq(key, id), eq(table.messageId, m.messageId), unsettled(table)));
   };
-  // the sales before the rest, as a message that leaves takes them (80-store-link-sent)
+  // the sales before the rest, as a message that leaves takes them (81-store-link-sent)
   if (t && 'dealId' in t) await due(t);
   await noteWaiting(tx, s, code, 'sales');
   await tx
@@ -559,7 +559,7 @@ export interface DealSaleView {
   can: { renew: boolean; retry: boolean; refresh: boolean };
   /** Who the link goes to; `conversationId` null when there is no conversation with them. */
   to: { name: string | null; phone: string | null; conversationId: string | null };
-  /** Who sent the link last; `store` when it was somebody in the store's panel (80-store-link-sent). */
+  /** Who sent the link last; `store` when it was somebody in the store's panel (81-store-link-sent). */
   sent: { by: string; at: string; conversationId: string | null; store: boolean } | null;
   /** Who in the store's panel asked for the sale, and who gave it up (79-store-sales criterion 10). */
   asked: { created: string | null; lost: string | null };
@@ -574,7 +574,7 @@ async function dealOf(tx: Tx, actor: Actor, dealId: string) {
 
 const settledOf = (r: SaleRow) => r.settledVersion >= r.version;
 const refusedOf = (r: SaleRow) => settledOf(r) && r.code !== null;
-/** What the store said is of the sale as it stands: only a send of its link may be news (80-store-link-sent). */
+/** What the store said is of the sale as it stands: only a send of its link may be news (81-store-link-sent). */
 const answered = (r: SaleRow) => settledOf(r) || r.quietVersion === r.version;
 
 /** Whether the customer can finish the purchase with the link right now (criterion 25). */
@@ -614,7 +614,7 @@ async function productAt(tx: Tx, r: SaleRow): Promise<string | null> {
   return item ? (item.variant ? `${item.name} (${item.variant})` : item.name) : null;
 }
 
-/** The last send of the link that did not fail, from here or from the store's panel (80-store-link-sent). */
+/** The last send of the link that did not fail, from here or from the store's panel (81-store-link-sent). */
 async function lastSend(tx: Tx, d: typeof deals.$inferSelect): Promise<DealSaleView['sent']> {
   const [ours] = await tx
     .select({ by: auditLog.actorName, at: auditLog.createdAt, detail: auditLog.detail })
@@ -850,7 +850,7 @@ export async function sendSaleLink(
     clientMessageId,
   });
   if (!before) {
-    // its sale is told when the message leaves (80-store-link-sent)
+    // its sale is told when the message leaves (81-store-link-sent)
     await tx
       .update(messages)
       .set({ payload: sql`${messages.payload} || ${JSON.stringify({ sale: dealId })}::jsonb` })

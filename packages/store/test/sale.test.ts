@@ -183,7 +183,7 @@ describe('the rules of the simulated store (17)', () => {
     expect((await sold(won({ version: 2, contact }))).problem).toBe('link_expired');
     // another version alone renews nothing; somebody's click does (79-store-sales criterion 6)
     expect((await sold(won({ version: 3, contact }))).problem).toBe('link_expired');
-    // nor does a send of the link renew it (80-store-link-sent)
+    // nor does a send of the link renew it (81-store-link-sent)
     const linkSentAt = '2026-12-22T18:00:00.000Z';
     const sent = await sold(won({ version: 4, contact, linkSentAt }));
     expect(sent).toMatchObject({ version: 4, problem: 'link_expired', pending: false });

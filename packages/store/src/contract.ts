@@ -106,7 +106,7 @@ export interface SaleWon {
   requestId?: string;
   /** When somebody last asked for a new link: only a change of it renews one that expired. */
   renewedAt: string | null;
-  /** When its link last left by WhatsApp from here; never a reason to renew (80-store-link-sent). */
+  /** When its link last left by WhatsApp from here; never a reason to renew (81-store-link-sent). */
   linkSentAt: string | null;
 }
 
