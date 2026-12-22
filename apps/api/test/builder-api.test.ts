@@ -15,6 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { inOneMinute } from './one-minute.js';
 
 // 50-bot-builder through the api against real Postgres, Redis and a fake OpenAI-compatible
 // provider: access, limits, turns, apply and undo (criteria 2-10, 16-23).
@@ -436,24 +437,25 @@ describe('a turn', () => {
 });
 
 describe('limits (criterion 4)', () => {
-  it('two turns at a time, ten a minute', async () => {
-    p.on('/chat/completions', { ...says('Oi'), delayMs: 600 });
-    const a = await send();
-    const b = await send();
-    expect([a.status, b.status]).toEqual([202, 202]);
-    expect(await send()).toMatchObject({ status: 429, body: { error: 'builder_busy' } });
-    await Promise.all([finish(a.body.turnId), finish(b.body.turnId)]);
-    p.on('/chat/completions', says('Oi'));
-    const more: string[] = [];
-    for (let i = 0; i < 7; i++) {
-      const r = await send();
-      expect(r.status).not.toBe(400);
-      if (r.status === 202) more.push(r.body.turnId);
-    }
-    expect(await send()).toMatchObject({ status: 429, body: { error: 'builder_rate_limited' } });
-    // the budget test below counts the usage of every turn
-    await Promise.all(more.map((t) => finish(t)));
-  });
+  it('two turns at a time, ten a minute', () =>
+    inOneMinute(async () => {
+      p.on('/chat/completions', { ...says('Oi'), delayMs: 600 });
+      const a = await send();
+      const b = await send();
+      expect([a.status, b.status]).toEqual([202, 202]);
+      expect(await send()).toMatchObject({ status: 429, body: { error: 'builder_busy' } });
+      await Promise.all([finish(a.body.turnId), finish(b.body.turnId)]);
+      p.on('/chat/completions', says('Oi'));
+      const more: string[] = [];
+      for (let i = 0; i < 7; i++) {
+        const r = await send();
+        expect(r.status).not.toBe(400);
+        if (r.status === 202) more.push(r.body.turnId);
+      }
+      expect(await send()).toMatchObject({ status: 429, body: { error: 'builder_rate_limited' } });
+      // the budget test below counts the usage of every turn
+      await Promise.all(more.map((t) => finish(t)));
+    }));
 
   it('stops at its share of the budget, before the turn and inside it', async () => {
     const url = `/ai-connections/${model.connectionId}`;
