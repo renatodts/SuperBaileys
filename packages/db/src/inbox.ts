@@ -238,7 +238,7 @@ async function contactBy(tx: Tx, companyId: string, f: Form) {
 }
 
 /**
- * The contact a merge gave this id to (59-contact-merge criteria 8, 21). An id made from a typed
+ * The contact a merge gave this id to (60-contact-merge criteria 8, 21). An id made from a typed
  * phone is believed only while the message brings no LID that is another person's.
  */
 async function contactByMerge(tx: Tx, companyId: string, f: Form, lid: string | undefined) {
@@ -341,7 +341,7 @@ export async function findOrCreateContact(
     if (digits) await dropTypedIds(tx, known.id, digits);
     const filled: Partial<typeof contacts.$inferSelect> = {
       [f.col]: f.value,
-      // a typed phone stays only in the form of the number WhatsApp shows (59 criterion 19)
+      // a typed phone stays only in the form of the number WhatsApp shows (60 criterion 19)
       ...(digits && (!known.phone || phoneKey(known.phone) !== phoneKey(digits))
         ? { phone: digits }
         : {}),
@@ -797,7 +797,7 @@ type HistoryEvent =
   | 'queue'
   | 'assign'
   | 'unattended'
-  // 59-contact-merge criterion 11: another conversation of the same person joined this one
+  // 60-contact-merge criterion 11: another conversation of the same person joined this one
   | 'join';
 
 export async function history(

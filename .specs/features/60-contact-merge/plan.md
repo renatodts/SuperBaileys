@@ -17,7 +17,7 @@ when WhatsApp used both Brazilian forms of a mobile number (with and without the
 customer's messages, tags, fields and deals are then split, and the attendant answers without half
 of the history. A phone typed wrong in a contact cannot be corrected either: only the name and the
 fields can be edited. Evidence: backlog item `crmv2`, approved by Renato (2026-12-21), first of two
-deliveries (the second, `60-crm-tools`, brings starting a conversation, CSV export, the inbox tag
+deliveries (the second, `61-crm-tools`, brings starting a conversation, CSV export, the inbox tag
 filter, the contact photo and more field types).
 
 When this ships, an admin sees the likely duplicates of the company, compares two contacts side by
@@ -177,7 +177,7 @@ States: none - statuses of a conversation do not change meaning.
 | merging two WhatsApp accounts of one person | replies of one conversation can go to only one of them; backlog idea if asked |
 | merging by itself, without a person | a wrong merge is not undone |
 | undo | door 4; the audit row holds what did not stay |
-| starting a conversation, export, tag filter, photo, field types | delivery 2, `60-crm-tools` |
+| starting a conversation, export, tag filter, photo, field types | delivery 2, `61-crm-tools` |
 | contact data erasure | paused by Renato; its backlog item gets the three new tables and `contact.merge` rows |
 
 ## Side effects

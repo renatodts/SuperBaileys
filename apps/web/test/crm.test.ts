@@ -97,7 +97,7 @@ describe('activityText (criterion 30)', () => {
         row('contact.update', { changes: [{ field: 'Plano', from: 'Ouro', to: null }] }),
       ),
     ).toBe("Ana apagou Plano (era 'Ouro')");
-    // 59-contact-merge criteria 10, 17
+    // 60-contact-merge criteria 10, 17
     expect(
       activityText(
         row('contact.update', {
@@ -174,7 +174,7 @@ describe('changedFields (criterion 48, review finding 2)', () => {
   });
 });
 
-describe('joinedText (59-contact-merge criterion 1)', () => {
+describe('joinedText (60-contact-merge criterion 1)', () => {
   it('names who answers and who stops', () => {
     const j = { number: 'Loja', owner: null, loses: null };
     expect(joinedText(j)).toBe('As duas conversas do número Loja viram uma.');

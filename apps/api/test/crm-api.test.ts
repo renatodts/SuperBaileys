@@ -1107,7 +1107,7 @@ describe('S5: CSV import, new and deleted contacts', () => {
   });
 });
 
-describe('merging contacts (59-contact-merge)', () => {
+describe('merging contacts (60-contact-merge)', () => {
   const add = async (row: Partial<typeof schema.contacts.$inferInsert>) => {
     const [r] = await owner.db
       .insert(schema.contacts)

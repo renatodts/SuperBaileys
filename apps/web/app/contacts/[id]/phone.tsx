@@ -7,7 +7,7 @@ import { ErrorLine } from '../../ui';
 import { MergeDialog } from '../merge';
 import { errorOf } from '../tags';
 
-/** The contact's phone and its correction (59-contact-merge criteria 17-20). */
+/** The contact's phone and its correction (60-contact-merge criteria 17-20). */
 export function PhoneLine({
   contact,
   onChange,

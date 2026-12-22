@@ -55,7 +55,7 @@ const listQuery = z.object({
 const patchBody = z
   .object({
     name: z.string().max(1000).nullable().optional(),
-    /** 59-contact-merge criterion 17. */
+    /** 60-contact-merge criterion 17. */
     phone: z.string().max(100).nullable().optional(),
     fields: z
       .record(z.string().max(60), z.union([z.string().max(5000), z.number(), z.null()]))
@@ -212,7 +212,7 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     );
   });
 
-  // ---------------------------------------------------------------- merge (59-contact-merge)
+  // ---------------------------------------------------------------- merge (60-contact-merge)
 
   app.get(
     '/contacts/duplicates',

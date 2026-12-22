@@ -692,7 +692,7 @@
 .history-list .preview {
   margin-block: 4px 8px;
 }
-/* Merging contacts (59-contact-merge). */
+/* Merging contacts (60-contact-merge). */
 .duplicates > li {
   display: flex;
   flex-wrap: wrap;
@@ -719,9 +719,18 @@
   display: grid;
   gap: 10px;
 }
-.merge-result p,
-.merge-result ul {
+.modal .merge-result p,
+.modal .merge-result ul {
   margin: 0;
+}
+.modal .merge-side input {
+  flex: none;
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  padding: 0;
+  box-shadow: none;
 }
 .merge-list {
   list-style: none;

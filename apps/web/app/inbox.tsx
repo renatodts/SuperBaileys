@@ -140,7 +140,7 @@ export function Inbox({ me }: { me: Me }) {
     const c = new URLSearchParams(window.location.search).get('c');
     if (c && /^[0-9a-f-]{36}$/i.test(c)) setSelected(c);
   }, []);
-  // The open conversation was joined into another one (59-contact-merge criterion 11): the unsent
+  // The open conversation was joined into another one (60-contact-merge criterion 11): the unsent
   // text goes along.
   const draft = useRef<{ id: string; text: string; note: boolean } | null>(null);
   const moveTo = useCallback((id: string, text: string, note: boolean) => {

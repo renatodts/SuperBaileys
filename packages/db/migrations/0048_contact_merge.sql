@@ -32,7 +32,7 @@ CREATE INDEX "contact_distinct_b_idx" ON "contact_distinct" USING btree ("contac
 CREATE UNIQUE INDEX "contact_wa_ids_company_wa_id_key" ON "contact_wa_ids" USING btree ("company_id","wa_id");--> statement-breakpoint
 CREATE INDEX "contact_wa_ids_contact_idx" ON "contact_wa_ids" USING btree ("contact_id");--> statement-breakpoint
 CREATE INDEX "merged_records_new_idx" ON "merged_records" USING btree ("new_id");--> statement-breakpoint
--- Hand-written from here (59-contact-merge doors 1-3): tenant keys, checks and isolation.
+-- Hand-written from here (60-contact-merge doors 1-3): tenant keys, checks and isolation.
 ALTER TABLE "contact_wa_ids" ADD CONSTRAINT "contact_wa_ids_contact_tenant_fk"
   FOREIGN KEY ("contact_id", "agency_id", "company_id")
   REFERENCES "contacts" ("id", "agency_id", "company_id") ON DELETE CASCADE;

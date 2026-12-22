@@ -42,7 +42,7 @@ export function phoneVariants(phone: string): string[] {
 }
 
 /**
- * One key for both Brazilian forms of a mobile number (59-contact-merge): equal keys are the same
+ * One key for both Brazilian forms of a mobile number (60-contact-merge): equal keys are the same
  * number. A landline and the mobile that only shares its last 8 digits have different keys.
  */
 export function phoneKey(phone: string): string {
