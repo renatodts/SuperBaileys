@@ -155,7 +155,7 @@ pushed from the runner in four minutes; a package or tag that is missing answers
 | Logs      | yes      | names, commits; a failed smoke test prints the logs of a throwaway install   |
 | Paid      | no       | ghcr.io is free                                                              |
 | Docs      | yes      | self-hosting, architecture, README, self-hosted-runner, AGENTS, CONTRIBUTING |
-| Decisions | yes      | AD-099, amends AD-085                                                        |
+| Decisions | yes      | AD-103, amends AD-085                                                        |
 | Others    | no       | no route, table, queue, screen or WhatsApp change                            |
 
 ## Surface

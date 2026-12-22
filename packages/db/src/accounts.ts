@@ -88,7 +88,8 @@ function requireMaster(m: Manager): void {
   if (!m.isMaster) throw new InboxError(403, 'forbidden');
 }
 
-function requireAdminOf(m: Manager, companyId: string): void {
+/** A master, or an admin of this company; 403 whatever the id, so existence is not probed. */
+export function requireAdminOf(m: Manager, companyId: string): void {
   if (!m.isMaster && !m.adminCompanyIds.includes(companyId)) {
     throw new InboxError(403, 'forbidden');
   }
@@ -491,6 +492,7 @@ export async function revokeInvitation(tx: Tx, m: Manager, id: string, now = new
 
 export interface InvitationView {
   agencyId: string;
+  companyId: string | null;
   agencyName: string;
   companyName: string | null;
   role: InviteRole;
@@ -548,6 +550,7 @@ export async function viewInvitation(
     .where(sql`lower(${users.email}) = ${i.email}`);
   return {
     agencyId: i.agencyId,
+    companyId: i.companyId,
     agencyName: a?.name ?? '',
     companyName: c?.name ?? null,
     role: i.role as InviteRole,
@@ -821,26 +824,30 @@ export interface CompanyItem {
   members: number;
   /** The agency's first company (45-default-org criterion 7). */
   isDefault: boolean;
+  /** Where its people sign in: its own domain, else the agency's (80-company-brand criterion 9). */
+  linkDomain: string | null;
 }
 
 export async function listCompanies(tx: Tx): Promise<CompanyItem[]> {
   const members = sql<number>`(select count(*)::int from company_members cm where cm.company_id = "companies"."id")`;
   const rows = await tx
-    .select({ c: companies, members })
+    .select({ c: companies, members, agencyDomain: agencies.domain })
     .from(companies)
+    .innerJoin(agencies, eq(agencies.id, companies.agencyId))
     .orderBy(
       desc(companies.isDefault),
       asc(companies.status),
       asc(companies.name),
       asc(companies.id),
     );
-  return rows.map(({ c, members: n }) => ({
+  return rows.map(({ c, members: n, agencyDomain }) => ({
     id: c.id,
     name: c.name,
     status: c.status,
     timezone: c.timezone,
     members: n,
     isDefault: c.isDefault,
+    linkDomain: c.domain ?? agencyDomain ?? null,
   }));
 }
 

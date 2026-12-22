@@ -1,4 +1,4 @@
-// Makes infra/install/docker-compose.yml, the install that compiles nothing (AD-099), from the root
+// Makes infra/install/docker-compose.yml, the install that compiles nothing (AD-103), from the root
 // docker-compose.yml, so the two cannot drift: `node infra/install/generate.mjs`. A test of
 // `pnpm ci:check` fails while the committed file is not what this makes.
 // The result stands alone: published images in place of `build`, and the files that the root one mounts

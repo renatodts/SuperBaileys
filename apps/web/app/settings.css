@@ -358,6 +358,12 @@
 .identity p.muted {
   margin: 4px 0 0;
 }
+.brand-place {
+  margin-bottom: 16px;
+}
+.brand-place select {
+  max-width: 100%;
+}
 .brand-settings .color-field,
 .brand-preview {
   display: flex;

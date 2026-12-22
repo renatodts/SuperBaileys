@@ -17,6 +17,8 @@ interface InvitationView {
   role: InviteRole;
   email: string;
   accountExists: boolean;
+  /** On a company's or agency's domain the account's password goes here (80-company-brand). */
+  passwordHere?: boolean;
 }
 
 interface MeLite {
@@ -30,7 +32,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
   const [view, setView] = useState<InvitationView | null>(null);
   const [gone, setGone] = useState<string | null>(null);
   const [me, setMe] = useState<MeLite | null | undefined>(undefined);
-  const { error, busy, run } = useRunner();
+  const { error, setError, busy, run } = useRunner();
 
   useEffect(() => {
     api<InvitationView>(`/invitations/${encodeURIComponent(token)}`)
@@ -49,9 +51,16 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
   }, [token, tr]);
 
   async function accept(body: Record<string, string>) {
+    let wrongPassword = false;
     const ok = await run(() =>
-      api(`/invitations/${encodeURIComponent(token)}/accept`, { method: 'POST', body }),
+      api(`/invitations/${encodeURIComponent(token)}/accept`, { method: 'POST', body }).catch(
+        (err) => {
+          wrongPassword = err instanceof ApiError && err.code === 'invalid_credentials';
+          throw err;
+        },
+      ),
     );
+    if (wrongPassword) setError(tr('auth.incorrectEmailOrPassword'));
     if (ok) window.location.href = '/';
   }
 
@@ -102,11 +111,24 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void accept({});
+            const password = new FormData(e.currentTarget).get('password');
+            void accept(password ? { password: String(password) } : {});
           }}
         >
           {header}
-          {!me && (
+          {!me && view.passwordHere && (
+            <>
+              <p>{tr('auth.youAlreadyHaveAnAccountPassword')}</p>
+              <label>
+                {tr('common.password')}
+                <input name="password" type="password" required autoComplete="current-password" />
+              </label>
+              <button className="primary" type="submit" disabled={busy}>
+                {busy ? tr('auth.signingIn') : tr('auth.acceptInvitation')}
+              </button>
+            </>
+          )}
+          {!me && !view.passwordHere && (
             <>
               <p>{tr('auth.youAlreadyHaveAnAccountSign')}</p>
               <a href={`/login?next=${encodeURIComponent(`/invite/${token}`)}`}>

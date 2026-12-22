@@ -7,8 +7,8 @@ export const domains: Record<keyof typeof en, string> = {
   error: 'Erro',
   weCouldntLookUpTheDns:
     'Não conseguimos consultar o DNS agora. Vamos tentar de novo em instantes.',
-  anotherAgencyAlreadyUsesThisDomain:
-    'Outra agência já usa este domínio. Peça ao administrador da instância para liberar.',
+  thisDomainIsAlreadyInUse:
+    'Este domínio já está em uso por uma agência ou empresa. Remova-o de lá primeiro ou fale com o administrador da instância.',
   weHaventFoundTheTxtRecord: 'Ainda não encontramos o registro TXT.',
   theTxtRecordExistsButWith: 'O registro TXT existe, mas com outro valor. Copie o valor de novo.',
   theDomainDoesntPointAnywhereYet:
@@ -22,7 +22,7 @@ export const domains: Record<keyof typeof en, string> = {
   theAddressDidntAnswerOverHttps:
     'O endereço não respondeu por HTTPS. Se continuar assim, fale com o administrador da instância.',
   theAddressOpensAnotherSiteNot:
-    'O endereço abre outro site, não o painel da sua agência. Confira para onde ele aponta.',
+    'O endereço abre outro site, não o seu painel. Confira para onde ele aponta.',
   somethingWentWrongWithThisDomain:
     'Algo deu errado com este domínio. Verifique de novo em alguns minutos.',
   dnsCanTakeAFewHours:
@@ -31,7 +31,7 @@ export const domains: Record<keyof typeof en, string> = {
     'O DNS está certo. Estamos ativando o HTTPS, o que costuma levar alguns minutos. Mantenha esta página aberta.',
   couldntLoadTheDomainRefreshThe: 'Não foi possível carregar o domínio. Atualize a página.',
   customDomain: 'Domínio próprio',
-  thePanelAtYourAgencysAddress: 'O painel no endereço da sua agência, com a sua marca.',
+  thePanelAtYourOwnAddress: 'O painel no seu próprio endereço, com a sua marca.',
   changeDomain: 'Trocar domínio',
   registerDomain: 'Cadastrar domínio',
   removeDomain: 'Remover domínio',
@@ -44,11 +44,11 @@ export const domains: Record<keyof typeof en, string> = {
   checkNow: 'Verificar agora',
   found: 'Encontrado',
   continue: 'Continuar',
-  panelYouragencyCom: 'painel.suaagencia.com.br',
+  panelYourcompanyCom: 'painel.suaempresa.com.br',
   theDomainPointsToAnotherAddress:
     'O domínio aponta para outro endereço{found}. Troque pelo valor indicado e apague os registros antigos deste nome.',
   removeDomainItStopsOpeningYour:
-    'Remover {domain}? Ele deixa de abrir o painel da sua agência. As pessoas passam a entrar pelo endereço principal.',
+    'Remover {domain}? Ele deixa de abrir o seu painel. As pessoas passam a entrar pelo endereço principal.',
   cancelTheRegistrationOfDomainTo:
     'Cancelar o cadastro de {domain}? Para usar esse domínio depois, será preciso criar um novo registro TXT.',
   copyTheTolowercaseOfTheOf: 'Copiar {toLowerCase} do registro {of}',
@@ -56,17 +56,20 @@ export const domains: Record<keyof typeof en, string> = {
   createTheseRecordsWhereYourDomains:
     'Crie estes registros onde o DNS do seu domínio é gerenciado:',
   thisIsYourDomainsMainAddress:
-    'Este é o endereço principal do seu domínio. Se você já tem um site nele, o site deixa de abrir quando o registro A mudar. Prefira um subdomínio, como painel.suaagencia.com.br.',
+    'Este é o endereço principal do seu domínio. Se você já tem um site nele, o site para de abrir quando o registro A mudar. Prefira um subdomínio, como painel.suaempresa.com.br.',
   yourProviderDoesntAcceptCnameUse:
     'Seu provedor não aceita CNAME? Use o registro {type} no lugar dele',
   someProvidersCompleteTheNameWith:
     'Alguns provedores completam o nome com o seu domínio. Nesse caso, digite só a parte que vem antes dele.',
   state: 'Situação',
   domain: 'Domínio',
-  useASubdomainLikePanelYouragency:
-    'Use um subdomínio, como painel.suaagencia.com.br. O seu site continua onde está.',
+  useASubdomainLikePanelYourcompany:
+    'Use um subdomínio, como painel.suaempresa.com.br. O seu site continua onde está.',
   thisLooksLikeYourSitesAddress:
     'Este parece ser o endereço do seu site. Se continuar, o site que está nele deixa de abrir quando você mudar o DNS.',
   currentKeepsWorkingUntilTheNew:
-    '{current} continua funcionando até o novo endereço ficar pronto. Depois disso, ele deixa de ser o painel da sua agência e as pessoas precisam usar o novo endereço.',
+    '{current} continua funcionando até o novo endereço ficar pronto. Depois disso, ele deixa de abrir o seu painel e as pessoas precisam usar o novo endereço.',
+  companyDomainsUnavailable: 'O domínio próprio ainda não está disponível nesta instalação.',
+  whoSignsInOnACompanyDomain:
+    'Neste endereço entram só as pessoas desta empresa e os masters da agência, e todos veem só esta empresa. Os masters cuidam da agência pelo endereço principal.',
 };

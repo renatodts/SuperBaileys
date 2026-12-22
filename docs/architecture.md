@@ -329,7 +329,7 @@ flowchart LR
    production. The other three are pinned and queued only after the api finished at the tested commit.
 5. Rolling updates for web and gateway (the Redis lock makes the overlap safe); the worker stops first.
 6. Only after all four apps finished. `deploy.sh` also sets `APP_VERSION`, shown in Admin and `/health`.
-7. `images` (AD-099): `infra/images/build.sh` compiles on the runner and packages with the root `Dockerfile`,
+7. `images` (AD-103): `infra/images/build.sh` compiles on the runner and packages with the root `Dockerfile`,
    `smoke.sh` installs, backs up and restores in an empty folder, `publish.sh` pushes `vX.Y.Z` and moves the
    channels `stable` and `next` (`channels.sh`). They serve [installs that do not
 compile](self-hosting.md#install-from-published-images), whose files are in `infra/install`; Coolify builds its own.
@@ -337,7 +337,7 @@ compile](self-hosting.md#install-from-published-images), whose files are in `inf
 Details and runbook: [AD-030](decisions.md#infra-deploy-and-tests) and
 [Coolify deployment](self-hosting.md#continuous-deployment-coolify).
 
-Agency domains (AD-067), optional and separate from the deploy above: hosts Traefik does not know pass,
+Domains of companies and agencies (AD-067, AD-100), optional and separate from the deploy above: hosts Traefik does not know pass,
 still encrypted, to a Caddy (`infra/coolify/edge.yml`; on a plain Docker host the compose profile
 `domains` puts it in front instead). It asks the api `GET /internal/tls-allowed` before it gets a certificate,
 then forwards to web. Setup: [agency domain](self-hosting.md#agency-domain-white-label).

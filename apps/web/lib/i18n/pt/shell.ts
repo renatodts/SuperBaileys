@@ -1,7 +1,7 @@
 import type { shell as en } from '../en/shell';
 
 export const shell: Record<keyof typeof en, string> = {
-  onTheAgencysDomainOnceDns: 'No domínio da agência (depois que o DNS e o HTTPS estiverem ativos):',
+  onTheCustomDomainOnceDns: 'No domínio próprio (depois que o DNS e o HTTPS estiverem ativos):',
   copyLink: 'Copiar link',
   copyDomainLink: 'Copiar link do domínio',
   when: 'Quando',

@@ -451,7 +451,7 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
     expect(prod).toContain(
       "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')\n",
     );
-    // the second makes images of a release candidate and deploys nothing (AD-099)
+    // the second makes images of a release candidate and deploys nothing (AD-103)
     expect(ci).toContain('tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"]');
     expect(prod).toContain('needs: [verify, e2e]');
     expect(prod).toContain('environment: production');
@@ -465,7 +465,7 @@ describe('which run deploys where (66-releases criteria 1, 2, 7)', () => {
       expect(job(name)).toContain("runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}");
     // the image has no gh
     expect(job('release')).not.toMatch(/^\s*gh /m);
-    // with it GitHub may refuse the token (79-versioned-images criterion 11)
+    // with it GitHub may refuse the token (83-versioned-images criterion 11)
     expect(job('release').replace(/#.*$/gm, '')).not.toContain('target_commitish');
     const guard = (GITHUB_REF: string) =>
       spawnSync('bash', ['-e', join(root, 'infra/runner/deploy-guard.sh')], {

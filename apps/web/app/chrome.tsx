@@ -4,7 +4,7 @@ import { Drawer } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clearSessions } from '../lib/builder';
 import { api } from '../lib/client';
-import { activeAgencyName, navItems } from '../lib/nav';
+import { navItems, placeName } from '../lib/nav';
 import { listenRealtime } from '../lib/realtime';
 import type { Me, NumberItem } from '../lib/types';
 import type { Typing } from '../lib/viewing';
@@ -66,7 +66,7 @@ export function TopBar({
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
-  const agencyName = activeAgencyName(me);
+  const place = placeName(me, brand);
   const showAgencies = me.agencies.length > 1 && !brand.pinned;
   async function logout() {
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
@@ -161,7 +161,7 @@ export function TopBar({
           }
         >
           <div className="menu-head">
-            {agencyName ? <strong>{agencyName}</strong> : <span />}
+            {place ? <strong>{place}</strong> : <span />}
             <button
               type="button"
               aria-label={tr('shell.closeMenu')}

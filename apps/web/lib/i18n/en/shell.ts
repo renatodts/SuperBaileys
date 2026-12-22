@@ -1,5 +1,5 @@
 export const shell = {
-  onTheAgencysDomainOnceDns: "On the agency's domain (once DNS and HTTPS are active):",
+  onTheCustomDomainOnceDns: 'On the custom domain (once DNS and HTTPS are active):',
   copyLink: 'Copy link',
   copyDomainLink: 'Copy domain link',
   when: 'When',

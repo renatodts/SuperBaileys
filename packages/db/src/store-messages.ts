@@ -3,7 +3,7 @@ import type {
   MessageEvent,
   MessageRequest,
   MessageState,
-  StoreRequest,
+  StoreMessageRequest,
 } from '@superbaileys/store/contract';
 import { and, asc, desc, eq, isNull, lte, sql } from 'drizzle-orm';
 import type { Db, Tx } from './client.js';
@@ -18,6 +18,7 @@ import {
   LEASE_MS,
   later,
   MESSAGES,
+  patience,
   type SaleFailure,
   unsettled,
 } from './store-outbox.js';
@@ -83,13 +84,6 @@ export interface RequestOptions {
   now?: Date | undefined;
 }
 
-/** One deadline for every lock: each gets what is left of it. */
-async function patience(tx: Tx, until: number): Promise<void> {
-  const left = Math.ceil(until - Date.now());
-  if (left <= 0) throw new InboxError(503, 'busy');
-  await tx.execute(sql`select set_config('lock_timeout', ${`${left}ms`}, true)`);
-}
-
 const refused = (code: string, field?: string) =>
   new InboxError(422, code, field ? { field } : undefined);
 
@@ -97,7 +91,7 @@ const refused = (code: string, field?: string) =>
 export async function requestMessage(
   tx: Tx,
   seen: StoreToReceive,
-  r: StoreRequest,
+  r: StoreMessageRequest,
   o: RequestOptions,
 ): Promise<RequestedMessage> {
   const now = o.now ?? new Date();

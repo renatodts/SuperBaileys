@@ -20,6 +20,7 @@ import {
 } from '@superbaileys/shared';
 import {
   newMessage,
+  newSale,
   SIM_READ_KEY,
   SIM_RECEIVE_SECRET,
   SIM_SEND_SECRET,
@@ -135,6 +136,9 @@ afterAll(async () => {
 beforeEach(async () => {
   await withSystem(owner.db, async (tx) => {
     await tx.delete(schema.storeMessages);
+    await tx.delete(schema.storeRequests);
+    await tx.delete(schema.dealSales);
+    await tx.delete(schema.deals);
     await tx.delete(schema.conversations);
     await tx.delete(schema.contacts);
     await tx.delete(schema.storeEvents);
@@ -281,5 +285,95 @@ describe('a message the store asks for', () => {
     const secret = `whsec_${Buffer.alloc(32, 7).toString('base64')}`;
     expect((await ask(newMessage(), { secret })).status).toBe(401);
     expect(await rows()).toEqual([]);
+  });
+});
+
+describe('a sale the store asks for (79-store-sales)', () => {
+  const sale = (d: unknown) => ask(d, { type: 'sale.requested' });
+  const loss = (d: object) =>
+    ask(
+      { requestId: crypto.randomUUID(), requestedBy: 'Bia', ...d },
+      { type: 'sale.loss_requested' },
+    );
+  const deals = () => withSystem(owner.db, (tx) => tx.select().from(schema.deals));
+  beforeEach(async () => {
+    sim.reset();
+    const r = await panel('POST', `/stores/${storeId}/sending`, { sending: true });
+    expect(r.status).toBe(200);
+  });
+
+  it('is written once, answered whole, changed and given up (1, 2, 6, 8)', async () => {
+    const d = newSale();
+    const [a, b] = await Promise.all([sale(d), sale(d)]);
+    expect(a).toEqual(b);
+    expect(a).toMatchObject({
+      status: 200,
+      body: {
+        sale: {
+          version: 1,
+          requestId: d.requestId,
+          items: d.items,
+          received: false,
+          renewedAt: null,
+        },
+      },
+    });
+    const { id: saleId } = (a.body as { sale: { id: string } }).sale;
+    const c = newSale({ saleId, saleVersion: 1, discountCents: 100 });
+    expect(await sale(c)).toMatchObject({ body: { sale: { version: 2, discountCents: 100 } } });
+    expect(await sale({ ...c, requestId: crypto.randomUUID() })).toEqual({
+      status: 422,
+      body: { error: 'sale_changed', message: expect.stringContaining('mudou') },
+    });
+    expect(await loss({ saleId })).toEqual({ status: 200, body: { applied: true } });
+    expect(await loss({ saleId })).toEqual({ status: 200, body: { applied: true } });
+    expect(await sale(d)).toMatchObject({ status: 422, body: { error: 'sale_not_won' } });
+    expect((await deals()).map((x) => x.status)).toEqual(['lost']);
+    const list = (await panel('GET', `/store-events?companyId=${id.x}`)).body.items;
+    expect(list).toContainEqual(
+      expect.objectContaining({
+        type: 'sale.loss_requested',
+        result: 'done',
+        record: { kind: 'deal', id: saleId, exists: true },
+      }),
+    );
+    expect(list).toContainEqual(
+      expect.objectContaining({ type: 'sale.requested', result: 'refused', code: 'sale_changed' }),
+    );
+    expect(JSON.stringify(list) + logs.join('')).not.toMatch(/Marina|98888/);
+  });
+
+  it('says why in words, and names the product (4)', async () => {
+    const [shirt] = sim.state.products;
+    if (!shirt) throw new Error('no product');
+    Object.assign(shirt, { status: 'off' });
+    expect(await sale(newSale())).toEqual({
+      status: 422,
+      body: {
+        error: 'not_for_sale',
+        message: 'Camiseta básica (M) não está à venda.',
+        field: 'data.items.0.variantId',
+      },
+    });
+    expect(await sale(newSale({ items: [] }))).toMatchObject({
+      status: 422,
+      body: { error: 'invalid', field: 'data.items' },
+    });
+  });
+
+  it('writes nothing while the store does not answer (9)', async () => {
+    const d = newSale();
+    for (const fault of [500, 'silent', 'garbage'] as const) {
+      sim.state.fault = fault;
+      expect(await sale(d)).toEqual({ status: 503, body: { error: 'store_unavailable' } });
+    }
+    const left = await withSystem(owner.db, async (tx) => [
+      ...(await tx.select().from(schema.contacts)),
+      ...(await tx.select().from(schema.storeRequests)),
+    ]);
+    expect([...left, ...(await deals())]).toEqual([]);
+    sim.state.fault = 'none';
+    // the same click works when the store is back
+    expect((await sale(d)).status).toBe(200);
   });
 });

@@ -15,8 +15,8 @@ import {
   roleLabels,
   soleCompany,
 } from '../../lib/accounts';
-import { DEFAULT_BRAND, domainLink, lacksCompany } from '../../lib/brand';
-import { api, uploadFile } from '../../lib/client';
+import { domainLink, lacksCompany } from '../../lib/brand';
+import { api } from '../../lib/client';
 import { dateText } from '../../lib/dates';
 import { managedCompanies } from '../../lib/quick-replies';
 import type { Me } from '../../lib/types';
@@ -24,7 +24,7 @@ import { AuditList } from '../audit';
 import { TopBar } from '../chrome';
 import { useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Modal, NoCompany, OnceLink, Tabs, useRunner } from '../ui';
-import { DomainCard } from './domain-card';
+import { type BrandingSettings, BrandTab } from './brand-tab';
 import { QueuesAdmin } from './queues';
 import { QuickRepliesAdmin } from './quick-replies';
 
@@ -34,6 +34,8 @@ interface Company {
   status: 'active' | 'archived';
   members: number;
   isDefault: boolean;
+  /** Where its people sign in: its own domain, else the agency's (80-company-brand). */
+  linkDomain: string | null;
 }
 interface Member {
   id: string;
@@ -54,13 +56,6 @@ interface Invitation {
 
 type Tab = 'companies' | 'people' | 'invitations' | 'queues' | 'quick-replies' | 'brand' | 'audit';
 
-interface BrandingSettings {
-  appName: string | null;
-  color: string | null;
-  logoUrl: string | null;
-  domain: string | null;
-}
-
 /** "Equipe" (05-accounts S4, S5, criteria 17-24, 28, 30, 33). */
 export function Team({ me }: { me: Me }) {
   const tr = useT();
@@ -68,15 +63,17 @@ export function Team({ me }: { me: Me }) {
   const master = me.isMaster;
   const [tab, setTab] = useState<Tab>(master ? 'companies' : 'people');
   const [companies, setCompanies] = useState<Company[] | null>(null);
-  const [link, setLink] = useState<{ url: string; note: string } | null>(null);
-  const [settings, setSettings] = useState<BrandingSettings | null>(null);
+  const [link, setLink] = useState<{ url: string; note: string; domain: string | null } | null>(
+    null,
+  );
+  const [agencyDomain, setAgencyDomain] = useState<string | null>(null);
   const { error, setError, busy, run } = useRunner();
 
   // `/team?tab=quick-replies`: the message box links here (57-inbox-replies); Numbers links to
-  // the queues (58-inbox-queues)
+  // the queues (58-inbox-queues); saving a brand comes back to it (80-company-brand)
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get('tab');
-    if (wanted === 'quick-replies' || wanted === 'queues') setTab(wanted);
+    if (wanted === 'quick-replies' || wanted === 'queues' || wanted === 'brand') setTab(wanted);
   }, []);
 
   const loadCompanies = useCallback(async () => {
@@ -86,18 +83,20 @@ export function Team({ me }: { me: Me }) {
   useEffect(() => {
     void loadCompanies();
   }, [loadCompanies]);
-  // 06-white-label: the master's brand settings, and the domain for second links (criterion 24)
+  // 06-white-label criterion 24: the agency's domain, for the second copy of one-time links
   useEffect(() => {
     if (!master) return;
     api<BrandingSettings>('/account/branding')
-      .then(setSettings)
+      .then((s) => setAgencyDomain(s.domain))
       .catch(() => undefined);
   }, [master]);
 
-  const setDomain = useCallback(
-    (domain: string | null) =>
-      setSettings((s) => (s && s.domain !== domain ? { ...s, domain } : s)),
-    [],
+  const onDomain = useCallback(
+    (companyId: string | null, domain: string | null) => {
+      if (!companyId) setAgencyDomain(domain);
+      void loadCompanies();
+    },
+    [loadCompanies],
   );
 
   const tabs: { id: Tab; label: string }[] = master
@@ -115,11 +114,30 @@ export function Team({ me }: { me: Me }) {
         { id: 'invitations', label: tr('team.invitations') },
         { id: 'queues', label: tr('team.queues') },
         { id: 'quick-replies', label: tr('team.quickReplies') },
+        { id: 'brand', label: tr('team.brand') },
       ];
-  const showInvite = (token: string) =>
-    setLink({ url: inviteLink(window.location.origin, token), note: onceNote(tr) });
-  const showReset = (token: string) =>
-    setLink({ url: resetLink(window.location.origin, token), note: resetNote(tr) });
+  /** The domain of a link: a company's people sign in at its own; with no company, the agency's. */
+  const domainOf = (companyId: string | null | undefined) =>
+    companyId
+      ? (companies?.find((c) => c.id === companyId)?.linkDomain ?? agencyDomain)
+      : agencyDomain;
+  const showInvite = (token: string, companyId: string | null) =>
+    setLink({
+      url: inviteLink(window.location.origin, token),
+      note: onceNote(tr),
+      domain: domainOf(companyId),
+    });
+  const showReset = (token: string, m: Member) => {
+    // an archived company's domain lets nobody in, so it does not count
+    const works = m.companies.filter(
+      (c) => companies?.find((x) => x.id === c.id)?.status === 'active',
+    );
+    setLink({
+      url: resetLink(window.location.origin, token),
+      note: resetNote(tr),
+      domain: domainOf(m.master || works.length !== 1 ? null : works[0]?.id),
+    });
+  };
 
   return (
     <div className="app">
@@ -139,7 +157,7 @@ export function Team({ me }: { me: Me }) {
         {link && (
           <OnceLink
             url={link.url}
-            altUrl={domainLink(settings?.domain, link.url)}
+            altUrl={domainLink(link.domain, link.url)}
             note={link.note}
             onClose={() => setLink(null)}
           />
@@ -173,9 +191,7 @@ export function Team({ me }: { me: Me }) {
         {tab === 'quick-replies' && !lacksCompany(me) && (
           <QuickRepliesAdmin companies={managedCompanies(me)} userId={me.user.id} />
         )}
-        {tab === 'brand' && master && settings && (
-          <BrandTab settings={settings} onChange={setSettings} onDomain={setDomain} />
-        )}
+        {tab === 'brand' && <BrandTab me={me} onDomain={onDomain} />}
         {tab === 'audit' && master && <AuditList path="/account/audit" showAgency={false} />}
       </main>
     </div>
@@ -388,8 +404,8 @@ function People({
   companies: Company[];
   run: Run;
   busy: boolean;
-  onInvite: (token: string) => void;
-  onReset: (token: string) => void;
+  onInvite: (token: string, companyId: string | null) => void;
+  onReset: (token: string, member: Member) => void;
 }) {
   const tr = useT();
   const master = me.isMaster;
@@ -412,21 +428,20 @@ function People({
   async function invite(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const companyId = role === 'master' ? null : sole ? sole.id : String(f.get('companyId') ?? '');
     const r = await inviteRun(() =>
       api<{ token: string }>('/account/invitations', {
         method: 'POST',
         body: {
           email: String(f.get('email') ?? ''),
           role,
-          ...(role === 'master'
-            ? {}
-            : { companyId: sole ? sole.id : String(f.get('companyId') ?? '') }),
+          ...(companyId === null ? {} : { companyId }),
         },
       }),
     );
     if (r) {
       setInviting(false);
-      onInvite(r.token);
+      onInvite(r.token, companyId);
     }
   }
   async function call(method: 'PUT' | 'DELETE' | 'POST', path: string, body?: unknown) {
@@ -444,11 +459,11 @@ function People({
     });
     if (ok) window.location.reload();
   }
-  async function reset(userId: string) {
+  async function reset(m: Member) {
     const r = await run(() =>
-      api<{ token: string }>(`/account/members/${userId}/password-reset`, { method: 'POST' }),
+      api<{ token: string }>(`/account/members/${m.id}/password-reset`, { method: 'POST' }),
     );
-    if (r) onReset(r.token);
+    if (r) onReset(r.token, m);
   }
   async function addTo(e: React.FormEvent<HTMLFormElement>, userId: string) {
     e.preventDefault();
@@ -630,7 +645,7 @@ function People({
                           {tr('team.makeMaster')}
                         </button>
                       )}
-                      <button type="button" onClick={() => void reset(m.id)}>
+                      <button type="button" onClick={() => void reset(m)}>
                         {tr('team.generateNewPasswordLink')}
                       </button>
                     </div>
@@ -667,7 +682,13 @@ function People({
   );
 }
 
-function Invitations({ run, onInvite }: { run: Run; onInvite: (token: string) => void }) {
+function Invitations({
+  run,
+  onInvite,
+}: {
+  run: Run;
+  onInvite: (token: string, companyId: string | null) => void;
+}) {
   const tr = useT();
   const [list, setList] = useState<Invitation[] | null>(null);
   const load = useCallback(async () => {
@@ -689,7 +710,7 @@ function Invitations({ run, onInvite }: { run: Run; onInvite: (token: string) =>
         body: { email: i.email, role: i.role, ...(i.company ? { companyId: i.company.id } : {}) },
       }),
     );
-    if (r) onInvite(r.token);
+    if (r) onInvite(r.token, i.company?.id ?? null);
     await load();
   }
 
@@ -740,127 +761,5 @@ function Invitations({ run, onInvite }: { run: Run; onInvite: (token: string) =>
         ))}
       </tbody>
     </table>
-  );
-}
-
-/** "Marca" (06-white-label S1, S2, criteria 8, 14). Saving reloads the page with the new brand. */
-function BrandTab({
-  settings,
-  onChange,
-  onDomain,
-}: {
-  settings: BrandingSettings;
-  onChange: (s: BrandingSettings) => void;
-  /** The live domain, for the second copy of one-time links; stable between renders. */
-  onDomain: (domain: string | null) => void;
-}) {
-  const tr = useT();
-  const [appName, setAppName] = useState(settings.appName ?? '');
-  const [color, setColor] = useState(settings.color ?? DEFAULT_BRAND.color);
-  const { error, busy, run } = useRunner();
-
-  async function save(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const r = await run(() =>
-      api<BrandingSettings>('/account/branding', {
-        method: 'PATCH',
-        body: { appName: appName.trim() || null, color },
-      }),
-    );
-    if (r) window.location.reload();
-  }
-  async function reset() {
-    const r = await run(() =>
-      api<BrandingSettings>('/account/branding', {
-        method: 'PATCH',
-        body: { appName: null, color: null },
-      }),
-    );
-    if (r) window.location.reload();
-  }
-  async function upload(file: File) {
-    const r = await run(() =>
-      uploadFile<BrandingSettings>('/account/branding/logo', file, {}, 'PUT'),
-    );
-    if (r) onChange(r);
-  }
-  async function removeLogo() {
-    const r = await run(() =>
-      api<BrandingSettings>('/account/branding/logo', { method: 'DELETE' }),
-    );
-    if (r) onChange(r);
-  }
-
-  return (
-    <section className="brand-settings">
-      <ErrorLine error={error} />
-      <form className="inline" onSubmit={save} aria-label={tr('team.brand')}>
-        <label>
-          {tr('team.appName')}
-          <input
-            value={appName}
-            placeholder={DEFAULT_BRAND.appName}
-            maxLength={40}
-            onChange={(e) => setAppName(e.target.value)}
-          />
-        </label>
-        <label>
-          {tr('team.mainColor')}
-          <span className="color-field">
-            <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
-            <input
-              aria-label={tr('team.colorInHexadecimal')}
-              value={color}
-              size={8}
-              maxLength={7}
-              onChange={(e) => setColor(e.target.value)}
-            />
-          </span>
-        </label>
-        <div className="brand-preview" style={{ '--brand': color } as React.CSSProperties}>
-          <button type="button" className="primary" tabIndex={-1}>
-            {tr('team.button')}
-          </button>
-          <span className="preview-link">{tr('team.linkExample')}</span>
-        </div>
-        <button type="submit" className="primary" disabled={busy}>
-          {tr('common.save')}
-        </button>
-        <button type="button" disabled={busy} onClick={() => void reset()}>
-          {tr('team.backToDefault')}
-        </button>
-      </form>
-      <h2>{tr('team.logo')}</h2>
-      {settings.logoUrl ? (
-        // biome-ignore lint/performance/noImgElement: same-origin logo preview
-        <img className="logo-preview" src={settings.logoUrl} alt={tr('team.currentLogo')} />
-      ) : (
-        <p className="muted">{tr('team.noLogoTheAppNameIs')}</p>
-      )}
-      <div className="row-actions">
-        <label className="button">
-          {tr('team.uploadLogo')}
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            className="sr"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = '';
-              if (f) void upload(f);
-            }}
-          />
-        </label>
-        {settings.logoUrl && (
-          <ConfirmButton
-            label={tr('team.removeLogo')}
-            question={tr('team.removeTheLogoTheAppName')}
-            onConfirm={removeLogo}
-          />
-        )}
-      </div>
-      <p className="muted">{tr('team.pngJpegOrWebpOfUp')}</p>
-      <DomainCard onLive={onDomain} />
-    </section>
   );
 }
