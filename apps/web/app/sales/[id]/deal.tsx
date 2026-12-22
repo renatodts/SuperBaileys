@@ -6,6 +6,7 @@ import {
   DEAL_STATUS_LABEL,
   type DealActivity,
   type DealDetail,
+  dayLabel,
   dealActivityText,
   dealChanges,
   moneyInput,
@@ -15,9 +16,11 @@ import {
 } from '../../../lib/sales';
 import type { Me } from '../../../lib/types';
 import { TopBar, useRealtime } from '../../chrome';
+import { FieldsEditor } from '../../contacts/fields';
 import { ConfirmButton, ErrorLine, Modal } from '../../ui';
 import { Icon } from '../../visual';
 import { personLabel } from '../deals';
+import { StageOptions } from '../funnels';
 
 /** The deal page (09-sales criteria 14, 18-22, 31, 32). */
 export function DealView({ me, id }: { me: Me; id: string }) {
@@ -91,6 +94,10 @@ function useAction(reload: () => void) {
       setError(
         err instanceof ApiError ? salesErrorText(err.code, err.body) : salesErrorText(undefined),
       );
+      // a stage or funnel that is gone leaves the select with the ones there are now
+      if (err instanceof ApiError && ['stage_gone', 'invalid_stage'].includes(err.code ?? '')) {
+        reload();
+      }
       return false;
     } finally {
       setBusy(false);
@@ -126,7 +133,10 @@ function DealBody({
             {deal.status === 'lost' && deal.lostReason ? `: ${deal.lostReason}` : ''}
           </p>
         </div>
-        <span className={`chip deal-${deal.status}`}>{DEAL_STATUS_LABEL[deal.status]}</span>
+        <span className="deal-meta">
+          {deal.late && <span className="chip deal-late">Atrasado</span>}
+          <span className={`chip deal-${deal.status}`}>{DEAL_STATUS_LABEL[deal.status]}</span>
+        </span>
       </div>
       <dl className="field-list deal-facts">
         <dt>Contato</dt>
@@ -141,8 +151,20 @@ function DealBody({
             <span className="muted">Nenhuma</span>
           )}
         </dd>
+        {deal.pipelines.length > 1 && (
+          <>
+            <dt>Funil</dt>
+            <dd>{deal.pipeline.name}</dd>
+          </>
+        )}
         <dt>Valor</dt>
         <dd>{moneyLabel(deal.valueCents)}</dd>
+        {deal.expectedCloseOn && (
+          <>
+            <dt>Previsão de fechamento</dt>
+            <dd>{dayLabel(deal.expectedCloseOn)}</dd>
+          </>
+        )}
         <dt>Criado em</dt>
         <dd>{dateLabel(deal.createdAt)}</dd>
         {deal.closedAt && (
@@ -164,11 +186,7 @@ function DealBody({
               disabled={busy}
               onChange={(e) => void patch({ stageId: e.target.value })}
             >
-              {deal.stages.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
+              <StageOptions funnels={deal.pipelines} current={deal.stage} />
             </select>
           </label>
           {deal.status === 'open' ? (
@@ -197,12 +215,28 @@ function DealBody({
       <section aria-label="Dados do negócio">
         <h2>Dados</h2>
         <DealForm
-          key={`${deal.title}|${deal.valueCents}|${deal.owner?.id ?? ''}`}
+          key={`${deal.title}|${deal.valueCents}|${deal.owner?.id ?? ''}|${deal.expectedCloseOn ?? ''}`}
           deal={deal}
           onSave={(body) => patch(body)}
           onInvalid={setError}
           busy={busy}
         />
+      </section>
+
+      <section aria-label="Campos do negócio">
+        <h2>Campos</h2>
+        <FieldsEditor
+          owner="deal"
+          id={deal.id}
+          definitions={deal.definitions}
+          values={deal.fields}
+          onSaved={reload}
+        />
+        {deal.canManage && deal.definitions.length === 0 && (
+          <p>
+            <a href="/sales/fields">Criar campos do negócio</a>
+          </p>
+        )}
       </section>
 
       <section aria-label="Histórico">
@@ -251,6 +285,7 @@ function DealForm({
   const [title, setTitle] = useState(deal.title);
   const [value, setValue] = useState(moneyInput(deal.valueCents));
   const [ownerId, setOwnerId] = useState(deal.owner?.id ?? '');
+  const [closeOn, setCloseOn] = useState(deal.expectedCloseOn ?? '');
 
   // Criterion 32: a former member stays selectable as the current owner, marked.
   const options = [...deal.assignees];
@@ -267,8 +302,18 @@ function DealForm({
         if (!money.ok) return onInvalid('Valor inválido. Use, por exemplo, 1.234,56.');
         if (!title.trim()) return onInvalid('Dê um título ao negócio.');
         const body = dealChanges(
-          { title: deal.title, valueCents: deal.valueCents, ownerId: deal.owner?.id ?? null },
-          { title, valueCents: money.cents, ownerId: ownerId || null },
+          {
+            title: deal.title,
+            valueCents: deal.valueCents,
+            ownerId: deal.owner?.id ?? null,
+            expectedCloseOn: deal.expectedCloseOn,
+          },
+          {
+            title,
+            valueCents: money.cents,
+            ownerId: ownerId || null,
+            expectedCloseOn: closeOn || null,
+          },
         );
         if (Object.keys(body).length === 0) return;
         void onSave(body);
@@ -297,6 +342,10 @@ function DealForm({
             </option>
           ))}
         </select>
+      </label>
+      <label>
+        Previsão de fechamento
+        <input type="date" value={closeOn} onChange={(e) => setCloseOn(e.target.value)} />
       </label>
       <button type="submit" disabled={busy}>
         Salvar

@@ -68,8 +68,10 @@ test('reorders funnel stages by drag and by keyboard; a click sends nothing (1-4
 }) => {
   await login(page);
   await page.goto('/sales');
-  const open = page.getByRole('button', { name: 'Editar etapas' });
+  // on a phone the header's secondary actions are in a menu (63-sales-pipelines)
+  const open = page.getByRole('button', { name: isPhone(page) ? 'Mais opções' : 'Editar etapas' });
   await open.click();
+  if (isPhone(page)) await page.getByRole('menuitem', { name: 'Editar etapas' }).click();
   const dialog = page.getByRole('dialog', { name: 'Etapas do funil' });
   await expect(dialog).toBeVisible();
   const start = await stageNames(dialog);
@@ -161,7 +163,7 @@ test('reorders funnel stages by drag and by keyboard; a click sends nothing (1-4
   expect((await last2).status()).toBe(200);
   await expect.poll(() => stageNames(dialog)).toEqual(start);
 
-  // the title bar closes it; focus back on "Editar etapas" (criterion 1, 13)
+  // the title bar closes it; focus back on what opened it (criterion 1, 13)
   await dialog.getByRole('button', { name: 'Fechar' }).click();
   await expect(dialog).toBeHidden();
   await expect(open).toBeFocused();

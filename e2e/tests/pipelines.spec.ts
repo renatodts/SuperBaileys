@@ -1,0 +1,241 @@
+import { expect, type Page, test } from '@playwright/test';
+import { chatAction, E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+
+// 63-sales-pipelines: several funnels, the new deal form, close dates and deal fields, at 1280x800
+// and 390x844. Each test removes its funnels, deals and fields: other specs expect one funnel.
+
+const CSRF = { 'x-sb-csrf': '1' };
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) <= 820;
+
+async function login(page: Page) {
+  const res = await page.request.post('/api/auth/login', {
+    headers: CSRF,
+    data: { email: E2E_EMAIL, password: E2E_PASSWORD },
+  });
+  expect(res.status()).toBe(200);
+}
+
+async function post(page: Page, url: string, data: object): Promise<{ id: string }> {
+  const r = await page.request.post(`/api${url}`, { headers: CSRF, data });
+  expect(r.status(), await r.text()).toBe(201);
+  return (await r.json()) as { id: string };
+}
+const del = (page: Page, url: string) =>
+  page.request.delete(`/api${url}`, { headers: CSRF, failOnStatusCode: true });
+
+/** An admin action of the Sales header: a button, or an item of "Mais opções" on a phone. */
+async function manage(page: Page, name: string) {
+  if (!isPhone(page)) return page.getByRole('button', { name, exact: true }).click();
+  await page.getByRole('button', { name: 'Mais opções' }).click();
+  await page.getByRole('menuitem', { name }).click();
+}
+
+/** The page never scrolls sideways at this size. */
+async function fits(page: Page) {
+  const over = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(over).toBeLessThanOrEqual(0);
+}
+
+/** Leaves the company as other specs expect it: only its default funnel, no deal of this test. */
+async function clean(page: Page, companyId: string, contactId: string) {
+  const deals = await page.request.get(`/api/deals?contactId=${contactId}`);
+  for (const d of ((await deals.json()) as { items: { id: string; title: string }[] }).items) {
+    if (d.title.startsWith('Funis ')) await del(page, `/deals/${d.id}`);
+  }
+  const r = await page.request.get(`/api/companies/${companyId}/pipelines`);
+  const { pipelines } = (await r.json()) as { pipelines: { id: string; isDefault: boolean }[] };
+  for (const p of pipelines) if (!p.isDefault) await del(page, `/pipelines/${p.id}`);
+}
+
+test('funnels: create, switch, remember, new deal with owner and date, move, delete (1-10)', async ({
+  page,
+}) => {
+  await login(page);
+  const tag = `Funis ${test.info().project.name}`;
+  const { otherCompanyId } = seeded();
+  const contact = await post(page, '/contacts', {
+    companyId: otherCompanyId,
+    name: `${tag} cliente`,
+    phone: `55119${String(Date.now()).slice(-8)}`,
+  });
+  try {
+    await page.goto(`/sales?companyId=${otherCompanyId}`);
+    await expect(page.locator('.kanban > .column').first()).toBeVisible();
+    const selector = page.getByRole('combobox', { name: 'Funil' });
+    await expect(selector).toHaveCount(0);
+
+    await manage(page, 'Funis');
+    const dialog = page.getByRole('dialog', { name: 'Funis' });
+    await expect(dialog.getByRole('textbox', { name: /^Nome do funil/ })).toHaveCount(1);
+    await expect(dialog.getByText('Padrão', { exact: true })).toBeVisible();
+    await dialog.getByLabel('Novo funil').fill('Pós-venda');
+    await dialog.getByRole('button', { name: 'Adicionar' }).click();
+    await expect(dialog.getByRole('textbox', { name: 'Nome do funil Pós-venda' })).toBeVisible();
+    await dialog.getByLabel('Novo funil').fill('pós-venda');
+    await dialog.getByRole('button', { name: 'Adicionar' }).click();
+    await expect(dialog.getByText('Já existe um funil com esse nome.')).toBeVisible();
+    // making it the default asks first (criterion 3); this time the person gives up
+    await dialog.getByRole('button', { name: 'Tornar padrão' }).click();
+    const ask = page.getByRole('dialog', { name: 'Tornar padrão' });
+    await expect(ask.getByText('Os negócios ficam onde estão.')).toBeVisible();
+    await ask.getByRole('button', { name: 'Cancelar' }).click();
+    await dialog.getByRole('button', { name: 'Fechar' }).click();
+
+    // the other funnel on screen, and the new deal starts in it (criteria 5, 8)
+    await expect(selector).toBeVisible();
+    await selector.selectOption({ label: 'Pós-venda (0)' });
+    await expect(page.getByRole('region', { name: 'Pós-venda' })).toBeVisible();
+    await fits(page);
+    await page.getByRole('button', { name: 'Novo negócio' }).click();
+    const form = page.getByRole('dialog', { name: 'Novo negócio' });
+    await form.getByRole('searchbox', { name: 'Buscar contato' }).fill(tag);
+    await form.getByRole('button', { name: `${tag} cliente` }).click();
+    const title = `${tag} contrato`;
+    await form.getByLabel('Título').fill(title);
+    const funnel = form.getByRole('combobox', { name: 'Funil' });
+    await expect(funnel.locator('option:checked')).toHaveText('Pós-venda');
+    await expect(form.getByLabel('Responsável').locator('option:checked')).toHaveText('Ana');
+    // another funnel lists its stages and keeps what was typed
+    await funnel.selectOption({ index: 0 });
+    await funnel.selectOption({ label: 'Pós-venda' });
+    await form.getByLabel('Etapa').selectOption({ label: 'Proposta' });
+    await form.getByLabel('Previsão de fechamento').fill('2020-02-29');
+    await expect(form.getByLabel('Título')).toHaveValue(title);
+    await form.getByRole('button', { name: 'Criar negócio' }).click();
+    await expect(form).toHaveCount(0);
+
+    const card = page.getByRole('region', { name: 'Proposta' }).locator('.card');
+    await expect(card).toHaveCount(1);
+    await expect(card.getByText('Atrasado, previsto para 29/02/2020')).toBeVisible();
+    // remembered for the next visit (criterion 5)
+    await page.goto(`/sales?companyId=${otherCompanyId}`);
+    await expect(selector.locator('option:checked')).toHaveText('Pós-venda (1)');
+
+    // a funnel with a deal is not deleted, and the screen says why (criterion 4)
+    await manage(page, 'Funis');
+    await dialog.getByRole('button', { name: 'Excluir Pós-venda' }).click();
+    await expect(dialog.getByText('Este funil tem 1 negócio aberto.')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Fechar' }).click();
+
+    // the deal page: its funnel, every stage by funnel, and the date (criteria 6, 7, 9)
+    await card.getByRole('link').click();
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await expect(page.locator('.deal-facts')).toContainText('Pós-venda');
+    const stage = page.getByRole('combobox', { name: 'Etapa' });
+    await expect(stage.locator('optgroup')).toHaveCount(2);
+    const first = stage.locator('optgroup').first().locator('option').first();
+    await stage.selectOption((await first.getAttribute('value')) as string);
+    await expect(page.locator('.activity')).toContainText('(funil Pós-venda) para');
+    await expect(page.locator('.deal-facts')).not.toContainText('Pós-venda');
+    await page.getByLabel('Previsão de fechamento').fill('');
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(page.locator('.activity')).toContainText(
+      'previsão de fechamento de 29/02/2020 para vazio',
+    );
+    await expect(page.getByText('Atrasado')).toHaveCount(0);
+    await fits(page);
+
+    // now empty, it goes; the remembered funnel is forgotten and the default opens (criterion 5)
+    await page.goto(`/sales?companyId=${otherCompanyId}`);
+    await manage(page, 'Funis');
+    await dialog.getByRole('button', { name: 'Excluir Pós-venda' }).click();
+    const sure = page.getByRole('dialog', { name: 'Excluir funil' });
+    await expect(sure.getByText('Excluir o funil "Pós-venda" e as etapas dele?')).toBeVisible();
+    await sure.getByRole('button', { name: 'Excluir' }).click();
+    await expect(dialog.getByRole('textbox', { name: /^Nome do funil/ })).toHaveCount(1);
+    await dialog.getByRole('button', { name: 'Fechar' }).click();
+    await expect(selector).toHaveCount(0);
+    await expect(page.locator('.kanban .card').filter({ hasText: title })).toBeVisible();
+  } finally {
+    await clean(page, otherCompanyId, contact.id);
+    await del(page, `/contacts/${contact.id}`);
+  }
+});
+
+test('the chat creates and moves a deal in another funnel (5a, 7, 8)', async ({ page }) => {
+  await login(page);
+  const s = seeded();
+  const tag = `Funis ${test.info().project.name}`;
+  const second = await post(page, '/pipelines', { companyId: s.companyId, name: 'Renovação' });
+  try {
+    await page.goto(`/?c=${s.conversationId}`);
+    await chatAction(page, /^Negócios/);
+    const dialog = page.getByRole('dialog', { name: 'Negócios de Renato Cliente' });
+    await dialog.getByRole('button', { name: 'Novo negócio' }).click();
+    const form = page.getByRole('dialog', { name: 'Novo negócio' });
+    // from the chat it starts in the default funnel
+    const funnel = form.getByRole('combobox', { name: 'Funil' });
+    await expect(funnel.locator('option:checked')).toHaveText('Funil de vendas');
+    await funnel.selectOption({ label: 'Renovação' });
+    await form.getByLabel('Título').fill(tag);
+    await form.getByLabel('Responsável').selectOption({ label: 'Sem responsável' });
+    await form.getByRole('button', { name: 'Criar negócio' }).click();
+    const row = dialog.locator('.chat-deal-list li').filter({ hasText: tag });
+    await expect(row.getByText('Renovação', { exact: true })).toBeVisible();
+    await expect(row.getByText('Sem responsável')).toBeVisible();
+    const stage = row.getByLabel(`Etapa de ${tag}`);
+    await expect(stage.locator('optgroup')).toHaveCount(2);
+    // the newest open deal is listed first: the link opens its funnel
+    const link = dialog.getByRole('link', { name: 'Ver todos no funil' });
+    await expect(link).toHaveAttribute('href', new RegExp(`pipeline=${second.id}`));
+    await page.goto((await link.getAttribute('href')) as string);
+    await expect(page.getByRole('region', { name: 'Renovação' })).toBeVisible();
+    await expect(page.locator('.kanban .card').filter({ hasText: tag })).toBeVisible();
+  } finally {
+    await clean(page, s.companyId, s.contactId);
+  }
+});
+
+test('deal fields: created in Sales, filled on the deal, apart from the contact ones (12-14)', async ({
+  page,
+}) => {
+  await login(page);
+  const tag = `Funis ${test.info().project.name}`;
+  const { otherCompanyId } = seeded();
+  const contact = await post(page, '/contacts', {
+    companyId: otherCompanyId,
+    name: `${tag} campos`,
+    phone: `55118${String(Date.now()).slice(-8)}`,
+  });
+  const deal = await post(page, '/deals', { contactId: contact.id, title: `${tag} campos` });
+  try {
+    await page.goto(`/sales?companyId=${otherCompanyId}`);
+    await manage(page, 'Campos do negócio');
+    const section = page.getByRole('region', { name: 'Campos do negócio' });
+    await section.getByRole('combobox', { name: 'Empresa' }).selectOption(otherCompanyId);
+    await section.getByRole('button', { name: 'Novo campo' }).click();
+    const form = page.getByRole('dialog', { name: 'Novo campo' });
+    await form.getByLabel('Nome do campo').fill('Mensalidade');
+    await form.getByLabel('Tipo').selectOption({ label: 'Valor em reais' });
+    await form.getByRole('button', { name: 'Criar campo' }).click();
+    await expect(section.getByRole('cell', { name: 'Mensalidade', exact: true })).toBeVisible();
+    await fits(page);
+
+    await page.goto(`/sales/${deal.id}`);
+    const fields = page.getByRole('region', { name: 'Campos do negócio' });
+    await fields.getByRole('button', { name: 'Editar campos' }).click();
+    await fields.getByLabel('Mensalidade').fill('muito');
+    await fields.getByRole('button', { name: 'Salvar campos' }).click();
+    await expect(fields.getByText('Valor inválido em Mensalidade.')).toBeVisible();
+    await fields.getByLabel('Mensalidade').fill('1.234,50');
+    await fields.getByRole('button', { name: 'Salvar campos' }).click();
+    await expect(fields.locator('dd')).toHaveText(/R\$\s1\.234,50/);
+    await expect(page.locator('.activity')).toContainText('alterou o campo "Mensalidade"');
+
+    // the deletion says how many deals hold a value (criterion 14)
+    await page.goto('/sales/fields');
+    await section.getByRole('combobox', { name: 'Empresa' }).selectOption(otherCompanyId);
+    await section.getByRole('button', { name: 'Excluir', exact: true }).click();
+    const ask = page.getByRole('dialog', { name: 'Excluir' });
+    await expect(ask.getByText('será apagado de 1 negócio.')).toBeVisible();
+    await ask.getByRole('button', { name: 'Excluir' }).click();
+    await expect(section.getByText('Nenhum campo ainda.')).toBeVisible();
+  } finally {
+    const r = await page.request.get(`/api/deal-fields?companyId=${otherCompanyId}`);
+    for (const f of (await r.json()) as { id: string }[]) await del(page, `/deal-fields/${f.id}`);
+    await del(page, `/deals/${deal.id}`);
+    await del(page, `/contacts/${contact.id}`);
+  }
+});
