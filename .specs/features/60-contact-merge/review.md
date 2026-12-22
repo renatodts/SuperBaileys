@@ -1,4 +1,5 @@
 verified_sha: 75fd6a6e9b986a956603e03fe3e09d53a01e7b4d
+fix_pass_sha: 71819ecb8858f4b55dcdcee9a890c964fd4809ff
 
 # Review: merge duplicate contacts and correct a phone
 
