@@ -754,7 +754,7 @@ describe('24-wa-groups: groups in the session', () => {
   });
 });
 
-describe('polls (61-special-messages criteria 14, 15)', () => {
+describe('polls (62-special-messages criteria 14, 15)', () => {
   const group = '120363000000000000@g.us';
   it('sends a poll with one or any number of choices', async () => {
     const { n, sock } = await startSession();

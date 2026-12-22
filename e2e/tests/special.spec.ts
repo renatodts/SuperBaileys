@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
 
-// 61-special-messages in the browser (criteria 2-7, 15): what a menu, a code, a list, a contact
+// 62-special-messages in the browser (criteria 2-7, 15): what a menu, a code, a list, a contact
 // card, a poll and a message hidden from linked devices look like. Runs at 1280x800 and 390x844.
 
 const s = seeded();

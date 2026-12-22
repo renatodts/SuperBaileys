@@ -122,7 +122,7 @@ export function previewOf(m: MessageContent): string {
     label = `[Áudio ${duration(m.media.seconds)}]`;
   }
   if (m.kind === 'document' && m.media?.fileName) label = `${label} ${m.media.fileName}`;
-  // seen only on the phone (61-special-messages criterion 5)
+  // seen only on the phone (62-special-messages criterion 5)
   if (m.special?.type === 'phone_only') return '[Veja no celular]';
   if ((m.kind === 'contact' || m.kind === 'location') && m.text) label = `${label} ${m.text}`;
   const extra = m.caption ?? '';
@@ -145,7 +145,7 @@ export interface InboundMessage extends InboxTenant {
   caption?: string | undefined;
   media?: Record<string, unknown> | undefined;
   location?: { latitude: number; longitude: number } | undefined;
-  /** 61-special-messages: the structure of a menu, poll, event or contact card. */
+  /** 62-special-messages: the structure of a menu, poll, event or contact card. */
   special?: WaSpecial | undefined;
   quotedId?: string | undefined;
   /** 14-forwarded: WhatsApp's forwarding score, stored as `payload.forwarded`. */
@@ -183,7 +183,7 @@ async function withoutSignature(tx: Tx, where: SQL | undefined, text: string | u
 
 /**
  * What an edit writes: the text, or the caption of a message with a file, and the structure of a
- * special message, replaced or removed (61-special-messages criterion 11).
+ * special message, replaced or removed (62-special-messages criterion 11).
  */
 async function editedContent(tx: Tx, where: SQL | undefined, e: MessageUpdate) {
   const text = await withoutSignature(tx, where, e.text);
@@ -199,7 +199,7 @@ async function editedContent(tx: Tx, where: SQL | undefined, e: MessageUpdate) {
     : { payload, text, editedAt: new Date() };
 }
 
-/** A vote in a poll (61-special-messages criteria 15, 16). */
+/** A vote in a poll (62-special-messages criteria 15, 16). */
 async function applyPollVote(
   tx: Tx,
   e: MessageUpdate,
@@ -469,7 +469,7 @@ export const HISTORY_WAKE_MS = 24 * 3600 * 1000;
 
 /**
  * What news from the customer changes in the conversation: one unread, and a resolved one waits
- * again. A message and the first vote in a poll (61-special-messages criterion 16) share it.
+ * again. A message and the first vote in a poll (62-special-messages criterion 16) share it.
  */
 const customerWakes = (queueId: string | null) => ({
   unreadCount: sql`${conversations.unreadCount} + 1`,
@@ -775,16 +775,24 @@ export async function applyMessageUpdate(
           .where(and(byWa, eq(messages.status, 'pending')))
           .returning(ret);
         return done(rows);
-      case 'edited':
+      case 'edited': {
+        // an edit applied after the deletion must not bring content back (62 criterion 10)
+        const [gone] = await tx
+          .select({ deletedAt: messages.deletedAt })
+          .from(messages)
+          .where(byWa)
+          .for('update');
+        if (gone?.deletedAt) return null;
         rows = await tx
           .update(messages)
           .set(await editedContent(tx, byWa, e))
           .where(byWa)
           .returning(ret);
         break;
+      }
       case 'deleted':
         // deleted for everyone leaves no copy of its transcript (27-audio-transcription Must never)
-        // nor of a card's content (61-special-messages criterion 10)
+        // nor of a card's content (62-special-messages criterion 10)
         rows = await tx
           .update(messages)
           .set({
@@ -1982,7 +1990,7 @@ export interface TimelineItem {
   /** Criterion 23: "Transcrever" or "Tentar de novo" may be offered. */
   canTranscribe: boolean;
   location: { latitude: number; longitude: number } | null;
-  /** 61-special-messages: a menu, poll (with its votes), event, contact card or phone-only notice. */
+  /** 62-special-messages: a menu, poll (with its votes), event, contact card or phone-only notice. */
   special: SpecialView | null;
   quoted: { id: string; text: string | null } | null;
   /** 14-forwarded: WhatsApp marked it forwarded; `many` from a score of 5 ("com frequência"). */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { kindLabel } from '../lib/format';
 import { eventWhen, replacesText, safeLink, votesText } from '../lib/special';
 
-describe('special messages in the bubble (61-special-messages)', () => {
+describe('special messages in the bubble (62-special-messages)', () => {
   it('links only http and https, by their host (criterion 2)', () => {
     expect(safeLink('https://loja.com/x')).toEqual({
       href: 'https://loja.com/x',

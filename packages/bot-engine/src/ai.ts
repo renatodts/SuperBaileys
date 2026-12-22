@@ -26,7 +26,7 @@ export interface ContextMessage {
   caption?: string | null;
   /** 27-audio-transcription criterion 18: the text of a `done` transcript of an audio. */
   transcript?: string | null;
-  /** 61-special-messages criterion 10: where a location is. */
+  /** 62-special-messages criterion 10: where a location is. */
   location?: { latitude: number; longitude: number } | null;
 }
 

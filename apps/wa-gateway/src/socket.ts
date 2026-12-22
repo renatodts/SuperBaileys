@@ -36,7 +36,7 @@ export interface SocketLike {
   /** Asks the business's phone to upload an expired media file again (04-inbox-media criterion 6). */
   updateMediaMessage(message: WAMessage): Promise<WAMessage>;
   /**
-   * Reads a vote in a poll (61-special-messages criterion 15), or null when its poll is unknown.
+   * Reads a vote in a poll (62-special-messages criterion 15), or null when its poll is unknown.
    * Not from `messages.update`: Baileys keeps only the last of several votes in one buffer.
    */
   pollVote(message: WAMessage): Promise<PollVote | null>;

@@ -447,7 +447,7 @@ export async function prepareAiTurn(
   });
 }
 
-/** One stored message for the model; a deleted one says only that (61-special-messages criterion 10). */
+/** One stored message for the model; a deleted one says only that (62-special-messages criterion 10). */
 function asContext(
   m: Pick<typeof messages.$inferSelect, 'direction' | 'kind' | 'text' | 'payload' | 'deletedAt'>,
 ): ContextMessage {

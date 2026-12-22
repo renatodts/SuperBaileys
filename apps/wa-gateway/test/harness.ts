@@ -176,7 +176,7 @@ export class FakeSocket implements SocketLike {
     return this.accounts[phone] ?? null;
   }
 
-  /** Votes `pollVote` reads, by the vote's message id (61-special-messages). */
+  /** Votes `pollVote` reads, by the vote's message id (62-special-messages). */
   votes: Record<string, PollVote> = {};
   async pollVote(message: WAMessage): Promise<PollVote | null> {
     return this.votes[message.key.id ?? ''] ?? null;

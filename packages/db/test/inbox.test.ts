@@ -34,6 +34,7 @@ import {
   users,
   waNumbers,
 } from '../src/schema.js';
+import { specialView } from '../src/special.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
@@ -958,7 +959,7 @@ describe('signed messages (57-inbox-replies criterion 14)', () => {
   });
 });
 
-describe('special messages (61-special-messages)', () => {
+describe('special messages (62-special-messages)', () => {
   const poll = {
     type: 'poll' as const,
     question: 'Dia?',
@@ -1097,5 +1098,34 @@ describe('special messages (61-special-messages)', () => {
     await vote(p.id, ['Ter'], ago(25 * 60));
     expect(await conv(p.cid)).toMatchObject({ status: 'resolved', unreadCount: 0 });
     expect((await item(p.cid))?.special).toMatchObject({ votes: [0, 1] });
+  });
+
+  it('a vote for an unknown option is ignored: the first real one is still news (15, 16)', async () => {
+    const p = await sentPoll();
+    expect(await vote(p.id, ['Nova'], ago(5))).toBeNull();
+    await vote(p.id, ['Ter'], ago(4));
+    expect(await conv(p.cid)).toMatchObject({ unreadCount: 1, lastMessagePreview: 'Votou: Ter' });
+  });
+
+  it('a deleted poll keeps no votes, and a late edit brings nothing back (10)', async () => {
+    const { e, cid } = await store({ text, special: poll });
+    await vote(e.waMessageId, ['Ter'], ago(5));
+    const change = (over: object) =>
+      applyMessageUpdate(app.db, { ...base(), waMessageId: e.waMessageId, ...over } as never);
+    await change({ change: 'deleted' });
+    expect(await change({ change: 'edited', text: 'de volta', special: poll })).toBeNull();
+    const [m] = await withSystem(owner.db, (tx) =>
+      tx.select().from(messages).where(eq(messages.waMessageId, e.waMessageId)),
+    );
+    expect(m?.payload).not.toHaveProperty('special');
+    expect(m?.payload).not.toHaveProperty('votes');
+    expect((await conv(cid)).lastMessagePreview).toBe('Mensagem apagada');
+  });
+
+  it('a poll of the synced history shows no count until a vote arrives (15)', () => {
+    expect(specialView({ special: poll, history: true }, false)).toEqual(poll);
+    expect(specialView({ special: poll, history: true, votes: {} }, false)).toMatchObject({
+      votes: [0, 0],
+    });
   });
 });
