@@ -983,6 +983,8 @@ export async function setOwner(
     if (set.status === 'resolved') set.queueHold = false;
     set.autoAssignedAt = null;
     set.autoAssignedHold = null;
+    // the queue's bot has not started: a person decides from here (75-queue-bot criterion 7)
+    set.queueBotAt = null;
   }
   const skip =
     set.ownerType === 'none' && set.status === 'waiting'
@@ -1156,13 +1158,16 @@ async function writeConversationBot(
       .where(eq(conversations.id, c.id));
   } else {
     await endRunForConversationOff(tx, c.id);
-    await tx.update(conversations).set({ botOff: true }).where(eq(conversations.id, c.id));
+    await tx
+      .update(conversations)
+      .set({ botOff: true, queueBotAt: null })
+      .where(eq(conversations.id, c.id));
   }
   await history(tx, c, actor, on ? 'bot_on' : 'bot_off');
 }
 
 export interface ConversationBot {
-  /** An active agent is linked to the conversation's number. */
+  /** An active agent is linked to the conversation's queue or number. */
   available: boolean;
   off: boolean;
   agentName: string | null;
@@ -1171,22 +1176,32 @@ export interface ConversationBot {
 
 /** What the chat needs to know about the bot (12-bot-resolve criteria 1, 12a). */
 export async function conversationBot(tx: Tx, id: string): Promise<ConversationBot> {
+  const queueBots = alias(botAgents, 'queue_bots');
+  const backQueues = alias(queues, 'back_queues');
+  const backBots = alias(botAgents, 'back_bots');
   const [r] = await tx
     .select({
       off: conversations.botOff,
       groupId: conversations.groupId,
       contactDisabled: contacts.botDisabled,
-      agentName: botAgents.name,
-      active: botAgents.active,
+      // the bot of its queue, the number's, then the one of the queue it comes back to once
+      // resolved (75-queue-bot criterion 13)
+      agentName: sql<
+        string | null
+      >`coalesce(${queueBots.name}, ${botAgents.name}, ${backBots.name})`,
     })
     .from(conversations)
     .innerJoin(waNumbers, eq(waNumbers.id, conversations.waNumberId))
     .leftJoin(contacts, eq(contacts.id, conversations.contactId))
-    .leftJoin(botAgents, eq(botAgents.id, waNumbers.botAgentId))
+    .leftJoin(botAgents, and(eq(botAgents.id, waNumbers.botAgentId), eq(botAgents.active, true)))
+    .leftJoin(queues, eq(queues.id, conversations.queueId))
+    .leftJoin(queueBots, and(eq(queueBots.id, queues.botAgentId), eq(queueBots.active, true)))
+    .leftJoin(backQueues, eq(backQueues.id, waNumbers.queueId))
+    .leftJoin(backBots, and(eq(backBots.id, backQueues.botAgentId), eq(backBots.active, true)))
     .where(eq(conversations.id, id));
   if (!r) throw new InboxError(404, 'not_found');
   // In a group the bot is chosen in the group panel (AD-044): this switch is unavailable there.
-  const own = !r.groupId && r.active === true ? r.agentName : null;
+  const own = !r.groupId ? r.agentName : null;
   // a webhook's flow serves its run on any number (51-http-integrations criterion 30)
   const [hook] = own
     ? []
@@ -1638,7 +1653,7 @@ export async function postMessage(
     // answering is opening (58-inbox-queues criterion 20)
     await tx
       .update(conversations)
-      .set({ autoAssignedAt: null, autoAssignedHold: null })
+      .set({ autoAssignedAt: null, autoAssignedHold: null, queueBotAt: null })
       .where(eq(conversations.id, id));
   }
 

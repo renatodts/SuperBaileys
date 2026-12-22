@@ -227,7 +227,7 @@ describe('queues of a company (criteria 1, 2, 4)', () => {
     await expect(
       inX((tx) => updateQueue(tx, actor('ana'), q.id, { name: 'Outro' })),
     ).rejects.toEqual(code('forbidden'));
-    const saved = await inX((tx) =>
+    const { queue: saved } = await inX((tx) =>
       updateQueue(tx, actor('admin'), q.id, { name: 'Suporte', memberIds: [uid.master] }),
     );
     expect(saved).toMatchObject({
@@ -255,7 +255,7 @@ describe('queues of a company (criteria 1, 2, 4)', () => {
       withSystem(owner.db, (tx) => tx.update(users).set({ name }).where(eq(users.id, uid.bruno)));
     await rename('Ana');
     const q = await queue({ memberIds: [uid.ana] });
-    const saved = await inX((tx) =>
+    const { queue: saved } = await inX((tx) =>
       updateQueue(tx, actor('admin'), q.id, { memberIds: [uid.bruno] }),
     );
     expect(saved.members).toEqual([{ id: uid.bruno, name: 'Ana' }]);

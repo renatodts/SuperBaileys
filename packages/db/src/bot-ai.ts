@@ -54,7 +54,7 @@ import {
   lockConversation,
   none,
   runContext,
-  servingAgent,
+  servingBot,
   simulationOf,
   stateNow,
 } from './bot.js';
@@ -283,7 +283,7 @@ type Counterpart =
   | { kind: 'agent_off' }
   | {
       kind: 'ok';
-      agent: NonNullable<Awaited<ReturnType<typeof servingAgent>>>;
+      agent: typeof botAgents.$inferSelect;
       contact: typeof contacts.$inferSelect | null;
       group?: GroupWho;
       ctx: RunContext;
@@ -316,8 +316,8 @@ export async function counterpartOf(tx: Tx, c: Conversation, run: Run): Promise<
     .from(contacts)
     .where(eq(contacts.id, c.contactId ?? NIL_UUID));
   if (!number || !contact || !isOneToOne(contact)) return { kind: 'skip' };
-  const agent = await servingAgent(tx, number, run);
-  if (!agent || !agentServes(agent, number, contact, run) || run.agentId !== agent.id) {
+  const agent = (await servingBot(tx, c, number, run))?.agent;
+  if (!agent || !agentServes(agent, contact) || run.agentId !== agent.id) {
     return { kind: 'agent_off' };
   }
   return {

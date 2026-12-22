@@ -10,6 +10,7 @@ import {
   contacts,
   conversations,
   messages,
+  queues,
   waGroups,
   waNumbers,
 } from './schema.js';
@@ -290,9 +291,21 @@ async function guard(
     if (!g || g.leftAt || g.botAgentId !== agent.id) return null;
     return g.jid;
   }
-  const [number] = await tx.select().from(waNumbers).where(eq(waNumbers.id, c.waNumberId));
   // a webhook's run belongs to the webhook's flow, whatever flow the number has (51 criterion 30)
-  if (!number || (run.trigger !== 'webhook' && number.botAgentId !== agent.id)) return null;
+  if (run.trigger !== 'webhook') {
+    // a queue's to that queue (75-queue-bot), any other to the number
+    const [link] =
+      run.trigger === 'queue'
+        ? await tx
+            .select({ agentId: queues.botAgentId })
+            .from(queues)
+            .where(eq(queues.id, run.queueId ?? c.id))
+        : await tx
+            .select({ agentId: waNumbers.botAgentId })
+            .from(waNumbers)
+            .where(eq(waNumbers.id, c.waNumberId));
+    if (link?.agentId !== agent.id) return null;
+  }
   const [contact] = c.contactId
     ? await tx.select().from(contacts).where(eq(contacts.id, c.contactId))
     : [];
