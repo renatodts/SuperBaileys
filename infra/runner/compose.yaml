@@ -1,5 +1,5 @@
-# This repository's two runners, started by host.sh. No container here is privileged, mounts a folder of
-# the PC or reaches the PC's Docker: `ci-docker` is a Docker of its own for the jobs, run without root.
+# This repository's runners, started by host.sh. No container here is privileged, mounts a folder of
+# the PC or reaches the PC's Docker: each `ci` has a Docker of its own for its jobs, run without root.
 name: superbaileys-runners
 
 x-runner: &runner
@@ -11,39 +11,69 @@ x-runner: &runner
   # When memory ends, a job dies and not the owner's programs.
   oom_score_adj: 500
 
+# A runner for the code of any branch. It shares the network of its Docker, so published ports are on
+# 127.0.0.1 and jobs of different runners never meet. A processor set and not a quota: tools start as many
+# workers as they see processors, and each worker costs memory.
+x-ci: &ci
+  <<: *runner
+  environment: { DOCKER_HOST: "tcp://127.0.0.1:2375" }
+  shm_size: 1g
+  mem_limit: 3g
+  memswap_limit: 3g
+  pids_limit: 8000
+
+x-ci-docker: &ci-docker
+  build: { context: ., dockerfile: docker.Dockerfile }
+  image: superbaileys-runner-docker
+  environment: { DOCKER_TLS_CERTDIR: "" }
+  command: [--tls=false]
+  healthcheck: { test: [CMD, docker, -H, "tcp://127.0.0.1:2375", info], interval: 5s, retries: 24 }
+  # What Docker needs to run without root.
+  security_opt: [seccomp=unconfined, apparmor=unconfined, systempaths=unconfined]
+  devices: [/dev/net/tun]
+  # The network rules close the way to the PC's own DNS.
+  dns: [1.1.1.1, 8.8.8.8]
+  oom_score_adj: 500
+  mem_limit: 1g
+  memswap_limit: 1g
+  pids_limit: 4000
+
+# Three jobs at a time: ci, ci-2 and ci-3 are alike and answer to the same label. The home of each runner is
+# in its Docker at the same path, because jobs mount files of the checkout into containers.
 services:
-  # The code of any branch. It shares the network of its Docker, so published ports are on 127.0.0.1.
   ci:
-    <<: *runner
-    environment: { DOCKER_HOST: "tcp://127.0.0.1:2375" }
+    <<: *ci
     network_mode: service:ci-docker
     depends_on: { ci-docker: { condition: service_healthy } }
     volumes: [ci-home:/home/runner]
-    shm_size: 1g
-    cpus: 8
-    mem_limit: 4g
-    memswap_limit: 4g
-    pids_limit: 8000
+    cpuset: "0-2,8-10"
   ci-docker:
-    build: { context: ., dockerfile: docker.Dockerfile }
-    image: superbaileys-runner-docker
-    environment: { DOCKER_TLS_CERTDIR: "" }
-    command: [--tls=false]
-    healthcheck:
-      { test: [CMD, docker, -H, "tcp://127.0.0.1:2375", info], interval: 5s, retries: 24 }
-    # What Docker needs to run without root.
-    security_opt: [seccomp=unconfined, apparmor=unconfined, systempaths=unconfined]
-    devices: [/dev/net/tun]
-    # The home of the runner at the same path: jobs mount files of the checkout into containers.
+    <<: *ci-docker
     volumes: [ci-docker:/home/rootless/.local/share/docker, ci-home:/home/runner]
     networks: [ci]
-    # The network rules close the way to the PC's own DNS.
-    dns: [1.1.1.1, 8.8.8.8]
-    oom_score_adj: 500
-    cpus: 4
-    mem_limit: 1536m
-    memswap_limit: 1536m
-    pids_limit: 4000
+    cpuset: "0-2,8-10"
+  ci-2:
+    <<: *ci
+    network_mode: service:ci-2-docker
+    depends_on: { ci-2-docker: { condition: service_healthy } }
+    volumes: [ci-2-home:/home/runner]
+    cpuset: "3-5,11-13"
+  ci-2-docker:
+    <<: *ci-docker
+    volumes: [ci-2-docker:/home/rootless/.local/share/docker, ci-2-home:/home/runner]
+    networks: [ci-2]
+    cpuset: "3-5,11-13"
+  ci-3:
+    <<: *ci
+    network_mode: service:ci-3-docker
+    depends_on: { ci-3-docker: { condition: service_healthy } }
+    volumes: [ci-3-home:/home/runner]
+    cpuset: "6-7,14-15"
+  ci-3-docker:
+    <<: *ci-docker
+    volumes: [ci-3-docker:/home/rootless/.local/share/docker, ci-3-home:/home/runner]
+    networks: [ci-3]
+    cpuset: "6-7,14-15"
 
   # Only main and version tags (deploy-guard.sh), with the tokens of dev and production. It has no Docker.
   deploy:
@@ -57,9 +87,11 @@ services:
     memswap_limit: 512m
     pids_limit: 1000
 
-# host.sh knows the bridges by these names.
+# The network rules of host.sh apply to every bridge whose name starts with `sb-`.
 networks:
   ci: { driver_opts: { com.docker.network.bridge.name: sb-ci } }
+  ci-2: { driver_opts: { com.docker.network.bridge.name: sb-ci-2 } }
+  ci-3: { driver_opts: { com.docker.network.bridge.name: sb-ci-3 } }
   deploy: { driver_opts: { com.docker.network.bridge.name: sb-deploy } }
 
 # On the fixed-size disk that host.sh makes.
@@ -67,5 +99,13 @@ volumes:
   ci-docker:
     { driver_opts: { type: none, o: bind, device: /opt/superbaileys-runners/disk/ci-docker } }
   ci-home: { driver_opts: { type: none, o: bind, device: /opt/superbaileys-runners/disk/ci-home } }
+  ci-2-docker:
+    { driver_opts: { type: none, o: bind, device: /opt/superbaileys-runners/disk/ci-2-docker } }
+  ci-2-home:
+    { driver_opts: { type: none, o: bind, device: /opt/superbaileys-runners/disk/ci-2-home } }
+  ci-3-docker:
+    { driver_opts: { type: none, o: bind, device: /opt/superbaileys-runners/disk/ci-3-docker } }
+  ci-3-home:
+    { driver_opts: { type: none, o: bind, device: /opt/superbaileys-runners/disk/ci-3-home } }
   deploy-home:
     { driver_opts: { type: none, o: bind, device: /opt/superbaileys-runners/disk/deploy-home } }
