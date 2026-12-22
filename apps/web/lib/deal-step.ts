@@ -78,24 +78,33 @@ export function cleanDeal(s: DealStep): DealStep {
       : { from: 'ai', ...(f.about?.trim() ? { about: f.about.trim() } : {}) };
   const blank = (f: { from: string; text?: string } | undefined) =>
     !f || (f.from === 'text' && !(f.text ?? '').trim());
-  const { value, stage, agentId, next, ...rest } = s;
+  const { value, stage, pipelineId, agentId, next, ...rest } = s;
   return {
     ...rest,
     title: fill(s.title),
     ...(value && !blank(value) ? { value: fill(value) } : {}),
     ...(stage && !blank(stage) ? { stage: stage.from === 'stage' ? stage : fill(stage) } : {}),
+    ...(pipelineId ? { pipelineId } : {}),
     ...(agentId && dealUsesAi(s) ? { agentId } : {}),
     ...(next ? { next } : {}),
   };
 }
 
-/** The block's line: title and stage (criterion 1). */
-export function dealPreview(s: DealStep, stages: Record<string, string>): string {
+/** The block's line: title, funnel and stage (criterion 1); a picked stage already names its funnel. */
+export function dealPreview(
+  s: DealStep,
+  stages: Record<string, string>,
+  pipelines: Record<string, string>,
+): string {
   const show = (f: DealFill, what: string) => (f.from === 'ai' ? `${what} pela IA` : f.text.trim());
   const stage = !s.stage
     ? ''
     : s.stage.from === 'stage'
       ? (stages[s.stage.id] ?? 'Etapa não encontrada')
       : show(s.stage, 'etapa');
-  return [show(s.title, 'Título'), stage].filter(Boolean).join(' · ');
+  const pipeline =
+    s.pipelineId && s.stage?.from !== 'stage'
+      ? (pipelines[s.pipelineId] ?? 'Funil não encontrado')
+      : '';
+  return [show(s.title, 'Título'), pipeline, stage].filter(Boolean).join(' · ');
 }

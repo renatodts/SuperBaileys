@@ -93,7 +93,8 @@ function catalog(over: Partial<BuilderCatalog> = {}): BuilderCatalog {
     mcp: [],
     fields: [{ key: 'cidade', label: 'Cidade', type: 'text', options: [] }],
     tags: [{ id: u(21), name: 'VIP' }],
-    stages: [{ id: u(81), name: 'Novo' }],
+    pipelines: [{ id: u(80), name: 'Funil de vendas', isDefault: true }],
+    stages: [{ id: u(81), name: 'Novo', pipelineId: u(80) }],
     documents: [],
     numbers: [],
     hiddenNames: { [u(39)]: 'Skill escondida' },
@@ -511,5 +512,66 @@ describe('the "Negócio" step (57-flow-deal-step criterion 14)', () => {
       'etapa "E9" não existe. Existentes: E1',
     );
     expect(bad(merge(bot({ title: { from: 'ai' }, agentId: 'A9' })))).toContain('"A9" não existe');
+  });
+
+  // 63-sales-pipelines criterion 19
+  describe('with several funnels', () => {
+    const cat = catalog({
+      pipelines: [
+        { id: u(80), name: 'Vendas', isDefault: true },
+        { id: u(90), name: 'Renovação', isDefault: false },
+      ],
+      stages: [
+        { id: u(81), name: 'Novo', pipelineId: u(80) },
+        { id: u(91), name: 'Novo', pipelineId: u(90) },
+      ],
+    });
+    const run = (deal: Record<string, unknown>) =>
+      merge(bot({ title: 'a', ...deal }), emptyDraft(), cat);
+    const made = (deal: Record<string, unknown>) => {
+      const draft = ok(run(deal));
+      const item = draft.items[0];
+      const preview = builderPreview(cat, draft);
+      return {
+        draft,
+        step: item?.kind === 'flow' ? item.patch.flow?.steps.neg : undefined,
+        text: preview.items[0]?.steps.find((s) => s.id === 'neg')?.after ?? '',
+        names: preview.names,
+      };
+    };
+
+    it('lists each funnel with its stages', () => {
+      const text = builderPrompt(builderView(cat, null, emptyDraft()), null, emptyDraft());
+      expect(text).toContain('V1 "Vendas" (padrão): E1 "Novo"');
+      expect(text).toContain('V2 "Renovação": E2 "Novo"');
+      const one = builderPrompt(builderView(catalog(), null, emptyDraft()), null, emptyDraft());
+      expect(one).toContain('Etapas do funil:\nE1 "Novo"');
+    });
+
+    it('proposes a funnel or a stage of any funnel, and explains it', () => {
+      const a = made({ pipelineId: 'v2' });
+      expect(a.step).toMatchObject({ pipelineId: u(90) });
+      expect(a.text).toContain('Funil: Renovação\nEtapa: primeira do funil');
+      expect(a.names).toMatchObject({ [u(90)]: 'Renovação' });
+      const seen = itemForModel(builderView(cat, null, a.draft), a.draft, 'novo:bot') ?? '';
+      expect(seen).toContain('"pipelineId":"V2"');
+      expect(seen).not.toContain(u(90));
+      const b = made({ stage: { from: 'stage', id: 'E2' }, pipelineId: '' });
+      expect(b.step).not.toHaveProperty('pipelineId');
+      expect(b.text).toContain('Etapa: Renovação · Novo');
+    });
+
+    it('refuses a funnel that is not there and a stage of another one', () => {
+      expect(bad(run({ pipelineId: 'V9' }))).toContain('funil "V9" não existe. Existentes: V1, V2');
+      expect(bad(run({ pipelineId: 'V1', stage: { from: 'stage', id: 'E2' } }))).toContain(
+        'a etapa E2 não é do funil V1',
+      );
+    });
+
+    it('never names the only funnel of a company', () => {
+      const draft = ok(merge(bot({ title: 'a', pipelineId: 'V1' })));
+      const item = draft.items[0];
+      expect(item?.kind === 'flow' && item.patch.flow?.steps.neg).not.toHaveProperty('pipelineId');
+    });
   });
 });

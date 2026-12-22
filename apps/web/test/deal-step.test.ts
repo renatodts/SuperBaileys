@@ -12,7 +12,13 @@ import { dealEventText, simDealText } from '../lib/deal-step';
 
 // 57-flow-deal-step: the "Negócio" block on the canvas and its words (criteria 1, 2, 12, 13).
 
-const names = { agents: {}, flows: {}, tags: {}, stages: { s1: 'Proposta' } };
+const names = {
+  agents: {},
+  flows: {},
+  tags: {},
+  stages: { s1: 'Proposta' },
+  pipelines: { p1: 'Pós-venda' },
+};
 const deal = (over: Partial<DealStep> = {}): DealStep => ({
   type: 'deal',
   title: { from: 'text', text: 'Pedido' },
@@ -45,6 +51,12 @@ describe('the block (1)', () => {
     expect(previewOf(deal({ title: { from: 'ai' }, stage: { from: 'ai' } }), names)).toBe(
       'Título pela IA · etapa pela IA',
     );
+    // the funnel, unless the picked stage already names it (63-sales-pipelines criterion 15)
+    expect(previewOf(deal({ pipelineId: 'p1' }), names)).toBe('Pedido · Pós-venda');
+    expect(previewOf(deal({ pipelineId: 'p1', stage: { from: 'stage', id: 's1' } }), names)).toBe(
+      'Pedido · Proposta',
+    );
+    expect(previewOf(deal({ pipelineId: 'x' }), names)).toBe('Pedido · Funil não encontrado');
   });
 });
 
@@ -58,6 +70,7 @@ describe('what is sent (2)', () => {
           value: { from: 'text', text: ' ' },
           stage: { from: 'text', text: '' },
           agentId: 'ag',
+          pipelineId: '',
           next: '',
         }),
       ),
