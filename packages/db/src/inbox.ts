@@ -25,6 +25,20 @@ import type { CompanyRole } from './auth.js';
 import { endRunForConversationOff, endRunForHuman } from './bot.js';
 import { cancelSays } from './bot-say.js';
 import type { Db, Tx } from './client.js';
+import {
+  contactBy,
+  contactByForm,
+  customerName,
+  type Form,
+  fillForms,
+  formOf,
+  idsOf,
+  knownNames,
+  lidIn,
+  nameFrom,
+  phoneOf,
+  waitForNames,
+} from './contact-names.js';
 import { photoVersion } from './contact-photo.js';
 import {
   ensureGroup,
@@ -40,8 +54,8 @@ import {
   touchParticipant,
 } from './groups.js';
 import { type InboundMedia, initialMediaStatus, type MediaView, mediaView } from './media.js';
-import { contactsByWaIds, dropTypedIds, movedTo } from './merged.js';
-import { phoneKey, phoneVariants } from './phone.js';
+import { contactsByWaIds, movedTo } from './merged.js';
+import { phoneVariants } from './phone.js';
 import {
   agencyMembers,
   botAgents,
@@ -50,7 +64,6 @@ import {
   companyMembers,
   contacts,
   contactTags,
-  contactWaIds,
   conversations,
   messages,
   queueMembers,
@@ -325,38 +338,6 @@ async function senderLabel(tx: Tx, companyId: string, g: Group, e: InboundMessag
 /** From this score WhatsApp says "Forwarded many times" (14-forwarded criterion 5). */
 export const FORWARDED_MANY_SCORE = 5;
 
-type Form = { col: 'jid' | 'lid'; value: string };
-
-function formOf(j: string | undefined): Form | null {
-  if (!j) return null;
-  if (/^\d+@s\.whatsapp\.net$/.test(j)) return { col: 'jid', value: j };
-  if (/^\d+@lid$/.test(j)) return { col: 'lid', value: j };
-  return null;
-}
-
-const phoneOf = (jid: string | null | undefined) =>
-  jid && /^\d+@s\.whatsapp\.net$/.test(jid) ? jid.split('@')[0] : null;
-
-async function contactBy(tx: Tx, companyId: string, f: Form) {
-  const [row] = await tx
-    .select()
-    .from(contacts)
-    .where(and(eq(contacts.companyId, companyId), eq(contacts[f.col], f.value)));
-  return row ?? null;
-}
-
-/**
- * The contact a merge gave this id to (60-contact-merge criteria 8, 21). An id made from a typed
- * phone is believed only while the message brings no LID that is another person's.
- */
-async function contactByMerge(tx: Tx, companyId: string, f: Form, lid: string | undefined) {
-  const [hit] = await contactsByWaIds(tx, companyId, [f.value]);
-  if (!hit) return null;
-  if (hit.seen || !lid || lid === hit.contact.lid) return hit.contact;
-  const [other] = await contactsByWaIds(tx, companyId, [lid]);
-  return other?.contact.id === hit.contact.id ? hit.contact : null;
-}
-
 /**
  * A contact made in the CRM (CSV import or "Novo contato") has a phone but no WhatsApp id yet.
  * The first message from that phone, or its Brazilian ninth-digit variant, lands on it; with
@@ -387,13 +368,15 @@ async function phoneOnlyContact(tx: Tx, companyId: string, ...forms: (Form | nul
  * neither matches. The missing form is filled from the alternate only when no other contact of
  * the company holds it, so a split person never makes a message fail (criterion 9, break C2).
  * On `fromMe` the alternate is the business's own id and is ignored (criterion 22, break H3).
+ * What WhatsApp told about the person before (68-contact-names) gives the alternate and the name
+ * the message lacks. `givenName` is a name typed by somebody: it comes first.
  */
 export async function findOrCreateContact(
   tx: Tx,
   e: Pick<
     InboundMessage,
     'agencyId' | 'companyId' | 'chatJid' | 'chatJidAlt' | 'fromMe' | 'pushName'
-  >,
+  > & { givenName?: string | undefined },
   history = false,
 ) {
   const primary = formOf(e.chatJid);
@@ -401,24 +384,27 @@ export async function findOrCreateContact(
   // A history chat's alternate comes from WhatsApp's chat record, not from the message, so it is
   // the counterpart's own id even on the business's messages (26-history-sync criterion 4).
   const altCandidate = e.fromMe && !history ? null : formOf(e.chatJidAlt);
-  const alt = altCandidate && altCandidate.col !== primary.col ? altCandidate : null;
-  const name = !e.fromMe && e.pushName ? e.pushName : null;
+  let alt = altCandidate && altCandidate.col !== primary.col ? altCandidate : null;
+  const push = !e.fromMe && e.pushName ? e.pushName : null;
 
-  const lidOf = [primary, alt].find((f) => f?.col === 'lid')?.value;
-  const find = async (f: Form) =>
-    (await contactBy(tx, e.companyId, f)) ?? (await contactByMerge(tx, e.companyId, f, lidOf));
-  let contact = await find(primary);
-  if (!contact && alt) contact = await find(alt);
+  let contact = await contactByForm(tx, e.companyId, primary, lidIn([primary, alt]));
+  if (!contact && !alt) {
+    await waitForNames(tx, e.companyId);
+    alt = (await knownNames(tx, e.companyId, [primary.value])).other(primary);
+  }
+  if (!contact && alt) contact = await contactByForm(tx, e.companyId, alt, lidIn([primary, alt]));
   if (!contact) contact = await phoneOnlyContact(tx, e.companyId, primary, alt);
   if (!contact) {
     const jid = primary.col === 'jid' ? primary.value : (alt?.value ?? null);
     const lid = primary.col === 'lid' ? primary.value : (alt?.value ?? null);
+    await waitForNames(tx, e.companyId);
+    const known = await knownNames(tx, e.companyId, [primary.value, ...(alt ? [alt.value] : [])]);
     const [created] = await tx
       .insert(contacts)
       .values({
         agencyId: e.agencyId,
         companyId: e.companyId,
-        name,
+        ...nameFrom({ given: e.givenName, push }, known),
         phone: phoneOf(jid),
         jid,
         lid,
@@ -431,37 +417,23 @@ export async function findOrCreateContact(
       (await contactBy(tx, e.companyId, primary)) ??
       (alt && (await contactBy(tx, e.companyId, alt)));
     if (!contact) throw new Error('contact vanished during upsert');
-    return contact;
   }
-  let known: typeof contacts.$inferSelect = contact;
-  for (const f of [primary, alt]) {
-    if (!f || known[f.col]) continue;
-    const holder = await find(f);
-    if (holder && holder.id !== known.id) continue;
-    // the id a merge kept beside the contact becomes its own
-    if (holder) {
-      await tx
-        .delete(contactWaIds)
-        .where(and(eq(contactWaIds.companyId, e.companyId), eq(contactWaIds.waId, f.value)));
-    }
-    const digits = f.col === 'jid' ? phoneOf(f.value) : null;
-    // WhatsApp showed the number: a typed phone that is another one stops being an id
-    if (digits) await dropTypedIds(tx, known.id, digits);
-    const filled: Partial<typeof contacts.$inferSelect> = {
-      [f.col]: f.value,
-      // a typed phone stays only in the form of the number WhatsApp shows (60 criterion 19)
-      ...(digits && (!known.phone || phoneKey(known.phone) !== phoneKey(digits))
-        ? { phone: digits }
-        : {}),
-      updatedAt: new Date(),
-    };
+  let known = await fillForms(tx, contact, [primary, alt]);
+  let filled: Partial<typeof contacts.$inferSelect> = {};
+  if (!known.name) {
+    await waitForNames(tx, e.companyId);
+    const names = await knownNames(tx, e.companyId, idsOf(known));
+    const next = nameFrom({ given: e.givenName, push }, names);
+    // what is already known of the person's own name stays when nothing newer came
+    const pushName = next.pushName ?? known.pushName;
+    if (next.name) filled = { ...next, pushName, updatedAt: new Date() };
+  } else if (push && known.pushName !== push) {
+    // what the bot may call them when `name` is the address book's (68 criterion 9)
+    filled = { pushName: push };
+  }
+  if (Object.keys(filled).length > 0) {
     await tx.update(contacts).set(filled).where(eq(contacts.id, known.id));
-    // the caller may address the person by what was just learned (51-http-integrations)
     known = { ...known, ...filled };
-  }
-  if (name && !known.name) {
-    await tx.update(contacts).set({ name, updatedAt: new Date() }).where(eq(contacts.id, known.id));
-    known = { ...known, name };
   }
   return known;
 }
@@ -1848,6 +1820,8 @@ export interface ConversationItem {
   contact: {
     id: string;
     name: string | null;
+    /** The name a text to the customer may say (68-contact-names criterion 9). */
+    customerName: string | null;
     phone: string | null;
     /** Changes with the WhatsApp photo; null = none (61-crm-tools criterion 13). */
     photo: string | null;
@@ -1882,6 +1856,8 @@ function conversationSelect(tx: Tx) {
       numberLabel: waNumbers.label,
       contactId: contacts.id,
       contactName: contacts.name,
+      contactSavedName: contacts.savedName,
+      contactPushName: contacts.pushName,
       contactPhone: contacts.phone,
       photoKey: contacts.photoKey,
       photoCheckedAt: contacts.photoCheckedAt,
@@ -1921,6 +1897,11 @@ const toItem = (r: Row): ConversationItem => ({
     ? {
         id: r.contactId,
         name: r.contactName,
+        customerName: customerName({
+          name: r.contactName,
+          savedName: r.contactSavedName,
+          pushName: r.contactPushName,
+        }),
         phone: r.contactPhone,
         photo: photoVersion({ photoKey: r.photoKey, photoCheckedAt: r.photoCheckedAt }),
       }

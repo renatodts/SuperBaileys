@@ -79,6 +79,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-081 - Special messages (menus, codes, polls, contact cards): an ordinary kind with an equivalent text plus `payload.special` for the bubble; votes decrypted in the gateway; buttons and lists are never sent
 - AD-082 - Several sales funnels: the funnel follows the stage, one default, one rule for where a bot's deal lands, deal fields apart from contact fields, late by the company's day
 - AD-084 - The panel in English and Portuguese: one catalog per language in `apps/web/lib/i18n`, texts by key, the person's choice in `users.locale`, then the browser's language
+- AD-087 - Names of synced contacts: address book and own names in `wa_contact_names`, fill only what is missing, `customerName` for anything outside the panel
 - AD-083 - Tags: the AI only suggests, an admin applies or joins; names that look alike are found by rules, not a model; joining repoints every place that holds a tag id
 - AD-079 - A person may answer to several WhatsApp ids (`contact_wa_ids`); merging contacts: who may be joined, nothing lost, old ids lead to what remained
 - AD-080 - The api asks a number's gateway and waits (phone on WhatsApp, contact photo), with daily limits; ids from a typed phone are loose until a message; two text forms of a field value

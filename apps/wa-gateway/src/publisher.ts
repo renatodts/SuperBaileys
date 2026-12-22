@@ -2,15 +2,20 @@ import {
   type BotHook,
   enqueueBotHook,
   isGroupJid,
+  WA_CONTACT_NAMES_PAGE,
+  WA_CONTACT_NAMES_QUEUE,
   WA_EVENT_JOB_OPTIONS,
   WA_HISTORY_INBOUND_QUEUE,
   WA_JOB_OPTIONS,
   WA_QUEUES,
+  type WaContactName,
+  type WaContactNames,
   type WaGroupUpdate,
   type WaHistoryBatch,
   type WaInbound,
   type WaMessageUpdate,
   type WaSessionStatus,
+  waContactNamesSchema,
   waGroupUpdateSchema,
   waHistoryBatchSchema,
   waInboundSchema,
@@ -30,6 +35,7 @@ export class Publisher {
   private readonly groupInboundQ: Queue;
   private readonly groupUpdateQ: Queue;
   private readonly historyQ: Queue;
+  private readonly namesQ: Queue;
 
   constructor(
     private readonly connection: ConnectionOptions,
@@ -41,6 +47,7 @@ export class Publisher {
     this.groupInboundQ = new Queue(WA_QUEUES.groupInbound, { connection, prefix });
     this.groupUpdateQ = new Queue(WA_QUEUES.groupUpdate, { connection, prefix });
     this.historyQ = new Queue(WA_HISTORY_INBOUND_QUEUE, { connection, prefix });
+    this.namesQ = new Queue(WA_CONTACT_NAMES_QUEUE, { connection, prefix });
   }
 
   async status(e: WaSessionStatus): Promise<void> {
@@ -66,6 +73,19 @@ export class Publisher {
     await this.historyQ.add(event.type, event, WA_EVENT_JOB_OPTIONS);
   }
 
+  /** Names of synced contacts, a page at a time: own lane (68-contact-names criterion 1). */
+  async names(ctx: Omit<WaContactNames, 'type' | 'at' | 'entries'>, entries: WaContactName[]) {
+    for (let i = 0; i < entries.length; i += WA_CONTACT_NAMES_PAGE) {
+      const event = waContactNamesSchema.parse({
+        type: 'wa.contact.names',
+        ...ctx,
+        at: new Date().toISOString(),
+        entries: entries.slice(i, i + WA_CONTACT_NAMES_PAGE),
+      });
+      await this.namesQ.add(event.type, event, WA_EVENT_JOB_OPTIONS);
+    }
+  }
+
   async update(e: WaMessageUpdate): Promise<void> {
     const event = waMessageUpdateSchema.parse(e);
     await this.updateQ.add(event.type, event, WA_EVENT_JOB_OPTIONS);
@@ -84,6 +104,7 @@ export class Publisher {
       this.groupInboundQ.close(),
       this.groupUpdateQ.close(),
       this.historyQ.close(),
+      this.namesQ.close(),
     ]);
   }
 }

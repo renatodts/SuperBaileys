@@ -379,6 +379,13 @@
       "when": 1797911165893,
       "tag": "0053_panel_locale",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797922162640,
+      "tag": "0054_contact_names",
+      "breakpoints": true
     }
   ]
 }

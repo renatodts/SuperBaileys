@@ -53,6 +53,8 @@ export interface ConversationItem {
     name: string | null;
     phone: string | null;
     /** Version of the WhatsApp photo (61-crm-tools criterion 13). */
+    /** The name a text to the customer may say: never the one saved on the business's phone. */
+    customerName?: string | null;
     photo?: string | null;
   } | null;
   group: {

@@ -15,11 +15,13 @@ import {
 import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing';
 import {
   type BotHook,
+  type WaContactName,
   type WaGroupUpdate,
   type WaHistoryBatch,
   type WaInbound,
   type WaMessageUpdate,
   type WaSessionStatus,
+  waContactNameSchema,
   waGroupUpdateSchema,
   waHistoryBatchSchema,
   waInboundSchema,
@@ -28,6 +30,7 @@ import {
 } from '@superbaileys/shared';
 import type {
   AnyMessageContent,
+  Contact,
   GroupMetadata,
   ReconnectPolicy,
   WAMessage,
@@ -174,6 +177,21 @@ export class FakeSocket implements SocketLike {
     this.lookups.push(phone);
     if (!this.accounts) throw new Error('no answer');
     return this.accounts[phone] ?? null;
+  }
+
+  /** Phones Baileys knows by LID, and the address book reads (68-contact-names). */
+  phones: Record<string, string> = {};
+  addressBookReads = 0;
+  /** What `readAddressBook` answers; its contacts arrive as `contacts.upsert`. */
+  addressBook: Contact[] | null = [];
+  async phonesOfLids(lids: string[]) {
+    return new Map(lids.flatMap((l) => (this.phones[l] ? [[l, this.phones[l]] as const] : [])));
+  }
+  async readAddressBook() {
+    this.addressBookReads++;
+    if (!this.addressBook) return false;
+    if (this.addressBook.length > 0) this.ev.emit('contacts.upsert', this.addressBook);
+    return true;
   }
 
   /** Votes `pollVote` reads, by the vote's message id (62-special-messages). */
@@ -325,6 +343,12 @@ export class RecordingPublisher {
   async history_(e: WaHistoryBatch) {
     this.history.push(waHistoryBatchSchema.parse(e));
   }
+  names: (WaContactName & { numberId: string })[] = [];
+  async names_(ctx: { numberId: string }, entries: WaContactName[]) {
+    for (const e of entries) {
+      this.names.push({ ...waContactNameSchema.parse(e), numberId: ctx.numberId });
+    }
+  }
   hooks: Omit<BotHook, 'type' | 'at'>[] = [];
   async hook(e: Omit<BotHook, 'type' | 'at'>) {
     this.hooks.push(e);
@@ -338,6 +362,7 @@ export class RecordingPublisher {
       update: (e: WaMessageUpdate) => this.update(e),
       group: (e: WaGroupUpdate) => this.group(e),
       history: (e: WaHistoryBatch) => this.history_(e),
+      names: (ctx: { numberId: string }, entries: WaContactName[]) => this.names_(ctx, entries),
       hook: (e: Omit<BotHook, 'type' | 'at'>) => this.hook(e),
       close: () => this.close(),
     } as unknown as Publisher;

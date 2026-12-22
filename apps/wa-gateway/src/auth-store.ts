@@ -1,4 +1,11 @@
-import { type AuthCipher, authKeyAad, type Db, schema, withTenant } from '@superbaileys/db';
+import {
+  type AuthCipher,
+  authKeyAad,
+  type Db,
+  forgetContactNames,
+  schema,
+  withTenant,
+} from '@superbaileys/db';
 import {
   type AuthenticationCreds,
   type AuthenticationState,
@@ -238,7 +245,9 @@ export async function usePostgresAuthState(
 
 /** Deletes every credential row of a number without reading them (socketless logout). */
 export async function wipeAuthKeys(db: Db, number: NumberRef): Promise<void> {
-  await withTenant(db, tenantOf(number), (t) =>
-    t.delete(waAuthKeys).where(eq(waAuthKeys.numberId, number.id)),
-  );
+  await withTenant(db, tenantOf(number), async (t) => {
+    await t.delete(waAuthKeys).where(eq(waAuthKeys.numberId, number.id));
+    // the next link may be another phone, with another address book (68-contact-names criterion 10)
+    await forgetContactNames(t, number.id);
+  });
 }
