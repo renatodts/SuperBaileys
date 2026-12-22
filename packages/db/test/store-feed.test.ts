@@ -58,7 +58,14 @@ describe('what is listed (13)', () => {
     expect(person).toEqual({
       type: 'contact.changed',
       timestamp: row?.changedAt.toISOString(),
-      data: { id: cx, version: 1, name: 'Cx', whatsapp: '5548999990000', email: null },
+      data: {
+        id: cx,
+        version: 1,
+        name: 'Cx',
+        whatsapp: '5548999990000',
+        email: null,
+        conversationUrl: null,
+      },
     });
     const s = await f.asOwner((tx) => tx.select().from(dealSales));
     expect(sale).toMatchObject({
