@@ -363,14 +363,14 @@ function setQueue(state: RunState, queueId: string | undefined): void {
 }
 
 /**
- * The state with the queue of the `ai` step it waits on as the flow says now, since an admin may
- * have changed it after the run got there (74-flow-queue-step criterion 8).
+ * The state with the queue of the step it waits on as the flow says now (only an `ai` step has
+ * one), since an admin may have changed the flow after the run got there (74-flow-queue-step
+ * criterion 8). A run past its last step keeps the queue it ended with.
  */
 export function withStepQueue(flow: Flow, state: RunState): RunState {
-  const step = aiStepOf(flow, state);
-  if (!step) return state;
+  if (!state.stepId) return state;
   const now = { ...state };
-  setQueue(now, step.queueId);
+  setQueue(now, aiStepOf(flow, state)?.queueId);
   return now;
 }
 
@@ -399,13 +399,12 @@ export function answerTurn(
   answer: string,
   ctx: RunContext,
 ): TurnResult {
-  const state = copy(previous);
+  const state = withStepQueue(flow, copy(previous));
   const out: TurnResult = { texts: [], effects: [], state };
   const step = state.stepId ? flow.steps[state.stepId] : undefined;
   if (step?.type === 'ai') {
     // the AI answers it (criterion 12); a customer message restarts the chain (criterion 20)
     state.ai = { turns: state.ai?.turns ?? 0, chain: 0 };
-    setQueue(state, step.queueId);
     out.awaitAi = true;
     return out;
   }
@@ -526,7 +525,7 @@ export function aiTurn(
   ctx: RunContext,
   agentName: string,
 ): TurnResult {
-  const state = copy(previous);
+  const state = withStepQueue(flow, copy(previous));
   const out: TurnResult = { texts: [], effects: [], state };
   const step = aiStepOf(flow, state);
   if (!step) {
@@ -536,7 +535,6 @@ export function aiTurn(
   }
   const ai = { turns: state.ai?.turns ?? 0, chain: (state.ai?.chain ?? 0) + 1 };
   state.ai = ai;
-  setQueue(state, step.queueId);
   const summarise = (summary: string | null) => {
     if (summary) state.answers.push({ question: `Resumo da IA (${agentName})`, answer: summary });
   };

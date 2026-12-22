@@ -31,6 +31,7 @@ import {
   companyMembers,
   conversations,
   messages,
+  queues,
   users,
   waGroups,
   waNumbers,
@@ -138,6 +139,8 @@ beforeEach(async () => {
     await tx.delete(botRuns);
     await tx.delete(messages);
     await tx.delete(conversations);
+    // a company has a limit of queues
+    await tx.delete(queues).where(eq(queues.companyId, id.x));
   });
   sales = await inX((tx) => makeQueue(tx, id.x, `Vendas ${seq}`));
   support = await inX((tx) => makeQueue(tx, id.x, `Suporte ${seq}`));
@@ -397,6 +400,26 @@ describe('with "Simular atendente" (7)', () => {
     expect(await conv()).toMatchObject({ status: 'waiting', queueId: support, queueHold: true });
   });
 
+  it('silence while the goodbye is still planned keeps the queue too', async () => {
+    await setFlow(menuFlow(), { simulate: true });
+    await customer('oi');
+    await sendAll();
+    await customer('1');
+    await idle();
+    expect(await conv()).toMatchObject({ status: 'waiting', queueId: support, queueHold: true });
+  });
+
+  it("a plain handoff whose goodbye expired does not fall back to the AI chat's queue", async () => {
+    const flow = chatFlow();
+    flow.steps.f = { type: 'handoff', text: 'Já chamo' };
+    await setFlow(flow, { simulate: true });
+    await aiTurn(await customer('deu problema'), route('suporte'));
+    await sendAll(new Date(Date.now() + SAY_OVERDUE_MS + 60_000));
+    await idle();
+    expect(await runOf()).toMatchObject({ endReason: 'idle' });
+    expect(await conv()).toMatchObject({ status: 'waiting', queueId: null });
+  });
+
   it('an answer after an expired goodbye forgets that queue', async () => {
     await setFlow(menuFlow(), { simulate: true });
     await customer('oi');
@@ -431,6 +454,53 @@ describe('the queue of an AI chat (2, 8)', () => {
       });
       expect(await conv()).toMatchObject({ status: 'waiting', queueId: sales });
     }
+  });
+
+  it.each(['ai_error', 'idle', 'word'] as const)(
+    'an edit made meanwhile counts for every end: %s',
+    async (end) => {
+      for (const [was, now] of [
+        [sales, support],
+        [undefined, support],
+        [sales, undefined],
+      ]) {
+        await asOwner(async (tx) => {
+          await tx.delete(botRuns);
+          await tx.delete(messages);
+          await tx.delete(conversations);
+        });
+        await setFlow(chatFlow({ queueId: was }));
+        const out = await customer('oi');
+        await setFlow(chatFlow({ queueId: now }));
+        if (end === 'idle') await idle();
+        else if (end === 'word') await customer('atendente');
+        else {
+          const { delayMs: _d, ...ref } = out.schedule.ai as NonNullable<typeof out.schedule.ai>;
+          await applyAiTurn(app.db, ref as AiTurnRef, { aiAgentName: 'Lia', stepId: 'ia' }, {
+            error: 'timeout',
+          } as Parameters<typeof applyAiTurn>[3]);
+        }
+        expect((await runOf()).endReason).toBe(end === 'word' ? 'customer_asked' : end);
+        expect(await conv()).toMatchObject({ status: 'waiting', queueId: now ?? null });
+      }
+    },
+  );
+
+  it('a chat turned into another step leaves its queue behind', async () => {
+    await setFlow(chatFlow());
+    await customer('oi');
+    await setFlow(
+      flowOf(
+        {
+          ia: { type: 'question', text: '?', save: { to: 'var', name: 'x' }, next: 'h' },
+          h: { type: 'handoff' },
+        },
+        'ia',
+      ),
+    );
+    await customer('Bia');
+    expect(await runOf()).toMatchObject({ endReason: 'handoff' });
+    expect(await conv()).toMatchObject({ status: 'waiting', queueId: null });
   });
 
   it('follows an edit of the flow made meanwhile', async () => {
@@ -516,6 +586,20 @@ describe('groups (9)', () => {
       { now: new Date(Date.now() + 20_000) },
     );
     expect(given.assigned).toBe(0);
+  });
+
+  it('is held only by the group rule, and a resolved run never enters the queue', async () => {
+    await start(menuFlow());
+    await asOwner((tx) => tx.update(botRuns).set({ messagesSent: 20 }));
+    await say('1');
+    expect(await runOf()).toMatchObject({ endReason: 'limit' });
+    expect(await conv()).toMatchObject({ queueId: support, botHold: false, queueHold: false });
+  });
+
+  it('silence that resolves the group leaves the queue out', async () => {
+    await start(chatFlow());
+    await idle();
+    expect(await conv()).toMatchObject({ status: 'resolved', queueId: null, queueHold: false });
   });
 });
 
