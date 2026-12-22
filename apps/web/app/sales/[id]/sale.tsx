@@ -8,8 +8,10 @@ import { type DealSale, saleErrorText, saleLines, winWarnings } from '../../../l
 import type { DealDetail } from '../../../lib/sales';
 import type { StoreCatalog } from '../../../lib/store';
 import { randomId } from '../../chat-presence';
+import { useRealtime } from '../../chrome';
 import { useT } from '../../i18n';
 import { ErrorLine, Modal } from '../../ui';
+import { OrderList, useOrders } from '../orders';
 import { readCatalog } from './products';
 
 // A won deal in the store (70-store-sale-link S4): its state, the purchase link and what to check
@@ -81,6 +83,11 @@ export function useSale(deal: DealDetail, version: number, reload: () => void): 
       });
   }, [has, deal.id, version, ask]);
 
+  // 71-store-orders criterion 21: its order changed, so the store has news of the sale
+  useRealtime((e) => {
+    if (e.kind === 'order' && e.dealId === deal.id && has) void ask(sale?.answeredAt ?? null);
+  });
+
   // an answer that came after it says more than the failure
   const still = unread !== null && unread.of === sale?.answeredAt;
   return { sale, failed, unread: still ? unread.reason : null };
@@ -98,6 +105,7 @@ export function SaleSection({
   const tr = useT();
   const { sale, failed, unread } = read;
   const { products } = deal;
+  const orders = useOrders(products.hasSale ? { dealId: deal.id } : null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'send' | 'renew' | 'retry' | null>(null);
 
@@ -175,6 +183,9 @@ export function SaleSection({
             </p>
           )}
         </>
+      )}
+      {orders.page && orders.page.items.length > 0 && (
+        <OrderList orders={orders} companyId={deal.company.id} empty="" />
       )}
       <ErrorLine error={error} />
     </section>

@@ -7,9 +7,11 @@ import {
   type Board,
   type BoardStage,
   type DealPage,
+  type DealPayment,
   type DealStatus,
   type FunnelCount,
   moneyLabel,
+  paymentFilters,
   salesErrorText,
   salesFilterCount,
   salesFiltersLabel,
@@ -67,6 +69,8 @@ export function SalesBoard({
   }, [contact, tr]);
   const [status, setStatus] = useState<DealStatus>('open');
   const [mine, setMine] = useState(false);
+  // 71-store-orders criterion 23: of the won deals, in a company with a store
+  const [payment, setPayment] = useState<DealPayment | null>(null);
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [board, setBoard] = useState<Board | null>(null);
@@ -85,10 +89,11 @@ export function SalesBoard({
   const filterParams = useCallback(() => {
     const p = new URLSearchParams({ status });
     if (mine) p.set('mine', '1');
+    if (payment) p.set('payment', payment);
     if (query.trim()) p.set('q', query.trim());
     if (contactId) p.set('contact', contactId);
     return p;
-  }, [status, mine, query, contactId]);
+  }, [status, mine, payment, query, contactId]);
 
   const { id: funnelId, forget } = funnel;
   const latest = useRef(0);
@@ -130,7 +135,9 @@ export function SalesBoard({
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   useRealtime(
     (e) => {
-      if (e.kind !== 'deal' || e.companyId !== companyId) return;
+      // an order changes no deal, only who is in the filter by payment
+      if (e.kind !== 'deal' && !(payment && e.kind === 'order')) return;
+      if (e.companyId !== companyId) return;
       if (pending.current) clearTimeout(pending.current);
       // a card being dragged or saved keeps its place until the move ends (48-screen-layout 33)
       const later = () => {
@@ -200,6 +207,7 @@ export function SalesBoard({
             setBoard(null);
             setFunnels([]);
             funnel.unlink();
+            setPayment(null);
             setCompanyId(e.target.value);
           }}
         >
@@ -217,12 +225,29 @@ export function SalesBoard({
             key={s.id}
             type="button"
             aria-pressed={status === s.id}
-            onClick={() => setStatus(s.id)}
+            onClick={() => {
+              setStatus(s.id);
+              if (s.id !== 'won') setPayment(null);
+            }}
           >
             {s.label}
           </button>
         ))}
       </fieldset>
+      {status === 'won' && board?.store && (
+        <select
+          aria-label={tr('orders.paymentFilter')}
+          value={payment ?? ''}
+          onChange={(e) => setPayment((e.target.value || null) as DealPayment | null)}
+        >
+          <option value="">{tr('orders.anyPayment')}</option>
+          {paymentFilters(tr).map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      )}
       <Switch label={tr('sales.myDeals')} checked={mine} onChange={setMine} />
     </>
   );
@@ -239,7 +264,14 @@ export function SalesBoard({
   }
 
   const canManage = me.companies.some((c) => c.id === companyId && c.role === 'admin');
-  const manage = [
+  const orders = {
+    id: 'orders',
+    label: tr('orders.storeOrders'),
+    onSelect: () => {
+      window.location.href = `/sales/orders?companyId=${companyId}`;
+    },
+  };
+  const settings = [
     { id: 'funnels', label: tr('sales.pipelines'), onSelect: () => setManaging(true) },
     { id: 'stages', label: tr('sales.editStages'), onSelect: () => setEditing(true) },
     {
@@ -257,6 +289,7 @@ export function SalesBoard({
       },
     },
   ];
+  const manage = [...(board?.store ? [orders] : []), ...(canManage ? settings : [])];
 
   return (
     <div className="app">
@@ -268,7 +301,7 @@ export function SalesBoard({
             <p className="muted">{tr('sales.theCompanysDealsStageByStage')}</p>
           </div>
           <div className="row-actions">
-            {canManage &&
+            {manage.length > 0 &&
               (phone ? (
                 <Menu label={tr('sales.moreOptions')} items={manage} />
               ) : (
@@ -309,7 +342,7 @@ export function SalesBoard({
           {phone ? (
             <button type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(true)}>
               <Icon name="filter" size={16} />
-              {salesFiltersLabel(tr, salesFilterCount({ status, mine }))}
+              {salesFiltersLabel(tr, salesFilterCount({ status, mine, payment }))}
             </button>
           ) : (
             filterControls
@@ -384,6 +417,7 @@ export function SalesBoard({
               setCreating(false);
               // the new deal is on screen: open deals, in its funnel
               if (status !== 'open') setStatus('open');
+              setPayment(null);
               if (board && pipelineId && pipelineId !== board.pipeline.id) openFunnel(pipelineId);
               else void loadRef.current();
             }}
