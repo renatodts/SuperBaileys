@@ -22,6 +22,8 @@ export const SIM_READ_KEY = 'simulated-store-read-key';
 /** Checks what SuperBaileys sends; only of the simulated store, never of a real one. */
 export const SIM_SEND_SECRET = `whsec_${Buffer.from('simulated-store-send-secret-0001').toString('base64')}`;
 export const SIM_PATH = '/api/integration';
+/** Orders in one answer: contract. */
+const ORDERS_PAGE = 100;
 
 export interface SimState {
   readKey: string;
@@ -116,6 +118,8 @@ export interface SimStore {
   order: (over?: Partial<SimOrder>) => SimOrder;
   /** By number, the newest version of each. */
   orders: Map<number, SimOrder>;
+  /** When each order last changed, by number: the points of `/orders`. */
+  changed: Map<number, number>;
   /** The sale's link runs out. */
   expire: (id: string) => void;
   reset: () => void;
@@ -156,12 +160,14 @@ export async function startSimStore(
       return n;
     },
     orders: new Map(),
+    changed: new Map(),
     order(over = {}) {
       const old = over.number === undefined ? undefined : sim.orders.get(over.number);
       const next = old
         ? { ...old, version: old.version + 1, ...over }
         : newOrder(over.number ?? 5001 + sim.orders.size, origin, over);
       sim.orders.set(next.number, next);
+      sim.changed.set(next.number, Math.max(0, ...sim.changed.values()) + 1);
       return next;
     },
     pay(id) {
@@ -184,6 +190,7 @@ export async function startSimStore(
       sim.contacts.clear();
       sim.after = null;
       sim.orders.clear();
+      sim.changed.clear();
     },
   };
   const apply = (event: SimEvent, s: Pick<SimState, 'info' | 'products'>, at: string) =>
@@ -195,6 +202,21 @@ export async function startSimStore(
           origin: at,
           nowMs: Date.now(),
         });
+  /** The orders that changed after a point, oldest change first. */
+  const ordersAfter = (after: string | null): [number, unknown] => {
+    if (after !== null && !/^\d{1,15}$/.test(after)) return [400, { error: 'invalid_after' }];
+    const page = [...sim.changed]
+      .filter(([, at]) => at > Number(after ?? 0))
+      .sort((a, b) => a[1] - b[1])
+      .slice(0, ORDERS_PAGE);
+    return [
+      200,
+      {
+        orders: page.map(([number]) => sim.orders.get(number)),
+        next: String(page.at(-1)?.[1] ?? after ?? 0),
+      },
+    ];
+  };
   const server: Server = createServer(async (req, res) => {
     const path = (req.url ?? '').split('?')[0] ?? '';
     sim.requests.push(path);
@@ -250,6 +272,9 @@ export async function startSimStore(
     if (req.method !== 'GET') return send(405, { error: 'method' });
     if (path === `${SIM_PATH}/info`) return send(200, info);
     if (path === `${SIM_PATH}/products`) return send(200, { products });
+    if (path === `${SIM_PATH}/orders`) {
+      return send(...ordersAfter(new URL(req.url ?? '', origin).searchParams.get('after')));
+    }
     const sale = path.startsWith(`${SIM_PATH}/sales/`)
       ? sim.sales.get(decodeURIComponent(path.slice(`${SIM_PATH}/sales/`.length)))
       : undefined;

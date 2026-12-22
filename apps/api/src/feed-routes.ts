@@ -1,5 +1,12 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { InboxError, readChanges, storeForCall, storeToFeed, withTenant } from '@superbaileys/db';
+import {
+  InboxError,
+  noteStranger,
+  readChanges,
+  storeForCall,
+  storeToFeed,
+  withTenant,
+} from '@superbaileys/db';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { withinRate } from './ai-routes.js';
 import type { StoreRouteContext } from './store-routes.js';
@@ -39,8 +46,14 @@ export function registerFeedRoutes(
     }
     const ctx = { agencyId: tenant.agencyId, companyIds: [tenant.companyId] };
     const store = await withTenant(c.db, ctx, (tx) => storeToFeed(tx, c.cipher, id));
-    if (!store?.feedKey) return refuse(401, 'no_key');
-    if (!sameKey(bearer(req.headers.authorization), store.feedKey)) return refuse(401, 'bad_key');
+    // a reader that did not prove to be the store is counted for the page of events (73-store-check)
+    const stranger = async (code: string) => {
+      const of = { ...tenant, storeId: id.toLowerCase() };
+      await withTenant(c.db, ctx, (tx) => noteStranger(tx, of, 'changes.refused', code));
+      return refuse(401, code);
+    };
+    if (!store?.feedKey) return stranger('no_key');
+    if (!sameKey(bearer(req.headers.authorization), store.feedKey)) return stranger('bad_key');
     if (!store.active) return refuse(503, 'store_off');
     const { after } = req.query as { after?: unknown };
     if (after !== undefined && typeof after !== 'string') return refuse(400, 'invalid_after');

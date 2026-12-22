@@ -77,6 +77,7 @@ export async function receiveOrder(
   tx: Tx,
   seen: StoreToReceive,
   order: StoreOrder,
+  o: { byCheck?: boolean } = {},
 ): Promise<OrderChanged | null> {
   await tx.execute(sql`select set_config('lock_timeout', ${LOCK_WAIT}, true)`);
   const [s] = await tx.select().from(stores).where(eq(stores.id, seen.id)).for('share');
@@ -101,8 +102,17 @@ export async function receiveOrder(
         .limit(1)
         .for('update');
   const old = here ?? moved;
-  if (old && old.version >= order.version) return null;
-  const link = await contactFor(tx, s, order, old);
+  if (old && old.version >= order.version) {
+    // it is of the store as it is now, and so is who bought it (73-store-check criterion 4)
+    if (moved) {
+      await tx
+        .update(storeOrders)
+        .set({ origin, receivedAt: sql`clock_timestamp()` })
+        .where(eq(storeOrders.id, moved.id));
+    }
+    return null;
+  }
+  const link = await contactFor(tx, s, order, old, !!o.byCheck);
   const { number, version, status, createdAt, saleId, contactId: _, ...data } = order;
   const set = {
     origin,
@@ -166,6 +176,7 @@ async function contactFor(
   s: StoreRow,
   order: StoreOrder,
   old: Row | undefined,
+  byCheck: boolean,
 ): Promise<Link> {
   const before: Link = {
     contactId: old?.contactId ?? null,
@@ -177,6 +188,8 @@ async function contactFor(
   if (found) return found;
   // it had a contact, or names one that no longer exists: nobody is made again
   if (before.via || order.contactId) return before;
+  // a check reads years of orders: whoever was deleted here since then stays deleted
+  if (byCheck && (await buyerWasDeleted(tx, s, order))) return before;
   const created = await createBuyer(tx, s, order);
   return created ? { contactId: created, via: 'created' } : before;
 }
@@ -251,6 +264,42 @@ async function contactByPhone(tx: Tx, companyId: string, phone: string): Promise
       a.id.localeCompare(b.id),
   );
   return first?.id ?? null;
+}
+
+/**
+ * Another order of the same buyer has no contact. An order whose buyer has a phone always gets one, so
+ * that contact was deleted, or the order names one that was (73-store-check criterion 2a).
+ */
+async function buyerWasDeleted(tx: Tx, s: StoreRow, order: StoreOrder): Promise<boolean> {
+  const phone = buyerPhone(order);
+  const { email } = order.customer;
+  const customer = (key: string) => sql`${storeOrders.data} -> 'customer' ->> ${key}`;
+  const same = or(
+    ...(phone
+      ? [
+          inArray(
+            sql<string>`regexp_replace(${customer('whatsapp')}, '[^0-9]', '', 'g')`,
+            phoneVariants(phone),
+          ),
+        ]
+      : []),
+    ...(email ? [sql`lower(${customer('email')}) = lower(${email})`] : []),
+  );
+  if (!same) return false;
+  const [r] = await tx
+    .select({ id: storeOrders.id })
+    .from(storeOrders)
+    .where(
+      and(
+        eq(storeOrders.companyId, s.companyId),
+        isNull(storeOrders.contactId),
+        // one without a phone never had a contact, and says nothing of who shares its e-mail
+        sql`length(regexp_replace(${customer('whatsapp')}, '[^0-9]', '', 'g')) between 8 and 15`,
+        same,
+      ),
+    )
+    .limit(1);
+  return !!r;
 }
 
 /** A buyer nobody knew (criterion 11); null without a phone that WhatsApp could have. */
@@ -483,16 +532,11 @@ export async function ordersStatus(
   if (a.roleIn(companyId) !== 'admin') throw new InboxError(403, 'forbidden');
   const [s] = await tx.select().from(stores).where(eq(stores.companyId, companyId));
   if (!s) return null;
-  const [last] = await tx
-    .select({ at: storeOrders.receivedAt })
-    .from(storeOrders)
-    .where(eq(storeOrders.storeId, s.id))
-    .orderBy(desc(storeOrders.receivedAt))
-    .limit(1);
-  const { refusedAt, refusedCode } = s;
-  const news = refusedAt && refusedCode && (!last || refusedAt > last.at);
+  // of a message, never of a check: a wrong secret must not look right because the check works
+  const { refusedAt, refusedCode, heardAt } = s;
+  const news = refusedAt && refusedCode && (!heardAt || refusedAt > heardAt);
   return {
-    receivedAt: last?.at.toISOString() ?? null,
+    receivedAt: heardAt?.toISOString() ?? null,
     refused: news ? { at: refusedAt.toISOString(), code: refusedCode } : null,
   };
 }

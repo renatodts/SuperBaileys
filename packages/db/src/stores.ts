@@ -7,6 +7,7 @@ import type { AiActor } from './ai.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
 import { companies, customFields, dealSales, stores } from './schema.js';
+import { CHECK_NOW, NEW_ADDRESS } from './store-check.js';
 import { retellEmails } from './store-contacts.js';
 import { CONTACTS, TRY_NOW, unsettled } from './store-outbox.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
@@ -323,6 +324,9 @@ export async function updateStore(
       // after the lock: a sale that began in the other store is always older than this
       ...(moved ? { siteSince: sql`clock_timestamp()`, limits: null } : {}),
       ...NO_HOLD,
+      ...(addressChanged ? NEW_ADDRESS : {}),
+      ...(addressChanged || typed.readKey ? CHECK_NOW : {}),
+      ...(addressChanged ? { heardAt: null } : {}),
       ...(addressChanged || typed.receiveSecret ? { refusedAt: null, refusedCode: null } : {}),
       ...(addressChanged || typed.readKey
         ? { checkedAt: null, checkCode: null, storeName: null }
@@ -348,7 +352,7 @@ export async function updateStore(
   return view(after as Row);
 }
 
-const toRead = (cipher: AuthCipher, row: Row): StoreToRead => ({
+export const toRead = (cipher: AuthCipher, row: Row): StoreToRead => ({
   id: row.id,
   companyId: row.companyId,
   revision: row.revision,
@@ -438,6 +442,7 @@ async function setActive(
     .set({
       ...set,
       ...(changes ? { active, revision: row.revision + 1, updatedAt: new Date() } : {}),
+      ...(changes && active ? CHECK_NOW : {}),
       ...(changes && !active ? await stopSending(tx, row.id) : {}),
     })
     .where(eq(stores.id, row.id))

@@ -2,7 +2,9 @@ import {
   InboxError,
   linkOrder,
   listOrders,
+  noteReceived,
   noteStoreRefusal,
+  noteStranger,
   type OrderChanged,
   receiveOrder,
   storeForCall,
@@ -41,7 +43,15 @@ const databaseCode = (err: unknown) => {
   return e?.cause?.code ?? e?.code ?? '';
 };
 
-type Refusal = { status: number; code: string; field?: string; note?: boolean };
+type Refusal = {
+  status: number;
+  code: string;
+  field?: string;
+  note?: boolean;
+  /** The order, when it is known which one it is. */
+  number?: number;
+  version?: number;
+};
 
 export function registerOrderRoutes(
   app: FastifyInstance,
@@ -65,6 +75,10 @@ export function registerOrderRoutes(
     await c.publish({ ...of, ...(contactId ? { contactId } : {}) });
     if (before && before !== contactId) await c.publish({ ...of, contactId: before });
   };
+
+  /** The store page and its events listen to this. */
+  const eventsChanged = (t: { agencyId: string; companyId: string }) =>
+    c.publish({ ...t, kind: 'deal' }).catch(() => undefined);
 
   app.get(
     '/store-orders',
@@ -107,9 +121,24 @@ export function registerOrderRoutes(
         if (!tenant) return reply.code(404).send({ error: 'not_found' });
         const inTenant = <T>(fn: (tx: Tx) => Promise<T>) =>
           withTenant(c.db, { agencyId: tenant.agencyId, companyIds: [tenant.companyId] }, fn);
+        const of = { ...tenant, storeId: id.toLowerCase() };
+        // the id of a message with a good signature; before that anybody may be writing
+        let message: string | null = null;
         const refuse = async (r: Refusal) => {
           c.log.warn({ storeId: id, code: r.code }, 'store message not accepted');
           if (r.note !== false) await inTenant((tx) => noteStoreRefusal(tx, id, r.code));
+          if (r.status !== 429) {
+            const { code, field, number, version } = r;
+            // the store repeats all but these two (73-store-check criterion 11)
+            const result = r.status === 400 || r.status === 413 ? 'refused' : 'failed';
+            await inTenant((tx) =>
+              message === null
+                ? noteStranger(tx, of, 'message.refused', code)
+                : noteReceived(tx, of, message, { result, code, field, number, version }),
+            );
+            // strangers move no screen: anybody can call this address
+            if (message !== null) await eventsChanged(tenant);
+          }
           return reply
             .code(r.status)
             .send({ error: r.code, ...(r.field ? { field: r.field } : {}) });
@@ -137,26 +166,33 @@ export function registerOrderRoutes(
           Date.now(),
         );
         if (!signed) return refuse({ status: 401, code: 'bad_signature' });
+        message = header('webhook-id');
         if (!store.active) return refuse({ status: 503, code: 'store_off' });
         const event = readOrderEvent(parseJson(body), c.simHosts);
         if (!event.ok) return refuse({ status: 400, code: 'invalid_order', field: event.field });
         const { order } = event;
         if (!order) return { applied: false };
+        const which = { number: order.number, version: order.version };
         if (order.test !== (c.mode === 'test')) {
-          return refuse({ status: 400, code: 'wrong_environment' });
+          return refuse({ status: 400, code: 'wrong_environment', ...which });
         }
         let ch: OrderChanged | null;
         try {
           ch = await inTenant((tx) => receiveOrder(tx, store, order));
         } catch (err) {
           if (err instanceof InboxError) {
-            return refuse({ status: err.status, code: err.code, note: false });
+            return refuse({ status: err.status, code: err.code, note: false, ...which });
           }
           if (BUSY.includes(databaseCode(err))) {
-            return refuse({ status: 503, code: 'busy', note: false });
+            return refuse({ status: 503, code: 'busy', note: false, ...which });
           }
           throw err;
         }
+        // apart, so it waits for nobody who holds the store; one that fails makes the store repeat
+        const seen = message;
+        await inTenant((tx) =>
+          noteReceived(tx, of, seen, { result: ch ? 'done' : 'known', ...which }),
+        );
         // stored: a lost event only delays what the screen shows
         if (ch) await changed(ch).catch(() => undefined);
         return { applied: ch !== null };

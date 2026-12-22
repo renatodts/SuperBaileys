@@ -20,6 +20,7 @@ import {
   stores,
 } from './schema.js';
 import { contactView } from './store-contacts.js';
+import { noteWaiting } from './store-events.js';
 import {
   failMessage,
   givesUp,
@@ -434,6 +435,8 @@ export async function holdStore(
         and(eq(dealSales.dealId, t.dealId), eq(dealSales.messageId, t.messageId), unsettledSale),
       );
   }
+  await noteWaiting(tx, s, code, 'sales');
+  await noteWaiting(tx, s, code, 'contacts');
   await tx
     .update(dealSales)
     .set({

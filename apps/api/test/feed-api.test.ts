@@ -262,6 +262,14 @@ describe('GET /stores/:id/changes', () => {
         cache: 'no-store',
       });
     }
+    // who did not prove to be the store is counted, by reason (73-store-check 11)
+    const strangers = await withSystem(owner.db, (tx) => tx.select().from(schema.storeEvents));
+    expect(strangers.map((e) => [e.type, e.code])).toEqual(
+      expect.arrayContaining([
+        ['changes.refused', 'no_key'],
+        ['changes.refused', 'bad_key'],
+      ]),
+    );
     const ok = await read();
     expect(ok).toMatchObject({ status: 200, cache: 'no-store' });
     expect(ok.body.changes).toHaveLength(2);

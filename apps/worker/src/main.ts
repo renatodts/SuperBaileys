@@ -24,6 +24,7 @@ import { startBotHttpWorker } from './bot-http.js';
 import { mcpTurnOptions } from './bot-mcp.js';
 import { createAudioToMp3 } from './ffmpeg.js';
 import { startInboxDistributeWorker } from './inbox-distribute.js';
+import { startStoreCheckWorker } from './store-check.js';
 import { startStoreSendWorker } from './store-send.js';
 import { startSystemWorker } from './system.js';
 import { startTagSimilarWorker } from './tag-similar.js';
@@ -186,6 +187,28 @@ runMain(logger, async () => {
     }
   });
 
+  // The daily check of the stores' orders (73-store-check): store ids, codes and counts only.
+  const checkWorker = await startStoreCheckWorker(db.db, {
+    redis,
+    realtime: redisRealtime(redis),
+    cipher: createSecretCipher(config.APP_SECRET, STORE_CIPHER_INFO),
+    store: { mode: config.STORE_MODE, simHosts: parseSimHosts(config.STORE_SIM_HOSTS) },
+    onFailed: (storeId, code) => logger.warn({ storeId, reason: code }, 'check of a store failed'),
+    onError: (storeId, err) =>
+      logger.warn({ storeId, code: errorCode(err) }, 'check of a store stopped'),
+  });
+  checkWorker.on('failed', (job, err) =>
+    logger.warn(
+      { queue: checkWorker.name, jobId: job?.id, err: err?.name, code: errorCode(err) },
+      'job failed',
+    ),
+  );
+  checkWorker.on('completed', (_job, r) => {
+    if (r.ended || r.failed || r.corrected) {
+      logger.info({ queue: checkWorker.name, ...r }, 'processed');
+    }
+  });
+
   // Tags that look alike (64-tag-suggestions): counts and company ids only.
   const similarWorker = await startTagSimilarWorker(db.db, {
     redis,
@@ -264,6 +287,7 @@ runMain(logger, async () => {
         distributeWorker,
         similarWorker,
         storeWorker,
+        checkWorker,
         transcribeWorker,
       ].map((w) => w.close()),
     );
