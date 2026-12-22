@@ -15,7 +15,7 @@ all call these functions, so a rule is written once and tested here.
 - `src/groups.ts` - WhatsApp groups, participants, sender names, mention names for the chat list preview (`previewMentions`, same token rule as the timeline chips), which group media waits for a click (AD-043)
 - `src/history.ts` - synced history batches, the older-history request state and anchor (AD-045), the number's history counters and `historyProgressOf` (AD-047)
 - `src/transcription.ts` - per-company transcription setting, `payload.transcript` states, queueing, audio budget, the AI turn's audio wait (AD-046)
-- `src/quick-replies.ts`, `signature.ts`, `viewing.ts` - saved answers, the attendant's signature, who may watch a conversation (AD-075)
+- `src/quick-replies.ts`, `signature.ts`, `viewing.ts` - saved answers, the attendant's signature, who may watch a conversation (AD-075) and where an attendant's typing goes (AD-078)
 - `src/queues.ts` - inbox queues, what a queue feeds and the round-robin sweep `distributeAgency` (AD-076); every human owner change must go through `setOwner` (`inbox.ts`), which keeps its memory
 - `src/contacts.ts`, `contacts-csv.ts`, `phone.ts` - CRM; `src/deals.ts` - sales funnel
 - `src/contact-merge.ts` - likely duplicates and joining two contacts; `src/merged.ts` - the ids a merge left, read by ingest, groups and webhooks (AD-079). A new table that points at a contact or conversation is repointed there
