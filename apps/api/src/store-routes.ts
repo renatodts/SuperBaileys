@@ -1,5 +1,6 @@
 import {
   type AuthCipher,
+  checkStatus,
   contactsOfStore,
   createStore,
   type DealChanged,
@@ -10,6 +11,7 @@ import {
   ordersStatus,
   prepareDealItems,
   recordStoreCheck,
+  requestOrdersCheck,
   retryStoreSales,
   type StoreToRead,
   saveStoreLimits,
@@ -31,6 +33,7 @@ import { z } from 'zod';
 import { actorOf, withinRate } from './ai-routes.js';
 import type { CrmRouteContext } from './crm-routes.js';
 import { registerSaleRoutes } from './sale-routes.js';
+import { registerStoreEventRoutes } from './store-event-routes.js';
 
 // The company's online store and its products on a deal (69-store-products, AD-088). Rules live in
 // `@superbaileys/db`; the store is read here, outside any transaction, and nothing it answers is
@@ -48,6 +51,8 @@ export interface StoreRouteContext
   timeoutMs?: number | undefined;
   /** Won deals wait in the database: this asks the worker to look now (70-store-sale-link). */
   hint: () => void;
+  /** The same for the check of the orders (73-store-check). */
+  hintCheck: () => void;
   queuePrefix?: string | undefined;
 }
 
@@ -159,6 +164,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
           queue: store && (await storeQueue(tx, store.id)),
           contacts: store && (await contactsOfStore(tx, store.id)),
           orders: store && (await ordersStatus(tx, actorOf(auth), companyId)),
+          check: store && (await checkStatus(tx, store.id)),
         };
       });
     }),
@@ -185,6 +191,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
       }));
       await storeChanged(a.agencyId, companyId);
       c.hint();
+      c.hintCheck();
       return view;
     }),
   );
@@ -219,6 +226,7 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
           turnStoreOn(tx, a, store, r.info.name, r.info.limits),
         );
         await storeChanged(a.agencyId, store.companyId);
+        c.hintCheck();
         return view;
       }
       const view = await scoped(auth, (tx) => turnStoreOff(tx, a, store.id));
@@ -282,6 +290,23 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
     }),
   );
 
+  // "Check now" of the orders (73-store-check criterion 8)
+  app.post(
+    '/stores/:id/check',
+    authed(async (req, _reply, auth) => {
+      const a = actorOf(auth);
+      const id = idParam(req);
+      const { companyId } = await scoped(auth, (tx) => storeToTest(tx, a, cipher, id));
+      if (!(await withinRate(redis, `store:check:${companyId}`, STORE_TESTS_PER_MINUTE))) {
+        throw new InboxError(429, 'store_rate_limited');
+      }
+      await scoped(auth, (tx) => requestOrdersCheck(tx, a, id));
+      await storeChanged(a.agencyId, companyId);
+      c.hintCheck();
+      return { id };
+    }),
+  );
+
   // ---------------------------------------------------------------- products of a deal (13-21)
 
   app.get(
@@ -328,4 +353,5 @@ export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext):
   );
 
   registerSaleRoutes(app, { ...c, dealChanged });
+  registerStoreEventRoutes(app, c);
 }

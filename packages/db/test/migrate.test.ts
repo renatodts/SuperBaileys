@@ -92,6 +92,7 @@ describe('runMigrations (criterion 8)', () => {
       'quick_replies',
       'stages',
       'store_contacts',
+      'store_events',
       'store_orders',
       'stores',
       'tag_merge_suggestions',

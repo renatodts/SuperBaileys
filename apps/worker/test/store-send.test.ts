@@ -6,6 +6,7 @@ import {
   type DbHandle,
   dealSale,
   endSending,
+  listStoreEvents,
   STORE_CIPHER_INFO,
   schema,
   startSending,
@@ -453,6 +454,28 @@ describe('the contacts who bought (72-store-contacts S3)', () => {
     expect(holds).toEqual(['bad_signature']);
     expect((await storeRow())?.holdUntil).not.toBeNull();
     expect(await contactRow(a)).toMatchObject({ code: null, attempts: 0 });
+  });
+
+  it('the one that found the store refusing all is in the page of events (73 criteria 9, 12)', async () => {
+    const [a = ''] = await buyers(1);
+    await onlyContacts();
+    sim.state.saleFaults = { [a]: 401 };
+    const page = async () =>
+      (await inAgency((tx) => listStoreEvents(tx, admin, id.x))).items.filter(
+        (e) => e.record?.id === a,
+      );
+    for (const count of [1, 2]) {
+      await asOwner((tx) => tx.update(schema.stores).set({ holdUntil: null }));
+      await sweep();
+      expect(sim.events).toHaveLength(count);
+      expect(await page()).toMatchObject([
+        { type: 'contact.changed', result: 'failed', code: 'bad_signature', count, canRetry: true },
+      ]);
+    }
+    sim.state.saleFaults = {};
+    await asOwner((tx) => tx.update(schema.stores).set({ holdUntil: null }));
+    await sweep();
+    expect(await page()).toMatchObject([{ result: 'done', code: null, count: 3 }]);
   });
 
   it('are told gone after the sale that named them (10)', async () => {

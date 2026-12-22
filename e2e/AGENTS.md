@@ -6,12 +6,12 @@ with `down -v` on every exit), seeds a test agency and runs the specs.
 
 ## Entry files
 
-- `run.mjs` - build, stack, seed, run, tear down; explicit environment, never `.env`. No gateway and no worker, except its `store-send` queue alone
+- `run.mjs` - build, stack, seed, run, tear down; explicit environment, never `.env`. No gateway and no worker, except its `store-send` and `store-check` queues alone
 - `compose.e2e.yml` - Postgres, Redis, S3 of the e2e project
 - `seed.ts` - agency, companies and data; `fixtures.ts` names the users (`ana@`, `mara@`, `sara@e2e.test`)
 - `playwright.config.ts` - the two projects (desktop, phone), CI-only retry, trace and reporters
 - `ci-summary.mjs` - CI only: flaky tests to a warning and the job summary
-- `tests/*.spec.ts` - chat, keys, ai, ai-step, ai-tools, ai-extra, mcp, knowledge, groups, history, reports, team, accounts, transcription, drawer, components, bot-typing, controls, board, canvas, builder, domains, number-bot, inbox-tools, queues, attachments, contact-merge, crm-tools, special, tag-suggestions, pipelines, store, store-orders, store-contacts, english (the panel for an English browser; the others run in Portuguese)
+- `tests/*.spec.ts` - chat, keys, ai, ai-step, ai-tools, ai-extra, mcp, knowledge, groups, history, reports, team, accounts, transcription, drawer, components, bot-typing, controls, board, canvas, builder, domains, number-bot, inbox-tools, queues, attachments, contact-merge, crm-tools, special, tag-suggestions, pipelines, store, store-orders, store-contacts, store-events, english (the panel for an English browser; the others run in Portuguese)
 
 ## Rules that bind it
 

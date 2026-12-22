@@ -165,6 +165,7 @@ describe('the store of a company', () => {
       store: null,
       queue: null,
       contacts: null,
+      check: null,
       orders: null,
     });
     const made = await bruno('POST', '/stores', {

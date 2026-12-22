@@ -2,6 +2,7 @@ import type { ContactData, ContactEvent } from '@superbaileys/store/contract';
 import { and, asc, eq, lte, or, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from './client.js';
 import { contacts, storeContacts, stores } from './schema.js';
+import { noteWaiting } from './store-events.js';
 import {
   CONTACTS,
   failMessage,
@@ -172,6 +173,7 @@ export async function holdContacts(tx: Tx, store: StoreToRead, code: string): Pr
       contactsHoldUntil: later(saleBackoffMs(count)),
     })
     .where(eq(stores.id, store.id));
+  await noteWaiting(tx, store, code, 'contacts');
 }
 
 /** A contact arrived: the next failure starts from one minute again. */
