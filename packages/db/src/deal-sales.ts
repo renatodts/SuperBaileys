@@ -19,9 +19,10 @@ import {
   storeContacts,
   stores,
 } from './schema.js';
-import { contactView } from './store-contacts.js';
+import { type ContactTicket, contactView } from './store-contacts.js';
 import { noteWaiting } from './store-events.js';
 import {
+  CONTACTS,
   failMessage,
   givesUp,
   LEASE_MS,
@@ -413,7 +414,7 @@ export async function holdStore(
   tx: Tx,
   store: StoreToRead,
   code: string,
-  t?: SaleTicket,
+  t?: SaleTicket | ContactTicket,
 ): Promise<void> {
   const [s] = await tx
     .select()
@@ -428,11 +429,17 @@ export async function holdStore(
     .set({ holdCount: count, holdCode: code, holdUntil: later(saleBackoffMs(count)) })
     .where(eq(stores.id, s.id));
   if (t) {
+    const sale = 'dealId' in t;
+    const { table, key } = sale ? SALES : CONTACTS;
     await tx
-      .update(dealSales)
+      .update(table)
       .set({ nextAt: sql`clock_timestamp()` })
       .where(
-        and(eq(dealSales.dealId, t.dealId), eq(dealSales.messageId, t.messageId), unsettledSale),
+        and(
+          eq(key, sale ? t.dealId : t.contactId),
+          eq(table.messageId, t.messageId),
+          unsettled(table),
+        ),
       );
   }
   await noteWaiting(tx, s, code, 'sales');
