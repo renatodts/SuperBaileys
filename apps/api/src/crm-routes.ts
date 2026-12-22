@@ -7,13 +7,17 @@ import {
   deleteContact,
   deleteField,
   deleteTag,
+  dismissDuplicate,
   getContact,
   IMPORT_MAX_BYTES,
   InboxError,
   importContacts,
   listContacts,
+  listDuplicates,
   listFields,
   listTags,
+  mergeContacts,
+  previewMerge,
   setContactAiAutofillOff,
   setContactBotDisabled,
   setContactTag,
@@ -51,6 +55,8 @@ const listQuery = z.object({
 const patchBody = z
   .object({
     name: z.string().max(1000).nullable().optional(),
+    /** 59-contact-merge criterion 17. */
+    phone: z.string().max(100).nullable().optional(),
     fields: z
       .record(z.string().max(60), z.union([z.string().max(5000), z.number(), z.null()]))
       .optional(),
@@ -69,6 +75,9 @@ const importQuery = z.object({
   dryRun: z.enum(['0', '1']).optional(),
   fileName: z.string().max(1000).optional(),
 });
+
+const mergeBody = z.object({ otherId: uuid, version: z.string().max(100) }).strict();
+const pairBody = z.object({ a: uuid, b: uuid }).strict();
 
 const tagBody = z
   .object({ companyId: uuid, name: z.string().max(200), color: z.string() })
@@ -203,6 +212,49 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
     );
   });
 
+  // ---------------------------------------------------------------- merge (59-contact-merge)
+
+  app.get(
+    '/contacts/duplicates',
+    authed(async (req, _reply, auth) => {
+      const q = parse(z.object({ companyId: uuid }), req.query);
+      return scoped(auth, (tx) => listDuplicates(tx, auth.actor, q.companyId));
+    }),
+  );
+
+  app.post(
+    '/contacts/duplicates/dismiss',
+    authed(async (req, reply, auth) => {
+      const body = parse(pairBody, req.body);
+      await changedContact(
+        await scoped(auth, (tx) => dismissDuplicate(tx, auth.actor, body.a, body.b)),
+      );
+      return reply.code(204).send();
+    }),
+  );
+
+  app.get(
+    '/contacts/:id/merge/:otherId',
+    authed(async (req, _reply, auth) =>
+      scoped(auth, (tx) => previewMerge(tx, auth.actor, idParam(req), param(req, 'otherId'))),
+    ),
+  );
+
+  app.post(
+    '/contacts/:id/merge',
+    authed(async (req, _reply, auth) => {
+      const id = idParam(req);
+      const body = parse(mergeBody, req.body);
+      const done = await scoped(auth, (tx) =>
+        mergeContacts(tx, auth.actor, id, body.otherId, body.version),
+      );
+      await changedContact(done);
+      await changedContact({ ...done, contactId: done.removedId });
+      for (const conv of done.conversations) await c.publish({ ...conv, kind: 'conversation' });
+      return scoped(auth, (tx) => getContact(tx, id, auth.actor));
+    }),
+  );
+
   app.get(
     '/contacts/:id',
     authed(async (req, _reply, auth) =>
@@ -217,9 +269,10 @@ export function registerCrmRoutes(app: FastifyInstance, c: CrmRouteContext): voi
       const body = parse(patchBody, req.body);
       const { changed, bot, autofill } = await scoped(auth, async (tx) => ({
         changed:
-          body.name !== undefined || body.fields !== undefined
+          body.name !== undefined || body.phone !== undefined || body.fields !== undefined
             ? await updateContact(tx, id, auth.actor, {
                 ...(body.name !== undefined ? { name: body.name } : {}),
+                ...(body.phone !== undefined ? { phone: body.phone } : {}),
                 ...(body.fields !== undefined ? { fields: body.fields } : {}),
               })
             : null,

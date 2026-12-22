@@ -140,6 +140,13 @@ export function Inbox({ me }: { me: Me }) {
     const c = new URLSearchParams(window.location.search).get('c');
     if (c && /^[0-9a-f-]{36}$/i.test(c)) setSelected(c);
   }, []);
+  // The open conversation was joined into another one (59-contact-merge criterion 11): the unsent
+  // text goes along.
+  const draft = useRef<{ id: string; text: string; note: boolean } | null>(null);
+  const moveTo = useCallback((id: string, text: string, note: boolean) => {
+    draft.current = { id, text, note };
+    setSelected(id);
+  }, []);
   const { numbers, reload: reloadNumbers } = useNumbers();
   const chatRef = useRef<ChatHandle | null>(null);
   const [help, setHelp] = useState(false);
@@ -457,6 +464,8 @@ export function Inbox({ me }: { me: Me }) {
             botPref={botPref}
             onBotPrefChange={setBotPref}
             handle={chatRef}
+            draft={draft.current?.id === selected ? draft.current : null}
+            onMoved={moveTo}
             onShowShortcuts={openHelp}
             onBack={() => setSelected(null)}
             onChanged={() => void loadList()}
@@ -489,6 +498,8 @@ function Chat({
   botPref,
   onBotPrefChange,
   handle,
+  draft,
+  onMoved,
   onShowShortcuts,
   onBack,
   onChanged,
@@ -501,6 +512,9 @@ function Chat({
   botPref: BotOnResolve;
   onBotPrefChange: (v: BotOnResolve) => void;
   handle: React.RefObject<ChatHandle | null>;
+  /** What was being written in the conversation that was joined into this one. */
+  draft: { text: string; note: boolean } | null;
+  onMoved: (id: string, text: string, note: boolean) => void;
   onShowShortcuts: () => void;
   onBack: () => void;
   onChanged: () => void;
@@ -513,8 +527,10 @@ function Chat({
   const phone = usePhone();
   const [dealsOpen, setDealsOpen] = useState(false);
   const [dealsCount, setDealsCount] = useState(0);
-  const [text, setText] = useState('');
-  const [noteMode, setNoteMode] = useState(false);
+  const [text, setText] = useState(draft?.text ?? '');
+  const [noteMode, setNoteMode] = useState(draft?.note ?? false);
+  const written = useRef({ text, noteMode });
+  written.current = { text, noteMode };
   const [replyTo, setReplyTo] = useState<TimelineItem | null>(null);
   const [transferring, setTransferring] = useState<{
     people: { id: string; name: string }[];
@@ -620,10 +636,15 @@ function Chat({
           );
         }
       } catch (err) {
+        const to = err instanceof ApiError && err.status === 404 ? err.body.movedTo : undefined;
+        if (typeof to === 'string') {
+          onMoved(to, written.current.text, written.current.noteMode);
+          return;
+        }
         setError(err instanceof ApiError ? errorText(err.code) : errorText(undefined));
       }
     },
-    [id],
+    [id, onMoved],
   );
 
   // The tab becoming visible again counts as reading (criterion 16).

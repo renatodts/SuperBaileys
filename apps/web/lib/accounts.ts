@@ -262,6 +262,13 @@ export function auditSentence(item: AuditItem): string {
       return d.created ? `${who} importou um contato` : `${who} atualizou um contato por CSV`;
     case 'contact.delete':
       return `${who} excluiu o contato ${s('name') || s('phone')}`;
+    // 59-contact-merge
+    case 'contact.merge': {
+      const other = d.other as { name?: string; phone?: string } | undefined;
+      return `${who} mesclou o contato ${other?.name || other?.phone || ''} em ${s('name') || s('phone')}`;
+    }
+    case 'contact.not_duplicate':
+      return `${who} marcou dois contatos como pessoas diferentes`;
     case 'contact.tag_add':
       return `${who} adicionou a etiqueta ${s('tag')} a um contato`;
     case 'contact.tag_remove':
