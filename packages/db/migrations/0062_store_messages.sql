@@ -71,6 +71,7 @@ CREATE FUNCTION on_store_message_status() RETURNS trigger
     v_status text := CASE NEW.status WHEN 'failed' THEN 'failed' WHEN 'pending' THEN 'queued' ELSE 'sent' END;
     v_error text := CASE WHEN NEW.status <> 'failed' THEN NULL
       WHEN NEW.failure_reason = 'expired' THEN 'expired'
+      WHEN NEW.failure_reason = 'logged_out' THEN 'whatsapp_disconnected'
       WHEN NEW.failure_reason IN ('send_error', 'invalid_recipient', 'unsupported_message') THEN 'send_error'
       WHEN NEW.failure_reason IN ('send_interrupted', 'unknown') THEN 'unknown'
       ELSE 'other' END;
@@ -101,6 +102,7 @@ CREATE FUNCTION expire_store_messages()
     UPDATE messages m SET status = 'failed', failure_reason = 'expired'
     WHERE m.status = 'pending' AND m.id IN (
       SELECT t.chat_message_id FROM store_messages t
+      JOIN messages w ON w.id = t.chat_message_id AND w.status = 'pending'
       WHERE t.status = 'queued' AND t.expires_at < now() - interval '2 minutes'
       ORDER BY t.expires_at LIMIT 500)
     RETURNING m.agency_id, m.company_id, m.conversation_id

@@ -222,7 +222,7 @@ export function registerOrderRoutes(
           // from here on it exists: whatever fails, the store hears that (78-store-messages criterion 1)
           const { message: made } = r;
           const screens = async () => {
-            if (r.known) return;
+            if (r.known || !made.changed) return;
             const { agencyId, companyId } = tenant;
             await c.publish({ ...made.changed, kind: 'message' });
             await c.publish({ ...made.changed, kind: 'conversation' });
@@ -230,7 +230,7 @@ export function registerOrderRoutes(
               await c.publish({ agencyId, companyId, kind: 'contact', contactId: made.contactId });
             }
           };
-          await soon(screens());
+          const told = soon(screens());
           const seen = message;
           const { status, error } = await sendRequested(ask, made, r.send);
           await inTenant(async (tx) => {
@@ -238,7 +238,7 @@ export function registerOrderRoutes(
             const result = r.known ? ('known' as const) : ('done' as const);
             await noteReceived(tx, of, seen, { type: request.type, result, recordId: made.id });
           }).catch(() => ask.onError('event_not_kept'));
-          await soon(eventsChanged(tenant));
+          await Promise.all([told, soon(eventsChanged(tenant))]);
           return {
             status,
             ...(error ? { error } : {}),

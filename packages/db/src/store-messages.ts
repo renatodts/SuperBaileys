@@ -46,7 +46,7 @@ export interface StoreMessage extends MessageState {
   id: string;
   version: number;
   contactId: string | null;
-  changed: Changed;
+  changed: Changed | null;
   conversationUrl: string | null;
 }
 
@@ -76,11 +76,18 @@ export type RequestedMessage =
 export interface RequestOptions {
   /** The company's store is one where nothing is real (criterion 6). */
   test: boolean;
-  /** The longest wait for each of the locks. */
-  lockMs: number;
+  /** By `Date.now()`: no lock is waited for, and nothing is written, after it. */
+  until: number;
   /** What WhatsApp said of the phone an `ask` named. */
   answer?: { numberId: string; phone: string; found: FoundAccount } | undefined;
   now?: Date | undefined;
+}
+
+/** One deadline for every lock: each gets what is left of it. */
+async function patience(tx: Tx, until: number): Promise<void> {
+  const left = Math.ceil(until - Date.now());
+  if (left <= 0) throw new InboxError(503, 'busy');
+  await tx.execute(sql`select set_config('lock_timeout', ${`${left}ms`}, true)`);
 }
 
 const refused = (code: string, field?: string) =>
@@ -94,16 +101,17 @@ export async function requestMessage(
   o: RequestOptions,
 ): Promise<RequestedMessage> {
   const now = o.now ?? new Date();
-  await tx.execute(sql`select set_config('lock_timeout', ${`${Math.ceil(o.lockMs)}ms`}, true)`);
+  await patience(tx, o.until);
   const [s] = await tx.select().from(stores).where(eq(stores.id, seen.id)).for('share');
   if (!s?.active || s.revision !== seen.revision) throw new InboxError(503, 'store_changed');
-  const before = await knownMessage(tx, s, r.data.requestId, now);
+  const before = await knownMessage(tx, s, r.data.requestId, now, o.test);
   if (before) return before;
   const expiresAt = new Date(Math.min(r.askedAt.getTime(), now.getTime()) + MESSAGE_LIFE_MS);
   if (expiresAt <= now) throw refused('expired');
+  await patience(tx, o.until);
   await lockContacts(tx, s.companyId);
   // the same request at the same time: the other one was faster
-  const meanwhile = await knownMessage(tx, s, r.data.requestId, now);
+  const meanwhile = await knownMessage(tx, s, r.data.requestId, now, o.test);
   if (meanwhile) return meanwhile;
 
   const who = await receiverOf(tx, s, r.data);
@@ -147,7 +155,9 @@ export async function requestMessage(
 
   const of = { agencyId: s.agencyId, companyId: s.companyId };
   const conversationId = way.conversationId ?? (await closedConversation(tx, contact, number));
+  await patience(tx, o.until);
   await lockInboxConversation(tx, conversationId);
+  await patience(tx, o.until);
   if (!contact.name && r.data.contact.name) {
     await tx
       .update(contacts)
@@ -195,29 +205,31 @@ export async function requestMessage(
     linkHashes: linkHashes(text),
     expiresAt,
   });
-  const written = await knownMessage(tx, s, requestId, now);
+  const written = await knownMessage(tx, s, requestId, now, o.test);
   if (!written) throw new Error('store message vanished');
   return { ...written, known: false, createdContact };
 }
 
 /** The message a request made, with its send while it may still leave (criterion 2). */
-async function knownMessage(tx: Tx, s: StoreRow, requestId: string, now: Date) {
+async function knownMessage(tx: Tx, s: StoreRow, requestId: string, now: Date, test: boolean) {
   const [row] = await tx
     .select({ t: storeMessages, m: messages, c: contacts })
     .from(storeMessages)
-    .innerJoin(messages, eq(messages.id, storeMessages.chatMessageId))
-    .innerJoin(conversations, eq(conversations.id, messages.conversationId))
+    .leftJoin(messages, eq(messages.id, storeMessages.chatMessageId))
+    .leftJoin(conversations, eq(conversations.id, messages.conversationId))
     .leftJoin(contacts, eq(contacts.id, conversations.contactId))
     .where(and(eq(storeMessages.storeId, s.id), eq(storeMessages.requestId, requestId)));
   if (!row) return null;
   const { t, m, c } = row;
   const to = c?.jid ?? c?.lid;
-  const waits = m.status === 'pending' && t.expiresAt > now && to && m.text && m.clientMessageId;
+  // the contact or the list may have changed since it was written (criterion 6)
+  const allowed = !test || isListed(s, jidDigits(c?.jid));
+  const waits = m?.status === 'pending' && t.expiresAt > now && to && allowed;
   return {
     kind: 'done' as const,
     known: true,
     createdContact: false,
-    message: toMessage(t, m.conversationId, c?.id ?? null, s.panelHeard),
+    message: toMessage(t, m?.conversationId ?? null, c?.id ?? null, s.panelHeard),
     send: waits
       ? {
           numberId: m.waNumberId,
@@ -234,7 +246,7 @@ async function knownMessage(tx: Tx, s: StoreRow, requestId: string, now: Date) {
 
 const toMessage = (
   t: typeof storeMessages.$inferSelect,
-  conversationId: string,
+  conversationId: string | null,
   contactId: string | null,
   panel: string | null,
 ): StoreMessage => ({
@@ -243,7 +255,7 @@ const toMessage = (
   status: t.status as MessageState['status'],
   error: t.error as MessageState['error'],
   contactId,
-  changed: { agencyId: t.agencyId, companyId: t.companyId, conversationId },
+  changed: conversationId ? { agencyId: t.agencyId, companyId: t.companyId, conversationId } : null,
   conversationUrl: panel && contactId ? `${panel}/c/${contactId}` : null,
 });
 
@@ -336,8 +348,10 @@ async function connected(tx: Tx, id: string | null) {
 }
 
 /** Null digits are of an account whose number nobody knows: it cannot be in a list (criterion 6). */
+const isListed = (s: StoreRow, digits: string | null) =>
+  !!digits && s.testNumbers.some((n) => phoneKey(n) === phoneKey(digits));
 function assertListed(s: StoreRow, digits: string | null): void {
-  if (!digits || !s.testNumbers.some((n) => phoneKey(n) === phoneKey(digits))) {
+  if (!isListed(s, digits)) {
     throw refused('test_number_only', 'data.contact.whatsapp');
   }
 }
@@ -381,7 +395,14 @@ const opensSomething = (url: string) => /^[^/?#]+[/?#]./.test(url.replace(SCHEME
 
 /** The addresses of a text, each with the shorter ones it may be when the text goes on right after it. */
 export function addressesOf(text: string): string[] {
-  const all = (text.match(URLS) ?? []).flatMap((url) => [
+  // one address may be glued to another, or have it inside
+  const found = (text.match(URLS) ?? []).flatMap((url) => [
+    url,
+    ...[...url.matchAll(/https?:\/\//gi)]
+      .slice(0, 20)
+      .flatMap((m) => (m.index ? url.slice(m.index) : [])),
+  ]);
+  const all = found.flatMap((url) => [
     url,
     ...[...url.matchAll(TAIL)].slice(-100).map((m) => url.slice(0, m.index)),
   ]);

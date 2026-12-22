@@ -203,7 +203,9 @@ async function serveStore(
       resultFailures = 0;
       return 'next';
     }
-    if (!r.refused && r.store) {
+    // too many at once is a matter of these: the sales go on
+    const tooMany = !r.refused && r.code === 'rate_limited';
+    if (!r.refused && r.store && !tooMany) {
       total.failed += 1;
       await hold(r.code, t);
       return 'held';
@@ -215,7 +217,7 @@ async function serveStore(
     });
     // one that fails waits alone; two in a row are no matter of them, and the rest waits for the next look
     resultFailures = r.refused ? 0 : resultFailures + 1;
-    return resultFailures === 2 ? 'over' : 'next';
+    return tooMany || resultFailures === 2 ? 'over' : 'next';
   };
   while (Date.now() < until) {
     const t = await inTenant((tx) => claimSale(tx, store));

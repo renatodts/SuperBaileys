@@ -20,13 +20,13 @@ findings 1 to 6 of the break the plan taken
 - To the contract page (5, 12): a 200 without `status` is not an acceptance; `send_error` and `unknown` ask the person to look at
   the conversation before clicking again.
 
-**Settled mid-build:** none
+**Settled mid-build:** a contact that WhatsApp already knows by an id does not get the number of the request; a `logged_out` is told as `whatsapp_disconnected`; all the locks of a request share one deadline.
 
-**Side effects check:** pending
+**Side effects check:** walked. Gaps fixed: the queues took a store's message for an answer on the phone; the AI could read its links; the lists of tables and of store fields in the tests.
 
-**Docs check:** pending
+**Docs check:** `store-contract.md` (new section, test stores, simulated store), `user-guide.md` (new section), `decisions.md`, STATE, the AGENTS of db, store, worker and e2e.
 
-**Review:** pending
+**Review:** `review.md`, eight findings, none critical or high, all settled.
 
 ## Problem
 
@@ -93,12 +93,13 @@ Locks: store (shared), contacts of the company, conversation, as the orders do. 
 `whatsapp_disconnected` (also with no default number chosen), `lookup_failed`. 401, 404, 413, 429 as today. `message` is in
 Portuguese, the language of who reads it in the store.
 
-| Reason kept by the gateway                         | `error`      |
-| -------------------------------------------------- | ------------ |
-| `expired`                                          | `expired`    |
-| `send_error`, `invalid_recipient`, `unsupported_…` | `send_error` |
-| `send_interrupted`, `unknown`                      | `unknown`    |
-| anything else                                      | `other`      |
+| Reason kept by the gateway                         | `error`                 |
+| -------------------------------------------------- | ----------------------- |
+| `expired`                                          | `expired`               |
+| `logged_out`                                       | `whatsapp_disconnected` |
+| `send_error`, `invalid_recipient`, `unsupported_…` | `send_error`            |
+| `send_interrupted`, `unknown`                      | `unknown`               |
+| anything else                                      | `other`                 |
 
 ## Criteria
 
@@ -110,8 +111,8 @@ Portuguese, the language of who reads it in the store.
 2. The same `requestId` twice, or two at once, is one message; the repeat answers its state now, also after the deadline. A repeat
    of one still waiting inside the deadline puts it in the queue again, which drops it if it is there.
 3. The contact is the one of `contact.id`, also joined to another, else the one with that WhatsApp with or without the ninth digit,
-   else a new one, source `store`. When the id and the number disagree, our contact's number wins. An empty name or number of the
-   contact is filled, never replaced. It goes by the number of the contact's latest conversation; without one, by the default number
+   else a new one, source `store`. When the id and the number disagree, our contact's number wins. An empty name is filled, and the number
+   of a contact that has neither one nor an id of WhatsApp; nothing is replaced. It goes by the number of the contact's latest conversation; without one, by the default number
    of the store page, in a new conversation that begins resolved. Owner, status, unread count and bot stay.
 4. That number not connected is 503 `whatsapp_disconnected`; nothing is stored, and no other number is used. One that disconnects
    after it was accepted keeps the message until the deadline, then it fails with `expired`.

@@ -192,6 +192,7 @@ describe('the connection of a company', () => {
       active: false,
       secrets: { sendSecret: true, receiveSecret: false, readKey: true, feedKey: false },
       check: null,
+      messages: { defaultNumberId: null, testNumbers: [], tellMessages: false },
       sales: {
         sending: false,
         agentDiscountPercent: 10,

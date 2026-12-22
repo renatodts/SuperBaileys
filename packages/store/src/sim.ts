@@ -35,6 +35,8 @@ export interface SimState {
   fault: 'none' | 'silent' | 'garbage' | 'redirect' | number;
   /** The same, for the events of one sale or contact only, by its id. */
   saleFaults: Record<string, 'silent' | 'garbage' | number>;
+  /** The same, for what became of the messages it asked for. */
+  messageFault: number | null;
   /** Waits this long before each answer. */
   delayMs: number;
 }
@@ -95,6 +97,7 @@ export const simState = (): SimState => ({
   products: simProducts(),
   fault: 'none',
   saleFaults: {},
+  messageFault: null,
   delayMs: 0,
 });
 
@@ -269,7 +272,8 @@ export async function startSimStore(
       const event = { ...JSON.parse(body), messageId: header('webhook-id') } as SimEvent;
       sim.events.push(event);
       const wrong = saleFaults[event.data?.id];
-      if (event.type === 'message.changed' && wrong === undefined) {
+      if (event.type === 'message.changed') {
+        if (sim.state.messageFault) return send(sim.state.messageFault, { error: 'simulated' });
         const [status, answer] = applyMessage(event.data as unknown as { requestId?: unknown });
         return send(status as number, answer);
       }

@@ -545,6 +545,14 @@ describe('what became of the messages a store asked for (78-store-messages 8)', 
     expect((await sweep()).sent).toBe(1);
     expect(sim.messages.size).toBe(1);
   });
+
+  it('too many of them do not make the store wait', async () => {
+    await tell(new Date(Date.now() - 60_000));
+    await ended();
+    sim.state.messageFault = 429;
+    expect((await sweep()).failed).toBe(1);
+    expect((await storeRow())?.holdUntil).toBeNull();
+  });
 });
 
 describe('the queue', () => {
