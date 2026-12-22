@@ -95,7 +95,16 @@ import {
   REUPLOAD_TIMEOUT_MS,
   withTimeout,
 } from './media.js';
-import { bareJid, type SelfIds, toInbound, toReaction, toUpdates } from './normalize.js';
+import {
+  bareJid,
+  isPollVote,
+  type NumberContext,
+  type SelfIds,
+  toInbound,
+  toPollVote,
+  toReaction,
+  toUpdates,
+} from './normalize.js';
 import { OnlineKeeper } from './online.js';
 import { saysNoPhoto, storePhoto } from './photo.js';
 import { type CloseOutcome, decideOnClose } from './policy.js';
@@ -313,6 +322,10 @@ export class Session {
     });
     sock.ev.on('messages.upsert', ({ messages, type }) => {
       for (const m of messages) {
+        if (isPollVote(m)) {
+          void this.onPollVote(ctx, m);
+          continue;
+        }
         const event = toInbound(ctx, m, type, new Date(), this.self());
         if (!event) continue;
         if (event.sender) {
@@ -628,6 +641,18 @@ export class Session {
     ]);
   }
 
+  /** A vote in a poll, sent or received (62-special-messages criterion 15). */
+  private async onPollVote(ctx: NumberContext, m: WAMessage): Promise<void> {
+    try {
+      const vote = await this.sock?.pollVote(m);
+      const event = vote && toPollVote(ctx, m, vote);
+      if (event) await this.deps.publisher.update(event);
+      else this.log.debug({ waMessageId: m.key.id }, 'poll vote not read');
+    } catch (err) {
+      this.log.warn({ err: { message: (err as Error).message } }, 'poll vote failed');
+    }
+  }
+
   private async processSend(job: Job, token?: string): Promise<void> {
     const parsed = waSendSchema.safeParse(job.data);
     if (!parsed.success) {
@@ -711,6 +736,15 @@ export class Session {
       const thumb =
         m.media.kind === 'video' ? await this.readSendMedia(videoThumbKey(m.media.key)) : null;
       content = sendContent(m, file, thumb);
+    } else if (m.poll) {
+      content = {
+        poll: {
+          name: m.poll.question,
+          values: m.poll.options,
+          // 0 is "any number of choices"
+          selectableCount: m.poll.multiple ? 0 : 1,
+        },
+      };
     } else {
       content = { text: m.text ?? '' };
     }

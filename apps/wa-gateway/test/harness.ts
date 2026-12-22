@@ -35,6 +35,7 @@ import type {
 } from 'baileys';
 import { Redis } from 'ioredis';
 import { redisReady } from '../src/lock.js';
+import type { PollVote } from '../src/normalize.js';
 import type { Publisher } from '../src/publisher.js';
 import type { SessionDeps } from '../src/session.js';
 import type { SocketFactory, SocketLike, SocketOptions } from '../src/socket.js';
@@ -173,6 +174,12 @@ export class FakeSocket implements SocketLike {
     this.lookups.push(phone);
     if (!this.accounts) throw new Error('no answer');
     return this.accounts[phone] ?? null;
+  }
+
+  /** Votes `pollVote` reads, by the vote's message id (62-special-messages). */
+  votes: Record<string, PollVote> = {};
+  async pollVote(message: WAMessage): Promise<PollVote | null> {
+    return this.votes[message.key.id ?? ''] ?? null;
   }
 
   /** Photo addresses by id (61-crm-tools); an Error is thrown as Baileys does. */

@@ -26,6 +26,8 @@ export interface ContextMessage {
   caption?: string | null;
   /** 27-audio-transcription criterion 18: the text of a `done` transcript of an audio. */
   transcript?: string | null;
+  /** 62-special-messages criterion 10: where a location is. */
+  location?: { latitude: number; longitude: number } | null;
 }
 
 export interface AiPromptMessage {
@@ -56,6 +58,8 @@ const MEDIA_LABEL: Record<string, string> = {
   video: '[vídeo]',
   document: '[documento]',
   sticker: '[figurinha]',
+  location: '[localização]',
+  contact: '[contato]',
 };
 
 const cutText = clip;
@@ -63,7 +67,8 @@ const cutText = clip;
 /** One message as the model reads it: its text, or the media label and caption (criterion 10). */
 export function contextText(m: ContextMessage): string {
   if (m.kind === 'text') return cutText((m.text ?? '').trim(), AI_CONTEXT_TEXT_MAX);
-  const label = MEDIA_LABEL[m.kind] ?? `[${m.kind}]`;
+  const place = m.location ? ` (${m.location.latitude}, ${m.location.longitude})` : '';
+  const label = `${MEDIA_LABEL[m.kind] ?? `[${m.kind}]`}${place}`;
   // what the customer said in the audio (27-audio-transcription criterion 17)
   const spoken = m.kind === 'audio' ? (m.transcript ?? '').trim() : '';
   if (spoken) return cutText(`${label} ${spoken}`, AI_CONTEXT_TEXT_MAX);

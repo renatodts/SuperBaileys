@@ -3,14 +3,17 @@ import makeWASocket, {
   type AuthenticationState,
   type BaileysEventMap,
   Browsers,
+  decryptMessageAddon,
   type GroupMetadata,
   type MiscMessageGenerationOptions,
   makeCacheableSignalKeyStore,
+  normalizeMessageContent,
   type ReconnectPolicy,
   type WAMessage,
   type WAMessageKey,
 } from 'baileys';
 import type { Logger } from 'pino';
+import type { PollVote } from './normalize.js';
 
 /** The part of a Baileys socket the gateway uses; tests replace it with a fake. */
 export interface SocketLike {
@@ -32,6 +35,11 @@ export interface SocketLike {
   ): Promise<WAMessage | undefined>;
   /** Asks the business's phone to upload an expired media file again (04-inbox-media criterion 6). */
   updateMediaMessage(message: WAMessage): Promise<WAMessage>;
+  /**
+   * Reads a vote in a poll (62-special-messages criterion 15), or null when its poll is unknown.
+   * Not from `messages.update`: Baileys keeps only the last of several votes in one buffer.
+   */
+  pollVote(message: WAMessage): Promise<PollVote | null>;
   /** Sends read receipts (07-read-receipts criterion 11); never changes presence. */
   readMessages(keys: WAMessageKey[]): Promise<void>;
   /** A chat state in one chat (43-bot-typing criterion 13). */
@@ -104,6 +112,25 @@ export async function lookupPhone(
   return { jid: bare(hit.jid), lid: lid ? bare(lid) : null };
 }
 
+/** `SocketLike.pollVote`: opens a vote with the secret Baileys kept from its poll. */
+export async function readPollVote(
+  message: WAMessage,
+  deps: Parameters<typeof decryptMessageAddon>[1],
+): Promise<PollVote | null> {
+  const read = await decryptMessageAddon(
+    { key: message.key, message: message.message, messageTimestamp: message.messageTimestamp },
+    deps,
+  );
+  if (!read.ok || read.kind !== 'pollVote' || !read.targetKey.id) return null;
+  const at = normalizeMessageContent(message.message)?.pollUpdateMessage?.senderTimestampMs;
+  return {
+    pollId: read.targetKey.id,
+    pollFromMe: !!read.targetKey.fromMe,
+    hashes: (read.message.selectedOptions ?? []).map((h) => Buffer.from(h).toString('hex')),
+    atMs: Number(at ?? 0) || undefined,
+  };
+}
+
 /** The real Baileys socket (AD-012: Baileys is imported only inside apps/wa-gateway). */
 export const baileysSocketFactory: SocketFactory = ({
   auth,
@@ -137,6 +164,17 @@ export const baileysSocketFactory: SocketFactory = ({
     requestPairingCode: (phone) => sock.requestPairingCode(phone),
     sendMessage: (jid, content, options) => sock.sendMessage(jid, content, options),
     updateMediaMessage: (message) => sock.updateMediaMessage(message),
+    pollVote: async (message) =>
+      auth.creds.me
+        ? readPollVote(message, {
+            me: { id: auth.creds.me.id, lid: auth.creds.me.lid },
+            // secrets live in the key store; the gateway keeps no messages
+            getParent: async () => undefined,
+            getStoredParent: (key) => sock.messageSecretStore.get(key),
+            lidMapping: sock.signalRepository.lidMapping,
+            logger: baileysLogger,
+          })
+        : null,
     readMessages: (keys) => sock.readMessages(keys),
     sendPresenceUpdate: (state, jid) => sock.sendPresenceUpdate(state, jid),
     presenceSubscribe: (jid) => sock.presenceSubscribe(jid),
