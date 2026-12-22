@@ -44,6 +44,17 @@ export const WA_MEDIA_JOB_OPTIONS = {
   backoff: { type: 'exponential', delay: 30_000 },
 } as const;
 
+/**
+ * A fetch a person asked for (59-inbox-media-v2 criteria 5, 6): it fails sooner, so the button to
+ * try again comes back while they are still there.
+ */
+export const ASKED_MEDIA_JOB_OPTIONS = {
+  ...WA_MEDIA_JOB_OPTIONS,
+  attempts: 3,
+  backoff: { type: 'exponential', delay: 10_000 },
+} as const;
+export const ASKED_MEDIA_EXPIRY_MS = 15 * 60_000;
+
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 /** Job ids derived from `(numberId, waMessageId)`: a repeat never doubles a live job. */
@@ -65,6 +76,9 @@ export const receivedMediaKey = (t: KeyTenant, waMessageId: string) =>
 /** S3 key of a file an agent sent (AD-020, door 1). */
 export const sentMediaKey = (t: KeyTenant, clientMessageId: string) =>
   `media/${t.agencyId}/${t.companyId}/${t.numberId}/out/${clientMessageId}`;
+
+/** S3 key of the small JPEG a sent video travels with (AD-077, 59-inbox-media-v2 door 2). */
+export const videoThumbKey = (sentKey: string) => `${sentKey}.thumb`;
 
 const uuid = z.string().uuid();
 const tenant = {
@@ -99,7 +113,7 @@ export const waMediaExpirySchema = z.object({
 export type WaMediaExpiry = z.infer<typeof waMediaExpirySchema>;
 
 /**
- * Queues the fetch of a received file and its 24 h expiry. Safe to call again: both job ids
+ * Queues the fetch of a received file and its expiry (24 h, or 15 min when a person asked). Safe to call again: both job ids
  * come from `(numberId, waMessageId)`, so a live job is not doubled and a lost one is re-added.
  */
 export async function enqueueMediaFetch(
@@ -121,7 +135,7 @@ export async function enqueueMediaFetch(
   const expiry = new Queue(MEDIA_QUEUES.expiry, { connection, prefix: options.prefix });
   try {
     await queue.add(fetch.type, fetch, {
-      ...WA_MEDIA_JOB_OPTIONS,
+      ...(options.attempt ? ASKED_MEDIA_JOB_OPTIONS : WA_MEDIA_JOB_OPTIONS),
       jobId: `${mediaJobId(fetch.numberId, fetch.waMessageId)}${suffix}`,
     });
     const expire: WaMediaExpiry = {
@@ -138,7 +152,7 @@ export async function enqueueMediaFetch(
       attempts: 3,
       backoff: { type: 'exponential', delay: 5_000 },
       jobId: `${mediaExpiryJobId(fetch.numberId, fetch.waMessageId)}${suffix}`,
-      delay: MEDIA_EXPIRY_MS,
+      delay: options.attempt ? ASKED_MEDIA_EXPIRY_MS : MEDIA_EXPIRY_MS,
     });
   } finally {
     await Promise.all([queue.close(), expiry.close()]);

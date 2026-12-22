@@ -295,12 +295,18 @@ describe('S1: the worker records the gateway result (criteria 3, 5)', () => {
     };
     const p = await byWa(pending.waMessageId);
     const s = await byWa(stored.waMessageId);
-    expect(p?.media).toEqual({ status: 'pending', mimetype: 'image/jpeg', size: 100 });
+    expect(p?.media).toEqual({
+      status: 'pending',
+      mimetype: 'image/jpeg',
+      size: 100,
+      canFetch: false,
+    });
     expect(s?.media).toEqual({
       status: 'stored',
       mimetype: 'image/jpeg',
       size: 4,
       url: `/api/messages/${s?.id}/media`,
+      canFetch: false,
     });
     expect(JSON.stringify(page)).not.toMatch(/mediaKey|directPath|"key"/);
     await withSystem(owner.db, (tx) =>

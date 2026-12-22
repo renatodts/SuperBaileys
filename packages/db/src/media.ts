@@ -41,6 +41,22 @@ export function initialMediaStatus(
 
 export const mediaMaxBytes = (mb: number) => mb * 1024 * 1024;
 
+/**
+ * Whether a person may ask WhatsApp for the file (59-inbox-media-v2 criterion 1): its keys are
+ * stored and it is waiting, failed, or was received before 04-inbox-media (no status). The one rule
+ * of the button and of `requestMediaFetch`.
+ */
+export function canFetchMedia(
+  kind: string,
+  media: Record<string, unknown> | undefined,
+  m: { deleted: boolean; waMessageId: string | null },
+): boolean {
+  if (!media || m.deleted || !m.waMessageId || !FETCHED.has(kind)) return false;
+  if (!media.mediaKey || !media.directPath) return false;
+  if (media.status === undefined || media.status === 'on_demand') return true;
+  return media.status === 'failed' && media.reason !== 'too_large';
+}
+
 /** What the timeline may show of `payload.media` (criterion 5): never keys or paths. */
 export interface MediaView {
   status: MediaStatusView;
@@ -49,6 +65,8 @@ export interface MediaView {
   seconds?: number;
   size?: number;
   url?: string;
+  /** The file can be asked for (`canFetchMedia`). */
+  canFetch: boolean;
 }
 
 export function mediaView(
@@ -56,6 +74,7 @@ export function mediaView(
   kind: string,
   media: Record<string, unknown> | undefined,
   deleted: boolean,
+  waMessageId: string | null = null,
 ): MediaView | null {
   if (!media) return null;
   const stored = (media.status as StoredMediaStatus | undefined) ?? 'unavailable';
@@ -67,7 +86,10 @@ export function mediaView(
       : typeof media.fileLength === 'number'
         ? media.fileLength
         : undefined;
-  const view: MediaView = { status };
+  const view: MediaView = {
+    status,
+    canFetch: canFetchMedia(kind, media, { deleted, waMessageId }),
+  };
   if (typeof media.mimetype === 'string') view.mimetype = media.mimetype;
   if (typeof media.fileName === 'string') view.fileName = media.fileName;
   if (typeof media.seconds === 'number') view.seconds = media.seconds;
@@ -107,6 +129,11 @@ export interface MediaResult extends MediaRef {
   key?: string | undefined;
   size?: number | undefined;
   reason?: string | undefined;
+  /**
+   * When the request an expiry belongs to was made (ISO). A file asked for again after it is left
+   * alone (59-inbox-media-v2 criterion 5).
+   */
+  requestedBy?: string | undefined;
 }
 
 /**
@@ -138,7 +165,15 @@ export async function applyMediaResult(
                 { status: 'failed', reason: r.reason ?? 'download_error' },
               )}::jsonb)`,
             })
-            .where(and(byWa(r), sql`${status} = 'pending'`))
+            .where(
+              and(
+                byWa(r),
+                sql`${status} = 'pending'`,
+                r.requestedBy
+                  ? sql`coalesce((${messages.payload}->'media'->>'requestedAt')::timestamptz <= ${r.requestedBy}::timestamptz, true)`
+                  : undefined,
+              ),
+            )
             .returning({ conversationId: messages.conversationId, messageId: messages.id });
     const row = rows[0];
     if (row)
