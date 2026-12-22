@@ -1,6 +1,7 @@
 # The AI agent sees the photos customers send
 
 **Approved**: Approved by proxy under Renato's standing authorization of 2026-12-20 (product-owner proxy, 2026-12-22), with the five conditions under "Answers"
+**Review:** sent at c73bf72
 **Break the plan:** round 1 - critical: 1 - high: 4 - C1 old photos sent to a person would go to the provider (4: only since a person last wrote, 24 h); H1 on some models 3 photos on every call spend the month in 26 calls (4: a photo goes in full once, then only the last one; 8: none after 90% of the limit); H2 timeouts, 5xx and 429 were not retried without photos (7: any failure but 401); H3 the provider's answer kept per agent went stale (door 1, 10: kept per connection, one rule for turn and panel); H4 a stalled S3 would stop every company's AI (5: 10 s for all photos, the read aborted)
 
 ## Problem
