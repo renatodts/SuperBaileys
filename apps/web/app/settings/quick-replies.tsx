@@ -1,0 +1,176 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { ApiError, api } from '../../lib/client';
+import type { Translate } from '../../lib/i18n';
+import {
+  QUICK_TEXT_MAX,
+  type QuickReply,
+  quickReplyErrorText,
+  SHORTCUT_MAX,
+} from '../../lib/quick-replies';
+import { useT } from '../i18n';
+import { ConfirmButton, ErrorLine, Modal } from '../ui';
+import { AddButton, Rows } from './parts';
+
+const errorOf = (tr: Translate, err: unknown) =>
+  quickReplyErrorText(tr, err instanceof ApiError ? err.code : undefined);
+
+/** Service › Quick replies (57-inbox-replies criterion 5, 79-settings-page criterion 14). */
+export function QuickRepliesAdmin({ companyId }: { companyId: string }) {
+  const tr = useT();
+  const [list, setList] = useState<QuickReply[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [editing, setEditing] = useState<QuickReply | 'new' | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setList(await api<QuickReply[]>(`/quick-replies?companyId=${companyId}`));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [companyId]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <>
+      <AddButton label={tr('queues.newReply')} onClick={() => setEditing('new')} />
+      <Rows
+        label={tr('queues.companyQuickReplies')}
+        head={[tr('settings.reply')]}
+        empty={tr('queues.noQuickRepliesYet')}
+        failed={failed && tr('queues.couldntLoadTheQuickReplies')}
+        onRetry={() => void load()}
+        items={
+          list &&
+          list.map((r) => ({
+            id: r.id,
+            name: `/${r.shortcut}`,
+            sub: <span className="two-lines">{r.text}</span>,
+            open: {
+              label: tr('queues.editShortcut', { shortcut: r.shortcut }),
+              onOpen: () => setEditing(r),
+            },
+          }))
+        }
+      />
+      {editing && (
+        <ReplyDialog
+          reply={editing === 'new' ? null : editing}
+          companyId={companyId}
+          onClose={() => setEditing(null)}
+          onSaved={async () => {
+            setEditing(null);
+            await load();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function ReplyDialog({
+  reply,
+  companyId,
+  onClose,
+  onSaved,
+}: {
+  reply: QuickReply | null;
+  companyId: string;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const tr = useT();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const title = reply
+    ? tr('queues.editShortcut', { shortcut: reply.shortcut })
+    : tr('queues.newQuickReply');
+
+  async function save(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const f = new FormData(e.currentTarget);
+    const body = { shortcut: String(f.get('shortcut') ?? ''), text: String(f.get('text') ?? '') };
+    setBusy(true);
+    setError(null);
+    try {
+      if (reply) await api(`/quick-replies/${reply.id}`, { method: 'PATCH', body });
+      else await api('/quick-replies', { method: 'POST', body: { companyId, ...body } });
+    } catch (err) {
+      setError(errorOf(tr, err));
+      setBusy(false);
+      return;
+    }
+    await onSaved();
+  }
+  async function remove(id: string) {
+    setError(null);
+    try {
+      await api(`/quick-replies/${id}`, { method: 'DELETE' });
+    } catch (err) {
+      setError(errorOf(tr, err));
+      return;
+    }
+    await onSaved();
+  }
+
+  return (
+    <Modal
+      label={title}
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="primary" type="submit" form="quick-reply" disabled={busy}>
+            {tr('common.save')}
+          </button>
+          <button type="button" onClick={onClose}>
+            {tr('common.cancel')}
+          </button>
+          {reply && (
+            <span className="apart">
+              <ConfirmButton
+                className="danger-quiet"
+                label={tr('common.delete')}
+                question={tr('queues.deleteTheReplyShortcut', { shortcut: reply.shortcut })}
+                onConfirm={() => remove(reply.id)}
+              />
+            </span>
+          )}
+        </>
+      }
+    >
+      <form id="quick-reply" className="stack" onSubmit={save} aria-label={title}>
+        <label>
+          {tr('queues.shortcut')}
+          <input
+            name="shortcut"
+            required
+            maxLength={SHORTCUT_MAX + 1}
+            defaultValue={reply?.shortcut ?? ''}
+            placeholder={tr('queues.eGHours')}
+            autoCapitalize="none"
+            autoComplete="off"
+          />
+        </label>
+        <label>
+          {tr('common.text')}
+          <textarea
+            name="text"
+            required
+            rows={6}
+            maxLength={QUICK_TEXT_MAX}
+            defaultValue={reply?.text ?? ''}
+            placeholder={tr('queues.eGHelloNomeWeAre')}
+          />
+        </label>
+        <p className="muted">{tr('queues.useNomeForTheCustomersName')}</p>
+        <ErrorLine error={error} />
+      </form>
+    </Modal>
+  );
+}

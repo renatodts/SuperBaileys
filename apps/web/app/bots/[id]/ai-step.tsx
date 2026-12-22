@@ -70,7 +70,7 @@ export function QueueSelect({
     return (
       <p className="muted wide">
         {label}: {tr('flow.noQueueInThisCompany')}{' '}
-        <Link href="/team?tab=queues">{tr('queues.companyQueues')}</Link>.
+        <Link href="/settings/service">{tr('queues.companyQueues')}</Link>.
       </p>
     );
   }

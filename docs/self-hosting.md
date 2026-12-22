@@ -49,15 +49,15 @@ Agencies managing several clients can create one company per client and assign a
    you the agency master and company admin, and opens your inbox.
 2. Open **Numbers**, add a test number and scan the QR code from WhatsApp's **Linked devices**
    screen. Send a message from another phone and reply from **Inbox**.
-3. If you work with others, invite them in **Team → People**. Add companies in **Team → Companies**
+3. If you work with others, invite them in **Settings → People**. Add companies in **Settings → Agency**
    when you need to keep client conversations and contacts separate.
 
-To give another agency its own workspace, choose **Admin → Agencies → Add agency**. Invite
+To give another agency its own workspace, choose **Settings → Platform → New agency**. Invite
 its first master or select yourself as master to skip the invitation.
 
 If you set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (at least 12 characters) before first
 boot, sign in at `/login` instead. This path skips setup. Create an agency as its master, then
-create a company in **Team** before linking a number.
+create a company in **Settings → Agency** before linking a number.
 
 Run the [real-phone checks](#go-live-check-with-a-real-phone) before connecting a live number.
 For managed deployments, see [Coolify](#continuous-deployment-coolify) and [custom domains](#agency-domain-white-label).
@@ -71,16 +71,15 @@ For managed deployments, see [Coolify](#continuous-deployment-coolify) and [cust
 | Company admin | Manages the assigned company, its agents, WhatsApp numbers and bots.                                                   |
 | Agent         | Handles conversations for the companies they belong to.                                                                |
 
-Use **Team → Invitations** for invitations and **Audit log** for the history of account and
-configuration changes. People can change their password at `/profile` (ten wrong current
+Use **Settings → People → Invitations** for invitations and **Settings → Agency → Audit log** for the history of account and
+configuration changes. People can change their password in **My profile → Password** (ten wrong current
 passwords in a session lock the change for 15 minutes). A master or super-admin can generate a
-password reset link. A company admin can step down to agent or leave a company in **Team → People**
+password reset link. A company admin can step down to agent or leave a company in **Settings → People**
 while another admin of that company stays. An invitation into a blocked agency or an archived
 company cannot be accepted until the agency or company is active again; the link stays valid.
 
 The installation's default agency and company (made by setup, or the only ones when an older
-install upgraded) are listed first with a "main" badge. While there is only one agency or one
-company, Admin and Team show it as a single card. When setup runs on an install that already has
+install upgraded) are listed first and marked "Primary". When setup runs on an install that already has
 a default agency (an older install upgraded with exactly one agency), it makes the super-admin its
 master instead of creating a new one; agencies created with the CLI are never marked as default.
 
@@ -123,7 +122,7 @@ Both go in the api and in the worker, which sends the won deals. The secrets of 
 
 ## Agency domain (white-label)
 
-Each company has its own app name, main colour, logo and domain, set in **Team → Branding** by a
+Each company has its own app name, main colour, logo and domain, set in **Settings → Brand and domain** by a
 master or an admin of that company. The agency has them too, set by its masters: they are the default
 for what a company leaves unset. The panel, the login, the page title and the favicon follow them.
 
@@ -148,10 +147,10 @@ trust, because masters type their passwords there too.
 
 There are two ways to set a domain:
 
-| Way                                       | For                    | Who does the work                                       | Needs                                                |
-| ----------------------------------------- | ---------------------- | ------------------------------------------------------- | ---------------------------------------------------- |
-| [From the panel](#domains-from-the-panel) | a company or an agency | a master or the company's admin, in **Team → Branding** | the TLS edge and `CUSTOM_DOMAIN_TARGET`, set up once |
-| [By hand](#domains-by-hand)               | an agency              | the operator, for each domain                           | access to the proxy                                  |
+| Way                                       | For                    | Who does the work                                                   | Needs                                                |
+| ----------------------------------------- | ---------------------- | ------------------------------------------------------------------- | ---------------------------------------------------- |
+| [From the panel](#domains-from-the-panel) | a company or an agency | a master or the company's admin, in **Settings → Brand and domain** | the TLS edge and `CUSTOM_DOMAIN_TARGET`, set up once |
+| [By hand](#domains-by-hand)               | an agency              | the operator, for each domain                                       | access to the proxy                                  |
 
 ### Domains from the panel
 
@@ -196,7 +195,7 @@ Traefik 3.8 and Coolify 4.7.13.
    (any name pointing at it) is refused: only registered domains get a certificate. Coolify's
    default redirect may stay on.
 4. **Panel**: set `CUSTOM_DOMAIN_TARGET` to the target host on the `superbaileys-api` application and
-   press **Redeploy** there (it rebuilds the version in production). The card in **Team → Branding** now offers registration.
+   press **Redeploy** there (it rebuilds the version in production). The card in **Settings → Brand and domain** now offers registration.
 
 </details>
 
@@ -206,7 +205,7 @@ domains keep working while the edge runs. Before removing the edge, add each liv
 **Domains added by hand before** keep their certificate in the current proxy and need no change. To
 move one to the edge, remove it from the proxy; the edge gets a certificate on the next visit.
 
-The super-admin's **Admin → Agencies → Edit → Custom domain** field still sets a domain at once,
+The super-admin's **Settings → Platform → Agencies → (the agency) → Custom domain** field still sets a domain at once,
 without the TXT proof.
 
 ### Domains by hand
@@ -216,7 +215,7 @@ without the TXT proof.
 
 For each agency domain, the operator:
 
-1. **Admin → Agencies → Edit → Custom domain**: enter the host only (no `https://`, no path)
+1. **Settings → Platform → Agencies → (the agency) → Custom domain**: enter the host only (no `https://`, no path)
    and save. You cannot use the host you are on now; the main host never belongs to an agency.
 2. **DNS (the agency does this, in its own DNS)**: an `A` record from the domain to the server's
    public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a
@@ -232,7 +231,7 @@ For each agency domain, the operator:
    (check that its Git Commit SHA is a commit, not `HEAD`). The panel stays up (rolling update).
 5. Open `https://<domain>/login`: it should show the agency's logo and name.
 
-Removing the domain in Admin stops the pin at once; remove it from Coolify at the next deploy.
+Removing the domain there stops the pin at once; remove it from Coolify at the next deploy.
 
 </details>
 
@@ -496,7 +495,7 @@ operators. There are no release candidates: dev already has what the next versio
    deploy; the run creates it.
 4. The `ci` run of the tag tests the commit again, checks the version (`infra/coolify/release-gate.sh`:
    on `main`, highest version), deploys the four apps and creates the GitHub Release with notes when it
-   does not exist. The version shows at the end of **Admin** and in each container's `/health`.
+   does not exist. The version shows at the end of **Settings → Platform** and in each container's `/health`.
 
 A red run means production may still be on the previous version, or partly updated: read which app failed
 and rerun the failed jobs, or fix and release the next patch.

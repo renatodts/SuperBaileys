@@ -564,7 +564,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
                 {agent.queues.map((q) => (
                   <li key={q.id}>
                     <Icon name="team" size={16} />{' '}
-                    <a href="/team?tab=queues">{tr('flow.queueNamed', { queue: q.name })}</a>
+                    <a href="/settings/service">{tr('flow.queueNamed', { queue: q.name })}</a>
                   </li>
                 ))}
                 {agent.groups.map((g) => (

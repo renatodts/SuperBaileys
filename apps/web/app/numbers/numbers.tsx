@@ -226,7 +226,7 @@ export function Numbers({ me }: { me: Me }) {
                           {!n.canManage ? (
                             (own.find((q) => q.id === n.queueId)?.name ?? tr('numbers.noQueue'))
                           ) : own.length === 0 ? (
-                            <a href="/team?tab=queues">{tr('numbers.createQueue')}</a>
+                            <a href="/settings/service">{tr('numbers.createQueue')}</a>
                           ) : (
                             <select
                               aria-label={tr('numbers.queueN', { n: n.label })}

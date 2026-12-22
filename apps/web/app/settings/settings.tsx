@@ -1,0 +1,213 @@
+'use client';
+
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../../lib/client';
+import { managedCompanies } from '../../lib/quick-replies';
+import { offersAll, type SectionId, settingsSections } from '../../lib/settings';
+import type { Me } from '../../lib/types';
+import { AuditList } from '../audit';
+import { TopBar } from '../chrome';
+import { useCompanyChoice } from '../company-choice';
+import { useT } from '../i18n';
+import { OnceLink, Tabs } from '../ui';
+import { Brand, Domain } from './brand';
+import { Companies } from './companies';
+import { SettingsDrawer, SettingsMenu } from './menu';
+import {
+  type Company,
+  InCompany,
+  type OneTimeLink,
+  SettingsContext,
+  type SettingsView,
+} from './parts';
+import { Invitations, Masters, Team } from './people';
+import { Accounts, Agencies } from './platform';
+import { PlatformAi } from './platform-ai';
+import { Details, Password, Signature } from './profile';
+import { QueuesAdmin } from './queues';
+import { QuickRepliesAdmin } from './quick-replies';
+
+/** What each tab shows. A new category is an entry here and one in `settingsSections`. */
+const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
+  profile: {
+    details: () => <Details />,
+    signature: () => <Signature />,
+    password: () => <Password />,
+  },
+  people: { team: () => <Team />, invitations: () => <Invitations /> },
+  service: {
+    queues: () => <InCompany>{(id) => <QueuesAdmin companyId={id} />}</InCompany>,
+    'quick-replies': () => <InCompany>{(id) => <QuickRepliesAdmin companyId={id} />}</InCompany>,
+  },
+  brand: { brand: () => <Brand />, domain: () => <Domain /> },
+  agency: {
+    companies: () => <Companies />,
+    masters: () => <Masters />,
+    audit: () => <AuditList path="/account/audit" showAgency={false} />,
+  },
+  platform: {
+    agencies: () => <Agencies />,
+    accounts: () => <Accounts />,
+    ai: () => <PlatformAi />,
+    audit: () => <AuditList path="/admin/audit" showAgency />,
+  },
+};
+
+/** The settings page (79-settings-page, AD-099): one category, its company and its tabs. */
+export function Settings({
+  me: initial,
+  section: sectionId,
+  tab: firstTab,
+  company: wanted,
+  version,
+}: {
+  me: Me;
+  section: SectionId;
+  tab: string;
+  /** The company of the link, or a master's extra option (`all`, `agency`). */
+  company: string | null;
+  version: string | null;
+}) {
+  const tr = useT();
+  const [edited, setEdited] = useState<Me | null>(null);
+  // the page is read again after a change of access or of a company, and then wins
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new answer of the server
+  useEffect(() => setEdited(null), [initial]);
+  const me = edited ?? initial;
+  const sections = settingsSections(tr, me);
+  // the page's guard already checked it
+  const section = sections.find((s) => s.id === sectionId) ?? sections[0];
+  const [tab, setTab] = useState(firstTab);
+  const [link, setLink] = useState<OneTimeLink | null>(null);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+
+  // People and Agency know every company and where a one-time link also opens
+  const [companies, setCompanies] = useState<Company[] | null>(null);
+  const [agencyDomain, setAgencyDomain] = useState<string | null>(null);
+  const reads = sectionId === 'people' || sectionId === 'agency';
+  const reloadCompanies = useCallback(async () => {
+    const r = await api<Company[]>('/account/companies').catch(() => null);
+    if (r) setCompanies(r);
+  }, []);
+  useEffect(() => {
+    if (reads) void reloadCompanies();
+  }, [reads, reloadCompanies]);
+  useEffect(() => {
+    if (!reads || !me.isMaster) return;
+    api<{ domain: string | null }>('/account/branding')
+      .then((s) => setAgencyDomain(s.domain))
+      .catch(() => undefined);
+  }, [reads, me.isMaster]);
+
+  const managed = managedCompanies(me);
+  const special = section?.company === 'all' || section?.company === 'agency';
+  const extra =
+    special && me.isMaster
+      ? {
+          id: section?.company as string,
+          name: section?.company === 'all' ? tr('settings.allCompanies') : tr('team.agencyDefault'),
+        }
+      : null;
+  const [chosen, setChosen] = useCompanyChoice(me.user.id, managed, wanted);
+  const [onExtra, setOnExtra] = useState(wanted === extra?.id);
+  // with no active company only the extra option is left
+  const isExtra = !!extra && (onExtra || managed.length === 0);
+  const place = !section?.company ? '' : isExtra ? extra.id : chosen;
+  const showsExtra =
+    !!extra &&
+    (extra.id === 'agency' || isExtra || offersAll(managed.length, companies?.length ?? 0));
+  const options = [...managed, ...(showsExtra ? [extra] : [])];
+
+  /** The address follows what is open, so a reload or a shared link opens the same place. */
+  const remember = (t: string, company: string) => {
+    const q = new URLSearchParams({ tab: t, ...(section?.company && company ? { company } : {}) });
+    window.history.replaceState(null, '', `/settings/${sectionId}?${q}`);
+  };
+
+  const showLink = useCallback((l: OneTimeLink) => {
+    setLink(l);
+    top.current?.scrollIntoView({ block: 'end' });
+  }, []);
+  const companyId = isExtra ? null : chosen;
+  const view: SettingsView = useMemo(
+    () => ({
+      me,
+      setMe: setEdited,
+      companyId,
+      companies,
+      reloadCompanies,
+      agencyDomain,
+      showLink,
+      slot,
+    }),
+    [me, companyId, companies, reloadCompanies, agencyDomain, showLink, slot],
+  );
+
+  if (!section) return null;
+  // until the page is in the browser no company is known, and nothing is asked for the wrong one
+  const ready = !section.company || place !== '' || managed.length === 0;
+  const alone = sections.length === 1;
+  return (
+    <SettingsContext.Provider value={view}>
+      <div className="app">
+        <TopBar me={me} current={alone ? 'profile' : 'settings'} />
+        <main className={`page settings${alone ? ' settings-alone' : ''}`}>
+          {!alone && <SettingsMenu sections={sections} current={section.id} />}
+          <div className="settings-body">
+            {!alone && <SettingsDrawer sections={sections} current={section} />}
+            <div className="settings-head" ref={top}>
+              <h1>{section.label}</h1>
+              {section.company && options.length > 1 && (
+                <label>
+                  {tr('common.company')}
+                  <select
+                    value={place}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setOnExtra(id === extra?.id);
+                      if (id !== extra?.id) setChosen(id);
+                      remember(tab, id);
+                    }}
+                  >
+                    {options.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            <div className="settings-tabs">
+              <Tabs
+                tabs={section.tabs}
+                value={tab}
+                onChange={(t) => {
+                  setTab(t);
+                  remember(t, place);
+                }}
+              />
+              <div className="settings-action" ref={setSlot} />
+            </div>
+            {link && (
+              <OnceLink
+                url={link.url}
+                altUrl={link.alt}
+                note={link.note}
+                onClose={() => setLink(null)}
+              />
+            )}
+            {/* another company or tab starts clean: no open panel, no late answer */}
+            {ready && (
+              <div className="settings-tab" key={`${tab} ${place}`}>
+                {TABS[section.id][tab]?.()}
+              </div>
+            )}
+            {version && <p className="muted">{tr('admin.version', { version })}</p>}
+          </div>
+        </main>
+      </div>
+    </SettingsContext.Provider>
+  );
+}

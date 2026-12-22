@@ -152,7 +152,7 @@ export function QuickReplyPicker({
         <p className="quick-state" role="status">
           {list.length ? tr('inbox.noRepliesFound') : tr('inbox.noQuickRepliesYet')}{' '}
           {!list.length && canManage && (
-            <a href="/team?tab=quick-replies">{tr('inbox.createReplies')}</a>
+            <a href="/settings/service?tab=quick-replies">{tr('inbox.createReplies')}</a>
           )}
         </p>
       ) : (

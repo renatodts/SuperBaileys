@@ -13,7 +13,7 @@ import {
 import { useT } from './i18n';
 import { ErrorLine, Hint } from './ui';
 
-// The skill editor of Bots › Skills and Admin › IA (18-ai-tools criteria 21, 28, 35): "Nome",
+// The skill editor of Bots › Skills and Platform › AI (18-ai-tools criteria 21, 28, 35): "Nome",
 // "Quando usar" and "Conteúdo" with a counter. Focus goes to "Nome" on open, not on a phone.
 
 export function SkillForm({

@@ -90,15 +90,28 @@ const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_EMAIL, '/sales/store', /^Store$/],
   [E2E_EMAIL, '/sales/store/events', /^Events$/],
   [E2E_EMAIL, '/numbers', /^WhatsApp numbers$/],
-  [E2E_EMAIL, '/profile', /^My profile$/],
+  [E2E_EMAIL, '/settings/profile', /^My profile$/],
+  [E2E_EMAIL, '/settings/profile?tab=signature', /^Sign my messages$/],
+  [E2E_EMAIL, '/settings/profile?tab=password', /^Change password$/],
   [E2E_MASTER_EMAIL, '/bots', /^Bots$/],
   [E2E_MASTER_EMAIL, '/bots/ai', /AI agents/],
   [E2E_MASTER_EMAIL, '/bots/connections', /AI connections/],
   [E2E_MASTER_EMAIL, '/bots/knowledge', /Knowledge base/],
   [E2E_MASTER_EMAIL, '/bots/reports', /Reports/],
   [E2E_MASTER_EMAIL, '/bots/transcription', /transcription/i],
-  [E2E_MASTER_EMAIL, '/team', /^Team$/],
-  [E2E_SUPER_EMAIL, '/admin', /^Platform administration$/],
+  [E2E_MASTER_EMAIL, '/settings/people', /^Invite person$/],
+  [E2E_MASTER_EMAIL, '/settings/people?tab=invitations', /^Invite person$/],
+  [E2E_MASTER_EMAIL, '/settings/service', /^New queue$/],
+  [E2E_MASTER_EMAIL, '/settings/service?tab=quick-replies', /^New reply$/],
+  [E2E_MASTER_EMAIL, '/settings/brand', /^App name$/],
+  [E2E_MASTER_EMAIL, '/settings/brand?tab=domain', /^Register domain$/],
+  [E2E_MASTER_EMAIL, '/settings/agency', /^New company$/],
+  [E2E_MASTER_EMAIL, '/settings/agency?tab=masters', /^Add master$/],
+  [E2E_MASTER_EMAIL, '/settings/agency?tab=audit', /^What happened$/],
+  [E2E_SUPER_EMAIL, '/settings/platform', /^New agency$/],
+  [E2E_SUPER_EMAIL, '/settings/platform?tab=accounts', /^Search$/],
+  [E2E_SUPER_EMAIL, '/settings/platform?tab=ai', /^For every agency$/],
+  [E2E_SUPER_EMAIL, '/settings/platform?tab=audit', /^What happened$/],
 ];
 
 test('every screen opens in English with nothing cut off (14)', async ({ page }) => {
@@ -174,8 +187,9 @@ test('the language picked in the profile stays, also after signing out (1, 3, 4)
   const lang = page.locator('html');
   await login(page, E2E_EMAIL);
   try {
-    await page.goto('/profile');
+    await page.goto('/settings/profile');
     await page.getByRole('combobox', { name: 'Language' }).selectOption('pt-BR');
+    await page.getByRole('button', { name: 'Save' }).click();
     await expect(lang).toHaveAttribute('lang', 'pt-BR');
     await expect(page.getByRole('heading', { name: 'Meu perfil' })).toBeVisible();
     // signed out, this browser keeps it
@@ -184,9 +198,10 @@ test('the language picked in the profile stays, also after signing out (1, 3, 4)
     await expect(lang).toHaveAttribute('lang', 'pt-BR');
     await login(page, E2E_EMAIL);
   } finally {
-    await page.goto('/profile');
+    await page.goto('/settings/profile');
     const back = page.waitForResponse((r) => r.url().endsWith('/api/me/preferences'));
     await page.getByRole('combobox', { name: 'Idioma' }).selectOption('');
+    await page.getByRole('button', { name: 'Salvar' }).click();
     expect((await back).status()).toBe(200);
   }
   await expect(lang).toHaveAttribute('lang', 'en');

@@ -1,11 +1,7 @@
 import { redirect } from 'next/navigation';
-import { requireMe } from '../../lib/server';
-import { Team } from './team';
+import { type Query, teamAddress } from '../../lib/settings';
 
-export const dynamic = 'force-dynamic';
-
-export default async function TeamPage() {
-  const me = await requireMe();
-  if (!me.canManageTeam) redirect('/');
-  return <Team me={me} />;
+/** The old address of the team's settings (79-settings-page criterion 4). */
+export default async function TeamPage({ searchParams }: { searchParams: Promise<Query> }) {
+  redirect(teamAddress(await searchParams));
 }

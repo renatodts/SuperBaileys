@@ -1,6 +1,6 @@
 'use client';
 
-import { Card, CardSection } from '@superbaileys/ui';
+import { Card } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/client';
 import {
@@ -15,23 +15,16 @@ import {
 } from '../../lib/domains';
 import { useT } from '../i18n';
 import { ConfirmButton, ErrorLine, Modal, useRunner } from '../ui';
+import { TabAction } from './parts';
 
 const CHECK_EVERY_MS = 15_000;
 
 /**
  * "Domínio próprio" (52-agency-domains S3): register, follow the DNS and the HTTPS, remove. `base`
- * is `/account` for the agency or `/account/companies/<id>` (78-company-brand); give it as the key
- * too, so that another place starts clean.
+ * is `/account` for the agency or `/account/companies/<id>` (78-company-brand); the page draws
+ * it again for another place, so that it starts clean.
  */
-export function DomainCard({
-  base,
-  company,
-  onLive,
-}: {
-  base: string;
-  company: boolean;
-  onLive: (domain: string | null) => void;
-}) {
+export function DomainCard({ base, company }: { base: string; company: boolean }) {
   const tr = useT();
   const [view, setView] = useState<DomainView | null>(null);
   const [adding, setAdding] = useState(false);
@@ -41,13 +34,6 @@ export function DomainCard({
   const edits = useRef(0);
   const { error, setError, busy, run } = useRunner();
 
-  const show = useCallback(
-    (v: DomainView) => {
-      setView(v);
-      onLive(v.live?.domain ?? null);
-    },
-    [onLive],
-  );
   const check = useCallback(async () => {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -55,21 +41,21 @@ export function DomainCard({
     setChecking(true);
     try {
       const v = await api<DomainView>(`${base}/domain/check`, { method: 'POST' });
-      if (at === edits.current) show(v);
+      if (at === edits.current) setView(v);
     } catch {
       // the last state stays; the next check tries again
     } finally {
       inFlight.current = false;
       setChecking(false);
     }
-  }, [base, show]);
+  }, [base]);
 
   useEffect(() => {
     let gone = false;
     api<DomainView>(`${base}/domain`)
       .then((v) => {
         if (gone) return;
-        show(v);
+        setView(v);
         if (v.claim || v.live) void check();
       })
       .catch(() => {
@@ -78,7 +64,7 @@ export function DomainCard({
     return () => {
       gone = true;
     };
-  }, [base, check, show, setError, tr]);
+  }, [base, check, setError, tr]);
 
   const pending = needsCheck(view);
   useEffect(() => {
@@ -93,7 +79,7 @@ export function DomainCard({
     const v = await run(call);
     if (!v) return false;
     edits.current++;
-    show(v);
+    setView(v);
     return true;
   }
   const remove = (domain: string) =>
@@ -101,44 +87,69 @@ export function DomainCard({
       api<DomainView>(`${base}/domain/${encodeURIComponent(domain)}`, { method: 'DELETE' }),
     );
 
-  if (!view) {
-    return (
-      <Card title={tr('domains.customDomain')}>
-        {error ? <ErrorLine error={error} /> : <p className="muted">{tr('common.loading')}</p>}
-      </Card>
-    );
-  }
+  if (!view)
+    return error ? <ErrorLine error={error} /> : <p className="muted">{tr('common.loading')}</p>;
   const { live, claim, enabled } = view;
+  const register = live ? tr('domains.changeDomain') : tr('domains.registerDomain');
   return (
-    <Card
-      title={tr('domains.customDomain')}
-      description={tr('domains.thePanelAtYourOwnAddress')}
-      className="domain-card"
-      actions={
-        enabled && !claim ? (
-          <button type="button" onClick={() => setAdding(true)}>
-            {live ? tr('domains.changeDomain') : tr('domains.registerDomain')}
+    <>
+      {enabled && !claim && (
+        <TabAction>
+          <button type="button" className="primary" onClick={() => setAdding(true)}>
+            {register}
           </button>
-        ) : undefined
-      }
-    >
+        </TabAction>
+      )}
       {!adding && <ErrorLine error={error} />}
-      {company && (enabled || live) && (
-        <p className="muted">{tr('domains.whoSignsInOnACompanyDomain')}</p>
+      {!live && !claim && (
+        <p className="empty">
+          {enabled
+            ? tr('domains.noDomainRegistered')
+            : company
+              ? tr('domains.companyDomainsUnavailable')
+              : tr('domains.noDomainAskTheInstanceAdministrator')}
+        </p>
+      )}
+      {claim && (
+        <Card
+          title={claim.domain}
+          className="domain-card"
+          description={domainNextStep(tr, claim.status) ?? undefined}
+          actions={<StatusBadge status={claim.status} />}
+        >
+          <Problems problems={claim.problems} found={claim.found} />
+          <Records records={claim.records} root={claim.root} />
+          <div className="row-actions">
+            <CheckButton checking={checking} onCheck={check} />
+            <ConfirmButton
+              className="quiet"
+              label={tr('domains.cancelRegistration')}
+              question={tr('domains.cancelTheRegistrationOfDomainTo', { domain: claim.domain })}
+              confirmLabel={tr('domains.yesCancel')}
+              onConfirm={async () => {
+                await remove(claim.domain);
+              }}
+            />
+          </div>
+        </Card>
       )}
       {live && (
-        <CardSection>
-          <p className="domain-line">
+        <Card
+          title={
             <a href={`https://${live.domain}`} target="_blank" rel="noreferrer">
               {live.domain}
             </a>
-            <StatusBadge status={live.status} />
-          </p>
+          }
+          label={live.domain}
+          className="domain-card"
+          actions={<StatusBadge status={live.status} />}
+        >
           <Problems problems={live.problems} />
           {enabled ? (
             <div className="row-actions">
               {live.status !== 'active' && <CheckButton checking={checking} onCheck={check} />}
               <ConfirmButton
+                className="quiet"
                 label={tr('domains.removeDomain')}
                 question={tr('domains.removeDomainItStopsOpeningYour', { domain: live.domain })}
                 onConfirm={async () => {
@@ -149,38 +160,7 @@ export function DomainCard({
           ) : (
             <p className="muted">{tr('domains.toChangeOrRemoveItAsk')}</p>
           )}
-        </CardSection>
-      )}
-      {!live && !claim && (
-        <p className="muted">
-          {enabled
-            ? tr('domains.noDomainRegistered')
-            : company
-              ? tr('domains.companyDomainsUnavailable')
-              : tr('domains.noDomainAskTheInstanceAdministrator')}
-        </p>
-      )}
-      {claim && (
-        <CardSection>
-          <p className="domain-line">
-            <strong>{claim.domain}</strong>
-            <StatusBadge status={claim.status} />
-          </p>
-          {domainNextStep(tr, claim.status) && <p>{domainNextStep(tr, claim.status)}</p>}
-          <Problems problems={claim.problems} found={claim.found} />
-          <Records records={claim.records} root={claim.root} />
-          <div className="row-actions">
-            <CheckButton checking={checking} onCheck={check} />
-            <ConfirmButton
-              label={tr('domains.cancelRegistration')}
-              question={tr('domains.cancelTheRegistrationOfDomainTo', { domain: claim.domain })}
-              confirmLabel={tr('domains.yesCancel')}
-              onConfirm={async () => {
-                await remove(claim.domain);
-              }}
-            />
-          </div>
-        </CardSection>
+        </Card>
       )}
       {adding && (
         <AddDomain
@@ -199,7 +179,7 @@ export function DomainCard({
           }}
         />
       )}
-    </Card>
+    </>
   );
 }
 
@@ -212,7 +192,7 @@ function StatusBadge({ status }: { status: DomainStatus }) {
 function CheckButton({ checking, onCheck }: { checking: boolean; onCheck: () => Promise<void> }) {
   const tr = useT();
   return (
-    <button type="button" aria-busy={checking} onClick={() => void onCheck()}>
+    <button type="button" className="primary" aria-busy={checking} onClick={() => void onCheck()}>
       {checking ? tr('domains.checking') : tr('domains.checkNow')}
     </button>
   );
