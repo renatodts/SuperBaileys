@@ -441,7 +441,7 @@ async function moveDeal(w: WriteCtx, args: Record<string, string>): Promise<CrmO
     if (!(await lockStage(tx, to.id))) return err('erro: a etapa foi excluída, confira as etapas');
     // a person may have moved or closed it while this waited: never undo that (63 criterion 18b)
     const [now] = await tx.select().from(deals).where(eq(deals.id, deal.id)).for('update');
-    if (!now || now.status !== 'open' || now.stageId !== deal.stageId) {
+    if (now?.status !== 'open' || now.stageId !== deal.stageId) {
       const place = (await openDeals(tx, c.id)).find((d) => d.id === deal.id);
       return err(
         `erro: a equipe acabou de mudar este negócio${place ? `: ${dealLabel(place, several)}` : ', ele não está mais aberto'}`,
