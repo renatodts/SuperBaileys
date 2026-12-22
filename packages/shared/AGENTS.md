@@ -19,7 +19,7 @@ from here, so a payload is defined once.
 - `src/bot.ts` - `BOT_QUEUE` (`bot-events`, incl. `bot.say`, AD-059, and `bot.enter`, AD-095), `BOT_AI_QUEUE` (`bot-ai`, incl. `bot.mcp`, AD-072), `BOT_HTTP_QUEUE` (`bot-http`, AD-066), `BOT_HOOKS_QUEUE` (`bot-hooks`, AD-070)
 - `src/store-send.ts` - `STORE_SEND_QUEUE` (`store-send`), its scheduler and the hint that asks for a sweep now (AD-089); `src/store-check.ts` - the same for the daily check of the stores' orders (AD-093)
 - `src/inbox-queues.ts` - `INBOX_DISTRIBUTE_QUEUE` (`inbox-distribute`), its scheduler, and who is using the panel (`markPanelOnline`, `panelOnline`; AD-076)
-- `src/flow-reads.ts` - the flow keys the running worker says it reads (AD-106): a new step key of an additive change goes through it
+- `src/flow-reads.ts` - the flow keys the running worker says it reads (AD-107): a new step key of an additive change goes through it
 - `src/tag-similar.ts` - `TAG_SIMILAR_QUEUE` (`tag-similar`) and its daily scheduler (AD-083)
 - `src/transcribe.ts` - `TRANSCRIBE_QUEUE` (`transcribe`), `transcribeSchema`, per-attempt `transcribeJobId`, `enqueueTranscription` (AD-046)
 - `src/realtime.ts` - event schema and `publishRealtime` on Redis `rt:events`
