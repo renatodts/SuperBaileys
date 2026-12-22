@@ -7,10 +7,12 @@ import { assertMember } from './contacts.js';
 import {
   assertNotOrdered,
   assertUnlocked,
+  checkTerms,
   currentSale,
   type DealTerms,
   itemsSum,
   saleValue,
+  setDealTerms,
   sumOfItems,
   type TermsPower,
   termChanges,
@@ -67,6 +69,8 @@ export interface DealItemsInput {
   }[];
   /** "Update prices": every product still in the store takes its price of now. */
   refresh?: boolean | undefined;
+  /** Discount, shipping and money received changed in the same save (85-deal-page criterion 1). */
+  terms?: { base: DealTerms; terms: DealTerms } | undefined;
 }
 
 /** A read of the store, for `setDealItems`. */
@@ -187,6 +191,17 @@ async function checkOpen(tx: Tx, d: typeof deals.$inferSelect): Promise<void> {
   await assertNotOrdered(tx, d.id);
 }
 
+/** The products stay as they are: the save is one of the terms, with their own rules. */
+const onlyTerms = (rows: ItemRow[], input: DealItemsInput): boolean => {
+  const now = byVariant(rows);
+  return (
+    !!input.terms &&
+    !input.refresh &&
+    input.items.length === rows.length &&
+    input.items.every((i) => now.get(i.variantId)?.quantity === i.quantity)
+  );
+};
+
 function checkSave(rows: ItemRow[], input: DealItemsInput): void {
   const now = byVariant(rows);
   const same =
@@ -217,6 +232,7 @@ export async function prepareDealItems(
   if (!d) throw new InboxError(404, 'not_found');
   assertMember(actor, d.companyId);
   const rows = await itemRows(tx, dealId);
+  if (onlyTerms(rows, input)) return null;
   await checkOpen(tx, d);
   checkSave(rows, input);
   assertUnlocked(d, await termsPower(tx, actor, d.companyId));
@@ -332,6 +348,26 @@ export function changesOf(
   return changes;
 }
 
+/** The terms of the deal with its new products: the ones asked for, or those it has (85-deal-page). */
+function nextTerms(
+  d: typeof deals.$inferSelect,
+  before: number,
+  after: number,
+  hasItems: boolean,
+  power: TermsPower,
+  asked: DealItemsInput['terms'],
+): DealTerms {
+  const now = termsOf(d);
+  if (!asked) return termsAfterItems(d, before, after, hasItems, power);
+  if (Object.keys(termChanges(now, asked.base)).length) throw new InboxError(409, 'terms_changed');
+  if (!hasItems) throw new InboxError(409, 'no_products');
+  const next = termsOf(asked.terms);
+  // a discount nobody touched follows the rule of a change of products
+  if (next.discountCents === now.discountCents) termsAfterItems(d, before, after, true, power);
+  checkTerms(after, next, now, power);
+  return next;
+}
+
 /**
  * `PUT /deals/:id/items` (criteria 14-17, 19): the products and the deal's value in one go. `snap` is
  * the read `prepareDealItems` asked for; null when it asked for none. Null when nothing changed.
@@ -347,6 +383,10 @@ export async function setDealItems(
   if (!d) throw new InboxError(404, 'not_found');
   assertMember(actor, d.companyId);
   const rows = await itemRows(tx, dealId);
+  if (input.terms && onlyTerms(rows, input)) {
+    checkSave(rows, input);
+    return setDealTerms(tx, actor, dealId, input.terms);
+  }
   await checkOpen(tx, d);
   checkSave(rows, input);
   const power = await termsPower(tx, actor, d.companyId);
@@ -354,9 +394,12 @@ export async function setDealItems(
   if (snap) await holdSnapshot(tx, d.companyId, snap);
   const next = priced(rows, input, snap);
   const changes = changesOf(rows, next);
-  if (changes.length === 0) return null;
+  if (changes.length === 0) {
+    return input.terms ? setDealTerms(tx, actor, dealId, input.terms) : null;
+  }
   const sum = sumOfItems(next);
-  const terms = termsAfterItems(d, sumOfItems(rows), sum, next.length > 0, power);
+  const terms = nextTerms(d, sumOfItems(rows), sum, next.length > 0, power, input.terms);
+  const changedTerms = termChanges(termsOf(d), terms);
   const total = saleValue(sum, terms);
   if (!Number.isSafeInteger(sum) || Math.max(sum, total) > DEAL_VALUE_MAX) {
     throw refused('value_too_high');
@@ -384,7 +427,7 @@ export async function setDealItems(
       products: changes.slice(0, HISTORY_ITEMS),
       ...(changes.length > HISTORY_ITEMS ? { more: changes.length - HISTORY_ITEMS } : {}),
       valueCents: { from: d.valueCents, to: valueCents },
-      ...(next.length ? {} : { terms: termChanges(termsOf(d), terms) }),
+      ...(Object.keys(changedTerms).length ? { terms: changedTerms } : {}),
     },
   });
   return { agencyId: d.agencyId, companyId: d.companyId, dealId, contactId: d.contactId };

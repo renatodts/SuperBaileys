@@ -1,4 +1,5 @@
 verified_sha: 667c3263bbf80e3cbe8d2f8636bef14b41672f25
+fix_pass_sha: 18909ed03225dc02795d1dd31ecd963ba060a5cb
 
 # Review: bots and AI fill the owner, the close date and the deal fields
 
@@ -6,7 +7,7 @@ verified_sha: 667c3263bbf80e3cbe8d2f8636bef14b41672f25
 problems were confirmed by a probe: one breaks the reply to Q6, one loses a write that criterion 13 keeps, one leaves part of criterion 12 undone.
 
 How it was checked: the whole diff after 011c0d1 read against the request, the plan's criteria, `## Must never` and `## Answers`, and AD-072,
-AD-073, AD-082 and AD-105; four throwaway tests on the real Postgres, in a copy of the repository outside it. The screens were judged by
+AD-073, AD-082 and AD-105 (now AD-106); four throwaway tests on the real Postgres, in a copy of the repository outside it. The screens were judged by
 their code only, never opened. The project's own suites and `pnpm e2e` were not run.
 
 ## Findings
@@ -24,7 +25,7 @@ fields, never their values". `filledText` (`packages/db/src/bot-deal-data.ts`) w
 
 ### 2. A waiting write of data alone is lost when a person moves the deal to another funnel (medium)
 
-Criterion 13 drops the write only when a person changed one of *these data*, and the code itself says "data alone do not care where the deal is
+Criterion 13 drops the write only when a person changed one of _these data_, and the code itself says "data alone do not care where the deal is
 by now". But `moveDeal` (`packages/db/src/ai-crm.ts`) looks for the deal's present stage inside the funnel kept from the dry run
 (`w.pipelineId`), does not find it and answers an error. By the code, a funnel deleted after the move ends the same way (`noFunnel`).
 It needs "Simulate attendant" and two funnels. The internal note tells the team that `mover_negocio` was not applied, but the customer was already answered.

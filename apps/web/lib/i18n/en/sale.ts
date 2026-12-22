@@ -37,7 +37,6 @@ export const sale = {
   received: 'Money already received',
   sum: 'Products',
   sumInStore: 'Products, at the price of the store',
-  terms: 'Discount, shipping and payment',
   discountHint: 'Up to {max} ({percent}%).',
   shippingHint: 'Leave it blank for the customer to choose it in the store. 0 is free shipping.',
   freeShipping: 'Free',
@@ -56,8 +55,8 @@ export const sale = {
   productsOfOtherStore:
     '{name} was picked from the previous store. Take it out and pick the products again.',
   // before winning
-  winTitle: 'Check before winning',
-  winAnyway: 'Win anyway',
+  winTitle: 'Check before closing',
+  winAnyway: 'Close anyway',
   goBack: 'Go back',
   winPrice: '{name}: {from} here and {to} in the store, which charges its own price.',
   winGone: '{name} is no longer in the store.',
@@ -74,8 +73,6 @@ export const sale = {
     'Money was marked as received: if the sale does not go on, somebody must return it.',
   closeOrdered: 'The order is paid and stays in the store: canceling it is done there.',
   // the store section of the deal
-  section: 'Store',
-  sending: 'Sending the sale to the store…',
   sendingLost: 'Telling the store that the sale was canceled…',
   waiting: 'The store does not know the latest change yet. {reason} Next try on {time}.',
   givenUp: 'The store does not know the latest change, after 3 days of tries. {reason}',
@@ -83,7 +80,7 @@ export const sale = {
   lastAnswer: 'Last answer of the store, on {time}:',
   tryAgain: 'Try again',
   notSentBefore:
-    'This deal was won before the sending was turned on. To send it to the store, reopen it and win it again.',
+    'This sale was closed before the sending was turned on. To send it to the store, reopen it and close it again.',
   couldntLoad: "Couldn't load the state of the sale in the store.",
   couldntRefresh: "Couldn't read the sale in the store now. {reason}",
   asOf: 'State of {time}.',

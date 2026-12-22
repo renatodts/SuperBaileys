@@ -74,14 +74,6 @@ const cents = z.number().int().min(0).max(99_999_999_999);
 export const pickedItems = z
   .array(z.object({ variantId, quantity, seenPriceCents: cents.optional() }).strict())
   .max(1000);
-const itemsBody = z
-  .object({
-    base: z.array(z.object({ variantId, quantity, priceCents: cents }).strict()).max(1000),
-    items: pickedItems,
-    refresh: z.boolean().optional(),
-  })
-  .strict();
-
 const rulesBody = z
   .object({
     agentDiscountPercent: z.number(),
@@ -107,6 +99,14 @@ export const terms = z
   })
   .strict();
 const termsBody = z.object({ base: terms, terms }).strict();
+const itemsBody = z
+  .object({
+    base: z.array(z.object({ variantId, quantity, priceCents: cents }).strict()).max(1000),
+    items: pickedItems,
+    refresh: z.boolean().optional(),
+    terms: termsBody.optional(),
+  })
+  .strict();
 
 export function registerStoreRoutes(app: FastifyInstance, c: StoreRouteContext): void {
   const { authed, scoped, idParam, cipher, redis } = c;
