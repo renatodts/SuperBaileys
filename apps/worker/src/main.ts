@@ -12,9 +12,11 @@ import {
   HTTP_CIPHER_INFO,
   MCP_CIPHER_INFO,
   SETTINGS_CIPHER_INFO,
+  STORE_CIPHER_INFO,
   waitForDatabase,
 } from '@superbaileys/db';
 import { createS3, type MediaStore, s3MediaStore } from '@superbaileys/shared';
+import { parseSimHosts } from '@superbaileys/store';
 import { Redis } from 'ioredis';
 import { createBotAiClient, startBotAiWorker, webOptions, webTools } from './bot-ai.js';
 import { startBotHooksWorker } from './bot-hooks.js';
@@ -22,6 +24,7 @@ import { startBotHttpWorker } from './bot-http.js';
 import { mcpTurnOptions } from './bot-mcp.js';
 import { createAudioToMp3 } from './ffmpeg.js';
 import { startInboxDistributeWorker } from './inbox-distribute.js';
+import { startStoreSendWorker } from './store-send.js';
 import { startSystemWorker } from './system.js';
 import { startTagSimilarWorker } from './tag-similar.js';
 import { createTranscribeClient, startTranscribeWorker, TranscribeRetry } from './transcribe.js';
@@ -161,6 +164,28 @@ runMain(logger, async () => {
     if (r.assigned || r.returned) logger.info({ queue: distributeWorker.name, ...r }, 'processed');
   });
 
+  // Won deals to the companies' stores (70-store-sale-link): store ids, codes and counts only.
+  const storeWorker = await startStoreSendWorker(db.db, {
+    redis,
+    realtime: redisRealtime(redis),
+    cipher: createSecretCipher(config.APP_SECRET, STORE_CIPHER_INFO),
+    store: { mode: config.STORE_MODE, simHosts: parseSimHosts(config.STORE_SIM_HOSTS) },
+    onHold: (storeId, code) => logger.warn({ storeId, reason: code }, 'store has to wait'),
+    onError: (storeId, err) =>
+      logger.warn({ storeId, code: errorCode(err) }, 'sending to a store failed'),
+  });
+  storeWorker.on('failed', (job, err) =>
+    logger.warn(
+      { queue: storeWorker.name, jobId: job?.id, err: err?.name, code: errorCode(err) },
+      'job failed',
+    ),
+  );
+  storeWorker.on('completed', (_job, r) => {
+    if (r.sent || r.refused || r.failed) {
+      logger.info({ queue: storeWorker.name, ...r }, 'processed');
+    }
+  });
+
   // Tags that look alike (64-tag-suggestions): counts and company ids only.
   const similarWorker = await startTagSimilarWorker(db.db, {
     redis,
@@ -238,6 +263,7 @@ runMain(logger, async () => {
         hooksWorker,
         distributeWorker,
         similarWorker,
+        storeWorker,
         transcribeWorker,
       ].map((w) => w.close()),
     );

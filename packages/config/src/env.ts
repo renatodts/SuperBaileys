@@ -44,6 +44,13 @@ export const s3Schema = z.object({
   S3_SECRET_KEY: z.string().min(1),
 });
 
+const storeSchema = z.object({
+  /** Which stores this install talks to: a `test` one only to test stores (69-store-products, AD-088). */
+  STORE_MODE: z.enum(['production', 'test']).default('production'),
+  /** Hosts of simulated stores, reached inside the network and by http. Only with STORE_MODE=test. */
+  STORE_SIM_HOSTS: z.string().max(2000).default(''),
+});
+
 /** Received files above this are not downloaded (04-inbox-media criterion 4). */
 const mediaMaxMb = z.coerce.number().int().positive().max(2048).default(64);
 
@@ -73,10 +80,7 @@ export const apiSchema = baseSchema.extend({
     .toLowerCase()
     .regex(/^$|^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)
     .default(''),
-  /** Which stores companies may connect: a `test` install only test stores (69-store-products, AD-088). */
-  STORE_MODE: z.enum(['production', 'test']).default('production'),
-  /** Hosts of simulated stores, reached inside the network and by http. Only with STORE_MODE=test. */
-  STORE_SIM_HOSTS: z.string().max(2000).default(''),
+  ...storeSchema.shape,
 });
 
 export const workerSchema = baseSchema.extend({
@@ -91,6 +95,8 @@ export const workerSchema = baseSchema.extend({
   /** Same meaning and defaults as the api's: the `bot-ai` job calls the providers (16-ai-step). */
   AI_PRIVATE_HOSTS: z.string().max(2000).default(''),
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(60_000),
+  /** The same values as the api's: this process sends the won deals (70-store-sale-link). */
+  ...storeSchema.shape,
 });
 
 export const gatewaySchema = baseSchema.extend({

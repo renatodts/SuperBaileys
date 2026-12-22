@@ -100,6 +100,11 @@ describe('loadConfig in production (criterion 6)', () => {
       '127.0.0.1',
     );
     expect(loadConfig(apiSchema, prodEnv).STORE_MODE).toBe('production');
+    // the worker sends the won deals: the same rule (70-store-sale-link)
+    expect(loadConfig(workerSchema, prodEnv).STORE_MODE).toBe('production');
+    expect(configErrorOf(() => loadConfig(workerSchema, sims)).variables).toEqual([
+      'STORE_SIM_HOSTS',
+    ]);
   });
 
   it('rejects a Redis URL with no password', () => {

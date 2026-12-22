@@ -4,9 +4,23 @@ import { and, asc, eq } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { Tx } from './client.js';
 import { assertMember } from './contacts.js';
+import {
+  assertNotOrdered,
+  assertUnlocked,
+  currentSale,
+  type DealTerms,
+  itemsSum,
+  saleValue,
+  sumOfItems,
+  type TermsPower,
+  termChanges,
+  termsAfterItems,
+  termsOf,
+  termsPower,
+} from './deal-terms.js';
 import { type Actor, InboxError } from './inbox.js';
 import type { DealChanged } from './pipelines.js';
-import { dealItems, deals, stores } from './schema.js';
+import { dealItems, dealSales, deals, stores } from './schema.js';
 import { activeStore, type StoreToRead } from './stores.js';
 import type { AuthCipher } from './wa-crypto.js';
 
@@ -31,6 +45,15 @@ export interface DealProducts {
   /** The company's store when it is on. */
   store: { name: string | null } | null;
   items: DealProduct[];
+  /** What the store charges for these products, while it is known and not what they say here. */
+  storeCents: number | null;
+  /** 70-store-sale-link: discount, shipping, received, and what this person may do to them. */
+  terms: DealTerms;
+  can: TermsPower;
+  /** Won deals are sent to the store. */
+  sending: boolean;
+  /** The store was told about this deal, so its section shows. */
+  hasSale: boolean;
 }
 
 export interface DealItemsInput {
@@ -72,16 +95,26 @@ const itemRows = (tx: Tx, dealId: string) =>
 
 export async function dealProducts(
   tx: Tx,
-  companyId: string,
-  dealId: string,
+  actor: Actor,
+  deal: { id: string; companyId: string; status: 'open' | 'won' | 'lost' } & DealTerms,
 ): Promise<DealProducts> {
+  const { id: dealId, companyId } = deal;
   const [store] = await tx
-    .select({ name: stores.storeName })
+    .select({ name: stores.storeName, sending: stores.sending })
     .from(stores)
     .where(and(eq(stores.companyId, companyId), eq(stores.active, true)));
+  const sale = await currentSale(tx, dealId);
+  const rows = await itemRows(tx, dealId);
+  const sum = itemsSum(deal, rows, sale);
   return {
-    store: store ?? null,
-    items: (await itemRows(tx, dealId)).map((r) => ({
+    store: store ? { name: store.name } : null,
+    storeCents: sum === sumOfItems(rows) ? null : sum,
+    terms: termsOf(deal),
+    can: await termsPower(tx, actor, companyId),
+    sending: store?.sending ?? false,
+    // one that was lost before it ever left was never a sale of the store
+    hasSale: !!sale && (sale.won || sale.triedAt !== null),
+    items: rows.map((r) => ({
       variantId: r.variantId,
       name: r.name,
       variant: r.variant,
@@ -129,8 +162,19 @@ const takesPrice = (
 
 const byVariant = (rows: ItemRow[]) => new Map(rows.map((r) => [r.variantId, r]));
 
-function checkSave(status: string, rows: ItemRow[], input: DealItemsInput): void {
-  if (status !== 'open') throw new InboxError(409, 'deal_closed');
+/**
+ * Products change on an open deal, and on a won one the store was told about, which hears of it,
+ * until its order is paid (70-store-sale-link criterion 7a).
+ */
+async function checkOpen(tx: Tx, d: typeof deals.$inferSelect): Promise<void> {
+  if (d.status === 'open') return;
+  if (d.status !== 'won' || !(await currentSale(tx, d.id))) {
+    throw new InboxError(409, 'deal_closed');
+  }
+  await assertNotOrdered(tx, d.id);
+}
+
+function checkSave(rows: ItemRow[], input: DealItemsInput): void {
   const now = byVariant(rows);
   const same =
     input.base.length === rows.length &&
@@ -160,7 +204,9 @@ export async function prepareDealItems(
   if (!d) throw new InboxError(404, 'not_found');
   assertMember(actor, d.companyId);
   const rows = await itemRows(tx, dealId);
-  checkSave(d.status, rows, input);
+  await checkOpen(tx, d);
+  checkSave(rows, input);
+  assertUnlocked(d, await termsPower(tx, actor, d.companyId));
   const now = byVariant(rows);
   if (!input.items.some((i) => takesPrice(now.get(i.variantId), i, input.refresh ?? false))) {
     return null;
@@ -265,7 +311,10 @@ export async function setDealItems(
   if (!d) throw new InboxError(404, 'not_found');
   assertMember(actor, d.companyId);
   const rows = await itemRows(tx, dealId);
-  checkSave(d.status, rows, input);
+  await checkOpen(tx, d);
+  checkSave(rows, input);
+  const power = await termsPower(tx, actor, d.companyId);
+  assertUnlocked(d, power);
   if (snap) {
     // a slow read may land on a store that was edited or turned off meanwhile (criterion 5)
     const [store] = await tx
@@ -279,16 +328,25 @@ export async function setDealItems(
   const next = priced(rows, input, snap);
   const changes = changesOf(rows, next);
   if (changes.length === 0) return null;
-  const total = next.reduce((sum, n) => sum + n.priceCents * n.quantity, 0);
-  if (!Number.isSafeInteger(total) || total > DEAL_VALUE_MAX) throw refused('value_too_high');
+  const sum = sumOfItems(next);
+  const terms = termsAfterItems(d, sumOfItems(rows), sum, next.length > 0, power);
+  const total = saleValue(sum, terms);
+  if (!Number.isSafeInteger(sum) || Math.max(sum, total) > DEAL_VALUE_MAX) {
+    throw refused('value_too_high');
+  }
   const valueCents = next.length ? total : null;
+  // the store's sum was of the products before
+  await tx.update(dealSales).set({ itemsCents: null }).where(eq(dealSales.dealId, dealId));
   await tx.delete(dealItems).where(eq(dealItems.dealId, dealId));
   if (next.length) {
     await tx
       .insert(dealItems)
       .values(next.map((n) => ({ ...n, agencyId: d.agencyId, companyId: d.companyId, dealId })));
   }
-  await tx.update(deals).set({ valueCents, updatedAt: new Date() }).where(eq(deals.id, dealId));
+  await tx
+    .update(deals)
+    .set({ ...terms, valueCents, updatedAt: new Date() })
+    .where(eq(deals.id, dealId));
   await audit(tx, actor, {
     agencyId: d.agencyId,
     companyId: d.companyId,
@@ -299,6 +357,7 @@ export async function setDealItems(
       products: changes.slice(0, HISTORY_ITEMS),
       ...(changes.length > HISTORY_ITEMS ? { more: changes.length - HISTORY_ITEMS } : {}),
       valueCents: { from: d.valueCents, to: valueCents },
+      ...(next.length ? {} : { terms: termChanges(termsOf(d), terms) }),
     },
   });
   return { agencyId: d.agencyId, companyId: d.companyId, dealId, contactId: d.contactId };
