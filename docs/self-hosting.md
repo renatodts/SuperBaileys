@@ -419,9 +419,12 @@ take the whole panel down on each deploy.
   wa-gateway. The app uuids are in `ci.yml`. GitHub settings: variable `DEVOPS_URL` (the
   panel's base URL), secret `DEVOPS_TOKEN` in each of the environments `development` and
   `production`, never at repository level, where every job could read it. Without them a dev deploy is skipped with a warning and a version fails.
-  The environment `production` must allow deployments from tags `v*` only.
-- The token (Coolify: Keys & Tokens, API Tokens): permissions `read`, `deploy` and `write` only, limited
-  to the four resources `superbaileys-api`, `superbaileys-web`, `superbaileys-worker` and
+  Two GitHub rules keep the tokens away from an unmerged branch, whose workflow file anyone with write
+  access can edit: the environment `development` must allow deployments from the branch `main` only, and
+  `production` from tags `v*` only.
+- The tokens (Coolify: Keys & Tokens, API Tokens), one per environment and never shared, so a leaked dev
+  token cannot touch production: permissions `read`, `deploy` and `write` only, each limited
+  to its own four resources, in production `superbaileys-api`, `superbaileys-web`, `superbaileys-worker` and
   `superbaileys-wa-gateway` (uuids in `ci.yml`; never the infra app `superbaileys`). Without `read` a deploy stops after the api.
 - Commit pinning: before queueing an app the script sets its Git Commit SHA to the tested commit
   (the api first; the other three only after the api finished at it), so Coolify checks out exactly that
