@@ -38,6 +38,7 @@ import {
   loadTurn,
   type Prepared,
 } from './bot-ai.js';
+import { dealDataSpec } from './bot-deal-data.js';
 import type { Db, Tx } from './client.js';
 import { hideSaleLinks } from './deal-sales.js';
 import { companyFunnels } from './pipelines.js';
@@ -156,6 +157,14 @@ export async function fillRequest(
           .limit(20)
       : [];
   const names = o.step.stage?.from === 'ai' ? (place?.funnel.stages ?? []).map((s) => s.name) : [];
+  const { owner, closeOn, fields } = o.step;
+  const data = await dealDataSpec(tx, o.aiAgent.companyId, {
+    owner: owner?.from === 'ai' ? owner : undefined,
+    closeOn: closeOn?.from === 'ai' ? closeOn : undefined,
+    fields: (fields ?? []).flatMap((f) =>
+      f.fill.from === 'ai' ? [{ key: f.key, about: f.fill.about }] : [],
+    ),
+  });
   return {
     conn: o.conn,
     connectionId: o.aiAgent.connectionId,
@@ -171,7 +180,7 @@ export async function fillRequest(
       // only a title the AI writes can repeat one
       o.step.title.from === 'ai' ? open.map((d) => d.title) : [],
     ),
-    tools: [dealTool(o.step, names)],
+    tools: [dealTool(o.step, names, data)],
   };
 }
 

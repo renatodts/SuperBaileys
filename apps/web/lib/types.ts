@@ -149,6 +149,10 @@ export interface TimelineItem {
     stage?: string;
     pipeline?: string;
     valueCents?: number;
+    /** 86-bot-deal-fields: what it was born with; fields by name */
+    owner?: string;
+    closeOn?: string;
+    fields?: string[];
     skipped?: string;
     notes?: string[];
   } | null;

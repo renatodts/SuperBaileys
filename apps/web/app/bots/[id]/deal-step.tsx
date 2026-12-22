@@ -1,10 +1,13 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import type { DealFill, DealStep, Step } from '../../../lib/bots';
+import type { FieldDef } from '../../../lib/crm';
 import { blankFill, dealFunnel, dealUsesAi, withFunnel, withStage } from '../../../lib/deal-step';
 import type { Translate } from '../../../lib/i18n';
 import type { Funnel } from '../../../lib/sales';
+import { STORED } from '../../../lib/server-text';
 import { useT } from '../../i18n';
 import { StageOptions } from '../../sales/funnels';
 import { Hint } from '../../ui';
@@ -52,15 +55,87 @@ function FillInput({
   );
 }
 
+/** One deal field of the block: a choice of its list, a text, or left to the AI. */
+function DealFieldFill({
+  def,
+  fieldKey,
+  loaded,
+  fill,
+  onChange,
+  onRemove,
+}: {
+  def: FieldDef | undefined;
+  fieldKey: string;
+  loaded: boolean;
+  fill: DealFill;
+  onChange: (f: DealFill) => void;
+  onRemove: () => void;
+}) {
+  const tr = useT();
+  const field = def?.label ?? (loaded ? tr('flow.dealFieldGone') : fieldKey);
+  // a yes or no is stored as these two words in any language
+  const options = !def ? [] : def.type === 'boolean' ? [STORED.yes, STORED.no] : def.options;
+  const text = fill.from === 'text' ? fill.text : '';
+  // typing a text that happens to be a choice does not swap the input under the person
+  const [typing, setTyping] = useState(text !== '' && !options.includes(text));
+  const written = typing || options.length === 0;
+  const way = fill.from === 'ai' ? '$ai' : written ? '$text' : text ? `=${text}` : '';
+  function pick(v: string) {
+    setTyping(v === '$text');
+    onChange(v.startsWith('=') ? { from: 'text', text: v.slice(1) } : blankFill(v.slice(1)));
+  }
+  return (
+    <>
+      <div className="deal-field">
+        <label>
+          {field}
+          <select value={way} onChange={(e) => pick(e.target.value)}>
+            {way === '' && <option value="">{tr('flow.choose')}</option>}
+            {options.map((o) => (
+              <option key={o} value={`=${o}`}>
+                {o}
+              </option>
+            ))}
+            <option value="$text">{writtenText(tr)}</option>
+            <option value="$ai">{byAi(tr)}</option>
+          </select>
+        </label>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={tr('flow.dealFieldRemove', { field })}
+          onClick={onRemove}
+        >
+          ×
+        </button>
+      </div>
+      {(way === '$text' || way === '$ai') && (
+        <FillInput
+          id={`deal-field-${fieldKey}-help`}
+          name={tr('flow.dealFieldValue', { field })}
+          fill={fill}
+          placeholder=""
+          onChange={onChange}
+        />
+      )}
+    </>
+  );
+}
+
 /** "Negócio" (57-flow-deal-step criterion 2), without its "Vai para" field. */
 export function DealStepFields({
   step,
   funnels,
+  people,
+  dealFields,
   aiAgents,
   onChange,
 }: {
   step: DealStep;
   funnels: Funnel[];
+  /** Who may own a deal and the company's deal fields; null = not read. */
+  people: Choice[] | null;
+  dealFields: FieldDef[] | null;
   aiAgents: Choice[];
   onChange: (s: Step) => void;
 }) {
@@ -75,6 +150,24 @@ export function DealStepFields({
   const shown = known
     ? funnels.filter((p) => p.id === pipelineId)
     : funnels.filter((p) => p.isDefault || !several);
+  const { owner, closeOn } = step;
+  const fields = step.fields ?? [];
+  const free = (dealFields ?? []).filter((d) => !fields.some((f) => f.key === d.key));
+  const setFields = (list: NonNullable<DealStep['fields']>) => {
+    const { fields: _old, ...rest } = step;
+    onChange(list.length > 0 ? { ...rest, fields: list } : rest);
+  };
+  function setOwner(v: string) {
+    const { owner: _old, ...rest } = step;
+    if (!v) onChange(rest);
+    else if (v.startsWith('$')) onChange({ ...rest, owner: blankFill(v.slice(1)) });
+    else onChange({ ...rest, owner: { from: 'user', id: v } });
+  }
+  function setCloseOn(v: string) {
+    const { closeOn: _old, ...rest } = step;
+    if (!v) onChange(rest);
+    else onChange({ ...rest, closeOn: v === 'days' ? { from: 'days', days: 7 } : blankFill(v) });
+  }
   const setStage = (v: string) => onChange(withStage(step, v, funnels));
   function setValue(v: string) {
     const { value: _old, ...rest } = step;
@@ -161,6 +254,98 @@ export function DealStepFields({
           placeholder={tr('flow.stage2')}
           onChange={(s) => onChange({ ...step, stage: s })}
         />
+      )}
+      <label>
+        {tr('flow.dealOwner')}
+        <select
+          value={!owner ? '' : owner.from === 'user' ? owner.id : `$${owner.from}`}
+          onChange={(e) => setOwner(e.target.value)}
+        >
+          <option value="">{tr('flow.dealNobody')}</option>
+          {owner?.from === 'user' && !people?.some((p) => p.id === owner.id) && (
+            <option value={owner.id}>
+              {people ? tr('flow.dealPersonGone') : tr('flow.dealChosenPerson')}
+            </option>
+          )}
+          {(people ?? []).map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+          <option value="$text">{writtenText(tr)}</option>
+          <option value="$ai">{byAi(tr)}</option>
+        </select>
+      </label>
+      {owner && owner.from !== 'user' && (
+        <FillInput
+          id="deal-owner-help"
+          name={tr('flow.dealOwnerName')}
+          fill={owner}
+          placeholder={tr('flow.dealOwnerExample')}
+          onChange={(o) => onChange({ ...step, owner: o })}
+        />
+      )}
+      <label>
+        {tr('flow.dealCloseOn')}
+        <select value={closeOn?.from ?? ''} onChange={(e) => setCloseOn(e.target.value)}>
+          <option value="">{tr('flow.dealNoDate')}</option>
+          <option value="days">{tr('flow.dealInDays')}</option>
+          <option value="text">{writtenText(tr)}</option>
+          <option value="ai">{byAi(tr)}</option>
+        </select>
+      </label>
+      {closeOn?.from === 'days' && (
+        <label>
+          {tr('flow.dealDays')}
+          <input
+            type="number"
+            min={0}
+            max={3650}
+            value={closeOn.days}
+            onChange={(e) =>
+              onChange({ ...step, closeOn: { from: 'days', days: Number(e.target.value) } })
+            }
+          />
+        </label>
+      )}
+      {closeOn && closeOn.from !== 'days' && (
+        <FillInput
+          id="deal-close-on-help"
+          name={tr('flow.dealDate')}
+          fill={closeOn}
+          placeholder={tr('flow.dealDateExample')}
+          onChange={(d) => onChange({ ...step, closeOn: d })}
+        />
+      )}
+      {fields.map((f, i) => (
+        <DealFieldFill
+          // the list decides how a value is shown: read again when it arrives
+          key={`${f.key} ${dealFields !== null}`}
+          fieldKey={f.key}
+          def={dealFields?.find((d) => d.key === f.key)}
+          loaded={dealFields !== null}
+          fill={f.fill}
+          onChange={(fill) => setFields(fields.map((x, k) => (k === i ? { ...x, fill } : x)))}
+          onRemove={() => setFields(fields.filter((_, k) => k !== i))}
+        />
+      ))}
+      {free.length > 0 && fields.length < 50 && (
+        <label>
+          {tr('flow.dealFieldAdd')}
+          <select
+            value=""
+            onChange={(e) =>
+              setFields([...fields, { key: e.target.value, fill: blankFill('text') }])
+            }
+          >
+            <option value="">{tr('flow.choose')}</option>
+            {free.map((d) => (
+              <option key={d.key} value={d.key}>
+                {d.label}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
       {dealUsesAi(step) &&
         (aiAgents.length === 0 ? (

@@ -23,6 +23,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { type AuditActor, audit } from './accounts.js';
 import type { AiActor } from './ai.js';
 import { readHidden } from './ai-mcp.js';
+import { dealDataSpec, picksOf, realPicks } from './bot-deal-data.js';
 import type { Tx } from './client.js';
 import { InboxError } from './inbox.js';
 import { knowledgeTitles } from './knowledge.js';
@@ -174,7 +175,17 @@ export function offeredTools(
 export interface AgentCrm {
   fields: string[];
   tags: string[];
+  /** `$owner`, `$closeOn` or a key of `deal_fields` (86-bot-deal-fields door 2). */
+  dealFields: string[];
 }
+/** The stored or sent picks; those from before 86-bot-deal-fields have no `dealFields`. */
+export type AgentCrmIn = Omit<AgentCrm, 'dealFields'> & { dealFields?: string[] | undefined };
+
+export const agentCrmOf = (crm: Partial<AgentCrmIn> | null | undefined): AgentCrm => ({
+  fields: crm?.fields ?? [],
+  tags: crm?.tags ?? [],
+  dealFields: crm?.dealFields ?? [],
+});
 
 export interface AgentToolsInput {
   tools: string[];
@@ -222,6 +233,13 @@ export async function checkAgentTools(
       .where(and(eq(tags.companyId, companyId), inArray(tags.id, tagIds)));
     if (rows.length !== tagIds.length) throw new InboxError(400, 'invalid_crm');
   }
+  const picks = input.crm.dealFields;
+  if (new Set(picks).size !== picks.length || picks.length > 200) {
+    throw new InboxError(400, 'invalid_crm');
+  }
+  if ((await realPicks(tx, companyId, picks)).length !== picks.length) {
+    throw new InboxError(400, 'invalid_crm');
+  }
   const ids = input.skillIds;
   if (ids.length > SKILLS_PER_AGENT || new Set(ids).size !== ids.length) {
     throw new InboxError(400, 'invalid_skills');
@@ -252,9 +270,9 @@ export async function checkAgentTools(
 export async function livePicks(
   tx: Tx,
   companyId: string,
-  wanted: { fields: string[]; tags: string[] },
-  stored: { fields: string[]; tags: string[] },
-): Promise<{ fields: string[]; tags: string[] }> {
+  wanted: AgentCrm,
+  stored: AgentCrm,
+): Promise<AgentCrm> {
   const keys = stored.fields.filter((k) => k !== NAME_FIELD);
   const liveKeys = new Set(
     keys.length > 0
@@ -279,9 +297,12 @@ export async function livePicks(
   );
   const staleKeys = new Set(stored.fields.filter((k) => k !== NAME_FIELD && !liveKeys.has(k)));
   const staleTags = new Set(stored.tags.filter((t) => !liveTags.has(t)));
+  const livePicked = await realPicks(tx, companyId, stored.dealFields);
+  const stalePicks = new Set(stored.dealFields.filter((k) => !livePicked.includes(k)));
   return {
     fields: wanted.fields.filter((k) => !staleKeys.has(k)),
     tags: wanted.tags.filter((t) => !staleTags.has(t)),
+    dealFields: wanted.dealFields.filter((k) => !stalePicks.has(k)),
   };
 }
 
@@ -375,7 +396,7 @@ export async function toolSetup(
   companyId: string,
   ticked: readonly string[],
   ticks: LoadedSkill[],
-  options: { contactAutofillOff?: boolean } = {},
+  options: { contactAutofillOff?: boolean; dealFields?: readonly string[] } = {},
 ) {
   const settings = await readAiSettings(tx);
   const [co] = await tx
@@ -400,16 +421,18 @@ export async function toolSetup(
   // a global skill the agency hid is not offered; its tick stays (35-mcp-servers criterion 25)
   const skills = ticks.filter((sk) => !sk.globalId || !hidden?.skill.has(sk.globalId));
   if (skills.length > 0) offered.push(SKILL_TOOL);
-  const funnels = offered.some((t) => DEAL_TOOLS.includes(t as ToolId))
-    ? await companyFunnels(tx, companyId)
-    : [];
+  const deals = offered.some((t) => DEAL_TOOLS.includes(t as ToolId));
+  const funnels = deals ? await companyFunnels(tx, companyId) : [];
+  const dealData = deals
+    ? await dealDataSpec(tx, companyId, picksOf(options.dealFields ?? []))
+    : undefined;
   const specs: AiToolSpec[] = offered.map((t) =>
     t === SKILL_TOOL
       ? skillToolSpec(skills.map((sk) => sk.name))
       : t === KNOWLEDGE_TOOL
         ? knowledgeToolSpec(titles)
         : DEAL_TOOLS.includes(t as ToolId)
-          ? dealToolSpec(t as ToolId, funnels)
+          ? dealToolSpec(t as ToolId, funnels, dealData)
           : toolSpec(t as ToolId),
   );
   return { settings, offered, skills, specs, timeZone: co?.timezone ?? 'America/Sao_Paulo' };

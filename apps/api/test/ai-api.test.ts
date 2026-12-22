@@ -1063,10 +1063,48 @@ describe('18-ai-tools S2: CRM choices and "Testar" never writes', () => {
       crm: { fields: ['email', 'nome'], tags: [ids.tag] },
     });
     expect(ok.statusCode).toBe(200);
-    expect(ok.json().crm).toEqual({ fields: ['email', 'nome'], tags: [ids.tag] });
+    // nothing of a deal is picked by default (86-bot-deal-fields criterion 8)
+    expect(ok.json().crm).toEqual({
+      fields: ['email', 'nome'],
+      tags: [ids.tag],
+      dealFields: [],
+    });
+    await withSystem(owner.db, async (tx) => {
+      const [x, o] = await Promise.all(
+        [id.x, id.other].map((c) =>
+          tx.select().from(schema.companies).where(eq(schema.companies.id, c)),
+        ),
+      );
+      await tx.insert(schema.dealFields).values([
+        {
+          agencyId: x?.[0]?.agencyId as string,
+          companyId: id.x,
+          key: 'cep',
+          label: 'CEP',
+          type: 'text',
+        },
+        {
+          agencyId: o?.[0]?.agencyId as string,
+          companyId: id.other,
+          key: 'alheio',
+          label: 'A',
+          type: 'text',
+        },
+      ]);
+    });
+    const crm = { fields: ['email', 'nome'], tags: [ids.tag] };
+    const dealFields = ['$owner', '$closeOn', 'cep'];
+    const picked = await bruno.patch(`/ai-agents/${agentId}`, { crm: { ...crm, dealFields } });
+    expect(picked.json().crm.dealFields).toEqual(dealFields);
+    // a panel from before the update does not send them, and they stay (9)
+    const older = await bruno.patch(`/ai-agents/${agentId}`, { crm });
+    expect(older.json().crm.dealFields).toEqual(dealFields);
     for (const crm of [
       { fields: ['nao_existe'], tags: [] },
       { fields: [], tags: [ids.otherTag] },
+      { fields: [], tags: [], dealFields: ['alheio'] },
+      { fields: [], tags: [], dealFields: ['$other'] },
+      { fields: [], tags: [], dealFields: ['cep', 'cep'] },
     ]) {
       const bad = await bruno.patch(`/ai-agents/${agentId}`, { crm });
       expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_crm']);

@@ -408,6 +408,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                       temperature: checked.temperature,
                       maxTokens: checked.maxTokens,
                       tools: draft.choice.tools,
+                      dealFields: draft.choice.crm.dealFields,
                       skillIds: draft.choice.skillIds,
                       mcpTools: draft.choice.mcpTools,
                     }

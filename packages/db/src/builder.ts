@@ -34,12 +34,15 @@ import {
 } from './ai.js';
 import { agentMcpPicks, agentMcpView, listMcpServers, readHidden } from './ai-mcp.js';
 import { listSkills } from './ai-skills.js';
-import { agentSkillIds, NAME_FIELD, readAiSettings, toolCatalog } from './ai-tools.js';
+import { agentCrmOf, agentSkillIds, NAME_FIELD, readAiSettings, toolCatalog } from './ai-tools.js';
 import { type AgentPatch, createAgent, deleteAgent, updateAgent } from './bot-agents.js';
+import { realPicks } from './bot-deal-data.js';
 import type { Tx } from './client.js';
+import { dealFieldRows } from './deals.js';
+import { optionsOf } from './field-values.js';
 import type { FlowLayout } from './flow-layout.js';
 import { type HttpCredentialKind, listHttpCredentials } from './http-credentials.js';
-import { InboxError } from './inbox.js';
+import { InboxError, listCompanyAssignees } from './inbox.js';
 import { companyFunnels } from './pipelines.js';
 import {
   aiAgents,
@@ -105,7 +108,7 @@ async function agentSettings(tx: Tx, r: AgentRow): Promise<AgentSettings> {
     temperature: r.temperature === null ? null : Number(r.temperature),
     maxTokens: r.maxTokens,
     tools: r.tools,
-    crm: { fields: r.crm?.fields ?? [], tags: r.crm?.tags ?? [] },
+    crm: agentCrmOf(r.crm),
     skillIds: await agentSkillIds(tx, r.id),
     mcpTools: await agentMcpPicks(tx, r.id),
   };
@@ -298,6 +301,13 @@ export async function builderCatalog(
       options: Array.isArray(f.options) ? (f.options as string[]) : [],
     })),
     tags: tagRows,
+    dealFields: (await dealFieldRows(tx, companyId)).map((f) => ({
+      key: f.key,
+      label: f.label,
+      type: f.type,
+      options: optionsOf(f),
+    })),
+    people: await listCompanyAssignees(tx, companyId),
     pipelines: funnels.map(({ id, name, isDefault }) => ({ id, name, isDefault })),
     stages: funnels.flatMap((f) =>
       f.stages.map((s) => ({ id: s.id, name: s.name, pipelineId: f.id })),
@@ -690,7 +700,7 @@ const publicItem = ({ kind, id, name, created }: AppliedItem): AppliedItem => ({
 
 // ------------------------------------------------------------------ undo (criteria 21-23)
 
-type DroppedKind = 'skills' | 'fields' | 'tags' | 'mcpTools';
+type DroppedKind = 'skills' | 'dealFields' | 'fields' | 'tags' | 'mcpTools';
 /** What an undo could not bring back to an agent, because it no longer exists. */
 export interface Dropped {
   name: string;
@@ -739,7 +749,13 @@ async function restorable(
     const crm = {
       fields: patch.crm.fields.filter((k) => keys.has(k)),
       tags: patch.crm.tags.filter((t) => ids.has(t)),
+      ...(patch.crm.dealFields
+        ? { dealFields: await realPicks(tx, companyId, patch.crm.dealFields) }
+        : {}),
     };
+    if ((crm.dealFields?.length ?? 0) < (patch.crm.dealFields?.length ?? 0)) {
+      dropped.push('dealFields');
+    }
     if (crm.fields.length < patch.crm.fields.length) dropped.push('fields');
     if (crm.tags.length < patch.crm.tags.length) dropped.push('tags');
     patch.crm = crm;

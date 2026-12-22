@@ -74,6 +74,14 @@ export function simulatedResult(
   const a = t.args;
   if (!a) return tr('server.nothingRun');
   const pipeline = a.funil ? tr('server.inPipeline', { pipeline: a.funil }) : '';
+  const data = [
+    ...(a.responsavel ? [tr('server.dealOwner', { owner: a.responsavel })] : []),
+    ...(a.previsao ? [tr('server.dealCloseOn', { date: a.previsao })] : []),
+    ...Object.entries(a).flatMap(([k, v]) =>
+      k.startsWith('campo_') ? [`${k.slice('campo_'.length)} ${v}`] : [],
+    ),
+  ].join(', ');
+  const filled = data ? tr('server.withDealData', { data }) : '';
   const would = () => {
     switch (t.name) {
       case 'salvar_campo':
@@ -83,13 +91,15 @@ export function simulatedResult(
       case 'remover_etiqueta':
         return tr('server.wouldRemoveTag', { tag: a.etiqueta });
       case 'criar_negocio':
-        return tr('server.wouldCreateDeal', {
+        return `${tr('server.wouldCreateDeal', {
           title: a.titulo,
           value: a.valor ? ` (R$ ${a.valor})` : '',
           pipeline,
-        });
+        })}${filled}`;
       case 'mover_negocio':
-        return tr('server.wouldMoveDeal', { deal: a.negocio, stage: a.etapa, pipeline });
+        return a.etapa
+          ? `${tr('server.wouldMoveDeal', { deal: a.negocio, stage: a.etapa, pipeline })}${filled}`
+          : tr('server.wouldFillDeal', { deal: a.negocio, data });
       case 'sugerir_etiqueta':
         return tr('server.wouldSuggestTag', { tag: a.etiqueta });
       case 'nota_interna':

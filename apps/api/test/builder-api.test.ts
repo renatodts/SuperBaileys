@@ -214,6 +214,11 @@ beforeEach(async () => {
   if (keys.length > 0) await redis.del(keys);
 });
 
+async function turnWith(proposal: object) {
+  script(tool('propor', proposal));
+  return turn();
+}
+
 const proposal = {
   resumo: 'Um bot que vende velas.',
   agentes: [{ alvo: 'novo:v', nome: 'Vendedora', instrucoes: 'Venda velas.' }],
@@ -503,6 +508,52 @@ describe('apply and undo (criteria 16-23)', () => {
     expect((await call('bruno', 'POST', undo)).status).toBe(200);
     const list = await call('mara', 'GET', `/bot-agents?companyId=${id.x}`);
     expect(list.body.items).toEqual([]);
+  });
+
+  it('applies and undoes a flow with deal data only while the worker reads it (86-bot-deal-fields 17)', async () => {
+    const key = 'flow:reads:deal-data';
+    const say = () => redis.set(key, '1', 'EX', 90);
+    const seven = { closeOn: { from: 'days', days: 7 } };
+    const withDeal = (alvo: string, deal: object) => ({
+      resumo: 'Negócio.',
+      fluxos: [
+        {
+          alvo,
+          nome: 'Prazo',
+          inicio: 'd',
+          passos: [
+            { id: 'd', type: 'deal', title: 'Pedido', next: 'fim', ...deal },
+            { id: 'fim', type: 'end' },
+          ],
+        },
+      ],
+    });
+    const apply = (draft: unknown) =>
+      call('mara', 'POST', '/bot-builder/apply', { companyId: id.x, draft });
+    const flows = async () =>
+      (await call('mara', 'GET', `/bot-agents?companyId=${id.x}`)).body.items.length;
+    script(tool('propor', withDeal('novo:p', seven)));
+    const { draft } = await turn();
+    const before = await flows();
+    try {
+      await redis.del(key);
+      expect(await apply(draft)).toMatchObject({ status: 503, body: { error: 'updating' } });
+      expect(await flows()).toBe(before);
+      await say();
+      // the same draft goes in once the worker is there: nothing of the refusal stayed
+      expect((await apply(draft)).status).toBe(200);
+      // a change that takes the deadline out, and its undo, which would bring it back
+      const seen = await turnWith(withDeal('F1', {}));
+      const changed = await apply(seen.draft);
+      expect(changed.status).toBe(200);
+      const undo = `/bot-builder/applies/${changed.body.applyId}/undo`;
+      await redis.del(key);
+      expect(await call('mara', 'POST', undo)).toMatchObject({ status: 503 });
+      await say();
+      expect((await call('mara', 'POST', undo)).status).toBe(200);
+    } finally {
+      await redis.del(key);
+    }
   });
 
   it('refuses a draft that tries to switch a bot on', async () => {

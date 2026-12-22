@@ -127,4 +127,8 @@ export const ai = {
     "The chosen model isn't marked as accepting images, so the agent answers without seeing the photos. <a>Mark it in AI connections</a>",
   thisModelIsntMarkedAdmin:
     "The chosen model isn't marked as accepting images, so the agent answers without seeing the photos. The agency marks the models in the AI connection.",
+  dealData: 'Deal data',
+  searchDealData: 'Search',
+  dealOwner: 'Owner',
+  dealCloseOn: 'Expected close',
 } as const;
