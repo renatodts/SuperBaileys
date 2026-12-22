@@ -23,6 +23,7 @@ export * from './branding.js';
 export * from './builder.js';
 export * from './client.js';
 export * from './contact-merge.js';
+export * from './contact-names.js';
 export * from './contact-photo.js';
 export * from './contacts.js';
 export * from './contacts-csv.js';

@@ -11,6 +11,7 @@ import { createTestDatabase, type TestDatabase } from '@superbaileys/db/testing'
 import {
   enqueueSend,
   type RealtimeEvent,
+  WA_CONTACT_NAMES_QUEUE,
   WA_EVENT_JOB_OPTIONS,
   WA_QUEUES,
   waSendQueueName,
@@ -358,5 +359,33 @@ describe('worker consumers of gateway events', () => {
     await waitFor(async () => seen.includes(job.clientMessageId));
     expect(await send.getJob(job.clientMessageId)).toBeUndefined();
     await events.close();
+  });
+});
+
+describe('names of synced contacts (68-contact-names criterion 8)', () => {
+  it('names the contact and publishes one event with no id or name; a repeat publishes none', async () => {
+    const jid = '5511933334444@s.whatsapp.net';
+    const tenant = { agencyId: number.agencyId, companyId: number.companyId };
+    await owner.db.insert(schema.contacts).values({ ...tenant, jid, phone: '5511933334444' });
+    const q = queue(WA_CONTACT_NAMES_QUEUE);
+    const events = new QueueEvents(q.name, { connection: { url: REDIS_URL }, prefix });
+    await events.waitUntilReady();
+    realtimeEvents.length = 0;
+    const send = async () => {
+      const job = await q.add('wa.contact.names', {
+        type: 'wa.contact.names',
+        ...tenant,
+        numberId: number.id,
+        at: new Date().toISOString(),
+        entries: [{ waId: jid, saved: 'Maria', push: 'Mari' }],
+      });
+      await job.waitUntilFinished(events, 10_000);
+    };
+    await send();
+    await send();
+    await events.close();
+    expect(realtimeEvents).toEqual([{ ...tenant, kind: 'contact' }]);
+    const [c] = await owner.db.select().from(schema.contacts).where(eq(schema.contacts.jid, jid));
+    expect(c?.name).toBe('Maria');
   });
 });

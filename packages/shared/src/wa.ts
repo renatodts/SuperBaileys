@@ -575,6 +575,36 @@ export const waHistoryBatchSchema = z.object({
 });
 export type WaHistoryBatch = z.infer<typeof waHistoryBatchSchema>;
 
+// ---------------------------------------------------------------------------------------------
+// Names of synced contacts (68-contact-names door 3, AD-087).
+
+/** Names and phones WhatsApp knows: own lane, so an address book never delays messages. */
+export const WA_CONTACT_NAMES_QUEUE = 'wa-contact-names';
+/** Most entries one job carries. */
+export const WA_CONTACT_NAMES_PAGE = 200;
+export const WA_CONTACT_NAME_MAX = 120;
+
+const personJid = z.string().regex(/^\d+@(s\.whatsapp\.net|lid)$/);
+const personName = z.string().min(1).max(WA_CONTACT_NAME_MAX);
+
+export const waContactNameSchema = z.object({
+  waId: personJid,
+  /** The same person's id in the other form. */
+  altId: personJid.optional(),
+  /** As saved on the business's phone. */
+  saved: personName.optional(),
+  /** As the person calls themselves on WhatsApp. */
+  push: personName.optional(),
+});
+export type WaContactName = z.infer<typeof waContactNameSchema>;
+
+export const waContactNamesSchema = z.object({
+  type: z.literal('wa.contact.names'),
+  ...tenant,
+  entries: z.array(waContactNameSchema).min(1).max(WA_CONTACT_NAMES_PAGE),
+});
+export type WaContactNames = z.infer<typeof waContactNamesSchema>;
+
 /** Queues one conversation's on-demand request; a waiting or running one is not doubled (criterion 14). */
 export async function enqueueHistoryFetch(
   connection: ConnectionOptions,

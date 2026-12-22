@@ -116,6 +116,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-069 - A number's one flow is chosen on the Numbers page (`PUT /numbers/:id/bot`); the flow's page only shows where it is in use
 - AD-070 - Webhooks that start a flow: one secret address each (hash stored), optional HMAC, `bot-hooks` queue, the webhook's flow serves its run, first contacts off by default and 20 a day per number
 - AD-086 - Automatic replies of WhatsApp Business: only WhatsApp's own stanza mark counts, `payload.automatic`, no rule reads them as a person
+- AD-087 - Names of synced contacts: address book and own names in `wa_contact_names`, fill only what is missing, `customerName` for anything outside the panel
 - AD-061 - Deleting an AI connection: only agents and switched-on transcription settings hold it (409 names them); switched-off settings are cleared; lock order connection then settings
 - AD-062 - Panel controls: `Switch` instead of checkboxes (toolbar mode buttons use `aria-pressed`), `ChipsInput` for lists (separators per field, restricted picks keep ids), `Menu`; company pickers remember the last company per user
 - AD-064 - Manual deal order: `deals.position` double, midpoint moves, renumber under 1e-9, new deals on top, `PATCH {after}` 409 `order_changed`, no audit inside a stage

@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { audit } from './accounts.js';
 import type { Tx } from './client.js';
+import { customerName } from './contact-names.js';
 import { photoVersion } from './contact-photo.js';
 import {
   contactsCsv,
@@ -185,6 +186,8 @@ export async function listContacts(
       companyId: companies.id,
       companyName: companies.name,
       name: contacts.name,
+      savedName: contacts.savedName,
+      pushName: contacts.pushName,
       phone: contacts.phone,
       jid: contacts.jid,
       lid: contacts.lid,
@@ -204,6 +207,7 @@ export async function listContacts(
       id: r.id,
       company: { id: r.companyId, name: r.companyName },
       name: r.name,
+      customerName: customerName(r),
       phone: r.phone,
       onWhatsApp: !!(r.jid || r.lid),
       tags: tags.get(r.id) ?? [],
@@ -264,6 +268,8 @@ export async function getContact(tx: Tx, id: string, actor: Actor) {
     id: c.id,
     company: { id: c.companyId, name: companyName },
     name: c.name,
+    /** The name a text to the customer may say (68-contact-names criterion 9). */
+    customerName: customerName(c),
     phone: c.phone,
     onWhatsApp: !!(c.jid || c.lid),
     /** Changes with the WhatsApp photo; null = none (61-crm-tools criterion 13). */

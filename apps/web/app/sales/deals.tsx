@@ -28,6 +28,13 @@ import { useFunnels } from './funnels';
 export const personLabel = (tr: Translate, c: { name: string | null; phone: string | null }) =>
   c.name?.trim() ? contactName(tr, c.name) : phoneLabel(tr, c.phone);
 
+/**
+ * The title a new deal starts with: the AI reads titles, so never the name saved on the business's
+ * phone (68-contact-names criterion 9).
+ */
+const firstTitle = (tr: Translate, c: PickedContact) =>
+  personLabel(tr, c.customerName === undefined ? c : { name: c.customerName, phone: c.phone });
+
 /** The expected close date, marked in words when it has passed (63-sales-pipelines criterion 9). */
 export function CloseDate({ deal }: { deal: DealItem }) {
   const tr = useT();
@@ -196,7 +203,7 @@ export function ContactDeals({
   onCreated,
   card,
 }: {
-  contact: { id: string; name: string | null; phone: string | null; companyId: string };
+  contact: PickedContact & { companyId: string };
   /** The person at the panel, the owner a new deal starts with. */
   userId: string;
   conversationId?: string;
@@ -274,6 +281,7 @@ export function ContactDeals({
 interface PickedContact {
   id: string;
   name: string | null;
+  customerName?: string | null | undefined;
   phone: string | null;
 }
 
@@ -301,7 +309,7 @@ export function NewDealDialog({
 }) {
   const tr = useT();
   const [picked, setPicked] = useState<PickedContact | null>(contact ?? null);
-  const [title, setTitle] = useState(contact ? personLabel(tr, contact) : '');
+  const [title, setTitle] = useState(contact ? firstTitle(tr, contact) : '');
   const [value, setValue] = useState('');
   // reading the funnels creates the first one (criterion 26)
   const { funnels, reload } = useFunnels(companyId);
@@ -378,7 +386,7 @@ export function NewDealDialog({
             picked={picked}
             onPick={(c) => {
               setPicked(c);
-              if (!title.trim()) setTitle(personLabel(tr, c));
+              if (!title.trim()) setTitle(firstTitle(tr, c));
             }}
           />
         )}
@@ -509,11 +517,7 @@ function ContactPicker({
         <ul className="picker-list">
           {found.map((c) => (
             <li key={c.id}>
-              <button
-                type="button"
-                aria-pressed={picked?.id === c.id}
-                onClick={() => onPick({ id: c.id, name: c.name, phone: c.phone })}
-              >
+              <button type="button" aria-pressed={picked?.id === c.id} onClick={() => onPick(c)}>
                 {contactName(tr, c.name)} <span className="muted">{phoneLabel(tr, c.phone)}</span>
               </button>
             </li>

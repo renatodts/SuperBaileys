@@ -33,6 +33,7 @@ import {
 } from './bot-pending.js';
 import { cancelSays, failSays, latestPlannedDue, planSays } from './bot-say.js';
 import type { Db, Tx } from './client.js';
+import { customerName } from './contact-names.js';
 import { cut } from './contacts.js';
 import { fieldContext, sameValue } from './field-values.js';
 import {
@@ -536,7 +537,8 @@ export async function runContext(tx: Tx, contact: Contact): Promise<RunContext> 
     .from(contactTags)
     .where(eq(contactTags.contactId, contact.id));
   return {
-    name: contact.name,
+    // never the address book's name (68-contact-names criterion 9)
+    name: customerName(contact),
     fields: { ...(contact.customFields as Record<string, unknown>) },
     tagIds: new Set(tagRows.map((t) => t.tagId)),
     ...fieldContext(defs),
@@ -570,6 +572,9 @@ export async function applyEffects(
     if (e.type === 'setName' && e.value !== c.name) {
       set.name = e.value.slice(0, 120);
       changes.push({ field: 'Nome', from: cut(c.name), to: cut(set.name) });
+    } else if (e.type === 'setName' && c.savedName) {
+      // the customer said the same name the phone had: it may be used with them (68 criterion 9)
+      await tx.update(contacts).set({ savedName: null }).where(eq(contacts.id, c.id));
     } else if (e.type === 'setField') {
       const [def] = await tx
         .select()
