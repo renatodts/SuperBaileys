@@ -161,6 +161,7 @@ export async function saleEvent(tx: Tx, r: SaleRow, s: StoreEyes): Promise<SaleE
       ...(d.receivedCents !== null ? { receivedCents: d.receivedCents } : {}),
       ...(r.requestId ? { requestId: r.requestId } : {}),
       renewedAt: r.renewedAt?.toISOString() ?? null,
+      linkSentAt: r.linkSentAt?.toISOString() ?? null,
     },
   };
 }
@@ -426,21 +427,21 @@ export async function holdStore(
     .update(stores)
     .set({ holdCount: count, holdCode: code, holdUntil: later(saleBackoffMs(count)) })
     .where(eq(stores.id, s.id));
-  if (t) {
+  const due = async (m: NonNullable<typeof t>) => {
     const [{ table, key }, id] =
-      'dealId' in t
-        ? [SALES, t.dealId]
-        : 'contactId' in t
-          ? [CONTACTS, t.contactId]
-          : [MESSAGES, t.id];
+      'dealId' in m
+        ? [SALES, m.dealId]
+        : 'contactId' in m
+          ? [CONTACTS, m.contactId]
+          : [MESSAGES, m.id];
     await tx
       .update(table)
       .set({ nextAt: sql`clock_timestamp()` })
-      .where(and(eq(key, id), eq(table.messageId, t.messageId), unsettled(table)));
-  }
+      .where(and(eq(key, id), eq(table.messageId, m.messageId), unsettled(table)));
+  };
+  // the sales before the rest, as a message that leaves takes them (81-store-link-sent)
+  if (t && 'dealId' in t) await due(t);
   await noteWaiting(tx, s, code, 'sales');
-  await noteWaiting(tx, s, code, 'contacts');
-  await noteWaiting(tx, s, code, 'messages');
   await tx
     .update(dealSales)
     .set({
@@ -456,6 +457,9 @@ export async function holdStore(
         lte(dealSales.nextAt, sql`clock_timestamp()`),
       ),
     );
+  if (t && !('dealId' in t)) await due(t);
+  await noteWaiting(tx, s, code, 'contacts');
+  await noteWaiting(tx, s, code, 'messages');
 }
 
 /** The store answered well: the next failure starts from one minute again. */
@@ -555,7 +559,8 @@ export interface DealSaleView {
   can: { renew: boolean; retry: boolean; refresh: boolean };
   /** Who the link goes to; `conversationId` null when there is no conversation with them. */
   to: { name: string | null; phone: string | null; conversationId: string | null };
-  sent: { by: string; at: string; conversationId: string | null } | null;
+  /** Who sent the link last; `store` when it was somebody in the store's panel (81-store-link-sent). */
+  sent: { by: string; at: string; conversationId: string | null; store: boolean } | null;
   /** Who in the store's panel asked for the sale, and who gave it up (79-store-sales criterion 10). */
   asked: { created: string | null; lost: string | null };
 }
@@ -569,11 +574,13 @@ async function dealOf(tx: Tx, actor: Actor, dealId: string) {
 
 const settledOf = (r: SaleRow) => r.settledVersion >= r.version;
 const refusedOf = (r: SaleRow) => settledOf(r) && r.code !== null;
+/** What the store said is of the sale as it stands: only a send of its link may be news (81-store-link-sent). */
+const answered = (r: SaleRow) => settledOf(r) || r.quietVersion === r.version;
 
 /** Whether the customer can finish the purchase with the link right now (criterion 25). */
 const usable = (r: SaleRow) =>
   r.won &&
-  settledOf(r) &&
+  answered(r) &&
   !refusedOf(r) &&
   !r.pending &&
   r.problem === null &&
@@ -582,7 +589,7 @@ const usable = (r: SaleRow) =>
 
 const expired = (r: SaleRow) =>
   r.won &&
-  settledOf(r) &&
+  answered(r) &&
   !refusedOf(r) &&
   !r.pending &&
   r.state === 'waiting' &&
@@ -607,6 +614,54 @@ async function productAt(tx: Tx, r: SaleRow): Promise<string | null> {
   return item ? (item.variant ? `${item.name} (${item.variant})` : item.name) : null;
 }
 
+/** The last send of the link that did not fail, from here or from the store's panel (81-store-link-sent). */
+async function lastSend(tx: Tx, d: typeof deals.$inferSelect): Promise<DealSaleView['sent']> {
+  const [ours] = await tx
+    .select({ by: auditLog.actorName, at: auditLog.createdAt, detail: auditLog.detail })
+    .from(auditLog)
+    // one sent before this was kept names no message
+    .leftJoin(messages, sql`${messages.id} = (${auditLog.detail}->>'messageId')::uuid`)
+    .where(
+      and(
+        eq(auditLog.targetType, 'deal'),
+        eq(auditLog.targetId, d.id),
+        eq(auditLog.action, 'deal.link_send'),
+        sql`${messages.status} is distinct from 'failed'`,
+      ),
+    )
+    .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+    .limit(1);
+  const [theirs] = await tx
+    .select({
+      by: storeMessages.requestedBy,
+      at: messages.createdAt,
+      conversationId: messages.conversationId,
+    })
+    .from(storeMessages)
+    .innerJoin(messages, eq(messages.id, storeMessages.chatMessageId))
+    .where(
+      and(
+        eq(storeMessages.companyId, d.companyId),
+        eq(storeMessages.saleId, d.id),
+        eq(storeMessages.purpose, 'sale_link'),
+        eq(storeMessages.status, 'sent'),
+      ),
+    )
+    .orderBy(desc(messages.createdAt))
+    .limit(1);
+  if (theirs && (!ours || theirs.at > ours.at)) {
+    return { ...theirs, at: theirs.at.toISOString(), store: true };
+  }
+  if (!ours) return null;
+  const { conversationId } = ours.detail as { conversationId?: string };
+  return {
+    by: ours.by,
+    at: ours.at.toISOString(),
+    conversationId: conversationId ?? null,
+    store: false,
+  };
+}
+
 /** `GET /deals/:id/sale` (criteria 19, 25, 26): the only view that carries the link. */
 export async function dealSale(
   tx: Tx,
@@ -626,18 +681,7 @@ export async function dealSale(
     .from(stores)
     .where(eq(stores.id, r.storeId));
   const [c] = await tx.select().from(contacts).where(eq(contacts.id, d.contactId));
-  const [sent] = await tx
-    .select()
-    .from(auditLog)
-    .where(
-      and(
-        eq(auditLog.targetType, 'deal'),
-        eq(auditLog.targetId, dealId),
-        eq(auditLog.action, 'deal.link_send'),
-      ),
-    )
-    .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
-    .limit(1);
+  const sent = await lastSend(tx, d);
   const asked = await tx
     .select({ kind: storeRequests.kind, by: storeRequests.requestedBy })
     .from(storeRequests)
@@ -656,7 +700,7 @@ export async function dealSale(
   const code = r.code ?? (held ? (s?.holdCode ?? null) : null);
   const status: SaleStatus = refusedOf(r)
     ? 'refused'
-    : settledOf(r)
+    : settledOf(r) || (answered(r) && !code)
       ? 'settled'
       : !s?.on
         ? 'off'
@@ -687,7 +731,7 @@ export async function dealSale(
     can: {
       renew: !!s?.on && expired(r),
       retry: status === 'given_up',
-      refresh: settledOf(r) && r.acceptedVersion > 0,
+      refresh: answered(r) && r.acceptedVersion > 0,
     },
     to: {
       // what the panel calls the contact: this is for the attendant, not for the customer
@@ -695,15 +739,7 @@ export async function dealSale(
       phone: c?.phone ?? null,
       conversationId: await conversationOf(tx, d),
     },
-    sent: sent
-      ? {
-          by: sent.actorName,
-          at: sent.createdAt.toISOString(),
-          conversationId: ((sent.detail as { conversationId?: string }).conversationId ?? null) as
-            | string
-            | null,
-        }
-      : null,
+    sent,
   };
 }
 
@@ -716,7 +752,7 @@ export async function saleToRefresh(
 ): Promise<StoreToRead | null> {
   const d = await dealOf(tx, actor, dealId);
   const r = await currentSale(tx, dealId);
-  if (!r || !settledOf(r) || r.acceptedVersion === 0) return null;
+  if (!r || !answered(r) || r.acceptedVersion === 0) return null;
   const store = await activeStore(tx, cipher, d.companyId);
   if (!store) throw new InboxError(409, 'store_off');
   return store;
@@ -814,13 +850,18 @@ export async function sendSaleLink(
     clientMessageId,
   });
   if (!before) {
+    // its sale is told when the message leaves (81-store-link-sent)
+    await tx
+      .update(messages)
+      .set({ payload: sql`${messages.payload} || ${JSON.stringify({ sale: dealId })}::jsonb` })
+      .where(eq(messages.id, post.messageId));
     await audit(tx, actor, {
       agencyId: d.agencyId,
       companyId: d.companyId,
       action: 'deal.link_send',
       targetType: 'deal',
       targetId: dealId,
-      detail: { conversationId },
+      detail: { conversationId, messageId: post.messageId },
     });
   }
   return { ...post, conversationId };

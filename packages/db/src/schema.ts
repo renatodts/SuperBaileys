@@ -1071,6 +1071,10 @@ export const dealSales = pgTable(
     requestId: uuid('request_id'),
     /** When somebody last asked for a new link. */
     renewedAt: timestamp('renewed_at', { withTimezone: true }),
+    /** When its link last left by WhatsApp from here (81-store-link-sent). */
+    linkSentAt: timestamp('link_sent_at', { withTimezone: true }),
+    /** The version that only recorded a send over one the store had answered: that answer still holds. */
+    quietVersion: integer('quiet_version'),
     /** As `shape`, without the contact; `changed_version` is the version that last changed it. */
     termsShape: text('terms_shape'),
     changedVersion: integer('changed_version').notNull().default(1),
@@ -1166,6 +1170,7 @@ export const storeMessages = pgTable(
     index('store_messages_due_idx').on(t.storeId, t.nextAt).where(sql`settled_version < version`),
     index('store_messages_waiting_idx').on(t.expiresAt).where(sql`status = 'queued'`),
     index('store_messages_links_idx').on(t.companyId).where(sql`link_hashes <> '{}'`),
+    index('store_messages_sale_idx').on(t.companyId, t.saleId).where(sql`sale_id is not null`),
   ],
 );
 
