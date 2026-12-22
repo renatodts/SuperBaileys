@@ -29,7 +29,8 @@ import { buildApp } from '../src/app.js';
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
 const run = randomBytes(3).toString('hex');
 const prefix = `test-${run}`;
-const bucket = `test-${run}`;
+// shared with the branding test: a bucket for each run fills the local S3 with volumes
+const bucket = 'superbaileys-test';
 const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
 const listener = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
 const s3 = createS3({
