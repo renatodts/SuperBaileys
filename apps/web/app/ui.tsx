@@ -194,7 +194,7 @@ export interface MoreItem {
   id: string;
   label: string;
   disabled?: boolean;
-  /** Removes something: red, with the bin; the last of the list. */
+  /** Removes or undoes something: red, with the bin unless it has its own icon; the last one. */
   danger?: boolean;
   icon?: ReactNode;
   /** The keys that do the same. */
@@ -230,7 +230,7 @@ export function MoreMenu({
           danger: i.danger,
           hint: i.hint,
           checked: i.checked,
-          icon: i.danger ? <Icon name="trash" size={16} /> : i.icon,
+          icon: i.icon ?? (i.danger ? <Icon name="trash" size={16} /> : undefined),
           onSelect: () => (i.question ? setAsking(i.id) : void i.onSelect()),
         }))}
       />

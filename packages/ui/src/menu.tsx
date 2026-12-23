@@ -126,7 +126,7 @@ export function Menu({ label, items, icon, className }: MenuProps) {
       <button
         ref={button}
         type="button"
-        className={`ui-menu-button${className ? ` ${className}` : ''}`}
+        className={`ui-menu-button${icon ? '' : ' ui-menu-dots'}${className ? ` ${className}` : ''}`}
         aria-label={label}
         title={label}
         aria-haspopup="menu"

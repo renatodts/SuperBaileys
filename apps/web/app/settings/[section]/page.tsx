@@ -19,6 +19,11 @@ export default async function SettingsPage({
     getT(),
   ]);
   if (!isSection(section)) redirect('/settings');
+  // Privacy was a tab of Service on its first day, and the address of an open page was kept
+  if (section === 'service' && one(query.tab) === 'privacy') {
+    const company = one(query.company);
+    redirect(`/settings/privacy${company ? `?${new URLSearchParams({ company })}` : ''}`);
+  }
   const current = settingsSections(tr, me).find((s) => s.id === section);
   if (!current) redirect('/');
   return (
