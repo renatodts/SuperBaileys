@@ -118,8 +118,8 @@ try {
         agencyId: agency.id,
         companyId: main.id,
         name: 'Renato Cliente',
-        phone: '5548936183255',
-        jid: '5548936183255@s.whatsapp.net',
+        phone: '5548936180001',
+        jid: '5548936180001@s.whatsapp.net',
         customFields: { campo_1: 'Baunilha', campo_7: 'Florianópolis' },
       })
       .returning();

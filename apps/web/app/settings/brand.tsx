@@ -33,6 +33,16 @@ export function Domain() {
   return <DomainCard base={baseOf(companyId)} company={companyId !== null} />;
 }
 
+/** Agency › Domain: of an agency that the super-admin is not a master of (104-one-domain-place). */
+export function AgencyDomain() {
+  const { agencies } = useSettings();
+  const { id } = agencies;
+  // Details names the domain, which may have changed here
+  const { reload } = agencies;
+  useEffect(() => () => void reload(), [reload]);
+  return id ? <DomainCard key={id} base={`/admin/agencies/${id}`} company={false} /> : null;
+}
+
 export function Brand() {
   const tr = useT();
   const { companyId } = useSettings();

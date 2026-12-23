@@ -38,6 +38,8 @@ export function I18nProvider({
     () => ({
       close: tr('common.close'),
       loading: tr('common.loading'),
+      messages: tr('ui.messages'),
+      closeMessage: tr('ui.closeMessage'),
       remove: (label: string) => tr('ui.remove', { label }),
       reorder: (name: string) => tr('ui.reorder', { name }),
       picked: (name: string) => tr('ui.picked', { name }),
