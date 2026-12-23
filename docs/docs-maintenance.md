@@ -34,6 +34,7 @@ Put commands, implementation details and decision references in the relevant gui
 | `packages/config/src/env.ts`, `.env.example`, compose files | `docs/self-hosting.md`, `packages/config/AGENTS.md`                                                                |
 | `infra/**`, `.github/workflows/**`, `Dockerfile`            | `docs/architecture.md#production-deploy`, `docs/self-hosting.md#continuous-deployment-coolify`, `CONTRIBUTING.md`  |
 | `infra/install/**`, `infra/images/**`                       | `infra/install/README.md` (the guide of who installs), `docs/self-hosting.md#install-from-published-images`        |
+| `infra/release/**`, `CHANGELOG.md`                          | `docs/self-hosting.md#releasing-a-version`                                                                         |
 | `infra/runner/**`                                           | `docs/self-hosted-runner.md`                                                                                       |
 | `e2e/**`                                                    | `e2e/AGENTS.md`, `docs/patterns/testing.md`                                                                        |
 | `.specs/STATE.md` `## Decisions`                            | `docs/decisions.md` (one line per AD)                                                                              |

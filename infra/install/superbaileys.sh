@@ -2,7 +2,8 @@
 # Runs an install made of published images (AD-103); the guide is README.md, in this folder.
 #   ./superbaileys.sh init [version] [name]   makes .env with new secrets; `name` for a second install on a server
 #   ./superbaileys.sh start                   starts it, or applies a changed .env
-#   ./superbaileys.sh update [version]        backs up, then moves to a newer version
+#   ./superbaileys.sh update [version]        backs up, then moves to a newer version. It stops at breaking
+#                                             changes and shows them: read them, then add --yes
 #   ./superbaileys.sh backup                  database, files and .env into backups/<time>
 #   ./superbaileys.sh restore <folder>        goes back to a backup, its version included
 # version: v1.2.3, or a channel, `stable` (default) or `next`, that is looked up once: .env always names one
@@ -114,16 +115,46 @@ backup() {
   echo "$dir"
 }
 
+# The breaking changes of the versions after $2 up to $3, from the file $1. A candidate brings the section of its
+# version, which may still say "Unreleased". A version that the file does not know counts as one to look at.
+breaking() {
+  local version last=${3%%-*} known=no
+  while read -r version; do
+    [ "$version" != "$last" ] || known=yes
+    if ! older "$2" "$version" || older "$last" "$version"; then continue; fi
+    awk -v version="$version" '
+      /^## / { on = ($0 == "## " version || $0 == "## Unreleased: " version); part = 0; next }
+      on && /^### / { part = ($0 == "### Breaking changes"); if (part) print version ":"; next }
+      on && part' "$1"
+  done < <(sed -n -E 's/^## (Unreleased: )?(v[0-9]+\.[0-9]+\.[0-9]+)$/\2/p' "$1" 2> /dev/null)
+  [ "$known" = yes ] || echo "The notes of $last are not in its files: read them on GitHub."
+}
+
 update() {
   need_env
-  local version current saved files
+  local version current saved files wanted=stable read=no notes
+  for version in "$@"; do
+    case "$version" in
+      --yes) read=yes ;;
+      -*) die "There is no option $version." ;;
+      *) wanted=$version ;;
+    esac
+  done
   current=$(setting SUPERBAILEYS_VERSION)
-  version=$(exact "${1:-stable}")
+  version=$(exact "$wanted")
   [ "$version" != "$current" ] || { echo "$current runs already."; return; }
   ! older "$version" "$current" ||
     die "$version is older than $current, and an older version cannot read a newer database. To go back, restore a backup."
-  # Every image is here before anything stops.
   files=$(files_of "$version")
+  notes=$(breaking "$files/CHANGELOG.md" "$current" "$version")
+  if [ -n "$notes" ] && [ "$read" = no ]; then
+    die "Breaking changes from $current to $version:
+
+$notes
+
+Nothing was changed. When you have read them and are ready: ./superbaileys.sh update $version --yes"
+  fi
+  # Every image is here before anything stops.
   fetch_all "$files/docker-compose.yml" "$version"
   saved=$(backup | tail -n 1)
   [ -f "$saved/database.dump" ] || die "There is no backup, so nothing was updated."
@@ -194,7 +225,7 @@ restore() {
 
 case "${1:-}" in
   init | start | update | backup | restore) command=$1; shift ;;
-  *) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 1 ;;
+  *) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 1 ;;
 esac
 if [ "$command" = start ]; then need_env; fi
 "$command" "$@"
