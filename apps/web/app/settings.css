@@ -479,6 +479,7 @@
 }
 .chips .chip > button {
   all: unset;
+  position: relative;
   cursor: pointer;
   padding-inline: 2px;
   font-size: 14px;
