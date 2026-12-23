@@ -294,6 +294,9 @@
   gap: 14px;
   text-align: center;
 }
+.page .qr p {
+  margin: 0;
+}
 .qr strong {
   font-size: 19px;
 }

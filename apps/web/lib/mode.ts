@@ -23,7 +23,7 @@ export const severalAgencies = (me: WithMode) => modeOf(me) === 'agencies';
 /** Whether what exists only for several companies shows, a company's name beside its things too. */
 export const severalCompanies = (me: WithMode) => modeOf(me) !== 'individual';
 
-export const modeIcon = { individual: 'user', business: 'company', agencies: 'agencies' } as const;
+export const modeIcon = { individual: 'user', business: 'team', agencies: 'agencies' } as const;
 
 export function modeText(tr: Translate, mode: Mode): { name: string; line: string } {
   switch (mode) {
