@@ -21,7 +21,7 @@ import { minutesUsed } from '../../../lib/transcription';
 import type { Me } from '../../../lib/types';
 import { FormDialog } from '../../form-dialog';
 import { useT } from '../../i18n';
-import { ConfirmButton, EmptyState, ErrorLine, Hint } from '../../ui';
+import { EmptyState, ErrorLine, Hint, MoreMenu } from '../../ui';
 import { Icon } from '../../visual';
 import { BotArea } from '../area';
 
@@ -418,11 +418,17 @@ export function Connections({ me }: { me: Me }) {
                   <button type="button" onClick={() => edit(c)}>
                     {tr('common.edit')}
                   </button>
-                  <ConfirmButton
-                    label={tr('common.delete')}
-                    question={tr('connections.deleteTheConnectionC', { c: c.name })}
-                    confirmLabel={tr('common.delete')}
-                    onConfirm={() => remove(c)}
+                  <MoreMenu
+                    name={c.name}
+                    items={[
+                      {
+                        id: 'delete',
+                        label: tr('common.delete'),
+                        danger: true,
+                        question: tr('connections.deleteTheConnectionC', { c: c.name }),
+                        onSelect: () => remove(c),
+                      },
+                    ]}
                   />
                 </div>
               </div>

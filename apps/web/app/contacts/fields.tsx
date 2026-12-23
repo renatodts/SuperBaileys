@@ -25,7 +25,7 @@ import type { Me } from '../../lib/types';
 import { useRealtime } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { rich, useT } from '../i18n';
-import { ConfirmButton, EmptyState, ErrorLine, Hint, Modal } from '../ui';
+import { EmptyState, ErrorLine, Hint, Modal, MoreMenu } from '../ui';
 import { Icon } from '../visual';
 import { FieldInput, inputValue } from './field-input';
 import { errorOf } from './tags';
@@ -587,16 +587,22 @@ export function FieldsAdmin({ companies, userId }: { companies: Me['companies'];
                         >
                           {tr('common.edit')}
                         </button>
-                        <ConfirmButton
-                          label={tr('common.delete')}
-                          question={tr('contacts.deleteTheFieldFItsValue', {
-                            f: f.label,
-                            uses: f.uses,
-                            one: f.uses === 1 ? words.one : words.many,
-                          })}
-                          onConfirm={() =>
-                            void run(() => api(`${words.path}/${f.id}`, { method: 'DELETE' }))
-                          }
+                        <MoreMenu
+                          name={f.label}
+                          items={[
+                            {
+                              id: 'delete',
+                              label: tr('common.delete'),
+                              danger: true,
+                              question: tr('contacts.deleteTheFieldFItsValue', {
+                                f: f.label,
+                                uses: f.uses,
+                                one: f.uses === 1 ? words.one : words.many,
+                              }),
+                              onSelect: () =>
+                                void run(() => api(`${words.path}/${f.id}`, { method: 'DELETE' })),
+                            },
+                          ]}
                         />
                       </span>
                     </td>

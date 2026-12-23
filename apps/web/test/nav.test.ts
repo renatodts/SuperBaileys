@@ -13,10 +13,17 @@ const labels = (me: Parameters<typeof navItems>[1]) => navItems(pt, me).map((i) 
 
 describe('navItems (37-mobile-drawer criterion 15)', () => {
   it('gives an agent the four working pages', () => {
-    expect(labels(agent)).toEqual(['Conversas', 'Contatos', 'Vendas', 'Números']);
+    expect(labels(agent)).toEqual(['Conversas', 'Contatos', 'Vendas', 'Números do WhatsApp']);
   });
   it('adds Bots and one Settings for a team manager (82-settings-page criterion 1)', () => {
-    const manager = ['Conversas', 'Contatos', 'Vendas', 'Números', 'Bots', 'Configurações'];
+    const manager = [
+      'Conversas',
+      'Contatos',
+      'Vendas',
+      'Números do WhatsApp',
+      'Bots',
+      'Configurações',
+    ];
     expect(labels({ ...agent, canManageTeam: true })).toEqual(manager);
     expect(labels({ ...agent, canManageTeam: true, isSuperAdmin: true })).toEqual(manager);
     expect(navItems(pt, { ...agent, canManageTeam: true }).map((i) => i.href)).toEqual([
