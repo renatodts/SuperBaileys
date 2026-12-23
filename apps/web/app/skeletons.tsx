@@ -2,7 +2,7 @@
 
 // The shapes several screens show while they load (102-loading-skeletons). Each is drawn with the
 // elements and classes of what replaces it; a shape of one screen only stays in that screen.
-import { Bone, Bones, boneWidth, Card, Skeleton } from '@superbaileys/ui';
+import { Bone, Bones, boneWidth, Card, Fact, Facts, Skeleton } from '@superbaileys/ui';
 import type { ReactNode } from 'react';
 import { useT } from './i18n';
 import { Icon } from './visual';
@@ -150,23 +150,18 @@ export function FieldBones({ n }: { n: number }) {
   );
 }
 
-/** Names with their value under them, as in `dl.facts` and `dl.field-list`. */
-export function FactBones({ n, list = 'facts' }: { n: number; list?: 'facts' | 'field-list' }) {
+/** Names with their value under them, as in `Facts`. */
+export function FactBones({ n }: { n: number }) {
   return (
-    <dl className={list}>
+    <Facts>
       <Bones n={n}>
         {(i) => (
-          <div>
-            <dt>
-              <Bone w={62} />
-            </dt>
-            <dd>
-              <Bone w={86 + ((i * 31) % 50)} />
-            </dd>
-          </div>
+          <Fact label={<Bone w={62} />}>
+            <Bone w={86 + ((i * 31) % 50)} />
+          </Fact>
         )}
       </Bones>
-    </dl>
+    </Facts>
   );
 }
 
@@ -193,9 +188,21 @@ export function SwitchBones({ n }: { n: number }) {
 }
 
 /** A card with a title still unknown. */
-export function CardBones({ children, action }: { children: ReactNode; action?: number }) {
+export function CardBones({
+  children,
+  action,
+  icon,
+}: {
+  children: ReactNode;
+  action?: number;
+  icon?: ReactNode;
+}) {
   return (
-    <Card title={<Bone w={110} />} actions={action ? <Bone kind="button" w={action} /> : undefined}>
+    <Card
+      icon={icon}
+      title={<Bone w={110} />}
+      actions={action ? <Bone kind="button" w={action} /> : undefined}
+    >
       {children}
     </Card>
   );

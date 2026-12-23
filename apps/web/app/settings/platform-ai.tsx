@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch, useToast } from '@superbaileys/ui';
+import { Fields, Switch, useToast } from '@superbaileys/ui';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { CRM_TOOL_IDS } from '../../lib/ai';
 import { ApiError, api } from '../../lib/client';
@@ -289,63 +289,65 @@ function WebSearch({ data, onSaved }: { data: AdminAi; onSaved: (d: AdminAi) => 
     <section className="bot-box" aria-label={tr('admin.webSearch')}>
       <h2>{tr('admin.webSearch')}</h2>
       <p className="muted">{tr('admin.withoutAProviderTheWebSearch')}</p>
-      <form className="bot-grid" onSubmit={save} aria-label={tr('admin.searchProvider')}>
-        <label>
-          {tr('admin.provider')}
-          <select value={provider} onChange={(e) => setProvider(e.target.value as Provider)}>
-            <option value="none">{tr('admin.none')}</option>
-            <option value="tavily">Tavily</option>
-            <option value="searxng">SearXNG</option>
-          </select>
-        </label>
-        {provider === 'tavily' && (
+      <form className="stack" onSubmit={save} aria-label={tr('admin.searchProvider')}>
+        <Fields>
           <label>
-            {tr('admin.apiKey')}
-            <input
-              type="password"
-              autoComplete="off"
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-              placeholder={
-                s.provider === 'tavily' && s.keyHint
-                  ? tr('admin.endsInKeyhint', { keyHint: s.keyHint })
-                  : 'tvly-...'
-              }
-            />
-            {s.provider === 'tavily' && s.keyHint && (
-              <span className="muted">{tr('admin.leaveBlankToKeepTheSaved')}</span>
-            )}
+            {tr('admin.provider')}
+            <select value={provider} onChange={(e) => setProvider(e.target.value as Provider)}>
+              <option value="none">{tr('admin.none')}</option>
+              <option value="tavily">Tavily</option>
+              <option value="searxng">SearXNG</option>
+            </select>
           </label>
-        )}
-        {provider === 'searxng' && (
+          {provider === 'tavily' && (
+            <label>
+              {tr('admin.apiKey')}
+              <input
+                type="password"
+                autoComplete="off"
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+                placeholder={
+                  s.provider === 'tavily' && s.keyHint
+                    ? tr('admin.endsInKeyhint', { keyHint: s.keyHint })
+                    : 'tvly-...'
+                }
+              />
+              {s.provider === 'tavily' && s.keyHint && (
+                <span className="muted">{tr('admin.leaveBlankToKeepTheSaved')}</span>
+              )}
+            </label>
+          )}
+          {provider === 'searxng' && (
+            <label>
+              {tr('admin.searxngAddress')}
+              <input
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder={tr('admin.httpsSearchExampleCom')}
+                inputMode="url"
+              />
+            </label>
+          )}
           <label>
-            {tr('admin.searxngAddress')}
+            {tr('admin.searchesADayPerCompany')}
             <input
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder={tr('admin.httpsSearchExampleCom')}
-              inputMode="url"
+              value={daily}
+              onChange={(e) => setDaily(e.target.value)}
+              inputMode="numeric"
+              size={6}
             />
           </label>
-        )}
-        <label>
-          {tr('admin.searchesADayPerCompany')}
-          <input
-            value={daily}
-            onChange={(e) => setDaily(e.target.value)}
-            inputMode="numeric"
-            size={6}
-          />
-        </label>
-        <label>
-          {tr('admin.searchesAMonthInTheInstallation')}
-          <input
-            value={monthly}
-            onChange={(e) => setMonthly(e.target.value)}
-            inputMode="numeric"
-            size={8}
-          />
-        </label>
+          <label>
+            {tr('admin.searchesAMonthInTheInstallation')}
+            <input
+              value={monthly}
+              onChange={(e) => setMonthly(e.target.value)}
+              inputMode="numeric"
+              size={8}
+            />
+          </label>
+        </Fields>
         <ErrorLine error={error} />
         <div className="row-actions">
           <button type="submit" className="primary">

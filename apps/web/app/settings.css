@@ -287,22 +287,13 @@
   margin-left: 6px;
   vertical-align: middle;
 }
-.number-bot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
+.number-queue-bot {
+  display: block;
+  font-weight: 400;
 }
-.number-card .facts {
-  margin-block: 4px 12px;
-}
-.history-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  font-size: 14px;
-  color: var(--muted);
+.number-card .ui-fact select {
+  width: auto;
+  min-width: min(220px, 100%);
 }
 .qr {
   display: grid;
@@ -647,6 +638,23 @@
   display: grid;
   gap: 16px;
 }
+/* one switch per line, parted */
+/* the gap of the card parts its lines, not margins of their own */
+.page .ui-card > p,
+.page .ui-card-desc:not(.empty) {
+  margin-block: 0;
+}
+:is(.contact-page .switch-card, .switch-lines) > * {
+  margin-block: 0;
+}
+.switch-lines {
+  display: grid;
+  gap: 14px;
+}
+:is(.switch-card, .switch-lines) > :nth-child(n + 3) {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
 .contact-grid .ui-card {
   margin-block: 0;
 }
@@ -806,51 +814,6 @@
 .contact-link:hover {
   text-decoration: underline;
 }
-.field-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px 24px;
-  margin: 0 0 14px;
-}
-.field-list dt {
-  font-size: 13px;
-  color: var(--muted);
-}
-.field-list dd {
-  margin: 2px 0 0;
-  font-weight: 500;
-}
-.field-form {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 14px 20px;
-  align-items: end;
-}
-.field-form .row-actions,
-.field-form .error {
-  grid-column: 1 / -1;
-}
-.field-form .field {
-  display: grid;
-  gap: 6px;
-}
-/* a list with several choices: the options wrap side by side (61-crm-tools criterion 17) */
-.field-form .choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-.field-form .choices legend {
-  margin-bottom: 6px;
-  padding: 0;
-}
-.field-list dd a {
-  overflow-wrap: anywhere;
-}
 .history {
   display: grid;
   grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
@@ -860,9 +823,10 @@
 }
 .timeline.readonly {
   max-height: 560px;
+  margin: 0;
   border: 1px solid var(--line);
   border-radius: 18px;
-  background: var(--glass);
+  background: var(--hover);
   padding: 18px;
 }
 /* one conversation: its number and hour, who has it, the start of the last message, the way to it */
@@ -895,14 +859,19 @@ button.history-pick {
   gap: 8px;
 }
 .activity li {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  overflow-wrap: anywhere;
+}
+.activity li + li {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
 }
 @media (max-width: 760px) {
+  .activity li {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .history {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -971,12 +940,12 @@ button.history-pick {
 .page .stack label:not(.check, .ui-switch),
 .modal .stack label:not(.check, .ui-switch) {
   display: grid;
-  gap: 4px;
+  gap: 6px;
 }
 .modal .stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 16px;
   min-width: 0;
 }
 .modal .stack input:not([type="checkbox"]),
@@ -987,27 +956,6 @@ button.history-pick {
 }
 .modal .stack textarea {
   resize: vertical;
-}
-.stack .limits {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.stack .limits label {
-  flex: 1 1 100px;
-}
-.facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 28px;
-  margin: 0;
-}
-.facts dt {
-  color: var(--muted);
-  font-size: 13px;
-}
-.facts dd {
-  margin: 2px 0 0;
 }
 
 /* Own domain in Settings > Brand and domain (52-agency-domains) */

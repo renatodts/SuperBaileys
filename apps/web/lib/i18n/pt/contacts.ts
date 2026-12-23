@@ -132,6 +132,7 @@ export const contacts: Record<keyof typeof en, string> = {
   startOnAnotherNumber: 'Iniciar por outro número do WhatsApp',
   openConversation: 'Abrir conversa',
   service: 'Atendimento',
+  whatsappNumber: 'WhatsApp {number}',
   history: 'Histórico',
   activity: 'Atividade',
   deleteContact: 'Excluir contato',
@@ -161,8 +162,8 @@ export const contacts: Record<keyof typeof en, string> = {
   notKeptLost: '. Não ficou: {lost}',
   actornameMergedTheContactWhoInto: '{actorName} mesclou o contato {who} neste{left}',
   actornameSaidThatOtherIsAnother: '{actorName} disse que {other} é outra pessoa',
-  actornameTurnedOnDontUseBot: '{actorName} marcou "Não usar bot"',
-  actornameTurnedOffDontUseBot: '{actorName} desmarcou "Não usar bot"',
+  actornameTurnedOnDontUseBot: '{actorName} desligou o bot',
+  actornameTurnedOffDontUseBot: '{actorName} ligou o bot',
   invalidValueInBody: 'Valor inválido em {body}.',
   thereAreMoreThanNumberContacts:
     'São mais de {number} contatos. Filtre por etiqueta ou busca e exporte em partes.',

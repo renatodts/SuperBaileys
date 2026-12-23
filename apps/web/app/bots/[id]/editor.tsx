@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Skeleton, Switch } from '@superbaileys/ui';
+import { Bone, Fields, Skeleton, Switch } from '@superbaileys/ui';
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
@@ -22,8 +22,10 @@ import {
 } from '../../../lib/bots';
 import type { Preview, PreviewItem } from '../../../lib/builder';
 import {
+  agentToChoose,
   type Board,
   type FlowLayout,
+  lacksAgent,
   layoutOf,
   pathLight,
   positionsFor,
@@ -113,7 +115,8 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   );
   const [tags, setTags] = useState<TagDef[]>([]);
   const [fields, setFields] = useState<FieldDef[]>([]);
-  const [aiAgents, setAiAgents] = useState<Choice[]>([]);
+  /** Null until read, and when it could not be read. */
+  const [aiAgents, setAiAgents] = useState<Choice[] | null>(null);
   const [flows, setFlows] = useState<Choice[]>([]);
   /** Every funnel of the company: a stage picked in any of them has its name here. */
   const [funnels, setFunnels] = useState<Funnel[]>([]);
@@ -178,7 +181,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setFieldsRead(true);
       // "AI chat" and "Go to another bot" pick from these (16-ai-step criteria 1, 26)
       const [ais, list, vault, funnel, lines, team, deal] = await Promise.all([
-        api<Choice[]>(`/ai-agents?companyId=${a.companyId}`).catch(() => [] as Choice[]),
+        api<Choice[]>(`/ai-agents?companyId=${a.companyId}`).catch(() => null),
         api<{ items: Choice[] }>(`/bot-agents?companyId=${a.companyId}`).catch(() => ({
           items: [] as Choice[],
         })),
@@ -197,7 +200,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setCredentials(vault.items);
       setFunnels(funnel.pipelines);
       setQueues(lines.map((x) => ({ id: x.id, name: x.name })));
-      setAiAgents(ais.map((x) => ({ id: x.id, name: x.name })));
+      setAiAgents(ais?.map((x) => ({ id: x.id, name: x.name })) ?? null);
       setFlows(list.items.filter((x) => x.id !== a.id).map((x) => ({ id: x.id, name: x.name })));
     } catch {
       setFailed(true);
@@ -349,7 +352,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
     );
   };
 
-  async function run(fn: () => Promise<void>, ok: string) {
+  async function run(fn: () => Promise<void>, ok: string, unsaved = false) {
     setError(null);
     setSaid(null);
     setBusy(true);
@@ -358,12 +361,24 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
       setSaid({ text: ok });
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_flow') {
+        // the problems are of the stored flow, not of the one on the board
+        if (unsaved) {
+          setError(tr('flow.saveBeforeTurningOn'));
+          return;
+        }
         const found = (err.body.problems as Problem[] | undefined) ?? [];
         setProblems(found);
         showTab('flow');
-        // the variable may be far from the block that was changed: show where it is
-        const lost = found.find((p) => p.code === 'unknown_variable')?.stepId;
+        const steps = now.current.draft?.flow.steps ?? {};
+        const waits = found.filter((p) => p.stepId && lacksAgent(steps[p.stepId] as Step));
+        // the variable may be far from the block that was changed, and a phone draws the board too
+        // small to read what a block asks: show where it is
+        const lost = found.find((p) => p.code === 'unknown_variable')?.stepId ?? waits[0]?.stepId;
         if (lost) showPanel({ kind: 'step', id: lost });
+        if (waits.length > 0 && waits.length === found.length) {
+          setError(agentToChoose(tr, aiAgents?.length === 0));
+          return;
+        }
       } else if (err instanceof ApiError && err.code?.startsWith('invalid_')) showTab('settings');
       setError(botErrorText(tr, err instanceof ApiError ? err.code : undefined));
     } finally {
@@ -443,6 +458,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
         setAgent({ ...agent, active } as AgentDetail);
       },
       active ? tr('flow.agentTurnedOn') : tr('flow.agentTurnedOff'),
+      savedFlow.current !== JSON.stringify(cleanFlow((now.current.draft as Draft).flow)),
     );
   }
 
@@ -458,7 +474,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
   const nameOf = (list: { id: string; name: string }[]) =>
     Object.fromEntries(list.map((x) => [x.id, x.name]));
   const names = {
-    agents: nameOf(aiAgents),
+    agents: nameOf(aiAgents ?? []),
     flows: nameOf(flows),
     tags: nameOf(tags),
     queues: nameOf(queues),
@@ -715,6 +731,7 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
             onSay={(text, undoable) => setSaid({ text, ...(undoable ? { undoable } : {}) })}
             problems={problems}
             names={names}
+            noAiAgents={aiAgents?.length === 0}
             entryText={tr('flow.whenItStepsInEntrylabel', {
               entrylabel: entryLabels(tr)[draft.mode],
             })}
@@ -752,19 +769,22 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
               <>
                 <fieldset className="step-fields" disabled={!canManage}>
                   <legend className="sr">{tr('flow.trigger')}</legend>
-                  <label>
-                    {tr('flow.whenItStepsIn')}
-                    <select
-                      value={draft.mode}
-                      onChange={(e) => set({ mode: e.target.value as EntryMode })}
-                    >
-                      {(Object.keys(entryLabels(tr)) as EntryMode[]).map((m) => (
-                        <option key={m} value={m}>
-                          {entryLabels(tr)[m]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <Fields>
+                    {' '}
+                    <label>
+                      {tr('flow.whenItStepsIn')}
+                      <select
+                        value={draft.mode}
+                        onChange={(e) => set({ mode: e.target.value as EntryMode })}
+                      >
+                        {(Object.keys(entryLabels(tr)) as EntryMode[]).map((m) => (
+                          <option key={m} value={m}>
+                            {entryLabels(tr)[m]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </Fields>
                   {(draft.mode === 'off_hours' || draft.mode === 'after_minutes') && (
                     <p className="muted">
                       {tr(

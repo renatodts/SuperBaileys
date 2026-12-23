@@ -35,8 +35,8 @@ export const orders = {
   refundDone: 'done',
   refundOther: 'see it in the store',
   // whose it is
-  linkedByPhone: 'Linked by the phone number',
-  linkedByEmail: 'Linked by the e-mail',
+  linkedByPhone: 'Contact found by the phone',
+  linkedByEmail: 'Contact found by the email',
   linkedByCreating: 'The contact was created by this order',
   boughtBy: 'Bought by {who}',
   noContact: 'Without contact',

@@ -1,6 +1,6 @@
 'use client';
 
-import { Card, Skeleton, useToast } from '@superbaileys/ui';
+import { Card, Fields, Skeleton, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import type { Translate } from '../../../lib/i18n';
@@ -38,6 +38,7 @@ import { DiscardDialog } from '../../discard';
 import { useT } from '../../i18n';
 import { PickBones } from '../../skeletons';
 import { ErrorLine, Modal } from '../../ui';
+import { Icon } from '../../visual';
 import { PickList } from '../pick-list';
 import { TermsFields } from '../terms-fields';
 
@@ -119,7 +120,7 @@ export function ProductsCard({
   }
 
   return (
-    <Card title={tr('dealPage.products')} className="deal-products">
+    <Card icon={<Icon name="box" />} title={tr('dealPage.products')} className="deal-products">
       {items.length === 0 ? (
         <p className="muted">{tr('store.noProducts')}</p>
       ) : (
@@ -389,7 +390,7 @@ function SaleDialog({
           </>
         )}
         {amounts && some && (
-          <div className="new-deal-grid">
+          <Fields>
             <TermsFields
               typed={typed}
               onType={(t) => {
@@ -400,7 +401,7 @@ function SaleDialog({
               percent={discountOf(base.can, catalog, sum).percent}
               receive={base.can.receive}
             />
-          </div>
+          </Fields>
         )}
         {!some && !plain && <p className="product-mark">{tr('dealPage.amountsGo')}</p>}
         <ErrorLine error={error} />

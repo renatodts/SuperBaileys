@@ -111,7 +111,8 @@ export function AiStepFields({
   id: string;
   step: AiStep;
   ids: string[];
-  aiAgents: Choice[];
+  /** Null while they are not known. */
+  aiAgents: Choice[] | null;
   queues: Choice[];
   maxMessages: number;
   variables: StepVariables;
@@ -123,8 +124,8 @@ export function AiStepFields({
   const turns = step.maxTurns ?? AI_TURNS_DEFAULT;
   return (
     <>
-      {aiAgents.length === 0 ? (
-        <p className="muted">
+      {aiAgents?.length === 0 ? (
+        <p className={step.agentId ? 'muted' : 'error'}>
           {tr('flow.aiAgentNoAiAgentIn')} <Link href="/bots/ai">{tr('common.aiAgents')}</Link>.
         </p>
       ) : (
@@ -135,7 +136,7 @@ export function AiStepFields({
             onChange={(e) => onChange({ ...step, agentId: e.target.value })}
           >
             <option value="">{tr('flow.choose')}</option>
-            {aiAgents.map((a) => (
+            {aiAgents?.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
               </option>

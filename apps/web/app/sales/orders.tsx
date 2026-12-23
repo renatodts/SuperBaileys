@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Bones, Skeleton } from '@superbaileys/ui';
+import { Bone, Bones, Fact, Facts, Skeleton } from '@superbaileys/ui';
 import { useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import { dateTimeText } from '../../lib/dates';
@@ -61,11 +61,14 @@ export function OrderList({
   companyId,
   whose = false,
   empty,
+  next = false,
 }: {
   orders: Orders;
   companyId: string;
   whose?: boolean;
   empty: string;
+  /** Opening it in the store is the next step of its deal (111-deal-actions criterion 10). */
+  next?: boolean;
 }) {
   const tr = useT();
   const { page, failed, loadingMore, reload, more } = orders;
@@ -103,6 +106,7 @@ export function OrderList({
                 order={o}
                 companyId={companyId}
                 whose={whose}
+                next={next}
                 onLinked={() => void reload()}
               />
             </li>
@@ -120,11 +124,13 @@ export function OrderCard({
   order: o,
   companyId,
   whose = false,
+  next = false,
   onLinked,
 }: {
   order: StoreOrder;
   companyId: string;
   whose?: boolean;
+  next?: boolean;
   onLinked: () => void;
 }) {
   const tr = useT();
@@ -150,20 +156,16 @@ export function OrderCard({
           ))}
         </ul>
       )}
-      <dl className="order-facts">
+      <Facts>
         {o.totalCents !== null && (
-          <div>
-            <dt>{tr('orders.total')}</dt>
-            <dd>{storeMoneyLabel(tr, o.totalCents)}</dd>
-          </div>
+          <Fact label={tr('orders.total')}>{storeMoneyLabel(tr, o.totalCents)}</Fact>
         )}
         {orderFacts(tr, o).map((f) => (
-          <div key={f.label}>
-            <dt>{f.label}</dt>
-            <dd>{f.value}</dd>
-          </div>
+          <Fact key={f.label} label={f.label}>
+            {f.value}
+          </Fact>
         ))}
-      </dl>
+      </Facts>
       {refund && <p>{refund}</p>}
       {whose && (
         <p>
@@ -188,7 +190,12 @@ export function OrderCard({
           </a>
         )}
         {o.panelUrl && (
-          <a className="button" href={o.panelUrl} target="_blank" rel="noopener noreferrer">
+          <a
+            className={next ? 'button primary' : 'button'}
+            href={o.panelUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             {tr('orders.openInStore')}
           </a>
         )}

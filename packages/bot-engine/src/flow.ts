@@ -84,7 +84,8 @@ const aiRoute = z
 const aiStep = z
   .object({
     type: z.literal('ai'),
-    agentId: z.string().uuid(),
+    /** Checked by `checkFlow`, so an agent not chosen yet ('') is a named problem (112-ai-starter-flow). */
+    agentId: z.string(),
     goal: text,
     opening: text.optional(),
     routes: z.array(aiRoute),
@@ -333,6 +334,9 @@ export function checkFlow(raw: unknown): CheckResult {
     }
     if (step.type === 'ai') {
       for (const code of aiStepProblems(step)) problems.push({ stepId: id, code });
+      if (!z.string().uuid().safeParse(step.agentId).success) {
+        problems.push({ stepId: id, code: 'missing_agent' });
+      }
     }
     if (step.type === 'http') {
       for (const code of httpStepProblems(step)) problems.push({ stepId: id, code });
@@ -380,23 +384,34 @@ function unreachableSteps(flow: Flow): string[] {
   return Object.keys(flow.steps).filter((id) => !seen.has(id));
 }
 
-/** The flow a new agent starts with (criterion 2). */
-export function starterFlow(): Flow {
+/** The only thing wrong with a flow is AI steps whose agent was not chosen: it is stored, never run. */
+export function onlyAgentsToChoose(flow: Flow, problems: Problem[]): boolean {
+  return problems.every((p) => {
+    const step = p.stepId === undefined ? undefined : flow.steps[p.stepId];
+    return p.code === 'missing_agent' && step?.type === 'ai' && step.agentId === '';
+  });
+}
+
+/**
+ * The flow a new one starts as (112-ai-starter-flow): the AI answers, and a person takes over when it
+ * reaches no outcome. Without an agent the step waits for one, and `checkFlow` keeps the flow off.
+ */
+export function starterFlow(aiAgentId = ''): Flow {
   return {
     version: FLOW_VERSION,
-    start: 'boas-vindas',
+    start: 'ia',
     steps: {
-      'boas-vindas': {
-        type: 'message',
-        text: 'Olá, {{nome}}! Obrigado por entrar em contato.',
-        next: 'menu',
+      ia: {
+        type: 'ai',
+        agentId: aiAgentId,
+        goal: 'Atenda o cliente com simpatia: entenda o que ele procura, tire dúvidas e ajude no que precisar, com uma pergunta de cada vez. Use só as informações da empresa que você tem; não invente preços, prazos nem condições. Se ele pedir uma pessoa ou você não souber ajudar, chame um atendente.',
+        routes: [],
+        noDecision: 'atendente',
       },
-      menu: {
-        type: 'menu',
-        text: 'Como podemos ajudar? Responda com o número da opção.',
-        options: [{ label: 'Falar com atendente', next: 'atendente' }],
+      atendente: {
+        type: 'handoff',
+        text: 'Vou chamar alguém da equipe para continuar seu atendimento. É só aguardar um instante.',
       },
-      atendente: { type: 'handoff', text: 'Certo, já vou chamar um atendente.' },
     },
   };
 }

@@ -19,7 +19,7 @@ import { moneyLabel, storeMoneyLabel } from '../../lib/money';
 import type { StoreOrder } from '../../lib/orders';
 import { useRealtime } from '../chrome';
 import { useT } from '../i18n';
-import { EmptyState } from '../ui';
+import { EmptyState, Sep } from '../ui';
 import { DealBody, DealNotice, useDeal } from './[id]/deal';
 import { MoreDeals, useMoreFocus } from './deals';
 import { OrderBones, OrderCard } from './orders';
@@ -84,9 +84,12 @@ export function ClosedSales({
       {!head && !failed && <MonthSkeleton />}
       <div className="contact-filters sales-filters">
         {search}
-        <Switch label={tr('closedSales.onlyMine')} checked={mine} onChange={onMine} />
-        {contactChip}
+        <div className="filter-group">
+          <Sep />
+          <Switch label={tr('closedSales.onlyMine')} checked={mine} onChange={onMine} />
+        </div>
       </div>
+      {contactChip}
       {!head && !failed && (
         <Skeleton label="">
           <div className="sale-chips">

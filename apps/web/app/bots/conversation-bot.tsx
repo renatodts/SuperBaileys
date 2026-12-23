@@ -64,11 +64,11 @@ export function ConversationBot({
     <div className="bot-switch">
       <Switch
         label={tr('bots.botInThisConversation')}
+        description={blocked ?? undefined}
         checked={on}
         busy={busy}
         onChange={(next) => void toggle(next)}
       />
-      {blocked && <span className="muted">{blocked}</span>}
       <label className="bot-pref">
         {tr('bots.whenResolving')}
         <select value={pref} onChange={(e) => void choose(e.target.value as BotOnResolve)}>

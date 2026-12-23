@@ -1,6 +1,17 @@
 'use client';
 
-import { Bone, Bones, ChipsInput, chipLabels, chipsOf, Skeleton, useToast } from '@superbaileys/ui';
+import {
+  Bone,
+  Bones,
+  ChipsInput,
+  chipLabels,
+  chipsOf,
+  FieldGroup,
+  Fields,
+  Skeleton,
+  useToast,
+  WithUnit,
+} from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
   aiErrorText,
@@ -263,114 +274,133 @@ export function Connections({ me }: { me: Me }) {
             }
           }
         >
-          <div className="bot-grid">
-            <label>
-              {tr('connections.provider')}
-              <select
-                value={form.preset}
-                disabled={form.id !== null}
-                onChange={(e) => {
-                  const p = presetOf(e.target.value);
-                  setForm({
-                    ...form,
-                    preset: e.target.value,
-                    baseUrl: p?.baseUrl ?? '',
-                    name:
-                      !form.name || presets.some((x) => x.label === form.name)
-                        ? p && p.id !== 'custom'
-                          ? p.label
-                          : ''
-                        : form.name,
-                  });
-                }}
-              >
-                {presets.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {providerName(tr, p)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {tr('common.name')}
-              <input
-                value={form.name}
-                maxLength={60}
-                required
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-              />
-            </label>
-            <label className="wide">
-              {tr('connections.baseUrl')}
-              <input
-                aria-describedby="base-url-help"
-                value={form.baseUrl}
-                maxLength={300}
-                required
-                placeholder={addressExample(tr, presetOf(form.preset)?.baseUrlHint)}
-                onChange={(e) => setForm({ ...form, baseUrl: e.target.value })}
-              />
-              <Hint id="base-url-help">
-                {form.preset === 'cloudflare'
-                  ? tr('connections.putYourCloudflareAccountIdInside')
-                  : form.preset === 'custom'
-                    ? tr('connections.itMustBeOpenaiCompatible')
-                    : tr('connections.alreadyFilledInForThisProvider')}
-              </Hint>
-            </label>
-            <label className="wide">
-              {tr('connections.apiKey')}
-              <input
-                aria-describedby={form.preset === 'cloudflare' ? 'api-key-help' : undefined}
-                type="password"
-                autoComplete="off"
-                value={form.apiKey}
-                maxLength={500}
-                placeholder={form.hasKey ? tr('connections.leaveBlankToKeepTheCurrent') : ''}
-                onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
-              />
-              {form.preset === 'cloudflare' && (
-                <Hint id="api-key-help">{tr('connections.useAnApiTokenWithThe')}</Hint>
-              )}
-            </label>
-            <label>
-              {tr('connections.defaultModel')}
-              <input
-                aria-describedby="default-model-help"
-                value={form.defaultModel}
-                maxLength={200}
-                onChange={(e) => setForm({ ...form, defaultModel: e.target.value })}
-              />
-              <Hint id="default-model-help">{tr('common.optional')}</Hint>
-            </label>
-            <label>
-              {tr('connections.monthlyTokenLimitPerCompany')}
-              <input
-                inputMode="numeric"
-                value={form.budget}
-                onChange={(e) => setForm({ ...form, budget: e.target.value })}
-              />
-            </label>
-            <label>
-              {tr('connections.audioMinutesPerCompanyAMonth')}
-              <input
-                inputMode="numeric"
-                value={form.audioMinutes}
-                onChange={(e) => setForm({ ...form, audioMinutes: e.target.value })}
-              />
-            </label>
-            <div className="chips-field wide">
-              <span className="field-label">{tr('connections.modelsThatAcceptImages')}</span>
-              <ChipsInput
-                label={tr('connections.modelsThatAcceptImages')}
-                items={chipsOf(form.imageModels)}
-                describedBy="image-models-help"
-                onChange={(items) => setForm({ ...form, imageModels: chipLabels(items) })}
-              />
-              <Hint id="image-models-help">{tr('connections.theAiAgentsThatUseThese')}</Hint>
-            </div>
-          </div>
-          <p className="muted">{lgpdNotice(tr)}</p>
+          <FieldGroup title={tr('connections.access')}>
+            <Fields>
+              <label>
+                {tr('connections.provider')}
+                <select
+                  aria-describedby="provider-help"
+                  value={form.preset}
+                  disabled={form.id !== null}
+                  onChange={(e) => {
+                    const p = presetOf(e.target.value);
+                    setForm({
+                      ...form,
+                      preset: e.target.value,
+                      baseUrl: p?.baseUrl ?? '',
+                      name:
+                        !form.name || presets.some((x) => x.label === form.name)
+                          ? p && p.id !== 'custom'
+                            ? p.label
+                            : ''
+                          : form.name,
+                    });
+                  }}
+                >
+                  {presets.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {providerName(tr, p)}
+                    </option>
+                  ))}
+                </select>
+                <Hint id="provider-help">{lgpdNotice(tr)}</Hint>
+              </label>
+              <label>
+                {tr('common.name')}
+                <input
+                  value={form.name}
+                  maxLength={60}
+                  required
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                />
+              </label>
+              <label className="wide">
+                {tr('connections.baseUrl')}
+                <input
+                  aria-describedby="base-url-help"
+                  value={form.baseUrl}
+                  maxLength={300}
+                  required
+                  placeholder={addressExample(tr, presetOf(form.preset)?.baseUrlHint)}
+                  onChange={(e) => setForm({ ...form, baseUrl: e.target.value })}
+                />
+                <Hint id="base-url-help">
+                  {form.preset === 'cloudflare'
+                    ? tr('connections.putYourCloudflareAccountIdInside')
+                    : form.preset === 'custom'
+                      ? tr('connections.itMustBeOpenaiCompatible')
+                      : tr('connections.alreadyFilledInForThisProvider')}
+                </Hint>
+              </label>
+              <label className="wide">
+                {tr('connections.apiKey')}
+                <input
+                  aria-describedby={
+                    form.preset === 'cloudflare' || form.hasKey ? 'api-key-help' : undefined
+                  }
+                  type="password"
+                  autoComplete="off"
+                  value={form.apiKey}
+                  maxLength={500}
+                  onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
+                />
+                {(form.preset === 'cloudflare' || form.hasKey) && (
+                  <Hint id="api-key-help">
+                    {form.hasKey && `${tr('connections.leaveBlankToKeepTheCurrent')} `}
+                    {form.preset === 'cloudflare' && tr('connections.useAnApiTokenWithThe')}
+                  </Hint>
+                )}
+              </label>
+            </Fields>
+          </FieldGroup>
+          <FieldGroup title={tr('connections.models')}>
+            <Fields>
+              <label className="wide">
+                {tr('connections.defaultModel')}
+                <input
+                  aria-describedby="default-model-help"
+                  value={form.defaultModel}
+                  maxLength={200}
+                  onChange={(e) => setForm({ ...form, defaultModel: e.target.value })}
+                />
+                <Hint id="default-model-help">{tr('common.optional')}</Hint>
+              </label>
+              <div className="chips-field wide">
+                <span className="field-label">{tr('connections.modelsThatAcceptImages')}</span>
+                <ChipsInput
+                  label={tr('connections.modelsThatAcceptImages')}
+                  items={chipsOf(form.imageModels)}
+                  describedBy="image-models-help"
+                  onChange={(items) => setForm({ ...form, imageModels: chipLabels(items) })}
+                />
+                <Hint id="image-models-help">{tr('connections.theAiAgentsThatUseThese')}</Hint>
+              </div>
+            </Fields>
+          </FieldGroup>
+          <FieldGroup title={tr('connections.monthlyLimitPerCompany')}>
+            <Fields>
+              <label>
+                {tr('connections.monthlyTokenLimitPerCompany')}
+                <WithUnit unit={tr('connections.unitTokens')}>
+                  <input
+                    inputMode="numeric"
+                    value={form.budget}
+                    onChange={(e) => setForm({ ...form, budget: e.target.value })}
+                  />
+                </WithUnit>
+              </label>
+              <label>
+                {tr('connections.audioMinutesPerCompanyAMonth')}
+                <WithUnit unit={tr('connections.unitMinutes')}>
+                  <input
+                    inputMode="numeric"
+                    value={form.audioMinutes}
+                    onChange={(e) => setForm({ ...form, audioMinutes: e.target.value })}
+                  />
+                </WithUnit>
+              </label>
+            </Fields>
+          </FieldGroup>
         </FormDialog>
       )}
 

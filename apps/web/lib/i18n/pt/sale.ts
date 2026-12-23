@@ -51,11 +51,11 @@ export const sale: Record<keyof typeof en, string> = {
   termsChanged: 'Alguém mudou estes valores. Confira e salve de novo.',
   noProducts: 'O negócio não tem mais produtos.',
   closedDeal: 'O negócio está perdido. Reabra para mudar.',
-  ordered: 'O pedido está pago: a venda não pode mais ser mudada aqui.',
+  ordered: 'A venda já tem um pedido na loja e não pode mais ser mudada aqui.',
   productsOfOtherStore:
     '{name} foi escolhido na loja anterior. Remova e escolha os produtos de novo.',
-  winTitle: 'Confira antes de fechar',
-  winAnyway: 'Fechar mesmo assim',
+  winTitle: 'Confira antes de marcar como ganho',
+  winAnyway: 'Marcar mesmo assim',
   goBack: 'Voltar',
   winPrice: '{name}: {from} aqui e {to} na loja, que cobra o preço dela.',
   winGone: '{name} não está mais na loja.',
@@ -69,7 +69,8 @@ export const sale: Record<keyof typeof en, string> = {
   closeLink: 'O link de compra do cliente deixa de funcionar.',
   closeReceived:
     'Há dinheiro marcado como recebido: se a venda não continuar, alguém precisa devolver.',
-  closeOrdered: 'O pedido está pago e continua na loja: o cancelamento é feito lá.',
+  closeOrdered: 'O pedido está pago e continua na loja. Para cancelar, use a loja.',
+  closeEnding: 'O cancelamento do pedido continua na loja.',
   sendingLost: 'Avisando a loja de que a venda foi cancelada…',
   waiting: 'A loja ainda não sabe da última mudança. {reason} Próxima tentativa em {time}.',
   givenUp: 'A loja não sabe da última mudança, depois de 3 dias de tentativas. {reason}',
@@ -77,7 +78,7 @@ export const sale: Record<keyof typeof en, string> = {
   lastAnswer: 'Última resposta da loja, em {time}:',
   tryAgain: 'Tentar de novo',
   notSentBefore:
-    'Esta venda foi fechada antes de o envio ser ligado. Para enviar à loja, reabra e feche de novo.',
+    'Este negócio foi ganho antes de o envio ser ligado. Para enviar à loja, reabra e marque como ganho de novo.',
   couldntLoad: 'Não foi possível carregar a situação da venda na loja.',
   couldntRefresh: 'Não foi possível ler a venda na loja agora. {reason}',
   asOf: 'Situação de {time}.',

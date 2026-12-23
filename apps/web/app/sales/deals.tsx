@@ -210,7 +210,7 @@ export function ContactDeals({
     </button>
   );
   return (
-    <Card title={tr('common.deals')} actions={newButton}>
+    <Card icon={<Icon name="sales" />} title={tr('common.deals')} actions={newButton}>
       <div className="contact-deals">
         {failed && (
           <p className="error" role="alert">

@@ -38,8 +38,8 @@ describe('history sync texts', () => {
     expect(historyStateText(pt, { ...base, state: 'paused' })).toBe(
       'Pausada: número do WhatsApp desconectado',
     );
-    expect(historyStateText(pt, { ...base, state: 'done' })).toBe('Concluída');
-    expect(historyStateText(pt, { ...base, state: 'error' })).toBe('Concluída com falhas');
+    expect(historyStateText(pt, { ...base, state: 'done' })).toBe('Concluído');
+    expect(historyStateText(pt, { ...base, state: 'error' })).toBe('Concluído com falhas');
     expect(historyStateText(pt, base)).toBe('Nenhum histórico sincronizado ainda');
   });
 
@@ -62,10 +62,10 @@ describe('history sync texts', () => {
   it('shows the hour budget, the card line, and the retry hint only to managers', () => {
     expect(historyRequestsText(pt, base)).toBe('Pedidos na última hora: 12 de 40');
     expect(historyLineText(pt, { ...base, state: 'done', conversations: 1 })).toBe(
-      'Histórico: Concluída · 1 conversa',
+      'Histórico: Concluído · 1 conversa',
     );
     expect(historyLineText(pt, { ...base, state: 'none', conversations: 0 })).toBe(
-      'Histórico: Nenhum histórico sincronizado ainda · 0 conversas',
+      'Nenhum histórico sincronizado ainda',
     );
     expect(historyFailedHint(pt, false)).toBe('Confira se o celular está ligado e com internet');
     expect(historyFailedHint(pt, true)).toContain('peça de novo em Sincronizar histórico recente.');

@@ -1,6 +1,6 @@
 'use client';
 
-import { Switch } from '@superbaileys/ui';
+import { Fields, Switch } from '@superbaileys/ui';
 import {
   blankStep,
   type Problem,
@@ -9,6 +9,7 @@ import {
   type StepType,
   stepLabels,
 } from '../../../lib/bots';
+import { lacksAgent } from '../../../lib/canvas';
 import type { Credential } from '../../../lib/credentials';
 import type { FieldDef, TagDef } from '../../../lib/crm';
 import type { Funnel } from '../../../lib/sales';
@@ -92,7 +93,8 @@ export function StepFields({
   ids: string[];
   tags: TagDef[];
   fields: FieldDef[];
-  aiAgents: Choice[];
+  /** Null while they are not known. */
+  aiAgents: Choice[] | null;
   flows: Choice[];
   credentials: Pick<Credential, 'id' | 'name' | 'host'>[];
   funnels: Funnel[];
@@ -109,6 +111,13 @@ export function StepFields({
 }) {
   const tr = useT();
   const { service } = variables;
+  // with no AI agent to choose, the field itself says to create one
+  const shown: Problem[] = lacksAgent(step)
+    ? [
+        ...problems.filter((p) => p.code !== 'missing_agent'),
+        ...(aiAgents?.length !== 0 ? [{ stepId: id, code: 'missing_agent' }] : []),
+      ]
+    : problems;
   const key = step.type === 'condition' ? step.when.key : undefined;
   const text = (
     label: string,
@@ -141,29 +150,31 @@ export function StepFields({
             {tr('flow.startHere')}
           </button>
         )}
-        <select
-          aria-label={tr('flow.stepType')}
-          value={step.type}
-          onChange={(e) => onChange(blankStep(e.target.value as StepType, step))}
-        >
-          {(Object.keys(stepLabels(tr)) as StepType[]).map((t) => (
-            <option key={t} value={t}>
-              {stepLabels(tr)[t]}
-            </option>
-          ))}
-        </select>
       </header>
       {unreachable && (
         <p className="step-warn" role="status">
           {tr('flow.noBlockLeadsToThisOne')}
         </p>
       )}
-      {problems.map((p) => (
+      {shown.map((p) => (
         <p key={p.code} className="error">
           {problemTexts(tr)[p.code] ?? p.code}
         </p>
       ))}
-      <div className="bot-grid">
+      <Fields>
+        <label className="wide">
+          {tr('flow.stepType')}
+          <select
+            value={step.type}
+            onChange={(e) => onChange(blankStep(e.target.value as StepType, step))}
+          >
+            {(Object.keys(stepLabels(tr)) as StepType[]).map((t) => (
+              <option key={t} value={t}>
+                {stepLabels(tr)[t]}
+              </option>
+            ))}
+          </select>
+        </label>
         {step.type === 'message' && (
           <>
             {text(tr('common.text'), step.text, true, (v) => onChange({ ...step, text: v }))}
@@ -560,7 +571,7 @@ export function StepFields({
             />
           </>
         )}
-      </div>
+      </Fields>
     </fieldset>
   );
 }

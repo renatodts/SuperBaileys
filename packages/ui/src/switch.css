@@ -73,7 +73,7 @@
   /* a 44 px tap target without growing the drawing */
   .ui-switch {
     min-height: 44px;
-    align-items: center;
+    padding-block: 11px;
   }
   /* beside its name, not in the middle of what explains it */
   .ui-switch:has(.ui-switch-desc) {

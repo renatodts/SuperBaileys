@@ -130,6 +130,7 @@ export const contacts = {
   startOnAnotherNumber: 'Start on another WhatsApp number',
   openConversation: 'Open conversation',
   service: 'Service',
+  whatsappNumber: 'WhatsApp {number}',
   history: 'History',
   activity: 'Activity',
   deleteContact: 'Delete contact',
@@ -159,8 +160,8 @@ export const contacts = {
   notKeptLost: '. Not kept: {lost}',
   actornameMergedTheContactWhoInto: '{actorName} merged the contact {who} into this one{left}',
   actornameSaidThatOtherIsAnother: '{actorName} said that {other} is another person',
-  actornameTurnedOnDontUseBot: '{actorName} turned on "Don\'t use bot"',
-  actornameTurnedOffDontUseBot: '{actorName} turned off "Don\'t use bot"',
+  actornameTurnedOnDontUseBot: '{actorName} turned off the bot',
+  actornameTurnedOffDontUseBot: '{actorName} turned on the bot',
   invalidValueInBody: 'Invalid value in {body}.',
   thereAreMoreThanNumberContacts:
     'There are more than {number} contacts. Filter by tag or search and export in parts.',

@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Skeleton } from '@superbaileys/ui';
+import { Bone, Fields, Menu, Skeleton } from '@superbaileys/ui';
 import {
   type ReactNode,
   useCallback,
@@ -51,6 +51,7 @@ import { rich, useT } from '../i18n';
 import { MoneyInput } from '../money-input';
 import { FieldBones, PickBones } from '../skeletons';
 import { ErrorLine, Hint, Modal } from '../ui';
+import { Icon } from '../visual';
 import { NextStep, SaleSkeleton, useSale } from './[id]/step';
 import { ContactPicker } from './contact-picker';
 import { useFunnels } from './funnels';
@@ -274,22 +275,28 @@ export function NewDealForm({
         </strong>
       </p>
       {/* not `disabled`: the one pressed keeps the focus for the next try */}
-      <div className="new-deal-buttons">
-        <button type="submit" form="new-deal" aria-disabled={busy !== null || held}>
-          {busy === 'open' ? tr('common.saving') : tr('newDeal.save')}
-        </button>
+      <div className="split-button">
         <button
-          type="button"
+          type="submit"
+          form="new-deal"
           className="primary"
-          aria-disabled={busy !== null || reading}
-          onClick={() => void save(true)}
+          aria-disabled={busy !== null || held}
         >
-          {busy === 'won'
-            ? tr('common.saving')
-            : withLink
-              ? tr('newDeal.closeWithLink')
-              : tr('newDeal.close')}
+          {busy ? tr('common.saving') : tr('newDeal.save')}
         </button>
+        <Menu
+          label={tr('newDeal.moreWays')}
+          className="primary split-more"
+          icon={<Icon name="down" size={16} />}
+          disabled={busy !== null || held || reading}
+          items={[
+            {
+              id: 'won',
+              label: tr(withLink ? 'newDeal.closeWithLink' : 'newDeal.close'),
+              onSelect: () => void save(true),
+            },
+          ]}
+        />
       </div>
     </div>
   );
@@ -369,7 +376,7 @@ export function NewDealForm({
           </section>
         )}
         {sold.products && termsOpen && form && discount && (
-          <div className="new-deal-grid">
+          <Fields>
             <TermsFields
               typed={terms}
               onType={(next) => type({ terms: next })}
@@ -377,7 +384,7 @@ export function NewDealForm({
               percent={discount.percent}
               receive={form.can.receive}
             />
-          </div>
+          </Fields>
         )}
         {showValue && (
           <label>
@@ -387,7 +394,7 @@ export function NewDealForm({
         )}
 
         {form && form.fields.length > 0 && (
-          <section aria-label={tr('sales.fields')} className="new-deal-grid field-form">
+          <Fields label={tr('sales.fields')}>
             {form.fields.map((d) => (
               <FieldInput
                 key={d.id}
@@ -397,7 +404,7 @@ export function NewDealForm({
                 onChange={(v) => type({ fields: { ...drafts.get(key).typed.fields, [d.key]: v } })}
               />
             ))}
-          </section>
+          </Fields>
         )}
 
         <details
@@ -406,6 +413,7 @@ export function NewDealForm({
           onToggle={(e) => setPlaceOpen(e.currentTarget.open)}
         >
           <summary>
+            <strong>{tr('newDeal.details')}</strong>{' '}
             {placeLine(
               tr,
               funnels ?? [],
@@ -416,7 +424,7 @@ export function NewDealForm({
               closeOn ? dayLabel(tr, closeOn) : null,
             )}
           </summary>
-          <div className="new-deal-grid">
+          <Fields>
             <label>
               {tr('common.title')}
               <input
@@ -478,7 +486,7 @@ export function NewDealForm({
                 onChange={(e) => type({ closeOn: e.target.value })}
               />
             </label>
-          </div>
+          </Fields>
         </details>
       </form>
       {asking && (

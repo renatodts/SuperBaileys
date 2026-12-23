@@ -1,6 +1,17 @@
 'use client';
 
-import { Bone, Bones, Card, Skeleton, Switch, toast, useToast } from '@superbaileys/ui';
+import {
+  Bone,
+  Bones,
+  Card,
+  CardFoot,
+  Fact,
+  Facts,
+  Skeleton,
+  Switch,
+  toast,
+  useToast,
+} from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { accountErrorText } from '../../lib/accounts';
 import type { AgentList } from '../../lib/bots';
@@ -177,6 +188,11 @@ export function Numbers({ me }: { me: Me }) {
                   key={n.id}
                   label={n.label}
                   className="number-card"
+                  icon={<Icon name="phone" size={20} />}
+                  description={[
+                    n.phone ? phoneLabel(tr, n.phone) : tr('numbers.noPhoneYet'),
+                    ...(severalCompanies(me) ? [n.company.name] : []),
+                  ].join(' · ')}
                   title={
                     <>
                       {n.label}{' '}
@@ -210,83 +226,83 @@ export function Numbers({ me }: { me: Me }) {
                     ))
                   }
                 >
-                  <dl className="facts">
-                    {severalCompanies(me) && (
-                      <div>
-                        <dt>{tr('common.company')}</dt>
-                        <dd>{n.company.name}</dd>
-                      </div>
-                    )}
-                    <div>
-                      <dt>{tr('numbers.phone')}</dt>
-                      <dd>{n.phone ? phoneLabel(tr, n.phone) : '-'}</dd>
-                    </div>
-                    <div>
-                      <dt>{tr('common.bot')}</dt>
-                      <dd className="number-bot">
-                        {n.botAgent ? (
-                          <>
-                            <a href={`/bots/${n.botAgent.id}`}>{n.botAgent.name}</a>
-                            {!n.botAgent.active && (
-                              <span className="badge neutral">{tr('common.inactive')}</span>
-                            )}
-                          </>
-                        ) : (
-                          tr('numbers.noBot')
-                        )}
-                        {n.canManage && (
+                  <Facts>
+                    <Fact
+                      icon={<Icon name="bot" size={18} />}
+                      label={tr('common.bot')}
+                      action={
+                        n.canManage && (
                           <button
                             type="button"
-                            className="link"
                             aria-label={`${n.botAgent ? tr('numbers.changeBot') : tr('numbers.chooseBot')}: ${n.label}`}
                             onClick={() => setChoosing(n)}
                           >
                             {n.botAgent ? tr('numbers.changeBot') : tr('numbers.chooseBot')}
                           </button>
-                        )}
-                        {queueBot?.bot?.active && (
-                          <small className="muted">
-                            {tr('numbers.inTheQueueAnswers', {
-                              queue: queueBot.name,
-                              bot: queueBot.bot.name,
-                            })}
-                          </small>
-                        )}
-                      </dd>
-                    </div>
-                    {(own.length > 0 || (queues && n.canManage)) && (
-                      <div>
-                        <dt>{tr('common.queue')}</dt>
-                        <dd>
-                          {!n.canManage ? (
-                            (own.find((q) => q.id === n.queueId)?.name ?? tr('numbers.noQueue'))
-                          ) : own.length === 0 ? (
-                            <a href="/settings/service">{tr('numbers.createQueue')}</a>
-                          ) : (
-                            <select
-                              aria-label={tr('numbers.queueN', { n: n.label })}
-                              value={n.queueId ?? ''}
-                              disabled={savingQueue === n.id}
-                              onChange={(e) => setQueue(n.id, e.target.value || null)}
-                            >
-                              <option value="">{tr('numbers.noQueue')}</option>
-                              {own.map((q) => (
-                                <option key={q.id} value={q.id}>
-                                  {q.name}
-                                </option>
-                              ))}
-                            </select>
+                        )
+                      }
+                    >
+                      {n.botAgent ? (
+                        <>
+                          <a href={`/bots/${n.botAgent.id}`}>{n.botAgent.name}</a>{' '}
+                          {!n.botAgent.active && (
+                            <span className="badge neutral">{tr('common.inactive')}</span>
                           )}
-                        </dd>
-                      </div>
+                        </>
+                      ) : (
+                        <span className="muted">{tr('numbers.noBot')}</span>
+                      )}
+                      {queueBot?.bot?.active && (
+                        <small className="muted number-queue-bot">
+                          {tr('numbers.inTheQueueAnswers', {
+                            queue: queueBot.name,
+                            bot: queueBot.bot.name,
+                          })}
+                        </small>
+                      )}
+                    </Fact>
+                    {(own.length > 0 || (queues && n.canManage)) && (
+                      <Fact
+                        icon={<Icon name="list" size={18} />}
+                        label={tr('common.queue')}
+                        action={
+                          n.canManage &&
+                          own.length === 0 && (
+                            <a className="button" href="/settings/service">
+                              {tr('numbers.createQueue')}
+                            </a>
+                          )
+                        }
+                      >
+                        {n.canManage && own.length > 0 ? (
+                          <select
+                            aria-label={tr('numbers.queueN', { n: n.label })}
+                            value={n.queueId ?? ''}
+                            disabled={savingQueue === n.id}
+                            onChange={(e) => setQueue(n.id, e.target.value || null)}
+                          >
+                            <option value="">{tr('numbers.noQueue')}</option>
+                            {own.map((q) => (
+                              <option key={q.id} value={q.id}>
+                                {q.name}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          (queueBot?.name ?? <span className="muted">{tr('numbers.noQueue')}</span>)
+                        )}
+                      </Fact>
                     )}
-                    <div>
-                      <dt>{tr('numbers.lastActivity')}</dt>
-                      <dd>{n.lastSeenAt ? dayTimeText(tr, n.lastSeenAt) : '-'}</dd>
-                    </div>
-                  </dl>
-                  <div className="history-line">
+                  </Facts>
+                  <CardFoot>
                     <span>
+                      <Icon name="clock" size={16} />
+                      {n.lastSeenAt
+                        ? tr('numbers.activeAt', { time: dayTimeText(tr, n.lastSeenAt) })
+                        : tr('numbers.neverActive')}
+                    </span>
+                    <span>
+                      <Icon name="chat" size={16} />
                       {p ? (
                         historyLineText(tr, p)
                       ) : progress.failed ? (
@@ -297,10 +313,10 @@ export function Numbers({ me }: { me: Me }) {
                         </Skeleton>
                       )}
                     </span>
-                    <button type="button" className="link" onClick={() => setDetails(n.id)}>
+                    <button type="button" onClick={() => setDetails(n.id)}>
                       {tr('numbers.details')}
                     </button>
-                  </div>
+                  </CardFoot>
                 </Card>
               );
             })}
@@ -395,13 +411,16 @@ function NumbersSkeleton() {
           {() => (
             <Card
               className="number-card"
+              icon={<Icon name="phone" size={20} />}
               title={<Bone w={170} />}
+              description={<Bone w={190} />}
               actions={<Bone kind="button" w={90} />}
             >
-              <FactBones n={5} />
-              <div className="history-line">
+              <FactBones n={2} />
+              <CardFoot>
                 <Bone w={210} />
-              </div>
+                <Bone kind="button" w={110} />
+              </CardFoot>
             </Card>
           )}
         </Bones>
@@ -752,7 +771,7 @@ function QrPanel({ id, onDone }: { id: string; onDone: () => void }) {
   }, [id]);
   const connected = state?.status === 'connected';
   return (
-    <Modal label={tr('numbers.connectNumber')} onClose={onDone}>
+    <Modal label={tr('numbers.connectNumber')} size="small" onClose={onDone}>
       <section className="qr" aria-label={tr('numbers.connectNumber')}>
         <strong>
           {connected ? tr('numbers.connected') : tr('numbers.scanTheQrWithWhatsappOn')}

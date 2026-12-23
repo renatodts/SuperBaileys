@@ -143,7 +143,8 @@ export function DealStepFields({
   /** Who may own a deal and the company's deal fields; null = not read. */
   people: Choice[] | null;
   dealFields: FieldDef[] | null;
-  aiAgents: Choice[];
+  /** Null while they are not known. */
+  aiAgents: Choice[] | null;
   variables: StepVariables;
   onChange: (s: Step) => void;
 }) {
@@ -362,7 +363,7 @@ export function DealStepFields({
         </label>
       )}
       {dealUsesAi(step) &&
-        (aiAgents.length === 0 ? (
+        (aiAgents?.length === 0 ? (
           <p className="muted">
             {tr('flow.noAiAgentInThisCompany')} <Link href="/bots/ai">{tr('common.aiAgents')}</Link>
             .
@@ -375,7 +376,7 @@ export function DealStepFields({
               onChange={(e) => onChange({ ...step, agentId: e.target.value })}
             >
               <option value="">{tr('flow.choose')}</option>
-              {aiAgents.map((a) => (
+              {aiAgents?.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
                 </option>

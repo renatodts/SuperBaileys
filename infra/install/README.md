@@ -38,7 +38,7 @@ To keep it on, add `COMPOSE_PROFILES=domains` to `.env`.
 | `stable`    | the newest version, which the project's own production runs already. The default                  |
 | `next`      | the newest version or release candidate, whichever is higher. For a test install, never live data |
 
-The first version with images is `v0.1.0`; until it is out, none of these names exists. While the number starts with 0 the project is in beta, and a new middle number, as from `v0.1` to `v0.2`, may have breaking changes.
+The first version with images is `v0.1.0`. While the number starts with 0 the project is in beta, and a new middle number, as from `v0.1` to `v0.2`, may have breaking changes.
 
 A channel is looked up once and the exact version goes into `.env`, so nothing updates by itself. `next` may be
 ahead of `stable`: an install on `next` can go to `stable` only when `stable` has caught up.

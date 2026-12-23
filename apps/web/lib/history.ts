@@ -61,12 +61,14 @@ export const historyRequestsText = (
     requestsPerHour: p.requestsPerHour,
   });
 
-/** The number card's one history line: "History: <state> · <n conversations>" (criterion 15). */
+/** The number card's one history line: "History: <state> · <n conversations>", without the count while there is none (criterion 15). */
 export const historyLineText = (tr: Translate, p: HistoryProgress) =>
-  tr('numbers.historyHistorystateConversationsConversation', {
-    historyState: historyStateText(tr, p),
-    conversations: p.conversations,
-  });
+  p.state === 'none' && p.conversations === 0
+    ? historyStateText(tr, p)
+    : tr('numbers.historyHistorystateConversationsConversation', {
+        historyState: historyStateText(tr, p),
+        conversations: p.conversations,
+      });
 
 export const historyPendingText = (tr: Translate, n: number) =>
   tr('numbers.nConversationInTheQueue', { n });

@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { contactSales } from '../src/closed-sales.js';
+import { companySales, contactSales } from '../src/closed-sales.js';
 import { dealSales, deals } from '../src/schema.js';
 import { type Fixture, startFixture } from './store-fixture.js';
 
@@ -137,5 +137,38 @@ describe('contactSales', () => {
     expect((await read()).items).toMatchObject([{ status: 'lost', trouble: false }]);
     await sale(lost, { code: null, problem: 'paid_after_loss' });
     expect((await read()).items).toMatchObject([{ status: 'lost', trouble: true }]);
+  });
+
+  it('is over with a lost deal once its paid order is given back (111-deal-actions 9)', async () => {
+    const lost = await f.deal(buyer);
+    await f.setDeal(lost, { status: 'lost' });
+    await sale(lost, {
+      ...SETTLED,
+      state: 'ordered',
+      orderNumber: '7',
+      problem: 'changed_after_order',
+      triedAt: new Date(),
+    });
+    let version = 1;
+    const with7 = async (over: Parameters<Fixture['order']>[0]) => {
+      await order(7, { saleId: lost, version: version++, ...over });
+      const [i] = (await read()).items;
+      const listed = await f.inX((tx) => companySales(tx, f.admin, f.id.x));
+      const row = listed.items.find((r) => r.kind === 'deal' && r.id === lost);
+      expect(row?.trouble ?? false).toBe(i?.kind === 'deal' && i.trouble);
+      return i?.kind === 'deal' && i.trouble;
+    };
+    expect(await with7({})).toBe(true);
+    expect(await with7({ withdrawalAskedAt: at(9).toISOString() })).toBe(true);
+    expect(await with7({ status: 'canceled', refund: { state: 'waiting', cents: 100 } })).toBe(
+      true,
+    );
+    expect(await with7({ status: 'canceled', refund: { state: 'done', cents: 100 } })).toBe(false);
+    // money received outside the store is given back by hand: it says nothing of it
+    expect(await with7({ status: 'canceled' })).toBe(false);
+    expect(await with7({ status: 'canceled', payment: 'outside' })).toBe(true);
+    // another problem is not about the order
+    await sale(lost, { problem: 'refund_due' });
+    expect((await read()).items).toMatchObject([{ trouble: true }]);
   });
 });

@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./drawer.css": "./src/drawer.css",
+    "./form.css": "./src/form.css",
     "./modal.css": "./src/modal.css",
     "./sortable.css": "./src/sortable.css",
     "./side-panel.css": "./src/side-panel.css",

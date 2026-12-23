@@ -18,6 +18,7 @@ export function DiscardDialog({
     <Modal
       label={tr('contacts.discardTheChanges')}
       title={tr('contacts.discardTheChanges')}
+      size="small"
       onClose={onKeep}
       footer={
         <>
