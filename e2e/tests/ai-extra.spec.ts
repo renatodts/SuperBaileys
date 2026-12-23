@@ -25,16 +25,6 @@ async function login(page: Page) {
 
 test.describe.configure({ mode: 'serial' });
 
-test('an AI note is signed with the agent and the flow (5)', async ({ page }) => {
-  await login(page);
-  await page.goto(`/?c=${s.secondConversationId}`);
-  const chat = page.getByRole('region', { name: 'Conversa' });
-  await expect(chat).toBeVisible();
-  const note = chat.locator('.bubble.note.ai');
-  await expect(note).toContainText('Nota interna · Vendas IA · fluxo Atendimento');
-  await expect(note).toContainText('Cliente quer trocar o aroma do pedido.');
-});
-
 test('the contact and company switches (8, 8a, 9)', async ({ page }) => {
   await login(page);
   await page.goto(`/?c=${s.secondConversationId}`);

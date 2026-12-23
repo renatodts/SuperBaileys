@@ -1,8 +1,10 @@
-// `pnpm e2e` (10-chat-voice-deals S3, criteria 16-16c): its own Postgres, Redis and S3 in the
-// compose project `superbaileys-e2e`, the built api and web on free ports with an explicit
-// environment (never `.env`), a seeded database, Playwright, then everything removed, also when a
-// test fails or the run is interrupted. Never starts wa-gateway or the worker: of its queues only
-// `store-send` and `store-check` run, by themselves.
+// `pnpm e2e` (10-chat-voice-deals S3, criteria 16-16c): one stack for each Playwright project
+// (desktop, phone), at the same time, because the tests of one stack share its data and run one by
+// one. A stack is its own Postgres, Redis and S3 (compose project `superbaileys-e2e-<project>`), the
+// built api and web on free ports with an explicit environment (never `.env`), a seeded database and
+// Playwright. Everything is removed at the end, also when a test fails or the run is interrupted.
+// Never starts wa-gateway or the worker: of its queues only `store-send` and `store-check` run, by
+// themselves.
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -10,13 +12,39 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
-const PROJECT = 'superbaileys-e2e';
-const compose = ['compose', '-p', PROJECT, '-f', join(here, 'compose.e2e.yml')];
+const PROJECTS = ['desktop', 'phone'];
+const composeOf = (project) => [
+  'compose',
+  '-p',
+  `superbaileys-e2e-${project}`,
+  '-f',
+  join(here, 'compose.e2e.yml'),
+];
 
 if (process.env.NODE_ENV === 'production') {
   console.error('e2e: refusing to run with NODE_ENV=production');
   process.exit(1);
 }
+
+// `--project=phone` or `--project phone` runs only that stack
+const args = process.argv.slice(2);
+const wanted = [];
+for (let i = 0; i < args.length; ) {
+  const [, inline] = /^--project(?:=(.*))?$/.exec(args[i]) ?? [];
+  if (inline === undefined && args[i] !== '--project') {
+    i += 1;
+    continue;
+  }
+  wanted.push(inline ?? args[i + 1]);
+  args.splice(i, inline === undefined ? 2 : 1);
+}
+for (const p of wanted) {
+  if (!PROJECTS.includes(p)) {
+    console.error(`e2e: unknown project ${p}; use ${PROJECTS.join(' or ')}`);
+    process.exit(1);
+  }
+}
+const projects = wanted.length > 0 ? [...new Set(wanted)] : PROJECTS;
 
 const log = (m) => console.log(`e2e: ${m}`);
 
@@ -26,8 +54,29 @@ function run(cmd, args, opts = {}) {
   return r;
 }
 
-function freePort() {
+/** As `run`, without holding the other stack up. Resolves with the exit code and the output. */
+function runAsync(cmd, args, { echo = false, ...opts } = {}) {
   return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { cwd: root, ...opts });
+    children.push(child);
+    let stdout = '';
+    let stderr = '';
+    child.stdout?.on('data', (b) => {
+      stdout += b;
+      if (echo) process.stdout.write(b);
+    });
+    child.stderr?.on('data', (b) => {
+      stderr += b;
+    });
+    child.once('error', reject);
+    child.once('close', (status) => resolve({ status: status ?? 1, stdout, stderr }));
+  });
+}
+
+const givenPorts = new Set();
+/** A port nobody listens on, never the same one twice: the other stack may not listen on its own yet. */
+async function freePort() {
+  const port = await new Promise((resolve, reject) => {
     const s = createServer();
     s.once('error', reject);
     s.listen(0, '127.0.0.1', () => {
@@ -35,9 +84,12 @@ function freePort() {
       s.close(() => resolve(port));
     });
   });
+  if (givenPorts.has(port)) return freePort();
+  givenPorts.add(port);
+  return port;
 }
 
-function hostPort(service, port) {
+function hostPort(compose, service, port) {
   const r = spawnSync('docker', [...compose, 'port', service, String(port)], { encoding: 'utf8' });
   const out = r.stdout.trim().split('\n')[0] ?? '';
   const p = Number(out.split(':').pop());
@@ -83,10 +135,12 @@ function cleanup() {
   cleaned = true;
   stopping = true;
   for (const c of children) c.kill('SIGTERM');
-  log('removing the compose project and its volumes');
-  spawnSync('docker', [...compose, 'down', '-v', '--remove-orphans', '--timeout', '5'], {
-    stdio: 'inherit',
-  });
+  log('removing the compose projects and their volumes');
+  for (const p of projects) {
+    spawnSync('docker', [...composeOf(p), 'down', '-v', '--remove-orphans', '--timeout', '5'], {
+      stdio: 'inherit',
+    });
+  }
 }
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.once(sig, () => {
@@ -95,17 +149,15 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
   });
 }
 
-let code = 1;
-try {
-  if (process.env.E2E_SKIP_BUILD !== '1') {
-    log('building api and web');
-    run('pnpm', ['--filter', '@superbaileys/api', '--filter', '@superbaileys/web', 'build']);
-  }
-  log('starting postgres, redis and s3');
-  run('docker', [...compose, 'up', '-d', '--wait']);
-  const pg = hostPort('postgres', 5432);
-  const redis = hostPort('redis', 6379);
-  const s3 = hostPort('s3', 8333);
+/** Starts the stack of one Playwright project, seeds it and runs its tests; resolves with the exit code. */
+async function runStack(project) {
+  const compose = composeOf(project);
+  log(`${project}: starting postgres, redis and s3`);
+  const up = await runAsync('docker', [...compose, 'up', '-d', '--wait'], { stdio: 'inherit' });
+  if (up.status !== 0) throw new Error(`${project}: docker compose up exited ${up.status}`);
+  const pg = hostPort(compose, 'postgres', 5432);
+  const redis = hostPort(compose, 'redis', 6379);
+  const s3 = hostPort(compose, 's3', 8333);
   const apiPort = await freePort();
   const webPort = await freePort();
 
@@ -139,8 +191,8 @@ try {
     // 52-agency-domains: turns registration on; `.invalid` never resolves
     CUSTOM_DOMAIN_TARGET: 'clientes.e2e.invalid',
   };
-  log('starting the api');
-  const api = start('api', 'node', ['dist/main.js'], apiEnv, join(root, 'apps/api'));
+  log(`${project}: starting the api`);
+  const api = start(`${project} api`, 'node', ['dist/main.js'], apiEnv, join(root, 'apps/api'));
   await waitFor(`http://127.0.0.1:${apiPort}/health`, 90_000).catch((e) => {
     console.error(api.output());
     throw e;
@@ -148,25 +200,24 @@ try {
 
   // 70-store-sale-link: won deals reach the simulated store
   start(
-    'store-send',
+    `${project} store-send`,
     'node',
     ['--import', 'tsx', 'test/serve-store-send.ts'],
     apiEnv,
     join(root, 'apps/worker'),
   );
 
-  log('seeding');
-  const seed = spawnSync('node', ['--import', 'tsx', 'seed.ts'], {
+  log(`${project}: seeding`);
+  const seed = await runAsync('node', ['--import', 'tsx', 'seed.ts'], {
     cwd: here,
     env: { ...base, DATABASE_OWNER_URL: ownerUrl },
-    encoding: 'utf8',
   });
-  if (seed.status !== 0) throw new Error(`seed failed\n${seed.stderr}`);
+  if (seed.status !== 0) throw new Error(`${project}: seed failed\n${seed.stderr}`);
   const seeded = seed.stdout.trim().split('\n').pop();
 
-  log('starting web');
+  log(`${project}: starting web`);
   start(
-    'web',
+    `${project} web`,
     join(root, 'apps/web/node_modules/.bin/next'),
     ['start', '--port', String(webPort), '--hostname', '127.0.0.1'],
     { ...base, NODE_ENV: 'production', API_INTERNAL_URL: `http://127.0.0.1:${apiPort}` },
@@ -174,21 +225,37 @@ try {
   );
   await waitFor(`http://127.0.0.1:${webPort}/login`, 60_000);
 
-  log('running the browser tests');
-  const pw = spawnSync(
+  log(`${project}: running the browser tests`);
+  const pw = await runAsync(
     join(here, 'node_modules/.bin/playwright'),
-    ['test', ...process.argv.slice(2)],
+    // a filter may match tests of one size only
+    ['test', `--project=${project}`, ...(args.length > 0 ? ['--pass-with-no-tests'] : []), ...args],
     {
       cwd: here,
-      stdio: 'inherit',
+      stdio: ['inherit', 'pipe', 'inherit'],
+      echo: true,
       env: {
         ...process.env,
         E2E_BASE_URL: `http://127.0.0.1:${webPort}`,
         E2E_SEED: seeded,
+        E2E_PROJECT: project,
       },
     },
   );
-  code = pw.status ?? 1;
+  if (/^Running [1-9]\d* tests? using/m.test(pw.stdout)) ran = true;
+  return pw.status;
+}
+
+let code = 1;
+let ran = false;
+try {
+  if (process.env.E2E_SKIP_BUILD !== '1') {
+    log('building api and web');
+    run('pnpm', ['--filter', '@superbaileys/api', '--filter', '@superbaileys/web', 'build']);
+  }
+  const codes = await Promise.all(projects.map(runStack));
+  code = codes.find((c) => c !== 0) ?? 0;
+  if (!ran && code === 0) throw new Error('no test matches');
 } catch (err) {
   console.error(`e2e: ${err instanceof Error ? err.message : err}`);
   code = 1;
