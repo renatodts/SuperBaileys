@@ -30,22 +30,15 @@ export function BlockList({
   onPick,
   only,
   draggable = false,
-  focus = false,
 }: {
   onPick: (type: StepType) => void;
   /** Which kinds are offered; all when absent. */
   only?: ((type: StepType) => boolean) | undefined;
   draggable?: boolean;
-  /** The search takes the focus when the list opens. */
-  focus?: boolean;
 }) {
   const tr = useT();
   const id = useId();
   const [text, setText] = useState('');
-  const search = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (focus) search.current?.focus();
-  }, [focus]);
   const found = searchPalette(tr, text).filter((t) => !only || only(t.type));
   return (
     <div className="cv-list">
@@ -53,7 +46,6 @@ export function BlockList({
         <Icon name="search" size={16} />
         <span className="sr">{tr('flow.searchBlocks')}</span>
         <input
-          ref={search}
           type="search"
           value={text}
           placeholder={tr('flow.searchBlocks')}
@@ -124,6 +116,8 @@ export function BlockPicker({
     const el = box.current;
     if (!el) return;
     if (!el.matches(':popover-open')) el.showPopover();
+    // only now: a hidden box takes no focus
+    el.querySelector('input')?.focus();
     const place = (from: number, size: number, room: number) =>
       `${Math.round(Math.max(8, Math.min(from, room - size - 8)))}px`;
     el.style.left = place(at.x, el.offsetWidth, window.innerWidth);
@@ -142,7 +136,7 @@ export function BlockPicker({
       aria-label={tr('flow.addBlock')}
       className="cv-picker"
     >
-      <BlockList only={only} focus onPick={onPick} />
+      <BlockList only={only} onPick={onPick} />
     </div>
   );
 }

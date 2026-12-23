@@ -157,11 +157,7 @@ export function ShortcutsDialog({
   // the editor has too many for one column
   const long = scope === 'editor';
   return (
-    <Modal
-      label={tr('shell.keyboardShortcuts')}
-      size={long ? 'wide' : 'normal'}
-      onClose={onClose}
-    >
+    <Modal label={tr('shell.keyboardShortcuts')} size={long ? 'wide' : 'normal'} onClose={onClose}>
       <div className={long ? 'shortcuts long' : 'shortcuts'}>
         <strong>{tr('shell.keyboardShortcuts')}</strong>
         {SHORTCUT_GROUPS.filter((g) => listed.some((s) => s.group === g)).map((g) => (
