@@ -60,7 +60,6 @@ export const sales = {
   moveCanceled: 'Move canceled.',
   contactUnavailable: 'contact unavailable',
   couldntLoadMoreDeals: "Couldn't load more deals.",
-  myDeals: 'My deals',
   moreOptions: 'More options',
   pipeline: 'Pipeline',
   searchDeals: 'Search deals',

@@ -244,8 +244,8 @@ links the contact to the name it suggests. The tab shows each new name with its 
 lists tags that look alike, checked once a day: join them, which moves the contacts, flows and AI
 agents to the tag that stays and cannot be undone, or keep them apart.
 
-**Sales** has two tabs. **In negotiation** is a Kanban board of the open deals, and of the lost ones when you pick
-them. The default stages are New, Qualification, Proposal
+**Sales** has three tabs: In negotiation, Won and Lost. **In negotiation** is a Kanban board of the open deals, and
+**Lost** is the same board with the lost ones. The default stages are New, Qualification, Proposal
 and Negotiation. Each workspace can edit its stages. An open deal whose expected close date has passed is marked as late. Drag a card by its handle to change its place or
 stage (or focus the handle, press Space and use the arrow keys); new deals start at the top.
 Each deal keeps its contact, optional conversation, change history and reason for winning or

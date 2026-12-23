@@ -222,7 +222,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await expect(sale(lost.number)).toHaveCount(0);
     await beside.getByRole('button', { name: 'Fechar' }).click();
     await expect(page.locator('.closed-sales > div')).toBeFocused();
-    await page.getByRole('button', { name: /^Todas · \d+$/ }).click();
+    await page.getByRole('button', { name: /^Todos · \d+$/ }).click();
     // the other size may have left an order of the same number
     const bought = sale(site.number).filter({ hasText: `Marina ${project}` });
     await expect(bought).toContainText('Direto no site');
@@ -278,7 +278,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await fits(page);
     await shot('deal', true);
     await page.goto(`/sales?companyId=${companyId}&tab=closed`);
-    await page.getByRole('button', { name: /^Pagas · \d+$/ }).click();
+    await page.getByRole('button', { name: /^Pagos · \d+$/ }).click();
     await expect(mine).toContainText('Pago');
     await expect(page.getByText('Pago este mês')).toBeVisible();
     // the whole row opens it, not only its button

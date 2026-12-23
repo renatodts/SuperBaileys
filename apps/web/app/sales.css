@@ -9,9 +9,6 @@
 .sales-filters {
   align-items: center;
 }
-.sales-filters .tabs {
-  margin: 0;
-}
 .contact-filters input[type="search"] {
   text-overflow: ellipsis;
 }
@@ -41,28 +38,15 @@
   flex: 0 1 260px;
   font-weight: 600;
 }
-/* 48-screen-layout criterion 20: the search box and "Filters" share one row on a phone. */
+/* on a phone the funnel and the search share a row, and the switch goes under them */
 @media (max-width: 820px) {
   .contact-filters.sales-filters input[type="search"] {
     flex: 1 1 0;
     min-width: 0;
   }
-  /* a lone switch goes under the search, which needs the width for its hint */
   .contact-filters.sales-filters > .filter-group {
     flex: 1 0 100%;
   }
-}
-.sales-filter-panel {
-  display: grid;
-  gap: 16px;
-  justify-items: start;
-}
-/* the filters are stacked here, so the line between them lies down */
-.sales-filter-panel > .action-sep {
-  display: block;
-  width: 100%;
-  height: 1px;
-  margin: 0;
 }
 .check {
   display: inline-flex;
@@ -514,7 +498,7 @@
   }
   .column {
     flex-basis: 78vw;
-    max-height: calc(100dvh - 362px);
+    max-height: calc(100dvh - 410px);
   }
   .sales-head .row-actions {
     width: 100%;

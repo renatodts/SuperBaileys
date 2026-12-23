@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { canWork, lacksCompany } from '../../lib/brand';
+import { salesTabOf } from '../../lib/sales';
 import { getT, requireMe } from '../../lib/server';
 import { TopBar } from '../chrome';
 import { NoCompany } from '../ui';
@@ -36,7 +37,7 @@ export default async function SalesPage({
       companyId={one(sp.companyId)}
       contact={one(sp.contact)}
       pipeline={one(sp.pipeline)}
-      tab={one(sp.tab) === 'closed' ? 'closed' : 'open'}
+      tab={salesTabOf(one(sp.tab))}
     />
   );
 }

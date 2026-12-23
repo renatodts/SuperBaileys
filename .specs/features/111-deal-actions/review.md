@@ -38,3 +38,8 @@ Left as they are: no button to create another deal from a canceled one, and the 
 
 "Close sale" also reads as cancel, so the button, the status and the tab say won. A third fresh reviewer looked at 18 screenshots: no old name left and nothing cut. Taken in: the step "paid" agrees with the new
 name in Portuguese, "Mark as won again" in place of "Back to won", and the text of a paused link names the deal. Left: the board keeps its own switch for lost deals, and the open menu may cover the total for a moment.
+
+## One switch in Sales (second pull request)
+
+Code (fresh reviewer): no high or medium finding. Taken in: the funnel stays on screen between the tabs, the height of a column on a phone, old CSS and the map of `apps/web/AGENTS.md`. Screens (fresh reviewer,
+9 screenshots): passed on the three questions. Taken in: "Only mine" has one name in the three tabs, and the filters of Won agree with the tab in Portuguese.
