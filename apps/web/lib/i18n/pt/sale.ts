@@ -54,8 +54,8 @@ export const sale: Record<keyof typeof en, string> = {
   ordered: 'A venda já tem um pedido na loja e não pode mais ser mudada aqui.',
   productsOfOtherStore:
     '{name} foi escolhido na loja anterior. Remova e escolha os produtos de novo.',
-  winTitle: 'Confira antes de fechar',
-  winAnyway: 'Fechar mesmo assim',
+  winTitle: 'Confira antes de marcar como ganho',
+  winAnyway: 'Marcar mesmo assim',
   goBack: 'Voltar',
   winPrice: '{name}: {from} aqui e {to} na loja, que cobra o preço dela.',
   winGone: '{name} não está mais na loja.',
@@ -78,7 +78,7 @@ export const sale: Record<keyof typeof en, string> = {
   lastAnswer: 'Última resposta da loja, em {time}:',
   tryAgain: 'Tentar de novo',
   notSentBefore:
-    'Esta venda foi fechada antes de o envio ser ligado. Para enviar à loja, reabra e feche de novo.',
+    'Este negócio foi ganho antes de o envio ser ligado. Para enviar à loja, reabra e marque como ganho de novo.',
   couldntLoad: 'Não foi possível carregar a situação da venda na loja.',
   couldntRefresh: 'Não foi possível ler a venda na loja agora. {reason}',
   asOf: 'Situação de {time}.',

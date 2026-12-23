@@ -240,7 +240,7 @@ describe('the title and the way (3)', () => {
   it('names the situation', () => {
     const title = (s: DealSale | null, o: Order | null = null) => step(won, s, o).title;
     expect(step(deal('open'), null).title).toBe('Em negociação');
-    expect(title(null)).toBe('Venda fechada');
+    expect(title(null)).toBe('Negócio ganho');
     expect(title(sale({ link: LINK }))).toBe('Link pronto');
     expect(title(sale({ link: LINK, sent }))).toBe('Aguardando pagamento');
     expect(title(sale({ state: 'paying' }))).toBe('O cliente está pagando');
@@ -265,7 +265,7 @@ describe('the title and the way (3)', () => {
     expect(step(won, sale({ state: 'canceled' })).progress).toBeNull();
     // a won deal left without products: the store is told that the sale ended
     expect(step(won, sale({ won: false, status: 'sending' }))).toMatchObject({
-      title: 'Venda fechada',
+      title: 'Negócio ganho',
       progress: null,
     });
     expect(step(won, null).progress).toBeNull();

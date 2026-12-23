@@ -115,7 +115,7 @@ test('sell to a contact in one form: products, terms, fields and the link (3, 7,
     // saving is the main action; closing the sale is in the menu beside it (111-deal-actions 1)
     await expect(form.locator('button.primary').first()).toHaveText('Salvar no funil');
     await form.getByRole('button', { name: 'Outras formas de salvar' }).click();
-    await expect(form.getByRole('menuitem')).toHaveText(['Fechar venda']);
+    await expect(form.getByRole('menuitem')).toHaveText(['Marcar como ganho']);
     await page.keyboard.press('Escape');
     await expect(form.getByRole('menuitem')).toHaveCount(0);
     await shot(page, 'empty');
@@ -151,7 +151,7 @@ test('sell to a contact in one form: products, terms, fields and the link (3, 7,
     const mug = sim.state.products.find((p) => p.name.startsWith('Caneca'));
     if (!mug) throw new Error('no mug');
     mug.priceCents = 4500;
-    await closeSale(form, 'Fechar venda e gerar link');
+    await closeSale(form, 'Marcar como ganho e gerar link');
     await expect(form.getByRole('alert')).toContainText('acabou de mudar');
     await expect(form.locator('.new-deal-total')).toContainText(money('95,00'));
     // while it saves the form cannot be left: its request id would go, and a second sale could follow (13)
@@ -164,14 +164,14 @@ test('sell to a contact in one form: products, terms, fields and the link (3, 7,
       await route.continue();
     });
     await form.getByRole('button', { name: 'Outras formas de salvar' }).click();
-    await form.getByRole('menuitem', { name: 'Fechar venda e gerar link' }).dblclick();
+    await form.getByRole('menuitem', { name: 'Marcar como ganho e gerar link' }).dblclick();
     for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
     await expect(form).toBeVisible();
     await expect(ask).toHaveCount(0);
     answer();
 
     // the same dialog has the link, and nothing was sent by itself (11)
-    const sold = page.getByRole('dialog', { name: 'Venda fechada' });
+    const sold = page.getByRole('dialog', { name: 'Negócio ganho' });
     await expect(sold.getByLabel('Link de compra')).toHaveValue(/\/venda\//);
     await expect(sold.getByText(/Enviado por/)).toHaveCount(0);
     await fits(page);
@@ -225,7 +225,7 @@ test('a store that is down, and an answer that is lost (6, 8, 12)', async ({ pag
     await form.getByRole('searchbox', { name: 'Buscar contato' }).fill(`Bruna Compra ${project}`);
     await form.getByRole('button', { name: `Bruna Compra ${project}` }).click();
     sim.state.fault = 503;
-    await closeSale(form, 'Fechar venda e gerar link');
+    await closeSale(form, 'Marcar como ganho e gerar link');
     await expect(
       form.getByText(/Os produtos que você escolheu não são salvos agora/),
     ).toBeVisible();
@@ -250,7 +250,7 @@ test('a store that is down, and an answer that is lost (6, 8, 12)', async ({ pag
     await form.getByLabel('Valor').fill('70');
 
     // without a contact it says so; the search does not submit
-    await closeSale(form, 'Fechar venda');
+    await closeSale(form, 'Marcar como ganho');
     await expect(form.getByRole('alert')).toBeVisible();
     await form.getByRole('searchbox', { name: 'Buscar contato' }).fill(`Bruna Compra ${project}`);
     await form.getByRole('button', { name: `Bruna Compra ${project}` }).click();
@@ -265,10 +265,10 @@ test('a store that is down, and an answer that is lost (6, 8, 12)', async ({ pag
     await form.getByRole('button', { name: 'Salvar no funil' }).click();
     await expect(form.getByRole('alert')).toBeVisible();
     await page.unroute('**/api/deals');
-    await closeSale(form, 'Fechar venda');
+    await closeSale(form, 'Marcar como ganho');
     const found = page.getByRole('dialog', { name: 'Negócio', exact: true });
     await expect(found.getByText('Este negócio já tinha sido criado.')).toBeVisible();
-    await expect(found.getByText('Salvo no funil, ainda não fechado.')).toBeVisible();
+    await expect(found.getByText('Salvo no funil, ainda não está como ganho.')).toBeVisible();
     await expect(found).toContainText(money('70,00'));
     await shot(page, 'existed');
     await found.getByRole('button', { name: 'Fechar', exact: true }).last().click();
@@ -287,7 +287,7 @@ test('a store that is down, and an answer that is lost (6, 8, 12)', async ({ pag
     await form.getByLabel('Título').fill(`Fechado ${project}`);
     await fits(page);
     await shot(page, 'place');
-    await closeSale(form, 'Fechar venda');
+    await closeSale(form, 'Marcar como ganho');
     await expect(form).toHaveCount(0);
     // it is on screen, with the closed sales (92-sales-tabs)
     await expect(page).toHaveURL(/tab=closed/);

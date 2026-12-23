@@ -68,7 +68,7 @@ describe('the state of a row (criterion 4)', () => {
     expect(said(deal({ saleState: 'ordered' }))).toEqual(['Pago', 'good']);
     expect(said(deal({ saleState: 'paying' }))).toEqual(['Aguardando pagamento', 'plain']);
     expect(said(deal({ saleState: 'canceled' }))).toEqual(['Cancelada na loja', 'bad']);
-    expect(said(deal())).toEqual(['Venda fechada', 'good']);
+    expect(said(deal())).toEqual(['Ganho', 'good']);
     expect(said({ kind: 'order', id: 'o', at: '', order: order() })).toEqual(['Enviado', 'good']);
   });
 

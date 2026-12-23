@@ -102,7 +102,7 @@ All of them come from `@superbaileys/ui`.
    list and the panel in `.side-panel-host`), a sheet from the right at 820 px or less. Esc and
    the close button close it; with unsaved changes, ask before discarding. With `over` it is the
    sheet at every size, for the details of a row of a wide list, which must keep its layout
-   (Closed sales).
+   (the Won tab of Sales).
    What is about the contact of a conversation goes in a tab of its panel (`app/chat-panel`,
    AD-108), beside the messages, never in a dialog over them.
 4. `SectionNav`: a page with several sections (Bots). A side list above 820 px, one row that

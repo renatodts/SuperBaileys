@@ -58,8 +58,8 @@ export const sale = {
   productsOfOtherStore:
     '{name} was picked from the previous store. Take it out and pick the products again.',
   // before winning
-  winTitle: 'Check before closing',
-  winAnyway: 'Close anyway',
+  winTitle: 'Check before marking as won',
+  winAnyway: 'Mark anyway',
   goBack: 'Go back',
   winPrice: '{name}: {from} here and {to} in the store, which charges its own price.',
   winGone: '{name} is no longer in the store.',
@@ -84,7 +84,7 @@ export const sale = {
   lastAnswer: 'Last answer of the store, on {time}:',
   tryAgain: 'Try again',
   notSentBefore:
-    'This sale was closed before the sending was turned on. To send it to the store, reopen it and close it again.',
+    'This deal was won before the sending was turned on. To send it to the store, reopen it and mark it as won again.',
   couldntLoad: "Couldn't load the state of the sale in the store.",
   couldntRefresh: "Couldn't read the sale in the store now. {reason}",
   asOf: 'State of {time}.',

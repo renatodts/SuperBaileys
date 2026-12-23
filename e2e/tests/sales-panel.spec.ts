@@ -139,7 +139,7 @@ test('sells without leaving the conversation: new deal, close, send, paid (9, 10
     await giveTitle(page, title);
     await inSight();
     await shot(page, 'form');
-    await closeSale(panel, 'Fechar venda e gerar link');
+    await closeSale(panel, 'Marcar como ganho e gerar link');
     await expect(panel.getByLabel('Link de compra')).toHaveValue(/\/venda\//);
     await inSight();
     await shot(page, 'link');

@@ -46,8 +46,8 @@ His screenshots: order 1005 was paid, is being canceled in the store, and the de
 
 ### New deal
 
-1. The footer has one highlighted button, "Save in the pipeline", joined to a button "More ways to save" that opens a menu with "Close sale and generate link" (store taking sales and products picked) or
-   "Close sale". Enter saves in the pipeline. The same on the board, the contact and the chat panel. While it saves or a pick waits, neither acts, as today.
+1. The footer has one highlighted button, "Save in the pipeline", joined to a button "More ways to save" that opens a menu with "Mark as won and get link" (store taking sales and products picked) or
+   "Mark as won". Enter saves in the pipeline. The same on the board, the contact and the chat panel. While it saves or a pick waits, neither acts, as today.
 
 ### An open deal, by its earlier sale in the store
 
@@ -55,17 +55,17 @@ His screenshots: order 1005 was paid, is being canceled in the store, and the de
 
    | Earlier sale                    | Title                   | Says                                                           | Buttons (first highlighted)                           |
    | ------------------------------- | ----------------------- | -------------------------------------------------------------- | ----------------------------------------------------- |
-   | none, or never got a link       | In negotiation          | nothing                                                        | Close sale [and generate link]; Mark as lost          |
-   | link not paid, valid or expired | In negotiation          | the link is paused; closing makes the same link work again     | Close sale with the same link; Mark as lost           |
-   | order paid                      | Order N: its state      | the deal was reopened, the order is still paid in the store    | Back to closed sale; Mark as lost                     |
+   | none, or never got a link       | In negotiation          | nothing                                                        | Mark as won [and generate link]; Mark as lost         |
+   | link not paid, valid or expired | In negotiation          | the link is paused; closing makes the same link work again     | Mark as won with the same link; Mark as lost          |
+   | order paid                      | Order N: its state      | the deal was reopened, the order is still paid in the store    | Back to won; Mark as lost                             |
    | order paid, being canceled      | Order N: Being canceled | the cancellation is not finished; it is completed in the store | Open in the store (on the order's card); Mark as lost |
    | order canceled after paid       | Order N: Canceled       | mark as lost; to sell again, create another deal               | Mark as lost                                          |
 
-   The stage stays editable in all of them. With the sending off, a sale without an order says only "Close sale".
-3. While an open deal's sale (and its order, when it has one) is being read, no button is shown; a failed read of the sale shows "Close sale"; of the orders, what the sale itself says.
+   The stage stays editable in all of them. With the sending off, a sale without an order says only "Mark as won".
+3. While an open deal's sale (and its order, when it has one) is being read, no button is shown; a failed read of the sale shows "Mark as won"; of the orders, what the sale itself says.
 4. An open deal never says "changed after it was paid", "canceled in the store" or "canceled with the money received" because it was reopened. With money marked as received it says that somebody must give it
    back if the sale does not go on. While the store is told, "Pausing the link in the store…".
-5. "Back to closed sale" does not compare prices and stock.
+5. "Back to won" does not compare prices and stock.
 
 ### A won deal
 
@@ -75,12 +75,12 @@ His screenshots: order 1005 was paid, is being canceled in the store, and the de
 
 ### A lost deal
 
-9. A deal lost after its order was canceled is not "needs attention", on its page, in the contact's list and in Closed sales, whose filter and count agree.
+9. A deal lost after its order was canceled is not "needs attention", on its page, in the contact's list and in Won sales, whose filter and count agree.
 
 ### Everywhere
 
 10. "Open in the store" shows once in the box: on the order's card, highlighted there when it is the next step.
-11. The status has one name in chips, tabs, titles, buttons and history: "In negotiation", "Sale closed", "Lost".
+11. The status has one name in chips, tabs, titles, buttons and history (Renato chose it on 2026-12-23 19:37 UTC, because "close" also reads as cancel): "In negotiation", "Won", "Lost".
 
 ## Must never
 

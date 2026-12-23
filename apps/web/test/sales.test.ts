@@ -71,7 +71,7 @@ describe('dealActivityText (criterion 22)', () => {
       dealActivityText(pt, a('deal.status', { from: 'open', to: 'lost', reason: 'preço' })),
     ).toBe('Ana marcou como perdido: preço');
     expect(dealActivityText(pt, a('deal.status', { from: 'open', to: 'won' }))).toBe(
-      'Ana fechou a venda',
+      'Ana marcou como ganho',
     );
     expect(dealActivityText(pt, a('deal.status', { from: 'won', to: 'open' }))).toBe(
       'Ana reabriu o negócio',

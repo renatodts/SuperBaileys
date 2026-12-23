@@ -124,9 +124,7 @@ describe('the history of the creation (7)', () => {
       terms: { discountCents: { from: 0, to: 500 } },
       fields: ['Size', 'Date'],
     });
-    expect(text).toMatch(
-      /with the sale already closed: 2 × Candle at .*42\.50 added; Discount from .*; fields/,
-    );
+    expect(text).toMatch(/already won: 2 × Candle at .*42\.50 added; Discount from .*; fields/);
     expect(text).toMatch(/fields filled in: Size and Date$/);
   });
 });

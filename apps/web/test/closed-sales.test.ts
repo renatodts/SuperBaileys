@@ -44,7 +44,7 @@ const sale = (over: Partial<CompanySale> = {}): CompanySale => ({
 describe('a row (criteria 3, 8, 9)', () => {
   it('says its state in words, never "paid" of a sale nobody said was paid', () => {
     const said = (over: Partial<CompanySale>) => saleStateText(pt, sale(over));
-    expect(said({})).toEqual({ text: 'Venda fechada', tone: 'good' });
+    expect(said({})).toEqual({ text: 'Ganho', tone: 'good' });
     expect(said({ state: 'attention', trouble: true, order: order() }).text).toBe(
       'Precisa de atenção',
     );

@@ -241,7 +241,7 @@ test('connect the store, pick its products on a deal, and follow its prices (2-2
     await expect(page.locator('.deal-worth')).toContainText(money('175,00'));
 
     // a won deal keeps them and does not change them (criterion 19)
-    await page.getByRole('button', { name: 'Fechar venda', exact: true }).click();
+    await page.getByRole('button', { name: 'Marcar como ganho', exact: true }).click();
     await expect(section.getByText('Reabra o negócio para mudar os produtos.')).toBeVisible();
     // the store is still on: only the amounts may change, also while it is down (85-deal-page)
     await section.getByRole('button', { name: 'Mudar produtos e valores' }).click();
@@ -344,14 +344,14 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     const mug = sim.state.products.find((p) => p.name.startsWith('Caneca'));
     if (!mug) throw new Error('no mug');
     mug.priceCents = 4500;
-    const won = page.getByRole('button', { name: 'Fechar venda e gerar link' });
+    const won = page.getByRole('button', { name: 'Marcar como ganho e gerar link' });
     await won.click();
-    const check = page.getByRole('dialog', { name: 'Confira antes de fechar' });
+    const check = page.getByRole('dialog', { name: 'Confira antes de marcar como ganho' });
     await expect(check).toContainText('que cobra o preço dela');
     await check.getByRole('button', { name: 'Voltar' }).click();
     await expect(won).toBeVisible();
     await won.click();
-    await check.getByRole('button', { name: 'Fechar mesmo assim' }).click();
+    await check.getByRole('button', { name: 'Marcar mesmo assim' }).click();
 
     // the link arrives by itself, with the store's sum (criteria 18, 19)
     await expect(section.getByRole('heading', { name: 'Link pronto' })).toBeVisible();
@@ -436,8 +436,8 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     ).toBeVisible();
     await expect(section.getByText('Cancelada na loja.')).toHaveCount(0);
     await shot(page, 'reopened');
-    await section.getByRole('button', { name: 'Fechar venda com o mesmo link' }).click();
-    await check.getByRole('button', { name: 'Fechar mesmo assim' }).click();
+    await section.getByRole('button', { name: 'Marcar como ganho com o mesmo link' }).click();
+    await check.getByRole('button', { name: 'Marcar mesmo assim' }).click();
     await expect(link).toHaveValue(url);
 
     // the store is down: it says so and waits, then the products changed go by themselves (14, 28)
