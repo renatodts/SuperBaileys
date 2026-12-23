@@ -8,6 +8,7 @@ Install SuperBaileys, connect a test number and manage access for yourself, a bu
 | [Install from published images](#install-from-published-images)         | Install and update without compiling       |
 | [First conversation](#first-conversation)                               | Work on your own or invite a team          |
 | [Accounts and access](#accounts-and-access)                             | Roles, invitations and the accounts CLI    |
+| [New versions](#new-versions)                                           | the notice of a new version                |
 | [Webhooks and access logs](#webhooks-and-access-logs)                   | Keep webhook addresses out of proxy logs   |
 | [Online stores](#online-stores)                                         | Which stores companies may connect         |
 | [Agency domain (white-label)](#agency-domain-white-label)               | Branding and custom domains                |
@@ -158,6 +159,17 @@ api container has. If it stops halfway, run it again.
 e-mail. It refuses the super-admin, and the last admin of a company or last master of an agency: make somebody else one first.
 
 Both cannot be undone, and neither reaches your [backups](privacy.md#what-the-software-does-not-reach).
+
+## New versions
+
+**Settings → Platform** tells the super-admin when a newer version is published, with its changelog and how to update. It never updates by itself.
+
+- To know it, the api reads the public list of releases at `api.github.com`, at most once an hour and only while the super-admin has
+  **Settings** open. The request is the same for every installation: it carries no version, address or data of yours. GitHub sees the
+  address of your server, as with any request.
+- Without internet, or with that address blocked, the end of the page says that it could not check; nothing else changes.
+- It compares the version the image was built with (`APP_VERSION`). A build of `main` or one that does not know its version is told only
+  which version is the latest.
 
 ## Webhooks and access logs
 

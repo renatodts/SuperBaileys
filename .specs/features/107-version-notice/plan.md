@@ -5,8 +5,14 @@ The super-admin sees in Settings when a newer version of SuperBaileys was publis
 **Approved**: 2026-12-23 - by proxy (fresh product-owner agent) under Renato's standing authorization of 2026-12-20, with changes, all
 taken: a dot on Platform in the settings menu, the notice replaces the version line, shorter words, merge after the update guide is on `main`.
 
-**Settled mid-build:** none
-**Review:** pending
+**Settled mid-build:** the visual gate (fresh agent, 2026-12-23) changed four things: a failed lookup is said in the quiet line instead of
+nothing, so silence is not read as "up to date"; the breaking line says what it is; on the phone the button of the settings menu carries the
+dot too; in the line of criterion 11 the version itself is the link. The AD number is 126: 124 and 125 are taken by open branches.
+**Side effects check:** access, screen, copy, logs, docs, decisions - none missing; no table, queue, variable, audit row or dependency.
+**Docs check:** user guide, self-hosting guide, architecture, decisions index, STATE, `AGENTS.md` of api and web - all updated; README and
+ui-guidelines needed nothing.
+**Visual gate:** failed on clarity at first (a silent failure, a warning that did not say why), fixed; the phone's dot and links too.
+**Review:** sent at HASH
 **Fix pass:** pending
 **Break the plan:** round 1 - critical: 0, high: 5 - a compiled install must know its version (the other thread passes it); a deadline for
 Redis and for the page, not only for GitHub; the heading is found with any line ending, 100 releases are read; the lookup lasts 1 hour,
@@ -77,9 +83,9 @@ States: none - nothing is stored that moves.
 
 ## Surface
 
-| Route                | In  | Out                                                                                     | Status        | Who         |
-| -------------------- | --- | --------------------------------------------------------------------------------------- | ------------- | ----------- |
-| `GET /admin/version` | -   | `current`, `latest`, `breaking[]` (each `tag`, `url`), `update`, `upToDate`, `guideUrl` | 200, 401, 403 | super-admin |
+| Route                | In  | Out                                                                                                | Status        | Who         |
+| -------------------- | --- | -------------------------------------------------------------------------------------------------- | ------------- | ----------- |
+| `GET /admin/version` | -   | `current`, `latest`, `breaking[]` (each `tag`, `url`), `update`, `upToDate`, `checked`, `guideUrl` | 200, 401, 403 | super-admin |
 
 ## Landing
 
@@ -110,14 +116,15 @@ States: none - nothing is stored that moves.
 
 8. WHEN there is an update THEN every tab of Platform SHALL show, over the tabs, that the version is available, which one is installed, a
    link to what changed and a link to how to update, both opening in another tab; it takes the place of the version line at the end
-9. WHEN versions in between break something THEN the notice SHALL have "Read before updating:" with those versions, each a link to its own changelog
+9. WHEN versions in between break something THEN the notice SHALL have "Breaking changes, read before updating:" with those versions, each a link to its own changelog
 10. WHEN the installed version is the newest THEN the version line at the end SHALL say so, with a link to its changelog
 11. WHEN the installed version cannot be compared, or is higher than the newest published THEN the line SHALL show it and, when known, the
     latest published version with its link, with no explanation
-12. WHEN nothing is known of new versions THEN Platform SHALL look as today: only the installed version, no error
+12. WHEN the last lookup failed and no update is known THEN the version line SHALL add "Could not check for new versions", in the same quiet
+    style; WHEN it worked and nothing is published THEN only the installed version
 13. Every text SHALL be in both languages, and the notice SHALL work at 1280x800 and 390x844, light and dark
 14. WHEN there is an update THEN the item Platform SHALL carry one dot, with "Update available" for screen readers, in the side menu and in the
-    drawer of the phone; read after the page draws, no dot and no error on failure; nobody but the super-admin asks
+    drawer of the phone, whose button carries it on the other categories; read after the page draws, no dot and no error on failure; nobody but the super-admin asks
 
 ## Out of scope
 

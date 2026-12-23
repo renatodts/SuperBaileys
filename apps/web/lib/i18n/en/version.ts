@@ -2,10 +2,11 @@
 export const version = {
   available: 'Version {version} is available',
   youHave: 'You have {version}.',
-  readBefore: 'Read before updating:',
+  readBefore: 'Breaking changes, read before updating:',
   seeWhatChanged: 'See what changed',
   howToUpdate: 'How to update',
   upToDate: 'Up to date',
-  latest: 'Latest published version: {version}',
+  latest: 'Latest published version:',
+  couldntCheck: 'Could not check for new versions',
   updateAvailable: 'Update available',
 };

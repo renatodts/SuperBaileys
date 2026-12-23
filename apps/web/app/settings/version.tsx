@@ -58,9 +58,8 @@ export function UpdateNotice({ version }: { version: VersionInfo }) {
         {version.breaking.length > 0 && (
           <p className="version-breaking">
             {tr('version.readBefore')}{' '}
-            {version.breaking.map((v, i) => (
+            {version.breaking.map((v) => (
               <span key={v.tag}>
-                {i > 0 && ', '}
                 <Out href={v.url}>{v.tag}</Out>
               </span>
             ))}
@@ -82,16 +81,20 @@ export function UpdateNotice({ version }: { version: VersionInfo }) {
 /** The quiet line at the end of Platform (criteria 10 to 12). */
 export function VersionLine({ version: v }: { version: VersionInfo }) {
   const tr = useT();
-  if (!v.current && !v.latest) return null;
   const parts = [
-    v.current && tr('admin.version', { version: v.current }),
-    v.upToDate && tr('version.upToDate'),
-    v.latest && !v.upToDate && tr('version.latest', { version: v.latest.tag }),
+    v.current && <span key="current">{tr('admin.version', { version: v.current })}</span>,
+    v.upToDate && <span key="state">{tr('version.upToDate')}</span>,
+    !v.checked && <span key="state">{tr('version.couldntCheck')}</span>,
+    v.checked && !v.upToDate && v.latest && (
+      <span key="state">
+        {tr('version.latest')} <Out href={v.latest.url}>{v.latest.tag}</Out>
+      </span>
+    ),
+    v.upToDate && v.latest && (
+      <Out key="notes" href={v.latest.url}>
+        {tr('version.seeWhatChanged')}
+      </Out>
+    ),
   ].filter(Boolean);
-  return (
-    <p className="muted version-line">
-      <span>{parts.join(' · ')}</span>
-      {v.latest && <Out href={v.latest.url}>{tr('version.seeWhatChanged')}</Out>}
-    </p>
-  );
+  return parts.length > 0 ? <p className="muted version-line">{parts}</p> : null;
 }
