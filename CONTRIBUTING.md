@@ -3,6 +3,9 @@
 Every change reaches `main` through a pull request (AD-002), including docs and automation.
 Agents follow the same process; their reading order is in [AGENTS.md](AGENTS.md).
 
+To report a bug, suggest an idea or ask a question, [open an issue](https://github.com/renatodts/SuperBaileys/issues/new/choose).
+Report security problems in private, as the [security policy](SECURITY.md) explains.
+
 ## Workflow
 
 1. Fork the repository, or create a topic branch if you have write access. Branch from the
