@@ -123,6 +123,10 @@
   align-items: start;
   gap: 18px;
 }
+/* as tall as the boxes beside it */
+.setup-fields select {
+  min-height: 46px;
+}
 @media (max-width: 820px) {
   .mode-cards > div,
   .setup-fields {
