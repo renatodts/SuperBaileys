@@ -48,7 +48,7 @@ otherwise. The choice changes only that person's panel; messages to customers, b
 agents read stay as they were written.
 
 **Who is there.** The conversation's header names the colleagues who have it open right now. On
-numbers where an admin turned on **Show when the customer is typing** (Numbers, in the number's
+numbers where an admin turned on **Show when the customer is typing** (WhatsApp numbers, in the number's
 **Details**), it also shows the customer typing or recording. It is off by default: while a conversation of
 that number is open, WhatsApp sees the number online and the business phone may stop notifying new
 messages. It ends when nobody is looking, or after five minutes without using the page.
@@ -58,7 +58,7 @@ messages. It ends when nobody is looking, or after five minutes without using th
 
 **Queues** split a company's conversations by department. Company admins create them in
 **Settings → Service → Queues**, pick who works in each, and choose the queue of a number on its card in
-**Numbers**: new conversations of that number, and resolved ones a customer reopens, wait there. In
+**WhatsApp numbers**: new conversations of that number, and resolved ones a customer reopens, wait there. In
 the inbox **Filters** shows one queue, **My queues** or **No queue**, and **Transfer** also
 lists the company's queues; a conversation moved to a queue waits for a person, without the
 number's bot, until somebody resolves it. A queue only filters: everyone in the company still sees and can take
@@ -244,7 +244,7 @@ losing.
 **Closed sales** lists all that the company sold: the deals your team closed and, with an
 [online store](#products-of-your-online-store), what was bought straight on its site. At the top is what was paid this month, by the
 team and on the site; a sale made outside the store counts there on the day it was closed. The filters above the list show how many sales
-are in each situation, such as those whose link was not sent yet. A click opens the sale beside the list, with its next step or its order.
+are in each situation, such as those whose link was not sent yet. **See details**, or a click anywhere on the row, opens the sale over the list, with its next step or its order.
 
 In a conversation, **Contact** and **Sales** open a panel beside the messages, and on a phone they are in **More options**.
 **Sales** has **New deal**, the open deals and the history of what the contact bought, from your team or on the site of
@@ -464,11 +464,15 @@ are in the **Settings** tab.
   "Tidy up" lays the board out again. Block positions are saved with the flow. "Test" lights
   the blocks and arrows the test conversation passed.
   A company admin can save answers to contact fields, test a flow, set business hours and entry
-  conditions, and choose the one bot of each number on the Numbers page. A handoff leaves a private summary for the team.
+  conditions, and choose the one bot of each number on the WhatsApp numbers page. A handoff leaves a private summary for the team.
   Disable bots for a contact or just the current chat in the **Contact** tab of the conversation.
   A first message that already asks for a person (the flow's handoff words) gets only the handoff
   reply. After a run ends, the bot waits 12 hours by default before answering again.
   You can change this delay under **Resume after**. Each conversation allows up to three runs a day.
+- **Variables** in a block's texts are highlighted, in the panel and on the board. Type `{{` or press the
+  button inside the text box to pick one: the list has only what that block can use (what came before
+  it in the flow, webhooks, the contact). Click a highlighted variable to swap it. One that nothing
+  fills is shown in red, and a flow is not saved with a new one.
 - **HTTP request** (a block of the flow) calls another system, such as a shop or a schedule, with
   an `https://` address, optional headers and a JSON body. Variables, the contact's name and
   contact fields work in the path, the query, the headers and the body. Parts of a JSON answer are

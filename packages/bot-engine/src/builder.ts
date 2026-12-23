@@ -756,7 +756,7 @@ const STEP_DOC = `Passos: cada um com "id" (letras minúsculas, números, - e _)
 - handoff: {text} (chama um atendente)
 - queue: {queueId:"Q1", text} (passa a conversa para uma fila de atendimento; text é o aviso ao cliente, opcional; se a fila tem um bot, ele continua o atendimento)
 - end: {text, resolve} (encerra; resolve true conclui a conversa)
-Nos textos, {{nome}} é o nome do cliente e {{variavel}} uma resposta salva.`;
+Nos textos, {{nome}} é o nome do cliente e {{variavel}} uma resposta salva por um passo anterior, ou a key de um campo do contato. Nunca use uma variável que nada preenche.`;
 
 const s = (description: string) => ({ type: 'string', description });
 const strings = (description: string) => ({
@@ -1535,6 +1535,7 @@ export function problemForModel(p: Problem): string {
     missing_pipeline: 'o funil não existe',
     missing_queue: 'a fila não existe',
     missing_owner: 'a pessoa responsável não existe na empresa',
+    unknown_variable: `${(p.names ?? []).join(', ')} não é preenchida antes deste passo; use {{nome}}, a key de um campo do contato ou o que um passo anterior salva. Se ela viria de um webhook que ainda não existe, deixe-a de fora e avise a pessoa em missing`,
   };
   return `${at}${text[p.code]}`;
 }

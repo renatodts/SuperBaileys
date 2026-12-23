@@ -22,10 +22,11 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/bots/area.tsx` - `BotArea`, the head and tabs of every page of Bots; its categories in `lib/bot-areas.ts` (AD-116). `app/form-dialog.tsx` - a form in a dialog
 - `app/onboarding.tsx` - the welcome, the tour and the first steps of the inbox; what is shown and to whom in `lib/onboarding.ts` (AD-117)
 - `app/bots/[id]/canvas.tsx` - the flow canvas (`@xyflow/react`, AD-063); its rules in `lib/canvas.ts`
+- `app/bots/[id]/variable-field.tsx` - every text of a step that takes variables: the marks behind the box and the list; its rules in `lib/variables.ts` over `@superbaileys/bot-engine/variables` (AD-118)
 - `app/bots/builder.tsx` - the bot builder: panel, preview and proposal board (AD-065); its rules in `lib/builder.ts`
 - `app/attachment-list.tsx` - the files to send; rules in `lib/attachments.ts`, the batch in `lib/outbox.ts` (AD-077)
 - `app/special-card.tsx` - menus, codes, polls and contact cards in a bubble; rules in `lib/special.ts` (AD-081); `app/poll-dialog.tsx` - sending a poll, rules in `lib/poll.ts`
-- `app/sales/sales.tsx` - Sales: the head and its two tabs, `board.tsx` (in negotiation) and `closed.tsx` (closed sales, with the one opened beside them); words in `lib/closed-sales.ts` (AD-112)
+- `app/sales/sales.tsx` - Sales: the head and its two tabs, `board.tsx` (in negotiation) and `closed.tsx` (closed sales, the one opened slides over them); words in `lib/closed-sales.ts` (AD-112)
 - `app/sales/funnels.tsx` - the company's funnels: read, picked and remembered (AD-082); `app/settings/pipelines.tsx` and `deal-fields.tsx` manage them and the deal fields
 - `app/c/[id]/` - the address a store keeps for a contact: opens the latest conversation (AD-097)
 - `app/sales/store/` - the company's online store, a tab of Settings: a list of parts, each opened in a dialog, with its state and problem in `lib/store-parts.ts` (AD-112); `app/sales/[id]/products.tsx` - its products and the amounts of a deal, in one dialog; rules and texts in `lib/store.ts` (AD-088) and, for its contacts, `lib/store-contacts.ts` (AD-092); its events and check in `lib/store-events.ts` (AD-093)

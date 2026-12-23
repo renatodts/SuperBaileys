@@ -19,6 +19,7 @@ import {
   httpStepOf,
   httpTurn,
   isValidTimeZone,
+  type Outside,
   type Problem,
   pickPlace,
   type RunContext,
@@ -38,6 +39,7 @@ import { BRIDGES_MAX, capTurn, endRunsWhere, joinTexts, queueAtEnd, withOwedDeal
 import { readDealData } from './bot-deal-data.js';
 import { buildHttpCall, type PreparedCall } from './bot-http.js';
 import { validReplyDelay } from './bot-say.js';
+import { flowOutside, flowVariableProblems } from './bot-variables.js';
 import type { Tx } from './client.js';
 import { assertCanManage, assertMember, canManageCrm, cleanName } from './contacts.js';
 import { getCurrency } from './currency.js';
@@ -108,6 +110,8 @@ export interface AgentDetail extends AgentItem {
   layout: FlowLayout | null;
   /** Groups answered by this flow (AD-044), each with its conversation (54-number-bot). */
   groups: { conversationId: string; name: string | null }[];
+  /** Variables that are there when the flow starts (96-flow-variables). */
+  outside: Outside;
   canManage: boolean;
 }
 
@@ -261,6 +265,7 @@ export async function getAgent(tx: Tx, actor: Actor, id: string): Promise<AgentD
     numbers: nums.filter((n) => n.agentId === a.id).map((n) => ({ id: n.id, label: n.label })),
     queues: inQueues.filter((q) => q.agentId === a.id).map(({ id, name }) => ({ id, name })),
     groups,
+    outside: await flowOutside(tx, a.companyId, a.id),
     updatedAt: a.updatedAt.toISOString(),
     canManage: canManageCrm(actor, a.companyId),
   };
@@ -441,6 +446,8 @@ export async function updateAgent(
   actor: Actor,
   id: string,
   patch: AgentPatch,
+  /** The builder looks at the variables once, after all its flows are stored. */
+  { checkVariables = true }: { checkVariables?: boolean } = {},
 ): Promise<AgentChanged> {
   const a = await loadAgent(tx, id, true);
   assertCanManage(actor, a.companyId);
@@ -457,6 +464,10 @@ export async function updateAgent(
     const checked = checkFlow(patch.flow);
     if (!checked.ok) invalidFlow(checked.problems);
     const refs = await flowRefProblems(tx, a.companyId, a.id, checked.flow);
+    if (checkVariables)
+      refs.push(
+        ...(await flowVariableProblems(tx, a.companyId, a.id, checked.flow, a.flow as Flow)),
+      );
     if (refs.length > 0) invalidFlow(refs);
     set.flow = { ...checked.flow, version: FLOW_VERSION };
     set.flowVersion = a.flowVersion + 1;

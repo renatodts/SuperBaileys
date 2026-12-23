@@ -152,17 +152,24 @@ let phone = '';
 beforeEach(async () => {
   seq += 1;
   phone = `55119${String(20_000_000 + seq)}`;
+  // `produto` comes with the run, from another path of the main flow
   await inX((tx) =>
-    updateAgent(tx, actor, supportId, {
-      flow: {
-        version: 2,
-        start: 's',
-        steps: {
-          s: { type: 'message', text: 'Suporte aqui, {{produto}}', next: 'q' },
-          q: { type: 'question', text: 'Pedido?', save: { to: 'var', name: 'pedido' } },
+    updateAgent(
+      tx,
+      actor,
+      supportId,
+      {
+        flow: {
+          version: 2,
+          start: 's',
+          steps: {
+            s: { type: 'message', text: 'Suporte aqui, {{produto}}', next: 'q' },
+            q: { type: 'question', text: 'Pedido?', save: { to: 'var', name: 'pedido' } },
+          },
         },
       },
-    }),
+      { checkVariables: false },
+    ),
   );
   await inX((tx) =>
     updateAgent(tx, actor, mainId, {

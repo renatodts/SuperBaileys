@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_EMAIL, E2E_PASSWORD, moreOption, seeded } from '../fixtures.js';
 
 // 93-privacy criteria 14 to 18 in the browser: the copy of a person's data is downloaded, and a
 // request is registered, answered and leaves the count. The rules are in the db and api tests.
@@ -30,7 +30,7 @@ test('an admin downloads the data of a person and answers a request', async ({ p
   await page.goto(`/contacts/${id}`);
   const [file] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Baixar dados' }).click(),
+    moreOption(page, 'Baixar dados'),
   ]);
   expect(file.suggestedFilename()).toMatch(/\.zip$/);
   expect(
@@ -38,7 +38,6 @@ test('an admin downloads the data of a person and answers a request', async ({ p
       .subarray(0, 2)
       .toString(),
   ).toBe('PK');
-  await expect(page.getByRole('button', { name: 'Baixar dados' })).toBeEnabled();
   const out = page.getByRole('switch', { name: 'Não enviar para a IA' });
   await expect(out).not.toBeChecked();
   await out.click();

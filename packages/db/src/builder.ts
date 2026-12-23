@@ -38,6 +38,7 @@ import { listSkills } from './ai-skills.js';
 import { agentCrmOf, agentSkillIds, NAME_FIELD, readAiSettings, toolCatalog } from './ai-tools.js';
 import { type AgentPatch, createAgent, deleteAgent, updateAgent } from './bot-agents.js';
 import { realPicks } from './bot-deal-data.js';
+import { flowVariableProblems } from './bot-variables.js';
 import type { Tx } from './client.js';
 import { dealFieldRows } from './deals.js';
 import { optionsOf } from './field-values.js';
@@ -583,8 +584,16 @@ async function storeDraft(
             }
           : null,
       );
-      await updateAgent(tx, a, i.id, definedOnly(i.patch) as AgentPatch);
+      await updateAgent(tx, a, i.id, definedOnly(i.patch) as AgentPatch, { checkVariables: false });
     });
+  }
+  // only now, since the flows may bring variables to each other (96-flow-variables)
+  for (const i of flowItems) {
+    const flow = i.patch.flow ? checkFlow(i.patch.flow) : null;
+    if (!flow?.ok) continue;
+    const stored = (rows.flows.get(i.id)?.flow as Flow | undefined) ?? null;
+    const problems = await flowVariableProblems(tx, companyId, i.id, flow.flow, stored);
+    if (problems.length > 0) throw refuse(422, 'invalid_flow', label(i), { problems });
   }
   const after = await lockItems(tx, companyId, draft.items);
   return [...agentItems, ...flowItems].map((i) => {
@@ -876,10 +885,14 @@ async function undoStored(
       layout?: FlowLayout | null;
     };
     await restore(i, () =>
-      updateAgent(tx, a, i.id, {
-        ...(before as AgentPatch),
-        ...(layout !== undefined ? { layout } : {}),
-      }),
+      updateAgent(
+        tx,
+        a,
+        i.id,
+        { ...(before as AgentPatch), ...(layout !== undefined ? { layout } : {}) },
+        // what was stored before comes back whole, also with a variable nothing fills
+        { checkVariables: false },
+      ),
     );
   }
 

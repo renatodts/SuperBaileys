@@ -9,20 +9,7 @@ import { ErrorLine, Modal } from '../../ui';
 import { errorOf } from '../tags';
 
 /** "Erase data" on the contact's page (93-privacy criteria 1, 2): what goes, and the word that confirms. */
-export function EraseContact({ contactId }: { contactId: string }) {
-  const tr = useT();
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button type="button" className="danger" onClick={() => setOpen(true)}>
-        {tr('privacy.eraseData')}
-      </button>
-      {open && <EraseDialog contactId={contactId} onClose={() => setOpen(false)} />}
-    </>
-  );
-}
-
-function EraseDialog({ contactId, onClose }: { contactId: string; onClose: () => void }) {
+export function EraseDialog({ contactId, onClose }: { contactId: string; onClose: () => void }) {
   const tr = useT();
   const [preview, setPreview] = useState<ErasurePreview | null>(null);
   const [typed, setTyped] = useState('');

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { dealStepProblems } from './deal.js';
 import { HTTP_METHODS, httpStepProblems } from './http.js';
+import { VAR_NAME } from './variables.js';
 
 // Flow JSON (11-bot door 3; v2 = 16-ai-step door 1). The contract the editor writes, the api
 // validates on every save and the worker runs. v2 adds the `ai` and `bridge` steps; a v1 flow
@@ -14,7 +15,6 @@ export const OPTION_LABEL_MAX = 60;
 export const STEP_ID = /^[a-z0-9_-]{1,40}$/;
 /** Ids that name an Object.prototype member (`constructor`, `__proto__`) break plain lookups. */
 const RESERVED_IDS = new Set(Object.getOwnPropertyNames(Object.prototype));
-export const VAR_NAME = /^[a-z][a-z0-9_]{0,39}$/;
 /** A route's name; the model sees it as tool `route_<name>` (16-ai-step criterion 4). */
 export const ROUTE_NAME = /^[a-z][a-z0-9_]{0,29}$/;
 export const RESERVED_ROUTES = ['atendente', 'sem_decisao'];
@@ -206,11 +206,15 @@ export type ProblemCode =
   | 'missing_stage'
   | 'missing_pipeline'
   | 'missing_owner'
-  | 'missing_queue';
+  | 'missing_queue'
+  /** Only when a flow is saved, never when it runs (96-flow-variables). */
+  | 'unknown_variable';
 
 export interface Problem {
   stepId?: string;
   code: ProblemCode;
+  /** The variables of `unknown_variable`, as written in the step. */
+  names?: string[];
 }
 
 export type CheckResult =

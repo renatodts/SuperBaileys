@@ -191,7 +191,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await fits(page);
     await shot('closed');
     await sale(lost.number)
-      .getByRole('button', { name: /^Escolher contato/ })
+      .getByRole('button', { name: /^Ver detalhes/ })
       .click();
     const beside = page.locator('.side-panel');
     const alone = beside.getByRole('article', { name: `Pedido ${lost.number}` });
@@ -215,7 +215,10 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
       },
     });
     await tell(site);
+    // its row left the filter "without contact": closing leaves the focus on the list
+    await expect(sale(lost.number)).toHaveCount(0);
     await beside.getByRole('button', { name: 'Fechar' }).click();
+    await expect(page.locator('.closed-sales > div')).toBeFocused();
     await page.getByRole('button', { name: /^Todas · \d+$/ }).click();
     // the other size may have left an order of the same number
     const bought = sale(site.number).filter({ hasText: `Marina ${project}` });
@@ -276,6 +279,7 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     await expect(mine).toContainText('Pago');
     await expect(page.getByText('Pago este mês')).toBeVisible();
     // the whole row opens it, not only its button
+    const before = await mine.boundingBox();
     await mine.click({ position: { x: 40, y: 20 } });
     await expect(
       page.locator('.side-panel').getByRole('article', { name: `Pedido ${paid.number}` }),
@@ -287,6 +291,11 @@ test('orders of the store arrive and show where people work (71-store-orders)', 
     });
     expect(sideways).toEqual([0, 0]);
     await shot('closed-deal');
+    // it slides over the list, which keeps its layout, and a press outside closes it
+    expect(await mine.boundingBox()).toEqual(before);
+    await page.mouse.click(5, 300);
+    await expect(page.locator('.side-panel')).toBeHidden();
+    await expect(mine.getByRole('button')).toBeFocused();
   } finally {
     await page.request.post(`/api/stores/${storeId}/active`, {
       headers: CSRF,

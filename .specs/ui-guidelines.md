@@ -79,7 +79,10 @@ All of them come from `@superbaileys/ui`.
    the row stays where it was dropped while the api answers. No arrow buttons for ordering.
 3. `SidePanel`: edit an item without leaving its list. Docked on the right above 820 px (wrap the
    list and the panel in `.side-panel-host`), a sheet from the right at 820 px or less. Esc and
-   the close button close it; with unsaved changes, ask before discarding.
+   the close button close it; with unsaved changes, ask before discarding. With `over` it is the
+   sheet at every size, for the details of a row of a wide list, which must keep its layout
+   (Closed sales). A button that only opens something says so ("See details"), never the action
+   that waits inside.
    What is about the contact of a conversation goes in a tab of its panel (`app/chat-panel`,
    AD-108), beside the messages, never in a dialog over them.
 4. `SectionNav`: a page with several sections (Bots). A side list above 820 px, one row that
@@ -100,6 +103,13 @@ All of them come from `@superbaileys/ui`.
    existing items and keeps their DB ids (tags, CRM fields). `validate` marks a bad chip in red.
 8. `Menu`: secondary actions behind one button (the phone chat header's "More options"). Arrows,
    Home and End move, Esc closes and returns focus; a toggle is a `menuitemcheckbox`.
+   Removing or deleting something is an item of this menu (`danger`, with the `trash` icon, always the
+   last), never a loose button or link: beside the title of a page, before the close button of a
+   `Modal` or `SidePanel` (`actions`), or at the end of a row (Renato, 2026-12-23). Where one must stay
+   in sight (the button that confirms, a logo, a domain), it is a `button.danger`: white on red.
+   A line of a form being filled (a header, an option) keeps its small X.
+   `MoreMenu` (`apps/web/app/ui.tsx`) is the ready button: give it the item's name and its actions.
+   Actions of different kinds in one row are parted by a line: `Sep`, which a switch draws by itself.
 9. Company pickers open on the company the person used last (stored per user in the browser),
    unless a link names one; then the default company; then the first.
 10. Creating an item of a list (a number, a field, a tag, a company) is a "New ..." button that
@@ -127,7 +137,11 @@ All of them come from `@superbaileys/ui`.
 17. The first visit is a welcome, a short tour and the first steps (AD-117): each is seen once and each has
     a way out in one press. A step of the tour is a title and one line about what the person gets; a new page
     of the menu gets one step, a new button does not.
-18. A field of an amount is `MoneyInput` (`apps/web/app/money-input.tsx`, AD-121): the currency's symbol inside it, no hint about
+18. A text of a flow that takes variables is a `VariableField` (`apps/web/app/bots/[id]/variable-field.tsx`),
+    never a bare box: it marks the variables, lists the ones the step can use and names the ones nothing
+    fills. A list that opens over a panel or a dialog is a `popover` inside it (the top layer, no
+    `z-index`), fits the visible window and takes its own Esc.
+19. A field of an amount is `MoneyInput` (`apps/web/app/money-input.tsx`, AD-121): the currency's symbol inside it, no hint about
     the currency. An amount on screen comes from `moneyLabel`, or `storeMoneyLabel` when the store told it.
 
 ## Focus
@@ -227,3 +241,6 @@ The labels shown on screen come from the catalogs, through `apps/web/lib/shortcu
   Do not explain the product's internal rules, limits or prerequisites there (for example "needs
   at least one document"); when a prerequisite blocks an action, show it where it blocks, as the
   disabled reason or an error. Renato asked for this on 2026-12-21.
+- A WhatsApp number is always called that in full, in both languages, never just "Number": alone it
+  reads as a figure. The short form is fine right after the full one, in the same title or sentence
+  (Renato, 2026-12-23).
