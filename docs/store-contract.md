@@ -31,16 +31,16 @@ and deals, and tells the store which deals were won.
 
 An admin types the store's base address in **Settings → Sales → Store**, for example
 `https://store.example/api/integration`; the routes below come after it. SuperBaileys reads with
-`GET`, `Accept: application/json` and `Authorization: Bearer <the store's read key>`, and sends signed
+`GET`, `Accept: application/json` and `Authorization: Bearer <the store API key>`, and sends signed
 messages with `POST`, only over `https`. It follows no redirect, waits 15 seconds and reads at most 2 MB.
 
-Reading needs only the read key, also the daily check of the [orders](#get-orders). Won deals and the contacts who bought are sent once the admin also turns on
-**Send sales and contacts to the store**, which needs the secret of what we send. [Orders](#orders) arrive while the store is on, which needs the
-secret of what the store sends. The store [reads what changed](#reading-what-changed) with our read key, saved on
+Reading needs only the store API key, also the daily check of the [orders](#get-orders). Won deals and the contacts who bought are sent once the admin also turns on
+**Send sales and contacts to the store**, which needs the outgoing webhook secret. [Orders](#orders) arrive while the store is on, which needs the
+incoming webhook secret. The store [reads what changed](#reading-what-changed) with this platform's API key, saved on
 the same page. The two signing
 secrets are written `whsec_` and the base64 of 24 to 64 random bytes, as in
 [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md);
-the two read keys have 16 to 500 characters without spaces. All four are different.
+the two API keys have 16 to 500 characters without spaces. All four are different.
 
 Every amount is a whole number of cents. Unknown fields are ignored, so a store may add its own; a
 missing or wrong field makes the whole answer invalid.
@@ -97,7 +97,7 @@ never older than the save.
 
 One message for each version of a sale or of a [contact](#contacts), signed as
 [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md)
-with the secret of what we send: `webhook-id`, `webhook-timestamp` (seconds) and
+with the outgoing webhook secret: `webhook-id`, `webhook-timestamp` (seconds) and
 `webhook-signature: v1,<base64 of HMAC-SHA256 over "{id}.{timestamp}.{body}">`. The key is the base64 after
 `whsec_`, decoded, and the store refuses with 401 a signature that is wrong or older than 5 minutes.
 
@@ -246,7 +246,7 @@ opens a deal that was sent.
 
 The store tells every order it has, of a won deal or bought by anybody on its site, each time one changes. It
 sends to the address shown in **Settings → Sales → Store**, `https://<panel>/api/stores/{id}/events`, signed as in
-[POST /events](#post-events) but with the secret of what the store sends. `webhook-signature` may have several
+[POST /events](#post-events) but with the incoming webhook secret. `webhook-signature` may have several
 signatures separated by spaces, and one that matches is enough; the clock may differ by 5 minutes at most.
 
 ```json
@@ -498,11 +498,11 @@ After any of these nothing was done, except after silence or a lost 200, when th
 ## GET /orders
 
 SuperBaileys checks the orders once a day, so one whose message was lost is still found. It asks what changed since
-the last time, with the store's read key:
+the last time, with the store API key:
 
 ```http
 GET https://store.example/api/integration/orders?after=1042
-Authorization: Bearer <the store's read key>
+Authorization: Bearer <the store API key>
 ```
 
 ```json
@@ -523,11 +523,11 @@ Authorization: Bearer <the store's read key>
 ## Reading what changed
 
 A message can be lost: the store was down for more than 3 days, or had a wrong secret. So the store also asks, every 10
-minutes or so, what changed in contacts and sales since the last time, with our read key:
+minutes or so, what changed in contacts and sales since the last time, with this platform's API key:
 
 ```http
 GET https://<panel>/api/stores/{id}/changes?after=1042
-Authorization: Bearer <our read key>
+Authorization: Bearer <this platform's API key>
 ```
 
 ```json
@@ -557,14 +557,14 @@ Authorization: Bearer <our read key>
   link of a sale.
 - A deal won before the sending was turned on is never listed. With the sending off, `changes` is empty.
 
-| Answer              | Means                                 |
-| ------------------- | ------------------------------------- |
-| 400 `invalid_after` | not a `next` given here               |
-| 401 `no_key`        | our read key is not saved on the page |
-| 401 `bad_key`       | the key is another one                |
-| 404                 | there is no store at this address     |
-| 429 `rate_limited`  | more than 60 readings in a minute     |
-| 503 `store_off`     | the store is off                      |
+| Answer              | Means                                            |
+| ------------------- | ------------------------------------------------ |
+| 400 `invalid_after` | not a `next` given here                          |
+| 401 `no_key`        | this platform's API key is not saved on the page |
+| 401 `bad_key`       | the key is another one                           |
+| 404                 | there is no store at this address                |
+| 429 `rate_limited`  | more than 60 readings in a minute                |
+| 503 `store_off`     | the store is off                                 |
 
 ## Trying again
 
@@ -590,7 +590,7 @@ What the panel says when it cannot read the store:
 
 | Answer                        | What the panel says                        |
 | ----------------------------- | ------------------------------------------ |
-| 401 or 403                    | the store refused the read key             |
+| 401 or 403                    | the store refused the API key              |
 | 404                           | nothing at this address                    |
 | 429 or 5xx                    | the store is busy or down, try again later |
 | a redirect                    | the address moved; type the new one        |
@@ -609,7 +609,7 @@ only to stores with `"test": false`. It is checked on every read, so the two nev
 pnpm store:sim
 ```
 
-It prints an address, a read key, the two signing secrets and our read key to type in **Settings → Sales → Store**. In `.env` the api and the worker need
+It prints an address, a store API key, the two signing secrets and this platform's API key to type in **Settings → Sales → Store**. In `.env` the api and the worker need
 `STORE_MODE=test` and `STORE_SIM_HOSTS=127.0.0.1`. Tests start the same store
 (`@superbaileys/store/sim`) and make it slow, silent, wrong, change its
 prices, refuse one sale, have a sale paid or its link expired, or keep an order that was never told.
