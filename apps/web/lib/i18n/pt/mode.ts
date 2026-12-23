@@ -1,12 +1,12 @@
 import type { mode as en } from '../en/mode';
 
 export const mode: Record<keyof typeof en, string> = {
-  individual: 'Individual',
+  individual: 'Pessoal',
   individualLine: 'Suas conversas e seus contatos em um só lugar.',
-  business: 'Empresas',
-  businessLine: 'Atenda com a sua equipe, em uma ou mais empresas.',
-  agencies: 'Agências',
-  agenciesLine: 'Gerencie vários clientes, cada um com a sua empresa.',
+  business: 'Equipe',
+  businessLine: 'Responda às conversas junto com a sua equipe.',
+  agencies: 'Vários espaços',
+  agenciesLine: 'Separe as conversas em grupos, cada um com as suas pessoas.',
   operationMode: 'Modo de operação',
   howWillYouUse: 'Como você vai usar?',
   workspaceName: 'Nome do seu espaço',
