@@ -125,6 +125,8 @@ export const flow: Record<keyof typeof en, string> = {
   noBlockLeadsToThisOne: 'Nenhum bloco leva a este.',
   tidyUp: 'Organizar',
   aiAgentNoAiAgentIn: 'Agente de IA: Nenhum agente de IA neste workspace. Crie um em',
+  createAnAiAgentFirst: 'Crie um agente de IA primeiro.',
+  saveBeforeTurningOn: 'Salve as alterações e depois ative o fluxo.',
   aiAgent: 'Agente de IA',
   choose: 'Escolha',
   goalOfThisStep: 'Objetivo desta etapa',

@@ -30,6 +30,7 @@ import {
   type Highlight,
   isBridgeArrow,
   kindOf,
+  lacksAgent,
   missingOutputs,
   type Output,
   outputsOf,
@@ -311,6 +312,8 @@ export interface DrawnFlow {
   /** The variables each step can use, once known (96-flow-variables). */
   known?: ReadonlyMap<string, ReadonlySet<string>> | undefined;
   names: BlockNames;
+  /** The workspace has no AI agent to choose; absent while that is not known. */
+  noAiAgents?: boolean | undefined;
   entryText: string;
   canManage: boolean;
   /** The path of "Test" (criterion 11). */
@@ -332,6 +335,7 @@ export function useBlocks({
   problems = NONE,
   known,
   names,
+  noAiAgents = false,
   entryText,
   canManage,
   highlight = null,
@@ -399,7 +403,9 @@ export function useBlocks({
     ];
     for (const id of orderedIds(flow)) {
       const step = flow.steps[id] as Step;
-      const own = [...(byStep.get(id) ?? [])];
+      const choose = problemTexts(tr).missing_agent as string;
+      const own = [...(byStep.get(id) ?? [])].filter((t) => !lacksAgent(step) || t !== choose);
+      if (lacksAgent(step)) own.push(noAiAgents ? tr('flow.createAnAiAgentFirst') : choose);
       if (missingOutputs(tr, step)) own.push(tr('flow.chooseWhereItGoes2'));
       nodes.push({
         id,
@@ -440,6 +446,7 @@ export function useBlocks({
     problems,
     known,
     named,
+    noAiAgents,
     entryText,
     canManage,
     light,

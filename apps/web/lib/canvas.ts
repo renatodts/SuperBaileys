@@ -163,7 +163,8 @@ export function stepSize(
 ): { w: number; h: number } {
   const step = flow.steps[id] as Step;
   const size = blockSize(tr, step);
-  const lines = (orphans.has(id) ? 1 : 0) + (missingOutputs(tr, step) ? 1 : 0);
+  const lines =
+    (orphans.has(id) ? 1 : 0) + (missingOutputs(tr, step) ? 1 : 0) + (lacksAgent(step) ? 1 : 0);
   return { w: size.w, h: size.h + lines * LINE_H };
 }
 
@@ -469,6 +470,9 @@ function conditionText(
 export function missingOutputs(tr: Translate, step: Step): boolean {
   return outputsOf(tr, step).some((o) => o.required && !o.target);
 }
+
+/** An "AI chat" with no AI agent chosen, as a new flow may start: it is said before any save. */
+export const lacksAgent = (step: Step): boolean => step.type === 'ai' && !step.agentId;
 
 /** The arrow is a bridge to another agent or flow: drawn dashed (criterion 2). */
 export function isBridgeArrow(flow: Flow, source: string, target: string): boolean {

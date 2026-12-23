@@ -470,7 +470,8 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
    the message with blue ticks. Close and open the conversation again: nothing changes there.
    Uncheck the box, send another text from the other phone, open the conversation: its ticks stay
    grey. Reply from the panel: they still stay grey.
-7. In **Bots**, create a bot with the starter flow and enable it. In **Numbers**, choose it on the test number's card and save.
+7. In **Bots**, create a flow, replace its **AI chat** with a message that leads to a menu whose one
+   option goes to the handoff, and enable it. In **Numbers**, choose it on the test number's card and save.
    Send “Hi” from the other phone. Within a minute, the welcome and menu should arrive together
    and the chat should appear in the bot queue. Reply with `1`. Confirm that the bot acknowledges
    the handoff, moves the chat to the waiting queue and leaves a private summary. On a WhatsApp

@@ -9,6 +9,7 @@ import {
   disconnect,
   freeSpot,
   isBridgeArrow,
+  lacksAgent,
   layoutOf,
   missingOutputs,
   outputsOf,
@@ -17,6 +18,7 @@ import {
   removeBlock,
   sameLayout,
   stepPalette,
+  stepSize,
   TRIGGER_ID,
   waitingStep,
 } from '../lib/canvas';
@@ -106,6 +108,15 @@ describe('outputs (criterion 2)', () => {
       }),
     ).toBe(true);
     expect(missingOutputs(pt, { type: 'message', text: 'x' })).toBe(false);
+  });
+
+  it('says that an AI chat has no agent, with room for the line (112-ai-starter-flow 4)', () => {
+    const ia = { type: 'ai' as const, agentId: '', goal: 'x', routes: [] };
+    expect([lacksAgent(ia), lacksAgent({ ...ia, agentId: 'a' })]).toEqual([true, false]);
+    const h = (agentId: string) =>
+      stepSize(pt, { version: 2, start: 'ia', steps: { ia: { ...ia, agentId } } }, 'ia', new Set())
+        .h;
+    expect(h('')).toBeGreaterThan(h('a'));
   });
 
   it('dashes arrows from an AI step to another AI step or a bridge', () => {

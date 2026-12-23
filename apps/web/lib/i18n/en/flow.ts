@@ -123,6 +123,8 @@ export const flow = {
   noBlockLeadsToThisOne: 'No block leads to this one.',
   tidyUp: 'Tidy up',
   aiAgentNoAiAgentIn: 'AI agent: No AI agent in this workspace. Create one in',
+  createAnAiAgentFirst: 'Create an AI agent first.',
+  saveBeforeTurningOn: 'Save your changes, then turn the flow on.',
   aiAgent: 'AI agent',
   choose: 'Choose',
   goalOfThisStep: 'Goal of this step',

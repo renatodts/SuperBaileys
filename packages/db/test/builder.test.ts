@@ -613,6 +613,42 @@ describe('undo', () => {
     });
   });
 
+  it('brings back a flow that waited for its AI agent, only while it is off (112-ai-starter-flow)', async () => {
+    const made = await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Nova' }));
+    const change = async () => {
+      const row = await flowRow(made.id);
+      const steps = { fim: { type: 'handoff' as const } };
+      return apply({
+        v: 1,
+        summary: 's',
+        missing: [],
+        items: [
+          {
+            kind: 'flow',
+            alias: '',
+            id: made.id,
+            isNew: false,
+            base: row?.updatedAt.toISOString() as string,
+            patch: { flow: { version: 2, start: 'fim', steps } },
+          },
+        ],
+      } as BuilderDraft);
+    };
+    const first = await change();
+    await inX((tx) => undoApply(tx, actor, first.applyId));
+    expect((await flowRow(made.id))?.flow).toMatchObject({
+      start: 'ia',
+      steps: { ia: { agentId: '' } },
+    });
+    // turned on by the same change of the row the undo looks at: the empty step may not go live
+    const second = await change();
+    await owner.db.execute(sql`update bot_agents set active = true where id = ${made.id}`);
+    expect(await refused(inX((tx) => undoApply(tx, actor, second.applyId)))).toMatchObject({
+      code: 'undo_blocked',
+      detail: { items: ['Nova'] },
+    });
+  });
+
   it('is blocked when a flow made by hand uses a created agent', async () => {
     const d = newBot();
     const { applyId } = await apply(d);

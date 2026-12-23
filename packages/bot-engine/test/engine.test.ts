@@ -39,9 +39,13 @@ const flow = (steps: Flow['steps'], start = Object.keys(steps)[0] as string): Fl
 });
 
 describe('checkFlow (criterion 4)', () => {
-  it('accepts the starter flow', () => {
-    const r = checkFlow(starterFlow());
-    expect(r.ok).toBe(true);
+  it('starts with an AI step, which only runs with an agent (112-ai-starter-flow 1, 3)', () => {
+    const agentId = '11111111-1111-4111-8111-111111111111';
+    const started = starterFlow(agentId);
+    expect(Object.values(started.steps).map((s) => s.type)).toEqual(['ai', 'handoff']);
+    expect(checkFlow(started)).toMatchObject({ ok: true, unreachable: [] });
+    const waiting = checkFlow(starterFlow());
+    expect(waiting).toEqual({ ok: false, problems: [{ stepId: 'ia', code: 'missing_agent' }] });
   });
 
   it('names a next pointing at a missing step', () => {
