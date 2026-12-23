@@ -68,6 +68,7 @@ Reuses the rules of `branding.ts` and `agency-domains.ts`: each takes the manage
 13. The panel's Branding tab opens for company admins too; it says which company, or the agency's default, is being edited, and after saving it comes back to the same one.
 14. On a custom domain, the phone drawer names the company when the brand is the company's, else the agency.
 15. Every text exists in both languages, and works at 1280x800 and 390x844.
+16. With registration off, a super-admin who is a master sets, changes and removes a company's or the agency's domain in the Domain tab, at once and without the proof, under criterion 11; not from the domain being changed. Everyone else reads it only. (Added 2026-12-23: Renato could not edit one in dev.)
 
 ## Side effects
 
@@ -86,7 +87,6 @@ Reuses the rules of `branding.ts` and `agency-domains.ts`: each takes the manage
 
 ## Out of scope
 
-- The operator's manual domain field (Admin) for a company: with registration off, only agencies have domains.
 - More than one domain per company; e-mails and installable app with the brand.
 - Moving a domain from the agency to a company in one step: remove it there, then register it.
 - The new Settings page.

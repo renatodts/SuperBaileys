@@ -473,6 +473,7 @@
 }
 .bubble audio.media {
   width: 280px;
+  max-width: 100%;
 }
 .doc {
   white-space: normal;
@@ -481,7 +482,8 @@
 .composer {
   margin: 0 clamp(12px, 2vw, 32px) 20px;
   padding: 10px 12px;
-  max-height: 48%;
+  /* by the window, since the header of the conversation takes one row or two; the messages keep a quarter */
+  max-height: min(48dvh, 75%);
   overflow: auto;
   flex: none;
   background: var(--sheet);
@@ -776,6 +778,123 @@ button.link {
 @media (max-width: 820px) {
   .contact-panel {
     width: 100%;
+    border-left: none;
+  }
+}
+
+/* the button of the panel, or of the tab, that is open */
+.chat > header .pressed {
+  background: var(--hover);
+  border-color: var(--action);
+}
+
+/* 88-chat-sales-panel: the panel of a conversation, beside the messages from 1200 px (DOCKED_MEDIA in
+   lib/chat-panel.ts), over them when narrower, the whole of the conversation on a phone. */
+.chat-body {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+.chat-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.chat-panel {
+  position: absolute;
+  z-index: 5;
+  inset: 0 0 0 auto;
+  width: min(400px, 100%);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--sheet);
+  backdrop-filter: blur(24px);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+.chat-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 0 18px;
+  background: var(--solid);
+  border-bottom: 1px solid var(--line);
+}
+.chat-panel-tabs {
+  display: flex;
+  gap: 18px;
+  align-self: end;
+}
+.chat-panel-tabs button {
+  padding: 8px 2px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+}
+.chat-panel-tabs button[aria-selected="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--action);
+}
+.chat-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px 18px 20px;
+}
+.chat-panel-body:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.chat-panel-body > * {
+  flex-shrink: 0;
+}
+.chat-panel h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+.chat-panel h3 {
+  margin: 0 0 6px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.chat-panel-contact > .button {
+  align-self: flex-start;
+}
+@media (min-width: 1200px) {
+  .inbox:has(.chat-panel) {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+  .inbox:has(.chat-panel) .filters .tabs {
+    flex-wrap: wrap;
+  }
+  .chat-panel {
+    position: static;
+    /* at 1200 px it leaves the messages 360 px */
+    flex: 0 0 clamp(330px, 40%, 440px);
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+}
+@media (max-width: 820px) {
+  /* so that the panel covers the header of the conversation too */
+  .chat-body {
+    position: static;
+  }
+  .chat-panel {
+    width: 100%;
+    background: var(--solid);
     border-left: none;
   }
 }

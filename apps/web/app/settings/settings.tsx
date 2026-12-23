@@ -12,12 +12,13 @@ import {
 } from '../../lib/settings';
 import type { Me } from '../../lib/types';
 import { AuditList } from '../audit';
+import { useBrand } from '../brand';
 import { TopBar } from '../chrome';
 import { useCompanyChoice } from '../company-choice';
 import { useT } from '../i18n';
-import { OnceLink, Tabs } from '../ui';
+import { ErrorLine, OnceLink, Tabs, useRunner } from '../ui';
 import { AgencyDetails } from './agency';
-import { useAgencyChoice } from './agency-choice';
+import { openAgencyBrand, useAgencyChoice } from './agency-choice';
 import { Brand, Domain } from './brand';
 import { Companies } from './companies';
 import { type OneTimeLink, useHeldLink } from './link-holder';
@@ -55,6 +56,13 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
     audit: () => <AuditList path="/admin/audit" showAgency />,
   },
 };
+
+const Options = ({ of }: { of: readonly { id: string; name: string }[] }) =>
+  of.map((o) => (
+    <option key={o.id} value={o.id}>
+      {o.name}
+    </option>
+  ));
 
 /** The settings page (82-settings-page, AD-102): one category, its company and its tabs. */
 export function Settings({
@@ -120,7 +128,10 @@ export function Settings({
     special && me.isMaster
       ? {
           id: section?.company as string,
-          name: section?.company === 'all' ? tr('settings.allCompanies') : tr('team.agencyDefault'),
+          name:
+            section?.company === 'all'
+              ? tr('settings.allCompanies')
+              : (me.agencies.find((a) => a.id === me.activeAgencyId)?.name ?? tr('common.agency')),
         }
       : null;
   const [chosen, setChosen] = useCompanyChoice(me.user.id, managed, wanted);
@@ -131,7 +142,26 @@ export function Settings({
   const showsExtra =
     !!extra &&
     (extra.id === 'agency' || isExtra || offersAll(managed.length, companies?.length ?? 0));
-  const options = [...managed, ...(showsExtra ? [extra] : [])];
+  // Brand and domain: the agencies too, in a group of their own; on a custom domain no other opens
+  const { pinned } = useBrand();
+  const otherAgencies =
+    section?.company === 'agency' && !pinned
+      ? me.agencies.filter((a) => a.isMaster && a.id !== me.activeAgencyId)
+      : [];
+  const switching = useRunner();
+  const [leaving, setLeaving] = useState(false);
+  const options = [...managed, ...(showsExtra ? [extra] : []), ...otherAgencies];
+
+  async function choose(id: string) {
+    if (otherAgencies.some((a) => a.id === id)) {
+      setLeaving(true);
+      const ok = await switching.run(() => openAgencyBrand(id, tab).then(() => true));
+      if (!ok) setLeaving(false);
+      return;
+    }
+    setOnExtra(id === extra?.id);
+    if (id !== extra?.id) setChosen(id);
+  }
 
   /** The address follows what is open, so a reload or a shared link opens the same place. */
   const settled = !section?.company || place !== '';
@@ -195,20 +225,27 @@ export function Settings({
               <h1>{section.label}</h1>
               {section.company && options.length > 1 && (
                 <label>
-                  {tr('common.company')}
+                  {/* a company and its agency may have the same name */}
+                  {place === 'agency' ? tr('common.agency') : tr('common.company')}
                   <select
                     value={place}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      setOnExtra(id === extra?.id);
-                      if (id !== extra?.id) setChosen(id);
-                    }}
+                    disabled={leaving}
+                    onChange={(e) => void choose(e.target.value)}
                   >
-                    {options.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.name}
-                      </option>
-                    ))}
+                    {section.company === 'agency' && options.length > managed.length ? (
+                      <>
+                        {managed.length > 0 && (
+                          <optgroup label={tr('settings.companies')}>
+                            <Options of={managed} />
+                          </optgroup>
+                        )}
+                        <optgroup label={tr('settings.agencies')}>
+                          <Options of={options.slice(managed.length)} />
+                        </optgroup>
+                      </>
+                    ) : (
+                      <Options of={options} />
+                    )}
                   </select>
                 </label>
               )}
@@ -229,6 +266,7 @@ export function Settings({
                 </label>
               )}
             </div>
+            <ErrorLine error={switching.error} />
             <div className="settings-tabs">
               <Tabs tabs={section.tabs} value={tab} onChange={setTab} />
               <div className="settings-action" ref={setSlot} />

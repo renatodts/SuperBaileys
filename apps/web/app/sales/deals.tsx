@@ -9,6 +9,7 @@ import {
   closeDateLabel,
   type DealItem,
   type DealPage,
+  type DealStatus,
   dealStatusLabels,
   hasMoreDeals,
   mergeDealPages,
@@ -61,7 +62,7 @@ export function DealSummary({
  * it now; `more()` loads one page further; a realtime `deal` event reloads what is shown. An
  * answer to an older request never replaces a newer one.
  */
-export function useContactDeals(contactId: string) {
+export function useContactDeals(contactId: string, status?: DealStatus) {
   const [list, setList] = useState<ReturnType<typeof mergeDealPages> | null>(null);
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -69,6 +70,7 @@ export function useContactDeals(contactId: string) {
   const pages = useRef(1);
   const wanted = useRef(1);
   const latest = useRef(0);
+  const of = status ? `&status=${status}` : '';
 
   const load = useCallback(
     async (n: number) => {
@@ -77,7 +79,7 @@ export function useContactDeals(contactId: string) {
       try {
         const got = await Promise.all(
           Array.from({ length: n }, (_, i) =>
-            api<DealPage>(`/deals?contactId=${contactId}&page=${i + 1}`),
+            api<DealPage>(`/deals?contactId=${contactId}&page=${i + 1}${of}`),
           ),
         );
         if (ticket !== latest.current) return;
@@ -88,7 +90,7 @@ export function useContactDeals(contactId: string) {
         if (ticket === latest.current) setFailed(true);
       }
     },
-    [contactId],
+    [contactId, of],
   );
 
   const reload = useCallback(() => load(wanted.current), [load]);
@@ -180,23 +182,18 @@ export function MoreDeals({
 
 /**
  * The deals of a contact (criteria 23, 24): open first, then newest change, each linked to its
- * page; with "Novo negócio" pre-filled with the contact and, from the chat, the conversation.
+ * page; with "Novo negócio" pre-filled with the contact.
  */
 export function ContactDeals({
   contact,
   userId,
-  conversationId,
   onCreated,
-  card,
 }: {
   contact: PickedContact & { companyId: string };
   /** The person at the panel, the owner a new deal starts with. */
   userId: string;
-  conversationId?: string;
   /** The contact page reloads, so "Excluir" goes away (criterion 34). */
   onCreated?: () => void;
-  /** The contact page: a "Negócios" card with "Novo negócio" in its header (48-screen-layout 14). */
-  card?: boolean;
 }) {
   const tr = useT();
   const { deals, failed, hasMore, loadingMore, reload: load, more } = useContactDeals(contact.id);
@@ -210,55 +207,48 @@ export function ContactDeals({
       <Icon name="plus" size={16} /> {tr('sales.newDeal')}
     </button>
   );
-  const body = (
-    <div className="contact-deals">
-      {failed && (
-        <p className="error" role="alert">
-          {tr('sales.couldntLoadTheDeals')}{' '}
-          <button type="button" onClick={() => void load()}>
-            {tr('common.tryAgain')}
-          </button>
-        </p>
-      )}
-      {!deals && !failed && (
-        <p className="muted" aria-busy="true">
-          {tr('common.loading')}
-        </p>
-      )}
-      {deals && deals.length === 0 && <p className="empty">{tr('sales.noDeals')}</p>}
-      {deals && deals.length > 0 && (
-        <ul className="deal-list" ref={listRef}>
-          {deals.map((d) => (
-            <li key={d.id}>
-              <a href={`/sales/${d.id}`}>
-                <DealSummary deal={d} showStage={several ? 'funnel' : 'stage'} />
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-      {hasMore && <MoreDeals busy={loadingMore} onMore={more} mark={markMore} />}
-      {!card && newButton}
-      {creating && (
-        <NewDealDialog
-          companyId={contact.companyId}
-          userId={userId}
-          contact={contact}
-          {...(conversationId ? { conversationId } : {})}
-          onClose={() => setCreating(false)}
-          onCreated={() => {
-            void load();
-            onCreated?.();
-          }}
-        />
-      )}
-    </div>
-  );
-  return card ? (
+  return (
     <Card title={tr('common.deals')} actions={newButton}>
-      {body}
+      <div className="contact-deals">
+        {failed && (
+          <p className="error" role="alert">
+            {tr('sales.couldntLoadTheDeals')}{' '}
+            <button type="button" onClick={() => void load()}>
+              {tr('common.tryAgain')}
+            </button>
+          </p>
+        )}
+        {!deals && !failed && (
+          <p className="muted" aria-busy="true">
+            {tr('common.loading')}
+          </p>
+        )}
+        {deals && deals.length === 0 && <p className="empty">{tr('sales.noDeals')}</p>}
+        {deals && deals.length > 0 && (
+          <ul className="deal-list" ref={listRef}>
+            {deals.map((d) => (
+              <li key={d.id}>
+                <a href={`/sales/${d.id}`}>
+                  <DealSummary deal={d} showStage={several ? 'funnel' : 'stage'} />
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        {hasMore && <MoreDeals busy={loadingMore} onMore={more} mark={markMore} />}
+        {creating && (
+          <NewDealDialog
+            companyId={contact.companyId}
+            userId={userId}
+            contact={contact}
+            onClose={() => setCreating(false)}
+            onCreated={() => {
+              void load();
+              onCreated?.();
+            }}
+          />
+        )}
+      </div>
     </Card>
-  ) : (
-    body
   );
 }

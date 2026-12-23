@@ -301,11 +301,12 @@ export interface OrderPage {
   pageSize: number;
 }
 
-const goingOn = sql`(${storeOrders.status} = 'awaiting_payment'
+/** Over `store_orders` by its own name. */
+export const goingOn = sql`(${storeOrders.status} = 'awaiting_payment'
   or (${storeOrders.status} = 'paid' and coalesce(${storeOrders.data} ->> 'stage', '') <> 'delivered'))`;
 
 /** Which order of a sale speaks for it (criterion 21): the first in this order. */
-const saleRank = sql`case
+export const saleRank = sql`case
   when o.status = 'paid' then 0
   when o.status = 'awaiting_payment' then 1
   when o.status = 'canceled' and o.was_paid then 2
@@ -315,7 +316,7 @@ const saleRank = sql`case
  * The orders of a deal's sale since it began in its present store: one that starts over in another
  * store leaves the old one's orders behind.
  */
-const ofSale = (deal: SQL, company: SQL) => sql`
+export const ofSale = (deal: SQL, company: SQL) => sql`
   o.company_id = ${company} and o.sale_id = ${deal}::text
   and o.received_at >= coalesce(
     (select r.started_at from deal_sales r where r.deal_id = ${deal}), '-infinity')`;
@@ -361,7 +362,28 @@ export async function listOrders(
     .select({ n: count() })
     .from(storeOrders)
     .where(and(eq(storeOrders.companyId, companyId), isNull(storeOrders.contactId)));
-  const rows = await tx
+  const items = await orderViews(tx, where, {
+    limit: ORDER_PAGE,
+    offset: (page - 1) * ORDER_PAGE,
+  });
+  return {
+    store: await companyStore(tx, companyId),
+    items,
+    total: n?.total ?? 0,
+    active: n?.active ?? 0,
+    unlinked: u?.n ?? 0,
+    page,
+    pageSize: ORDER_PAGE,
+  };
+}
+
+/** Orders as the screens show them, newest first. */
+export async function orderViews(
+  tx: Tx,
+  where: SQL | undefined,
+  of?: { limit: number; offset: number },
+): Promise<OrderView[]> {
+  const query = tx
     .select({
       o: storeOrders,
       contact: { id: contacts.id, name: contacts.name, phone: contacts.phone },
@@ -378,17 +400,9 @@ export async function listOrders(
     )
     .where(where)
     .orderBy(desc(storeOrders.orderedAt), desc(storeOrders.number), asc(storeOrders.id))
-    .limit(ORDER_PAGE)
-    .offset((page - 1) * ORDER_PAGE);
-  return {
-    store: await companyStore(tx, companyId),
-    items: rows.map((r) => toView(r.o, r.contact, r.dealId)),
-    total: n?.total ?? 0,
-    active: n?.active ?? 0,
-    unlinked: u?.n ?? 0,
-    page,
-    pageSize: ORDER_PAGE,
-  };
+    .$dynamic();
+  const rows = await (of ? query.limit(of.limit).offset(of.offset) : query);
+  return rows.map((r) => toView(r.o, r.contact, r.dealId));
 }
 
 async function scopeOf(tx: Tx, actor: Actor, scope: OrderScope) {

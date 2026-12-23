@@ -10,7 +10,6 @@ import {
   orderFacts,
   orderItemText,
   orderState,
-  ordersCountLabel,
   receivingText,
   refundText,
   refusedText,
@@ -166,11 +165,9 @@ describe('pages', () => {
     expect(mergeOrderPages([])).toBeNull();
   });
 
-  it('names the store and what is going on', () => {
+  it('names the store', () => {
     expect(storeName(pt, pageOf([]))).toBe('Loja Azul');
     expect(storeName(pt, pageOf([], { store: { name: null } }))).toBe('Loja');
-    expect(ordersCountLabel(pt, 2)).toBe('Pedidos: 2 em andamento');
-    expect(ordersCountLabel(pt, 0)).toBe('Pedidos');
   });
 });
 

@@ -50,3 +50,11 @@ domain (7), or the password limit on accepting an invitation (8).
 | An admin changes another company or the agency           | holds: `requirePanel` in every rule, and before the handler                                                                                                                                               |
 | What an agency configured changes                        | holds: additive migration; `branding_for_host` keeps its shape and answers the agency. Checked by db "the previous version pins such a host to the agency" and by reading; the old app itself was not run |
 | Certificate for an archived company or an unproved claim | holds: db tests of criterion 12                                                                                                                                                                           |
+
+## Criterion 16, domains by hand (2026-12-23)
+
+A fresh reviewer found two medium and two low points, no high one. Fixed: a super-admin who is only a
+company's admin could set its domain (now a master only, with a test); the audit row had no test; the
+guides did not say who still edits with registration off. Accepted: on an agency's domain a super-admin
+could give the main host away, as the Platform field already allows, and undo it from there; the guide
+says to do it on the main address.

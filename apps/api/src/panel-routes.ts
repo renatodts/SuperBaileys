@@ -34,6 +34,7 @@ export const panelManaging =
       reply: FastifyReply,
       m: Manager,
       companyId: PanelCompany,
+      auth: Auth,
     ) => Promise<T>,
   ) =>
     authed(async (req, reply, auth) => {
@@ -43,5 +44,5 @@ export const panelManaging =
       if (id !== undefined && !UUID.test(id)) throw new InboxError(404, 'not_found');
       const companyId = id ?? null;
       await withTenant(db, manageCtx(m), (tx) => panelRecord(tx, m, companyId));
-      return fn(req, reply, m, companyId);
+      return fn(req, reply, m, companyId, auth);
     });
