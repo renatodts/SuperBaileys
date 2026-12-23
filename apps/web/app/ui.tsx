@@ -197,9 +197,12 @@ export function Hint({ id, children }: { id: string; children: ReactNode }) {
 /** "Showing 1-25 of 132", with Previous and Next when there is more than one page. */
 export function Pager({
   data,
+  current = data.page,
   onPage,
 }: {
   data: { page: number; pageSize: number; total: number };
+  /** The page asked for, when it may be ahead of the one on screen. */
+  current?: number;
   onPage: (page: number) => void;
 }) {
   const tr = useT();
@@ -211,10 +214,10 @@ export function Pager({
       <span className="muted">{tr('contacts.showingFromToOfTotal', { from, to, total })}</span>
       {total > pageSize && (
         <span className="row-actions">
-          <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+          <button type="button" disabled={current <= 1} onClick={() => onPage(current - 1)}>
             {tr('contacts.previous')}
           </button>
-          <button type="button" disabled={to >= total} onClick={() => onPage(page + 1)}>
+          <button type="button" disabled={to >= total} onClick={() => onPage(current + 1)}>
             {tr('contacts.next')}
           </button>
         </span>

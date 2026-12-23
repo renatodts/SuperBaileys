@@ -73,4 +73,49 @@ test('the super-admin finds an account and sees where it works, in words (90)', 
   await panel.getByRole('button', { name: 'Gerar link de nova senha' }).click();
   await expect(panel).toBeHidden();
   await expect(page.locator('.once code').first()).toContainText('/reset/');
+  await expect(page.locator('.once')).toContainText('Ana: ');
+});
+
+test('accounts: a failed read tries again, and a late answer is dropped (90)', async ({ page }) => {
+  await login(page, E2E_SUPER_EMAIL);
+  const list = '**/api/admin/accounts?**';
+  const one = /\/api\/admin\/accounts\/[0-9a-f-]+$/;
+  await page.route(list, (route) => route.fulfill({ status: 500, json: {} }));
+  await page.goto('/settings/platform?tab=accounts');
+  await expect(page.getByText('Não foi possível carregar a lista.')).toBeVisible();
+  await page.unroute(list);
+  await page.getByRole('button', { name: 'Tentar de novo' }).click();
+  const table = page.getByRole('table', { name: 'Contas' });
+  await expect(table.getByRole('row').filter({ hasText: E2E_SUPER_EMAIL })).toBeVisible();
+
+  // the answer of the first search arrives after the second one's
+  let release = () => {};
+  const held = new Promise<void>((r) => {
+    release = r;
+  });
+  const slow = (url: URL) => url.searchParams.get('q') === E2E_SUPER_EMAIL;
+  await page.route(slow, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const search = page.getByRole('searchbox', { name: 'Buscar contas' });
+  const asked = page.waitForRequest((r) => slow(new URL(r.url())));
+  await search.fill(E2E_SUPER_EMAIL);
+  await asked;
+  await search.fill(E2E_EMAIL);
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(table).toContainText(E2E_EMAIL);
+  const late = page.waitForResponse((r) => slow(new URL(r.url())));
+  release();
+  await (await late).finished();
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 50))));
+  await expect(table).toContainText(E2E_EMAIL);
+
+  await page.route(one, (route) => route.fulfill({ status: 500, json: {} }));
+  await table.getByRole('button', { name: 'Abrir Ana' }).click();
+  const panel = page.getByRole('dialog', { name: 'Ana' });
+  await expect(panel.getByRole('alert')).toContainText('Não foi possível carregar a conta.');
+  await page.unroute(one);
+  await panel.getByRole('button', { name: 'Tentar de novo' }).click();
+  await expect(panel.getByText('Último login')).toBeVisible();
 });

@@ -276,7 +276,12 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     superAdmin(async (req) => {
       const q = z
         .object({
-          q: z.string().max(320).optional(),
+          // Postgres refuses a NUL in text
+          q: z
+            .string()
+            .max(320)
+            .refine((s) => !s.includes('\u0000'))
+            .optional(),
           page: z.coerce.number().int().min(1).max(1_000_000).optional(),
         })
         .safeParse(req.query);
