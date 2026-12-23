@@ -30,6 +30,7 @@ export function I18nProvider({
   const ui = useMemo(
     () => ({
       close: tr('common.close'),
+      loading: tr('common.loading'),
       remove: (label: string) => tr('ui.remove', { label }),
       reorder: (name: string) => tr('ui.reorder', { name }),
       picked: (name: string) => tr('ui.picked', { name }),
