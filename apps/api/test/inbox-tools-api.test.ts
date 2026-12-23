@@ -15,6 +15,7 @@ import {
   panelOnline,
   REALTIME_CHANNEL,
   type RealtimeEvent,
+  SUBSCRIBER_REDIS,
   waPresenceQueueName,
   waSendQueueName,
 } from '@superbaileys/shared';
@@ -30,7 +31,7 @@ const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@1
 const prefix = `test-${randomBytes(4).toString('hex')}`;
 const run = randomBytes(3).toString('hex');
 const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
-const subscriber = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+const subscriber = new Redis(REDIS_URL, SUBSCRIBER_REDIS);
 const hub = new RealtimeHub(subscriber);
 let tdb: TestDatabase;
 let owner: DbHandle;
@@ -195,7 +196,7 @@ async function newConversation(numberId = id.nx, companyId = id.x) {
 
 async function events<T>(fn: () => Promise<T>): Promise<{ result: T; seen: RealtimeEvent[] }> {
   const seen: RealtimeEvent[] = [];
-  const sub = redis.duplicate();
+  const sub = redis.duplicate(SUBSCRIBER_REDIS);
   await sub.subscribe(REALTIME_CHANNEL);
   sub.on('message', (_c, m: string) => {
     const e = JSON.parse(m) as RealtimeEvent;

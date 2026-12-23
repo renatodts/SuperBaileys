@@ -7,6 +7,14 @@ import { z } from 'zod';
  */
 export const REALTIME_CHANNEL = 'rt:events';
 
+/**
+ * Options of every ioredis connection that subscribes. ioredis sends a `subscribe` as soon as the
+ * socket is connected, and its ready check (`INFO`) is then refused; it reconnects without the
+ * subscription, "ready" and deaf for good. Redis takes a `subscribe` even while it loads, so these
+ * connections need no ready check.
+ */
+export const SUBSCRIBER_REDIS = { maxRetriesPerRequest: null, enableReadyCheck: false } as const;
+
 export const realtimeEventSchema = z
   .object({
     agencyId: z.string().uuid(),

@@ -12,7 +12,13 @@ import {
   createDb,
   waitForDatabase,
 } from '@superbaileys/db';
-import { createS3, ensureBucket, s3MediaStore, WA_KEYS } from '@superbaileys/shared';
+import {
+  createS3,
+  ensureBucket,
+  SUBSCRIBER_REDIS,
+  s3MediaStore,
+  WA_KEYS,
+} from '@superbaileys/shared';
 import { Redis } from 'ioredis';
 import { redisReady } from './lock.js';
 import { GatewayManager } from './manager.js';
@@ -41,7 +47,7 @@ runMain(logger, async () => {
   });
   lockRedis.on('error', (err) => logger.warn({ err }, 'lock redis error'));
   await redisReady(lockRedis);
-  const subscriber = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+  const subscriber = new Redis(config.REDIS_URL, SUBSCRIBER_REDIS);
   const publisher = new Publisher(redis);
   const s3 = createS3({
     endpoint: config.S3_ENDPOINT,
