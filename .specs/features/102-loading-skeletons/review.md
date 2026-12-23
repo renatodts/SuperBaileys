@@ -144,3 +144,11 @@ A fresh reviewer read the change, and another one looked at the screens at both 
 
 Measured in a browser with a fast api: every page and tab about 500 ms; another chat about 50 ms, a view of the inbox 16 ms.
 The whole browser suite passed (70 and 13 tests).
+
+## S10 - 300 ms on a page, 100 ms on a tab (2026-12-23)
+
+A fresh reviewer read the change and looked at screens at both sizes. Fixed: the bars of a held skeleton took 120 ms to fade in, longer than a tab holds them, so a tab
+flickered; they show at once. Left: a reload of a tab of Bots counts as a tab again (the browser keeps where the person came from), and on a phone the fields of Contacts end about
+40 px shorter than their shape.
+
+Measured in a browser with a fast api: pages 300 to 400 ms, tabs 100 ms, tabs of Bots 110 to 140 ms, another chat 35 to 60 ms.
