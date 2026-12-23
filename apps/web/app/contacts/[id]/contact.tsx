@@ -1,6 +1,6 @@
 'use client';
 
-import { Card } from '@superbaileys/ui';
+import { Bone, Bones, Card, Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { type ContactDetail, contactName, crmErrorText } from '../../../lib/crm';
@@ -12,6 +12,7 @@ import { TopBar, useRealtime } from '../../chrome';
 import { useT } from '../../i18n';
 import { ContactDeals } from '../../sales/deals';
 import { OrderList, useOrders } from '../../sales/orders';
+import { CardBones, DealBones, FactBones } from '../../skeletons';
 import { ConfirmButton, EmptyState, ErrorLine } from '../../ui';
 import { Icon } from '../../visual';
 import { ContactAvatar } from '../avatar';
@@ -81,11 +82,7 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
             </button>
           </p>
         )}
-        {!contact && !missing && !failed && (
-          <p className="muted" aria-busy="true">
-            {tr('contacts.loadingContact')}
-          </p>
-        )}
+        {!contact && !missing && !failed && <ContactSkeleton />}
         {contact && (
           <ContactBody
             contact={contact}
@@ -98,6 +95,55 @@ export function ContactView({ me, id }: { me: Me; id: string }) {
         )}
       </main>
     </div>
+  );
+}
+
+function ContactSkeleton() {
+  return (
+    <Skeleton>
+      <header className="contact-head">
+        <span className="avatar">
+          <Bone kind="circle" w="100%" h={36} />
+        </span>
+        <div>
+          <h1>
+            <Bone w={220} />
+          </h1>
+          <div className="muted">
+            <Bone w={130} />
+          </div>
+          <p className="muted">
+            <Bone w={160} />
+          </p>
+        </div>
+        <div className="contact-head-actions">
+          <Bone kind="button" w={150} />
+        </div>
+      </header>
+      <div className="contact-grid">
+        <div className="contact-main">
+          <CardBones action={110}>
+            <FactBones n={6} />
+          </CardBones>
+          <CardBones action={120}>
+            <ul className="deal-list">
+              <DealBones n={2} />
+            </ul>
+          </CardBones>
+        </div>
+        <div className="contact-side">
+          <CardBones>
+            <Bones n={3}>{() => <Bone kind="block" w="100%" h={28} />}</Bones>
+          </CardBones>
+          <CardBones>
+            <Bone kind="field" w="100%" />
+          </CardBones>
+        </div>
+      </div>
+      <CardBones>
+        <Bone kind="block" w="100%" h={240} />
+      </CardBones>
+    </Skeleton>
   );
 }
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { Bone, SkeletonTable } from '@superbaileys/ui';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
   type BotReport,
@@ -187,7 +188,18 @@ export function BotReports({ me }: { me: Me }) {
       )}
       {report === null ? (
         loading || !companyId ? (
-          <p className="empty">{tr('common.loading')}</p>
+          <>
+            <p className="muted report-period">
+              <Bone w={220} />
+            </p>
+            <SkeletonTable
+              cols={[
+                { label: '' },
+                ...reportColumns(tr).map((c) => ({ label: c.label, cell: () => <Bone w={28} /> })),
+                { label: tr('reports.completed'), cell: () => <Bone w={28} /> },
+              ]}
+            />
+          </>
         ) : (
           <p className="empty">{tr('reports.couldntLoadTheReport')}</p>
         )
