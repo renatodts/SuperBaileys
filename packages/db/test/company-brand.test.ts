@@ -305,16 +305,14 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
     expect(await tlsAllowed(app.db, D)).toBe(true);
   });
   it('says of which agencies the person is a master', async () => {
-    const works = { agencyId: id.b, companyId: id.w, userId: who.mara, role: 'admin' as const };
+    const works = { agencyId: id.a, companyId: id.x, userId: who.bob, role: 'admin' as const };
     await owner.db.insert(companyMembers).values(works);
-    const access = await loadAccess(app.db, who.mara, id.a);
-    expect(access.agencies.map((a) => [a.id, a.isMaster]).sort()).toEqual(
-      [
-        [id.a, true],
-        [id.b, false],
-      ].sort(),
-    );
-    await owner.db.delete(companyMembers).where(eq(companyMembers.companyId, id.w));
+    const { agencies: list } = await loadAccess(app.db, who.bob, id.a);
+    await owner.db.delete(companyMembers).where(eq(companyMembers.userId, who.bob));
+    expect(list).toEqual([
+      { id: id.b, name: 'lua', isMaster: true },
+      { id: id.a, name: 'sol', isMaster: false },
+    ]);
   });
   it('the previous version pins such a host to the agency', async () => {
     const rows = (await app.db.execute(
