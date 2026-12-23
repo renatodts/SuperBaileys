@@ -849,3 +849,163 @@ fieldset.status-filter {
   background: var(--solid);
   border-top: 1px solid var(--line);
 }
+
+/* The closed sales of a company (92-sales-tabs) */
+.sales-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+}
+.sales-title select {
+  width: auto;
+  max-width: 100%;
+}
+.page.sales > .tabs {
+  margin: 18px 0;
+}
+.sale-month {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0 0 18px;
+}
+.sale-month > div {
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: var(--glass);
+  border: 1px solid var(--rim);
+  box-shadow: var(--shine);
+}
+.sale-month dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.sale-month dd {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+.sale-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+  padding: 0;
+  border: 0;
+}
+.sale-chips button {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  font-size: 14px;
+}
+.sale-chips button[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--solid);
+}
+.closed-sales > :first-child {
+  container-type: inline-size;
+}
+.closed-sales .side-panel[open]:not(:modal) {
+  width: min(440px, 44%);
+}
+.closed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 18px;
+  background: var(--glass);
+  border: 1px solid var(--rim);
+  box-shadow: var(--shine);
+}
+.closed-sale {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  align-items: center;
+  padding: 12px 16px;
+  font-size: 14px;
+}
+.closed-sale + .closed-sale {
+  border-top: 1px solid var(--line);
+}
+.closed-sale:hover,
+.closed-sale.current {
+  background: var(--hover);
+}
+.closed-sale:first-child {
+  border-radius: 17px 17px 0 0;
+}
+.closed-sale:last-child {
+  border-radius: 0 0 17px 17px;
+}
+.closed-sale:only-child {
+  border-radius: 17px;
+}
+.closed-who,
+.closed-worth {
+  display: grid;
+  gap: 2px;
+}
+.closed-who > span,
+.closed-from,
+.closed-worth > span {
+  color: var(--muted);
+}
+.closed-who {
+  overflow-wrap: anywhere;
+}
+.closed-worth {
+  text-align: right;
+  white-space: nowrap;
+}
+.closed-state.order-good {
+  color: var(--success);
+}
+.closed-state.order-bad {
+  color: var(--alert);
+}
+/* name and value, then by whom, then its state and what to do */
+.closed-worth {
+  grid-area: 1 / 2;
+}
+.closed-from {
+  grid-column: 1 / -1;
+}
+.closed-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+@container (min-width: 760px) {
+  .closed-sale {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.2fr) minmax(0, 1.1fr) 110px 150px;
+  }
+  .closed-from,
+  .closed-worth {
+    grid-area: auto;
+  }
+  .closed-open {
+    justify-self: end;
+  }
+}
+@media (max-width: 820px) {
+  .sale-month {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .sale-month > div {
+    padding: 10px 14px;
+  }
+  .sale-month > :first-child {
+    grid-column: 1 / -1;
+  }
+  .sale-chips button,
+  .closed-open {
+    min-height: 44px;
+  }
+}

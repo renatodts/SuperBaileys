@@ -6,6 +6,7 @@ import { bots } from './bots';
 import { builder } from './builder';
 import { chat } from './chat';
 import { chatPanel } from './chat-panel';
+import { closedSales } from './closed-sales';
 import { common } from './common';
 import { connections } from './connections';
 import { contacts } from './contacts';
@@ -50,6 +51,7 @@ export const en = {
   builder,
   chat,
   chatPanel,
+  closedSales,
   common,
   connections,
   contacts,

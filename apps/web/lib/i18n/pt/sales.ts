@@ -3,7 +3,6 @@ import type { sales as en } from '../en/sales';
 export const sales: Record<keyof typeof en, string> = {
   theValueIsTheSumOf: 'O valor é a soma dos produtos. Mude os produtos.',
   open: 'Abertos',
-  won: 'Ganhos',
   lost: 'Perdidos',
   filters: 'Filtros',
   open2: 'Aberto',
@@ -118,7 +117,6 @@ export const sales: Record<keyof typeof en, string> = {
   noContactsFound: 'Nenhum contato encontrado.',
   seeAllInThePipeline: 'Ver todos no funil',
   sales: 'Vendas',
-  theCompanysDealsStageByStage: 'Os negócios da empresa, etapa por etapa.',
   contactContact: 'Contato: {contact}',
   clear: 'Limpar',
   couldntLoadThePipeline: 'Não foi possível carregar o funil.',

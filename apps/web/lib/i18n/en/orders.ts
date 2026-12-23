@@ -74,9 +74,4 @@ export const orders = {
   copy: 'Copy',
   copied: 'Copied.',
   copyFailed: "Couldn't copy. Select the address and copy it.",
-  // filters of the won deals
-  paymentFilter: 'Payment in the store',
-  anyPayment: 'Any payment',
-  notPaidYet: 'Not paid yet',
-  paidAndCanceled: 'Paid and canceled later',
 } as const;
