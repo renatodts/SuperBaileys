@@ -136,7 +136,7 @@ function FieldDialog({
           </button>
           <span className="apart">
             <ConfirmButton
-              className="danger-quiet"
+              className="danger"
               label={tr('common.delete')}
               question={tr('contacts.deleteTheFieldFItsValue', {
                 f: field.label,
