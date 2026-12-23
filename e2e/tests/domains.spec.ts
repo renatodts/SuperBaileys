@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD } from '../fixtures.js';
+import { E2E_MASTER_EMAIL, E2E_PASSWORD, moreOption } from '../fixtures.js';
 
 // 52-agency-domains S3: the Domain tab of Settings › Brand and domain. The target host of the e2e
 // api never resolves, so a real check stays pending; the later states come from stubbed answers.
@@ -48,7 +48,7 @@ test('registers a domain, shows the records and cancels (criteria 1, 14, 15, 18)
 
   // it survives a reload, then goes away
   await page.reload();
-  await card.getByRole('button', { name: 'Cancelar cadastro' }).click();
+  await moreOption(card, 'Cancelar cadastro');
   await page.getByRole('dialog').getByRole('button', { name: 'Sim, cancelar' }).click();
   await expect(card.getByText('Nenhum domínio cadastrado.')).toBeVisible();
 });

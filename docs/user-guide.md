@@ -58,7 +58,7 @@ messages. It ends when nobody is looking, or after five minutes without using th
 
 **Queues** split a company's conversations by department. Company admins create them in
 **Settings → Service → Queues**, pick who works in each, and choose the queue of a number on its card in
-**WhatsApp numbers**: new conversations of that number, and resolved ones a customer reopens, wait there. In
+**Devices**: new conversations of that number, and resolved ones a customer reopens, wait there. In
 the inbox **Filters** shows one queue, **My queues** or **No queue**, and **Transfer** also
 lists the company's queues; a conversation moved to a queue waits for a person, without the
 number's bot, until somebody resolves it. A queue only filters: everyone in the company still sees and can take
@@ -166,9 +166,9 @@ or PNG, as a photo) on the next press.
 | Agency           | companies, masters and the audit log                             | masters; the super-admin too  |
 | Platform         | accounts, AI, the audit log, the operation mode and the currency | the super-admin               |
 
-The super-admin says in **Platform → General** if the installation is for one person, a business or agencies.
-A business has **Companies** in place of Agency, and an individual has **Company**, with no pickers of companies or
-agencies ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page describes Agencies.
+The super-admin says in **Platform → General** how the installation is used: Personal, Team or Multiple workspaces.
+Team has **Companies** in place of Agency, and Personal has **Company**, with no pickers of companies or
+agencies ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page describes Multiple workspaces.
 
 **Platform → General** also has the **currency** of every amount in the platform: deals, discounts, fields of an amount and what bots
 write. Changing it converts nothing: saved amounts keep their numbers. While an online store is on, the currency stays in reais. Fields
@@ -475,7 +475,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
     not saved asks first. Press `?` for every shortcut.
 
   A company admin can save answers to contact fields, test a flow, set business hours and entry
-  conditions, and choose the one bot of each number on the WhatsApp numbers page. A handoff leaves a private summary for the team.
+  conditions, and choose the one bot of each number on the Devices page. A handoff leaves a private summary for the team.
   Disable bots for a contact or just the current chat in the **Contact** tab of the conversation.
   A first message that already asks for a person (the flow's handoff words) gets only the handoff
   reply. After a run ends, the bot waits 12 hours by default before answering again.
@@ -540,7 +540,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   or started using it. A created bot is born inactive and without a number. It uses the agency's own
   AI connection (one with a model) and at most 30% of its monthly token limit for the company, so
   the bots keep the rest. Save your edits on the page before asking for changes.
-- **Simulate typing** (per flow, off by default) makes the bot answer like a person:
+- **Simulate typing** (per flow, off by default) makes the bot answer after a pause:
   each reply waits a random time between the flow's **Minimum wait** and **Maximum wait** seconds (1 to 120),
   shows "typing…" on the customer's phone for a time that fits the text, and a turn with several
   texts arrives as separate messages. The panel shows each planned reply with "Bot waiting" or

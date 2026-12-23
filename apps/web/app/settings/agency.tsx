@@ -10,7 +10,8 @@ import { severalAgencies, severalCompanies } from '../../lib/mode';
 import { AGENCY_DOMAIN } from '../../lib/settings';
 import { useT } from '../i18n';
 import { CardBones, FieldBones } from '../skeletons';
-import { ConfirmButton, ConfirmDialog, ErrorLine, Modal, useRunner } from '../ui';
+import { ConfirmDialog, ErrorLine, Modal, MoreMenu, useRunner } from '../ui';
+import { Icon } from '../visual';
 import { openAgency, openAgencyBrand } from './agency-choice';
 import { useSettings } from './parts';
 
@@ -361,6 +362,23 @@ function EditAgency({ agency: a }: { agency: Agency }) {
         <div className="agency-head">
           <h2>{a.name}</h2>
           {(several || blocked) && <StatusBadge status={a.status} />}
+          {several && !blocked && (
+            <div className="agency-menu">
+              <MoreMenu
+                name={a.name}
+                items={[
+                  {
+                    id: 'block',
+                    label: tr('admin.block'),
+                    danger: true,
+                    question: tr('admin.blockAThePeopleInThe', { a: a.name }),
+                    icon: <Icon name="lock" size={16} />,
+                    onSelect: () => setStatus('block'),
+                  },
+                ]}
+              />
+            </div>
+          )}
           <p className="muted">
             {usageLine(tr, several ? a : { ...a, isDefault: false })}
             {several && (
@@ -409,16 +427,7 @@ function EditAgency({ agency: a }: { agency: Agency }) {
               {busy ? tr('common.saving') : tr('common.save')}
             </button>
           )}
-          {!blocked ? (
-            several && (
-              <ConfirmButton
-                className="danger"
-                label={tr('admin.block')}
-                question={tr('admin.blockAThePeopleInThe', { a: a.name })}
-                onConfirm={() => setStatus('block')}
-              />
-            )
-          ) : (
+          {blocked && (
             <button
               type="button"
               disabled={busy || action.busy}
@@ -444,6 +453,7 @@ function EditAgency({ agency: a }: { agency: Agency }) {
           onSubmit={(e) => void newMasterLink(e)}
           aria-label={tr('admin.newMasterLink')}
         >
+          <h2>{tr('admin.inviteMaster')}</h2>
           <div className="settings-form">
             <label>
               {tr('admin.mastersEmail')}
