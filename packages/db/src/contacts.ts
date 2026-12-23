@@ -14,6 +14,7 @@ import {
   plainCell,
   splitTags,
 } from './contacts-csv.js';
+import { getCurrency } from './currency.js';
 import { isElsewhere, recordErasure } from './erasure.js';
 import {
   type FieldType,
@@ -417,12 +418,13 @@ export async function updateContact(
       .from(customFields)
       .where(eq(customFields.companyId, c.companyId));
     const next = { ...(c.customFields as Record<string, unknown>) };
+    const currency = await getCurrency(tx);
     let fieldsChanged = false;
     for (const [key, raw] of Object.entries(patch.fields)) {
       const def = defs.find((d) => d.key === key);
       if (!def) throw new InboxError(422, 'invalid_field', { key });
       const before = next[key] ?? null;
-      const parsed = parseFieldValue(toDef(def), raw, before);
+      const parsed = parseFieldValue(toDef(def), raw, currency, before);
       if (!parsed.ok) throw new InboxError(422, 'invalid_field', { key, label: def.label });
       if (sameValue(before, parsed.value)) continue;
       if (parsed.value === null) delete next[key];
@@ -1270,6 +1272,7 @@ export async function importContacts(
   const defs = (await tx.select().from(customFields).where(eq(customFields.companyId, co.id))).map(
     (f) => toDef(f),
   );
+  const currency = await getCurrency(tx);
   const cols = mapColumns(header, defs);
   if (cols.phones.length === 0) {
     throw new InboxError(400, 'invalid_csv', { reason: 'no_phone_column' });
@@ -1321,7 +1324,7 @@ export async function importContacts(
       const def = defs.find((d) => d.key === key) as FieldDef;
       // a spreadsheet that opened the file writes a date as DD/MM/AAAA
       const text = def.type === 'date' ? normaliseAnswer(raw) : raw;
-      const parsed = parseFieldValue(def, text, held[key]);
+      const parsed = parseFieldValue(def, text, currency, held[key]);
       if (!parsed.ok) {
         badField = def.label;
         break;

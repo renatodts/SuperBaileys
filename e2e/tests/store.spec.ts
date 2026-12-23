@@ -331,7 +331,7 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     await terms.getByLabel('Frete combinado').fill('10');
     await expect(terms.locator('.pick-total')).toHaveText(money('50,00'));
     await terms.getByRole('switch', { name: 'Dinheiro já recebido' }).click();
-    await expect(terms.getByLabel('Valor recebido')).toHaveValue('50');
+    await expect(terms.getByLabel('Valor recebido')).toHaveValue('50,00');
     await terms.getByLabel('Valor recebido').fill('45');
     await expect(terms.getByRole('status')).toContainText('A loja só aceita o valor exato');
     await fits(page);
@@ -384,7 +384,7 @@ test('win a deal, get its purchase link from the store and send it (70-store-sal
     );
     await terms.getByRole('button', { name: 'Salvar' }).click();
     await expect(terms.getByRole('alert')).toContainText('O pedido está pago');
-    await expect(terms.getByLabel('Desconto')).toHaveValue('1');
+    await expect(terms.getByLabel('Desconto')).toHaveValue('1,00');
     await page.unroute('**/terms');
     await terms.getByRole('button', { name: 'Cancelar' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Descartar' }).click();

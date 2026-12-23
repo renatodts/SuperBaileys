@@ -32,11 +32,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const [brand, { locale, saved }] = await Promise.all([loadBrand(), loadLocale()]);
+  const [brand, { locale, saved, currency }] = await Promise.all([loadBrand(), loadLocale()]);
   return (
     <html lang={locale} style={brandVars(brand)}>
       <body>
-        <I18nProvider locale={locale} saved={saved}>
+        <I18nProvider locale={locale} saved={saved} currency={currency}>
           <BrandProvider brand={brand}>{children}</BrandProvider>
         </I18nProvider>
       </body>

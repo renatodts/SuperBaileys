@@ -40,6 +40,7 @@ import {
 } from './bot-ai.js';
 import { dealDataSpec } from './bot-deal-data.js';
 import type { Db, Tx } from './client.js';
+import { getCurrency } from './currency.js';
 import { hideSaleLinks } from './deal-sales.js';
 import { companyFunnels } from './pipelines.js';
 import { aiAgents, aiUsage, deals } from './schema.js';
@@ -180,7 +181,7 @@ export async function fillRequest(
       // only a title the AI writes can repeat one
       o.step.title.from === 'ai' ? open.map((d) => d.title) : [],
     ),
-    tools: [dealTool(o.step, names, data)],
+    tools: [dealTool(o.step, names, await getCurrency(tx), data)],
   };
 }
 

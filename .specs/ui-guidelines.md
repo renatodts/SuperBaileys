@@ -146,6 +146,8 @@ All of them come from `@superbaileys/ui`.
     the shape and size of what comes, so nothing jumps when it arrives. What already works (title, tabs,
     filters, a way back) is real from the start; a button that needs the data is there, disabled. A button that
     is working keeps its own words.
+20. A field of an amount is `MoneyInput` (`apps/web/app/money-input.tsx`, AD-121): the currency's symbol inside it, no hint about
+    the currency. An amount on screen comes from `moneyLabel`, or `storeMoneyLabel` when the store told it.
 
 ## Focus
 

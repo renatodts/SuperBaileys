@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { type Brand, brandOrDefault, DEFAULT_BRAND } from './brand';
 import { translator } from './i18n';
+import { CURRENCY_COOKIE, pickCurrency } from './i18n/currency';
 import { LOCALE_COOKIE, type Locale, pickLocale } from './i18n/locale';
 import type { Me } from './types';
 
@@ -46,13 +47,13 @@ export async function requireMe(back?: string): Promise<Me> {
 /** How long the language waits for the api before it goes by the browser (criterion 6). */
 const LOCALE_TIMEOUT_MS = 2000;
 
-/** The saved language: null when none was picked, undefined when nobody is signed in or unknown. */
-async function savedLocale(): Promise<Locale | null | undefined> {
+/** What `/me` says of the page's texts; undefined when nobody is signed in, or it is unknown. */
+async function savedTexts(): Promise<{ locale: Locale | null; currency: unknown } | undefined> {
   const read = async () => {
     const res = await fetchMe();
     if (!res?.ok) return undefined;
     const me = (await res.clone().json()) as Me;
-    return me.preferences?.locale ?? null;
+    return { locale: me.preferences?.locale ?? null, currency: me.currency };
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<undefined>((done) => {
@@ -67,19 +68,25 @@ async function savedLocale(): Promise<Locale | null | undefined> {
   }
 }
 
-/** Server-side: the language of this request (65-i18n-web criteria 1-6, AD-084). */
+/** Server-side: the language and the currency of this request (65-i18n-web criteria 1-6, AD-084, AD-121). */
 export const loadLocale = cache(async () => {
-  const saved = await savedLocale();
+  const me = await savedTexts();
+  const saved = me?.locale;
+  const jar = await cookies();
   const locale = pickLocale({
     saved,
-    cookie: (await cookies()).get(LOCALE_COOKIE)?.value,
+    cookie: jar.get(LOCALE_COOKIE)?.value,
     acceptLanguage: (await headers()).get('accept-language'),
   });
-  return { locale, saved };
+  const currency = pickCurrency(me?.currency, jar.get(CURRENCY_COOKIE)?.value);
+  return { locale, saved, currency };
 });
 
 /** Server-side `useT()`: the texts of this request's language. */
-export const getT = async () => translator((await loadLocale()).locale);
+export const getT = async () => {
+  const { locale, currency } = await loadLocale();
+  return translator(locale, currency);
+};
 
 /** The host the browser used, without port (06-white-label criterion 25). */
 export function hostHeader(h: Headers): string | null {

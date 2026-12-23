@@ -42,6 +42,7 @@ import { validReplyDelay } from './bot-say.js';
 import { flowOutside, flowVariableProblems } from './bot-variables.js';
 import type { Tx } from './client.js';
 import { assertCanManage, assertMember, canManageCrm, cleanName } from './contacts.js';
+import { getCurrency } from './currency.js';
 import { dealFieldRows } from './deals.js';
 import { type FieldValue, fieldContext } from './field-values.js';
 import { checkLayout, type FlowLayout, sameLayout } from './flow-layout.js';
@@ -789,7 +790,7 @@ async function simContext(tx: Tx, companyId: string, prev: SimState): Promise<Ru
     name: prev.name,
     fields: { ...prev.fields } as Record<string, unknown>,
     tagIds: new Set(prev.tagIds),
-    ...fieldContext(defs),
+    ...fieldContext(defs, await getCurrency(tx)),
   };
 }
 

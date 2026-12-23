@@ -2,7 +2,8 @@
 
 import type { DealFill, DealStep } from './bots';
 import type { Translate } from './i18n';
-import { dayLabel, type Funnel, moneyLabel } from './sales';
+import { moneyLabel } from './money';
+import { dayLabel, type Funnel } from './sales';
 
 /** A deal "Test" would create. */
 export interface SimDeal {

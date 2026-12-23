@@ -1,6 +1,6 @@
 import { contactName, phoneLabel } from './crm';
 import type { MessageKey, Translate } from './i18n';
-import { moneyLabel } from './sales';
+import { storeMoneyLabel } from './money';
 import type { StoreView } from './store';
 
 // Orders of the company's store (71-store-orders): browser-side types and what the panel says of them.
@@ -143,7 +143,7 @@ export function refundText(tr: Translate, o: Pick<StoreOrder, 'refund'>): string
         : tr('orders.refundOther');
   return cents === null
     ? tr('orders.refund', { state: said })
-    : tr('orders.refundOf', { value: moneyLabel(tr, cents), state: said });
+    : tr('orders.refundOf', { value: storeMoneyLabel(tr, cents), state: said });
 }
 
 const LINKED: Record<string, MessageKey> = {

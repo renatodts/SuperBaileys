@@ -2,6 +2,7 @@
 
 import { numberText, storedDayText } from './dates';
 import type { Translate } from './i18n';
+import { amountText } from './money';
 import { fieldName, type SkippedRow, STORED, yesNoText } from './server-text';
 
 export interface TagView {
@@ -109,7 +110,7 @@ export const fieldTypes = (tr: Translate): { value: FieldType; label: string }[]
   { value: 'boolean', label: tr('contacts.yesOrNo') },
   { value: 'email', label: tr('common.email') },
   { value: 'url', label: tr('contacts.link') },
-  { value: 'money', label: tr('contacts.amountInReais') },
+  { value: 'money', label: tr('contacts.amountOfMoney') },
 ];
 
 /** The types whose choices the company writes. */
@@ -162,7 +163,7 @@ export function fieldValueLabel(tr: Translate, def: FieldDef, value: unknown): s
     return numberText(tr, value, { maximumFractionDigits: 10 });
   }
   if (def.type === 'money' && typeof value === 'number') {
-    return numberText(tr, value, { style: 'currency', currency: 'BRL' });
+    return amountText(tr, value);
   }
   if (Array.isArray(value)) {
     return value

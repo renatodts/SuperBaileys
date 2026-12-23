@@ -1,6 +1,6 @@
 import { dateTimeText } from './dates';
 import type { MessageKey, Translate } from './i18n';
-import { moneyLabel } from './sales';
+import { moneyLabel } from './money';
 import { messageRulesText } from './store-messages';
 
 // The company's online store and its products on a deal (69-store-products): browser-side types and
@@ -217,6 +217,8 @@ export function storeErrorText(
       return invalidItemsText(tr, body);
     case 'store_key_required':
       return tr('store.keyRequired');
+    case 'store_needs_brl':
+      return tr('currency.storeNeedsReais');
     case 'store_exists':
       return tr('store.storeExists');
     case 'store_changed':

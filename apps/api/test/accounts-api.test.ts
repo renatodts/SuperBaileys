@@ -145,12 +145,15 @@ describe('S1: first install to the first master', () => {
       password: PASSWORD,
       companyName: `Casa ${run}`,
       mode: 'individual',
+      // 103-platform-currency criterion 2
+      currency: 'USD',
     });
     expect(ok.statusCode).toBe(201);
     // 45-default-org criteria 1, 4: master of the default agency, admin of its default company
     const setupMe = ok.json();
     expect(setupMe).toMatchObject({
       mode: 'individual',
+      currency: 'USD',
       isSuperAdmin: true,
       isMaster: true,
       canManageTeam: true,
@@ -198,6 +201,18 @@ describe('S1: first install to the first master', () => {
     await as(superCookie).send('POST', `/account/companies/${other.json().id}/archive`);
     expect((await put('agencies')).statusCode).toBe(200);
     expect((await as(superCookie).get('/me')).json().mode).toBe('agencies');
+  });
+
+  it('only the super-admin changes the currency (103-platform-currency 3)', async () => {
+    expect((await as().get('/admin/currency')).statusCode).toBe(401);
+    expect((await as(superCookie).get('/admin/currency')).json()).toEqual({
+      currency: 'USD',
+      stores: 0,
+    });
+    const put = (currency: string) => as(superCookie).send('PUT', '/admin/currency', { currency });
+    expect((await put('JPY')).statusCode).toBe(400);
+    expect((await put('BRL')).json()).toEqual({ currency: 'BRL', stores: 0 });
+    expect((await as(superCookie).get('/me')).json().currency).toBe('BRL');
   });
 
   it('the super-admin logs in to the default agency and the login is audited (criteria 7, 32)', async () => {

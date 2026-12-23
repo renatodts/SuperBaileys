@@ -1,8 +1,9 @@
 import { type FieldDef, personLabel } from './crm';
 import { fieldsToSend } from './field-input';
 import type { Translate } from './i18n';
+import { parseMoney } from './money';
 import { discountLimit, readTerms, saleTotal, type TypedTerms } from './sale';
-import { type Funnel, parseMoney } from './sales';
+import type { Funnel } from './sales';
 import {
   type DealTerms,
   itemsTotal,

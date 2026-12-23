@@ -1,8 +1,11 @@
+import type { Currency } from '@superbaileys/bot-engine';
 import type { StoreLimits, StoreProduct } from '@superbaileys/store/contract';
 import { and, desc, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AiActor } from '../src/ai.js';
+import type { Tx } from '../src/client.js';
 import { createDb, type DbHandle } from '../src/client.js';
+import { getCurrency, setCurrency } from '../src/currency.js';
 import { createDeal } from '../src/deal-create.js';
 import {
   type DealItemsInput,
@@ -21,6 +24,7 @@ import {
   contacts,
   dealItems,
   deals,
+  instanceSettings,
   stores,
   users,
 } from '../src/schema.js';
@@ -142,6 +146,41 @@ const audits = (companyId: string) =>
       .where(and(eq(auditLog.companyId, companyId), eq(auditLog.targetType, 'store')))
       .orderBy(desc(auditLog.createdAt)),
   );
+
+describe('the currency of the platform (103-platform-currency)', () => {
+  const sys = <T>(fn: (tx: Tx) => Promise<T>) => withSystem(owner.db, fn);
+  const set = (c: Currency) => sys((tx) => setCurrency(tx, { id: null, name: 'Sara' }, c));
+  afterEach(async () => {
+    await sys((tx) => tx.update(instanceSettings).set({ currency: 'BRL' }));
+  });
+
+  it('is reais until changed, with one audit row and none for the same (1, 3)', async () => {
+    expect(await getCurrency(app.db)).toBe('BRL');
+    await set('USD');
+    await set('USD');
+    expect(await getCurrency(app.db)).toBe('USD');
+    const rows = await owner.db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.action, 'instance.currency_changed'));
+    expect(rows.map((r) => r.detail)).toEqual([{ from: 'BRL', to: 'USD' }]);
+  });
+
+  it('a store that is on keeps it in reais, and another currency keeps stores off (5)', async () => {
+    const s = await create();
+    await turnOn(s.id);
+    await expect(set('USD')).rejects.toMatchObject({ code: 'currency_store' });
+    await inAgency((tx) => turnStoreOff(tx, admin, s.id));
+    await set('USD');
+    await expect(turnOn(s.id)).rejects.toMatchObject({ code: 'store_needs_brl' });
+  });
+
+  it('of a change and a store turned on at once, one is refused (5)', async () => {
+    const s = await create();
+    const both = await Promise.allSettled([set('USD'), turnOn(s.id)]);
+    expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  });
+});
 
 describe('the values of a connection', () => {
   it('takes an https address with a path and drops the last slash (4)', () => {

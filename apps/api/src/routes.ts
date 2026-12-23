@@ -1,4 +1,5 @@
 import type { AiClient, sendHttp, WebOptions } from '@superbaileys/ai';
+import type { Currency } from '@superbaileys/bot-engine';
 import {
   type AiConfig,
   type AuthCipher,
@@ -19,6 +20,7 @@ import {
   firstSteps,
   getBotOnResolvePreference,
   getConversation,
+  getCurrency,
   getLocalePreference,
   getMarkReadPreference,
   getMode,
@@ -225,6 +227,7 @@ function meOf(
     onboarding: Onboarding;
   },
   mode: Mode,
+  currency: Currency,
   defaults: readonly string[] = [],
 ) {
   return {
@@ -239,6 +242,8 @@ function meOf(
     preferences: prefs,
     // 91-operation-mode: what the panel shows, never what a person may do
     mode,
+    // 103-platform-currency: what every amount is in
+    currency,
   };
 }
 
@@ -259,6 +264,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         onboarding: await getOnboarding(db, auth.session.user.id),
       },
       await getMode(db),
+      await getCurrency(db),
       auth.access.ctx ? await withTenant(db, auth.access.ctx, (tx) => defaultCompanyIds(tx)) : [],
     );
 

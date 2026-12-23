@@ -1,4 +1,4 @@
-import { DEAL_TITLE_MAX, DEAL_VALUE_MAX } from '@superbaileys/bot-engine';
+import { type Currency, DEAL_TITLE_MAX, DEAL_VALUE_MAX } from '@superbaileys/bot-engine';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { Tx } from './client.js';
@@ -12,6 +12,7 @@ import {
   lockDealFields,
   toDef,
 } from './contacts.js';
+import { getCurrency } from './currency.js';
 import { dealProducts, hasDealItems } from './deal-items.js';
 import { termChanges, termsOf, termsOnStatus } from './deal-terms.js';
 import { parseFieldValue, sameValue } from './field-values.js';
@@ -91,7 +92,7 @@ export function checkValue(v: number | null): number | null {
 /** A real day as `YYYY-MM-DD`, or null (63-sales-pipelines criterion 9). */
 export function checkDay(v: string | null): string | null {
   if (v === null) return null;
-  const parsed = parseFieldValue({ type: 'date', options: [] }, v);
+  const parsed = parseFieldValue({ type: 'date' }, v);
   if (!parsed.ok || typeof parsed.value !== 'string') throw new InboxError(400, 'invalid_request');
   return parsed.value;
 }
@@ -504,6 +505,7 @@ export const dealFieldRows = (tx: Tx, companyId: string) =>
 export function readFields(
   defs: (typeof customFields.$inferSelect)[],
   typed: Record<string, unknown>,
+  currency: Currency,
   current: Record<string, unknown> = {},
 ) {
   return Object.entries(typed).map(([key, raw]) => {
@@ -511,7 +513,7 @@ export function readFields(
     if (!row) throw new InboxError(422, 'invalid_field', { key });
     const def = toDef(row);
     const before = current[key] ?? null;
-    const parsed = parseFieldValue(def, raw, before);
+    const parsed = parseFieldValue(def, raw, currency, before);
     if (!parsed.ok) throw new InboxError(422, 'invalid_field', { key, label: def.label });
     return { def, before, after: parsed.value };
   });
@@ -678,7 +680,12 @@ export async function updateDeal(
     // one line per field, by its label, apart from the built-in changes (criterion 13)
     const defs = await dealFieldRows(tx, d.companyId);
     const next = { ...(d.customFields as Record<string, unknown>) };
-    for (const { def, before, after } of readFields(defs, patch.fields, next)) {
+    for (const { def, before, after } of readFields(
+      defs,
+      patch.fields,
+      await getCurrency(tx),
+      next,
+    )) {
       if (sameValue(before, after)) continue;
       if (after === null) delete next[def.key];
       else next[def.key] = after;

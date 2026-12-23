@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { Tx } from './client.js';
 import { assertMember, lockDealFields, toDef } from './contacts.js';
+import { getCurrency } from './currency.js';
 import {
   changesOf,
   companyStoreToRead,
@@ -297,7 +298,9 @@ export async function createDeal(
   const title = cleanText(input.title, DEAL_TITLE_MAX);
   const expectedCloseOn = checkDay(input.expectedCloseOn ?? null);
   const filled = input.fields
-    ? readFields(await dealFieldRows(tx, companyId), input.fields).filter((f) => f.after !== null)
+    ? readFields(await dealFieldRows(tx, companyId), input.fields, await getCurrency(tx)).filter(
+        (f) => f.after !== null,
+      )
     : [];
   const stage = await newDealStage(tx, companyId, input);
   if (input.conversationId) await checkConversation(tx, c.id, input.conversationId);

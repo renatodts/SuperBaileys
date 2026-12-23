@@ -13,6 +13,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
   share (`useSettings`, `Rows`, `TabAction`); the categories in `lib/settings.ts`. A new one is an entry in each.
   `/team`, `/admin` and `/profile` only redirect to it
 - `lib/mode.ts` - what each operation mode shows (AD-111): `severalAgencies(me)`, `severalCompanies(me)`; `app/mode-cards.tsx` - its cards, in `/setup` and in Settings
+- `lib/money.ts` - amounts in the platform's currency (`tr.currency`, AD-121): how they show, how a text is read, the mask; `app/money-input.tsx` - the one field of an amount
 - `app/api/[...path]/route.ts` - the proxy to `API_INTERNAL_URL` (AD-017)
 - `app/ui.tsx` - `useRunner`, `ErrorLine`, `Tabs`; `app/visual.tsx` - `Icon`;
   `app/keys.tsx` - `Tip` and keycaps; `app/chrome.tsx` - the shell (`TopBar`: side rail, tablet row,

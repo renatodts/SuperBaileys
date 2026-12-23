@@ -3,13 +3,13 @@
 import { Bone, Bones, SidePanel, Skeleton, Switch } from '@superbaileys/ui';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
+import { moneyLabel } from '../../lib/money';
 import {
   type Board,
   type BoardStage,
   type DealPage,
   type DealStatus,
   type FunnelCount,
-  moneyLabel,
   salesFilterCount,
   salesFiltersLabel,
   statusFilters,

@@ -27,6 +27,7 @@ const flowOf = (s: DealStep) => ({ version: 2, start: 'd', steps: { d: s } }) as
 const ctx: RunContext = {
   name: 'Bia',
   fields: { cidade: 'Lins' },
+  currency: 'BRL',
   tagIds: new Set(),
   parseField: () => 'missing',
 };
@@ -121,7 +122,7 @@ const props = (t: { parameters: unknown }) =>
 
 describe('what the model is offered (6, 8, 10)', () => {
   it('the fill has an argument for each datum left to it', () => {
-    const p = props(dealTool(step({ owner: { from: 'ai' }, agentId: AGENT }), [], spec));
+    const p = props(dealTool(step({ owner: { from: 'ai' }, agentId: AGENT }), [], 'BRL', spec));
     expect(Object.keys(p)).toEqual(['owner', 'close_on', 'field_origem']);
     expect(p.owner).toMatchObject({ enum: ['Ana', 'Rui'] });
     expect(p.owner?.description).toContain('quem atendeu');
@@ -131,16 +132,18 @@ describe('what the model is offered (6, 8, 10)', () => {
 
   it('a deal tool with nothing picked is the same as ever', () => {
     for (const id of ['create_deal', 'move_deal'] as const) {
-      expect(JSON.stringify(dealToolSpec(id, []))).toBe(JSON.stringify(toolSpec(id)));
-      expect(JSON.stringify(dealToolSpec(id, [], { fields: [] }))).toBe(
-        JSON.stringify(toolSpec(id)),
+      const { description, parameters } = dealToolSpec(id, [], 'BRL');
+      expect(description).toBe(toolSpec(id).description);
+      expect(Object.keys(parameters.properties as object)).toEqual(
+        Object.keys(toolSpec(id).parameters.properties as object),
       );
-      expect(Object.keys(props(dealToolSpec(id, [], spec)))).toEqual(
+      expect(dealToolSpec(id, [], 'BRL', { fields: [] }).parameters).toEqual(parameters);
+      expect(Object.keys(props(dealToolSpec(id, [], 'BRL', spec)))).toEqual(
         expect.arrayContaining(['owner', 'close_on', 'field_origem']),
       );
     }
-    expect(dealToolSpec('move_deal', [], spec).parameters).toMatchObject({ required: [] });
-    expect(dealToolSpec('create_deal', [], spec).parameters).toMatchObject({
+    expect(dealToolSpec('move_deal', [], 'BRL', spec).parameters).toMatchObject({ required: [] });
+    expect(dealToolSpec('create_deal', [], 'BRL', spec).parameters).toMatchObject({
       required: ['title'],
     });
   });

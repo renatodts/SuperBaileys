@@ -206,7 +206,7 @@ test('deal fields: created in Sales, filled on the deal, apart from the contact 
     await main.getByRole('button', { name: 'Novo campo' }).click();
     const form = page.getByRole('dialog', { name: 'Novo campo' });
     await form.getByLabel('Nome do campo').fill('Mensalidade');
-    await form.getByLabel('Tipo').selectOption({ label: 'Valor em reais' });
+    await form.getByLabel('Tipo').selectOption({ label: 'Valor em dinheiro' });
     await form.getByRole('button', { name: 'Criar campo' }).click();
     const edit = main.getByRole('button', { name: 'Editar Mensalidade' });
     await expect(edit).toBeVisible();
@@ -238,7 +238,11 @@ test('deal fields: created in Sales, filled on the deal, apart from the contact 
     await data.getByRole('button', { name: 'Salvar', exact: true }).click();
     await expect(data.getByRole('alert')).toContainText('Mensalidade');
     await data.getByLabel('Mensalidade').fill('1.234,50');
-    await data.getByLabel('Valor').fill('2.500');
+    // typed key by key, the mask groups and completes it (103-platform-currency criteria 7, 8)
+    await data.getByLabel('Valor').pressSequentially('2500');
+    await expect(data.getByLabel('Valor')).toHaveValue('2.500');
+    await data.getByLabel('Mensalidade').focus();
+    await expect(data.getByLabel('Valor')).toHaveValue('2.500,00');
     // a change made elsewhere never touches what is being typed, and is not undone by the save
     const other = await page.request.patch(`/api/deals/${deal.id}`, {
       headers: CSRF,

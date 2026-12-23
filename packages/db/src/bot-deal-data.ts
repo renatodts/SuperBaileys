@@ -9,6 +9,7 @@ import {
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Tx } from './client.js';
 import { tryDealFieldsLock } from './contacts.js';
+import { getCurrency } from './currency.js';
 import { dayIn, dealFieldRows } from './deals.js';
 import {
   type FieldType,
@@ -108,7 +109,7 @@ export async function readDealData(
     const today = await companyToday(tx, companyId);
     if ('days' in data.closeOn) out.closeOn = addDays(today, data.closeOn.days);
     else {
-      const day = parseFieldValue({ type: 'date', options: [] }, isoDay(data.closeOn.day));
+      const day = parseFieldValue({ type: 'date' }, isoDay(data.closeOn.day));
       if (day.ok && typeof day.value === 'string' && day.value >= today) out.closeOn = day.value;
       else out.missed.push('closeOn');
     }
@@ -116,6 +117,7 @@ export async function readDealData(
   if (data.fields?.length) {
     const held = await tryDealFieldsLock(tx, companyId);
     const defs = await dealFieldRows(tx, companyId);
+    const currency = await getCurrency(tx);
     for (const f of data.fields) {
       const def = defs.find((d) => d.key === f.key);
       if (!def) {
@@ -127,6 +129,7 @@ export async function readDealData(
       const parsed = parseFieldValue(
         { type: def.type, options: optionsOf(def) },
         raw,
+        currency,
         current[def.key],
       );
       if (held && parsed.ok && parsed.value !== null) {
@@ -181,9 +184,10 @@ export async function dealDataSpec(
   }
   if (want.fields.length > 0) {
     const defs = await dealFieldRows(tx, companyId);
+    const currency = await getCurrency(tx);
     spec.fields = defs.flatMap((d) => {
       const f = want.fields.find((w) => w.key === d.key);
-      const hint = fieldHint({ type: d.type, options: optionsOf(d) });
+      const hint = fieldHint({ type: d.type, options: optionsOf(d) }, currency);
       return f ? [{ key: d.key, label: d.label, hint, about: f.about }] : [];
     });
   }

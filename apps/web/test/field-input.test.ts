@@ -39,9 +39,9 @@ describe('fieldsToSend', () => {
     expect(sent(en, money, raw)).toBe(value);
   });
 
-  it('sends Portuguese and the other types as typed, for the api to read', () => {
+  it('sends an amount as a number, and the rest of Portuguese as typed', () => {
     expect(sent(pt, number, '1,5')).toBe('1,5');
-    expect(sent(pt, money, '1.234,56')).toBe('1.234,56');
+    expect(sent(pt, money, '1.234,56')).toBe(1234.56);
     expect(sent(en, text, '1,5')).toBe('1,5');
   });
 
