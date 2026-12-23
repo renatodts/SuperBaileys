@@ -127,6 +127,7 @@ export function SkillList({ me }: { me: Me }) {
             { label: tr('common.whenToUse'), cell: (i) => <Bone w={boneWidth(i)} /> },
             { label: tr('skills.agents'), cell: () => <Bone w={16} /> },
             {
+              label: tr('common.actions'),
               title: '',
               cell: () => (
                 <div className="row-actions">
