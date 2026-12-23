@@ -16,7 +16,7 @@ import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
 // The online store of a company (69-store-products S2, AD-088): its address and four secrets.
 // A secret goes in and never comes out: no view, audit row or error carries one. Only
-// `storeToRead`, called right before a read of the store, opens the store's read key.
+// `storeToRead`, called right before a read of the store, opens the store API key.
 
 export const STORE_CIPHER_INFO = 'stores/v1';
 
