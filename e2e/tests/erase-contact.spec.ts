@@ -31,12 +31,20 @@ test('an admin erases a person who has a deal', async ({ page }, info) => {
   await page.goto(`/contacts/${id}`);
   const more = page.getByRole('button', { name: `Mais opções de ${name}` });
   await more.click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Baixar dados', 'Excluir contato']);
+  await expect(page.getByRole('menuitem')).toHaveText([
+    'Mesclar com outro contato',
+    'Baixar dados',
+    'Excluir contato',
+  ]);
 
   await post(page, '/deals', { contactId: id, title: 'Pedido que sai' });
   await page.reload();
   await more.click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Baixar dados', 'Apagar dados']);
+  await expect(page.getByRole('menuitem')).toHaveText([
+    'Mesclar com outro contato',
+    'Baixar dados',
+    'Apagar dados',
+  ]);
   const open = page.getByRole('menuitem', { name: 'Apagar dados' });
   await open.click();
   const dialog = page.getByRole('dialog', { name: `Apagar dados de ${name}` });

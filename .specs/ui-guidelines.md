@@ -9,6 +9,25 @@ Every text of the panel (labels, tooltips, group names, dialog titles, errors, s
 key in both catalogs, English and Portuguese (AD-084, [web patterns](../docs/patterns/web.md#texts)).
 Code, comments and this file are English (AD-041).
 
+## Visual review
+
+Asked by Renato on 2026-12-23. **Every change or addition to a screen passes this before its pull request
+merges**, whatever its size.
+
+1. Take real screenshots of each changed screen, on desktop (1280x800) and on a phone (390x844), in light
+   and dark, in its main states: with content, empty, open (menu, dialog, panel), with an error.
+2. A fresh sub-agent that sees images, and that did not build the change, looks at them. It gets the
+   screenshots, who uses the screen and for what, and this file; never the builder's opinion or the diff.
+3. It answers pass or fail, with the reason and the place in the image, for each of the three:
+   - **Clear:** easy to understand, with no ambiguity in names, states or what a button does.
+   - **Easy to use:** the operator finds the next step at once and gets there with few presses.
+   - **Beautiful and organized:** well structured, with order of importance, room and grouping that lower
+     the cognitive load.
+4. What fails is fixed, captured and looked at again by a reviewer until the three pass. A finding that is
+   left out needs its reason in the pull request.
+5. The pull request says so in "How I tested": `Visual review: clear, easy to use, organized` with what was
+   found and fixed. A change with nothing to see writes `Visual review: no screen changed`.
+
 ## Labels and hints
 
 Added by 65-i18n-web at Renato's request.
@@ -57,7 +76,8 @@ Added by 37-mobile-drawer (AD-054), at Renato's request: the bottom bar had too 
 Added by 82-settings-page (AD-102), approved by Renato on 2026-12-22 after he refused a menu of 13 items.
 
 1. Few categories, tabs inside. A new setting goes into a tab that exists; a new tab needs a name that
-   says what is in it; a new category needs a subject that none of the others has.
+   says what is in it; a new category needs a subject that none of the others has. A category of one
+   screen (Privacy) has no tabs, and its main action is on the line of the title.
 2. A screen has the title, the company when it is of one, the tabs with the main action at their end,
    and one card or one list. No paragraph over a list: details go in a `Hint` next to the field.
 3. Lists use `Rows`: a name with one line under it, one status or role, and a chevron. The rest,
@@ -81,8 +101,7 @@ All of them come from `@superbaileys/ui`.
    list and the panel in `.side-panel-host`), a sheet from the right at 820 px or less. Esc and
    the close button close it; with unsaved changes, ask before discarding. With `over` it is the
    sheet at every size, for the details of a row of a wide list, which must keep its layout
-   (Closed sales). A button that only opens something says so ("See details"), never the action
-   that waits inside.
+   (Closed sales).
    What is about the contact of a conversation goes in a tab of its panel (`app/chat-panel`,
    AD-108), beside the messages, never in a dialog over them.
 4. `SectionNav`: a page with several sections (Bots). A side list above 820 px, one row that
@@ -90,7 +109,8 @@ All of them come from `@superbaileys/ui`.
    An area has few categories; their pages are tabs in one head: the category, the company, the
    main button, then the tabs (`BotArea`, AD-116).
 5. `Card`: a titled region of a settings or editor page, with an optional one-line description
-   and actions in the header. Use it instead of a bare `section` with an `h2`.
+   and actions in the header. Use it instead of a bare `section` with an `h2`. A box has the same room
+   at the top as at the sides, from its own padding and never from the margin of what is inside.
 6. `Switch`: anything a person turns on or off (a tool, "Active", "Show to the agency").
    Added by 48-screen-layout (AD-062): no checkbox in the panel; `busy` while the api answers,
    and an optional one-line `description` under the label. Radios and selects stay as they are.
@@ -101,19 +121,27 @@ All of them come from `@superbaileys/ui`.
    separator (comma or Enter by default, per field) turns the text into a chip; paste splits;
    Backspace on an empty box removes the last chip. `restricted` with `suggestions` picks only
    existing items and keeps their DB ids (tags, CRM fields). `validate` marks a bad chip in red.
+   Chips are low, with clear room between them, and the X draws no border of its own.
 8. `Menu`: secondary actions behind one button (the phone chat header's "More options"). Arrows,
    Home and End move, Esc closes and returns focus; a toggle is a `menuitemcheckbox`. A right click
    opens `ContextMenu`, whose actions must also have a button or a key.
-   Removing or deleting something is an item of this menu (`danger`, with the `trash` icon, always the
-   last), never a loose button or link: beside the title of a page, before the close button of a
-   `Modal` or `SidePanel` (`actions`), or at the end of a row (Renato, 2026-12-23). Where one must stay
-   in sight (the button that confirms, a logo, a domain), it is a `button.danger`: white on red.
-   A line of a form being filled (a header, an option) keeps its small X.
+   **A destructive action exists only inside this menu**, never as a button or link in sight, even when
+   it is the menu's only item: delete, remove, discard, block, cancel an invitation. It is the last item
+   (`danger`), with the `trash` icon or one that says it better. The menu sits beside the title of a page
+   or card, before the close button of a `Modal` or `SidePanel` (`actions`), or at the end of a row, and
+   may hold other actions too (Renato, 2026-12-23).
+   Destructive is written in **red text, never on a red background**, in the menu and in the button that
+   confirms in the dialog it opens (`button.danger`), the only place where that button is used.
+   A line of a form being filled (a header, an option) keeps its small X, and so does a chip.
    `MoreMenu` (`apps/web/app/ui.tsx`) is the ready button: give it the item's name and its actions.
-   Actions of different kinds in one row are parted by a line: `Sep`, which a switch draws by itself.
+   **A button looks like a button**: the main one is filled, every other one has a visible outline
+   (`--edge`), even alone at the end of a panel; none is loose text (Renato, 2026-12-23). Only a link inside
+   a sentence and the way back are text. Buttons in a row have room between them, and actions of different kinds are parted by a line: `Sep`,
+   which a switch draws by itself. A row that gets crowded moves its lesser actions into this menu.
 9. Company pickers open on the company the person used last (stored per user in the browser),
    unless a link names one; then the default company; then the first.
-10. Creating an item of a list (a number, a field, a tag, a company) is a "New ..." button that
+10. Creating an item of a list (a number, a field, a tag, a company) is a "New ..." button that sits
+    beside the list or picker of that same thing (New agency, next to the picker of agencies), which
     opens a `FormDialog` (`apps/web/app/form-dialog.tsx`: first field in focus, error over the
     buttons, asks before losing what was typed); no add form above the list. Settings and facts of one item are a `Card`;
     on a phone a header with more than two actions keeps the primary one and puts the rest in a
@@ -131,7 +159,7 @@ All of them come from `@superbaileys/ui`.
     buttons. Every dialog has `title` and, with actions, `footer`.
 14. In a conversation the days are separated by `DayLine` and each message shows only its hour. A phone is
     written by `phoneLabel`, everywhere.
-15. What destroys data is red in the dialog that asks; the button that opens it is quiet.
+15. What destroys data asks first in a dialog, whose confirming button is `button.danger` (red text, see 8).
 16. The page of a thing with much to set (a flow, an AI agent) opens on what the person came to do;
     the rest is in tabs that stay mounted, and an error opens the tab that has it.
 
@@ -147,14 +175,29 @@ All of them come from `@superbaileys/ui`.
     filters, a way back) is real from the start; a button that needs the data is there, disabled. A button that
     is working keeps its own words. Once it appears it stays for one second, even when the data is already here (Renato, 2026-12-23):
     `api()` holds the answer, so a screen does nothing for it. A wide dialog keeps its top in place (`.modal-wide`).
-20. A field of an amount is `MoneyInput` (`apps/web/app/money-input.tsx`, AD-121): the currency's symbol inside it, no hint about
+20. Items of a list with more than a name (a tool, a server, a setting) are parted by a light line
+    (`--line`) with even room above and below; groups are parted by more room and a heading. The name
+    stands out, its status sits beside it, the explanation is muted under it, and the action is always at
+    the same end. The eye must tell where one item ends (Renato, 2026-12-23).
+21. A setting that follows a default from above (the installation's, the agency's) says so on the item
+    itself: "On" or "Off", "Using the global default" and an edit button. Changed here, it becomes a
+    `Switch` with a "Use default" button that goes back (AD-120). What is on from above and cannot be
+    changed here (global skills and MCP servers) is a list to read only, shown when it has something and
+    never when it is hidden from that person: nobody has to open the global page to know what applies.
+22. An editor on a canvas takes the whole page, with bars floating over it: zoom, fit, undo and the
+    keys people know from other editors (AD-122). A squeezed canvas inside a page is not an editor.
+23. A field of an amount is `MoneyInput` (`apps/web/app/money-input.tsx`, AD-121): the currency's symbol inside it, no hint about
     the currency. An amount on screen comes from `moneyLabel`, or `storeMoneyLabel` when the store told it.
-21. What an action answers ("Saved.", "Agency created.") is a toast, never a line that appears in the page:
+24. What an action answers ("Saved.", "Agency created.") is a toast, never a line that appears in the page:
     nothing on screen moves because of an answer (Renato, 2026-12-23, AD-125). `useToast('success')` from
     `@superbaileys/ui`, called only after the api said OK. In the page stays only what is of the page: the
     error of a form, beside it; a failed read with "Try again"; a state that lasts. The error of an action with
     no form (a menu of a row, a switch, a drag) is `useToast('error')`: it waits to be closed. What must
     be acted on is `'warning'`, and waits too. A button that copies says so in itself: `CopyButton`.
+25. A text that a customer or a colleague wrote (message, name, tag, field, email) can be one long link with
+    no space. In a list it is cut by an ellipsis, elsewhere it breaks (`overflow-wrap: anywhere`), and a grid
+    that holds it has `minmax(0, 1fr)` columns: it never makes its box wider than its place (Renato,
+    2026-12-23).
 
 ## Focus
 
@@ -257,9 +300,14 @@ The labels shown on screen come from the catalogs, through `apps/web/lib/shortcu
   Do not explain the product's internal rules, limits or prerequisites there (for example "needs
   at least one document"); when a prerequisite blocks an action, show it where it blocks, as the
   disabled reason or an error. Renato asked for this on 2026-12-21.
-- Name a technical field by the term people already know from other products (API URL, API key, webhook secret,
-  incoming, outgoing), never by a description of our own such as "secret of what we send"; the helper line under
-  it says in one short sentence who gives it or what it does (Renato, 2026-12-23).
-- A WhatsApp number is always called that in full, in both languages, never just "Number": alone it
-  reads as a figure. The short form is fine right after the full one, in the same title or sentence
-  (Renato, 2026-12-23).
+- A name must be clear alone, to someone who never saw the screen (Renato, 2026-12-23). A WhatsApp number
+  is always called that in full, never just "Number", which reads as a figure; a server of tools is an
+  "MCP server", never just "server". The short form is fine right after the full one, in the same title
+  or sentence. The one exception (Renato, 2026-12-23): the page of the WhatsApp numbers is "Devices" in the
+  side menu, in its title and where a text sends someone to it, because the full name took two lines of the
+  menu. Its button and every other text still say "WhatsApp number".
+- A label is the conventional term of the field ("API key", "Incoming webhook secret", "API URL"), never a
+  description made up for it ("secret of what we send"). The help under it says in one short sentence what
+  it is for (Renato, 2026-12-23).
+- A button says what happens when it is pressed: one that opens details is "See details", not the action
+  that is inside.

@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { DiscardDialog } from './discard';
 import { useT } from './i18n';
-import { ErrorLine, Modal } from './ui';
+import { ErrorLine, Modal, MoreMenu } from './ui';
 
 /** What a save that opens another page returns: it never ends, so nothing can be sent twice. */
 export const leaving = () => new Promise<null>(() => {});
@@ -28,7 +28,7 @@ export function FormDialog({
   size?: 'normal' | 'wide';
   saveLabel?: string;
   savingLabel?: string;
-  /** A quiet action at the other end of the buttons. */
+  /** Removes something of what is being edited: in the menu beside the close button. */
   apart?: { label: string; run: () => Promise<string | null> } | false | null;
   /** Something changed by a button (a chip taken off, a row added), which fires no change event. */
   dirty?: boolean;
@@ -75,7 +75,28 @@ export function FormDialog({
   }
 
   return (
-    <Modal label={title} title={title} size={size} onClose={close}>
+    <Modal
+      label={title}
+      title={title}
+      size={size}
+      onClose={close}
+      actions={
+        apart && (
+          <MoreMenu
+            name={title}
+            items={[
+              {
+                id: 'apart',
+                label: apart.label,
+                danger: true,
+                disabled: saving,
+                onSelect: () => run(apart.run),
+              },
+            ]}
+          />
+        )
+      }
+    >
       <form
         ref={form}
         className="stack"
@@ -97,16 +118,6 @@ export function FormDialog({
           <button type="button" disabled={saving} onClick={close}>
             {tr('common.cancel')}
           </button>
-          {apart && (
-            <button
-              type="button"
-              className="danger apart"
-              disabled={saving}
-              onClick={() => void run(apart.run)}
-            >
-              {apart.label}
-            </button>
-          )}
         </footer>
       </form>
       {asking && (
