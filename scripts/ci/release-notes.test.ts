@@ -1,4 +1,4 @@
-// 107-release-notes (AD-125): the text of a GitHub Release comes from CHANGELOG.md. `curl` is a fake on the PATH.
+// 108-release-notes (AD-127): the text of a GitHub Release comes from CHANGELOG.md. `curl` is a fake on the PATH.
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -63,6 +63,8 @@ describe('CHANGELOG.md (criterion 6)', () => {
   it('has a section that can be published for each version, newest first, and one draft at most, at the top', () => {
     const versions = titles.map((t) => t.replace(/^Unreleased: /, ''));
     expect(titles.slice(1).filter((t) => t.startsWith('Unreleased'))).toEqual([]);
+    // the text is also read in a Release and in the folder of an install, where a relative link leads nowhere
+    expect(text).not.toMatch(/\]\((?!https:)/);
     for (const v of versions)
       expect(notes(v, text.replace('## Unreleased: ', '## ')), v).toMatchObject({ code: 0 });
     const number = (v: string) =>

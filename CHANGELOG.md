@@ -1,11 +1,11 @@
 # Changelog
 
 What changes for who uses or runs SuperBaileys, version by version. Before an update read **Breaking changes** of every
-version between yours and the new one, then follow [Update](docs/self-hosting.md#update).
+version between yours and the new one, then follow [Update](https://github.com/renatodts/SuperBaileys/blob/main/docs/self-hosting.md#update).
 
 ## Unreleased: v1.1.0
 
-The first version with [published images](docs/self-hosting.md#install-from-published-images), so an install
+The first version with [published images](https://github.com/renatodts/SuperBaileys/blob/main/docs/self-hosting.md#install-from-published-images), so an install
 no longer has to compile.
 
 ### Breaking changes
@@ -14,6 +14,12 @@ no longer has to compile.
   agent that did not force it off, agents made before this version included. The switch in Settings › Platform › AI
   is a default and no longer a ban: an agent can force a tool on. After the update, open Bots › AI agents and check
   the tools of each agent; what an agency hides stays hidden. Tools that write to contacts and deals start off.
+
+- **A store built to the store contract** must renew an expired link only when `renewedAt` changes. Before, the same products
+  and contact with an expired link were enough. SuperBaileys now also sends a version that changes only `linkSentAt`,
+  which must leave the link and the prices as they are. A connected store that follows the old text needs this change first.
+- **Custom domains behind Coolify**: deploy `infra/coolify/edge.yml` again by hand. A new domain never got its certificate
+  with the old file.
 
 ### Added
 
@@ -50,13 +56,12 @@ no longer has to compile.
 ### Fixed
 
 - Agencies made in the panel had no company, so their bots said that there was no active company.
-- Behind Coolify, a new custom domain never got its certificate. If you use it, deploy `infra/coolify/edge.yml` again.
 - A sale asked by the store was refused when the buyer had only an e-mail.
 - An AI connection with an internal address now says how to allow it.
 
 ## v1.0.0
 
-The first version. It has no published images: install it by [compiling it](docs/self-hosting.md#compile-a-version).
+The first version. It has no published images: install it by [compiling it](https://github.com/renatodts/SuperBaileys/blob/main/docs/self-hosting.md#compile-a-version).
 
 ### Added
 

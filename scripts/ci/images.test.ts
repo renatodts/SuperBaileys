@@ -270,7 +270,7 @@ describe('with a fake registry', () => {
       expect(calls()).not.toMatch(/^compose (stop|up|down|run)/m);
     });
 
-    it('update shows the breaking changes on the way and stops until --yes (107-release-notes criterion 7)', () => {
+    it('update shows the breaking changes on the way and stops until --yes (108-release-notes criterion 7)', () => {
       run(['init', 'v1.2.0']);
       const breaks = (n: string) => `### Added\n\n- new\n\n### Breaking changes\n\n- breaks ${n}\n`;
       changelog(
@@ -359,7 +359,7 @@ describe('the job `images` (criteria 1 to 4)', () => {
     expect(job.match(/docker login|publish\.sh$/gm)).toHaveLength(2);
     expect(ci.match(/packages: write/g)).toHaveLength(1);
   });
-  it('only the Release waits for it (107-release-notes criterion 5)', () => {
+  it('only the Release waits for it (108-release-notes criterion 5)', () => {
     expect(ci.match(/needs: \[.*images.*\]/g)).toEqual(['needs: [deploy-production, images]']);
   });
 });

@@ -339,7 +339,7 @@ flowchart LR
    `smoke.sh` installs, backs up and restores in an empty folder, `publish.sh` pushes `vX.Y.Z` and moves the
    channels `stable` and `next` (`channels.sh`). They serve [installs that do not
 compile](self-hosting.md#install-from-published-images), whose files are in `infra/install`; Coolify builds its own.
-7. `release` (AD-125): only after the images, with the section of the version in `CHANGELOG.md` as its text
+7. `release` (AD-127): only after the images, with the section of the version in `CHANGELOG.md` as its text
    (`infra/release/notes.sh`, which also runs before the deploy: without notes nothing is deployed).
 
 Details and runbook: [AD-030](decisions.md#infra-deploy-and-tests) and
