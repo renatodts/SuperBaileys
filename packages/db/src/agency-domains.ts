@@ -331,6 +331,31 @@ export async function claimDomain(
   });
 }
 
+/**
+ * Sets the domain at once, without the TXT proof: the operator vouches for the host, whose routing
+ * and certificate they set up by hand. Only for a super-admin, where registration is off (AD-100).
+ */
+export async function setDomainByHand(
+  tx: Tx,
+  m: Manager,
+  companyId: PanelCompany,
+  input: string,
+  requestHost: string,
+): Promise<void> {
+  const domain = normalizeDomain(input);
+  const p = await panelRecord(tx, m, companyId, true);
+  if (p.domain === domain) return;
+  // neither the host in use becomes a domain, nor is the domain in use taken from under the person
+  const here = hostOf(requestHost);
+  if (domain === here || p.domain === here) throw new InboxError(422, 'domain_in_use');
+  if (!(await writePanelDomain(tx, p, domain))) throw new InboxError(409, 'domain_taken');
+  await store(tx, p, {});
+  await audit(tx, m, {
+    ...panelTarget(p, { from: p.domain, to: domain }),
+    action: companyId ? 'company.domain_set' : 'agency.domain_set',
+  });
+}
+
 /** The claim read under the lock, only while it is still the one that was looked up (break C2). */
 async function lockedClaim(
   tx: Tx,
