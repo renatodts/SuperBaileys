@@ -2178,7 +2178,7 @@ function Chat({
           }
         >
           {transferring.queues.length > 0 && (
-            <div className="pick-list">
+            <div className="choice-list">
               <h3>{tr('common.queue')}</h3>
               {transferring.queues.map((q) => (
                 <button
@@ -2201,7 +2201,7 @@ function Chat({
             </div>
           )}
           {can?.transfer && (
-            <div className="pick-list">
+            <div className="choice-list">
               <h3>{tr('inbox.person')}</h3>
               {others.length === 0 && <p className="muted">{tr('inbox.nobodyElse')}</p>}
               {others.map((u) => (

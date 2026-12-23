@@ -120,6 +120,9 @@ test('sell to a contact in one form: products, terms, fields and the link (3, 7,
     await search.fill('caneca');
     await search.press('Enter');
     await expect(form).toBeVisible();
+    // the name reads in a line, not a letter in each (95-ux-review)
+    const named = await form.locator('.product-name', { hasText: MUG }).boundingBox();
+    expect(named?.width).toBeGreaterThan(100);
     await form.getByRole('button', { name: `Adicionar ${MUG}` }).click();
     const quantity = form.getByLabel(`Quantidade de ${MUG}`);
     await quantity.fill('2');

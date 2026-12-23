@@ -34,3 +34,9 @@ Eleven findings, all fixed.
 9. (low) A very short window cut both cards. Fixed: they scroll.
 10. (low) An attendant was told to connect a phone. Fixed: their own text.
 11. (low) A dismissed welcome could come back when the page was left at once. Fixed: `keepalive`.
+
+## After - every screen captured again
+
+281 captures compared with the 247 of the start. One regression found, from S1: the list of products of a deal
+had a letter on each line, because the new rows of the transfer dialog reused its class `pick-list`. Fixed with a
+class of its own (`choice-list`) and a check in `e2e/tests/new-deal.spec.ts`.
