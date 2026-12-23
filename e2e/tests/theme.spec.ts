@@ -13,7 +13,7 @@ async function shot(page: Page, name: string) {
     });
 }
 
-test('the theme picked under the name changes the page and stays (1-5) @phone', async ({
+test('the theme picked under the name changes the page and stays (1-5, 7) @phone', async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'light' });
@@ -43,6 +43,16 @@ test('the theme picked under the name changes the page and stays (1-5) @phone', 
   await account.click();
   await expect(option('Escuro')).toBeChecked();
   await shot(page, 'menu-dark');
+  await page.keyboard.press('End');
+  await expect(page.getByRole('menuitem', { name: 'Sair' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(account).toBeFocused();
+
+  // a tab that was open before the choice takes it when it is shown again
+  const other = await page.context().newPage();
+  await other.goto('/');
+  await expect.poll(() => scheme(other)).toBe('dark');
+  await account.click();
 
   // by keyboard, from My profile past the system's to Light, on a dark system
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -52,6 +62,9 @@ test('the theme picked under the name changes the page and stays (1-5) @phone', 
   await expect.poll(() => ink(page)).toBe(light);
   await expect(account).toBeFocused();
   await shot(page, 'light-on-dark-system');
+  await other.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => scheme(other)).toBe('light');
+  await other.close();
 
   // back to the system's, which it follows live
   await account.click();
@@ -64,5 +77,18 @@ test('the theme picked under the name changes the page and stays (1-5) @phone', 
   await expect(page.getByRole('menuitem', { name: 'Meu perfil' })).toBeFocused();
   await page.keyboard.press('Space');
   await expect(page).toHaveURL(/\/settings\/profile/);
-  await shot(page, 'profile');
+  await account.click();
+  await expect(page.getByRole('menuitem', { name: 'Meu perfil' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await option('Escuro').click();
+  await shot(page, 'profile-dark');
+
+  // signed out, the page of signing in keeps it
+  await account.click();
+  await page.getByRole('menuitem', { name: 'Sair' }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await expect.poll(() => scheme(page)).toBe('dark');
+  await shot(page, 'login-dark');
 });

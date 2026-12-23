@@ -263,7 +263,11 @@ export function Settings({
   return (
     <SettingsContext.Provider value={view}>
       <div className="app">
-        <TopBar me={me} current={alone ? 'profile' : 'settings'} />
+        <TopBar
+          me={me}
+          current={alone ? 'profile' : 'settings'}
+          onProfile={section.id === 'profile'}
+        />
         <main className={`page settings${alone ? ' settings-alone' : ''}`}>
           {!alone && <SettingsMenu sections={sections} current={section.id} company={companyId} />}
           <div className="settings-body">

@@ -305,6 +305,7 @@ option {
 .brand,
 .account,
 .who,
+.account-button,
 .topbar > :where(nav) a,
 .menu-nav a {
   display: flex;
@@ -402,6 +403,16 @@ img.avatar.photo {
 .who {
   flex: 1;
   padding: 6px;
+  font-size: 13px;
+}
+.who span:last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.account-button {
+  flex: 1;
+  padding: 6px;
   border: 1px solid transparent;
   border-radius: 18px;
   background: none;
@@ -410,16 +421,16 @@ img.avatar.photo {
   font-size: 13px;
   text-align: left;
 }
-.who.current {
+.account-button.current {
   background: var(--sheet);
   border-color: var(--rim);
   box-shadow: var(--shine);
   color: var(--accent);
 }
-.who > svg {
+.account-button > svg {
   color: var(--muted);
 }
-.who-name {
+.account-name {
   flex: 1;
   overflow: hidden;
   white-space: nowrap;
@@ -565,8 +576,8 @@ img.avatar.photo {
     padding: 0;
     border: 0;
   }
-  .who-name,
-  .who > svg {
+  .account-name,
+  .account-button > svg {
     display: none;
   }
 }
