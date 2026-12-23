@@ -88,6 +88,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-076 - Inbox queues: a filter, never a permission; round-robin by a sweep every 10 s that gives waiting conversations to who is using the panel and takes back what nobody opened
 - AD-078 - The attendant's own typing: the customer sees "typing…" while a person writes a message in the box, only from whoever could answer now
 - AD-060 - Default agency and company: `is_default` flags, created or joined by `/setup`, marked by migration 0038, order and label only; `masterSelf` on agency creation; one card for one item
+- AD-106 - Every agency has a default company: the first one created is it, an agency made in the panel is born with one, migration 0068 filled the rest
 
 ## CRM and sales
 
