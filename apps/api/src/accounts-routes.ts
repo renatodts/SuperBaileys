@@ -44,7 +44,6 @@ import {
   revokeInvitation,
   SLUG,
   schema,
-  setAgencyDomain,
   setAgencyStatus,
   setCompanyStatus,
   setCurrency,
@@ -233,19 +232,8 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     '/admin/agencies/:id',
     superAdmin(async (req, _reply, actor) => {
       const id = param(req, 'id');
-      const b = body(
-        z.object({
-          name: name80.optional(),
-          limits: limitsBody.optional(),
-          // 06-white-label criteria 15, 16
-          domain: z.string().max(300).nullable().optional(),
-        }),
-        req,
-      );
+      const b = body(z.object({ name: name80.optional(), limits: limitsBody.optional() }), req);
       return sys(async (tx) => {
-        if (b.domain !== undefined) {
-          await setAgencyDomain(tx, actor, id, b.domain, requestHost(req));
-        }
         if (b.name === undefined && b.limits === undefined) return getAgencyItem(tx, id);
         return updateAgency(tx, actor, id, {
           ...(b.name !== undefined ? { name: b.name } : {}),
@@ -559,7 +547,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     // criterion 23: the invite page shows the brand of who invites
     // `passwordHere`: signing in on this domain comes only after accepting, so the page asks for the
     // password of an account that exists (break H3 of 80)
-    return { ...view, brand: await brandOfPanel(db, view), passwordHere: pin !== null };
+    return { ...view, brand: await brandOfPanel(db, view.companyId), passwordHere: pin !== null };
   });
 
   app.post('/invitations/:token/accept', async (req, reply) => {

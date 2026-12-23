@@ -37,7 +37,6 @@ export const mode = {
   seeCompanies: 'See workspaces',
   modeSaved: 'Operation mode saved.',
   couldntLoadTheMode: "Couldn't load the operation mode.",
-  default: 'Default',
   useTheDefaultBrand: 'Use the default brand',
   useTheDefaultBrandAsk:
     "Use the default brand? This workspace's name, color and logo are removed.",

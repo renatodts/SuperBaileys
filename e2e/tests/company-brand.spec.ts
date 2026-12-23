@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD } from '../fixtures.js';
+import { E2E_MASTER_EMAIL, E2E_PASSWORD, E2E_SUPER_EMAIL } from '../fixtures.js';
 
 // 80-company-brand: the brand of a company in Settings › Brand and domain, and the invitation that carries it.
 
@@ -15,10 +15,7 @@ async function openBrand(page: Page) {
 }
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-// the top bar has an agency picker of its own
-const place = (page: Page) =>
-  page.getByRole('main').getByRole('combobox', { name: /^(Workspace|Organização)$/ });
-const agencies = (page: Page) => place(page).locator('optgroup[label="Organizações"] option');
+const place = (page: Page) => page.getByRole('main').getByRole('combobox', { name: 'Workspace' });
 const appName = (page: Page) => page.getByRole('textbox', { name: 'Nome do app' });
 
 test('a master sets the brand of a company, and its invitation carries it (criteria 1, 3, 9, 13)', async ({
@@ -27,8 +24,7 @@ test('a master sets the brand of a company, and its invitation carries it (crite
 }, info) => {
   await login(page, E2E_MASTER_EMAIL);
   await openBrand(page);
-  await expect(place(page).locator('optgroup[label="Workspaces"] option')).toHaveCount(2);
-  const agency = (await agencies(page).first().textContent()) ?? '';
+  await expect(place(page).locator('option')).toHaveCount(2);
   await place(page).selectOption({ label: 'Outra Empresa' });
   await expect(appName(page)).toHaveAttribute('placeholder', 'SuperBaileys');
   const name = `Loja ${info.project.name}`;
@@ -39,17 +35,12 @@ test('a master sets the brand of a company, and its invitation carries it (crite
   await page.getByRole('button', { name: 'Salvar' }).click();
   await again;
 
-  // it comes back to the same company; the master's own panel keeps the agency's brand
+  // it comes back to the same company; the master's own panel keeps the default brand
   await page.waitForURL(/tab=brand&company=/);
   await expect(place(page).locator('option:checked')).toHaveText('Outra Empresa');
   await expect(appName(page)).toHaveValue(name);
   await expect(page.locator('.topbar .brand')).toContainText('SuperBaileys');
   expect(await overflow(page)).toBeLessThanOrEqual(0);
-  await place(page).selectOption('agency');
-  await expect(page.getByRole('main').getByRole('combobox', { name: 'Organização' })).toBeVisible();
-  await expect(place(page).locator('option:checked')).toHaveText(agency);
-  await expect(appName(page)).toHaveValue('');
-
   const companies = (await (await page.request.get('/api/account/companies')).json()) as {
     id: string;
     name: string;
@@ -72,16 +63,42 @@ test('a master sets the brand of a company, and its invitation carries it (crite
   await expect(invited.locator('.topbar .brand')).toContainText(name);
   await guest.close();
 
-  // back to the agency's
+  // back to the default
   await place(page).selectOption({ label: 'Outra Empresa' });
   await expect(appName(page)).toHaveValue(name);
   await page.getByRole('button', { name: 'Mais opções de Marca' }).click();
-  await page.getByRole('menuitem', { name: 'Usar a marca da organização' }).click();
+  await page.getByRole('menuitem', { name: 'Usar a marca padrão' }).click();
   await page
-    .getByRole('dialog', { name: 'Usar a marca da organização' })
-    .getByRole('button', { name: 'Usar a marca da organização' })
+    .getByRole('dialog', { name: 'Usar a marca padrão' })
+    .getByRole('button', { name: 'Usar a marca padrão' })
     .click();
   await expect(appName(page)).toHaveValue('');
+});
+
+test('the super-admin sets the default brand, which shows before signing in (118 criterion 11)', async ({
+  page,
+  browser,
+}, info) => {
+  await login(page, E2E_SUPER_EMAIL);
+  await page.goto('/settings/platform?tab=brand');
+  const name = `Casa ${info.project.name}`;
+  await appName(page).fill(name);
+  const again = page.waitForEvent('load');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await again;
+  await expect(appName(page)).toHaveValue(name);
+  const guest = await browser.newContext({ baseURL: new URL(page.url()).origin });
+  const visitor = await guest.newPage();
+  await visitor.goto('/login');
+  await expect(visitor.locator('.brand-login')).toContainText(name);
+  await guest.close();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  // every other test reads the product's name
+  const back = await page.request.patch('/api/admin/branding', {
+    headers: { 'x-sb-csrf': '1' },
+    data: { appName: null },
+  });
+  expect(back.status()).toBe(200);
 });
 
 test('an account that exists joins with its password on a custom domain (break H3)', async ({

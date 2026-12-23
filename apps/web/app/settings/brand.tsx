@@ -4,49 +4,49 @@ import { Bone, Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_BRAND, type Brand as Look } from '../../lib/brand';
 import { api, uploadFile } from '../../lib/client';
-import { severalAgencies } from '../../lib/mode';
 import { BrandMark } from '../brand';
 import { useT } from '../i18n';
 import { FieldBones } from '../skeletons';
 import { ErrorLine, Hint, MoreMenu, useRunner } from '../ui';
 import { Icon } from '../visual';
 import { DomainCard } from './domain-card';
-import { useSettings } from './parts';
+import { InCompany, useSettings } from './parts';
 
-// Brand and domain (06-white-label, 80-company-brand; 82-settings-page criterion 15): of the picked
-// company or, for a master, the agency's default (`companyId` null).
+// Brand and domain of the picked company (06-white-label, 80-company-brand; 82-settings-page criterion
+// 15), and the default brand of the platform (118-workspaces-only).
 
 interface BrandingSettings {
   appName: string | null;
   color: string | null;
   logoUrl: string | null;
   domain: string | null;
-  /** What shows where it sets nothing: the agency's for a company, the product's for an agency. */
+  /** What shows where it sets nothing: the platform's default, or the product's own look. */
   inherited: { appName: string; color: string; logoUrl: string | null };
 }
 
-const baseOf = (companyId: string | null) =>
-  companyId ? `/account/companies/${companyId}` : '/account';
+const baseOf = (companyId: string) => `/account/companies/${companyId}`;
 
 export function Domain() {
-  const { companyId } = useSettings();
-  return <DomainCard base={baseOf(companyId)} company={companyId !== null} />;
-}
-
-/** Agency › Domain: of an agency that the super-admin is not a master of (104-one-domain-place). */
-export function AgencyDomain() {
-  const { agencies } = useSettings();
-  const { id } = agencies;
-  // Details names the domain, which may have changed here
-  const { reload } = agencies;
-  useEffect(() => () => void reload(), [reload]);
-  return id ? <DomainCard key={id} base={`/admin/agencies/${id}`} company={false} /> : null;
+  return <InCompany>{(id) => <DomainCard base={baseOf(id)} />}</InCompany>;
 }
 
 export function Brand() {
+  return <InCompany>{(id) => <BrandEditor base={baseOf(id)} companyId={id} />}</InCompany>;
+}
+
+/** Platform › Default brand: before signing in, and where a workspace has no brand of its own. */
+export function DefaultBrand() {
   const tr = useT();
-  const { companyId } = useSettings();
-  const base = baseOf(companyId);
+  return (
+    <>
+      <p className="muted">{tr('settings.defaultBrandIntro')}</p>
+      <BrandEditor base="/admin" companyId={null} />
+    </>
+  );
+}
+
+function BrandEditor({ base, companyId }: { base: string; companyId: string | null }) {
+  const tr = useT();
   const [settings, setSettings] = useState<BrandingSettings | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
@@ -92,23 +92,32 @@ export function Brand() {
       </Skeleton>
     );
   }
-  return <BrandForm base={base} settings={settings} onChange={setSettings} reload={load} />;
+  return (
+    <BrandForm
+      base={base}
+      companyId={companyId}
+      settings={settings}
+      onChange={setSettings}
+      reload={load}
+    />
+  );
 }
 
 function BrandForm({
   base,
+  companyId,
   settings,
   onChange,
   reload,
 }: {
   base: string;
+  companyId: string | null;
   settings: BrandingSettings;
   onChange: (s: BrandingSettings) => void;
   reload: () => Promise<void>;
 }) {
   const tr = useT();
-  const { me, companyId } = useSettings();
-  const several = severalAgencies(me);
+  const { me } = useSettings();
   const shown = settings.color ?? settings.inherited.color;
   const [appName, setAppName] = useState(settings.appName ?? '');
   const [color, setColor] = useState(shown);
@@ -119,13 +128,13 @@ function BrandForm({
     e.preventDefault();
     const body = {
       appName: appName.trim() || null,
-      // a colour nobody touched stays inherited, so the agency's next one still reaches the company
+      // a colour nobody touched stays inherited, so the next default still reaches the company
       color: color === shown ? settings.color : color,
     };
     const r = await run(() => api(`${base}/branding`, { method: 'PATCH', body }));
     if (r) window.location.reload();
   }
-  /** The logo first: with a logo of its own, a company never shows the agency's name and logo. */
+  /** The logo first: with a logo of its own, a company never shows the default name and logo. */
   async function clear() {
     const ok = await run(async () => {
       if (companyId && settings.logoUrl) await api(`${base}/branding/logo`, { method: 'DELETE' });
@@ -147,15 +156,15 @@ function BrandForm({
   }
 
   const own = !!(settings.appName || settings.color || (companyId && settings.logoUrl));
-  // name and logo go together (AD-100): a company with neither shows the agency's
-  const agencyLogo = appName.trim() ? null : settings.inherited.logoUrl;
+  // name and logo go together (AD-100): a company with neither shows the default
+  const inheritedLogo = appName.trim() ? null : settings.inherited.logoUrl;
   const preview: Look = {
     ...DEFAULT_BRAND,
     appName:
       appName.trim() ||
       (companyId && settings.logoUrl && me.companies.find((c) => c.id === companyId)?.name) ||
       settings.inherited.appName,
-    logoUrl: settings.logoUrl ?? agencyLogo,
+    logoUrl: settings.logoUrl ?? inheritedLogo,
   };
 
   return (
@@ -184,19 +193,13 @@ function BrandForm({
                 ? [
                     {
                       id: 'default',
-                      label: !companyId
-                        ? tr('team.backToDefault')
-                        : several
-                          ? tr('settings.useTheAgencysBrand')
-                          : tr('mode.useTheDefaultBrand'),
+                      label: !companyId ? tr('team.backToDefault') : tr('mode.useTheDefaultBrand'),
                       danger: true,
                       disabled: busy,
                       icon: <Icon name="undo" size={16} />,
                       question: !companyId
                         ? tr('settings.backToDefaultAsk')
-                        : several
-                          ? tr('settings.useTheAgencysBrandAsk')
-                          : tr('mode.useTheDefaultBrandAsk'),
+                        : tr('mode.useTheDefaultBrandAsk'),
                       onSelect: clear,
                     },
                   ]

@@ -12,7 +12,8 @@ were tried on the rehearsal; the ones for a first install, connections, live pag
 **Build started:** 2026-12-23 on `main` at bb1398d6 (features 112 to 117 and migration 0079 in). What they brought that uses the old names
 and moves with the rest: `service-border.ts`, `trace.ts`, `reply-check.ts`, `ai_agents.check_replies` and the source `check` of
 `ai_usage`. None adds a table or a level, so the shape below stands. Other threads merge between stages; the rename (S5) runs alone.
-**Progress:** S0 on `main` (pull request 184). S1 went in two: hidden items (186), then connections. See the notes at the end.
+**Progress:** S0 on `main` (pull request 184). S1 went in two: hidden items (186), then connections (187). S2 goes in two: brand and
+domains, then limits; the modes moved to S3. See the notes at the end.
 
 ## Request
 
@@ -165,7 +166,9 @@ is restored and migrates at boot.
    another former organization then stops answering. Checked by criterion 22.
 3. **After it, on an own server:** the backup the guide asks for before each update, as today: `superbaileys.sh` refuses an older
    version. What came in after the backup is lost.
-4. **From the version after:** the old names are gone, so only a backup from before it goes back. Its notes say so first.
+4. **What v0.1.0 changes in the brand of an organization** after the update is not taken in when this version comes back: the brand is set
+   again in it. A domain registration v0.1.0 starts for an organization is not carried on either, and lets its host go after 7 days.
+5. **From the version after:** the old names are gone, so only a backup from before it goes back. Its notes say so first.
 
 ## Criteria
 
@@ -231,9 +234,9 @@ half of the move. A fix for v0.1.0 meanwhile comes from a `hotfix/` branch of it
 1. **S0, safety net:** `search_path`, the order of locks, `pnpm compat:check` (suites of v0.1.0 on the current migrations, on
    each slice and before the tag, not on each merge), the seed of the rehearsal (20, 21)
 2. **S1, AI:** connections and hidden items (6, 7, 8, 25)
-3. **S2, brand, domain, limits, modes** (9, 10, 11, 12, 15)
+3. **S2, brand, domain, limits** (9, 10, 11, 12)
 4. **S3, access:** masters, sessions, policies by workspace, the screens of organizations go away
-   (1, 2, 3, 4, 5, 13, 14, 16, 17, 24, 27, 28)
+   (1, 2, 3, 4, 5, 13, 14, 15, 16, 17, 24, 27, 28), and the two modes
 5. **S4, both names are read:** queues, realtime, api; nothing writes the new ones yet (19 in part, 23)
 6. **S5, the rename:** one script changes code, tests, catalogs' keys and addresses, one migration the database. Merges only after one whole
    `compat:check` with the exceptions written down (18, 19, 21, 22, 26)
@@ -298,3 +301,20 @@ ids. It still needs Renato's yes, and S7 works without it.
 - **Review** (fresh agent): 2 high, 3 medium, 3 low, all taken but the last, which is the line above: equal names broke the migration,
   Personal had no way to allow an older connection, a deadlock between taking away and deleting, archived holders unexplained.
   **Visual review:** two rounds. `pnpm compat:check`: 2,214 tests, the one expected failure.
+
+## S2, brand and domains, what was built
+
+- `instance_settings.branding` (migration 0082) is the default brand, edited by the super-admin at Settings › Platform › Default brand.
+  In Personal the brand went to the workspace, which shows it before the login too, and that tab does not exist.
+- Domains only for workspaces. One that found no place stays in `agencies.domain` and opens as before: no `domain_choices` table, since
+  v0.1.0 reads that column too. The super-admin settles it in a card above the tabs of Platform, with a dot on the menu.
+- A registration of a host that is live elsewhere ends in the migration and when a domain is settled: it could never finish, and it
+  refused the move, which stopped the update.
+- `separateLogos`, at each boot of the api, gives each owner its own file; a logo whose file is gone leaves the brand, and the name shows.
+- By hand (no `CUSTOM_DOMAIN_TARGET`), any super-admin who manages the workspace sets its domain, not only a master.
+- **Review** (fresh agent): 1 high, 3 medium, 5 low. Not taken: what v0.1.0 writes later (see "Going back"); the second copy of a master's
+  link on a waiting domain, a master's invitation there and the text for a blocked organization, which all end in S3; a file left over
+  when two apis boot at once. **Visual review:** two rounds, then the refusal as a toast and the gap of the label, checked on new shots.
+- Left for S3: the card of a domain with no active workspace gets a link to the list where one is unarchived.
+- `pnpm compat:check`: 2,214 tests, the one expected failure. 19 file tests failed first because the local test storage was full of old
+  buckets; they passed with it empty.

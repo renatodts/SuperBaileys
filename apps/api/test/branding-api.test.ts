@@ -42,6 +42,9 @@ let ip = 0;
 const nextIp = () => `10.77.${Math.floor(++ip / 250)}.${ip % 250}`;
 const id = { a: '', b: '', x: '', z: '' };
 
+/** Company X's brand, which its admin Carla and the master Mario edit. */
+const BASE = () => `/account/companies/${id.x}/branding`;
+
 const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(100, 1)]);
 const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
 
@@ -159,9 +162,9 @@ describe('S1: name and colour (criteria 1-7)', () => {
     });
   });
 
-  it('a master saves name and colour; the panel brand follows the session (criteria 1, 3)', async () => {
+  it('a master saves name and colour; who works there sees them (criteria 1, 3)', async () => {
     cookies.mario = await login('mario');
-    const r = await as(cookies.mario).send('PATCH', '/account/branding', {
+    const r = await as(cookies.mario).send('PATCH', BASE(), {
       appName: ' Agência Sol ',
       color: '#0B5CAD',
     });
@@ -173,9 +176,10 @@ describe('S1: name and colour (criteria 1-7)', () => {
       domain: null,
       inherited: { appName: 'SuperBaileys', color: '#12805c', logoUrl: null },
     });
-    const b = (await as(cookies.mario).get('/branding')).json();
+    cookies.carla = await login('carla');
+    const b = (await as(cookies.carla).get('/branding')).json();
     expect(b).toMatchObject({
-      agencyId: id.a,
+      companyId: id.x,
       appName: 'Agência Sol',
       color: '#0b5cad',
       pinned: false,
@@ -183,38 +187,54 @@ describe('S1: name and colour (criteria 1-7)', () => {
   });
 
   it('rejects low contrast and bad input (criteria 3, 4)', async () => {
-    const low = await as(cookies.mario).send('PATCH', '/account/branding', { color: '#ffcc00' });
+    const low = await as(cookies.mario).send('PATCH', BASE(), { color: '#ffcc00' });
     expect([low.statusCode, low.json()]).toEqual([422, { error: 'low_contrast' }]);
-    const bad = await as(cookies.mario).send('PATCH', '/account/branding', { color: 'red' });
+    const bad = await as(cookies.mario).send('PATCH', BASE(), { color: 'red' });
     expect(bad.statusCode).toBe(400);
-    const extra = await as(cookies.mario).send('PATCH', '/account/branding', { domain: 'x.com' });
+    const extra = await as(cookies.mario).send('PATCH', BASE(), { domain: 'x.com' });
     expect(extra.statusCode).toBe(400);
   });
 
-  it('company admins get 403, no session 401; another agency keeps its brand (criteria 6, 7)', async () => {
-    cookies.carla = await login('carla');
-    expect((await as(cookies.carla).get('/account/branding')).statusCode).toBe(403);
-    expect(
-      (await as(cookies.carla).send('PATCH', '/account/branding', { appName: 'X' })).statusCode,
-    ).toBe(403);
-    expect((await as().get('/account/branding')).statusCode).toBe(401);
+  it('another agency gets 404, no session 401 (criteria 6, 7)', async () => {
     cookies.bea = await login('bea');
-    expect((await as(cookies.bea).get('/branding')).json()).toMatchObject({
-      agencyId: id.b,
-      appName: 'SuperBaileys',
+    expect((await as(cookies.bea).get(BASE())).statusCode).toBe(404);
+    expect((await as(cookies.bea).send('PATCH', BASE(), { appName: 'X' })).statusCode).toBe(404);
+    expect((await as().get(BASE())).statusCode).toBe(401);
+    expect((await as(cookies.bea).get('/branding')).json().appName).toBe('SuperBaileys');
+  });
+  it('only the super-admin edits the default, which shows where nothing is set (118)', async () => {
+    cookies.root = await login('root');
+    for (const c of [cookies.mario, cookies.carla]) {
+      expect((await as(c).get('/admin/branding')).statusCode).toBe(403);
+      expect((await as(c).send('PATCH', '/admin/branding', { appName: 'X' })).statusCode).toBe(403);
+      expect((await as(c).send('PUT', '/admin/branding/logo', PNG)).statusCode).toBe(403);
+    }
+    const set = await as(cookies.root).send('PATCH', '/admin/branding', { appName: 'Casa' });
+    expect(set.json()).toMatchObject({ appName: 'Casa', color: null });
+    const logo = await as(cookies.root).send('PUT', '/admin/branding/logo', PNG, {
+      'content-type': 'image/png',
     });
+    const url = logo.json().logoUrl as string;
+    expect(url).toMatch(/^\/api\/branding\/logo\/default\?v=[0-9a-f-]{36}$/);
+    expect((await as().get(url.replace('/api', ''))).rawPayload.equals(PNG)).toBe(true);
+    expect((await as().get('/branding')).json()).toMatchObject({ appName: 'Casa', logoUrl: url });
+    expect(
+      (await as(cookies.root).send('DELETE', '/admin/branding/logo')).json().logoUrl,
+    ).toBeNull();
+    expect((await as().get('/branding/logo/default')).statusCode).toBe(404);
+    await as(cookies.root).send('PATCH', '/admin/branding', { appName: null });
   });
 });
 
 describe('S2: logo (criteria 9-12)', () => {
   let firstKey = '';
   it('stores a PNG and serves it with safe headers (criteria 9, 12)', async () => {
-    const r = await as(cookies.mario).send('PUT', '/account/branding/logo', PNG, {
+    const r = await as(cookies.mario).send('PUT', `${BASE()}/logo`, PNG, {
       'content-type': 'image/png',
     });
     expect(r.statusCode).toBe(200);
     const url = r.json().logoUrl as string;
-    expect(url).toMatch(new RegExp(`^/api/branding/logo/${id.a}\\?v=[0-9a-f-]{36}$`));
+    expect(url).toMatch(new RegExp(`^/api/branding/logo/company/${id.x}\\?v=[0-9a-f-]{36}$`));
     const got = await as().get(url.replace('/api', ''));
     expect(got.statusCode).toBe(200);
     expect(got.headers['content-type']).toBe('image/png');
@@ -222,11 +242,11 @@ describe('S2: logo (criteria 9-12)', () => {
     expect(got.headers['content-security-policy']).toBe('sandbox');
     expect(got.headers['cache-control']).toBe('public, max-age=31536000, immutable');
     expect(got.rawPayload.equals(PNG)).toBe(true);
-    firstKey = `branding/${id.a}/${url.split('v=')[1]}`;
+    firstKey = `branding/${id.a}/${id.x}/${url.split('v=')[1]}`;
   });
 
   it('a new logo replaces and deletes the old object (criterion 9)', async () => {
-    const r = await as(cookies.mario).send('PUT', '/account/branding/logo', PNG, {
+    const r = await as(cookies.mario).send('PUT', `${BASE()}/logo`, PNG, {
       'content-type': 'application/octet-stream',
     });
     expect(r.statusCode).toBe(200);
@@ -238,28 +258,23 @@ describe('S2: logo (criteria 9-12)', () => {
   });
 
   it('refuses SVG, GIF and oversize, keeping the logo (criterion 10)', async () => {
-    const before = (await as(cookies.mario).get('/account/branding')).json().logoUrl;
-    const svg = await as(cookies.mario).send('PUT', '/account/branding/logo', SVG, {
+    const before = (await as(cookies.mario).get(BASE())).json().logoUrl;
+    const svg = await as(cookies.mario).send('PUT', `${BASE()}/logo`, SVG, {
       'content-type': 'image/png',
     });
     expect([svg.statusCode, svg.json()]).toEqual([415, { error: 'unsupported_image' }]);
-    const gif = await as(cookies.mario).send(
-      'PUT',
-      '/account/branding/logo',
-      Buffer.from('GIF89a....'),
-      {
-        'content-type': 'image/gif',
-      },
-    );
+    const gif = await as(cookies.mario).send('PUT', `${BASE()}/logo`, Buffer.from('GIF89a....'), {
+      'content-type': 'image/gif',
+    });
     expect(gif.statusCode).toBe(415);
     const edge = Buffer.concat([PNG, Buffer.alloc(512 * 1024 - PNG.length)]);
-    const ok = await as(cookies.mario).send('PUT', '/account/branding/logo', edge, {
+    const ok = await as(cookies.mario).send('PUT', `${BASE()}/logo`, edge, {
       'content-type': 'image/png',
     });
     expect(ok.statusCode).toBe(200);
     const big = await as(cookies.mario).send(
       'PUT',
-      '/account/branding/logo',
+      `${BASE()}/logo`,
       Buffer.concat([edge, Buffer.from([0])]),
       {
         'content-type': 'image/png',
@@ -269,54 +284,38 @@ describe('S2: logo (criteria 9-12)', () => {
     expect(before).not.toBeNull();
   });
 
-  it('company admins may not upload; removing the logo answers null and 404s the file (criteria 6, 11, 12)', async () => {
-    const r = await as(cookies.carla).send('PUT', '/account/branding/logo', PNG, {
+  it('another agency may not upload; removing the logo answers null and 404s the file (criteria 6, 11, 12)', async () => {
+    const r = await as(cookies.bea).send('PUT', `${BASE()}/logo`, PNG, {
       'content-type': 'image/png',
     });
-    expect(r.statusCode).toBe(403);
-    const del = await as(cookies.mario).send('DELETE', '/account/branding/logo');
+    expect(r.statusCode).toBe(404);
+    const del = await as(cookies.mario).send('DELETE', `${BASE()}/logo`);
     expect([del.statusCode, del.json().logoUrl]).toEqual([200, null]);
-    expect((await as().get(`/branding/logo/${id.a}`)).statusCode).toBe(404);
+    expect((await as().get(`/branding/logo/company/${id.x}`)).statusCode).toBe(404);
     expect((await as().get('/branding/logo/not-a-uuid')).statusCode).toBe(404);
-    // put one back for the login page checks below
-    await as(cookies.mario).send('PUT', '/account/branding/logo', PNG, {
-      'content-type': 'image/png',
-    });
   });
 });
 
-describe('S3: the agency domain and its pin (criteria 15-19)', () => {
-  it('only the super-admin sets a domain; taken, in-use and invalid are refused (criteria 15, 16)', async () => {
-    cookies.root = await login('root');
-    expect(
-      (await as(cookies.mario).send('PATCH', `/admin/agencies/${id.a}`, { domain: SOL }))
-        .statusCode,
-    ).toBe(403);
-    const set = await as(cookies.root).send('PATCH', `/admin/agencies/${id.a}`, {
-      domain: `${SOL.toUpperCase()}.`,
-    });
-    expect(set.statusCode).toBe(200);
-    expect(set.json().domain).toBe(SOL);
-    const taken = await as(cookies.root).send('PATCH', `/admin/agencies/${id.b}`, { domain: SOL });
-    expect([taken.statusCode, taken.json()]).toEqual([409, { error: 'domain_taken' }]);
-    const inUse = await as(cookies.root).send('PATCH', `/admin/agencies/${id.b}`, { domain: MAIN });
-    expect([inUse.statusCode, inUse.json()]).toEqual([422, { error: 'domain_in_use' }]);
-    const bad = await as(cookies.root).send('PATCH', `/admin/agencies/${id.b}`, {
-      domain: 'https://x.com',
-    });
-    expect([bad.statusCode, bad.json()]).toEqual([400, { error: 'invalid_domain' }]);
-    const list = (await as(cookies.root).get('/admin/agencies')).json() as {
-      id: string;
-      domain: string | null;
-    }[];
-    expect(list.find((a) => a.id === id.a)?.domain).toBe(SOL);
-    expect((await as(cookies.mario).get('/account/branding')).json().domain).toBe(SOL);
+describe('the old domain of an agency (criteria 15-19; 118 criterion 10)', () => {
+  it('waits for the super-admin to say whose it is', async () => {
+    await owner.db
+      .update(schema.agencies)
+      .set({ domain: SOL, branding: { appName: 'Agência Sol' } })
+      .where(eq(schema.agencies.id, id.a));
+    const url = '/admin/domains/waiting';
+    expect((await as(cookies.mario).get(url)).statusCode).toBe(403);
+    const settle = (by: string | undefined, payload: object) => as(by).send('POST', url, payload);
+    expect((await settle(cookies.mario, { domain: SOL, companyId: id.x })).statusCode).toBe(403);
+    expect((await as(cookies.root).get(url)).json()).toEqual([
+      { domain: SOL, name: 'Sol', workspaces: [{ id: id.x, name: 'X', domain: null }] },
+    ]);
+    expect((await settle(cookies.root, { domain: SOL })).statusCode).toBe(400);
+    expect((await settle(cookies.root, { domain: SOL, companyId: id.z })).statusCode).toBe(404);
   });
 
   it('the domain shows the agency brand to a logged-out visitor (criterion 17)', async () => {
     const r = (await as(undefined, SOL).get('/branding')).json();
     expect(r).toMatchObject({ agencyId: id.a, appName: 'Agência Sol', pinned: true });
-    expect(r.logoUrl).toMatch(/^\/api\/branding\/logo\//);
   });
 
   it('only the agency people log in there, landing in it (criterion 18)', async () => {
@@ -373,30 +372,40 @@ describe('S3: the agency domain and its pin (criteria 15-19)', () => {
       .from(schema.users)
       .where(eq(schema.users.email, email('newbie')));
     expect(u).toBeUndefined();
-    // on the main host it works, and carries the invited agency's brand (criterion 23)
+    // on the main host it works, with the default brand (criterion 23)
     const view = (await as().get(`/invitations/${token}`)).json();
-    expect(view.brand).toMatchObject({ agencyId: id.b, appName: 'SuperBaileys' });
+    expect(view.brand).toMatchObject({ companyId: null, appName: 'SuperBaileys' });
   });
 
-  it('the invitation view carries the inviting agency brand (criterion 23)', async () => {
-    const inv = await as(cookies.root).send('POST', `/admin/agencies/${id.a}/invitations`, {
+  it('the invitation view carries the brand of the company (criterion 23)', async () => {
+    const inv = await as(cookies.mario).send('POST', '/account/invitations', {
       email: email('solnew'),
+      role: 'agent',
+      companyId: id.x,
     });
     const view = (await as().get(`/invitations/${inv.json().token}`)).json();
-    expect(view.brand).toMatchObject({ agencyId: id.a, appName: 'Agência Sol', color: '#0b5cad' });
+    expect(view.brand).toMatchObject({ companyId: id.x, color: '#0b5cad' });
   });
 
-  it('clearing the domain ends the pin (criterion 15)', async () => {
-    const r = await as(cookies.root).send('PATCH', `/admin/agencies/${id.a}`, { domain: null });
-    expect(r.json().domain).toBeNull();
-    expect((await as(undefined, SOL).get('/branding')).json().pinned).toBe(false);
-    const audit = await owner.db
-      .select()
-      .from(schema.auditLog)
-      .where(eq(schema.auditLog.action, 'agency.domain_set'));
-    expect(audit.map((x) => x.detail)).toEqual([
-      { from: null, to: SOL },
-      { from: SOL, to: null },
-    ]);
+  it('given to a company it opens that one alone, and nothing waits', async () => {
+    const r = await as(cookies.root).send('POST', '/admin/domains/waiting', {
+      domain: SOL,
+      companyId: id.x,
+    });
+    expect([r.statusCode, r.json()]).toEqual([200, []]);
+    expect((await as(undefined, SOL).get('/branding')).json()).toMatchObject({
+      companyId: id.x,
+      pinned: true,
+    });
+    // who was in through the agency signs in once more
+    expect((await as(cookies.duoSol, SOL).get('/me')).statusCode).toBe(401);
+    expect(
+      (
+        await as(undefined, SOL).send('POST', '/auth/login', {
+          email: email('carla'),
+          password: PASSWORD,
+        })
+      ).statusCode,
+    ).toBe(200);
   });
 });

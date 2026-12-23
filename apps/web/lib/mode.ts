@@ -106,21 +106,6 @@ export function modeHelp(
   };
 }
 
-/** The brand and the domain of a company, as its two routes answer. */
-export interface OwnPanel {
-  branding: {
-    appName: string | null;
-    color: string | null;
-    logoUrl: string | null;
-    domain: string | null;
-  };
-  domain: { claim: unknown; live: unknown };
-}
-
-/** Whether a company sets anything of its own, an unfinished domain too (criterion 11). */
-export const hasOwnPanel = ({ branding: b, domain: d }: OwnPanel) =>
-  !!(b.appName || b.color || b.logoUrl || b.domain || d.claim || d.live);
-
 /**
  * The agencies the Agency category works with: with a mode for one, the active one, or every one
  * while none is active, so that one can be unblocked.

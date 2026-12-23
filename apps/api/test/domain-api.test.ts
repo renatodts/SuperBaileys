@@ -33,9 +33,10 @@ let off: FastifyInstance;
 let agencyId = '';
 let master = '';
 let admin = '';
+let agent = '';
 let root = '';
 let rootmaster = '';
-let login: (n: string) => Promise<string>;
+let login: (n: string, host?: string) => Promise<string>;
 let companyId = '';
 
 let dns: DnsAnswers | null = { txt: [], addresses: [] };
@@ -52,7 +53,7 @@ const net: DomainNet = {
     await duringProbe();
     return https === 'ok' &&
       !answer({ agencyId: null, companyId: null }) &&
-      !answer({ agencyId, companyId: null })
+      !answer({ agencyId, companyId })
       ? 'other_site'
       : https;
   },
@@ -71,10 +72,10 @@ beforeAll(async () => {
     if (!a) throw new Error('seed');
     agencyId = a.id;
     const [x] = await tx.insert(schema.companies).values({ agencyId, name: 'X' }).returning();
-    const [m, c, , rm, ra] = await tx
+    const [m, c, , rm, ra, ag] = await tx
       .insert(schema.users)
       .values(
-        ['master', 'admin', 'root', 'rootmaster', 'rootadmin'].map((n) => ({
+        ['master', 'admin', 'root', 'rootmaster', 'rootadmin', 'agent'].map((n) => ({
           name: n,
           email: `${n}-${run}@x.com`,
           passwordHash: hash,
@@ -82,23 +83,26 @@ beforeAll(async () => {
         })),
       )
       .returning();
-    if (!x || !m || !c || !rm || !ra) throw new Error('seed');
+    if (!x || !m || !c || !rm || !ra || !ag) throw new Error('seed');
     companyId = x.id;
     await tx.insert(schema.agencyMembers).values([m, rm].map((u) => ({ agencyId, userId: u.id })));
-    await tx
-      .insert(schema.companyMembers)
-      .values(
-        [c, ra].map((u) => ({ agencyId, companyId: x.id, userId: u.id, role: 'admin' as const })),
-      );
+    await tx.insert(schema.companyMembers).values(
+      [c, ra, ag].map((u) => ({
+        agencyId,
+        companyId: x.id,
+        userId: u.id,
+        role: u === ag ? ('agent' as const) : ('admin' as const),
+      })),
+    );
   });
   const base = { db: appDb.db, ownerDb: owner.db, redis };
   on = buildApp({ checks: {}, inbox: { ...base, domains: { targetHost: TARGET, net } } });
   off = buildApp({ checks: {}, inbox: { ...base, domains: { targetHost: '', net } } });
-  login = async (n: string) => {
+  login = async (n: string, host = 'app.example.com') => {
     const res = await on.inject({
       method: 'POST',
       url: '/auth/login',
-      headers: { 'x-sb-csrf': '1' },
+      headers: { 'x-sb-csrf': '1', 'x-forwarded-host': host },
       payload: { email: `${n}-${run}@x.com`, password: PASSWORD },
     });
     expect(res.statusCode).toBe(200);
@@ -106,6 +110,7 @@ beforeAll(async () => {
   };
   master = await login('master');
   admin = await login('admin');
+  agent = await login('agent');
   root = await login('root');
   rootmaster = await login('rootmaster');
 });
@@ -118,6 +123,7 @@ afterAll(async () => {
   await tdb?.drop();
 });
 
+const base = () => `/account/companies/${companyId}`;
 type Method = 'GET' | 'PUT' | 'POST' | 'DELETE';
 async function call(
   method: Method,
@@ -137,61 +143,49 @@ async function call(
   return { status: res.statusCode, body: res.body ? res.json() : null };
 }
 async function check() {
-  await redis.del(`domain:check:${agencyId}:pace`);
-  return (await call('POST', '/account/domain/check')).body;
+  await redis.del(`domain:check:${companyId}:pace`);
+  return (await call('POST', `${base()}/domain/check`)).body;
 }
 const allowed = async (d: string) =>
   (await on.inject({ url: `/internal/tls-allowed?domain=${d}` })).statusCode;
 
 describe('who and when (criteria 2, 18, 19)', () => {
-  it('master only', async () => {
+  it('its admins only', async () => {
     for (const [method, url] of [
-      ['GET', '/account/domain'],
-      ['PUT', '/account/domain'],
-      ['POST', '/account/domain/check'],
-      ['DELETE', `/account/domain/${D}`],
+      ['GET', `${base()}/domain`],
+      ['PUT', `${base()}/domain`],
+      ['POST', `${base()}/domain/check`],
+      ['DELETE', `${base()}/domain/${D}`],
     ] as const) {
-      expect((await call(method, url, { cookie: admin })).status).toBe(403);
+      expect((await call(method, url, { cookie: agent })).status).toBe(403);
       expect((await call(method, url, { cookie: 'x=1' })).status).toBe(401);
     }
   });
   it('off: nothing to register or remove', async () => {
     const o = { app: off };
-    expect((await call('GET', '/account/domain', o)).body).toEqual({
+    expect((await call('GET', `${base()}/domain`, o)).body).toEqual({
       enabled: false,
       byHand: false,
       live: null,
       claim: null,
     });
-    const put = await call('PUT', '/account/domain', { ...o, payload: { domain: D } });
+    const put = await call('PUT', `${base()}/domain`, { ...o, payload: { domain: D } });
     expect([put.status, put.body.error]).toEqual([409, 'domains_disabled']);
-    expect((await call('DELETE', `/account/domain/${D}`, o)).status).toBe(409);
+    expect((await call('DELETE', `${base()}/domain/${D}`, o)).status).toBe(409);
   });
-  it('off: a super-admin who is a master sets it by hand, for the agency or a company', async () => {
+  it('off: a super-admin who manages the workspace sets it by hand', async () => {
     const H = 'hand.sol.com.br';
     const o = { app: off, cookie: rootmaster };
-    const put = (base: string, domain: string, extra: object = {}) =>
-      call('PUT', `${base}/domain`, { ...o, ...extra, payload: { domain } });
+    const put = (to: string, domain: string, extra: object = {}) =>
+      call('PUT', `${to}/domain`, { ...o, ...extra, payload: { domain } });
     const x = `/account/companies/${companyId}`;
-    // a super-admin of no agency or only a company's admin, and a company admin, get nothing new
+    // a super-admin of no agency, and a company admin, get nothing new
     expect((await put(x, H, { cookie: root })).status).toBe(403);
     expect((await put(x, H, { cookie: admin })).body.error).toBe('domains_disabled');
 
     const rootadmin = await login('rootadmin');
-    expect((await put(x, H, { cookie: rootadmin })).body.error).toBe('domains_disabled');
-    expect((await call('GET', `${x}/domain`, { ...o, cookie: rootadmin })).body.byHand).toBe(false);
+    expect((await call('GET', `${x}/domain`, { ...o, cookie: rootadmin })).body.byHand).toBe(true);
 
-    const agency = await put('/account', H);
-    expect([agency.status, agency.body.byHand, agency.body.live.domain]).toEqual([200, true, H]);
-    // moving it to a company: free it first, from another address
-    expect((await put(x, H)).body.error).toBe('domain_taken');
-    expect((await call('DELETE', `/account/domain/${H}`, { ...o, host: H })).body.error).toBe(
-      'domain_in_use',
-    );
-    expect((await put('/account', 'other.sol.com.br', { host: H })).body.error).toBe(
-      'domain_in_use',
-    );
-    expect((await call('DELETE', `/account/domain/${H}`, o)).body.live).toBeNull();
     expect((await put(x, 'app.example.com')).body.error).toBe('domain_in_use');
     expect((await put(x, 'no dots')).body.error).toBe('invalid_domain');
     expect((await put(x, H)).body.live).toMatchObject({ domain: H, status: 'verified' });
@@ -202,13 +196,23 @@ describe('who and when (criteria 2, 18, 19)', () => {
     expect(audits.map((a) => [a.companyId, a.detail])).toEqual([
       [companyId, { from: null, to: H, company: 'X' }],
     ]);
+    // not the one in use, neither taken away nor changed
+    expect(
+      (
+        await call('DELETE', `${x}/domain/${H}`, {
+          app: off,
+          cookie: await login('rootmaster', H),
+          host: H,
+        })
+      ).body.error,
+    ).toBe('domains_disabled');
     const brand = await call('GET', '/branding', { app: off, host: H, cookie: 'x=1' });
     expect(brand.body).toMatchObject({ companyId, pinned: true });
     // on that domain the super-admin has no instance power
     expect((await call('GET', `${x}/domain`, { ...o, host: H })).status).toBe(401);
     expect((await call('DELETE', `${x}/domain/${H}`, o)).body.live).toBeNull();
     // with registration on, the proof is asked of a super-admin too
-    const proof = await call('PUT', '/account/domain', {
+    const proof = await call('PUT', `${base()}/domain`, {
       cookie: rootmaster,
       payload: { domain: H },
     });
@@ -217,36 +221,14 @@ describe('who and when (criteria 2, 18, 19)', () => {
       null,
       'pending',
     ]);
-    await call('DELETE', `/account/domain/${H}`, { cookie: rootmaster });
-  });
-});
-
-describe('the domain of any agency, by the super-admin (104-one-domain-place)', () => {
-  it('sets, registers and removes it without working there; nobody else', async () => {
-    const url = `/admin/agencies/${agencyId}/domain`;
-    const H = 'operador.sol.com.br';
-    const payload = { domain: H };
-    expect((await call('GET', url)).status).toBe(403);
-    expect((await call('PUT', url, { cookie: admin, payload })).status).toBe(403);
-    const missing = `/admin/agencies/${companyId}/domain`;
-    expect((await call('GET', missing, { cookie: root })).status).toBe(404);
-
-    const hand = await call('PUT', url, { app: off, cookie: root, payload });
-    expect([hand.status, hand.body.byHand, hand.body.live.domain]).toEqual([200, true, H]);
-    expect((await call('DELETE', `${url}/${H}`, { app: off, cookie: root })).body.live).toBeNull();
-    const proof = await call('PUT', url, { cookie: root, payload });
-    expect([proof.body.byHand, proof.body.claim.status]).toEqual([false, 'pending']);
-    // the same host for a company of that agency
-    const again = await call('PUT', `/account/companies/${companyId}/domain`, { payload });
-    expect([again.status, again.body.error]).toEqual([409, 'domain_taken']);
-    expect((await call('DELETE', `${url}/${H}`, { cookie: root })).body.claim).toBeNull();
+    await call('DELETE', `${base()}/domain/${H}`, { cookie: rootmaster });
   });
 });
 
 describe('from the form to the certificate (criteria 1, 3, 10, 11, 14)', () => {
   it('registers, verifies, gets its certificate and goes live', async () => {
-    expect((await call('PUT', '/account/domain', { payload: { domain: 'x' } })).status).toBe(400);
-    const { body } = await call('PUT', '/account/domain', { payload: { domain: D } });
+    expect((await call('PUT', `${base()}/domain`, { payload: { domain: 'x' } })).status).toBe(400);
+    const { body } = await call('PUT', `${base()}/domain`, { payload: { domain: D } });
     const token = /^superbaileys-verify=([0-9a-f]{32})$/.exec(body.claim.records[0].value)?.[1];
     expect(token).toBeTruthy();
     expect(body.claim.records.map((r: { shortName: string }) => r.shortName)).toEqual([
@@ -277,12 +259,13 @@ describe('from the form to the certificate (criteria 1, 3, 10, 11, 14)', () => {
   });
   it('an extra check inside 10 seconds returns the last state', async () => {
     const before = probed.length;
-    await call('POST', '/account/domain/check');
+    await call('POST', `${base()}/domain/check`);
     expect(probed.length).toBe(before);
   });
   it('cannot remove the domain in use; from the main host it can', async () => {
-    const url = `/account/domain/${D}`;
-    expect((await call('DELETE', url, { host: D })).body.error).toBe('domain_in_use');
+    const url = `${base()}/domain/${D}`;
+    const there = { host: D, cookie: await login('admin', D) };
+    expect((await call('DELETE', url, there)).body.error).toBe('domain_in_use');
     expect((await call('DELETE', url)).body).toEqual({
       enabled: true,
       byHand: false,
@@ -292,8 +275,8 @@ describe('from the form to the certificate (criteria 1, 3, 10, 11, 14)', () => {
     expect(await allowed(D)).toBe(403);
     const [a] = await owner.db
       .select()
-      .from(schema.agencies)
-      .where(eq(schema.agencies.id, agencyId));
+      .from(schema.companies)
+      .where(eq(schema.companies.id, companyId));
     expect([a?.domain, a?.domainSetup]).toEqual([null, null]);
   });
   it('the permission route needs a domain', async () => {

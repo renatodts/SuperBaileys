@@ -312,6 +312,94 @@ describe('from organizations to workspaces (118-workspaces-only)', () => {
   });
 });
 
+/** What each workspace shows and opens after `seed` met migration 0082 (118 criteria 9, 10, 11). */
+async function brandsAfter(seed: string) {
+  const db = await createTestDatabase({ migrate: false });
+  dbs.push(db);
+  await runMigrations(db.ownerUrl, migrationsBefore(82));
+  const sql = postgres(db.ownerUrl, { max: 1, onnotice: () => {} });
+  try {
+    await sql.unsafe(seed);
+    await runMigrations(db.ownerUrl);
+    const [p] = await sql`select branding from instance_settings`;
+    const all = (rows: Record<string, unknown>[]): Record<string, unknown[]> =>
+      Object.fromEntries(rows.map((r) => [r.name, [r.branding, r.domain, r.domain_setup]]));
+    return {
+      platform: p?.branding,
+      agencies: all(await sql`select name, branding, domain, domain_setup from agencies`),
+      companies: all(await sql`select name, branding, domain, domain_setup from companies`),
+    };
+  } finally {
+    await sql.end();
+  }
+}
+const SOL = `insert into agencies (name, slug, branding, domain, domain_setup) values
+  ('Sol', 'sol', '{"color": "#112233", "logo": {"key": "k", "type": "image/png"}}', 'sol.com', '{"live": {"domain": "sol.com"}}');
+  insert into companies (agency_id, name, status) select id, n, s::company_status from agencies, (values ('S1', 'active'), ('S2', 'archived')) v (n, s);`;
+const LOGO = { key: 'k', type: 'image/png' };
+
+describe('the brand and the domain of an organization (118-workspaces-only)', () => {
+  it('one: its brand is the default, and its domain goes to the one active workspace', async () => {
+    const r = await brandsAfter(SOL);
+    expect(r).toEqual({
+      platform: { color: '#112233', logo: LOGO },
+      agencies: { Sol: [{ color: '#112233', logo: LOGO }, null, null] },
+      companies: { S1: [{}, 'sol.com', { live: { domain: 'sol.com' } }], S2: [{}, null, null] },
+    });
+  });
+  it('in Personal the workspace keeps the brand as its own', async () => {
+    const r =
+      await brandsAfter(`${SOL} insert into instance_settings (id, mode) values (1, 'individual')
+      on conflict (id) do update set mode = 'individual'`);
+    expect(r.platform).toEqual({});
+    // it had a logo and no name, so it showed the product's
+    expect(r.companies.S1?.[0]).toEqual({ color: '#112233', logo: LOGO, appName: 'SuperBaileys' });
+  });
+  it('several: each workspace has its copy, and a domain with no one place waits', async () => {
+    const claim = (domain: string, ago: string) => `jsonb_build_object('claim', jsonb_build_object(
+      'domain', '${domain}', 'token', 't', 'at', to_char(now() - interval '${ago}', 'YYYY-MM-DD"T"HH24:MI:SS')))`;
+    const r = await brandsAfter(`${SOL}
+      insert into agencies (name, slug, branding, domain, domain_setup, status) values
+        ('Two', 'two', '{"appName": "Two", "color": "#aa0000"}', 'two.com', null, 'active'),
+        ('Own', 'own', '{}', 'own.com', null, 'active'),
+        ('Off', 'off', '{}', 'off.com', null, 'blocked'),
+        ('Old', 'old', '{}', null, ${claim('late.com', '9 days')}, 'active'),
+        ('Many', 'many', '{}', null, ${claim('many.com', '1 day')}, 'active');
+      insert into companies (agency_id, name, branding, domain) select id, n, b::jsonb, d from agencies
+        join (values ('Two', 'T1', '{"appName": "Shop"}', null), ('Two', 'T2', '{"color": "#00aa00"}', null),
+          ('Own', 'O1', '{}', 'shop.com'), ('Off', 'F1', '{}', null), ('Old', 'L1', '{}', null),
+          ('Many', 'M1', '{}', null), ('Many', 'M2', '{}', null), ('Many', 'M3', '{}', null)) v (a, n, b, d) on v.a = agencies.name;
+      -- somebody else registered the same host since
+      update companies set domain_setup = ${claim('late.com', '1 day')} where name = 'M1';
+      -- and one that went live before the later registration of its host ended
+      update companies set domain_setup = ${claim('sun.com', '1 day')} where name = 'M3';
+      alter table agencies disable trigger agencies_panel_domain;
+      update agencies set domain = 'sun.com', domain_setup = null where name = 'Sol';
+      alter table agencies enable trigger agencies_panel_domain`);
+    expect(r.platform).toEqual({});
+    expect(r.companies.S1?.slice(0, 2)).toEqual([
+      { color: '#112233', logo: LOGO, appName: 'SuperBaileys' },
+      'sun.com',
+    ]);
+    expect(r.companies.M3).toEqual([{}, null, null]);
+    expect(r.companies.T1?.[0]).toEqual({ appName: 'Shop', color: '#aa0000' });
+    expect(r.companies.T2?.[0]).toEqual({ appName: 'Two', color: '#00aa00' });
+    expect(r.companies.O1?.[1]).toBe('shop.com');
+    expect(r.companies.L1).toEqual([{}, null, null]);
+    const domains = Object.fromEntries(Object.entries(r.agencies).map(([k, v]) => [k, v[1]]));
+    expect(domains).toEqual({
+      Sol: null,
+      Two: 'two.com',
+      Own: 'own.com',
+      Off: 'off.com',
+      Old: null,
+      Many: null,
+    });
+    // a registration that was not finished holds no host
+    expect(r.agencies.Many?.[2]).toBeNull();
+  });
+});
+
 describe('rls coverage (criterion 22)', () => {
   it('the shipped schema has no gap', async () => {
     const db = await createTestDatabase();

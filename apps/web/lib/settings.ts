@@ -14,10 +14,10 @@ export interface SettingsSection {
   icon: 'user' | 'team' | 'chat' | 'sales' | 'brand' | 'lock' | 'company' | 'admin';
   tabs: { id: string; label: string }[];
   /**
-   * It works in the company picked at its top. `all` and `agency` add a master's extra option:
-   * everybody of the agency, and the agency's own brand.
+   * It works in the company picked at its top. `all` adds a master's extra option: everybody of the
+   * agency.
    */
-  company?: true | 'all' | 'agency';
+  company?: true | 'all';
 }
 
 type SettingsMe = Pick<Me, 'isMaster' | 'isSuperAdmin' | 'canManageTeam' | 'mode'> &
@@ -26,11 +26,8 @@ type SettingsMe = Pick<Me, 'isMaster' | 'isSuperAdmin' | 'canManageTeam' | 'mode
 /** Where the super-admin adds AI connections and says which workspaces may use them. */
 export const AI_CONNECTIONS_HREF = '/settings/platform?tab=connections';
 
-/** With `AGENCY_DOMAIN`, all there is of an agency that the super-admin does not work in. */
+/** All there is of an agency that the super-admin does not work in. */
 export const AGENCY_DETAILS = 'details';
-/** The domain of an agency whose Brand and domain the super-admin cannot open. */
-export const AGENCY_DOMAIN = 'domain';
-
 /** The categories of a person, in order: the one list for the menu and for the page's guard. */
 export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection[] {
   const list: SettingsSection[] = [
@@ -82,7 +79,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         id: 'brand',
         label: tr('settings.brandAndDomain'),
         icon: 'brand',
-        company: 'agency',
+        company: true,
         tabs: [
           { id: 'brand', label: tr('settings.brand') },
           { id: 'domain', label: tr('settings.domain') },
@@ -104,6 +101,8 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
       icon: 'admin',
       tabs: [
         { id: 'accounts', label: tr('settings.accounts') },
+        // in Personal the one workspace has the one brand
+        ...(severalCompanies(me) ? [{ id: 'brand', label: tr('settings.defaultBrand') }] : []),
         { id: 'connections', label: tr('settings.aiConnections') },
         { id: 'ai', label: tr('settings.ai') },
         { id: 'audit', label: tr('common.audit') },
@@ -262,7 +261,7 @@ export function canEdit(
   return role === 'agent' || (role === 'admin' && m.id === me.user.id);
 }
 
-/** The company whose domain a person's new password link also opens on, or null for the agency's. */
+/** The company whose domain a person's new password link also opens on, or null for none. */
 export function linkCompany(
   m: Member,
   companies: readonly { id: string; status: 'active' | 'archived' }[],

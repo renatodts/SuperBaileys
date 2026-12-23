@@ -55,13 +55,6 @@ export const admin = {
   noAgenciesYet: 'No organizations yet',
   identifier: 'Identifier',
   emailOfTheFirstMaster: 'Email of the first master',
-  customDomain: 'Custom domain',
-  noDomain: 'No domain',
-  manageDomain: 'Manage domain',
-  unsavedIsLost:
-    "You are going to this organization's domain. What you changed here and didn't save will be lost.",
-  leaveWithoutSavingAsk: 'Leave without saving?',
-  leaveWithoutSaving: 'Leave without saving',
   mastersEmail: "Master's email",
   generateMasterLink: 'Generate invitation link',
   inviteMaster: 'Invite an organization master',

@@ -64,12 +64,10 @@ function useList<T>(path: string) {
 /** Shows an invitation's or a new password's link, with its copy on the domain it also opens on. */
 function useOneTimeLink() {
   const tr = useT();
-  const { companies, agencyDomain, showLink } = useSettings();
-  /** A company's people sign in at its own domain; with no company, at the agency's. */
+  const { companies, showLink } = useSettings();
+  /** A company's people sign in at its own domain. */
   const domainOf = (companyId: string | null) =>
-    companyId
-      ? (companies?.find((c) => c.id === companyId)?.linkDomain ?? agencyDomain)
-      : agencyDomain;
+    companies?.find((c) => c.id === companyId)?.linkDomain ?? null;
   return {
     invite: (token: string, companyId: string | null) => {
       const url = inviteLink(window.location.origin, token);

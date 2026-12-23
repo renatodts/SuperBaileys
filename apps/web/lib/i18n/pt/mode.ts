@@ -36,7 +36,6 @@ export const mode: Record<keyof typeof en, string> = {
   seeCompanies: 'Ver workspaces',
   modeSaved: 'Modo de operação salvo.',
   couldntLoadTheMode: 'Não foi possível carregar o modo de operação.',
-  default: 'Padrão',
   useTheDefaultBrand: 'Usar a marca padrão',
   useTheDefaultBrandAsk:
     'Usar a marca padrão? O nome, a cor e o logo deste workspace são removidos.',

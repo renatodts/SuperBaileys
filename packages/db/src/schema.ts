@@ -1980,6 +1980,8 @@ export const instanceSettings = pgTable('instance_settings', {
   mode: text('mode').notNull().default('agencies'),
   /** One of `CURRENCIES` (AD-121); every stored amount is in it, in hundredths. */
   currency: text('currency').notNull().default('BRL'),
+  /** The brand of the platform: what shows where a workspace sets none (118-workspaces-only). */
+  branding: jsonb('branding').notNull().default(sql`'{}'::jsonb`),
   updatedAt: updatedAt(),
 });
 

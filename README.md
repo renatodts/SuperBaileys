@@ -67,7 +67,7 @@ on your own and invite teammates later.
 - [See what changed in each version](CHANGELOG.md)
 - [Run the real-phone checklist](docs/self-hosting.md#go-live-check-with-a-real-phone)
 - [Manage team access](docs/self-hosting.md#accounts-and-access)
-- [Set up a custom domain with DNS and HTTPS](docs/self-hosting.md#organization-domain-white-label)
+- [Set up a custom domain with DNS and HTTPS](docs/self-hosting.md#brand-and-domain-white-label)
 - [Configure bots](docs/user-guide.md#bots-and-ai-agents) and [AI providers](docs/user-guide.md#ai-providers-connections-and-ai-agents)
 
 ## GDPR and LGPD compliance

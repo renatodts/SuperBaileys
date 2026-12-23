@@ -11,7 +11,7 @@ Install SuperBaileys, connect a test number and manage access for yourself or a 
 | [New versions](#new-versions)                                           | the notice of a new version                |
 | [Webhooks and access logs](#webhooks-and-access-logs)                   | Keep webhook addresses out of proxy logs   |
 | [Online stores](#online-stores)                                         | Which stores workspaces may connect        |
-| [Organization domain (white-label)](#organization-domain-white-label)   | Branding and custom domains                |
+| [Brand and domain (white-label)](#brand-and-domain-white-label)         | Branding and custom domains                |
 | [WhatsApp numbers (Baileys gateway)](#whatsapp-numbers-baileys-gateway) | Linking, history sync and the WhatsApp CLI |
 | [Go-live check with a real phone](#go-live-check-with-a-real-phone)     | Check a test number before going live      |
 | [Continuous deployment (Coolify)](#continuous-deployment-coolify)       | Deploy and update a managed installation   |
@@ -190,14 +190,14 @@ boot, sign in at `/login` instead. This path skips setup. Create an organization
 it comes with a workspace of the same name, ready for a number.
 
 Run the [real-phone checks](#go-live-check-with-a-real-phone) before connecting a live number.
-For managed deployments, see [Coolify](#continuous-deployment-coolify) and [custom domains](#organization-domain-white-label).
+For managed deployments, see [Coolify](#continuous-deployment-coolify) and [custom domains](#brand-and-domain-white-label).
 
 ## Accounts and access
 
 | Role                | Scope                                                                                                                          |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | Super-admin         | Runs the installation, creates organizations and AI connections and sets workspace, number and user limits. No billing module. |
-| Organization master | Sees every workspace in the organization and manages people and branding.                                                      |
+| Organization master | Sees every workspace in the organization and manages its people, brands and domains.                                           |
 | Workspace admin     | Manages the assigned workspace, its agents, WhatsApp numbers and bots.                                                         |
 | Agent               | Handles conversations for the workspaces they belong to.                                                                       |
 
@@ -277,50 +277,51 @@ A workspace admin connects an online store in the panel; the store answers the
 [simulated stores](store-contract.md#simulated-store) and is refused unless `STORE_MODE=test`.
 Both go in the api and in the worker, which sends the won deals. The secrets of a store are encrypted with `APP_SECRET`: with another one they must be typed again.
 
-## Organization domain (white-label)
+## Brand and domain (white-label)
 
-Each workspace has its own app name, main colour, logo and domain, set in **Settings → Brand and domain** by a
-master or an admin of that workspace. The organization has them too, set by its masters: they are the default
-for what a workspace leaves unset. The panel, the login, the page title and the favicon follow them.
+Each workspace has its own app name, main colour, logo and domain, set in **Settings → Brand and domain** by its
+admins. What a workspace leaves unset follows the **default brand** of the installation, which the super-admin sets in
+**Settings → Platform → Default brand**. The panel, the login, the page title and the favicon follow them.
+In the Personal mode there is one brand, the workspace's, and it shows on the login page too.
 
-| Where people open the panel | Brand                                                                                                          | Who signs in and what they see                                                            |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| A workspace's domain        | the workspace's, already on the login page                                                                     | that workspace's people and the organization's masters; everyone sees only that workspace |
-| The organization's domain   | the organization's; after login, the workspace's for people who work in one workspace only                     | the organization's people, with all their workspaces                                      |
-| The main address            | the product's; after login, the workspace's for people who work in one workspace only, else the organization's | everyone. Masters manage the organization here or on its domain, never on a workspace's   |
+| Where people open the panel | Brand                                                                                   | Who signs in and what they see                             |
+| --------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| A workspace's domain        | the workspace's, already on the login page                                              | that workspace's people; everyone sees only that workspace |
+| The main address            | the default one; after login, the workspace's for people who work in one workspace only | everyone, with all their workspaces                        |
 
 A login made on a workspace's domain works only there. Invite links get a second copy on the workspace's
-domain, or on the organization's when the workspace has none.
+domain, when it has one.
 
-To move a domain from the organization to a workspace, remove it from the organization, on another address than
-the domain itself, and register it for the workspace with the new TXT record. It opens nothing in
-between, so do it when nobody is working.
+**After an update from v0.1.0**, where an organization could have a brand and a domain: with one organization, its brand
+becomes the default; with several, each workspace gets a copy of its organization's. An organization's domain
+goes to its workspace when it has only one without a domain. The others keep working as before and wait for a choice in
+**Settings → Platform**, where the super-admin gives each to a workspace or stops using it.
 
 An archived workspace keeps its domain: nobody signs in there and it gets no certificate. To free the
 domain, unarchive the workspace and remove it.
 
 Whoever controls the DNS of a domain controls what opens on it. Register only domains of people you
-trust, because masters type their passwords there too.
+trust, because their workspace's admins type their passwords there too.
 
 There are two ways to set a domain:
 
-| Way                                       | For                            | Who does the work                                                     | Needs                                                |
-| ----------------------------------------- | ------------------------------ | --------------------------------------------------------------------- | ---------------------------------------------------- |
-| [From the panel](#domains-from-the-panel) | a workspace or an organization | a master or the workspace's admin, in **Settings → Brand and domain** | the TLS edge and `CUSTOM_DOMAIN_TARGET`, set up once |
-| [By hand](#domains-by-hand)               | a workspace or an organization | the operator, for each domain                                         | access to the proxy                                  |
+| Way                                       | For         | Who does the work                                         | Needs                                                |
+| ----------------------------------------- | ----------- | --------------------------------------------------------- | ---------------------------------------------------- |
+| [From the panel](#domains-from-the-panel) | a workspace | the workspace's admin, in **Settings → Brand and domain** | the TLS edge and `CUSTOM_DOMAIN_TARGET`, set up once |
+| [By hand](#domains-by-hand)               | a workspace | the operator, for each domain                             | access to the proxy                                  |
 
 ### Domains from the panel
 
-They register the domain, copy a TXT record (proof of control) and a CNAME or A record,
-and follow the status: pending, verified, certificate active or error. The panel checks while that
+The admin registers the domain, copies a TXT record (proof of control) and a CNAME or A record,
+and follows the status: pending, verified, certificate active or error. The panel checks while that
 page is open. The domain replaces the current one only when HTTPS answers on it. The certificate
 comes from the TLS edge, a [Caddy](https://caddyserver.com) that gets one on the first visit to a
-host, only after the api confirms that the domain is verified and its organization and workspace active. An
-organization, and each workspace, can verify at most five domains in seven days.
+host, only after the api confirms that the domain is verified and its workspace active. A
+workspace can verify at most five domains in seven days.
 
 Both setups need a **target host**, such as `clients.example.com`: an `A` record to the server's
 public IP, **DNS-only** (not behind Cloudflare's proxy, which would answer error 1014 to other
-accounts and hide the server's address). Organizations point their domains at it.
+accounts and hide the server's address). Workspaces point their domains at it.
 
 <details>
 <summary>Turn it on with plain Docker Compose</summary>
@@ -330,7 +331,7 @@ accounts and hide the server's address). Organizations point their domains at it
    uses them, keep it and add domains by hand.
 3. In `.env` set `PANEL_DOMAIN` (the panel's own host) and `CUSTOM_DOMAIN_TARGET` (the target host).
 4. Run `docker compose --profile domains up -d`. The `edge` service serves both the panel's host and
-   the organizations' domains with HTTPS; a proxy you ran in front of `WEB_PORT` is no longer needed.
+   the workspaces' domains with HTTPS; a proxy you ran in front of `WEB_PORT` is no longer needed.
 
 Keep the `edgedata` volume: it holds the certificates, and Let's Encrypt limits how many can be
 requested again.
@@ -362,12 +363,9 @@ domains keep working while the edge runs. Before removing the edge, add each liv
 **Domains added by hand before** keep their certificate in the current proxy and need no change. To
 move one to the edge, remove it from the proxy; the edge gets a certificate on the next visit.
 
-A super-admin registers, changes and removes the domain of any organization too: **Manage domain** in **Settings → Organization → Details** opens it.
-While registration is on, that asks for the same records as everyone's.
-
-A host belongs to one organization or workspace. A registration that waits for its DNS keeps the host for seven days; after that somebody else may
-register it, and whoever proves it first has it. **Settings → Platform → Audit** says who registered a host. Cancel an organization's registration
-in its **Manage domain**; a workspace's is cancelled by its admin or a master of its organization.
+A host belongs to one workspace. A registration that waits for its DNS keeps the host for seven days; after that somebody else may
+register it, and whoever proves it first has it. **Settings → Platform → Audit** says who registered a host. Its
+workspace's admin cancels it.
 
 ### Domains by hand
 
@@ -376,24 +374,23 @@ in its **Manage domain**; a workspace's is cancelled by its admin or a master of
 
 For each domain, the operator:
 
-1. **Settings → Brand and domain → Domain**, as a super-admin who is also a master of the organization, or **Manage domain** in
-   **Settings → Organization → Details** for any organization: pick the
-   workspace or the organization, enter the host only (no `https://`, no path) and save. This works
+1. **Settings → Brand and domain → Domain**, as a super-admin who also manages the workspace: pick the
+   workspace, enter the host only (no `https://`, no path) and save. This works
    while `CUSTOM_DOMAIN_TARGET` is empty.
    Do it on the main address: the panel refuses the host you are on, so the main one can never be given away.
-2. **DNS (the organization does this, in its own DNS)**: an `A` record from the domain to the server's
+2. **DNS (the workspace's owner does this, in their own DNS)**: an `A` record from the domain to the server's
    public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a
    Cloudflare-proxied (orange cloud) host of another Cloudflare account: Cloudflare answers
    error 1014 "CNAME Cross-User Banned".
    Before onboarding the first domain, have the deployment owner create a DNS-only target
-   such as `clients.example.com` pointing to the server. Each organization can then use that target.
+   such as `clients.example.com` pointing to the server. Each workspace can then use that target.
 3. **Coolify**: in the `superbaileys-web` application's **Domains**, add `https://<domain>`
    next to the existing ones (comma separated). Let's Encrypt validates over HTTP, so the DNS of
    step 2 must already resolve and ports 80/443 must be open.
 4. **Redeploy**: Coolify applies domains only when the web app is deployed. Press **Redeploy** on
    `superbaileys-web` in Coolify: the app is pinned, so it rebuilds the version already in production
    (check that its Git Commit SHA is a commit, not `HEAD`). The panel stays up (rolling update).
-5. Open `https://<domain>/login`: it should show the organization's logo and name.
+5. Open `https://<domain>/login`: it should show the workspace's logo and name.
 
 Removing the domain there stops the pin at once; remove it from Coolify at the next deploy.
 

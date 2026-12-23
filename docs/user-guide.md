@@ -203,16 +203,15 @@ Old links to Team, Admin, the profile, and the store, fields and orders of Sales
 
 ## Brand and domain of a workspace
 
-A master or a workspace admin gives each workspace its own look in **Settings → Brand and domain**: app name, main
-colour and logo. What you leave unset follows the organization's brand, which only masters edit: pick it
-under **Organizations** in the same list. Picking another organization there opens it in the whole panel, as the list in the
-top bar does; on a custom domain only that domain's organization is listed. People who work in a single workspace see its brand after they sign in;
-masters and people of several workspaces see the organization's. Invitations show the workspace's brand.
+A workspace admin gives the workspace its own look in **Settings → Brand and domain**: app name, main
+colour and logo. What you leave unset follows the default brand of the installation, which only the super-admin edits, in
+**Settings → Platform → Default brand**. People who work in a single workspace see its brand after they sign in;
+people of several workspaces see the default one. Invitations show the workspace's brand.
 
 When the installation offers it (ask who runs it), the **Domain** tab registers the workspace's own address, such as
 `panel.yourdomain.com`, and shows the DNS records to create. The login page there already has the
-workspace's brand. Only the workspace's people and the organization's masters sign in there, and everyone sees
-only that workspace. See [domains](self-hosting.md#organization-domain-white-label) for the details.
+workspace's brand. Only the workspace's people sign in there, and everyone sees
+only that workspace. See [domains](self-hosting.md#brand-and-domain-white-label) for the details.
 
 ## CRM and sales
 

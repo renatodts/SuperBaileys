@@ -31,7 +31,7 @@ export const accounts = {
   anotherEmail: 'another email',
   checkTheFieldsAndTryAgain: 'Check the fields and try again.',
   thisDomainAlreadyBelongsToAnother:
-    'This domain is already in use or being registered by an organization or a workspace. Remove it there first, or talk to the instance administrator.',
+    'This domain is already in use or being registered in another workspace. Remove it there first, or talk to the instance administrator.',
   domainRegistrationIsTurnedOffAsk:
     'Domain registration is turned off. Ask the instance administrator.',
   youAreUsingThisDomainRight: 'You are using this domain right now.',

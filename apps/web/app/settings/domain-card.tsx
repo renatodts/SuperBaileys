@@ -21,10 +21,10 @@ const CHECK_EVERY_MS = 15_000;
 
 /**
  * "Custom domain" (52-agency-domains S3): register, follow the DNS and the HTTPS, remove. `base`
- * is `/account` for the agency or `/account/companies/<id>` (80-company-brand); the page draws
- * it again for another place, so that it starts clean.
+ * is `/account/companies/<id>` (80-company-brand); the page draws it again for another company, so
+ * that it starts clean.
  */
-export function DomainCard({ base, company }: { base: string; company: boolean }) {
+export function DomainCard({ base }: { base: string }) {
   const tr = useT();
   const [view, setView] = useState<DomainView | null>(null);
   const [adding, setAdding] = useState(false);
@@ -113,11 +113,7 @@ export function DomainCard({ base, company }: { base: string; company: boolean }
       )}
       {!live && !claim && (
         <p className="empty">
-          {canEdit
-            ? tr('domains.noDomainRegistered')
-            : company
-              ? tr('domains.companyDomainsUnavailable')
-              : tr('domains.noDomainAskTheInstanceAdministrator')}
+          {canEdit ? tr('domains.noDomainRegistered') : tr('domains.companyDomainsUnavailable')}
         </p>
       )}
       {claim && (

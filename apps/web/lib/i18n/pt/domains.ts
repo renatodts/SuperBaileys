@@ -8,7 +8,7 @@ export const domains: Record<keyof typeof en, string> = {
   weCouldntLookUpTheDns:
     'Não conseguimos consultar o DNS agora. Vamos tentar de novo em instantes.',
   thisDomainIsAlreadyInUse:
-    'Este domínio já está em uso ou em cadastro por uma organização ou workspace. Remova-o de lá primeiro ou fale com o administrador da instância.',
+    'Este domínio já está em uso ou em cadastro em outro workspace. Remova-o de lá primeiro ou fale com o administrador da instância.',
   weHaventFoundTheTxtRecord: 'Ainda não encontramos o registro TXT.',
   theTxtRecordExistsButWith: 'O registro TXT existe, mas com outro valor. Copie o valor de novo.',
   theDomainDoesntPointAnywhereYet:
@@ -33,14 +33,30 @@ export const domains: Record<keyof typeof en, string> = {
   changeDomain: 'Trocar domínio',
   registerDomain: 'Cadastrar domínio',
   removeDomain: 'Remover domínio',
-  noDomainRegistered: 'Nenhum domínio cadastrado.',
-  noDomainAskTheInstanceAdministrator:
-    'Nenhum domínio. Peça ao administrador da instância para configurar.',
+  noDomainRegistered:
+    'Nenhum domínio cadastrado. Cadastre um para abrir este workspace em um endereço seu.',
   cancelRegistration: 'Cancelar cadastro',
   yesCancel: 'Sim, cancelar',
   checking: 'Verificando…',
   checkNow: 'Verificar agora',
   found: 'Encontrado',
+  workspaceHasDomain: 'Este workspace já tem um domínio. Remova o atual primeiro.',
+  waitingTitle: 'Escolha o workspace de {domain}',
+  waitingText:
+    'Agora cada domínio abre um só workspace. Até você escolher, todas as pessoas de {name} continuam entrando por este endereço. Depois, só as do workspace escolhido.',
+  waitingNobodyTitle: '{domain} está sem workspace',
+  waitingNobody:
+    'Ninguém entra por este endereço, porque {name} não tem workspace ativo. Para usar o domínio, desarquive um workspace em Configurações › Organização › Workspaces.',
+  waitingTaken: '{name} (já tem {domain})',
+  chooseAWorkspace: 'Escolha um workspace',
+  giveDomain: 'Usar neste workspace',
+  letGo: 'Deixar de usar este domínio',
+  letGoTitle: 'Deixar de usar {domain}?',
+  letGoAsk:
+    'Ninguém mais vai conseguir abrir o painel por esse endereço. Os workspaces e as conversas continuam como estão.',
+  letGoConfirm: 'Deixar de usar',
+  domainGiven: '{domain} agora abre {workspace}.',
+  domainLetGo: '{domain} não abre mais o painel.',
   continue: 'Continuar',
   panelYourcompanyCom: 'painel.seudominio.com.br',
   theDomainPointsToAnotherAddress:

@@ -2,35 +2,39 @@ import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import {
+  type BrandEditor,
   brandCompany,
   clearLogo,
   type Db,
   getBrandingSettings,
   InboxError,
   LOGO_MAX_BYTES,
+  logoInUse,
   logoKey,
-  type Manager,
   manageCtx,
+  ownLogos,
   resolveBrand,
   setLogo,
   sniffImage,
   storedLogo,
   type Tx,
   updateBranding,
+  withSystem,
   withTenant,
 } from '@superbaileys/db';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { MediaDeps } from './media-routes.js';
-import { PANEL_BASES, panelManaging } from './panel-routes.js';
+import { PANEL_BASE, panelManaging } from './panel-routes.js';
 import { type Auth, authenticate, requestHost } from './session.js';
 
-// White-label (06-white-label, AD-026): the public brand of a request, the "Brand" settings of the
-// agency and of each company (80-company-brand, AD-100) and the logo files. Rules live in
+// White-label (06-white-label, AD-026): the public brand of a request, the "Brand" settings of each
+// company (80-company-brand, AD-100), the platform's default (118-workspaces-only) and the logo files. Rules live in
 // `@superbaileys/db` branding.ts.
 
 export interface BrandingRouteContext {
   db: Db;
+  ownerDb: Db;
   media?: MediaDeps | undefined;
   authed: <T>(
     fn: (req: FastifyRequest, reply: FastifyReply, auth: Auth) => Promise<T>,
@@ -46,7 +50,7 @@ const settingsBody = z
   .strict();
 
 export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteContext): void {
-  const { db, media, authed } = c;
+  const { db, ownerDb, media, authed } = c;
 
   // --------------------------------------------------------------- public (criteria 1, 2, 17)
 
@@ -57,7 +61,7 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
 
   const sendLogo = async (
     reply: FastifyReply,
-    of: { agencyId: string } | { companyId: string },
+    of: 'default' | { agencyId: string } | { companyId: string },
   ) => {
     const logo = await storedLogo(db, of);
     if (!logo || !media) throw new InboxError(404, 'not_found');
@@ -78,6 +82,8 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
       .header('content-security-policy', 'sandbox')
       .send(body);
   };
+  app.get('/branding/logo/default', async (_req, reply) => sendLogo(reply, 'default'));
+  // the old domain of an agency (118 criterion 10), and pages still open on the version before
   app.get('/branding/logo/:agencyId', async (req, reply) =>
     sendLogo(reply, { agencyId: String((req.params as { agencyId?: string }).agencyId ?? '') }),
   );
@@ -87,11 +93,39 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
 
   // --------------------------------------------------------------- settings (S1, S2; 77 S1)
 
-  const managing = panelManaging(db, authed);
-  const as = <T>(m: Manager, fn: (tx: Tx) => Promise<T>) => withTenant(db, manageCtx(m), fn);
+  /** Whose brand a route changes, the transaction it runs in, and where a new logo goes. */
+  interface Editing {
+    by: BrandEditor;
+    run: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
+    key: (id: string) => string;
+  }
+  type Managing = <T>(
+    fn: (req: FastifyRequest, e: Editing) => Promise<T>,
+  ) => (req: FastifyRequest, reply: FastifyReply) => Promise<T | FastifyReply>;
+
+  const managed = panelManaging(db, authed);
+  const ofCompany: Managing = (fn) =>
+    managed((req, _reply, m, companyId) =>
+      fn(req, {
+        by: { m, companyId },
+        run: (work) => withTenant(db, manageCtx(m), work),
+        key: (id) => logoKey({ agencyId: m.agencyId, companyId }, id),
+      }),
+    );
+  const ofPlatform: Managing = (fn) =>
+    authed(async (req, _reply, auth) => {
+      if (!auth.session.isSuperAdmin) throw new InboxError(403, 'forbidden');
+      const { id, name } = auth.session.user;
+      return fn(req, {
+        by: { platform: { id, name } },
+        run: (work) => withSystem(ownerDb, work),
+        key: (key) => logoKey(null, key),
+      });
+    });
 
   const dropObject = async (key: string | null) => {
     if (!key || !media) return;
+    if (await withSystem(ownerDb, (tx) => logoInUse(tx, key))) return;
     try {
       await media.s3.send(new DeleteObjectCommand({ Bucket: media.bucket, Key: key }));
     } catch (err) {
@@ -99,22 +133,24 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
     }
   };
 
-  for (const base of PANEL_BASES) {
+  const places: [string, Managing][] = [
+    [PANEL_BASE, ofCompany],
+    ['/admin', ofPlatform],
+  ];
+  for (const [base, managing] of places) {
     app.get(
       `${base}/branding`,
-      managing(async (_req, _reply, m, companyId) =>
-        as(m, (tx) => getBrandingSettings(tx, m, companyId)),
-      ),
+      managing(async (_req, e) => e.run((tx) => getBrandingSettings(tx, e.by))),
     );
 
     app.patch(
       `${base}/branding`,
-      managing(async (req, _reply, m, companyId) => {
+      managing(async (req, e) => {
         const parsed = settingsBody.safeParse(req.body ?? {});
         if (!parsed.success) throw new InboxError(400, 'invalid_request');
         const b = parsed.data;
-        return as(m, (tx) =>
-          updateBranding(tx, m, companyId, {
+        return e.run((tx) =>
+          updateBranding(tx, e.by, {
             ...(b.appName !== undefined ? { appName: b.appName } : {}),
             ...(b.color !== undefined ? { color: b.color } : {}),
           }),
@@ -133,12 +169,12 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
       scope.put(
         `${base}/branding/logo`,
         { bodyLimit: LOGO_MAX_BYTES },
-        managing(async (req, _reply, m, companyId) => {
+        managing(async (req, e) => {
           const data = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
           const type = sniffImage(data);
           if (!type) throw new InboxError(415, 'unsupported_image');
           if (!media) throw new InboxError(503, 'storage_unavailable');
-          const key = logoKey(m.agencyId, companyId, randomUUID());
+          const key = e.key(randomUUID());
           try {
             await media.s3.send(
               new PutObjectCommand({
@@ -151,7 +187,7 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
           } catch {
             throw new InboxError(503, 'storage_unavailable');
           }
-          const r = await as(m, (tx) => setLogo(tx, m, companyId, { key, type }));
+          const r = await e.run((tx) => setLogo(tx, e.by, { key, type }));
           await dropObject(r.previousKey);
           return r.settings;
         }),
@@ -160,8 +196,8 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
 
     app.delete(
       `${base}/branding/logo`,
-      managing(async (_req, _reply, m, companyId) => {
-        const r = await as(m, (tx) => clearLogo(tx, m, companyId));
+      managing(async (_req, e) => {
+        const r = await e.run((tx) => clearLogo(tx, e.by));
         await dropObject(r.previousKey);
         return r.settings;
       }),
@@ -169,12 +205,37 @@ export function registerBrandingRoutes(app: FastifyInstance, c: BrandingRouteCon
   }
 }
 
+/** Gives each brand its own copy of a logo it shares with others since the update; at each boot. */
+export async function separateLogos(
+  ownerDb: Db,
+  media: Pick<MediaDeps, 's3' | 'bucket'>,
+  log: { warn: (obj: unknown, msg: string) => void },
+): Promise<number> {
+  return ownLogos(
+    ownerDb,
+    async (from, to, type) => {
+      try {
+        const got = await media.s3.send(new GetObjectCommand({ Bucket: media.bucket, Key: from }));
+        const Body = await got.Body?.transformToByteArray();
+        if (!Body) return false;
+        await media.s3.send(
+          new PutObjectCommand({ Bucket: media.bucket, Key: to, Body, ContentType: type }),
+        );
+        return true;
+      } catch (err) {
+        log.warn({ err: { message: (err as Error).message } }, 'logo not copied');
+        return (err as Error).name === 'NoSuchKey' ? 'missing' : false;
+      }
+    },
+    randomUUID,
+  );
+}
+
 /** The brand a request gets (criteria 1, 2, 17); a broken session counts as none. */
 export async function brandOfRequest(db: Db, req: FastifyRequest) {
   const auth = await authenticate(db, req).catch(() => null);
   return resolveBrand(db, {
     host: requestHost(req),
-    activeAgencyId: auth?.access.activeAgencyId ?? null,
     companyId: auth ? brandCompany(auth.access) : null,
   });
 }

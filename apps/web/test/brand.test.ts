@@ -60,7 +60,7 @@ describe('brand helpers (06-white-label)', () => {
 
   it('has wording for the new error codes and audit rows (criteria 4, 10, 16)', () => {
     expect(accountErrorText(pt, 'domain_taken')).toBe(
-      'Este domínio já está em uso ou em cadastro por uma organização ou workspace. Remova-o de lá primeiro ou fale com o administrador da instância.',
+      'Este domínio já está em uso ou em cadastro em outro workspace. Remova-o de lá primeiro ou fale com o administrador da instância.',
     );
     expect(accountErrorText(pt, 'domain_in_use')).toBe('Você está usando este domínio agora.');
     expect(accountErrorText(pt, 'invalid_domain')).toBe('Domínio inválido.');
