@@ -283,7 +283,7 @@ describe("a company's domain (criteria 6, 7, 11, 12)", () => {
     const only = { agencyId: id.a, companyId: id.x };
     const at = (u: string) => loadAccess(app.db, u, id.b, only);
     expect(await at(who.mara)).toEqual({
-      agencies: [{ id: id.a, name: 'sol' }],
+      agencies: [{ id: id.a, name: 'sol', isMaster: false }],
       activeAgencyId: id.a,
       isMaster: false,
       companies: [{ id: id.x, name: 'Xis', role: 'admin' }],

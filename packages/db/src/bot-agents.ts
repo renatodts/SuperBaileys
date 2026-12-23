@@ -26,6 +26,7 @@ import {
   readSaves,
   starterFlow,
   startTurn,
+  storedText,
   type TurnResult,
   type Visit,
   wantsHuman,
@@ -34,14 +35,16 @@ import {
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import { BRIDGES_MAX, capTurn, endRunsWhere, joinTexts, queueAtEnd, withOwedDeal } from './bot.js';
+import { readDealData } from './bot-deal-data.js';
 import { buildHttpCall, type PreparedCall } from './bot-http.js';
 import { validReplyDelay } from './bot-say.js';
 import type { Tx } from './client.js';
 import { assertCanManage, assertMember, canManageCrm, cleanName } from './contacts.js';
+import { dealFieldRows } from './deals.js';
 import { type FieldValue, fieldContext } from './field-values.js';
 import { checkLayout, type FlowLayout, sameLayout } from './flow-layout.js';
 import { credentialHosts } from './http-credentials.js';
-import { type Actor, type Changed, InboxError } from './inbox.js';
+import { type Actor, type Changed, InboxError, listCompanyAssignees } from './inbox.js';
 import { companyFunnels } from './pipelines.js';
 import {
   aiAgents,
@@ -358,6 +361,18 @@ export async function flowRefProblems(
         ).map((q) => q.id)
       : [],
   );
+  const owners = steps.flatMap(([, s]) =>
+    s.type === 'deal' && s.owner?.from === 'user' ? [s.owner.id] : [],
+  );
+  const people = new Set(
+    owners.length ? (await listCompanyAssignees(tx, companyId)).map((p) => p.id) : [],
+  );
+  const dealKeys = steps.flatMap(([, s]) =>
+    s.type === 'deal' ? (s.fields ?? []).map((f) => f.key) : [],
+  );
+  const okKeys = new Set(
+    dealKeys.length ? (await dealFieldRows(tx, companyId)).map((f) => f.key) : [],
+  );
   const okAgents = new Set(agents.map((a) => a.id));
   const okFlows = new Set(flows.map((f) => f.id).filter((f) => f !== selfId));
   for (const [stepId, s] of steps) {
@@ -377,6 +392,11 @@ export async function flowRefProblems(
         problems.push({ stepId, code: 'missing_stage' });
       if (s.pipelineId && !okPipelines.has(s.pipelineId))
         problems.push({ stepId, code: 'missing_pipeline' });
+      // 87-bot-deal-fields criterion 3
+      if (s.owner?.from === 'user' && !people.has(s.owner.id))
+        problems.push({ stepId, code: 'missing_owner' });
+      if (s.fields?.some((f) => !okKeys.has(f.key)))
+        problems.push({ stepId, code: 'missing_field' });
     }
     // 51-http-integrations criterion 9
     if (s.type === 'http' && s.credentialId) {
@@ -708,6 +728,9 @@ export interface SimDeal {
   /** The funnel, when the company has two or more (63-sales-pipelines criterion 19). */
   pipeline?: string;
   valueCents: number | null;
+  owner?: string;
+  closeOn?: string;
+  fields?: { label: string; value: string }[];
   notes: string[];
 }
 
@@ -786,18 +809,24 @@ async function simDeals(tx: Tx, companyId: string, result: TurnResult) {
   const made = result.effects.filter((e): e is DealEffect => e.type === 'createDeal');
   if (made.length === 0) return {};
   const funnels = await companyFunnels(tx, companyId);
-  return {
-    deals: made.map((e): SimDeal => {
-      const place = pickPlace(funnels, e);
-      return {
-        title: e.title,
-        stage: place?.stage?.name ?? null,
-        ...(place && funnels.length > 1 ? { pipeline: place.funnel.name } : {}),
-        valueCents: e.valueCents,
-        notes: [...e.notes, ...(place?.missed ?? [])],
-      };
-    }),
-  };
+  const deals: SimDeal[] = [];
+  for (const e of made) {
+    const place = pickPlace(funnels, e);
+    const data = await readDealData(tx, companyId, e.data);
+    deals.push({
+      title: e.title,
+      stage: place?.stage?.name ?? null,
+      ...(place && funnels.length > 1 ? { pipeline: place.funnel.name } : {}),
+      valueCents: e.valueCents,
+      ...(data.owner ? { owner: data.owner.name } : {}),
+      ...(data.closeOn ? { closeOn: data.closeOn } : {}),
+      ...(data.fields.length > 0
+        ? { fields: data.fields.map((f) => ({ label: f.label, value: storedText(f.value) })) }
+        : {}),
+      notes: [...e.notes, ...(place?.missed ?? []), ...data.missed],
+    });
+  }
+  return { deals };
 }
 
 /** The fill of a "Negócio" step in "Testar" (57 criterion 13), or the reason there was none. */

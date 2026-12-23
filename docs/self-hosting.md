@@ -79,7 +79,7 @@ Agencies managing several clients can create one company per client and assign a
 3. If you work with others, invite them in **Settings → People**. Add companies in **Settings → Agency**
    when you need to keep client conversations and contacts separate.
 
-To give another agency its own workspace, choose **Settings → Platform → New agency**. Invite
+To give another agency its own workspace, choose **Settings → Agency → New agency**. Invite
 its first master or select yourself as master to skip the invitation.
 
 If you set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (at least 12 characters) before first
@@ -235,7 +235,7 @@ domains keep working while the edge runs. Before removing the edge, add each liv
 **Domains added by hand before** keep their certificate in the current proxy and need no change. To
 move one to the edge, remove it from the proxy; the edge gets a certificate on the next visit.
 
-The super-admin's **Settings → Platform → Agencies → (the agency) → Custom domain** field still sets an agency's domain at once,
+The super-admin's **Settings → Agency → (the agency) → Details → Custom domain** field still sets an agency's domain at once,
 without the TXT proof.
 
 ### Domains by hand
@@ -246,9 +246,9 @@ without the TXT proof.
 For each domain, the operator:
 
 1. **Settings → Brand and domain → Domain**, as a super-admin who is also a master of the agency: pick the
-   company, or the agency's default, enter the host only (no `https://`, no path) and save. This works
+   company or the agency, enter the host only (no `https://`, no path) and save. This works
    while `CUSTOM_DOMAIN_TARGET` is empty. An agency's domain can also be set in
-   **Settings → Platform → Agencies → (the agency) → Custom domain**, always.
+   **Settings → Agency → (the agency) → Details → Custom domain**, always.
    Do it on the main address: the panel refuses the host you are on, so the main one can never be given away.
 2. **DNS (the agency does this, in its own DNS)**: an `A` record from the domain to the server's
    public IP, or a `CNAME` to a host of yours that is **DNS-only**. Never point a CNAME at a

@@ -20,8 +20,15 @@ import {
 } from '@superbaileys/bot-engine';
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
-import { type CrmCall, commitCrmCall, type DeferredCrm, lockForWrites } from './ai-crm.js';
+import {
+  type CrmCall,
+  commitCrmCall,
+  type DeferredCrm,
+  dealTouched,
+  lockForWrites,
+} from './ai-crm.js';
 import { isAutomatic, notAutomatic } from './automatic.js';
+import type { AiTurnRef } from './bot-ai.js';
 import { applyDeals } from './bot-deal.js';
 import {
   chosenQueueOf,
@@ -289,6 +296,10 @@ export type BotEvent =
       /** The funnel, when the company has two or more (63-sales-pipelines). */
       pipeline?: string;
       valueCents?: number;
+      /** What it was born with; fields by name only (87-bot-deal-fields criterion 7). */
+      owner?: string;
+      closeOn?: string;
+      fields?: string[];
       skipped?: 'limit' | 'duplicate' | 'no_stage' | 'failed';
       /** The database's error code of a `failed` one, for an operator; never shown. */
       code?: string;
@@ -1138,6 +1149,55 @@ export async function withActions(
   return aiActions.length > 0 ? { ...state, aiActions } : state;
 }
 
+/** The deferred CRM writes of a turn; answers what was not applied, for `noteNotApplied`. */
+export async function commitCrm(
+  tx: Tx,
+  c: Conversation,
+  ref: AiTurnRef,
+  call: CrmCall,
+  crm: readonly DeferredCrm[],
+  out: BotOutcome,
+): Promise<string[]> {
+  const failed: string[] = [];
+  await lockForWrites(tx, ref, crm);
+  for (const d of crm) {
+    const r = await commitCrmCall(tx, ref, call, d);
+    if (!r.ok) failed.push(d.tool);
+    else {
+      if (r.leftOut) failed.push(`${d.tool} (${r.leftOut.join(', ')})`);
+      if (r.contactChanged && c.contactId) out.contactId = c.contactId;
+      const deal = dealTouched(d.tool, r);
+      if (deal && c.contactId)
+        out.deals = [...(out.deals ?? []), { dealId: deal, contactId: c.contactId }];
+    }
+  }
+  return failed;
+}
+
+/**
+ * One internal note with what a turn did not apply: the reply may say it was done, so the attendant
+ * must know it was not (56-bot-reevaluate break M6, 87-bot-deal-fields criterion 13).
+ */
+export async function noteNotApplied(
+  tx: Tx,
+  c: Conversation,
+  runId: string,
+  failed: readonly string[],
+): Promise<void> {
+  if (failed.length === 0) return;
+  await tx.insert(messages).values({
+    agencyId: c.agencyId,
+    companyId: c.companyId,
+    conversationId: c.id,
+    waNumberId: c.waNumberId,
+    direction: 'internal',
+    authorType: 'bot',
+    kind: 'note',
+    text: `Ação do bot não aplicada: ${[...new Set(failed)].join(', ')}`,
+    payload: { botRunId: runId },
+  });
+}
+
 /** Deferred tool writes of a turn with nothing planned: CRM now, MCP through `bot.mcp`. */
 export async function commitDeferred(
   tx: Tx,
@@ -1147,11 +1207,7 @@ export async function commitDeferred(
   out: BotOutcome,
 ): Promise<void> {
   const ref = { ...turnRef(c, run), turn: run.turn };
-  await lockForWrites(tx, ref, d.crm);
-  for (const call of d.crm) {
-    const r = await commitCrmCall(tx, ref, d.call, call);
-    if (r.contactChanged && c.contactId) out.contactId = c.contactId;
-  }
+  await noteNotApplied(tx, c, run.id, await commitCrm(tx, c, ref, d.call, d.crm, out));
   if (d.mcp.length > 0) {
     out.schedule.mcp = {
       ...turnRef(c, run),

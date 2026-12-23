@@ -87,4 +87,8 @@ export const server = {
   httpStatus: 'The system answered {status}.',
   httpFailed: 'The request failed.',
   loadSkill: 'Load skill',
+  withDealData: ' and fill in: {data}',
+  wouldFillDeal: 'would fill in the deal {deal}: {data}',
+  dealOwner: 'owner {owner}',
+  dealCloseOn: 'expected close {date}',
 } as const;

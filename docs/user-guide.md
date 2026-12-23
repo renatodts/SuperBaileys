@@ -143,23 +143,24 @@ or PNG, as a photo) on the next press.
 
 **Settings** has a menu of categories at the side; on a phone, the button at the top opens it.
 
-| Category         | What is in it                                          | Who sees it                   |
-| ---------------- | ------------------------------------------------------ | ----------------------------- |
-| My profile       | name, language, signature, password                    | everybody, also by their name |
-| People           | the team and the invitations                           | masters and company admins    |
-| Service          | queues and quick replies                               | masters and company admins    |
-| Brand and domain | the look of the panel and its own address              | masters and company admins    |
-| Agency           | companies, masters and the audit log                   | masters                       |
-| Platform         | agencies, accounts, AI and the audit log of everything | the super-admin               |
+| Category         | What is in it                                | Who sees it                   |
+| ---------------- | -------------------------------------------- | ----------------------------- |
+| My profile       | name, language, signature, password          | everybody, also by their name |
+| People           | the team and the invitations                 | masters and company admins    |
+| Service          | queues and quick replies                     | masters and company admins    |
+| Brand and domain | the look of the panel and its own address    | masters and company admins    |
+| Agency           | companies, masters and the audit log         | masters; the super-admin too  |
+| Platform         | accounts, AI and the audit log of everything | the super-admin               |
 
 People, Service, and Brand and domain show one company at a time, picked at the top. In People a
-master can also pick **All companies**. Old links to Team, Admin and the profile open the new place.
+master can also pick **All companies**. In Agency the super-admin picks the agency at the top, edits it in
+**Details** and adds one with **New agency**; its companies, masters and audit log show when they are also its master. Old links to Team, Admin and the profile open the new place.
 
 ## Brand and domain of a company
 
 A master or a company admin gives each company its own look in **Settings → Brand and domain**: app name, main
-colour and logo. What you leave unset follows the agency's brand, which only masters edit (**Agency
-default** in the same list). People who work in a single company see its brand after they sign in;
+colour and logo. What you leave unset follows the agency's brand, which only masters edit: pick it
+under **Agencies** in the same list. People who work in a single company see its brand after they sign in;
 masters and people of several companies see the agency's. Invitations show the company's brand.
 
 When the installation offers it (ask who runs it), the **Domain** tab registers the company's own address, such as
@@ -396,7 +397,10 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   from the conversation. The deal is created after the bot's message is sent; when a value is not
   readable, a stage is gone or the AI does not answer, the deal is still created with the rest and
   the conversation's history says what was left out. With several funnels the block picks one;
-  otherwise it follows the default. The bot builder knows every funnel too. An open deal with the
+  otherwise it follows the default. The block can also give the deal an owner, an expected close date
+  (in a number of days, or written) and values for the company's deal fields, each written, from
+  variables or found by the AI. The deal's owner does not take over the conversation. The bot builder
+  knows every funnel, person and deal field too. An open deal with the
   same title is not repeated, and groups skip the block. "Testar" shows the deal it would create and
   creates none.
 - **Transfer to queue** (a block of the flow) ends the bot and leaves the customer waiting in the
@@ -466,7 +470,10 @@ Bots are optional. A bot can reply until a person takes ownership of the convers
   agent and the flow (at most one per reply and 3 per run). The **Suggest tag** tool proposes a new
   tag to the team (at most 3 per run); nothing is created until an admin applies it. Contact fields
   and tags that the AI fills or suggests on its own can be switched off for one contact in the contact panel, or for a
-  whole company on the AI agents tab; the bot keeps answering either way.
+  whole company on the AI agents tab; the bot keeps answering either way. With a deal tool on,
+  **Deal data** says which data of a deal the agent may read and fill: the owner, the expected close date and
+  each deal field. Nothing is picked at first. The agent never takes a deal from a colleague, and
+  changes a value already there only after reading it.
 - **MCP servers** (`/bots/mcp`) connect AI agents to the company's other systems
   (stock, schedule, orders) through remote MCP servers (Streamable HTTP). A company admin adds
   the server's `https://` address and optional headers (stored encrypted, shown only by their
