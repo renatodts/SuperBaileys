@@ -9,9 +9,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 40px;
-  padding: 5px 8px;
+  padding: 7px 8px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--solid);
@@ -28,9 +28,9 @@
 .ui-chip {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   max-width: 100%;
-  padding: 2px 2px 2px 10px;
+  padding: 1px 4px 1px 11px;
   border-radius: 999px;
   background: var(--tint);
   color: var(--ink);
@@ -47,12 +47,17 @@
 }
 .ui-chip button {
   flex: none;
-  width: 24px;
-  height: 24px;
-  padding: 0;
+  width: 22px;
+  height: 22px;
+  /* the panel's own look of a button (min-height, border, shine) has no place inside a chip */
+  min-width: 0;
+  min-height: 0;
+  /* the glyph sits low in its line */
+  padding: 0 0 2px;
   border: 0;
   border-radius: 50%;
   background: none;
+  box-shadow: none;
   color: var(--muted);
   font-size: 16px;
   line-height: 1;
@@ -61,6 +66,7 @@
 .ui-chip button:hover,
 .ui-chip button:focus-visible {
   background: var(--hover);
+  box-shadow: none;
   color: var(--ink);
 }
 .ui-chips-field input[type="text"] {
@@ -106,7 +112,7 @@
 }
 @media (pointer: coarse) {
   .ui-chip button {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
   }
 }
