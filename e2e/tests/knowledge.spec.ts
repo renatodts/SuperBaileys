@@ -31,7 +31,7 @@ test.beforeAll(async () => {
               {
                 id: 'k1',
                 type: 'function',
-                function: { name: 'buscar_na_base', arguments: '{"consulta":"prazo de trocas"}' },
+                function: { name: 'search_knowledge', arguments: '{"query":"prazo de trocas"}' },
               },
             ],
           };

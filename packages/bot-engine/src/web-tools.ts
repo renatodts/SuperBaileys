@@ -77,7 +77,7 @@ export async function takeInstanceSearch(counter: Counter, monthly: number, now:
   return true;
 }
 
-/** `ler_pagina` with the link rule (criteria 26a, 43): only links the customer sent or found. */
+/** `read_page` with the link rule (criteria 26a, 43): only links the customer sent or found. */
 export async function readLinkedPage(
   url: string,
   links: readonly string[],
@@ -88,7 +88,7 @@ export async function readLinkedPage(
   return r.ok ? { content: r.content, ok: true } : { content: r.error, ok: false };
 }
 
-/** `buscar_na_web` with the privacy rule and both limits (criteria 31, 32, 37, 39). */
+/** `search_web` with the privacy rule and both limits (criteria 31, 32, 37, 39). */
 export async function limitedSearch(input: {
   query: string;
   companyId: string;

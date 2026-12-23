@@ -13,7 +13,10 @@ export const AI_CONTEXT_TEXT_MAX = 2000;
 export const AI_VAR_MAX = 500;
 export const AI_SUMMARY_MAX = 1000;
 export const AI_REPLY_MAX = 4096;
-export const ATTENDANT_TOOL = 'route_atendente';
+/** Outside `route_`, so no route of a flow can have its name. */
+export const ATTENDANT_TOOL = 'hand_off';
+/** The summary beside a route's fields: a field's name has no capital (`VAR_NAME`). */
+const SUMMARY_ARG = 'Summary';
 /** Closes a request whose last message is not the customer's (criterion 10a, break H1). */
 export const NO_NEW_CUSTOMER_MESSAGE =
   '(O cliente ainda não respondeu. Continue a conversa conforme o objetivo da etapa.)';
@@ -82,7 +85,7 @@ export function contextText(m: ContextMessage): string {
 
 export const routeTool = (name: string) => `route_${name}`;
 
-/** One tool per route plus `route_atendente` (criterion 6). */
+/** One tool per route plus `hand_off` (criterion 6). */
 export function routeTools(step: AiStep): AiToolSpec[] {
   const summary = {
     type: 'string',
@@ -90,7 +93,7 @@ export function routeTools(step: AiStep): AiToolSpec[] {
   };
   const tools: AiToolSpec[] = step.routes.map((r) => {
     const fields = r.fields ?? [];
-    const properties: Record<string, unknown> = { resumo: summary };
+    const properties: Record<string, unknown> = { [SUMMARY_ARG]: summary };
     for (const f of fields) {
       properties[f.name] = { type: 'string', ...(f.about ? { description: f.about } : {}) };
     }
@@ -108,7 +111,7 @@ export function routeTools(step: AiStep): AiToolSpec[] {
     name: ATTENDANT_TOOL,
     description:
       'Transferir para um atendente humano: quando o cliente pedir uma pessoa ou nenhuma outra rota servir.',
-    parameters: { type: 'object', properties: { resumo: summary }, required: [] },
+    parameters: { type: 'object', properties: { [SUMMARY_ARG]: summary }, required: [] },
   });
   return tools;
 }
@@ -154,10 +157,10 @@ export function crmMemoryOf(
   },
 ): CrmMemory {
   return {
-    read: offered.includes('ler_contato'),
-    saveField: offered.includes('salvar_campo'),
-    addTag: offered.includes('adicionar_etiqueta'),
-    suggestTag: offered.includes('sugerir_etiqueta'),
+    read: offered.includes('read_contact'),
+    saveField: offered.includes('save_field'),
+    addTag: offered.includes('add_tag'),
+    suggestTag: offered.includes('suggest_tag'),
     fields: names.fields,
     formats: names.formats ?? [],
     tags: names.tags,
@@ -174,7 +177,7 @@ export function memoryPart(m: CrmMemory | undefined): string | null {
   const lines = ['Memória do cliente:'];
   if (m.read) {
     lines.push(
-      '- Se a resposta depender de um dado do cliente que você ainda não viu nesta conversa (por exemplo, uma preferência que ele pergunta se você lembra), chame ler_contato uma vez antes de responder. Não chame para cumprimentos nem para perguntas que não dependem dele.',
+      '- Se a resposta depender de um dado do cliente que você ainda não viu nesta conversa (por exemplo, uma preferência que ele pergunta se você lembra), chame read_contact uma vez antes de responder. Não chame para cumprimentos nem para perguntas que não dependem dele.',
     );
   }
   if (m.saveField || m.addTag) {
@@ -184,22 +187,22 @@ export function memoryPart(m: CrmMemory | undefined): string | null {
   }
   if (m.saveField && m.fields === null) {
     lines.push(
-      '- Use salvar_campo com o nome de campo que melhor descreva a informação; se ele não existir, a resposta da ferramenta mostra os campos disponíveis.',
+      '- Use save_field com o nome de campo que melhor descreva a informação; se ele não existir, a resposta da ferramenta mostra os campos disponíveis.',
     );
   } else if (m.saveField && m.fields && m.fields.length > 0) {
-    lines.push(`- Campos que você preenche com salvar_campo: ${m.fields.join(', ')}.`);
+    lines.push(`- Campos que você preenche com save_field: ${m.fields.join(', ')}.`);
     for (const f of m.formats) lines.push(`  - ${f}`);
   }
   if (m.addTag && m.tags === null) {
     lines.push(
-      '- Use adicionar_etiqueta com a etiqueta que melhor descreva o cliente; se ela não existir, a resposta da ferramenta mostra as disponíveis.',
+      '- Use add_tag com a etiqueta que melhor descreva o cliente; se ela não existir, a resposta da ferramenta mostra as disponíveis.',
     );
   } else if (m.addTag && m.tags && m.tags.length > 0) {
-    lines.push(`- Etiquetas que você põe com adicionar_etiqueta: ${m.tags.join(', ')}.`);
+    lines.push(`- Etiquetas que você põe com add_tag: ${m.tags.join(', ')}.`);
   }
   if (m.suggestTag) {
     lines.push(
-      '- Se o cliente mostrar uma característica útil para a empresa que nenhuma etiqueta disponível descreve, sugira uma com sugerir_etiqueta, sem comentar com ele. Só a equipe cria etiquetas.',
+      '- Se o cliente mostrar uma característica útil para a empresa que nenhuma etiqueta disponível descreve, sugira uma com suggest_tag, sem comentar com ele. Só a equipe cria etiquetas.',
     );
   }
   lines.push(
@@ -235,7 +238,7 @@ export const DISCRETION_NOTICE = [
   '- Se o cliente perguntar quais dados a empresa tem sobre ele ou pedir para corrigir ou apagar seus dados, não negue nem desconverse: diga que vai encaminhar o pedido para a equipe e passe a conversa para um atendente.',
 ].join('\n');
 export const SKILL_HINT =
-  'Para usar uma skill, chame carregar_skill com o nome dela antes de responder.';
+  'Para usar uma skill, chame load_skill com o nome dela antes de responder.';
 
 /** The prompt parts of skills, actions and the data notice; the agent "Testar" uses them too. */
 export function extrasParts(extras: PromptExtras): string[] {
@@ -328,14 +331,14 @@ function asText(v: unknown, max: number): string | undefined {
   return undefined;
 }
 
-/** True when a tool call names one of the step's routes or `route_atendente` (18-ai-tools 8). */
+/** True when a tool call names one of the step's routes or `hand_off` (18-ai-tools 8). */
 export function isRouteCall(step: AiStep, name: string): boolean {
   return name === ATTENDANT_TOOL || step.routes.some((r) => routeTool(r.name) === name);
 }
 
 /**
  * Reads the model's answer (criterion 7): the first call that names a route or
- * `route_atendente` wins, its text arguments become variables; with no such call, the text is
+ * `hand_off` wins, its text arguments become variables; with no such call, the text is
  * the reply; neither is `null` (criterion 18's empty answer).
  */
 export function readAiAnswer(step: AiStep, answer: AiAnswer): AiChoice | null {
@@ -343,8 +346,8 @@ export function readAiAnswer(step: AiStep, answer: AiAnswer): AiChoice | null {
   for (const call of answer.toolCalls) {
     const name = call.function.name;
     const args = parseArgs(call.function.arguments);
-    const summary = asText(args.resumo, AI_SUMMARY_MAX) ?? null;
-    if (name === ATTENDANT_TOOL) return { kind: 'atendente', text, summary };
+    const summary = asText(args[SUMMARY_ARG], AI_SUMMARY_MAX) ?? null;
+    if (name === ATTENDANT_TOOL) return { kind: 'attendant', text, summary };
     const route = step.routes.find((r) => routeTool(r.name) === name);
     if (!route) continue;
     const vars: Record<string, string> = {};

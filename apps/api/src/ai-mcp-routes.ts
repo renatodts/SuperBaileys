@@ -1,4 +1,5 @@
 import { discoverTools, McpError, type McpTarget, type McpTool } from '@superbaileys/ai';
+import { currentToolIds } from '@superbaileys/bot-engine';
 import {
   type AuditActor,
   type AuthCipher,
@@ -84,7 +85,7 @@ const hiddenBody = z
   .object({
     mcp: z.array(z.string().max(64)).max(200),
     skills: z.array(z.string().max(64)).max(200),
-    tools: z.array(z.string().max(40)).max(20),
+    tools: z.array(z.string().max(40)).max(20).transform(currentToolIds),
   })
   .strict();
 const listQuery = z.object({ companyId: z.string().uuid() });

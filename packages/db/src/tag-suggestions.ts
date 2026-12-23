@@ -1,4 +1,4 @@
-import { foldName, linksIn } from '@superbaileys/bot-engine';
+import { currentArgs, currentToolId, foldName, linksIn } from '@superbaileys/bot-engine';
 import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { Db, Tx } from './client.js';
@@ -462,12 +462,11 @@ function repointState(state: unknown, from: TagView, to: TagView): unknown {
     pending?: { crm?: { tool: string; args: Record<string, string> }[] };
   };
   for (const d of next.pending?.crm ?? []) {
-    if (
-      (d.tool === 'adicionar_etiqueta' || d.tool === 'remover_etiqueta') &&
-      foldName(d.args.etiqueta ?? '') === foldName(from.name)
-    ) {
-      d.args.etiqueta = to.name;
-    }
+    const tool = currentToolId(d.tool);
+    if (tool !== 'add_tag' && tool !== 'remove_tag') continue;
+    // the write keeps the names it was stored with: the worker that stored it may be the one to do it
+    if (foldName(currentArgs(d.args).tag ?? '') !== foldName(from.name)) continue;
+    d.args[Object.hasOwn(d.args, 'tag') ? 'tag' : 'etiqueta'] = to.name;
   }
   return next;
 }

@@ -126,13 +126,13 @@ export function announcesAction(reply: string): boolean {
 /** Tools that change nothing the customer was promised: a reply after them may still announce. */
 const SILENT: ReadonlySet<string> = new Set([
   SKILL_TOOL,
-  'ler_contato',
-  'salvar_campo',
-  'adicionar_etiqueta',
-  'remover_etiqueta',
-  'nota_interna',
-  'sugerir_etiqueta',
-  'data_hora',
+  'read_contact',
+  'save_field',
+  'add_tag',
+  'remove_tag',
+  'internal_note',
+  'suggest_tag',
+  'date_time',
 ]);
 
 /** What a model answers to keep the reply it already wrote. */
@@ -165,8 +165,8 @@ export function botFollowUp(offered: readonly string[]) {
 /** The notice of a builder turn that answered only with text. */
 export const BUILDER_FOLLOW_UP = [
   'Aviso interno, a pessoa não vê: você respondeu só com texto, e texto sozinho não muda o bot.',
-  '- Se a pessoa pediu para criar, ajustar ou corrigir algo e você já sabe o bastante, chame "propor" agora.',
-  '- Se falta uma informação para isso, chame "perguntar" agora.',
+  '- Se a pessoa pediu para criar, ajustar ou corrigir algo e você já sabe o bastante, chame "propose" agora.',
+  '- Se falta uma informação para isso, chame "ask" agora.',
   '- Se ela não pediu mudança nenhuma, responda só OK: ela recebe o texto que você escreveu acima.',
   'Não cite este aviso.',
 ].join('\n');

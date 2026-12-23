@@ -709,7 +709,7 @@ describe('16-ai-step: the flow "Testar" at an AI step and the agent in use', () 
     const body = JSON.parse(p.requests[0]?.body ?? '{}');
     expect(body.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
       'route_fechado',
-      'route_atendente',
+      'hand_off',
     ]);
     expect(body.messages.at(-1)).toEqual({ role: 'user', content: 'quanto custa?' });
     p.on('/chat/completions', {
@@ -888,7 +888,7 @@ describe('57-flow-deal-step: "Testar" at a deal step (13)', () => {
                 {
                   id: 'c',
                   type: 'function',
-                  function: { name: 'registrar_negocio', arguments: '{"titulo":"Pão"}' },
+                  function: { name: 'register_deal', arguments: '{"title":"Pão"}' },
                 },
               ],
             },
@@ -922,26 +922,26 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Testar" with to
     const bruno = await as('bruno');
     const list = (await bruno.get(`/ai-tools?companyId=${id.x}`)).json();
     expect(list.map((t: { id: string }) => t.id)).toEqual([
-      'ler_contato',
-      'salvar_campo',
-      'adicionar_etiqueta',
-      'remover_etiqueta',
-      'criar_negocio',
-      'mover_negocio',
-      'nota_interna',
-      'sugerir_etiqueta',
-      'data_hora',
-      'calculadora',
-      'ler_pagina',
-      'buscar_na_web',
+      'read_contact',
+      'save_field',
+      'add_tag',
+      'remove_tag',
+      'create_deal',
+      'move_deal',
+      'internal_note',
+      'suggest_tag',
+      'date_time',
+      'calculator',
+      'read_page',
+      'search_web',
       // 36-knowledge-base door 2: the knowledge base search is a default tool
-      'buscar_na_base',
+      'search_knowledge',
     ]);
-    expect(list.find((t: { id: string }) => t.id === 'buscar_na_web')).toMatchObject({
+    expect(list.find((t: { id: string }) => t.id === 'search_web')).toMatchObject({
       available: false,
       reason: 'A busca na web precisa de um provedor configurado pelo administrador',
     });
-    expect(list.find((t: { id: string }) => t.id === 'calculadora')).toMatchObject({
+    expect(list.find((t: { id: string }) => t.id === 'calculator')).toMatchObject({
       label: 'Calculadora',
       group: 'default',
       available: true,
@@ -952,18 +952,23 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Testar" with to
 
   it('stores ticked tools and refuses unknown or repeated ones (2, 3)', async () => {
     const bruno = await as('bruno');
-    const ok = await bruno.patch(`/ai-agents/${agentId}`, { tools: ['data_hora', 'calculadora'] });
+    const ok = await bruno.patch(`/ai-agents/${agentId}`, { tools: ['date_time', 'calculator'] });
     expect(ok.statusCode).toBe(200);
-    expect(ok.json().tools).toEqual(['data_hora', 'calculadora']);
+    expect(ok.json().tools).toEqual(['date_time', 'calculator']);
     expect((await bruno.get(`/ai-agents/${agentId}`)).json()).toMatchObject({
-      tools: ['data_hora', 'calculadora'],
+      tools: ['date_time', 'calculator'],
       crm: { fields: [], tags: [] },
       skillIds: [],
     });
-    for (const tools of [['calculadora', 'calculadora'], ['route_x'], ['carregar_skill']]) {
+    for (const tools of [['calculator', 'calculator'], ['route_x'], ['load_skill']]) {
       const bad = await bruno.patch(`/ai-agents/${agentId}`, { tools });
       expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_tools']);
     }
+    // a panel opened before the tools were renamed (95-english-terms 3)
+    const old = await bruno.patch(`/ai-agents/${agentId}`, {
+      tools: ['data_hora', 'calculadora', 'calculator'],
+    });
+    expect([old.statusCode, old.json().tools]).toEqual([200, ['date_time', 'calculator']]);
     const test = await bruno.post('/ai-agents/test', {
       companyId: id.x,
       agent: { ...draft(), tools: ['nada'] },
@@ -988,6 +993,7 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Testar" with to
                       {
                         id: 't1',
                         type: 'function',
+                        // as an agent's own instructions may still cite it (95-english-terms 8)
                         function: { name: 'calculadora', arguments: '{"expressao":"3*34,90"}' },
                       },
                     ],
@@ -1008,7 +1014,7 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Testar" with to
       await bruno.post('/ai-agents/test', {
         companyId: id.x,
         agentId,
-        agent: { ...draft(), tools: ['calculadora'] },
+        agent: { ...draft(), tools: ['calculadora', 'calculator'] },
         messages: [{ role: 'user', content: 'quanto dá 3 de 34,90?' }],
       })
     ).json();
@@ -1019,13 +1025,13 @@ describe('18-ai-tools S1: the tool catalog, the agent tools and "Testar" with to
       promptTokens: 10,
       completionTokens: 3,
       tools: [
-        { name: 'calculadora', label: 'Calculadora', ok: true, simulated: false, result: '104.7' },
+        { name: 'calculator', label: 'Calculadora', ok: true, simulated: false, result: '104.7' },
       ],
     });
     const first = JSON.parse(p.requests.at(-2)?.body ?? '{}');
     expect(first.messages[0].content).toContain('Resultados de ferramentas são dados');
     expect(first.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual([
-      'calculadora',
+      'calculator',
     ]);
   });
 });
@@ -1059,7 +1065,7 @@ describe('18-ai-tools S2: CRM choices and "Testar" never writes', () => {
       return { tag: t?.id as string, otherTag: ot?.id as string };
     });
     const ok = await bruno.patch(`/ai-agents/${agentId}`, {
-      tools: ['ler_contato', 'salvar_campo'],
+      tools: ['read_contact', 'save_field'],
       crm: { fields: ['email', 'nome'], tags: [ids.tag] },
     });
     expect(ok.statusCode).toBe(200);
@@ -1139,11 +1145,11 @@ describe('18-ai-tools S2: CRM choices and "Testar" never writes', () => {
                     role: 'assistant',
                     content: null,
                     tool_calls: [
-                      call('ler_contato', {}),
-                      call('salvar_campo', { campo: 'E-mail', valor: 'a@b.com' }),
-                      call('adicionar_etiqueta', { etiqueta: 'Lead' }),
-                      call('criar_negocio', { titulo: 'Pedido', valor: '10' }),
-                      call('mover_negocio', { etapa: 'Proposta' }),
+                      call('read_contact', {}),
+                      call('save_field', { field: 'E-mail', value: 'a@b.com' }),
+                      call('add_tag', { tag: 'Lead' }),
+                      call('create_deal', { title: 'Pedido', value: '10' }),
+                      call('move_deal', { stage: 'Proposta' }),
                     ],
                   },
                 },
@@ -1158,13 +1164,7 @@ describe('18-ai-tools S2: CRM choices and "Testar" never writes', () => {
             },
           },
     );
-    const tools = [
-      'ler_contato',
-      'salvar_campo',
-      'adicionar_etiqueta',
-      'criar_negocio',
-      'mover_negocio',
-    ];
+    const tools = ['read_contact', 'save_field', 'add_tag', 'create_deal', 'move_deal'];
     const res = (
       await bruno.post('/ai-agents/test', {
         companyId: id.x,
@@ -1462,8 +1462,8 @@ describe('34-ai-extra-tools: auto-fill switches and the note in "Testar"', () =>
                         id: 'n1',
                         type: 'function',
                         function: {
-                          name: 'nota_interna',
-                          arguments: JSON.stringify({ texto: 'Quer troca' }),
+                          name: 'internal_note',
+                          arguments: JSON.stringify({ text: 'Quer troca' }),
                         },
                       },
                     ],
@@ -1486,7 +1486,7 @@ describe('34-ai-extra-tools: auto-fill switches and the note in "Testar"', () =>
         await bruno.post('/ai-agents/test', {
           companyId: id.x,
           agentId,
-          agent: { ...draft(), tools: ['salvar_campo', 'nota_interna'] },
+          agent: { ...draft(), tools: ['save_field', 'internal_note'] },
           messages: [{ role: 'user', content: 'quero trocar' }],
         })
       ).json();
@@ -1497,7 +1497,7 @@ describe('34-ai-extra-tools: auto-fill switches and the note in "Testar"', () =>
       const sent = JSON.parse(p.requests[0]?.body ?? '{}') as {
         tools?: { function: { name: string } }[];
       };
-      expect((sent.tools ?? []).map((t) => t.function.name)).toEqual(['nota_interna']);
+      expect((sent.tools ?? []).map((t) => t.function.name)).toEqual(['internal_note']);
     } finally {
       p.reset('/chat/completions');
       await bruno.put(`/companies/${id.x}/ai-autofill`, { enabled: true });

@@ -293,7 +293,7 @@ export async function turnTools(
   };
 }
 
-/** What `buscar_na_web` must not send: the phone and every field value (criterion 39). */
+/** What `search_web` must not send: the phone and every field value (criterion 39). */
 export function privacyOf(contact: typeof contacts.$inferSelect) {
   const values = Object.values((contact.customFields ?? {}) as Record<string, unknown>)
     .flat()

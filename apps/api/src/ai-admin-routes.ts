@@ -1,5 +1,5 @@
 import { SEARCH_CODE_TEXT, searchWeb, type WebOptions } from '@superbaileys/ai';
-import { takeInstanceSearch } from '@superbaileys/bot-engine';
+import { currentToolIds, takeInstanceSearch } from '@superbaileys/bot-engine';
 import {
   type AuditActor,
   type AuthCipher,
@@ -42,7 +42,7 @@ export const SEARCH_TESTS_PER_MINUTE = 10;
 
 const settingsPatch = z
   .object({
-    disabledTools: z.array(z.string().max(40)).max(20).optional(),
+    disabledTools: z.array(z.string().max(40)).max(20).transform(currentToolIds).optional(),
     search: z
       .object({
         provider: z.enum(['none', 'tavily', 'searxng']),

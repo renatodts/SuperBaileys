@@ -7,7 +7,7 @@ import { InboxError } from './inbox.js';
 import { companies, kbChunks, kbDocuments, users } from './schema.js';
 
 // Knowledge base of AI agents (36-knowledge-base, AD-053): a company's documents, split into
-// passages searched by the `buscar_na_base` tool with Postgres full-text search. Every rule that
+// passages searched by the `search_knowledge` tool with Postgres full-text search. Every rule that
 // changes what a user or the model sees (cleaning, limits, chunking, the search form of a text,
 // ranking, the result text) lives here, where the db tests reach it.
 
@@ -580,7 +580,7 @@ export async function knowledgeTitles(tx: Tx, companyId: string): Promise<string
 }
 
 /**
- * `buscar_na_base` (criteria 9, 12): the company's 5 best passages for the query, as the model
+ * `search_knowledge` (criteria 9, 12): the company's 5 best passages for the query, as the model
  * reads them. Read only; the query is never stored or logged.
  */
 export async function searchKnowledge(tx: Tx, companyId: string, query: string): Promise<string> {

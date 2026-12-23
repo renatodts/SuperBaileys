@@ -28,7 +28,7 @@ import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
 // 36-knowledge-base S1-S3 rules against Postgres with RLS: cleaning, limits, chunks, the search
-// form, ranking and the result text of `buscar_na_base`.
+// form, ranking and the result text of `search_knowledge`.
 
 let tdb: TestDatabase;
 let owner: DbHandle;
@@ -355,7 +355,7 @@ describe('limits (criterion 4)', () => {
   });
 });
 
-describe('buscar_na_base (criteria 8-13)', () => {
+describe('search_knowledge (criteria 8-13)', () => {
   it('finds a singular document with a plural query, accented or not', async () => {
     await addText('Promoção de Natal', 'Nesta promoção todos os produtos têm 20% de desconto.');
     await addText('Pagamento', 'Aceitamos pagamento no cartão e no Pix.');
@@ -389,8 +389,8 @@ describe('buscar_na_base (criteria 8-13)', () => {
   });
 
   it('is offered only when ticked and the company has documents, naming titles', async () => {
-    const x = await inX((tx) => toolSetup(tx, id.x, ['buscar_na_base'], []));
-    expect(x.offered).toEqual(['buscar_na_base']);
+    const x = await inX((tx) => toolSetup(tx, id.x, ['search_knowledge'], []));
+    expect(x.offered).toEqual(['search_knowledge']);
     expect(x.specs[0]?.description).toContain('Documentos: Catálogo 2027, Entrega, Garantia 0');
     const titles = await inX((tx) => knowledgeTitles(tx, id.x));
     expect(titles.length).toBeLessThanOrEqual(20);
@@ -402,8 +402,8 @@ describe('buscar_na_base (criteria 8-13)', () => {
       return co?.id as string;
     });
     const empty = await withTenant(app.db, { agencyId: id.agency, companyIds: [emptyCo] }, (tx) =>
-      toolSetup(tx, emptyCo, ['buscar_na_base', 'data_hora'], []),
+      toolSetup(tx, emptyCo, ['search_knowledge', 'date_time'], []),
     );
-    expect(empty.offered).toEqual(['data_hora']);
+    expect(empty.offered).toEqual(['date_time']);
   });
 });

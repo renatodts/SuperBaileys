@@ -170,7 +170,7 @@ test('a "Chat com IA" step answers in "Testar" and calls a route', async ({ page
   await noSideScroll(page);
 
   // the route was offered as a tool, beside the built-in "atendente" one
-  expect(seenTools.at(-1)).toEqual(expect.arrayContaining(['route_pedido', 'route_atendente']));
+  expect(seenTools.at(-1)).toEqual(expect.arrayContaining(['route_pedido', 'hand_off']));
 
   // the AI agent in use cannot be deleted (409 agent_in_use)
   const del = await page.request.delete(`/api/ai-agents/${ai.id}`, { headers: CSRF });

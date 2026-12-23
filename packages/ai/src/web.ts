@@ -132,7 +132,7 @@ export function htmlToText(html: string): { title: string; text: string } {
 
 const cut = clip;
 
-/** `ler_pagina` (criteria 26, 27): GET, 3 redirects each checked again, 10 s, 1 MB. */
+/** `read_page` (criteria 26, 27): GET, 3 redirects each checked again, 10 s, 1 MB. */
 export async function readPage(
   raw: string,
   o: WebOptions,
@@ -259,7 +259,7 @@ export function normalizeSearxngUrl(raw: string, privateHosts: readonly string[]
   return normalizeBaseUrl(raw, privateHosts);
 }
 
-/** `buscar_na_web` (criteria 31, 33); errors are codes only, never the provider's text. */
+/** `search_web` (criteria 31, 33); errors are codes only, never the provider's text. */
 export async function searchWeb(
   p: SearchProvider,
   query: string,

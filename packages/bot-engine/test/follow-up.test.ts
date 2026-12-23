@@ -77,21 +77,21 @@ describe('the bot follow-up (criteria 4, 5)', () => {
   const says = (text: string, toolCalls: unknown[] = []) => ({ text, toolCalls });
 
   it('asks only while nothing but silent tools ran', () => {
-    const ask = botFollowUp(['calculadora']);
+    const ask = botFollowUp(['calculator']);
     const said = says('Vou verificar, um momento.');
     expect(ask(said, [])).toContain('MANTER');
-    expect(ask(said, [{ name: 'salvar_campo' }, { name: 'carregar_skill' }])).not.toBeNull();
-    expect(ask(said, [{ name: 'sugerir_etiqueta' }])).not.toBeNull();
-    expect(ask(said, [{ name: 'criar_negocio' }])).toBeNull();
+    expect(ask(said, [{ name: 'save_field' }, { name: 'load_skill' }])).not.toBeNull();
+    expect(ask(said, [{ name: 'suggest_tag' }])).not.toBeNull();
+    expect(ask(said, [{ name: 'create_deal' }])).toBeNull();
     expect(ask(said, [{ name: 'mcp_loja_reservar' }])).toBeNull();
     expect(ask(says('Custa R$ 10.'), [])).toBeNull();
   });
 
   it('names the attendant only where it is offered, and forbids inventing', () => {
     const said = says('Vou chamar alguém da equipe.');
-    expect(botFollowUp(['route_atendente'])(said, [])).toContain('route_atendente');
-    const without = botFollowUp(['calculadora'])(said, []);
-    expect(without).not.toContain('route_atendente');
+    expect(botFollowUp(['hand_off'])(said, [])).toContain('hand_off');
+    const without = botFollowUp(['calculator'])(said, []);
+    expect(without).not.toContain('hand_off');
     expect(without).toContain('Não invente');
   });
 
@@ -126,8 +126,8 @@ describe('the bot follow-up (criteria 4, 5)', () => {
   it('after a real tool ran the held text is stale and never goes out', () => {
     const held = says('Vou criar seu pedido.');
     const loop = { answer: says('MANTER'), held, heldAt: 1 };
-    const field = { name: 'salvar_campo' };
-    expect(settleFollowUp({ ...loop, tools: [field, { name: 'criar_negocio' }] }).text).toBe('');
+    const field = { name: 'save_field' };
+    expect(settleFollowUp({ ...loop, tools: [field, { name: 'create_deal' }] }).text).toBe('');
     expect(settleFollowUp({ ...loop, tools: [field, field] })).toBe(held);
   });
 

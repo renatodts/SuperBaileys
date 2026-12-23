@@ -215,18 +215,18 @@ beforeEach(async () => {
 });
 
 async function turnWith(proposal: object) {
-  script(tool('propor', proposal));
+  script(tool('propose', proposal));
   return turn();
 }
 
 const proposal = {
-  resumo: 'Um bot que vende velas.',
-  agentes: [{ alvo: 'novo:v', nome: 'Vendedora', instrucoes: 'Venda velas.' }],
-  fluxos: [
+  summary: 'Um bot que vende velas.',
+  agents: [{ target: 'new:v', name: 'Vendedora', instructions: 'Venda velas.' }],
+  flows: [
     {
-      alvo: 'novo:b',
-      nome: 'Velas',
-      passos: [{ id: 'ia', type: 'ai', agentId: 'novo:v', goal: 'Vender', routes: [] }],
+      target: 'new:b',
+      name: 'Velas',
+      steps: [{ id: 'ia', type: 'ai', agentId: 'new:v', goal: 'Vender', routes: [] }],
     },
   ],
 };
@@ -278,12 +278,12 @@ describe('access and models (criteria 2, 3)', () => {
 
 describe('a turn', () => {
   it('asks with choices; the request holds the catalog and no secret (criteria 6, 10)', async () => {
-    script(tool('perguntar', { pergunta: 'Qual tom?', opcoes: ['Formal', 'Amigável'] }));
+    script(tool('ask', { question: 'Qual tom?', options: ['Formal', 'Amigável'] }));
     const r = await turn();
     expect(r).toMatchObject({ reply: 'Qual tom?', choices: ['Formal', 'Amigável'], preview: null });
     const [b] = bodies();
     expect(b?.max_tokens).toBe(8000);
-    expect(b?.tools.map((t) => t.function.name)).toEqual(['ver_item', 'perguntar', 'propor']);
+    expect(b?.tools.map((t) => t.function.name)).toEqual(['view_item', 'ask', 'propose']);
     expect(b?.messages[0]?.content).toContain('Catálogo da empresa "Padaria"');
     expect(p.requests[0]?.body).not.toContain(KEY);
     expect(p.requests[0]?.body).not.toContain('Oficina');
@@ -291,8 +291,8 @@ describe('a turn', () => {
 
   it('fixes a refused proposal in the same turn, stores nothing, writes usage (4, 9)', async () => {
     const broken = structuredClone(proposal);
-    (broken.fluxos[0]?.passos[0] as Record<string, unknown>).noDecision = 'sumiu';
-    script(tool('propor', broken), tool('propor', proposal));
+    (broken.flows[0]?.steps[0] as Record<string, unknown>).noDecision = 'sumiu';
+    script(tool('propose', broken), tool('propose', proposal));
     const r = await turn();
     expect(r.reply).toBe('Um bot que vende velas.');
     expect(r.preview.items.map((i: { name: string }) => i.name)).toEqual(['Vendedora', 'Velas']);
@@ -310,10 +310,10 @@ describe('a turn', () => {
   });
 
   it('gives up with the previous draft when nothing valid comes (criterion 9)', async () => {
-    script(tool('propor', proposal));
+    script(tool('propose', proposal));
     const { draft } = await turn();
-    const broken = { resumo: 'x', fluxos: [{ alvo: 'novo:b', inicio: 'nada' }] };
-    script(tool('propor', broken), says('Pronto!'));
+    const broken = { summary: 'x', flows: [{ target: 'new:b', start: 'nada' }] };
+    script(tool('propose', broken), says('Pronto!'));
     const r = await turn({ draft });
     expect(r.reply).toContain('Não consegui montar uma proposta válida.');
     expect(r.draft).toEqual(draft);
@@ -321,7 +321,7 @@ describe('a turn', () => {
 
   it('never claims a proposal that was refused before it was kept (criterion 9)', async () => {
     script(
-      tool('propor', { resumo: 'x', fluxos: [{ alvo: 'F9', nome: 'Y' }] }),
+      tool('propose', { summary: 'x', flows: [{ target: 'F9', name: 'Y' }] }),
       says('Pronto, clique em Aplicar.'),
     );
     const r = await turn();
@@ -329,14 +329,14 @@ describe('a turn', () => {
     expect(r.preview).toBeNull();
   });
 
-  it('keeps every `propor` of one answer', async () => {
+  it('keeps every `propose` of one answer', async () => {
     const two = [
-      { resumo: 'a', agentes: proposal.agentes },
-      { resumo: 'b', fluxos: proposal.fluxos },
+      { summary: 'a', agents: proposal.agents },
+      { summary: 'b', flows: proposal.flows },
     ].map((args, i) => ({
       id: `call0000${i}`,
       type: 'function',
-      function: { name: 'propor', arguments: JSON.stringify(args) },
+      function: { name: 'propose', arguments: JSON.stringify(args) },
     }));
     script({
       json: {
@@ -357,8 +357,8 @@ describe('a turn', () => {
 
   it('builds in parts with `continua`', async () => {
     script(
-      tool('propor', { resumo: 'x', agentes: proposal.agentes, continua: true }),
-      tool('propor', { resumo: 'Pronto.', fluxos: proposal.fluxos }),
+      tool('propose', { summary: 'x', agents: proposal.agents, more: true }),
+      tool('propose', { summary: 'Pronto.', flows: proposal.flows }),
     );
     const r = await turn();
     expect(r.draft.items).toHaveLength(2);
@@ -366,7 +366,7 @@ describe('a turn', () => {
   });
 
   it('stops at the call limit with its own code, and passes a provider failure on', async () => {
-    script(tool('ver_item', { alvo: 'F9' }));
+    script(tool('view_item', { target: 'F9' }));
     expect((await turn()).error).toEqual({ code: 'builder_limit' });
     expect(bodies()).toHaveLength(10);
     p.on('/chat/completions', { status: 401, json: { error: { message: 'bad key' } } });
@@ -374,13 +374,13 @@ describe('a turn', () => {
   }, 20_000);
 
   it('proposes in the same turn after only announcing it (55: 3)', async () => {
-    script(says('Vou montar o bot.'), tool('propor', proposal));
+    script(says('Vou montar o bot.'), tool('propose', proposal));
     const r = await turn();
-    expect(r).toMatchObject({ reply: proposal.resumo });
+    expect(r).toMatchObject({ reply: proposal.summary });
     expect(r.preview).not.toBeNull();
     expect(bodies()).toHaveLength(2);
-    expect(bodies()[1]?.messages.at(-1)?.content).toContain('"propor"');
-    script(says('Vou montar o bot.'), tool('perguntar', { pergunta: 'Qual?', opcoes: ['A', 'B'] }));
+    expect(bodies()[1]?.messages.at(-1)?.content).toContain('"propose"');
+    script(says('Vou montar o bot.'), tool('ask', { question: 'Qual?', options: ['A', 'B'] }));
     expect(await turn()).toMatchObject({ reply: 'Qual?', choices: ['A', 'B'] });
   });
 
@@ -390,9 +390,9 @@ describe('a turn', () => {
       [says('OK')],
       [says('Outra resposta')],
       [{ json: {}, status: 500 }],
-      [tool('ver_item', { alvo: 'F9' }), says('OK')],
-      [tool('ver_item', { alvo: 'F9' }), { json: {}, status: 500 }],
-      [tool('propor', { resumo: 'x', fluxos: [{ alvo: 'F9' }] }), says('OK')],
+      [tool('view_item', { target: 'F9' }), says('OK')],
+      [tool('view_item', { target: 'F9' }), { json: {}, status: 500 }],
+      [tool('propose', { summary: 'x', flows: [{ target: 'F9' }] }), says('OK')],
     ]) {
       await redis.del(`builder:rate:${id.x}`);
       script(says(hi), ...next);
@@ -407,7 +407,7 @@ describe('a turn', () => {
     expect((await turn()).reply).toBe('Ainda falta saber o horário.');
     script(
       says('Vou montar o bot.'),
-      tool('propor', { fluxos: [{ alvo: 'F9' }] }),
+      tool('propose', { flows: [{ target: 'F9' }] }),
       says('Pronto!'),
     );
     expect((await turn()).reply).toContain('Não consegui montar uma proposta válida.');
@@ -425,10 +425,10 @@ describe('a turn', () => {
 
   it('keeps the parts sent after the follow-up and never closed (55: 3)', async () => {
     await redis.del(`builder:rate:${id.x}`);
-    script(says('Oi!'), tool('propor', { ...proposal, continua: true }), says('OK'));
+    script(says('Oi!'), tool('propose', { ...proposal, more: true }), says('OK'));
     const r = await turn();
     expect(r.draft.items).toHaveLength(2);
-    expect(r.reply).toBe(proposal.resumo);
+    expect(r.reply).toBe(proposal.summary);
   });
 
   it('is only for the person who started it, and is lost when nobody renews it (5)', async () => {
@@ -481,7 +481,7 @@ describe('limits (criterion 4)', () => {
     );
     // one more call of 110 tokens reaches 30%
     await set(Math.ceil((used + 100) / 0.3));
-    script(tool('ver_item', { alvo: 'F9' }));
+    script(tool('view_item', { target: 'F9' }));
     expect((await turn()).error).toEqual({ code: 'builder_budget' });
     expect(bodies()).toHaveLength(1);
     expect(await send()).toMatchObject({ status: 429, body: { error: 'builder_budget' } });
@@ -493,7 +493,7 @@ describe('limits (criterion 4)', () => {
 
 describe('apply and undo (criteria 16-23)', () => {
   it('stores the reviewed draft once, then takes it back', async () => {
-    script(tool('propor', proposal));
+    script(tool('propose', proposal));
     const { draft } = await turn();
     const applied = await call('mara', 'POST', '/bot-builder/apply', { companyId: id.x, draft });
     expect(applied.status).toBe(200);
@@ -514,14 +514,14 @@ describe('apply and undo (criteria 16-23)', () => {
     const key = 'flow:reads:deal-data';
     const say = () => redis.set(key, '1', 'EX', 90);
     const seven = { closeOn: { from: 'days', days: 7 } };
-    const withDeal = (alvo: string, deal: object) => ({
-      resumo: 'Negócio.',
-      fluxos: [
+    const withDeal = (target: string, deal: object) => ({
+      summary: 'Negócio.',
+      flows: [
         {
-          alvo,
-          nome: 'Prazo',
-          inicio: 'd',
-          passos: [
+          target,
+          name: 'Prazo',
+          start: 'd',
+          steps: [
             { id: 'd', type: 'deal', title: 'Pedido', next: 'fim', ...deal },
             { id: 'fim', type: 'end' },
           ],
@@ -532,7 +532,7 @@ describe('apply and undo (criteria 16-23)', () => {
       call('mara', 'POST', '/bot-builder/apply', { companyId: id.x, draft });
     const flows = async () =>
       (await call('mara', 'GET', `/bot-agents?companyId=${id.x}`)).body.items.length;
-    script(tool('propor', withDeal('novo:p', seven)));
+    script(tool('propose', withDeal('new:p', seven)));
     const { draft } = await turn();
     const before = await flows();
     try {
@@ -557,7 +557,7 @@ describe('apply and undo (criteria 16-23)', () => {
   });
 
   it('refuses a draft that tries to switch a bot on', async () => {
-    script(tool('propor', proposal));
+    script(tool('propose', proposal));
     const { draft } = await turn();
     draft.items.find((i: { kind: string }) => i.kind === 'flow').patch.active = true;
     expect(

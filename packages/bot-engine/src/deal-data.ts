@@ -2,7 +2,7 @@
 // door 3): one shape for the fill of the "Negócio" step and the AI's two deal tools.
 
 /** A deal field's argument is this and its key. */
-export const FIELD_ARG = 'campo_';
+export const FIELD_ARG = 'field_';
 /** People told to the model. */
 const PEOPLE_MAX = 100;
 /** Longer than any field takes, so a value too long is refused and never cut. */
@@ -24,13 +24,13 @@ export function dealDataProps(s: DealDataSpec): Record<string, unknown> {
     out[key] = { type: 'string', description: hint ? `${base} ${hint}` : base, ...more };
   };
   if (s.owner && s.owner.names.length > 0) {
-    add('responsavel', 'Pessoa da equipe responsável pelo negócio.', s.owner.about, {
+    add('owner', 'Pessoa da equipe responsável pelo negócio.', s.owner.about, {
       enum: s.owner.names.slice(0, PEOPLE_MAX),
     });
   }
   if (s.closeOn) {
     add(
-      'previsao',
+      'close_on',
       `Data prevista de fechamento, AAAA-MM-DD, de hoje em diante. Hoje é ${s.closeOn.today}.`,
       s.closeOn.about,
     );

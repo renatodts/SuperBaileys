@@ -174,34 +174,34 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
     const system = builderPrompt(view, t.focus, valid, notes);
     let question: { text: string; choices: string[] } | null = null;
     let proposed = false;
-    /** The last `propor` was refused: the model's own words may claim a proposal there is not. */
+    /** The last `propose` was refused: the model's own words may claim a proposal there is not. */
     let refused = false;
-    /** At the follow-up, a `propor` was already refused or waiting for its other parts. */
+    /** At the follow-up, a `propose` was already refused or waiting for its other parts. */
     let unfinished = false;
 
     const execute = async (call: {
       function: { name: string; arguments: string };
     }): Promise<ToolRun> => {
       const { name, arguments: args } = call.function;
-      if (name === 'ver_item') {
-        let alvo = '';
+      if (name === 'view_item') {
+        let target = '';
         try {
-          alvo = String((JSON.parse(args) as { alvo?: unknown }).alvo ?? '');
+          target = String((JSON.parse(args) as { target?: unknown }).target ?? '');
         } catch {
           // answered below as an unknown item
         }
-        const text = itemForModel(view, working, alvo);
+        const text = itemForModel(view, working, target);
         return text === null
           ? { ok: false, content: 'erro: item não existe no catálogo' }
           : { ok: true, content: text };
       }
-      if (name === 'perguntar') {
+      if (name === 'ask') {
         question = readQuestion(args);
         return question
           ? { ok: true, content: 'ok', stopLast: true }
-          : { ok: false, content: 'erro: envie "pergunta" e de 2 a 6 "opcoes"' };
+          : { ok: false, content: 'erro: envie "question" e de 2 a 6 "options"' };
       }
-      if (name !== 'propor') return { ok: false, content: 'erro: ferramenta desconhecida' };
+      if (name !== 'propose') return { ok: false, content: 'erro: ferramenta desconhecida' };
       const merged = mergeProposal(view, working, args, { newId: randomUUID, pair });
       refused = !merged.ok;
       if (!merged.ok) {
@@ -211,13 +211,13 @@ export function registerBuilderRoutes(app: FastifyInstance, c: AiRouteContext): 
         };
       }
       working = merged.draft;
-      if (merged.more) return { ok: true, content: 'guardado; envie o restante com "propor"' };
+      if (merged.more) return { ok: true, content: 'guardado; envie o restante com "propose"' };
       const refusal = await trial(working);
       if (refusal) {
         refused = true;
         return {
           ok: false,
-          content: `erro: guardei o envio, mas a proposta não pode ser aplicada assim: ${refusal}. Corrija só isso com outro "propor".`,
+          content: `erro: guardei o envio, mas a proposta não pode ser aplicada assim: ${refusal}. Corrija só isso com outro "propose".`,
         };
       }
       valid = working;

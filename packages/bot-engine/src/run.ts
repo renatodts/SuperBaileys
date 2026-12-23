@@ -44,7 +44,7 @@ export interface RunState {
   aiQueued?: number;
   /** Committed tool writes of the run, shown to later AI turns (18-ai-tools criterion 17a). */
   aiActions?: string[];
-  /** URLs the run's searches returned, readable by `ler_pagina` (18-ai-tools criterion 26a). */
+  /** URLs the run's searches returned, readable by `read_page` (18-ai-tools criterion 26a). */
   aiUrls?: string[];
   /** MCP write calls of the run, never repeated with the same key (35-mcp-servers criterion 16a). */
   aiMcp?: {
@@ -514,7 +514,7 @@ export type AiChoice =
       vars: Record<string, string>;
       summary: string | null;
     }
-  | { kind: 'atendente'; text: string; summary: string | null }
+  | { kind: 'attendant'; text: string; summary: string | null }
   | { kind: 'no_decision' };
 
 /**
@@ -547,7 +547,7 @@ export function aiTurn(
       out.texts.push(choice.text);
       ai.turns += 1;
       return out;
-    case 'atendente':
+    case 'attendant':
       if (choice.text) out.texts.push(choice.text);
       summarise(choice.summary);
       out.end = { reason: 'handoff', resolve: false };
