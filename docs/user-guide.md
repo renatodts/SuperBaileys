@@ -162,16 +162,16 @@ or PNG, as a photo) on the next press.
 
 **Settings** has a menu of categories at the side; on a phone, the button at the top opens it.
 
-| Category         | What is in it                                                    | Who sees it                   |
-| ---------------- | ---------------------------------------------------------------- | ----------------------------- |
-| My profile       | name, language, read receipts, bot after resolving, signature, password                              | everybody, also by their name |
-| People           | the team and the invitations                                     | masters and workspace admins  |
-| Service          | queues and quick replies                                         | masters and workspace admins  |
-| Sales            | pipelines, deal fields and the online store                      | masters and workspace admins  |
-| Brand and domain | the look of the panel and its own address                        | masters and workspace admins  |
-| Privacy          | requests about personal data, how long to keep it, who gets it   | masters and workspace admins  |
-| Organization     | workspaces, masters and the audit log                            | masters; the super-admin too  |
-| Platform         | accounts, AI, the audit log, the operation mode and the currency | the super-admin               |
+| Category         | What is in it                                                           | Who sees it                   |
+| ---------------- | ----------------------------------------------------------------------- | ----------------------------- |
+| My profile       | name, language, read receipts, bot after resolving, signature, password | everybody, also by their name |
+| People           | the team and the invitations                                            | masters and workspace admins  |
+| Service          | queues and quick replies                                                | masters and workspace admins  |
+| Sales            | pipelines, deal fields and the online store                             | masters and workspace admins  |
+| Brand and domain | the look of the panel and its own address                               | masters and workspace admins  |
+| Privacy          | requests about personal data, how long to keep it, who gets it          | masters and workspace admins  |
+| Organization     | workspaces, masters and the audit log                                   | masters; the super-admin too  |
+| Platform         | accounts, AI, the audit log, the operation mode and the currency        | the super-admin               |
 
 The super-admin says in **Platform → General** how the installation is used: Personal or Workspaces. An installation that already
 uses Multiple organizations sees that one too. In the Workspaces mode the Organization category is called **Workspaces**. In Personal it is
