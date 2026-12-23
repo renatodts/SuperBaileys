@@ -2,7 +2,14 @@
 
 import { Card, ChipsInput, Skeleton, Switch } from '@superbaileys/ui';
 import { useEffect, useState } from 'react';
-import { CRM_TOOL_IDS, forceTool, pickedChips, type ToolItem, toolState } from '../../../../lib/ai';
+import {
+  AUTOFILL_TOOL_IDS,
+  CRM_TOOL_IDS,
+  forceTool,
+  pickedChips,
+  type ToolItem,
+  toolState,
+} from '../../../../lib/ai';
 import { api } from '../../../../lib/client';
 import type { FieldDef, TagDef } from '../../../../lib/crm';
 import type { McpPick } from '../../../../lib/mcp';
@@ -63,6 +70,7 @@ export function AgentTools({
   const [dealFields, setDealFields] = useState<FieldDef[]>([]);
   const [tags, setTags] = useState<TagDef[]>([]);
   const [skills, setSkills] = useState<SkillList>({ skills: [], global: [] });
+  const [autofill, setAutofill] = useState(true);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     Promise.all([
@@ -71,8 +79,10 @@ export function AgentTools({
       api<TagDef[]>(`/tags?companyId=${companyId}`).catch(() => [] as TagDef[]),
       api<SkillList>(`/ai-skills?companyId=${companyId}`).catch(() => ({ skills: [], global: [] })),
       api<FieldDef[]>(`/deal-fields?companyId=${companyId}`).catch(() => [] as FieldDef[]),
+      api<{ enabled: boolean }>(`/companies/${companyId}/ai-autofill`).catch(() => null),
     ])
-      .then(([c, f, t, s, d]) => {
+      .then(([c, f, t, s, d, a]) => {
+        setAutofill(a?.enabled ?? true);
         setDealFields(d);
         setCatalog(c);
         setFields(f);
@@ -143,6 +153,11 @@ export function AgentTools({
         {groups.map((g) => (
           <fieldset key={g.id} className="tool-group">
             <legend>{g.title}</legend>
+            {g.id === 'crm' && !autofill && AUTOFILL_TOOL_IDS.some((t) => ticks.has(t)) && (
+              <p className="tool-notice">
+                {tr('ai.offByAutofill')} <a href="/bots/ai?settings">{tr('ai.openSettings')}</a>
+              </p>
+            )}
             <div className="tool-list">
               {catalog
                 .filter((t) => t.group === g.id)
@@ -152,6 +167,7 @@ export function AgentTools({
                     tool={t}
                     state={toolState(value, t)}
                     isMaster={isMaster}
+                    companyOff={!autofill && AUTOFILL_TOOL_IDS.includes(t.id)}
                     onForce={(on) => onChange({ ...value, ...forceTool(value, t.id, on) })}
                   />
                 ))}
@@ -177,6 +193,9 @@ export function AgentTools({
                 })
               }
             />
+            {value.crm.fields.length === 0 && (
+              <p className="tool-origin warn">{tr('ai.noFieldPicked')}</p>
+            )}
           </div>
         )}
         {usesTags && (
@@ -185,19 +204,24 @@ export function AgentTools({
             {tags.length === 0 ? (
               <p className="muted">{tr('ai.theCompanyHasNoTagsYet')}</p>
             ) : (
-              <ChipsInput
-                label={tr('ai.tagsTheAiCanUse')}
-                placeholder={tr('ai.searchTag')}
-                restricted
-                suggestions={tagChoices}
-                items={pickedChips(tagChoices, value.crm.tags)}
-                onChange={(items) =>
-                  onChange({
-                    ...value,
-                    crm: { ...value.crm, tags: items.flatMap((c) => (c.id ? [c.id] : [])) },
-                  })
-                }
-              />
+              <>
+                <ChipsInput
+                  label={tr('ai.tagsTheAiCanUse')}
+                  placeholder={tr('ai.searchTag')}
+                  restricted
+                  suggestions={tagChoices}
+                  items={pickedChips(tagChoices, value.crm.tags)}
+                  onChange={(items) =>
+                    onChange({
+                      ...value,
+                      crm: { ...value.crm, tags: items.flatMap((c) => (c.id ? [c.id] : [])) },
+                    })
+                  }
+                />
+                {value.crm.tags.length === 0 && (
+                  <p className="tool-origin warn">{tr('ai.noTagPicked')}</p>
+                )}
+              </>
             )}
           </div>
         )}
