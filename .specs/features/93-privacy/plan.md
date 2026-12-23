@@ -2,7 +2,7 @@
 
 What the LGPD (Brazil) and the GDPR (Europe) ask of a system like this one, built: erase a person, give a person their data, keep nothing
 longer than the company chose, register the requests, and say who receives data. Then documents and the README, which claim only that.
-Three pull requests: A (S1 to S3, erasure), B (S4 and S5, copy and requests), C (S6 to S8, retention, records, documents).
+Three deliveries, merged as one pull request so that main publishes once: A (S1 to S3, erasure), B (S4 and S5, copy and requests), C (S6 to S8, retention, records, documents).
 
 **Approved**: 2026-12-23, by proxy (fresh product-owner agent) under Renato's standing authorization of 2026-12-20, with 12 conditions, all
 taken in below.
