@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Bones, Card, Skeleton } from '@superbaileys/ui';
+import { Bone, Bones, Card, Skeleton, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../lib/client';
 import {
@@ -42,7 +42,8 @@ export function SuggestedTags({
   const [companyId, setCompanyId] = useCompanyChoice(userId, companies);
   const [data, setData] = useState<TagSuggestions | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const say = useToast('success');
+  const refuse = useToast('error');
   const [applying, setApplying] = useState<SuggestedTag | null>(null);
   const [joining, setJoining] = useState<TagPair | null>(null);
   const [busy, setBusy] = useState(false);
@@ -66,9 +67,9 @@ export function SuggestedTags({
   }, [companyId, tr]);
   useEffect(() => {
     setData(null);
-    setDone(null);
+    refuse(null);
     void load();
-  }, [load]);
+  }, [load, refuse]);
   useRealtime(
     (e) => {
       if (e.kind === 'contact') void load();
@@ -76,10 +77,17 @@ export function SuggestedTags({
     () => void load(),
   );
 
+  /** An agent uses a tag only when it is on in the agent: the way there comes with the answer. */
+  const done = (text: string) =>
+    say(tr('contacts.doneForAiAgentsToUse', { done: text }), {
+      label: tr('common.aiAgents'),
+      href: '/bots/ai',
+    });
+
   async function dismiss(path: string) {
     if (busy) return;
     setBusy(true);
-    setDone(null);
+    refuse(null);
     let failed: string | null = null;
     try {
       await api(path, { method: 'POST' });
@@ -87,7 +95,7 @@ export function SuggestedTags({
       failed = textOf(tr, err);
     }
     await load();
-    if (failed) setError(failed);
+    if (failed) refuse(failed);
     setBusy(false);
   }
 
@@ -109,12 +117,6 @@ export function SuggestedTags({
         </div>
       )}
       <ErrorLine error={error} />
-      {done && (
-        <p className="ok" role="status">
-          {tr('contacts.doneForAiAgentsToUse', { done })}{' '}
-          <a href="/bots/ai">{tr('common.aiAgents')}</a>.
-        </p>
-      )}
       {!data && !error && (
         <Skeleton>
           <Bones n={2}>
@@ -228,7 +230,7 @@ export function SuggestedTags({
           onStale={load}
           onDone={(text) => {
             setApplying(null);
-            setDone(text);
+            done(text);
             void load();
           }}
         />
@@ -240,7 +242,7 @@ export function SuggestedTags({
           onStale={load}
           onDone={(text) => {
             setJoining(null);
-            setDone(text);
+            done(text);
             void load();
           }}
         />

@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Card, Skeleton } from '@superbaileys/ui';
+import { Bone, Card, Skeleton, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import { type ContactDetail, contactName, crmErrorText } from '../../../lib/crm';
@@ -233,7 +233,7 @@ function ContactMenu({ contact }: { contact: ContactDetail }) {
   const tr = useT();
   const copy = useContactCopy(contact.id);
   const [erasing, setErasing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const setError = useToast('error');
   const name = contactName(tr, contact.name);
   async function remove() {
     setError(null);
@@ -285,7 +285,6 @@ function ContactMenu({ contact }: { contact: ContactDetail }) {
         ]}
       />
       {erasing && <EraseDialog contactId={contact.id} onClose={() => setErasing(false)} />}
-      <ErrorLine error={copy.error ?? error} />
     </>
   );
 }
