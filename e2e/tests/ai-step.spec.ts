@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded } from '../fixtures.js';
+import { E2E_MASTER_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
 
 // 16-ai-step in the browser: an "AI chat" step in the flow editor (criteria 1, 2, 36, 40) and
 // "Test" with the AI answering, then calling a route (criteria 33, 34), against a fake
@@ -158,7 +158,7 @@ test('an "AI chat" step answers in "Test" and calls a route', async ({ page }, i
   // the route is now an arrow from the router block
   await expect(page.locator('.react-flow__edge[data-id="ia:route:0"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
-  await expect(page.getByRole('status').first()).toHaveText('Salvo.');
+  await expect(toastSaying(page, 'Salvo.')).toBeVisible();
   await noSideScroll(page);
 
   // "Test": the agent speaks first, then picks the route when the customer decides

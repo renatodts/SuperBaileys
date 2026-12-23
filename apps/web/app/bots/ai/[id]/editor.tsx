@@ -1,6 +1,6 @@
 'use client';
 
-import { Bone, Skeleton, Switch } from '@superbaileys/ui';
+import { Bone, Skeleton, Switch, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
   type AgentTab,
@@ -98,7 +98,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
   const [modelsFailed, setModelsFailed] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const setNotice = useToast('success');
   const [busy, setBusy] = useState(false);
   const [builder, setBuilder] = useState(false);
   const [tab, setTab] = useState<AgentTab>('instructions');
@@ -311,11 +311,6 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
           }}
         >
           <ErrorLine error={error} />
-          {notice && (
-            <p className="notice" role="status">
-              {notice}
-            </p>
-          )}
           <div className="flow-layout">
             <div className="agent-column">
               <Tabs
