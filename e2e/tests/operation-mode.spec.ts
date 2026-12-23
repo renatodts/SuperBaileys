@@ -107,7 +107,7 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   await expect(page.getByRole('radio', { name: 'Agências' })).toBeChecked();
   await expect(save).toBeDisabled();
   await help.getByRole('link', { name: 'Ver agências' }).click();
-  await expect(page.getByRole('button', { name: 'Bloquear' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Mais opções de/ })).toBeVisible();
   await page.goto('/settings/platform?tab=mode');
 
   for (const a of others) await send('post', `/admin/agencies/${a.id}/block`);
