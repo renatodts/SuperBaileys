@@ -1,7 +1,6 @@
 export const sales = {
   theValueIsTheSumOf: 'The value is the sum of the products. Change the products instead.',
   open: 'Open',
-  won: 'Won',
   lost: 'Lost',
   filters: 'Filters',
   open2: 'Open',
@@ -117,7 +116,6 @@ export const sales = {
   noContactsFound: 'No contacts found.',
   seeAllInThePipeline: 'See all in the pipeline',
   sales: 'Sales',
-  theCompanysDealsStageByStage: "The company's deals, stage by stage.",
   contactContact: 'Contact: {contact}',
   clear: 'Clear',
   couldntLoadThePipeline: "Couldn't load the pipeline.",

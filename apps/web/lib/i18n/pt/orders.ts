@@ -73,8 +73,4 @@ export const orders: Record<keyof typeof en, string> = {
   copy: 'Copiar',
   copied: 'Copiado.',
   copyFailed: 'Não foi possível copiar. Selecione o endereço e copie.',
-  paymentFilter: 'Pagamento na loja',
-  anyPayment: 'Qualquer pagamento',
-  notPaidYet: 'Ainda não pagos',
-  paidAndCanceled: 'Pagos e cancelados depois',
 };
