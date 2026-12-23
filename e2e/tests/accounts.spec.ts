@@ -20,7 +20,7 @@ test.afterEach(({ page }) => page.unrouteAll({ behavior: 'wait' }));
 const agencyPicker = (page: Page) =>
   page.getByRole('main').getByRole('combobox', { name: 'Agência' });
 
-test('a new agency of the super-admin opens with every tab; blocked, only its details', async ({
+test('a new agency of the super-admin opens with every tab; blocked, only its details @phone', async ({
   page,
 }, info) => {
   const name = `Nova ${info.project.name} ${info.retry}`;
@@ -36,6 +36,12 @@ test('a new agency of the super-admin opens with every tab; blocked, only its de
   await expect(tabs).toHaveText(['Dados', 'Empresas', 'Masters', 'Auditoria']);
   await tabs.filter({ hasText: 'Masters' }).click();
   await expect(page.getByRole('table', { name: 'Masters' }).getByRole('row')).toHaveCount(2);
+  // the button stays beside the picker in every tab, in one line at both sizes
+  const add = page.getByRole('button', { name: 'Nova agência' });
+  const [a, b] = await Promise.all([agencyPicker(page).boundingBox(), add.boundingBox()]);
+  if (!a || !b) throw new Error('not on screen');
+  expect(b.x).toBeGreaterThanOrEqual(a.x + a.width);
+  expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2))).toBeLessThan(3);
 
   // another agency on the way: from Masters to the one tab it has, and back
   await agencyPicker(page).selectOption({ label: 'Agência E2E' });
