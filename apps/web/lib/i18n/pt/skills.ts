@@ -24,10 +24,9 @@ export const skills: Record<keyof typeof en, string> = {
   replaceKCharacters: '{replace} mil caracteres',
   content: 'Conteúdo',
   acceptsMarkdown: 'Aceita Markdown.',
-  skillsAreLongInstructionsThatThe:
-    'Skills são instruções longas que o agente de IA lê só quando precisa, por exemplo a política de trocas ou a tabela de frete. Ligue-as na página de cada agente.',
   couldntLoadTheSkills: 'Não foi possível carregar as skills.',
   noSkillsYet: 'Nenhuma skill ainda.',
-  noGlobalSkillsInTheInstallation: 'Nenhuma skill global na instalação.',
   hiddenByTheAgency: '· Escondida pela agência',
+  whatASkillIs:
+    'Uma instrução longa que o agente de IA lê só quando precisa, como a política de trocas.',
 };

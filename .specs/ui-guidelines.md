@@ -84,6 +84,8 @@ All of them come from `@superbaileys/ui`.
    AD-108), beside the messages, never in a dialog over them.
 4. `SectionNav`: a page with several sections (Bots). A side list above 820 px, one row that
    scrolls sideways at 820 px or less; only that row scrolls sideways, never the page.
+   An area has few categories; their pages are tabs in one head: the category, the company, the
+   main button, then the tabs (`BotArea`, AD-116).
 5. `Card`: a titled region of a settings or editor page, with an optional one-line description
    and actions in the header. Use it instead of a bare `section` with an `h2`.
 6. `Switch`: anything a person turns on or off (a tool, "Active", "Show to the agency").
@@ -101,7 +103,8 @@ All of them come from `@superbaileys/ui`.
 9. Company pickers open on the company the person used last (stored per user in the browser),
    unless a link names one; then the default company; then the first.
 10. Creating an item of a list (a number, a field, a tag, a company) is a "New ..." button that
-    opens a `Modal`; no add form above the list. Settings and facts of one item are a `Card`;
+    opens a `FormDialog` (`apps/web/app/form-dialog.tsx`: first field in focus, error over the
+    buttons, asks before losing what was typed); no add form above the list. Settings and facts of one item are a `Card`;
     on a phone a header with more than two actions keeps the primary one and puts the rest in a
     `Menu` "More options", and a filter row longer than the search box moves into a `SidePanel`
     "Filters" (with " · n" for the filters that differ from the default).
@@ -118,6 +121,8 @@ All of them come from `@superbaileys/ui`.
 14. In a conversation the days are separated by `DayLine` and each message shows only its hour. A phone is
     written by `phoneLabel`, everywhere.
 15. What destroys data is red in the dialog that asks; the button that opens it is quiet.
+16. The page of a thing with much to set (a flow, an AI agent) opens on what the person came to do;
+    the rest is in tabs that stay mounted, and an error opens the tab that has it.
 
 ## Focus
 

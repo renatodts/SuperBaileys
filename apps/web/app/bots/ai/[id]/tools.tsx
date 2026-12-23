@@ -111,7 +111,6 @@ export function AgentTools({
         className="agent-card agent-tools"
         description={tr('ai.turnOnWhatTheAgentCan')}
       >
-        <p className="muted">{tr('ai.audioWhenTranscriptionIsOnIn')}</p>
         {groups.map((g) => (
           <fieldset key={g.id} className="tool-group">
             <legend>{g.title}</legend>
@@ -133,7 +132,7 @@ export function AgentTools({
                             {t.hidden && isMaster && (
                               <>
                                 {' · '}
-                                <a href="/bots/connections">{tr('ai.showInAiConnections')}</a>
+                                <a href="/bots/tools">{tr('ai.showInDefaultTools')}</a>
                               </>
                             )}
                           </span>

@@ -905,9 +905,13 @@
   min-width: 0;
 }
 .modal .stack input:not([type="checkbox"]),
-.modal .stack select {
+.modal .stack select,
+.modal .stack textarea {
   width: 100%;
   box-sizing: border-box;
+}
+.modal .stack textarea {
+  resize: vertical;
 }
 .stack .limits {
   display: flex;

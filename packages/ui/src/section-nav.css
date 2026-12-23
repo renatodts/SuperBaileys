@@ -39,6 +39,8 @@
 .section-body {
   min-width: 0;
   display: grid;
+  /* a wide table scrolls inside it and never widens the page */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   align-content: start;
 }

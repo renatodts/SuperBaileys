@@ -115,11 +115,11 @@ What was found, worst first:
 | Screen or control | yes      | 1-17                                                                                                                                                             |
 | Copy              | yes      | both catalogs; keys of what goes are removed                                                                                                                     |
 | Contact data      | no       | reads only                                                                                                                                                       |
-| Decisions         | yes      | AD-115: Bots in four categories, a flow is never called an agent; AD-116: onboarding saved per user                                                              |
+| Decisions         | yes      | AD-116: Bots in four categories, a flow is never called an agent; AD-117: onboarding saved per user                                                              |
 
 **Side effects check:** to be confirmed at the end.
 
-**Docs check:** ui-guidelines (filters, empty state, day lines, area pages, tour), user guide, web map, AD-115 and AD-116.
+**Docs check:** ui-guidelines (filters, empty state, day lines, area pages, tour), user guide, web map, AD-116 and AD-117.
 
 ## Slices
 

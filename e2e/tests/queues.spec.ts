@@ -282,6 +282,7 @@ test('a queue has its own bot, and every screen says that it answers (75-queue-b
       failOnStatusCode: true,
     });
     await page.goto(`/bots/${bot}`);
+    await page.getByRole('button', { name: 'Configurações', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Onde está em uso' })).toContainText(
       `Fila ${queue}`,
     );

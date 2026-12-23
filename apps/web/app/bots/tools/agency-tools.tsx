@@ -10,8 +10,8 @@ import { ErrorLine } from '../../ui';
 
 /**
  * "Default tools" for the whole agency (35-mcp-servers criterion 25): a master hides a default
- * tool from every company and agent of the agency. Agency-wide, so it lives here and not on
- * each agent's page.
+ * tool from every company and agent of the agency. Agency-wide, so it is not on each agent's
+ * page.
  */
 export function AgencyTools() {
   const tr = useT();

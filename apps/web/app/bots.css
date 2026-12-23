@@ -1,7 +1,100 @@
 /* Bot by flow (11-bot): the agents list, the agent page, its step cards and "Test". */
-.company-pick {
-  max-width: 320px;
-  margin-block: 12px;
+/* A page of Bots (95-ux-review criterion 10): the category, its company and the main button. */
+.bots-head,
+.bots-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.bots-head label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.bots-head select {
+  width: auto;
+  min-width: 170px;
+  max-width: 280px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.page .bots-tabs .tabs {
+  flex-wrap: nowrap;
+  margin: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.bots-tabs .tabs a {
+  flex: none;
+  white-space: nowrap;
+}
+.bots-action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bots-tabs .bots-action {
+  margin-left: auto;
+}
+.bots-head h1 {
+  margin-right: auto;
+}
+.page.bots .bot-box,
+.page.bots .empty,
+.bot-editor .bot-box {
+  margin-block: 0 14px;
+}
+.page.bots .bot-box,
+.bot-editor .bot-box {
+  padding-top: 20px;
+}
+.page.bots .bot-box > h2,
+.bot-editor .bot-box > h2,
+.bot-editor .ui-card h2,
+.bot-editor .tester h2 {
+  margin-top: 0;
+}
+.page.bots .ai-row {
+  padding-top: 0;
+}
+.bot-editor .sales-head {
+  margin-bottom: 16px;
+}
+/* a name is never cut in the middle to save room */
+.page.bots :is(th, td) {
+  overflow-wrap: break-word;
+}
+.page.bots td button.link {
+  text-align: left;
+}
+@media (min-width: 951px) {
+  .page.bots td.row-actions {
+    display: table-cell;
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+/* the pages of a flow and of an AI agent keep every tab mounted */
+.bot-editor [hidden] {
+  display: none;
+}
+.page.bot-editor > .side-panel-host .tabs,
+.page.bot-editor .tabs {
+  margin: 0 0 14px;
+}
+.bot-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
 }
 .bot-box {
   background: var(--glass);
@@ -65,17 +158,6 @@
     grid-template-columns: 1fr;
   }
 }
-.flow-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
-  gap: 22px;
-  align-items: start;
-}
-@media (max-width: 900px) {
-  .flow-layout {
-    grid-template-columns: 1fr;
-  }
-}
 .step-fields {
   display: grid;
   gap: 12px;
@@ -109,9 +191,25 @@
 }
 .step-fields .option {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 8px 10px;
-  align-items: end;
+  align-items: center;
+}
+/* where the option goes, on a line of its own under its text */
+.step-fields .option > label {
+  display: grid;
+  grid-column: 2 / -1;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+.option-remove {
+  min-width: 40px;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
 }
 button.link {
   background: none;
@@ -293,9 +391,6 @@ button.link {
 .ai-url {
   font-size: 0.85em;
 }
-.ai-form h2 {
-  margin-top: 18px;
-}
 .scroll-x {
   overflow-x: auto;
 }
@@ -371,21 +466,11 @@ button.link {
 }
 
 /* 18-ai-tools S3: the skill editor (Bots › Skills, Platform › AI) */
-.skill-form {
-  display: grid;
-  gap: 12px;
-  max-width: 760px;
-}
-.skill-form label:not(.ui-switch) {
-  display: grid;
-  gap: 4px;
-}
-.skill-form textarea {
+textarea.skill-text {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 13px;
-  resize: vertical;
 }
-.skill-form .counter {
+.stack .counter {
   justify-self: end;
   font-size: 12px;
 }
@@ -435,7 +520,7 @@ button.link {
 }
 .bot-reports .scroll-x table {
   width: 100%;
-  min-width: 760px;
+  min-width: 700px;
 }
 .bot-reports td,
 .bot-reports tbody th {
@@ -450,7 +535,7 @@ button.link {
 @media (min-width: 951px) {
   .page.bot-reports th,
   .page.bot-reports td {
-    padding-inline: 12px;
+    padding-inline: 8px;
   }
 }
 .bot-reports tbody th button.link {
@@ -612,11 +697,6 @@ button.link {
 }
 .kb-usage {
   margin: 8px 0;
-}
-.kb-view {
-  display: grid;
-  gap: 8px;
-  max-width: 900px;
 }
 .kb-content {
   white-space: pre-wrap;

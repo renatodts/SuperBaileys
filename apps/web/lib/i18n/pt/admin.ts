@@ -24,7 +24,7 @@ export const admin: Record<keyof typeof en, string> = {
   newGlobalSkill: 'Nova skill global',
   skill: 'Skill',
   agents: 'Agentes',
-  globalMcpServers: 'Servidores MCP globais',
+  globalMcpServers: 'Ferramentas externas da instalação',
   companies: 'Empresas',
   users: 'Usuários',
   noLimit: 'Sem limite',
@@ -60,7 +60,8 @@ export const admin: Record<keyof typeof en, string> = {
   noResults: 'Nenhum resultado.',
   newSkill: 'Nova skill',
   noGlobalSkillsYet: 'Nenhuma skill global ainda.',
-  couldntLoadTheGlobalMcpServers: 'Não foi possível carregar os servidores MCP globais.',
+  couldntLoadTheGlobalMcpServers:
+    'Não foi possível carregar as ferramentas externas da instalação.',
   couldntLoadTheAgencies: 'Não foi possível carregar as agências.',
   noAgenciesYet: 'Nenhuma agência ainda',
   identifier: 'Identificador',

@@ -55,7 +55,7 @@ export function CompanyAutofill({ companyId }: { companyId: string }) {
 
   if (failed) return <p className="error">{tr('ai.couldntLoadTheAutofillSetting')}</p>;
   return (
-    <section className="ai-autofill" aria-label={tr('ai.aiAutofill')}>
+    <section className="bot-box ai-autofill" aria-label={tr('ai.aiAutofill')}>
       <Switch
         label={tr('ai.aiAutofill')}
         description={tr('ai.whenOffNoAiAgentSaves')}

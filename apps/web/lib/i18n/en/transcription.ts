@@ -30,8 +30,6 @@ export const transcription = {
   transcribeAudio: 'Transcribe audio',
   doesntTranscribeAudio: " (doesn't transcribe audio)",
   eGWhisperLargeV3Turbo: 'e.g. whisper-large-v3-turbo',
-  receivedAndSentAudioBecomesText:
-    'Received and sent audio becomes text under the player, and AI agents read what the customer said.',
   noAiConnectionsYet: 'No AI connections yet.',
   addConnection: 'Add connection',
   askAMasterToCreateAn: 'Ask a master to create an AI connection.',

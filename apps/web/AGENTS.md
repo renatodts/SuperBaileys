@@ -7,7 +7,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 ## Entry files
 
 - `app/<route>/page.tsx` - routes: `/` (inbox), `/contacts`, `/sales` (and `fields`, `store`, `orders`), `/bots` (and `ai`,
-  `connections`, `credentials`, `skills`, `knowledge`, `mcp`, `reports`, `transcription`), `/numbers`, `/settings/[section]`, `/status`, `/setup`,
+  `connections`, `credentials`, `skills`, `knowledge`, `mcp`, `tools`, `reports`, `transcription`), `/numbers`, `/settings/[section]`, `/status`, `/setup`,
   `/login`, `/invite/[token]`, `/reset/[token]`
 - `app/settings/` - the settings page (AD-102): `settings.tsx` is the shell and its `TABS`, `parts.tsx` what the tabs
   share (`useSettings`, `Rows`, `TabAction`); the categories in `lib/settings.ts`. A new one is an entry in each.
@@ -18,6 +18,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
   `app/keys.tsx` - `Tip` and keycaps; `app/chrome.tsx` - the shell (`TopBar`: side rail, tablet row,
   phone drawer from `@superbaileys/ui`); `app/audit.tsx` - the audit log
 - `app/base.css` (tokens, the "Glass" look) plus one CSS file per area
+- `app/bots/area.tsx` - `BotArea`, the head and tabs of every page of Bots; its categories in `lib/bot-areas.ts` (AD-116). `app/form-dialog.tsx` - a form in a dialog
 - `app/bots/[id]/canvas.tsx` - the flow canvas (`@xyflow/react`, AD-063); its rules in `lib/canvas.ts`
 - `app/bots/builder.tsx` - the bot builder: panel, preview and proposal board (AD-065); its rules in `lib/builder.ts`
 - `app/attachment-list.tsx` - the files to send; rules in `lib/attachments.ts`, the batch in `lib/outbox.ts` (AD-077)

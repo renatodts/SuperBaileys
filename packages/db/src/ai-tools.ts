@@ -112,7 +112,7 @@ export interface AgencyToolItem {
 
 /**
  * `GET /agency-ai-hidden/tools`: the default tools with the agency's hide flag, for the
- * agency-wide panel on "Bots › AI connections" (masters only; no company needed).
+ * agency-wide panel on "Bots › AI agents › Default tools" (masters only; no company needed).
  */
 export async function getHiddenTools(tx: Tx, a: AiActor): Promise<AgencyToolItem[]> {
   if (!a.isMaster) throw new InboxError(403, 'forbidden');

@@ -14,8 +14,6 @@ export const reports: Record<keyof typeof en, string> = {
   runsPerFlow: 'Execuções por fluxo',
   reasonsForEndingValue: 'Motivos de encerramento: {value}',
   deleted: 'excluído',
-  howManyConversationsEachFlowAnswered:
-    'Quantas conversas cada fluxo atendeu, concluiu e passou para uma pessoa no período.',
   period: 'Período',
   last7Days: 'Últimos 7 dias',
   last30Days: 'Últimos 30 dias',

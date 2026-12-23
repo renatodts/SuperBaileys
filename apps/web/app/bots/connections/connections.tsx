@@ -19,12 +19,11 @@ import type { Translate } from '../../../lib/i18n';
 import { addressExample, providerName } from '../../../lib/server-text';
 import { minutesUsed } from '../../../lib/transcription';
 import type { Me } from '../../../lib/types';
-import { TopBar } from '../../chrome';
+import { FormDialog } from '../../form-dialog';
 import { useT } from '../../i18n';
-import { ConfirmButton, ErrorLine, Hint } from '../../ui';
+import { ConfirmButton, EmptyState, ErrorLine, Hint } from '../../ui';
 import { Icon } from '../../visual';
-import { BotTabs } from '../tabs';
-import { AgencyTools } from './agency-tools';
+import { BotArea } from '../area';
 
 interface Form {
   id: string | null;
@@ -69,7 +68,6 @@ export function Connections({ me }: { me: Me }) {
   const [form, setForm] = useState<Form | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [tests, setTests] = useState<Record<string, { busy: boolean; text: string; ok: boolean }>>(
     {},
   );
@@ -112,24 +110,20 @@ export function Connections({ me }: { me: Me }) {
     });
   }
 
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    if (!form) return;
-    setError(null);
+  /** The text of what went wrong, or null. */
+  async function save(): Promise<string | null> {
+    if (!form) return null;
     setNotice(null);
     const budget = parseBudget(tr, form.budget);
     if (budget === undefined) {
-      setError(aiErrorText(tr, 'invalid_budget', {}, 'connection'));
-      return;
+      return aiErrorText(tr, 'invalid_budget', {}, 'connection');
     }
     // empty keeps the stored value (27-audio-transcription criterion 25)
     const audio = form.audioMinutes.trim() === '' ? undefined : parseBudget(tr, form.audioMinutes);
     if (form.audioMinutes.trim() !== '' && (audio === undefined || audio > 100_000)) {
-      setError(aiErrorText(tr, 'invalid_audio_minutes', {}, 'connection'));
-      return;
+      return aiErrorText(tr, 'invalid_audio_minutes', {}, 'connection');
     }
     const audioPart = audio === undefined ? {} : { monthlyAudioMinutesPerCompany: audio };
-    setBusy(true);
     try {
       if (form.id) {
         const saved = await api<Connection>(`/ai-connections/${form.id}`, {
@@ -165,29 +159,26 @@ export function Connections({ me }: { me: Me }) {
       }
       setForm(null);
       await load();
+      return null;
     } catch (err) {
-      setError(
-        aiErrorText(
-          tr,
-          err instanceof ApiError ? err.code : undefined,
-          err instanceof ApiError ? err.body : {},
-          'connection',
-        ),
+      return aiErrorText(
+        tr,
+        err instanceof ApiError ? err.code : undefined,
+        err instanceof ApiError ? err.body : {},
+        'connection',
       );
-    } finally {
-      setBusy(false);
     }
   }
 
   async function removeKey(id: string) {
-    setError(null);
     try {
       await api(`/ai-connections/${id}`, { method: 'PATCH', body: { apiKey: null } });
       setForm(null);
       setNotice(tr('connections.keyRemoved'));
       await load();
+      return null;
     } catch (err) {
-      setError(aiErrorText(tr, err instanceof ApiError ? err.code : undefined, {}, 'connection'));
+      return aiErrorText(tr, err instanceof ApiError ? err.code : undefined, {}, 'connection');
     }
   }
 
@@ -235,290 +226,273 @@ export function Connections({ me }: { me: Me }) {
   }
 
   return (
-    <div className="app">
-      <TopBar me={me} current="bots" />
-      <main className="page bots ai-page">
-        <h1>{tr('common.bots')}</h1>
-        <BotTabs me={me} current="connections">
-          <p className="muted">{tr('connections.theAgencysAiProvidersWithThe')}</p>
-          {!form && (
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                setNotice(null);
-                setForm(blank(tr, presetOf('openai')));
-              }}
-            >
-              <Icon name="plus" />
+    <BotArea
+      me={me}
+      page="connections"
+      action={
+        <button
+          type="button"
+          className="primary"
+          onClick={() => {
+            setError(null);
+            setNotice(null);
+            setForm(blank(tr, presetOf('openai')));
+          }}
+        >
+          <Icon name="plus" /> {tr('connections.newConnection')}
+        </button>
+      }
+    >
+      <ErrorLine error={error} />
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
 
-              {tr('connections.newConnection')}
-            </button>
-          )}
-          <ErrorLine error={error} />
-          {notice && (
-            <p className="notice" role="status">
-              {notice}
-            </p>
-          )}
-
-          {form && (
-            <form
-              className="bot-box ai-form"
-              onSubmit={save}
-              aria-label={tr('connections.aiConnection')}
-            >
-              <h2>
-                {form.id ? tr('connections.editConnection') : tr('connections.newConnection')}
-              </h2>
-              <div className="bot-grid">
-                <label>
-                  {tr('connections.provider')}
-                  <select
-                    value={form.preset}
-                    disabled={form.id !== null}
-                    onChange={(e) => {
-                      const p = presetOf(e.target.value);
-                      setForm({
-                        ...form,
-                        preset: e.target.value,
-                        baseUrl: p?.baseUrl ?? '',
-                        name:
-                          !form.name || presets.some((x) => x.label === form.name)
-                            ? p && p.id !== 'custom'
-                              ? p.label
-                              : ''
-                            : form.name,
-                      });
-                    }}
-                  >
-                    {presets.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {providerName(tr, p)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {tr('common.name')}
-                  <input
-                    value={form.name}
-                    maxLength={60}
-                    required
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  />
-                </label>
-                <label className="wide">
-                  {tr('connections.baseUrl')}
-                  <input
-                    aria-describedby="base-url-help"
-                    value={form.baseUrl}
-                    maxLength={300}
-                    required
-                    placeholder={addressExample(tr, presetOf(form.preset)?.baseUrlHint)}
-                    onChange={(e) => setForm({ ...form, baseUrl: e.target.value })}
-                  />
-                  <Hint id="base-url-help">
-                    {form.preset === 'cloudflare'
-                      ? tr('connections.putYourCloudflareAccountIdInside')
-                      : form.preset === 'custom'
-                        ? tr('connections.itMustBeOpenaiCompatible')
-                        : tr('connections.alreadyFilledInForThisProvider')}
-                  </Hint>
-                </label>
-                <label className="wide">
-                  {tr('connections.apiKey')}
-                  <input
-                    aria-describedby={form.preset === 'cloudflare' ? 'api-key-help' : undefined}
-                    type="password"
-                    autoComplete="off"
-                    value={form.apiKey}
-                    maxLength={500}
-                    placeholder={form.hasKey ? tr('connections.leaveBlankToKeepTheCurrent') : ''}
-                    onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
-                  />
-                  {form.preset === 'cloudflare' && (
-                    <Hint id="api-key-help">{tr('connections.useAnApiTokenWithThe')}</Hint>
-                  )}
-                </label>
-                <label>
-                  {tr('connections.defaultModel')}
-                  <input
-                    aria-describedby="default-model-help"
-                    value={form.defaultModel}
-                    maxLength={200}
-                    onChange={(e) => setForm({ ...form, defaultModel: e.target.value })}
-                  />
-                  <Hint id="default-model-help">{tr('common.optional')}</Hint>
-                </label>
-                <label>
-                  {tr('connections.monthlyTokenLimitPerCompany')}
-                  <input
-                    inputMode="numeric"
-                    value={form.budget}
-                    onChange={(e) => setForm({ ...form, budget: e.target.value })}
-                  />
-                </label>
-                <label>
-                  {tr('connections.audioMinutesPerCompanyAMonth')}
-                  <input
-                    inputMode="numeric"
-                    value={form.audioMinutes}
-                    onChange={(e) => setForm({ ...form, audioMinutes: e.target.value })}
-                  />
-                </label>
-                <div className="chips-field wide">
-                  <span className="field-label">{tr('connections.modelsThatAcceptImages')}</span>
-                  <ChipsInput
-                    label={tr('connections.modelsThatAcceptImages')}
-                    items={chipsOf(form.imageModels)}
-                    describedBy="image-models-help"
-                    onChange={(items) => setForm({ ...form, imageModels: chipLabels(items) })}
-                  />
-                  <Hint id="image-models-help">{tr('connections.theAiAgentsThatUseThese')}</Hint>
-                </div>
-              </div>
-              <p className="muted">{lgpdNotice(tr)}</p>
-              <div className="row-actions">
-                <button type="submit" className="primary" disabled={busy}>
-                  {tr('common.save')}
-                </button>
-                <button type="button" onClick={() => setForm(null)}>
-                  {tr('common.cancel')}
-                </button>
-                {form.id && form.hasKey && (
-                  <button type="button" onClick={() => void removeKey(form.id as string)}>
-                    {tr('connections.removeKey')}
-                  </button>
-                )}
-              </div>
-            </form>
-          )}
-
-          {failed ? (
-            <p className="empty">{tr('connections.couldntLoadTheConnections')}</p>
-          ) : list === null ? (
-            <p className="empty">{tr('common.loading')}</p>
-          ) : list.length === 0 ? (
-            <p className="empty">
-              <Icon name="bot" size={28} />
-              <strong>{tr('connections.noAiConnectionsYet')}</strong>
-            </p>
-          ) : (
-            <ul className="ai-list">
-              {list.map((c) => (
-                <li key={c.id} className="bot-box">
-                  <div className="ai-row">
-                    <div>
-                      <strong>{c.name}</strong>
-                      <p className="muted">
-                        {providerName(tr, presetOf(c.preset) ?? { id: c.preset, label: c.preset })}{' '}
-                        · {keyLabel(tr, c)}
-                        {c.defaultModel
-                          ? tr('connections.defaultModelDefaultmodel', {
-                              defaultModel: c.defaultModel,
-                            })
-                          : ''}{' '}
-                        ·{' '}
-                        {c.agents === 1
-                          ? tr('connections.n1Agent')
-                          : tr('connections.agentsAgents', { agents: c.agents })}
-                      </p>
-                      <p className="muted ai-url">{c.baseUrl}</p>
-                    </div>
-                    <div className="row-actions">
-                      <button
-                        type="button"
-                        disabled={tests[c.id]?.busy}
-                        onClick={() => void test(c)}
-                      >
-                        {tr('common.test')}
-                      </button>
-                      <button type="button" onClick={() => edit(c)}>
-                        {tr('common.edit')}
-                      </button>
-                      <ConfirmButton
-                        label={tr('common.delete')}
-                        question={tr('connections.deleteTheConnectionC', { c: c.name })}
-                        confirmLabel={tr('common.delete')}
-                        onConfirm={() => remove(c)}
-                      />
-                    </div>
-                  </div>
-                  {tests[c.id] && (
-                    <p className={tests[c.id]?.ok ? 'notice' : 'error'} role="status">
-                      {tests[c.id]?.text}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <AgencyTools />
-
-          {usage && (
-            <section className="bot-box" aria-label={tr('connections.usage')}>
-              <h2>{tr('connections.usageInMonth', { month: monthLabel(tr, usage.month) })}</h2>
-              {usage.rows.length === 0 ? (
-                <p className="muted">{tr('connections.noUsageThisMonth')}</p>
-              ) : (
-                <div className="scroll-x">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>{tr('common.company')}</th>
-                        <th>{tr('common.connection')}</th>
-                        <th>{tr('connections.calls')}</th>
-                        <th>{tr('connections.inputTokens')}</th>
-                        <th>{tr('connections.outputTokens')}</th>
-                        <th>{tr('connections.ofTheLimit')}</th>
-                        <th>{tr('connections.transcribedAudio')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {usage.rows.map((r) => (
-                        <tr key={`${r.companyId}:${r.connectionId ?? '-'}`}>
-                          <td data-label={tr('common.company')}>{r.companyName}</td>
-                          <td data-label={tr('common.connection')}>
-                            {r.connectionName ?? tr('connections.deletedConnection')}
-                          </td>
-                          <td data-label={tr('connections.calls')}>{formatTokens(tr, r.calls)}</td>
-                          <td data-label={tr('connections.input')}>
-                            {formatTokens(tr, r.promptTokens)}
-                          </td>
-                          <td data-label={tr('connections.output')}>
-                            {formatTokens(tr, r.completionTokens)}
-                          </td>
-                          <td data-label={tr('connections.ofTheLimit')}>
-                            {r.budget === null
-                              ? '-'
-                              : tr('connections.formattokensOfFormattokens2', {
-                                  formatTokens: formatTokens(
-                                    tr,
-                                    r.promptTokens + r.completionTokens,
-                                  ),
-                                  formatTokens2: formatTokens(tr, r.budget),
-                                })}
-                          </td>
-                          <td data-label={tr('connections.transcribedAudio')}>
-                            {r.audioSeconds > 0 || r.audioLimitMinutes !== null
-                              ? tr('connections.minutesusedOfAudiolimitminutesMin', {
-                                  minutesUsed: minutesUsed(r.audioSeconds),
-                                  audioLimitMinutes: r.audioLimitMinutes ?? '-',
-                                })
-                              : '-'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+      {form && (
+        <FormDialog
+          title={form.id ? tr('connections.editConnection') : tr('connections.newConnection')}
+          size="wide"
+          onSave={save}
+          onClose={() => setForm(null)}
+          dirty={
+            form.imageModels.join() !==
+            (list?.find((c) => c.id === form.id)?.imageModels ?? []).join()
+          }
+          apart={
+            form.id !== null &&
+            form.hasKey && {
+              label: tr('connections.removeKey'),
+              run: () => removeKey(form.id as string),
+            }
+          }
+        >
+          <div className="bot-grid">
+            <label>
+              {tr('connections.provider')}
+              <select
+                value={form.preset}
+                disabled={form.id !== null}
+                onChange={(e) => {
+                  const p = presetOf(e.target.value);
+                  setForm({
+                    ...form,
+                    preset: e.target.value,
+                    baseUrl: p?.baseUrl ?? '',
+                    name:
+                      !form.name || presets.some((x) => x.label === form.name)
+                        ? p && p.id !== 'custom'
+                          ? p.label
+                          : ''
+                        : form.name,
+                  });
+                }}
+              >
+                {presets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {providerName(tr, p)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {tr('common.name')}
+              <input
+                value={form.name}
+                maxLength={60}
+                required
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
+            </label>
+            <label className="wide">
+              {tr('connections.baseUrl')}
+              <input
+                aria-describedby="base-url-help"
+                value={form.baseUrl}
+                maxLength={300}
+                required
+                placeholder={addressExample(tr, presetOf(form.preset)?.baseUrlHint)}
+                onChange={(e) => setForm({ ...form, baseUrl: e.target.value })}
+              />
+              <Hint id="base-url-help">
+                {form.preset === 'cloudflare'
+                  ? tr('connections.putYourCloudflareAccountIdInside')
+                  : form.preset === 'custom'
+                    ? tr('connections.itMustBeOpenaiCompatible')
+                    : tr('connections.alreadyFilledInForThisProvider')}
+              </Hint>
+            </label>
+            <label className="wide">
+              {tr('connections.apiKey')}
+              <input
+                aria-describedby={form.preset === 'cloudflare' ? 'api-key-help' : undefined}
+                type="password"
+                autoComplete="off"
+                value={form.apiKey}
+                maxLength={500}
+                placeholder={form.hasKey ? tr('connections.leaveBlankToKeepTheCurrent') : ''}
+                onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
+              />
+              {form.preset === 'cloudflare' && (
+                <Hint id="api-key-help">{tr('connections.useAnApiTokenWithThe')}</Hint>
               )}
-            </section>
+            </label>
+            <label>
+              {tr('connections.defaultModel')}
+              <input
+                aria-describedby="default-model-help"
+                value={form.defaultModel}
+                maxLength={200}
+                onChange={(e) => setForm({ ...form, defaultModel: e.target.value })}
+              />
+              <Hint id="default-model-help">{tr('common.optional')}</Hint>
+            </label>
+            <label>
+              {tr('connections.monthlyTokenLimitPerCompany')}
+              <input
+                inputMode="numeric"
+                value={form.budget}
+                onChange={(e) => setForm({ ...form, budget: e.target.value })}
+              />
+            </label>
+            <label>
+              {tr('connections.audioMinutesPerCompanyAMonth')}
+              <input
+                inputMode="numeric"
+                value={form.audioMinutes}
+                onChange={(e) => setForm({ ...form, audioMinutes: e.target.value })}
+              />
+            </label>
+            <div className="chips-field wide">
+              <span className="field-label">{tr('connections.modelsThatAcceptImages')}</span>
+              <ChipsInput
+                label={tr('connections.modelsThatAcceptImages')}
+                items={chipsOf(form.imageModels)}
+                describedBy="image-models-help"
+                onChange={(items) => setForm({ ...form, imageModels: chipLabels(items) })}
+              />
+              <Hint id="image-models-help">{tr('connections.theAiAgentsThatUseThese')}</Hint>
+            </div>
+          </div>
+          <p className="muted">{lgpdNotice(tr)}</p>
+        </FormDialog>
+      )}
+
+      {failed ? (
+        <p className="empty">{tr('connections.couldntLoadTheConnections')}</p>
+      ) : list === null ? (
+        <p className="empty">{tr('common.loading')}</p>
+      ) : list.length === 0 ? (
+        <EmptyState
+          icon="spark"
+          title={tr('connections.noAiConnectionsYet')}
+          text={tr('connections.theAgencysAiProvidersWithThe')}
+        />
+      ) : (
+        <ul className="ai-list">
+          {list.map((c) => (
+            <li key={c.id} className="bot-box">
+              <div className="ai-row">
+                <div>
+                  <strong>{c.name}</strong>
+                  <p className="muted">
+                    {providerName(tr, presetOf(c.preset) ?? { id: c.preset, label: c.preset })} ·{' '}
+                    {keyLabel(tr, c)}
+                    {c.defaultModel
+                      ? tr('connections.defaultModelDefaultmodel', {
+                          defaultModel: c.defaultModel,
+                        })
+                      : ''}{' '}
+                    ·{' '}
+                    {c.agents === 1
+                      ? tr('connections.n1Agent')
+                      : tr('connections.agentsAgents', { agents: c.agents })}
+                  </p>
+                  <p className="muted ai-url">{c.baseUrl}</p>
+                </div>
+                <div className="row-actions">
+                  <button type="button" disabled={tests[c.id]?.busy} onClick={() => void test(c)}>
+                    {tr('common.test')}
+                  </button>
+                  <button type="button" onClick={() => edit(c)}>
+                    {tr('common.edit')}
+                  </button>
+                  <ConfirmButton
+                    label={tr('common.delete')}
+                    question={tr('connections.deleteTheConnectionC', { c: c.name })}
+                    confirmLabel={tr('common.delete')}
+                    onConfirm={() => remove(c)}
+                  />
+                </div>
+              </div>
+              {tests[c.id] && (
+                <p className={tests[c.id]?.ok ? 'notice' : 'error'} role="status">
+                  {tests[c.id]?.text}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {usage && (
+        <section className="bot-box" aria-label={tr('connections.usage')}>
+          <h2>{tr('connections.usageInMonth', { month: monthLabel(tr, usage.month) })}</h2>
+          {usage.rows.length === 0 ? (
+            <p className="muted">{tr('connections.noUsageThisMonth')}</p>
+          ) : (
+            <div className="scroll-x">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{tr('common.company')}</th>
+                    <th>{tr('common.connection')}</th>
+                    <th>{tr('connections.calls')}</th>
+                    <th>{tr('connections.inputTokens')}</th>
+                    <th>{tr('connections.outputTokens')}</th>
+                    <th>{tr('connections.ofTheLimit')}</th>
+                    <th>{tr('connections.transcribedAudio')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {usage.rows.map((r) => (
+                    <tr key={`${r.companyId}:${r.connectionId ?? '-'}`}>
+                      <td data-label={tr('common.company')}>{r.companyName}</td>
+                      <td data-label={tr('common.connection')}>
+                        {r.connectionName ?? tr('connections.deletedConnection')}
+                      </td>
+                      <td data-label={tr('connections.calls')}>{formatTokens(tr, r.calls)}</td>
+                      <td data-label={tr('connections.input')}>
+                        {formatTokens(tr, r.promptTokens)}
+                      </td>
+                      <td data-label={tr('connections.output')}>
+                        {formatTokens(tr, r.completionTokens)}
+                      </td>
+                      <td data-label={tr('connections.ofTheLimit')}>
+                        {r.budget === null
+                          ? '-'
+                          : tr('connections.formattokensOfFormattokens2', {
+                              formatTokens: formatTokens(tr, r.promptTokens + r.completionTokens),
+                              formatTokens2: formatTokens(tr, r.budget),
+                            })}
+                      </td>
+                      <td data-label={tr('connections.transcribedAudio')}>
+                        {r.audioSeconds > 0 || r.audioLimitMinutes !== null
+                          ? tr('connections.minutesusedOfAudiolimitminutesMin', {
+                              minutesUsed: minutesUsed(r.audioSeconds),
+                              audioLimitMinutes: r.audioLimitMinutes ?? '-',
+                            })
+                          : '-'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
-        </BotTabs>
-      </main>
-    </div>
+        </section>
+      )}
+    </BotArea>
   );
 }

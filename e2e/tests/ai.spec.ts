@@ -72,11 +72,12 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
   await page.goto('/bots');
   const tabs = page.getByRole('navigation', { name: 'Bots' });
   await expect(tabs.getByRole('link', { name: 'Fluxos' })).toHaveAttribute('aria-current', 'page');
-  await tabs.getByRole('link', { name: 'Conexões de IA' }).click();
+  // a category leads to its first tab: for a master, the AI connections
+  await tabs.getByRole('link', { name: 'Integrações' }).click();
   await expect(page).toHaveURL(/\/bots\/connections$/);
 
   await page.getByRole('button', { name: 'Nova conexão' }).click();
-  const form = page.getByRole('form', { name: 'Conexão de IA' });
+  const form = page.getByRole('form', { name: /^(Nova|Editar) conexão$/ });
   await expect(form).toContainText('processadas pelo provedor escolhido');
   await form.getByRole('combobox', { name: 'Provedor' }).selectOption('custom');
   await form.getByLabel('Nome').fill(`Fake ${tag}`);
@@ -98,12 +99,14 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
     .getByRole('link', { name: 'Agentes de IA' })
     .click();
   await expect(page).toHaveURL(/\/bots\/ai$/);
-  await page.getByLabel('Nome do agente').fill(`Vendas ${tag}`);
-  await page.getByRole('button', { name: 'Novo agente' }).click();
+  await page.getByRole('button', { name: 'Novo agente de IA' }).click();
+  const create = page.getByRole('dialog', { name: 'Novo agente de IA' });
+  await create.getByLabel('Nome').fill(`Vendas ${tag}`);
+  await create.getByRole('button', { name: 'Criar' }).click();
   await expect(page).toHaveURL(/\/bots\/ai\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('heading', { name: `Vendas ${tag}` })).toBeVisible();
 
-  const config = page.getByRole('region', { name: 'Configuração' });
+  const config = page.getByRole('region', { name: 'Instruções' });
   await config.getByRole('combobox', { name: /^Conexão/ }).selectOption({ label: `Fake ${tag}` });
   await config.getByPlaceholder('Ex.: gpt-4o-mini').fill('modelo-a');
   await config.getByLabel('Instruções').fill('Você é o vendedor da loja.');
@@ -111,22 +114,29 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
   await expect(page.getByRole('status').first()).toHaveText('Salvo.');
 
   // 76-ai-vision criteria 1, 2, 12: off, always says where the photos go, warns about the model
-  const images = config.getByRole('switch', { name: 'Ler imagens' });
+  const openTab = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await openTab('Ferramentas');
+  const photos = page.getByRole('region', { name: 'Ler imagens' });
+  const images = photos.getByRole('switch', { name: 'Ler imagens' });
   const model = config.getByPlaceholder('Ex.: gpt-4o-mini');
-  const warning = config.getByRole('status');
+  const warning = photos.getByRole('status');
   await expect(images).not.toBeChecked();
-  await expect(config).toContainText('vão para o provedor de IA desta conexão');
+  await expect(photos).toContainText('vão para o provedor de IA desta conexão');
   await expect(warning).toBeEmpty();
   await images.check();
   await expect(warning).toContainText('responde sem ver as fotos');
   await noSideScroll(page);
   // the provider says that this one accepts images
+  await openTab('Instruções');
   await model.fill('modelo-b');
+  await openTab('Ferramentas');
   await expect(warning).toBeEmpty();
+  await openTab('Instruções');
   await model.fill('modelo-a');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByRole('status').first()).toHaveText('Salvo.');
   const agentUrl = page.url();
+  await openTab('Ferramentas');
   await warning.getByRole('link', { name: 'Marcar em Conexões de IA' }).click();
   await row.getByRole('button', { name: 'Editar' }).click();
   await form.getByLabel('Modelos que aceitam imagens').fill('modelo-a,');
@@ -135,6 +145,7 @@ test('a master adds a connection, tests it and an AI agent answers in "Test"', a
   await form.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByRole('status').first()).toHaveText('Salvo.');
   await page.goto(agentUrl);
+  await openTab('Ferramentas');
   await expect(images).toBeChecked();
   await expect(warning).toBeEmpty();
 
