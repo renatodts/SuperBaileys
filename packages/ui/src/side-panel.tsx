@@ -19,6 +19,8 @@ export interface SidePanelProps {
   label?: string;
   /** Always the modal sheet, over the content: what is under it keeps its layout. */
   over?: boolean;
+  /** What sits before the close button: a `Menu` with the seldom used actions. */
+  actions?: ReactNode;
   /** Actions at the bottom (save, cancel). */
   footer?: ReactNode;
   children: ReactNode;
@@ -39,6 +41,7 @@ export function SidePanel({
   title,
   label,
   over = false,
+  actions,
   footer,
   children,
 }: SidePanelProps) {
@@ -113,6 +116,7 @@ export function SidePanel({
       <div className="side-panel-box">
         <header className="side-panel-head">
           <h2 id={titleId}>{title}</h2>
+          {actions}
           <button
             type="button"
             className="side-panel-close"

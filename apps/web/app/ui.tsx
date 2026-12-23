@@ -163,6 +163,11 @@ export function ConfirmDialog({
   );
 }
 
+/** The line between two groups of actions in one row; decoration only. */
+export function Sep() {
+  return <span className="action-sep" aria-hidden="true" />;
+}
+
 /** A button that asks first. */
 export function ConfirmButton({
   className,

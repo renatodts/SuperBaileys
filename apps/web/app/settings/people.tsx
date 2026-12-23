@@ -261,7 +261,7 @@ function PersonPanel({
   const removeHere = here && (
     <div className="danger-zone">
       <ConfirmButton
-        className="danger-quiet"
+        className="danger"
         label={self && !me.isMaster ? tr('team.leaveTheCompany') : tr('team.removeFromTheCompany')}
         question={
           self && !me.isMaster

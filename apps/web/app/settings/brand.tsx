@@ -174,7 +174,7 @@ function BrandForm({
               </label>
               {settings.logoUrl && (
                 <ConfirmButton
-                  className="quiet"
+                  className="danger"
                   label={tr('team.removeLogo')}
                   question={
                     companyId ? tr('team.removeTheCompanyLogo') : tr('team.removeTheLogoTheAppName')
