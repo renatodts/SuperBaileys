@@ -16,12 +16,17 @@ afterAll(async () => {
   await tdb.drop();
 });
 
+const prefixes: string[] = [];
 async function run(args: string[], stdin = '') {
   const lines: string[] = [];
   const code = await runAccountsCli(args, {
     ownerDb: owner.db,
     out: (l) => lines.push(l),
     readStdin: async () => stdin,
+    deleteFiles: async (prefix) => {
+      prefixes.push(prefix);
+      return 1;
+    },
   });
   return { code, lines };
 }
@@ -151,5 +156,56 @@ describe('accounts CLI (criteria 36, 37)', () => {
     const res = await run(['nope']);
     expect(res.code).toBe(1);
     expect(res.lines[0]).toMatch(/^usage: accounts/);
+  });
+});
+
+describe('erasing a company and an account (93-privacy criterion 31)', () => {
+  const rows = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
+
+  it('asks for an archived company and its name, and leaves one row about it', async () => {
+    const agency = (await run(['agency', 'add', '--name', 'End', '--slug', 'end'])).lines[0] ?? '';
+    const id = (await run(['company', 'add', '--agency', agency, '--name', 'Gone Ltd'])).lines[0];
+    const erase = (confirm: string) =>
+      run(['company', 'erase', '--company', id as string, '--confirm', confirm]);
+    expect(await erase('Gone Ltd')).toEqual({
+      code: 1,
+      lines: ['archive the company in the panel first'],
+    });
+    await rows((tx) =>
+      tx
+        .update(schema.companies)
+        .set({ status: 'archived' })
+        .where(eq(schema.companies.id, id as string)),
+    );
+    expect((await erase('Gone')).code).toBe(1);
+    expect(prefixes).toEqual([]);
+    expect((await erase('Gone Ltd')).lines).toEqual([`erased: ${id}, 6 files`]);
+    expect(prefixes.slice(0, 3)).toEqual(
+      ['media', 'contacts', 'branding'].map((k) => `${k}/${agency}/${id}/`),
+    );
+    const log = await rows((tx) => tx.select().from(schema.auditLog));
+    expect(log.filter((r) => r.companyId === id)).toEqual([]);
+    expect(log.find((r) => r.action === 'company.erased')).toMatchObject({
+      agencyId: null,
+      detail: { name: 'Gone Ltd' },
+    });
+  });
+
+  it('refuses the last admin and master, and takes the e-mail out of the log', async () => {
+    const erase = (email: string, confirm = email) =>
+      run(['user', 'erase', '--email', email, '--confirm', confirm]);
+    expect((await erase('ana@x.com', 'other@x.com')).code).toBe(1);
+    expect((await erase('ana@x.com')).lines[0]).toContain('the only admin');
+    expect((await erase('b@x.com')).lines[0]).toContain('the only master');
+    const [cm] = await rows((tx) => tx.select().from(schema.companyMembers));
+    await run(['user', 'add', '--email', 'c@x.com', '--name', 'Caio']);
+    const to = ['--company', cm?.companyId as string, '--email', 'c@x.com', '--role', 'admin'];
+    await run(['member', 'add', ...to]);
+    expect((await erase('ANA@x.com')).lines).toEqual(['erased']);
+    const people = await rows((tx) => tx.select().from(schema.users));
+    expect(people.map((u) => u.name)).not.toContain('Ana');
+    const log = JSON.stringify(await rows((tx) => tx.select().from(schema.auditLog)));
+    expect(log).not.toContain('ana@x.com');
+    expect(log).toContain('"name":"Ana"');
   });
 });

@@ -498,6 +498,13 @@
       "when": 1797988290553,
       "tag": "0070_privacy_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797989785935,
+      "tag": "0071_privacy_retention",
+      "breakpoints": true
     }
   ]
 }

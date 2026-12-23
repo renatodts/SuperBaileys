@@ -244,25 +244,24 @@ runMain(logger, async () => {
     }
   });
 
-  // Files of who was erased (93-privacy): counts and company ids only. Without storage they wait.
-  const privacyWorker = stored
-    ? await startPrivacyWorker(db.db, {
-        redis,
-        store: stored,
-        onError: (companyId, err) =>
-          logger.warn(
-            { companyId, err: err instanceof Error ? err.name : 'unknown', code: errorCode(err) },
-            'deleting files failed',
-          ),
-      })
-    : null;
-  privacyWorker?.on('failed', (job, err) =>
+  // What companies no longer keep, and the files of who was erased (93-privacy): counts and company ids only.
+  const privacyWorker = await startPrivacyWorker(db.db, {
+    redis,
+    store: stored,
+    onError: (companyId, err) =>
+      logger.warn(
+        { companyId, err: err instanceof Error ? err.name : 'unknown', code: errorCode(err) },
+        'deleting old data or files failed',
+      ),
+    onRetention: (companyId, done) => logger.info({ companyId, ...done }, 'old data deleted'),
+  });
+  privacyWorker.on('failed', (job, err) =>
     logger.warn(
       { queue: privacyWorker.name, jobId: job?.id, err: err?.name, code: errorCode(err) },
       'job failed',
     ),
   );
-  privacyWorker?.on('completed', (_job, r) => {
+  privacyWorker.on('completed', (_job, r) => {
     if (r.deleted || r.failed) logger.info({ queue: privacyWorker.name, ...r }, 'processed');
   });
 
@@ -330,7 +329,7 @@ runMain(logger, async () => {
         hooksWorker,
         distributeWorker,
         similarWorker,
-        ...(privacyWorker ? [privacyWorker] : []),
+        privacyWorker,
         storeWorker,
         checkWorker,
         transcribeWorker,

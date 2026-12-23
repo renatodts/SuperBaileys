@@ -57,6 +57,7 @@ const DONE: Record<string, MessageKey> = {
   'contact.tag_add': 'privacy.erasedTagAdd',
   'contact.tag_remove': 'privacy.erasedTagRemove',
   'contact.ai_autofill': 'privacy.erasedAiAutofill',
+  'contact.ai_off': 'privacy.erasedAiOff',
   'contact.bot': 'privacy.erasedBot',
   'store_order.link': 'privacy.erasedOrderLink',
   'conversation.start': 'privacy.erasedConversationStart',
@@ -105,10 +106,25 @@ export interface Recipient {
   host: string | null;
 }
 
+export const MONTHS = [3, 6, 12, 24, 36, 60] as const;
+export interface Retention {
+  /** Null: forever. */
+  months: (typeof MONTHS)[number] | null;
+  from: string | null;
+}
+export interface RetentionPreview {
+  messages: number;
+  files: number;
+  contacts: number;
+}
+
 export interface CompanyPrivacy {
   details: PrivacyDetails;
   open: number;
   recipients: Recipient[];
+  retention: Retention;
+  /** Its name in the panel. */
+  company: string;
 }
 
 export interface PrivacyRequest {
@@ -169,6 +185,82 @@ const word = (tr: Translate, keys: Record<string, MessageKey>, v: unknown) => {
   return key ? tr(key) : String(v ?? '');
 };
 
+export const keptText = (tr: Translate, months: number | null) =>
+  months ? tr('privacy.nMonths', { n: months }) : tr('privacy.forever');
+
+/** The time chosen, and its first day while that is ahead. */
+export function retentionText(tr: Translate, r: Retention, now = new Date()): string {
+  const time = keptText(tr, r.months);
+  return r.from && new Date(r.from) > now
+    ? tr('privacy.startsOn', { time, date: dateText(tr, r.from) })
+    : time;
+}
+
+/** What a shorter time would delete today; empty when nothing. */
+export const retentionLines = (tr: Translate, p: RetentionPreview) => [
+  ...(p.messages ? [tr('privacy.retentionMessages', { n: p.messages })] : []),
+  ...(p.files ? [tr('privacy.retentionFiles', { n: p.files })] : []),
+  ...(p.contacts ? [tr('privacy.retentionContacts', { n: p.contacts })] : []),
+];
+
+/** Whether choosing `next` deletes more than today's choice: then it is confirmed first (criterion 24). */
+export const keepsLess = (now: number | null, next: number | null) =>
+  next !== null && (now === null || next < now);
+
+export const recipientText = (tr: Translate, r: Recipient) => ({
+  name: r.name || r.host || tr('privacy.addressVaries'),
+  about: [tr(RECIPIENT_KEYS[r.kind]), r.name && r.host].filter(Boolean).join(' · '),
+});
+
+/** The record of processing (criterion 29), in Markdown, with what the company still has to write. */
+export function processingRecord(tr: Translate, p: CompanyPrivacy, now = new Date()): string {
+  const { details: d } = p;
+  const part = (title: MessageKey, lines: string[]) =>
+    [`## ${tr(title)}`, '', ...lines.map((l) => `- ${l}`), ''].join('\n');
+  const missing = tr('privacy.recordMissing');
+  return [
+    `# ${tr('privacy.recordTitle')}`,
+    '',
+    tr('privacy.recordOf', { company: p.company, date: dateText(tr, now) }),
+    '',
+    part('privacy.recordWho', [
+      tr('privacy.recordController', { name: d.controller || missing }),
+      tr('privacy.recordContact', { email: d.contactEmail || missing }),
+      tr('privacy.recordLaw', { law: d.law.toUpperCase() }),
+      tr('privacy.recordBasis', { basis: d.basis ? tr(BASIS_KEYS[d.basis]) : missing }),
+    ]),
+    part('privacy.recordWhy', [tr('privacy.recordWhyText')]),
+    part('privacy.recordPeople', [
+      tr('privacy.recordPeopleContacts'),
+      tr('privacy.recordPeopleMessages'),
+      tr('privacy.recordPeopleSales'),
+      tr('privacy.recordPeopleTeam'),
+    ]),
+    part('privacy.recordKeep', [
+      tr('privacy.recordKeepText', { time: retentionText(tr, p.retention, now) }),
+      tr('privacy.recordKeepNote'),
+    ]),
+    part('privacy.recordRecipients', [
+      `${tr('privacy.whatsapp')}: ${tr('privacy.receivesWhatsapp')}`,
+      ...p.recipients.map((r) => {
+        const { name, about } = recipientText(tr, r);
+        return `${name}: ${about}`;
+      }),
+    ]),
+    part('privacy.recordSafety', [
+      tr('privacy.recordSafetyAccess'),
+      tr('privacy.recordSafetyKeys'),
+      tr('privacy.recordSafetyLogs'),
+    ]),
+    part('privacy.recordTodo', [
+      tr('privacy.recordTodoCountries'),
+      tr('privacy.recordTodoOfficer'),
+      tr('privacy.recordTodoHosting'),
+      tr('privacy.recordTodoOther'),
+    ]),
+  ].join('\n');
+}
+
 /** Its deadline while it is open, and how it ended after. */
 export function requestState(tr: Translate, r: PrivacyRequest): string {
   if (r.outcome)
@@ -213,6 +305,13 @@ export function privacySentence(
         kind: word(tr, KIND_KEYS, d.kind),
         outcome: word(tr, OUTCOME_KEYS, d.outcome),
       });
+    case 'privacy.retention':
+      return tr('privacy.whoRetention', { who, time: keptText(tr, d.to as number | null), where });
+    case 'contact.ai_off':
+      return tr(d.to ? 'privacy.whoAiOff' : 'privacy.whoAiOn', { who });
+    case 'contact.erase':
+      // nobody of the team did it
+      return d.retention ? tr('privacy.retentionErased') : null;
     case 'privacy.details':
       return tr('privacy.whoChangedDetails', { who, where });
     case 'contact.data_export':

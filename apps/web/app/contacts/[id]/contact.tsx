@@ -6,7 +6,7 @@ import { ApiError, api } from '../../../lib/client';
 import { type ContactDetail, contactName, crmErrorText } from '../../../lib/crm';
 import { storeName } from '../../../lib/orders';
 import type { Me } from '../../../lib/types';
-import { AiAutofillSwitch, BotSwitch } from '../../bots/switch';
+import { AiAutofillSwitch, AiOffSwitch, BotSwitch } from '../../bots/switch';
 import { TopBar, useRealtime } from '../../chrome';
 import { useT } from '../../i18n';
 import { ContactDeals } from '../../sales/deals';
@@ -134,6 +134,7 @@ function ContactBody({
               companyOn={contact.companyAiAutofill}
               onChanged={reload}
             />
+            <AiOffSwitch contactId={contact.id} off={contact.aiOff} onChanged={reload} />
           </Card>
           <Card title={tr('contacts.tags')}>
             <TagEditor

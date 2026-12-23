@@ -126,6 +126,12 @@ export const companies = pgTable(
     domainSetup: jsonb('domain_setup'),
     /** Who answers for the data, and by which law (93-privacy door 6): `privacy-requests.ts`. */
     privacy: jsonb('privacy').notNull().default(sql`'{}'::jsonb`),
+    /** Messages, files and idle contacts older than this many months go; null keeps them (93-privacy S6). */
+    retentionMonths: integer('retention_months'),
+    /** Nothing is deleted before this: a day to change one's mind. */
+    retentionFrom: timestamp('retention_from', { withTimezone: true }),
+    /** When the last sweep left nothing to delete. */
+    retentionDoneAt: timestamp('retention_done_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -319,6 +325,8 @@ export const contacts = pgTable(
     botDisabled: boolean('bot_disabled').notNull().default(false),
     /** "IA não altera este contato" (34-ai-extra-tools criterion 8, AD-051). */
     aiAutofillOff: boolean('ai_autofill_off').notNull().default(false),
+    /** "Don't send to AI" (93-privacy criterion 30): no agent, transcription or filling of fields reads them. */
+    aiOff: boolean('ai_off').notNull().default(false),
     /** The WhatsApp photo in object storage; null when there is none (61-crm-tools door 1). */
     photoKey: text('photo_key'),
     /** When WhatsApp was last asked for the photo. */

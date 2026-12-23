@@ -98,3 +98,46 @@ export function AiAutofillSwitch({
     </div>
   );
 }
+
+/** "Don't send to AI" (93-privacy criterion 30): any member of the company. */
+export function AiOffSwitch({
+  contactId,
+  off,
+  onChanged,
+}: {
+  contactId: string;
+  off: boolean;
+  onChanged: () => void;
+}) {
+  const tr = useT();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function toggle(next: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/contacts/${contactId}`, { method: 'PATCH', body: { aiOff: next } });
+      onChanged();
+    } catch {
+      setError(tr('common.couldntSave'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="bot-switch">
+      <Switch
+        label={tr('privacy.aiOff')}
+        description={tr('privacy.aiOffAbout')}
+        checked={off}
+        busy={busy}
+        onChange={(next) => void toggle(next)}
+      />
+      {error && (
+        <span className="error" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}

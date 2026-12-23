@@ -1,7 +1,7 @@
 'use client';
 
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { ApiError, api } from '../../lib/client';
+import { ApiError, api, saveText } from '../../lib/client';
 import { personLabel } from '../../lib/crm';
 import type { Translate } from '../../lib/i18n';
 import type { PickedContact } from '../../lib/new-deal';
@@ -11,26 +11,34 @@ import {
   type CompanyPrivacy,
   KIND_KEYS,
   KINDS,
+  keepsLess,
+  keptText,
   LAW_KEYS,
   LAWS,
+  MONTHS,
   OUTCOME_KEYS,
   OUTCOMES,
   type PrivacyDetails,
   type PrivacyRequest,
   privacyErrorText,
-  RECIPIENT_KEYS,
+  processingRecord,
   type RequestPage,
+  type Retention,
+  type RetentionPreview,
+  recipientText,
   requestState,
+  retentionLines,
+  retentionText,
 } from '../../lib/privacy';
 import { useT } from '../i18n';
 import { ContactPicker } from '../sales/contact-picker';
 import { ErrorLine, Modal } from '../ui';
-import { Rows, useNotice } from './parts';
+import { AddButton, Rows, useNotice } from './parts';
 
 const errorOf = (tr: Translate, err: unknown) =>
   privacyErrorText(tr, err instanceof ApiError ? err.code : undefined);
 
-type Item = 'requests' | 'recipients' | 'details';
+type Item = 'requests' | 'retention' | 'recipients' | 'details';
 
 /** Service › Privacy (93-privacy criterion 17): one list, and each item opens what it has. */
 export function PrivacyAdmin({ companyId }: { companyId: string }) {
@@ -63,6 +71,12 @@ export function PrivacyAdmin({ companyId }: { companyId: string }) {
   return (
     <>
       {notice}
+      {data && (
+        <AddButton
+          label={tr('privacy.downloadRecord')}
+          onClick={() => saveText(processingRecord(tr, data), `${tr('privacy.recordTitle')}.md`)}
+        />
+      )}
       <Rows
         label={tr('privacy.privacy')}
         head={[tr('privacy.item'), '']}
@@ -76,6 +90,12 @@ export function PrivacyAdmin({ companyId }: { companyId: string }) {
               tr('privacy.requests'),
               tr('privacy.requestsAbout'),
               data.open ? tr('privacy.nOpen', { n: data.open }) : tr('privacy.noneOpen'),
+            ),
+            row(
+              'retention',
+              tr('privacy.keepFor'),
+              tr('privacy.keepForAbout'),
+              retentionText(tr, data.retention),
             ),
             row(
               'recipients',
@@ -96,6 +116,18 @@ export function PrivacyAdmin({ companyId }: { companyId: string }) {
       />
       {open === 'requests' && (
         <Requests companyId={companyId} onClose={close} onChanged={() => void load()} />
+      )}
+      {data && open === 'retention' && (
+        <RetentionDialog
+          companyId={companyId}
+          now={data.retention}
+          onClose={close}
+          onSaved={() => {
+            close();
+            say(tr('privacy.detailsSaved'));
+            void load();
+          }}
+        />
       )}
       {data && open === 'recipients' && <Recipients list={data.recipients} onClose={close} />}
       {data && open === 'details' && (
@@ -130,14 +162,15 @@ function Recipients({
           <strong>{tr('privacy.whatsapp')}</strong>
           <span className="muted">{tr('privacy.receivesWhatsapp')}</span>
         </li>
-        {list.map((r) => (
-          <li key={`${r.kind} ${r.name} ${r.host}`}>
-            <strong>{r.name || r.host || tr('privacy.addressVaries')}</strong>
-            <span className="muted">
-              {[tr(RECIPIENT_KEYS[r.kind]), r.name && r.host].filter(Boolean).join(' · ')}
-            </span>
-          </li>
-        ))}
+        {list.map((r) => {
+          const { name, about } = recipientText(tr, r);
+          return (
+            <li key={`${r.kind} ${r.name} ${r.host}`}>
+              <strong>{name}</strong>
+              <span className="muted">{about}</span>
+            </li>
+          );
+        })}
       </ul>
     </Modal>
   );
@@ -479,6 +512,111 @@ function DetailsDialog({
             ))}
           </select>
         </label>
+        <ErrorLine error={error} />
+      </form>
+    </Modal>
+  );
+}
+
+/** How long to keep (criteria 23, 24): a shorter time shows what it deletes before it is saved. */
+function RetentionDialog({
+  companyId,
+  now,
+  onClose,
+  onSaved,
+}: {
+  companyId: string;
+  now: Retention;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const tr = useT();
+  const [months, setMonths] = useState(now.months);
+  const [preview, setPreview] = useState<RetentionPreview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const asks = keepsLess(now.months, months);
+
+  async function go(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    if (months === now.months) return onClose();
+    setBusy(true);
+    setError(null);
+    try {
+      if (asks && !preview) {
+        setPreview(
+          await api<RetentionPreview>(`/companies/${companyId}/retention/preview?months=${months}`),
+        );
+      } else {
+        await api(`/companies/${companyId}/retention`, { method: 'PUT', body: { months } });
+        return onSaved();
+      }
+    } catch (err) {
+      setError(errorOf(tr, err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const title = preview ? tr('privacy.retentionTitle') : tr('privacy.keepFor');
+  const lines = preview && retentionLines(tr, preview);
+  return (
+    <Modal
+      label={title}
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <button
+            className={preview ? 'danger' : 'primary'}
+            type="submit"
+            form="retention"
+            disabled={busy}
+          >
+            {preview
+              ? tr('privacy.retentionConfirm', { time: keptText(tr, months) })
+              : asks
+                ? tr('privacy.retentionContinue')
+                : tr('common.save')}
+          </button>
+          <button type="button" onClick={preview ? () => setPreview(null) : onClose}>
+            {preview ? tr('privacy.back') : tr('common.cancel')}
+          </button>
+        </>
+      }
+    >
+      <form id="retention" className="stack" onSubmit={(e) => void go(e)} aria-label={title}>
+        {lines ? (
+          <>
+            {lines.length ? (
+              <ul>
+                {lines.map((l) => (
+                  <li key={l}>{l}</li>
+                ))}
+              </ul>
+            ) : (
+              <p>{tr('privacy.retentionNothing')}</p>
+            )}
+            <p>{tr('privacy.retentionEachDay')}</p>
+          </>
+        ) : (
+          <label>
+            {tr('privacy.keepForAbout')}
+            <select
+              value={months ?? ''}
+              onChange={(e) => setMonths(MONTHS.find((m) => String(m) === e.target.value) ?? null)}
+            >
+              <option value="">{tr('privacy.forever')}</option>
+              {MONTHS.map((m) => (
+                <option key={m} value={m}>
+                  {keptText(tr, m)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {busy && asks && !preview && <p className="muted">{tr('privacy.retentionCounting')}</p>}
         <ErrorLine error={error} />
       </form>
     </Modal>

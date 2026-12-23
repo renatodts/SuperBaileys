@@ -74,6 +74,8 @@ export const accounts: Record<keyof typeof en, string> = {
   whoCreatedTheCompanyName: '{who} criou a empresa {name}',
   whoRenamedTheCompanyFromTo: '{who} renomeou a empresa {from} para {to}',
   whoArchivedTheCompanyName: '{who} arquivou a empresa {name}',
+  whoErasedTheCompanyName: '{who} apagou a empresa {name} e tudo o que havia nela',
+  whoErasedTheAccountOf: '{who} apagou a conta de {name}',
   whoUnarchivedTheCompanyName: '{who} desarquivou a empresa {name}',
   whoInvitedEmailAsRolewordWhere: '{who} convidou {email} como {roleWord}{where}',
   whoCanceledTheInvitationForEmail: '{who} cancelou o convite de {email}',

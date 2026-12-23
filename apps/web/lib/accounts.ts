@@ -247,6 +247,10 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
       return tr('accounts.whoRenamedTheCompanyFromTo', { who, from: s('from'), to: s('to') });
     case 'company.archived':
       return tr('accounts.whoArchivedTheCompanyName', { who, name: s('name') });
+    case 'company.erased':
+      return tr('accounts.whoErasedTheCompanyName', { who, name: s('name') });
+    case 'user.erased':
+      return tr('accounts.whoErasedTheAccountOf', { who, name: s('name') });
     case 'company.unarchived':
       return tr('accounts.whoUnarchivedTheCompanyName', { who, name: s('name') });
     case 'invitation.created':

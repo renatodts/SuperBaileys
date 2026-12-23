@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, or, sql } from 'drizzle-or
 import type { Db, Tx } from './client.js';
 import { type Changed, InboxError, ingestInboundTx } from './inbox.js';
 import type { PersonKeys } from './person-keys.js';
+import { keptSince } from './retention.js';
 import { contacts, conversations, messages, waGroups, waNumbers } from './schema.js';
 import { withTenant } from './tenant.js';
 
@@ -240,7 +241,11 @@ export async function ingestHistoryBatch(
       const changed = new Map<string, Changed>();
       // Rows inserted per conversation: a repeat returns null (28-history-progress criteria 1, 2).
       const inserted = new Map<string, number>();
+      // older than the company keeps (93-privacy criterion 25): it would be deleted tomorrow
+      const since = await keptSince(tx, batch.companyId, now);
+      const tooOld = (m: { timestamp: number }) => !!since && m.timestamp * 1000 < since.getTime();
       for (const [i, m] of sorted.entries()) {
+        if (tooOld(m)) continue;
         const c = await ingestInboundTx(tx, m, {
           ...(options.mediaMaxBytes ? { mediaMaxBytes: options.mediaMaxBytes } : {}),
           personKeys: options.personKeys,
@@ -265,7 +270,10 @@ export async function ingestHistoryBatch(
         if (c) {
           const next: HistoryState | null =
             batch.outcome === 'received'
-              ? 'idle'
+              ? // there is only older after this
+                sorted.some(tooOld)
+                ? 'exhausted'
+                : 'idle'
               : batch.outcome === 'empty'
                 ? 'exhausted'
                 : c.historyState === 'requested'
