@@ -193,6 +193,9 @@ describe('who manages webhooks (21, 22)', () => {
     const w = await make();
     const url = `/bot-agents/${flowId}/webhooks`;
     expect((await (await as('Mara')).get(url)).statusCode).toBe(200);
+    expect((await (await as('Mara')).get(`/bot-webhooks/${w.id}/address`)).json()).toEqual({
+      secret: w.secret,
+    });
     expect((await app.inject({ method: 'GET', url })).statusCode).toBe(401);
     for (const [who, status] of [
       ['Ana', 403],

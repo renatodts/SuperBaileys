@@ -177,7 +177,11 @@ export function Webhooks({
           webhook={shown}
           made={shown.secret}
           onRotate={() => rotate(shown.id)}
-          onClose={() => setShown(null)}
+          onClose={() => {
+            setShown(null);
+            // a test made with the dialog open is in "Latest calls"
+            void onChanged();
+          }}
         />
       )}
     </section>
@@ -414,15 +418,21 @@ function Address({
 }) {
   const tr = useT();
   const [read, setRead] = useState<Kept>('loading');
+  const [rotateError, setRotateError] = useState<string | null>(null);
   useEffect(() => {
     if (made) return;
     let on = true;
-    api<{ secret: string | null }>(`/bot-webhooks/${w.id}/address`).then(
-      (a) => on && setRead(a.secret),
-      () => on && setRead('failed'),
-    );
+    const load = () =>
+      api<{ secret: string | null }>(`/bot-webhooks/${w.id}/address`).then(
+        (a) => on && setRead(a.secret),
+        () => on && setRead((r) => (r === 'loading' ? 'failed' : r)),
+      );
+    void load();
+    // back from the other system: a call it made may have brought the address
+    window.addEventListener('focus', load);
     return () => {
       on = false;
+      window.removeEventListener('focus', load);
     };
   }, [w.id, made]);
   const secret: Kept = made ?? read;
@@ -433,12 +443,12 @@ function Address({
   const example = webhookExample(tr, w);
   return (
     <Modal
-      label={tr('webhooks.webhookAddress')}
-      title={tr('webhooks.webhookAddress')}
+      label={tr('webhooks.webhookAddress', { w: w.name })}
+      title={tr('webhooks.webhookAddress', { w: w.name })}
       size="wide"
       onClose={onClose}
     >
-      <div className="once">
+      <div className="once webhook-address">
         {secret === 'loading' && (
           <Skeleton status>
             <Bone w="100%" />
@@ -453,9 +463,13 @@ function Address({
               <ConfirmButton
                 label={tr('webhooks.generateNewAddress')}
                 question={tr('webhooks.generateANewAddressTheCurrent')}
-                onConfirm={onRotate}
+                onConfirm={async () => {
+                  setRotateError(null);
+                  await onRotate().catch((err) => setRotateError(errorOf(tr, err)));
+                }}
               />
             </div>
+            <ErrorLine error={rotateError} />
           </>
         )}
         {url && (
@@ -470,7 +484,7 @@ function Address({
       </div>
       <h3>{tr('webhooks.howToConnect')}</h3>
       <ol className="webhook-steps">
-        <li>{tr('webhooks.stepPaste')}</li>
+        {secret !== null && <li>{tr('webhooks.stepPaste')}</li>}
         <li>
           {tr('webhooks.stepSend')}
           <pre className="webhook-example">{example}</pre>

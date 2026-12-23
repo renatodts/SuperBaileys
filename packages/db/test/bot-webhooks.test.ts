@@ -344,6 +344,8 @@ describe("the admin's side (21, 22, 31)", () => {
     const r = await inX((tx) => rotateWebhook(tx, actor, cipher, w.id));
     expect(await findWebhook(app.db, w.id, w.secret)).toBeNull();
     expect(await findWebhook(app.db, w.id, r.secret)).toEqual(tenant());
+    // reading the address leaves no row in the audit below
+    await inX((tx) => webhookSecret(tx, actor, cipher, w.id));
 
     await inX((tx) => deleteWebhook(tx, actor, w.id));
     expect(await findWebhook(app.db, w.id, r.secret)).toBeNull();
@@ -394,6 +396,9 @@ describe("the admin's side (21, 22, 31)", () => {
     expect(await told()).toEqual({ secret: r.secret });
     await set({ secret: old?.secret as Buffer });
     expect(await told()).toEqual({ secret: null });
+    secrets.set(w.id, r.secret);
+    expect(await send(w.id, { telefone: phone, n: 2 })).toMatchObject({ ok: true });
+    expect(await told()).toEqual({ secret: r.secret });
   });
 
   it('refuses wrong fields, a repeated name, an eleventh webhook and another company', async () => {

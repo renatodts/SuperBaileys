@@ -78,7 +78,7 @@ describe('address and example', () => {
     });
     const parsed = JSON.parse(example);
     expect(parsed.cliente).toEqual({ telefone: '11987654321', nome: 'Maria Souza' });
-    expect(parsed.pedido).toEqual({ itens: [{ nome: 'valor de item' }] });
+    expect(parsed.pedido).toEqual({ itens: [{ nome: 'exemplo de item' }] });
     expect(({} as { x?: string }).x).toBeUndefined();
   });
 
