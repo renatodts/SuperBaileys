@@ -228,6 +228,7 @@ describe('the copy and the requests', () => {
       contactId: '',
       waIds: [],
       head: { format: 'x' },
+      chats: new Map(),
       messageIds: ['1'],
       photoKey: null,
     };

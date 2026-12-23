@@ -159,9 +159,12 @@ function Requests({
   const tr = useT();
   const [list, setList] = useState<RequestPage | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [view, setView] = useState<'list' | 'new' | PrivacyRequest>('list');
   const load = useCallback(
     async (page = 1) => {
+      setBusy(true);
+      setError(null);
       try {
         const next = await api<RequestPage>(
           `/companies/${companyId}/privacy/requests?page=${page}`,
@@ -171,6 +174,8 @@ function Requests({
         );
       } catch (err) {
         setError(errorOf(tr, err));
+      } finally {
+        setBusy(false);
       }
     },
     [companyId, tr],
@@ -210,6 +215,11 @@ function Requests({
       }
     >
       <ErrorLine error={error} />
+      {!list && error && (
+        <button type="button" onClick={() => void load()}>
+          {tr('common.tryAgain')}
+        </button>
+      )}
       {!list && !error && <p className="muted">{tr('common.loading')}</p>}
       {list?.items.length === 0 && <p className="empty">{tr('privacy.noRequests')}</p>}
       {list && list.items.length > 0 && (
@@ -240,7 +250,7 @@ function Requests({
         </ul>
       )}
       {list && list.items.length < list.total && (
-        <button type="button" onClick={() => void load(list.page + 1)}>
+        <button type="button" disabled={busy} onClick={() => void load(list.page + 1)}>
           {tr('privacy.moreRequests')}
         </button>
       )}

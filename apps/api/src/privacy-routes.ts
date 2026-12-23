@@ -60,7 +60,8 @@ const requestBody = z
   .object({
     contactId: z.string().uuid(),
     kind: z.enum(REQUEST_KINDS),
-    receivedOn: z.iso.date(),
+    // a year typed halfway is a day long ago
+    receivedOn: z.iso.date().refine((v) => v >= '2000-01-01'),
   })
   .strict();
 const closeBody = z.object({ outcome: z.enum(REQUEST_OUTCOMES) }).strict();
@@ -155,7 +156,13 @@ export function registerPrivacyRoutes(app: FastifyInstance, c: PrivacyRouteConte
           throw err;
         }
         // whole: what was asked is done (criterion 20). The contact may be gone meanwhile
-        await scoped(auth, (tx) => personDataDone(tx, auth.actor, id)).catch(() => undefined);
+        await scoped(auth, (tx) => personDataDone(tx, auth.actor, id)).catch((err: unknown) => {
+          if (err instanceof InboxError && err.status === 404) return;
+          c.log.warn(
+            { contactId: id, error: err instanceof Error ? err.name : 'unknown' },
+            'registering the copy of a contact failed',
+          );
+        });
         c.log.info({ contactId: id, messages: plan.messageIds.length }, 'contact copied');
       };
       return reply

@@ -214,7 +214,8 @@ cannot be undone, so save first what the law makes you keep. After it:
 
 **Download data**, beside it, gives a ZIP with what the company keeps about that person, for when they ask for a copy: their
 fields, conversations with the files, deals, orders and who else received the data. Colleagues appear as "team", and other people of a group are left out.
-Keep the file safe and send it only to the person: it has the internal notes too. Files over 2 GB in all are listed and left out.
+Keep the file safe and send it only to the person: it has the internal notes too. Files over 2 GB in all are listed and left out. Contact cards they sent are
+counted, not shown, because they are of other people. If the contact is joined to another or erased meanwhile, the download fails: try again.
 
 **Settings → Service → Privacy** (company admins and masters) keeps what the law asks about these requests:
 

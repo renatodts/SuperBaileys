@@ -1,5 +1,7 @@
 import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
+import { readHidden } from './ai-mcp.js';
+import { offeredTools, readAiSettings } from './ai-tools.js';
 import { companyToday } from './bot-deal-data.js';
 import type { Tx } from './client.js';
 import { assertCanManage, CONTROL_CHARS } from './contacts.js';
@@ -9,7 +11,6 @@ import {
   aiAgents,
   aiConnections,
   aiGlobalMcpServers,
-  aiSettings,
   aiTranscription,
   botAgents,
   companies,
@@ -299,7 +300,7 @@ export async function fulfil(
 // ---------------------------------------------------------------- who receives data (criterion 27)
 
 export interface Recipient {
-  kind: 'ai' | 'transcription' | 'web_search' | 'mcp' | 'http' | 'store';
+  kind: 'ai' | 'transcription' | 'web_search' | 'web_page' | 'mcp' | 'http' | 'store';
   /** The name the company or the agency gave it; empty when it has none. */
   name: string;
   /** Null when the address is only known when it is called. */
@@ -345,8 +346,14 @@ export async function recipientsOf(tx: Tx, companyId: string): Promise<Recipient
     .from(aiTranscription)
     .innerJoin(aiConnections, eq(aiConnections.id, aiTranscription.connectionId))
     .where(and(eq(aiTranscription.companyId, companyId), eq(aiTranscription.enabled, true)));
+  const [company] = await tx
+    .select({ agencyId: companies.agencyId })
+    .from(companies)
+    .where(eq(companies.id, companyId));
+  const hidden = await readHidden(tx, company?.agencyId as string);
   const servers = await tx
     .select({
+      globalId: aiAgentMcpTools.globalServerId,
       name: sql<string>`coalesce(${mcpServers.name}, ${aiGlobalMcpServers.name})`,
       url: sql<string>`coalesce(${mcpServers.url}, ${aiGlobalMcpServers.url})`,
     })
@@ -362,17 +369,18 @@ export async function recipientsOf(tx: Tx, companyId: string): Promise<Recipient
     .select({ name: stores.storeName, url: stores.baseUrl })
     .from(stores)
     .where(and(eq(stores.companyId, companyId), eq(stores.active, true)));
-  const [instance] = await tx.select().from(aiSettings);
-  const searches =
-    !!instance?.searchProvider &&
-    !instance.disabledTools.includes('buscar_na_web') &&
-    agents.some((a) => a.tools.includes('buscar_na_web'));
+  const instance = await readAiSettings(tx);
+  const offered = offeredTools(
+    agents.flatMap((a) => a.tools),
+    instance,
+    hidden.tool,
+  );
   const all: Recipient[] = [
     ...agents.map((a) => ({ kind: 'ai' as const, name: a.name, host: hostOf(a.url) })),
     ...(voice
       ? [{ kind: 'transcription' as const, name: voice.name, host: hostOf(voice.url) }]
       : []),
-    ...(searches
+    ...(offered.includes('buscar_na_web')
       ? [
           {
             kind: 'web_search' as const,
@@ -382,7 +390,12 @@ export async function recipientsOf(tx: Tx, companyId: string): Promise<Recipient
           },
         ]
       : []),
-    ...servers.map((s) => ({ kind: 'mcp' as const, name: s.name, host: hostOf(s.url) })),
+    ...(offered.includes('ler_pagina')
+      ? [{ kind: 'web_page' as const, name: '', host: null }]
+      : []),
+    ...servers
+      .filter((s) => !s.globalId || !hidden.mcp.has(s.globalId))
+      .map((s) => ({ kind: 'mcp' as const, name: s.name, host: hostOf(s.url) })),
     ...flows
       .flatMap((f) => httpUrls(f.flow))
       .map((url) => ({ kind: 'http' as const, name: '', host: hostOf(url) })),
