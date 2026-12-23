@@ -68,6 +68,8 @@ export interface ContactDetail extends ContactItem {
   definitions: FieldDef[];
   canManage: boolean;
   canDelete: boolean;
+  /** "Erase data" takes the place of "Delete contact" (88-privacy criterion 1). */
+  canErase: boolean;
   /** The phone is the number WhatsApp shows (60-contact-merge criterion 19). */
   phoneOfWhatsApp: boolean;
   /** Version of the WhatsApp photo; null = none (61-crm-tools criterion 13). */
@@ -398,10 +400,15 @@ export function activityText(tr: Translate, a: ActivityItem): string {
       return tr('contacts.actornameMergedTheContactWhoInto', { actorName: a.actorName, who, left });
     }
     case 'contact.not_duplicate': {
-      const other = d.other as { name?: string | null; phone?: string | null } | undefined;
+      const other = d.other as
+        | { name?: string | null; phone?: string | null; erased?: boolean }
+        | undefined;
       return tr('contacts.actornameSaidThatOtherIsAnother', {
         actorName: a.actorName,
-        other: other?.name?.trim() || phoneLabel(tr, other?.phone ?? null),
+        other:
+          other?.erased === true
+            ? tr('privacy.erasedAnother')
+            : other?.name?.trim() || phoneLabel(tr, other?.phone ?? null),
       });
     }
     case 'contact.bot':

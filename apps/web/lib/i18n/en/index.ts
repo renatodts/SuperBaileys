@@ -19,6 +19,7 @@ import { mcp } from './mcp';
 import { newDeal } from './new-deal';
 import { numbers } from './numbers';
 import { orders } from './orders';
+import { privacy } from './privacy';
 import { profile } from './profile';
 import { proposal } from './proposal';
 import { queues } from './queues';
@@ -62,6 +63,7 @@ export const en = {
   newDeal,
   numbers,
   orders,
+  privacy,
   profile,
   proposal,
   queues,

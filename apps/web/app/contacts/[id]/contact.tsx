@@ -18,6 +18,7 @@ import { FieldsEditor } from '../fields';
 import { MergeButton } from '../merge';
 import { photoSrc, usePhotoCheck } from '../photo';
 import { TagEditor } from '../tags';
+import { EraseContact } from './erase';
 import { Activity, ConversationHistory } from './history';
 import { PhoneLine } from './phone';
 import { StartConversation } from './start';
@@ -166,7 +167,11 @@ function ContactBody({
       <Card title={tr('contacts.activity')}>
         <Activity contactId={contact.id} version={version} />
       </Card>
-      {contact.canDelete && <DeleteContact contact={contact} />}
+      {contact.canErase ? (
+        <EraseContact contactId={contact.id} />
+      ) : (
+        contact.canDelete && <DeleteContact contact={contact} />
+      )}
     </>
   );
 }

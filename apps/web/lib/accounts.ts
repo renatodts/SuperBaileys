@@ -3,6 +3,7 @@
 import { dateTimeText, dayMonthText, timeText } from './dates';
 import type { Translate } from './i18n';
 import { joinNames } from './join-names';
+import { erasedSentence } from './privacy';
 import { dealActivityText } from './sales';
 import { storeAuditText } from './store';
 
@@ -168,6 +169,8 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
   const d = item.detail;
   const who = item.actorName;
   const s = (k: string) => String(d[k] ?? '');
+  const erased = erasedSentence(tr, item, who);
+  if (erased) return erased;
   const where = d.companyName
     ? tr('accounts.inCompanyname', { companyName: s('companyName') })
     : '';
@@ -373,6 +376,9 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
         contact: s('contact') || tr('accounts.aContact'),
         number: s('number'),
       });
+    // 88-privacy
+    case 'contact.erase':
+      return tr('privacy.whoErased', { who });
     case 'contact.create':
       return tr('accounts.whoCreatedAContact', { who });
     case 'store_order.link':
