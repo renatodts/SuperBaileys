@@ -452,7 +452,10 @@ same address, signed the same way, with the same rules of `requestId`, `timestam
 **A new sale** has `saleId: null`.
 
 - The contact is found by `id`, then by `whatsapp`, with or without the ninth digit, then by `email`; else it is created. Only what is
-  empty in it is filled. An `email` alone needs the e-mail field chosen there, in **Sales**.
+  empty in it is filled. `name`, `whatsapp` and `email` may be `null`, but `whatsapp` or `email` has to come: without both, and without an
+  `id` known here, it is 422 `invalid`. An empty text counts as `null`.
+- With an `email` and no `whatsapp`, the e-mail is kept in the field chosen there, in **Sales**. With none chosen, a contact field for it is
+  made and chosen. A contact that already has another e-mail in that field keeps it, and the answer says that one.
 - The deal is won, has no owner, and is in the first stage of the default pipeline. No bot and no message comes from it.
 - The products, their names and prices come from `/info` and `/products`, which the store must be able to answer while it waits. The largest
   discount is the one of `/info`; what an agent may do here does not count.
