@@ -60,7 +60,7 @@ export const numbers: Record<keyof typeof en, string> = {
   turnOffTheGreetingAndAway:
     'Desative a saudação e a mensagem de ausência do app WhatsApp Business neste número para o bot não ser interrompido.',
   unofficialConnection:
-    'Esta conexão não é oficial: o WhatsApp pode restringir ou banir o número. Use um que você possa perder.',
+    'Esta conexão usa uma ferramenta de terceiros, sem vínculo com o WhatsApp. O WhatsApp tem políticas que restringem esse tipo de ferramenta e pode banir números que infringirem os <a>Termos de Uso</a> dele. Leia os termos antes de conectar.',
   whatsappLinkedDevicesLinkADevice: 'WhatsApp → Aparelhos conectados → Conectar um aparelho.',
   statusNumberstatus: 'Status: {numberStatus}…',
   syncRecentHistoryNumber: 'Sincronizar histórico recente: {number}',

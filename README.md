@@ -18,10 +18,11 @@ Link your numbers, reply to messages and keep contact details and sales opportun
 >
 > This is a new project under active development. You may find bugs, and a new version can change
 > how something works. Until 1.0, updates may have [breaking changes](CHANGELOG.md).
-> Try it with a test WhatsApp number and data you can afford to lose, and keep backups.
+> Try it with test data first, and keep backups.
 >
-> It is an independent project, not affiliated with WhatsApp or Meta, and the connection is unofficial:
-> your number can be banned. Read the [disclaimer](#disclaimer).
+> It is an independent, third-party tool, not affiliated with WhatsApp or Meta. WhatsApp has policies that
+> restrict such tools and may ban numbers that break its [Terms of Service](https://www.whatsapp.com/legal/terms-of-service).
+> Read them and the [disclaimer](#disclaimer) before you connect a number.
 >
 > Found a problem or have an idea? [Open an issue](https://github.com/renatodts/SuperBaileys/issues/new/choose).
 > See [Support and feedback](#support-and-feedback).
@@ -122,11 +123,6 @@ from [NOTICE](NOTICE) in your distribution as described in Section 4 of the lice
 > sponsored by WhatsApp, Meta or any of their subsidiaries or affiliates. WhatsApp is a trademark of
 > its owner. This project uses the name only to say which service it works with. The official WhatsApp
 > website is [whatsapp.com](https://www.whatsapp.com/).
->
-> **Your number can be restricted or banned.** SuperBaileys connects through
-> [Baileys](https://github.com/WhiskeySockets/Baileys), an unofficial library for WhatsApp Web, and not through an
-> official WhatsApp API. WhatsApp says that an account that uses unofficial apps
-> [may be banned, temporarily or permanently](https://faq.whatsapp.com/1217634902127718). Do not link a number you cannot afford to lose.
 >
 > The maintainers do not condone any use that violates the
 > [WhatsApp Terms of Service](https://www.whatsapp.com/legal/terms-of-service). You are responsible

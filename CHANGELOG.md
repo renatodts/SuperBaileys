@@ -45,7 +45,6 @@ no longer has to compile.
   latest version at most once an hour, and sends nothing about the install.
 - **The bot builder checks its own work**: it compares each proposal with what was asked, corrects it and shows what is
   still open. A big request is split between writers. It uses more tokens of the organization's AI, inside the same limits.
-- A warning before the QR code: the connection is unofficial, and WhatsApp can restrict or ban a number.
 - The address and instructions of a flow's webhook can be seen again at any time.
 
 ### Changed
