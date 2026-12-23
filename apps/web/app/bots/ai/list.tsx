@@ -1,5 +1,6 @@
 'use client';
 
+import { SkeletonTable } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { type AiAgentItem, aiErrorText, type ConnectionChoice } from '../../../lib/ai';
 import { ApiError, api } from '../../../lib/client';
@@ -66,9 +67,13 @@ export function AiAgentList({ me }: { me: Me }) {
       page="agents"
       company={company}
       action={
-        connections !== null &&
-        connections.length > 0 && (
-          <button className="primary" type="button" onClick={() => setCreating(true)}>
+        (connections ? connections.length > 0 : !failed) && (
+          <button
+            className="primary"
+            type="button"
+            disabled={!connections}
+            onClick={() => setCreating(true)}
+          >
             <Icon name="plus" /> {tr('ai.newAiAgent')}
           </button>
         )
@@ -97,7 +102,13 @@ export function AiAgentList({ me }: { me: Me }) {
       {failed ? (
         <p className="empty">{tr('ai.couldntLoadTheAiAgents')}</p>
       ) : list === null ? (
-        <p className="empty">{tr('common.loading')}</p>
+        <SkeletonTable
+          cols={[
+            { label: tr('ai.agent') },
+            { label: tr('common.connection') },
+            { label: tr('common.model') },
+          ]}
+        />
       ) : list.length === 0 ? (
         <EmptyState icon="bot" title={tr('ai.noAiAgentsYet')} text={tr('ai.whatAnAiAgentDoes')} />
       ) : (

@@ -1,6 +1,6 @@
 'use client';
 
-import { ChipsInput, chipLabels, chipsOf } from '@superbaileys/ui';
+import { Bone, Bones, ChipsInput, chipLabels, chipsOf, Skeleton } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
   aiErrorText,
@@ -382,7 +382,34 @@ export function Connections({ me }: { me: Me }) {
       {failed ? (
         <p className="empty">{tr('connections.couldntLoadTheConnections')}</p>
       ) : list === null ? (
-        <p className="empty">{tr('common.loading')}</p>
+        <Skeleton>
+          <ul className="ai-list">
+            <Bones n={2}>
+              {(i) => (
+                <li className="bot-box">
+                  <div className="ai-row">
+                    <div>
+                      <strong>
+                        <Bone w={120 + i * 40} />
+                      </strong>
+                      <p className="muted">
+                        <Bone w={300} />
+                      </p>
+                      <p className="muted ai-url">
+                        <Bone w={200} />
+                      </p>
+                    </div>
+                    <div className="row-actions">
+                      <Bone kind="button" w={76} />
+                      <Bone kind="button" w={70} />
+                      <Bone kind="button" w={40} />
+                    </div>
+                  </div>
+                </li>
+              )}
+            </Bones>
+          </ul>
+        </Skeleton>
       ) : list.length === 0 ? (
         <EmptyState
           icon="spark"
