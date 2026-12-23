@@ -180,6 +180,7 @@ describe('preference (criterion 2)', () => {
       signature: null,
       locale: null,
       receiving: true,
+      onboarding: {},
     });
     const res = await ana.patch('/me/preferences', { markReadOnWhatsApp: true });
     expect(res.statusCode).toBe(200);
